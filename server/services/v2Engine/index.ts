@@ -29,3 +29,4 @@ export {
 export {
   computeLocalAshtakavarga as computeValidatedLocalAshtakavarga,
 } from './localAshtakavarga';
+export * from './canonicalStrength';

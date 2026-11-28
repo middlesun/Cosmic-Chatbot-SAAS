@@ -33,28 +33,53 @@ import {
   buildLegacyVsV2ComparisonReport,
   buildAstroWayProbeSpecs,
   buildShadbalaReconciliationReport,
+  CANONICAL_STRENGTH_MATH_MODEL_IDS,
+  CanonicalStrengthMathError,
+  CLASSICAL_STRENGTH_HOUSES,
+  CLASSICAL_STRENGTH_PLANETS,
+  classifySignNatureForBhavaDigBala,
+  compileCanonicalBhavabala,
+  compileCanonicalShadbala,
+  compileCanonicalStrengthEngine,
   compileV2FoundationalChart,
   compareAstroWayModeAVsModeBResponses,
   compareAshtakavargaMatrices,
   compareModeAVsModeBResponses,
   computeAdvancedAvasthas,
   computeAshtakavargaReductions,
+  computeCheshtaBala,
   computeCompletedAgeYears,
+  computeDigBala,
   computeDispositorRelationships,
+  computeDrekkanaBalaVirupas,
+  computeDrikBala,
+  computeGeometricIshtaKashta,
   computeIndependentAstronomicalReference,
+  computeIshtaKashtaPhala,
+  computeKalaBala,
   computeLocalAshtakavarga,
   computeLocalSripatiBhavaChalit,
   computeLocalVedicConditions,
+  computeNaisargikaBala,
+  computeOjayugmaBalaVirupas,
   computePanchadhaMaitri,
+  computeParashariBaseDrishtiVirupas,
+  computeParashariSpecialAspectAdditionVirupas,
+  computeSingleAspectDrishti,
+  computeSingleHouseBhavaDigBala,
+  computeSthanaBala,
+  computeUchchaBalaVirupas,
   computeValidatedLocalAshtakavarga,
   computeVimshopakaBala,
   deleteAstroWayBatchSession,
+  directedCircularArcDeg,
   enrichMasterWithPhase4LocalCalculations,
   evaluateAshtakavargaCompatibility,
   evaluateAshtakavargaSignBoundaryCase,
   evaluateAstroWayJulianDayCheck,
   evaluateBhavaChalitCompatibility,
   evaluateD5DivisionalCompatibility,
+  evaluateSinglePlanetMinimumStrength,
   executeAstroWayBatchedBundle,
   executeAstroWayEvaluationBundle,
   extractCanonicalAshtakavargaSignInput,
@@ -62,11 +87,17 @@ import {
   getAstroWayApiSecretStatus,
   getFreeAstroApiKey,
   getFreeAstroApiSecretStatus,
+  getStrengthConvention,
+  hasStrengthConvention,
+  inspectDigBalaNonCircularDefect,
   integrateFreeAstroApiSupplementaryIntoMaster,
   isBlockedForLayerC,
   isUsableForLayerC,
   listResumableAstroWaySessions,
+  listStrengthConventions,
   loadAstroWayBatchSession,
+  NAISARGIKA_BALA_VIRUPAS,
+  normalizeAngle360,
   normalizeAstroWayAlternativeDasha,
   normalizeAstroWayAshtakavargaShodhana,
   normalizeAstroWayVimshottari5Level,
@@ -80,10 +111,16 @@ import {
   redactSecretsDeep,
   resetAstroWayIsolateRateStateForTests,
   resetAstroWayIsolateSessionsForTests,
+  resolveAllHouseGeometrySystems,
   resolveCanonicalBirthInstant,
+  resolveCanonicalStrengthInputs,
+  rupaToVirupa,
   saveAstroWayBatchSession,
+  shortestCircularArcDeg,
+  STRENGTH_CONVENTION_REGISTRY,
   summarizeObservedQuotaHeaders,
   summarizeRuntimeHeapTelemetry,
+  UnregisteredStrengthConventionError,
   validateSupplementaryAshtakavarga,
   validateSupplementaryBhavaChalit,
   validateSupplementaryDivisionalChart,
@@ -92,6 +129,7 @@ import {
   verifyKpFrameDetailed,
   verifyMasterChartRecord,
   verifyWesternFrameDetailed,
+  virupaToRupa,
   type CanonicalBirthInput,
   type ExternalReferenceInput,
   type KpPlacidusFrame,
@@ -6592,14 +6630,17 @@ async function main() {
   );
   k03K04Phase6Tests25Passed.push('22_deterministic_5_stage_pipeline_reproducibility');
 
-  // Check 23: K01 & K02 backward compatibility & R07 registry snapshot inclusion
+  // Check 23: K01 & K02 backward compatibility & R07 registry snapshot inclusion (9 K04 models + 5 Canonical Strength math primitives)
   const regWithR07 = exportRuleRegistrySnapshot();
+  const r07ModelIdsInSnap = new Set((regWithR07.r07Models ?? []).map((m) => m.modelId));
   assert(
     regWithR07.totalRules === 19 &&
       (regWithR07.r04TotalRules ?? 0) === 27 &&
-      (regWithR07.r07TotalModels ?? 0) === 9 &&
+      (regWithR07.r07TotalModels ?? 0) === 14 &&
       Array.isArray(regWithR07.r07Models) &&
-      regWithR07.r07Models.length === 9,
+      regWithR07.r07Models.length === 14 &&
+      requiredR07Ids.every((id) => r07ModelIdsInSnap.has(id)) &&
+      Object.values(CANONICAL_STRENGTH_MATH_MODEL_IDS).every((id) => r07ModelIdsInSnap.has(id)),
     `Check 23 failed: K02=${regWithR07.totalRules}, R04=${regWithR07.r04TotalRules}, R07=${regWithR07.r07TotalModels}`
   );
   k03K04Phase6Tests25Passed.push('23_k01_k02_backward_compatibility_and_r07_snapshot');
@@ -6806,6 +6847,737 @@ async function main() {
     `  Representation Efficiency (astroway-chris4 raw): expanded=${(effAwRaw.expandedDiagnosticTotalBytes / 1024 / 1024).toFixed(2)} MiB (${effAwRaw.expandedDiagnosticTotalBytes} B) -> focused=${(effAwRaw.focusedConsumptionBytes / 1024).toFixed(1)} KiB (${effAwRaw.focusedConsumptionBytes} B, ${effAwRaw.focusedToExpandedPercent}%)`
   );
 
+  // 4h. Canonical Strength Calculation Engine — Phase 1 (S01–S03) V1 Synthetic & Fixture Verification Suite
+  console.log('\n--- Canonical Strength Phase 1 (S01–S03) Foundations Verification Suite ---');
+  const canonicalStrengthPhase1TestsPassed: string[] = [];
+
+  // CS-P1 Test 1: Angular normalization & 0°/360° wraparound
+  assert(
+    normalizeAngle360(-30) === 330 &&
+      normalizeAngle360(360) === 0 &&
+      normalizeAngle360(725.5) === 5.5 &&
+      normalizeAngle360(-0) === 0 &&
+      !Object.is(normalizeAngle360(-0), -0) &&
+      shortestCircularArcDeg(359, 1) === 2 &&
+      shortestCircularArcDeg(1, 359) === 2 &&
+      shortestCircularArcDeg(0, 180) === 180 &&
+      shortestCircularArcDeg(359.75, 0.25) === 0.5,
+    'CS-P1 Test 1 failed: angular normalization or 0°/360° wraparound defect'
+  );
+  canonicalStrengthPhase1TestsPassed.push('1_angular_normalization_and_wraparound');
+
+  // CS-P1 Test 2: Shortest undirected vs directed forward circular arc separation
+  assert(
+    directedCircularArcDeg(350, 10) === 20 &&
+      directedCircularArcDeg(10, 350) === 340 &&
+      shortestCircularArcDeg(350, 10) === 20 &&
+      shortestCircularArcDeg(10, 350) === 20 &&
+      directedCircularArcDeg(10, 350) !== shortestCircularArcDeg(10, 350),
+    'CS-P1 Test 2 failed: shortest vs directed circular arc separation invalid'
+  );
+  canonicalStrengthPhase1TestsPassed.push('2_shortest_vs_directed_circular_arc_separation');
+
+  // CS-P1 Test 3: Virupa <-> Rupa exact precision & negative value preservation (no clamping/premature rounding)
+  const fractionalVirupa = 60 / 7;
+  assert(
+    virupaToRupa(60) === 1 &&
+      virupaToRupa(390) === 6.5 &&
+      rupaToVirupa(6.5) === 390 &&
+      virupaToRupa(-15) === -0.25 &&
+      rupaToVirupa(-0.25) === -15 &&
+      virupaToRupa(fractionalVirupa) === fractionalVirupa / 60 &&
+      Math.abs(rupaToVirupa(virupaToRupa(fractionalVirupa)) - fractionalVirupa) < 1e-12,
+    'CS-P1 Test 3 failed: Virupa/Rupa unit precision or negative sign preservation invalid'
+  );
+  canonicalStrengthPhase1TestsPassed.push('3_virupa_rupa_exact_precision_and_no_negative_clamping');
+
+  // CS-P1 Test 4: Explicit NaN, ±Infinity, and non-finite rejection
+  const invalidMathInputs: unknown[] = [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, '30', null, undefined];
+  for (const bad of invalidMathInputs) {
+    let threwNorm = false;
+    try {
+      normalizeAngle360(bad as number);
+    } catch (err) {
+      if (err instanceof CanonicalStrengthMathError && err.code === 'NON_FINITE_INPUT') threwNorm = true;
+      else throw err;
+    }
+    let threwVirupa = false;
+    try {
+      virupaToRupa(bad as number);
+    } catch (err) {
+      if (err instanceof CanonicalStrengthMathError && err.code === 'NON_FINITE_INPUT') threwVirupa = true;
+      else throw err;
+    }
+    const r07Rejected = evaluateRuleMathModel(CANONICAL_STRENGTH_MATH_MODEL_IDS.normalizeAngle360, bad as number);
+    assert(
+      threwNorm && threwVirupa && r07Rejected.valid === false,
+      `CS-P1 Test 4 failed: did not reject non-finite input ${String(bad)}`
+    );
+  }
+  canonicalStrengthPhase1TestsPassed.push('4_explicit_non_finite_rejection');
+
+  // CS-P1 Test 5: R07 math registry registration & evaluateRuleMathModel parity for all 5 primitives
+  const r07Norm = evaluateRuleMathModel(CANONICAL_STRENGTH_MATH_MODEL_IDS.normalizeAngle360, -45);
+  const r07Short = evaluateRuleMathModel(CANONICAL_STRENGTH_MATH_MODEL_IDS.shortestCircularArcDeg, 0, {
+    angleA: 359,
+    angleB: 1,
+  });
+  const r07Dir = evaluateRuleMathModel(CANONICAL_STRENGTH_MATH_MODEL_IDS.directedCircularArcDeg, 0, {
+    fromDeg: 10,
+    toDeg: 350,
+  });
+  const r07V2R = evaluateRuleMathModel(CANONICAL_STRENGTH_MATH_MODEL_IDS.virupaToRupa, -30);
+  const r07R2V = evaluateRuleMathModel(CANONICAL_STRENGTH_MATH_MODEL_IDS.rupaToVirupa, 6.5);
+  assert(
+    Object.values(CANONICAL_STRENGTH_MATH_MODEL_IDS).every((id) => isR07MathModelRegistered(id)) &&
+      r07Norm.valid && r07Norm.normalizedValue === 315 &&
+      r07Short.valid && r07Short.normalizedValue === 2 &&
+      r07Dir.valid && r07Dir.normalizedValue === 340 &&
+      r07V2R.valid && r07V2R.normalizedValue === -0.5 &&
+      r07R2V.valid && r07R2V.normalizedValue === 390,
+    'CS-P1 Test 5 failed: R07 math primitive registration or evaluateRuleMathModel parity failed'
+  );
+  canonicalStrengthPhase1TestsPassed.push('5_r07_math_primitive_registration_and_execution');
+
+  // CS-P1 Test 6: Convention Registry completeness, frozen immutability, zero silent fallbacks, no invented citations
+  const allConventions = listStrengthConventions();
+  let rejectedUnknownConv = false;
+  try {
+    getStrengthConvention('NON_EXISTENT_CONVENTION_ID');
+  } catch (err) {
+    if (err instanceof UnregisteredStrengthConventionError) rejectedUnknownConv = true;
+    else throw err;
+  }
+  const requiredConventionsPresent = [
+    'TEMPORAL_SUNRISE_VARA_VEDIC',
+    'TEMPORAL_MIDNIGHT_CIVIL_WEEKDAY',
+    'HOUSE_GEOMETRY_WHOLE_SIGN',
+    'HOUSE_GEOMETRY_SRIPATI_BHAVA',
+    'HOUSE_GEOMETRY_PLACIDUS_CUSP',
+    'STHANA_UCHCHA_BPHS',
+    'STHANA_SAPTAVARGAJA_PANCHADHA',
+    'STHANA_SAPTAVARGAJA_NATURAL',
+    'STHANA_OJAYUGMA_BPHS',
+    'STHANA_KENDRADI_SRIPATI',
+    'STHANA_KENDRADI_WHOLE_SIGN',
+    'STHANA_KENDRADI_PLACIDUS',
+    'STHANA_DREKKANA_BPHS',
+    'DIG_BALA_PLACIDUS_ANGLES',
+    'DIG_BALA_EQUAL_90_ANGLES',
+    'KALA_NATONNATA_SOLAR_NOON_MIDNIGHT',
+    'KALA_PAKSHA_ELONGATION_POLARITY',
+    'KALA_TRIBHAGA_DAY_NIGHT_THIRDS',
+    'KALA_VARSHA_MASA_DINA_HORA_SUNRISE',
+    'KALA_AYANA_DECLINATION_OBLIQUITY',
+    'KALA_YUDDHA_PLANETARY_WAR',
+    'CHESHTA_TARA_GRAHA_CHESTA_KENDRA',
+    'CHESHTA_LUMINARY_AYANA_PAKSHA',
+    'CHESHTA_LUMINARY_ZERO_STRICT',
+    'CHESHTA_LUMINARY_BPHS_28_4_KENDRA',
+    'NAISARGIKA_BPHS_FIXED_RATIOS',
+    'DRIK_BALA_PARASHARI_SPECIAL_ASPECTS',
+    'BHAVABALA_SRIPATI_MADHYA',
+    'BHAVABALA_PLACIDUS_MIDPOINT_ASTROWAY',
+    'ISHTA_KASHTA_GEOMETRIC_SQRT',
+    'MIN_STRENGTH_BPHS_6_5_SUN',
+    'MIN_STRENGTH_MODERN_5_0_SUN',
+  ].every((id) => hasStrengthConvention(id));
+  assert(
+    Object.isFrozen(STRENGTH_CONVENTION_REGISTRY) &&
+      Object.isFrozen(allConventions) &&
+      allConventions.length >= 32 &&
+      requiredConventionsPresent &&
+      rejectedUnknownConv &&
+      allConventions.every(
+        (c) =>
+          Boolean(c.classicalSource) &&
+          Boolean(c.sourceEditionAndPassage) &&
+          Boolean(c.mathematicalExpression) &&
+          Array.isArray(c.requiredInputs) &&
+          Array.isArray(c.applicableEntities) &&
+          Boolean(c.implementationVersion)
+      ),
+    'CS-P1 Test 6 failed: Strength Convention Registry completeness or unregistered rejection invalid'
+  );
+  canonicalStrengthPhase1TestsPassed.push('6_strength_convention_registry_and_strict_lookup');
+
+  // CS-P1 Test 7: Chris 4 Pre-Sunrise Astrological Weekday Rollover & Night Hora Resolution
+  const chris4MasterSnapshot = JSON.stringify(sanitizedAwRawOnlyCompiled.layerBMaster);
+  const chris4LayerBStrengthInputs = resolveCanonicalStrengthInputs(sanitizedAwRawOnlyCompiled.layerBMaster);
+  const chris4LayerCStrengthInputs = resolveCanonicalStrengthInputs(
+    prepareLayerCAnalyticalInput(sanitizedAwRawOnlyCompiled)
+  );
+  assert(
+    JSON.stringify(sanitizedAwRawOnlyCompiled.layerBMaster) === chris4MasterSnapshot &&
+      chris4LayerBStrengthInputs.temporal.civilCalendarWeekday.weekdayName === 'Wednesday' &&
+      chris4LayerBStrengthInputs.temporal.civilCalendarWeekday.sanskritVara === 'Budhavara' &&
+      chris4LayerBStrengthInputs.temporal.sunriseBasedAstrologicalWeekday.status === 'COMPLETE' &&
+      chris4LayerBStrengthInputs.temporal.sunriseBasedAstrologicalWeekday.weekday?.weekdayName === 'Tuesday' &&
+      chris4LayerBStrengthInputs.temporal.sunriseBasedAstrologicalWeekday.weekday?.sanskritVara === 'Mangalavara' &&
+      chris4LayerBStrengthInputs.temporal.sunriseBasedAstrologicalWeekday.weekday?.rulerPlanet === 'Mars' &&
+      chris4LayerBStrengthInputs.temporal.sunriseBasedAstrologicalWeekday.rolledBackFromCivilDay === true &&
+      chris4LayerBStrengthInputs.temporal.sunriseBasedAstrologicalWeekday.providerReportedVara === 'Budhavara' &&
+      chris4LayerBStrengthInputs.temporal.sunriseBasedAstrologicalWeekday.providerVaraMatchesSunriseRollover === false &&
+      chris4LayerBStrengthInputs.temporal.dayNightClassification.classification === 'night' &&
+      chris4LayerBStrengthInputs.temporal.planetaryHourIndex.status === 'COMPLETE' &&
+      chris4LayerBStrengthInputs.temporal.planetaryHourIndex.isDayHora === false &&
+      (chris4LayerBStrengthInputs.temporal.planetaryHourIndex.horaIndex1To24 ?? 0) >= 22 &&
+      JSON.stringify(chris4LayerBStrengthInputs.temporal) === JSON.stringify(chris4LayerCStrengthInputs.temporal),
+    `CS-P1 Test 7 failed: Chris 4 pre-sunrise rollover=${JSON.stringify(chris4LayerBStrengthInputs.temporal.sunriseBasedAstrologicalWeekday)}`
+  );
+  canonicalStrengthPhase1TestsPassed.push('7_chris4_pre_sunrise_weekday_rollover_and_non_mutation');
+
+  // CS-P1 Test 8: Equivalent UTC vs Local Birth Instant Invariance (Sunrise/Sunset ISO Anchor)
+  const localChris4WithIsoSolar = JSON.parse(
+    JSON.stringify(sanitizedAwRawOnlyCompiled.layerBMaster)
+  ) as typeof sanitizedAwRawOnlyCompiled.layerBMaster;
+  if (localChris4WithIsoSolar.frames.vedicLahiri?.data) {
+    localChris4WithIsoSolar.frames.vedicLahiri.data.panchang = {
+      ...(localChris4WithIsoSolar.frames.vedicLahiri.data.panchang ?? {}),
+      sunrise: '1985-12-25T06:17:18+05:30',
+      sunset: '1985-12-25T16:59:49+05:30',
+    };
+  }
+  const utcEquivalentInput: CanonicalBirthInput = {
+    name: localChris4WithIsoSolar.canonicalBirthInstant.input.name,
+    birthDate: '1985-12-24',
+    birthTime: '23:03:00',
+    latitude: localChris4WithIsoSolar.canonicalBirthInstant.input.latitude,
+    longitude: localChris4WithIsoSolar.canonicalBirthInstant.input.longitude,
+    ianaTimezone: 'Etc/UTC',
+    explicitHistoricalUtcOffsetHours: 0,
+    nodeConvention: 'mean',
+  };
+  const utcEquivalentMaster = JSON.parse(
+    JSON.stringify(localChris4WithIsoSolar)
+  ) as typeof localChris4WithIsoSolar;
+  utcEquivalentMaster.canonicalBirthInstant = resolveCanonicalBirthInstant(utcEquivalentInput);
+  if (utcEquivalentMaster.frames.vedicLahiri?.data) {
+    utcEquivalentMaster.frames.vedicLahiri.data.panchang = {
+      ...(utcEquivalentMaster.frames.vedicLahiri.data.panchang ?? {}),
+      sunrise: '1985-12-25T00:47:18.000Z',
+      sunset: '1985-12-25T11:29:49.000Z',
+    };
+  }
+  const resolvedFromLocalIso = resolveCanonicalStrengthInputs(localChris4WithIsoSolar);
+  const resolvedFromUtcIso = resolveCanonicalStrengthInputs(utcEquivalentMaster);
+  assert(
+    resolvedFromLocalIso.temporal.utcBirthInstant.iso === resolvedFromUtcIso.temporal.utcBirthInstant.iso &&
+      Math.abs(
+        resolvedFromLocalIso.temporal.localAstronomicalDay.localMeanSolarHour -
+          resolvedFromUtcIso.temporal.localAstronomicalDay.localMeanSolarHour
+      ) < 1e-12 &&
+      resolvedFromLocalIso.temporal.sunriseBasedAstrologicalWeekday.weekday?.sanskritVara ===
+        resolvedFromUtcIso.temporal.sunriseBasedAstrologicalWeekday.weekday?.sanskritVara &&
+      resolvedFromLocalIso.temporal.dayNightClassification.classification ===
+        resolvedFromUtcIso.temporal.dayNightClassification.classification &&
+      resolvedFromLocalIso.temporal.planetaryHourIndex.horaIndex1To24 ===
+        resolvedFromUtcIso.temporal.planetaryHourIndex.horaIndex1To24 &&
+      resolvedFromLocalIso.temporal.planetaryHourIndex.horaLord ===
+        resolvedFromUtcIso.temporal.planetaryHourIndex.horaLord,
+    'CS-P1 Test 8 failed: equivalent UTC vs local birth instant invariance violated'
+  );
+  canonicalStrengthPhase1TestsPassed.push('8_utc_vs_local_birth_instant_invariance');
+
+  // CS-P1 Test 9: Polar & Missing Sunrise Explicit Blocking (zero synthetic 06:00/18:00 fallback)
+  const missingSolarMaster = JSON.parse(
+    JSON.stringify(sanitizedAwRawOnlyCompiled.layerBMaster)
+  ) as typeof sanitizedAwRawOnlyCompiled.layerBMaster;
+  if (missingSolarMaster.frames.vedicLahiri?.data) {
+    missingSolarMaster.frames.vedicLahiri.data.panchang = {
+      ...(missingSolarMaster.frames.vedicLahiri.data.panchang ?? {}),
+      sunrise: null,
+      sunset: null,
+    };
+  }
+  const polarSolarMaster = JSON.parse(
+    JSON.stringify(sanitizedAwRawOnlyCompiled.layerBMaster)
+  ) as typeof sanitizedAwRawOnlyCompiled.layerBMaster;
+  if (polarSolarMaster.frames.vedicLahiri?.data) {
+    polarSolarMaster.frames.vedicLahiri.data.panchang = {
+      ...(polarSolarMaster.frames.vedicLahiri.data.panchang ?? {}),
+      sunrise: '1985-12-25T00:00:00Z',
+      sunset: '1985-12-25T00:00:30Z', // degenerate polar solar cycle (< 60s day)
+    };
+  }
+  const missingSolarResolved = resolveCanonicalStrengthInputs(missingSolarMaster);
+  const polarSolarResolved = resolveCanonicalStrengthInputs(polarSolarMaster);
+  assert(
+    missingSolarResolved.temporal.sunriseBasedAstrologicalWeekday.status === 'BLOCKED_MISSING_INPUT' &&
+      missingSolarResolved.temporal.dayNightClassification.status === 'BLOCKED_MISSING_INPUT' &&
+      missingSolarResolved.temporal.planetaryHourIndex.status === 'BLOCKED_MISSING_INPUT' &&
+      missingSolarResolved.temporal.sunriseBasedAstrologicalWeekday.weekday === null &&
+      missingSolarResolved.availabilityByComponent.kala_natonnata_tribhaga_vara_hora?.status === 'PARTIAL' &&
+      polarSolarResolved.temporal.localAstronomicalDay.isPolarOrInvalidSolarCycle === true &&
+      polarSolarResolved.temporal.sunriseBasedAstrologicalWeekday.status === 'BLOCKED_MISSING_INPUT' &&
+      polarSolarResolved.temporal.dayNightClassification.status === 'BLOCKED_MISSING_INPUT' &&
+      polarSolarResolved.temporal.planetaryHourIndex.status === 'BLOCKED_MISSING_INPUT',
+    'CS-P1 Test 9 failed: missing or polar solar conditions were not blocked explicitly'
+  );
+  canonicalStrengthPhase1TestsPassed.push('9_polar_and_missing_sunrise_explicit_blocking');
+
+  // CS-P1 Test 10: Component Availability Audit & FreeAstroAPI Export LayerC Compatibility
+  const freeAstroChris4Fixture = realChartFixtures.find((f) => f.id === 'real_freeastroapi_export_chris4');
+  assert(Boolean(freeAstroChris4Fixture), 'Missing real_freeastroapi_export_chris4 fixture');
+  const freeAstroChris4Inputs = resolveCanonicalStrengthInputs(freeAstroChris4Fixture!.source);
+  assert(
+    freeAstroChris4Inputs.panchadhaMaitriAvailable === true &&
+      freeAstroChris4Inputs.lunarSolarPhase.available === true &&
+      freeAstroChris4Inputs.planets.Sun?.isClassical7 === true &&
+      freeAstroChris4Inputs.planets.Rahu?.isNode === true &&
+      freeAstroChris4Inputs.availabilityByComponent.sthana_uchcha_bala?.status === 'AVAILABLE' &&
+      freeAstroChris4Inputs.availabilityByComponent.sthana_kendradi_bala?.status === 'AVAILABLE' &&
+      freeAstroChris4Inputs.availabilityByComponent.naisargika_bala?.status === 'AVAILABLE' &&
+      freeAstroChris4Inputs.availabilityByComponent.drik_bala?.status === 'AVAILABLE' &&
+      freeAstroChris4Inputs.houseGeometry.sripatiBhavaMadhyasDeg?.length === 12 &&
+      freeAstroChris4Inputs.houseGeometry.placidusSiderealCuspsDeg?.length === 12,
+    'CS-P1 Test 10 failed: FreeAstroAPI export Layer C input resolution or availability audit incomplete'
+  );
+  canonicalStrengthPhase1TestsPassed.push('10_input_availability_audit_and_layer_c_compatibility');
+
+  console.log(
+    `Canonical Strength Phase 1 Verification Suite: ALL ${canonicalStrengthPhase1TestsPassed.length}/10 TESTS PASSED.`
+  );
+
+  // 4i. Canonical Strength Calculation Engine — Phase 2 (S04) Complete Classical Shadbala Suite
+  console.log('\n--- Canonical Strength Phase 2 (S04) Shadbala Verification Suite ---');
+  const canonicalStrengthPhase2TestsPassed: string[] = [];
+
+  // CS-P2 Test 1: Sthana — Uchcha exact exaltation/debilitation & 357°/0° modular wraparound
+  const sunExaltUchcha = computeUchchaBalaVirupas('Sun', 10);
+  const sunDebilUchcha = computeUchchaBalaVirupas('Sun', 190);
+  const venusExaltUchcha = computeUchchaBalaVirupas('Venus', 357);
+  const venusZeroWrapUchcha = computeUchchaBalaVirupas('Venus', 0);
+  const venusDebilUchcha = computeUchchaBalaVirupas('Venus', 177);
+  assert(
+    sunExaltUchcha.virupas === 60 &&
+      sunDebilUchcha.virupas === 0 &&
+      venusExaltUchcha.virupas === 60 &&
+      venusDebilUchcha.virupas === 0 &&
+      Math.abs(venusZeroWrapUchcha.virupas - 59) < 1e-12,
+    'CS-P2 Test 1 failed: Uchcha Bala exact points or 357°/0° wraparound defect'
+  );
+  canonicalStrengthPhase2TestsPassed.push('1_sthana_uchcha_exact_and_357_0_wraparound');
+
+  // CS-P2 Test 2: Sthana — Saptavargaja (7 Vargas individual, Panchadha vs Natural), Ojayugma, Kendradi & Drekkana
+  const chris4SthanaSripati = computeSthanaBala(chris4LayerBStrengthInputs, {
+    saptavargajaConventionId: 'STHANA_SAPTAVARGAJA_PANCHADHA',
+    kendradiConventionId: 'STHANA_KENDRADI_SRIPATI',
+    drekkanaConventionId: 'STHANA_DREKKANA_BPHS',
+  });
+  const chris4SthanaPlacidus = computeSthanaBala(chris4LayerBStrengthInputs, {
+    saptavargajaConventionId: 'STHANA_SAPTAVARGAJA_NATURAL',
+    kendradiConventionId: 'STHANA_KENDRADI_PLACIDUS',
+    drekkanaConventionId: 'STHANA_DREKKANA_REVERSED_FEMALE_3RD',
+  });
+  // Chris 4 Kendradi: Issue #1 Sripati (Sun=30, Moon=60, Mars=15) vs Placidus (Sun=60, Moon=15, Mars=30)
+  // Chris 4 Drekkana: Sun 9.44° -> 15V; Moon 13.42° -> 15V (BPHS) vs 0V (reversed); Saturn 10.75° -> 0V (BPHS) vs 15V (reversed)
+  // Ojayugma test: Moon in Taurus (even index 1) + Aries D9 (even index 0 -> odd sign) => 15V
+  const ojMoonEvenOdd = computeOjayugmaBalaVirupas('Moon', 1, 0);
+  const ojSunOddOdd = computeOjayugmaBalaVirupas('Sun', 0, 2);
+  const drSun1st = computeDrekkanaBalaVirupas('Sun', 5, 'STHANA_DREKKANA_BPHS');
+  const drMoon2nd = computeDrekkanaBalaVirupas('Moon', 15, 'STHANA_DREKKANA_BPHS');
+  const drSat3rd = computeDrekkanaBalaVirupas('Saturn', 25, 'STHANA_DREKKANA_BPHS');
+  assert(
+    chris4SthanaSripati.byPlanet.Sun.kendradi.rawResult === 30 &&
+      chris4SthanaSripati.byPlanet.Moon.kendradi.rawResult === 60 &&
+      chris4SthanaSripati.byPlanet.Mars.kendradi.rawResult === 15 &&
+      chris4SthanaPlacidus.byPlanet.Sun.kendradi.rawResult === 60 &&
+      chris4SthanaPlacidus.byPlanet.Moon.kendradi.rawResult === 15 &&
+      chris4SthanaPlacidus.byPlanet.Mars.kendradi.rawResult === 30 &&
+      chris4SthanaSripati.byPlanet.Sun.drekkana.rawResult === 15 &&
+      chris4SthanaSripati.byPlanet.Moon.drekkana.rawResult === 15 &&
+      chris4SthanaSripati.byPlanet.Saturn.drekkana.rawResult === 0 &&
+      chris4SthanaPlacidus.byPlanet.Moon.drekkana.rawResult === 0 &&
+      chris4SthanaPlacidus.byPlanet.Saturn.drekkana.rawResult === 15 &&
+      Array.isArray(chris4SthanaSripati.byPlanet.Sun.saptavargaja.intermediateValues.perVargaBreakdown) &&
+      (chris4SthanaSripati.byPlanet.Sun.saptavargaja.intermediateValues.perVargaBreakdown as unknown[]).length === 7 &&
+      chris4SthanaSripati.byPlanet.Sun.variantComparisons.saptavargajaPanchadhaVirupas !==
+        chris4SthanaSripati.byPlanet.Sun.variantComparisons.saptavargajaNaturalVirupas &&
+      ojMoonEvenOdd.virupas === 15 &&
+      ojSunOddOdd.virupas === 30 &&
+      drSun1st.virupas === 15 &&
+      drMoon2nd.virupas === 15 &&
+      drSat3rd.virupas === 15 &&
+      chris4SthanaSripati.excludedEntities.Rahu.applicabilityStatus === 'NOT_APPLICABLE' &&
+      chris4SthanaSripati.excludedEntities.Ketu.applicabilityStatus === 'NOT_APPLICABLE' &&
+      chris4SthanaSripati.excludedEntities.Ascendant.applicabilityStatus === 'NOT_APPLICABLE',
+    'CS-P2 Test 2 failed: Sthana subcomponents or Issue #1 Kendradi/Drekkana separation invalid'
+  );
+  canonicalStrengthPhase2TestsPassed.push('2_sthana_subcomponents_panchadha_kendradi_drekkana');
+
+  // CS-P2 Test 3: Dig Bala — Chris 4 Placidus vs Equal-90° delta & Issue #2 wraparound defect probe
+  const chris4DigPlacidus = computeDigBala(chris4LayerBStrengthInputs, {
+    conventionId: 'DIG_BALA_PLACIDUS_ANGLES',
+  });
+  const wrapProbeMercury = inspectDigBalaNonCircularDefect('Mercury', 359, 2); // powerless H7 at 2°, planet at 359° -> arc 3° (1V), naive |359-2|/3 = 119V (>60V violation!)
+  assert(
+    Math.abs((chris4DigPlacidus.byPlanet.Sun.rawResult ?? 0) - 24.2670586) < 0.05 &&
+      Math.abs((chris4DigPlacidus.byPlanet.Moon.rawResult ?? 0) - 32.9398903) < 0.05 &&
+      Math.abs((chris4DigPlacidus.byPlanet.Saturn.rawResult ?? 0) - 1.4798339) < 0.05 &&
+      Math.abs((chris4DigPlacidus.variantComparisons.Sun.placidusMinusEqual90Virupas ?? 0) - 2.35) < 0.15 &&
+      wrapProbeMercury.canonicalDigBalaVirupas === 1 &&
+      wrapProbeMercury.rangeViolationDetected === true &&
+      wrapProbeMercury.naiveNonCircularVirupas === 119 &&
+      chris4DigPlacidus.excludedEntities.Rahu.applicabilityStatus === 'NOT_APPLICABLE',
+    'CS-P2 Test 3 failed: Dig Bala Chris 4 match or Issue #2 non-circular defect check failed'
+  );
+  canonicalStrengthPhase2TestsPassed.push('3_dig_bala_chris4_equal90_and_wraparound_defect_probe');
+
+  // CS-P2 Test 4: Kala Bala — Chris 4 subcomponents + variants + Yuddha transfer + missing solar/declination blocking
+  const chris4Kala = computeKalaBala(chris4LayerBStrengthInputs);
+  const chris4KalaMidnightAlt = computeKalaBala(chris4LayerBStrengthInputs, {
+    pakshaConventionId: 'KALA_PAKSHA_MERCURY_ALWAYS_BENEFIC',
+    tribhagaConventionId: 'KALA_TRIBHAGA_NO_JUPITER_CONSTANT',
+    abdaMasaVaraHoraConventionId: 'KALA_VARSHA_MASA_DINA_HORA_MIDNIGHT',
+    ayanaConventionId: 'KALA_AYANA_TRUE_OBLIQUITY',
+    natonnataConventionId: 'KALA_NATONNATA_LOCAL_MEAN_CLOCK',
+  });
+  const chris4KalaKaliAlt = computeKalaBala(chris4LayerBStrengthInputs, {
+    abdaMasaVaraHoraConventionId: 'KALA_VARSHA_MASA_AHARGANA_KALI',
+  });
+  const blockedSolarKala = computeKalaBala(missingSolarResolved);
+  // Synthetic Graha Yuddha test: Mars (lat +1.5°, lon 120.2°) vs Saturn (lat -0.4°, lon 120.6°) within 0.4° (< 1.0°)
+  const warBundle = JSON.parse(JSON.stringify(chris4LayerBStrengthInputs)) as typeof chris4LayerBStrengthInputs;
+  warBundle.planets.Mars.siderealLonDeg = 120.2;
+  warBundle.planets.Mars.eclipticLatitudeDeg = 1.5;
+  warBundle.planets.Saturn.siderealLonDeg = 120.6;
+  warBundle.planets.Saturn.eclipticLatitudeDeg = -0.4;
+  const warCompiled = compileCanonicalShadbala(warBundle);
+  // Same war pair missing latitude MUST block instead of guessing
+  const warMissingLatBundle = JSON.parse(JSON.stringify(warBundle)) as typeof chris4LayerBStrengthInputs;
+  warMissingLatBundle.planets.Saturn.eclipticLatitudeDeg = null;
+  const warMissingLatCompiled = compileCanonicalShadbala(warMissingLatBundle);
+  assert(
+    Math.abs((chris4Kala.byPlanet.Sun.natonnata.rawResult ?? 0) - 24.5368) < 0.05 &&
+      chris4Kala.byPlanet.Mercury.natonnata.rawResult === 60 &&
+      Math.abs((chris4Kala.byPlanet.Moon.paksha.rawResult ?? 0) - 102.654337) < 0.01 &&
+      Math.abs((chris4Kala.byPlanet.Mercury.paksha.rawResult ?? 0) - 8.672832) < 0.01 &&
+      Math.abs((chris4KalaMidnightAlt.byPlanet.Mercury.paksha.rawResult ?? 0) - 51.327168) < 0.01 &&
+      chris4Kala.byPlanet.Mars.tribhaga.rawResult === 60 &&
+      chris4Kala.byPlanet.Jupiter.tribhaga.rawResult === 60 &&
+      chris4KalaMidnightAlt.byPlanet.Jupiter.tribhaga.rawResult === 0 &&
+      chris4Kala.byPlanet.Saturn.abda.rawResult === 15 &&
+      chris4Kala.byPlanet.Sun.masa.rawResult === 30 &&
+      chris4Kala.byPlanet.Mars.vara.rawResult === 45 &&
+      chris4Kala.byPlanet.Sun.hora.rawResult === 60 &&
+      chris4Kala.byPlanet.Sun.abdaMasaVaraHora.rawResult === 90 &&
+      chris4KalaMidnightAlt.byPlanet.Mercury.vara.rawResult === 45 &&
+      chris4KalaKaliAlt.byPlanet.Moon.abda.rawResult === 15 &&
+      chris4KalaKaliAlt.byPlanet.Mars.masa.rawResult === 30 &&
+      Math.abs((chris4Kala.byPlanet.Sun.ayana.rawResult ?? 0) - 1.483304) < 0.02 &&
+      blockedSolarKala.byPlanet.Sun.natonnata.applicabilityStatus === 'BLOCKED_MISSING_INPUT' &&
+      blockedSolarKala.byPlanet.Sun.tribhaga.applicabilityStatus === 'BLOCKED_MISSING_INPUT' &&
+      blockedSolarKala.byPlanet.Sun.vara.applicabilityStatus === 'BLOCKED_MISSING_INPUT' &&
+      blockedSolarKala.byPlanet.Sun.hora.applicabilityStatus === 'BLOCKED_MISSING_INPUT' &&
+      blockedSolarKala.byPlanet.Sun.total.applicabilityStatus === 'PARTIALLY_CALCULATED' &&
+      blockedSolarKala.byPlanet.Sun.total.rawResult === null &&
+      warCompiled.families.kala.planetaryWarsDetected.length === 1 &&
+      warCompiled.families.kala.planetaryWarsDetected[0].winner === 'Mars' &&
+      warCompiled.families.kala.planetaryWarsDetected[0].loser === 'Saturn' &&
+      (warCompiled.families.kala.byPlanet.Mars.yuddha.rawResult ?? 0) > 0 &&
+      (warCompiled.families.kala.byPlanet.Saturn.yuddha.rawResult ?? 0) < 0 &&
+      Math.abs(
+        (warCompiled.families.kala.byPlanet.Mars.yuddha.rawResult ?? 0) +
+          (warCompiled.families.kala.byPlanet.Saturn.yuddha.rawResult ?? 0)
+      ) < 1e-9 &&
+      warMissingLatCompiled.families.kala.byPlanet.Mars.yuddha.applicabilityStatus === 'BLOCKED_MISSING_INPUT' &&
+      warMissingLatCompiled.byPlanet.Mars.applicabilityStatus === 'PARTIALLY_CALCULATED' &&
+      warMissingLatCompiled.byPlanet.Mars.totalVirupas === null,
+    `CS-P2 Test 4 failed: Kala Bala Chris 4, missing solar blocking, or Yuddha war resolution check failed`
+  );
+  canonicalStrengthPhase2TestsPassed.push('4_kala_subcomponents_sankranti_yuddha_and_missing_input_blocks');
+
+  // CS-P2 Test 5: Cheshta Bala — Tara Graha Meeus Cheshta Kendra (not isRetrograde boolean) & Issue #3 luminary separation
+  const chris4Cheshta = computeCheshtaBala(chris4LayerBStrengthInputs);
+  const missingTropBundle = JSON.parse(JSON.stringify(chris4LayerBStrengthInputs)) as typeof chris4LayerBStrengthInputs;
+  missingTropBundle.planets.Mars.tropicalLonDeg = null;
+  missingTropBundle.planets.Mars.siderealLonDeg = null;
+  const missingTropCheshta = computeCheshtaBala(missingTropBundle);
+  assert(
+    Math.abs((chris4Cheshta.byPlanetShadbala.Mercury.rawResult ?? 0) - 28.66566) < 0.02 &&
+      Math.abs((chris4Cheshta.byPlanetShadbala.Venus.rawResult ?? 0) - 3.99249) < 0.02 &&
+      Math.abs((chris4Cheshta.byPlanetShadbala.Mars.rawResult ?? 0) - 23.07926) < 0.02 &&
+      Math.abs((chris4Cheshta.byPlanetShadbala.Jupiter.rawResult ?? 0) - 16.47100) < 0.02 &&
+      Math.abs((chris4Cheshta.byPlanetShadbala.Saturn.rawResult ?? 0) - 10.61417) < 0.02 &&
+      chris4Cheshta.byPlanetShadbala.Mars.intermediateValues.isRetrogradeBooleanNotSubstituted === true &&
+      Math.abs((chris4Cheshta.byPlanetShadbala.Moon.rawResult ?? 0) - 51.32717) < 0.01 &&
+      Math.abs((chris4Cheshta.byPlanetIshtaKashta.Sun.rawResult ?? 0) - 58.96763) < 0.05 &&
+      chris4Cheshta.luminaryVariantComparisons.Sun.zeroStrictVirupas === 0 &&
+      chris4Cheshta.luminaryVariantComparisons.Moon.zeroStrictVirupas === 0 &&
+      missingTropCheshta.byPlanetShadbala.Mars.applicabilityStatus === 'BLOCKED_MISSING_INPUT' &&
+      chris4Cheshta.excludedEntities.Rahu.applicabilityStatus === 'NOT_APPLICABLE',
+    'CS-P2 Test 5 failed: Tara Graha Cheshta Kendra or Issue #3 luminary separation check failed'
+  );
+  canonicalStrengthPhase2TestsPassed.push('5_cheshta_tara_graha_and_issue3_luminary_separation');
+
+  // CS-P2 Test 6: Naisargika Bala exact rational 60 * k / 7 & chart-time invariance
+  const nais1 = computeNaisargikaBala(chris4LayerBStrengthInputs);
+  const nais2 = computeNaisargikaBala(resolvedFromUtcIso);
+  assert(
+    nais1.byPlanet.Sun.rawResult === 60 &&
+      nais1.byPlanet.Moon.rawResult === (60 * 6) / 7 &&
+      nais1.byPlanet.Venus.rawResult === (60 * 5) / 7 &&
+      nais1.byPlanet.Jupiter.rawResult === (60 * 4) / 7 &&
+      nais1.byPlanet.Mercury.rawResult === (60 * 3) / 7 &&
+      nais1.byPlanet.Mars.rawResult === (60 * 2) / 7 &&
+      nais1.byPlanet.Saturn.rawResult === (60 * 1) / 7 &&
+      nais1.byPlanet.Moon.rawResult === nais2.byPlanet.Moon.rawResult &&
+      nais1.byPlanet.Saturn.rawResult === NAISARGIKA_BALA_VIRUPAS.Saturn &&
+      nais1.excludedEntities.Ketu.applicabilityStatus === 'NOT_APPLICABLE',
+    'CS-P2 Test 6 failed: Naisargika exact 60*k/7 constants or chart invariance failed'
+  );
+  canonicalStrengthPhase2TestsPassed.push('6_naisargika_exact_rational_and_chart_invariance');
+
+  // CS-P2 Test 7: Drik Bala — BPHS continuous aspect curve, 3/10, 4/8, 5/9, unclamped negatives, & Chris 4 parity
+  const drik7thFull = computeParashariBaseDrishtiVirupas(180);
+  const drikQuarter = computeParashariBaseDrishtiVirupas(60); // 15V
+  const drikThreeQuarter = computeParashariBaseDrishtiVirupas(120); // 30V
+  const drikMars4th = computeSingleAspectDrishti('Mars', 0, 90, 'DRIK_BALA_PARASHARI_SPECIAL_ASPECTS');
+  const drikJup5th = computeSingleAspectDrishti('Jupiter', 0, 120, 'DRIK_BALA_PARASHARI_SPECIAL_ASPECTS');
+  const drikSat3rd = computeSingleAspectDrishti('Saturn', 0, 60, 'DRIK_BALA_PARASHARI_SPECIAL_ASPECTS');
+  const drikSat10th = computeSingleAspectDrishti('Saturn', 0, 270, 'DRIK_BALA_PARASHARI_SPECIAL_ASPECTS');
+  const chris4DrikClamped = computeDrikBala(chris4LayerBStrengthInputs, {
+    conventionId: 'DRIK_BALA_PARASHARI_SPECIAL_ASPECTS',
+  });
+  const chris4DrikUnclamped = computeDrikBala(chris4LayerBStrengthInputs, {
+    conventionId: 'DRIK_BALA_UNCLAMPED_SPECIAL_ADDITION',
+  });
+  assert(
+    drik7thFull === 60 &&
+      drikQuarter === 15 &&
+      drikThreeQuarter === 30 &&
+      drikMars4th.rawDrishtiVirupas === 60 &&
+      drikJup5th.rawDrishtiVirupas === 60 &&
+      drikSat3rd.rawDrishtiVirupas === 60 &&
+      drikSat10th.rawDrishtiVirupas === 60 &&
+      Math.abs((chris4DrikClamped.byPlanet.Sun.rawResult ?? 0) - 8.393336) < 0.005 &&
+      Math.abs((chris4DrikClamped.byPlanet.Moon.rawResult ?? 0) - (-29.761212)) < 0.005 &&
+      (chris4DrikClamped.byPlanet.Moon.rawResult ?? 0) < 0 &&
+      Math.abs((chris4DrikClamped.byPlanet.Mercury.rawResult ?? 0) - 13.849673) < 0.005 &&
+      Math.abs((chris4DrikClamped.byPlanet.Venus.rawResult ?? 0) - 9.930281) < 0.005 &&
+      Math.abs((chris4DrikClamped.byPlanet.Mars.rawResult ?? 0) - 12.769606) < 0.005 &&
+      Math.abs((chris4DrikClamped.byPlanet.Jupiter.rawResult ?? 0) - (-26.2986)) < 0.02 &&
+      Math.abs((chris4DrikUnclamped.byPlanet.Jupiter.rawResult ?? 0) - (-29.392932)) < 0.005 &&
+      Math.abs((chris4DrikClamped.byPlanet.Saturn.rawResult ?? 0) - 15.212461) < 0.005 &&
+      (chris4DrikClamped.byPlanet.Moon.intermediateValues.pairwiseContributions as unknown[]).length === 6 &&
+      chris4DrikClamped.excludedEntities.Ascendant.applicabilityStatus === 'NOT_APPLICABLE',
+    'CS-P2 Test 7 failed: Drik Bala Parashari curve, special aspects, unclamped negatives, or Chris 4 check failed'
+  );
+  canonicalStrengthPhase2TestsPassed.push('7_drik_bala_parashari_curve_specials_and_negative_preservation');
+
+  // CS-P2 Test 8: Complete 6-Family Shadbala Compiler — Chris 4 completeness, partial subtotal non-promotion & node exclusion
+  const chris4ShadbalaFull = compileCanonicalShadbala(chris4LayerBStrengthInputs);
+  const partialSolarShadbala = compileCanonicalShadbala(missingSolarResolved);
+  const all7CompleteChris4 = CLASSICAL_STRENGTH_PLANETS.every(
+    (p) =>
+      chris4ShadbalaFull.byPlanet[p].applicabilityStatus === 'COMPLETE' &&
+      chris4ShadbalaFull.byPlanet[p].totalVirupas !== null &&
+      chris4ShadbalaFull.byPlanet[p].totalRupas === virupaToRupa(chris4ShadbalaFull.byPlanet[p].totalVirupas!) &&
+      chris4ShadbalaFull.byPlanet[p].totalVirupasRecord.empiricalStatus === 'not_validated'
+  );
+  assert(
+    all7CompleteChris4 &&
+      chris4ShadbalaFull.excludedEntities.Rahu.applicabilityStatus === 'NOT_APPLICABLE' &&
+      chris4ShadbalaFull.excludedEntities.Rahu.rawResult === null &&
+      chris4ShadbalaFull.excludedEntities.Ketu.applicabilityStatus === 'NOT_APPLICABLE' &&
+      chris4ShadbalaFull.excludedEntities.Ketu.rawResult === null &&
+      chris4ShadbalaFull.excludedEntities.Ascendant.applicabilityStatus === 'NOT_APPLICABLE' &&
+      chris4ShadbalaFull.excludedEntities.Ascendant.rawResult === null &&
+      partialSolarShadbala.byPlanet.Sun.applicabilityStatus === 'PARTIALLY_CALCULATED' &&
+      partialSolarShadbala.byPlanet.Sun.totalVirupas === null &&
+      partialSolarShadbala.byPlanet.Sun.totalRupas === null &&
+      (partialSolarShadbala.byPlanet.Sun.knownComponentSubtotalVirupas ?? 0) > 0 &&
+      partialSolarShadbala.byPlanet.Sun.missingOrBlockedFamilies.includes('kala'),
+    'CS-P2 Test 8 failed: Shadbala compiler full Chris 4 aggregation, partial-total null safety, or Rahu/Ketu/Asc exclusion failed'
+  );
+  canonicalStrengthPhase2TestsPassed.push('8_shadbala_compiler_full_partial_safety_and_exclusions');
+
+  console.log(
+    `Canonical Strength Phase 2 (S04) Verification Suite: ALL ${canonicalStrengthPhase2TestsPassed.length}/8 TESTS PASSED.`
+  );
+
+  // 4j. Canonical Strength Calculation Engine — Phase 3 (S05–S07): Bhavabala, Ishta/Kashta, Thresholds, Traces & 3-Tier Projections
+  console.log('\n--- Canonical Strength Phase 3 (S05–S07) Verification Suite ---');
+  const canonicalStrengthPhase3TestsPassed: string[] = [];
+
+  // CS-P3 Test 1: HouseGeometryContract & Issue #1/#6 Sripati vs AstroWay Placidus Midpoint Reconciliation
+  const chris4Engine = compileCanonicalStrengthEngine(chris4LayerBStrengthInputs);
+  const chris4AstroWayUnclampedEngine = compileCanonicalStrengthEngine(chris4LayerBStrengthInputs, {
+    bhavabala: {
+      houseSystem: 'placidus_midpoint_astroway',
+      drishti: {
+        conventionId: 'BHAVABALA_DRISHTI_UNCLAMPED_SPECIAL',
+        mercuryAlwaysBenefic: true,
+      },
+    },
+  });
+  const geomRec = chris4Engine.bhavabala.houseGeometry.reconciliation;
+  const h1Sri = chris4Engine.bhavabala.houseGeometry.bySystem.sripati_bhava.houses[1];
+  const h1Aw = chris4Engine.bhavabala.houseGeometry.bySystem.placidus_midpoint_astroway.houses[1];
+  const h1Swing = chris4Engine.bhavabala.sripatiVsAstroWayHouse1Swing;
+  assert(
+    hasStrengthConvention('HOUSE_GEOMETRY_PLACIDUS_MIDPOINT_ASTROWAY') &&
+      hasStrengthConvention('BHAVABALA_BHAVADHIPATI_BPHS') &&
+      hasStrengthConvention('BHAVABALA_DIG_BPHS_SIGN_NATURE') &&
+      hasStrengthConvention('BHAVABALA_DRISHTI_BPHS') &&
+      hasStrengthConvention('CANONICAL_STRENGTH_TRACE_V1') &&
+      h1Sri.houseSign === 'Scorpio' &&
+      h1Sri.houseLord === 'Mars' &&
+      Math.abs((h1Sri.bhavaMadhya ?? 0) - 225.1875) < 0.05 &&
+      h1Sri.ascendantMcRelationship.isH1MadhyaEqualAscendant === true &&
+      h1Aw.houseSign === 'Sagittarius' &&
+      h1Aw.houseLord === 'Jupiter' &&
+      Math.abs((h1Aw.bhavaMadhya ?? 0) - 240.34) < 0.05 &&
+      h1Aw.ascendantMcRelationship.isH1MadhyaEqualAscendant === false &&
+      geomRec.house1Summary.signDiverges === true &&
+      geomRec.house1Summary.lordDiverges === true &&
+      (h1Swing?.bhavadhipatiSwingVirupas ?? 0) > 100,
+    `CS-P3 Test 1 failed: Issue #1/#6 House 1 geometry reconciliation mismatch`
+  );
+  canonicalStrengthPhase3TestsPassed.push('1_house_geometry_reconciliation_issue1_and_issue6');
+
+  // CS-P3 Test 2: Bhavabala (BAB + BDB + BDrB), Nara/Jalacara/Chatushpada/Keeta, Drishti parity & Partial Dependency Guard
+  const digNaraSag1 = computeSingleHouseBhavaDigBala(1, 240.34); // Sagittarius 0.34° -> Nara -> H1=60V
+  const digChatSag2 = computeSingleHouseBhavaDigBala(1, 258.0); // Sagittarius 18° -> Chatushpada -> powerless H4 -> H1=30V
+  const digCap1 = classifySignNatureForBhavaDigBala(275.0); // Capricorn 5° -> Chatushpada
+  const digCap2 = classifySignNatureForBhavaDigBala(290.0); // Capricorn 20° -> Jalacara
+  const digKeetaH1 = computeSingleHouseBhavaDigBala(1, 225.19); // Scorpio -> Keeta -> powerless H1=0V
+  const partialStrengthEngine = compileCanonicalStrengthEngine(missingSolarResolved);
+  // Under missing solar inputs, Sun/Mercury etc. Kala is PARTIALLY_CALCULATED -> house ruled by Sun (H10 Leo) MUST be PARTIALLY_CALCULATED with totalVirupas=null
+  const awBhavaH1 = chris4AstroWayUnclampedEngine.bhavabala.canonical.byHouse[1];
+  const awBhavaH3 = chris4AstroWayUnclampedEngine.bhavabala.canonical.byHouse[3];
+  const awBhavaH7 = chris4AstroWayUnclampedEngine.bhavabala.canonical.byHouse[7];
+  const canBhavaH1 = chris4Engine.bhavabala.canonical.byHouse[1];
+  assert(
+    digNaraSag1.virupas === 60 &&
+      digNaraSag1.classification.signClass === 'nara' &&
+      digChatSag2.virupas === 30 &&
+      digChatSag2.classification.signClass === 'chatushpada' &&
+      digCap1.signClass === 'chatushpada' &&
+      digCap2.signClass === 'jalacara' &&
+      digKeetaH1.virupas === 0 &&
+      digKeetaH1.classification.signClass === 'keeta' &&
+      awBhavaH1.components.bhavaDigVirupas === 60 &&
+      Math.abs((awBhavaH1.components.bhavaDrishtiVirupas ?? 0) - 10.67) < 0.05 &&
+      Math.abs((awBhavaH3.components.bhavaDrishtiVirupas ?? 0) - 3.33) < 0.05 &&
+      Math.abs((awBhavaH7.components.bhavaDrishtiVirupas ?? 0) - 85.07) < 0.05 &&
+      canBhavaH1.isHouseHealthIndex === false &&
+      canBhavaH1.classicalBoundaryDisclaimer.includes('NOT a House Health Index') &&
+      CLASSICAL_STRENGTH_HOUSES.every((h) => chris4Engine.bhavabala.canonical.byHouse[h].applicabilityStatus === 'COMPLETE') &&
+      partialStrengthEngine.bhavabala.canonical.byHouse[1].applicabilityStatus === 'PARTIALLY_CALCULATED' &&
+      partialStrengthEngine.bhavabala.canonical.byHouse[1].totalVirupas === null &&
+      partialStrengthEngine.bhavabala.canonical.byHouse[1].missingOrBlockedComponents.includes('bhavadhipati') &&
+      partialStrengthEngine.bhavabala.canonical.byHouse[1].knownComponentSubtotalVirupas !== null,
+    `CS-P3 Test 2 failed: Bhavabala sign-nature, Chris 4 Drishti parity, non-HHI marker, or partial dependency propagation failed`
+  );
+  canonicalStrengthPhase3TestsPassed.push('2_bhavabala_sign_nature_drishti_and_dependency_propagation');
+
+  // CS-P3 Test 3: Ishta/Kashta Phala [0, 60] domain validation, Issue #3 separation, & I+K != 60
+  let caughtOutOfRangeIshta = false;
+  try {
+    computeGeometricIshtaKashta(65, 30);
+  } catch (err) {
+    if (err instanceof CanonicalStrengthMathError && err.code === 'OUT_OF_RANGE') {
+      caughtOutOfRangeIshta = true;
+    }
+  }
+  const geoCheck = computeGeometricIshtaKashta(19.81195232427141, 58.96762605993115); // Sun Chris 4
+  const zeroCheshtaCollapseEngine = compileCanonicalStrengthEngine(chris4LayerBStrengthInputs, {
+    shadbala: {
+      cheshta: {
+        shadbalaLuminaryConventionId: 'CHESHTA_LUMINARY_ZERO_STRICT',
+        ishtaKashtaLuminaryConventionId: 'CHESHTA_LUMINARY_BPHS_28_4_KENDRA',
+      },
+    },
+  });
+  const forcedShadbalaCheshtaCollapse = computeIshtaKashtaPhala(zeroCheshtaCollapseEngine.shadbala, {
+    cheshtaSourceMode: 'shadbala_cheshta',
+  });
+  assert(
+    caughtOutOfRangeIshta &&
+      Math.abs(geoCheck.ishtaVirupas - 34.17987) < 0.001 &&
+      Math.abs(geoCheck.kashtaVirupas - 6.44120) < 0.001 &&
+      geoCheck.sumEquals60 === false &&
+      (zeroCheshtaCollapseEngine.ishtaKashta.byPlanet.Sun.value?.ishtaVirupas ?? 0) > 30 &&
+      zeroCheshtaCollapseEngine.ishtaKashta.byPlanet.Sun.shadbalaCheshtaCollapseRisk === true &&
+      forcedShadbalaCheshtaCollapse.byPlanet.Sun.value?.ishtaVirupas === 0 &&
+      zeroCheshtaCollapseEngine.ishtaKashta.excludedEntities.Rahu.applicabilityStatus === 'NOT_APPLICABLE' &&
+      zeroCheshtaCollapseEngine.ishtaKashta.excludedEntities.Ascendant.applicabilityStatus === 'NOT_APPLICABLE',
+    'CS-P3 Test 3 failed: Ishta/Kashta domain guard, geometric calculation, or Issue #3 separation check failed'
+  );
+  canonicalStrengthPhase3TestsPassed.push('3_ishta_kashta_domain_guard_and_issue3_separation');
+
+  // CS-P3 Test 4: Minimum Strength Thresholds — BPHS 6.5R vs Modern 5.0R Sun pass/fail reversal (Issue #5)
+  const syntheticSun58 = evaluateSinglePlanetMinimumStrength('Sun', 348, 'MIN_STRENGTH_BPHS_6_5_SUN'); // 5.8 Rupas
+  const syntheticSun58Modern = evaluateSinglePlanetMinimumStrength('Sun', 348, 'MIN_STRENGTH_MODERN_5_0_SUN');
+  assert(
+    syntheticSun58.canonicalRupas === 5.8 &&
+      syntheticSun58.requiredRupas === 6.5 &&
+      syntheticSun58.meetsThreshold === false &&
+      syntheticSun58.bphs6_5Comparison.meetsThreshold === false &&
+      syntheticSun58.modern5_0Comparison.meetsThreshold === true &&
+      syntheticSun58.flipsPassFailBetween5_0And6_5 === true &&
+      syntheticSun58Modern.meetsThreshold === true &&
+      syntheticSun58.isPlanetaryHealthIndex === false &&
+      syntheticSun58.isProbabilityMetric === false &&
+      Math.abs(syntheticSun58.ratio - 5.8 / 6.5) < 1e-9 &&
+      partialStrengthEngine.minimumStrength.byPlanet.Sun.applicabilityStatus === 'PARTIALLY_CALCULATED' &&
+      partialStrengthEngine.minimumStrength.byPlanet.Sun.evaluation === null &&
+      chris4Engine.minimumStrength.excludedEntities.Ketu.applicabilityStatus === 'NOT_APPLICABLE',
+    'CS-P3 Test 4 failed: Minimum threshold 5.0 vs 6.5 reversal or non-probability semantics check failed'
+  );
+  canonicalStrengthPhase3TestsPassed.push('4_minimum_strength_bphs_vs_modern_sun_reversal');
+
+  // CS-P3 Test 5: Hierarchical Calculation Traces, Non-Averaged Variant Diffs & Selective Uncertainty
+  const sunTrace = chris4Engine.diagnostics.shadbalaTracesByPlanet.Sun;
+  const h1Trace = chris4Engine.diagnostics.bhavabalaTracesByHouse[1];
+  const naisTracePartial = partialStrengthEngine.diagnostics.shadbalaTracesByPlanet.Sun.children.find((c) =>
+    c.nodeId.endsWith(':naisargika')
+  );
+  const kalaTracePartial = partialStrengthEngine.diagnostics.shadbalaTracesByPlanet.Sun.children.find((c) =>
+    c.nodeId.endsWith(':kala')
+  );
+  assert(
+    sunTrace.children.length === 6 &&
+      sunTrace.children[0].children.length === 5 && // Sthana 5 subcomponents
+      sunTrace.children[2].children.length === 9 && // Kala 9 subcomponents
+      h1Trace.children.length === 3 && // BAB + BDB + BDrB
+      chris4Engine.diagnostics.variantDiffs.length >= 10 &&
+      chris4Engine.diagnostics.variantDiffs.every((d) => d.averagedAcrossVariants === false) &&
+      chris4Engine.diagnostics.uncertainty.blanketDowngradeApplied === false &&
+      naisTracePartial?.applicabilityStatus === 'COMPLETE' &&
+      kalaTracePartial?.applicabilityStatus === 'PARTIALLY_CALCULATED' &&
+      partialStrengthEngine.diagnostics.uncertainty.byPlanet.Sun.unaffectedInvariantComponents.includes('naisargika_bala') &&
+      partialStrengthEngine.diagnostics.uncertainty.byPlanet.Sun.affectedComponentsByMissingInput.includes('kala.natonnata'),
+    'CS-P3 Test 5 failed: Calculation trace hierarchy, variant diffs, or selective uncertainty propagation failed'
+  );
+  canonicalStrengthPhase3TestsPassed.push('5_traces_variant_diffs_and_selective_uncertainty');
+
+  // CS-P3 Test 6: 3-Tier Projections Discipline (`focused_consumption` < `normalized_canonical` < `expanded_diagnostic` & ID resolution)
+  const focusedJson = JSON.stringify(chris4Engine.tiers.focused_consumption);
+  const normalizedJson = JSON.stringify(chris4Engine.tiers.normalized_canonical);
+  const expandedJson = JSON.stringify(chris4Engine.tiers.expanded_diagnostic);
+  const sunRefId = chris4Engine.tiers.focused_consumption.planetStrengths.Sun.shadbalaRecordRef;
+  const h1RefId = chris4Engine.tiers.focused_consumption.houseStrengths[1].bhavabalaRecordRef;
+  assert(
+    chris4Engine.tiers.focused_consumption.isPlanetaryHealthIndex === false &&
+      chris4Engine.tiers.focused_consumption.isHouseHealthIndex === false &&
+      chris4Engine.tiers.focused_consumption.excludedNonClassicalEntities.Rahu === 'NOT_APPLICABLE' &&
+      Boolean(chris4Engine.tiers.normalized_canonical.recordsById[sunRefId]) &&
+      Boolean(chris4Engine.tiers.normalized_canonical.recordsById[h1RefId]) &&
+      focusedJson.length < normalizedJson.length &&
+      normalizedJson.length < expandedJson.length &&
+      !focusedJson.includes('"children"') &&
+      !normalizedJson.includes('"variantDiffs"'),
+    `CS-P3 Test 6 failed: 3-tier sizing or reference integrity failed (focused=${focusedJson.length}, norm=${normalizedJson.length}, exp=${expandedJson.length})`
+  );
+  canonicalStrengthPhase3TestsPassed.push('6_three_tier_projection_discipline_and_ref_integrity');
+
+  console.log(
+    `Canonical Strength Phase 3 (S05–S07) Verification Suite: ALL ${canonicalStrengthPhase3TestsPassed.length}/6 TESTS PASSED.`
+  );
+
   const combinedBundleOutPath = path.join(outDir, 'chris4-k01-k04-pipeline-bundle.json');
   fs.writeFileSync(
     combinedBundleOutPath,
@@ -6846,6 +7618,9 @@ async function main() {
       k04VerificationTestsPassed: k04TestsPassed,
       k04Phase5TestsPassed: k04Phase5Passed,
       phase6Regression25TestsPassed: k03K04Phase6Tests25Passed,
+      canonicalStrengthPhase1TestsPassed,
+      canonicalStrengthPhase2TestsPassed,
+      canonicalStrengthPhase3TestsPassed,
       phase6TelemetrySummary,
       k02MultiChartSummaries: {
         full16VargaMaster: k02Full.ruleExecutionSummary.countsByStatus,

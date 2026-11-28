@@ -16,6 +16,15 @@ import {
   type PlanetaryStateSubjectName,
 } from './types';
 import { exportR04RuleRegistrySnapshot } from './r04AuthorityRegistry';
+import {
+  CANONICAL_STRENGTH_MATH_MODEL_IDS,
+  CanonicalStrengthMathError,
+  directedCircularArcDeg,
+  normalizeAngle360,
+  rupaToVirupa,
+  shortestCircularArcDeg,
+  virupaToRupa,
+} from '../v2Engine/canonicalStrength/mathematicalPrimitives';
 
 export { UnregisteredMathModelError, UnregisteredRuleError };
 
@@ -1091,6 +1100,56 @@ export const R07_GRAPH_SET_MATH_MODELS: readonly AnalyticalRuleDefinition['mathM
     nullOrZeroBehavior: 'Both empty sets return 0 overlap.',
     formulaSummary: '|setA ∩ setB| / |setA ∪ setB|',
   },
+  {
+    modelId: CANONICAL_STRENGTH_MATH_MODEL_IDS.normalizeAngle360,
+    modelType: 'categorical_lookup',
+    inputUnit: 'degrees',
+    outputUnit: 'degrees_0_to_360',
+    parameters: { interval: '[0, 360)', rejectsNonFinite: true },
+    normalizationBounds: { min: 0, max: 360 },
+    nullOrZeroBehavior: 'Rejects NaN, ±Infinity, and non-finite inputs explicitly.',
+    formulaSummary: '((theta % 360) + 360) % 360',
+  },
+  {
+    modelId: CANONICAL_STRENGTH_MATH_MODEL_IDS.shortestCircularArcDeg,
+    modelType: 'categorical_lookup',
+    inputUnit: 'two_angles_deg',
+    outputUnit: 'degrees_0_to_180',
+    parameters: { undirected: true, rejectsNonFinite: true },
+    normalizationBounds: { min: 0, max: 180 },
+    nullOrZeroBehavior: 'Rejects NaN, ±Infinity, and non-finite inputs explicitly.',
+    formulaSummary: 'min(|N(a) - N(b)|, 360 - |N(a) - N(b)|)',
+  },
+  {
+    modelId: CANONICAL_STRENGTH_MATH_MODEL_IDS.directedCircularArcDeg,
+    modelType: 'categorical_lookup',
+    inputUnit: 'from_to_angles_deg',
+    outputUnit: 'degrees_0_to_360',
+    parameters: { directed: true, rejectsNonFinite: true },
+    normalizationBounds: { min: 0, max: 360 },
+    nullOrZeroBehavior: 'Rejects NaN, ±Infinity, and non-finite inputs explicitly.',
+    formulaSummary: 'N(toDeg - fromDeg)',
+  },
+  {
+    modelId: CANONICAL_STRENGTH_MATH_MODEL_IDS.virupaToRupa,
+    modelType: 'categorical_lookup',
+    inputUnit: 'virupas',
+    outputUnit: 'rupas',
+    parameters: { conversionFactor: 60, preservesNegativeValues: true, preservesFloatPrecision: true },
+    normalizationBounds: null,
+    nullOrZeroBehavior: 'Rejects NaN, ±Infinity, and non-finite inputs; preserves negative values without silent clamping.',
+    formulaSummary: 'rupas = virupas / 60',
+  },
+  {
+    modelId: CANONICAL_STRENGTH_MATH_MODEL_IDS.rupaToVirupa,
+    modelType: 'categorical_lookup',
+    inputUnit: 'rupas',
+    outputUnit: 'virupas',
+    parameters: { conversionFactor: 60, preservesNegativeValues: true, preservesFloatPrecision: true },
+    normalizationBounds: null,
+    nullOrZeroBehavior: 'Rejects NaN, ±Infinity, and non-finite inputs; preserves negative values without silent clamping.',
+    formulaSummary: 'virupas = rupas * 60',
+  },
 ]);
 
 export const R07_MATH_MODEL_BY_ID: Readonly<Record<string, AnalyticalRuleDefinition['mathModel']>> =
@@ -1211,6 +1270,11 @@ export interface MathModelEvaluationContext {
   excludedOrMissingCount?: number;
   setA?: readonly string[];
   setB?: readonly string[];
+  // Canonical Strength Mathematical Primitive Inputs
+  angleA?: number;
+  angleB?: number;
+  fromDeg?: number;
+  toDeg?: number;
 }
 
 export interface MathModelEvaluationResult {
@@ -2301,6 +2365,135 @@ export function evaluateRuleMathModel(
           unionSize: union.length,
         },
       };
+    }
+
+    case CANONICAL_STRENGTH_MATH_MODEL_IDS.normalizeAngle360: {
+      try {
+        const result = normalizeAngle360(rawValue as number);
+        return {
+          modelId,
+          valid: true,
+          normalizedValue: result,
+          normalizedUnit: spec.outputUnit,
+          qualitativeClass: 'normalized_angle_360',
+          formulaTrace: `normalizeAngle360(${String(rawValue)}) = ${result}`,
+          reason: `Normalized finite angle ${String(rawValue)}° to ${result}°.`,
+        };
+      } catch (err) {
+        return {
+          modelId,
+          valid: false,
+          normalizedValue: null,
+          normalizedUnit: spec.outputUnit,
+          qualitativeClass: 'invalid_non_finite',
+          formulaTrace: `normalizeAngle360(${String(rawValue)}) -> rejected`,
+          reason: err instanceof CanonicalStrengthMathError ? err.message : 'Invalid angle input.',
+        };
+      }
+    }
+
+    case CANONICAL_STRENGTH_MATH_MODEL_IDS.shortestCircularArcDeg: {
+      try {
+        const a = context.angleA ?? (rawValue as number);
+        const b = context.angleB as number;
+        const result = shortestCircularArcDeg(a, b);
+        return {
+          modelId,
+          valid: true,
+          normalizedValue: result,
+          normalizedUnit: spec.outputUnit,
+          qualitativeClass: 'shortest_circular_arc',
+          formulaTrace: `shortestCircularArcDeg(${String(a)}, ${String(b)}) = ${result}`,
+          reason: `Computed shortest circular arc ${result}° between ${String(a)}° and ${String(b)}°.`,
+        };
+      } catch (err) {
+        return {
+          modelId,
+          valid: false,
+          normalizedValue: null,
+          normalizedUnit: spec.outputUnit,
+          qualitativeClass: 'invalid_non_finite',
+          formulaTrace: 'shortestCircularArcDeg -> rejected',
+          reason: err instanceof CanonicalStrengthMathError ? err.message : 'Invalid angle inputs.',
+        };
+      }
+    }
+
+    case CANONICAL_STRENGTH_MATH_MODEL_IDS.directedCircularArcDeg: {
+      try {
+        const fromDeg = context.fromDeg ?? (rawValue as number);
+        const toDeg = context.toDeg as number;
+        const result = directedCircularArcDeg(fromDeg, toDeg);
+        return {
+          modelId,
+          valid: true,
+          normalizedValue: result,
+          normalizedUnit: spec.outputUnit,
+          qualitativeClass: 'directed_circular_arc',
+          formulaTrace: `directedCircularArcDeg(${String(fromDeg)}, ${String(toDeg)}) = ${result}`,
+          reason: `Computed directed forward arc ${result}° from ${String(fromDeg)}° to ${String(toDeg)}°.`,
+        };
+      } catch (err) {
+        return {
+          modelId,
+          valid: false,
+          normalizedValue: null,
+          normalizedUnit: spec.outputUnit,
+          qualitativeClass: 'invalid_non_finite',
+          formulaTrace: 'directedCircularArcDeg -> rejected',
+          reason: err instanceof CanonicalStrengthMathError ? err.message : 'Invalid angle inputs.',
+        };
+      }
+    }
+
+    case CANONICAL_STRENGTH_MATH_MODEL_IDS.virupaToRupa: {
+      try {
+        const result = virupaToRupa(rawValue as number);
+        return {
+          modelId,
+          valid: true,
+          normalizedValue: result,
+          normalizedUnit: spec.outputUnit,
+          qualitativeClass: result < 0 ? 'negative_signed_rupas' : 'non_negative_rupas',
+          formulaTrace: `${String(rawValue)} / 60 = ${result}`,
+          reason: `Converted ${String(rawValue)} Virupas to ${result} Rupas at full floating precision.`,
+        };
+      } catch (err) {
+        return {
+          modelId,
+          valid: false,
+          normalizedValue: null,
+          normalizedUnit: spec.outputUnit,
+          qualitativeClass: 'invalid_non_finite',
+          formulaTrace: 'virupaToRupa -> rejected',
+          reason: err instanceof CanonicalStrengthMathError ? err.message : 'Invalid Virupa value.',
+        };
+      }
+    }
+
+    case CANONICAL_STRENGTH_MATH_MODEL_IDS.rupaToVirupa: {
+      try {
+        const result = rupaToVirupa(rawValue as number);
+        return {
+          modelId,
+          valid: true,
+          normalizedValue: result,
+          normalizedUnit: spec.outputUnit,
+          qualitativeClass: result < 0 ? 'negative_signed_virupas' : 'non_negative_virupas',
+          formulaTrace: `${String(rawValue)} * 60 = ${result}`,
+          reason: `Converted ${String(rawValue)} Rupas to ${result} Virupas at full floating precision.`,
+        };
+      } catch (err) {
+        return {
+          modelId,
+          valid: false,
+          normalizedValue: null,
+          normalizedUnit: spec.outputUnit,
+          qualitativeClass: 'invalid_non_finite',
+          formulaTrace: 'rupaToVirupa -> rejected',
+          reason: err instanceof CanonicalStrengthMathError ? err.message : 'Invalid Rupa value.',
+        };
+      }
     }
 
     default:
