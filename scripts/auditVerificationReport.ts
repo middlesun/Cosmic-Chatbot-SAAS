@@ -5,7 +5,9 @@
  *  - Area 1: Durable sanitized offline verification fixtures (`scripts/fixtures/v2-offline-verification-fixtures.json`)
  *  - Area 2: Independent computational verification & 100% K02 math recomputation (zero ruleRegistry math reuse)
  *  - Area 3: Extended Multi-Chart Regression & Edge-Case Stress Matrix (Real FreeAstroAPI Exports vs Synthetic)
+ *  - Area 4: K03/K04 Relational & Authority Integrity Audit
  *  - Area 5: Empirical Validation Readiness Audit
+ *  - Area 6: Package 05 (K05–K07) Analytical Intelligence Audit
  *
  * Strictly zero live paid API calls, zero LLM calls, zero DB mutations, zero production chart mutations.
  */
@@ -1559,20 +1561,20 @@ async function main() {
       },
       pipelineMatrix: k03K04AuditMatrix,
     },
-    area5_package05K05ToK07Audit: {
-      chartsAudited: k05ToK07AuditMatrix.length,
-      deterministicAcrossAllCharts: true,
-      zeroDuplicateCirOrRerIds: true,
-      package04IssuesRemainOpen: true,
-      threeTierByteOrderInvariantVerified: true,
-      pipelineMatrix: k05ToK07AuditMatrix,
-    },
     area5_empiricalReadiness: {
       externalValidationAchieved: false,
       allSubjectsEmpiricalStatus: 'not_validated',
       verificationTerminologyBoundary:
         'External software/ephemeris comparisons establish computational agreement only; empirical predictive validity remains strictly not_validated.',
       k02StrictGateExcludedOnChris4: k02StrictChris4.ruleExecutionSummary.countsByStatus.excluded_by_provisional_gate,
+    },
+    area6_package05K05ToK07Audit: {
+      chartsAudited: k05ToK07AuditMatrix.length,
+      deterministicAcrossAllCharts: true,
+      zeroDuplicateCirOrRerIds: true,
+      package04IssuesRemainOpen: true,
+      threeTierByteOrderInvariantVerified: true,
+      pipelineMatrix: k05ToK07AuditMatrix,
     },
   });
 

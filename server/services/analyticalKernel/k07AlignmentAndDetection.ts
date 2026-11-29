@@ -244,6 +244,17 @@ export interface RawConflictCandidate {
   alignment: PropositionAlignmentAssessment;
   mutuallyExclusiveClaims?: boolean;
   hasQualifiedModification?: boolean;
+  modificationMechanismHint?: 'I04' | 'I05' | 'I06' | 'I07' | null;
+  prerequisiteHint?: {
+    status: 'satisfied' | 'failed' | 'indeterminate';
+    reason?: string;
+  } | null;
+  propagationGates?: {
+    hasValidK04Connectivity?: boolean;
+    targetApplicable?: boolean;
+    qualifiedK05Transmission?: boolean;
+    retainsLineage?: boolean;
+  };
   isConditionalOpposition?: boolean;
   isComplementaryStructure?: boolean;
   isMissingCriticalData?: boolean;
@@ -1288,6 +1299,10 @@ export function detectK07ConflictCandidates(
       interactionRefs: [nb.auditId],
       structuralFindingRefs: [],
       hasQualifiedModification: nb.neechaBhangaQualifies,
+      modificationMechanismHint: nb.neechaBhangaQualifies ? 'I05' : null,
+      prerequisiteHint: nb.neechaBhangaQualifies
+        ? { status: 'satisfied' }
+        : { status: 'failed', reason: 'classical_neecha_bhanga_prerequisites_not_satisfied' },
       sideA: {
         label: `${nb.subject} original D1 debilitation in ${nb.d1Sign} preserved`,
         subject: `planet:${nb.subject}`,
@@ -1362,6 +1377,11 @@ export function detectK07ConflictCandidates(
       interactionRefs: [mod.recordId],
       structuralFindingRefs: [],
       hasQualifiedModification: true,
+      modificationMechanismHint: mod.mechanismClass.startsWith('I05')
+        ? 'I05'
+        : mod.mechanismClass.startsWith('I06')
+        ? 'I06'
+        : 'I04',
       sideA: {
         label: `${mod.targetEntity.id} baseline constraint (${mod.originalConditionLabel})`,
         subject: `${mod.targetEntity.type}:${mod.targetEntity.id}`,
@@ -1465,6 +1485,7 @@ export function detectK07ConflictCandidates(
           interactionRefs: i03Recs.map((r) => r.recordId),
           structuralFindingRefs: [],
           hasQualifiedModification: true,
+          modificationMechanismHint: 'I06',
           sideA: {
             label: `${planet} baseline D1 constraint (${baselineLabel}) intact`,
             subject: `planet:${planet}`,
@@ -2548,7 +2569,9 @@ export function detectK07ConflictCandidates(
     pushCandidate({
       candidateKey: `SYNTH_PROBE_${probe.probeId}`,
       rootGroupKey: probe.rootKey ?? null,
-      dependsOnRootKey: null,
+      dependsOnRootKey: probe.dependsOnRootKey ?? null,
+      propagationMechanism: probe.propagationMechanism,
+      propagationGates: probe.propagationGates,
       conflictFamilies: probe.conflictFamilies,
       primaryConflictFamily: probe.conflictFamilies[0],
       origin: probe.origin,
@@ -2561,15 +2584,27 @@ export function detectK07ConflictCandidates(
       chartFrameRefs: Array.from(new Set([probe.sideA.chartFrame, probe.sideB.chartFrame])),
       temporalScopeRefs: Array.from(new Set([probe.sideA.temporalScope, probe.sideB.temporalScope])),
       contextualAuthorityIds: [],
-      originalStateRefs: [],
-      interactionRefs: [],
+      originalStateRefs: [
+        `obs:${probe.probeId}:sideA:${probe.sideA.subject}:${probe.sideA.claimSignature}`,
+        `obs:${probe.probeId}:sideB:${probe.sideB.subject}:${probe.sideB.claimSignature}`,
+      ],
+      interactionRefs: probe.k05InteractionMechanismId ? [`k05_probe:${probe.k05InteractionMechanismId}:${probe.probeId}`] : [],
       structuralFindingRefs: [],
       sideA: probe.sideA,
       sideB: probe.sideB,
       mutuallyExclusiveClaims: probe.mutuallyExclusiveClaims,
+      hasQualifiedModification:
+        probe.k05InteractionMechanismId != null
+          ? probe.prerequisiteHint?.status !== 'failed' && probe.prerequisiteHint?.status !== 'indeterminate'
+          : undefined,
+      modificationMechanismHint: probe.k05InteractionMechanismId ?? null,
+      prerequisiteHint: probe.prerequisiteHint ?? null,
+      isMissingCriticalData: probe.prerequisiteHint?.status === 'indeterminate' ? true : undefined,
       competingMathInput: probe.competingMath ?? null,
       detectionStatus:
-        probe.sideA.polarity === 'indeterminate' || probe.sideB.polarity === 'indeterminate'
+        probe.sideA.polarity === 'indeterminate' ||
+        probe.sideB.polarity === 'indeterminate' ||
+        probe.prerequisiteHint?.status === 'indeterminate'
           ? 'indeterminate'
           : 'established',
       robustnessStatus: 'untested',
@@ -2579,7 +2614,10 @@ export function detectK07ConflictCandidates(
       conventionSensitive: false,
       sensitivityReasons: [],
       issueRegisterRefs: probe.issueRegisterRefs ?? [],
-      unresolvedConditions: [],
+      unresolvedConditions:
+        probe.prerequisiteHint?.status === 'indeterminate' && probe.prerequisiteHint.reason
+          ? [probe.prerequisiteHint.reason]
+          : [],
       residualFindings: [
         {
           findingKey: `probe_${probe.probeId}`,

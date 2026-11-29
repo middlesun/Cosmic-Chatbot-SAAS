@@ -244,6 +244,7 @@ import {
   K07_SENSITIVITY_CLASS_IDS,
   UnregisteredReconciliationRuleError,
   getK07ReconciliationMechanismRule,
+  getK07ReconciliationRegistrySnapshot,
   validateReconciliationAttempt,
   computeResidualConflictMath,
   evaluateK07ConflictIntelligence,
@@ -10463,6 +10464,462 @@ async function main() {
 
   console.log(
     `>>> Package 05 Phase 7 Verification Suite (K07 Reconciliation & K01-K07 E2E): ALL CRITERIA PASSED (Chris4_CIRs=${chris4K07.countsSummary.totalCirs}, RERs=${chris4K07.countsSummary.totalRers}, RM_Chris4=${chris4K07.countsSummary.mechanismsRepresented}/8, RM_with_temporal_probe=${k07Phase7All8RmProbe.countsSummary.mechanismsRepresented}/8, NCS_active=${chris4K07.natalConflictSignature.countsSummary.activeFingerprintsCount}/10, strictExcluded=${strictExcludedRers.length}, tiers: focused=${effProfile.focusedBytes}B < normalized=${effProfile.normalizedBytes}B < expanded=${effProfile.expandedBytes}B).`
+  );
+
+  // 4m-closure. Package 05 Final Closure Patch — Registry Alignment, Distinct RM01–RM08 Behaviors, Prerequisite & CDG Gate Verification
+  const rmRegistrySnap = getK07ReconciliationRegistrySnapshot();
+  assert(
+    rmRegistrySnap.totalMechanisms === 8 &&
+      rmRegistrySnap.mechanisms.every(
+        (m) =>
+          m.version === '1.0.0' &&
+          m.ruleFamily === 'conflict_reconciliation' &&
+          m.empiricalStatus === 'not_validated' &&
+          m.applicabilityContract.eligibleRelationshipClasses.length > 0 &&
+          Array.isArray(m.prerequisiteContract.requiredPreconditions)
+      ) &&
+      getK07ReconciliationMechanismRule('RM05', '1.0.0').mechanismId === 'RM05',
+    'Closure Patch failed: RM01-RM08 registry snapshot or version match invalid'
+  );
+  let rmVersionMismatchThrew = false;
+  try {
+    getK07ReconciliationMechanismRule('RM05', '9.9.9');
+  } catch (err) {
+    if (err instanceof UnregisteredReconciliationRuleError) {
+      rmVersionMismatchThrew = true;
+    }
+  }
+  assert(
+    rmVersionMismatchThrew,
+    'Closure Patch failed: version mismatch did not throw UnregisteredReconciliationRuleError'
+  );
+
+  const closureProbes = evaluateK07ConflictIntelligence(
+    pChris4.k01Repository,
+    pChris4.k02State,
+    pChris4.k03Authority,
+    pChris4.k04Relational,
+    k05FullChris4,
+    k06Chris4,
+    {
+      strictNonProvisional: false,
+      syntheticConflictProbes: [
+        {
+          probeId: 'p7_closure_rm01_dim',
+          conflictFamilies: ['CF01'],
+          origin: 'primary',
+          subjects: ['planet:Jupiter'],
+          propositionRef: 'prop:closure_rm01_capacity_vs_integrity',
+          analyticalScope: 'closure_rm01',
+          sideA: {
+            label: 'High numerical capacity',
+            subject: 'planet:Jupiter',
+            targetProperty: 'planetary_capacity',
+            proposition: 'jupiter_dimension_profile',
+            chartFrame: 'vedic_lahiri',
+            methodology: 'vedic_parashari',
+            temporalScope: 'natal_invariant',
+            measurementMeaning: 'quantitative_shadbala',
+            units: 'rupas',
+            requiredConditions: 'd1_chart',
+            analyticalObjective: 'planetary_quantitative_capacity',
+            polarity: 'supporting',
+            claimSignature: 'high_rupas',
+          },
+          sideB: {
+            label: 'Operating integrity constraint',
+            subject: 'planet:Jupiter',
+            targetProperty: 'operating_condition',
+            proposition: 'jupiter_dimension_profile',
+            chartFrame: 'vedic_lahiri',
+            methodology: 'vedic_parashari',
+            temporalScope: 'natal_invariant',
+            measurementMeaning: 'operating_avastha',
+            units: 'categorical',
+            requiredConditions: 'd1_chart',
+            analyticalObjective: 'relational_and_modifier_impact',
+            polarity: 'constraining',
+            claimSignature: 'afflicted_operating',
+          },
+        },
+        {
+          probeId: 'p7_closure_rm02_scope',
+          conflictFamilies: ['CF05'],
+          origin: 'primary',
+          subjects: ['planet:Mars'],
+          propositionRef: 'prop:closure_rm02_d1_vs_d9',
+          analyticalScope: 'closure_rm02',
+          sideA: {
+            label: 'D1 debilitation/strain',
+            subject: 'planet:Mars',
+            targetProperty: 'positional_integrity',
+            proposition: 'mars_dignity_frame',
+            chartFrame: 'D1',
+            methodology: 'vedic_parashari',
+            temporalScope: 'natal_invariant',
+            measurementMeaning: 'rashi_dignity',
+            units: 'categorical',
+            requiredConditions: 'd1_chart',
+            analyticalObjective: 'planetary_dignity_and_positional_condition',
+            polarity: 'constraining',
+            claimSignature: 'd1_strained',
+          },
+          sideB: {
+            label: 'D9 vargottama/exalted strength',
+            subject: 'planet:Mars',
+            targetProperty: 'positional_integrity',
+            proposition: 'mars_dignity_frame',
+            chartFrame: 'D9',
+            methodology: 'vedic_parashari',
+            temporalScope: 'natal_invariant',
+            measurementMeaning: 'navamsa_dignity',
+            units: 'categorical',
+            requiredConditions: 'd9_chart',
+            analyticalObjective: 'divisional_structural_consistency',
+            polarity: 'supporting',
+            claimSignature: 'd9_strong',
+          },
+        },
+        {
+          probeId: 'p7_closure_rm05_i05_cancel',
+          conflictFamilies: ['CF08'],
+          origin: 'derived',
+          subjects: ['planet:Venus'],
+          propositionRef: 'prop:closure_rm05_i05_cancellation',
+          analyticalScope: 'closure_rm05_i05',
+          k05InteractionMechanismId: 'I05',
+          sideA: {
+            label: 'I05 qualified cancellation active',
+            subject: 'planet:Venus',
+            targetProperty: 'positional_integrity',
+            proposition: 'venus_i05_probe',
+            chartFrame: 'vedic_lahiri',
+            methodology: 'vedic_parashari',
+            temporalScope: 'natal_invariant',
+            measurementMeaning: 'i05_cancellation',
+            units: 'categorical',
+            requiredConditions: 'i01_true_k05',
+            analyticalObjective: 'relational_and_modifier_impact',
+            polarity: 'supporting',
+            claimSignature: 'i05_qualified',
+          },
+          sideB: {
+            label: 'Baseline positional constraint',
+            subject: 'planet:Venus',
+            targetProperty: 'positional_integrity',
+            proposition: 'venus_i05_probe',
+            chartFrame: 'vedic_lahiri',
+            methodology: 'vedic_parashari',
+            temporalScope: 'natal_invariant',
+            measurementMeaning: 'baseline_constraint',
+            units: 'categorical',
+            requiredConditions: 'd1_chart',
+            analyticalObjective: 'planetary_dignity_and_positional_condition',
+            polarity: 'constraining',
+            claimSignature: 'baseline_constrained',
+          },
+        },
+        {
+          probeId: 'p7_closure_rm05_i06_comp',
+          conflictFamilies: ['CF08'],
+          origin: 'derived',
+          subjects: ['planet:Mercury'],
+          propositionRef: 'prop:closure_rm05_i06_compensation',
+          analyticalScope: 'closure_rm05_i06',
+          k05InteractionMechanismId: 'I06',
+          sideA: {
+            label: 'I06 independent compensating support',
+            subject: 'planet:Mercury',
+            targetProperty: 'operating_condition',
+            proposition: 'mercury_i06_probe',
+            chartFrame: 'vedic_lahiri',
+            methodology: 'vedic_parashari',
+            temporalScope: 'natal_invariant',
+            measurementMeaning: 'i06_compensation',
+            units: 'categorical',
+            requiredConditions: 'i01_true_k05',
+            analyticalObjective: 'relational_and_modifier_impact',
+            polarity: 'supporting',
+            claimSignature: 'i06_compensation_active',
+          },
+          sideB: {
+            label: 'Original operating constraint preserved',
+            subject: 'planet:Mercury',
+            targetProperty: 'operating_condition',
+            proposition: 'mercury_i06_probe',
+            chartFrame: 'vedic_lahiri',
+            methodology: 'vedic_parashari',
+            temporalScope: 'natal_invariant',
+            measurementMeaning: 'baseline_constraint',
+            units: 'categorical',
+            requiredConditions: 'd1_chart',
+            analyticalObjective: 'relational_and_modifier_impact',
+            polarity: 'constraining',
+            claimSignature: 'baseline_retained',
+          },
+        },
+        {
+          probeId: 'p7_closure_rm05_i04_mod',
+          conflictFamilies: ['CF08'],
+          origin: 'derived',
+          subjects: ['planet:Saturn'],
+          propositionRef: 'prop:closure_rm05_i04_modification',
+          analyticalScope: 'closure_rm05_i04',
+          k05InteractionMechanismId: 'I04',
+          sideA: {
+            label: 'I04 qualified rule modification',
+            subject: 'planet:Saturn',
+            targetProperty: 'operating_condition',
+            proposition: 'saturn_i04_probe',
+            chartFrame: 'vedic_lahiri',
+            methodology: 'vedic_parashari',
+            temporalScope: 'natal_invariant',
+            measurementMeaning: 'i04_modification',
+            units: 'categorical',
+            requiredConditions: 'i01_true_k05',
+            analyticalObjective: 'relational_and_modifier_impact',
+            polarity: 'supporting',
+            claimSignature: 'i04_modified',
+          },
+          sideB: {
+            label: 'Original operational restriction',
+            subject: 'planet:Saturn',
+            targetProperty: 'operating_condition',
+            proposition: 'saturn_i04_probe',
+            chartFrame: 'vedic_lahiri',
+            methodology: 'vedic_parashari',
+            temporalScope: 'natal_invariant',
+            measurementMeaning: 'baseline_restriction',
+            units: 'categorical',
+            requiredConditions: 'd1_chart',
+            analyticalObjective: 'relational_and_modifier_impact',
+            polarity: 'constraining',
+            claimSignature: 'baseline_restricted',
+          },
+        },
+        {
+          probeId: 'p7_closure_rm08_failed_prereq',
+          conflictFamilies: ['CF08'],
+          origin: 'derived',
+          subjects: ['planet:Moon'],
+          propositionRef: 'prop:closure_rm08_failed_prereq',
+          analyticalScope: 'closure_failed_prereq',
+          prerequisiteHint: {
+            status: 'failed',
+            reason: 'classical_neecha_bhanga_preconditions_false',
+          },
+          sideA: {
+            label: 'Candidate cancellation failed check',
+            subject: 'planet:Moon',
+            targetProperty: 'positional_integrity',
+            proposition: 'moon_failed_nb',
+            chartFrame: 'vedic_lahiri',
+            methodology: 'vedic_parashari',
+            temporalScope: 'natal_invariant',
+            measurementMeaning: 'failed_prereq',
+            units: 'categorical',
+            requiredConditions: 'i01_false',
+            analyticalObjective: 'relational_and_modifier_impact',
+            polarity: 'supporting',
+            claimSignature: 'nb_candidate_only',
+          },
+          sideB: {
+            label: 'Unmitigated debilitation persists',
+            subject: 'planet:Moon',
+            targetProperty: 'positional_integrity',
+            proposition: 'moon_failed_nb',
+            chartFrame: 'vedic_lahiri',
+            methodology: 'vedic_parashari',
+            temporalScope: 'natal_invariant',
+            measurementMeaning: 'baseline_strain',
+            units: 'categorical',
+            requiredConditions: 'd1_chart',
+            analyticalObjective: 'planetary_dignity_and_positional_condition',
+            polarity: 'constraining',
+            claimSignature: 'strain_persists',
+          },
+        },
+        {
+          probeId: 'p7_closure_cdg_cycle_a',
+          conflictFamilies: ['CF09'],
+          origin: 'primary',
+          subjects: ['planet:Sun'],
+          propositionRef: 'prop:closure_cdg_cycle_a',
+          analyticalScope: 'closure_cdg_cycle',
+          rootKey: 'closure_cdg_a',
+          dependsOnRootKey: 'closure_cdg_b',
+          propagationMechanism: 'mutual_dispositor_cycle_probe',
+          sideA: {
+            label: 'Cycle Node A support',
+            subject: 'planet:Sun',
+            targetProperty: 'dependency_condition',
+            proposition: 'cdg_cycle_a',
+            chartFrame: 'vedic_lahiri',
+            methodology: 'vedic_parashari',
+            temporalScope: 'natal_invariant',
+            measurementMeaning: 'dependency_channel',
+            units: 'categorical',
+            requiredConditions: 'd1_chart',
+            analyticalObjective: 'relational_and_modifier_impact',
+            polarity: 'supporting',
+            claimSignature: 'a_supp',
+          },
+          sideB: {
+            label: 'Cycle Node A constraint',
+            subject: 'planet:Sun',
+            targetProperty: 'dependency_condition',
+            proposition: 'cdg_cycle_a',
+            chartFrame: 'vedic_lahiri',
+            methodology: 'vedic_parashari',
+            temporalScope: 'natal_invariant',
+            measurementMeaning: 'dependency_channel',
+            units: 'categorical',
+            requiredConditions: 'd1_chart',
+            analyticalObjective: 'relational_and_modifier_impact',
+            polarity: 'constraining',
+            claimSignature: 'a_cons',
+          },
+        },
+        {
+          probeId: 'p7_closure_cdg_cycle_b',
+          conflictFamilies: ['CF09'],
+          origin: 'propagated',
+          subjects: ['planet:Saturn'],
+          propositionRef: 'prop:closure_cdg_cycle_b',
+          analyticalScope: 'closure_cdg_cycle',
+          rootKey: 'closure_cdg_b',
+          dependsOnRootKey: 'closure_cdg_a',
+          propagationMechanism: 'mutual_dispositor_cycle_probe',
+          sideA: {
+            label: 'Cycle Node B support',
+            subject: 'planet:Saturn',
+            targetProperty: 'dependency_condition',
+            proposition: 'cdg_cycle_b',
+            chartFrame: 'vedic_lahiri',
+            methodology: 'vedic_parashari',
+            temporalScope: 'natal_invariant',
+            measurementMeaning: 'dependency_channel',
+            units: 'categorical',
+            requiredConditions: 'd1_chart',
+            analyticalObjective: 'relational_and_modifier_impact',
+            polarity: 'supporting',
+            claimSignature: 'b_supp',
+          },
+          sideB: {
+            label: 'Cycle Node B constraint',
+            subject: 'planet:Saturn',
+            targetProperty: 'dependency_condition',
+            proposition: 'cdg_cycle_b',
+            chartFrame: 'vedic_lahiri',
+            methodology: 'vedic_parashari',
+            temporalScope: 'natal_invariant',
+            measurementMeaning: 'dependency_channel',
+            units: 'categorical',
+            requiredConditions: 'd1_chart',
+            analyticalObjective: 'relational_and_modifier_impact',
+            polarity: 'constraining',
+            claimSignature: 'b_cons',
+          },
+        },
+        {
+          probeId: 'p7_closure_cdg_blocked_gate',
+          conflictFamilies: ['CF09'],
+          origin: 'propagated',
+          subjects: ['planet:Mars'],
+          propositionRef: 'prop:closure_cdg_blocked_gate',
+          analyticalScope: 'closure_cdg_gate',
+          dependsOnRootKey: 'closure_cdg_a',
+          propagationGates: {
+            hasValidK04Connectivity: false,
+            targetApplicable: true,
+            qualifiedK05Transmission: false,
+            retainsLineage: true,
+          },
+          sideA: {
+            label: 'Unconnected candidate channel',
+            subject: 'planet:Mars',
+            targetProperty: 'dependency_condition',
+            proposition: 'cdg_blocked_gate',
+            chartFrame: 'vedic_lahiri',
+            methodology: 'vedic_parashari',
+            temporalScope: 'natal_invariant',
+            measurementMeaning: 'dependency_channel',
+            units: 'categorical',
+            requiredConditions: 'd1_chart',
+            analyticalObjective: 'relational_and_modifier_impact',
+            polarity: 'supporting',
+            claimSignature: 'gate_supp',
+          },
+          sideB: {
+            label: 'No valid K04 connectivity',
+            subject: 'planet:Mars',
+            targetProperty: 'dependency_condition',
+            proposition: 'cdg_blocked_gate',
+            chartFrame: 'vedic_lahiri',
+            methodology: 'vedic_parashari',
+            temporalScope: 'natal_invariant',
+            measurementMeaning: 'dependency_channel',
+            units: 'categorical',
+            requiredConditions: 'd1_chart',
+            analyticalObjective: 'relational_and_modifier_impact',
+            polarity: 'constraining',
+            claimSignature: 'gate_cons',
+          },
+        },
+      ],
+    }
+  );
+
+  const rerForProp = (propRef: string) => {
+    const cir = closureProbes.cirRecords.find((c) => c.propositionRef === propRef);
+    return {
+      cir,
+      rer: closureProbes.reconciliationExecutionRecords.find((r) => r.conflictRef === cir?.conflictId),
+    };
+  };
+
+  const cRm01 = rerForProp('prop:closure_rm01_capacity_vs_integrity');
+  const cRm02 = rerForProp('prop:closure_rm02_d1_vs_d9');
+  const cI05 = rerForProp('prop:closure_rm05_i05_cancellation');
+  const cI06 = rerForProp('prop:closure_rm05_i06_compensation');
+  const cI04 = rerForProp('prop:closure_rm05_i04_modification');
+  const cFail = rerForProp('prop:closure_rm08_failed_prereq');
+  const cGateBlocked = rerForProp('prop:closure_cdg_blocked_gate');
+  const cr09EdgeRer = k07Phase7EdgeProbe.reconciliationExecutionRecords.find(
+    (r) => r.conflictRef === cr09ProbeCir?.conflictId
+  );
+
+  assert(
+    cRm01.rer?.mechanismId === 'RM01' &&
+      cRm01.rer?.mechanismOutcomeKind === 'dimensional_partition' &&
+      cRm02.rer?.mechanismId === 'RM02' &&
+      cRm02.rer?.mechanismOutcomeKind === 'frame_or_scope_partition' &&
+      cI05.rer?.mechanismId === 'RM05' &&
+      cI05.rer?.mechanismOutcomeKind === 'i05_qualified_cancellation_with_baseline_preserved' &&
+      cI05.rer?.residualState !== null &&
+      cI05.rer?.originalFindingRefs.length > 0 &&
+      cI06.rer?.mechanismId === 'RM05' &&
+      cI06.rer?.mechanismOutcomeKind === 'i06_independent_compensation_residual_separate' &&
+      cI06.rer?.residualState?.compensatingSupport.separateFromCancellation === true &&
+      cI04.rer?.mechanismId === 'RM05' &&
+      cI04.rer?.mechanismOutcomeKind === 'i04_i07_rule_modification_with_residual' &&
+      cFail.rer?.mechanismId === 'RM08' &&
+      cFail.rer?.executionStatus === 'qualification_failed' &&
+      cFail.rer?.prerequisiteEvaluation.outcome === 'failed' &&
+      cFail.rer?.failedPrerequisites.length > 0 &&
+      cr09EdgeRer?.executionStatus === 'qualification_indeterminate' &&
+      cr09EdgeRer?.prerequisiteEvaluation.outcome === 'indeterminate' &&
+      rm07ProbeRer?.mechanismOutcomeKind === 'computational_quarantine' &&
+      blockedIdenticalRer?.mechanismOutcomeKind === 'intentional_non_resolution' &&
+      closureProbes.conflictDependencyGraph.propagationGatesEnforced.length === 4 &&
+      closureProbes.conflictDependencyGraph.blockedPropagationAttemptsCount >= 1 &&
+      closureProbes.conflictDependencyGraph.cyclesDetectedAndBlockedCount >= 1 &&
+      cGateBlocked.cir?.rootConflictIds.length === 0,
+    'Closure Patch failed: distinct RM01-RM08 execution outcomes, failed-vs-indeterminate prerequisite separation, or CDG gate/cycle blocking failed'
+  );
+
+  console.log(
+    `>>> Package 05 Final Closure Patch Verification Probes: ALL CRITERIA PASSED (Registry=8/8 v1.0.0, distinct I05/I06/I04 RM05 separation, failed vs indeterminate prereqs verified, CDG blockedGates=${closureProbes.conflictDependencyGraph.blockedPropagationAttemptsCount}, blockedCycles=${closureProbes.conflictDependencyGraph.cyclesDetectedAndBlockedCount}).`
   );
 
 

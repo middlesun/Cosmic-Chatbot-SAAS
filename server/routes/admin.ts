@@ -65,6 +65,7 @@ import {
   buildFocusedK01ToK07ConsumptionView,
   evaluateK05ToK07FromK04Bundle,
   exportRuleRegistrySnapshot,
+  getK07ReconciliationRegistrySnapshot,
 } from '../services/analyticalKernel';
 import { sendClientInviteEmail, sendSupportReplyEmail } from '../services/email';
 import {
@@ -3582,10 +3583,86 @@ function assembleV2DiagnosticBundleResponse(params: {
     k01ToK07Bundle,
     { normalizeVolatileFields: true }
   );
+  const stageDurationById = new Map(
+    k01ToK07Bundle.manifest.stages.map((s) => [s.stageId, s.durationMs])
+  );
+  const analyticalKernelStageDurationsMs = {
+    k01Ms: stageDurationById.get('stage1_k01_evidence_repository') ?? null,
+    k02Ms: stageDurationById.get('stage2_k02_planetary_states') ?? null,
+    k03Pass1Ms: stageDurationById.get('stage3_k03_contextual_authority_pass1') ?? null,
+    k04Ms: stageDurationById.get('stage4_k04_relational_intelligence') ?? null,
+    k03Pass2Ms: stageDurationById.get('stage5_k03_relational_enrichment_pass2') ?? null,
+    k05Ms: stageDurationById.get('stage6_k05_interaction_intelligence') ?? null,
+    k06Ms: stageDurationById.get('stage7_k06_structural_intelligence') ?? null,
+    k07Ms: stageDurationById.get('stage8_k07_conflict_intelligence') ?? null,
+    totalPipelineMs: k01ToK07Bundle.manifest.totalDurationMs,
+  };
   const k05InteractionSummary = {
     engineVersion: k01ToK07Bundle.k05Interaction.engineVersion,
     pmlSchemaVersion: k01ToK07Bundle.k05Interaction.pmlSchemaVersion,
+    specGateNotice: k01ToK07Bundle.k05Interaction.specGateNotice,
     focusedConsumption: k01ToK07Bundle.k05Interaction.focusedConsumption,
+    pml: {
+      schemaVersion: k01ToK07Bundle.k05Interaction.pml.schemaVersion,
+      totalEntries: k01ToK07Bundle.k05Interaction.pml.entries.length,
+      countsByEntityKind: k01ToK07Bundle.k05Interaction.pml.countsByEntityKind,
+      countsByTargetProperty: k01ToK07Bundle.k05Interaction.pml.countsByTargetProperty,
+      countsByMechanism: k01ToK07Bundle.k05Interaction.pml.countsByMechanism,
+      entries: k01ToK07Bundle.k05Interaction.pml.entries.map((entry) => ({
+        modificationId: entry.modificationId,
+        sourceEntity: entry.sourceEntity,
+        targetEntity: entry.targetEntity,
+        targetEntityKind: entry.targetEntityKind,
+        targetProperty: entry.targetProperty,
+        mechanism: entry.mechanism,
+        ruleRef: entry.ruleRef,
+        executionOrder: entry.executionOrder,
+        executionStatus: entry.executionStatus,
+        originalState: {
+          qualitativeClass: entry.originalState.qualitativeClass,
+          status: entry.originalState.status,
+          trustCeiling: entry.originalState.trustCeiling,
+        },
+        appliedModification: {
+          operationClass: entry.appliedModification.operationClass,
+          categoricalOutcome: entry.appliedModification.categoricalOutcome,
+          summary: entry.appliedModification.summary,
+        },
+        resultingState: {
+          qualitativeClass: entry.resultingState.qualitativeClass,
+          status: entry.resultingState.status,
+          trustCeiling: entry.resultingState.trustCeiling,
+        },
+        residualState: entry.residualState,
+        independentSupportOrCompensation: entry.independentSupportOrCompensation,
+        unresolvedPrerequisites: entry.unresolvedPrerequisites,
+      })),
+    },
+    qualificationSummary: {
+      countsByResult: k01ToK07Bundle.k05Interaction.qualificationRecords.countsByResult,
+      highStrengthOverrideAttemptsBlocked:
+        k01ToK07Bundle.k05Interaction.qualificationRecords.highStrengthOverrideAttemptsBlocked,
+      ac6ExcludedEvidenceIds:
+        k01ToK07Bundle.k05Interaction.qualificationRecords.ac6ExcludedEvidenceIds,
+      totalEvaluations: k01ToK07Bundle.k05Interaction.qualificationRecords.evaluations.length,
+    },
+    cyclicDispositorSafeguards:
+      k01ToK07Bundle.k05Interaction.dependencyTransmissionRecords.cyclicDispositorSafeguards,
+    neechaBhangaAudit: k01ToK07Bundle.k05Interaction.neechaBhangaAudit,
+    configurationIntegritySummary:
+      k01ToK07Bundle.k05Interaction.configurationIntegrityRecords.map((cfg) => ({
+        configurationEntityId: cfg.configurationEntityId,
+        name: cfg.name,
+        configurationType: cfg.configurationType,
+        chartFrame: cfg.chartFrame,
+        qualificationResult: cfg.qualification.result,
+        purityStatus: cfg.purity.status,
+        integrityStatus: cfg.integrity.status,
+        inCycleBasin: cfg.dependencyExposure.inCycleBasin,
+        executionStatus: cfg.executionStatus,
+      })),
+    unresolvedRequirementsCount: k01ToK07Bundle.k05Interaction.unresolvedRequirements.length,
+    unresolvedRequirements: k01ToK07Bundle.k05Interaction.unresolvedRequirements,
     planetaryHealthProfiles: k01ToK07Bundle.k05Interaction.planetaryHealthProfiles,
     registrySnapshot: k01ToK07Bundle.k05Interaction.registrySnapshot,
     empiricalStatus: k01ToK07Bundle.k05Interaction.empiricalStatus,
@@ -3594,6 +3671,16 @@ function assembleV2DiagnosticBundleResponse(params: {
     engineVersion: k01ToK07Bundle.k06Structural.engineVersion,
     nssSchemaVersion: k01ToK07Bundle.k06Structural.nssSchemaVersion,
     focusedConsumption: k01ToK07Bundle.k06Structural.focusedConsumption,
+    natalStructuralSignature: k01ToK07Bundle.k06Structural.natalStructuralSignature,
+    findingsSummary: k01ToK07Bundle.k06Structural.findings.map((f) => ({
+      findingId: f.id,
+      structuralDimension: f.structuralDimension,
+      findingType: f.findingType,
+      title: `${f.findingType} · ${f.analyticalScope}`,
+      primaryEntities: f.primaryEntities,
+      executionStatus: f.envelope.executionStatus,
+      rationale: f.rationale,
+    })),
     countsSummary: k01ToK07Bundle.k06Structural.countsSummary,
     epistemicGuarantees: k01ToK07Bundle.k06Structural.epistemicGuarantees,
     empiricalStatus: k01ToK07Bundle.k06Structural.empiricalStatus,
@@ -3603,8 +3690,14 @@ function assembleV2DiagnosticBundleResponse(params: {
     cirSchemaVersion: k01ToK07Bundle.k07Conflict.cirSchemaVersion,
     rerSchemaVersion: k01ToK07Bundle.k07Conflict.rerSchemaVersion,
     ncsSchemaVersion: k01ToK07Bundle.k07Conflict.ncsSchemaVersion,
+    reconciliationRegistrySnapshot: getK07ReconciliationRegistrySnapshot(),
     focusedConsumption: k01ToK07Bundle.k07Conflict.focusedConsumption,
+    cirRecords: k01ToK07Bundle.k07Conflict.cirRecords,
+    reconciliationExecutionRecords: k01ToK07Bundle.k07Conflict.reconciliationExecutionRecords,
+    conflictResolutionMatrix: k01ToK07Bundle.k07Conflict.conflictResolutionMatrix,
+    conflictDependencyGraph: k01ToK07Bundle.k07Conflict.conflictDependencyGraph,
     natalConflictSignature: k01ToK07Bundle.k07Conflict.natalConflictSignature,
+    conflictStabilityMatrix: k01ToK07Bundle.k07Conflict.conflictStabilityMatrix,
     fourAxisStatusDistribution: k01ToK07Bundle.k07Conflict.fourAxisStatusDistribution,
     issueRegisterFindingsSummary: k01ToK07Bundle.k07Conflict.issueRegisterFindingsSummary,
     countsSummary: k01ToK07Bundle.k07Conflict.countsSummary,
@@ -3621,6 +3714,7 @@ function assembleV2DiagnosticBundleResponse(params: {
       k05ToK07ManifestSummary: {
         stageOrder: k01ToK07Bundle.manifest.stageOrder,
         totalDurationMs: k01ToK07Bundle.manifest.totalDurationMs,
+        stageDurationsMs: analyticalKernelStageDurationsMs,
         summaryCounts: k01ToK07Bundle.manifest.summaryCounts,
         compatibilityGuarantees: k01ToK07Bundle.manifest.compatibilityGuarantees,
       },
@@ -3738,11 +3832,20 @@ function assembleV2DiagnosticBundleResponse(params: {
     k01ToK04AnalyticalBundleBytes: v2TextEncoder.encode(
       JSON.stringify(sanitizedPayload.k01ToK04AnalyticalBundle)
     ).length,
-    k05ToK07FocusedSummaryBytes: v2TextEncoder.encode(
-      JSON.stringify(sanitizedPayload.k05ToK07FocusedSummary)
+    k05InteractionSummaryBytes: v2TextEncoder.encode(
+      JSON.stringify(sanitizedPayload.k05InteractionSummary)
+    ).length,
+    k06StructuralSummaryBytes: v2TextEncoder.encode(
+      JSON.stringify(sanitizedPayload.k06StructuralSummary)
     ).length,
     k07ConflictSummaryBytes: v2TextEncoder.encode(
       JSON.stringify(sanitizedPayload.k07ConflictSummary)
+    ).length,
+    k05ToK07FocusedSummaryBytes: v2TextEncoder.encode(
+      JSON.stringify(sanitizedPayload.k05ToK07FocusedSummary)
+    ).length,
+    k05ToK07RepresentationEfficiencyBytes: v2TextEncoder.encode(
+      JSON.stringify(sanitizedPayload.k05ToK07RepresentationEfficiency)
     ).length,
     analyticalRuleRegistryBytes: v2TextEncoder.encode(
       JSON.stringify(sanitizedPayload.analyticalRuleRegistry)
@@ -3764,6 +3867,7 @@ function assembleV2DiagnosticBundleResponse(params: {
     ...sanitizedPayload,
     runtimeTelemetry: {
       executionDurationMs,
+      analyticalKernelStageDurationsMs,
       ...heapTelemetry,
       artifactSizesBytes,
     },

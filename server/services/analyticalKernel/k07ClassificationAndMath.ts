@@ -355,16 +355,49 @@ export function detectAndClassifyK07Conflicts(
     }
   }
 
-  // Collect root -> dependent links cleanly
+  // Collect root -> dependent links cleanly with 4-gate enforcement & cycle amplification blocking
   const dependentIdsByRootId = new Map<string, string[]>();
   const rootIdByDependentId = new Map<string, string[]>();
   const conflictDependencyLinks: K07ConflictDependencyLink[] = [];
+  let blockedDependencyPropagationsCount = 0;
+  let cyclesDetectedAndBlockedCount = 0;
+
+  const wouldCreateDirectedCycle = (parentId: string, childId: string): boolean => {
+    if (parentId === childId) return true;
+    // If parentId is already reachable from childId via existing parent -> child edges, adding parentId -> childId closes a directed cycle.
+    const visited = new Set<string>();
+    const queue: string[] = [childId];
+    while (queue.length > 0) {
+      const current = queue.shift()!;
+      if (current === parentId) return true;
+      if (visited.has(current)) continue;
+      visited.add(current);
+      for (const next of dependentIdsByRootId.get(current) ?? []) {
+        if (!visited.has(next)) queue.push(next);
+      }
+    }
+    return false;
+  };
 
   for (const c of sortedCandidates) {
     const childId = conflictIdByCandidateKey.get(c.candidateKey)!;
     if (c.dependsOnRootKey) {
       const parentId = conflictIdByRootKey.get(c.dependsOnRootKey);
       if (parentId && parentId !== childId) {
+        const gates = c.propagationGates;
+        const passesConnectivity = gates?.hasValidK04Connectivity !== false;
+        const passesApplicability = gates?.targetApplicable !== false;
+        const passesTransmission = gates?.qualifiedK05Transmission !== false;
+        const passesLineage = gates?.retainsLineage !== false;
+        if (!passesConnectivity || !passesApplicability || !passesTransmission || !passesLineage) {
+          blockedDependencyPropagationsCount += 1;
+          continue;
+        }
+        if (wouldCreateDirectedCycle(parentId, childId)) {
+          cyclesDetectedAndBlockedCount += 1;
+          continue;
+        }
+
         const depList = dependentIdsByRootId.get(parentId) ?? [];
         if (!depList.includes(childId)) depList.push(childId);
         dependentIdsByRootId.set(parentId, depList);
@@ -381,7 +414,7 @@ export function detectAndClassifyK07Conflicts(
           sharedSubjectOrOrigin: c.dependsOnRootKey,
           validK04RelationshipRequired: true,
           evidenceDeduplicationApplied: true,
-          note: 'Root origin evidence counts once across shared-origin downstream conflicts (K07 §27–§29 / Law 11).',
+          note: 'Root origin evidence counts once across shared-origin downstream conflicts (K07 §27–§29 / Law 11); 4 CDG gates verified and cycles blocked.',
         });
       }
     }
@@ -631,6 +664,8 @@ export function detectAndClassifyK07Conflicts(
         propagatedTrust,
       },
       ruleVersion: K07_RULE_VERSION,
+      modificationMechanismHint: c.modificationMechanismHint ?? null,
+      prerequisiteHint: c.prerequisiteHint ?? null,
       structuredRationale: {
         mechanismSummary: c.mechanismSummary,
         sideASummary: c.sideA.label,
@@ -729,6 +764,8 @@ export function detectAndClassifyK07Conflicts(
       relationshipClassesRepresented,
       unreconcilableComputationalCount: unreconcilableComputationalDiscrepancies.length,
       dependencyLinksCount: conflictDependencyLinks.length,
+      blockedDependencyPropagationsCount,
+      cyclesDetectedAndBlockedCount,
       competingMathProfilesCount: competingMathProfiles.length,
       issueRegisterCirsCount: cirRecords.filter((c) => c.issueRegisterRefs.length > 0).length,
     },

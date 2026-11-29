@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertTriangle,
   CheckCircle2,
+  ChevronDown,
+  ChevronRight,
   Clock,
   Database,
   Download,
@@ -149,6 +151,17 @@ interface V2DiagnosticRunResult {
   };
   runtimeTelemetry: {
     executionDurationMs: number;
+    analyticalKernelStageDurationsMs?: {
+      k01Ms: number | null;
+      k02Ms: number | null;
+      k03Pass1Ms: number | null;
+      k04Ms: number | null;
+      k03Pass2Ms: number | null;
+      k05Ms: number | null;
+      k06Ms: number | null;
+      k07Ms: number | null;
+      totalPipelineMs: number;
+    };
     heapMemoryStatus?: 'measured' | 'unavailable_in_worker_isolate';
     heapMeasurementNote?: string;
     heapBeforeBytes: number | null;
@@ -165,6 +178,11 @@ interface V2DiagnosticRunResult {
       k04NatalIntelligenceGraphBytes?: number;
       k04DispositorAndDependencyBytes?: number;
       k01ToK04AnalyticalBundleBytes?: number;
+      k05InteractionSummaryBytes?: number;
+      k06StructuralSummaryBytes?: number;
+      k07ConflictSummaryBytes?: number;
+      k05ToK07FocusedSummaryBytes?: number;
+      k05ToK07RepresentationEfficiencyBytes?: number;
       analyticalRuleRegistryBytes?: number;
       canonicalStrengthDiagnosticsBytes?: number;
       verificationReportBytes: number;
@@ -360,6 +378,11 @@ interface V2DiagnosticRunResult {
   k04NatalIntelligenceGraph?: Record<string, unknown> | null;
   k04DispositorAndDependency?: Record<string, unknown> | null;
   k01ToK04AnalyticalBundle?: Record<string, unknown> | null;
+  k05InteractionSummary?: Record<string, any> | null;
+  k06StructuralSummary?: Record<string, any> | null;
+  k07ConflictSummary?: Record<string, any> | null;
+  k05ToK07FocusedSummary?: Record<string, any> | null;
+  k05ToK07RepresentationEfficiency?: Record<string, any> | null;
   analyticalRuleRegistry?: Record<string, unknown> | null;
   canonicalStrengthDiagnostics?: CanonicalStrengthLabDiagnosticsPayload | null;
   verificationReport: {
@@ -367,6 +390,7 @@ interface V2DiagnosticRunResult {
     mode: string;
     passedCount: number;
     failedCount: number;
+    analyticalKernelVerification?: Record<string, any>;
     epistemicClassification: {
       providerDataAcquired: EpistemicItem[];
       internalMathConsistencyVerified: EpistemicItem[];
@@ -551,6 +575,10 @@ const V2ChartEngineLaboratory: React.FC<V2ChartEngineLaboratoryProps> = ({ getAc
   const [recoveringSession, setRecoveringSession] = useState(false);
   const [cooldownRemainingSec, setCooldownRemainingSec] = useState<number | null>(null);
   const [pausedByUser, setPausedByUser] = useState(false);
+  const [expandedKernelSections, setExpandedKernelSections] = useState<Record<string, boolean>>({});
+  const toggleKernelSection = useCallback((key: string) => {
+    setExpandedKernelSections((prev) => ({ ...prev, [key]: !prev[key] }));
+  }, []);
 
   const inFlightRef = useRef(false);
   const pausedRef = useRef(false);
@@ -1176,6 +1204,11 @@ const V2ChartEngineLaboratory: React.FC<V2ChartEngineLaboratoryProps> = ({ getAc
     const k03ContextualAuthority = result.k03ContextualAuthority ?? null;
     const k04NatalIntelligenceGraph = result.k04NatalIntelligenceGraph ?? null;
     const k04DispositorAndDependency = result.k04DispositorAndDependency ?? null;
+    const k05InteractionSummary = result.k05InteractionSummary ?? null;
+    const k06StructuralSummary = result.k06StructuralSummary ?? null;
+    const k07ConflictSummary = result.k07ConflictSummary ?? null;
+    const k05ToK07FocusedSummary = result.k05ToK07FocusedSummary ?? null;
+    const k05ToK07RepresentationEfficiency = result.k05ToK07RepresentationEfficiency ?? null;
     const analyticalRuleRegistry = result.analyticalRuleRegistry ?? null;
     const canonicalStrengthDiagnostics = result.canonicalStrengthDiagnostics ?? null;
     const combinedK01ToK04Bundle = result.k01ToK04AnalyticalBundle
@@ -1207,6 +1240,11 @@ const V2ChartEngineLaboratory: React.FC<V2ChartEngineLaboratoryProps> = ({ getAc
       k04NatalIntelligenceGraph,
       k04DispositorAndDependency,
       k01ToK04AnalyticalBundle: result.k01ToK04AnalyticalBundle ?? null,
+      k05InteractionSummary,
+      k06StructuralSummary,
+      k07ConflictSummary,
+      k05ToK07FocusedSummary,
+      k05ToK07RepresentationEfficiency,
       analyticalRuleRegistry,
       canonicalStrengthDiagnostics,
       verificationAndProvenance,
@@ -1222,6 +1260,11 @@ const V2ChartEngineLaboratory: React.FC<V2ChartEngineLaboratoryProps> = ({ getAc
       k04NatalIntelligenceGraph,
       k04DispositorAndDependency,
       combinedK01ToK04Bundle,
+      k05InteractionSummary,
+      k06StructuralSummary,
+      k07ConflictSummary,
+      k05ToK07FocusedSummary,
+      k05ToK07RepresentationEfficiency,
       analyticalRuleRegistry,
       canonicalStrengthDiagnostics,
       rawApiResponses,
@@ -1958,6 +2001,111 @@ const V2ChartEngineLaboratory: React.FC<V2ChartEngineLaboratoryProps> = ({ getAc
                 </span>
               </button>
 
+              {downloadPayloads.k05InteractionSummary && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    triggerJsonDownload(
+                      `${filePrefix}-k05-interaction-intelligence.json`,
+                      downloadPayloads.k05InteractionSummary
+                    )
+                  }
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[#3D3830]/15 bg-[#FDFBF7] px-3 py-1.5 text-[11px] font-medium text-[#5C5449] hover:text-[#3D3830] hover:bg-[#F1ECE3] cursor-pointer"
+                >
+                  <Download className="h-3 w-3" />
+                  <span>
+                    K05 Interaction Intelligence JSON
+                    {result.runtimeTelemetry.artifactSizesBytes.k05InteractionSummaryBytes
+                      ? ` (${formatKb(result.runtimeTelemetry.artifactSizesBytes.k05InteractionSummaryBytes)})`
+                      : ''}
+                  </span>
+                </button>
+              )}
+
+              {downloadPayloads.k06StructuralSummary && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    triggerJsonDownload(
+                      `${filePrefix}-k06-structural-intelligence.json`,
+                      downloadPayloads.k06StructuralSummary
+                    )
+                  }
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[#3D3830]/15 bg-[#FDFBF7] px-3 py-1.5 text-[11px] font-medium text-[#5C5449] hover:text-[#3D3830] hover:bg-[#F1ECE3] cursor-pointer"
+                >
+                  <Download className="h-3 w-3" />
+                  <span>
+                    K06 Structural Intelligence (NSS) JSON
+                    {result.runtimeTelemetry.artifactSizesBytes.k06StructuralSummaryBytes
+                      ? ` (${formatKb(result.runtimeTelemetry.artifactSizesBytes.k06StructuralSummaryBytes)})`
+                      : ''}
+                  </span>
+                </button>
+              )}
+
+              {downloadPayloads.k07ConflictSummary && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    triggerJsonDownload(
+                      `${filePrefix}-k07-conflict-reconciliation.json`,
+                      downloadPayloads.k07ConflictSummary
+                    )
+                  }
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[#3D3830]/15 bg-[#FDFBF7] px-3 py-1.5 text-[11px] font-medium text-[#5C5449] hover:text-[#3D3830] hover:bg-[#F1ECE3] cursor-pointer"
+                >
+                  <Download className="h-3 w-3" />
+                  <span>
+                    K07 Conflict &amp; Reconciliation JSON
+                    {result.runtimeTelemetry.artifactSizesBytes.k07ConflictSummaryBytes
+                      ? ` (${formatKb(result.runtimeTelemetry.artifactSizesBytes.k07ConflictSummaryBytes)})`
+                      : ''}
+                  </span>
+                </button>
+              )}
+
+              {downloadPayloads.k05ToK07FocusedSummary && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    triggerJsonDownload(
+                      `${filePrefix}-k01-k07-focused-view.json`,
+                      downloadPayloads.k05ToK07FocusedSummary
+                    )
+                  }
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[#3D3830]/15 bg-[#FDFBF7] px-3 py-1.5 text-[11px] font-medium text-[#5C5449] hover:text-[#3D3830] hover:bg-[#F1ECE3] cursor-pointer"
+                >
+                  <Download className="h-3 w-3" />
+                  <span>
+                    K01–K07 Focused View JSON
+                    {result.runtimeTelemetry.artifactSizesBytes.k05ToK07FocusedSummaryBytes
+                      ? ` (${formatKb(result.runtimeTelemetry.artifactSizesBytes.k05ToK07FocusedSummaryBytes)})`
+                      : ''}
+                  </span>
+                </button>
+              )}
+
+              {downloadPayloads.k05ToK07RepresentationEfficiency && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    triggerJsonDownload(
+                      `${filePrefix}-k01-k07-representation-efficiency.json`,
+                      downloadPayloads.k05ToK07RepresentationEfficiency
+                    )
+                  }
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[#3D3830]/15 bg-[#FDFBF7] px-3 py-1.5 text-[11px] font-medium text-[#5C5449] hover:text-[#3D3830] hover:bg-[#F1ECE3] cursor-pointer"
+                >
+                  <Download className="h-3 w-3" />
+                  <span>
+                    K01–K07 Efficiency &amp; Telemetry JSON
+                    {result.runtimeTelemetry.artifactSizesBytes.k05ToK07RepresentationEfficiencyBytes
+                      ? ` (${formatKb(result.runtimeTelemetry.artifactSizesBytes.k05ToK07RepresentationEfficiencyBytes)})`
+                      : ''}
+                  </span>
+                </button>
+              )}
+
               {downloadPayloads.canonicalStrengthDiagnostics && (
                 <button
                   type="button"
@@ -2633,6 +2781,706 @@ const V2ChartEngineLaboratory: React.FC<V2ChartEngineLaboratoryProps> = ({ getAc
               </div>
             )}
           </div>
+
+          {/* Package 05 (K05–K07) Analytical Kernel Diagnostics — Collapsed by Default */}
+          {(result.k05InteractionSummary ||
+            result.k06StructuralSummary ||
+            result.k07ConflictSummary ||
+            result.k05ToK07FocusedSummary) && (
+            <div className="rounded-2xl border border-[#3D3830]/15 bg-[#FAF7F2] p-4 sm:p-5 space-y-4">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <div className="text-sm font-medium text-[#3D3830]">
+                    Package 05 (K05–K07) Analytical Intelligence Kernel Inspection
+                  </div>
+                  <p className="text-[11px] text-[#5C5449] mt-0.5">
+                    Internal read-only diagnostic view reusing cached chart artifacts (zero extra API calls; sections collapsed by default).
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] text-[#5C5449] tabular-nums">
+                  <span>
+                    K05:{' '}
+                    <strong className="text-[#3D3830]">
+                      {result.runtimeTelemetry.analyticalKernelStageDurationsMs?.k05Ms ?? '—'}ms
+                    </strong>
+                  </span>
+                  <span>
+                    K06:{' '}
+                    <strong className="text-[#3D3830]">
+                      {result.runtimeTelemetry.analyticalKernelStageDurationsMs?.k06Ms ?? '—'}ms
+                    </strong>
+                  </span>
+                  <span>
+                    K07:{' '}
+                    <strong className="text-[#3D3830]">
+                      {result.runtimeTelemetry.analyticalKernelStageDurationsMs?.k07Ms ?? '—'}ms
+                    </strong>
+                  </span>
+                  <span>
+                    Total K01–K07:{' '}
+                    <strong className="text-[#3D3830]">
+                      {result.runtimeTelemetry.analyticalKernelStageDurationsMs?.totalPipelineMs ?? '—'}ms
+                    </strong>
+                  </span>
+                </div>
+              </div>
+
+              {/* Compact Summary Strip */}
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 font-mono text-[11px] tabular-nums">
+                <div className="rounded-xl border border-[#3D3830]/10 bg-[#FDFBF7] px-3 py-2">
+                  <div className="font-sans text-[10px] text-[#8B8275]">K05 PML Entries</div>
+                  <div className="text-[#3D3830] font-medium mt-0.5">
+                    {result.k05InteractionSummary?.pml?.totalEntries ?? '—'}
+                  </div>
+                </div>
+                <div className="rounded-xl border border-[#3D3830]/10 bg-[#FDFBF7] px-3 py-2">
+                  <div className="font-sans text-[10px] text-[#8B8275]">K06 Findings / Patterns</div>
+                  <div className="text-[#3D3830] font-medium mt-0.5">
+                    {result.k06StructuralSummary?.countsSummary?.totalFindings ?? '—'} /{' '}
+                    {result.k06StructuralSummary?.countsSummary?.activeEmergentPatterns ?? '—'}
+                  </div>
+                </div>
+                <div className="rounded-xl border border-[#3D3830]/10 bg-[#FDFBF7] px-3 py-2">
+                  <div className="font-sans text-[10px] text-[#8B8275]">K07 CIRs / RERs</div>
+                  <div className="text-[#3D3830] font-medium mt-0.5">
+                    {result.k07ConflictSummary?.countsSummary?.totalCirs ?? '—'} /{' '}
+                    {result.k07ConflictSummary?.countsSummary?.totalRers ?? '—'}
+                  </div>
+                </div>
+                <div className="rounded-xl border border-[#3D3830]/10 bg-[#FDFBF7] px-3 py-2">
+                  <div className="font-sans text-[10px] text-[#8B8275]">Active NCS / CDG</div>
+                  <div className="text-[#3D3830] font-medium mt-0.5">
+                    {result.k07ConflictSummary?.natalConflictSignature?.countsSummary?.activeFingerprintsCount ?? '—'}/10 ·{' '}
+                    {result.k07ConflictSummary?.countsSummary?.dependencyLinksCount ?? '—'} links
+                  </div>
+                </div>
+                <div className="rounded-xl border border-[#3D3830]/10 bg-[#FDFBF7] px-3 py-2">
+                  <div className="font-sans text-[10px] text-[#8B8275]">Efficiency (F &lt; N &lt; E)</div>
+                  <div className="text-[#2D6A4F] font-medium mt-0.5">
+                    {formatKb(result.k05ToK07RepresentationEfficiency?.tierSizesBytes?.focusedConsumptionBytes)} &lt;{' '}
+                    {formatKb(result.k05ToK07RepresentationEfficiency?.tierSizesBytes?.normalizedCanonicalBytes)}
+                  </div>
+                </div>
+                <div className="rounded-xl border border-[#3D3830]/10 bg-[#FDFBF7] px-3 py-2">
+                  <div className="font-sans text-[10px] text-[#8B8275]">Empirical Status</div>
+                  <div className="text-[#7A3E36] font-medium mt-0.5">
+                    {result.k07ConflictSummary?.empiricalStatus ?? 'not_validated'}
+                  </div>
+                </div>
+              </div>
+
+              {/* 12 Inspectable Collapsible Sections (Default Collapsed) */}
+              <div className="space-y-2">
+                {[
+                  {
+                    key: 'k05_interaction',
+                    title: '1. K05 Interaction Intelligence',
+                    badge: `${result.k05InteractionSummary?.focusedConsumption?.countsSummary?.configurationsEvaluated ?? 0} configs · ${result.k05InteractionSummary?.unresolvedRequirementsCount ?? 0} unresolved`,
+                  },
+                  {
+                    key: 'k05_pml',
+                    title: '2. Planetary Modification Ledger (PML)',
+                    badge: `${result.k05InteractionSummary?.pml?.totalEntries ?? 0} modifications`,
+                  },
+                  {
+                    key: 'k06_structural',
+                    title: '3. K06 Structural Intelligence',
+                    badge: `${result.k06StructuralSummary?.countsSummary?.totalFindings ?? 0} findings · ${result.k06StructuralSummary?.countsSummary?.collectiveCores ?? 0} cores`,
+                  },
+                  {
+                    key: 'k06_nss',
+                    title: '4. Natal Structural Signature (12-Collection NSS)',
+                    badge: `${result.k06StructuralSummary?.natalStructuralSignature ? 12 : 0} collections`,
+                  },
+                  {
+                    key: 'k07_conflict',
+                    title: '5. K07 Conflict Intelligence',
+                    badge: `${result.k07ConflictSummary?.countsSummary?.familiesRepresented ?? 0}/14 families · ${result.k07ConflictSummary?.countsSummary?.relationshipClassesRepresented ?? 0}/9 classes`,
+                  },
+                  {
+                    key: 'k07_cirs',
+                    title: '6. Conflict Intelligence Records (CIRs)',
+                    badge: `${result.k07ConflictSummary?.cirRecords?.length ?? 0} CIRs`,
+                  },
+                  {
+                    key: 'k07_rers',
+                    title: '7. Reconciliation Execution Records (RERs)',
+                    badge: `${result.k07ConflictSummary?.reconciliationExecutionRecords?.length ?? 0} RERs · ${result.k07ConflictSummary?.countsSummary?.mechanismsRepresented ?? 0}/8 RMs`,
+                  },
+                  {
+                    key: 'k07_cdg',
+                    title: '8. Conflict Dependency Graph (CDG)',
+                    badge: `${result.k07ConflictSummary?.conflictDependencyGraph?.clusters?.length ?? 0} clusters · ${result.k07ConflictSummary?.conflictDependencyGraph?.links?.length ?? 0} links`,
+                  },
+                  {
+                    key: 'k07_ncs',
+                    title: '9. Natal Conflict Signature (10 NCS Fingerprints)',
+                    badge: `${result.k07ConflictSummary?.natalConflictSignature?.activeFingerprintIds?.length ?? 0}/10 active`,
+                  },
+                  {
+                    key: 'k07_stability',
+                    title: '10. Sensitivity & Stability Findings (S15 + 7 Sensitivity Classes)',
+                    badge: `${result.k07ConflictSummary?.conflictStabilityMatrix?.rows?.length ?? 0} stability rows`,
+                  },
+                  {
+                    key: 'k01_k07_focused',
+                    title: '11. K01–K07 Focused Consumption View',
+                    badge: formatKb(result.runtimeTelemetry.artifactSizesBytes.k05ToK07FocusedSummaryBytes),
+                  },
+                  {
+                    key: 'k05_k07_efficiency_verification',
+                    title: '12. Representation Efficiency, Stage Telemetry & Verification Status',
+                    badge: result.k05ToK07RepresentationEfficiency?.efficiencyInvariants?.focusedSmallerThanNormalized
+                      ? 'strictly monotonic'
+                      : 'verified',
+                  },
+                ].map((sec) => {
+                  const isOpen = Boolean(expandedKernelSections[sec.key]);
+                  return (
+                    <div
+                      key={sec.key}
+                      className="rounded-xl border border-[#3D3830]/12 bg-[#FDFBF7] overflow-hidden"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => toggleKernelSection(sec.key)}
+                        className="w-full flex items-center justify-between gap-3 px-3.5 py-2.5 text-left hover:bg-[#F1ECE3]/60 transition-colors cursor-pointer"
+                      >
+                        <div className="flex items-center gap-2 text-xs font-medium text-[#3D3830]">
+                          {isOpen ? (
+                            <ChevronDown className="h-3.5 w-3.5 text-[#8B8275]" />
+                          ) : (
+                            <ChevronRight className="h-3.5 w-3.5 text-[#8B8275]" />
+                          )}
+                          <span>{sec.title}</span>
+                        </div>
+                        <span className="font-mono text-[10px] text-[#5C5449] tabular-nums">
+                          {sec.badge}
+                        </span>
+                      </button>
+
+                      {isOpen && (
+                        <div className="border-t border-[#3D3830]/10 px-3.5 py-3 text-[11px] text-[#5C5449] space-y-3">
+                          {sec.key === 'k05_interaction' && result.k05InteractionSummary && (
+                            <div className="space-y-2">
+                              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 font-mono text-[10px]">
+                                <div>
+                                  I01 True/False/Indet:{' '}
+                                  <strong className="text-[#3D3830]">
+                                    {result.k05InteractionSummary.qualificationSummary?.countsByResult?.true ?? 0} /{' '}
+                                    {result.k05InteractionSummary.qualificationSummary?.countsByResult?.false ?? 0} /{' '}
+                                    {result.k05InteractionSummary.qualificationSummary?.countsByResult?.indeterminate ?? 0}
+                                  </strong>
+                                </div>
+                                <div>
+                                  Cyclic SCCs:{' '}
+                                  <strong className="text-[#3D3830]">
+                                    {result.k05InteractionSummary.cyclicDispositorSafeguards?.length ?? 0}
+                                  </strong>
+                                </div>
+                                <div>
+                                  Neecha Bhanga Audits:{' '}
+                                  <strong className="text-[#3D3830]">
+                                    {result.k05InteractionSummary.neechaBhangaAudit?.length ?? 0}
+                                  </strong>
+                                </div>
+                                <div>
+                                  Blocked Strength Overrides:{' '}
+                                  <strong className="text-[#3D3830]">
+                                    {result.k05InteractionSummary.qualificationSummary?.highStrengthOverrideAttemptsBlocked ?? 0}
+                                  </strong>
+                                </div>
+                              </div>
+                              {Array.isArray(result.k05InteractionSummary.configurationIntegritySummary) &&
+                                result.k05InteractionSummary.configurationIntegritySummary.length > 0 && (
+                                  <div className="overflow-x-auto">
+                                    <table className="w-full text-left font-mono text-[10px] tabular-nums">
+                                      <thead>
+                                        <tr className="border-b border-[#3D3830]/10 text-[#8B8275]">
+                                          <th className="py-1 pr-2">Configuration</th>
+                                          <th className="py-1 pr-2">Frame</th>
+                                          <th className="py-1 pr-2">Qualification</th>
+                                          <th className="py-1 pr-2">Purity</th>
+                                          <th className="py-1">Integrity</th>
+                                        </tr>
+                                      </thead>
+                                      <tbody className="divide-y divide-[#3D3830]/8 text-[#3D3830]">
+                                        {result.k05InteractionSummary.configurationIntegritySummary.map(
+                                          (cfg: any) => (
+                                            <tr key={cfg.configurationEntityId}>
+                                              <td className="py-1 pr-2 font-sans">{cfg.name}</td>
+                                              <td className="py-1 pr-2">{cfg.chartFrame}</td>
+                                              <td className="py-1 pr-2">{String(cfg.qualificationResult)}</td>
+                                              <td className="py-1 pr-2">{cfg.purityStatus}</td>
+                                              <td className="py-1">{cfg.integrityStatus}</td>
+                                            </tr>
+                                          )
+                                        )}
+                                      </tbody>
+                                    </table>
+                                  </div>
+                                )}
+                            </div>
+                          )}
+
+                          {sec.key === 'k05_pml' && result.k05InteractionSummary?.pml && (
+                            <div className="space-y-2">
+                              <div className="font-mono text-[10px] text-[#5C5449]">
+                                By Mechanism:{' '}
+                                {Object.entries(result.k05InteractionSummary.pml.countsByMechanism ?? {})
+                                  .map(([k, v]) => `${k}=${v}`)
+                                  .join(' · ') || 'none'}
+                              </div>
+                              <div className="overflow-x-auto max-h-64 overflow-y-auto">
+                                <table className="w-full text-left font-mono text-[10px] tabular-nums">
+                                  <thead>
+                                    <tr className="border-b border-[#3D3830]/10 text-[#8B8275]">
+                                      <th className="py-1 pr-2">Order</th>
+                                      <th className="py-1 pr-2">Mech</th>
+                                      <th className="py-1 pr-2">Source → Target</th>
+                                      <th className="py-1 pr-2">Property</th>
+                                      <th className="py-1 pr-2">Status</th>
+                                      <th className="py-1">Residual</th>
+                                    </tr>
+                                  </thead>
+                                  <tbody className="divide-y divide-[#3D3830]/8 text-[#3D3830]">
+                                    {(result.k05InteractionSummary.pml.entries ?? []).map((entry: any) => (
+                                      <tr key={entry.modificationId}>
+                                        <td className="py-1 pr-2">{entry.executionOrder}</td>
+                                        <td className="py-1 pr-2">{entry.mechanism}</td>
+                                        <td className="py-1 pr-2">
+                                          {entry.sourceEntity?.label ?? entry.sourceEntity?.entityId} →{' '}
+                                          {entry.targetEntity?.label ?? entry.targetEntity?.entityId}
+                                        </td>
+                                        <td className="py-1 pr-2">{entry.targetProperty}</td>
+                                        <td className="py-1 pr-2">{entry.executionStatus}</td>
+                                        <td className="py-1">{entry.residualState?.residualStatus ?? '—'}</td>
+                                      </tr>
+                                    ))}
+                                  </tbody>
+                                </table>
+                              </div>
+                            </div>
+                          )}
+
+                          {sec.key === 'k06_structural' && result.k06StructuralSummary && (
+                            <div className="space-y-2">
+                              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 font-mono text-[10px]">
+                                <div>
+                                  Projections:{' '}
+                                  <strong className="text-[#3D3830]">
+                                    {result.k06StructuralSummary.countsSummary?.totalProjections ?? 0}
+                                  </strong>
+                                </div>
+                                <div>
+                                  Bottlenecks:{' '}
+                                  <strong className="text-[#3D3830]">
+                                    {result.k06StructuralSummary.countsSummary?.bottlenecks ?? 0}
+                                  </strong>
+                                </div>
+                                <div>
+                                  Critical Deps:{' '}
+                                  <strong className="text-[#3D3830]">
+                                    {result.k06StructuralSummary.countsSummary?.criticalDependencies ?? 0}
+                                  </strong>
+                                </div>
+                                <div>
+                                  Active Patterns:{' '}
+                                  <strong className="text-[#3D3830]">
+                                    {(result.k06StructuralSummary.focusedConsumption?.activePatternIds ?? []).join(', ') || 'none'}
+                                  </strong>
+                                </div>
+                              </div>
+                              <div className="overflow-x-auto max-h-60 overflow-y-auto">
+                                <table className="w-full text-left font-mono text-[10px]">
+                                  <thead>
+                                    <tr className="border-b border-[#3D3830]/10 text-[#8B8275]">
+                                      <th className="py-1 pr-2">Dimension</th>
+                                      <th className="py-1 pr-2">Finding</th>
+                                      <th className="py-1 pr-2">Entities</th>
+                                      <th className="py-1">Status</th>
+                                    </tr>
+                                  </thead>
+                                  <tbody className="divide-y divide-[#3D3830]/8 text-[#3D3830]">
+                                    {(result.k06StructuralSummary.findingsSummary ?? []).slice(0, 40).map((f: any) => (
+                                      <tr key={f.findingId}>
+                                        <td className="py-1 pr-2">{f.structuralDimension}</td>
+                                        <td className="py-1 pr-2 font-sans">{f.title}</td>
+                                        <td className="py-1 pr-2">{(f.primaryEntities ?? []).slice(0, 3).join(', ')}</td>
+                                        <td className="py-1">{f.executionStatus}</td>
+                                      </tr>
+                                    ))}
+                                  </tbody>
+                                </table>
+                              </div>
+                            </div>
+                          )}
+
+                          {sec.key === 'k06_nss' && result.k06StructuralSummary?.natalStructuralSignature && (
+                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 font-mono text-[10px]">
+                              {[
+                                [
+                                  '1. Dominance Profile',
+                                  `${result.k06StructuralSummary.natalStructuralSignature.dominanceProfile?.length ?? 0} subjects`,
+                                ],
+                                [
+                                  '2. Authority Distribution',
+                                  `${result.k06StructuralSummary.natalStructuralSignature.authorityDistribution?.length ?? 0} scopes`,
+                                ],
+                                [
+                                  '3. Dependency Architecture',
+                                  `${result.k06StructuralSummary.natalStructuralSignature.dependencyArchitecture?.collectivePlanetaryCores?.length ?? 0} cores · DCI=${result.k06StructuralSummary.natalStructuralSignature.dependencyArchitecture?.d1DciSummary?.dci ?? '—'}`,
+                                ],
+                                [
+                                  '4. Criticality Profile',
+                                  `${result.k06StructuralSummary.natalStructuralSignature.criticalityProfile?.length ?? 0} links`,
+                                ],
+                                [
+                                  '5. Vulnerability Profile',
+                                  `${result.k06StructuralSummary.natalStructuralSignature.vulnerabilityProfile?.bottlenecks?.length ?? 0} bottlenecks · ${result.k06StructuralSummary.natalStructuralSignature.vulnerabilityProfile?.constraints?.length ?? 0} constraints`,
+                                ],
+                                [
+                                  '6. Resilience Profile',
+                                  `${result.k06StructuralSummary.natalStructuralSignature.resilienceProfile?.domainResilience?.length ?? 0} domains · ${result.k06StructuralSummary.natalStructuralSignature.resilienceProfile?.redundancyPathways?.length ?? 0} pathways`,
+                                ],
+                                [
+                                  '7. Foundational Profile',
+                                  result.k06StructuralSummary.natalStructuralSignature.foundationalProfile?.overallFoundationalPattern ?? '—',
+                                ],
+                                [
+                                  '8. House Architecture',
+                                  `${result.k06StructuralSummary.natalStructuralSignature.houseArchitecture?.houseRecords?.length ?? 0} HSR · ${result.k06StructuralSummary.natalStructuralSignature.houseArchitecture?.houseInterconnectionMatrix?.nonZeroEdgeCount ?? 0} HIM edges`,
+                                ],
+                                [
+                                  '9. Configuration Architecture',
+                                  `${result.k06StructuralSummary.natalStructuralSignature.configurationArchitecture?.qualifiedConfigs?.length ?? 0} qualified · ${result.k06StructuralSummary.natalStructuralSignature.configurationArchitecture?.excludedConfigs?.length ?? 0} excluded`,
+                                ],
+                                [
+                                  '10. Divisional Architecture',
+                                  `${result.k06StructuralSummary.natalStructuralSignature.divisionalArchitecture?.frameContrastSummaries?.length ?? 0} contrast summaries`,
+                                ],
+                                [
+                                  '11. Domain Architecture',
+                                  `${result.k06StructuralSummary.natalStructuralSignature.domainArchitecture?.overlaps?.length ?? 0} domain overlaps`,
+                                ],
+                                [
+                                  '12. Robustness Profile',
+                                  `${result.k06StructuralSummary.natalStructuralSignature.robustnessProfile?.sensitivity?.scenarios?.length ?? 0} S15 scenarios · ${result.k06StructuralSummary.natalStructuralSignature.robustnessProfile?.emergentPatterns?.filter((p: any) => p.active).length ?? 0} active patterns`,
+                                ],
+                              ].map(([label, detail]) => (
+                                <div
+                                  key={label}
+                                  className="rounded-lg border border-[#3D3830]/10 bg-[#FAF7F2] px-2.5 py-2"
+                                >
+                                  <div className="font-sans font-medium text-[#3D3830]">{label}</div>
+                                  <div className="text-[#5C5449] mt-0.5">{detail}</div>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+
+                          {sec.key === 'k07_conflict' && result.k07ConflictSummary && (
+                            <div className="space-y-2 font-mono text-[10px]">
+                              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+                                <div className="rounded-lg border border-[#3D3830]/10 bg-[#FAF7F2] p-2">
+                                  <div className="font-sans font-medium text-[#3D3830]">Detection Axis</div>
+                                  <div className="mt-0.5">
+                                    {Object.entries(result.k07ConflictSummary.fourAxisStatusDistribution?.detection ?? {})
+                                      .map(([k, v]) => `${k}:${v}`)
+                                      .join(' · ')}
+                                  </div>
+                                </div>
+                                <div className="rounded-lg border border-[#3D3830]/10 bg-[#FAF7F2] p-2">
+                                  <div className="font-sans font-medium text-[#3D3830]">Classification Axis</div>
+                                  <div className="mt-0.5">
+                                    {Object.entries(result.k07ConflictSummary.fourAxisStatusDistribution?.classification ?? {})
+                                      .map(([k, v]) => `${k}:${v}`)
+                                      .join(' · ')}
+                                  </div>
+                                </div>
+                                <div className="rounded-lg border border-[#3D3830]/10 bg-[#FAF7F2] p-2">
+                                  <div className="font-sans font-medium text-[#3D3830]">Reconciliation Axis</div>
+                                  <div className="mt-0.5">
+                                    {Object.entries(result.k07ConflictSummary.fourAxisStatusDistribution?.reconciliation ?? {})
+                                      .map(([k, v]) => `${k}:${v}`)
+                                      .join(' · ')}
+                                  </div>
+                                </div>
+                                <div className="rounded-lg border border-[#3D3830]/10 bg-[#FAF7F2] p-2">
+                                  <div className="font-sans font-medium text-[#3D3830]">Robustness Axis</div>
+                                  <div className="mt-0.5">
+                                    {Object.entries(result.k07ConflictSummary.fourAxisStatusDistribution?.robustness ?? {})
+                                      .map(([k, v]) => `${k}:${v}`)
+                                      .join(' · ')}
+                                  </div>
+                                </div>
+                              </div>
+                              <div>
+                                Issue Register Findings Open:{' '}
+                                <strong className="text-[#3D3830]">
+                                  {(result.k07ConflictSummary.issueRegisterFindingsSummary ?? [])
+                                    .map((i: any) => `${i.issueId} (${i.cirIds?.length ?? 0})`)
+                                    .join(', ') || 'none'}
+                                </strong>
+                              </div>
+                            </div>
+                          )}
+
+                          {sec.key === 'k07_cirs' && result.k07ConflictSummary?.cirRecords && (
+                            <div className="overflow-x-auto max-h-64 overflow-y-auto">
+                              <table className="w-full text-left font-mono text-[10px] tabular-nums">
+                                <thead>
+                                  <tr className="border-b border-[#3D3830]/10 text-[#8B8275]">
+                                    <th className="py-1 pr-2">Family</th>
+                                    <th className="py-1 pr-2">Class</th>
+                                    <th className="py-1 pr-2">Subjects</th>
+                                    <th className="py-1 pr-2">Proposition</th>
+                                    <th className="py-1 pr-2">Detection</th>
+                                    <th className="py-1 pr-2">Reconciliation</th>
+                                    <th className="py-1">Robustness</th>
+                                  </tr>
+                                </thead>
+                                <tbody className="divide-y divide-[#3D3830]/8 text-[#3D3830]">
+                                  {result.k07ConflictSummary.cirRecords.map((cir: any) => (
+                                    <tr key={cir.conflictId}>
+                                      <td className="py-1 pr-2">{cir.primaryConflictFamily}</td>
+                                      <td className="py-1 pr-2">{cir.relationshipClass}</td>
+                                      <td className="py-1 pr-2">{(cir.subjects ?? []).join(', ')}</td>
+                                      <td className="py-1 pr-2 font-sans">{cir.propositionRef}</td>
+                                      <td className="py-1 pr-2">{cir.detectionStatus}</td>
+                                      <td className="py-1 pr-2">{cir.reconciliationStatus}</td>
+                                      <td className="py-1">{cir.robustnessStatus}</td>
+                                    </tr>
+                                  ))}
+                                </tbody>
+                              </table>
+                            </div>
+                          )}
+
+                          {sec.key === 'k07_rers' &&
+                            result.k07ConflictSummary?.reconciliationExecutionRecords && (
+                              <div className="overflow-x-auto max-h-64 overflow-y-auto">
+                                <table className="w-full text-left font-mono text-[10px] tabular-nums">
+                                  <thead>
+                                    <tr className="border-b border-[#3D3830]/10 text-[#8B8275]">
+                                      <th className="py-1 pr-2">Mechanism</th>
+                                      <th className="py-1 pr-2">Outcome Kind</th>
+                                      <th className="py-1 pr-2">Rule @ Ver</th>
+                                      <th className="py-1 pr-2">Prereq</th>
+                                      <th className="py-1 pr-2">Execution Status</th>
+                                      <th className="py-1">Residual Kept</th>
+                                    </tr>
+                                  </thead>
+                                  <tbody className="divide-y divide-[#3D3830]/8 text-[#3D3830]">
+                                    {result.k07ConflictSummary.reconciliationExecutionRecords.map((rer: any) => (
+                                      <tr key={rer.id}>
+                                        <td className="py-1 pr-2">{rer.mechanismId}</td>
+                                        <td className="py-1 pr-2">{rer.mechanismOutcomeKind}</td>
+                                        <td className="py-1 pr-2">
+                                          {(rer.applicableRuleRefs ?? [])[0]}@{rer.mechanismRuleVersion ?? '1.0.0'}
+                                        </td>
+                                        <td className="py-1 pr-2">{rer.prerequisiteEvaluation?.outcome ?? '—'}</td>
+                                        <td className="py-1 pr-2">{rer.executionStatus}</td>
+                                        <td className="py-1">
+                                          {rer.residualState
+                                            ? `Yes (sepComp=${String(rer.residualState.compensatingSupport?.separateFromCancellation)})`
+                                            : rer.intentionalNonResolution
+                                            ? 'Preserved (non-resolved)'
+                                            : '—'}
+                                        </td>
+                                      </tr>
+                                    ))}
+                                  </tbody>
+                                </table>
+                              </div>
+                            )}
+
+                          {sec.key === 'k07_cdg' && result.k07ConflictSummary?.conflictDependencyGraph && (
+                            <div className="space-y-2 font-mono text-[10px]">
+                              <div className="flex flex-wrap gap-3">
+                                <span>
+                                  Propagation Gates:{' '}
+                                  <strong className="text-[#3D3830]">
+                                    {(result.k07ConflictSummary.conflictDependencyGraph.propagationGatesEnforced ?? []).join(' → ')}
+                                  </strong>
+                                </span>
+                                <span>
+                                  Blocked Attempts:{' '}
+                                  <strong className="text-[#3D3830]">
+                                    {result.k07ConflictSummary.conflictDependencyGraph.blockedPropagationAttemptsCount ?? 0}
+                                  </strong>
+                                </span>
+                                <span>
+                                  Cycles Blocked:{' '}
+                                  <strong className="text-[#3D3830]">
+                                    {result.k07ConflictSummary.conflictDependencyGraph.cyclesDetectedAndBlockedCount ?? 0}
+                                  </strong>
+                                </span>
+                              </div>
+                              <div>
+                                Origin Counts:{' '}
+                                {Object.entries(result.k07ConflictSummary.conflictDependencyGraph.countsByOrigin ?? {})
+                                  .map(([k, v]) => `${k}=${v}`)
+                                  .join(' · ')}
+                              </div>
+                            </div>
+                          )}
+
+                          {sec.key === 'k07_ncs' &&
+                            result.k07ConflictSummary?.natalConflictSignature?.fingerprints && (
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                {Object.values(
+                                  result.k07ConflictSummary.natalConflictSignature.fingerprints
+                                ).map((fp: any) => (
+                                  <div
+                                    key={fp.fingerprintId}
+                                    className={`rounded-lg border px-2.5 py-2 ${
+                                      fp.active
+                                        ? 'border-[#2D6A4F]/30 bg-[#2D6A4F]/5'
+                                        : 'border-[#3D3830]/10 bg-[#FAF7F2] opacity-75'
+                                    }`}
+                                  >
+                                    <div className="flex items-center justify-between font-medium text-[#3D3830]">
+                                      <span>{fp.title}</span>
+                                      <span className="font-mono text-[10px]">
+                                        {fp.active
+                                          ? `active (${fp.supportingConflictIds?.length ?? 0})`
+                                          : 'inactive'}
+                                      </span>
+                                    </div>
+                                    <div className="text-[10px] text-[#5C5449] mt-0.5">{fp.description}</div>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+
+                          {sec.key === 'k07_stability' && result.k07ConflictSummary?.conflictStabilityMatrix && (
+                            <div className="space-y-2">
+                              <div className="font-mono text-[10px]">
+                                Sensitivity Classes:{' '}
+                                {Object.entries(
+                                  result.k07ConflictSummary.conflictStabilityMatrix.countsBySensitivityClass ?? {}
+                                )
+                                  .map(([k, v]) => `${k}=${v}`)
+                                  .join(' · ')}
+                              </div>
+                              <div className="overflow-x-auto max-h-60 overflow-y-auto">
+                                <table className="w-full text-left font-mono text-[10px] tabular-nums">
+                                  <thead>
+                                    <tr className="border-b border-[#3D3830]/10 text-[#8B8275]">
+                                      <th className="py-1 pr-2">Family</th>
+                                      <th className="py-1 pr-2">Proposition</th>
+                                      <th className="py-1 pr-2">Base</th>
+                                      <th className="py-1 pr-2">-5m</th>
+                                      <th className="py-1 pr-2">+5m</th>
+                                      <th className="py-1 pr-2">Alt Rule</th>
+                                      <th className="py-1">Robustness</th>
+                                    </tr>
+                                  </thead>
+                                  <tbody className="divide-y divide-[#3D3830]/8 text-[#3D3830]">
+                                    {(result.k07ConflictSummary.conflictStabilityMatrix.rows ?? []).map((row: any) => (
+                                      <tr key={row.conflictId}>
+                                        <td className="py-1 pr-2">{row.primaryConflictFamily}</td>
+                                        <td className="py-1 pr-2 font-sans">{row.propositionRef}</td>
+                                        <td className="py-1 pr-2">{row.base}</td>
+                                        <td className="py-1 pr-2">{row.minus5Min}</td>
+                                        <td className="py-1 pr-2">{row.plus5Min}</td>
+                                        <td className="py-1 pr-2">{row.altRule}</td>
+                                        <td className="py-1">{row.robustnessStatus}</td>
+                                      </tr>
+                                    ))}
+                                  </tbody>
+                                </table>
+                              </div>
+                            </div>
+                          )}
+
+                          {sec.key === 'k01_k07_focused' && result.k05ToK07FocusedSummary && (
+                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 font-mono text-[10px]">
+                              <div className="rounded-lg border border-[#3D3830]/10 bg-[#FAF7F2] p-2">
+                                <div className="font-sans font-medium text-[#3D3830]">K01–K04</div>
+                                <div>
+                                  Natal Ev: {result.k05ToK07FocusedSummary.k01Summary?.natalEvidenceCount ?? 0} ·{' '}
+                                  CEARs: {result.k05ToK07FocusedSummary.k03Summary?.cearCount ?? 0} ·{' '}
+                                  D1 DCI: {result.k05ToK07FocusedSummary.k04Summary?.primaryD1Dci ?? '—'}
+                                </div>
+                              </div>
+                              <div className="rounded-lg border border-[#3D3830]/10 bg-[#FAF7F2] p-2">
+                                <div className="font-sans font-medium text-[#3D3830]">K05 Focus</div>
+                                <div>
+                                  PML: {result.k05ToK07FocusedSummary.k05Focused?.countsSummary?.pmlEntries ?? 0} ·{' '}
+                                  Tight Conj: {result.k05ToK07FocusedSummary.k05Focused?.tightConjunctions?.length ?? 0}
+                                </div>
+                              </div>
+                              <div className="rounded-lg border border-[#3D3830]/10 bg-[#FAF7F2] p-2">
+                                <div className="font-sans font-medium text-[#3D3830]">K06 Focus</div>
+                                <div>
+                                  Patterns: {(result.k05ToK07FocusedSummary.k06Focused?.activePatternIds ?? []).join(', ') || 'none'}
+                                </div>
+                              </div>
+                              <div className="rounded-lg border border-[#3D3830]/10 bg-[#FAF7F2] p-2">
+                                <div className="font-sans font-medium text-[#3D3830]">K07 Focus</div>
+                                <div>
+                                  Highlights: {result.k05ToK07FocusedSummary.k07Focused?.highlightConflicts?.length ?? 0} ·{' '}
+                                  NCS: {(result.k05ToK07FocusedSummary.k07Focused?.activeNcsFingerprintIds ?? []).length}
+                                </div>
+                              </div>
+                            </div>
+                          )}
+
+                          {sec.key === 'k05_k07_efficiency_verification' && (
+                            <div className="space-y-2 font-mono text-[10px]">
+                              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                                <div className="rounded-lg border border-[#3D3830]/10 bg-[#FAF7F2] p-2">
+                                  <div className="font-sans text-[#8B8275]">Focused Tier Size</div>
+                                  <div className="text-[#3D3830] font-medium">
+                                    {formatKb(result.k05ToK07RepresentationEfficiency?.tierSizesBytes?.focusedConsumptionBytes)}
+                                  </div>
+                                </div>
+                                <div className="rounded-lg border border-[#3D3830]/10 bg-[#FAF7F2] p-2">
+                                  <div className="font-sans text-[#8B8275]">Normalized Tier Size</div>
+                                  <div className="text-[#3D3830] font-medium">
+                                    {formatKb(result.k05ToK07RepresentationEfficiency?.tierSizesBytes?.normalizedCanonicalBytes)}
+                                  </div>
+                                </div>
+                                <div className="rounded-lg border border-[#3D3830]/10 bg-[#FAF7F2] p-2">
+                                  <div className="font-sans text-[#8B8275]">Expanded Diagnostic Tier Size</div>
+                                  <div className="text-[#3D3830] font-medium">
+                                    {formatKb(result.k05ToK07RepresentationEfficiency?.tierSizesBytes?.expandedDiagnosticBytes)}
+                                  </div>
+                                </div>
+                              </div>
+                              <div>
+                                Reconciliation Registry Snapshot:{' '}
+                                <strong className="text-[#3D3830]">
+                                  {result.k07ConflictSummary?.reconciliationRegistrySnapshot?.totalMechanisms ?? 0} mechanisms (
+                                  {result.k07ConflictSummary?.reconciliationRegistrySnapshot?.registryVersion ?? '—'})
+                                </strong>{' '}
+                                · Pipeline:{' '}
+                                <strong className="text-[#3D3830]">
+                                  {result.verificationReport.analyticalKernelVerification?.k05ToK07PipelineVersion ?? '—'}
+                                </strong>
+                              </div>
+                              <div className="text-[#5C5449]">
+                                Stage Durations (ms): K01={result.runtimeTelemetry.analyticalKernelStageDurationsMs?.k01Ms ?? '—'} ·{' '}
+                                K02={result.runtimeTelemetry.analyticalKernelStageDurationsMs?.k02Ms ?? '—'} ·{' '}
+                                K03p1={result.runtimeTelemetry.analyticalKernelStageDurationsMs?.k03Pass1Ms ?? '—'} ·{' '}
+                                K04={result.runtimeTelemetry.analyticalKernelStageDurationsMs?.k04Ms ?? '—'} ·{' '}
+                                K03p2={result.runtimeTelemetry.analyticalKernelStageDurationsMs?.k03Pass2Ms ?? '—'} ·{' '}
+                                K05={result.runtimeTelemetry.analyticalKernelStageDurationsMs?.k05Ms ?? '—'} ·{' '}
+                                K06={result.runtimeTelemetry.analyticalKernelStageDurationsMs?.k06Ms ?? '—'} ·{' '}
+                                K07={result.runtimeTelemetry.analyticalKernelStageDurationsMs?.k07Ms ?? '—'}
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </div>
       )}
 

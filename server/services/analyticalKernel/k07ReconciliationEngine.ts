@@ -62,6 +62,7 @@ import {
   type K07MatrixIntensityBand,
   type K07MatrixOutcomeCell,
   type K07MatrixResolvabilityBand,
+  type K07MechanismOutcomeKind,
   type K07NcsFingerprintEntry,
   type K07NcsFingerprintId,
   type K07ReconciliationLedgerStage,
@@ -88,23 +89,41 @@ const REGISTERED_RULE_ID_TO_MECHANISM = new Map<string, K07ReconciliationMechani
   ])
 );
 
+export interface K07ReconciliationRegistrySnapshot {
+  registryVersion: string;
+  totalMechanisms: number;
+  mechanisms: ReadonlyArray<K07ReconciliationMechanismSpec>;
+}
+
+export function getK07ReconciliationRegistrySnapshot(): K07ReconciliationRegistrySnapshot {
+  return {
+    registryVersion: K07_RULE_VERSION,
+    totalMechanisms: K07_RECONCILIATION_MECHANISM_IDS.length,
+    mechanisms: K07_RECONCILIATION_MECHANISM_IDS.map(
+      (mId) => K07_RECONCILIATION_MECHANISM_CATALOG[mId]
+    ),
+  };
+}
+
 export function getK07ReconciliationMechanismRule(
-  ruleIdOrMechanismId: string
+  ruleIdOrMechanismId: string,
+  expectedVersion?: string
 ): K07ReconciliationMechanismSpec {
   const byMech =
     K07_RECONCILIATION_MECHANISM_CATALOG[
       ruleIdOrMechanismId as K07ReconciliationMechanismId
     ];
-  if (byMech) {
-    assertVerificationRecordRegistered(byMech.mechanismId);
-    return byMech;
+  const resolved = byMech ?? REGISTERED_RULE_ID_TO_MECHANISM.get(ruleIdOrMechanismId);
+  if (!resolved) {
+    throw new UnregisteredReconciliationRuleError(ruleIdOrMechanismId);
   }
-  const byRule = REGISTERED_RULE_ID_TO_MECHANISM.get(ruleIdOrMechanismId);
-  if (byRule) {
-    assertVerificationRecordRegistered(byRule.mechanismId);
-    return byRule;
+  assertVerificationRecordRegistered(resolved.mechanismId);
+  if (expectedVersion && resolved.version !== expectedVersion) {
+    throw new UnregisteredReconciliationRuleError(
+      `${ruleIdOrMechanismId}@${expectedVersion}`
+    );
   }
-  throw new UnregisteredReconciliationRuleError(ruleIdOrMechanismId);
+  return resolved;
 }
 
 export interface NaiveResolutionCheckResult {
@@ -447,6 +466,127 @@ function buildMatrixEntry(
 // 4. Execution & RER Assembly (§25 & §41)
 // ============================================================================
 
+function evaluateMechanismPrerequisites(params: {
+  cir: ConflictIntelligenceRecord;
+  spec: K07ReconciliationMechanismSpec;
+  strictNonProvisional: boolean;
+}): ReconciliationExecutionRecord['prerequisiteEvaluation'] & {
+  prerequisitesSatisfied: boolean;
+} {
+  const { cir, spec, strictNonProvisional } = params;
+  const checkedPreconditions = [...spec.prerequisiteContract.requiredPreconditions];
+  const unresolvedPrerequisites: string[] = [];
+  const failedPrerequisites: string[] = [];
+
+  if (cir.nonAstrologicallyReconcilable) {
+    unresolvedPrerequisites.push(
+      'independent_computational_verification_across_identical_inputs'
+    );
+    return {
+      outcome: 'blocked_computational',
+      checkedPreconditions,
+      unresolvedPrerequisites,
+      failedPrerequisites,
+      prerequisitesSatisfied: false,
+    };
+  }
+
+  if (
+    cir.relationshipClass === 'CR09' ||
+    cir.detectionStatus === 'indeterminate' ||
+    cir.prerequisiteHint?.status === 'indeterminate'
+  ) {
+    unresolvedPrerequisites.push(
+      ...(cir.prerequisiteHint?.reason ? [cir.prerequisiteHint.reason] : []),
+      ...(cir.unresolvedConditions.length > 0
+        ? cir.unresolvedConditions
+        : ['missing_or_indeterminate_input_evidence'])
+    );
+    return {
+      outcome: 'indeterminate',
+      checkedPreconditions,
+      unresolvedPrerequisites: Array.from(new Set(unresolvedPrerequisites)),
+      failedPrerequisites,
+      prerequisitesSatisfied: false,
+    };
+  }
+
+  if (
+    strictNonProvisional &&
+    cir.verification.propagatedTrust === 'provisional' &&
+    (!spec.applicabilityContract.allowsProvisionalEvidence || spec.mechanismId === 'RM08')
+  ) {
+    unresolvedPrerequisites.push('strict_non_provisional_policy_excludes_provisional_evidence');
+    return {
+      outcome: 'blocked_policy',
+      checkedPreconditions,
+      unresolvedPrerequisites,
+      failedPrerequisites,
+      prerequisitesSatisfied: false,
+    };
+  }
+
+  if (
+    (cir.primaryConflictFamily === 'CF08' && spec.mechanismId === 'RM08') ||
+    cir.prerequisiteHint?.status === 'failed'
+  ) {
+    failedPrerequisites.push(
+      cir.prerequisiteHint?.reason ?? 'classical_modification_prerequisites_not_satisfied'
+    );
+    return {
+      outcome: 'failed',
+      checkedPreconditions,
+      unresolvedPrerequisites,
+      failedPrerequisites,
+      prerequisitesSatisfied: false,
+    };
+  }
+
+  if (spec.mechanismId === 'RM06' && cir.contextualAuthorityIds.length === 0) {
+    unresolvedPrerequisites.push('k03_contextual_authority_records_present');
+    return {
+      outcome: 'indeterminate',
+      checkedPreconditions,
+      unresolvedPrerequisites,
+      failedPrerequisites,
+      prerequisitesSatisfied: false,
+    };
+  }
+
+  if (cir.issueRegisterRefs.length > 0) {
+    unresolvedPrerequisites.push(...cir.issueRegisterRefs);
+    return {
+      outcome: 'indeterminate',
+      checkedPreconditions,
+      unresolvedPrerequisites,
+      failedPrerequisites,
+      prerequisitesSatisfied: false,
+    };
+  }
+
+  return {
+    outcome: 'satisfied',
+    checkedPreconditions,
+    unresolvedPrerequisites,
+    failedPrerequisites,
+    prerequisitesSatisfied: true,
+  };
+}
+
+function resolveK05HintForRm05(
+  cir: ConflictIntelligenceRecord
+): 'I05' | 'I06' | 'I04_I07' {
+  if (cir.modificationMechanismHint === 'I05') return 'I05';
+  if (cir.modificationMechanismHint === 'I06') return 'I06';
+  if (cir.modificationMechanismHint === 'I04' || cir.modificationMechanismHint === 'I07') {
+    return 'I04_I07';
+  }
+  const refLower = cir.propositionRef.toLowerCase();
+  if (refLower.includes('compensation')) return 'I06';
+  if (refLower.includes('neecha_bhanga') || refLower.includes('cancellation')) return 'I05';
+  return 'I04_I07';
+}
+
 function executeReconciliationForCir(params: {
   cir: ConflictIntelligenceRecord;
   mechanismId: K07ReconciliationMechanismId;
@@ -472,67 +612,184 @@ function executeReconciliationForCir(params: {
     new Set([...cir.supportingEvidenceIds, ...cir.constrainingEvidenceIds])
   ).sort();
 
-  const unresolvedPrerequisites: string[] = [];
-  const failedPrerequisites: string[] = [];
-  let prerequisitesSatisfied = true;
-
-  if (cir.relationshipClass === 'CR09' || cir.detectionStatus === 'indeterminate') {
-    prerequisitesSatisfied = false;
-    unresolvedPrerequisites.push(
-      ...(cir.unresolvedConditions.length > 0
-        ? cir.unresolvedConditions
-        : ['missing_or_indeterminate_input_evidence'])
-    );
-  } else if (cir.nonAstrologicallyReconcilable) {
-    prerequisitesSatisfied = false;
-    unresolvedPrerequisites.push(
-      'independent_computational_verification_across_identical_inputs'
-    );
-  } else if (cir.primaryConflictFamily === 'CF08' && mechanismId === 'RM08') {
-    prerequisitesSatisfied = false;
-    failedPrerequisites.push('classical_modification_prerequisites_not_satisfied');
-  } else if (cir.issueRegisterRefs.length > 0) {
-    prerequisitesSatisfied = false;
-    unresolvedPrerequisites.push(...cir.issueRegisterRefs);
-  }
+  const prerequisiteEvaluationFull = evaluateMechanismPrerequisites({
+    cir,
+    spec,
+    strictNonProvisional,
+  });
+  const {
+    prerequisitesSatisfied,
+    ...prerequisiteEvaluation
+  } = prerequisiteEvaluationFull;
+  const unresolvedPrerequisites = prerequisiteEvaluation.unresolvedPrerequisites;
+  const failedPrerequisites = prerequisiteEvaluation.failedPrerequisites;
 
   const blockedFromAstro =
     cir.nonAstrologicallyReconcilable || cir.primaryConflictFamily === 'CF13';
 
   let resolvedStatus: K07ReconciliationStatus;
   let executionStatus: AnalyticalExecutionStatus;
+  let mechanismOutcomeKind: K07MechanismOutcomeKind;
+  let stage4ExecutionSummary: string;
+  let residualState: K07ResidualConflictState | null = null;
+  let modifiedFindingRefs: string[] = [];
 
-  if (cir.nonAstrologicallyReconcilable) {
-    resolvedStatus = 'unresolved';
-    executionStatus = 'blocked_incompatible_methodology';
-  } else if (strictNonProvisional && cir.verification.propagatedTrust === 'provisional' && mechanismId === 'RM08') {
-    resolvedStatus = 'unresolved';
-    executionStatus = 'excluded_by_provisional_policy';
-  } else if (cir.relationshipClass === 'CR09' || cir.detectionStatus === 'indeterminate') {
-    resolvedStatus = 'unresolved';
-    executionStatus = 'qualification_indeterminate';
-  } else if (mechanismId === 'RM07') {
-    resolvedStatus = 'unresolved';
-    executionStatus = 'unresolved';
-  } else if (mechanismId === 'RM08') {
-    resolvedStatus = 'unresolved';
-    executionStatus = failedPrerequisites.length > 0 ? 'qualification_failed' : 'unresolved';
-  } else if (mechanismId === 'RM01' || mechanismId === 'RM02' || mechanismId === 'RM03') {
-    resolvedStatus = 'resolved';
-    executionStatus = 'applicable_categorical_only';
-  } else {
-    // RM04, RM05, RM06 qualify/mitigate while leaving residual uncertainty/conditions visible
-    resolvedStatus = 'partially_reconciled';
-    executionStatus = 'applicable_categorical_only';
+  switch (mechanismId) {
+    case 'RM01': {
+      resolvedStatus = 'resolved';
+      executionStatus = 'applicable_categorical_only';
+      mechanismOutcomeKind = 'dimensional_partition';
+      stage4ExecutionSummary = `RM01 dimensional partition cleanly separates analytical capacities from operating integrity across [${cir.subjects.join(', ')}] without scalar aggregation.`;
+      break;
+    }
+    case 'RM02': {
+      resolvedStatus = 'resolved';
+      executionStatus = 'applicable_categorical_only';
+      mechanismOutcomeKind = 'frame_or_scope_partition';
+      stage4ExecutionSummary = `RM02 frame/scope isolation confines competing claims to separate scopes (${cir.chartFrameRefs.join(', ') || cir.analyticalScope}) without cross-frame erasure.`;
+      break;
+    }
+    case 'RM03': {
+      resolvedStatus = 'resolved';
+      executionStatus = 'applicable_categorical_only';
+      mechanismOutcomeKind = 'temporal_isolation';
+      stage4ExecutionSummary = `RM03 temporal partition separates permanent natal baseline potential from transient timing activation (${cir.temporalScopeRefs.join(', ') || 'natal_vs_temporal'}).`;
+      break;
+    }
+    case 'RM04': {
+      resolvedStatus = 'partially_reconciled';
+      executionStatus = 'applicable_categorical_only';
+      mechanismOutcomeKind = 'conditional_applicability_bounded';
+      modifiedFindingRefs = Array.from(new Set(cir.interactionRefs)).sort();
+      stage4ExecutionSummary = `RM04 conditional qualification bounds competing roles by explicit applicability criteria while leaving baseline exposure visible.`;
+      residualState = {
+        originalConstraint: {
+          value: null,
+          unit: null,
+          label: cir.structuredRationale.sideBSummary,
+        },
+        mitigationApplied: {
+          ruleRef: spec.ruleId,
+          proportion: null,
+          proportionCalibrationStatus: 'categorical_only',
+          summary: 'Conditional qualification scope bounded without cancelling underlying exposure.',
+        },
+        residualConstraint: {
+          value: null,
+          unit: null,
+          label:
+            cir.residualFindings[0]?.summary ??
+            'Conditional exposure remains inspectable under qualifying life circumstances.',
+          remainsVisible: true,
+        },
+        compensatingSupport: {
+          channelCount: cir.supportingEvidenceIds.length,
+          supportValue: null,
+          unit: null,
+          labels: [cir.structuredRationale.sideASummary],
+          separateFromCancellation: true,
+        },
+        computationalFormulaUsed: null,
+      };
+      break;
+    }
+    case 'RM05': {
+      const rm05Kind = resolveK05HintForRm05(cir);
+      resolvedStatus = 'partially_reconciled';
+      executionStatus = 'applicable_categorical_only';
+      modifiedFindingRefs = Array.from(new Set(cir.interactionRefs)).sort();
+      if (rm05Kind === 'I05') {
+        mechanismOutcomeKind = 'i05_qualified_cancellation_with_baseline_preserved';
+        stage4ExecutionSummary = `RM05 (I05 qualified cancellation) registers qualified classical cancellation while preserving original baseline state and residual tension awareness.`;
+      } else if (rm05Kind === 'I06') {
+        mechanismOutcomeKind = 'i06_independent_compensation_residual_separate';
+        stage4ExecutionSummary = `RM05 (I06 independent compensation) keeps compensating support strictly separate from cancellation while preserving original constraint residual.`;
+      } else {
+        mechanismOutcomeKind = 'i04_i07_rule_modification_with_residual';
+        stage4ExecutionSummary = `RM05 (I04/I07 rule modification) records qualified operational modification while preserving original baseline and residual state.`;
+      }
+      residualState = {
+        originalConstraint: {
+          value: null,
+          unit: null,
+          label: cir.structuredRationale.sideBSummary,
+        },
+        mitigationApplied: {
+          ruleRef: spec.ruleId,
+          proportion: null,
+          proportionCalibrationStatus: 'calibrated_classical',
+          summary:
+            rm05Kind === 'I05'
+              ? 'I05 qualified classical cancellation recorded while keeping baseline state inspectable in lineage.'
+              : rm05Kind === 'I06'
+              ? 'I06 independent compensating support recorded separately from cancellation; baseline constraint NOT cancelled.'
+              : 'I04/I07 qualified K05 rule modification applied with residual constraint retained.',
+        },
+        residualConstraint: {
+          value: null,
+          unit: null,
+          label:
+            cir.residualFindings[0]?.summary ??
+            (rm05Kind === 'I06'
+              ? 'Unreduced constraint remains active alongside independent compensating channel.'
+              : 'Residual baseline condition remains inspectable pending K08 deliverability & K09 timing.'),
+          remainsVisible: true,
+        },
+        compensatingSupport: {
+          channelCount: cir.supportingEvidenceIds.length,
+          supportValue: null,
+          unit: null,
+          labels: [cir.structuredRationale.sideASummary],
+          separateFromCancellation: true,
+        },
+        computationalFormulaUsed: null,
+      };
+      break;
+    }
+    case 'RM06': {
+      resolvedStatus = 'partially_reconciled';
+      executionStatus = 'applicable_categorical_only';
+      mechanismOutcomeKind = 'contextual_authority_scoped';
+      modifiedFindingRefs = Array.from(new Set(cir.interactionRefs)).sort();
+      stage4ExecutionSummary = `RM06 scopes objective relevance using K03 contextual authority [${cir.contextualAuthorityIds.join(', ')}] and blocks double-counting without universal max(AC*) rank override.`;
+      break;
+    }
+    case 'RM07': {
+      resolvedStatus = 'unresolved';
+      executionStatus = 'unresolved';
+      mechanismOutcomeKind = 'computational_quarantine';
+      stage4ExecutionSummary = `RM07 quarantines foundational convention, boundary, or data-version divergence outside astrological interpretation.`;
+      break;
+    }
+    case 'RM08': {
+      resolvedStatus = 'unresolved';
+      mechanismOutcomeKind = 'intentional_non_resolution';
+      if (cir.nonAstrologicallyReconcilable || prerequisiteEvaluation.outcome === 'blocked_computational') {
+        executionStatus = 'blocked_incompatible_methodology';
+        stage4ExecutionSummary = `RM08 quarantines identical-input computational discrepancy; blocked from astrological reconciliation pending mathematical audit.`;
+      } else if (prerequisiteEvaluation.outcome === 'blocked_policy') {
+        executionStatus = 'excluded_by_provisional_policy';
+        stage4ExecutionSummary = `RM08 enforces strictNonProvisional policy and preserves competing findings without applying provisional overrides.`;
+      } else if (
+        cir.relationshipClass === 'CR09' ||
+        cir.detectionStatus === 'indeterminate' ||
+        cir.prerequisiteHint?.status === 'indeterminate'
+      ) {
+        executionStatus = 'qualification_indeterminate';
+        stage4ExecutionSummary = `RM08 preserves indeterminate relationship (CR09 / missing prerequisites) without promoting it to contradiction or forced resolution.`;
+      } else if (prerequisiteEvaluation.outcome === 'failed') {
+        executionStatus = 'qualification_failed';
+        stage4ExecutionSummary = `RM08 rejects failed modification prerequisites (${failedPrerequisites.join(', ')}) and retains baseline constraint unmitigated.`;
+      } else {
+        executionStatus = 'unresolved';
+        stage4ExecutionSummary = `RM08 applies intentional non-resolution, retaining both sides transparently without forced collapse.`;
+      }
+      break;
+    }
   }
 
-  // Residual Conflict State (§26)
-  let residualState: K07ResidualConflictState | null = null;
-  if (
-    mechanismId === 'RM05' ||
-    mechanismId === 'RM04' ||
-    cir.residualFindings.length > 0
-  ) {
+  // Ensure any pre-populated residual findings from detection are still preserved if RM01–RM03/RM06–RM08 didn't build one
+  if (residualState === null && cir.residualFindings.length > 0) {
     residualState = {
       originalConstraint: {
         value: null,
@@ -542,19 +799,13 @@ function executeReconciliationForCir(params: {
       mitigationApplied: {
         ruleRef: spec.ruleId,
         proportion: null,
-        proportionCalibrationStatus:
-          mechanismId === 'RM05' ? 'calibrated_classical' : 'categorical_only',
-        summary:
-          mechanismId === 'RM05'
-            ? 'Qualified K05/classical mitigation or compensation recorded without erasing baseline constraint.'
-            : 'Conditional qualification scope bounded without cancelling underlying exposure.',
+        proportionCalibrationStatus: 'categorical_only',
+        summary: 'Residual condition inherited from upstream finding without erasure.',
       },
       residualConstraint: {
         value: null,
         unit: null,
-        label:
-          cir.residualFindings[0]?.summary ??
-          'Residual baseline condition remains inspectable pending K08 deliverability & K09 timing.',
+        label: cir.residualFindings[0].summary,
         remainsVisible: true,
       },
       compensatingSupport: {
@@ -571,34 +822,35 @@ function executeReconciliationForCir(params: {
   const rerDigest = sha256Hex(`${cir.conflictId}|${mechanismId}|${spec.ruleId}`).slice(0, 24);
   const rerId = `rer_${rerDigest}`;
 
-  const originalFindingRefs = Array.from(
+  const rawOriginalRefs = Array.from(
     new Set([
       ...cir.originalStateRefs,
       ...allEvIds,
       ...cir.structuralFindingRefs,
     ])
   ).sort();
-
-  const modifiedFindingRefs =
-    mechanismId === 'RM05' || mechanismId === 'RM04' || mechanismId === 'RM06'
-      ? Array.from(new Set(cir.interactionRefs)).sort()
-      : [];
+  const originalFindingRefs =
+    rawOriginalRefs.length > 0
+      ? rawOriginalRefs
+      : [`baseline_observation:${cir.conflictId}:${cir.subjects[0] ?? 'chart'}`];
 
   const residualFindingRefs =
     residualState !== null || cir.residualFindings.length > 0
       ? [
           ...(cir.residualFindings.map((rf) => `${cir.conflictId}:${rf.findingKey}`)),
-          ...cir.originalStateRefs,
+          ...originalFindingRefs,
         ]
       : [];
 
-  const preservedFindingRefs = Array.from(
+  const rawPreservedRefs = Array.from(
     new Set([
       ...cir.originalStateRefs,
       ...cir.supportingEvidenceIds,
       ...cir.constrainingEvidenceIds,
     ])
   ).sort();
+  const preservedFindingRefs =
+    rawPreservedRefs.length > 0 ? rawPreservedRefs : originalFindingRefs;
 
   const reconciliationLedgerStages: K07ReconciliationLedgerStage[] = [
     {
@@ -610,33 +862,33 @@ function executeReconciliationForCir(params: {
     {
       stageNumber: 2,
       stageKey: '02_qualification',
-      summary: `Class ${cir.relationshipClass} (${cir.relationshipClassLabel}); family ${cir.primaryConflictFamily}; alignment=${cir.alignmentAssessment.alignmentVerdict}`,
+      summary: `Class ${cir.relationshipClass} (${cir.relationshipClassLabel}); family ${cir.primaryConflictFamily}; alignment=${cir.alignmentAssessment.alignmentVerdict}; prereqOutcome=${prerequisiteEvaluation.outcome}`,
       refs: [cir.alignmentAssessment.alignmentId, ...cir.contextualAuthorityIds],
     },
     {
       stageNumber: 3,
       stageKey: '03_applicable_mechanisms',
-      summary: `Selected ${mechanismId} (${spec.name}); matrix=${matrixEntry.matrixCell}`,
+      summary: `Selected ${mechanismId} (${spec.name}, rule=${spec.ruleId}@${spec.version}); matrix=${matrixEntry.matrixCell}`,
       refs: [spec.ruleId],
     },
     {
       stageNumber: 4,
       stageKey: '04_execution',
-      summary: selectionReason,
+      summary: `${stage4ExecutionSummary} (${selectionReason})`,
       refs: modifiedFindingRefs.length > 0 ? modifiedFindingRefs : preservedFindingRefs,
     },
     {
       stageNumber: 5,
       stageKey: '05_residual_conflict',
       summary: residualState
-        ? residualState.residualConstraint.label
+        ? `${residualState.residualConstraint.label} (separateFromCancellation=${residualState.compensatingSupport.separateFromCancellation})`
         : 'Both sides retained transparently without distortion.',
       refs: residualFindingRefs.length > 0 ? residualFindingRefs : preservedFindingRefs,
     },
     {
       stageNumber: 6,
       stageKey: '06_status',
-      summary: `executionStatus=${executionStatus}, reconciliationStatus=${resolvedStatus}, unresolvedPrereqs=${unresolvedPrerequisites.length}, failedPrereqs=${failedPrerequisites.length}`,
+      summary: `outcomeKind=${mechanismOutcomeKind}, executionStatus=${executionStatus}, reconciliationStatus=${resolvedStatus}, unresolvedPrereqs=${unresolvedPrerequisites.length}, failedPrereqs=${failedPrerequisites.length}`,
       refs: [rerId],
     },
   ];
@@ -682,6 +934,11 @@ function executeReconciliationForCir(params: {
     conflictRef: cir.conflictId,
     mechanismId,
     mechanismName: spec.name,
+    mechanismRuleVersion: spec.version,
+    mechanismMaturityClassification: spec.ruleClassification,
+    mechanismMaturityLevel: spec.mathematicalMaturityLevel,
+    mechanismVerificationStatus: spec.verificationStatus,
+    mechanismOutcomeKind,
     applicableRuleRefs: [spec.ruleId],
     originalFindingRefs,
     qualifyingEvidenceRefs: Array.from(
@@ -690,6 +947,7 @@ function executeReconciliationForCir(params: {
     prerequisitesSatisfied,
     unresolvedPrerequisites,
     failedPrerequisites,
+    prerequisiteEvaluation,
     modifiedFindingRefs,
     residualFindingRefs,
     preservedFindingRefs,
@@ -720,7 +978,9 @@ function executeReconciliationForCir(params: {
 
 function buildConflictDependencyGraphSummary(
   cirs: ConflictIntelligenceRecord[],
-  links: ReturnType<typeof detectAndClassifyK07Conflicts>['conflictDependencyLinks']
+  links: ReturnType<typeof detectAndClassifyK07Conflicts>['conflictDependencyLinks'],
+  blockedPropagationAttemptsCount: number,
+  cyclesDetectedAndBlockedCount: number
 ): K07ConflictDependencyGraphSummary {
   assertVerificationRecordRegistered('K07_CONFLICT_DEPENDENCY_GRAPH');
 
@@ -766,6 +1026,9 @@ function buildConflictDependencyGraphSummary(
     links,
     clusters,
     countsByOrigin,
+    propagationGatesEnforced: ['Connectivity', 'Applicability', 'Transmission', 'Lineage'] as const,
+    blockedPropagationAttemptsCount,
+    cyclesDetectedAndBlockedCount,
   };
 }
 
@@ -1205,7 +1468,9 @@ export function evaluateK07ConflictIntelligence(
   // Step 5: Conflict Dependency Graph Summary (§27–§29) & 10 NCS Fingerprints (§30)
   const conflictDependencyGraph = buildConflictDependencyGraphSummary(
     cirRecords,
-    phase6.conflictDependencyLinks
+    phase6.conflictDependencyLinks,
+    phase6.countsSummary.blockedDependencyPropagationsCount ?? 0,
+    phase6.countsSummary.cyclesDetectedAndBlockedCount ?? 0
   );
   const natalConflictSignature = buildNatalConflictSignature(
     cirRecords,

@@ -19,7 +19,9 @@ import type {
   Package05RecordEnvelope,
   Package05SensitivityMetadata,
   Package05VerificationMetadata,
+  RuleMaturityStatus,
 } from './package05Types';
+import type { K05MathematicalMaturityLevel } from './r08VerificationRegistry';
 
 export const K07_ENGINE_VERSION = 'k07.1.0' as const;
 export const K07_CIR_SCHEMA_VERSION = 'k07.cir.1.0' as const;
@@ -502,6 +504,11 @@ export interface ConflictIntelligenceRecord {
   unresolvedConditions: string[];
   verification: Package05VerificationMetadata & { propagatedTrust: string };
   ruleVersion: string;
+  modificationMechanismHint?: 'I04' | 'I05' | 'I06' | 'I07' | null;
+  prerequisiteHint?: {
+    status: 'satisfied' | 'failed' | 'indeterminate';
+    reason?: string;
+  } | null;
   structuredRationale: {
     mechanismSummary: string;
     sideASummary: string;
@@ -540,6 +547,19 @@ export interface K07SyntheticConflictProbeInput {
   issueRegisterRefs?: string[];
   independenceGroups?: string[];
   rootKey?: string;
+  dependsOnRootKey?: string | null;
+  propagationMechanism?: string;
+  propagationGates?: {
+    hasValidK04Connectivity?: boolean;
+    targetApplicable?: boolean;
+    qualifiedK05Transmission?: boolean;
+    retainsLineage?: boolean;
+  };
+  k05InteractionMechanismId?: 'I04' | 'I05' | 'I06' | 'I07' | null;
+  prerequisiteHint?: {
+    status: 'satisfied' | 'failed' | 'indeterminate';
+    reason?: string;
+  } | null;
 }
 
 export interface EvaluateK07DetectionOptions {
@@ -572,6 +592,8 @@ export interface K07DetectionAndClassificationResult {
     relationshipClassesRepresented: number;
     unreconcilableComputationalCount: number;
     dependencyLinksCount: number;
+    blockedDependencyPropagationsCount?: number;
+    cyclesDetectedAndBlockedCount?: number;
     competingMathProfilesCount: number;
     issueRegisterCirsCount: number;
   };
@@ -615,12 +637,34 @@ export type K07ReconciliationMechanismId = (typeof K07_RECONCILIATION_MECHANISM_
 export interface K07ReconciliationMechanismSpec {
   mechanismId: K07ReconciliationMechanismId;
   ruleId: string;
+  version: string;
+  ruleFamily: 'conflict_reconciliation';
+  ruleClassification: RuleMaturityStatus;
+  mathematicalMaturityLevel: K05MathematicalMaturityLevel;
+  verificationStatus: 'verified_internal' | 'methodological_convention';
+  empiricalStatus: 'not_validated';
   name: string;
   treatment: string;
   specSection: string;
   isAstrologicalResolution: boolean;
   preservesBothFindings: boolean;
   intentionalNonResolution: boolean;
+  sourceAttribution: {
+    sourceType: 'classical' | 'proprietary';
+    referenceCode: string;
+    citation: string;
+  };
+  applicabilityContract: {
+    eligibleRelationshipClasses: readonly K07RelationshipClassId[];
+    excludedForComputationalDiscrepancy: boolean;
+    requiresAlignedProposition: boolean;
+    allowsProvisionalEvidence: boolean;
+  };
+  prerequisiteContract: {
+    requiredPreconditions: readonly string[];
+    failsWhenPreconditionFalse: boolean;
+    indeterminateWhenPreconditionMissing: boolean;
+  };
 }
 
 export const K07_RECONCILIATION_MECHANISM_CATALOG: Readonly<
@@ -629,82 +673,258 @@ export const K07_RECONCILIATION_MECHANISM_CATALOG: Readonly<
   RM01: {
     mechanismId: 'RM01',
     ruleId: 'K07_RM01_DIMENSIONAL_SEPARATION',
+    version: '1.0.0',
+    ruleFamily: 'conflict_reconciliation',
+    ruleClassification: 'proprietary_analytical_mechanism',
+    mathematicalMaturityLevel: 'L1',
+    verificationStatus: 'verified_internal',
+    empiricalStatus: 'not_validated',
     name: 'Dimensional separation',
     treatment: 'Capacity versus operating integrity',
     specSection: '§24',
     isAstrologicalResolution: true,
     preservesBothFindings: true,
     intentionalNonResolution: false,
+    sourceAttribution: {
+      sourceType: 'proprietary',
+      referenceCode: 'K07_SEC24_RM01',
+      citation: 'Separates distinct analytical properties (capacity vs operating integrity) without scalar collapse.',
+    },
+    applicabilityContract: {
+      eligibleRelationshipClasses: ['CR01', 'CR02', 'CR03'],
+      excludedForComputationalDiscrepancy: true,
+      requiresAlignedProposition: false,
+      allowsProvisionalEvidence: true,
+    },
+    prerequisiteContract: {
+      requiredPreconditions: ['distinct_analytical_dimensions_verified'],
+      failsWhenPreconditionFalse: true,
+      indeterminateWhenPreconditionMissing: true,
+    },
   },
   RM02: {
     mechanismId: 'RM02',
     ruleId: 'K07_RM02_SCOPE_SEPARATION',
+    version: '1.0.0',
+    ruleFamily: 'conflict_reconciliation',
+    ruleClassification: 'proprietary_analytical_mechanism',
+    mathematicalMaturityLevel: 'L2',
+    verificationStatus: 'verified_internal',
+    empiricalStatus: 'not_validated',
     name: 'Scope separation',
     treatment: 'Separate domains, frames and functions',
     specSection: '§24',
     isAstrologicalResolution: true,
     preservesBothFindings: true,
     intentionalNonResolution: false,
+    sourceAttribution: {
+      sourceType: 'proprietary',
+      referenceCode: 'K07_SEC24_RM02',
+      citation: 'Isolates divisional frames (D1/D9/D10), functional roles, and domain scopes without cross-frame erasure.',
+    },
+    applicabilityContract: {
+      eligibleRelationshipClasses: ['CR01', 'CR02', 'CR03', 'CR04'],
+      excludedForComputationalDiscrepancy: true,
+      requiresAlignedProposition: false,
+      allowsProvisionalEvidence: true,
+    },
+    prerequisiteContract: {
+      requiredPreconditions: ['distinct_chart_frame_or_domain_scope_verified'],
+      failsWhenPreconditionFalse: true,
+      indeterminateWhenPreconditionMissing: true,
+    },
   },
   RM03: {
     mechanismId: 'RM03',
     ruleId: 'K07_RM03_TEMPORAL_SEPARATION',
+    version: '1.0.0',
+    ruleFamily: 'conflict_reconciliation',
+    ruleClassification: 'proprietary_analytical_mechanism',
+    mathematicalMaturityLevel: 'L2',
+    verificationStatus: 'verified_internal',
+    empiricalStatus: 'not_validated',
     name: 'Temporal separation',
     treatment: 'Natal potential, activation and event timing',
     specSection: '§24',
     isAstrologicalResolution: true,
     preservesBothFindings: true,
     intentionalNonResolution: false,
+    sourceAttribution: {
+      sourceType: 'proprietary',
+      referenceCode: 'K07_SEC24_RM03',
+      citation: 'Quarantines permanent natal potential from transient Dasha/Gochar timing activation.',
+    },
+    applicabilityContract: {
+      eligibleRelationshipClasses: ['CR01', 'CR02', 'CR04'],
+      excludedForComputationalDiscrepancy: true,
+      requiresAlignedProposition: false,
+      allowsProvisionalEvidence: true,
+    },
+    prerequisiteContract: {
+      requiredPreconditions: ['natal_vs_temporal_scope_distinction_verified'],
+      failsWhenPreconditionFalse: true,
+      indeterminateWhenPreconditionMissing: true,
+    },
   },
   RM04: {
     mechanismId: 'RM04',
     ruleId: 'K07_RM04_CONDITIONAL_QUALIFICATION',
+    version: '1.0.0',
+    ruleFamily: 'conflict_reconciliation',
+    ruleClassification: 'classical_qualification_rule',
+    mathematicalMaturityLevel: 'L3',
+    verificationStatus: 'verified_internal',
+    empiricalStatus: 'not_validated',
     name: 'Conditional qualification',
     treatment: 'Identify circumstances of applicability',
     specSection: '§24',
     isAstrologicalResolution: true,
     preservesBothFindings: true,
     intentionalNonResolution: false,
+    sourceAttribution: {
+      sourceType: 'classical',
+      referenceCode: 'K07_SEC24_RM04',
+      citation: 'Bounds competing functional roles or conditions by explicit classical circumstances of applicability.',
+    },
+    applicabilityContract: {
+      eligibleRelationshipClasses: ['CR01', 'CR02', 'CR04'],
+      excludedForComputationalDiscrepancy: true,
+      requiresAlignedProposition: false,
+      allowsProvisionalEvidence: true,
+    },
+    prerequisiteContract: {
+      requiredPreconditions: ['explicit_applicability_conditions_present'],
+      failsWhenPreconditionFalse: true,
+      indeterminateWhenPreconditionMissing: true,
+    },
   },
   RM05: {
     mechanismId: 'RM05',
     ruleId: 'K07_RM05_RULE_BASED_MODIFICATION',
+    version: '1.0.0',
+    ruleFamily: 'conflict_reconciliation',
+    ruleClassification: 'classical_qualification_rule',
+    mathematicalMaturityLevel: 'L3',
+    verificationStatus: 'verified_internal',
+    empiricalStatus: 'not_validated',
     name: 'Rule-based modification',
     treatment: 'Verified K05 or classical rule',
     specSection: '§24',
     isAstrologicalResolution: true,
     preservesBothFindings: true,
     intentionalNonResolution: false,
+    sourceAttribution: {
+      sourceType: 'classical',
+      referenceCode: 'K07_SEC24_RM05',
+      citation: 'Applies verified K05 I04/I05/I06/I07 modification/cancellation/compensation while retaining original and residual states.',
+    },
+    applicabilityContract: {
+      eligibleRelationshipClasses: ['CR05'],
+      excludedForComputationalDiscrepancy: true,
+      requiresAlignedProposition: false,
+      allowsProvisionalEvidence: false,
+    },
+    prerequisiteContract: {
+      requiredPreconditions: ['i01_classical_qualification_satisfied', 'original_and_residual_retained'],
+      failsWhenPreconditionFalse: true,
+      indeterminateWhenPreconditionMissing: true,
+    },
   },
   RM06: {
     mechanismId: 'RM06',
     ruleId: 'K07_RM06_EVIDENCE_AUTHORITY',
+    version: '1.0.0',
+    ruleFamily: 'conflict_reconciliation',
+    ruleClassification: 'proprietary_analytical_mechanism',
+    mathematicalMaturityLevel: 'L2',
+    verificationStatus: 'verified_internal',
+    empiricalStatus: 'not_validated',
     name: 'Evidence authority',
     treatment: 'K03 contextual authority, not universal hierarchy',
     specSection: '§24',
     isAstrologicalResolution: true,
     preservesBothFindings: true,
     intentionalNonResolution: false,
+    sourceAttribution: {
+      sourceType: 'proprietary',
+      referenceCode: 'K07_SEC24_RM06',
+      citation: 'Applies K03 contextual authority (AC1–AC6) per objective rather than universal rank or max(AC*) precedence.',
+    },
+    applicabilityContract: {
+      eligibleRelationshipClasses: ['CR01', 'CR02', 'CR04', 'CR06'],
+      excludedForComputationalDiscrepancy: true,
+      requiresAlignedProposition: false,
+      allowsProvisionalEvidence: false,
+    },
+    prerequisiteContract: {
+      requiredPreconditions: ['k03_contextual_authority_records_present', 'no_universal_ac_rank_override'],
+      failsWhenPreconditionFalse: true,
+      indeterminateWhenPreconditionMissing: true,
+    },
   },
   RM07: {
     mechanismId: 'RM07',
     ruleId: 'K07_RM07_COMPUTATIONAL_RECONCILIATION',
+    version: '1.0.0',
+    ruleFamily: 'conflict_reconciliation',
+    ruleClassification: 'mathematical_invariant',
+    mathematicalMaturityLevel: 'L1',
+    verificationStatus: 'verified_internal',
+    empiricalStatus: 'not_validated',
     name: 'Computational reconciliation',
     treatment: 'Foundational data, conventions, versions',
     specSection: '§24',
     isAstrologicalResolution: false,
     preservesBothFindings: true,
     intentionalNonResolution: false,
+    sourceAttribution: {
+      sourceType: 'proprietary',
+      referenceCode: 'K07_SEC24_RM07',
+      citation: 'Routes foundational data, threshold conventions, and software versions outside astrological interpretation.',
+    },
+    applicabilityContract: {
+      eligibleRelationshipClasses: ['CR01', 'CR02', 'CR07', 'CR09'],
+      excludedForComputationalDiscrepancy: false,
+      requiresAlignedProposition: false,
+      allowsProvisionalEvidence: true,
+    },
+    prerequisiteContract: {
+      requiredPreconditions: ['convention_or_computational_scope_identified'],
+      failsWhenPreconditionFalse: false,
+      indeterminateWhenPreconditionMissing: true,
+    },
   },
   RM08: {
     mechanismId: 'RM08',
     ruleId: 'K07_RM08_PRESERVED_COMPETING_FINDINGS',
+    version: '1.0.0',
+    ruleFamily: 'conflict_reconciliation',
+    ruleClassification: 'mathematical_invariant',
+    mathematicalMaturityLevel: 'L1',
+    verificationStatus: 'verified_internal',
+    empiricalStatus: 'not_validated',
     name: 'Preserved competing findings',
     treatment: 'Retain both where no legitimate resolution exists',
     specSection: '§24',
     isAstrologicalResolution: false,
     preservesBothFindings: true,
     intentionalNonResolution: true,
+    sourceAttribution: {
+      sourceType: 'proprietary',
+      referenceCode: 'K07_SEC24_RM08',
+      citation: 'Intentional non-resolution retaining both findings transparently when no verified rule justifies resolution.',
+    },
+    applicabilityContract: {
+      eligibleRelationshipClasses: ['CR01', 'CR02', 'CR03', 'CR04', 'CR05', 'CR06', 'CR07', 'CR08', 'CR09'],
+      excludedForComputationalDiscrepancy: false,
+      requiresAlignedProposition: false,
+      allowsProvisionalEvidence: true,
+    },
+    prerequisiteContract: {
+      requiredPreconditions: [],
+      failsWhenPreconditionFalse: false,
+      indeterminateWhenPreconditionMissing: false,
+    },
   },
 });
 
@@ -716,6 +936,18 @@ export class UnregisteredReconciliationRuleError extends Error {
     this.ruleId = ruleId;
   }
 }
+
+export type K07MechanismOutcomeKind =
+  | 'dimensional_partition'
+  | 'frame_or_scope_partition'
+  | 'temporal_isolation'
+  | 'conditional_applicability_bounded'
+  | 'i05_qualified_cancellation_with_baseline_preserved'
+  | 'i06_independent_compensation_residual_separate'
+  | 'i04_i07_rule_modification_with_residual'
+  | 'contextual_authority_scoped'
+  | 'computational_quarantine'
+  | 'intentional_non_resolution';
 
 export type K07MatrixIntensityBand = 'high' | 'low' | 'unquantified';
 export type K07MatrixResolvabilityBand = 'limited' | 'greater';
@@ -802,12 +1034,23 @@ export interface ReconciliationExecutionRecord {
   conflictRef: string;
   mechanismId: K07ReconciliationMechanismId;
   mechanismName: string;
+  mechanismRuleVersion: string;
+  mechanismMaturityClassification: RuleMaturityStatus;
+  mechanismMaturityLevel: K05MathematicalMaturityLevel;
+  mechanismVerificationStatus: 'verified_internal' | 'methodological_convention';
+  mechanismOutcomeKind: K07MechanismOutcomeKind;
   applicableRuleRefs: string[];
   originalFindingRefs: string[];
   qualifyingEvidenceRefs: string[];
   prerequisitesSatisfied: boolean;
   unresolvedPrerequisites: string[];
   failedPrerequisites: string[];
+  prerequisiteEvaluation: {
+    outcome: 'satisfied' | 'failed' | 'indeterminate' | 'blocked_policy' | 'blocked_computational';
+    checkedPreconditions: string[];
+    unresolvedPrerequisites: string[];
+    failedPrerequisites: string[];
+  };
   modifiedFindingRefs: string[];
   residualFindingRefs: string[];
   preservedFindingRefs: string[];
@@ -845,6 +1088,9 @@ export interface K07ConflictDependencyGraphSummary {
   links: K07ConflictDependencyLink[];
   clusters: K07ConflictOriginCluster[];
   countsByOrigin: Record<K07ConflictOrigin, number>;
+  propagationGatesEnforced: readonly ['Connectivity', 'Applicability', 'Transmission', 'Lineage'];
+  blockedPropagationAttemptsCount: number;
+  cyclesDetectedAndBlockedCount: number;
 }
 
 export const K07_NCS_FINGERPRINT_IDS = [
