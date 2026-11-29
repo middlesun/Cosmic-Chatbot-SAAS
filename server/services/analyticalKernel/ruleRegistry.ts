@@ -1069,6 +1069,19 @@ export interface R07MathModelOutput {
     shannonEntropy: number;
     concentrationIndex: number;
   };
+  safeCompetingRatioOutput?: {
+    strengthS: number;
+    challengeC: number;
+    unit: string | null;
+    scaleCompatible: boolean;
+    netOrientation: number;
+    combinedIntensity: number;
+    coexistenceIntensity: number;
+    absoluteImbalance: number;
+    relativeOrientation: number | null;
+    relativeBalance: number | null;
+    denominatorZeroGuardApplied: boolean;
+  };
 }
 
 export const R07_GRAPH_SET_MATH_MODELS: readonly AnalyticalRuleDefinition['mathModel'][] = deepFreeze([
@@ -1373,6 +1386,22 @@ export const R07_GRAPH_SET_MATH_MODELS: readonly AnalyticalRuleDefinition['mathM
     nullOrZeroBehavior: 'Empty values array returns valid=false.',
     formulaSummary: 'mean, populationSd = sqrt(sum((x - mean)^2)/N), P90-P10, Shannon entropy, concentration.',
   },
+  // K07 Conflict Intelligence Zero-Denominator-Safe Competing Influence Ratio Model
+  {
+    modelId: 'safe_competing_ratio',
+    modelType: 'multi_component_index',
+    inputUnit: 'compatible_non_negative_strength_and_challenge',
+    outputUnit: 'relative_balance_and_orientation',
+    parameters: {
+      calibrationStatus: 'mathematical_invariant',
+      requiresCompatibleUnits: true,
+      zeroDenominatorGuard: 'S + C === 0 => relativeOrientation=null, relativeBalance=null',
+      forbidsConflictSeverityIndex: true,
+    },
+    normalizationBounds: { min: -1, max: 1 },
+    nullOrZeroBehavior: 'When S + C === 0, relativeOrientation and relativeBalance return null with denominatorZeroGuardApplied=true; incompatible scales return valid=false.',
+    formulaSummary: 'net=S-C, combined=S+C, coexistence=min(S,C), absImbalance=|S-C|, relOrient=(S-C)/(S+C) or null, relBalance=2*min(S,C)/(S+C) or null',
+  },
 ]);
 
 
@@ -1518,6 +1547,10 @@ export interface MathModelEvaluationContext {
   values?: readonly number[];
   maxIterations?: number;
   tolerance?: number;
+  // K07 Safe Competing Ratio Inputs
+  scaleCompatible?: boolean;
+  unitS?: string | null;
+  unitC?: string | null;
 }
 
 export interface MathModelEvaluationResult {
@@ -2867,6 +2900,86 @@ export function evaluateRuleMathModel(
           netBalance,
           combinedIntensity,
           sharedIntensity,
+        },
+      };
+    }
+
+    case 'safe_competing_ratio': {
+      const sRaw = typeof rawValue === 'number' ? rawValue : null;
+      const cRaw = typeof context.challengeC === 'number' ? context.challengeC : null;
+      const unitS = context.unitS ?? null;
+      const unitC = context.unitC ?? null;
+
+      if (context.scaleCompatible === false || (unitS !== null && unitC !== null && unitS !== unitC)) {
+        return {
+          modelId,
+          valid: false,
+          normalizedValue: null,
+          normalizedUnit: null,
+          qualitativeClass: 'blocked_incompatible_units',
+          formulaTrace: `safe_competing_ratio rejected mixed units/scales (unitS=${unitS ?? 'unspecified'}, unitC=${unitC ?? 'unspecified'})`,
+          reason: 'Competing influence mathematics strictly forbids combining incompatible scales or units.',
+        };
+      }
+
+      if (
+        sRaw === null ||
+        cRaw === null ||
+        !Number.isFinite(sRaw) ||
+        !Number.isFinite(cRaw) ||
+        sRaw < 0 ||
+        cRaw < 0
+      ) {
+        return {
+          modelId,
+          valid: false,
+          normalizedValue: null,
+          normalizedUnit: spec.outputUnit,
+          qualitativeClass: 'invalid_inputs',
+          formulaTrace: `safe_competing_ratio -> invalid S=${String(rawValue)} or C=${String(context.challengeC)}`,
+          reason: 'safe_competing_ratio requires finite non-negative S >= 0 and C >= 0.',
+        };
+      }
+
+      const netOrientation = round6(sRaw - cRaw);
+      const combinedIntensity = round6(sRaw + cRaw);
+      const coexistenceIntensity = round6(Math.min(sRaw, cRaw));
+      const absoluteImbalance = round6(Math.abs(sRaw - cRaw));
+      const denominatorZeroGuardApplied = sRaw + cRaw === 0;
+      const relativeOrientation = denominatorZeroGuardApplied ? null : round6((sRaw - cRaw) / (sRaw + cRaw));
+      const relativeBalance = denominatorZeroGuardApplied
+        ? null
+        : round6((2 * Math.min(sRaw, cRaw)) / (sRaw + cRaw));
+
+      return {
+        modelId,
+        valid: true,
+        normalizedValue: relativeBalance,
+        normalizedUnit: unitS ?? spec.outputUnit,
+        qualitativeClass: denominatorZeroGuardApplied ? 'zero_denominator_guarded' : 'competing_ratio_evaluated',
+        formulaTrace: denominatorZeroGuardApplied
+          ? 'S=0, C=0 => net=0, combined=0, coexistence=0, relOrient=null, relBalance=null (zero-denominator guard)'
+          : `net=${netOrientation}, combined=${combinedIntensity}, coexistence=${coexistenceIntensity}, relOrient=${relativeOrientation}, relBalance=${relativeBalance}`,
+        reason: denominatorZeroGuardApplied
+          ? 'Denominator S + C === 0 handled safely: relativeOrientation=null, relativeBalance=null (no NaN/Infinity).'
+          : `Compatible competing-influence ratios evaluated cleanly (net=${netOrientation}, combined=${combinedIntensity}, relBalance=${relativeBalance}).`,
+        r07Output: {
+          netBalance: netOrientation,
+          combinedIntensity,
+          sharedIntensity: coexistenceIntensity,
+          safeCompetingRatioOutput: {
+            strengthS: sRaw,
+            challengeC: cRaw,
+            unit: unitS ?? unitC,
+            scaleCompatible: true,
+            netOrientation,
+            combinedIntensity,
+            coexistenceIntensity,
+            absoluteImbalance,
+            relativeOrientation,
+            relativeBalance,
+            denominatorZeroGuardApplied,
+          },
         },
       };
     }

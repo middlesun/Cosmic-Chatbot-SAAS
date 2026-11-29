@@ -206,6 +206,7 @@ import {
   getR01RegistrySnapshot,
   getR03RegistrySnapshot,
   getR08RegistrySnapshot,
+  getVerificationRecord,
   evaluateSelectiveUncertainty,
   validateR03TargetPropertyBoundary,
   kleeneAnd,
@@ -221,6 +222,37 @@ import {
   K05_TARGET_FAMILY_IDS,
   K05_TARGET_FAMILY_MAP,
   evaluateK05InteractionIntelligence,
+  K06_DIMENSION_IDS,
+  K06_DIMENSION_CATALOG,
+  K06_DIMENSION_EXECUTION_METADATA,
+  K06_PROJECTION_IDS,
+  K06_HOUSE_FACETS,
+  K06_LIFE_DOMAINS,
+  K06_EMERGENT_PATTERN_IDS,
+  evaluateK06StructuralIntelligence,
+  K07_CONFLICT_FAMILY_IDS,
+  K07_CONFLICT_FAMILY_CATALOG,
+  K07_RELATIONSHIP_CLASS_IDS,
+  K07_RELATIONSHIP_CLASS_CATALOG,
+  K07_ALIGNMENT_AXES,
+  evaluatePropositionAlignment,
+  evaluateCompetingInfluenceMath,
+  detectAndClassifyK07Conflicts,
+  K07_RECONCILIATION_MECHANISM_IDS,
+  K07_RECONCILIATION_MECHANISM_CATALOG,
+  K07_NCS_FINGERPRINT_IDS,
+  K07_SENSITIVITY_CLASS_IDS,
+  UnregisteredReconciliationRuleError,
+  getK07ReconciliationMechanismRule,
+  validateReconciliationAttempt,
+  computeResidualConflictMath,
+  evaluateK07ConflictIntelligence,
+  K01_TO_K07_STAGE_ORDER,
+  buildAnalyticalKernelK01ToK07Bundle,
+  evaluateK05ToK07FromK04Bundle,
+  buildNormalizedK01ToK07CanonicalBundle,
+  buildFocusedK01ToK07ConsumptionView,
+  analyzeK01ToK07RepresentationEfficiency,
   type AnalyticalKernelK02StateResult,
   type AnalyticalKernelK03AuthorityResult,
   type AnalyticalKernelK03K04Bundle,
@@ -6660,20 +6692,31 @@ async function main() {
   );
   k03K04Phase6Tests25Passed.push('22_deterministic_5_stage_pipeline_reproducibility');
 
-  // Check 23: K01 & K02 backward compatibility & R07 registry snapshot inclusion (9 K04 + 5 Canonical Strength + 6 K05 Phase 1/2 + 3 K05 Phase 3 degree-response models)
+  // Check 23: K01 & K02 backward compatibility & R07 registry snapshot inclusion (9 K04 + 5 Canonical Strength + 6 K05 Phase 1/2 + 3 K05 Phase 3 degree-response + 7 K06 + 1 K07 safe_competing_ratio = 31)
   const regWithR07 = exportRuleRegistrySnapshot();
   const r07ModelIdsInSnap = new Set((regWithR07.r07Models ?? []).map((m) => m.modelId));
+  const k06RequiredR07Ids = [
+    'herfindahl_concentration_index',
+    'graph_dominator_analysis',
+    'betweenness_centrality',
+    'eigenvector_centrality',
+    'counterfactual_structural_delta',
+    'independent_path_counting',
+    'distribution_statistics',
+    'safe_competing_ratio',
+  ] as const;
   assert(
     regWithR07.totalRules === 19 &&
       (regWithR07.r04TotalRules ?? 0) === 27 &&
-      (regWithR07.r07TotalModels ?? 0) === 23 &&
+      (regWithR07.r07TotalModels ?? 0) === 31 &&
       Array.isArray(regWithR07.r07Models) &&
-      regWithR07.r07Models.length === 23 &&
+      regWithR07.r07Models.length === 31 &&
       requiredR07Ids.every((id) => r07ModelIdsInSnap.has(id)) &&
       Object.values(CANONICAL_STRENGTH_MATH_MODEL_IDS).every((id) => r07ModelIdsInSnap.has(id)) &&
       r07ModelIdsInSnap.has('degree_response_candidate_linear') &&
       r07ModelIdsInSnap.has('degree_response_candidate_quadratic') &&
-      r07ModelIdsInSnap.has('degree_response_candidate_binary'),
+      r07ModelIdsInSnap.has('degree_response_candidate_binary') &&
+      k06RequiredR07Ids.every((id) => r07ModelIdsInSnap.has(id)),
     `Check 23 failed: K02=${regWithR07.totalRules}, R04=${regWithR07.r04TotalRules}, R07=${regWithR07.r07TotalModels}`
   );
   k03K04Phase6Tests25Passed.push('23_k01_k02_backward_compatibility_and_r07_snapshot');
@@ -9221,6 +9264,1205 @@ async function main() {
 
   console.log(
     `>>> Package 05 Phase 3B Verification Suite: ALL CRITERIA PASSED (R03=${r03Snap.totalRules}, NB audits=${k05NbTest.neechaBhangaAudit.length}, NB alt-dedup=${nbAltDedupRejects.length}, sensitivity=${k05FullChris4.modelSensitivityRecords.length}, healthProfiles5Axis=${k05FullChris4.planetaryHealthProfiles.length}).`
+  );
+
+  // Package 05 Phase 4 & Phase 5 Verification Suite (K06 Structural Intelligence v1.0)
+  console.log(
+    '\n>>> Running Package 05 Phase 4 & 5 Verification Suite (K06 S01-S16, 5 Qualified Projections, Collective Cores, 12x12 Directional HIM, S12 Polarisation, S15 4-Layer Perturbation, NSS)...'
+  );
+  const k01K06Before = JSON.stringify(pChris4.k01Repository);
+  const k02K06Before = JSON.stringify(pChris4.k02State);
+  const k03K06Before = JSON.stringify(pChris4.k03Authority);
+  const k04K06Before = JSON.stringify(pChris4.k04Relational);
+  const k05K06Before = JSON.stringify(k05FullChris4);
+
+  const k06Chris4 = evaluateK06StructuralIntelligence(
+    pChris4.k01Repository,
+    pChris4.k02State,
+    pChris4.k03Authority,
+    pChris4.k04Relational,
+    k05FullChris4,
+    {
+      syntheticDistributionProbes: [
+        {
+          label: 'K06_S12_EqualMean_Uniform_ChartA',
+          seriesLabels: Array.from({ length: 12 }, (_, i) => `H${i + 1}`),
+          values: [65, 70, 60, 65, 70, 60, 65, 70, 60, 65, 70, 60],
+        },
+        {
+          label: 'K06_S12_EqualMean_Polarised_ChartB',
+          seriesLabels: Array.from({ length: 12 }, (_, i) => `H${i + 1}`),
+          values: [95, 90, 35, 30, 95, 90, 35, 30, 95, 90, 65, 30],
+        },
+      ],
+    }
+  );
+  const k06Chris4Repeat = evaluateK06StructuralIntelligence(
+    pChris4.k01Repository,
+    pChris4.k02State,
+    pChris4.k03Authority,
+    pChris4.k04Relational,
+    k05FullChris4,
+    {
+      syntheticDistributionProbes: [
+        {
+          label: 'K06_S12_EqualMean_Uniform_ChartA',
+          seriesLabels: Array.from({ length: 12 }, (_, i) => `H${i + 1}`),
+          values: [65, 70, 60, 65, 70, 60, 65, 70, 60, 65, 70, 60],
+        },
+        {
+          label: 'K06_S12_EqualMean_Polarised_ChartB',
+          seriesLabels: Array.from({ length: 12 }, (_, i) => `H${i + 1}`),
+          values: [95, 90, 35, 30, 95, 90, 35, 30, 95, 90, 65, 30],
+        },
+      ],
+    }
+  );
+
+  // K06-1: S01-S16 catalog, execution metadata, R08 verification records, and 5 projections
+  assert(
+    K06_DIMENSION_IDS.length === 16 &&
+      K06_DIMENSION_IDS.every(
+        (id) =>
+          Boolean(K06_DIMENSION_CATALOG[id]) &&
+          Boolean(K06_DIMENSION_EXECUTION_METADATA[id]) &&
+          K06_DIMENSION_EXECUTION_METADATA[id].verification.empirical === 'not_validated' &&
+          getVerificationRecord(id)?.empiricalStatus === 'not_validated'
+      ) &&
+      K06_PROJECTION_IDS.every(
+        (pid) =>
+          k06Chris4.projections[pid] !== undefined &&
+          k06Chris4.projections[pid].temporalEdgesExcluded === true &&
+          k06Chris4.projections[pid].blockedFramesExcluded === true
+      ) &&
+      k06Chris4.projections.foundational_support.nodeIds.includes('house:vedic_lahiri:H10') &&
+      k06Chris4.projections.house_governance.nodeIds.includes('house:vedic_lahiri:H1') &&
+      k06Chris4.projections.domain_influence.edgeCount > 0,
+    'Package 05 Phase 4/5 failed: S01-S16 metadata or 5 projections validation failed'
+  );
+
+  // K06-2: S01 separation & S02 Herfindahl C & effective hubs without renormalization
+  const s01Jup = k06Chris4.natalStructuralSignature.dominanceProfile.find((p) => p.subject === 'Jupiter');
+  const s02Disp = k06Chris4.natalStructuralSignature.authorityDistribution.find(
+    (a) => a.scope === 'dispositional_authority'
+  );
+  const hCheck = evaluateRuleMathModel('herfindahl_concentration_index', null, {
+    basinCounts: [55, 12, 8, 8, 7, 5, 5],
+    totalExpectedPopulation: 100,
+  });
+  assert(
+    s01Jup !== undefined &&
+      s01Jup.axes.temporal.status === 'deferred_to_k09' &&
+      s01Jup.strictlySeparatesHealthAuthorityDominanceCriticality === true &&
+      s01Jup.compositeDominanceScoreComputed === false &&
+      s02Disp !== undefined &&
+      s02Disp.renormalized === false &&
+      s02Disp.concentrationNeutralityPreserved === true &&
+      s02Disp.herfindahlConcentrationC !== null &&
+      Math.abs((hCheck.r07Output?.herfindahlOutput?.concentration ?? 0) - 0.34) < 0.002 &&
+      Math.abs((hCheck.r07Output?.herfindahlOutput?.effectiveHubs ?? 0) - 2.94) < 0.02,
+    'Package 05 Phase 4/5 failed: S01 separation or S02 Herfindahl calculation failed'
+  );
+
+  // K06-3: S03 Critical Dependency, §21 Collective Planetary Core (Chris 4 4-planet cycle), S04 cyclic bottleneck guard
+  const c4Core = k06Chris4.natalStructuralSignature.dependencyArchitecture.collectivePlanetaryCores[0];
+  const dispBtn = k06Chris4.natalStructuralSignature.vulnerabilityProfile.bottlenecks.find(
+    (b) => b.bottleneckType === 'dispositional'
+  );
+  assert(
+    k06Chris4.natalStructuralSignature.criticalityProfile.every(
+      (cd) => cd.mutatedOriginalChart === false && cd.centralityEqualsCriticalityAssumed === false
+    ) &&
+      c4Core !== undefined &&
+      c4Core.memberEntities.length === 4 &&
+      c4Core.individualIdentitiesPreserved === true &&
+      c4Core.recursiveStrengthAmplificationBlocked === true &&
+      c4Core.collectiveCoreIsAdditionalAnalyticalEntity === true &&
+      dispBtn !== undefined &&
+      dispBtn.executionStatus === 'unresolved' &&
+      !dispBtn.limitingFactor.includes('established_functional_bottleneck') &&
+      k06Chris4.natalStructuralSignature.vulnerabilityProfile.bottlenecks.length === 6,
+    'Package 05 Phase 4/5 failed: S03/§21 collective core or S04 cyclic SCC guard failed'
+  );
+
+  // K06-4: S05 Resilience, S06 Redundancy, S07 Foundational (Asc/Moon/Sun distinct), S09 Configuration Exclusion, S10/S11
+  const foundProf = k06Chris4.natalStructuralSignature.foundationalProfile;
+  assert(
+    k06Chris4.natalStructuralSignature.resilienceProfile.domainResilience.length === 6 &&
+      k06Chris4.natalStructuralSignature.resilienceProfile.domainResilience.every((d) => d.constraintsErased === false) &&
+      k06Chris4.natalStructuralSignature.resilienceProfile.redundancyPathways.length > 0 &&
+      foundProf.ascendantMoonSunKeptDistinct === true &&
+      foundProf.ahiComputed === false &&
+      foundProf.components.kendra_network.entities.includes('house:vedic_lahiri:H10') &&
+      k06Chris4.natalStructuralSignature.configurationArchitecture.ysiComputed === false &&
+      k06Chris4.natalStructuralSignature.configurationArchitecture.dsiComputed === false &&
+      k06Chris4.natalStructuralSignature.robustnessProfile.reinforcementRecords.every(
+        (r) => r.crossDomainAutoConflationBlocked === true
+      ) &&
+      k06Chris4.natalStructuralSignature.vulnerabilityProfile.constraints.every(
+        (c) => c.autoCascadingBlocked === true
+      ),
+    'Package 05 Phase 4/5 failed: S05/S06/S07/S09/S10/S11 structural invariants failed'
+  );
+
+  // K06-5: S08 All 12 Houses (10 facets, BHSI/BVI uncomputed) + 12x12 Directional HIM (asymmetric edges preserved)
+  const houseRecs = k06Chris4.natalStructuralSignature.houseArchitecture.houseRecords;
+  const him = k06Chris4.natalStructuralSignature.houseArchitecture.houseInterconnectionMatrix;
+  const houseInboundSeries = k06Chris4.natalStructuralSignature.robustnessProfile.structuralBalanceProfiles.find(
+    (b) => b.metricLabel === 'D1_house_inbound_connection_distribution'
+  );
+  const asymmetricExists = him.cells.some((c) => {
+    if (c.fromHouse === c.toHouse || (!c.hasAspect && !c.hasOccupationLink)) return false;
+    const rev = him.cells.find((r) => r.fromHouse === c.toHouse && r.toHouse === c.fromHouse);
+    return (
+      rev !== undefined &&
+      (c.hasAspect !== rev.hasAspect || c.hasOccupationLink !== rev.hasOccupationLink)
+    );
+  });
+  assert(
+    houseRecs.length === 12 &&
+      houseRecs.every(
+        (h) =>
+          K06_HOUSE_FACETS.every((f) => Boolean(h.facets[f])) &&
+          h.bhsiComputed === false &&
+          h.bviComputed === false
+      ) &&
+      him.size === 12 &&
+      him.directional === true &&
+      him.cells.length === 144 &&
+      him.nonZeroEdgeCount > 0 &&
+      asymmetricExists &&
+      houseInboundSeries !== undefined &&
+      houseInboundSeries.values.some((v) => v > 0),
+    'Package 05 Phase 4/5 failed: S08 12 HSRs, 12x12 directional HIM asymmetry, or S12 real house distribution failed'
+  );
+
+  // K06-6: S12 Equal-mean unequal-SD probe (mean 65.00; SD 4.08 vs 28.94) & S13 cross-Varga contrast (Jupiter D1 vs D9)
+  const chartAProf = k06Chris4.natalStructuralSignature.robustnessProfile.structuralBalanceProfiles.find(
+    (b) => b.metricLabel === 'K06_S12_EqualMean_Uniform_ChartA'
+  );
+  const chartBProf = k06Chris4.natalStructuralSignature.robustnessProfile.structuralBalanceProfiles.find(
+    (b) => b.metricLabel === 'K06_S12_EqualMean_Polarised_ChartB'
+  );
+  const jupCrossVargaContrast = k06Chris4.natalStructuralSignature.divisionalArchitecture.divisionalContrasts.find(
+    (c) => c.planet === 'Jupiter' && c.targetFrame === 'D9'
+  );
+  assert(
+    chartAProf !== undefined &&
+      chartBProf !== undefined &&
+      Math.abs(chartAProf.mean - 65) < 0.01 &&
+      Math.abs(chartBProf.mean - 65) < 0.01 &&
+      Math.abs(chartAProf.populationSd - 4.08) < 0.05 &&
+      Math.abs(chartBProf.populationSd - 28.94) < 0.05 &&
+      chartAProf.polarisationClassification === 'relatively_uniform' &&
+      chartBProf.polarisationClassification === 'high_polarisation' &&
+      k06Chris4.natalStructuralSignature.divisionalArchitecture.equalVargaVotingForbidden === true &&
+      jupCrossVargaContrast !== undefined,
+    'Package 05 Phase 4/5 failed: S12 equal-mean unequal-SD or S13 D1-vs-D9 contrast failed'
+  );
+
+  // K06-7: S14 Life Domains (6 domains, 15 overlaps, non-causal) & S16 Emergent Patterns (12 patterns, non-predictive)
+  const domainMap = k06Chris4.natalStructuralSignature.domainArchitecture;
+  const emergent = k06Chris4.natalStructuralSignature.robustnessProfile.emergentPatterns;
+  assert(
+    K06_LIFE_DOMAINS.every((d) => Boolean(domainMap.domains[d])) &&
+      domainMap.overlaps.length === 15 &&
+      domainMap.causalClaimMade === false &&
+      domainMap.overlaps.every((o) => o.isStructuralFindingNotCausalClaim === true) &&
+      emergent.length === K06_EMERGENT_PATTERN_IDS.length &&
+      emergent.every((e) => e.isDeterministicArchetypeOrPrediction === false) &&
+      emergent.find((e) => e.patternId === 'Collective-core')?.active === true &&
+      emergent.find((e) => e.patternId === 'Divisional-contrast')?.active === true,
+    'Package 05 Phase 4/5 failed: S14 domain interdependence or S16 emergent patterns failed'
+  );
+
+  // K06-8: S15 Real 4-Layer Sensitivity Recomputation on boundary cusp probe (Ascendant 29.8° Aries + 5m -> Taurus!)
+  const sensRepoClone = JSON.parse(JSON.stringify(pChris4.k01Repository)) as typeof pChris4.k01Repository;
+  const ascLonEvSens = sensRepoClone.natalEvidence.find(
+    (e) => e.frame === 'vedic_lahiri' && e.observation.code === 'VEDIC_D1_ASCENDANT_LONGITUDE'
+  );
+  if (ascLonEvSens) {
+    ascLonEvSens.measurements.find((m) => m.metric === 'longitude_deg')!.value = 29.8;
+    ascLonEvSens.measurements.find((m) => m.metric === 'degree_in_sign')!.value = 29.8;
+    ascLonEvSens.measurements.find((m) => m.metric === 'sign')!.value = 'Aries';
+  }
+  const k06SensTest = evaluateK06StructuralIntelligence(
+    sensRepoClone,
+    pChris4.k02State,
+    pChris4.k03Authority,
+    pChris4.k04Relational,
+    k05FullChris4,
+    {
+      perturbationScenarios: [
+        { scenarioId: 'boundary_plus_5m', label: 'Ascendant Boundary +5m', timeDeltaMinutes: 5 },
+      ],
+    }
+  );
+  const bPlus5 = k06SensTest.natalStructuralSignature.robustnessProfile.sensitivity.scenarios[0];
+  assert(
+    bPlus5 !== undefined &&
+      bPlus5.recomputedRealGraph === true &&
+      bPlus5.isGenericVargaHeuristic === false &&
+      k06SensTest.natalStructuralSignature.robustnessProfile.sensitivity.sandhiBoundaryEntities.includes(
+        'ascendant:Ascendant'
+      ) &&
+      bPlus5.astronomicalChanges.some((a) => a.subject === 'Ascendant' && a.deltaDeg > 0.5) &&
+      bPlus5.classificationChanges.some(
+        (c) =>
+          c.entity === 'ascendant:Ascendant' &&
+          c.metric === 'D1_sign' &&
+          c.baseValue === 'Aries' &&
+          c.perturbedValue === 'Taurus'
+      ) &&
+      bPlus5.structuralChanges.some(
+        (s) => s.metric === 'lagnesh' && s.baseValue === 'Mars' && s.perturbedValue === 'Venus' && s.changed === true
+      ),
+    'Package 05 Phase 4/5 failed: S15 4-layer boundary recomputation did not detect Aries->Taurus / Mars->Venus shift'
+  );
+
+  // K06-9: §27 StructuralFinding across S01-S16, §22 Competing Axes, Temporal Isolation (Dasha change = invariant NSS), Determinism, Focused size & Deep Immutability
+  const dashaShiftRepo = JSON.parse(JSON.stringify(pChris4.k01Repository)) as typeof pChris4.k01Repository;
+  dashaShiftRepo.temporalEvidence = dashaShiftRepo.temporalEvidence.map((t) => ({
+    ...t,
+    observation: { ...t.observation, summary: 'MUTATED_SYNTHETIC_DASHA_PERIOD_TEST' },
+  }));
+  const k06AfterDashaChange = evaluateK06StructuralIntelligence(
+    dashaShiftRepo,
+    pChris4.k02State,
+    pChris4.k03Authority,
+    pChris4.k04Relational,
+    k05FullChris4
+  );
+
+  const dimsInFindings = new Set(k06Chris4.findings.map((f) => f.structuralDimension));
+  const fullK06Bytes = utf8Encoder.encode(JSON.stringify(k06Chris4)).length;
+  const focusedK06Bytes = utf8Encoder.encode(JSON.stringify(k06Chris4.focusedConsumption)).length;
+  assert(
+    K06_DIMENSION_IDS.every((d) => dimsInFindings.has(d)) &&
+      k06Chris4.competingAxesForK07.readyForK07ConflictAnalysis === true &&
+      k06Chris4.competingAxesForK07.entities.every((e) => e.collapsedToNetScore === false) &&
+      JSON.stringify(k06Chris4.natalStructuralSignature) ===
+        JSON.stringify(k06Chris4Repeat.natalStructuralSignature) &&
+      JSON.stringify(k06Chris4.findings) === JSON.stringify(k06Chris4Repeat.findings) &&
+      k06AfterDashaChange.natalStructuralSignature.independentFromTemporalDasha === true &&
+      JSON.stringify(k06AfterDashaChange.natalStructuralSignature) ===
+        JSON.stringify(
+          evaluateK06StructuralIntelligence(
+            pChris4.k01Repository,
+            pChris4.k02State,
+            pChris4.k03Authority,
+            pChris4.k04Relational,
+            k05FullChris4
+          ).natalStructuralSignature
+        ) &&
+      focusedK06Bytes < fullK06Bytes &&
+      JSON.stringify(pChris4.k01Repository) === k01K06Before &&
+      JSON.stringify(pChris4.k02State) === k02K06Before &&
+      JSON.stringify(pChris4.k03Authority) === k03K06Before &&
+      JSON.stringify(pChris4.k04Relational) === k04K06Before &&
+      JSON.stringify(k05FullChris4) === k05K06Before,
+    'Package 05 Phase 4/5 failed: S01-S16 findings coverage, determinism, temporal isolation, focused size, or immutability violated'
+  );
+
+  console.log(
+    `>>> Package 05 Phase 4 & 5 Verification Suite (K06): ALL CRITERIA PASSED (findings=${k06Chris4.findings.length}, dims=16/16, projections=5, cores=${k06Chris4.countsSummary.collectiveCores}, HIM_edges=${him.nonZeroEdgeCount}/144, patternsActive=${k06Chris4.countsSummary.activeEmergentPatterns}/12, focused=${focusedK06Bytes}B < full=${fullK06Bytes}B).`
+  );
+
+  // =========================================================================
+  // 4m-bis. Package 05 Phase 6 Verification Suite (K07 Core: CF01–CF14, Alignment, CR01–CR09, Competing Math & CIR)
+  // =========================================================================
+  console.log('\n--- Package 05 Phase 6 Verification Suite (K07 Conflict Core) ---');
+  assert(
+    K07_CONFLICT_FAMILY_IDS.length === 14 &&
+      K07_CONFLICT_FAMILY_CATALOG.CF01.name === 'Dimensional' &&
+      K07_CONFLICT_FAMILY_CATALOG.CF14.name === 'Historical and Contextual' &&
+      K07_RELATIONSHIP_CLASS_IDS.length === 9 &&
+      K07_RELATIONSHIP_CLASS_CATALOG.CR07.label === 'Methodological disagreement' &&
+      K07_RELATIONSHIP_CLASS_CATALOG.CR08.label === 'Direct contradiction' &&
+      K07_ALIGNMENT_AXES.length === 10 &&
+      getVerificationRecord('safe_competing_ratio')?.mathematicalMaturityLevel === 'L1' &&
+      getVerificationRecord('K07_PROPOSITION_ALIGNMENT_TEST')?.empiricalStatus === 'not_validated',
+    'Package 05 Phase 6 failed: Authoritative K07 taxonomy or R08 registration incomplete'
+  );
+
+  // K07-1: 10-Axis Proposition Alignment separating D1/D9 contrast from identical-input CF13 discrepancy
+  const d1VsD9Align = evaluatePropositionAlignment({
+    probeId: 'd1_d9_jupiter_probe',
+    sideA: {
+      label: 'Jupiter D1 Capricorn Debilitated',
+      subject: 'planet:Jupiter',
+      targetProperty: 'positional_integrity',
+      proposition: 'jupiter_cross_divisional_condition',
+      chartFrame: 'vedic_lahiri',
+      methodology: 'vedic_parashari',
+      temporalScope: 'natal_invariant',
+      measurementMeaning: 'd1_rashi_dignity',
+      units: 'categorical',
+      requiredConditions: 'd1_chart',
+      analyticalObjective: 'divisional_condition',
+      polarity: 'constraining',
+      claimSignature: 'Capricorn_debilitated',
+    },
+    sideB: {
+      label: 'Jupiter D9 Cancer Exalted',
+      subject: 'planet:Jupiter',
+      targetProperty: 'divisional_condition',
+      proposition: 'jupiter_cross_divisional_condition',
+      chartFrame: 'vedic_lahiri:D9',
+      methodology: 'vedic_parashari',
+      temporalScope: 'natal_invariant',
+      measurementMeaning: 'd9_navamsa_dignity',
+      units: 'categorical',
+      requiredConditions: 'd9_chart',
+      analyticalObjective: 'divisional_condition',
+      polarity: 'supporting',
+      claimSignature: 'Cancer_exalted',
+    },
+    mutuallyExclusiveClaims: true,
+  });
+
+  const identicalInputDiscrepancyAlign = evaluatePropositionAlignment({
+    probeId: 'cf13_ephemeris_discrepancy_probe',
+    sideA: {
+      label: 'Provider A D1 Jupiter Sidereal Longitude',
+      subject: 'planet:Jupiter',
+      targetProperty: 'sidereal_longitude',
+      proposition: 'd1_sidereal_longitude_lahiri',
+      chartFrame: 'vedic_lahiri',
+      methodology: 'swiss_ephemeris_lahiri',
+      temporalScope: 'natal_invariant',
+      measurementMeaning: 'ecliptic_sidereal_longitude',
+      units: 'degrees',
+      requiredConditions: 'identical_birth_instant_and_lahiri',
+      analyticalObjective: 'evidence_verification_and_compatibility',
+      polarity: 'supporting',
+      claimSignature: 'lon=275.42',
+      conventionsKey: 'lahiri_true_utc',
+      isComputationalFact: true,
+    },
+    sideB: {
+      label: 'Provider B D1 Jupiter Sidereal Longitude (Divergent Under Identical Inputs)',
+      subject: 'planet:Jupiter',
+      targetProperty: 'sidereal_longitude',
+      proposition: 'd1_sidereal_longitude_lahiri',
+      chartFrame: 'vedic_lahiri',
+      methodology: 'swiss_ephemeris_lahiri',
+      temporalScope: 'natal_invariant',
+      measurementMeaning: 'ecliptic_sidereal_longitude',
+      units: 'degrees',
+      requiredConditions: 'identical_birth_instant_and_lahiri',
+      analyticalObjective: 'evidence_verification_and_compatibility',
+      polarity: 'constraining',
+      claimSignature: 'lon=281.10',
+      conventionsKey: 'lahiri_true_utc',
+      isComputationalFact: true,
+    },
+  });
+
+  assert(
+    d1VsD9Align.alignmentVerdict === 'different_frame' &&
+      d1VsD9Align.directContradictionEligible === false &&
+      d1VsD9Align.nonAstrologicallyReconcilable === false &&
+      identicalInputDiscrepancyAlign.alignmentVerdict === 'computational_discrepancy_same_inputs' &&
+      identicalInputDiscrepancyAlign.nonAstrologicallyReconcilable === true &&
+      identicalInputDiscrepancyAlign.directContradictionEligible === false,
+    'Package 05 Phase 6 failed: 10-axis Proposition Alignment Test failed to separate D1/D9 contrast from identical-input discrepancy'
+  );
+
+  // K07-2: Competing-Influence Dual-Channel Math (S=85,C=80 vs S=15,C=10 + S=0,C=0 zero denominator + incompatible scale rejection)
+  const highCompeting = evaluateCompetingInfluenceMath({
+    profileId: 'high_competing',
+    label: 'High Competing Forces (85 vs 80)',
+    strengthS: 85,
+    challengeC: 80,
+    unitS: 'normalized_synthetic_units',
+    unitC: 'normalized_synthetic_units',
+    scaleCompatible: true,
+  });
+  const lowCompeting = evaluateCompetingInfluenceMath({
+    profileId: 'low_competing',
+    label: 'Low Competing Forces (15 vs 10)',
+    strengthS: 15,
+    challengeC: 10,
+    unitS: 'normalized_synthetic_units',
+    unitC: 'normalized_synthetic_units',
+    scaleCompatible: true,
+  });
+  const zeroDenomCompeting = evaluateCompetingInfluenceMath({
+    profileId: 'zero_denom',
+    label: 'Zero Forces (0 vs 0)',
+    strengthS: 0,
+    challengeC: 0,
+    unitS: 'normalized_synthetic_units',
+    unitC: 'normalized_synthetic_units',
+    scaleCompatible: true,
+  });
+  const incompatibleScaleAttempt = evaluateCompetingInfluenceMath({
+    profileId: 'mixed_units',
+    label: 'Incompatible Units Rejection (Virupas vs BAV Bindus)',
+    strengthS: 329.93,
+    challengeC: 4,
+    unitS: 'virupas',
+    unitC: 'bindus',
+  });
+
+  assert(
+    highCompeting.valid === true &&
+      lowCompeting.valid === true &&
+      highCompeting.netOrientation === 5 &&
+      lowCompeting.netOrientation === 5 &&
+      highCompeting.combinedIntensity === 165 &&
+      lowCompeting.combinedIntensity === 25 &&
+      highCompeting.coexistenceIntensity === 80 &&
+      lowCompeting.coexistenceIntensity === 10 &&
+      highCompeting.quadrant === 'strong_competing_forces' &&
+      lowCompeting.quadrant === 'limited_influence' &&
+      zeroDenomCompeting.valid === true &&
+      zeroDenomCompeting.netOrientation === 0 &&
+      zeroDenomCompeting.combinedIntensity === 0 &&
+      zeroDenomCompeting.relativeOrientation === null &&
+      zeroDenomCompeting.relativeBalance === null &&
+      zeroDenomCompeting.denominatorZeroGuardApplied === true &&
+      incompatibleScaleAttempt.valid === false &&
+      incompatibleScaleAttempt.scaleCompatible === false &&
+      incompatibleScaleAttempt.quadrant === 'blocked_incompatible_units' &&
+      incompatibleScaleAttempt.netOrientation === null &&
+      highCompeting.conflictSeverityIndexComputed === false,
+    'Package 05 Phase 6 failed: Competing-influence dual-channel math, zero-denom safety, or incompatible-scale rejection failed'
+  );
+
+  // K07-3: Chris 4 Real Chart CIR Execution + Coverage Verification of All 14 CF* & All 9 CR* + Deep Immutability
+  const k01K07Before = JSON.stringify(pChris4.k01Repository);
+  const k02K07Before = JSON.stringify(pChris4.k02State);
+  const k03K07Before = JSON.stringify(pChris4.k03Authority);
+  const k04K07Before = JSON.stringify(pChris4.k04Relational);
+  const k05K07Before = JSON.stringify(k05FullChris4);
+  const k06K07Before = JSON.stringify(k06Chris4);
+
+  const k07Chris4 = detectAndClassifyK07Conflicts(
+    pChris4.k01Repository,
+    pChris4.k02State,
+    pChris4.k03Authority,
+    pChris4.k04Relational,
+    k05FullChris4,
+    k06Chris4
+  );
+  const k07Chris4Repeat = detectAndClassifyK07Conflicts(
+    pChris4.k01Repository,
+    pChris4.k02State,
+    pChris4.k03Authority,
+    pChris4.k04Relational,
+    k05FullChris4,
+    k06Chris4
+  );
+
+  const issue1Summary = k07Chris4.issueRegisterFindingsSummary.find((x) => x.issueId === 'ISSUE_#1');
+  const issue3Summary = k07Chris4.issueRegisterFindingsSummary.find((x) => x.issueId === 'ISSUE_#3');
+  const issue4Summary = k07Chris4.issueRegisterFindingsSummary.find((x) => x.issueId === 'ISSUE_#4');
+  const issue5Summary = k07Chris4.issueRegisterFindingsSummary.find((x) => x.issueId === 'ISSUE_#5');
+  const issue7Summary = k07Chris4.issueRegisterFindingsSummary.find((x) => x.issueId === 'ISSUE_#7');
+
+  assert(
+    k07Chris4.countsSummary.familiesRepresented === 14 &&
+      k07Chris4.cirRecords.every(
+        (c) =>
+          c.empiricalStatus === 'not_validated' &&
+          c.reconciliationRefs.length === 0 &&
+          c.intensityVsSignificance.conflictSeverityIndexComputed === false
+      ) &&
+      JSON.stringify(k07Chris4.cirRecords) === JSON.stringify(k07Chris4Repeat.cirRecords) &&
+      issue1Summary !== undefined &&
+      issue1Summary.relationshipClasses.includes('CR07') &&
+      issue1Summary.autoResolved === false &&
+      issue3Summary !== undefined &&
+      issue3Summary.relationshipClasses.includes('CR07') &&
+      issue4Summary !== undefined &&
+      issue4Summary.relationshipClasses.includes('CR07') &&
+      issue5Summary !== undefined &&
+      issue5Summary.relationshipClasses.includes('CR07') &&
+      issue7Summary !== undefined &&
+      issue7Summary.relationshipClasses.includes('CR07') &&
+      k07Chris4.cirRecords.some((c) => c.subjects.includes('planet:Jupiter') && c.primaryConflictFamily === 'CF05') &&
+      k07Chris4.cirRecords.some((c) => c.subjects.includes('planet:Jupiter') && c.primaryConflictFamily === 'CF04') &&
+      k07Chris4.cirRecords.some((c) => c.primaryConflictFamily === 'CF09') &&
+      k07Chris4.countsSummary.dependencyLinksCount > 0,
+    'Package 05 Phase 6 failed: Chris 4 CF01-CF14 coverage, Issue Register CR07 surfacing, Phase 7 deferral, or determinism failed'
+  );
+
+  // Probe run verifying all 9 CR01–CR09 classes + nonAstrologicallyReconcilable CF13 + CR08 aligned contradiction
+  const k07FullMatrixProbe = detectAndClassifyK07Conflicts(
+    pChris4.k01Repository,
+    pChris4.k02State,
+    pChris4.k03Authority,
+    pChris4.k04Relational,
+    k05FullChris4,
+    k06Chris4,
+    {
+      syntheticConflictProbes: [
+        {
+          probeId: 'aligned_contradiction_cr08',
+          conflictFamilies: ['CF11'],
+          origin: 'primary',
+          subjects: ['planet:Mars'],
+          propositionRef: 'prop:identical_conditions_contradiction_probe',
+          analyticalScope: 'aligned_contradiction_test',
+          mutuallyExclusiveClaims: true,
+          sideA: {
+            label: 'Exact identical proposition held true',
+            subject: 'planet:Mars',
+            targetProperty: 'positional_integrity',
+            proposition: 'mars_exact_condition',
+            chartFrame: 'vedic_lahiri',
+            methodology: 'vedic_parashari',
+            temporalScope: 'natal_invariant',
+            measurementMeaning: 'exact_sign_rulership',
+            units: 'categorical',
+            requiredConditions: 'exact_same_conditions',
+            analyticalObjective: 'planetary_dignity_and_positional_condition',
+            polarity: 'supporting',
+            claimSignature: 'assert_true',
+          },
+          sideB: {
+            label: 'Exact identical proposition held false',
+            subject: 'planet:Mars',
+            targetProperty: 'positional_integrity',
+            proposition: 'mars_exact_condition',
+            chartFrame: 'vedic_lahiri',
+            methodology: 'vedic_parashari',
+            temporalScope: 'natal_invariant',
+            measurementMeaning: 'exact_sign_rulership',
+            units: 'categorical',
+            requiredConditions: 'exact_same_conditions',
+            analyticalObjective: 'planetary_dignity_and_positional_condition',
+            polarity: 'constraining',
+            claimSignature: 'assert_false',
+          },
+        },
+        {
+          probeId: 'identical_input_cf13_discrepancy',
+          conflictFamilies: ['CF13'],
+          origin: 'primary',
+          subjects: ['planet:Jupiter'],
+          propositionRef: 'prop:identical_input_d1_longitude_discrepancy',
+          analyticalScope: 'computational_integrity_check',
+          sideA: {
+            label: 'Engine A D1 Jupiter Longitude 275.42°',
+            subject: 'planet:Jupiter',
+            targetProperty: 'sidereal_longitude',
+            proposition: 'd1_sidereal_longitude',
+            chartFrame: 'vedic_lahiri',
+            methodology: 'swiss_ephemeris_lahiri',
+            temporalScope: 'natal_invariant',
+            measurementMeaning: 'ecliptic_sidereal_longitude',
+            units: 'degrees',
+            requiredConditions: 'identical_utc_and_lahiri',
+            analyticalObjective: 'evidence_verification_and_compatibility',
+            polarity: 'supporting',
+            claimSignature: 'lon=275.42',
+            conventionsKey: 'lahiri_mean',
+            isComputationalFact: true,
+          },
+          sideB: {
+            label: 'Engine B D1 Jupiter Longitude 281.10°',
+            subject: 'planet:Jupiter',
+            targetProperty: 'sidereal_longitude',
+            proposition: 'd1_sidereal_longitude',
+            chartFrame: 'vedic_lahiri',
+            methodology: 'swiss_ephemeris_lahiri',
+            temporalScope: 'natal_invariant',
+            measurementMeaning: 'ecliptic_sidereal_longitude',
+            units: 'degrees',
+            requiredConditions: 'identical_utc_and_lahiri',
+            analyticalObjective: 'evidence_verification_and_compatibility',
+            polarity: 'constraining',
+            claimSignature: 'lon=281.10',
+            conventionsKey: 'lahiri_mean',
+            isComputationalFact: true,
+          },
+        },
+      ],
+    }
+  );
+
+  assert(
+    k07FullMatrixProbe.countsSummary.relationshipClassesRepresented === 9 &&
+      k07FullMatrixProbe.countsSummary.unreconcilableComputationalCount === 1 &&
+      k07FullMatrixProbe.unreconcilableComputationalDiscrepancies[0].nonAstrologicallyReconcilable === true &&
+      k07FullMatrixProbe.unreconcilableComputationalDiscrepancies[0].primaryConflictFamily === 'CF13' &&
+      JSON.stringify(pChris4.k01Repository) === k01K07Before &&
+      JSON.stringify(pChris4.k02State) === k02K07Before &&
+      JSON.stringify(pChris4.k03Authority) === k03K07Before &&
+      JSON.stringify(pChris4.k04Relational) === k04K07Before &&
+      JSON.stringify(k05FullChris4) === k05K07Before &&
+      JSON.stringify(k06Chris4) === k06K07Before,
+    'Package 05 Phase 6 failed: All 9 CR01-CR09 classes, nonAstrologicallyReconcilable flag, or K01-K06 deep immutability failed'
+  );
+
+  console.log(
+    `>>> Package 05 Phase 6 Verification Suite (K07 Core): ALL CRITERIA PASSED (Chris4_CIRs=${k07Chris4.countsSummary.totalCirs}, CF_coverage=14/14, CR_coverage_with_probe=${k07FullMatrixProbe.countsSummary.relationshipClassesRepresented}/9, IssueRegister_CIRs=${k07Chris4.countsSummary.issueRegisterCirsCount}, CDG_links=${k07Chris4.countsSummary.dependencyLinksCount}).`
+  );
+
+  // =========================================================================
+  // 4m-ter. Package 05 Phase 7 Verification Suite (K07 Reconciliation, Unified Stage 6-8 Pipeline, 3-Tier Efficiency)
+  // =========================================================================
+  console.log('\n--- Package 05 Phase 7 Verification Suite (K07 Reconciliation & K01-K07 E2E) ---');
+  assert(
+    K07_RECONCILIATION_MECHANISM_IDS.length === 8 &&
+      K07_RECONCILIATION_MECHANISM_CATALOG.RM01.name === 'Dimensional separation' &&
+      K07_RECONCILIATION_MECHANISM_CATALOG.RM08.intentionalNonResolution === true &&
+      K07_NCS_FINGERPRINT_IDS.length === 10 &&
+      K07_SENSITIVITY_CLASS_IDS.length === 7 &&
+      K01_TO_K07_STAGE_ORDER.length === 8 &&
+      getVerificationRecord('RM01')?.empiricalStatus === 'not_validated' &&
+      getVerificationRecord('RM08')?.empiricalStatus === 'not_validated' &&
+      getVerificationRecord('K07_CONFLICT_RESOLUTION_MATRIX')?.empiricalStatus === 'not_validated' &&
+      getVerificationRecord('K07_RESIDUAL_CONFLICT_INTELLIGENCE')?.empiricalStatus === 'not_validated' &&
+      getVerificationRecord('K07_NATAL_CONFLICT_SIGNATURE')?.empiricalStatus === 'not_validated' &&
+      getVerificationRecord('K07_CONFLICT_STABILITY_MATRIX')?.empiricalStatus === 'not_validated',
+    'Package 05 Phase 7 failed: RM01-RM08, 10 NCS, 7 sensitivity classes, or R08 registration incomplete'
+  );
+
+  // K07-P7-1: Unregistered reconciliation rule throws UnregisteredReconciliationRuleError
+  let threwUnregisteredRecon = false;
+  try {
+    getK07ReconciliationMechanismRule('RM99_FAKE_RULE');
+  } catch (err) {
+    threwUnregisteredRecon = err instanceof UnregisteredReconciliationRuleError;
+  }
+  assert(threwUnregisteredRecon, 'Package 05 Phase 7 failed: unregistered reconciliation rule did not throw UnregisteredReconciliationRuleError');
+
+  // K07-P7-2: Residual Conflict Math (§26) separates mitigation from independent compensation
+  const residualProbeMath = computeResidualConflictMath({
+    probeId: 'p7_residual_probe',
+    label: 'Synthetic Uncalibrated Mitigation vs Compensation Check',
+    originalConstraint: 80,
+    mitigationProportion: 0.25,
+    compensatingSupport: 40,
+    unit: 'normalized_synthetic_units',
+  });
+  assert(
+    residualProbeMath.residualConstraint === 60 &&
+      residualProbeMath.compensatingSupport === 40 &&
+      residualProbeMath.separateCompensationPreserved === true &&
+      residualProbeMath.calibrationStatus === 'uncalibrated_synthetic_only' &&
+      residualProbeMath.empiricalStatus === 'not_validated',
+    'Package 05 Phase 7 failed: Residual conflict math did not keep residual=60 and compensation=40 separate'
+  );
+
+  // K07-P7-3: Full K01-K07 8-Stage Pipeline on Chris 4 + Determinism + Immutability + 3-Tier Containment
+  const chris4SourceForPhase7 = realChartFixtures.find(
+    (f) => f.id === 'real_freeastroapi_export_chris4'
+  )!.source;
+  const chris4FullBundleA = buildAnalyticalKernelK01ToK07Bundle(chris4SourceForPhase7, {
+    k07Options: {
+      residualCandidateProbes: [
+        {
+          probeId: 'c4_residual_probe',
+          label: 'Synthetic Residual Probe',
+          originalConstraint: 80,
+          mitigationProportion: 0.25,
+          compensatingSupport: 40,
+          unit: 'normalized_synthetic_units',
+        },
+      ],
+    },
+  });
+  const chris4FullBundleB = buildAnalyticalKernelK01ToK07Bundle(chris4SourceForPhase7, {
+    k07Options: {
+      residualCandidateProbes: [
+        {
+          probeId: 'c4_residual_probe',
+          label: 'Synthetic Residual Probe',
+          originalConstraint: 80,
+          mitigationProportion: 0.25,
+          compensatingSupport: 40,
+          unit: 'normalized_synthetic_units',
+        },
+      ],
+    },
+  });
+
+  const normK07 = (x: unknown) =>
+    JSON.stringify(x, (k, v) =>
+      k === 'generatedAtUtc' || k === 'preparedAtUtc' || k === 'measuredAtUtc'
+        ? 'FIXED'
+        : k === 'durationMs' || k === 'totalDurationMs'
+        ? 0
+        : v
+    );
+  assert(
+    normK07(chris4FullBundleA) === normK07(chris4FullBundleB),
+    'Package 05 Phase 7 failed: Full 8-stage K01-K07 pipeline is non-deterministic'
+  );
+
+  assert(
+    JSON.stringify(pChris4.k01Repository) === k01K07Before &&
+      JSON.stringify(pChris4.k02State) === k02K07Before &&
+      JSON.stringify(pChris4.k03Authority) === k03K07Before &&
+      JSON.stringify(pChris4.k04Relational) === k04K07Before &&
+      JSON.stringify(k05FullChris4) === k05K07Before &&
+      JSON.stringify(k06Chris4) === k06K07Before,
+    'Package 05 Phase 7 failed: K01-K06 state was mutated during K07 reconciliation'
+  );
+
+  // Verify deferredCapabilities boundary (K05-K07 active; K08-K10 / R05-R06 / composite indices deferred)
+  assert(
+    !chris4FullBundleA.manifest.deferredCapabilities.some(
+      (d) => d.includes('K05') || d.includes('K06') || d.includes('K07')
+    ) &&
+      chris4FullBundleA.manifest.deferredCapabilities.some((d) => d.includes('K08')) &&
+      chris4FullBundleA.manifest.deferredCapabilities.some((d) => d.includes('K09')) &&
+      chris4FullBundleA.manifest.deferredCapabilities.some((d) => d.includes('K10')),
+    'Package 05 Phase 7 failed: manifest deferredCapabilities mismatch'
+  );
+
+  // Qualitative real-chart conflicts strictly stay 'unquantified' (no undocumented numeric cutoffs)
+  assert(
+    chris4FullBundleA.k07Conflict.conflictResolutionMatrix.every(
+      (m) =>
+        m.forbidsMaxStrengthOrMaxRankAutoResolution === true &&
+        (m.intensityBand === 'unquantified' || m.intensityBasis === 'uncalibrated_illustrative_numeric_probe')
+    ),
+    'Package 05 Phase 7 failed: Matrix introduced uncalibrated numeric intensity band on qualitative finding'
+  );
+
+  // Every CIR has RER, 6-stage ledger, and valid 4 independent status axes
+  const chris4K07 = chris4FullBundleA.k07Conflict;
+  assert(
+    chris4K07.cirRecords.length === chris4K07.reconciliationExecutionRecords.length &&
+      chris4K07.cirRecords.every(
+        (c) =>
+          c.reconciliationRefs.length === 1 &&
+          c.reconciliationStatus !== 'pending_phase7_reconciliation' &&
+          c.empiricalStatus === 'not_validated'
+      ) &&
+      chris4K07.reconciliationExecutionRecords.every(
+        (r) => r.reconciliationLedgerStages.length === 6 && r.empiricalStatus === 'not_validated'
+      ) &&
+      chris4K07.natalConflictSignature.countsSummary.totalFingerprintsDefined === 10 &&
+      chris4K07.conflictStabilityMatrix.rows.length === chris4K07.cirRecords.length,
+    'Package 05 Phase 7 failed: CIR/RER 1-to-1 invariant, 6-stage ledger, NCS, or Stability Matrix broken'
+  );
+
+  // K07-P7-4: Naive auto-resolution & computational discrepancy hard blocks + full RM01-RM08 & edge-case coverage
+  const cf13DiscrepancyCir = k07FullMatrixProbe.unreconcilableComputationalDiscrepancies[0];
+  const naiveMaxStrAttempt = validateReconciliationAttempt({
+    cir: chris4K07.cirRecords[0],
+    mechanismIdOrRuleId: 'RM05',
+    attemptStrategy: 'naive_max_strength',
+  });
+  const naiveMaxAcAttempt = validateReconciliationAttempt({
+    cir: chris4K07.cirRecords[0],
+    mechanismIdOrRuleId: 'RM06',
+    attemptStrategy: 'naive_max_ac_rank',
+  });
+  const blockedAstroOnCf13 = validateReconciliationAttempt({
+    cir: cf13DiscrepancyCir,
+    mechanismIdOrRuleId: 'RM05',
+  });
+  const blockedRm07OnIdentical = validateReconciliationAttempt({
+    cir: cf13DiscrepancyCir,
+    mechanismIdOrRuleId: 'RM07',
+  });
+  assert(
+    !naiveMaxStrAttempt.allowed &&
+      !naiveMaxAcAttempt.allowed &&
+      !blockedAstroOnCf13.allowed &&
+      !blockedRm07OnIdentical.allowed,
+    'Package 05 Phase 7 failed: Naive max(strength)/max(AC*) or computational discrepancy reconciliation blocks failed'
+  );
+
+  // Comprehensive probe exercising all RM01-RM08 + CR09 indeterminate + CF08 unqualified + strictNonProvisional
+  const k07Phase7EdgeProbe = evaluateK07ConflictIntelligence(
+    pChris4.k01Repository,
+    pChris4.k02State,
+    pChris4.k03Authority,
+    pChris4.k04Relational,
+    k05FullChris4,
+    k06Chris4,
+    {
+      strictNonProvisional: true,
+      syntheticConflictProbes: [
+        {
+          probeId: 'p7_rm05_qualified_modification',
+          conflictFamilies: ['CF08'],
+          origin: 'derived',
+          subjects: ['planet:Jupiter'],
+          propositionRef: 'prop:qualified_neecha_bhanga_probe',
+          analyticalScope: 'modification_rule_check',
+          sideA: {
+            label: 'Qualified Neecha Bhanga compensation',
+            subject: 'planet:Jupiter',
+            targetProperty: 'positional_integrity',
+            proposition: 'jupiter_debilitated_relief',
+            chartFrame: 'vedic_lahiri',
+            methodology: 'vedic_parashari',
+            temporalScope: 'natal_invariant',
+            measurementMeaning: 'qualifying_compensation',
+            units: 'categorical',
+            requiredConditions: 'i01_true_dispositor_kendra',
+            analyticalObjective: 'planetary_dignity_and_positional_condition',
+            polarity: 'supporting',
+            claimSignature: 'compensated_by_moon_or_dispositor',
+          },
+          sideB: {
+            label: 'Debilitation in Capricorn baseline',
+            subject: 'planet:Jupiter',
+            targetProperty: 'positional_integrity',
+            proposition: 'jupiter_debilitated_relief',
+            chartFrame: 'vedic_lahiri',
+            methodology: 'vedic_parashari',
+            temporalScope: 'natal_invariant',
+            measurementMeaning: 'd1_sign_debilitation',
+            units: 'categorical',
+            requiredConditions: 'd1_capricorn',
+            analyticalObjective: 'planetary_dignity_and_positional_condition',
+            polarity: 'constraining',
+            claimSignature: 'capricorn_debilitation_baseline',
+          },
+        },
+        {
+          probeId: 'p7_cf08_unqualified_modification',
+          conflictFamilies: ['CF08'],
+          origin: 'derived',
+          subjects: ['planet:Saturn'],
+          propositionRef: 'prop:unqualified_modification_probe',
+          analyticalScope: 'unqualified_mod_test',
+          sideA: {
+            label: 'Candidate relief missing prerequisite',
+            subject: 'planet:Saturn',
+            targetProperty: 'operating_condition',
+            proposition: 'saturn_relief_candidate',
+            chartFrame: 'vedic_lahiri',
+            methodology: 'vedic_parashari',
+            temporalScope: 'natal_invariant',
+            measurementMeaning: 'candidate_relief',
+            units: 'categorical',
+            requiredConditions: 'kendra_from_lagna_satisfied',
+            analyticalObjective: 'planetary_dignity_and_positional_condition',
+            polarity: 'supporting',
+            claimSignature: 'unverified_relief',
+          },
+          sideB: {
+            label: 'Unmitigated constraint',
+            subject: 'planet:Saturn',
+            targetProperty: 'operating_condition',
+            proposition: 'saturn_relief_candidate',
+            chartFrame: 'vedic_lahiri',
+            methodology: 'vedic_parashari',
+            temporalScope: 'natal_invariant',
+            measurementMeaning: 'baseline_constraint',
+            units: 'categorical',
+            requiredConditions: 'missing_bhanga_condition',
+            analyticalObjective: 'planetary_dignity_and_positional_condition',
+            polarity: 'constraining',
+            claimSignature: 'baseline_retained',
+          },
+        },
+        {
+          probeId: 'p7_cr09_indeterminate_never_cr08',
+          conflictFamilies: ['CF11'],
+          origin: 'primary',
+          subjects: ['planet:Mercury'],
+          propositionRef: 'prop:indeterminate_missing_data_probe',
+          analyticalScope: 'indeterminate_test',
+          mutuallyExclusiveClaims: true,
+          sideA: {
+            label: 'Missing input metric A',
+            subject: 'planet:Mercury',
+            targetProperty: 'divisional_condition',
+            proposition: 'mercury_d60_condition',
+            chartFrame: 'vedic_lahiri:D60',
+            methodology: 'vedic_parashari',
+            temporalScope: 'natal_invariant',
+            measurementMeaning: 'd60_shashtiamsa',
+            units: 'categorical',
+            requiredConditions: 'birth_time_exact',
+            analyticalObjective: 'divisional_condition',
+            polarity: 'indeterminate',
+            claimSignature: 'unknown_d60',
+          },
+          sideB: {
+            label: 'D1 placement',
+            subject: 'planet:Mercury',
+            targetProperty: 'divisional_condition',
+            proposition: 'mercury_d60_condition',
+            chartFrame: 'vedic_lahiri:D60',
+            methodology: 'vedic_parashari',
+            temporalScope: 'natal_invariant',
+            measurementMeaning: 'd60_shashtiamsa',
+            units: 'categorical',
+            requiredConditions: 'birth_time_exact',
+            analyticalObjective: 'divisional_condition',
+            polarity: 'constraining',
+            claimSignature: 'd1_pressure',
+          },
+        },
+        {
+          probeId: 'p7_cf13_convention_divergence_rm07',
+          conflictFamilies: ['CF13'],
+          origin: 'primary',
+          subjects: ['planet:Sun'],
+          propositionRef: 'prop:convention_threshold_divergence_rm07',
+          analyticalScope: 'convention_check',
+          sideA: {
+            label: 'BPHS 6.5 Rupa Threshold',
+            subject: 'planet:Sun',
+            targetProperty: 'planetary_capacity',
+            proposition: 'sun_minimum_strength_threshold',
+            chartFrame: 'vedic_lahiri',
+            methodology: 'MIN_STRENGTH_BPHS_6_5_SUN',
+            temporalScope: 'natal_invariant',
+            measurementMeaning: 'bphs_minimum_rupas',
+            units: 'rupas',
+            requiredConditions: 'bphs_convention',
+            analyticalObjective: 'planetary_quantitative_capacity',
+            polarity: 'constraining',
+            claimSignature: 'requires_6_5',
+            conventionsKey: 'bphs_6_5',
+          },
+          sideB: {
+            label: 'Modern 5.0 Rupa Threshold',
+            subject: 'planet:Sun',
+            targetProperty: 'planetary_capacity',
+            proposition: 'sun_minimum_strength_threshold',
+            chartFrame: 'vedic_lahiri',
+            methodology: 'MIN_STRENGTH_MODERN_5_0_SUN',
+            temporalScope: 'natal_invariant',
+            measurementMeaning: 'modern_minimum_rupas',
+            units: 'rupas',
+            requiredConditions: 'modern_convention',
+            analyticalObjective: 'planetary_quantitative_capacity',
+            polarity: 'supporting',
+            claimSignature: 'passes_5_0',
+            conventionsKey: 'modern_5_0',
+          },
+        },
+        {
+          probeId: 'p7_rm05_qualified_cr05',
+          conflictFamilies: ['CF08'],
+          origin: 'derived',
+          subjects: ['planet:Venus'],
+          propositionRef: 'prop:qualified_modification_cr05_probe',
+          analyticalScope: 'qualified_cr05_test',
+          sideA: {
+            label: 'Qualified K05 I05 cancellation active',
+            subject: 'planet:Venus',
+            targetProperty: 'operating_condition',
+            proposition: 'venus_modified_condition',
+            chartFrame: 'vedic_lahiri',
+            methodology: 'vedic_parashari',
+            temporalScope: 'natal_invariant',
+            measurementMeaning: 'qualified_modification',
+            units: 'categorical',
+            requiredConditions: 'i01_true_active_k05',
+            analyticalObjective: 'relational_and_modifier_impact',
+            polarity: 'supporting',
+            claimSignature: 'i05_qualified_relief',
+          },
+          sideB: {
+            label: 'Baseline vulnerability present',
+            subject: 'planet:Venus',
+            targetProperty: 'operating_condition',
+            proposition: 'venus_modified_condition',
+            chartFrame: 'vedic_lahiri',
+            methodology: 'vedic_parashari',
+            temporalScope: 'natal_invariant',
+            measurementMeaning: 'baseline_vulnerability',
+            units: 'categorical',
+            requiredConditions: 'd1_chart',
+            analyticalObjective: 'relational_and_modifier_impact',
+            polarity: 'constraining',
+            claimSignature: 'baseline_vulnerability_retained',
+          },
+        },
+        {
+          probeId: 'p7_rm03_temporal_separation',
+          conflictFamilies: ['CF12'],
+          origin: 'primary',
+          subjects: ['planet:Saturn'],
+          propositionRef: 'prop:natal_potential_vs_active_dasha_probe',
+          analyticalScope: 'temporal_isolation_test',
+          sideA: {
+            label: 'Permanent Natal Architectural Strength',
+            subject: 'planet:Saturn',
+            targetProperty: 'positional_integrity',
+            proposition: 'saturn_expression',
+            chartFrame: 'vedic_lahiri',
+            methodology: 'vedic_parashari',
+            temporalScope: 'natal_invariant',
+            measurementMeaning: 'permanent_natal_promise',
+            units: 'categorical',
+            requiredConditions: 'natal_chart',
+            analyticalObjective: 'planetary_dignity_and_positional_condition',
+            polarity: 'supporting',
+            claimSignature: 'natal_dignity_firm',
+          },
+          sideB: {
+            label: 'Transient Dasha/Transit Pressure Scope',
+            subject: 'planet:Saturn',
+            targetProperty: 'positional_integrity',
+            proposition: 'saturn_expression',
+            chartFrame: 'vedic_lahiri',
+            methodology: 'vedic_parashari',
+            temporalScope: 'transient_dasha_transit_window',
+            measurementMeaning: 'temporal_activation_window',
+            units: 'categorical',
+            requiredConditions: 'active_dasha_transit',
+            analyticalObjective: 'planetary_dignity_and_positional_condition',
+            polarity: 'constraining',
+            claimSignature: 'transient_challenging_window',
+          },
+        },
+        {
+          probeId: 'p7_identical_cf13_blocked',
+          conflictFamilies: ['CF13'],
+          origin: 'primary',
+          subjects: ['planet:Jupiter'],
+          propositionRef: 'prop:identical_input_cf13_blocked_probe',
+          analyticalScope: 'computational_integrity_check',
+          sideA: {
+            label: 'Engine A Jupiter D1 Lon',
+            subject: 'planet:Jupiter',
+            targetProperty: 'sidereal_longitude',
+            proposition: 'd1_sidereal_longitude',
+            chartFrame: 'vedic_lahiri',
+            methodology: 'swiss_ephemeris_lahiri',
+            temporalScope: 'natal_invariant',
+            measurementMeaning: 'ecliptic_sidereal_longitude',
+            units: 'degrees',
+            requiredConditions: 'identical_utc_and_lahiri',
+            analyticalObjective: 'evidence_verification_and_compatibility',
+            polarity: 'supporting',
+            claimSignature: 'lon=275.42',
+            conventionsKey: 'lahiri_mean',
+            isComputationalFact: true,
+          },
+          sideB: {
+            label: 'Engine B Jupiter D1 Lon',
+            subject: 'planet:Jupiter',
+            targetProperty: 'sidereal_longitude',
+            proposition: 'd1_sidereal_longitude',
+            chartFrame: 'vedic_lahiri',
+            methodology: 'swiss_ephemeris_lahiri',
+            temporalScope: 'natal_invariant',
+            measurementMeaning: 'ecliptic_sidereal_longitude',
+            units: 'degrees',
+            requiredConditions: 'identical_utc_and_lahiri',
+            analyticalObjective: 'evidence_verification_and_compatibility',
+            polarity: 'constraining',
+            claimSignature: 'lon=281.10',
+            conventionsKey: 'lahiri_mean',
+            isComputationalFact: true,
+          },
+        },
+      ],
+    }
+  );
+
+  const cr09ProbeCir = k07Phase7EdgeProbe.cirRecords.find(
+    (c) => c.propositionRef === 'prop:indeterminate_missing_data_probe'
+  );
+  const rm07ProbeRer = k07Phase7EdgeProbe.reconciliationExecutionRecords.find(
+    (r) =>
+      r.conflictRef ===
+      k07Phase7EdgeProbe.cirRecords.find(
+        (c) => c.propositionRef === 'prop:convention_threshold_divergence_rm07'
+      )?.conflictId
+  );
+  const blockedIdenticalRer = k07Phase7EdgeProbe.reconciliationExecutionRecords.find(
+    (r) =>
+      r.conflictRef ===
+      k07Phase7EdgeProbe.cirRecords.find(
+        (c) => c.propositionRef === 'prop:identical_input_cf13_blocked_probe'
+      )?.conflictId
+  );
+  const strictExcludedRers = k07Phase7EdgeProbe.reconciliationExecutionRecords.filter(
+    (r) => r.executionStatus === 'excluded_by_provisional_policy'
+  );
+
+  // Verify 8/8 RM01-RM08 full mechanism coverage under default policy (adding CF12 temporal activation separation probe)
+  const k07Phase7All8RmProbe = evaluateK07ConflictIntelligence(
+    pChris4.k01Repository,
+    pChris4.k02State,
+    pChris4.k03Authority,
+    pChris4.k04Relational,
+    k05FullChris4,
+    k06Chris4,
+    {
+      strictNonProvisional: false,
+      syntheticConflictProbes: [
+        {
+          probeId: 'p7_rm03_temporal_separation_default',
+          conflictFamilies: ['CF12'],
+          origin: 'primary',
+          subjects: ['planet:Saturn'],
+          propositionRef: 'prop:natal_potential_vs_active_dasha_probe',
+          analyticalScope: 'temporal_isolation_test',
+          sideA: {
+            label: 'Permanent Natal Architectural Strength',
+            subject: 'planet:Saturn',
+            targetProperty: 'positional_integrity',
+            proposition: 'saturn_expression',
+            chartFrame: 'vedic_lahiri',
+            methodology: 'vedic_parashari',
+            temporalScope: 'natal_invariant',
+            measurementMeaning: 'permanent_natal_promise',
+            units: 'categorical',
+            requiredConditions: 'natal_chart',
+            analyticalObjective: 'planetary_dignity_and_positional_condition',
+            polarity: 'supporting',
+            claimSignature: 'natal_dignity_firm',
+          },
+          sideB: {
+            label: 'Transient Dasha/Transit Pressure Scope',
+            subject: 'planet:Saturn',
+            targetProperty: 'positional_integrity',
+            proposition: 'saturn_expression',
+            chartFrame: 'vedic_lahiri',
+            methodology: 'vedic_parashari',
+            temporalScope: 'transient_dasha_transit_window',
+            measurementMeaning: 'temporal_activation_window',
+            units: 'categorical',
+            requiredConditions: 'active_dasha_transit',
+            analyticalObjective: 'planetary_dignity_and_positional_condition',
+            polarity: 'constraining',
+            claimSignature: 'transient_challenging_window',
+          },
+        },
+      ],
+    }
+  );
+
+  // Verify 3-tier representation sizes: focusedBytes < normalizedBytes < expandedBytes
+  const effProfile = analyzeK01ToK07RepresentationEfficiency(chris4FullBundleA, {
+    normalizeVolatileFields: true,
+  });
+  const normBundleCheck = buildNormalizedK01ToK07CanonicalBundle(chris4FullBundleA);
+  const focusedBundleCheck = buildFocusedK01ToK07ConsumptionView(chris4FullBundleA);
+
+  assert(
+    cr09ProbeCir !== undefined &&
+      cr09ProbeCir.relationshipClass === 'CR09' &&
+      cr09ProbeCir.detectionStatus === 'indeterminate' &&
+      rm07ProbeRer?.mechanismId === 'RM07' &&
+      blockedIdenticalRer?.mechanismId === 'RM08' &&
+      blockedIdenticalRer?.blockedFromAstrologicalReconciliation === true &&
+      blockedIdenticalRer?.executionStatus === 'blocked_incompatible_methodology' &&
+      strictExcludedRers.length > 0 &&
+      k07Phase7EdgeProbe.issueRegisterFindingsSummary.every((i) => i.autoResolved === false) &&
+      chris4K07.countsSummary.mechanismsRepresented === 7 &&
+      k07Phase7All8RmProbe.countsSummary.mechanismsRepresented === 8 &&
+      normBundleCheck.representationTier === 'normalized_canonical' &&
+      focusedBundleCheck.representationTier === 'focused_consumption' &&
+      effProfile.orderedSizeInvariantHolds === true &&
+      effProfile.focusedBytes < effProfile.normalizedBytes &&
+      effProfile.normalizedBytes < effProfile.expandedBytes,
+    'Package 05 Phase 7 failed: Edge-case reconciliation invariants, CR09 separation, strict non-provisional exclusion, or 3-tier containment failed'
+  );
+
+  console.log(
+    `>>> Package 05 Phase 7 Verification Suite (K07 Reconciliation & K01-K07 E2E): ALL CRITERIA PASSED (Chris4_CIRs=${chris4K07.countsSummary.totalCirs}, RERs=${chris4K07.countsSummary.totalRers}, RM_Chris4=${chris4K07.countsSummary.mechanismsRepresented}/8, RM_with_temporal_probe=${k07Phase7All8RmProbe.countsSummary.mechanismsRepresented}/8, NCS_active=${chris4K07.natalConflictSignature.countsSummary.activeFingerprintsCount}/10, strictExcluded=${strictExcludedRers.length}, tiers: focused=${effProfile.focusedBytes}B < normalized=${effProfile.normalizedBytes}B < expanded=${effProfile.expandedBytes}B).`
   );
 
 

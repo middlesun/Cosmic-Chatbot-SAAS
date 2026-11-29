@@ -33,8 +33,19 @@ const PLANET_AND_ASC_NODES: readonly string[] = [
   'planet:Ketu',
 ];
 
-const KENDRA_HOUSES = new Set(['house:H1', 'house:H4', 'house:H7', 'house:H10']);
-const TRIKONA_HOUSES = new Set(['house:H1', 'house:H5', 'house:H9']);
+export const VEDIC_HOUSE_PREFIX = 'house:vedic_lahiri:' as const;
+
+const KENDRA_HOUSES = new Set([
+  'house:vedic_lahiri:H1',
+  'house:vedic_lahiri:H4',
+  'house:vedic_lahiri:H7',
+  'house:vedic_lahiri:H10',
+]);
+const TRIKONA_HOUSES = new Set([
+  'house:vedic_lahiri:H1',
+  'house:vedic_lahiri:H5',
+  'house:vedic_lahiri:H9',
+]);
 
 function buildProjectionShell(params: {
   projectionId: K06ProjectionId;
@@ -143,8 +154,8 @@ export function buildK06QualifiedProjections(
 
   // Exclude failed I01 configurations from configuration_dependency projection
   const failedConfigIds = new Set(
-    k05Result.qualificationReport.records
-      .filter((q) => q.targetEntity.id.startsWith('config:') && q.qualificationResult === false)
+    k05Result.qualificationRecords.evaluations
+      .filter((q) => q.targetEntity.id.startsWith('config:') && q.combinedResult === false)
       .map((q) => q.targetEntity.id)
   );
 
@@ -171,7 +182,7 @@ export function buildK06QualifiedProjections(
     'occupies_whole_sign_house',
   ];
   const govEdges = d1Edges.filter((e) => govRelTypes.includes(e.relationshipType));
-  const houseNodes = Array.from({ length: 12 }, (_, i) => `house:H${i + 1}`);
+  const houseNodes = Array.from({ length: 12 }, (_, i) => `house:vedic_lahiri:H${i + 1}`);
   const house_governance = buildProjectionShell({
     projectionId: 'house_governance',
     title: 'D1 Bhavesha House Governance & Occupancy Projection',

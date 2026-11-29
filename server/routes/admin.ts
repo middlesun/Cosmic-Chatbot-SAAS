@@ -60,7 +60,10 @@ import {
   type V2DiagnosticProviderId,
 } from '../services/v2Engine';
 import {
+  analyzeK01ToK07RepresentationEfficiency,
   buildAnalyticalKernelK03K04Bundle,
+  buildFocusedK01ToK07ConsumptionView,
+  evaluateK05ToK07FromK04Bundle,
   exportRuleRegistrySnapshot,
 } from '../services/analyticalKernel';
 import { sendClientInviteEmail, sendSupportReplyEmail } from '../services/email';
@@ -3573,12 +3576,54 @@ function assembleV2DiagnosticBundleResponse(params: {
       independenceSummaries: k01ToK04Bundle.k03Authority.independenceSummaries,
     },
   };
+  const k01ToK07Bundle = evaluateK05ToK07FromK04Bundle(k01ToK04Bundle);
+  const k05ToK07FocusedSummary = buildFocusedK01ToK07ConsumptionView(k01ToK07Bundle);
+  const k05ToK07RepresentationEfficiency = analyzeK01ToK07RepresentationEfficiency(
+    k01ToK07Bundle,
+    { normalizeVolatileFields: true }
+  );
+  const k05InteractionSummary = {
+    engineVersion: k01ToK07Bundle.k05Interaction.engineVersion,
+    pmlSchemaVersion: k01ToK07Bundle.k05Interaction.pmlSchemaVersion,
+    focusedConsumption: k01ToK07Bundle.k05Interaction.focusedConsumption,
+    planetaryHealthProfiles: k01ToK07Bundle.k05Interaction.planetaryHealthProfiles,
+    registrySnapshot: k01ToK07Bundle.k05Interaction.registrySnapshot,
+    empiricalStatus: k01ToK07Bundle.k05Interaction.empiricalStatus,
+  };
+  const k06StructuralSummary = {
+    engineVersion: k01ToK07Bundle.k06Structural.engineVersion,
+    nssSchemaVersion: k01ToK07Bundle.k06Structural.nssSchemaVersion,
+    focusedConsumption: k01ToK07Bundle.k06Structural.focusedConsumption,
+    countsSummary: k01ToK07Bundle.k06Structural.countsSummary,
+    epistemicGuarantees: k01ToK07Bundle.k06Structural.epistemicGuarantees,
+    empiricalStatus: k01ToK07Bundle.k06Structural.empiricalStatus,
+  };
+  const k07ConflictSummary = {
+    engineVersion: k01ToK07Bundle.k07Conflict.engineVersion,
+    cirSchemaVersion: k01ToK07Bundle.k07Conflict.cirSchemaVersion,
+    rerSchemaVersion: k01ToK07Bundle.k07Conflict.rerSchemaVersion,
+    ncsSchemaVersion: k01ToK07Bundle.k07Conflict.ncsSchemaVersion,
+    focusedConsumption: k01ToK07Bundle.k07Conflict.focusedConsumption,
+    natalConflictSignature: k01ToK07Bundle.k07Conflict.natalConflictSignature,
+    fourAxisStatusDistribution: k01ToK07Bundle.k07Conflict.fourAxisStatusDistribution,
+    issueRegisterFindingsSummary: k01ToK07Bundle.k07Conflict.issueRegisterFindingsSummary,
+    countsSummary: k01ToK07Bundle.k07Conflict.countsSummary,
+    epistemicGuarantees: k01ToK07Bundle.k07Conflict.epistemicGuarantees,
+    empiricalStatus: k01ToK07Bundle.k07Conflict.empiricalStatus,
+  };
   const analyticalRuleRegistry = exportRuleRegistrySnapshot();
   const verificationReport = {
     ...compiledFoundationalChart.verification,
     analyticalKernelVerification: {
       pipelineVersion: k01ToK04Bundle.pipelineVersion,
+      k05ToK07PipelineVersion: k01ToK07Bundle.pipelineVersion,
       manifest: k01ToK04Bundle.manifest,
+      k05ToK07ManifestSummary: {
+        stageOrder: k01ToK07Bundle.manifest.stageOrder,
+        totalDurationMs: k01ToK07Bundle.manifest.totalDurationMs,
+        summaryCounts: k01ToK07Bundle.manifest.summaryCounts,
+        compatibilityGuarantees: k01ToK07Bundle.manifest.compatibilityGuarantees,
+      },
       k01LineageCycleCheckPassed: k01ToK04Bundle.k01Repository.lineageGraph.cycleCheckPassed,
       k02RuleEvaluations: k01ToK04Bundle.k02State.ruleExecutionSummary.totalEvaluations,
       k02UnregisteredRuleRejections:
@@ -3589,6 +3634,12 @@ function assembleV2DiagnosticBundleResponse(params: {
         k01ToK04Bundle.k03Authority.independenceSummaries.doubleCountingGuardsApplied,
       k04NigStats: k01ToK04Bundle.k04Relational.nig.verificationStats,
       k04D1Dci: k01ToK04Bundle.k04Relational.dispositorAnalysis.primaryD1Frame?.dci ?? null,
+      k05PmlEntriesCount: k01ToK07Bundle.k05Interaction.pml.entries.length,
+      k06StructuralFindingsCount: k01ToK07Bundle.k06Structural.countsSummary.totalFindings,
+      k07TotalCirs: k01ToK07Bundle.k07Conflict.countsSummary.totalCirs,
+      k07TotalRers: k01ToK07Bundle.k07Conflict.countsSummary.totalRers,
+      k07ActiveNcsFingerprintsCount:
+        k01ToK07Bundle.k07Conflict.natalConflictSignature.activeFingerprintIds.length,
       externalValidationAchieved:
         k01ToK04Bundle.k01Repository.sourceChart.externalValidationAchieved,
     },
@@ -3648,6 +3699,11 @@ function assembleV2DiagnosticBundleResponse(params: {
     k04NatalIntelligenceGraph,
     k04DispositorAndDependency,
     k01ToK04AnalyticalBundle,
+    k05InteractionSummary,
+    k06StructuralSummary,
+    k07ConflictSummary,
+    k05ToK07FocusedSummary,
+    k05ToK07RepresentationEfficiency,
     analyticalRuleRegistry,
     canonicalStrengthDiagnostics,
     verificationReport,
@@ -3681,6 +3737,12 @@ function assembleV2DiagnosticBundleResponse(params: {
     ).length,
     k01ToK04AnalyticalBundleBytes: v2TextEncoder.encode(
       JSON.stringify(sanitizedPayload.k01ToK04AnalyticalBundle)
+    ).length,
+    k05ToK07FocusedSummaryBytes: v2TextEncoder.encode(
+      JSON.stringify(sanitizedPayload.k05ToK07FocusedSummary)
+    ).length,
+    k07ConflictSummaryBytes: v2TextEncoder.encode(
+      JSON.stringify(sanitizedPayload.k07ConflictSummary)
     ).length,
     analyticalRuleRegistryBytes: v2TextEncoder.encode(
       JSON.stringify(sanitizedPayload.analyticalRuleRegistry)

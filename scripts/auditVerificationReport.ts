@@ -13,7 +13,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {
+  analyzeK01ToK07RepresentationEfficiency,
   buildAnalyticalEvidenceRepository,
+  buildAnalyticalKernelK01ToK07Bundle,
   buildAnalyticalKernelK02Bundle,
   buildAnalyticalKernelK03K04Bundle,
   BPHS_SHADBALA_MIN_RUPAS,
@@ -1358,7 +1360,7 @@ async function main() {
   assert(
     regSnapAudit.totalRules === 19 &&
       (regSnapAudit.r04TotalRules ?? 0) === 27 &&
-      (regSnapAudit.r07TotalModels ?? 0) === 14,
+      (regSnapAudit.r07TotalModels ?? 0) === 31,
     `Registry snapshot completeness mismatch: K02=${regSnapAudit.totalRules}, R04=${regSnapAudit.r04TotalRules}, R07=${regSnapAudit.r07TotalModels}`
   );
 
@@ -1413,6 +1415,85 @@ async function main() {
       duplicateIdCount: fullA.k04Relational.nig.verificationStats.duplicateIdCount,
       unresolvedEvidenceRefCount: fullA.k04Relational.nig.verificationStats.unresolvedEvidenceRefCount,
       danglingEndpointCount: fullA.k04Relational.nig.verificationStats.danglingEndpointCount,
+    });
+  }
+
+  const k05ToK07AuditMatrix: Array<Record<string, unknown>> = [];
+  for (const ch of chartsToAudit) {
+    const t0 = Date.now();
+    const full07A = buildAnalyticalKernelK01ToK07Bundle(ch.source);
+    const t1 = Date.now();
+    const full07B = buildAnalyticalKernelK01ToK07Bundle(ch.source);
+
+    const norm07 = (x: unknown) =>
+      JSON.stringify(x, (k, v) =>
+        k === 'generatedAtUtc' || k === 'preparedAtUtc' || k === 'measuredAtUtc'
+          ? 'FIXED'
+          : k === 'durationMs' || k === 'totalDurationMs'
+          ? 0
+          : v
+      );
+
+    assert(norm07(full07A) === norm07(full07B), `${ch.id}: K01-K07 8-stage pipeline non-deterministic`);
+    assert(full07A.manifest.stageOrder.length === 8, `${ch.id}: K01-K07 manifest stageOrder must have 8 stages`);
+    assert(full07A.k05Interaction.empiricalStatus === 'not_validated', `${ch.id}: K05 empiricalStatus not_validated violated`);
+    assert(full07A.k06Structural.empiricalStatus === 'not_validated', `${ch.id}: K06 empiricalStatus not_validated violated`);
+    assert(full07A.k07Conflict.empiricalStatus === 'not_validated', `${ch.id}: K07 empiricalStatus not_validated violated`);
+
+    const cirIds = new Set(full07A.k07Conflict.cirRecords.map((c) => c.conflictId));
+    const rerIds = new Set(full07A.k07Conflict.reconciliationExecutionRecords.map((r) => r.id));
+    assert(cirIds.size === full07A.k07Conflict.cirRecords.length, `${ch.id}: duplicate K07 conflictId`);
+    assert(rerIds.size === full07A.k07Conflict.reconciliationExecutionRecords.length, `${ch.id}: duplicate K07 RER id`);
+    assert(
+      full07A.k07Conflict.reconciliationExecutionRecords.every(
+        (r) =>
+          cirIds.has(r.conflictRef) &&
+          r.reconciliationLedgerStages.length === 6 &&
+          r.empiricalStatus === 'not_validated'
+      ),
+      `${ch.id}: K07 RER reference integrity or 6-stage ledger violated`
+    );
+    assert(
+      full07A.k07Conflict.cirRecords.every(
+        (c) =>
+          c.reconciliationRefs.length === 1 &&
+          rerIds.has(c.reconciliationRefs[0]) &&
+          c.reconciliationStatus !== 'pending_phase7_reconciliation' &&
+          c.empiricalStatus === 'not_validated'
+      ),
+      `${ch.id}: K07 CIR reconciliation linkage or empiricalStatus violated`
+    );
+    assert(
+      full07A.k07Conflict.issueRegisterFindingsSummary.every((i) => i.autoResolved === false),
+      `${ch.id}: Package 04 Issue Register item illegally autoResolved`
+    );
+
+    const eff = analyzeK01ToK07RepresentationEfficiency(full07A, { normalizeVolatileFields: true });
+    assert(
+      eff.orderedSizeInvariantHolds &&
+        eff.focusedBytes < eff.normalizedBytes &&
+        eff.normalizedBytes < eff.expandedBytes,
+      `${ch.id}: 3-tier representation byte invariant violated (focused=${eff.focusedBytes}, normalized=${eff.normalizedBytes}, expanded=${eff.expandedBytes})`
+    );
+
+    k05ToK07AuditMatrix.push({
+      chartId: ch.id,
+      durationMs: Math.max(0, t1 - t0),
+      k05PmlEntries: full07A.k05Interaction.pml.entries.length,
+      k05CycleSafeguards:
+        full07A.k05Interaction.dependencyTransmissionRecords.cyclicDispositorSafeguards.length,
+      k06Findings: full07A.k06Structural.countsSummary.totalFindings,
+      k06ActivePatterns: full07A.k06Structural.countsSummary.activeEmergentPatterns,
+      k07Cirs: full07A.k07Conflict.countsSummary.totalCirs,
+      k07Rers: full07A.k07Conflict.countsSummary.totalRers,
+      k07Families: full07A.k07Conflict.countsSummary.familiesRepresented,
+      k07Classes: full07A.k07Conflict.countsSummary.relationshipClassesRepresented,
+      k07Mechanisms: full07A.k07Conflict.countsSummary.mechanismsRepresented,
+      k07ActiveNcsFingerprints:
+        full07A.k07Conflict.natalConflictSignature.countsSummary.activeFingerprintsCount,
+      expandedBytes: eff.expandedBytes,
+      normalizedBytes: eff.normalizedBytes,
+      focusedBytes: eff.focusedBytes,
     });
   }
 
@@ -1477,6 +1558,14 @@ async function main() {
         r07Models: regSnapAudit.r07TotalModels,
       },
       pipelineMatrix: k03K04AuditMatrix,
+    },
+    area5_package05K05ToK07Audit: {
+      chartsAudited: k05ToK07AuditMatrix.length,
+      deterministicAcrossAllCharts: true,
+      zeroDuplicateCirOrRerIds: true,
+      package04IssuesRemainOpen: true,
+      threeTierByteOrderInvariantVerified: true,
+      pipelineMatrix: k05ToK07AuditMatrix,
     },
     area5_empiricalReadiness: {
       externalValidationAchieved: false,

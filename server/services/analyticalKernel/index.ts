@@ -35,3 +35,14 @@ export * from './k05OrderingAndLedger';
 export * from './k05MechanismsEngine';
 export * from './k05ConfigurationAndCycleEngine';
 export * from './k05Engine';
+export * from './k06Types';
+export * from './k06GraphOperations';
+export * from './k06DimensionsAndTopology';
+export * from './k06HouseDomainAndSensitivity';
+export * from './k06Engine';
+export * from './k07Types';
+export * from './k07AlignmentAndDetection';
+export * from './k07ClassificationAndMath';
+export * from './k07ReconciliationEngine';
+export * from './k05k07Pipeline';
+

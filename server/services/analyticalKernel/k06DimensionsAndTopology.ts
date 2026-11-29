@@ -20,6 +20,7 @@
  *  - §22 Competing-Influence Dual-Axis Retention for K07
  */
 
+import { getDignity, SIGNS } from '../jyotishMath';
 import { sha256Hex } from './lineage';
 import { evaluateRuleMathModel } from './ruleRegistry';
 import type { AnalyticalKernelK03AuthorityResult } from './k03Types';
@@ -63,7 +64,109 @@ import {
   type StructuralReinforcementRecord,
   type StructuralResilienceRecord,
   type YogaClusterRecord,
+  K06_DIMENSION_IDS,
+  type K06DimensionId,
 } from './k06Types';
+import { getVerificationRecord } from './r08VerificationRegistry';
+
+export interface K06DimensionExecutionMeta {
+  dimensionId: K06DimensionId;
+  interpretationBoundary: string;
+  deferredK08K09Portion: string;
+  verification: {
+    computational: string;
+    methodological: string;
+    empirical: 'not_validated';
+  };
+}
+
+export const K06_DIMENSION_EXECUTION_METADATA: Readonly<
+  Record<K06DimensionId, K06DimensionExecutionMeta>
+> = Object.freeze(
+  Object.fromEntries(
+    K06_DIMENSION_IDS.map((dimensionId) => {
+      const r08 = getVerificationRecord(dimensionId);
+      const isMathInvariant = r08?.calibrationStatus === 'mathematical_invariant';
+      const boundaries: Record<K06DimensionId, { interp: string; deferred: string }> = {
+        S01: {
+          interp: 'Structural dominance describes multi-axis centrality/role only, not life-outcome fortune or universal composite rank.',
+          deferred: 'Real-world expression strength (K08) and Dasha/Gochar temporal dominance (K09).',
+        },
+        S02: {
+          interp: 'Herfindahl concentration is neutral; share definitions are diagnostic structural proxies without calibrated weights.',
+          deferred: 'Period-specific authority shifts under Vimshottari/Gochar (K09).',
+        },
+        S03: {
+          interp: 'Counterfactual Δ_j measures graph-model exposure within vedic_lahiri; structural centrality is not conflated with criticality.',
+          deferred: 'Eventual event deliverability (K08) and active Dasha trigger criticality (K09).',
+        },
+        S04: {
+          interp: 'Identifies structural exposure alongside upstream strengths and alternatives without weakest-link assumption.',
+          deferred: 'Whether a bottleneck manifests empirically during planetary periods (K08/K09).',
+        },
+        S05: {
+          interp: 'Structural resilience tracks retained pathways and compensation while preserving active constraints.',
+          deferred: 'Realized coping capacity under specific transit pressures (K08/K09).',
+        },
+        S06: {
+          interp: 'Distinguishes genuinely disjoint structural pathways from shared-lineage or shared-dispositor overlap.',
+          deferred: 'Time-specific activation of secondary pathways (K09).',
+        },
+        S07: {
+          interp: 'Keeps Ascendant, Moon, and Sun reference pillars separate; AHI scalar remains uncomputed.',
+          deferred: 'Unified Lagna health deliverability index (K08) and Lagna Dasha timing (K09).',
+        },
+        S08: {
+          interp: 'Presents 10 separate house facets and 12×12 directional interconnections; Bhavabala and Bhavesha co-exist without blending.',
+          deferred: 'House-level event fruition (K08) and transit/Dasha activation (K09).',
+        },
+        S09: {
+          interp: 'Clusters qualified Yogas by shared core to prevent inflation and maps Dosha networks without YSI/DSI scalars.',
+          deferred: 'Yoga/Dosha manifestation rules (K08) and Dashas triggering combinations (K09).',
+        },
+        S10: {
+          interp: 'Strictly proposition-scoped reinforcement; blocks cross-domain spillover (e.g., D10 career != marriage).',
+          deferred: 'Domain-specific event delivery confirmation (K08).',
+        },
+        S11: {
+          interp: 'Classifies constraints across 6 scopes without auto-cascading negative impacts.',
+          deferred: 'Timing of constraint manifestation (K09).',
+        },
+        S12: {
+          interp: 'Measures dispersion, entropy, and concentration; uniform balance does not imply favourability.',
+          deferred: 'Temporal balance shifts across life chapters (K09).',
+        },
+        S13: {
+          interp: 'Preserves isolated Varga chart frames and contrasts without unweighted equal voting.',
+          deferred: 'Divisional fruition weightings calibrated against outcomes (K08).',
+        },
+        S14: {
+          interp: 'Maps shared natal lords, configurations, and dependencies across 6 domains without causal claims.',
+          deferred: 'Concurrent domain timing synchrony under Dasha periods (K09).',
+        },
+        S15: {
+          interp: 'Reports deterministic 4-layer stability across genuine time/node/boundary perturbations without generic Varga heuristics.',
+          deferred: 'Birth-time rectification likelihoods and predictive confidence intervals (K10).',
+        },
+        S16: {
+          interp: 'Non-exclusive whole-chart structural descriptors; never rigid personality archetypes or predictions.',
+          deferred: 'Synthetic chart adjudication and narrative synthesis (K10).',
+        },
+      };
+      const entry: K06DimensionExecutionMeta = {
+        dimensionId,
+        interpretationBoundary: boundaries[dimensionId].interp,
+        deferredK08K09Portion: boundaries[dimensionId].deferred,
+        verification: {
+          computational: r08?.verificationChannel ?? 'verified_internal',
+          methodological: isMathInvariant ? 'mathematical_invariant' : (r08?.maturityStatus ?? 'proprietary_analytical_mechanism'),
+          empirical: 'not_validated',
+        },
+      };
+      return [dimensionId, entry];
+    })
+  ) as Record<K06DimensionId, K06DimensionExecutionMeta>
+);
 
 const CLASSICAL_SEVEN: readonly PlanetaryStateSubjectName[] = [
   'Sun',
@@ -82,10 +185,19 @@ function subjectEntityId(subject: PlanetaryStateSubjectName): string {
 function classifyDignityQualitative(dignityRaw: string | null | undefined): 'favourable' | 'neutral' | 'constrained' | 'unavailable' {
   if (!dignityRaw) return 'unavailable';
   const d = dignityRaw.toLowerCase();
-  if (d.includes('exalt') || d.includes('moolatrikona') || d.includes('own') || d.includes('great_friend') || d.includes('friend')) {
+  if (
+    d.includes('exalt') ||
+    d.includes('moolatrikona') ||
+    d.includes('own') ||
+    d.includes('swakshetra') ||
+    d.includes('self') ||
+    d.includes('great_friend') ||
+    d.includes('friend') ||
+    d.includes('mitra')
+  ) {
     return 'favourable';
   }
-  if (d.includes('debilitat') || d.includes('enemy') || d.includes('great_enemy')) {
+  if (d.includes('debilitat') || d.includes('enemy') || d.includes('shatru')) {
     return 'constrained';
   }
   return 'neutral';
@@ -294,7 +406,7 @@ export function computeS01DominanceProfiles(params: {
       axes,
       activeDominanceAxesCount,
       intrinsicHealthStatusNote: healthProf
-        ? `K05 5-axis PHI readiness: capacity=${healthProf.axes.intrinsicCapacity.status}, dignity=${healthProf.axes.positionalIntegrity.status} (no scalar PHI computed).`
+        ? `K05 5-axis PHI readiness: capacity=${healthProf.intrinsicCapacity.status}, dignity=${healthProf.positionalIntegrity.status} (no scalar PHI computed).`
         : `K02 baseline: ${k02Rec?.dimensions.capacity?.status ?? 'unavailable'}.`,
       contextualAuthorityRoleNote: `K03 role=${p09?.role ?? 'unknown'}, ruled=[${(p09?.directHouseLordships?.ruledHouses ?? []).join(',')}].`,
       dependencyCriticalityNote: `D1 dispositor upstreamDependents=${upstreamCount}, isSink=${isSink}, betweenness=${betScore}.`,
@@ -452,7 +564,70 @@ export function computeS02AuthorityConcentration(params: {
 // S03 & S04 & S05 & S06 — Critical Dependencies, Bottlenecks, Resilience, Redundancy
 // ============================================================================
 
+function detectSharedLineageOrDispositorOverlap(params: {
+  paths: string[][];
+  k01Repo?: AnalyticalEvidenceRepository;
+  d1Frame: K04RelationalIntelligenceResult['dispositorAnalysis']['frames'][string] | undefined;
+}): boolean {
+  const { paths, k01Repo, d1Frame } = params;
+  const nonEmptyPaths = paths.filter((p) => p.length > 0);
+
+  // 1. Check whether two or more candidate paths share an inner non-endpoint node
+  if (nonEmptyPaths.length >= 2) {
+    const innerCounts = new Map<string, number>();
+    for (const path of nonEmptyPaths) {
+      const inner = new Set(path.slice(1, Math.max(1, path.length - 1)));
+      for (const n of inner) {
+        innerCounts.set(n, (innerCounts.get(n) ?? 0) + 1);
+      }
+    }
+    for (const c of innerCounts.values()) {
+      if (c >= 2) return true;
+    }
+
+    // 2. Check if penultimate / intermediate planets across distinct paths share the same D1 dispositor
+    if (d1Frame) {
+      const dispSet = new Set<string>();
+      for (const path of nonEmptyPaths) {
+        const intermediate = path.find((n, idx) => idx > 0 && idx < path.length - 1 && n.startsWith('planet:'));
+        if (intermediate) {
+          const disp = d1Frame.directDispositorByEntity[intermediate];
+          if (disp) {
+            if (dispSet.has(disp)) return true;
+            dispSet.add(disp);
+          }
+        }
+      }
+    }
+  }
+
+  // 3. Check K01 lineageGraph overlapRelations across participating planet subjects
+  if (k01Repo && k01Repo.lineageGraph.overlapRelations.length > 0) {
+    const subjIds = new Set<string>();
+    for (const path of nonEmptyPaths) {
+      for (const node of path) {
+        if (node.startsWith('planet:')) subjIds.add(node.replace(/^planet:/, ''));
+      }
+    }
+    const matchingEvIds = new Set(
+      k01Repo.natalEvidence
+        .filter((ev) => subjIds.has(ev.subject.id) && ev.frame === 'vedic_lahiri')
+        .map((ev) => ev.evidenceId)
+    );
+    const hasCollapsedOverlap = k01Repo.lineageGraph.overlapRelations.some(
+      (rel) =>
+        rel.collapseRecommended &&
+        matchingEvIds.has(rel.evidenceIdA) &&
+        matchingEvIds.has(rel.evidenceIdB)
+    );
+    if (hasCollapsedOverlap) return true;
+  }
+
+  return false;
+}
+
 export function computeS03ToS06DependencyTopology(params: {
+  k01Repo?: AnalyticalEvidenceRepository;
   k02State: AnalyticalKernelK02StateResult;
   k04Relational: K04RelationalIntelligenceResult;
   k05Result: AnalyticalKernelK05InteractionResult;
@@ -463,7 +638,7 @@ export function computeS03ToS06DependencyTopology(params: {
   domainResilience: StructuralResilienceRecord[];
   redundancyPathways: RedundancyPathwayRecord[];
 } {
-  const { k02State, k04Relational, k05Result, projections } = params;
+  const { k01Repo, k02State, k04Relational, k05Result, projections } = params;
   const dispProj = projections.dispositor;
   const revAdj = dispProj.reverseAdjacency;
 
@@ -471,10 +646,17 @@ export function computeS03ToS06DependencyTopology(params: {
   const bottlenecks: StructuralBottleneckRecord[] = [];
   const redundancyPathways: RedundancyPathwayRecord[] = [];
 
-  // Run counterfactual reachability drop on each planetary entity in the reversed dispositor graph
-  // (who loses dispositor support if target node j is constrained?)
+  // Run counterfactual reachability drop & dominator analysis on vedic_lahiri dispositor projection
   const d1Frame = k04Relational.dispositorAnalysis.frames['vedic_lahiri'];
   const sccs = d1Frame?.sccs ?? [];
+
+  // Hoist Ascendant dominator evaluation outside per-planet loop
+  const ascDomRes = evaluateRuleMathModel('graph_dominator_analysis', null, {
+    entities: dispProj.nodeIds,
+    adjacency: dispProj.adjacency,
+    startNodes: ['ascendant:Ascendant'],
+  });
+  const strictDomsByNodeFromAsc = ascDomRes.r07Output?.dominatorOutput?.strictDominatorsByNode ?? {};
 
   for (const subj of PLANETARY_STATE_SUBJECTS) {
     if (subj === 'Ascendant') continue;
@@ -484,26 +666,15 @@ export function computeS03ToS06DependencyTopology(params: {
     const isUnknownOrProvisional = trust === 'provisional' || trust === 'blocked' || trust === 'unavailable';
     const directDispTarget = d1Frame?.directDispositorByEntity[targetId] ?? null;
 
-    // Counterfactual delta over reversed dispositor projection (if targetId becomes constrained, how many upstream entities lose it?)
-    // Better: check graph_reachability of upstream entities that route THROUGH targetId!
     const upstreamDeps = d1Frame?.subjectProfiles[subj]?.properties.breadth.totalUpstreamDependentEntityIds ?? [];
     if (upstreamDeps.length > 0 || (dispProj.inDegreeByNode[targetId] ?? 0) > 0) {
-      // Pick ascendant or top upstream node as origin on reversed dispositor or forward dispositor
-      const directOut = dispProj.adjacency[targetId] ?? [];
       const betScore = dispProj.betweennessByNode[targetId] ?? 0;
 
-      // Dominator check from Ascendant on forward dispositor projection
-      const ascDomRes = evaluateRuleMathModel('graph_dominator_analysis', null, {
-        entities: dispProj.nodeIds,
-        adjacency: dispProj.adjacency,
-        startNodes: ['ascendant:Ascendant'],
-      });
-      const strictDomsByNode = ascDomRes.r07Output?.dominatorOutput?.strictDominatorsByNode ?? {};
-      const dominatedTargets = Object.entries(strictDomsByNode)
+      const dominatedTargetsFromAsc = Object.entries(strictDomsByNodeFromAsc)
         .filter(([, doms]) => doms.includes(targetId))
         .map(([node]) => node);
 
-      // Counterfactual reachability drop starting from targetId's direct upstream dependent
+      // Counterfactual reachability drop starting from targetId's first upstream dependent
       const sampleUpstream = upstreamDeps[0] ?? 'ascendant:Ascendant';
       const cfRes = evaluateRuleMathModel('counterfactual_structural_delta', null, {
         entities: dispProj.nodeIds,
@@ -512,6 +683,20 @@ export function computeS03ToS06DependencyTopology(params: {
         constrainedNode: targetId,
       });
       const cfOut = cfRes.r07Output?.counterfactualOutput;
+
+      // Dominator check starting from sampleUpstream (genuine single mandatory bridge test)
+      const sampleDomRes =
+        sampleUpstream === 'ascendant:Ascendant'
+          ? ascDomRes
+          : evaluateRuleMathModel('graph_dominator_analysis', null, {
+              entities: dispProj.nodeIds,
+              adjacency: dispProj.adjacency,
+              startNodes: [sampleUpstream],
+            });
+      const strictDomsFromSample = sampleDomRes.r07Output?.dominatorOutput?.strictDominatorsByNode ?? {};
+      const dominatedTargetsFromSample = Object.entries(strictDomsFromSample)
+        .filter(([, doms]) => doms.includes(targetId))
+        .map(([node]) => node);
 
       // Also check independent paths from ascendant -> targetId (if reachable)
       const indepRes = evaluateRuleMathModel('independent_path_counting', null, {
@@ -523,9 +708,11 @@ export function computeS03ToS06DependencyTopology(params: {
       const vDisjoint = indepRes.r07Output?.independentPathOutput?.vertexDisjointPathCount ?? 0;
 
       const scc = sccs.find((s) => s.members.includes(targetId));
+      const isMandatoryDominator =
+        dominatedTargetsFromAsc.length > 0 || dominatedTargetsFromSample.length > 0;
       const depClass = scc?.isCycle
         ? 'collective'
-        : dominatedTargets.length > 0
+        : isMandatoryDominator
         ? 'unique'
         : upstreamDeps.some((u) => dispProj.adjacency[u]?.[0] === targetId)
         ? 'direct'
@@ -545,7 +732,7 @@ export function computeS03ToS06DependencyTopology(params: {
         affectedDownstreamEntities: Array.from(
           new Set([...(cfOut?.affectedNodes ?? []), ...upstreamDeps])
         ).sort((a, b) => a.localeCompare(b)),
-        isMandatoryDominator: dominatedTargets.length > 0 || (upstreamDeps.length > 0 && directOut.length >= 0),
+        isMandatoryDominator,
         alternativeDisjointPaths: vDisjoint,
         targetConditionStatus: `${trust} (capacity=${k02Rec?.dimensions.capacity?.status ?? 'unavailable'})`,
         targetConditionUncertaintyPreserved: isUnknownOrProvisional,
@@ -555,7 +742,7 @@ export function computeS03ToS06DependencyTopology(params: {
       });
     }
 
-    // S06 Redundancy check from planet -> direct dispositor / terminal sink (using house_governance + dispositor union ONLY where path exists cleanly within vedic_lahiri)
+    // S06 Redundancy check from planet -> direct dispositor (within vedic_lahiri)
     if (directDispTarget && directDispTarget !== targetId) {
       const pathRes = evaluateRuleMathModel('independent_path_counting', null, {
         entities: dispProj.nodeIds,
@@ -570,18 +757,26 @@ export function computeS03ToS06DependencyTopology(params: {
         startNodes: [targetId],
         constrainedNode: directDispTarget,
       });
+      const repPaths = ipOut?.representativePaths ?? [];
+      const sharedOverlap = detectSharedLineageOrDispositorOverlap({
+        paths: repPaths,
+        k01Repo,
+        d1Frame,
+      });
       redundancyPathways.push({
         sourceEntityId: targetId,
         targetEntityId: directDispTarget,
         projectionId: 'dispositor',
         vertexDisjointPathCount: ipOut?.vertexDisjointPathCount ?? 0,
         edgeDisjointPathCount: ipOut?.edgeDisjointPathCount ?? 0,
-        representativePaths: ipOut?.representativePaths ?? [],
-        sharedLineageOverlapDetected: false,
+        representativePaths: repPaths,
+        sharedLineageOverlapDetected: sharedOverlap,
         classification:
-          (ipOut?.vertexDisjointPathCount ?? 0) >= 2
+          (ipOut?.vertexDisjointPathCount ?? 0) >= 2 && !sharedOverlap
             ? 'independent_redundant_routes'
-            : (ipOut?.vertexDisjointPathCount ?? 0) === 1
+            : sharedOverlap
+            ? 'shared_lineage_non_independent'
+            : (ipOut?.vertexDisjointPathCount ?? 0) >= 1
             ? 'single_mandatory_route'
             : 'unreachable',
         stressTestDropIfPrimaryConstrained: cfDropRes.r07Output?.counterfactualOutput?.delta ?? 0,
@@ -589,9 +784,12 @@ export function computeS03ToS06DependencyTopology(params: {
     }
   }
 
-  // Also add domain_influence multi-path redundancy probes from Ascendant -> H10 / H2 / H7 so alternative routes show up cleanly
+  // Also add domain_influence multi-path redundancy probes -> house:vedic_lahiri:H10 / H2 / H7
   const govProj = projections.domain_influence;
-  for (const hTarget of ['house:H10', 'house:H2', 'house:H7']) {
+  for (const hNum of [10, 2, 7]) {
+    const hTarget = govProj.nodeIds.includes(`house:vedic_lahiri:H${hNum}`)
+      ? `house:vedic_lahiri:H${hNum}`
+      : `house:H${hNum}`;
     const pRes = evaluateRuleMathModel('independent_path_counting', null, {
       entities: govProj.nodeIds,
       adjacency: govProj.adjacency,
@@ -600,16 +798,28 @@ export function computeS03ToS06DependencyTopology(params: {
     });
     const ipOut = pRes.r07Output?.independentPathOutput;
     if (ipOut && ipOut.vertexDisjointPathCount > 0) {
+      const repPaths = ipOut.representativePaths;
+      const sharedOverlap = detectSharedLineageOrDispositorOverlap({
+        paths: repPaths,
+        k01Repo,
+        d1Frame,
+      });
       redundancyPathways.push({
         sourceEntityId: 'planet:Jupiter',
         targetEntityId: hTarget,
         projectionId: 'domain_influence',
         vertexDisjointPathCount: ipOut.vertexDisjointPathCount,
         edgeDisjointPathCount: ipOut.edgeDisjointPathCount,
-        representativePaths: ipOut.representativePaths,
-        sharedLineageOverlapDetected: false,
+        representativePaths: repPaths,
+        sharedLineageOverlapDetected: sharedOverlap,
         classification:
-          ipOut.vertexDisjointPathCount >= 2 ? 'independent_redundant_routes' : 'single_mandatory_route',
+          ipOut.vertexDisjointPathCount >= 2 && !sharedOverlap
+            ? 'independent_redundant_routes'
+            : sharedOverlap && ipOut.vertexDisjointPathCount < 2
+            ? 'shared_lineage_non_independent'
+            : ipOut.vertexDisjointPathCount >= 2
+            ? 'independent_redundant_routes'
+            : 'single_mandatory_route',
         stressTestDropIfPrimaryConstrained: 0,
       });
     }
@@ -636,31 +846,46 @@ export function computeS03ToS06DependencyTopology(params: {
     }
 
     if (bType === 'dispositional') {
-      // Look for planets with constrained/provisional/afflicted dispositor sinks or hubs feeding >= 1 dependents
-      const candidates = criticalDependencies.filter((cd) => cd.counterfactualReachabilityDrop >= 1);
-      const topCd = candidates[0];
+      // Look for planets with dispositor exposure while safeguarding cyclic Tarjan SCC members
+      const cycleMembers = new Set(
+        k05Result.dependencyTransmissionRecords.cyclicDispositorSafeguards.flatMap((c) => c.members)
+      );
+      const acyclicCandidates = criticalDependencies.filter(
+        (cd) => cd.counterfactualReachabilityDrop >= 1 && !cycleMembers.has(cd.criticalTargetEntityId)
+      );
+      const topCd =
+        acyclicCandidates[0] ??
+        criticalDependencies.find((cd) => cd.counterfactualReachabilityDrop >= 1);
       if (topCd) {
         const tgtSubj = topCd.criticalTargetEntityId.replace(/^planet:/, '') as PlanetaryStateSubjectName;
         const tgtPml = k05Result.stateTransitions.byEntityId[topCd.criticalTargetEntityId];
+        const isCyclicScc = cycleMembers.has(topCd.criticalTargetEntityId);
         bottlenecks.push({
           bottleneckId: `btn_disp_${tgtSubj}`,
           bottleneckType: 'dispositional',
           targetEntityId: topCd.subjectEntityId,
           limitingNodeEntityId: topCd.criticalTargetEntityId,
-          executionStatus: topCd.targetConditionUncertaintyPreserved ? 'partially_executed' : 'applicable_and_executed',
+          executionStatus: isCyclicScc
+            ? 'unresolved'
+            : topCd.targetConditionUncertaintyPreserved
+            ? 'partially_executed'
+            : 'applicable_and_executed',
           upstreamStrengths:
             topCd.affectedDownstreamEntities.length > 0
               ? [`Upstream entities depending on ${tgtSubj}: ${topCd.affectedDownstreamEntities.join(', ')}`]
               : [],
-          limitingFactor: `Dispositor dependency bottleneck through ${tgtSubj}: ${topCd.targetConditionStatus}.`,
+          limitingFactor: isCyclicScc
+            ? `Collective cyclic dispositor SCC containing ${tgtSubj}: transmission unresolved under zero-amplification safeguard (never labeled an established functional bottleneck).`
+            : `Dispositor dependency bottleneck through ${tgtSubj}: ${topCd.targetConditionStatus}.`,
           downstreamExposure: topCd.affectedDownstreamEntities,
-          applicableModifications: tgtPml?.appliedModifications.map((m) => m.ruleId) ?? [],
-          alternativePathways:
-            topCd.alternativeDisjointPaths >= 2
-              ? ['Multiple disjoint routes exist']
-              : ['Direct Nakshatra-lordship or divisional frame channels tracked separately in K04'],
+          applicableModifications: tgtPml?.modificationHistory.map((m) => m.ruleRef.ruleId) ?? [],
+          alternativePathways: isCyclicScc
+            ? ['Tarjan SCC cycle safeguard active: collective core rather than single-node functional bottleneck']
+            : topCd.alternativeDisjointPaths >= 2
+            ? ['Multiple disjoint routes exist']
+            : ['Direct Nakshatra-lordship or divisional frame channels tracked separately in K04'],
           weakestLinkAutomaticallyAssumed: false,
-          uncertaintyPreserved: topCd.targetConditionUncertaintyPreserved,
+          uncertaintyPreserved: isCyclicScc || topCd.targetConditionUncertaintyPreserved,
         });
       }
     } else if (bType === 'configurational') {
@@ -682,27 +907,58 @@ export function computeS03ToS06DependencyTopology(params: {
           weakestLinkAutomaticallyAssumed: false,
           uncertaintyPreserved: true,
         });
+      } else {
+        const qualifiedUncompromised = k05Result.configurationIntegrityRecords.find(
+          (c) => c.qualification.result === true
+        );
+        bottlenecks.push({
+          bottleneckId: qualifiedUncompromised
+            ? `btn_cfg_${sha256Hex(qualifiedUncompromised.configurationEntityId).slice(0, 10)}`
+            : 'btn_cfg_none_detected',
+          bottleneckType: 'configurational',
+          targetEntityId: qualifiedUncompromised?.configurationEntityId ?? 'configuration:none',
+          limitingNodeEntityId: null,
+          executionStatus: qualifiedUncompromised ? 'applicable_and_executed' : 'blocked_missing_inputs',
+          upstreamStrengths: qualifiedUncompromised
+            ? qualifiedUncompromised.potency.supportingStrengthNotes
+            : ['Planetary dispositor, foundational, and divisional channels remain evaluated independently.'],
+          limitingFactor: qualifiedUncompromised
+            ? `Active configuration ${qualifiedUncompromised.name} shows no participant compromise bottleneck.`
+            : 'No qualified configuration records supplied in K05 input to form a configurational bottleneck.',
+          downstreamExposure: qualifiedUncompromised
+            ? qualifiedUncompromised.participantCondition.participants.map((p) => p.entityId)
+            : [],
+          applicableModifications: qualifiedUncompromised?.applicableModifications ?? [],
+          alternativePathways: ['Individual planet/house governance channels tracked separately in S03/S08.'],
+          weakestLinkAutomaticallyAssumed: false,
+          uncertaintyPreserved: true,
+        });
       }
     } else if (bType === 'functional') {
-      // Lagnesh or 10th lord exposure if constrained
+      // Lagnesh functional channel (respecting Tarjan SCC cycle safeguard if Lagnesh is inside a cycle)
       const ascDep = d1Frame?.subjectProfiles['Ascendant'];
       const lagneshId = ascDep?.directDispositorEntityId ?? null;
       if (lagneshId) {
         const lagSubj = lagneshId.replace(/^planet:/, '') as PlanetaryStateSubjectName;
         const lagK02 = k02State.subjectStates[lagSubj];
+        const lagInCycle = k05Result.dependencyTransmissionRecords.cyclicDispositorSafeguards.some(
+          (c) => c.members.includes(lagneshId)
+        );
         bottlenecks.push({
           bottleneckId: `btn_func_lagnesh_${lagSubj}`,
           bottleneckType: 'functional',
           targetEntityId: 'ascendant:Ascendant',
           limitingNodeEntityId: lagneshId,
-          executionStatus: 'applicable_categorical_only',
+          executionStatus: lagInCycle ? 'unresolved' : 'applicable_categorical_only',
           upstreamStrengths: [`Ascendant functional anchor governed by Lagnesh ${lagSubj}`],
-          limitingFactor: `Functional delivery routes through Lagnesh ${lagSubj} (${lagK02?.dimensions.capacity?.status ?? 'observed'}, trust=${lagK02?.overlays.reliability.overallTrust ?? 'unknown'}).`,
-          downstreamExposure: ['house:H1', ...(ascDep?.properties.depth.chainPathEntityIds ?? [])],
-          applicableModifications: k05Result.stateTransitions.byEntityId[lagneshId]?.appliedModifications.map((m) => m.ruleId) ?? [],
+          limitingFactor: lagInCycle
+            ? `Ascendant Lagnesh ${lagSubj} participates in an unresolved cyclic dispositor SCC; cyclic dependency is NOT an established linear functional bottleneck.`
+            : `Functional delivery routes through Lagnesh ${lagSubj} (${lagK02?.dimensions.capacity?.status ?? 'observed'}, trust=${lagK02?.overlays.reliability.overallTrust ?? 'unknown'}).`,
+          downstreamExposure: ['house:vedic_lahiri:H1', ...(ascDep?.properties.depth.chainPathEntityIds ?? [])],
+          applicableModifications: k05Result.stateTransitions.byEntityId[lagneshId]?.modificationHistory.map((m) => m.ruleRef.ruleId) ?? [],
           alternativePathways: ['Moon and Sun foundational axes remain evaluated independently (S07)'],
           weakestLinkAutomaticallyAssumed: false,
-          uncertaintyPreserved: lagK02?.overlays.reliability.overallTrust === 'provisional',
+          uncertaintyPreserved: lagInCycle || lagK02?.overlays.reliability.overallTrust === 'provisional',
         });
       }
     } else if (bType === 'foundational') {
@@ -717,7 +973,7 @@ export function computeS03ToS06DependencyTopology(params: {
         upstreamStrengths: ['Moon evaluated separately from Ascendant and Sun per Law 02 / S07'],
         limitingFactor: `Moon reliability=${moonK02?.overlays.reliability.overallTrust ?? 'unknown'}, dispositor=${d1Frame?.directDispositorByEntity['planet:Moon'] ?? 'unknown'}.`,
         downstreamExposure: ['foundational:moon'],
-        applicableModifications: k05Result.stateTransitions.byEntityId['planet:Moon']?.appliedModifications.map((m) => m.ruleId) ?? [],
+        applicableModifications: k05Result.stateTransitions.byEntityId['planet:Moon']?.modificationHistory.map((m) => m.ruleRef.ruleId) ?? [],
         alternativePathways: ['Lagnesh and Sun foundational components operate independently'],
         weakestLinkAutomaticallyAssumed: false,
         uncertaintyPreserved: true,
@@ -896,7 +1152,7 @@ export function computeS07FoundationalProfile(params: {
       components[compId] = {
         componentId: compId,
         status: lords.length > 0 ? 'applicable_categorical_only' : 'unresolved',
-        entities: [...targetHouses.map((h) => `house:H${h}`), ...lords],
+        entities: [...targetHouses.map((h) => `house:vedic_lahiri:H${h}`), ...lords],
         supportingPathways: [`${compId} governed by ${lords.join(', ')}`],
         constrainingPathways: [],
         criticalDependencies: lords,
@@ -948,7 +1204,7 @@ export function computeS07FoundationalProfile(params: {
     } else {
       // foundational_modifications
       const mods = (['ascendant:Ascendant', 'planet:Moon', 'planet:Sun', ...(lagneshId ? [lagneshId] : [])]).flatMap(
-        (eid) => k05Result.stateTransitions.byEntityId[eid]?.appliedModifications.map((m) => `${eid}:${m.ruleId}`) ?? []
+        (eid) => k05Result.stateTransitions.byEntityId[eid]?.modificationHistory.map((m) => `${eid}:${m.ruleRef.ruleId}`) ?? []
       );
       components[compId] = {
         componentId: compId,
@@ -1145,7 +1401,9 @@ export function computeS10ToS13AndCompetingAxes(params: {
   const structuralBalanceProfiles: StructuralBalanceProfile[] = [];
   const houseSeriesLabels = Array.from({ length: 12 }, (_, i) => `H${i + 1}`);
   const govProj = projections.domain_influence;
-  const houseConnectionCounts = houseSeriesLabels.map((h) => govProj.inDegreeByNode[`house:${h}`] ?? 0);
+  const houseConnectionCounts = houseSeriesLabels.map(
+    (h) => govProj.inDegreeByNode[`house:vedic_lahiri:${h}`] ?? govProj.inDegreeByNode[`house:${h}`] ?? 0
+  );
 
   const buildBalanceFromSeries = (
     metricLabel: string,
@@ -1154,12 +1412,14 @@ export function computeS10ToS13AndCompetingAxes(params: {
   ): StructuralBalanceProfile => {
     const distRes = evaluateRuleMathModel('distribution_statistics', null, { values });
     const st = distRes.r07Output?.distributionStats;
+    const mean = st?.mean ?? 0;
     const popSd = st?.populationSd ?? 0;
+    const cv = mean > 0 ? popSd / mean : 0;
     return {
       metricLabel,
       seriesLabels,
       values,
-      mean: st?.mean ?? 0,
+      mean,
       populationSd: popSd,
       percentileSpreadP90MinusP10: st?.percentileSpreadP90MinusP10 ?? 0,
       shannonEntropy: st?.shannonEntropy ?? 0,
@@ -1167,7 +1427,11 @@ export function computeS10ToS13AndCompetingAxes(params: {
       minValue: st?.min ?? 0,
       maxValue: st?.max ?? 0,
       polarisationClassification:
-        popSd >= 20 ? 'high_polarisation' : popSd >= 10 || (st?.percentileSpreadP90MinusP10 ?? 0) >= 3 ? 'moderate_spread' : 'relatively_uniform',
+        popSd >= 20 || cv >= 0.75
+          ? 'high_polarisation'
+          : popSd >= 10 || cv >= 0.25
+          ? 'moderate_spread'
+          : 'relatively_uniform',
       balanceImpliesFavourability: false,
     };
   };
@@ -1231,9 +1495,11 @@ export function computeS10ToS13AndCompetingAxes(params: {
       const ev = vargaEvidence.find(
         (e) => e.subject.id === subj && e.measurements.some((m) => m.metric === 'division' && m.value === div)
       );
-      const dig = (ev?.measurements.find((m) => m.metric === 'dignity')?.value as string) ?? null;
+      const rawDig = (ev?.measurements.find((m) => m.metric === 'dignity')?.value as string) ?? null;
       const sign = (ev?.measurements.find((m) => m.metric === 'sign')?.value as string) ?? null;
       const house = (ev?.measurements.find((m) => m.metric === 'house')?.value as number) ?? null;
+      const signIdx = sign ? (SIGNS as readonly string[]).indexOf(sign) : -1;
+      const dig = rawDig ?? (signIdx >= 0 ? getDignity(subj, signIdx) : null);
       const qClass = dig ? classifyDignityQualitative(dig) : sign ? 'neutral' : 'unavailable';
       const divFrameDisp =
         k04Relational.dispositorAnalysis.frames[`vedic_lahiri:${div}`]?.directDispositorByEntity[`planet:${subj}`] ?? null;

@@ -427,6 +427,181 @@ const INITIAL_R08_RECORDS: R08VerificationRecord[] = [
     verificationChannel: 'verified_internal',
     notes: ['Exact population standard deviation, percentile spread, Shannon entropy, and concentration index.'],
   },
+  // K07 Conflict Intelligence Verification Records (Phase 6)
+  {
+    entityId: 'safe_competing_ratio',
+    entityType: 'math_model',
+    maturityStatus: 'mathematical_invariant',
+    mathematicalMaturityLevel: 'L1',
+    calibrationStatus: 'mathematical_invariant',
+    empiricalStatus: 'not_validated',
+    verificationChannel: 'verified_internal',
+    notes: [
+      'Dual-channel competing-influence descriptor suite (S-C, S+C, min(S,C), |S-C|, (S-C)/(S+C), 2min(S,C)/(S+C)).',
+      'Enforces compatible-unit check and S+C===0 null-denominator safety without Conflict Severity Index (CSI).',
+    ],
+  },
+  {
+    entityId: 'K07_PROPOSITION_ALIGNMENT_TEST',
+    entityType: 'mechanism',
+    maturityStatus: 'proprietary_analytical_mechanism',
+    mathematicalMaturityLevel: 'L2',
+    calibrationStatus: 'mathematical_invariant',
+    empiricalStatus: 'not_validated',
+    verificationChannel: 'verified_internal',
+    notes: ['10-axis comparability alignment gate separating frame/method/scope/unit differences from direct contradiction.'],
+  },
+  {
+    entityId: 'K07_CONFLICT_DETECTION_CF01_CF14',
+    entityType: 'mechanism',
+    maturityStatus: 'proprietary_analytical_mechanism',
+    mathematicalMaturityLevel: 'L3',
+    calibrationStatus: 'unresolved',
+    empiricalStatus: 'not_validated',
+    verificationChannel: 'methodological_convention',
+    notes: ['Systematic 14-family Conflict Intelligence Repository detector with independence group deduplication.'],
+  },
+  {
+    entityId: 'K07_CLASSIFICATION_CR01_CR09',
+    entityType: 'mechanism',
+    maturityStatus: 'proprietary_analytical_mechanism',
+    mathematicalMaturityLevel: 'L2',
+    calibrationStatus: 'mathematical_invariant',
+    empiricalStatus: 'not_validated',
+    verificationChannel: 'verified_internal',
+    notes: ['9 relationship classes (CR01-CR09) strictly orthogonal to CF01-CF14 conflict families.'],
+  },
+  // K07 Reconciliation Mechanisms (RM01–RM08) & Phase 7 Components
+  {
+    entityId: 'RM01',
+    entityType: 'mechanism',
+    maturityStatus: 'proprietary_analytical_mechanism',
+    mathematicalMaturityLevel: 'L1',
+    calibrationStatus: 'mathematical_invariant',
+    empiricalStatus: 'not_validated',
+    verificationChannel: 'verified_internal',
+    notes: ['K07 §24 RM01 Dimensional separation: capacity versus operating integrity kept distinct.'],
+  },
+  {
+    entityId: 'RM02',
+    entityType: 'mechanism',
+    maturityStatus: 'proprietary_analytical_mechanism',
+    mathematicalMaturityLevel: 'L2',
+    calibrationStatus: 'mathematical_invariant',
+    empiricalStatus: 'not_validated',
+    verificationChannel: 'verified_internal',
+    notes: ['K07 §24 RM02 Scope separation: separate domains, frames (D1/D9/D10), and functions without cross-frame erasure.'],
+  },
+  {
+    entityId: 'RM03',
+    entityType: 'mechanism',
+    maturityStatus: 'proprietary_analytical_mechanism',
+    mathematicalMaturityLevel: 'L2',
+    calibrationStatus: 'mathematical_invariant',
+    empiricalStatus: 'not_validated',
+    verificationChannel: 'verified_internal',
+    notes: ['K07 §24 RM03 Temporal separation: natal potential, activation readiness, and event timing isolated cleanly.'],
+  },
+  {
+    entityId: 'RM04',
+    entityType: 'mechanism',
+    maturityStatus: 'classical_qualification_rule',
+    mathematicalMaturityLevel: 'L3',
+    calibrationStatus: 'calibrated_classical',
+    empiricalStatus: 'not_validated',
+    verificationChannel: 'verified_internal',
+    notes: ['K07 §24 RM04 Conditional qualification: identifies explicit circumstances of applicability without forced resolution.'],
+  },
+  {
+    entityId: 'RM05',
+    entityType: 'mechanism',
+    maturityStatus: 'classical_qualification_rule',
+    mathematicalMaturityLevel: 'L3',
+    calibrationStatus: 'calibrated_classical',
+    empiricalStatus: 'not_validated',
+    verificationChannel: 'verified_internal',
+    notes: ['K07 §24 RM05 Rule-based modification: verified K05 or classical rule preserving original and residual constraint.'],
+  },
+  {
+    entityId: 'RM06',
+    entityType: 'mechanism',
+    maturityStatus: 'proprietary_analytical_mechanism',
+    mathematicalMaturityLevel: 'L2',
+    calibrationStatus: 'unresolved',
+    empiricalStatus: 'not_validated',
+    verificationChannel: 'verified_internal',
+    notes: ['K07 §24 RM06 Evidence authority: K03 contextual authority (never universal hierarchy).'],
+  },
+  {
+    entityId: 'RM07',
+    entityType: 'mechanism',
+    maturityStatus: 'mathematical_invariant',
+    mathematicalMaturityLevel: 'L1',
+    calibrationStatus: 'mathematical_invariant',
+    empiricalStatus: 'not_validated',
+    verificationChannel: 'verified_internal',
+    notes: ['K07 §24 RM07 Computational reconciliation: routes foundational data, conventions, and versions outside astrological interpretation.'],
+  },
+  {
+    entityId: 'RM08',
+    entityType: 'mechanism',
+    maturityStatus: 'mathematical_invariant',
+    mathematicalMaturityLevel: 'L1',
+    calibrationStatus: 'mathematical_invariant',
+    empiricalStatus: 'not_validated',
+    verificationChannel: 'verified_internal',
+    notes: ['K07 §24 RM08 Preserved competing findings: intentional non-resolution retaining both sides where no legitimate resolution exists.'],
+  },
+  {
+    entityId: 'K07_CONFLICT_RESOLUTION_MATRIX',
+    entityType: 'mechanism',
+    maturityStatus: 'proprietary_analytical_mechanism',
+    mathematicalMaturityLevel: 'L2',
+    calibrationStatus: 'unresolved',
+    empiricalStatus: 'not_validated',
+    verificationChannel: 'methodological_convention',
+    notes: ['K07 §21/§48 Conflict-Resolution Matrix strictly forbidding max(strength) or max(AC*) auto-override and uncalibrated thresholds on qualitative findings.'],
+  },
+  {
+    entityId: 'K07_RESIDUAL_CONFLICT_INTELLIGENCE',
+    entityType: 'mechanism',
+    maturityStatus: 'proprietary_analytical_mechanism',
+    mathematicalMaturityLevel: 'L4',
+    calibrationStatus: 'uncalibrated_synthetic_only',
+    empiricalStatus: 'not_validated',
+    verificationChannel: 'methodological_convention',
+    notes: ['K07 §26 Residual Conflict Intelligence: preserves original constraint, mitigation residual, and separate compensating support without arbitrary cancellation.'],
+  },
+  {
+    entityId: 'K07_CONFLICT_DEPENDENCY_GRAPH',
+    entityType: 'mechanism',
+    maturityStatus: 'mathematical_invariant',
+    mathematicalMaturityLevel: 'L1',
+    calibrationStatus: 'mathematical_invariant',
+    empiricalStatus: 'not_validated',
+    verificationChannel: 'verified_internal',
+    notes: ['K07 §27-§29 Conflict Dependency Graph (CDG) linking root conflicts to dependent clusters without inflating evidence counts.'],
+  },
+  {
+    entityId: 'K07_NATAL_CONFLICT_SIGNATURE',
+    entityType: 'mechanism',
+    maturityStatus: 'proprietary_analytical_mechanism',
+    mathematicalMaturityLevel: 'L2',
+    calibrationStatus: 'unresolved',
+    empiricalStatus: 'not_validated',
+    verificationChannel: 'verified_internal',
+    notes: ['K07 §30 Natal Conflict Signature (NCS) across 10 structural conflict fingerprints (non-predictive).'],
+  },
+  {
+    entityId: 'K07_CONFLICT_STABILITY_MATRIX',
+    entityType: 'mechanism',
+    maturityStatus: 'mathematical_invariant',
+    mathematicalMaturityLevel: 'L2',
+    calibrationStatus: 'mathematical_invariant',
+    empiricalStatus: 'not_validated',
+    verificationChannel: 'verified_internal',
+    notes: ['K07 §31-§32 Conflict Stability Matrix across 7 sensitivity classes consuming K06 S15 recomputations; distinguishes not_tested and indeterminate from absent.'],
+  },
 ];
 
 for (const rec of INITIAL_R08_RECORDS) {
@@ -439,6 +614,14 @@ export function registerVerificationRecord(record: R08VerificationRecord): void 
 
 export function getVerificationRecord(entityId: string): R08VerificationRecord | undefined {
   return registry.get(entityId);
+}
+
+export function assertVerificationRecordRegistered(entityId: string): R08VerificationRecord {
+  const rec = registry.get(entityId);
+  if (!rec) {
+    throw new Error(`UnregisteredR08EntityError: "${entityId}" is not registered in R08 Verification Registry.`);
+  }
+  return rec;
 }
 
 export function getR08RegistrySnapshot() {
