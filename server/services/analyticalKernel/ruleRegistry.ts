@@ -1016,6 +1016,59 @@ export interface R07MathModelOutput {
   netBalance?: number;
   combinedIntensity?: number;
   sharedIntensity?: number;
+  // K06 R07 Structural Math Outputs
+  herfindahlOutput?: {
+    concentration: number;
+    effectiveHubs: number | null;
+    shares: number[];
+    isComplete: boolean;
+    renormalized: false;
+  };
+  dominatorOutput?: {
+    origin: string;
+    reachableNodes: string[];
+    strictDominatorsByNode: Record<string, string[]>;
+    mandatoryIntermediatesToTarget: string[] | null;
+    dominatorTreeParentByNode: Record<string, string | null>;
+  };
+  betweennessOutput?: {
+    scoresByNode: Record<string, number>;
+    topNodes: Array<{ nodeId: string; score: number }>;
+    directed: boolean;
+  };
+  eigenvectorOutput?: {
+    scoresByNode: Record<string, number>;
+    topNodes: Array<{ nodeId: string; score: number }>;
+    iterations: number;
+    converged: boolean;
+  };
+  counterfactualOutput?: {
+    constrainedNode: string | null;
+    baselineValue: number;
+    constrainedValue: number;
+    delta: number;
+    affectedNodes: string[];
+    mutatedOriginalChart: false;
+  };
+  independentPathOutput?: {
+    sourceNode: string;
+    targetNode: string;
+    vertexDisjointPathCount: number;
+    edgeDisjointPathCount: number;
+    representativePaths: string[][];
+  };
+  distributionStats?: {
+    count: number;
+    min: number;
+    max: number;
+    mean: number;
+    variance: number;
+    populationSd: number;
+    sampleSd: number | null;
+    percentileSpreadP90MinusP10: number;
+    shannonEntropy: number;
+    concentrationIndex: number;
+  };
 }
 
 export const R07_GRAPH_SET_MATH_MODELS: readonly AnalyticalRuleDefinition['mathModel'][] = deepFreeze([
@@ -1219,6 +1272,107 @@ export const R07_GRAPH_SET_MATH_MODELS: readonly AnalyticalRuleDefinition['mathM
     nullOrZeroBehavior: 'Requires finite S and C.',
     formulaSummary: 'netBalance = S - C, combinedIntensity = S + C, sharedIntensity = min(S, C)',
   },
+  {
+    modelId: 'degree_response_candidate_linear',
+    modelType: 'threshold_ratio',
+    inputUnit: 'orb_deg',
+    outputUnit: 'uncalibrated_decay_weight',
+    parameters: { calibrationStatus: 'uncalibrated_synthetic_only', monotonicDecay: true },
+    normalizationBounds: { min: 0, max: 1 },
+    nullOrZeroBehavior: 'Requires finite orb >= 0 and finite orbLimitDeg > 0.',
+    formulaSummary: 'f(orb) = max(0, 1 - orb / orbLimitDeg)',
+  },
+  {
+    modelId: 'degree_response_candidate_quadratic',
+    modelType: 'threshold_ratio',
+    inputUnit: 'orb_deg',
+    outputUnit: 'uncalibrated_decay_weight',
+    parameters: { calibrationStatus: 'uncalibrated_synthetic_only', monotonicDecay: true },
+    normalizationBounds: { min: 0, max: 1 },
+    nullOrZeroBehavior: 'Requires finite orb >= 0 and finite orbLimitDeg > 0.',
+    formulaSummary: 'f(orb) = orb <= orbLimitDeg ? max(0, 1 - (orb / orbLimitDeg)^2) : 0',
+  },
+  {
+    modelId: 'degree_response_candidate_binary',
+    modelType: 'threshold_ratio',
+    inputUnit: 'orb_deg',
+    outputUnit: 'uncalibrated_binary_gate',
+    parameters: { calibrationStatus: 'uncalibrated_synthetic_only', stepGate: true },
+    normalizationBounds: { min: 0, max: 1 },
+    nullOrZeroBehavior: 'Requires finite orb >= 0 and finite orbLimitDeg > 0.',
+    formulaSummary: 'f(orb) = orb <= orbLimitDeg ? 1 : 0',
+  },
+  // K06 Structural Intelligence Graph & Distribution Models
+  {
+    modelId: 'herfindahl_concentration_index',
+    modelType: 'threshold_ratio',
+    inputUnit: 'explicit_normalized_shares',
+    outputUnit: 'herfindahl_concentration_and_effective_hubs',
+    parameters: { calibrationStatus: 'mathematical_invariant', forbidSilentRenormalizationOnIncomplete: true },
+    normalizationBounds: { min: 0, max: 1 },
+    nullOrZeroBehavior: 'Requires non-empty non-negative shares or counts; zero sum returns effectiveHubs=null.',
+    formulaSummary: 'C = sum(p_i^2), effectiveHubs = 1 / C',
+  },
+  {
+    modelId: 'graph_dominator_analysis',
+    modelType: 'non_scalar_qualitative',
+    inputUnit: 'qualified_directed_adjacency',
+    outputUnit: 'mandatory_dominator_count',
+    parameters: { calibrationStatus: 'mathematical_invariant', cycleSafe: true },
+    normalizationBounds: { min: 0, max: 10000 },
+    nullOrZeroBehavior: 'Missing startNode returns valid=false.',
+    formulaSummary: 'Iterative dataflow dominators Dom(v) over nodes reachable from origin.',
+  },
+  {
+    modelId: 'betweenness_centrality',
+    modelType: 'multi_component_index',
+    inputUnit: 'qualified_projection_adjacency',
+    outputUnit: 'betweenness_intermediary_count',
+    parameters: { calibrationStatus: 'mathematical_invariant', algorithm: 'brandes_shortest_path', cycleSafe: true },
+    normalizationBounds: null,
+    nullOrZeroBehavior: 'Empty graph returns empty score map.',
+    formulaSummary: 'CB(v) = sum_{s!=v!=t} sigma_{st}(v) / sigma_{st} on single qualified projection.',
+  },
+  {
+    modelId: 'eigenvector_centrality',
+    modelType: 'multi_component_index',
+    inputUnit: 'qualified_projection_adjacency',
+    outputUnit: 'l2_normalized_eigenvector_centrality',
+    parameters: { calibrationStatus: 'mathematical_invariant', maxIterations: 100, tolerance: 1e-6 },
+    normalizationBounds: { min: 0, max: 1 },
+    nullOrZeroBehavior: 'Empty or edgeless graph returns 0 vector cleanly.',
+    formulaSummary: 'Deterministic power iteration x_{k+1} = normalize_L2((A + eps*I) x_k).',
+  },
+  {
+    modelId: 'counterfactual_structural_delta',
+    modelType: 'multi_component_index',
+    inputUnit: 'graph_or_state_metric',
+    outputUnit: 'counterfactual_delta',
+    parameters: { calibrationStatus: 'mathematical_invariant', mutatesOriginalChart: false },
+    normalizationBounds: null,
+    nullOrZeroBehavior: 'Computes exact F(G) - F(G | constrainedNode blocked) without mutating source graph.',
+    formulaSummary: 'Delta_j = F(G) - F(G | j constrained)',
+  },
+  {
+    modelId: 'independent_path_counting',
+    modelType: 'categorical_lookup',
+    inputUnit: 'qualified_directed_adjacency',
+    outputUnit: 'vertex_disjoint_path_count',
+    parameters: { calibrationStatus: 'mathematical_invariant', algorithm: 'edmonds_karp_unit_capacity', cycleSafe: true },
+    normalizationBounds: { min: 0, max: 1000 },
+    nullOrZeroBehavior: 'Missing source or target returns valid=false.',
+    formulaSummary: 'Max vertex-disjoint & edge-disjoint directed paths from startNode to targetNode.',
+  },
+  {
+    modelId: 'distribution_statistics',
+    modelType: 'multi_component_index',
+    inputUnit: 'numeric_vector',
+    outputUnit: 'population_sd',
+    parameters: { calibrationStatus: 'mathematical_invariant', usesPopulationSd: true },
+    normalizationBounds: null,
+    nullOrZeroBehavior: 'Empty values array returns valid=false.',
+    formulaSummary: 'mean, populationSd = sqrt(sum((x - mean)^2)/N), P90-P10, Shannon entropy, concentration.',
+  },
 ]);
 
 
@@ -1353,6 +1507,17 @@ export interface MathModelEvaluationContext {
   limitL?: number;
   rateK?: number;
   challengeC?: number;
+  orbDeg?: number;
+  orbLimitDeg?: number;
+  // K06 Structural R07 Inputs
+  shares?: readonly number[];
+  directed?: boolean;
+  constrainedNode?: string;
+  baselineValue?: number;
+  constrainedValue?: number;
+  values?: readonly number[];
+  maxIterations?: number;
+  tolerance?: number;
 }
 
 export interface MathModelEvaluationResult {
@@ -2706,7 +2871,841 @@ export function evaluateRuleMathModel(
       };
     }
 
+    case 'degree_response_candidate_linear':
+    case 'degree_response_candidate_quadratic':
+    case 'degree_response_candidate_binary': {
+      const orb =
+        typeof context.orbDeg === 'number' && Number.isFinite(context.orbDeg)
+          ? context.orbDeg
+          : typeof rawValue === 'number' && Number.isFinite(rawValue)
+          ? rawValue
+          : null;
+      const orbLimit =
+        typeof context.orbLimitDeg === 'number' &&
+        Number.isFinite(context.orbLimitDeg) &&
+        context.orbLimitDeg > 0
+          ? context.orbLimitDeg
+          : null;
+
+      if (orb === null || orb < 0 || orbLimit === null) {
+        return {
+          modelId,
+          valid: false,
+          normalizedValue: null,
+          normalizedUnit: spec.outputUnit,
+          qualitativeClass: 'invalid_inputs',
+          formulaTrace: `${modelId} -> invalid orb or orbLimitDeg`,
+          reason: 'Requires finite orb >= 0 and finite orbLimitDeg > 0 (never fabricates hidden cutoff).',
+        };
+      }
+
+      const ratio = orb / orbLimit;
+      let res = 0;
+      let trace = '';
+      if (modelId === 'degree_response_candidate_linear') {
+        res = round6(Math.max(0, 1 - ratio));
+        trace = `max(0, 1 - ${orb}/${orbLimit}) = ${res}`;
+      } else if (modelId === 'degree_response_candidate_quadratic') {
+        res = orb <= orbLimit ? round6(Math.max(0, 1 - ratio * ratio)) : 0;
+        trace = `${orb} <= ${orbLimit} ? max(0, 1 - (${orb}/${orbLimit})^2) : 0 = ${res}`;
+      } else {
+        res = orb <= orbLimit ? 1 : 0;
+        trace = `${orb} <= ${orbLimit} ? 1 : 0 = ${res}`;
+      }
+
+      return {
+        modelId,
+        valid: true,
+        normalizedValue: res,
+        normalizedUnit: spec.outputUnit,
+        qualitativeClass: res > 0 ? 'candidate_uncalibrated_within_orb' : 'candidate_uncalibrated_outside_orb',
+        formulaTrace: trace,
+        reason: `Candidate synthetic degree curve ${modelId} yielded ${res} (uncalibrated_synthetic_only).`,
+      };
+    }
+
+    // =========================================================================
+    // K06 Structural Intelligence Graph & Distribution Models
+    // =========================================================================
+    case 'herfindahl_concentration_index': {
+      const rawShares = (context.shares ?? []).filter((v) => Number.isFinite(v) && v >= 0);
+      const countsMap = context.basinCounts;
+      let shares: number[] = [];
+      let isComplete = true;
+
+      if (rawShares.length > 0) {
+        const sumShares = rawShares.reduce((a, b) => a + b, 0);
+        if (sumShares <= 0) {
+          return {
+            modelId,
+            valid: false,
+            normalizedValue: null,
+            normalizedUnit: spec.outputUnit,
+            qualitativeClass: 'zero_total_share',
+            formulaTrace: 'sum(shares) <= 0',
+            reason: 'Herfindahl concentration requires positive share sum.',
+            r07Output: {
+              herfindahlOutput: {
+                concentration: 0,
+                effectiveHubs: null,
+                shares: [],
+                isComplete: false,
+                renormalized: false,
+              },
+            },
+          };
+        }
+        shares = rawShares.map((s) => s / sumShares);
+        isComplete = Math.abs(sumShares - 1) <= 1e-4;
+      } else if (countsMap) {
+        const vals = (Array.isArray(countsMap) ? countsMap : Object.values(countsMap)).filter(
+          (v) => Number.isFinite(v) && v >= 0
+        );
+        const sumVals = vals.reduce((a, b) => a + b, 0);
+        const expected =
+          typeof context.totalExpectedPopulation === 'number' && context.totalExpectedPopulation > 0
+            ? context.totalExpectedPopulation
+            : sumVals;
+        if (expected <= 0) {
+          return {
+            modelId,
+            valid: false,
+            normalizedValue: null,
+            normalizedUnit: spec.outputUnit,
+            qualitativeClass: 'empty_population',
+            formulaTrace: 'expected <= 0',
+            reason: 'Herfindahl concentration requires positive population.',
+          };
+        }
+        shares = vals.map((v) => v / expected);
+        isComplete = Math.abs(sumVals - expected) <= 1e-6;
+      } else {
+        return {
+          modelId,
+          valid: false,
+          normalizedValue: null,
+          normalizedUnit: spec.outputUnit,
+          qualitativeClass: 'missing_shares',
+          formulaTrace: 'no_shares_or_counts_supplied',
+          reason: 'Provide explicit shares or counts for herfindahl_concentration_index.',
+        };
+      }
+
+      const c = round6(shares.reduce((acc, p) => acc + p * p, 0));
+      const effectiveHubs = c > 0 ? round4(1 / c) : null;
+      const qualClass =
+        c >= 0.5
+          ? 'high_concentration'
+          : c >= 0.25
+          ? 'moderate_concentration'
+          : 'distributed_hubs';
+
+      return {
+        modelId,
+        valid: true,
+        normalizedValue: c,
+        normalizedUnit: spec.outputUnit,
+        qualitativeClass: qualClass,
+        formulaTrace: `C = sum(p_i^2) = ${c}, effectiveHubs = ${effectiveHubs ?? 'null'}`,
+        reason: `Herfindahl concentration C=${c} (effective hubs=${effectiveHubs ?? 'null'}).`,
+        r07Output: {
+          herfindahlOutput: {
+            concentration: c,
+            effectiveHubs,
+            shares: shares.map((s) => round6(s)),
+            isComplete,
+            renormalized: false,
+          },
+        },
+      };
+    }
+
+    case 'graph_dominator_analysis': {
+      const origin = context.startNodes?.[0];
+      if (!origin) {
+        return {
+          modelId,
+          valid: false,
+          normalizedValue: null,
+          normalizedUnit: spec.outputUnit,
+          qualitativeClass: 'missing_origin',
+          formulaTrace: 'graph_dominator_analysis -> missing startNode',
+          reason: 'graph_dominator_analysis requires a startNodes[0] origin.',
+        };
+      }
+
+      const { nodes, adj } = buildSortedAdjacency(context.adjacency ?? {}, [
+        ...(context.entities ?? []),
+        origin,
+      ]);
+      // BFS reachability from origin
+      const reachableSet = new Set<string>([origin]);
+      const bfsQueue: string[] = [origin];
+      const reachableOrder: string[] = [];
+      while (bfsQueue.length > 0) {
+        const cur = bfsQueue.shift()!;
+        reachableOrder.push(cur);
+        for (const nxt of adj.get(cur) ?? []) {
+          if (!reachableSet.has(nxt)) {
+            reachableSet.add(nxt);
+            bfsQueue.push(nxt);
+          }
+        }
+      }
+
+      // Build predecessors over reachable subgraph
+      const preds = new Map<string, string[]>();
+      for (const n of reachableOrder) preds.set(n, []);
+      for (const u of reachableOrder) {
+        for (const v of adj.get(u) ?? []) {
+          if (reachableSet.has(v)) {
+            preds.get(v)!.push(u);
+          }
+        }
+      }
+
+      const dom = new Map<string, Set<string>>();
+      dom.set(origin, new Set([origin]));
+      for (const n of reachableOrder) {
+        if (n !== origin) dom.set(n, new Set(reachableOrder));
+      }
+
+      let changed = true;
+      let iterGuard = 0;
+      while (changed && iterGuard < 256) {
+        changed = false;
+        iterGuard += 1;
+        for (const n of reachableOrder) {
+          if (n === origin) continue;
+          const pList = preds.get(n) ?? [];
+          if (pList.length === 0) continue;
+          let inter: Set<string> | null = null;
+          for (const p of pList) {
+            const pDom = dom.get(p);
+            if (!pDom) continue;
+            if (inter === null) {
+              inter = new Set(pDom);
+            } else {
+              for (const x of Array.from(inter)) {
+                if (!pDom.has(x)) inter.delete(x);
+              }
+            }
+          }
+          const nextDom = inter ?? new Set<string>();
+          nextDom.add(n);
+          const prevDom = dom.get(n)!;
+          if (
+            nextDom.size !== prevDom.size ||
+            Array.from(nextDom).some((x) => !prevDom.has(x))
+          ) {
+            dom.set(n, nextDom);
+            changed = true;
+          }
+        }
+      }
+
+      const strictDominatorsByNode: Record<string, string[]> = {};
+      const dominatorTreeParentByNode: Record<string, string | null> = {};
+      for (const n of [...reachableOrder].sort((a, b) => a.localeCompare(b))) {
+        const fullDom = Array.from(dom.get(n) ?? []).filter((d) => d !== n && d !== origin);
+        strictDominatorsByNode[n] = fullDom.sort((a, b) => a.localeCompare(b));
+        if (n === origin) {
+          dominatorTreeParentByNode[n] = null;
+        } else {
+          // Immediate dominator is the strict dominator (including origin) whose dominator set size is max
+          const allStrict = Array.from(dom.get(n) ?? []).filter((d) => d !== n);
+          let idom: string | null = null;
+          let bestSize = -1;
+          for (const cand of allStrict) {
+            const sz = dom.get(cand)?.size ?? 0;
+            if (sz > bestSize || (sz === bestSize && idom !== null && cand.localeCompare(idom) < 0)) {
+              bestSize = sz;
+              idom = cand;
+            }
+          }
+          dominatorTreeParentByNode[n] = idom;
+        }
+      }
+
+      const target = context.targetNode;
+      const mandatoryIntermediatesToTarget =
+        target && reachableSet.has(target)
+          ? strictDominatorsByNode[target] ?? []
+          : target
+          ? null
+          : null;
+
+      const sortedReachable = [...reachableOrder].sort((a, b) => a.localeCompare(b));
+      const allMandatoryCount = Object.values(strictDominatorsByNode).reduce(
+        (acc, arr) => acc + arr.length,
+        0
+      );
+
+      return {
+        modelId,
+        valid: true,
+        normalizedValue:
+          mandatoryIntermediatesToTarget !== null
+            ? mandatoryIntermediatesToTarget.length
+            : allMandatoryCount,
+        normalizedUnit: spec.outputUnit,
+        qualitativeClass:
+          mandatoryIntermediatesToTarget !== null
+            ? mandatoryIntermediatesToTarget.length > 0
+              ? 'has_mandatory_dominators'
+              : 'direct_or_redundant_paths'
+            : `reachable_${nodes.length}_computed`,
+        formulaTrace: `dominators(origin=${origin}, reachable=${sortedReachable.length})`,
+        reason: `Computed iterative dominator sets from origin "${origin}" across ${sortedReachable.length} reachable node(s).`,
+        r07Output: {
+          dominatorOutput: {
+            origin,
+            reachableNodes: sortedReachable,
+            strictDominatorsByNode,
+            mandatoryIntermediatesToTarget,
+            dominatorTreeParentByNode,
+          },
+        },
+      };
+    }
+
+    case 'betweenness_centrality': {
+      const directed = context.directed !== false;
+      const { nodes, adj } = buildSortedAdjacency(context.adjacency ?? {}, context.entities ?? []);
+      const effAdj = new Map<string, string[]>();
+      for (const n of nodes) effAdj.set(n, [...(adj.get(n) ?? [])]);
+      if (!directed) {
+        for (const [u, vs] of adj.entries()) {
+          for (const v of vs) {
+            if (!effAdj.get(v)!.includes(u)) effAdj.get(v)!.push(u);
+          }
+        }
+        for (const n of nodes) effAdj.get(n)!.sort((a, b) => a.localeCompare(b));
+      }
+
+      const cb: Record<string, number> = {};
+      for (const n of nodes) cb[n] = 0;
+
+      for (const s of nodes) {
+        const stack: string[] = [];
+        const pred = new Map<string, string[]>();
+        const sigma = new Map<string, number>();
+        const dist = new Map<string, number>();
+        for (const t of nodes) {
+          pred.set(t, []);
+          sigma.set(t, 0);
+          dist.set(t, -1);
+        }
+        sigma.set(s, 1);
+        dist.set(s, 0);
+        const queue: string[] = [s];
+
+        while (queue.length > 0) {
+          const v = queue.shift()!;
+          stack.push(v);
+          const dv = dist.get(v)!;
+          for (const w of effAdj.get(v) ?? []) {
+            if (w === v) continue;
+            if (dist.get(w)! < 0) {
+              queue.push(w);
+              dist.set(w, dv + 1);
+            }
+            if (dist.get(w)! === dv + 1) {
+              sigma.set(w, sigma.get(w)! + sigma.get(v)!);
+              pred.get(w)!.push(v);
+            }
+          }
+        }
+
+        const delta = new Map<string, number>();
+        for (const t of nodes) delta.set(t, 0);
+        while (stack.length > 0) {
+          const w = stack.pop()!;
+          const sw = sigma.get(w)!;
+          if (sw > 0) {
+            for (const v of pred.get(w)!) {
+              const contrib = (sigma.get(v)! / sw) * (1 + delta.get(w)!);
+              delta.set(v, delta.get(v)! + contrib);
+            }
+          }
+          if (w !== s) {
+            cb[w] = cb[w] + delta.get(w)!;
+          }
+        }
+      }
+
+      for (const n of nodes) {
+        cb[n] = round6(directed ? cb[n] : cb[n] / 2);
+      }
+
+      const topNodes = nodes
+        .map((nodeId) => ({ nodeId, score: cb[nodeId] }))
+        .sort((a, b) => b.score - a.score || a.nodeId.localeCompare(b.nodeId));
+
+      return {
+        modelId,
+        valid: true,
+        normalizedValue: topNodes[0]?.score ?? 0,
+        normalizedUnit: spec.outputUnit,
+        qualitativeClass: topNodes[0] && topNodes[0].score > 0 ? 'intermediaries_present' : 'no_intermediaries',
+        formulaTrace: `brandes_betweenness(nodes=${nodes.length}, directed=${directed})`,
+        reason: `Computed Brandes betweenness centrality across ${nodes.length} nodes (top=${topNodes[0]?.nodeId ?? 'none'}).`,
+        r07Output: {
+          betweennessOutput: {
+            scoresByNode: cb,
+            topNodes,
+            directed,
+          },
+        },
+      };
+    }
+
+    case 'eigenvector_centrality': {
+      const { nodes, adj } = buildSortedAdjacency(context.adjacency ?? {}, context.entities ?? []);
+      const maxIterations = clamp(Math.floor(context.maxIterations ?? 100), 10, 500);
+      const tolerance =
+        typeof context.tolerance === 'number' && Number.isFinite(context.tolerance) && context.tolerance > 0
+          ? context.tolerance
+          : 1e-6;
+
+      if (nodes.length === 0) {
+        return {
+          modelId,
+          valid: true,
+          normalizedValue: 0,
+          normalizedUnit: spec.outputUnit,
+          qualitativeClass: 'empty_graph',
+          formulaTrace: 'eigenvector(nodes=0)',
+          reason: 'Empty graph yields empty eigenvector centrality.',
+          r07Output: {
+            eigenvectorOutput: { scoresByNode: {}, topNodes: [], iterations: 0, converged: true },
+          },
+        };
+      }
+
+      // Build inbound neighbors + transpose so hubs pointed to by influential nodes gain eigenvector mass
+      // (plus gentle undirected symmetry or reversed influence; in dependency graphs X -> Y means Y is authority/hub)
+      const inbound = new Map<string, string[]>();
+      for (const n of nodes) inbound.set(n, []);
+      let edgeCount = 0;
+      for (const [u, vs] of adj.entries()) {
+        for (const v of vs) {
+          edgeCount += 1;
+          inbound.get(v)!.push(u);
+        }
+      }
+
+      if (edgeCount === 0) {
+        const zeroScores: Record<string, number> = {};
+        for (const n of nodes) zeroScores[n] = 0;
+        return {
+          modelId,
+          valid: true,
+          normalizedValue: 0,
+          normalizedUnit: spec.outputUnit,
+          qualitativeClass: 'edgeless_graph',
+          formulaTrace: `eigenvector(nodes=${nodes.length}, edges=0)`,
+          reason: 'Edgeless qualified projection yields 0 eigenvector centrality.',
+          r07Output: {
+            eigenvectorOutput: {
+              scoresByNode: zeroScores,
+              topNodes: nodes.map((nodeId) => ({ nodeId, score: 0 })),
+              iterations: 0,
+              converged: true,
+            },
+          },
+        };
+      }
+
+      let vec = new Map<string, number>();
+      const initVal = 1 / Math.sqrt(nodes.length);
+      for (const n of nodes) vec.set(n, initVal);
+
+      let iterations = 0;
+      let converged = false;
+      for (let it = 1; it <= maxIterations; it++) {
+        iterations = it;
+        const next = new Map<string, number>();
+        let normSq = 0;
+        for (const n of nodes) {
+          let sum = 0.01 * vec.get(n)!; // slight self-damping prevents bipartite/DAG zero collapse
+          for (const src of inbound.get(n) ?? []) {
+            sum += vec.get(src)!;
+          }
+          next.set(n, sum);
+          normSq += sum * sum;
+        }
+        const norm = Math.sqrt(normSq) || 1;
+        let maxDiff = 0;
+        for (const n of nodes) {
+          const val = next.get(n)! / norm;
+          maxDiff = Math.max(maxDiff, Math.abs(val - vec.get(n)!));
+          next.set(n, val);
+        }
+        vec = next;
+        if (maxDiff < tolerance) {
+          converged = true;
+          break;
+        }
+      }
+
+      const scoresByNode: Record<string, number> = {};
+      for (const n of nodes) {
+        scoresByNode[n] = round6(vec.get(n) ?? 0);
+      }
+      const topNodes = nodes
+        .map((nodeId) => ({ nodeId, score: scoresByNode[nodeId] }))
+        .sort((a, b) => b.score - a.score || a.nodeId.localeCompare(b.nodeId));
+
+      return {
+        modelId,
+        valid: true,
+        normalizedValue: topNodes[0]?.score ?? 0,
+        normalizedUnit: spec.outputUnit,
+        qualitativeClass: converged ? 'eigenvector_converged' : 'eigenvector_max_iter',
+        formulaTrace: `eigenvector(nodes=${nodes.length}, iters=${iterations}, converged=${converged})`,
+        reason: `Computed L2-normalized eigenvector centrality (${iterations} iterations, top=${topNodes[0]?.nodeId ?? 'none'}).`,
+        r07Output: {
+          eigenvectorOutput: {
+            scoresByNode,
+            topNodes,
+            iterations,
+            converged,
+          },
+        },
+      };
+    }
+
+    case 'counterfactual_structural_delta': {
+      if (
+        typeof context.baselineValue === 'number' &&
+        Number.isFinite(context.baselineValue) &&
+        typeof context.constrainedValue === 'number' &&
+        Number.isFinite(context.constrainedValue)
+      ) {
+        const delta = round6(context.baselineValue - context.constrainedValue);
+        return {
+          modelId,
+          valid: true,
+          normalizedValue: delta,
+          normalizedUnit: spec.outputUnit,
+          qualitativeClass: delta > 0 ? 'positive_structural_impact' : delta === 0 ? 'zero_structural_impact' : 'negative_delta',
+          formulaTrace: `${context.baselineValue} - ${context.constrainedValue} = ${delta}`,
+          reason: `Counterfactual structural delta=${delta} (mutatedOriginalChart=false).`,
+          r07Output: {
+            counterfactualOutput: {
+              constrainedNode: context.constrainedNode ?? null,
+              baselineValue: context.baselineValue,
+              constrainedValue: context.constrainedValue,
+              delta,
+              affectedNodes: context.constrainedNode ? [context.constrainedNode] : [],
+              mutatedOriginalChart: false,
+            },
+          },
+        };
+      }
+
+      const constrainedNode = context.constrainedNode;
+      const origin = context.startNodes?.[0];
+      if (!constrainedNode || !origin) {
+        return {
+          modelId,
+          valid: false,
+          normalizedValue: null,
+          normalizedUnit: spec.outputUnit,
+          qualitativeClass: 'invalid_inputs',
+          formulaTrace: 'counterfactual_structural_delta -> missing baseline/constrained or startNode/constrainedNode',
+          reason: 'Requires baselineValue+constrainedValue or startNodes[0]+constrainedNode.',
+        };
+      }
+
+      const baseReach = evaluateRuleMathModel('graph_reachability', null, {
+        adjacency: context.adjacency,
+        entities: context.entities,
+        startNodes: [origin],
+        includeStartInReachable: false,
+      });
+      const baseList = new Set(baseReach.r07Output?.reachableEntities ?? []);
+
+      const filteredAdj: Record<string, string[]> = {};
+      for (const [k, vs] of Object.entries(context.adjacency ?? {})) {
+        if (k === constrainedNode) continue;
+        filteredAdj[k] = vs.filter((v) => v !== constrainedNode);
+      }
+      const conReach = evaluateRuleMathModel('graph_reachability', null, {
+        adjacency: filteredAdj,
+        entities: (context.entities ?? []).filter((e) => e !== constrainedNode),
+        startNodes: origin === constrainedNode ? [] : [origin],
+        includeStartInReachable: false,
+      });
+      const conList = new Set(conReach.r07Output?.reachableEntities ?? []);
+      const affectedNodes = Array.from(baseList)
+        .filter((n) => !conList.has(n))
+        .sort((a, b) => a.localeCompare(b));
+      const delta = baseList.size - conList.size;
+
+      return {
+        modelId,
+        valid: true,
+        normalizedValue: delta,
+        normalizedUnit: spec.outputUnit,
+        qualitativeClass: delta > 0 ? 'reachability_reduced' : 'redundant_unchanged',
+        formulaTrace: `F(G)=${baseList.size} - F(G|-${constrainedNode})=${conList.size} -> ${delta}`,
+        reason: `Constraining "${constrainedNode}" reduces reachable set from ${origin} by ${delta} node(s).`,
+        r07Output: {
+          counterfactualOutput: {
+            constrainedNode,
+            baselineValue: baseList.size,
+            constrainedValue: conList.size,
+            delta,
+            affectedNodes,
+            mutatedOriginalChart: false,
+          },
+        },
+      };
+    }
+
+    case 'independent_path_counting': {
+      const source = context.startNodes?.[0];
+      const target = context.targetNode;
+      if (!source || !target) {
+        return {
+          modelId,
+          valid: false,
+          normalizedValue: null,
+          normalizedUnit: spec.outputUnit,
+          qualitativeClass: 'missing_endpoints',
+          formulaTrace: 'independent_path_counting -> missing startNode or targetNode',
+          reason: 'independent_path_counting requires startNodes[0] and targetNode.',
+        };
+      }
+      if (source === target) {
+        return {
+          modelId,
+          valid: true,
+          normalizedValue: 1,
+          normalizedUnit: spec.outputUnit,
+          qualitativeClass: 'trivial_self_endpoint',
+          formulaTrace: `${source} === ${target} -> 1`,
+          reason: 'Source and target are identical.',
+          r07Output: {
+            independentPathOutput: {
+              sourceNode: source,
+              targetNode: target,
+              vertexDisjointPathCount: 1,
+              edgeDisjointPathCount: 1,
+              representativePaths: [[source]],
+            },
+          },
+        };
+      }
+
+      const { nodes, adj } = buildSortedAdjacency(context.adjacency ?? {}, [
+        ...(context.entities ?? []),
+        source,
+        target,
+      ]);
+
+      // Unit-capacity edge-disjoint max-flow (Edmonds-Karp)
+      const computeMaxFlow = (vertexDisjoint: boolean): { flow: number; paths: string[][] } => {
+        // Node splitting if vertexDisjoint: u -> u_in, u_out with cap 1 (except source & target unbounded)
+        const vNodes: string[] = [];
+        for (const n of nodes) {
+          if (vertexDisjoint) {
+            vNodes.push(`${n}#in`, `${n}#out`);
+          } else {
+            vNodes.push(n);
+          }
+        }
+        const cap = new Map<string, Map<string, number>>();
+        const addEdge = (u: string, v: string, c: number) => {
+          if (!cap.has(u)) cap.set(u, new Map());
+          if (!cap.has(v)) cap.set(v, new Map());
+          cap.get(u)!.set(v, (cap.get(u)!.get(v) ?? 0) + c);
+          if (!cap.get(v)!.has(u)) cap.get(v)!.set(u, 0);
+        };
+        if (vertexDisjoint) {
+          for (const n of nodes) {
+            const c = n === source || n === target ? 1000 : 1;
+            addEdge(`${n}#in`, `${n}#out`, c);
+          }
+          for (const [u, vs] of adj.entries()) {
+            for (const v of vs) {
+              if (u === v) continue;
+              addEdge(`${u}#out`, `${v}#in`, 1);
+            }
+          }
+        } else {
+          for (const [u, vs] of adj.entries()) {
+            for (const v of vs) {
+              if (u === v) continue;
+              addEdge(u, v, 1);
+            }
+          }
+        }
+
+        const srcNode = vertexDisjoint ? `${source}#out` : source;
+        const snkNode = vertexDisjoint ? `${target}#in` : target;
+        let flow = 0;
+        const paths: string[][] = [];
+
+        while (flow < 64) {
+          const parent = new Map<string, string>();
+          const queue: string[] = [srcNode];
+          const visited = new Set<string>([srcNode]);
+          let found = false;
+
+          while (queue.length > 0 && !found) {
+            const u = queue.shift()!;
+            const nbrs = Array.from(cap.get(u)?.keys() ?? []).sort((a, b) => a.localeCompare(b));
+            for (const v of nbrs) {
+              if (!visited.has(v) && (cap.get(u)!.get(v) ?? 0) > 0) {
+                visited.add(v);
+                parent.set(v, u);
+                if (v === snkNode) {
+                  found = true;
+                  break;
+                }
+                queue.push(v);
+              }
+            }
+          }
+          if (!found) break;
+
+          const augPath: string[] = [];
+          let cur: string | undefined = snkNode;
+          while (cur !== undefined) {
+            const cleanName = cur.replace(/#(in|out)$/, '');
+            if (augPath[0] !== cleanName) augPath.unshift(cleanName);
+            const p = parent.get(cur);
+            if (p !== undefined) {
+              cap.get(p)!.set(cur, (cap.get(p)!.get(cur) ?? 0) - 1);
+              cap.get(cur)!.set(p, (cap.get(cur)!.get(p) ?? 0) + 1);
+            }
+            cur = p;
+          }
+          flow += 1;
+          paths.push(augPath);
+        }
+
+        return { flow, paths };
+      };
+
+      const vRes = computeMaxFlow(true);
+      const eRes = computeMaxFlow(false);
+
+      return {
+        modelId,
+        valid: true,
+        normalizedValue: vRes.flow,
+        normalizedUnit: spec.outputUnit,
+        qualitativeClass:
+          vRes.flow >= 2
+            ? 'multiple_independent_pathways'
+            : vRes.flow === 1
+            ? 'single_pathway_no_vertex_redundancy'
+            : 'unreachable',
+        formulaTrace: `vertexDisjoint(${source}->${target})=${vRes.flow}, edgeDisjoint=${eRes.flow}`,
+        reason: `Found ${vRes.flow} vertex-disjoint and ${eRes.flow} edge-disjoint pathway(s) from ${source} to ${target}.`,
+        r07Output: {
+          independentPathOutput: {
+            sourceNode: source,
+            targetNode: target,
+            vertexDisjointPathCount: vRes.flow,
+            edgeDisjointPathCount: eRes.flow,
+            representativePaths: vRes.paths,
+          },
+        },
+      };
+    }
+
+    case 'distribution_statistics': {
+      const values = (context.values ?? []).filter((v) => typeof v === 'number' && Number.isFinite(v));
+      if (values.length === 0) {
+        return {
+          modelId,
+          valid: false,
+          normalizedValue: null,
+          normalizedUnit: spec.outputUnit,
+          qualitativeClass: 'empty_values',
+          formulaTrace: 'distribution_statistics(N=0)',
+          reason: 'distribution_statistics requires non-empty finite numeric values.',
+        };
+      }
+
+      const n = values.length;
+      const sorted = [...values].sort((a, b) => a - b);
+      const sum = values.reduce((acc, x) => acc + x, 0);
+      const mean = round4(sum / n);
+      const rawMean = sum / n;
+      const sqSum = values.reduce((acc, x) => acc + (x - rawMean) * (x - rawMean), 0);
+      const variance = round6(sqSum / n);
+      const populationSd = round2Or4(Math.sqrt(sqSum / n));
+      const sampleSd = n > 1 ? round4(Math.sqrt(sqSum / (n - 1))) : null;
+
+      const percentile = (p: number): number => {
+        if (n === 1) return sorted[0];
+        const idx = p * (n - 1);
+        const lo = Math.floor(idx);
+        const hi = Math.ceil(idx);
+        const frac = idx - lo;
+        return sorted[lo] * (1 - frac) + sorted[hi] * frac;
+      };
+      const percentileSpreadP90MinusP10 = round4(percentile(0.9) - percentile(0.1));
+
+      const posSum = values.reduce((acc, x) => acc + (x > 0 ? x : 0), 0);
+      let shannonEntropy = 0;
+      let concentrationIndex = 0;
+      if (posSum > 0) {
+        for (const x of values) {
+          if (x > 0) {
+            const p = x / posSum;
+            shannonEntropy -= p * Math.log2(p);
+            concentrationIndex += p * p;
+          }
+        }
+      }
+      shannonEntropy = round6(shannonEntropy);
+      concentrationIndex = round6(concentrationIndex);
+
+      const qualClass =
+        populationSd >= 20
+          ? 'high_dispersion_polarised'
+          : populationSd >= 10
+          ? 'moderate_dispersion'
+          : 'low_dispersion_uniform';
+
+      return {
+        modelId,
+        valid: true,
+        normalizedValue: round4(Math.sqrt(sqSum / n)),
+        normalizedUnit: spec.outputUnit,
+        qualitativeClass: qualClass,
+        formulaTrace: `mean=${mean}, populationSd=${round4(Math.sqrt(sqSum / n))}, spread=${percentileSpreadP90MinusP10}`,
+        reason: `Distribution stats across N=${n}: mean=${mean}, populationSd=${round4(Math.sqrt(sqSum / n))}, P90-P10=${percentileSpreadP90MinusP10}.`,
+        r07Output: {
+          distributionStats: {
+            count: n,
+            min: round4(sorted[0]),
+            max: round4(sorted[n - 1]),
+            mean,
+            variance,
+            populationSd,
+            sampleSd,
+            percentileSpreadP90MinusP10,
+            shannonEntropy,
+            concentrationIndex,
+          },
+        },
+      };
+    }
+
     default:
       throw new UnregisteredMathModelError(modelId);
   }
 }
+
+function round2Or4(v: number): number {
+  return Math.round(v * 10000) / 10000;
+}
+

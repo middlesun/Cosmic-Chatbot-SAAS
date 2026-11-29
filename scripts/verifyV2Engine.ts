@@ -207,10 +207,25 @@ import {
   getR03RegistrySnapshot,
   getR08RegistrySnapshot,
   evaluateSelectiveUncertainty,
+  validateR03TargetPropertyBoundary,
+  kleeneAnd,
+  kleeneOr,
+  evaluateKleeneAndAll,
+  evaluateKleeneMandatoryAndAlternative,
+  evaluateK05Core,
+  buildOriginalAnalyticalStates,
+  planAndAuditInteractionOrder,
+  executeOrderedPmlTransitions,
+  INTERACTION_TARGET_PROPERTIES,
+  K05_MECHANISM_IDS,
+  K05_TARGET_FAMILY_IDS,
+  K05_TARGET_FAMILY_MAP,
+  evaluateK05InteractionIntelligence,
   type AnalyticalKernelK02StateResult,
   type AnalyticalKernelK03AuthorityResult,
   type AnalyticalKernelK03K04Bundle,
   type CanonicalEvidenceDraft,
+  type InteractionCandidateOperation,
   type NatalIntelligenceGraph,
   type NigRelationshipEdge,
 } from '../server/services/analyticalKernel';
@@ -6645,17 +6660,20 @@ async function main() {
   );
   k03K04Phase6Tests25Passed.push('22_deterministic_5_stage_pipeline_reproducibility');
 
-  // Check 23: K01 & K02 backward compatibility & R07 registry snapshot inclusion (9 K04 models + 5 Canonical Strength math primitives)
+  // Check 23: K01 & K02 backward compatibility & R07 registry snapshot inclusion (9 K04 + 5 Canonical Strength + 6 K05 Phase 1/2 + 3 K05 Phase 3 degree-response models)
   const regWithR07 = exportRuleRegistrySnapshot();
   const r07ModelIdsInSnap = new Set((regWithR07.r07Models ?? []).map((m) => m.modelId));
   assert(
     regWithR07.totalRules === 19 &&
       (regWithR07.r04TotalRules ?? 0) === 27 &&
-      (regWithR07.r07TotalModels ?? 0) === 20 &&
+      (regWithR07.r07TotalModels ?? 0) === 23 &&
       Array.isArray(regWithR07.r07Models) &&
-      regWithR07.r07Models.length === 20 &&
+      regWithR07.r07Models.length === 23 &&
       requiredR07Ids.every((id) => r07ModelIdsInSnap.has(id)) &&
-      Object.values(CANONICAL_STRENGTH_MATH_MODEL_IDS).every((id) => r07ModelIdsInSnap.has(id)),
+      Object.values(CANONICAL_STRENGTH_MATH_MODEL_IDS).every((id) => r07ModelIdsInSnap.has(id)) &&
+      r07ModelIdsInSnap.has('degree_response_candidate_linear') &&
+      r07ModelIdsInSnap.has('degree_response_candidate_quadratic') &&
+      r07ModelIdsInSnap.has('degree_response_candidate_binary'),
     `Check 23 failed: K02=${regWithR07.totalRules}, R04=${regWithR07.r04TotalRules}, R07=${regWithR07.r07TotalModels}`
   );
   k03K04Phase6Tests25Passed.push('23_k01_k02_backward_compatibility_and_r07_snapshot');
@@ -8401,6 +8419,809 @@ async function main() {
   assert(uncertRes.trustCeiling === 'usable', 'Package 05 Phase 1 failed: uncertainty bridge baseline check');
 
   console.log('>>> Package 05 Phase 1 Verification Suite: ALL CRITERIA PASSED.');
+
+  // Package 05 Phase 2 Verification Suite (K05 Core: I01, PML, State Transitions, Target Isolation, Ordering)
+  console.log('>>> Running Package 05 Phase 2 Verification Suite (K05 I01, Non-Destructive Transitions, PML, Ordering)...');
+
+  // 1. Kleene 3-valued truth table & 14 target properties checks
+  assert(
+    INTERACTION_TARGET_PROPERTIES.length === 17 &&
+      K05_TARGET_FAMILY_IDS.length === 12 &&
+      kleeneAnd(true, 'indeterminate') === 'indeterminate' &&
+      kleeneAnd(false, 'indeterminate') === false &&
+      kleeneOr(true, 'indeterminate') === true &&
+      kleeneOr(false, 'indeterminate') === 'indeterminate' &&
+      evaluateKleeneAndAll([true, true, 'indeterminate']) === 'indeterminate' &&
+      evaluateKleeneAndAll([true, false, 'indeterminate']) === false &&
+      evaluateKleeneMandatoryAndAlternative([true], [true, 'indeterminate']) === true &&
+      evaluateKleeneMandatoryAndAlternative(['indeterminate'], [true, true]) === 'indeterminate' &&
+      evaluateKleeneMandatoryAndAlternative([false], [true, true]) === false,
+    'Package 05 Phase 2 failed: Kleene 3-valued truth table mismatch'
+  );
+
+  // Snapshot K01 & K02 deeply BEFORE K05 execution to prove zero mutation
+  const k01BeforeJson = JSON.stringify(pChris4.k01Repository);
+  const k02BeforeJson = JSON.stringify(pChris4.k02State);
+  const k03BeforeJson = JSON.stringify(pChris4.k03Authority);
+  const k04BeforeJson = JSON.stringify(pChris4.k04Relational);
+
+  // Synthetic I01 probes + non-commutative ordering + duplicate guard test
+  const probeOps: InteractionCandidateOperation[] = [
+    {
+      candidateKey: 'probe_op_contrib_sun',
+      ruleId: 'R03_PROBE_CONTRIBUTION_ADDITION',
+      ruleVersion: '1.0.0',
+      mechanism: 'I02',
+      sourceEntity: { type: 'planet', id: 'planet:Jupiter', name: 'Jupiter' },
+      targetEntity: { type: 'planet', id: 'planet:Sun', name: 'Sun' },
+      targetEntityKind: 'planet',
+      targetProperty: 'operating_condition',
+      phaseRank: 3,
+      dependencyDepth: 1,
+      ruleOrder: 50,
+      inputDependencyMode: 'requiresModifiedInput',
+      operationClass: 'contribution_addition',
+      sourceEvidenceIds: ['probe_ev_contrib_1'],
+      qualifyingEvidenceIds: ['probe_ev_contrib_1'],
+      mathModelRef: 'candidate_reinforcement_multiplier',
+      mutuallyExclusiveWith: [],
+      precedenceOver: [],
+      chartFrame: 'vedic_lahiri',
+      description: 'Synthetic reinforcement probe (R=1.2) on Sun operating_condition.',
+      categoricalOutcome: 'probe_reinforced',
+      independentSupportOrCompensation: ['synthetic_support_channel'],
+      unresolvedPrerequisites: [],
+      syntheticProbeConfig: { baselineNumericValue: 100, multiplier: 1.2 },
+    },
+    {
+      candidateKey: 'probe_op_atten_sun',
+      ruleId: 'R03_PROBE_ATTENUATION_SUPPRESSION',
+      ruleVersion: '1.0.0',
+      mechanism: 'I02',
+      sourceEntity: { type: 'planet', id: 'planet:Saturn', name: 'Saturn' },
+      targetEntity: { type: 'planet', id: 'planet:Sun', name: 'Sun' },
+      targetEntityKind: 'planet',
+      targetProperty: 'operating_condition',
+      phaseRank: 3,
+      dependencyDepth: 1,
+      ruleOrder: 51,
+      inputDependencyMode: 'requiresModifiedInput',
+      operationClass: 'attenuation_suppression',
+      sourceEvidenceIds: ['probe_ev_atten_1'],
+      qualifyingEvidenceIds: ['probe_ev_atten_1'],
+      mathModelRef: 'candidate_attenuation_factor',
+      mutuallyExclusiveWith: [],
+      precedenceOver: [],
+      chartFrame: 'vedic_lahiri',
+      description: 'Synthetic attenuation probe (m=0.2) on Sun operating_condition.',
+      categoricalOutcome: 'probe_attenuated',
+      independentSupportOrCompensation: [],
+      unresolvedPrerequisites: [],
+      syntheticProbeConfig: { baselineNumericValue: 100, attenuationM: 0.2 },
+    },
+    // Intentional duplicate with same ruleId + sourceEvidenceId + targetEntity + targetProperty (different candidateKey)
+    {
+      candidateKey: 'probe_op_atten_sun_dup',
+      ruleId: 'R03_PROBE_ATTENUATION_SUPPRESSION',
+      ruleVersion: '1.0.0',
+      mechanism: 'I02',
+      sourceEntity: { type: 'planet', id: 'planet:Saturn', name: 'Saturn' },
+      targetEntity: { type: 'planet', id: 'planet:Sun', name: 'Sun' },
+      targetEntityKind: 'planet',
+      targetProperty: 'operating_condition',
+      phaseRank: 3,
+      dependencyDepth: 1,
+      ruleOrder: 51,
+      inputDependencyMode: 'requiresModifiedInput',
+      operationClass: 'attenuation_suppression',
+      sourceEvidenceIds: ['probe_ev_atten_1'],
+      qualifyingEvidenceIds: ['probe_ev_atten_1'],
+      mathModelRef: 'candidate_attenuation_factor',
+      mutuallyExclusiveWith: [],
+      precedenceOver: [],
+      chartFrame: 'vedic_lahiri',
+      description: 'Duplicate attenuation modifier attempt (must be rejected cleanly).',
+      categoricalOutcome: 'probe_attenuated',
+      independentSupportOrCompensation: [],
+      unresolvedPrerequisites: [],
+      syntheticProbeConfig: { baselineNumericValue: 100, attenuationM: 0.2 },
+    },
+    // Non-commutative cap probe (A' = min(A, 110)) vs reinforcement (100 * 1.2 = 120):
+    // min(100 * 1.2, 110) = 110 vs min(100, 110) * 1.2 = 120!
+    {
+      candidateKey: 'probe_op_cap_sun',
+      ruleId: 'R03_PROBE_LIMITATION_CAP',
+      ruleVersion: '1.0.0',
+      mechanism: 'I02',
+      sourceEntity: { type: 'planet', id: 'planet:Mars', name: 'Mars' },
+      targetEntity: { type: 'planet', id: 'planet:Sun', name: 'Sun' },
+      targetEntityKind: 'planet',
+      targetProperty: 'operating_condition',
+      phaseRank: 3,
+      dependencyDepth: 1,
+      ruleOrder: 52,
+      inputDependencyMode: 'requiresModifiedInput',
+      operationClass: 'limitation_cap',
+      sourceEvidenceIds: ['probe_ev_cap_1'],
+      qualifyingEvidenceIds: ['probe_ev_cap_1'],
+      mathModelRef: 'candidate_limitation_cap',
+      mutuallyExclusiveWith: [],
+      precedenceOver: [],
+      chartFrame: 'vedic_lahiri',
+      description: 'Synthetic limitation cap probe (C=110) on Sun operating_condition.',
+      categoricalOutcome: 'probe_capped',
+      independentSupportOrCompensation: [],
+      unresolvedPrerequisites: [],
+      syntheticProbeConfig: { baselineNumericValue: 100, capC: 110 },
+    },
+  ];
+
+  const k05Chris4 = evaluateK05Core(
+    pChris4.k01Repository,
+    pChris4.k02State,
+    pChris4.k03Authority,
+    pChris4.k04Relational,
+    {
+      customQualificationProbes: [
+        {
+          probeId: 'probe_a_and_b_or_c_pass',
+          ruleId: 'R01_QUAL_CONFIGURATION_YOGA_OR_DOSHA',
+          targetEntity: { type: 'yoga', id: 'yoga:probe_pass', name: 'Probe Pass Yoga' },
+          targetEntityKind: 'yoga',
+          targetProperty: 'configuration_integrity',
+          formulaKind: 'A_AND_B_OR_C',
+          mandatoryPrerequisites: [{ prerequisiteId: 'A', label: 'A', result: true }],
+          alternativePrerequisites: [
+            { prerequisiteId: 'B', label: 'B', result: true },
+            { prerequisiteId: 'C', label: 'C', result: 'indeterminate' },
+          ],
+        },
+        {
+          probeId: 'probe_a_indet_stay_indet',
+          ruleId: 'R01_QUAL_CONFIGURATION_YOGA_OR_DOSHA',
+          targetEntity: { type: 'yoga', id: 'yoga:probe_indet', name: 'Probe Indet Yoga' },
+          targetEntityKind: 'yoga',
+          targetProperty: 'configuration_integrity',
+          formulaKind: 'A_AND_B_OR_C',
+          mandatoryPrerequisites: [{ prerequisiteId: 'A', label: 'A', result: 'indeterminate' }],
+          alternativePrerequisites: [
+            { prerequisiteId: 'B', label: 'B', result: true },
+            { prerequisiteId: 'C', label: 'C', result: true },
+          ],
+        },
+        {
+          probeId: 'probe_a_false_high_shadbala_blocked',
+          ruleId: 'R01_QUAL_CONFIGURATION_YOGA_OR_DOSHA',
+          targetEntity: { type: 'yoga', id: 'yoga:probe_fail_high_sb', name: 'Probe Fail High Shadbala Yoga' },
+          targetEntityKind: 'yoga',
+          targetProperty: 'configuration_integrity',
+          formulaKind: 'A_AND_B_OR_C',
+          mandatoryPrerequisites: [{ prerequisiteId: 'A', label: 'A', result: false }],
+          alternativePrerequisites: [
+            { prerequisiteId: 'B', label: 'B', result: true },
+            { prerequisiteId: 'C', label: 'C', result: true },
+          ],
+          participantHighShadbalaSubjects: ['Jupiter', 'Sun'],
+        },
+      ],
+      customCandidateOperations: probeOps,
+    }
+  );
+
+  // Check Criterion 1: I01 probes & high-Shadbala non-override & node/Lagna Shadbala exclusion
+  const qProbePass = k05Chris4.qualificationReport.byEntityId['yoga:probe_pass']?.[0];
+  const qProbeIndet = k05Chris4.qualificationReport.byEntityId['yoga:probe_indet']?.[0];
+  const qProbeFail = k05Chris4.qualificationReport.byEntityId['yoga:probe_fail_high_sb']?.[0];
+  const qRahuShad = k05Chris4.qualificationReport.byEntityId['planet:Rahu']?.find(
+    (q) => q.ruleId === 'R01_QUAL_SHADBALA_APPLICABILITY'
+  );
+  const qAscShad = k05Chris4.qualificationReport.byEntityId['ascendant:Ascendant']?.find(
+    (q) => q.ruleId === 'R01_QUAL_SHADBALA_APPLICABILITY'
+  );
+  const qHouse1Bhava = k05Chris4.qualificationReport.byEntityId['house:vedic_lahiri:H1']?.find(
+    (q) => q.ruleId === 'R01_QUAL_BHAVABALA_APPLICABILITY'
+  );
+  assert(
+    qProbePass?.combinedResult === true &&
+      qProbeIndet?.combinedResult === 'indeterminate' &&
+      qProbeFail?.combinedResult === false &&
+      qProbeFail?.highStrengthOverrideBlocked === true &&
+      qRahuShad?.combinedResult === false &&
+      qAscShad?.combinedResult === false &&
+      qHouse1Bhava?.combinedResult === 'indeterminate' &&
+      k05Chris4.empiricalStatus === 'not_validated',
+    'Package 05 Phase 2 failed: I01 3-valued probe, high-Shadbala non-override, or node/Ascendant separation failed'
+  );
+
+  // Explicit AC6 exclusion check: AC6-excluded evidence (Chris 4 Moon strictNonProvisional) cannot qualify I01 as true
+  const strictAwK02ForK05 = evaluateK02FromRepository(awK01, { strictNonProvisional: true });
+  const k05StrictC4 = evaluateK05Core(
+    awK01,
+    strictAwK02ForK05,
+    awK03Strict,
+    pChris4.k04Relational,
+    { strictNonProvisional: true }
+  );
+  const qMoonStrictShad = k05StrictC4.qualificationReport.byEntityId['planet:Moon']?.find(
+    (q) => q.ruleId === 'R01_QUAL_SHADBALA_APPLICABILITY'
+  );
+  assert(
+    qMoonStrictShad !== undefined &&
+      qMoonStrictShad.combinedResult !== true &&
+      qMoonStrictShad.excludedByAc6Ids.length > 0 &&
+      qMoonStrictShad.qualifyingEvidenceIds.length === 0,
+    'Package 05 Phase 2 failed: AC6-excluded evidence must not qualify I01 true'
+  );
+
+  // Check Criterion 2: Modifying positional_integrity leaves planetary_capacity untouched, and boundary guard rejects cross-property mutation
+  let boundaryGuardThrew = false;
+  try {
+    validateR03TargetPropertyBoundary('R03_INT_POSITIONAL_INTEGRITY_OBSERVATION', 'planetary_capacity');
+  } catch {
+    boundaryGuardThrew = true;
+  }
+  const jupPosEntries = k05Chris4.pmlBundle.entries.filter(
+    (e) =>
+      e.targetEntity.id === 'planet:Jupiter' &&
+      e.targetProperty === 'positional_integrity' &&
+      e.ruleRef.ruleId === 'R03_INT_POSITIONAL_INTEGRITY_OBSERVATION'
+  );
+  const rahuLedger = k05Chris4.pmlBundle.ledgersByEntityId['planet:Rahu'];
+  const rahuTransition = k05Chris4.transitionMap.byEntityId['planet:Rahu'];
+  assert(
+    boundaryGuardThrew &&
+      jupPosEntries.length === 1 &&
+      jupPosEntries[0].targetProperty === 'positional_integrity' &&
+      rahuTransition.originalState.properties.planetary_capacity.applicability === 'not_applicable' &&
+      rahuTransition.resultingState.planetary_capacity.applicability === 'not_applicable' &&
+      rahuLedger.untouchedProperties.includes('planetary_capacity') &&
+      k05Chris4.transitionMap.byEntityId['planet:Jupiter'].originalState.shadbalaApplicable === true,
+    'Package 05 Phase 2 failed: Target property isolation or Rahu/Ascendant capacity boundary violated'
+  );
+
+  // Check isolated PML test: only positional_integrity modified -> planetary_capacity & other 13 properties untouched
+  const isoBaseline = buildOriginalAnalyticalStates({
+    k01Repo: pChris4.k01Repository,
+    k02State: pChris4.k02State,
+    k03Authority: pChris4.k03Authority,
+    k04Relational: pChris4.k04Relational,
+  });
+  const isoOps: InteractionCandidateOperation[] = [
+    {
+      candidateKey: 'iso_pos_only',
+      ruleId: 'R03_INT_POSITIONAL_INTEGRITY_OBSERVATION',
+      ruleVersion: '1.0.0',
+      mechanism: 'I02',
+      sourceEntity: { type: 'planet', id: 'planet:Mars', name: 'Mars' },
+      targetEntity: { type: 'planet', id: 'planet:Mars', name: 'Mars' },
+      targetEntityKind: 'planet',
+      targetProperty: 'positional_integrity',
+      phaseRank: 2,
+      dependencyDepth: 1,
+      ruleOrder: 25,
+      inputDependencyMode: 'requiresOriginalInput',
+      operationClass: 'ledger_recording',
+      sourceEvidenceIds: ['iso_pos_ev_1'],
+      qualifyingEvidenceIds: ['iso_pos_ev_1'],
+      mathModelRef: 'vedic_d1_dignity_category',
+      mutuallyExclusiveWith: [],
+      precedenceOver: [],
+      chartFrame: 'vedic_lahiri',
+      description: 'Isolated positional integrity modification test.',
+      categoricalOutcome: 'isolated_pos_test',
+      independentSupportOrCompensation: [],
+      unresolvedPrerequisites: [],
+    },
+  ];
+  const isoOrderPlan = planAndAuditInteractionOrder(isoOps, isoBaseline);
+  const isolatedPosOnlyK05 = executeOrderedPmlTransitions({
+    k01Repo: pChris4.k01Repository,
+    k03Authority: pChris4.k03Authority,
+    baselineStates: isoBaseline,
+    qualificationReport: k05Chris4.qualificationReport,
+    orderingPlan: isoOrderPlan,
+  });
+  const marsTrans = isolatedPosOnlyK05.transitionMap.byEntityId['planet:Mars'];
+  const marsLedger = isolatedPosOnlyK05.pmlBundle.ledgersByEntityId['planet:Mars'];
+  assert(
+    JSON.stringify(marsLedger.touchedProperties) === JSON.stringify(['positional_integrity']) &&
+      marsLedger.untouchedProperties.includes('planetary_capacity') &&
+      JSON.stringify(marsTrans.originalState.properties.planetary_capacity) ===
+        JSON.stringify(marsTrans.resultingState.planetary_capacity),
+    'Package 05 Phase 2 failed: Modifying positional_integrity altered planetary_capacity'
+  );
+
+  // Check Criterion 3: Shuffled input arrays yield bit-identical PML execution order & deterministic modificationIds
+  const shuffledProbeOps = [probeOps[3], probeOps[1], probeOps[0], probeOps[2]];
+  const k05Shuffled = evaluateK05Core(
+    pChris4.k01Repository,
+    pChris4.k02State,
+    pChris4.k03Authority,
+    pChris4.k04Relational,
+    {
+      customCandidateOperations: shuffledProbeOps,
+      shuffleInputOrderSeed: 42,
+    }
+  );
+  assert(
+    JSON.stringify(
+      k05Chris4.pmlBundle.entries.map((e) => ({
+        id: e.modificationId,
+        order: e.executionOrder,
+        rule: e.ruleRef.ruleId,
+        target: e.targetEntity.id,
+        prop: e.targetProperty,
+      }))
+    ) ===
+      JSON.stringify(
+        k05Shuffled.pmlBundle.entries.map((e) => ({
+          id: e.modificationId,
+          order: e.executionOrder,
+          rule: e.ruleRef.ruleId,
+          target: e.targetEntity.id,
+          prop: e.targetProperty,
+        }))
+      ) &&
+      JSON.stringify(k05Chris4.orderingAudit.nonCommutativePairs) ===
+        JSON.stringify(k05Shuffled.orderingAudit.nonCommutativePairs),
+    'Package 05 Phase 2 failed: Shuffled input order changed PML execution order or modificationIds'
+  );
+
+  // Check Criterion 4: Non-commutative pair retains unresolvedOrdering + competing candidates; duplicate rejected cleanly
+  const sunCapContribPair = k05Chris4.orderingAudit.nonCommutativePairs.find(
+    (p) =>
+      p.targetEntityId === 'planet:Sun' &&
+      p.targetProperty === 'operating_condition' &&
+      ((p.ruleIdA === 'R03_PROBE_CONTRIBUTION_ADDITION' && p.ruleIdB === 'R03_PROBE_LIMITATION_CAP') ||
+        (p.ruleIdB === 'R03_PROBE_CONTRIBUTION_ADDITION' && p.ruleIdA === 'R03_PROBE_LIMITATION_CAP'))
+  );
+  assert(
+    sunCapContribPair !== undefined &&
+      sunCapContribPair.orderingStatus === 'unresolvedOrdering' &&
+      sunCapContribPair.orderABSignature !== sunCapContribPair.orderBASignature &&
+      sunCapContribPair.competingCandidateIds.length === 2 &&
+      k05Chris4.orderingAudit.duplicateRejections.length === 1 &&
+      k05Chris4.orderingAudit.duplicateRejections[0].ruleId === 'R03_PROBE_ATTENUATION_SUPPRESSION',
+    'Package 05 Phase 2 failed: Non-commutative pair competing candidates or duplicate modifier rejection failed'
+  );
+
+  // Check Criterion 5: K01, K02, K03, K04 objects remain deeply unchanged before/after execution
+  assert(
+    JSON.stringify(pChris4.k01Repository) === k01BeforeJson &&
+      JSON.stringify(pChris4.k02State) === k02BeforeJson &&
+      JSON.stringify(pChris4.k03Authority) === k03BeforeJson &&
+      JSON.stringify(pChris4.k04Relational) === k04BeforeJson,
+    'Package 05 Phase 2 failed: K01-K04 input objects were mutated during K05 execution'
+  );
+
+  // Check Hybrid chart (has Bhavabala) vs Chris 4 export (missing Bhavabala -> indeterminate)
+  const k05AwHybrid = evaluateK05Core(
+    pAwHybrid.k01Repository,
+    pAwHybrid.k02State,
+    pAwHybrid.k03Authority,
+    pAwHybrid.k04Relational
+  );
+  const h1HybridQual = k05AwHybrid.qualificationReport.byEntityId['house:vedic_lahiri:H1']?.find(
+    (q) => q.ruleId === 'R01_QUAL_BHAVABALA_APPLICABILITY'
+  );
+  const sunPmlEntries = k05Chris4.pmlBundle.ledgersByEntityId['planet:Sun']?.entries ?? [];
+  assert(
+    h1HybridQual?.combinedResult === true &&
+      sunPmlEntries.length > 0 &&
+      sunPmlEntries.every((e) => e.empiricalStatus === 'not_validated'),
+    'Package 05 Phase 2 failed: Hybrid Bhavabala qualification or Chris 4 Sun PML audit failed'
+  );
+
+  console.log(
+    `>>> Package 05 Phase 2 Verification Suite: ALL CRITERIA PASSED (Chris 4 PML entries=${k05Chris4.pmlBundle.entries.length}, I01 evals=${k05Chris4.qualificationReport.evaluations.length}, nonCommutativePairs=${k05Chris4.orderingAudit.nonCommutativePairs.length}, dupRejects=${k05Chris4.orderingAudit.duplicateRejections.length}).`
+  );
+
+  // Package 05 Phase 3 Verification Suite (K05 Complete: I02–I14, §17 Degree, §18 Subject Rules, §20 Config, §21 Cycles, §22 Collections)
+  console.log('>>> Running Package 05 Phase 3 Verification Suite (K05 Complete Mechanisms, Degree, Subject Rules, Config Integrity & Cycle Safeguards)...');
+
+  const k01P3Before = JSON.stringify(pChris4.k01Repository);
+  const k02P3Before = JSON.stringify(pChris4.k02State);
+  const k03P3Before = JSON.stringify(pChris4.k03Authority);
+  const k04P3Before = JSON.stringify(pChris4.k04Relational);
+
+  const k05FullChris4 = evaluateK05InteractionIntelligence(
+    pChris4.k01Repository,
+    pChris4.k02State,
+    pChris4.k03Authority,
+    pChris4.k04Relational,
+    {
+      syntheticDegreeProbeOrbsDeg: [
+        { orbDeg: 0.4, orbLimitDeg: 15 },
+        { orbDeg: 23.0, orbLimitDeg: 15 },
+      ],
+      syntheticCompetitionProbes: [
+        {
+          targetEntity: { type: 'planet', id: 'planet:Jupiter', name: 'Jupiter' },
+          unit: 'synthetic_rupas',
+          strengthSumS: 8.5,
+          challengeSumC: 2.0,
+        },
+      ],
+    }
+  );
+
+  const k05FullShuffled = evaluateK05InteractionIntelligence(
+    pChris4.k01Repository,
+    pChris4.k02State,
+    pChris4.k03Authority,
+    pChris4.k04Relational,
+    {
+      shuffleInputOrderSeed: 99,
+      syntheticDegreeProbeOrbsDeg: [
+        { orbDeg: 0.4, orbLimitDeg: 15 },
+        { orbDeg: 23.0, orbLimitDeg: 15 },
+      ],
+      syntheticCompetitionProbes: [
+        {
+          targetEntity: { type: 'planet', id: 'planet:Jupiter', name: 'Jupiter' },
+          unit: 'synthetic_rupas',
+          strengthSumS: 8.5,
+          challengeSumC: 2.0,
+        },
+      ],
+    }
+  );
+
+  // Criterion 1: Determinism, empiricalStatus, specGateNotice & all 14 K05 mechanisms registered in R08/R03
+  assert(
+    K05_MECHANISM_IDS.length === 14 &&
+      k05FullChris4.empiricalStatus === 'not_validated' &&
+      k05FullChris4.focusedConsumption.empiricalStatus === 'not_validated' &&
+      k05FullChris4.specGateNotice.companionDocxAvailable === true &&
+      k05FullChris4.specGateNotice.authoritativeSpecAvailable === true &&
+      k05FullChris4.registrySnapshot.r08TotalRecords >= 17 &&
+      JSON.stringify(k05FullChris4.pml.entries.map((e) => e.modificationId)) ===
+        JSON.stringify(k05FullShuffled.pml.entries.map((e) => e.modificationId)) &&
+      JSON.stringify(k05FullChris4.dependencyTransmissionRecords) ===
+        JSON.stringify(k05FullShuffled.dependencyTransmissionRecords),
+    'Package 05 Phase 3 failed: Determinism, spec gate, or mechanism registry audit failed'
+  );
+
+  // Criterion 2: I02 explicitly blocks Shadbala + Sthana/Uchcha subcomponents from summing as 3 independent inputs
+  const jupI02 = k05FullChris4.independentContributionRecords.find(
+    (r) => r.targetEntity.id === 'planet:Jupiter'
+  );
+  assert(
+    jupI02 !== undefined &&
+      jupI02.acceptedIndependentEvidenceIds.length === 1 &&
+      jupI02.shadbalaSubcomponentDoubleCountBlocked === true &&
+      jupI02.rejectedOverlapEntries.some(
+        (rej) =>
+          rej.observationCode === 'SHADBALA_SUBCOMPONENT_BUCKET' ||
+          rej.rejectionReason === 'partial_mathematical_overlap'
+      ),
+    'Package 05 Phase 3 failed: I02 must block Shadbala subcomponent double counting'
+  );
+
+  // Criterion 3: Degree sensitivity distinguishes 0.4° vs 23° & R07 degree curves synthetic-only
+  const degProbeTight = k05FullChris4.degreeSensitivityRecords.syntheticCurveEvaluations.find(
+    (d) => Math.abs(d.orbDeg - 0.4) < 1e-6
+  );
+  const degProbeWide = k05FullChris4.degreeSensitivityRecords.syntheticCurveEvaluations.find(
+    (d) => Math.abs(d.orbDeg - 23.0) < 1e-6
+  );
+  const directLin = evaluateRuleMathModel('degree_response_candidate_linear', 3.0, {
+    orbDeg: 3.0,
+    orbLimitDeg: 15,
+  });
+  const directQuad = evaluateRuleMathModel('degree_response_candidate_quadratic', 3.0, {
+    orbDeg: 3.0,
+    orbLimitDeg: 15,
+  });
+  const directBin = evaluateRuleMathModel('degree_response_candidate_binary', 3.0, {
+    orbDeg: 3.0,
+    orbLimitDeg: 15,
+  });
+  const synRes = evaluateRuleMathModel('candidate_synergy_joint_term', 2.0, {
+    termB: 3.0,
+    jointJ: 1.5,
+  });
+  const satRes = evaluateRuleMathModel('candidate_saturation_exponential', 10, {
+    limitL: 1.0,
+    rateK: 0.2,
+  });
+  assert(
+    degProbeTight !== undefined &&
+      degProbeWide !== undefined &&
+      (degProbeTight.linearValue ?? 0) > 0.95 &&
+      degProbeWide.linearValue === 0 &&
+      degProbeTight.binaryValue === 1 &&
+      degProbeWide.binaryValue === 0 &&
+      degProbeTight.calibrationStatus === 'uncalibrated_synthetic_only' &&
+      directLin.valid &&
+      directLin.normalizedValue === 0.8 &&
+      directQuad.valid &&
+      directQuad.normalizedValue === 0.96 &&
+      directBin.valid &&
+      directBin.normalizedValue === 1 &&
+      synRes.valid &&
+      synRes.normalizedValue === 6.5 &&
+      satRes.valid &&
+      satRes.normalizedValue !== null &&
+      k05FullChris4.degreeSensitivityRecords.summary.canonicalCurveStatus ===
+        'applicable_numerically_uncalibrated',
+    'Package 05 Phase 3 failed: §17 Degree curves or R07 uncalibrated synthetic math probes failed'
+  );
+
+  // Verify real pair conjunction bands (0.4° vs 23° distinction on synthetic cloned D1 longitudes)
+  const degRepoClone = JSON.parse(JSON.stringify(pChris4.k01Repository)) as typeof pChris4.k01Repository;
+  const sunLonEv = degRepoClone.natalEvidence.find(
+    (e) => e.subject.id === 'Sun' && e.observation.code === 'VEDIC_D1_PLANET_LONGITUDE'
+  );
+  const mercLonEv = degRepoClone.natalEvidence.find(
+    (e) => e.subject.id === 'Mercury' && e.observation.code === 'VEDIC_D1_PLANET_LONGITUDE'
+  );
+  const venusLonEv = degRepoClone.natalEvidence.find(
+    (e) => e.subject.id === 'Venus' && e.observation.code === 'VEDIC_D1_PLANET_LONGITUDE'
+  );
+  const sunSignEv = degRepoClone.natalEvidence.find(
+    (e) => e.subject.id === 'Sun' && e.observation.code === 'VEDIC_D1_SIGN_HOUSE_PLACEMENT'
+  );
+  const mercSignEv = degRepoClone.natalEvidence.find(
+    (e) => e.subject.id === 'Mercury' && e.observation.code === 'VEDIC_D1_SIGN_HOUSE_PLACEMENT'
+  );
+  const venusSignEv = degRepoClone.natalEvidence.find(
+    (e) => e.subject.id === 'Venus' && e.observation.code === 'VEDIC_D1_SIGN_HOUSE_PLACEMENT'
+  );
+  if (sunLonEv && mercLonEv && venusLonEv && sunSignEv && mercSignEv && venusSignEv) {
+    sunLonEv.measurements.find((m) => m.metric === 'longitude_deg')!.value = 122.0;
+    mercLonEv.measurements.find((m) => m.metric === 'longitude_deg')!.value = 122.4;
+    venusLonEv.measurements.find((m) => m.metric === 'longitude_deg')!.value = 145.0;
+    sunSignEv.measurements.find((m) => m.metric === 'sign')!.value = 'Leo';
+    mercSignEv.measurements.find((m) => m.metric === 'sign')!.value = 'Leo';
+    venusSignEv.measurements.find((m) => m.metric === 'sign')!.value = 'Leo';
+  }
+  const k05DegTest = evaluateK05InteractionIntelligence(
+    degRepoClone,
+    pChris4.k02State,
+    pChris4.k03Authority,
+    pChris4.k04Relational
+  );
+  const tightPair = k05DegTest.degreeSensitivityRecords.pairInteractions.find(
+    (p) =>
+      ((p.entityA.id === 'planet:Sun' && p.entityB.id === 'planet:Mercury') ||
+        (p.entityA.id === 'planet:Mercury' && p.entityB.id === 'planet:Sun')) &&
+      p.interactionKind === 'd1_same_sign_conjunction'
+  );
+  const widePair = k05DegTest.degreeSensitivityRecords.pairInteractions.find(
+    (p) =>
+      ((p.entityA.id === 'planet:Sun' && p.entityB.id === 'planet:Venus') ||
+        (p.entityA.id === 'planet:Venus' && p.entityB.id === 'planet:Sun')) &&
+      p.interactionKind === 'd1_same_sign_conjunction'
+  );
+  assert(
+    tightPair !== undefined &&
+      widePair !== undefined &&
+      Math.abs(tightPair.shortestCircularArcDeg - 0.4) < 0.01 &&
+      tightPair.proximityBand === 'tight_exact_conjunction' &&
+      Math.abs(widePair.shortestCircularArcDeg - 23.0) < 0.01 &&
+      widePair.proximityBand === 'wide_sign_co_occupancy' &&
+      tightPair.arbitraryScalingBlocked === true,
+    'Package 05 Phase 3 failed: 0.4° tight conjunction vs 23° wide sign co-occupancy distinction failed'
+  );
+
+  // Criterion 4: Chris 4 closed 4-planet cycle triggers Tarjan SCC first-order safeguard
+  const chris4Cycle = k05FullChris4.dependencyTransmissionRecords.cyclicDispositorSafeguards.find(
+    (c) =>
+      c.members.includes('planet:Jupiter') &&
+      c.members.includes('planet:Mars') &&
+      c.members.includes('planet:Saturn') &&
+      c.members.includes('planet:Venus')
+  );
+  assert(
+    chris4Cycle !== undefined &&
+      chris4Cycle.members.length === 4 &&
+      chris4Cycle.cycleSafeguardApplied === true &&
+      chris4Cycle.zeroRecursiveAmplification === true &&
+      chris4Cycle.firstOrderOnly === true &&
+      chris4Cycle.forbidsPhiPropagation === true &&
+      chris4Cycle.collectiveCyclicTransmissionStatus === 'unresolved' &&
+      chris4Cycle.directCycleEdges.length === 4,
+    'Package 05 Phase 3 failed: Chris 4 4-planet cycle Tarjan SCC first-order safeguard failed'
+  );
+
+  // Criterion 5: §18 Rahu/Ketu/Ascendant exclusions & I13 competing-influence triple
+  const rahuProf = k05FullChris4.targetProfiles.byEntityId['planet:Rahu'];
+  const ketuProf = k05FullChris4.targetProfiles.byEntityId['planet:Ketu'];
+  const ascProf = k05FullChris4.targetProfiles.byEntityId['ascendant:Ascendant'];
+  const jupSynthComp = k05FullChris4.competitionProfiles.find(
+    (c) =>
+      c.targetEntity.id === 'planet:Jupiter' &&
+      c.tripleStatus === 'computed_compatible_units'
+  );
+  assert(
+    rahuProf?.shadbalaApplicable === false &&
+      rahuProf?.bavApplicable === false &&
+      rahuProf?.combustionApplicable === false &&
+      ketuProf?.shadbalaApplicable === false &&
+      ascProf?.shadbalaApplicable === false &&
+      ascProf?.bavApplicable === false &&
+      jupSynthComp?.competingInfluenceTriple?.netBalance === 6.5 &&
+      jupSynthComp?.competingInfluenceTriple?.combinedIntensity === 10.5 &&
+      jupSynthComp?.competingInfluenceTriple?.sharedIntensity === 2.0,
+    'Package 05 Phase 3 failed: Node/Ascendant exclusion or I13 competing_influence_triple failed'
+  );
+
+  // Criterion 6: §20 Configuration Integrity (no YSI/DSI; constituent compromise never auto-cancels qualified configuration)
+  // Also test synthetic debilitated + Vargottama I06 Compensation vs I05 Dosha Cancellation separation
+  const compTestRepo = JSON.parse(JSON.stringify(pChris4.k01Repository)) as typeof pChris4.k01Repository;
+  const satDig = compTestRepo.natalEvidence.find(
+    (e) => e.subject.id === 'Saturn' && e.observation.code === 'VEDIC_D1_DIGNITY'
+  );
+  if (satDig) {
+    const digM = satDig.measurements.find((m) => m.metric === 'dignity');
+    if (digM) digM.value = 'debilitated';
+    compTestRepo.natalEvidence.push({
+      ...satDig,
+      evidenceId: 'synth_ev_vargottama_saturn',
+      family: 'modification',
+      observation: {
+        code: 'MODIFIER_VARGOTTAMA',
+        label: 'Saturn Vargottama',
+        summary: 'Saturn occupies same sign in D1 & D9',
+        classification: 'vargottama_modifier',
+      },
+      measurements: [{ metric: 'is_vargottama', value: true, unit: null }],
+    });
+  }
+  const k05CompTest = evaluateK05InteractionIntelligence(
+    compTestRepo,
+    pChris4.k02State,
+    pChris4.k03Authority,
+    pChris4.k04Relational
+  );
+  const satI06 = k05CompTest.cancellationVsCompensationRecords.find(
+    (r) => r.targetEntity.id === 'planet:Saturn' && r.mechanismClass === 'I06_compensation'
+  );
+  const satDignityAfter = k05CompTest.stateTransitions.byEntityId['planet:Saturn'].resultingState.positional_integrity;
+  assert(
+    satI06 !== undefined &&
+      satI06.originalConditionIntact === true &&
+      satI06.residualConstraints.length > 0 &&
+      satDignityAfter.qualitativeClass !== 'erased' &&
+      k05FullChris4.configurationIntegrityRecords.every(
+        (cfg) =>
+          cfg.ysiComputed === false &&
+          cfg.dsiComputed === false &&
+          cfg.integrity.constituentCancellationNeverAutoCancelsWhole === true &&
+          cfg.futureDeliverability === 'deferred_to_k08' &&
+          cfg.futureTemporalActivation === 'deferred_to_k09'
+      ),
+    'Package 05 Phase 3 failed: I06 compensation vs I05 cancellation or §20 configuration integrity failed'
+  );
+
+  // Criterion 7: Focused consumption containment & deep immutability of K01-K04
+  const fullP3Bytes = utf8Encoder.encode(JSON.stringify(k05FullChris4)).length;
+  const focusedP3Bytes = utf8Encoder.encode(JSON.stringify(k05FullChris4.focusedConsumption)).length;
+  assert(
+    focusedP3Bytes < fullP3Bytes &&
+      JSON.stringify(pChris4.k01Repository) === k01P3Before &&
+      JSON.stringify(pChris4.k02State) === k02P3Before &&
+      JSON.stringify(pChris4.k03Authority) === k03P3Before &&
+      JSON.stringify(pChris4.k04Relational) === k04P3Before,
+    'Package 05 Phase 3 failed: Focused projection size or deep K01-K04 immutability violated'
+  );
+
+  console.log(
+    `>>> Package 05 Phase 3 Verification Suite: ALL CRITERIA PASSED (Chris 4 PML=${k05FullChris4.pml.entries.length}, profiles=${k05FullChris4.targetProfiles.list.length}, degreePairs=${k05FullChris4.degreeSensitivityRecords.pairInteractions.length}, emergent=${k05FullChris4.emergentConfigurations.length}, cycleSafeguards=${k05FullChris4.dependencyTransmissionRecords.cyclicDispositorSafeguards.length}, focused=${focusedP3Bytes}B < full=${fullP3Bytes}B).`
+  );
+
+  // Package 05 Phase 3B Verification Suite (K05 v1.0 Authoritative Spec Alignment)
+  console.log('>>> Running Package 05 Phase 3B Verification Suite (T01-T12, R03/R08 Metadata, NB1-NB4 vs Raja Yoga, §7 Telemetry, §19 Sensitivity, §20 5-Axis PHI Profile)...');
+
+  // 3B-1: T01–T12 target family map & 17 target properties
+  const phiIncludedFamilies = K05_TARGET_FAMILY_IDS.filter(
+    (fid) => K05_TARGET_FAMILY_MAP[fid].includedInIntrinsicPhiProfile
+  );
+  assert(
+    JSON.stringify(phiIncludedFamilies) === JSON.stringify(['T01', 'T02', 'T03', 'T04', 'T05']) &&
+      INTERACTION_TARGET_PROPERTIES.includes('divisional_condition') &&
+      INTERACTION_TARGET_PROPERTIES.includes('structural_authority') &&
+      INTERACTION_TARGET_PROPERTIES.includes('domain_specific_influence') &&
+      k05FullChris4.targetFamilyMap.T07.includedInIntrinsicPhiProfile === false &&
+      k05FullChris4.targetFamilyMap.T09.includedInIntrinsicPhiProfile === false &&
+      k05FullChris4.targetFamilyMap.T11.includedInIntrinsicPhiProfile === false,
+    'Package 05 Phase 3B failed: T01-T12 target family partitioning mismatch'
+  );
+
+  // 3B-2: R03 §16/§11 metadata & R08 L1-L5 mathematical maturity (zero L5 claims)
+  assert(
+    r03Snap.rules.every(
+      (r) =>
+        r.registryClass !== undefined &&
+        r.combinationPolicy !== undefined &&
+        r.outputType !== undefined &&
+        r.targetFamilyId !== undefined &&
+        typeof r.parameterProvenance === 'string' &&
+        r.parameterProvenance.length > 0
+    ) &&
+      r08Snap.records.every(
+        (rec) =>
+          ['L1', 'L2', 'L3', 'L4'].includes(rec.mathematicalMaturityLevel) &&
+          rec.empiricalStatus === 'not_validated'
+      ),
+    'Package 05 Phase 3B failed: R03 §16/§11 metadata or R08 L1-L5 maturity contract failed'
+  );
+
+  // 3B-3: §7 Exaltation distance, Nakshatra boundary proximity, Kinematic speed & Moon Paksha
+  const moonKin = k05FullChris4.degreeSensitivityRecords.kinematicSpeedProfiles.find(
+    (k) => k.subject === 'Moon'
+  );
+  assert(
+    k05FullChris4.degreeSensitivityRecords.exaltationDebilitationDistances.length === 7 &&
+      k05FullChris4.degreeSensitivityRecords.nakshatraBoundaryProximities.length >= 9 &&
+      moonKin !== undefined &&
+      moonKin.moonPhaseInfo !== null &&
+      (moonKin.moonPhaseInfo.paksha === 'Shukla' || moonKin.moonPhaseInfo.paksha === 'Krishna'),
+    'Package 05 Phase 3B failed: §7 exaltation/nakshatra/kinematic/Paksha telemetry failed'
+  );
+
+  // 3B-4: Per-rule NB1-NB4 Neecha Bhanga vs Raja Yoga + alternative_qualification deduplication
+  // Reuse compTestRepo (debilitated Saturn + Vargottama) AND ensure Mars (lord of Aries debilitation sign) is in H1 Kendra so NB1 + NB4 BOTH fire -> alternative_qualification deduplicates!
+  const nbTestRepo = JSON.parse(JSON.stringify(compTestRepo)) as typeof compTestRepo;
+  const satSignEvNb = nbTestRepo.natalEvidence.find(
+    (e) => e.subject.id === 'Saturn' && e.observation.code === 'VEDIC_D1_SIGN_HOUSE_PLACEMENT'
+  );
+  const marsSignEvNb = nbTestRepo.natalEvidence.find(
+    (e) => e.subject.id === 'Mars' && e.observation.code === 'VEDIC_D1_SIGN_HOUSE_PLACEMENT'
+  );
+  if (satSignEvNb && marsSignEvNb) {
+    const sSignM = satSignEvNb.measurements.find((m) => m.metric === 'sign');
+    const sHouseM = satSignEvNb.measurements.find((m) => m.metric === 'house');
+    if (sSignM) sSignM.value = 'Aries';
+    if (sHouseM) sHouseM.value = 1;
+    const mHouseM = marsSignEvNb.measurements.find((m) => m.metric === 'house');
+    if (mHouseM) mHouseM.value = 4;
+  }
+  const k05NbTest = evaluateK05InteractionIntelligence(
+    nbTestRepo,
+    pChris4.k02State,
+    pChris4.k03Authority,
+    pChris4.k04Relational
+  );
+  const satNbAudit = k05NbTest.neechaBhangaAudit.find((a) => a.subject === 'Saturn');
+  const nbAltDedupRejects = k05NbTest.orderingAudit.duplicateRejections.filter(
+    (d) => d.ruleId === 'R03_INT_NEECHA_BHANGA_RULE_EVAL' && d.targetEntityId === 'planet:Saturn'
+  );
+  assert(
+    satNbAudit !== undefined &&
+      satNbAudit.qualifyingRuleCount >= 2 &&
+      satNbAudit.neechaBhangaQualifies === true &&
+      satNbAudit.neechaBhangaRajaYogaQualifies === true &&
+      satNbAudit.distinctFromRajaYoga === true &&
+      satNbAudit.originalD1DebilitationPreserved === true &&
+      satNbAudit.equivalentToExaltation === false &&
+      satNbAudit.residualConstraintsPreserved === true &&
+      nbAltDedupRejects.length >= 1,
+    'Package 05 Phase 3B failed: Per-rule NB1-NB4, Raja Yoga separation, or alternative_qualification dedup failed'
+  );
+
+  // 3B-5: §19 Model sensitivity & §20 5-axis Planetary Health Profile
+  assert(
+    k05FullChris4.modelSensitivityRecords.length >= 1 &&
+      k05FullChris4.modelSensitivityRecords.every(
+        (m) => m.calibrationStatus === 'uncalibrated_synthetic_only' && m.approvedYsiOrPhiFormula === false
+      ) &&
+      k05FullChris4.planetaryHealthProfiles.length === 7 &&
+      k05FullChris4.planetaryHealthProfiles.every(
+        (p) =>
+          p.excludesStructuralAuthority === true &&
+          p.excludesDomainSpecificInfluence === true &&
+          p.excludesTemporalActivation === true &&
+          p.compositePhiComputed === false &&
+          p.empiricalStatus === 'not_validated'
+      ),
+    'Package 05 Phase 3B failed: §19 sensitivity comparison or §20 5-axis Planetary Health Profile failed'
+  );
+
+  console.log(
+    `>>> Package 05 Phase 3B Verification Suite: ALL CRITERIA PASSED (R03=${r03Snap.totalRules}, NB audits=${k05NbTest.neechaBhangaAudit.length}, NB alt-dedup=${nbAltDedupRejects.length}, sensitivity=${k05FullChris4.modelSensitivityRecords.length}, healthProfiles5Axis=${k05FullChris4.planetaryHealthProfiles.length}).`
+  );
 
 
   // 4n. Canonical Strength Engine — Final Alignment Checkpoint Regression Suite (Requirements 5.1–5.7)
