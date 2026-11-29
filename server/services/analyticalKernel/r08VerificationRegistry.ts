@@ -6,20 +6,41 @@
  */
 
 import type { RuleMaturityStatus, CalibrationStatus } from './package05Types';
+import {
+  Q01_USAGE_POLICY_TIERS,
+  Q01UsagePolicyBlockedError,
+  type Q01UsagePolicyTier,
+} from './q01Types';
 
 export const R08_REGISTRY_VERSION = 'k05.r08.1.0' as const;
 
 export type K05MathematicalMaturityLevel = 'L1' | 'L2' | 'L3' | 'L4' | 'L5';
 
+export interface R08UsageEligibilityPolicy {
+  allowedTiers: readonly Q01UsagePolicyTier[];
+  blockedTiers: readonly Q01UsagePolicyTier[];
+  defaultTier: Q01UsagePolicyTier;
+  requiresExternalValidationForConsumer: true;
+}
+
+export const DEFAULT_NOT_VALIDATED_USAGE_ELIGIBILITY: Readonly<R08UsageEligibilityPolicy> =
+  Object.freeze({
+    allowedTiers: Object.freeze(['experimental', 'diagnostic', 'analytical'] as const),
+    blockedTiers: Object.freeze(['consumer', 'empirically_supported'] as const),
+    defaultTier: 'analytical',
+    requiresExternalValidationForConsumer: true,
+  });
+
 export interface R08VerificationRecord {
   entityId: string;
-  entityType: 'rule' | 'math_model' | 'mechanism';
+  entityType: 'rule' | 'math_model' | 'mechanism' | 'q01_method' | 'q01_index';
   maturityStatus: RuleMaturityStatus;
   mathematicalMaturityLevel: K05MathematicalMaturityLevel;
   calibrationStatus: CalibrationStatus;
   empiricalStatus: 'not_validated';
   verificationChannel: 'verified_internal' | 'methodological_convention' | 'synthetic_probe';
   notes: string[];
+  usageEligibility?: R08UsageEligibilityPolicy;
 }
 
 const registry = new Map<string, R08VerificationRecord>();
@@ -609,7 +630,10 @@ for (const rec of INITIAL_R08_RECORDS) {
 }
 
 export function registerVerificationRecord(record: R08VerificationRecord): void {
-  registry.set(record.entityId, record);
+  registry.set(record.entityId, {
+    ...record,
+    usageEligibility: record.usageEligibility ?? DEFAULT_NOT_VALIDATED_USAGE_ELIGIBILITY,
+  });
 }
 
 export function getVerificationRecord(entityId: string): R08VerificationRecord | undefined {
@@ -622,6 +646,87 @@ export function assertVerificationRecordRegistered(entityId: string): R08Verific
     throw new Error(`UnregisteredR08EntityError: "${entityId}" is not registered in R08 Verification Registry.`);
   }
   return rec;
+}
+
+export interface R08UsagePolicyEvaluation {
+  eligible: boolean;
+  entityId: string;
+  requestedTier: Q01UsagePolicyTier;
+  empiricalStatus: R08VerificationRecord['empiricalStatus'];
+  allowedTiers: readonly Q01UsagePolicyTier[];
+  blockedTiers: readonly Q01UsagePolicyTier[];
+  reason: string;
+  record: R08VerificationRecord;
+}
+
+export function evaluateR08UsagePolicyEligibility(
+  entityId: string,
+  requestedTier: Q01UsagePolicyTier
+): R08UsagePolicyEvaluation {
+  if (!Q01_USAGE_POLICY_TIERS.includes(requestedTier)) {
+    throw new Error(`Invalid Q01 usage policy tier "${String(requestedTier)}".`);
+  }
+  const record = assertVerificationRecordRegistered(entityId);
+  const policy = record.usageEligibility ?? DEFAULT_NOT_VALIDATED_USAGE_ELIGIBILITY;
+
+  if (
+    record.empiricalStatus === 'not_validated' &&
+    (requestedTier === 'consumer' || requestedTier === 'empirically_supported')
+  ) {
+    return {
+      eligible: false,
+      entityId,
+      requestedTier,
+      empiricalStatus: record.empiricalStatus,
+      allowedTiers: policy.allowedTiers,
+      blockedTiers: policy.blockedTiers,
+      reason: `QI07/R08 policy block: "${entityId}" has empiricalStatus="not_validated" and cannot be emitted under "${requestedTier}" tier without external empirical validation.`,
+      record,
+    };
+  }
+
+  if (
+    policy.blockedTiers.includes(requestedTier) ||
+    !policy.allowedTiers.includes(requestedTier)
+  ) {
+    return {
+      eligible: false,
+      entityId,
+      requestedTier,
+      empiricalStatus: record.empiricalStatus,
+      allowedTiers: policy.allowedTiers,
+      blockedTiers: policy.blockedTiers,
+      reason: `R08 usage policy blocks tier "${requestedTier}" for "${entityId}" (allowed: [${policy.allowedTiers.join(', ')}]).`,
+      record,
+    };
+  }
+
+  return {
+    eligible: true,
+    entityId,
+    requestedTier,
+    empiricalStatus: record.empiricalStatus,
+    allowedTiers: policy.allowedTiers,
+    blockedTiers: policy.blockedTiers,
+    reason: `R08 usage policy permits "${requestedTier}" for "${entityId}" (empiricalStatus="${record.empiricalStatus}").`,
+    record,
+  };
+}
+
+export function assertR08UsagePolicyEligible(
+  entityId: string,
+  requestedTier: Q01UsagePolicyTier
+): R08VerificationRecord {
+  const result = evaluateR08UsagePolicyEligibility(entityId, requestedTier);
+  if (!result.eligible) {
+    throw new Q01UsagePolicyBlockedError(
+      entityId,
+      requestedTier,
+      result.empiricalStatus,
+      result.reason
+    );
+  }
+  return result.record;
 }
 
 export function getR08RegistrySnapshot() {

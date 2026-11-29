@@ -64,6 +64,7 @@ import {
   buildAnalyticalKernelK03K04Bundle,
   buildFocusedK01ToK07ConsumptionView,
   evaluateK05ToK07FromK04Bundle,
+  evaluateQ01FromK07Bundle,
   exportRuleRegistrySnapshot,
   getK07ReconciliationRegistrySnapshot,
 } from '../services/analyticalKernel';
@@ -3583,6 +3584,7 @@ function assembleV2DiagnosticBundleResponse(params: {
     k01ToK07Bundle,
     { normalizeVolatileFields: true }
   );
+  const q01QuantitativeIntelligence = evaluateQ01FromK07Bundle(k01ToK07Bundle);
   const stageDurationById = new Map(
     k01ToK07Bundle.manifest.stages.map((s) => [s.stageId, s.durationMs])
   );
@@ -3595,7 +3597,11 @@ function assembleV2DiagnosticBundleResponse(params: {
     k05Ms: stageDurationById.get('stage6_k05_interaction_intelligence') ?? null,
     k06Ms: stageDurationById.get('stage7_k06_structural_intelligence') ?? null,
     k07Ms: stageDurationById.get('stage8_k07_conflict_intelligence') ?? null,
+    q01Ms: q01QuantitativeIntelligence.totalDurationMs,
     totalPipelineMs: k01ToK07Bundle.manifest.totalDurationMs,
+    totalWithQ01Ms: Number(
+      (k01ToK07Bundle.manifest.totalDurationMs + q01QuantitativeIntelligence.totalDurationMs).toFixed(3)
+    ),
   };
   const k05InteractionSummary = {
     engineVersion: k01ToK07Bundle.k05Interaction.engineVersion,
@@ -3798,6 +3804,7 @@ function assembleV2DiagnosticBundleResponse(params: {
     k07ConflictSummary,
     k05ToK07FocusedSummary,
     k05ToK07RepresentationEfficiency,
+    q01QuantitativeIntelligence,
     analyticalRuleRegistry,
     canonicalStrengthDiagnostics,
     verificationReport,
@@ -3846,6 +3853,24 @@ function assembleV2DiagnosticBundleResponse(params: {
     ).length,
     k05ToK07RepresentationEfficiencyBytes: v2TextEncoder.encode(
       JSON.stringify(sanitizedPayload.k05ToK07RepresentationEfficiency)
+    ).length,
+    q01QuantitativeIntelligenceBytes: v2TextEncoder.encode(
+      JSON.stringify(sanitizedPayload.q01QuantitativeIntelligence)
+    ).length,
+    q01FocusedSummaryBytes: v2TextEncoder.encode(
+      JSON.stringify(sanitizedPayload.q01QuantitativeIntelligence?.focusedConsumption ?? null)
+    ).length,
+    q01NormalizedCanonicalBytes: v2TextEncoder.encode(
+      JSON.stringify(sanitizedPayload.q01QuantitativeIntelligence?.normalizedCanonical ?? null)
+    ).length,
+    q01DemosAndRegistryBytes: v2TextEncoder.encode(
+      JSON.stringify({
+        registrySnapshot: sanitizedPayload.q01QuantitativeIntelligence?.registrySnapshot ?? null,
+        realChartDemonstrations:
+          sanitizedPayload.q01QuantitativeIntelligence?.realChartDemonstrations ?? null,
+        syntheticImdDemonstrations:
+          sanitizedPayload.q01QuantitativeIntelligence?.syntheticImdDemonstrations ?? null,
+      })
     ).length,
     analyticalRuleRegistryBytes: v2TextEncoder.encode(
       JSON.stringify(sanitizedPayload.analyticalRuleRegistry)

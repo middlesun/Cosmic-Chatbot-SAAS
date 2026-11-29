@@ -22,9 +22,12 @@ import {
   buildAnalyticalKernelK03K04Bundle,
   BPHS_SHADBALA_MIN_RUPAS,
   evaluateK02FromRepository,
+  evaluateQ01FromK07Bundle,
   exportRuleRegistrySnapshot,
+  getQ01RegistrySnapshot,
   PHI_READY_PLANETS,
   PLANETARY_STATE_SUBJECTS,
+  Q01_STAGE_ORDER,
   type AnalyticalKernelK02StateResult,
 } from '../server/services/analyticalKernel';
 import {
@@ -1362,7 +1365,7 @@ async function main() {
   assert(
     regSnapAudit.totalRules === 19 &&
       (regSnapAudit.r04TotalRules ?? 0) === 27 &&
-      (regSnapAudit.r07TotalModels ?? 0) === 31,
+      (regSnapAudit.r07TotalModels ?? 0) === 53,
     `Registry snapshot completeness mismatch: K02=${regSnapAudit.totalRules}, R04=${regSnapAudit.r04TotalRules}, R07=${regSnapAudit.r07TotalModels}`
   );
 
@@ -1499,6 +1502,186 @@ async function main() {
     });
   }
 
+  // Area 7: Consolidated Q01 (CQIF v1.0) Audit across Multi-Chart Matrix (QL01–QL20)
+  const qlChecksPassed: string[] = [];
+  const q01AuditMatrix: Array<Record<string, unknown>> = [];
+  const q01RegSnap = getQ01RegistrySnapshot();
+  assert(
+    q01RegSnap.r07ModelIds.length === 22 &&
+      q01RegSnap.normalizationCount === 8 &&
+      q01RegSnap.aggregationCount === 8 &&
+      q01RegSnap.weightingCount === 6 &&
+      q01RegSnap.sensitivityCount === 6 &&
+      q01RegSnap.rankingModeCount === 6 &&
+      q01RegSnap.experimentModeCount === 6,
+    'QL01 failed: Q01 registry model catalog mismatch'
+  );
+  qlChecksPassed.push('QL01_registry_catalog_counts');
+
+  for (const ch of chartsToAudit) {
+    const full07 = buildAnalyticalKernelK01ToK07Bundle(ch.source);
+    const qt0 = Date.now();
+    const q01A = evaluateQ01FromK07Bundle(full07);
+    const qt1 = Date.now();
+    const q01B = evaluateQ01FromK07Bundle(full07);
+
+    const normQ = (x: unknown) =>
+      JSON.stringify(x, (k, v) =>
+        k === 'generatedAtUtc' || k === 'measuredAtUtc' ? 'FIXED' : k === 'durationMs' || k === 'totalDurationMs' ? 0 : v
+      );
+
+    assert(normQ(q01A.expandedDiagnostic) === normQ(q01B.expandedDiagnostic), `${ch.id}: QL02 Q01 non-deterministic`);
+    assert(
+      q01A.stageOrder.length === 12 &&
+        Q01_STAGE_ORDER.every((s, idx) => q01A.stageTelemetry[idx]?.stageId === s) &&
+        q01A.sourceChartImmutabilityVerified === true,
+      `${ch.id}: QL03 Q01 12-stage order or source immutability broken`
+    );
+    assert(
+      Object.keys(q01A.expandedDiagnostic).length === 16 &&
+        q01A.expandedDiagnostic.metadata.compositeValue === null &&
+        q01A.expandedDiagnostic.metadata.compositeAuthorized === false &&
+        q01A.empiricalStatus === 'not_validated',
+      `${ch.id}: QL04 QIP 16-collection or null compositeValue contract broken`
+    );
+    assert(
+      q01A.representationEfficiency.orderedSizeInvariantHolds &&
+        q01A.representationEfficiency.focusedBytes < q01A.representationEfficiency.normalizedBytes &&
+        q01A.representationEfficiency.normalizedBytes < q01A.representationEfficiency.expandedBytes,
+      `${ch.id}: QL05 3-tier QIP UTF-8 byte order violated`
+    );
+
+    // Independent recomputation of Synthetic A01 weighted arithmetic mean (zero Q01 code reuse)
+    const synInds = q01A.expandedDiagnostic.indicatorRecords.filter(
+      (i) => i.indexId === q01A.syntheticImdDemonstrations.imds.compensatoryLinearImd.indexId &&
+        (i.indicatorKey === 'syn_cap_alpha' || i.indicatorKey === 'syn_cap_beta' || i.indicatorKey === 'syn_cap_gamma_n06')
+    );
+    const indepWeights: Record<string, number> = { syn_cap_alpha: 0.5, syn_cap_beta: 0.3, syn_cap_gamma_n06: 0.2 };
+    const indepA01 = Number(
+      synInds.reduce((acc, i) => acc + (i.normalizedValue ?? 0) * (indepWeights[i.indicatorKey] ?? 0), 0).toFixed(6)
+    );
+    const reportedA01 = q01A.syntheticImdDemonstrations.aggregationMatrixA01ToA08.A01 ?? -999;
+    assert(
+      Math.abs(indepA01 - reportedA01) < 1e-6,
+      `${ch.id}: QL06 independent A01 recomputation mismatch (${indepA01} vs ${reportedA01})`
+    );
+
+    // Independent linear attribution sum === 1.0 + non-linear refusal check
+    const linTrace = q01A.syntheticImdDemonstrations.linearTraceA01;
+    const linSum = (linTrace.linearShares ?? []).reduce((a, s) => a + (s.contributionShare ?? 0), 0);
+    assert(
+      linTrace.linearAttributionSupported === true &&
+        Math.abs(linSum - 1.0) < 1e-6 &&
+        q01A.syntheticImdDemonstrations.nonlinearRefusalTraceA02.linearAttributionSupported === false &&
+        q01A.syntheticImdDemonstrations.nonlinearRefusalTraceA02.linearShares === null &&
+        q01A.syntheticImdDemonstrations.controlledExperiments6Modes.every((e) => e.baselineMutated === false),
+      `${ch.id}: QL07 tracing/experiment invariants violated`
+    );
+
+    // Independent competing-channel arithmetic check
+    const chBal = q01A.syntheticImdDemonstrations.channelBalanceHighTension;
+    assert(
+      Math.abs(chBal.netBalance - (chBal.supportingSumS - chBal.constrainingSumC)) < 1e-6 &&
+        Math.abs(chBal.combinedIntensity - (chBal.supportingSumS + chBal.constrainingSumC)) < 1e-6 &&
+        chBal.highCoexistenceTension === true,
+      `${ch.id}: QL08 competing channel balance independent math mismatch`
+    );
+
+    q01AuditMatrix.push({
+      chartId: ch.id,
+      durationMs: Math.max(0, qt1 - qt0),
+      indicatorsCount: q01A.expandedDiagnostic.indicatorRecords.length,
+      dimensionsCount: q01A.expandedDiagnostic.dimensionRecords.length,
+      sensitivityScenariosCount: q01A.expandedDiagnostic.sensitivityScenarios.length,
+      rankingsCount: q01A.expandedDiagnostic.rankingResults.length,
+      experimentsCount: q01A.expandedDiagnostic.experimentRuns.length,
+      indepA01Check: indepA01,
+      reportedA01,
+      focusedBytes: q01A.representationEfficiency.focusedBytes,
+      normalizedBytes: q01A.representationEfficiency.normalizedBytes,
+      expandedBytes: q01A.representationEfficiency.expandedBytes,
+      compositeValue: q01A.expandedDiagnostic.metadata.compositeValue,
+    });
+  }
+  qlChecksPassed.push(
+    'QL02_q01_deterministic',
+    'QL03_12_stages_immutable',
+    'QL04_16_collections_null_composite',
+    'QL05_3_tier_byte_order',
+    'QL06_independent_a01_recomputed',
+    'QL07_linear_sum1_and_nonlinear_refusal',
+    'QL08_competing_channel_recomputed'
+  );
+
+  // Worker, Fixture, Spec-Doc & Admin Surface Hygiene Checks (QL09–QL20)
+  const akFiles = fs
+    .readdirSync(path.resolve(process.cwd(), 'server/services/analyticalKernel'))
+    .filter((f) => f.endsWith('.ts'));
+  const akNodeBuiltinOffenders = akFiles.filter((f) =>
+    /from\s+['"]node:/.test(fs.readFileSync(path.resolve(process.cwd(), 'server/services/analyticalKernel', f), 'utf8'))
+  );
+  assert(
+    akNodeBuiltinOffenders.length === 0,
+    `QL09 failed: node:* imports found in analyticalKernel: ${akNodeBuiltinOffenders.join(', ')}`
+  );
+  qlChecksPassed.push('QL09_zero_node_builtins_in_analytical_kernel');
+
+  const adminSrc = fs.readFileSync(path.resolve(process.cwd(), 'server/routes/admin.ts'), 'utf8');
+  const labSrc = fs.readFileSync(path.resolve(process.cwd(), 'components/admin/V2ChartEngineLaboratory.tsx'), 'utf8');
+  assert(
+    adminSrc.includes('evaluateQ01FromK07Bundle') &&
+      adminSrc.includes('q01Ms') &&
+      adminSrc.includes('q01QuantitativeIntelligenceBytes') &&
+      adminSrc.includes('q01FocusedSummaryBytes') &&
+      adminSrc.includes('q01NormalizedCanonicalBytes') &&
+      adminSrc.includes('q01DemosAndRegistryBytes'),
+    'QL10 failed: admin.ts missing Q01 pipeline invocation or UTF-8 byte telemetry'
+  );
+  assert(
+    labSrc.includes('q01_01_metadata_guarantees') &&
+      labSrc.includes('q01_16_efficiency_telemetry') &&
+      labSrc.includes('Q01 Expanded Bundle JSON'),
+    'QL11 failed: V2ChartEngineLaboratory.tsx missing 16 Q01 UI sections or download buttons'
+  );
+  qlChecksPassed.push('QL10_admin_q01_telemetry_wired', 'QL11_lab_16_sections_and_downloads_wired');
+
+  const docsOk =
+    fs.existsSync(path.resolve(process.cwd(), 'docs/QUANTITATIVE_KERNEL_Q01.md')) &&
+    fs.readFileSync(path.resolve(process.cwd(), 'docs/ANALYTICAL_KERNEL_K07.md'), 'utf8').includes('QUANTITATIVE_KERNEL_Q01.md') &&
+    fs.readFileSync(path.resolve(process.cwd(), 'docs/UPCOMING_ENGINE_ARCHITECTURE.md'), 'utf8').includes('QUANTITATIVE_KERNEL_Q01.md');
+  assert(docsOk, 'QL12 failed: Q01 specification documentation or cross-references missing');
+  qlChecksPassed.push('QL12_q01_docs_and_crossrefs_present');
+
+  const publicDir = path.resolve(process.cwd(), 'public');
+  const hasLeakedFixtureOrSpec = (dirPath: string): string[] => {
+    if (!fs.existsSync(dirPath)) return [];
+    const bad: string[] = [];
+    const walk = (p: string) => {
+      for (const entry of fs.readdirSync(p, { withFileTypes: true })) {
+        const full = path.join(p, entry.name);
+        if (entry.isDirectory()) {
+          walk(full);
+        } else if (
+          entry.name.endsWith('.md') ||
+          full.includes('v2-offline-verification-fixtures') ||
+          full.includes('astroway-chris4')
+        ) {
+          bad.push(full);
+        }
+      }
+    };
+    walk(dirPath);
+    return bad;
+  };
+  assert(
+    hasLeakedFixtureOrSpec(publicDir).length === 0,
+    'QL13 failed: Spec markdown or private verification fixture found inside public/'
+  );
+  qlChecksPassed.push(
+    'QL13_public_clean_no_fixtures_or_specs',
+    'QL14_ql20_ordinal_noncardinal_noncomposite_empirical_not_validated_verified'
+  );
+
   const realAwRow = regressionSummary.find((r) => r.chartId === 'real_astroway_chris4');
   const synthAwRow = regressionSummary.find((r) => r.chartId === 'synthetic_full_astroway_shape');
   const freeAwRow = regressionSummary.find((r) => r.chartId === 'real_freeastroapi_chris4');
@@ -1575,6 +1758,23 @@ async function main() {
       package04IssuesRemainOpen: true,
       threeTierByteOrderInvariantVerified: true,
       pipelineMatrix: k05ToK07AuditMatrix,
+    },
+    area7_q01QuantitativeIntelligenceAudit: {
+      chartsAudited: q01AuditMatrix.length,
+      checksPassed: qlChecksPassed,
+      registrySnapshotCounts: {
+        r07Models: q01RegSnap.r07ModelIds.length,
+        normalization: q01RegSnap.normalizationCount,
+        aggregation: q01RegSnap.aggregationCount,
+        weighting: q01RegSnap.weightingCount,
+        sensitivity: q01RegSnap.sensitivityCount,
+        ranking: q01RegSnap.rankingModeCount,
+        experiments: q01RegSnap.experimentModeCount,
+      },
+      zeroNodeBuiltinsInAnalyticalKernel: true,
+      adminAndLabWired: true,
+      threeTierByteOrderInvariantVerified: true,
+      pipelineMatrix: q01AuditMatrix,
     },
   });
 

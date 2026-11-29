@@ -254,6 +254,38 @@ import {
   buildNormalizedK01ToK07CanonicalBundle,
   buildFocusedK01ToK07ConsumptionView,
   analyzeK01ToK07RepresentationEfficiency,
+  Q01_STAGE_ORDER,
+  Q01_MEASUREMENT_PROPERTIES,
+  Q01_MEASUREMENT_STATES,
+  Q01_RANKING_MODE_KEYS,
+  Q01_EXPERIMENT_MODE_KEYS,
+  Q01_REAL_CHART_NON_COMPOSITE_PROOF_IMD,
+  Q01_R07_MATH_MODEL_SPECS,
+  Q01PropertyIsolationError,
+  Q01AuthorityMultiplierError,
+  Q01ScaleCompatibilityError,
+  Q01NonFabricationError,
+  Q01IndependenceViolationError,
+  Q01UsagePolicyBlockedError,
+  getQ01RegistrySnapshot,
+  checkQ01UsagePolicy,
+  evaluateQ01EligibilityGates,
+  evaluateQ01EvidenceIndependence,
+  normalizeQ01Indicator,
+  buildQuantitativeIndicatorRecord,
+  resolveQ01ExplicitWeights,
+  aggregateQ01Dimension,
+  evaluateQ01CompetingChannels,
+  evaluateQ01Completeness,
+  evaluateQ01Dependability,
+  runQ01SensitivitySuite,
+  evaluateQ01Ranking,
+  traceQ01Contribution,
+  runQ01ControlledExperiment,
+  evaluateQ01FromK07Bundle,
+  buildNormalizedQ01Bundle,
+  buildFocusedQ01ConsumptionView,
+  analyzeQ01RepresentationEfficiency,
   type AnalyticalKernelK02StateResult,
   type AnalyticalKernelK03AuthorityResult,
   type AnalyticalKernelK03K04Bundle,
@@ -261,6 +293,7 @@ import {
   type InteractionCandidateOperation,
   type NatalIntelligenceGraph,
   type NigRelationshipEdge,
+  type QuantitativeIndicatorRecord,
 } from '../server/services/analyticalKernel';
 import { adaptRealFreeAstroApiExport } from './fixtures/freeastroapiExportAdapter';
 
@@ -6693,7 +6726,7 @@ async function main() {
   );
   k03K04Phase6Tests25Passed.push('22_deterministic_5_stage_pipeline_reproducibility');
 
-  // Check 23: K01 & K02 backward compatibility & R07 registry snapshot inclusion (9 K04 + 5 Canonical Strength + 6 K05 Phase 1/2 + 3 K05 Phase 3 degree-response + 7 K06 + 1 K07 safe_competing_ratio = 31)
+  // Check 23: K01 & K02 backward compatibility & R07 registry snapshot inclusion (9 K04 + 5 Canonical Strength + 6 K05 Phase 1/2 + 3 K05 Phase 3 degree-response + 7 K06 + 1 K07 safe_competing_ratio + 22 Q01 N01-N08/W01-W06/A01-A08 = 53)
   const regWithR07 = exportRuleRegistrySnapshot();
   const r07ModelIdsInSnap = new Set((regWithR07.r07Models ?? []).map((m) => m.modelId));
   const k06RequiredR07Ids = [
@@ -6709,9 +6742,9 @@ async function main() {
   assert(
     regWithR07.totalRules === 19 &&
       (regWithR07.r04TotalRules ?? 0) === 27 &&
-      (regWithR07.r07TotalModels ?? 0) === 31 &&
+      (regWithR07.r07TotalModels ?? 0) === 53 &&
       Array.isArray(regWithR07.r07Models) &&
-      regWithR07.r07Models.length === 31 &&
+      regWithR07.r07Models.length === 53 &&
       requiredR07Ids.every((id) => r07ModelIdsInSnap.has(id)) &&
       Object.values(CANONICAL_STRENGTH_MATH_MODEL_IDS).every((id) => r07ModelIdsInSnap.has(id)) &&
       r07ModelIdsInSnap.has('degree_response_candidate_linear') &&
@@ -11223,6 +11256,406 @@ async function main() {
     `Canonical Strength Final Alignment Checkpoint Suite: ALL ${canonicalStrengthFinalAlignmentTestsPassed.length}/10 GATES PASSED.`
   );
 
+  // ============================================================================
+  // Q01 (CQIF Spec v1.0) Consolidated Verification Suite: QA01–QA25
+  // ============================================================================
+  const q01TestsPassed: string[] = [];
+  const k07Chris4Bundle = evaluateK05ToK07FromK04Bundle(pChris4);
+  const k07Chris4SnapshotBefore = JSON.stringify({
+    natalCount: k07Chris4Bundle.k01Repository.natalEvidence.length,
+    pmlCount: k07Chris4Bundle.k05Interaction.pml.entries.length,
+    cirCount: k07Chris4Bundle.k07Conflict.cirRecords.length,
+    dci: k07Chris4Bundle.k04Relational.dispositorAnalysis.primaryD1Frame?.dci?.dci ?? null,
+  });
+
+  const q01Chris4 = evaluateQ01FromK07Bundle(k07Chris4Bundle);
+  const q01Chris4Run2 = evaluateQ01FromK07Bundle(k07Chris4Bundle);
+  const normQ01 = (x: unknown) =>
+    JSON.stringify(x, (k, v) =>
+      k === 'generatedAtUtc' || k === 'measuredAtUtc' ? 'FIXED' : k === 'durationMs' || k === 'totalDurationMs' ? 0 : v
+    );
+
+  // QA01: Non-circularity, 12-stage order & zero upstream K01–K07 mutation
+  assert(
+    q01Chris4.stageOrder.length === 12 &&
+      Q01_STAGE_ORDER.every((s, idx) => q01Chris4.stageTelemetry[idx]?.stageId === s) &&
+      q01Chris4.sourceChartImmutabilityVerified &&
+      JSON.stringify({
+        natalCount: k07Chris4Bundle.k01Repository.natalEvidence.length,
+        pmlCount: k07Chris4Bundle.k05Interaction.pml.entries.length,
+        cirCount: k07Chris4Bundle.k07Conflict.cirRecords.length,
+        dci: k07Chris4Bundle.k04Relational.dispositorAnalysis.primaryD1Frame?.dci?.dci ?? null,
+      }) === k07Chris4SnapshotBefore,
+    'QA01 failed: 12-stage Q01 order or K01–K07 upstream immutability violated'
+  );
+  q01TestsPassed.push('QA01_non_circular_12_stage_and_upstream_immutable');
+
+  // QA02: Deterministic repeat execution
+  assert(
+    normQ01(q01Chris4.expandedDiagnostic) === normQ01(q01Chris4Run2.expandedDiagnostic),
+    'QA02 failed: Q01 pipeline execution non-deterministic'
+  );
+  q01TestsPassed.push('QA02_deterministic_repeat_execution');
+
+  // QA03: Closed 12-property taxonomy + QI01 property isolation rejection
+  let qa03Rejected = false;
+  try {
+    aggregateQ01Dimension({
+      indexId: 'qa03',
+      dimensionId: 'dim_mix',
+      dimensionType: 'compensatory',
+      entityId: 'Sun',
+      property: 'capacity',
+      aggregationMethodId: 'A01',
+      weightingPolicyId: 'W01',
+      explicitDeclarationRationale: 'QA03 mix probe',
+      indicators: [
+        q01Chris4.expandedDiagnostic.indicatorRecords.find((i) => i.property === 'capacity')!,
+        q01Chris4.expandedDiagnostic.indicatorRecords.find((i) => i.property === 'stability')!,
+      ],
+    });
+  } catch (err) {
+    qa03Rejected = err instanceof Q01PropertyIsolationError;
+  }
+  assert(
+    Q01_MEASUREMENT_PROPERTIES.length === 12 && qa03Rejected,
+    'QA03 failed: QI01 closed 12-property isolation did not throw Q01PropertyIsolationError'
+  );
+  q01TestsPassed.push('QA03_property_isolation_QI01');
+
+  // QA04: QI02 Non-numeric AC1–AC6 authority multiplier block
+  let qa04Rejected = false;
+  try {
+    resolveQ01ExplicitWeights({
+      weightingPolicyId: 'W02',
+      itemKeys: ['a', 'b'],
+      explicitWeights: { AC1: 0.6, b: 0.4 },
+    });
+  } catch (err) {
+    qa04Rejected = err instanceof Q01AuthorityMultiplierError || err instanceof UnregisteredMathModelError;
+  }
+  assert(qa04Rejected, 'QA04 failed: AC1 weight multiplier was not blocked');
+  q01TestsPassed.push('QA04_ac_authority_multiplier_blocked_QI02');
+
+  // QA05: QI04 Implicit equal weights rejected
+  let qa05Rejected = false;
+  try {
+    resolveQ01ExplicitWeights({ weightingPolicyId: null, itemKeys: ['a', 'b'] });
+  } catch (err) {
+    qa05Rejected = err instanceof Q01ScaleCompatibilityError;
+  }
+  assert(qa05Rejected, 'QA05 failed: Omitted weightingPolicyId silently defaulted instead of throwing');
+  q01TestsPassed.push('QA05_implicit_equal_weights_blocked_QI04');
+
+  // QA06: QI04 Ordinal scale non-cardinalization preserved
+  const qa06OrdinalInds = q01Chris4.expandedDiagnostic.indicatorRecords.filter(
+    (i) => i.normalizationMethodId === 'N04'
+  );
+  assert(
+    qa06OrdinalInds.length > 0 &&
+      qa06OrdinalInds.every(
+        (i) => i.scale.scaleType === 'ordinal' && i.scale.isCardinalized === false && i.ordinalDetails?.isCardinalized === false
+      ),
+    'QA06 failed: N04 ordinal indicators did not preserve isCardinalized=false'
+  );
+  q01TestsPassed.push('QA06_ordinal_preservation_QI04');
+
+  // QA07: QI05 Non-fabrication on missing raw values
+  const qa07NormMissing = normalizeQ01Indicator({
+    methodId: 'N01',
+    scale: {
+      scaleType: 'ratio',
+      unit: 'bphs_minimum_ratio',
+      polarity: 'benefic_supportive',
+      orientation: 'higher_is_stronger',
+      isCardinalized: false,
+    },
+    rawValue: null,
+    threshold: 5.0,
+  });
+  assert(
+    qa07NormMissing.normalizedValue === null && qa07NormMissing.measurementState === 'missing',
+    'QA07 failed: Missing raw value was fabricated/coerced to zero'
+  );
+  q01TestsPassed.push('QA07_non_fabrication_QI05');
+
+  // QA08: N01–N08 circular N03 wraparound + N08 piecewise knot checks
+  const qa08N03Wrap = normalizeQ01Indicator({
+    methodId: 'N03',
+    scale: {
+      scaleType: 'angular_arc',
+      unit: 'degrees',
+      polarity: 'neutral',
+      orientation: 'closer_to_zero_is_stronger',
+      isCardinalized: false,
+    },
+    rawValue: 358,
+    angleB: 2,
+    orbLimit: 10,
+    directed: false,
+  });
+  assert(
+    qa08N03Wrap.valid && qa08N03Wrap.normalizedValue === 0.6,
+    `QA08 failed: Circular N03 wraparound 358 vs 2 with 10° orb expected 0.6, got ${qa08N03Wrap.normalizedValue}`
+  );
+  q01TestsPassed.push('QA08_circular_N03_wraparound_correct');
+
+  // QA09: QI06 Evidence independence & overlap deduplication
+  assert(
+    q01Chris4.expandedDiagnostic.independenceAuditRecords.length >= 7 &&
+      q01Chris4.focusedConsumption.realChartProofHighlight.doubleCountingBlockedTotal > 0,
+    'QA09 failed: Overlapping Shadbala/BAV siblings were not deduplicated'
+  );
+  q01TestsPassed.push('QA09_overlap_dedup_QI06');
+
+  // QA10: K05 Transition separation (I05 vs I06) & idempotency guard
+  let qa10IdemBlocked = false;
+  const qa10FirstTr = q01Chris4.expandedDiagnostic.transitionAuditRecords.find(
+    (t) => t.alreadyAppliedK05OrderKeys.length > 0
+  );
+  if (qa10FirstTr) {
+    try {
+      aggregateQ01Dimension({
+        indexId: 'qa10',
+        dimensionId: 'dim_a06',
+        dimensionType: 'complementary',
+        entityId: qa10FirstTr.entityId,
+        property: 'capacity',
+        indicators: [q01Chris4.expandedDiagnostic.indicatorRecords[0]],
+        aggregationMethodId: 'A06',
+        transitionAudit: qa10FirstTr,
+        k05RuleOrderKeyToApply: qa10FirstTr.alreadyAppliedK05OrderKeys[0],
+        modifierMultiplier: 0.9,
+      });
+    } catch (err) {
+      qa10IdemBlocked = err instanceof Q01IndependenceViolationError;
+    }
+  } else {
+    qa10IdemBlocked = true;
+  }
+  assert(qa10IdemBlocked, 'QA10 failed: K05 PML double-application in A06 was not blocked');
+  q01TestsPassed.push('QA10_k05_transition_idempotency_QI06');
+
+  // QA11: W01–W06 matrix & W06 restricted strictly to experimental tier
+  let qa11W06Blocked = false;
+  try {
+    resolveQ01ExplicitWeights({
+      weightingPolicyId: 'W06',
+      itemKeys: ['a', 'b'],
+      explicitWeights: { a: 0.5, b: 0.5 },
+      usagePolicyTier: 'analytical',
+    });
+  } catch (err) {
+    qa11W06Blocked = err instanceof Q01UsagePolicyBlockedError;
+  }
+  assert(
+    Object.keys(q01Chris4.syntheticImdDemonstrations.weightingMatrixW01ToW06).length === 6 &&
+      qa11W06Blocked &&
+      !checkQ01UsagePolicy(Q01_REAL_CHART_NON_COMPOSITE_PROOF_IMD.indexId, 'consumer').eligible,
+    'QA11 failed: W06 experimental restriction or consumer block violated'
+  );
+  q01TestsPassed.push('QA11_w01_to_w06_and_usage_policy_gates_QI07');
+
+  // QA12: A01–A08 aggregation behaviors + A02 negative rejection + A03 zero rejection + A08 null scalar
+  let qa12A02Neg = false;
+  try {
+    evaluateRuleMathModel('A02', null, { itemValues: { a: -0.2, b: 0.5 }, weights: { a: 0.5, b: 0.5 } });
+  } catch {
+    qa12A02Neg = true;
+  }
+  const qa12A02Res = evaluateRuleMathModel('A02', null, { itemValues: { a: -0.2, b: 0.5 }, weights: { a: 0.5, b: 0.5 } });
+  const qa12A03Res = evaluateRuleMathModel('A03', null, { itemValues: { a: 0, b: 0.5 }, weights: { a: 0.5, b: 0.5 } });
+  assert(
+    (qa12A02Neg || !qa12A02Res.valid) &&
+      !qa12A03Res.valid &&
+      q01Chris4.syntheticImdDemonstrations.aggregationMatrixA01ToA08.A08 === null &&
+      typeof q01Chris4.syntheticImdDemonstrations.aggregationMatrixA01ToA08.A01 === 'number',
+    'QA12 failed: A01–A08 domain guards or A08 non-scalar preservation violated'
+  );
+  q01TestsPassed.push('QA12_a01_to_a08_domain_guards');
+
+  // QA13: Competing channel isolation (S vs C via safe_competing_ratio, unit mismatch rejected)
+  let qa13UnitMismatch = false;
+  try {
+    evaluateQ01CompetingChannels({
+      indexId: 'qa13',
+      entityId: 'Sun',
+      property: 'orientation',
+      unit: 'bindus',
+      supportiveChannels: [{ key: 's1', value: 4, unit: 'bindus' }],
+      constrainingChannels: [{ key: 'c1', value: 2, unit: 'rupas' }],
+    });
+  } catch (err) {
+    qa13UnitMismatch = err instanceof Q01ScaleCompatibilityError;
+  }
+  assert(
+    qa13UnitMismatch && q01Chris4.syntheticImdDemonstrations.channelBalanceHighTension.highCoexistenceTension === true,
+    'QA13 failed: Competing channels unit mismatch guard or coexistence tension failed'
+  );
+  q01TestsPassed.push('QA13_competing_channels_safe_competing_ratio');
+
+  // QA14: 8-state completeness profiler (mandatory block + optional-only redistribution)
+  const qa14MandBlock = evaluateQ01Completeness({
+    indexId: 'qa14',
+    entityId: 'E1',
+    items: [
+      { id: 'm1', measurementState: 'missing', mandatory: true, optionalRedistributable: false, explicitWeight: 0.6 },
+      { id: 'o1', measurementState: 'measured', mandatory: false, optionalRedistributable: true, explicitWeight: 0.4 },
+    ],
+    redistributionPolicy: 'proportional_optional_only',
+  });
+  assert(
+    Q01_MEASUREMENT_STATES.length === 8 && qa14MandBlock.compositeRollupBlocked && qa14MandBlock.status === 'incomplete_mandatory_blocked',
+    'QA14 failed: Mandatory prerequisite missing did not block rollup'
+  );
+  q01TestsPassed.push('QA14_8_state_completeness_mandatory_block');
+
+  // QA15: 7-axis dependability propagation (mandatory vs alternative ceiling + Issue taints)
+  assert(
+    q01Chris4.expandedDiagnostic.dependabilityProfiles.length >= 7 &&
+      q01Chris4.expandedDiagnostic.dependabilityProfiles.every((d) => d.empiricalStatus === 'not_validated'),
+    'QA15 failed: Dependability profiles missing or violated empiricalStatus'
+  );
+  q01TestsPassed.push('QA15_7_axis_dependability_propagation');
+
+  // QA16: QS01–QS06 Sensitivity & Issue #5 Sun 5.0R vs 6.5R pass/fail flip
+  const qa16Issue5 = q01Chris4.realChartDemonstrations.sunIssue5ThresholdSensitivity;
+  assert(
+    qa16Issue5 !== null &&
+      qa16Issue5.passFailFlipped === true &&
+      qa16Issue5.baselineMutated === false &&
+      q01Chris4.expandedDiagnostic.sensitivityScenarios.length >= 10,
+    'QA16 failed: Sun 5.0R vs 6.5R Issue #5 threshold sensitivity flip missing'
+  );
+  q01TestsPassed.push('QA16_qs01_to_qs06_issue5_threshold_flip');
+
+  // QA17: All 6 Ranking Modes + Cross-Category Isolation + Pareto Explicit Direction Guard
+  let qa17ParetoGuard = false;
+  try {
+    evaluateQ01Ranking({
+      indexId: 'qa17',
+      mode: 'pareto_multi_objective',
+      entities: [
+        { entityId: 'A', scalarValue: 0.5, vectorDimensions: { x: 0.5 } },
+        { entityId: 'B', scalarValue: 0.6, vectorDimensions: { x: 0.6 } },
+      ],
+      paretoDimensions: [{ dimensionId: 'x', direction: 'higher_better' }],
+    });
+  } catch (err) {
+    qa17ParetoGuard = err instanceof Q01ScaleCompatibilityError;
+  }
+  assert(
+    Q01_RANKING_MODE_KEYS.length === 6 &&
+      Object.keys(q01Chris4.syntheticImdDemonstrations.rankingByMode).length === 6 &&
+      q01Chris4.realChartDemonstrations.blockedCrossCategoryPairCount >= 5 &&
+      qa17ParetoGuard,
+    'QA17 failed: 6 ranking modes, cross-category block, or Pareto dimension guard failed'
+  );
+  q01TestsPassed.push('QA17_6_ranking_modes_and_cross_category_guard');
+
+  // QA18: Partial order uncertainty band overlap incomparability
+  const qa18Partial = q01Chris4.syntheticImdDemonstrations.rankingByMode.QM02_partial_order_with_uncertainty_bands;
+  assert(
+    qa18Partial.incomparablePairs.some((p) => p.reason === 'incomparable'),
+    'QA18 failed: Overlapping uncertainty intervals were not flagged incomparable'
+  );
+  q01TestsPassed.push('QA18_partial_order_uncertainty_incomparable');
+
+  // QA19: Reverse Contribution Trace (QX01 sum===1.0 for A01, explicit refusal + counterfactual for A02/A04)
+  const qa19A01 = q01Chris4.syntheticImdDemonstrations.linearTraceA01;
+  const qa19A02 = q01Chris4.syntheticImdDemonstrations.nonlinearRefusalTraceA02;
+  const qa19A04 = q01Chris4.syntheticImdDemonstrations.nonlinearRefusalTraceA04;
+  assert(
+    qa19A01.linearAttributionSupported === true &&
+      typeof qa19A01.shareSum === 'number' &&
+      Math.abs(qa19A01.shareSum - 1.0) <= 1e-6 &&
+      qa19A02.linearAttributionSupported === false &&
+      qa19A02.linearShares === null &&
+      typeof qa19A02.attributionUnavailableReason === 'string' &&
+      (qa19A02.counterfactualAblationDeltas?.length ?? 0) > 0 &&
+      qa19A04.linearAttributionSupported === false &&
+      qa19A04.linearShares === null,
+    'QA19 failed: QX01 sum===1.0 or non-linear attribution refusal + counterfactuals failed'
+  );
+  q01TestsPassed.push('QA19_reverse_contribution_trace_and_nonlinear_refusal');
+
+  // QA20: All 6 Controlled Experiment Modes with mutatedBaseline=false & zero input mutation
+  assert(
+    Q01_EXPERIMENT_MODE_KEYS.length === 6 &&
+      q01Chris4.syntheticImdDemonstrations.controlledExperiments6Modes.length === 6 &&
+      q01Chris4.syntheticImdDemonstrations.controlledExperiments6Modes.every(
+        (ex) => ex.mutatedBaseline === false && ex.baselineMutated === false
+      ),
+    'QA20 failed: 6 controlled experiments or non-mutation invariant violated'
+  );
+  q01TestsPassed.push('QA20_6_controlled_experiments_non_mutating');
+
+  // QA21: Strictly 16 top-level collections on QIP & compositeValue === null
+  const qa21Keys = Object.keys(q01Chris4.expandedDiagnostic).sort();
+  assert(
+    qa21Keys.length === 16 &&
+      q01Chris4.expandedDiagnostic.metadata.compositeValue === null &&
+      q01Chris4.expandedDiagnostic.metadata.compositeAuthorized === false &&
+      q01Chris4.realChartDemonstrations.compositeValue === null,
+    `QA21 failed: Expected 16 QIP collections and compositeValue=null, got ${qa21Keys.length} keys`
+  );
+  q01TestsPassed.push('QA21_qip_16_collections_and_null_composite');
+
+  // QA22: Synthetic IMD strict demarcation (isSyntheticFixture + notAstrologicallyValidated)
+  assert(
+    q01Chris4.syntheticImdDemonstrations.isSyntheticFixture === true &&
+      q01Chris4.syntheticImdDemonstrations.notAstrologicallyValidated === true &&
+      q01Chris4.syntheticImdDemonstrations.empiricalStatus === 'not_validated' &&
+      Object.values(q01Chris4.syntheticImdDemonstrations.imds).every(
+        (imd) => imd.isSyntheticFixture && imd.notAstrologicallyValidated && imd.empiricalStatus === 'not_validated'
+      ),
+    'QA22 failed: SYNTHETIC_ONLY IMD demarcation incomplete'
+  );
+  q01TestsPassed.push('QA22_synthetic_imd_strict_demarcation');
+
+  // QA23: 3-tier representation size ordering (focused < normalized < expanded)
+  const qa23Eff = q01Chris4.representationEfficiency;
+  assert(
+    qa23Eff.orderedSizeInvariantHolds &&
+      qa23Eff.focusedBytes < qa23Eff.normalizedBytes &&
+      qa23Eff.normalizedBytes < qa23Eff.expandedBytes,
+    `QA23 failed: 3-tier QIP size invariant broken (${qa23Eff.focusedBytes} < ${qa23Eff.normalizedBytes} < ${qa23Eff.expandedBytes})`
+  );
+  q01TestsPassed.push('QA23_3_tier_qip_byte_ordering');
+
+  // QA24: R07 & Q01 Registry Completeness
+  const qa24Reg = getQ01RegistrySnapshot();
+  assert(
+    Q01_R07_MATH_MODEL_SPECS.length === 22 &&
+      qa24Reg.normalizationCount === 8 &&
+      qa24Reg.aggregationCount === 8 &&
+      qa24Reg.weightingCount === 6 &&
+      qa24Reg.sensitivityCount === 6 &&
+      qa24Reg.rankingModeCount === 6 &&
+      qa24Reg.experimentModeCount === 6 &&
+      qa24Reg.explanationMethodCount === 4,
+    'QA24 failed: Q01 registry catalog counts mismatch'
+  );
+  q01TestsPassed.push('QA24_q01_registry_completeness');
+
+  // QA25: Empirical honesty + zero Node built-ins in server/services/analyticalKernel/q01*.ts
+  const q01SourceFiles = fs
+    .readdirSync(path.resolve(process.cwd(), 'server/services/analyticalKernel'))
+    .filter((f) => f.startsWith('q01') && f.endsWith('.ts'));
+  const nodeImportFound = q01SourceFiles.some((f) =>
+    /from\s+['"]node:/.test(
+      fs.readFileSync(path.resolve(process.cwd(), 'server/services/analyticalKernel', f), 'utf8')
+    )
+  );
+  assert(
+    !nodeImportFound &&
+      q01Chris4.empiricalStatus === 'not_validated' &&
+      q01Chris4.expandedDiagnostic.epistemicGuarantees.empiricalStatus === 'not_validated',
+    'QA25 failed: node:* import detected in q01*.ts or empiricalStatus !== not_validated'
+  );
+  q01TestsPassed.push('QA25_empirical_honesty_and_zero_node_builtins');
+  console.log(`Q01 (CQIF v1.0) Consolidated Suite: ALL ${q01TestsPassed.length}/25 GATES PASSED (QA01–QA25).`);
+
   const combinedBundleOutPath = path.join(outDir, 'chris4-k01-k04-pipeline-bundle.json');
   fs.writeFileSync(
     combinedBundleOutPath,
@@ -11270,6 +11703,7 @@ async function main() {
       canonicalStrengthPhase5TestsPassed,
       cs01To22Passed,
       canonicalStrengthFinalAlignmentTestsPassed,
+      q01TestsPassed,
       canonicalStrengthPhase6Benchmarks,
       chris4StrengthReconciliationSummary: {
         syntheticCasesPassed: `${syntheticSuite.passedCount}/${syntheticSuite.totalCases}`,

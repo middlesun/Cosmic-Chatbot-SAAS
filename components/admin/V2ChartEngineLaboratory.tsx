@@ -160,7 +160,9 @@ interface V2DiagnosticRunResult {
       k05Ms: number | null;
       k06Ms: number | null;
       k07Ms: number | null;
+      q01Ms?: number | null;
       totalPipelineMs: number;
+      totalWithQ01Ms?: number | null;
     };
     heapMemoryStatus?: 'measured' | 'unavailable_in_worker_isolate';
     heapMeasurementNote?: string;
@@ -183,6 +185,10 @@ interface V2DiagnosticRunResult {
       k07ConflictSummaryBytes?: number;
       k05ToK07FocusedSummaryBytes?: number;
       k05ToK07RepresentationEfficiencyBytes?: number;
+      q01QuantitativeIntelligenceBytes?: number;
+      q01FocusedSummaryBytes?: number;
+      q01NormalizedCanonicalBytes?: number;
+      q01DemosAndRegistryBytes?: number;
       analyticalRuleRegistryBytes?: number;
       canonicalStrengthDiagnosticsBytes?: number;
       verificationReportBytes: number;
@@ -383,6 +389,7 @@ interface V2DiagnosticRunResult {
   k07ConflictSummary?: Record<string, any> | null;
   k05ToK07FocusedSummary?: Record<string, any> | null;
   k05ToK07RepresentationEfficiency?: Record<string, any> | null;
+  q01QuantitativeIntelligence?: Record<string, any> | null;
   analyticalRuleRegistry?: Record<string, unknown> | null;
   canonicalStrengthDiagnostics?: CanonicalStrengthLabDiagnosticsPayload | null;
   verificationReport: {
@@ -1209,6 +1216,17 @@ const V2ChartEngineLaboratory: React.FC<V2ChartEngineLaboratoryProps> = ({ getAc
     const k07ConflictSummary = result.k07ConflictSummary ?? null;
     const k05ToK07FocusedSummary = result.k05ToK07FocusedSummary ?? null;
     const k05ToK07RepresentationEfficiency = result.k05ToK07RepresentationEfficiency ?? null;
+    const q01QuantitativeIntelligence = result.q01QuantitativeIntelligence ?? null;
+    const q01ExpandedDiagnostic = q01QuantitativeIntelligence?.expandedDiagnostic ?? null;
+    const q01FocusedSummary = q01QuantitativeIntelligence?.focusedConsumption ?? null;
+    const q01NormalizedCanonical = q01QuantitativeIntelligence?.normalizedCanonical ?? null;
+    const q01DemosAndRegistry = q01QuantitativeIntelligence
+      ? {
+          registrySnapshot: q01QuantitativeIntelligence.registrySnapshot ?? null,
+          realChartDemonstrations: q01QuantitativeIntelligence.realChartDemonstrations ?? null,
+          syntheticImdDemonstrations: q01QuantitativeIntelligence.syntheticImdDemonstrations ?? null,
+        }
+      : null;
     const analyticalRuleRegistry = result.analyticalRuleRegistry ?? null;
     const canonicalStrengthDiagnostics = result.canonicalStrengthDiagnostics ?? null;
     const combinedK01ToK04Bundle = result.k01ToK04AnalyticalBundle
@@ -1245,6 +1263,7 @@ const V2ChartEngineLaboratory: React.FC<V2ChartEngineLaboratoryProps> = ({ getAc
       k07ConflictSummary,
       k05ToK07FocusedSummary,
       k05ToK07RepresentationEfficiency,
+      q01QuantitativeIntelligence,
       analyticalRuleRegistry,
       canonicalStrengthDiagnostics,
       verificationAndProvenance,
@@ -1265,6 +1284,11 @@ const V2ChartEngineLaboratory: React.FC<V2ChartEngineLaboratoryProps> = ({ getAc
       k07ConflictSummary,
       k05ToK07FocusedSummary,
       k05ToK07RepresentationEfficiency,
+      q01QuantitativeIntelligence,
+      q01ExpandedDiagnostic,
+      q01FocusedSummary,
+      q01NormalizedCanonical,
+      q01DemosAndRegistry,
       analyticalRuleRegistry,
       canonicalStrengthDiagnostics,
       rawApiResponses,
@@ -2101,6 +2125,90 @@ const V2ChartEngineLaboratory: React.FC<V2ChartEngineLaboratoryProps> = ({ getAc
                     K01–K07 Efficiency &amp; Telemetry JSON
                     {result.runtimeTelemetry.artifactSizesBytes.k05ToK07RepresentationEfficiencyBytes
                       ? ` (${formatKb(result.runtimeTelemetry.artifactSizesBytes.k05ToK07RepresentationEfficiencyBytes)})`
+                      : ''}
+                  </span>
+                </button>
+              )}
+
+              {downloadPayloads.q01QuantitativeIntelligence && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    triggerJsonDownload(
+                      `${filePrefix}-q01-expanded-diagnostic.json`,
+                      downloadPayloads.q01QuantitativeIntelligence
+                    )
+                  }
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[#3D3830]/15 bg-[#FDFBF7] px-3 py-1.5 text-[11px] font-medium text-[#5C5449] hover:text-[#3D3830] hover:bg-[#F1ECE3] cursor-pointer"
+                >
+                  <Download className="h-3 w-3" />
+                  <span>
+                    Q01 Expanded Bundle JSON
+                    {result.runtimeTelemetry.artifactSizesBytes.q01QuantitativeIntelligenceBytes
+                      ? ` (${formatKb(result.runtimeTelemetry.artifactSizesBytes.q01QuantitativeIntelligenceBytes)})`
+                      : ''}
+                  </span>
+                </button>
+              )}
+
+              {downloadPayloads.q01NormalizedCanonical && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    triggerJsonDownload(
+                      `${filePrefix}-q01-normalized-canonical.json`,
+                      downloadPayloads.q01NormalizedCanonical
+                    )
+                  }
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[#3D3830]/15 bg-[#FDFBF7] px-3 py-1.5 text-[11px] font-medium text-[#5C5449] hover:text-[#3D3830] hover:bg-[#F1ECE3] cursor-pointer"
+                >
+                  <Download className="h-3 w-3" />
+                  <span>
+                    Q01 Normalized Canonical JSON
+                    {result.runtimeTelemetry.artifactSizesBytes.q01NormalizedCanonicalBytes
+                      ? ` (${formatKb(result.runtimeTelemetry.artifactSizesBytes.q01NormalizedCanonicalBytes)})`
+                      : ''}
+                  </span>
+                </button>
+              )}
+
+              {downloadPayloads.q01FocusedSummary && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    triggerJsonDownload(
+                      `${filePrefix}-q01-focused-summary.json`,
+                      downloadPayloads.q01FocusedSummary
+                    )
+                  }
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[#3D3830]/15 bg-[#FDFBF7] px-3 py-1.5 text-[11px] font-medium text-[#5C5449] hover:text-[#3D3830] hover:bg-[#F1ECE3] cursor-pointer"
+                >
+                  <Download className="h-3 w-3" />
+                  <span>
+                    Q01 Focused Summary JSON
+                    {result.runtimeTelemetry.artifactSizesBytes.q01FocusedSummaryBytes
+                      ? ` (${formatKb(result.runtimeTelemetry.artifactSizesBytes.q01FocusedSummaryBytes)})`
+                      : ''}
+                  </span>
+                </button>
+              )}
+
+              {downloadPayloads.q01DemosAndRegistry && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    triggerJsonDownload(
+                      `${filePrefix}-q01-demos-and-registry.json`,
+                      downloadPayloads.q01DemosAndRegistry
+                    )
+                  }
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[#3D3830]/15 bg-[#FDFBF7] px-3 py-1.5 text-[11px] font-medium text-[#5C5449] hover:text-[#3D3830] hover:bg-[#F1ECE3] cursor-pointer"
+                >
+                  <Download className="h-3 w-3" />
+                  <span>
+                    Q01 Demos &amp; Registry JSON
+                    {result.runtimeTelemetry.artifactSizesBytes.q01DemosAndRegistryBytes
+                      ? ` (${formatKb(result.runtimeTelemetry.artifactSizesBytes.q01DemosAndRegistryBytes)})`
                       : ''}
                   </span>
                 </button>
@@ -3481,6 +3589,619 @@ const V2ChartEngineLaboratory: React.FC<V2ChartEngineLaboratoryProps> = ({ getAc
               </div>
             </div>
           )}
+
+          {/* Q01 Common Quantitative Intelligence Framework (CQIF Spec v1.0) — 16 Collapsed-by-Default Sections */}
+          {result.q01QuantitativeIntelligence && (() => {
+            const q01 = result.q01QuantitativeIntelligence;
+            const qip = q01.expandedDiagnostic ?? {};
+            const q01Sections = [
+              {
+                key: 'q01_01_metadata_guarantees',
+                title: '1. Q01 Metadata & Epistemic Guarantees (QI01–QI07)',
+                badge: `composite=${String(qip.metadata?.compositeValue ?? null)} · ${qip.metadata?.empiricalStatus ?? 'not_validated'}`,
+              },
+              {
+                key: 'q01_02_registry_snapshot',
+                title: '2. Q01 Method & R07 Registry Snapshot (N01–N08, W01–W06, A01–A08, QS01–QS06)',
+                badge: `${q01.registrySnapshot?.r07ModelIds?.length ?? 0} R07 models · ${Object.keys(q01.registrySnapshot?.phase2EvaluatorLinks ?? {}).length} links`,
+              },
+              {
+                key: 'q01_03_index_definitions',
+                title: '3. Index Definitions (Real Non-Composite + SYNTHETIC_ONLY IMDs)',
+                badge: `${qip.indexDefinitions?.length ?? 0} IMDs`,
+              },
+              {
+                key: 'q01_04_eligibility_gates',
+                title: '4. G01–G10 Pre-Quantification Eligibility Audits & Violations',
+                badge: `${qip.gatingAuditRecords?.length ?? 0} audits · ${qip.governanceViolations?.length ?? 0} violations`,
+              },
+              {
+                key: 'q01_05_independence_dedup',
+                title: '5. 5-Class Evidence Independence & Overlap Deduplication Audits',
+                badge: `${qip.independenceAuditRecords?.length ?? 0} audits · ${q01.focusedConsumption?.realChartProofHighlight?.doubleCountingBlockedTotal ?? 0} deduped`,
+              },
+              {
+                key: 'q01_06_k05_transitions',
+                title: '6. K05 Modification-Aware Transition Audits (I05 vs I06 & Idempotency)',
+                badge: `${qip.transitionAuditRecords?.length ?? 0} transitions`,
+              },
+              {
+                key: 'q01_07_indicator_records',
+                title: '7. Scale-Aligned Quantitative Indicator Records (QIR — N01–N08)',
+                badge: `${qip.indicatorRecords?.length ?? 0} indicators`,
+              },
+              {
+                key: 'q01_08_competing_channels',
+                title: '8. Competing Channel Balances (S vs C via safe_competing_ratio)',
+                badge: `${qip.channelBalances?.length ?? 0} balances`,
+              },
+              {
+                key: 'q01_09_dimension_weights',
+                title: '9. Dimension Aggregations (QDR — A01–A08) & Explicit Weights (W01–W06)',
+                badge: `${qip.dimensionRecords?.length ?? 0} QDRs`,
+              },
+              {
+                key: 'q01_10_completeness',
+                title: '10. 8-State Measurement Completeness Profiles',
+                badge: `${qip.completenessProfiles?.length ?? 0} profiles`,
+              },
+              {
+                key: 'q01_11_dependability',
+                title: '11. 7-Dimension Evidence Dependability & Uncertainty Propagation',
+                badge: `${qip.dependabilityProfiles?.length ?? 0} profiles`,
+              },
+              {
+                key: 'q01_12_sensitivity',
+                title: '12. Quantitative Sensitivity Scenarios (QS01–QS06 incl. Sun 5.0R vs 6.5R)',
+                badge: `${qip.sensitivityScenarios?.length ?? 0} scenarios`,
+              },
+              {
+                key: 'q01_13_ranking_pareto',
+                title: '13. 6-Mode Subject Ranking & Pareto Multi-Objective Frontiers',
+                badge: `${qip.rankingResults?.length ?? 0} rankings · ${q01.realChartDemonstrations?.blockedCrossCategoryPairCount ?? 0} cross-cat blocked`,
+              },
+              {
+                key: 'q01_14_contribution_traces',
+                title: '14. Reverse Contribution Traces (QX01 Linear vs Non-Linear Counterfactual Refusal)',
+                badge: `${qip.contributionTraces?.length ?? 0} traces`,
+              },
+              {
+                key: 'q01_15_experiments',
+                title: '15. 6-Mode Controlled Analytical Experiments (mutatedBaseline: false)',
+                badge: `${qip.experimentRuns?.length ?? 0} runs (SYNTHETIC_ONLY demos)`,
+              },
+              {
+                key: 'q01_16_efficiency_telemetry',
+                title: '16. 3-Tier QIP UTF-8 Efficiency (Focused < Normalized < Expanded) & 12-Stage Telemetry',
+                badge: q01.representationEfficiency?.orderedSizeInvariantHolds
+                  ? `q01Ms=${q01.totalDurationMs ?? 0}ms · strictly ordered`
+                  : `q01Ms=${q01.totalDurationMs ?? 0}ms`,
+              },
+            ];
+
+            return (
+              <div className="rounded-2xl border border-[#3D3830]/15 bg-[#FAF7F2] p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="text-sm font-medium text-[#3D3830]">
+                      Q01 Quantitative Intelligence Kernel (CQIF Spec v1.0 · Non-Composite Real Proofs + Synthetic Demos)
+                    </div>
+                    <p className="text-[11px] text-[#5C5449]">
+                      12 deterministic non-circular stages downstream of K01–K07 · compositeValue=null on real charts · empiricalStatus=not_validated
+                    </p>
+                  </div>
+                  <div className="font-mono text-[11px] text-[#5C5449] tabular-nums">
+                    {q01.pipelineVersion} · q01Ms={result.runtimeTelemetry.analyticalKernelStageDurationsMs?.q01Ms ?? q01.totalDurationMs ?? '—'}ms · totalWithQ01Ms={result.runtimeTelemetry.analyticalKernelStageDurationsMs?.totalWithQ01Ms ?? '—'}ms
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-2 font-mono text-[11px] tabular-nums">
+                  <div className="rounded-xl border border-[#3D3830]/10 bg-[#FDFBF7] px-3 py-2">
+                    <div className="font-sans text-[10px] text-[#8B8275]">Real Composite</div>
+                    <div className="text-[#3D3830] font-medium mt-0.5">
+                      {String(qip.metadata?.compositeValue ?? null)}
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-[#3D3830]/10 bg-[#FDFBF7] px-3 py-2">
+                    <div className="font-sans text-[10px] text-[#8B8275]">QIRs / QDRs</div>
+                    <div className="text-[#3D3830] font-medium mt-0.5">
+                      {qip.indicatorRecords?.length ?? 0} / {qip.dimensionRecords?.length ?? 0}
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-[#3D3830]/10 bg-[#FDFBF7] px-3 py-2">
+                    <div className="font-sans text-[10px] text-[#8B8275]">D1 DCI / Sun Ratio</div>
+                    <div className="text-[#3D3830] font-medium mt-0.5">
+                      {q01.focusedConsumption?.realChartProofHighlight?.d1DciNormalized ?? '—'} /{' '}
+                      {q01.focusedConsumption?.realChartProofHighlight?.shadbalaSunRupaRatio ?? '—'}
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-[#3D3830]/10 bg-[#FDFBF7] px-3 py-2">
+                    <div className="font-sans text-[10px] text-[#8B8275]">Overlap Dedup / PML</div>
+                    <div className="text-[#3D3830] font-medium mt-0.5">
+                      {q01.focusedConsumption?.realChartProofHighlight?.doubleCountingBlockedTotal ?? 0} /{' '}
+                      {qip.transitionAuditRecords?.length ?? 0}
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-[#3D3830]/10 bg-[#FDFBF7] px-3 py-2">
+                    <div className="font-sans text-[10px] text-[#8B8275]">3-Tier Size (F &lt; N &lt; E)</div>
+                    <div className="text-[#2D6A4F] font-medium mt-0.5">
+                      {formatKb(q01.representationEfficiency?.focusedBytes)} &lt;{' '}
+                      {formatKb(q01.representationEfficiency?.normalizedBytes)} &lt;{' '}
+                      {formatKb(q01.representationEfficiency?.expandedBytes)}
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-[#3D3830]/10 bg-[#FDFBF7] px-3 py-2">
+                    <div className="font-sans text-[10px] text-[#8B8275]">Source Immutable</div>
+                    <div className="text-[#2D6A4F] font-medium mt-0.5">
+                      {String(q01.sourceChartImmutabilityVerified === true)}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  {q01Sections.map((sec) => {
+                    const isOpen = Boolean(expandedKernelSections[sec.key]);
+                    return (
+                      <div
+                        key={sec.key}
+                        className="rounded-xl border border-[#3D3830]/12 bg-[#FDFBF7] overflow-hidden"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => toggleKernelSection(sec.key)}
+                          className="w-full flex items-center justify-between gap-3 px-3.5 py-2.5 text-left hover:bg-[#F1ECE3]/60 transition-colors cursor-pointer"
+                        >
+                          <div className="flex items-center gap-2 text-xs font-medium text-[#3D3830]">
+                            {isOpen ? (
+                              <ChevronDown className="h-3.5 w-3.5 text-[#8B8275]" />
+                            ) : (
+                              <ChevronRight className="h-3.5 w-3.5 text-[#8B8275]" />
+                            )}
+                            <span>{sec.title}</span>
+                          </div>
+                          <span className="font-mono text-[10px] text-[#5C5449] tabular-nums">
+                            {sec.badge}
+                          </span>
+                        </button>
+
+                        {isOpen && (
+                          <div className="border-t border-[#3D3830]/10 px-3.5 py-3 text-[11px] text-[#5C5449] space-y-2.5">
+                            {sec.key === 'q01_01_metadata_guarantees' && (
+                              <div className="space-y-2 font-mono text-[10px]">
+                                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                                  <div>Schema: <strong className="text-[#3D3830]">{qip.metadata?.schemaVersion}</strong></div>
+                                  <div>Registry: <strong className="text-[#3D3830]">{qip.metadata?.registryVersion}</strong></div>
+                                  <div>Policy Tier: <strong className="text-[#3D3830]">{qip.metadata?.usagePolicyTier}</strong></div>
+                                  <div>Composite: <strong className="text-[#3D3830]">{String(qip.metadata?.compositeValue ?? null)} (auth={String(qip.metadata?.compositeAuthorized)})</strong></div>
+                                </div>
+                                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                                  {Object.entries(qip.epistemicGuarantees ?? {}).map(([gk, gv]) => (
+                                    <div key={gk} className="rounded border border-[#3D3830]/10 bg-[#FAF7F2] px-2 py-1">
+                                      <span className="text-[#8B8275]">{gk}:</span>{' '}
+                                      <strong className="text-[#3D3830]">{String(gv)}</strong>
+                                    </div>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
+
+                            {sec.key === 'q01_02_registry_snapshot' && (
+                              <div className="space-y-2 font-mono text-[10px]">
+                                <div>
+                                  Normalization={q01.registrySnapshot?.normalizationCount ?? 0} · Aggregation={q01.registrySnapshot?.aggregationCount ?? 0} · Weighting={q01.registrySnapshot?.weightingCount ?? 0} · Sensitivity={q01.registrySnapshot?.sensitivityCount ?? 0} · Ranking={q01.registrySnapshot?.rankingModeCount ?? 0} · Experiments={q01.registrySnapshot?.experimentModeCount ?? 0} · Explain={q01.registrySnapshot?.explanationMethodCount ?? 0}
+                                </div>
+                                <div className="flex flex-wrap gap-1.5">
+                                  {(q01.registrySnapshot?.r07ModelIds ?? []).map((id: string) => (
+                                    <span key={id} className="rounded border border-[#3D3830]/15 bg-[#FAF7F2] px-1.5 py-0.5 text-[#3D3830]">
+                                      {id}
+                                    </span>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
+
+                            {sec.key === 'q01_03_index_definitions' && (
+                              <div className="overflow-x-auto">
+                                <table className="w-full text-left font-mono text-[10px] tabular-nums">
+                                  <thead>
+                                    <tr className="border-b border-[#3D3830]/10 text-[#8B8275]">
+                                      <th className="py-1 pr-2">Index ID</th>
+                                      <th className="py-1 pr-2">Origin</th>
+                                      <th className="py-1 pr-2">Tier</th>
+                                      <th className="py-1 pr-2">Top Agg</th>
+                                      <th className="py-1">Composite Auth</th>
+                                    </tr>
+                                  </thead>
+                                  <tbody className="divide-y divide-[#3D3830]/8 text-[#3D3830]">
+                                    {(qip.indexDefinitions ?? []).map((idx: any) => (
+                                      <tr key={idx.indexId}>
+                                        <td className="py-1 pr-2">{idx.indexId}</td>
+                                        <td className="py-1 pr-2">
+                                          {idx.isSyntheticFixture ? 'SYNTHETIC_ONLY (unvalidated)' : 'Real Chart Proof'}
+                                        </td>
+                                        <td className="py-1 pr-2">{idx.usagePolicyTier}</td>
+                                        <td className="py-1 pr-2">{idx.topLevelAggregationMethodId ?? 'none'}</td>
+                                        <td className="py-1">{String(idx.compositeAggregationAuthorized)}</td>
+                                      </tr>
+                                    ))}
+                                  </tbody>
+                                </table>
+                              </div>
+                            )}
+
+                            {sec.key === 'q01_04_eligibility_gates' && (
+                              <div className="overflow-x-auto max-h-60 overflow-y-auto">
+                                <table className="w-full text-left font-mono text-[10px] tabular-nums">
+                                  <thead>
+                                    <tr className="border-b border-[#3D3830]/10 text-[#8B8275]">
+                                      <th className="py-1 pr-2">Subject</th>
+                                      <th className="py-1 pr-2">Indicator</th>
+                                      <th className="py-1 pr-2">Eligible</th>
+                                      <th className="py-1 pr-2">State</th>
+                                      <th className="py-1">Blocking Gates</th>
+                                    </tr>
+                                  </thead>
+                                  <tbody className="divide-y divide-[#3D3830]/8 text-[#3D3830]">
+                                    {(qip.gatingAuditRecords ?? []).map((g: any) => (
+                                      <tr key={g.auditId}>
+                                        <td className="py-1 pr-2">{g.entityId}</td>
+                                        <td className="py-1 pr-2">{g.indicatorKey}</td>
+                                        <td className="py-1 pr-2">{String(g.overallEligible)}</td>
+                                        <td className="py-1 pr-2">{g.resultingMeasurementState}</td>
+                                        <td className="py-1">{(g.blockingGates ?? []).join(', ') || 'none'}</td>
+                                      </tr>
+                                    ))}
+                                  </tbody>
+                                </table>
+                              </div>
+                            )}
+
+                            {sec.key === 'q01_05_independence_dedup' && (
+                              <div className="overflow-x-auto max-h-60 overflow-y-auto">
+                                <table className="w-full text-left font-mono text-[10px] tabular-nums">
+                                  <thead>
+                                    <tr className="border-b border-[#3D3830]/10 text-[#8B8275]">
+                                      <th className="py-1 pr-2">Subject</th>
+                                      <th className="py-1 pr-2">Candidates</th>
+                                      <th className="py-1 pr-2">Accepted</th>
+                                      <th className="py-1 pr-2">Blocked Double-Count</th>
+                                      <th className="py-1">Overlap Groups</th>
+                                    </tr>
+                                  </thead>
+                                  <tbody className="divide-y divide-[#3D3830]/8 text-[#3D3830]">
+                                    {(qip.independenceAuditRecords ?? []).map((a: any) => (
+                                      <tr key={a.auditId}>
+                                        <td className="py-1 pr-2">{a.entityId}</td>
+                                        <td className="py-1 pr-2">{a.candidateEvidenceIds?.length ?? 0}</td>
+                                        <td className="py-1 pr-2">{a.acceptedEvidenceIds?.length ?? 0}</td>
+                                        <td className="py-1 pr-2">{a.doubleCountingBlockedCount ?? 0}</td>
+                                        <td className="py-1">
+                                          {(a.overlapGroups ?? []).map((g: any) => g.category).join(', ') || 'none'}
+                                        </td>
+                                      </tr>
+                                    ))}
+                                  </tbody>
+                                </table>
+                              </div>
+                            )}
+
+                            {sec.key === 'q01_06_k05_transitions' && (
+                              <div className="overflow-x-auto max-h-60 overflow-y-auto">
+                                <table className="w-full text-left font-mono text-[10px] tabular-nums">
+                                  <thead>
+                                    <tr className="border-b border-[#3D3830]/10 text-[#8B8275]">
+                                      <th className="py-1 pr-2">Entity</th>
+                                      <th className="py-1 pr-2">Property</th>
+                                      <th className="py-1 pr-2">Original → Modified</th>
+                                      <th className="py-1 pr-2">Separation Flag</th>
+                                      <th className="py-1">Residual</th>
+                                    </tr>
+                                  </thead>
+                                  <tbody className="divide-y divide-[#3D3830]/8 text-[#3D3830]">
+                                    {(qip.transitionAuditRecords ?? []).slice(0, 40).map((t: any) => (
+                                      <tr key={t.transitionId}>
+                                        <td className="py-1 pr-2">{t.entityId}</td>
+                                        <td className="py-1 pr-2">{t.targetProperty}</td>
+                                        <td className="py-1 pr-2">{t.originalStatus} → {t.modifiedStatus}</td>
+                                        <td className="py-1 pr-2">{t.separationFlag}</td>
+                                        <td className="py-1">{t.residualStatus}</td>
+                                      </tr>
+                                    ))}
+                                  </tbody>
+                                </table>
+                              </div>
+                            )}
+
+                            {sec.key === 'q01_07_indicator_records' && (
+                              <div className="overflow-x-auto max-h-64 overflow-y-auto">
+                                <table className="w-full text-left font-mono text-[10px] tabular-nums">
+                                  <thead>
+                                    <tr className="border-b border-[#3D3830]/10 text-[#8B8275]">
+                                      <th className="py-1 pr-2">Entity</th>
+                                      <th className="py-1 pr-2">Indicator</th>
+                                      <th className="py-1 pr-2">Property / Method</th>
+                                      <th className="py-1 pr-2">Raw → Norm</th>
+                                      <th className="py-1">State / Card</th>
+                                    </tr>
+                                  </thead>
+                                  <tbody className="divide-y divide-[#3D3830]/8 text-[#3D3830]">
+                                    {(qip.indicatorRecords ?? []).map((ind: any) => (
+                                      <tr key={ind.indicatorId}>
+                                        <td className="py-1 pr-2">{ind.entityId}</td>
+                                        <td className="py-1 pr-2">{ind.indicatorKey}</td>
+                                        <td className="py-1 pr-2">{ind.property} · {ind.normalizationMethodId}</td>
+                                        <td className="py-1 pr-2">
+                                          {String(ind.rawValue)} → {ind.normalizedValue ?? 'null'}
+                                        </td>
+                                        <td className="py-1">
+                                          {ind.measurementState} · card={String(ind.scale?.isCardinalized)}
+                                        </td>
+                                      </tr>
+                                    ))}
+                                  </tbody>
+                                </table>
+                              </div>
+                            )}
+
+                            {sec.key === 'q01_08_competing_channels' && (
+                              <div className="overflow-x-auto">
+                                <table className="w-full text-left font-mono text-[10px] tabular-nums">
+                                  <thead>
+                                    <tr className="border-b border-[#3D3830]/10 text-[#8B8275]">
+                                      <th className="py-1 pr-2">Index / Entity</th>
+                                      <th className="py-1 pr-2">S / C</th>
+                                      <th className="py-1 pr-2">Net / Combined</th>
+                                      <th className="py-1 pr-2">RelOrient / RelBal</th>
+                                      <th className="py-1">High Tension</th>
+                                    </tr>
+                                  </thead>
+                                  <tbody className="divide-y divide-[#3D3830]/8 text-[#3D3830]">
+                                    {(qip.channelBalances ?? []).map((ch: any) => (
+                                      <tr key={ch.channelBalanceId}>
+                                        <td className="py-1 pr-2">{ch.indexId} · {ch.entityId}</td>
+                                        <td className="py-1 pr-2">{ch.supportingSumS} / {ch.constrainingSumC}</td>
+                                        <td className="py-1 pr-2">{ch.netBalance} / {ch.combinedIntensity}</td>
+                                        <td className="py-1 pr-2">
+                                          {ch.relativeOrientation ?? 'null'} / {ch.relativeBalance ?? 'null'}
+                                        </td>
+                                        <td className="py-1">{String(ch.highCoexistenceTension)}</td>
+                                      </tr>
+                                    ))}
+                                  </tbody>
+                                </table>
+                              </div>
+                            )}
+
+                            {sec.key === 'q01_09_dimension_weights' && (
+                              <div className="space-y-2.5">
+                                <div className="overflow-x-auto">
+                                  <table className="w-full text-left font-mono text-[10px] tabular-nums">
+                                    <thead>
+                                      <tr className="border-b border-[#3D3830]/10 text-[#8B8275]">
+                                        <th className="py-1 pr-2">Index / Dim</th>
+                                        <th className="py-1 pr-2">Entity</th>
+                                        <th className="py-1 pr-2">Agg / Weight</th>
+                                        <th className="py-1 pr-2">Scalar</th>
+                                        <th className="py-1">State</th>
+                                      </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-[#3D3830]/8 text-[#3D3830]">
+                                      {(qip.dimensionRecords ?? []).map((d: any) => (
+                                        <tr key={d.dimensionRecordId}>
+                                          <td className="py-1 pr-2">{d.dimensionId}</td>
+                                          <td className="py-1 pr-2">{d.entityId}</td>
+                                          <td className="py-1 pr-2">{d.aggregationMethodId} / {d.weightingPolicyId ?? 'none'}</td>
+                                          <td className="py-1 pr-2">{d.scalarValue ?? 'null (vector kept)'}</td>
+                                          <td className="py-1">{d.measurementState}</td>
+                                        </tr>
+                                      ))}
+                                    </tbody>
+                                  </table>
+                                </div>
+                                {q01.syntheticImdDemonstrations?.weightingMatrixW01ToW06 && (
+                                  <div className="rounded-lg border border-[#B8965A]/30 bg-[#FAF7F2] p-2 font-mono text-[10px]">
+                                    <div className="text-[#6B5120] font-medium mb-1">
+                                      SYNTHETIC_ONLY W01–W06 Explicit Weighting Matrix (unvalidated demo):
+                                    </div>
+                                    {Object.entries(q01.syntheticImdDemonstrations.weightingMatrixW01ToW06).map(
+                                      ([wid, wmap]: [string, any]) => (
+                                        <div key={wid} className="text-[#3D3830]">
+                                          {wid}: {Object.entries(wmap).map(([k, v]) => `${k}=${v}`).join(' · ')}
+                                        </div>
+                                      )
+                                    )}
+                                  </div>
+                                )}
+                              </div>
+                            )}
+
+                            {sec.key === 'q01_10_completeness' && (
+                              <div className="overflow-x-auto">
+                                <table className="w-full text-left font-mono text-[10px] tabular-nums">
+                                  <thead>
+                                    <tr className="border-b border-[#3D3830]/10 text-[#8B8275]">
+                                      <th className="py-1 pr-2">Entity</th>
+                                      <th className="py-1 pr-2">Measured / Denom</th>
+                                      <th className="py-1 pr-2">Mandatory OK</th>
+                                      <th className="py-1 pr-2">Rollup Blocked</th>
+                                      <th className="py-1">Status</th>
+                                    </tr>
+                                  </thead>
+                                  <tbody className="divide-y divide-[#3D3830]/8 text-[#3D3830]">
+                                    {(qip.completenessProfiles ?? []).map((c: any) => (
+                                      <tr key={c.completenessId}>
+                                        <td className="py-1 pr-2">{c.entityId}</td>
+                                        <td className="py-1 pr-2">{c.countsByState?.measured ?? 0}/{c.eligibleDenominator ?? c.declaredTotalCount} ({c.measuredRatio})</td>
+                                        <td className="py-1 pr-2">{String(c.mandatoryPrerequisitesSatisfied)}</td>
+                                        <td className="py-1 pr-2">{String(c.compositeRollupBlocked)}</td>
+                                        <td className="py-1">{c.status}</td>
+                                      </tr>
+                                    ))}
+                                  </tbody>
+                                </table>
+                              </div>
+                            )}
+
+                            {sec.key === 'q01_11_dependability' && (
+                              <div className="overflow-x-auto">
+                                <table className="w-full text-left font-mono text-[10px] tabular-nums">
+                                  <thead>
+                                    <tr className="border-b border-[#3D3830]/10 text-[#8B8275]">
+                                      <th className="py-1 pr-2">Entity</th>
+                                      <th className="py-1 pr-2">Ceiling</th>
+                                      <th className="py-1 pr-2">Mandatory Min / Alt Best</th>
+                                      <th className="py-1">Issue Taints</th>
+                                    </tr>
+                                  </thead>
+                                  <tbody className="divide-y divide-[#3D3830]/8 text-[#3D3830]">
+                                    {(qip.dependabilityProfiles ?? []).map((dp: any) => (
+                                      <tr key={dp.dependabilityId}>
+                                        <td className="py-1 pr-2">{dp.entityId}</td>
+                                        <td className="py-1 pr-2">{dp.overallDependabilityCeiling}</td>
+                                        <td className="py-1 pr-2">{dp.mandatoryPathMinValue ?? '—'} / {dp.alternativePathBestValue ?? '—'}</td>
+                                        <td className="py-1">{(dp.issueRegisterTaints ?? []).join(', ') || 'none'}</td>
+                                      </tr>
+                                    ))}
+                                  </tbody>
+                                </table>
+                              </div>
+                            )}
+
+                            {sec.key === 'q01_12_sensitivity' && (
+                              <div className="overflow-x-auto max-h-60 overflow-y-auto">
+                                <table className="w-full text-left font-mono text-[10px] tabular-nums">
+                                  <thead>
+                                    <tr className="border-b border-[#3D3830]/10 text-[#8B8275]">
+                                      <th className="py-1 pr-2">Code</th>
+                                      <th className="py-1 pr-2">Entity</th>
+                                      <th className="py-1 pr-2">Base</th>
+                                      <th className="py-1 pr-2">[Min, Max]</th>
+                                      <th className="py-1 pr-2">Pass/Fail Flip</th>
+                                      <th className="py-1">Class</th>
+                                    </tr>
+                                  </thead>
+                                  <tbody className="divide-y divide-[#3D3830]/8 text-[#3D3830]">
+                                    {(qip.sensitivityScenarios ?? []).map((sc: any) => (
+                                      <tr key={sc.scenarioId}>
+                                        <td className="py-1 pr-2">{sc.scenarioCode}</td>
+                                        <td className="py-1 pr-2">{sc.entityId}</td>
+                                        <td className="py-1 pr-2">{sc.baselineValue ?? 'null'}</td>
+                                        <td className="py-1 pr-2">[{sc.minObserved ?? '—'}, {sc.maxObserved ?? '—'}]</td>
+                                        <td className="py-1 pr-2">{String(sc.passFailFlipped)}</td>
+                                        <td className="py-1">{sc.stabilityClass ?? '—'}</td>
+                                      </tr>
+                                    ))}
+                                  </tbody>
+                                </table>
+                              </div>
+                            )}
+
+                            {sec.key === 'q01_13_ranking_pareto' && (
+                              <div className="overflow-x-auto">
+                                <table className="w-full text-left font-mono text-[10px]">
+                                  <thead>
+                                    <tr className="border-b border-[#3D3830]/10 text-[#8B8275]">
+                                      <th className="py-1 pr-2">Mode</th>
+                                      <th className="py-1 pr-2">Ordered Groups</th>
+                                      <th className="py-1 pr-2">Pareto Frontier</th>
+                                      <th className="py-1">Incomparable / Blocked</th>
+                                    </tr>
+                                  </thead>
+                                  <tbody className="divide-y divide-[#3D3830]/8 text-[#3D3830]">
+                                    {(qip.rankingResults ?? []).map((rk: any) => (
+                                      <tr key={rk.rankingId}>
+                                        <td className="py-1 pr-2">{rk.modeId} ({rk.modeKey})</td>
+                                        <td className="py-1 pr-2">{JSON.stringify(rk.orderedGroups)}</td>
+                                        <td className="py-1 pr-2">{(rk.paretoFrontierIds ?? []).join(', ')}</td>
+                                        <td className="py-1">{rk.incomparablePairs?.length ?? 0} pairs</td>
+                                      </tr>
+                                    ))}
+                                  </tbody>
+                                </table>
+                              </div>
+                            )}
+
+                            {sec.key === 'q01_14_contribution_traces' && (
+                              <div className="space-y-2 font-mono text-[10px]">
+                                {(qip.contributionTraces ?? []).map((tr: any) => (
+                                  <div key={tr.traceId} className="rounded-lg border border-[#3D3830]/10 bg-[#FAF7F2] p-2 space-y-1">
+                                    <div className="text-[#3D3830] font-medium">
+                                      {tr.aggregationMethodId} ({tr.explanationMethodId}) · linearAttributionSupported={String(tr.linearAttributionSupported)}
+                                      {tr.shareSum !== null && tr.shareSum !== undefined ? ` · sumShares=${tr.shareSum}` : ''}
+                                    </div>
+                                    {tr.attributionUnavailableReason && (
+                                      <div className="text-[#7A3E36]">{tr.attributionUnavailableReason}</div>
+                                    )}
+                                    {tr.linearShares && (
+                                      <div>
+                                        Linear Shares: {tr.linearShares.map((s: any) => `${s.key}=${s.contributionShare}`).join(' · ')}
+                                      </div>
+                                    )}
+                                    <div>
+                                      Counterfactuals: {(tr.counterfactualAblationDeltas ?? []).map((c: any) => `${c.key}:Δ=${c.delta}`).join(' · ')}
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+
+                            {sec.key === 'q01_15_experiments' && (
+                              <div className="space-y-2">
+                                <div className="rounded border border-[#B8965A]/30 bg-[#FAF7F2] px-2.5 py-1.5 text-[10px] font-medium text-[#6B5120]">
+                                  {q01.syntheticImdDemonstrations?.bannerNotice}
+                                </div>
+                                <div className="overflow-x-auto">
+                                  <table className="w-full text-left font-mono text-[10px] tabular-nums">
+                                    <thead>
+                                      <tr className="border-b border-[#3D3830]/10 text-[#8B8275]">
+                                        <th className="py-1 pr-2">Mode</th>
+                                        <th className="py-1 pr-2">Base → Exp</th>
+                                        <th className="py-1 pr-2">Delta</th>
+                                        <th className="py-1">Baseline Mutated</th>
+                                      </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-[#3D3830]/8 text-[#3D3830]">
+                                      {(qip.experimentRuns ?? []).map((ex: any) => (
+                                        <tr key={ex.experimentId}>
+                                          <td className="py-1 pr-2">{ex.modeId} ({ex.modeKey})</td>
+                                          <td className="py-1 pr-2">{ex.baselineValue ?? 'null'} → {ex.experimentalValue ?? 'null'}</td>
+                                          <td className="py-1 pr-2">{ex.delta ?? 'null'}</td>
+                                          <td className="py-1">{String(ex.baselineMutated)}</td>
+                                        </tr>
+                                      ))}
+                                    </tbody>
+                                  </table>
+                                </div>
+                              </div>
+                            )}
+
+                            {sec.key === 'q01_16_efficiency_telemetry' && (
+                              <div className="space-y-2 font-mono text-[10px] tabular-nums">
+                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                                  <div className="rounded border border-[#3D3830]/10 bg-[#FAF7F2] p-2">
+                                    Focused: <strong>{formatKb(q01.representationEfficiency?.focusedBytes)}</strong>
+                                  </div>
+                                  <div className="rounded border border-[#3D3830]/10 bg-[#FAF7F2] p-2">
+                                    Normalized: <strong>{formatKb(q01.representationEfficiency?.normalizedBytes)}</strong>
+                                  </div>
+                                  <div className="rounded border border-[#3D3830]/10 bg-[#FAF7F2] p-2">
+                                    Expanded: <strong>{formatKb(q01.representationEfficiency?.expandedBytes)}</strong>
+                                  </div>
+                                </div>
+                                <div>
+                                  12 Stages: {(q01.stageTelemetry ?? []).map((st: any) => `S${st.stageNumber}=${st.durationMs}ms`).join(' · ')}
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })()}
         </div>
       )}
 

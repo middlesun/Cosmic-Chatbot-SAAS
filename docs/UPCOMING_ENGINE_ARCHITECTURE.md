@@ -2,6 +2,7 @@
 
 > **Status:** Upcoming Implementation Blueprint (Brainstorming & Design Locked)  
 > **Scope:** Next-generation Chat & Consultation Engine (Vedic first, mirrored for Western next). Covers pre-computed chart intelligence, Desh-Kaal-Patra life-context onboarding, TypeSafe **Jev** System-1 routing, 100–200 Canonical Question Playbooks, the Formula & Priority Library, Convergence-driven scoring, and Optional Multi-Lens Deep Audits.
+> **Analytical & Quantitative Kernels Implemented:** `K01`–`K07` (`docs/ANALYTICAL_KERNEL_K07.md`) and `Q01` / CQIF v1.0 (`docs/QUANTITATIVE_KERNEL_Q01.md`, strictly `empiricalStatus: 'not_validated'`, upstream of future `Q02`–`Q08` / `K08`–`K10`).
 
 ---
 

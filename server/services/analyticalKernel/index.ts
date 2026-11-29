@@ -45,4 +45,12 @@ export * from './k07AlignmentAndDetection';
 export * from './k07ClassificationAndMath';
 export * from './k07ReconciliationEngine';
 export * from './k05k07Pipeline';
-
+export * from './q01Types';
+export * from './q01Registry';
+export * from './q01EligibilityAndIndependence';
+export * from './q01Normalization';
+export * from './q01WeightingAndAggregation';
+export * from './q01CompletenessAndDependability';
+export * from './q01Sensitivity';
+export * from './q01RankingAndTracing';
+export * from './q01Pipeline';
