@@ -106,7 +106,14 @@ const CORE_R04_RULES: R04AuthorityRuleDefinition[] = [
     applicableAnalyticalObjective: 'planetary_quantitative_capacity',
     applicableSubjects: [...CLASSICAL_SEVEN],
     requiredEvidence: {
-      observationCodes: ['SHADBALA_MAJOR_SIX_BALA', 'SHADBALA_SUBCOMPONENT_BUCKET', 'ISHTA_KASHTA_PHALA'],
+      observationCodes: [
+        'SHADBALA_MAJOR_SIX_BALA',
+        'SHADBALA_SUBCOMPONENT_BUCKET',
+        'ISHTA_KASHTA_PHALA',
+        'CANONICAL_SHADBALA_STRENGTH',
+        'CANONICAL_SHADBALA_FAMILY',
+        'CANONICAL_ISHTA_KASHTA_PHALA',
+      ],
       families: ['quantitative'],
       minimumRequiredCount: 1,
     },
@@ -121,6 +128,7 @@ const CORE_R04_RULES: R04AuthorityRuleDefinition[] = [
       'subject_is_rahu_ketu_or_ascendant',
       'shadbala_value_is_null_or_non_finite_zero_coercion_guard',
       'provisional_ceiling_forbids_AC1_decisive_promotion',
+      'canonical_strength_never_auto_promoted_to_AC1',
       'subcomponent_double_counting_with_aggregate_forbidden',
     ],
     authorityClassification: {
@@ -128,16 +136,22 @@ const CORE_R04_RULES: R04AuthorityRuleDefinition[] = [
       provisionalCapClass: 'AC4',
       conditionalRules: [
         {
+          conditionKey: 'canonical_shadbala_complete_selected_input',
+          resultingClass: 'AC2',
+          rationale:
+            'Complete, internally verified canonical 6-family Shadbala designated selected_analytical_input qualifies as AC2 Primary quantitative capacity (never auto-granted AC1; empirical=not_validated).',
+        },
+        {
           conditionKey: 'issue_register_provisional_gate_active',
           resultingClass: 'AC4',
           rationale:
-            'While shadbalaReconciliation.authoritativeDesignation is unassigned_pending_reconciliation (docs/SHADBALA_BHAVABALA_ISSUE_REGISTER.md), Layer 1 caps Shadbala at AC4/AC5 (never AC1/AC2/AC3).',
+            'Provisional provider or incomplete/partial canonical Shadbala remains capped at AC4/AC5 under Layer 1 Universal Integrity Policy.',
         },
         {
           conditionKey: 'shadbala_subcomponent_or_ishta_overlap_sibling',
           resultingClass: 'AC5',
           rationale:
-            'Preserved subcomponents and Ishta/Kashta overlap mathematically with aggregate SHADBALA_MAJOR_SIX_BALA and classify as AC5 Background when evaluated alongside the aggregate.',
+            'Subcomponents, canonical families, provider Shadbala alongside canonical primary, and Ishta/Kashta overlap mathematically and classify as AC5 Background.',
         },
       ],
     },
@@ -389,6 +403,8 @@ const CORE_R04_RULES: R04AuthorityRuleDefinition[] = [
         'ASHTAKAVARGA_BHINNA_BAV',
         'VIMSHOPAKA_BALA_SCHEME',
         'SHADBALA_MAJOR_SIX_BALA',
+        'CANONICAL_SHADBALA_STRENGTH',
+        'CANONICAL_ISHTA_KASHTA_PHALA',
         'VEDIC_VARGA_PLACEMENT',
         'VEDIC_PLANET_OPERATING_CONDITIONS',
       ],
@@ -513,6 +529,8 @@ const CORE_R04_RULES: R04AuthorityRuleDefinition[] = [
         'BHAVA_CHALIT_HOUSE_PLACEMENT',
         'ASHTAKAVARGA_SARVA_SAV_SIGN',
         'BHAVABALA_HOUSE_STRENGTH',
+        'CANONICAL_BHAVABALA_STRENGTH',
+        'CANONICAL_BHAVABALA_COMPONENT',
       ],
       families: ['positional', 'quantitative', 'relational'],
       minimumRequiredCount: 1,
@@ -526,16 +544,23 @@ const CORE_R04_RULES: R04AuthorityRuleDefinition[] = [
       'incompatible_bhava_chalit_frame_rejected',
       'kp_placidus_cusps_never_substituted_for_bhava_chalit',
       'bhavabala_provisional_cannot_reach_AC1_or_AC2',
+      'canonical_bhavabala_never_auto_promoted_to_AC1',
     ],
     authorityClassification: {
       defaultClass: 'AC2',
       provisionalCapClass: 'AC4',
       conditionalRules: [
         {
+          conditionKey: 'canonical_bhavabala_complete_sripati',
+          resultingClass: 'AC2',
+          rationale:
+            'Complete canonical Sripati Bhava Madhya Bhavabala designated selected_analytical_input qualifies as AC2 Primary house strength (never auto-AC1).',
+        },
+        {
           conditionKey: 'bhavabala_issue_register_provisional',
           resultingClass: 'AC4',
           rationale:
-            'BHAVABALA_HOUSE_STRENGTH is capped at AC4 provisional due to Issues #1 & #6 (madhyaLon basis & Shadbala lord dependencies).',
+            'Provider or incomplete/provisional Bhavabala remains capped at AC4 due to Issues #1 & #6.',
         },
         {
           conditionKey: 'incompatible_chalit_rejected',
@@ -843,6 +868,9 @@ const CORE_R04_RULES: R04AuthorityRuleDefinition[] = [
         'VEDIC_ADVANCED_AVASTHAS',
         'VIMSHOTTARI_NATAL_MAHADASHA',
         'VIMSHOTTARI_REFERENCE_SNAPSHOT',
+        'CANONICAL_SHADBALA_STRENGTH',
+        'CANONICAL_ISHTA_KASHTA_PHALA',
+        'CANONICAL_BHAVABALA_STRENGTH',
       ],
       families: [
         'positional',

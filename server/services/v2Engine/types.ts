@@ -5,6 +5,12 @@
  * Council/Companion prompts, and database mutations.
  */
 
+import type {
+  FocusedConsumptionStrengthTier,
+  NormalizedCanonicalStrengthTier,
+} from './canonicalStrength/consumptionProjection';
+import type { CanonicalStrengthSelectionPolicyResult } from './canonicalStrength/selectionPolicy';
+
 export type BirthTimePrecision = 'exact' | 'approximate' | 'sunrise_unknown' | 'unknown';
 
 export type DstFoldDisambiguation = 'earlier_occurrence' | 'later_occurrence';
@@ -914,8 +920,18 @@ export interface LayerBMasterChartRecord {
   providerExtendedDatasets?: Record<string, unknown> | null;
   supplementaryIntegration?: SupplementaryIntegrationReport | null;
   localModules?: LocalModulesEnvelopeBundle;
+  canonicalStrength?: LayerBMasterCanonicalStrengthBundle | null;
   datasetManifest?: DatasetCompletenessManifest;
   remainingClassicalGaps: RemainingClassicalGapItem[];
+}
+
+export interface LayerBMasterCanonicalStrengthBundle {
+  schemaVersion: 'v2.canonical_strength.1.0';
+  chartFingerprint: string;
+  empiricalStatus: 'not_validated';
+  normalized_canonical: NormalizedCanonicalStrengthTier;
+  focused_consumption: FocusedConsumptionStrengthTier;
+  selectionPolicy: CanonicalStrengthSelectionPolicyResult;
 }
 
 /**

@@ -18,6 +18,7 @@
 
 import { evaluateDatasetCompleteness } from './datasetManifest';
 import {
+  buildCanonicalStrengthMasterBundle,
   buildDisabledLocalModuleEnvelopes,
   buildPhase4LocalModuleEnvelopes,
   computePhase4LocalCalculationsForFrame,
@@ -273,6 +274,7 @@ export function compileV2FoundationalChart(
           }
         : {}),
     };
+    layerBMaster.canonicalStrength = buildCanonicalStrengthMasterBundle(layerBMaster);
     layerBMaster.datasetManifest = evaluateDatasetCompleteness(layerBMaster);
   }
 

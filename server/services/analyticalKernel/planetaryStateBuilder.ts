@@ -126,11 +126,28 @@ export function buildInitialPlanetaryStates(
           const m = getMetric(item, metric);
           if (m) pushObs(rec, 'capacity', item, `shadbala_${metric}`, m.value, m.unit);
         }
+      } else if (code === 'CANONICAL_SHADBALA_STRENGTH') {
+        for (const metric of [
+          'total_virupas',
+          'total_rupas',
+          'required_rupas',
+          'strength_ratio',
+          'meets_minimum_threshold',
+          'selection_source_role',
+        ]) {
+          const m = getMetric(item, metric);
+          if (m) pushObs(rec, 'capacity', item, `canonical_shadbala_${metric}`, m.value, m.unit);
+        }
       } else if (code === 'ISHTA_KASHTA_PHALA') {
         const ishta = getMetric(item, 'ishta_phala');
         const kashta = getMetric(item, 'kashta_phala');
         if (ishta) pushObs(rec, 'capacity', item, 'ishta_phala', ishta.value, ishta.unit);
         if (kashta) pushObs(rec, 'vulnerability', item, 'kashta_phala', kashta.value, kashta.unit);
+      } else if (code === 'CANONICAL_ISHTA_KASHTA_PHALA') {
+        const ishta = getMetric(item, 'ishta_phala');
+        const kashta = getMetric(item, 'kashta_phala');
+        if (ishta) pushObs(rec, 'capacity', item, 'canonical_ishta_phala', ishta.value, ishta.unit);
+        if (kashta) pushObs(rec, 'vulnerability', item, 'canonical_kashta_phala', kashta.value, kashta.unit);
       } else if (code === 'ASHTAKAVARGA_BHINNA_BAV') {
         const total = getMetric(item, 'total_bindus');
         if (total) pushObs(rec, 'capacity', item, 'bav_total_bindus', total.value, total.unit);

@@ -1358,7 +1358,7 @@ async function main() {
   assert(
     regSnapAudit.totalRules === 19 &&
       (regSnapAudit.r04TotalRules ?? 0) === 27 &&
-      (regSnapAudit.r07TotalModels ?? 0) === 9,
+      (regSnapAudit.r07TotalModels ?? 0) === 14,
     `Registry snapshot completeness mismatch: K02=${regSnapAudit.totalRules}, R04=${regSnapAudit.r04TotalRules}, R07=${regSnapAudit.r07TotalModels}`
   );
 

@@ -97,7 +97,11 @@ const RAW_K02_RULES: AnalyticalRuleDefinition[] = [
     applicableSubjects: [...CLASSICAL_SEVEN],
     requiredFrames: ['vedic_lahiri'],
     requiredObservationCodes: ['SHADBALA_MAJOR_SIX_BALA'],
-    optionalObservationCodes: ['SHADBALA_SUBCOMPONENT_BUCKET'],
+    optionalObservationCodes: [
+      'SHADBALA_SUBCOMPONENT_BUCKET',
+      'CANONICAL_SHADBALA_STRENGTH',
+      'CANONICAL_SHADBALA_FAMILY',
+    ],
     citation: {
       sourceType: 'classical',
       referenceCode: 'BPHS_CH27_SHADBALA_MINIMUMS',
@@ -233,7 +237,7 @@ const RAW_K02_RULES: AnalyticalRuleDefinition[] = [
     applicableSubjects: [...CLASSICAL_SEVEN],
     requiredFrames: ['vedic_lahiri'],
     requiredObservationCodes: ['ISHTA_KASHTA_PHALA'],
-    optionalObservationCodes: [],
+    optionalObservationCodes: ['CANONICAL_ISHTA_KASHTA_PHALA'],
     citation: {
       sourceType: 'classical',
       referenceCode: 'BPHS_CH27_ISHTA_KASHTA',
@@ -902,9 +906,11 @@ const RAW_K02_RULES: AnalyticalRuleDefinition[] = [
     requiredObservationCodes: ['VEDIC_D1_PLANET_LONGITUDE'],
     optionalObservationCodes: [
       'SHADBALA_MAJOR_SIX_BALA',
+      'CANONICAL_SHADBALA_STRENGTH',
       'ASHTAKAVARGA_BHINNA_BAV',
       'VIMSHOPAKA_BALA_SCHEME',
       'ISHTA_KASHTA_PHALA',
+      'CANONICAL_ISHTA_KASHTA_PHALA',
       'VEDIC_D1_DIGNITY',
       'VEDIC_VARGA_PLACEMENT',
       'VEDIC_PLANET_OPERATING_CONDITIONS',

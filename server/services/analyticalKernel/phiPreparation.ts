@@ -121,12 +121,17 @@ function pickPrimaryFromPartialGroup(
   preferredVimshopakaId: string | null
 ): CanonicalEvidenceObject {
   const priority = (item: CanonicalEvidenceObject): number => {
+    if (item.observation.code === 'CANONICAL_SHADBALA_STRENGTH') {
+      return strVal(item, 'selection_source_role') === 'selected_analytical_input' ? 110 : 98;
+    }
     if (item.observation.code === 'SHADBALA_MAJOR_SIX_BALA') return 100;
     if (item.observation.code === 'ASHTAKAVARGA_BHINNA_BAV') return 95;
     if (preferredVimshopakaId && item.evidenceId === preferredVimshopakaId) return 90;
     if (item.observation.code === 'ISHTA_KASHTA_PHALA') return 60;
+    if (item.observation.code === 'CANONICAL_ISHTA_KASHTA_PHALA') return 58;
     if (item.observation.code === 'ASHTAKAVARGA_PRASTARA') return 40;
     if (item.observation.code === 'ASHTAKAVARGA_SHODHANA_PINDA') return 30;
+    if (item.observation.code === 'CANONICAL_SHADBALA_FAMILY') return 22;
     if (item.observation.code === 'SHADBALA_SUBCOMPONENT_BUCKET') return 20;
     return 10;
   };
@@ -274,9 +279,18 @@ export function buildPhiAndSpecialProfiles(
         .filter(
           (x) =>
             x.subject.id === planet &&
-            ['SHADBALA_MAJOR_SIX_BALA', 'SHADBALA_SUBCOMPONENT_BUCKET', 'ISHTA_KASHTA_PHALA', 'ASHTAKAVARGA_BHINNA_BAV', 'ASHTAKAVARGA_PRASTARA', 'ASHTAKAVARGA_SHODHANA_PINDA', 'VIMSHOPAKA_BALA_SCHEME'].includes(
-              x.observation.code
-            )
+            [
+              'CANONICAL_SHADBALA_STRENGTH',
+              'CANONICAL_SHADBALA_FAMILY',
+              'CANONICAL_ISHTA_KASHTA_PHALA',
+              'SHADBALA_MAJOR_SIX_BALA',
+              'SHADBALA_SUBCOMPONENT_BUCKET',
+              'ISHTA_KASHTA_PHALA',
+              'ASHTAKAVARGA_BHINNA_BAV',
+              'ASHTAKAVARGA_PRASTARA',
+              'ASHTAKAVARGA_SHODHANA_PINDA',
+              'VIMSHOPAKA_BALA_SCHEME',
+            ].includes(x.observation.code)
         );
       if (groupItems.length < 2) continue;
       const primary = pickPrimaryFromPartialGroup(groupItems, preferredVimId);
@@ -303,10 +317,14 @@ export function buildPhiAndSpecialProfiles(
     );
 
     // Extract structured P01-P04/P06 fields
-    const sbItem = directItems.find((e) => e.observation.code === 'SHADBALA_MAJOR_SIX_BALA');
-    const sbSig = state.dimensions.capacity.signals.find(
-      (s) => s.signalKey === 'shadbala_bphs_rupa_ratio'
-    );
+    const sbItem =
+      directItems.find((e) => e.observation.code === 'SHADBALA_MAJOR_SIX_BALA') ??
+      directItems.find((e) => e.observation.code === 'CANONICAL_SHADBALA_STRENGTH');
+    const sbSig =
+      state.dimensions.capacity.signals.find((s) => s.signalKey === 'shadbala_bphs_rupa_ratio') ??
+      state.dimensions.capacity.signals.find(
+        (s) => s.signalKey === 'canonical_shadbala_bphs_rupa_ratio'
+      );
 
     const bavItem = directItems.find((e) => e.observation.code === 'ASHTAKAVARGA_BHINNA_BAV');
     const bavSig = state.dimensions.capacity.signals.find(
@@ -315,10 +333,14 @@ export function buildPhiAndSpecialProfiles(
 
     const vimItem = preferredVimId ? natalById.get(preferredVimId) : undefined;
 
-    const ikItem = directItems.find((e) => e.observation.code === 'ISHTA_KASHTA_PHALA');
-    const ikSig = state.dimensions.capacity.signals.find(
-      (s) => s.signalKey === 'ishta_kashta_balance'
-    );
+    const ikItem =
+      directItems.find((e) => e.observation.code === 'ISHTA_KASHTA_PHALA') ??
+      directItems.find((e) => e.observation.code === 'CANONICAL_ISHTA_KASHTA_PHALA');
+    const ikSig =
+      state.dimensions.capacity.signals.find((s) => s.signalKey === 'ishta_kashta_balance') ??
+      state.dimensions.capacity.signals.find(
+        (s) => s.signalKey === 'canonical_ishta_kashta_balance'
+      );
 
     const vedicPos = directItems.find((e) => e.observation.code === 'VEDIC_D1_SIGN_HOUSE_PLACEMENT');
     const vedicDeg = directItems.find((e) => e.observation.code === 'VEDIC_D1_PLANET_LONGITUDE');

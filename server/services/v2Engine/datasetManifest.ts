@@ -649,6 +649,154 @@ function buildManifestDescriptors(): ManifestDescriptor[] {
       },
     },
     {
+      key: 'canonical_shadbala',
+      label: 'Canonical 6-Family Shadbala (Local Engine S04)',
+      tier: 'comprehensive_foundational_completeness',
+      temporalScope: 'natal_invariant',
+      dependencies: ['canonical_birth_instant', 'vedic_d1_positions'],
+      blockingForDownstream: [],
+      evaluate: (m) => {
+        const cs = m.canonicalStrength;
+        const summary = cs?.selectionPolicy?.datasetSummaries?.shadbala;
+        if (!cs || !summary || summary.recommendedManifestState === 'unavailable') {
+          return {
+            status: 'unavailable',
+            source: 'unavailable',
+            acquiredAtUtc: null,
+            version: m.recalculationVersion ?? V2_RECALCULATION_VERSION,
+            referenceDateIso: null,
+            limitations: ['Canonical Shadbala calculation unavailable or not computed.'],
+          };
+        }
+        return {
+          status: summary.recommendedManifestState,
+          source: 'local:canonicalStrength/shadbala',
+          acquiredAtUtc: m.generatedAtUtc ?? null,
+          version: cs.schemaVersion,
+          referenceDateIso: null,
+          limitations:
+            summary.recommendedManifestState === 'internally_verified'
+              ? []
+              : summary.caveats.length > 0
+              ? summary.caveats
+              : [
+                  `Canonical Shadbala held ${summary.recommendedManifestState} (${summary.eligibleCount}/${summary.totalEntities} COMPLETE, ${summary.provisionalCount} provisional).`,
+                ],
+        };
+      },
+    },
+    {
+      key: 'canonical_bhavabala',
+      label: 'Canonical Sripati Bhavabala (Local Engine S05)',
+      tier: 'comprehensive_foundational_completeness',
+      temporalScope: 'natal_invariant',
+      dependencies: ['canonical_birth_instant', 'vedic_d1_positions', 'canonical_shadbala'],
+      blockingForDownstream: [],
+      evaluate: (m) => {
+        const cs = m.canonicalStrength;
+        const summary = cs?.selectionPolicy?.datasetSummaries?.bhavabala;
+        if (!cs || !summary || summary.recommendedManifestState === 'unavailable') {
+          return {
+            status: 'unavailable',
+            source: 'unavailable',
+            acquiredAtUtc: null,
+            version: m.recalculationVersion ?? V2_RECALCULATION_VERSION,
+            referenceDateIso: null,
+            limitations: ['Canonical Bhavabala calculation unavailable or not computed.'],
+          };
+        }
+        return {
+          status: summary.recommendedManifestState,
+          source: `local:canonicalStrength/bhavabala (${cs.focused_consumption.canonicalHouseSystem})`,
+          acquiredAtUtc: m.generatedAtUtc ?? null,
+          version: cs.schemaVersion,
+          referenceDateIso: null,
+          limitations:
+            summary.recommendedManifestState === 'internally_verified'
+              ? []
+              : summary.caveats.length > 0
+              ? summary.caveats
+              : [
+                  `Canonical Bhavabala held ${summary.recommendedManifestState} (${summary.eligibleCount}/${summary.totalEntities} COMPLETE, ${summary.provisionalCount} provisional).`,
+                ],
+        };
+      },
+    },
+    {
+      key: 'canonical_ishta_kashta',
+      label: 'Canonical Geometric Ishta & Kashta Phala (Local Engine S06)',
+      tier: 'comprehensive_foundational_completeness',
+      temporalScope: 'natal_invariant',
+      dependencies: ['canonical_birth_instant', 'vedic_d1_positions', 'canonical_shadbala'],
+      blockingForDownstream: [],
+      evaluate: (m) => {
+        const cs = m.canonicalStrength;
+        const summary = cs?.selectionPolicy?.datasetSummaries?.ishta_kashta;
+        if (!cs || !summary || summary.recommendedManifestState === 'unavailable') {
+          return {
+            status: 'unavailable',
+            source: 'unavailable',
+            acquiredAtUtc: null,
+            version: m.recalculationVersion ?? V2_RECALCULATION_VERSION,
+            referenceDateIso: null,
+            limitations: ['Canonical Ishta/Kashta Phala calculation unavailable or not computed.'],
+          };
+        }
+        return {
+          status: summary.recommendedManifestState,
+          source: 'local:canonicalStrength/ishtaKashta',
+          acquiredAtUtc: m.generatedAtUtc ?? null,
+          version: cs.schemaVersion,
+          referenceDateIso: null,
+          limitations:
+            summary.recommendedManifestState === 'internally_verified'
+              ? []
+              : summary.caveats.length > 0
+              ? summary.caveats
+              : [
+                  `Canonical Ishta/Kashta held ${summary.recommendedManifestState} (${summary.eligibleCount}/${summary.totalEntities} COMPLETE).`,
+                ],
+        };
+      },
+    },
+    {
+      key: 'canonical_minimum_strength',
+      label: 'Canonical Minimum Shadbala Thresholds (BPHS 6.5R vs Modern 5.0R Sun)',
+      tier: 'comprehensive_foundational_completeness',
+      temporalScope: 'natal_invariant',
+      dependencies: ['canonical_shadbala'],
+      blockingForDownstream: [],
+      evaluate: (m) => {
+        const cs = m.canonicalStrength;
+        const summary = cs?.selectionPolicy?.datasetSummaries?.minimum_strength;
+        if (!cs || !summary || summary.recommendedManifestState === 'unavailable') {
+          return {
+            status: 'unavailable',
+            source: 'unavailable',
+            acquiredAtUtc: null,
+            version: m.recalculationVersion ?? V2_RECALCULATION_VERSION,
+            referenceDateIso: null,
+            limitations: ['Canonical Minimum Strength evaluation unavailable or not computed.'],
+          };
+        }
+        return {
+          status: summary.recommendedManifestState,
+          source: 'local:canonicalStrength/minimumStrength',
+          acquiredAtUtc: m.generatedAtUtc ?? null,
+          version: cs.schemaVersion,
+          referenceDateIso: null,
+          limitations:
+            summary.recommendedManifestState === 'internally_verified'
+              ? []
+              : summary.caveats.length > 0
+              ? summary.caveats
+              : [
+                  `Canonical Minimum Strength held ${summary.recommendedManifestState} (${summary.eligibleCount}/${summary.totalEntities} COMPLETE).`,
+                ],
+        };
+      },
+    },
+    {
       key: 'planetary_dignity_conditions',
       label: 'Planetary Dignity, Combustion & Essential Conditions',
       tier: 'comprehensive_foundational_completeness',

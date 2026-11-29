@@ -9,8 +9,14 @@
  */
 
 import { SIGNS } from '../../jyotishMath';
+import {
+  CLASSICAL_STRENGTH_HOUSES,
+  CLASSICAL_STRENGTH_PLANETS,
+  type StrengthCalculationRecord,
+} from '../../v2Engine/canonicalStrength/types';
+import type { CanonicalStrengthSelectionDecision } from '../../v2Engine/canonicalStrength/selectionPolicy';
 import { buildDeterministicEvidenceId } from '../lineage';
-import type { CanonicalEvidenceDraft } from '../types';
+import type { CanonicalEvidenceDraft, EvidenceVerificationMetadata } from '../types';
 import {
   asObj,
   asObjArr,
@@ -25,6 +31,83 @@ import {
   type ExtractionSharedContext,
 } from './helpers';
 import type { PositionalExtractionResult } from './positionalExtractor';
+
+function mapCanonicalStrengthVerification(
+  rec: StrengthCalculationRecord<unknown> | undefined,
+  decision?: CanonicalStrengthSelectionDecision | null
+): EvidenceVerificationMetadata {
+  if (!rec) {
+    return {
+      computational: 'unavailable',
+      methodological: 'unspecified',
+      empirical: 'not_validated',
+      propagatedTrust: 'blocked',
+      statusNotes: ['Canonical strength calculation record unavailable.'],
+    };
+  }
+  const app = rec.applicabilityStatus;
+  if (app === 'BLOCKED_INCOMPATIBLE_CONVENTION') {
+    return {
+      computational: 'incompatible',
+      methodological: 'incompatible_methodology',
+      empirical: 'not_validated',
+      propagatedTrust: 'blocked',
+      statusNotes: [...(rec.caveats ?? []), 'Canonical strength record blocked due to incompatible convention.'],
+    };
+  }
+  if (app === 'BLOCKED_MISSING_INPUT') {
+    return {
+      computational: 'unavailable',
+      methodological: 'unspecified',
+      empirical: 'not_validated',
+      propagatedTrust: 'blocked',
+      statusNotes: [
+        ...(rec.caveats ?? []),
+        `Missing required inputs: ${(rec.missingInputs ?? []).join(', ') || 'unspecified'}.`,
+      ],
+    };
+  }
+  if (
+    app === 'PROVISIONAL' ||
+    app === 'PARTIALLY_CALCULATED' ||
+    rec.computationalVerification === 'provisional' ||
+    decision?.isProvisional
+  ) {
+    return {
+      computational: 'provisional',
+      methodological: 'contested_or_uncalibrated',
+      empirical: 'not_validated',
+      propagatedTrust: 'provisional',
+      statusNotes: [
+        ...(rec.caveats ?? []),
+        ...(decision?.caveats ?? []),
+        `Canonical strength applicability=${app}; preserved as provisional without silent promotion.`,
+      ],
+    };
+  }
+  if (app === 'COMPLETE' && rec.computationalVerification === 'verified_internal') {
+    return {
+      computational: 'verified_internal',
+      methodological:
+        rec.methodologicalVerification === 'alternative_classical_convention'
+          ? 'provider_convention'
+          : 'classical_standard',
+      empirical: 'not_validated',
+      propagatedTrust: 'usable',
+      statusNotes: [
+        ...(rec.caveats ?? []),
+        `Canonical strength calculation COMPLETE & verified_internal (convention=${rec.conventionId}, empirical=not_validated).`,
+      ],
+    };
+  }
+  return {
+    computational: 'unverified',
+    methodological: 'unspecified',
+    empirical: 'not_validated',
+    propagatedTrust: 'provisional',
+    statusNotes: [...(rec.caveats ?? []), `Canonical strength applicability=${app}.`],
+  };
+}
 
 export function extractDignityAndStrengthEvidence(
   ctx: ExtractionSharedContext,
@@ -326,6 +409,426 @@ export function extractDignityAndStrengthEvidence(
       canonicalStatus: bhavaManifest?.canonicalStatus ?? 'unavailable',
       reason: 'Bhavabala house strength dataset unavailable.',
     });
+  }
+
+  // 4b. Canonical Strength Engine Outputs (Shadbala 6 families + Total, Ishta/Kashta, Bhavabala 3 components + Total)
+  // Preserved strictly alongside provider strength observations with explicit calculationId, conventionId, and selectionRole.
+  const hasVedicD1Positions =
+    ctx.manifestByKey.get('vedic_d1_positions')?.canonicalStatus !== 'unavailable' &&
+    pos.degreeEvidenceIdByKey.size > 0;
+  const canonBundle = ctx.input.natalInvariant.canonicalStrength;
+  if (canonBundle) {
+    const norm = canonBundle.normalized_canonical;
+    const focused = canonBundle.focused_consumption;
+    const sel = canonBundle.selectionPolicy;
+
+    const canSbManifest = ctx.manifestByKey.get('canonical_shadbala');
+    const canMsManifest = ctx.manifestByKey.get('canonical_minimum_strength');
+    const canIkManifest = ctx.manifestByKey.get('canonical_ishta_kashta');
+    const canBbManifest = ctx.manifestByKey.get('canonical_bhavabala');
+
+    const canSbSource = buildSourceDatasetRef('canonical_shadbala', null, canSbManifest);
+    const canMsSource = buildSourceDatasetRef('canonical_minimum_strength', null, canMsManifest);
+    const canIkSource = buildSourceDatasetRef('canonical_ishta_kashta', null, canIkManifest);
+    const canBbSource = buildSourceDatasetRef('canonical_bhavabala', null, canBbManifest);
+
+    // 4b-i. Canonical Shadbala (6 Families + Total + Minimum Strength Reference)
+    const anyPlanetSbComputable = CLASSICAL_STRENGTH_PLANETS.some((p) => {
+      const rec = norm.recordsById[norm.planetRecordRefs[p]?.shadbalaTotalVirupasId];
+      return rec && rec.applicabilityStatus !== 'BLOCKED_MISSING_INPUT';
+    });
+    if (hasVedicD1Positions && (canSbManifest?.canonicalStatus !== 'unavailable' || anyPlanetSbComputable)) {
+      for (const planet of CLASSICAL_STRENGTH_PLANETS) {
+        const refs = norm.planetRecordRefs[planet];
+        const fPlanet = focused.planetStrengths[planet];
+        const sbDecision = sel.shadbalaByPlanet[planet];
+        const msDecision = sel.minimumStrengthByPlanet[planet];
+        const pDegId = pos.degreeEvidenceIdByKey.get(`vedic_lahiri:${planet}`);
+
+        const familySpecs: Array<{
+          key: 'sthana' | 'dig' | 'kala' | 'cheshta' | 'naisargika' | 'drik';
+          label: string;
+          recId: string;
+        }> = [
+          { key: 'sthana', label: 'Sthana Bala', recId: refs.familyIds.sthanaTotal },
+          { key: 'dig', label: 'Dig Bala', recId: refs.familyIds.dig },
+          { key: 'kala', label: 'Kala Bala', recId: refs.familyIds.kalaTotal },
+          { key: 'cheshta', label: 'Cheshta Bala', recId: refs.familyIds.cheshtaShadbala },
+          { key: 'naisargika', label: 'Naisargika Bala', recId: refs.familyIds.naisargika },
+          { key: 'drik', label: 'Drik Bala', recId: refs.familyIds.drik },
+        ];
+
+        const familyEvidenceIds: string[] = [];
+        const familyValues: Record<string, number | null> = {};
+
+        for (const fSpec of familySpecs) {
+          const famRec = norm.recordsById[fSpec.recId];
+          if (!famRec) continue;
+          const famVal = numOrNull(famRec.rawResult);
+          familyValues[fSpec.key] = famVal;
+          const famVer = mapCanonicalStrengthVerification(famRec, sbDecision);
+          const famDraft = makeDraft(ctx, {
+            frame: 'vedic_lahiri',
+            family: 'quantitative',
+            observationCode: 'CANONICAL_SHADBALA_FAMILY',
+            ruleCode: 'CANONICAL_BPHS_SHADBALA_FAMILY',
+            qualifier: fSpec.key,
+            subject: { type: 'planet', id: planet, name: planet },
+            secondaryTags: ['canonical_strength', 'shadbala_family', `shadbala:${fSpec.key}`],
+            observation: {
+              code: 'CANONICAL_SHADBALA_FAMILY',
+              label: `${planet} Canonical ${fSpec.label}`,
+              summary: `${planet} Canonical ${fSpec.label}=${famVal !== null ? famVal.toFixed(2) : 'N/A'} Virupas (${famRec.applicabilityStatus})`,
+              classification: 'canonical_shadbala_family',
+            },
+            measurements: [
+              { metric: 'family', value: fSpec.key, unit: null },
+              { metric: 'virupas', value: famVal, unit: 'virupas' },
+              { metric: 'known_component_subtotal_virupas', value: famRec.knownComponentSubtotalVirupas, unit: 'virupas' },
+              { metric: 'applicability_status', value: famRec.applicabilityStatus, unit: null },
+              { metric: 'calculation_id', value: famRec.calculationId, unit: null },
+              { metric: 'convention_id', value: famRec.conventionId, unit: null },
+              { metric: 'missing_inputs_count', value: famRec.missingInputs?.length ?? 0, unit: 'count' },
+              { metric: 'empirical_status', value: 'not_validated', unit: null },
+            ],
+            methodology: vedicMeth,
+            ruleReference: {
+              sourceType: 'classical',
+              referenceCode: `CANONICAL_BPHS_SHADBALA_${fSpec.key.toUpperCase()}`,
+              citation: famRec.sourceCitations?.[0]?.classicalText ?? `BPHS Shadbala ${fSpec.label}`,
+            },
+            sourceDatasets: [canSbSource],
+            parentEvidenceIds: pDegId ? [pDegId] : [],
+            derivedFromMetrics: ['longitude_deg', `${fSpec.key}_bala`],
+            temporalScope: 'natal_invariant',
+            referenceDateIso: null,
+            verification: famVer,
+            sensitivity: {
+              ...ctx.baseSensitivity,
+              conventionSensitive: true,
+              reasons: Array.from(new Set([...ctx.baseSensitivity.reasons, `Convention=${famRec.conventionId}`])),
+            },
+          });
+          drafts.push(famDraft);
+          familyEvidenceIds.push(buildDeterministicEvidenceId(famDraft.naturalKeyParts).evidenceId);
+        }
+
+        const totalRec = norm.recordsById[refs.shadbalaTotalVirupasId];
+        const msRec = norm.recordsById[refs.minimumStrengthId];
+        if (totalRec) {
+          const totalVer = mapCanonicalStrengthVerification(totalRec, sbDecision);
+          const totalV = fPlanet.shadbalaTotalVirupas;
+          const totalR = fPlanet.shadbalaTotalRupas;
+          const ratio = fPlanet.ratioToMinimum;
+          const missingFamStr = fPlanet.missingOrBlockedFamilies.join(',') || 'none';
+
+          drafts.push(
+            makeDraft(ctx, {
+              frame: 'vedic_lahiri',
+              family: 'quantitative',
+              observationCode: 'CANONICAL_SHADBALA_STRENGTH',
+              ruleCode: 'CANONICAL_BPHS_SHADBALA_TOTAL',
+              subject: { type: 'planet', id: planet, name: planet },
+              secondaryTags: ['canonical_strength', 'shadbala', 'planetary_strength'],
+              observation: {
+                code: 'CANONICAL_SHADBALA_STRENGTH',
+                label: `${planet} Canonical Shadbala Strength`,
+                summary: `${planet} Canonical Shadbala=${totalV !== null ? totalV.toFixed(2) : 'N/A'} Virupas (${totalR !== null ? totalR.toFixed(2) : 'N/A'} Rupas, Req=${fPlanet.requiredRupas}, Role=${sbDecision.selectedRole})`,
+                classification: 'canonical_shadbala_strength',
+              },
+              measurements: [
+                { metric: 'total_virupas', value: totalV, unit: 'virupas' },
+                { metric: 'total_rupas', value: totalR, unit: 'rupas' },
+                { metric: 'required_rupas', value: fPlanet.requiredRupas, unit: 'rupas' },
+                { metric: 'strength_ratio', value: ratio, unit: 'ratio' },
+                { metric: 'meets_minimum_threshold', value: fPlanet.meetsMinimumThreshold, unit: null },
+                { metric: 'known_component_subtotal_virupas', value: fPlanet.knownComponentSubtotalVirupas, unit: 'virupas' },
+                { metric: 'missing_or_blocked_families', value: missingFamStr, unit: null },
+                { metric: 'sthana_bala', value: familyValues.sthana ?? null, unit: 'virupas' },
+                { metric: 'dig_bala', value: familyValues.dig ?? null, unit: 'virupas' },
+                { metric: 'kala_bala', value: familyValues.kala ?? null, unit: 'virupas' },
+                { metric: 'cheshta_bala', value: familyValues.cheshta ?? null, unit: 'virupas' },
+                { metric: 'naisargika_bala', value: familyValues.naisargika ?? null, unit: 'virupas' },
+                { metric: 'drik_bala', value: familyValues.drik ?? null, unit: 'virupas' },
+                { metric: 'calculation_id', value: totalRec.calculationId, unit: null },
+                { metric: 'convention_id', value: totalRec.conventionId, unit: null },
+                { metric: 'minimum_strength_calculation_id', value: msRec?.calculationId ?? null, unit: null },
+                { metric: 'minimum_strength_convention_id', value: msRec?.conventionId ?? null, unit: null },
+                { metric: 'selection_source_role', value: sbDecision.selectedRole, unit: null },
+                { metric: 'selection_source_kind', value: sbDecision.selectedSourceKind, unit: null },
+                { metric: 'minimum_selection_role', value: msDecision.selectedRole, unit: null },
+                { metric: 'applicability_status', value: fPlanet.applicabilityStatus, unit: null },
+                { metric: 'empirical_status', value: 'not_validated', unit: null },
+              ],
+              methodology: vedicMeth,
+              ruleReference: {
+                sourceType: 'classical',
+                referenceCode: 'CANONICAL_BPHS_SHADBALA_TOTAL',
+                citation:
+                  totalRec.sourceCitations?.[0]?.classicalText ??
+                  'BPHS Shadbala Six-Fold Planetary Strength & BPHS Minimum Thresholds',
+              },
+              sourceDatasets: [canSbSource, ...(canMsManifest ? [canMsSource] : [])],
+              parentEvidenceIds: [...(pDegId ? [pDegId] : []), ...familyEvidenceIds],
+              derivedFromMetrics: ['longitude_deg', 'house', 'total_virupas', 'total_rupas'],
+              temporalScope: 'natal_invariant',
+              referenceDateIso: null,
+              verification: totalVer,
+              sensitivity: {
+                ...ctx.baseSensitivity,
+                conventionSensitive: true,
+                reasons: Array.from(
+                  new Set([
+                    ...ctx.baseSensitivity.reasons,
+                    `Canonical convention=${totalRec.conventionId}; Sun 6.5 vs 5.0 Rupas minimum convention tracked separately.`,
+                  ])
+                ),
+              },
+            })
+          );
+        }
+      }
+    } else {
+      ctx.blockedNotices.push({
+        frame: 'vedic_lahiri',
+        datasetKey: 'canonical_shadbala',
+        canonicalStatus: canSbManifest?.canonicalStatus ?? 'unavailable',
+        reason: 'Canonical Shadbala calculation unavailable due to missing birth/ephemeris inputs.',
+      });
+    }
+
+    // 4b-ii. Canonical Ishta & Kashta Phala
+    const anyPlanetIkComputable = CLASSICAL_STRENGTH_PLANETS.some((p) => {
+      const rec = norm.recordsById[norm.planetRecordRefs[p]?.ishtaKashtaId];
+      return rec && rec.applicabilityStatus !== 'BLOCKED_MISSING_INPUT';
+    });
+    if (hasVedicD1Positions && (canIkManifest?.canonicalStatus !== 'unavailable' || anyPlanetIkComputable)) {
+      for (const planet of CLASSICAL_STRENGTH_PLANETS) {
+        const refs = norm.planetRecordRefs[planet];
+        const fPlanet = focused.planetStrengths[planet];
+        const ikDecision = sel.ishtaKashtaByPlanet[planet];
+        const ikRec = norm.recordsById[refs.ishtaKashtaId];
+        if (!ikRec) continue;
+        const pDegId = pos.degreeEvidenceIdByKey.get(`vedic_lahiri:${planet}`);
+        const ikVer = mapCanonicalStrengthVerification(ikRec, ikDecision);
+        const ishtaVal = fPlanet.ishtaVirupas;
+        const kashtaVal = fPlanet.kashtaVirupas;
+        const netVal =
+          ishtaVal !== null && kashtaVal !== null ? Number((ishtaVal - kashtaVal).toFixed(4)) : null;
+
+        drafts.push(
+          makeDraft(ctx, {
+            frame: 'vedic_lahiri',
+            family: 'quantitative',
+            observationCode: 'CANONICAL_ISHTA_KASHTA_PHALA',
+            ruleCode: 'CANONICAL_BPHS_ISHTA_KASHTA',
+            subject: { type: 'planet', id: planet, name: planet },
+            secondaryTags: ['canonical_strength', 'ishta_kashta', 'planetary_strength'],
+            observation: {
+              code: 'CANONICAL_ISHTA_KASHTA_PHALA',
+              label: `${planet} Canonical Ishta & Kashta Phala`,
+              summary: `${planet} Canonical Ishta=${ishtaVal ?? 'N/A'}, Kashta=${kashtaVal ?? 'N/A'} (Role=${ikDecision.selectedRole})`,
+              classification: 'canonical_ishta_kashta_balance',
+            },
+            measurements: [
+              { metric: 'ishta_phala', value: ishtaVal, unit: 'virupas' },
+              { metric: 'kashta_phala', value: kashtaVal, unit: 'virupas' },
+              { metric: 'net_ishta_minus_kashta', value: netVal, unit: 'virupas' },
+              { metric: 'calculation_id', value: ikRec.calculationId, unit: null },
+              { metric: 'convention_id', value: ikRec.conventionId, unit: null },
+              { metric: 'selection_source_role', value: ikDecision.selectedRole, unit: null },
+              { metric: 'selection_source_kind', value: ikDecision.selectedSourceKind, unit: null },
+              { metric: 'applicability_status', value: ikRec.applicabilityStatus, unit: null },
+              { metric: 'empirical_status', value: 'not_validated', unit: null },
+            ],
+            methodology: vedicMeth,
+            ruleReference: {
+              sourceType: 'classical',
+              referenceCode: 'CANONICAL_BPHS_ISHTA_KASHTA',
+              citation:
+                ikRec.sourceCitations?.[0]?.classicalText ??
+                'BPHS Ishta Phala & Kashta Phala (from Uchcha & Cheshta Bala)',
+            },
+            sourceDatasets: [canIkSource],
+            parentEvidenceIds: pDegId ? [pDegId] : [],
+            derivedFromMetrics: ['sthana_bala', 'cheshta_bala'],
+            temporalScope: 'natal_invariant',
+            referenceDateIso: null,
+            verification: ikVer,
+            sensitivity: {
+              ...ctx.baseSensitivity,
+              conventionSensitive: true,
+              reasons: Array.from(new Set([...ctx.baseSensitivity.reasons, `Convention=${ikRec.conventionId}`])),
+            },
+          })
+        );
+      }
+    } else {
+      ctx.blockedNotices.push({
+        frame: 'vedic_lahiri',
+        datasetKey: 'canonical_ishta_kashta',
+        canonicalStatus: canIkManifest?.canonicalStatus ?? 'unavailable',
+        reason: 'Canonical Ishta/Kashta Phala calculation unavailable.',
+      });
+    }
+
+    // 4b-iii. Canonical Bhavabala (3 Components + Total across Houses 1..12)
+    const anyHouseBbComputable = CLASSICAL_STRENGTH_HOUSES.some((h) => {
+      const rec = norm.recordsById[norm.houseRecordRefs[h]?.bhavabalaTotalId];
+      return rec && rec.applicabilityStatus !== 'BLOCKED_MISSING_INPUT';
+    });
+    if (hasVedicD1Positions && (canBbManifest?.canonicalStatus !== 'unavailable' || anyHouseBbComputable)) {
+      for (const h of CLASSICAL_STRENGTH_HOUSES) {
+        const hRefs = norm.houseRecordRefs[h];
+        const fHouse = focused.houseStrengths[h];
+        const bbDecision = sel.bhavabalaByHouse[h];
+
+        const compSpecs: Array<{
+          key: 'bhavadhipati' | 'bhava_dig' | 'bhava_drishti';
+          label: string;
+          recId: string;
+        }> = [
+          { key: 'bhavadhipati', label: 'Bhavadhipati Bala', recId: hRefs.bhavadhipatiId },
+          { key: 'bhava_dig', label: 'Bhava Dig Bala', recId: hRefs.bhavaDigId },
+          { key: 'bhava_drishti', label: 'Bhava Drishti Bala', recId: hRefs.bhavaDrishtiId },
+        ];
+
+        const compEvidenceIds: string[] = [];
+        const compValues: Record<string, number | null> = {};
+
+        for (const cSpec of compSpecs) {
+          const compRec = norm.recordsById[cSpec.recId];
+          if (!compRec) continue;
+          const compVal = numOrNull(compRec.rawResult);
+          compValues[cSpec.key] = compVal;
+          const compVer = mapCanonicalStrengthVerification(compRec, bbDecision);
+
+          const compDraft = makeDraft(ctx, {
+            frame: 'vedic_lahiri',
+            family: 'quantitative',
+            observationCode: 'CANONICAL_BHAVABALA_COMPONENT',
+            ruleCode: `CANONICAL_BPHS_BHAVABALA_${cSpec.key.toUpperCase()}`,
+            qualifier: cSpec.key,
+            subject: { type: 'house', id: `H${h}`, name: `House ${h}` },
+            secondaryTags: ['canonical_strength', 'bhavabala_component', `bhavabala:${cSpec.key}`],
+            observation: {
+              code: 'CANONICAL_BHAVABALA_COMPONENT',
+              label: `House ${h} Canonical ${cSpec.label}`,
+              summary: `House ${h} ${cSpec.label}=${compVal !== null ? compVal.toFixed(2) : 'N/A'} Virupas (${norm.canonicalHouseSystem})`,
+              classification: 'canonical_bhavabala_component',
+            },
+            measurements: [
+              { metric: 'house', value: h, unit: 'house_number' },
+              { metric: 'component', value: cSpec.key, unit: null },
+              { metric: 'house_system', value: norm.canonicalHouseSystem, unit: null },
+              { metric: 'virupas', value: compVal, unit: 'virupas' },
+              { metric: 'applicability_status', value: compRec.applicabilityStatus, unit: null },
+              { metric: 'calculation_id', value: compRec.calculationId, unit: null },
+              { metric: 'convention_id', value: compRec.conventionId, unit: null },
+              { metric: 'empirical_status', value: 'not_validated', unit: null },
+            ],
+            methodology: vedicMeth,
+            ruleReference: {
+              sourceType: 'classical',
+              referenceCode: `CANONICAL_BPHS_BHAVABALA_${cSpec.key.toUpperCase()}`,
+              citation: compRec.sourceCitations?.[0]?.classicalText ?? `BPHS Bhavabala ${cSpec.label}`,
+            },
+            sourceDatasets: [canBbSource],
+            derivedFromMetrics: [`${cSpec.key}_bala`],
+            temporalScope: 'natal_invariant',
+            referenceDateIso: null,
+            verification: compVer,
+            sensitivity: {
+              ...ctx.baseSensitivity,
+              conventionSensitive: true,
+              reasons: Array.from(new Set([...ctx.baseSensitivity.reasons, `Convention=${compRec.conventionId}`])),
+            },
+          });
+          drafts.push(compDraft);
+          compEvidenceIds.push(buildDeterministicEvidenceId(compDraft.naturalKeyParts).evidenceId);
+        }
+
+        const bbTotalRec = norm.recordsById[hRefs.bhavabalaTotalId];
+        if (bbTotalRec) {
+          const bbVer = mapCanonicalStrengthVerification(bbTotalRec, bbDecision);
+          drafts.push(
+            makeDraft(ctx, {
+              frame: 'vedic_lahiri',
+              family: 'quantitative',
+              observationCode: 'CANONICAL_BHAVABALA_STRENGTH',
+              ruleCode: 'CANONICAL_BPHS_BHAVABALA_TOTAL',
+              subject: { type: 'house', id: `H${h}`, name: `House ${h}` },
+              relatedEntities: fHouse.houseLord
+                ? [{ type: 'planet', id: fHouse.houseLord, name: fHouse.houseLord, role: 'house_lord' }]
+                : [],
+              secondaryTags: ['canonical_strength', 'bhavabala', 'house_strength'],
+              observation: {
+                code: 'CANONICAL_BHAVABALA_STRENGTH',
+                label: `House ${h} Canonical Bhavabala`,
+                summary: `House ${h} Canonical Bhavabala=${fHouse.bhavabalaTotalRupas ?? 'N/A'} Rupas (${fHouse.bhavabalaTotalVirupas ?? 'N/A'} Virupas, System=${fHouse.houseSystem}, Role=${bbDecision.selectedRole})`,
+                classification: 'canonical_bhavabala_strength',
+              },
+              measurements: [
+                { metric: 'house', value: h, unit: 'house_number' },
+                { metric: 'house_system', value: fHouse.houseSystem, unit: null },
+                { metric: 'house_sign', value: fHouse.houseSign, unit: null },
+                { metric: 'house_lord', value: fHouse.houseLord, unit: null },
+                { metric: 'total_virupas', value: fHouse.bhavabalaTotalVirupas, unit: 'virupas' },
+                { metric: 'total_rupas', value: fHouse.bhavabalaTotalRupas, unit: 'rupas' },
+                { metric: 'known_component_subtotal_virupas', value: fHouse.knownComponentSubtotalVirupas, unit: 'virupas' },
+                {
+                  metric: 'missing_or_blocked_components',
+                  value: fHouse.missingOrBlockedComponents.join(',') || 'none',
+                  unit: null,
+                },
+                { metric: 'bhavadhipati_bala', value: compValues.bhavadhipati ?? null, unit: 'virupas' },
+                { metric: 'bhava_dig_bala', value: compValues.bhava_dig ?? null, unit: 'virupas' },
+                { metric: 'bhava_drishti_bala', value: compValues.bhava_drishti ?? null, unit: 'virupas' },
+                { metric: 'calculation_id', value: bbTotalRec.calculationId, unit: null },
+                { metric: 'convention_id', value: bbTotalRec.conventionId, unit: null },
+                { metric: 'house_geometry_calculation_id', value: hRefs.houseGeometryContractId, unit: null },
+                { metric: 'selection_source_role', value: bbDecision.selectedRole, unit: null },
+                { metric: 'selection_source_kind', value: bbDecision.selectedSourceKind, unit: null },
+                { metric: 'applicability_status', value: fHouse.applicabilityStatus, unit: null },
+                { metric: 'empirical_status', value: 'not_validated', unit: null },
+              ],
+              methodology: vedicMeth,
+              ruleReference: {
+                sourceType: 'classical',
+                referenceCode: 'CANONICAL_BPHS_BHAVABALA_TOTAL',
+                citation:
+                  bbTotalRec.sourceCitations?.[0]?.classicalText ??
+                  'BPHS Bhavabala (Bhavadhipati, Bhava Digbala, Bhava Drishti; Sripati Bhava Madhya)',
+              },
+              sourceDatasets: [canBbSource],
+              parentEvidenceIds: compEvidenceIds,
+              derivedFromMetrics: ['bhavadhipati_bala', 'bhava_dig_bala', 'bhava_drishti_bala'],
+              temporalScope: 'natal_invariant',
+              referenceDateIso: null,
+              verification: bbVer,
+              sensitivity: {
+                ...ctx.baseSensitivity,
+                birthTimeSensitive: true,
+                conventionSensitive: true,
+                reasons: Array.from(
+                  new Set([
+                    ...ctx.baseSensitivity.reasons,
+                    `House system=${fHouse.houseSystem} vs AstroWay Placidus midpoint tracked separately.`,
+                  ])
+                ),
+              },
+            })
+          );
+        }
+      }
+    } else {
+      ctx.blockedNotices.push({
+        frame: 'vedic_lahiri',
+        datasetKey: 'canonical_bhavabala',
+        canonicalStatus: canBbManifest?.canonicalStatus ?? 'unavailable',
+        reason: 'Canonical Bhavabala house strength calculation unavailable.',
+      });
+    }
   }
 
   // 5. Planetary Dignities (Vedic + Western Essential Dignities)

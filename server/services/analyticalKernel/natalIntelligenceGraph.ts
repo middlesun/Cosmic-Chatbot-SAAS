@@ -1409,6 +1409,28 @@ export function buildNatalIntelligenceGraph(
       });
       continue;
     }
+
+    // N. Canonical Strength Evidence Node Linkage (no recursive strength propagation)
+    if (
+      (code === 'CANONICAL_SHADBALA_STRENGTH' ||
+        code === 'CANONICAL_SHADBALA_FAMILY' ||
+        code === 'CANONICAL_ISHTA_KASHTA_PHALA') &&
+      ev.frame === 'vedic_lahiri'
+    ) {
+      ensurePlanetOrBodyNode(ev.subject.id, ev.subject.name, [ev.evidenceId]);
+      continue;
+    }
+
+    if (
+      (code === 'CANONICAL_BHAVABALA_STRENGTH' || code === 'CANONICAL_BHAVABALA_COMPONENT') &&
+      ev.frame === 'vedic_lahiri'
+    ) {
+      const hNum = numMetric(ev, 'house');
+      if (hNum !== null) {
+        ensureHouseNode('vedic_lahiri', hNum, [ev.evidenceId], 'H');
+      }
+      continue;
+    }
   }
 
   // --------------------------------------------------------------------------

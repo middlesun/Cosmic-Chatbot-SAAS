@@ -590,7 +590,7 @@ export function evaluateK03K04FromRepository(
       nonCircularTwoPassK03: true,
     },
     deferredCapabilities: [
-      'CanonicalStrengthEngine (Shadbala/Bhavabala reconciliation pending Issue Register)',
+      'CanonicalStrengthEngine External JHora/PyJHora Empirical Validation (internal S01-S09 active; empirical_status=not_validated)',
       'K05 — Interaction Intelligence',
       'K06 — Structural Intelligence',
       'K07 — Conflict Intelligence',

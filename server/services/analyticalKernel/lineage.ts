@@ -719,9 +719,30 @@ export function analyzeEvidenceOverlaps(
 
         // 2. Partial mathematical overlap within same frame & same analytical family/quantitative bucket
         const isQuantitativePair = a.family === 'quantitative' && b.family === 'quantitative';
+        const PLANET_STRENGTH_OVERLAP_CODES = new Set([
+          'SHADBALA_MAJOR_SIX_BALA',
+          'SHADBALA_SUBCOMPONENT_BUCKET',
+          'ISHTA_KASHTA_PHALA',
+          'CANONICAL_SHADBALA_STRENGTH',
+          'CANONICAL_SHADBALA_FAMILY',
+          'CANONICAL_ISHTA_KASHTA_PHALA',
+        ]);
+        const HOUSE_STRENGTH_OVERLAP_CODES = new Set([
+          'BHAVABALA_HOUSE_STRENGTH',
+          'CANONICAL_BHAVABALA_STRENGTH',
+          'CANONICAL_BHAVABALA_COMPONENT',
+        ]);
+        const sharesCanonicalProviderStrengthDomain =
+          isQuantitativePair &&
+          ((PLANET_STRENGTH_OVERLAP_CODES.has(a.observation.code) &&
+            PLANET_STRENGTH_OVERLAP_CODES.has(b.observation.code)) ||
+            (HOUSE_STRENGTH_OVERLAP_CODES.has(a.observation.code) &&
+              HOUSE_STRENGTH_OVERLAP_CODES.has(b.observation.code)));
+
         if (
           a.frame === b.frame &&
           (((aIsParentOfB || bIsParentOfA) && (a.family === b.family || isQuantitativePair)) ||
+            sharesCanonicalProviderStrengthDomain ||
             (a.family === b.family && sharesDataset && sharedMetrics.length > 0) ||
             (a.family === b.family && nonDegreeSharedAncestors.length > 0 && sharedMetrics.length > 0))
         ) {
@@ -730,7 +751,9 @@ export function analyzeEvidenceOverlaps(
             evidenceIdB: b.evidenceId,
             overlapType: 'partial_mathematical_overlap',
             secondaryClassifications:
-              meaningfulSharedAncestors.length > 0 ? ['shared_upstream_dependency'] : [],
+              meaningfulSharedAncestors.length > 0 || sharesCanonicalProviderStrengthDomain
+                ? ['shared_upstream_dependency']
+                : [],
             sharedUpstreamIds:
               meaningfulSharedAncestors.length > 0
                 ? meaningfulSharedAncestors
@@ -739,10 +762,16 @@ export function analyzeEvidenceOverlaps(
                 : bIsParentOfA
                 ? [b.evidenceId]
                 : [],
-            sharedMetrics,
+            sharedMetrics:
+              sharedMetrics.length > 0
+                ? sharedMetrics
+                : sharesCanonicalProviderStrengthDomain
+                ? ['canonical_vs_provider_classical_strength']
+                : [],
             collapseRecommended: false,
-            rationale:
-              'Shares underlying mathematical inputs or aggregate components within the same frame; preserve both for lineage audit and avoid double-weighting downstream.',
+            rationale: sharesCanonicalProviderStrengthDomain
+              ? 'Canonical calculated and provider strength observations evaluate the same classical quantity within vedic_lahiri; preserve both provenance records and deduplicate downstream to prevent double-counting.'
+              : 'Shares underlying mathematical inputs or aggregate components within the same frame; preserve both for lineage audit and avoid double-weighting downstream.',
           });
           continue;
         }

@@ -31,6 +31,10 @@ import {
   verifyBhavaChalitMethodology,
   type IndependentAstroReference,
 } from './verifier';
+import {
+  compileCanonicalStrengthEngine,
+  evaluateCanonicalStrengthSelectionPolicy,
+} from './canonicalStrength';
 import type {
   AdvancedAvasthasResult,
   AshtakavargaReductionsResult,
@@ -38,6 +42,7 @@ import type {
   CanonicalDatasetState,
   DatasetEnvelope,
   DatasetVerificationStatus,
+  LayerBMasterCanonicalStrengthBundle,
   LayerBMasterChartRecord,
   LocalModulesEnvelopeBundle,
   PlanetAdvancedAvasthaEntry,
@@ -1705,6 +1710,21 @@ export function computePhase4LocalCalculationsForFrame(
  * implementation (preserving any prior provider Ashtakavarga in
  * `providerExtendedDatasets.providerOriginalAshtakavargaBackup`).
  */
+export function buildCanonicalStrengthMasterBundle(
+  master: LayerBMasterChartRecord
+): LayerBMasterCanonicalStrengthBundle {
+  const result = compileCanonicalStrengthEngine(master);
+  const selectionPolicy = evaluateCanonicalStrengthSelectionPolicy(result, master);
+  return {
+    schemaVersion: result.schemaVersion,
+    chartFingerprint: result.chartFingerprint,
+    empiricalStatus: 'not_validated',
+    normalized_canonical: result.tiers.normalized_canonical,
+    focused_consumption: result.tiers.focused_consumption,
+    selectionPolicy,
+  };
+}
+
 export function enrichMasterWithPhase4LocalCalculations(
   master: LayerBMasterChartRecord,
   options?: {
@@ -1763,6 +1783,7 @@ export function enrichMasterWithPhase4LocalCalculations(
     providerExtendedDatasets: nextExt,
   };
   enriched.localModules = buildPhase4LocalModuleEnvelopes(enriched, summary);
+  enriched.canonicalStrength = buildCanonicalStrengthMasterBundle(enriched);
   enriched.datasetManifest = evaluateDatasetCompleteness(enriched);
   return enriched;
 }

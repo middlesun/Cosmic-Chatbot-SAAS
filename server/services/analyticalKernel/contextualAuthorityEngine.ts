@@ -189,8 +189,22 @@ function isProvisionalEvidence(
   if (PROVISIONAL_OBSERVATION_CODES.has(item.observation.code)) return true;
   if (item.sourceDatasets.some((ds) => PROVISIONAL_DATASET_KEYS.has(ds.datasetKey))) return true;
   if (
+    item.observation.code === 'CANONICAL_SHADBALA_STRENGTH' ||
+    item.observation.code === 'CANONICAL_SHADBALA_FAMILY' ||
+    item.observation.code === 'CANONICAL_ISHTA_KASHTA_PHALA' ||
+    item.observation.code === 'CANONICAL_BHAVABALA_STRENGTH' ||
+    item.observation.code === 'CANONICAL_BHAVABALA_COMPONENT'
+  ) {
+    const appStatus = strMetric(item, 'applicability_status');
+    const selRole = strMetric(item, 'selection_source_role');
+    if (appStatus && appStatus !== 'COMPLETE') return true;
+    if (selRole === 'provisional_observation') return true;
+  }
+  if (
     shadbalaUnassigned &&
-    (item.observation.code.includes('SHADBALA') || item.observation.code === 'BHAVABALA_HOUSE_STRENGTH')
+    (item.observation.code === 'SHADBALA_MAJOR_SIX_BALA' ||
+      item.observation.code === 'SHADBALA_SUBCOMPONENT_BUCKET' ||
+      item.observation.code === 'BHAVABALA_HOUSE_STRENGTH')
   ) {
     return true;
   }
@@ -311,13 +325,21 @@ function extractEvidenceSubjects(item: CanonicalEvidenceObject): PlanetaryStateS
 function buildMissingOrNullCheck(item: CanonicalEvidenceObject): string | null {
   switch (item.observation.code) {
     case 'SHADBALA_MAJOR_SIX_BALA':
+    case 'CANONICAL_SHADBALA_STRENGTH':
       if (!hasAnyFiniteNumericMeasurement(item, ['total_rupas', 'total_virupas'])) {
-        return 'Missing finite Shadbala total_rupas/total_virupas; zero-coercion guard forbids substituting 0.';
+        return `Missing finite ${item.observation.code} total_rupas/total_virupas; zero-coercion guard forbids substituting 0.`;
+      }
+      return null;
+    case 'CANONICAL_SHADBALA_FAMILY':
+    case 'CANONICAL_BHAVABALA_COMPONENT':
+      if (numMetric(item, 'virupas') === null) {
+        return `Missing finite ${item.observation.code} virupas; zero-coercion guard forbids substituting 0.`;
       }
       return null;
     case 'BHAVABALA_HOUSE_STRENGTH':
+    case 'CANONICAL_BHAVABALA_STRENGTH':
       if (!hasAnyFiniteNumericMeasurement(item, ['total_rupas', 'total_virupas', 'strength_virupas', 'bhavabala'])) {
-        return 'Missing finite Bhavabala strength metric; zero-coercion guard forbids substituting 0.';
+        return `Missing finite ${item.observation.code} strength metric; zero-coercion guard forbids substituting 0.`;
       }
       return null;
     case 'VIMSHOPAKA_BALA_SCHEME':
@@ -326,8 +348,9 @@ function buildMissingOrNullCheck(item: CanonicalEvidenceObject): string | null {
       }
       return null;
     case 'ISHTA_KASHTA_PHALA':
+    case 'CANONICAL_ISHTA_KASHTA_PHALA':
       if (numMetric(item, 'ishta_phala') === null || numMetric(item, 'kashta_phala') === null) {
-        return 'Missing finite Ishta/Kashta Phala measurement; zero-coercion guard forbids substituting 0.';
+        return `Missing finite ${item.observation.code} Ishta/Kashta measurement; zero-coercion guard forbids substituting 0.`;
       }
       return null;
     case 'ASHTAKAVARGA_BHINNA_BAV': {
@@ -361,14 +384,24 @@ function pickPartialGroupPrimaryId(
   preferredVimshopakaBySubject: Map<string, string>
 ): string {
   const rank = (ev: CanonicalEvidenceObject): number => {
+    if (ev.observation.code === 'CANONICAL_SHADBALA_STRENGTH') {
+      return strMetric(ev, 'selection_source_role') === 'selected_analytical_input' ? 110 : 98;
+    }
     if (ev.observation.code === 'SHADBALA_MAJOR_SIX_BALA') return 100;
     if (ev.observation.code === 'ASHTAKAVARGA_BHINNA_BAV') return 95;
+    if (ev.observation.code === 'CANONICAL_BHAVABALA_STRENGTH') {
+      return strMetric(ev, 'selection_source_role') === 'selected_analytical_input' ? 92 : 88;
+    }
+    if (ev.observation.code === 'BHAVABALA_HOUSE_STRENGTH') return 90;
     const prefVim = preferredVimshopakaBySubject.get(ev.subject.id);
     if (prefVim && ev.evidenceId === prefVim) return 90;
     if (ev.observation.code === 'ISHTA_KASHTA_PHALA') return 60;
+    if (ev.observation.code === 'CANONICAL_ISHTA_KASHTA_PHALA') return 58;
     if (ev.observation.code === 'ASHTAKAVARGA_PRASTARA') return 45;
     if (ev.observation.code === 'ASHTAKAVARGA_SHODHANA_PINDA') return 35;
     if (ev.observation.code === 'SHADBALA_SUBCOMPONENT_BUCKET') return 25;
+    if (ev.observation.code === 'CANONICAL_SHADBALA_FAMILY') return 22;
+    if (ev.observation.code === 'CANONICAL_BHAVABALA_COMPONENT') return 22;
     if (ev.observation.code === 'ASHTAKAVARGA_SARVA_SAV_SIGN') return 20;
     return 10;
   };
@@ -725,6 +758,42 @@ export function evaluateK03ContextualAuthority(
           : [],
       });
     } else if (
+      code === 'CANONICAL_SHADBALA_STRENGTH' ||
+      code === 'CANONICAL_SHADBALA_FAMILY' ||
+      code === 'CANONICAL_ISHTA_KASHTA_PHALA'
+    ) {
+      const r = assertRegisteredR04Rule('R04_PARASHARI_QUANTITATIVE_CAPACITY_SHADBALA');
+      const isClassical = CLASSICAL_SEVEN_SET.has(item.subject.id);
+      const appStatus = strMetric(item, 'applicability_status');
+      const selRole = strMetric(item, 'selection_source_role');
+      const calcId = strMetric(item, 'calculation_id') ?? 'unknown';
+      const convId = strMetric(item, 'convention_id') ?? 'unknown';
+      const completeSelected =
+        code === 'CANONICAL_SHADBALA_STRENGTH' &&
+        appStatus === 'COMPLETE' &&
+        selRole === 'selected_analytical_input';
+      const baseClass: AuthorityClassification = !isClassical
+        ? 'AC6'
+        : code === 'CANONICAL_SHADBALA_STRENGTH'
+        ? completeSelected
+          ? 'AC2'
+          : 'AC4'
+        : 'AC5';
+      candidates.push({
+        item,
+        objectiveId: 'planetary_quantitative_capacity',
+        rule: r,
+        baseClass,
+        propositionRef: `canonical_quantitative_capacity:${code}:${item.subject.id}`,
+        forceExclusionReason: !isClassical ? 'subject_scope_inapplicable' : undefined,
+        extraSupporting: [
+          `Canonical Strength Engine calculationId=${calcId}, conventionId=${convId}, selectionRole=${selRole ?? 'canonical_calculated'} (never auto-granted AC1; empirical=not_validated).`,
+        ],
+        extraLimiting: completeSelected
+          ? ['Empirical external validation against JHora/PyJHora remains not_validated; capped below AC1.']
+          : ['Incomplete, provisional, or overlapping canonical strength item capped at AC4/AC5.'],
+      });
+    } else if (
       code === 'ASHTAKAVARGA_BHINNA_BAV' ||
       code === 'ASHTAKAVARGA_PRASTARA' ||
       code === 'ASHTAKAVARGA_SHODHANA_PINDA'
@@ -816,6 +885,9 @@ export function evaluateK03ContextualAuthority(
         code === 'SHADBALA_MAJOR_SIX_BALA' ||
         code === 'SHADBALA_SUBCOMPONENT_BUCKET' ||
         code === 'ISHTA_KASHTA_PHALA' ||
+        code === 'CANONICAL_SHADBALA_STRENGTH' ||
+        code === 'CANONICAL_SHADBALA_FAMILY' ||
+        code === 'CANONICAL_ISHTA_KASHTA_PHALA' ||
         (code === 'VEDIC_VARGA_PLACEMENT' && strMetric(item, 'division') === 'D9') ||
         code === 'VEDIC_PLANET_OPERATING_CONDITIONS' ||
         code === 'MODIFIER_COMBUSTION_ASTA' ||
@@ -826,14 +898,24 @@ export function evaluateK03ContextualAuthority(
       const isSecondaryOverlap =
         code === 'SHADBALA_SUBCOMPONENT_BUCKET' ||
         code === 'ISHTA_KASHTA_PHALA' ||
+        code === 'CANONICAL_SHADBALA_FAMILY' ||
+        code === 'CANONICAL_ISHTA_KASHTA_PHALA' ||
         code === 'ASHTAKAVARGA_PRASTARA' ||
         code === 'ASHTAKAVARGA_SHODHANA_PINDA' ||
         (code === 'VIMSHOPAKA_BALA_SCHEME' &&
           preferredVimshopakaBySubject.get(item.subject.id) !== item.evidenceId);
+      const canonSbSelected =
+        code === 'CANONICAL_SHADBALA_STRENGTH' &&
+        strMetric(item, 'applicability_status') === 'COMPLETE' &&
+        strMetric(item, 'selection_source_role') === 'selected_analytical_input';
       const baseClass: AuthorityClassification = isSecondaryOverlap
         ? 'AC5'
         : code === 'SHADBALA_MAJOR_SIX_BALA'
         ? 'AC4'
+        : code === 'CANONICAL_SHADBALA_STRENGTH'
+        ? canonSbSelected
+          ? 'AC2'
+          : 'AC4'
         : code === 'VEDIC_VARGA_PLACEMENT'
         ? 'AC3'
         : 'AC2';
@@ -843,6 +925,12 @@ export function evaluateK03ContextualAuthority(
         rule: r,
         baseClass,
         propositionRef: `phi_intrinsic_health:${code}:${item.subject.id}`,
+        extraLimiting:
+          code === 'CANONICAL_SHADBALA_STRENGTH' ||
+          code === 'CANONICAL_SHADBALA_FAMILY' ||
+          code === 'CANONICAL_ISHTA_KASHTA_PHALA'
+            ? ['Shadbala/Ishta-Kashta is classical quantitative strength, NOT synonymous with Planetary Health (PHI).']
+            : [],
       });
     } else if (
       code === 'VEDIC_D1_HOUSE_LORD_PLACEMENT' ||
@@ -898,12 +986,24 @@ export function evaluateK03ContextualAuthority(
       code === 'VEDIC_D1_HOUSE_LORD_PLACEMENT' ||
       code === 'BHAVA_CHALIT_HOUSE_PLACEMENT' ||
       code === 'ASHTAKAVARGA_SARVA_SAV_SIGN' ||
-      code === 'BHAVABALA_HOUSE_STRENGTH'
+      code === 'BHAVABALA_HOUSE_STRENGTH' ||
+      code === 'CANONICAL_BHAVABALA_STRENGTH' ||
+      code === 'CANONICAL_BHAVABALA_COMPONENT'
     ) {
       const r = assertRegisteredR04Rule('R04_PARASHARI_HOUSE_GOVERNANCE_AND_CHALIT');
+      const canonBbSelected =
+        code === 'CANONICAL_BHAVABALA_STRENGTH' &&
+        strMetric(item, 'applicability_status') === 'COMPLETE' &&
+        strMetric(item, 'selection_source_role') === 'selected_analytical_input';
       const baseClass: AuthorityClassification =
         code === 'BHAVABALA_HOUSE_STRENGTH'
           ? 'AC4'
+          : code === 'CANONICAL_BHAVABALA_STRENGTH'
+          ? canonBbSelected
+            ? 'AC2'
+            : 'AC4'
+          : code === 'CANONICAL_BHAVABALA_COMPONENT'
+          ? 'AC5'
           : code === 'ASHTAKAVARGA_SARVA_SAV_SIGN'
           ? 'AC3'
           : 'AC2';
@@ -916,6 +1016,10 @@ export function evaluateK03ContextualAuthority(
         extraLimiting:
           code === 'BHAVABALA_HOUSE_STRENGTH'
             ? ['Bhavabala capped provisional per docs/SHADBALA_BHAVABALA_ISSUE_REGISTER.md Issues #1 & #6.']
+            : code === 'CANONICAL_BHAVABALA_STRENGTH' || code === 'CANONICAL_BHAVABALA_COMPONENT'
+            ? [
+                `Canonical Sripati Bhavabala (calculationId=${strMetric(item, 'calculation_id') ?? 'unknown'}, empirical=not_validated; never auto-granted AC1; distinct from Placidus midpoint provider Bhavabala).`,
+              ]
             : [],
       });
     } else if (
@@ -1057,14 +1161,25 @@ export function evaluateK03ContextualAuthority(
       code === 'VEDIC_UPAGRAHA_POSITION' ||
       code === 'SRIPATI_BHAVA_MADHYA_SANDHI' ||
       code === 'KP_PLANET_LONGITUDE' ||
-      code === 'KP_PLACIDUS_CUSP_LONGITUDE'
+      code === 'KP_PLACIDUS_CUSP_LONGITUDE' ||
+      code === 'CANONICAL_SHADBALA_STRENGTH' ||
+      code === 'CANONICAL_ISHTA_KASHTA_PHALA' ||
+      code === 'CANONICAL_BHAVABALA_STRENGTH'
     ) {
       const r = assertRegisteredR04Rule('R04_CROSS_TRADITION_VERIFICATION_AND_COMPATIBILITY');
+      const isCanonicalStrengthAudit =
+        code === 'CANONICAL_SHADBALA_STRENGTH' ||
+        code === 'CANONICAL_ISHTA_KASHTA_PHALA' ||
+        code === 'CANONICAL_BHAVABALA_STRENGTH';
       const baseClass: AuthorityClassification =
         code === 'CANONICAL_BIRTH_INSTANT'
           ? 'AC1'
           : code === 'VEDIC_ADVANCED_AVASTHAS' || code === 'VEDIC_VARGA_D5_PROVISIONAL'
           ? 'AC4'
+          : isCanonicalStrengthAudit
+          ? strMetric(item, 'applicability_status') === 'COMPLETE'
+            ? 'AC2'
+            : 'AC4'
           : code === 'ASTRONOMICAL_BODY_TELEMETRY' || code === 'VEDIC_NAKSHATRA_PADA'
           ? 'AC2'
           : 'AC4';
@@ -1444,11 +1559,22 @@ export function evaluateK03ContextualAuthority(
             'Provisional evidence gated by Layer 1 Universal Integrity Policy: capped at non-decisive AC4/AC5 (never AC1).'
           );
           if (
-            item.observation.code.includes('SHADBALA') ||
+            item.observation.code === 'SHADBALA_MAJOR_SIX_BALA' ||
+            item.observation.code === 'SHADBALA_SUBCOMPONENT_BUCKET' ||
             item.observation.code === 'BHAVABALA_HOUSE_STRENGTH'
           ) {
             unresolvedPrerequisites.push(
               'docs/SHADBALA_BHAVABALA_ISSUE_REGISTER.md:pending_external_jhora_pyjhora_reconciliation'
+            );
+          } else if (
+            item.observation.code === 'CANONICAL_SHADBALA_STRENGTH' ||
+            item.observation.code === 'CANONICAL_SHADBALA_FAMILY' ||
+            item.observation.code === 'CANONICAL_ISHTA_KASHTA_PHALA' ||
+            item.observation.code === 'CANONICAL_BHAVABALA_STRENGTH' ||
+            item.observation.code === 'CANONICAL_BHAVABALA_COMPONENT'
+          ) {
+            unresolvedPrerequisites.push(
+              `canonical_strength:${strMetric(item, 'applicability_status') ?? 'PROVISIONAL'}:pending_complete_or_external_validation`
             );
           }
           pushExclusion({

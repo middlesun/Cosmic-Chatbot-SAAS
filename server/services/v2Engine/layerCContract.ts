@@ -20,6 +20,7 @@ import type {
   DatasetCompletenessManifest,
   DatasetEnvelope,
   KpPlacidusFrame,
+  LayerBMasterCanonicalStrengthBundle,
   LayerBMasterChartRecord,
   LayerCAnalyticalShell,
   LocalModulesEnvelopeBundle,
@@ -79,6 +80,7 @@ export interface LayerCNatalInvariantPayload {
   };
   shadbalaReconciliation: DatasetEnvelope<ShadbalaReconciliationReport>;
   localModules: LocalModulesEnvelopeBundle | null;
+  canonicalStrength: LayerBMasterCanonicalStrengthBundle | null;
   providerExtendedDatasets: Record<string, unknown> | null;
 }
 
@@ -231,6 +233,7 @@ export function prepareLayerCAnalyticalInput(
       frames: master.frames,
       shadbalaReconciliation: master.shadbalaReconciliation,
       localModules,
+      canonicalStrength: master.canonicalStrength ?? null,
       providerExtendedDatasets: master.providerExtendedDatasets ?? null,
     },
     referenceDateTiming: master.referenceDateTiming ?? null,

@@ -338,7 +338,15 @@ export function computeKalaBala(
   // --- Shared Temporal & Sankranti Derivations ---
   const jdUt = bundle.temporal.utcBirthInstant.julianDayUt;
   const birthMs = bundle.temporal.utcBirthInstant.timestampMs;
-  const offsetSec = bundle.temporal.localCivilBirthTime.historicalUtcOffsetSeconds;
+  const birthUtcHourFloat =
+    bundle.temporal.utcBirthInstant.hour +
+    bundle.temporal.utcBirthInstant.minute / 60 +
+    bundle.temporal.utcBirthInstant.second / 3600;
+  let solarOffsetHours =
+    bundle.temporal.localAstronomicalDay.localMeanSolarHour - birthUtcHourFloat;
+  if (solarOffsetHours > 12) solarOffsetHours -= 24;
+  if (solarOffsetHours <= -12) solarOffsetHours += 24;
+  const solarAnchorOffsetSec = Math.round(solarOffsetHours * 3600);
   const lahiriAy = bundle.ayanamsha.vedicValueDeg;
 
   // Solar-cycle noon/midnight basis for Natonnata
@@ -399,8 +407,8 @@ export function computeKalaBala(
   );
   const meshaSankrantiMs = jdUtToMs(meshaSankrantiJd);
   const masaSankrantiMs = jdUtToMs(masaSankrantiJd);
-  const meshaSankrantiWeekday = getWeekdayAtOffsetFromMs(meshaSankrantiMs, offsetSec);
-  const masaSankrantiWeekday = getWeekdayAtOffsetFromMs(masaSankrantiMs, offsetSec);
+  const meshaSankrantiWeekday = getWeekdayAtOffsetFromMs(meshaSankrantiMs, solarAnchorOffsetSec);
+  const masaSankrantiWeekday = getWeekdayAtOffsetFromMs(masaSankrantiMs, solarAnchorOffsetSec);
   const sankrantiAbdaLord = meshaSankrantiWeekday.rulerPlanet;
   const sankrantiMasaLord = masaSankrantiWeekday.rulerPlanet;
 

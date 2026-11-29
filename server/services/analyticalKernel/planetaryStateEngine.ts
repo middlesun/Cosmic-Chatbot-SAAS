@@ -632,13 +632,18 @@ export function evaluateK02PlanetaryStates(
       }
 
       if (nonBlocked.length === 0 && blockedOnly.length > 0) {
+        const allMissingUnavailable = blockedOnly.every(
+          (b) => b.verification.computational === 'unavailable'
+        );
         return {
           proceed: false,
           accepted: [],
           provisionalIds: [],
           blockedReason: {
-            status: 'blocked_incompatible_frame',
-            reason: `All matching evidence for ${rule.ruleId} on ${subject} carries propagatedTrust="blocked".`,
+            status: allMissingUnavailable ? 'blocked_missing_inputs' : 'blocked_incompatible_frame',
+            reason: allMissingUnavailable
+              ? `All matching evidence for ${rule.ruleId} on ${subject} lacks required inputs (computational="unavailable").`
+              : `All matching evidence for ${rule.ruleId} on ${subject} carries propagatedTrust="blocked".`,
             missingInputs: blockedOnly.map((b) => b.observation.code),
           },
         };
@@ -730,15 +735,31 @@ export function evaluateK02PlanetaryStates(
           continue;
         }
 
-        const candidates =
+        const canonCode =
+          spec.ruleId === 'K02_CAPACITY_SHADBALA_RUPA_RATIO'
+            ? 'CANONICAL_SHADBALA_STRENGTH'
+            : spec.ruleId === 'K02_CAPACITY_ISHTA_KASHTA_BALANCE'
+            ? 'CANONICAL_ISHTA_KASHTA_PHALA'
+            : null;
+        const provCandidates =
           spec.obsCode === 'VIMSHOPAKA_BALA_SCHEME'
             ? (() => {
                 const best = pickBestVimshopaka(direct);
                 return best ? [best] : [];
               })()
             : direct.filter((e) => e.observation.code === spec.obsCode);
+        const canonCandidates = canonCode
+          ? direct.filter((e) => e.observation.code === canonCode)
+          : [];
+        const usingCanonicalPrimary = provCandidates.length === 0 && canonCandidates.length > 0;
+        const candidates = provCandidates.length > 0 ? provCandidates : canonCandidates;
+        const effectiveDatasetHint = usingCanonicalPrimary
+          ? spec.ruleId === 'K02_CAPACITY_SHADBALA_RUPA_RATIO'
+            ? 'canonical_shadbala'
+            : 'canonical_ishta_kashta'
+          : spec.datasetHint;
 
-        const gate = gateItems(rule, candidates, spec.datasetHint);
+        const gate = gateItems(rule, candidates, effectiveDatasetHint);
         if (!gate.proceed || gate.accepted.length === 0) {
           recordExecution({
             rule,
@@ -766,6 +787,14 @@ export function evaluateK02PlanetaryStates(
             });
             continue;
           }
+          const evSelRole = strMetric(ev, 'selection_source_role') ?? 'provider_observation';
+          const evCalcId = strMetric(ev, 'calculation_id');
+          const evConvId = strMetric(ev, 'convention_id');
+          const primaryConditions: string[] = [`selection_source_role:${evSelRole}`];
+          if (evCalcId) primaryConditions.push(`calculation_id:${evCalcId}`);
+          if (evConvId) primaryConditions.push(`convention_id:${evConvId}`);
+          primaryConditions.push('empirical_status:not_validated');
+
           const dir: EvidenceImpactDirection =
             res.normalizedValue >= 1.0 ? 'supporting' : 'constraining';
           const { impact } = emitImpactAndSignal({
@@ -787,17 +816,73 @@ export function evaluateK02PlanetaryStates(
               unit: res.normalizedUnit ?? 'bphs_threshold_ratio',
               ruleReference: `${rule.ruleId}@${rule.version}`,
             },
+            applicabilityConditions: primaryConditions,
           });
+
+          const srcEvIds = [ev.evidenceId];
+          const impactIds = [impact.impactId];
+          const provDeps = [...gate.provisionalIds];
+
+          // Emit companion canonical strength observation when both provider & canonical exist cleanly
+          if (!usingCanonicalPrimary && canonCandidates.length > 0) {
+            const canonEv = canonCandidates[0];
+            const canonGate = gateItems(rule, [canonEv], 'canonical_shadbala');
+            if (canonGate.proceed && canonGate.accepted.length > 0) {
+              const canonRupas = numMetric(canonEv, 'total_rupas');
+              const canonRes = evaluateRuleMathModel(rule.mathModel.modelId, canonRupas, {
+                planet: subject,
+              });
+              if (canonRes.valid && canonRes.normalizedValue !== null) {
+                const cRole = strMetric(canonEv, 'selection_source_role') ?? 'canonical_calculated';
+                const cCalcId = strMetric(canonEv, 'calculation_id') ?? 'unknown';
+                const cConvId = strMetric(canonEv, 'convention_id') ?? 'unknown';
+                const cDir: EvidenceImpactDirection =
+                  canonRes.normalizedValue >= 1.0 ? 'supporting' : 'constraining';
+                const { impact: canonImpact } = emitImpactAndSignal({
+                  rule,
+                  dimension: 'capacity',
+                  evidence: canonEv,
+                  signalKey: 'canonical_shadbala_bphs_rupa_ratio',
+                  label: `${subject} Canonical Shadbala BPHS Ratio`,
+                  rawValue: canonRupas,
+                  rawUnit: 'rupas',
+                  normalizedValue: canonRes.normalizedValue,
+                  normalizedUnit: canonRes.normalizedUnit,
+                  qualitativeClass: canonRes.qualitativeClass,
+                  direction: cDir,
+                  interactionType: 'direct',
+                  magnitude: {
+                    kind: 'justified_rule_value',
+                    value: canonRes.normalizedValue,
+                    unit: canonRes.normalizedUnit ?? 'bphs_threshold_ratio',
+                    ruleReference: `${rule.ruleId}@${rule.version}`,
+                  },
+                  applicabilityConditions: [
+                    `selection_source_role:${cRole}`,
+                    `calculation_id:${cCalcId}`,
+                    `convention_id:${cConvId}`,
+                    'empirical_status:not_validated',
+                  ],
+                });
+                srcEvIds.push(canonEv.evidenceId);
+                impactIds.push(canonImpact.impactId);
+                for (const pid of canonGate.provisionalIds) {
+                  if (!provDeps.includes(pid)) provDeps.push(pid);
+                }
+              }
+            }
+          }
+
           const status: RuleExecutionOutcomeStatus =
-            gate.provisionalIds.length > 0 ? 'partially_applied' : 'applied';
+            provDeps.length > 0 ? 'partially_applied' : 'applied';
           if (status === 'partially_applied') capPartial += 1;
           else capEvaluated += 1;
           recordExecution({
             rule,
             status,
-            sourceEvidenceIds: [ev.evidenceId],
-            emittedImpactIds: [impact.impactId],
-            provisionalDependencies: gate.provisionalIds,
+            sourceEvidenceIds: srcEvIds,
+            emittedImpactIds: impactIds,
+            provisionalDependencies: provDeps,
             mathOutputSummary: res.formulaTrace,
             numericalResult: res.normalizedValue,
             reason: res.reason,
@@ -927,6 +1012,14 @@ export function evaluateK02PlanetaryStates(
             });
             continue;
           }
+          const ikRole = strMetric(ev, 'selection_source_role') ?? 'provider_observation';
+          const ikCalcId = strMetric(ev, 'calculation_id');
+          const ikConvId = strMetric(ev, 'convention_id');
+          const ikConditions: string[] = [`selection_source_role:${ikRole}`];
+          if (ikCalcId) ikConditions.push(`calculation_id:${ikCalcId}`);
+          if (ikConvId) ikConditions.push(`convention_id:${ikConvId}`);
+          ikConditions.push('empirical_status:not_validated');
+
           const dir: EvidenceImpactDirection =
             res.qualitativeClass === 'ishta_dominant'
               ? 'supporting'
@@ -952,17 +1045,79 @@ export function evaluateK02PlanetaryStates(
               unit: res.normalizedUnit ?? 'balance_ratio',
               ruleReference: `${rule.ruleId}@${rule.version}`,
             },
+            applicabilityConditions: ikConditions,
           });
+
+          const srcEvIds = [ev.evidenceId];
+          const impactIds = [impact.impactId];
+          const provDeps = [...gate.provisionalIds];
+
+          if (!usingCanonicalPrimary && canonCandidates.length > 0) {
+            const canonEv = canonCandidates[0];
+            const canonGate = gateItems(rule, [canonEv], 'canonical_ishta_kashta');
+            if (canonGate.proceed && canonGate.accepted.length > 0) {
+              const cIshta = numMetric(canonEv, 'ishta_phala');
+              const cKashta = numMetric(canonEv, 'kashta_phala');
+              const cRes = evaluateRuleMathModel(rule.mathModel.modelId, cIshta, {
+                planet: subject,
+                kashtaPhala: cKashta,
+              });
+              if (cRes.valid && cRes.normalizedValue !== null) {
+                const cRole = strMetric(canonEv, 'selection_source_role') ?? 'canonical_calculated';
+                const cCalcId = strMetric(canonEv, 'calculation_id') ?? 'unknown';
+                const cConvId = strMetric(canonEv, 'convention_id') ?? 'unknown';
+                const cDir: EvidenceImpactDirection =
+                  cRes.qualitativeClass === 'ishta_dominant'
+                    ? 'supporting'
+                    : cRes.qualitativeClass === 'kashta_dominant'
+                    ? 'constraining'
+                    : 'neutral';
+                const { impact: cImpact } = emitImpactAndSignal({
+                  rule,
+                  dimension: 'capacity',
+                  evidence: canonEv,
+                  signalKey: 'canonical_ishta_kashta_balance',
+                  label: `${subject} Canonical Ishta/Kashta Balance`,
+                  rawValue:
+                    cIshta !== null && cKashta !== null ? Number((cIshta - cKashta).toFixed(2)) : null,
+                  rawUnit: 'virupas',
+                  normalizedValue: cRes.normalizedValue,
+                  normalizedUnit: cRes.normalizedUnit,
+                  qualitativeClass: cRes.qualitativeClass,
+                  direction: cDir,
+                  interactionType: 'direct',
+                  magnitude: {
+                    kind: 'justified_rule_value',
+                    value: cRes.normalizedValue,
+                    unit: cRes.normalizedUnit ?? 'balance_ratio',
+                    ruleReference: `${rule.ruleId}@${rule.version}`,
+                  },
+                  applicabilityConditions: [
+                    `selection_source_role:${cRole}`,
+                    `calculation_id:${cCalcId}`,
+                    `convention_id:${cConvId}`,
+                    'empirical_status:not_validated',
+                  ],
+                });
+                srcEvIds.push(canonEv.evidenceId);
+                impactIds.push(cImpact.impactId);
+                for (const pid of canonGate.provisionalIds) {
+                  if (!provDeps.includes(pid)) provDeps.push(pid);
+                }
+              }
+            }
+          }
+
           const status: RuleExecutionOutcomeStatus =
-            gate.provisionalIds.length > 0 ? 'partially_applied' : 'applied';
+            provDeps.length > 0 ? 'partially_applied' : 'applied';
           if (status === 'partially_applied') capPartial += 1;
           else capEvaluated += 1;
           recordExecution({
             rule,
             status,
-            sourceEvidenceIds: [ev.evidenceId],
-            emittedImpactIds: [impact.impactId],
-            provisionalDependencies: gate.provisionalIds,
+            sourceEvidenceIds: srcEvIds,
+            emittedImpactIds: impactIds,
+            provisionalDependencies: provDeps,
             mathOutputSummary: res.formulaTrace,
             numericalResult: res.normalizedValue,
             reason: res.reason,
