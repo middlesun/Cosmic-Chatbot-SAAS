@@ -15,6 +15,9 @@ import {
   XCircle,
 } from 'lucide-react';
 import CustomSelect from '../app/CustomSelect';
+import CanonicalStrengthDiagnosticsPanel, {
+  type CanonicalStrengthLabDiagnosticsPayload,
+} from './CanonicalStrengthDiagnosticsPanel';
 
 interface V2DiagnosticProfileSummary {
   id: string;
@@ -163,6 +166,7 @@ interface V2DiagnosticRunResult {
       k04DispositorAndDependencyBytes?: number;
       k01ToK04AnalyticalBundleBytes?: number;
       analyticalRuleRegistryBytes?: number;
+      canonicalStrengthDiagnosticsBytes?: number;
       verificationReportBytes: number;
       legacyVsV2ComparisonBytes: number;
       totalResponseBytes: number;
@@ -357,6 +361,7 @@ interface V2DiagnosticRunResult {
   k04DispositorAndDependency?: Record<string, unknown> | null;
   k01ToK04AnalyticalBundle?: Record<string, unknown> | null;
   analyticalRuleRegistry?: Record<string, unknown> | null;
+  canonicalStrengthDiagnostics?: CanonicalStrengthLabDiagnosticsPayload | null;
   verificationReport: {
     profileName: string;
     mode: string;
@@ -1172,6 +1177,7 @@ const V2ChartEngineLaboratory: React.FC<V2ChartEngineLaboratoryProps> = ({ getAc
     const k04NatalIntelligenceGraph = result.k04NatalIntelligenceGraph ?? null;
     const k04DispositorAndDependency = result.k04DispositorAndDependency ?? null;
     const analyticalRuleRegistry = result.analyticalRuleRegistry ?? null;
+    const canonicalStrengthDiagnostics = result.canonicalStrengthDiagnostics ?? null;
     const combinedK01ToK04Bundle = result.k01ToK04AnalyticalBundle
       ? {
           ...result.k01ToK04AnalyticalBundle,
@@ -1202,6 +1208,7 @@ const V2ChartEngineLaboratory: React.FC<V2ChartEngineLaboratoryProps> = ({ getAc
       k04DispositorAndDependency,
       k01ToK04AnalyticalBundle: result.k01ToK04AnalyticalBundle ?? null,
       analyticalRuleRegistry,
+      canonicalStrengthDiagnostics,
       verificationAndProvenance,
       legacyVsV2Comparison: result.legacyVsV2Comparison,
     };
@@ -1216,6 +1223,7 @@ const V2ChartEngineLaboratory: React.FC<V2ChartEngineLaboratoryProps> = ({ getAc
       k04DispositorAndDependency,
       combinedK01ToK04Bundle,
       analyticalRuleRegistry,
+      canonicalStrengthDiagnostics,
       rawApiResponses,
       layerA: result.layerA,
       layerB: result.layerB,
@@ -1949,6 +1957,27 @@ const V2ChartEngineLaboratory: React.FC<V2ChartEngineLaboratoryProps> = ({ getAc
                   {formatKb(result.runtimeTelemetry.artifactSizesBytes.legacyVsV2ComparisonBytes)})
                 </span>
               </button>
+
+              {downloadPayloads.canonicalStrengthDiagnostics && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    triggerJsonDownload(
+                      `${filePrefix}-canonical-strength-diagnostics.json`,
+                      downloadPayloads.canonicalStrengthDiagnostics
+                    )
+                  }
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[#3D3830]/15 bg-[#FDFBF7] px-3 py-1.5 text-[11px] font-medium text-[#5C5449] hover:text-[#3D3830] hover:bg-[#F1ECE3] cursor-pointer"
+                >
+                  <Download className="h-3 w-3" />
+                  <span>
+                    Canonical Strength Summary JSON
+                    {result.runtimeTelemetry.artifactSizesBytes.canonicalStrengthDiagnosticsBytes
+                      ? ` (${formatKb(result.runtimeTelemetry.artifactSizesBytes.canonicalStrengthDiagnosticsBytes)})`
+                      : ''}
+                  </span>
+                </button>
+              )}
             </div>
           </div>
 
@@ -2606,6 +2635,18 @@ const V2ChartEngineLaboratory: React.FC<V2ChartEngineLaboratoryProps> = ({ getAc
           </div>
         </div>
       )}
+
+      {/* Canonical Strength Engine Diagnostics & Verification Laboratory (S10) */}
+      <CanonicalStrengthDiagnosticsPanel
+        getAccessToken={getAccessToken}
+        diagnostics={result?.canonicalStrengthDiagnostics ?? null}
+        layerB={result ? (result.layerB as unknown as Record<string, unknown>) : null}
+        layerA={result ? (result.layerA as unknown as Record<string, unknown>) : null}
+        filePrefix={filePrefix}
+        onDownloadExpandedBundle={(bundle) =>
+          triggerJsonDownload(`${filePrefix}-canonical-strength-expanded-diagnostic.json`, bundle)
+        }
+      />
     </section>
   );
 };

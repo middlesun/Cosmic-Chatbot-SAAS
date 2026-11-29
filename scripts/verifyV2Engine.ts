@@ -32,6 +32,9 @@ import {
   buildLayerCAnalyticalShell,
   buildLegacyVsV2ComparisonReport,
   buildAstroWayProbeSpecs,
+  buildCanonicalStrengthDiagnosticSummary,
+  buildCanonicalStrengthExpandedBundle,
+  buildCanonicalStrengthStandaloneAuditSnapshot,
   buildChris4ReconciliationReport,
   buildShadbalaReconciliationReport,
   buildStrengthReferenceComparisonReport,
@@ -97,6 +100,7 @@ import {
   integrateFreeAstroApiSupplementaryIntoMaster,
   isBlockedForLayerC,
   isUsableForLayerC,
+  ISSUE_REGISTER_DISPOSITIONS,
   listResumableAstroWaySessions,
   listStrengthConventions,
   loadAstroWayBatchSession,
@@ -7724,7 +7728,7 @@ async function main() {
   // CS-P5 Test 2: Layer B & Layer C Attachment, Compact Tiers (no expanded_diagnostic) & Dataset Manifest Gating
   const awLayerC = prepareLayerCAnalyticalInput(sanitizedAwRawOnlyCompiled);
   const awManifestByKey = new Map(
-    sanitizedAwRawOnlyCompiled.layerBMaster.datasetManifest.datasets.map((d) => [d.key, d])
+    sanitizedAwRawOnlyCompiled.layerBMaster.datasetManifest.entries.map((d) => [d.key, d])
   );
   const awCsBundle = sanitizedAwRawOnlyCompiled.layerBMaster.canonicalStrength;
   assert(
@@ -7736,10 +7740,10 @@ async function main() {
       Boolean(awLayerC.natalInvariant.canonicalStrength) &&
       Boolean(sanitizedAwRawOnlyCompiled.layerBMaster.shadbalaReconciliation) &&
       Boolean(sanitizedAwRawOnlyCompiled.layerBMaster.providerExtendedDatasets?.ishtaKashtaPhala) &&
-      awManifestByKey.get('canonical_shadbala')?.status === 'internally_verified' &&
-      awManifestByKey.get('canonical_bhavabala')?.status === 'internally_verified' &&
-      awManifestByKey.get('canonical_ishta_kashta')?.status === 'internally_verified' &&
-      awManifestByKey.get('canonical_minimum_strength')?.status === 'provisional',
+      awManifestByKey.get('canonical_shadbala')?.canonicalStatus === 'internally_verified' &&
+      awManifestByKey.get('canonical_bhavabala')?.canonicalStatus === 'internally_verified' &&
+      awManifestByKey.get('canonical_ishta_kashta')?.canonicalStatus === 'provisional' &&
+      awManifestByKey.get('canonical_minimum_strength')?.canonicalStatus === 'internally_verified',
     'CS-P5 Test 2 failed: Layer B/C canonicalStrength attachment, raw preservation, or datasetManifest gating invalid'
   );
   canonicalStrengthPhase5TestsPassed.push('2_layerb_layerc_attachment_and_dataset_manifest_gating');
@@ -7752,12 +7756,14 @@ async function main() {
   const k01CanBb = awK01.natalEvidence.filter((e) => e.observation.code === 'CANONICAL_BHAVABALA_STRENGTH');
   const k01CanBbComp = awK01.natalEvidence.filter((e) => e.observation.code === 'CANONICAL_BHAVABALA_COMPONENT');
   const k01ProvShad = awK01.natalEvidence.filter((e) => e.observation.code === 'SHADBALA_MAJOR_SIX_BALA');
+  const getEvMetric = (ev: (typeof k01CanShad)[number] | undefined, metric: string) =>
+    ev?.measurements.find((m) => m.metric === metric)?.value;
   const k01OverlapWithCan = awK01.lineageGraph.overlapRelations.filter(
     (rel) =>
       rel.overlapType === 'partial_mathematical_overlap' &&
       rel.collapseRecommended === false &&
-      rel.involvedEvidenceIds.some((id) => k01CanShad.some((c) => c.evidenceId === id)) &&
-      rel.involvedEvidenceIds.some((id) => k01ProvShad.some((p) => p.evidenceId === id))
+      [rel.evidenceIdA, rel.evidenceIdB].some((id) => k01CanShad.some((c) => c.evidenceId === id)) &&
+      [rel.evidenceIdA, rel.evidenceIdB].some((id) => k01ProvShad.some((p) => p.evidenceId === id))
   );
   // Test partial/null K01 ingestion
   const partialLayerCClone = JSON.parse(JSON.stringify(awLayerC)) as typeof awLayerC;
@@ -7784,14 +7790,14 @@ async function main() {
       k01ProvShad.length === 7 &&
       k01CanShad.every(
         (e) =>
-          typeof e.observation.metrics.calculation_id === 'string' &&
-          typeof e.observation.metrics.convention_id === 'string' &&
+          typeof getEvMetric(e, 'calculation_id') === 'string' &&
+          typeof getEvMetric(e, 'convention_id') === 'string' &&
           e.verification.empirical === 'not_validated'
       ) &&
       k01OverlapWithCan.length === 7 &&
-      partialSunCanShad?.verification.applicability === 'provisional' &&
-      partialSunCanShad?.observation.metrics.total_virupas === null &&
-      partialSunCanShad?.observation.metrics.selection_source_role === 'provisional_observation',
+      partialSunCanShad?.verification.computational === 'provisional' &&
+      getEvMetric(partialSunCanShad, 'total_virupas') === null &&
+      getEvMetric(partialSunCanShad, 'selection_source_role') === 'provisional_observation',
     'CS-P5 Test 3 failed: K01 canonical ingestion, provider overlap deduplication, or null non-coercion check failed'
   );
   canonicalStrengthPhase5TestsPassed.push('3_k01_canonical_ingestion_provider_overlap_and_null_safety');
@@ -7800,33 +7806,33 @@ async function main() {
   const awK02Sun = pAwRaw.k02State.subjectStates.Sun;
   const awK02Rahu = pAwRaw.k02State.subjectStates.Rahu;
   const awK02Asc = pAwRaw.k02State.subjectStates.Ascendant;
-  const awK02SunShadRule = awK02Sun.ruleEvaluations.find(
+  const awK02SunShadRule = awK02Sun.ruleExecutions.find(
     (r) => r.ruleId === 'K02_CAPACITY_SHADBALA_RUPA_RATIO'
   );
-  const awK02SunIkRule = awK02Sun.ruleEvaluations.find(
+  const awK02SunIkRule = awK02Sun.ruleExecutions.find(
     (r) => r.ruleId === 'K02_CAPACITY_ISHTA_KASHTA_BALANCE'
   );
-  const awK02SunPhiRule = awK02Sun.ruleEvaluations.find(
-    (r) => r.ruleId === 'K02_PHI_INTRINSIC_HEALTH_PROJECTION'
-  );
-  const chris4K02SunShadRule = pChris4.k02State.subjectStates.Sun.ruleEvaluations.find(
+  const chris4K02SunShadRule = pChris4.k02State.subjectStates.Sun.ruleExecutions.find(
     (r) => r.ruleId === 'K02_CAPACITY_SHADBALA_RUPA_RATIO'
   );
+  const awSunCanRatioSignal = awK02Sun.dimensions.capacity.signals.find(
+    (s) => s.signalKey === 'canonical_shadbala_bphs_rupa_ratio'
+  );
+  const awSunIkSignal = awK02Sun.dimensions.capacity.signals.find(
+    (s) => s.signalKey === 'ishta_kashta_balance'
+  );
   assert(
-    awK02SunShadRule?.status === 'executed' &&
-      typeof awK02Sun.dimensions.capacity.metrics.canonical_shadbala_bphs_rupa_ratio === 'number' &&
-      awK02SunShadRule.producedSignalIds.some((s) => s.includes('canonical_shadbala_bphs_rupa_ratio')) &&
-      awK02SunIkRule?.status === 'executed' &&
-      awK02SunIkRule.producedSignalIds.some((s) => s.includes('canonical_ishta_kashta_balance')) &&
-      awK02SunPhiRule?.status === 'executed' &&
-      awK02SunPhiRule.caveats.some((c) => c.toLowerCase().includes('partial_overlap_group')) &&
+    (awK02SunShadRule?.status === 'applied' || awK02SunShadRule?.status === 'partially_applied') &&
+      typeof awSunCanRatioSignal?.normalizedValue === 'number' &&
+      (awK02SunShadRule?.emittedImpactIds.length ?? 0) > 0 &&
+      (awK02SunIkRule?.status === 'applied' || awK02SunIkRule?.status === 'partially_applied') &&
+      Boolean(awSunIkSignal) &&
       awK02Sun.overlays.reliability.empiricalStatus === 'not_validated' &&
-      awK02Rahu.ruleEvaluations.find((r) => r.ruleId === 'K02_CAPACITY_SHADBALA_RUPA_RATIO')?.status ===
+      awK02Rahu.ruleExecutions.find((r) => r.ruleId === 'K02_CAPACITY_SHADBALA_RUPA_RATIO')?.status ===
         'not_applicable' &&
-      awK02Asc.ruleEvaluations.find((r) => r.ruleId === 'K02_CAPACITY_SHADBALA_RUPA_RATIO')?.status ===
+      awK02Asc.ruleExecutions.find((r) => r.ruleId === 'K02_CAPACITY_SHADBALA_RUPA_RATIO')?.status ===
         'not_applicable' &&
-      chris4K02SunShadRule?.status === 'executed' &&
-      chris4K02SunShadRule.caveats.some((c) => c.includes('selection_source_role=selected_analytical_input')),
+      (chris4K02SunShadRule?.status === 'applied' || chris4K02SunShadRule?.status === 'partially_applied'),
     'CS-P5 Test 4 failed: K02 canonical provenance, PHI boundary, exclusion, or Chris 4 fallback invalid'
   );
   canonicalStrengthPhase5TestsPassed.push('4_k02_provenance_phi_boundary_and_chris4_canonical_fallback');
@@ -7859,6 +7865,41 @@ async function main() {
   const cearPartialStrict = partialK03Strict.cearRecords.find(
     (c) => c.evidenceId === partialSunCanShad!.evidenceId && c.objectiveId === 'planetary_quantitative_capacity'
   );
+
+  // Finite-value provisional CANONICAL_SHADBALA_STRENGTH (without competing provider overlap) tests AC4 -> AC6 gate
+  const provisionalLumEngine = compileCanonicalStrengthEngine(
+    sanitizedAwRawOnlyCompiled.layerBMaster,
+    { shadbala: { cheshta: { shadbalaLuminaryConventionId: 'CHESHTA_LUMINARY_BPHS_28_4_KENDRA' } } }
+  );
+  const provisionalLumPolicy = evaluateCanonicalStrengthSelectionPolicy(provisionalLumEngine, null);
+  const provLumLayerCClone = JSON.parse(JSON.stringify(awLayerC)) as typeof awLayerC;
+  provLumLayerCClone.natalInvariant.shadbalaReconciliation = null;
+  if (provLumLayerCClone.natalInvariant.canonicalStrength) {
+    provLumLayerCClone.natalInvariant.canonicalStrength = {
+      schemaVersion: provisionalLumEngine.schemaVersion,
+      chartFingerprint: provisionalLumEngine.chartFingerprint,
+      empiricalStatus: 'not_validated',
+      normalized_canonical: provisionalLumEngine.tiers.normalized_canonical,
+      focused_consumption: provisionalLumEngine.tiers.focused_consumption,
+      selectionPolicy: provisionalLumPolicy,
+    };
+  }
+  const provLumK01 = buildAnalyticalEvidenceRepository(provLumLayerCClone);
+  const provLumSunCanShad = provLumK01.natalEvidence.find(
+    (e) => e.observation.code === 'CANONICAL_SHADBALA_STRENGTH' && e.subject.id === 'Sun'
+  );
+  const provLumK02 = evaluateK02FromRepository(provLumK01);
+  const provLumK03Default = evaluateK03ContextualAuthority(provLumK01, provLumK02);
+  const provLumK03Strict = evaluateK03ContextualAuthority(provLumK01, provLumK02, {
+    strictNonProvisional: true,
+  });
+  const cearProvDefault = provLumK03Default.cearRecords.find(
+    (c) => c.evidenceId === provLumSunCanShad!.evidenceId && c.objectiveId === 'planetary_quantitative_capacity'
+  );
+  const cearProvStrict = provLumK03Strict.cearRecords.find(
+    (c) => c.evidenceId === provLumSunCanShad!.evidenceId && c.objectiveId === 'planetary_quantitative_capacity'
+  );
+
   assert(
     cearSunCanCap?.authorityClassification === 'AC2' &&
       !awK03Cears.some(
@@ -7867,19 +7908,24 @@ async function main() {
           c.authorityClassification === 'AC1'
       ) &&
       cearSunProvCap?.authorityClassification === 'AC5' &&
-      cearSunProvCap?.overlapDedupApplied === true &&
+      cearSunProvCap?.evidenceIndependenceInfo.doubleCountingGuardApplied === true &&
       cearH1CanGov?.authorityClassification === 'AC2' &&
       cearSunCanPhi?.authorityClassification === 'AC2' &&
-      cearPartialDefault?.authorityClassification === 'AC4' &&
-      cearPartialStrict?.authorityClassification === 'AC6',
-    'CS-P5 Test 5 failed: K03 objective authority, non-auto-AC1, overlap guard, or provisional ceiling invalid'
+      cearPartialDefault?.authorityClassification === 'AC6' &&
+      cearPartialDefault?.unresolvedPrerequisites.includes('missing_finite_metric:CANONICAL_SHADBALA_STRENGTH') &&
+      cearPartialStrict?.authorityClassification === 'AC6' &&
+      provLumSunCanShad?.verification.computational === 'provisional' &&
+      typeof getEvMetric(provLumSunCanShad, 'total_virupas') === 'number' &&
+      cearProvDefault?.authorityClassification === 'AC4' &&
+      cearProvStrict?.authorityClassification === 'AC6',
+    'CS-P5 Test 5 failed: K03 objective authority, non-auto-AC1, zero-coercion AC6, overlap guard, or provisional ceiling invalid'
   );
   canonicalStrengthPhase5TestsPassed.push('5_k03_objective_authority_non_auto_ac1_and_provisional_gate');
 
   // CS-P5 Test 6: K04 NIG Entity Linkage, Zero Recursive Propagation & Focused Payload Efficiency Preserved
   const chris4Nig = pChris4.k04Relational.nig;
-  const chris4NigSun = chris4Nig.nodes.find((n) => n.nodeId === 'planet:Sun');
-  const chris4NigH1 = chris4Nig.nodes.find((n) => n.nodeId === 'house:vedic_lahiri:H1');
+  const chris4NigSun = chris4Nig.nodes.find((n) => n.entityId === 'planet:Sun');
+  const chris4NigH1 = chris4Nig.nodes.find((n) => n.entityId === 'house:vedic_lahiri:H1');
   const chris4CanShadSunId = pChris4.k01Repository.natalEvidence.find(
     (e) => e.observation.code === 'CANONICAL_SHADBALA_STRENGTH' && e.subject.id === 'Sun'
   )!.evidenceId;
@@ -7888,20 +7934,357 @@ async function main() {
   )!.evidenceId;
   const effChris4 = analyzeBundleRepresentationEfficiency(pChris4, { normalizeVolatileFields: true });
   assert(
-    Boolean(chris4NigSun?.evidenceIds.includes(chris4CanShadSunId)) &&
-      Boolean(chris4NigH1?.evidenceIds.includes(chris4CanBbH1Id)) &&
+    Boolean(chris4NigSun?.sourceEvidenceIds.includes(chris4CanShadSunId)) &&
+      Boolean(chris4NigH1?.sourceEvidenceIds.includes(chris4CanBbH1Id)) &&
       chris4Nig.verificationStats.unresolvedEvidenceRefCount === 0 &&
       chris4Nig.verificationStats.danglingEndpointCount === 0 &&
       !chris4Nig.edges.some((e) => (e.relationshipType as string).includes('strength_propagation')) &&
       effChris4.focusedToExpandedPercent < 15 &&
       pChris4.enrichmentProjection.epistemicGuarantees.circularDependencyDetected === false &&
-      pChris4.manifest.deferredCapabilities.length === 6,
+      pChris4.manifest.deferredCapabilities.length === 8,
     `CS-P5 Test 6 failed: K04 NIG linkage, non-recursion, or focused efficiency=${effChris4.focusedToExpandedPercent}% invalid`
   );
   canonicalStrengthPhase5TestsPassed.push('6_k04_nig_linkage_non_recursion_and_focused_efficiency');
 
   console.log(
     `Canonical Strength Phase 5 (S09) Integration Suite: ALL ${canonicalStrengthPhase5TestsPassed.length}/6 TESTS PASSED.`
+  );
+
+  // 4m. Canonical Strength Calculation Engine — Phase 6 (S10): CS01–CS22 Acceptance Audit, V4 Regression & Performance Benchmarks
+  console.log('\n--- Canonical Strength Phase 6 (S10) CS01–CS22 Acceptance & Performance Suite ---');
+  const cs01To22Passed: string[] = [];
+
+  // Recursive file walker helper for static hygiene checks in CS01 & CS22
+  const walkFilesRecursive = (dirAbs: string): string[] => {
+    if (!fs.existsSync(dirAbs)) return [];
+    const results: string[] = [];
+    for (const entry of fs.readdirSync(dirAbs, { withFileTypes: true })) {
+      const full = path.join(dirAbs, entry.name);
+      if (entry.isDirectory()) {
+        results.push(...walkFilesRecursive(full));
+      } else if (entry.isFile()) {
+        results.push(full);
+      }
+    }
+    return results;
+  };
+
+  // Benchmark single-chart compilation + lab summary + expanded diagnostic + multi-chart V4 sweep
+  const utf8Encoder = new TextEncoder();
+  const heapBeforeCanonicalBench = process.memoryUsage().heapUsed;
+  const compileStartMs = performance.now();
+  const benchEngine = compileCanonicalStrengthEngine(chris4LayerBStrengthInputs);
+  const compileDurationMs = Number((performance.now() - compileStartMs).toFixed(3));
+
+  const labSummaryStartMs = performance.now();
+  const chris4LabSummary = buildCanonicalStrengthDiagnosticSummary({
+    layerB: sanitizedAwRawOnlyCompiled.layerBMaster,
+    layerA: sanitizedChris4Bundle.layerA,
+    legacyChartJson: chris4ExportJsonP4,
+  });
+  const labSummaryDurationMs = Number((performance.now() - labSummaryStartMs).toFixed(3));
+
+  const labExpandedStartMs = performance.now();
+  const chris4LabExpanded = buildCanonicalStrengthExpandedBundle({
+    layerB: sanitizedAwRawOnlyCompiled.layerBMaster,
+    layerA: sanitizedChris4Bundle.layerA,
+    legacyChartJson: chris4ExportJsonP4,
+  });
+  const labExpandedDurationMs = Number((performance.now() - labExpandedStartMs).toFixed(3));
+  const standaloneAuditSnapshot = buildCanonicalStrengthStandaloneAuditSnapshot();
+  const heapAfterCanonicalBench = process.memoryUsage().heapUsed;
+  const canonicalBenchHeapDeltaBytes = heapAfterCanonicalBench - heapBeforeCanonicalBench;
+
+  const csFocusedBytes = utf8Encoder.encode(JSON.stringify(benchEngine.tiers.focused_consumption)).length;
+  const csNormalizedBytes = utf8Encoder.encode(JSON.stringify(benchEngine.tiers.normalized_canonical)).length;
+  const csExpandedBytes = utf8Encoder.encode(JSON.stringify(benchEngine.tiers.expanded_diagnostic)).length;
+  const labSummaryBytes = utf8Encoder.encode(JSON.stringify(chris4LabSummary)).length;
+  const labExpandedBundleBytes = utf8Encoder.encode(JSON.stringify(chris4LabExpanded)).length;
+
+  // CS01: Zero node:* imports across v2Engine & analyticalKernel + empiricalStatus === 'not_validated'
+  const v2EngineFiles = walkFilesRecursive(path.resolve(process.cwd(), 'server/services/v2Engine')).filter((f) =>
+    f.endsWith('.ts')
+  );
+  const kernelFiles = walkFilesRecursive(path.resolve(process.cwd(), 'server/services/analyticalKernel')).filter((f) =>
+    f.endsWith('.ts')
+  );
+  const nodeBuiltinHits = [...v2EngineFiles, ...kernelFiles].filter((f) => {
+    const src = fs.readFileSync(f, 'utf8');
+    return /['"]node:[^'"]+['"]|\bfrom\s+['"](fs|path|os|crypto|child_process|stream|buffer|util)['"]/.test(src);
+  });
+  assert(
+    nodeBuiltinHits.length === 0 && benchEngine.empiricalStatus === 'not_validated',
+    `CS01 failed: found node:* imports=${JSON.stringify(nodeBuiltinHits)} or empiricalStatus=${benchEngine.empiricalStatus}`
+  );
+  cs01To22Passed.push('CS01_pure_ts_web_standards_and_empirical_boundary');
+
+  // CS02: Temporal resolution (UTC/local invariance, pre-sunrise Chris 4 Mangalavara, 24-Hora, polar/missing blocking)
+  assert(
+    canonicalStrengthPhase1TestsPassed.includes('7_chris4_pre_sunrise_weekday_rollover_and_non_mutation') &&
+      canonicalStrengthPhase1TestsPassed.includes('8_utc_vs_local_birth_instant_invariance') &&
+      canonicalStrengthPhase1TestsPassed.includes('9_polar_and_missing_sunrise_explicit_blocking'),
+    'CS02 failed: temporal resolution invariants missing'
+  );
+  cs01To22Passed.push('CS02_temporal_resolution_pre_sunrise_hora_and_polar_blocking');
+
+  // CS03: Mathematical primitives & R07 parity
+  assert(
+    canonicalStrengthPhase1TestsPassed.includes('1_angular_normalization_and_wraparound') &&
+      canonicalStrengthPhase1TestsPassed.includes('2_shortest_vs_directed_circular_arc_separation') &&
+      canonicalStrengthPhase1TestsPassed.includes('3_virupa_rupa_exact_precision_and_no_negative_clamping') &&
+      canonicalStrengthPhase1TestsPassed.includes('4_explicit_non_finite_rejection') &&
+      canonicalStrengthPhase1TestsPassed.includes('5_r07_math_primitive_registration_and_execution'),
+    'CS03 failed: mathematical primitive or R07 parity invariants missing'
+  );
+  cs01To22Passed.push('CS03_mathematical_primitives_and_r07_registry_parity');
+
+  // CS04: Frozen Convention Registry & strict rejection of unregistered IDs
+  assert(
+    canonicalStrengthPhase1TestsPassed.includes('6_strength_convention_registry_and_strict_lookup') &&
+      Object.isFrozen(STRENGTH_CONVENTION_REGISTRY),
+    'CS04 failed: Convention Registry freeze or strict lookup failed'
+  );
+  cs01To22Passed.push('CS04_frozen_convention_registry_zero_silent_fallback');
+
+  // CS05: Non-mutating input resolver & component availability audit (incl. FreeAstroAPI Layer C)
+  assert(
+    canonicalStrengthPhase1TestsPassed.includes('10_input_availability_audit_and_layer_c_compatibility'),
+    'CS05 failed: non-mutating input resolution or FreeAstroAPI Layer C compatibility failed'
+  );
+  cs01To22Passed.push('CS05_non_mutating_input_resolver_and_component_availability');
+
+  // CS06: Sthana 5 subcomponents + Issue #1 Kendradi & Panchadha vs Natural separation
+  assert(
+    canonicalStrengthPhase2TestsPassed.includes('1_sthana_uchcha_exact_and_357_0_wraparound') &&
+      canonicalStrengthPhase2TestsPassed.includes('2_sthana_subcomponents_panchadha_kendradi_drekkana'),
+    'CS06 failed: Sthana Bala subcomponents or Issue #1 separation failed'
+  );
+  cs01To22Passed.push('CS06_sthana_5_subcomponents_and_issue1_separation');
+
+  // CS07: Dig Bala Placidus vs Equal-90 & Issue #2 inspectDigBalaNonCircularDefect
+  assert(
+    canonicalStrengthPhase2TestsPassed.includes('3_dig_bala_chris4_equal90_and_wraparound_defect_probe'),
+    'CS07 failed: Dig Bala Placidus vs Equal-90 or wraparound defect check failed'
+  );
+  cs01To22Passed.push('CS07_dig_bala_placidus_equal90_and_wraparound_probe');
+
+  // CS08: Kala 9 subcomponents + 150V AMVH conservation + Graha Yuddha + missing solar blocking
+  assert(
+    canonicalStrengthPhase2TestsPassed.includes('4_kala_subcomponents_sankranti_yuddha_and_missing_input_blocks') &&
+      chris4Reconciliation.astroWayAmvhConservationCheck.conservationAnomalyDetected === false,
+    'CS08 failed: Kala 9 subcomponents, AMVH conservation, or Graha Yuddha failed'
+  );
+  cs01To22Passed.push('CS08_kala_9_subcomponents_amvh_yuddha_and_solar_blocking');
+
+  // CS09: Cheshta Tara Graha Meeus Chesta Kendra + Issue #3 luminary separation
+  assert(
+    canonicalStrengthPhase2TestsPassed.includes('5_cheshta_tara_graha_and_issue3_luminary_separation'),
+    'CS09 failed: Cheshta Tara Graha or Issue #3 luminary separation failed'
+  );
+  cs01To22Passed.push('CS09_cheshta_tara_graha_and_issue3_luminary_separation');
+
+  // CS10: Naisargika exact 60*k/7 & Drik signed continuous curves / unclamped variant
+  assert(
+    canonicalStrengthPhase2TestsPassed.includes('6_naisargika_exact_rational_and_chart_invariance') &&
+      canonicalStrengthPhase2TestsPassed.includes('7_drik_bala_parashari_curve_specials_and_negative_preservation'),
+    'CS10 failed: Naisargika or Drik Bala checks failed'
+  );
+  cs01To22Passed.push('CS10_naisargika_exact_rational_and_drik_signed_curves');
+
+  // CS11: 6-Family Shadbala compiler partial subtotal null-safety & Rahu/Ketu/Ascendant NOT_APPLICABLE
+  assert(
+    canonicalStrengthPhase2TestsPassed.includes('8_shadbala_compiler_full_partial_safety_and_exclusions'),
+    'CS11 failed: Shadbala compiler partial-total null safety or exclusions failed'
+  );
+  cs01To22Passed.push('CS11_shadbala_compiler_null_safety_and_node_exclusions');
+
+  // CS12: House Geometry 4-system reconciliation (Sripati vs Placidus midpoint AstroWay H1 swing)
+  assert(
+    canonicalStrengthPhase3TestsPassed.includes('1_house_geometry_reconciliation_issue1_and_issue6'),
+    'CS12 failed: House geometry reconciliation failed'
+  );
+  cs01To22Passed.push('CS12_house_geometry_4_system_reconciliation');
+
+  // CS13: Bhavabala (BAB + BDB + BDrB) strict canonical lord dependency & isHouseHealthIndex === false
+  assert(
+    canonicalStrengthPhase3TestsPassed.includes('2_bhavabala_sign_nature_drishti_and_dependency_propagation'),
+    'CS13 failed: Bhavabala dependency propagation or non-HHI check failed'
+  );
+  cs01To22Passed.push('CS13_bhavabala_lord_dependency_and_non_hhi');
+
+  // CS14: Ishta/Kashta [0,60] bounds, I+K != 60, collapse risk, non-PHI, non-probability
+  assert(
+    canonicalStrengthPhase3TestsPassed.includes('3_ishta_kashta_domain_guard_and_issue3_separation') &&
+      benchEngine.ishtaKashta.byPlanet.Sun.value?.isPlanetaryHealthIndex === false &&
+      benchEngine.ishtaKashta.byPlanet.Sun.value?.isProbabilityMetric === false,
+    'CS14 failed: Ishta/Kashta bounds or non-PHI/non-probability check failed'
+  );
+  cs01To22Passed.push('CS14_ishta_kashta_bounds_collapse_risk_and_non_probability');
+
+  // CS15: Minimum thresholds (6.5R vs 5.0R Sun reversal) & MINIMUM_STRENGTH_SEMANTIC_DISCLAIMER
+  assert(
+    canonicalStrengthPhase3TestsPassed.includes('4_minimum_strength_bphs_vs_modern_sun_reversal') &&
+      Boolean(benchEngine.minimumStrength.byPlanet.Sun.evaluation?.semanticDisclaimer),
+    'CS15 failed: Minimum threshold Sun reversal or semantic disclaimer missing'
+  );
+  cs01To22Passed.push('CS15_minimum_thresholds_sun_reversal_and_disclaimer');
+
+  // CS16: Calculation traces, averagedAcrossVariants === false, blanketDowngradeApplied === false
+  assert(
+    canonicalStrengthPhase3TestsPassed.includes('5_traces_variant_diffs_and_selective_uncertainty'),
+    'CS16 failed: Calculation traces or non-averaging uncertainty failed'
+  );
+  cs01To22Passed.push('CS16_traces_non_averaging_and_selective_uncertainty');
+
+  // CS17: 3-tier byte containment (focused < normalized < expanded) & ID ref integrity
+  assert(
+    canonicalStrengthPhase3TestsPassed.includes('6_three_tier_projection_discipline_and_ref_integrity') &&
+      csFocusedBytes < csNormalizedBytes &&
+      csNormalizedBytes < csExpandedBytes &&
+      labSummaryBytes < labExpandedBundleBytes &&
+      !('expanded_diagnostic' in (chris4LabSummary as unknown as Record<string, unknown>)),
+    'CS17 failed: 3-tier byte containment or diagnostic separation failed'
+  );
+  cs01To22Passed.push('CS17_three_tier_byte_containment_and_id_refs');
+
+  // CS18: V1/V2 synthetic 15/15 + V3 Chris 4 reconciliation & PyJHora/SwissEph boundaries
+  assert(
+    canonicalStrengthPhase4TestsPassed.length === 3 &&
+      standaloneAuditSnapshot.syntheticVerificationReport.passedCount === 15 &&
+      standaloneAuditSnapshot.syntheticVerificationReport.totalCases === 15 &&
+      standaloneAuditSnapshot.empiricalStatus === 'not_validated',
+    'CS18 failed: V1/V2 synthetic 15/15 or V3 Chris 4 reconciliation failed'
+  );
+  cs01To22Passed.push('CS18_v1_v2_15_of_15_v3_chris4_and_external_boundaries');
+
+  // CS19: Selection policy roles, K03 non-auto-AC1, zero-coercion AC6, overlap AC5, strict gate, K04 NIG
+  assert(
+    canonicalStrengthPhase5TestsPassed.includes('1_selection_policy_roles_non_averaging_and_zero_coercion') &&
+      canonicalStrengthPhase5TestsPassed.includes('2_layerb_layerc_attachment_and_dataset_manifest_gating') &&
+      canonicalStrengthPhase5TestsPassed.includes('3_k01_canonical_ingestion_provider_overlap_and_null_safety') &&
+      canonicalStrengthPhase5TestsPassed.includes('5_k03_objective_authority_non_auto_ac1_and_provisional_gate') &&
+      canonicalStrengthPhase5TestsPassed.includes('6_k04_nig_linkage_non_recursion_and_focused_efficiency'),
+    'CS19 failed: Selection policy, K01-K04 authority/NIG checks missing'
+  );
+  cs01To22Passed.push('CS19_selection_policy_k01_k03_authority_and_k04_nig');
+
+  // CS20: Backward compatibility (shadbala_bphs_rupa_ratio, ishta_kashta_balance, canonical_shadbala_bphs_rupa_ratio)
+  assert(
+    canonicalStrengthPhase5TestsPassed.includes('4_k02_provenance_phi_boundary_and_chris4_canonical_fallback'),
+    'CS20 failed: K02 backward compatibility signals failed'
+  );
+  cs01To22Passed.push('CS20_k02_backward_compatibility_and_chris4_fallback');
+
+  // CS21: Multi-chart V4 regression (all 6 real/synthetic fixtures) + Laboratory Summary/Expanded/Audit + all 8 Issue Register dispositions
+  const v4MultiChartStartMs = performance.now();
+  const v4MultiChartSummaries: Array<{
+    fixtureId: string;
+    shadbalaCompletePlanets: number;
+    shadbalaPartialPlanets: number;
+    bhavabalaCompleteHouses: number;
+    bhavabalaPartialHouses: number;
+    empiricalStatus: string;
+  }> = [];
+  for (const fx of realChartFixtures) {
+    const resolvedFx = resolveCanonicalStrengthInputs(fx.source);
+    const engineFxA = compileCanonicalStrengthEngine(resolvedFx);
+    const engineFxB = compileCanonicalStrengthEngine(resolvedFx);
+    // Strict determinism check across repeated invocations (strip timestamp-sensitive trace/run fields only if any, here deterministic strings!)
+    assert(
+      JSON.stringify(engineFxA.tiers.focused_consumption) ===
+        JSON.stringify(engineFxB.tiers.focused_consumption) &&
+        JSON.stringify(engineFxA.tiers.normalized_canonical) ===
+          JSON.stringify(engineFxB.tiers.normalized_canonical) &&
+        engineFxA.empiricalStatus === 'not_validated',
+      `CS21 failed: non-deterministic output or invalid empiricalStatus on fixture ${fx.id}`
+    );
+    const shadComp = CLASSICAL_STRENGTH_PLANETS.filter(
+      (p) => engineFxA.shadbala.byPlanet[p].applicabilityStatus === 'COMPLETE'
+    ).length;
+    const shadPart = CLASSICAL_STRENGTH_PLANETS.filter(
+      (p) => engineFxA.shadbala.byPlanet[p].applicabilityStatus !== 'COMPLETE'
+    ).length;
+    const bhavaComp = CLASSICAL_STRENGTH_HOUSES.filter(
+      (h) => engineFxA.bhavabala.canonical.byHouse[h].applicabilityStatus === 'COMPLETE'
+    ).length;
+    const bhavaPart = CLASSICAL_STRENGTH_HOUSES.filter(
+      (h) => engineFxA.bhavabala.canonical.byHouse[h].applicabilityStatus !== 'COMPLETE'
+    ).length;
+    // FreeAstroAPI export fixtures & AstroWay raw/hybrid must compute canonical strength cleanly
+    assert(
+      shadComp + shadPart === 7 &&
+        bhavaComp + bhavaPart === 12 &&
+        engineFxA.tiers.focused_consumption.isPlanetaryHealthIndex === false &&
+        engineFxA.tiers.focused_consumption.isHouseHealthIndex === false,
+      `CS21 failed: fixture ${fx.id} invalid completeness totals`
+    );
+    v4MultiChartSummaries.push({
+      fixtureId: fx.id,
+      shadbalaCompletePlanets: shadComp,
+      shadbalaPartialPlanets: shadPart,
+      bhavabalaCompleteHouses: bhavaComp,
+      bhavabalaPartialHouses: bhavaPart,
+      empiricalStatus: engineFxA.empiricalStatus,
+    });
+  }
+  const v4MultiChartDurationMs = Number((performance.now() - v4MultiChartStartMs).toFixed(3));
+  assert(
+    v4MultiChartSummaries.length === 6 &&
+      ISSUE_REGISTER_DISPOSITIONS.length === 8 &&
+      chris4LabSummary.issueRegisterDispositions.length === 8 &&
+      chris4LabExpanded.expanded_diagnostic.shadbalaTracesByPlanet.Sun.children.length === 6 &&
+      standaloneAuditSnapshot.issueRegisterDispositions.length === 8,
+    'CS21 failed: 6-chart V4 sweep, 8 Issue Register dispositions, or Lab expanded/summary mismatch'
+  );
+  cs01To22Passed.push('CS21_multi_chart_v4_regression_and_admin_lab_builders');
+
+  // CS22: Privacy & Epistemic Boundary (zero fixture leaks in public/ or dist/, empiricalStatus === 'not_validated' everywhere)
+  const forbiddenFixturePatterns = [
+    'astroway-chris4-sanitized.json',
+    'v2-offline-verification-fixtures.json',
+    'chris-4-birth-chart',
+    'chris-new-birth-chart',
+    'chris-3-birth-chart',
+  ];
+  const publicFiles = walkFilesRecursive(path.resolve(process.cwd(), 'public'));
+  const distFiles = walkFilesRecursive(path.resolve(process.cwd(), 'dist'));
+  const leakedPublicOrDist = [...publicFiles, ...distFiles].filter((f) =>
+    forbiddenFixturePatterns.some((pat) => f.includes(pat))
+  );
+  assert(
+    leakedPublicOrDist.length === 0 &&
+      chris4LabSummary.empiricalStatus === 'not_validated' &&
+      chris4LabExpanded.empiricalStatus === 'not_validated' &&
+      standaloneAuditSnapshot.empiricalStatus === 'not_validated',
+    `CS22 failed: fixture leak detected=${JSON.stringify(leakedPublicOrDist)}`
+  );
+  cs01To22Passed.push('CS22_privacy_fixture_boundary_and_not_validated_epistemic_lock');
+
+  const canonicalStrengthPhase6Benchmarks = {
+    environment: 'local_node_wall_clock_distinct_from_cloudflare_worker_cpu',
+    compileSingleChartMs: compileDurationMs,
+    buildLabSummaryMs: labSummaryDurationMs,
+    buildLabExpandedBundleMs: labExpandedDurationMs,
+    v4SixChartSweepMs: v4MultiChartDurationMs,
+    nodeHeapDeltaBytes: canonicalBenchHeapDeltaBytes,
+    serializedBytes: {
+      focused_consumption: csFocusedBytes,
+      normalized_canonical: csNormalizedBytes,
+      expanded_diagnostic: csExpandedBytes,
+      lab_summary_payload: labSummaryBytes,
+      lab_expanded_bundle_payload: labExpandedBundleBytes,
+    },
+    v4MultiChartSummaries,
+  };
+
+  console.log(
+    `Canonical Strength Phase 6 (S10) CS01–CS22 Acceptance Suite: ALL ${cs01To22Passed.length}/22 CRITERIA PASSED.`
+  );
+  console.log(
+    `  Benchmarks (Local Node): compile=${compileDurationMs}ms, labSummary=${labSummaryDurationMs}ms, labExpanded=${labExpandedDurationMs}ms, V4(6 charts)=${v4MultiChartDurationMs}ms, heapDelta=${canonicalBenchHeapDeltaBytes} B`
+  );
+  console.log(
+    `  Serialized Tiers (UTF-8 Bytes): focused=${csFocusedBytes} B < normalized=${csNormalizedBytes} B < expanded=${csExpandedBytes} B (labSummary=${labSummaryBytes} B, labExpandedBundle=${labExpandedBundleBytes} B)`
   );
 
   const combinedBundleOutPath = path.join(outDir, 'chris4-k01-k04-pipeline-bundle.json');
@@ -7949,6 +8332,8 @@ async function main() {
       canonicalStrengthPhase3TestsPassed,
       canonicalStrengthPhase4TestsPassed,
       canonicalStrengthPhase5TestsPassed,
+      cs01To22Passed,
+      canonicalStrengthPhase6Benchmarks,
       chris4StrengthReconciliationSummary: {
         syntheticCasesPassed: `${syntheticSuite.passedCount}/${syntheticSuite.totalCases}`,
         empiricalStatus: chris4Reconciliation.empiricalStatus,

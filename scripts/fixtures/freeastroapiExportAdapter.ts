@@ -15,6 +15,7 @@
 
 import {
   buildLayerCAnalyticalShell,
+  buildCanonicalStrengthMasterBundle,
   buildShadbalaReconciliationReport,
   computeIndependentAstronomicalReference,
   computePhase4LocalCalculationsForFrame,
@@ -715,6 +716,7 @@ export function adaptRealFreeAstroApiExport(params: {
       localVedicConditions: phase4Computed.localVedicConditions,
     },
   };
+  enrichedMaster.canonicalStrength = buildCanonicalStrengthMasterBundle(enrichedMaster);
   enrichedMaster.datasetManifest = evaluateDatasetCompleteness(enrichedMaster);
 
   const verification = verifyMasterChartRecord(enrichedMaster, null);

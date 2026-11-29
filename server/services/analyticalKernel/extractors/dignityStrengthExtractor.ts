@@ -14,6 +14,10 @@ import {
   CLASSICAL_STRENGTH_PLANETS,
   type StrengthCalculationRecord,
 } from '../../v2Engine/canonicalStrength/types';
+import {
+  getStrengthConvention,
+  hasStrengthConvention,
+} from '../../v2Engine/canonicalStrength/conventionRegistry';
 import type { CanonicalStrengthSelectionDecision } from '../../v2Engine/canonicalStrength/selectionPolicy';
 import { buildDeterministicEvidenceId } from '../lineage';
 import type { CanonicalEvidenceDraft, EvidenceVerificationMetadata } from '../types';
@@ -31,6 +35,17 @@ import {
   type ExtractionSharedContext,
 } from './helpers';
 import type { PositionalExtractionResult } from './positionalExtractor';
+
+function getStrengthClassicalCitation(
+  rec: StrengthCalculationRecord<unknown>,
+  fallback: string
+): string {
+  if (hasStrengthConvention(rec.conventionId)) {
+    const conv = getStrengthConvention(rec.conventionId);
+    if (conv.classicalSource) return conv.classicalSource;
+  }
+  return fallback;
+}
 
 function mapCanonicalStrengthVerification(
   rec: StrengthCalculationRecord<unknown> | undefined,
@@ -52,7 +67,7 @@ function mapCanonicalStrengthVerification(
       methodological: 'incompatible_methodology',
       empirical: 'not_validated',
       propagatedTrust: 'blocked',
-      statusNotes: [...(rec.caveats ?? []), 'Canonical strength record blocked due to incompatible convention.'],
+      statusNotes: [...(rec.limitations ?? []), 'Canonical strength record blocked due to incompatible convention.'],
     };
   }
   if (app === 'BLOCKED_MISSING_INPUT') {
@@ -62,7 +77,7 @@ function mapCanonicalStrengthVerification(
       empirical: 'not_validated',
       propagatedTrust: 'blocked',
       statusNotes: [
-        ...(rec.caveats ?? []),
+        ...(rec.limitations ?? []),
         `Missing required inputs: ${(rec.missingInputs ?? []).join(', ') || 'unspecified'}.`,
       ],
     };
@@ -79,7 +94,7 @@ function mapCanonicalStrengthVerification(
       empirical: 'not_validated',
       propagatedTrust: 'provisional',
       statusNotes: [
-        ...(rec.caveats ?? []),
+        ...(rec.limitations ?? []),
         ...(decision?.caveats ?? []),
         `Canonical strength applicability=${app}; preserved as provisional without silent promotion.`,
       ],
@@ -95,7 +110,7 @@ function mapCanonicalStrengthVerification(
       empirical: 'not_validated',
       propagatedTrust: 'usable',
       statusNotes: [
-        ...(rec.caveats ?? []),
+        ...(rec.limitations ?? []),
         `Canonical strength calculation COMPLETE & verified_internal (convention=${rec.conventionId}, empirical=not_validated).`,
       ],
     };
@@ -105,7 +120,7 @@ function mapCanonicalStrengthVerification(
     methodological: 'unspecified',
     empirical: 'not_validated',
     propagatedTrust: 'provisional',
-    statusNotes: [...(rec.caveats ?? []), `Canonical strength applicability=${app}.`],
+    statusNotes: [...(rec.limitations ?? []), `Canonical strength applicability=${app}.`],
   };
 }
 
@@ -484,7 +499,7 @@ export function extractDignityAndStrengthEvidence(
             measurements: [
               { metric: 'family', value: fSpec.key, unit: null },
               { metric: 'virupas', value: famVal, unit: 'virupas' },
-              { metric: 'known_component_subtotal_virupas', value: famRec.knownComponentSubtotalVirupas, unit: 'virupas' },
+              { metric: 'known_component_subtotal_virupas', value: numOrNull(asObj(famRec.intermediateValues)?.knownComponentSubtotalVirupas), unit: 'virupas' },
               { metric: 'applicability_status', value: famRec.applicabilityStatus, unit: null },
               { metric: 'calculation_id', value: famRec.calculationId, unit: null },
               { metric: 'convention_id', value: famRec.conventionId, unit: null },
@@ -495,7 +510,7 @@ export function extractDignityAndStrengthEvidence(
             ruleReference: {
               sourceType: 'classical',
               referenceCode: `CANONICAL_BPHS_SHADBALA_${fSpec.key.toUpperCase()}`,
-              citation: famRec.sourceCitations?.[0]?.classicalText ?? `BPHS Shadbala ${fSpec.label}`,
+              citation: getStrengthClassicalCitation(famRec, `BPHS Shadbala ${fSpec.label}`),
             },
             sourceDatasets: [canSbSource],
             parentEvidenceIds: pDegId ? [pDegId] : [],
@@ -564,9 +579,10 @@ export function extractDignityAndStrengthEvidence(
               ruleReference: {
                 sourceType: 'classical',
                 referenceCode: 'CANONICAL_BPHS_SHADBALA_TOTAL',
-                citation:
-                  totalRec.sourceCitations?.[0]?.classicalText ??
-                  'BPHS Shadbala Six-Fold Planetary Strength & BPHS Minimum Thresholds',
+                citation: getStrengthClassicalCitation(
+                  totalRec,
+                  'BPHS Shadbala Six-Fold Planetary Strength & BPHS Minimum Thresholds'
+                ),
               },
               sourceDatasets: [canSbSource, ...(canMsManifest ? [canMsSource] : [])],
               parentEvidenceIds: [...(pDegId ? [pDegId] : []), ...familyEvidenceIds],
@@ -645,9 +661,10 @@ export function extractDignityAndStrengthEvidence(
             ruleReference: {
               sourceType: 'classical',
               referenceCode: 'CANONICAL_BPHS_ISHTA_KASHTA',
-              citation:
-                ikRec.sourceCitations?.[0]?.classicalText ??
-                'BPHS Ishta Phala & Kashta Phala (from Uchcha & Cheshta Bala)',
+              citation: getStrengthClassicalCitation(
+                ikRec,
+                'BPHS Ishta Phala & Kashta Phala (from Uchcha & Cheshta Bala)'
+              ),
             },
             sourceDatasets: [canIkSource],
             parentEvidenceIds: pDegId ? [pDegId] : [],
@@ -731,7 +748,7 @@ export function extractDignityAndStrengthEvidence(
             ruleReference: {
               sourceType: 'classical',
               referenceCode: `CANONICAL_BPHS_BHAVABALA_${cSpec.key.toUpperCase()}`,
-              citation: compRec.sourceCitations?.[0]?.classicalText ?? `BPHS Bhavabala ${cSpec.label}`,
+              citation: getStrengthClassicalCitation(compRec, `BPHS Bhavabala ${cSpec.label}`),
             },
             sourceDatasets: [canBbSource],
             derivedFromMetrics: [`${cSpec.key}_bala`],
@@ -796,9 +813,10 @@ export function extractDignityAndStrengthEvidence(
               ruleReference: {
                 sourceType: 'classical',
                 referenceCode: 'CANONICAL_BPHS_BHAVABALA_TOTAL',
-                citation:
-                  bbTotalRec.sourceCitations?.[0]?.classicalText ??
-                  'BPHS Bhavabala (Bhavadhipati, Bhava Digbala, Bhava Drishti; Sripati Bhava Madhya)',
+                citation: getStrengthClassicalCitation(
+                  bbTotalRec,
+                  'BPHS Bhavabala (Bhavadhipati, Bhava Digbala, Bhava Drishti; Sripati Bhava Madhya)'
+                ),
               },
               sourceDatasets: [canBbSource],
               parentEvidenceIds: compEvidenceIds,

@@ -16,3 +16,4 @@ export * from './consumptionProjection';
 export * from './strengthCompiler';
 export * from './strengthVerification';
 export * from './selectionPolicy';
+export * from './diagnosticLaboratoryReport';

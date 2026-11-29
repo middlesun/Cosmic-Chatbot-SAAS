@@ -345,7 +345,7 @@ export function evaluateCanonicalStrengthSelectionPolicy(
     const provIk = findProviderIshtaKashta(master, planet);
     const ikSources: SelectionSourceCandidate[] = [];
     const ikEligible =
-      ikSum.applicabilityStatus === 'COMPLETE' &&
+      ikRec.applicabilityStatus === 'COMPLETE' &&
       ikSum.value !== null &&
       ikRec.computationalVerification === 'verified_internal';
 
@@ -355,7 +355,7 @@ export function evaluateCanonicalStrengthSelectionPolicy(
         sourceKind: 'canonical_calculated',
         calculationId: ikRec.calculationId,
         conventionId: ikRec.conventionId,
-        applicabilityStatus: ikSum.applicabilityStatus,
+        applicabilityStatus: ikRec.applicabilityStatus,
         valueSummary: `${ikSum.value!.ishtaVirupas.toFixed(2)}/${ikSum.value!.kashtaVirupas.toFixed(2)}`,
         unit: 'virupas',
         notes: ['Canonical independent geometric Ishta/Kashta is COMPLETE.'],
@@ -366,10 +366,10 @@ export function evaluateCanonicalStrengthSelectionPolicy(
         sourceKind: 'provisional_observation',
         calculationId: ikRec.calculationId,
         conventionId: ikRec.conventionId,
-        applicabilityStatus: ikSum.applicabilityStatus,
+        applicabilityStatus: ikRec.applicabilityStatus,
         valueSummary: `${ikSum.value.ishtaVirupas.toFixed(2)}/${ikSum.value.kashtaVirupas.toFixed(2)}`,
         unit: 'virupas',
-        notes: [`Canonical Ishta/Kashta is ${ikSum.applicabilityStatus}.`],
+        notes: [`Canonical Ishta/Kashta is ${ikRec.applicabilityStatus}.`],
       });
     }
 
@@ -400,7 +400,7 @@ export function evaluateCanonicalStrengthSelectionPolicy(
         : 'unavailable',
       selectedCalculationId: ikSum.value !== null ? ikRec.calculationId : null,
       selectedConventionId: ikRec.conventionId,
-      applicabilityStatus: ikSum.applicabilityStatus,
+      applicabilityStatus: ikRec.applicabilityStatus,
       eligibleForCanonicalPrimary: ikEligible,
       isProvisional: !ikEligible,
       fallbackApplied: !ikEligible,

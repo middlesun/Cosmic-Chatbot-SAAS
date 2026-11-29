@@ -31,6 +31,9 @@ import {
   acquireV2NatalBundle,
   BirthInstantTimezoneError,
   BirthInstantValidationError,
+  buildCanonicalStrengthDiagnosticSummary,
+  buildCanonicalStrengthExpandedBundle,
+  buildCanonicalStrengthStandaloneAuditSnapshot,
   buildLayerBMasterChartRecord,
   buildLegacyVsV2ComparisonReport,
   compileV2FoundationalChart,
@@ -52,6 +55,8 @@ import {
   summarizeRuntimeHeapTelemetry,
   type BirthTimePrecision,
   type DstFoldDisambiguation,
+  type LayerARawProviderRecord,
+  type LayerBMasterChartRecord,
   type V2DiagnosticProviderId,
 } from '../services/v2Engine';
 import {
@@ -3596,6 +3601,12 @@ function assembleV2DiagnosticBundleResponse(params: {
     layerB: layerBMaster,
   });
 
+  const canonicalStrengthDiagnostics = buildCanonicalStrengthDiagnosticSummary({
+    layerB: layerBMaster,
+    layerA,
+    legacyChartJson: profile.chart_json ?? null,
+  });
+
   const sanitizedPayload = redactSecretsDeep({
     bundleMetadata: {
       laboratory: 'Chart Engine Laboratory — Foundational Calculation Engine V2',
@@ -3638,6 +3649,7 @@ function assembleV2DiagnosticBundleResponse(params: {
     k04DispositorAndDependency,
     k01ToK04AnalyticalBundle,
     analyticalRuleRegistry,
+    canonicalStrengthDiagnostics,
     verificationReport,
     legacyVsV2Comparison,
   });
@@ -3672,6 +3684,9 @@ function assembleV2DiagnosticBundleResponse(params: {
     ).length,
     analyticalRuleRegistryBytes: v2TextEncoder.encode(
       JSON.stringify(sanitizedPayload.analyticalRuleRegistry)
+    ).length,
+    canonicalStrengthDiagnosticsBytes: v2TextEncoder.encode(
+      JSON.stringify(sanitizedPayload.canonicalStrengthDiagnostics)
     ).length,
     verificationReportBytes: v2TextEncoder.encode(
       JSON.stringify(sanitizedPayload.verificationReport)
@@ -4213,6 +4228,60 @@ router.post('/v2-diagnostics/run', async (req: AuthenticatedRequest, res) => {
     res.status(502).json({ error: message });
   } finally {
     await releaseLockOnce();
+  }
+});
+
+router.get('/v2-diagnostics/canonical-strength/audit', async (req: AuthenticatedRequest, res) => {
+  setPrivateNoStoreHeaders(res);
+  if (!req.appUser) {
+    res.status(401).json({ error: 'Unauthorized' });
+    return;
+  }
+  try {
+    const snapshot = buildCanonicalStrengthStandaloneAuditSnapshot();
+    res.json(redactSecretsDeep(snapshot));
+  } catch {
+    res.status(500).json({ error: 'Failed to compile canonical strength audit snapshot.' });
+  }
+});
+
+router.post('/v2-diagnostics/canonical-strength/expanded', async (req: AuthenticatedRequest, res) => {
+  setPrivateNoStoreHeaders(res);
+  if (!req.appUser) {
+    res.status(401).json({ error: 'Unauthorized' });
+    return;
+  }
+
+  const body = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, unknown>;
+  const rawLayerB = body.layerB;
+  if (
+    !rawLayerB ||
+    typeof rawLayerB !== 'object' ||
+    Array.isArray(rawLayerB) ||
+    !('canonicalBirthInstant' in rawLayerB) ||
+    !('frames' in rawLayerB)
+  ) {
+    res.status(400).json({
+      error: 'Valid LayerBMasterChartRecord (`layerB` with canonicalBirthInstant and frames) is required.',
+    });
+    return;
+  }
+
+  try {
+    const layerB = rawLayerB as LayerBMasterChartRecord;
+    const layerA =
+      body.layerA && typeof body.layerA === 'object' && !Array.isArray(body.layerA)
+        ? (body.layerA as LayerARawProviderRecord)
+        : null;
+    const expanded = buildCanonicalStrengthExpandedBundle({
+      layerB,
+      layerA,
+      legacyChartJson: body.legacyChartJson ?? null,
+    });
+    res.json(redactSecretsDeep(expanded));
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Failed to build expanded_diagnostic bundle.';
+    res.status(500).json({ error: message });
   }
 });
 
