@@ -12,6 +12,7 @@ import {
   type StrengthCalculationFamily,
   type StrengthCalculationRecord,
   type StrengthComputationalVerificationStatus,
+  type StrengthMethodologicalVerificationStatus,
   type StrengthSensitivityMetadata,
 } from '../types';
 
@@ -22,6 +23,38 @@ export const SHADBALA_EXCLUDED_NON_CLASSICAL_ENTITIES = [
 ] as const;
 
 export type ShadbalaExcludedEntity = (typeof SHADBALA_EXCLUDED_NON_CLASSICAL_ENTITIES)[number];
+
+const METHODOLOGICAL_SEVERITY_RANK: Readonly<Record<StrengthMethodologicalVerificationStatus, number>> = {
+  mathematical_invariant: 0,
+  classical_standard: 1,
+  alternative_classical_convention: 2,
+  provider_convention: 3,
+  provisional_unverified_passage: 4,
+  contested_unresolved: 5,
+};
+
+export function isMethodologicallyEligibleForCanonicalPrimary(
+  status: StrengthMethodologicalVerificationStatus | null | undefined
+): boolean {
+  return status === 'classical_standard' || status === 'mathematical_invariant';
+}
+
+export function aggregateMethodologicalVerification(
+  baseStatus: StrengthMethodologicalVerificationStatus,
+  dependencyStatuses: Array<StrengthMethodologicalVerificationStatus | null | undefined>
+): StrengthMethodologicalVerificationStatus {
+  let worst: StrengthMethodologicalVerificationStatus = baseStatus;
+  let worstRank = METHODOLOGICAL_SEVERITY_RANK[baseStatus] ?? 1;
+  for (const dep of dependencyStatuses) {
+    if (!dep) continue;
+    const rank = METHODOLOGICAL_SEVERITY_RANK[dep] ?? 1;
+    if (rank > worstRank) {
+      worst = dep;
+      worstRank = rank;
+    }
+  }
+  return worst;
+}
 
 export function isClassicalStrengthPlanet(name: string): name is ClassicalStrengthPlanet {
   return (CLASSICAL_STRENGTH_PLANETS as readonly string[]).includes(name);
@@ -47,6 +80,7 @@ export function createStrengthCalculationRecord<TResult>(params: {
   resultUnit: string;
   displayPrecision?: number;
   computationalVerification: StrengthComputationalVerificationStatus;
+  methodologicalVerificationOverride?: StrengthMethodologicalVerificationStatus;
   sensitivity: StrengthSensitivityMetadata;
   limitations?: string[];
   dependencyRefs?: string[];
@@ -85,7 +119,8 @@ export function createStrengthCalculationRecord<TResult>(params: {
     resultUnit: params.resultUnit,
     displayPrecision: params.displayPrecision ?? 2,
     computationalVerification: params.computationalVerification,
-    methodologicalVerification: convention.verificationStatus,
+    methodologicalVerification:
+      params.methodologicalVerificationOverride ?? convention.verificationStatus,
     empiricalStatus: 'not_validated',
     sensitivity: params.sensitivity,
     limitations: [...(params.limitations ?? [])],

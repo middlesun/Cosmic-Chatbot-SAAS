@@ -19,6 +19,7 @@ import type { CanonicalIshtaKashtaResult } from './associated/ishtaKashta';
 import type { CanonicalMinimumStrengthResult } from './associated/minimumStrength';
 import type { CanonicalBhavabalaCompilationResult } from './bhavabala/bhavabalaCompiler';
 import { shortestCircularArcDeg } from './mathematicalPrimitives';
+import { isMethodologicallyEligibleForCanonicalPrimary } from './shadbala/recordHelper';
 import type { CanonicalShadbalaCompilationResult } from './shadbala/shadbalaCompiler';
 import {
   CLASSICAL_STRENGTH_HOUSES,
@@ -746,12 +747,19 @@ function buildSelectiveUncertaintyAssessment(params: {
 
     for (const item of familyRecords) {
       for (const m of item.rec.missingInputs) missingSet.add(m);
+      const isInactiveYuddha =
+        item.name === 'kala.yuddha' &&
+        item.rec.applicabilityStatus === 'COMPLETE' &&
+        !Boolean((item.rec.intermediateValues as { warActive?: boolean }).warActive);
       if (
         item.rec.applicabilityStatus === 'BLOCKED_MISSING_INPUT' ||
         item.rec.applicabilityStatus === 'PARTIALLY_CALCULATED'
       ) {
         affectedByMissing.push(item.name);
-      } else if (item.rec.applicabilityStatus === 'PROVISIONAL') {
+      } else if (
+        item.rec.applicabilityStatus === 'PROVISIONAL' ||
+        (!isInactiveYuddha && !isMethodologicallyEligibleForCanonicalPrimary(item.rec.methodologicalVerification))
+      ) {
         provisionalComponents.push(item.name);
       }
     }

@@ -84,6 +84,7 @@ import {
   evaluateAshtakavargaSignBoundaryCase,
   evaluateAstroWayJulianDayCheck,
   evaluateBhavaChalitCompatibility,
+  evaluateCanonicalMinimumStrength,
   evaluateCanonicalStrengthSelectionPolicy,
   evaluateD5DivisionalCompatibility,
   evaluateSinglePlanetMinimumStrength,
@@ -7704,15 +7705,36 @@ async function main() {
     chris4Policy.empiricalStatus === 'not_validated' &&
       chris4Policy.nonAveragingGuarantee === true &&
       chris4Policy.zeroCoercionGuarantee === true &&
-      chris4Policy.shadbalaByPlanet.Sun.selectedRole === 'selected_analytical_input' &&
-      chris4Policy.shadbalaByPlanet.Sun.selectedSourceKind === 'canonical_calculated' &&
-      chris4Policy.shadbalaByPlanet.Sun.eligibleForCanonicalPrimary === true &&
-      chris4Policy.shadbalaByPlanet.Sun.availableSources.some((s) => s.role === 'selected_analytical_input') &&
+      chris4Policy.shadbalaByPlanet.Mars.selectedRole === 'selected_analytical_input' &&
+      chris4Policy.shadbalaByPlanet.Mars.selectedSourceKind === 'canonical_calculated' &&
+      chris4Policy.shadbalaByPlanet.Mars.eligibleForCanonicalPrimary === true &&
+      chris4Policy.shadbalaByPlanet.Mars.isProvisional === false &&
+      chris4Policy.shadbalaByPlanet.Jupiter.selectedRole === 'selected_analytical_input' &&
+      chris4Policy.shadbalaByPlanet.Sun.applicabilityStatus === 'COMPLETE' &&
+      chris4Policy.shadbalaByPlanet.Sun.selectedRole === 'provisional_observation' &&
+      chris4Policy.shadbalaByPlanet.Sun.eligibleForCanonicalPrimary === false &&
+      chris4Policy.shadbalaByPlanet.Sun.isProvisional === true &&
+      chris4Policy.shadbalaByPlanet.Moon.applicabilityStatus === 'COMPLETE' &&
+      chris4Policy.shadbalaByPlanet.Moon.selectedRole === 'provisional_observation' &&
+      chris4Policy.shadbalaByPlanet.Moon.eligibleForCanonicalPrimary === false &&
+      chris4Policy.shadbalaByPlanet.Moon.isProvisional === true &&
+      chris4Policy.shadbalaByPlanet.Sun.availableSources.some((s) => s.role === 'provisional_observation') &&
       chris4Policy.shadbalaByPlanet.Sun.availableSources.some((s) => s.role === 'provider_observation') &&
       chris4Policy.bhavabalaByHouse[1].selectedRole === 'selected_analytical_input' &&
+      chris4Policy.bhavabalaByHouse[1].eligibleForCanonicalPrimary === true &&
+      chris4Policy.bhavabalaByHouse[9].applicabilityStatus === 'COMPLETE' &&
+      chris4Policy.bhavabalaByHouse[9].selectedRole === 'provisional_observation' &&
+      chris4Policy.bhavabalaByHouse[9].eligibleForCanonicalPrimary === false &&
+      chris4Policy.bhavabalaByHouse[10].applicabilityStatus === 'COMPLETE' &&
+      chris4Policy.bhavabalaByHouse[10].selectedRole === 'provisional_observation' &&
+      chris4Policy.bhavabalaByHouse[10].eligibleForCanonicalPrimary === false &&
       chris4Policy.bhavabalaByHouse[1].availableSources.some((s) => s.role === 'alternative_convention') &&
       chris4Policy.bhavabalaByHouse[1].availableSources.some((s) => s.role === 'provider_observation') &&
       chris4Policy.minimumStrengthByPlanet.Sun.availableSources.some((s) => s.role === 'alternative_convention') &&
+      chris4Policy.datasetSummaries.shadbala.eligibleCount === 5 &&
+      chris4Policy.datasetSummaries.shadbala.provisionalCount === 2 &&
+      chris4Policy.datasetSummaries.bhavabala.eligibleCount === 10 &&
+      chris4Policy.datasetSummaries.bhavabala.provisionalCount === 2 &&
       chris4Policy.excludedEntities.Rahu === 'NOT_APPLICABLE' &&
       chris4Policy.excludedEntities.Ketu === 'NOT_APPLICABLE' &&
       chris4Policy.excludedEntities.Ascendant === 'NOT_APPLICABLE' &&
@@ -7721,7 +7743,7 @@ async function main() {
       partialPolicy.shadbalaByPlanet.Sun.eligibleForCanonicalPrimary === false &&
       partialPolicy.shadbalaByPlanet.Sun.isProvisional === true &&
       partialPolicy.datasetSummaries.shadbala.recommendedManifestState === 'provisional',
-    'CS-P5 Test 1 failed: Canonical selection policy roles, non-averaging, or partial gating invalid'
+    'CS-P5 Test 1 failed: Canonical selection policy roles, methodological provisional ceiling, non-averaging, or partial gating invalid'
   );
   canonicalStrengthPhase5TestsPassed.push('1_selection_policy_roles_non_averaging_and_zero_coercion');
 
@@ -7740,10 +7762,10 @@ async function main() {
       Boolean(awLayerC.natalInvariant.canonicalStrength) &&
       Boolean(sanitizedAwRawOnlyCompiled.layerBMaster.shadbalaReconciliation) &&
       Boolean(sanitizedAwRawOnlyCompiled.layerBMaster.providerExtendedDatasets?.ishtaKashtaPhala) &&
-      awManifestByKey.get('canonical_shadbala')?.canonicalStatus === 'internally_verified' &&
-      awManifestByKey.get('canonical_bhavabala')?.canonicalStatus === 'internally_verified' &&
+      awManifestByKey.get('canonical_shadbala')?.canonicalStatus === 'provisional' &&
+      awManifestByKey.get('canonical_bhavabala')?.canonicalStatus === 'provisional' &&
       awManifestByKey.get('canonical_ishta_kashta')?.canonicalStatus === 'provisional' &&
-      awManifestByKey.get('canonical_minimum_strength')?.canonicalStatus === 'internally_verified',
+      awManifestByKey.get('canonical_minimum_strength')?.canonicalStatus === 'provisional',
     'CS-P5 Test 2 failed: Layer B/C canonicalStrength attachment, raw preservation, or datasetManifest gating invalid'
   );
   canonicalStrengthPhase5TestsPassed.push('2_layerb_layerc_attachment_and_dataset_manifest_gating');
@@ -7839,17 +7861,51 @@ async function main() {
 
   // CS-P5 Test 5: K03 Objective-Specific Authority (Never Auto-AC1, Overlap Guard, Provisional Ceilings & Strict Gate)
   const awK03Cears = pAwRaw.k03Authority.cearRecords;
+  const awK03Strict = evaluateK03ContextualAuthority(pAwRaw.k01Repository, pAwRaw.k02State, {
+    strictNonProvisional: true,
+  });
+  const jupCanShadId = k01CanShad.find((e) => e.subject.id === 'Jupiter')!.evidenceId;
+  const jupProvShadId = k01ProvShad.find((e) => e.subject.id === 'Jupiter')!.evidenceId;
   const sunCanShadId = k01CanShad.find((e) => e.subject.id === 'Sun')!.evidenceId;
   const sunProvShadId = k01ProvShad.find((e) => e.subject.id === 'Sun')!.evidenceId;
+  const sunNaisargikaEv = k01CanFam.find(
+    (e) => e.subject.id === 'Sun' && getEvMetric(e, 'family') === 'naisargika'
+  )!;
   const h1CanBbId = k01CanBb.find((e) => e.subject.id === 'H1')!.evidenceId;
+  const h9CanBbId = k01CanBb.find((e) => e.subject.id === 'H9')!.evidenceId;
+  const h10CanBbId = k01CanBb.find((e) => e.subject.id === 'H10')!.evidenceId;
+  const cearJupCanCap = awK03Cears.find(
+    (c) => c.evidenceId === jupCanShadId && c.objectiveId === 'planetary_quantitative_capacity'
+  );
+  const cearJupProvCap = awK03Cears.find(
+    (c) => c.evidenceId === jupProvShadId && c.objectiveId === 'planetary_quantitative_capacity'
+  );
+  const cearJupCanPhi = awK03Cears.find(
+    (c) => c.evidenceId === jupCanShadId && c.objectiveId === 'planetary_health_evidence'
+  );
   const cearSunCanCap = awK03Cears.find(
     (c) => c.evidenceId === sunCanShadId && c.objectiveId === 'planetary_quantitative_capacity'
   );
   const cearSunProvCap = awK03Cears.find(
     (c) => c.evidenceId === sunProvShadId && c.objectiveId === 'planetary_quantitative_capacity'
   );
+  const cearSunCanCapStrict = awK03Strict.cearRecords.find(
+    (c) => c.evidenceId === sunCanShadId && c.objectiveId === 'planetary_quantitative_capacity'
+  );
+  const cearJupCanCapStrict = awK03Strict.cearRecords.find(
+    (c) => c.evidenceId === jupCanShadId && c.objectiveId === 'planetary_quantitative_capacity'
+  );
+  const cearSunNaisStrict = awK03Strict.cearRecords.find(
+    (c) => c.evidenceId === sunNaisargikaEv.evidenceId && c.objectiveId === 'planetary_quantitative_capacity'
+  );
   const cearH1CanGov = awK03Cears.find(
     (c) => c.evidenceId === h1CanBbId && c.objectiveId === 'house_governance'
+  );
+  const cearH9CanGov = awK03Cears.find(
+    (c) => c.evidenceId === h9CanBbId && c.objectiveId === 'house_governance'
+  );
+  const cearH10CanGovStrict = awK03Strict.cearRecords.find(
+    (c) => c.evidenceId === h10CanBbId && c.objectiveId === 'house_governance'
   );
   const cearSunCanPhi = awK03Cears.find(
     (c) => c.evidenceId === sunCanShadId && c.objectiveId === 'planetary_health_evidence'
@@ -7901,16 +7957,27 @@ async function main() {
   );
 
   assert(
-    cearSunCanCap?.authorityClassification === 'AC2' &&
-      !awK03Cears.some(
-        (c) =>
-          (c.evidenceId === sunCanShadId || c.evidenceId === h1CanBbId) &&
-          c.authorityClassification === 'AC1'
-      ) &&
+    cearJupCanCap?.authorityClassification === 'AC2' &&
+      cearJupCanPhi?.authorityClassification === 'AC2' &&
+      cearJupCanCapStrict?.authorityClassification === 'AC2' &&
+      cearJupProvCap?.authorityClassification === 'AC5' &&
+      cearJupProvCap?.evidenceIndependenceInfo.doubleCountingGuardApplied === true &&
+      cearSunCanCap?.authorityClassification === 'AC4' &&
+      cearSunCanPhi?.authorityClassification === 'AC4' &&
+      cearSunCanCapStrict?.authorityClassification === 'AC6' &&
       cearSunProvCap?.authorityClassification === 'AC5' &&
       cearSunProvCap?.evidenceIndependenceInfo.doubleCountingGuardApplied === true &&
+      sunNaisargikaEv.verification.propagatedTrust === 'usable' &&
+      sunNaisargikaEv.verification.methodological === 'classical_standard' &&
+      cearSunNaisStrict?.authorityClassification === 'AC5' &&
+      !awK03Cears.some(
+        (c) =>
+          (c.evidenceId === sunCanShadId || c.evidenceId === jupCanShadId || c.evidenceId === h1CanBbId) &&
+          c.authorityClassification === 'AC1'
+      ) &&
       cearH1CanGov?.authorityClassification === 'AC2' &&
-      cearSunCanPhi?.authorityClassification === 'AC2' &&
+      cearH9CanGov?.authorityClassification === 'AC4' &&
+      cearH10CanGovStrict?.authorityClassification === 'AC6' &&
       cearPartialDefault?.authorityClassification === 'AC6' &&
       cearPartialDefault?.unresolvedPrerequisites.includes('missing_finite_metric:CANONICAL_SHADBALA_STRENGTH') &&
       cearPartialStrict?.authorityClassification === 'AC6' &&
@@ -7918,7 +7985,7 @@ async function main() {
       typeof getEvMetric(provLumSunCanShad, 'total_virupas') === 'number' &&
       cearProvDefault?.authorityClassification === 'AC4' &&
       cearProvStrict?.authorityClassification === 'AC6',
-    'CS-P5 Test 5 failed: K03 objective authority, non-auto-AC1, zero-coercion AC6, overlap guard, or provisional ceiling invalid'
+    'CS-P5 Test 5 failed: K03 objective authority, methodological provisional gate, non-auto-AC1, zero-coercion AC6, or overlap guard invalid'
   );
   canonicalStrengthPhase5TestsPassed.push('5_k03_objective_authority_non_auto_ac1_and_provisional_gate');
 
@@ -8287,6 +8354,306 @@ async function main() {
     `  Serialized Tiers (UTF-8 Bytes): focused=${csFocusedBytes} B < normalized=${csNormalizedBytes} B < expanded=${csExpandedBytes} B (labSummary=${labSummaryBytes} B, labExpandedBundle=${labExpandedBundleBytes} B)`
   );
 
+  // 4n. Canonical Strength Engine — Final Alignment Checkpoint Regression Suite (Requirements 5.1–5.7)
+  console.log('\n--- Canonical Strength Final Alignment Checkpoint Regression Suite (5.1–5.7) ---');
+  const canonicalStrengthFinalAlignmentTestsPassed: string[] = [];
+
+  // FA-01 (5.1 & 5.2): Chris 4 Moon Cheshta ~51.33V numerically COMPLETE & verified_internal, yet held provisional everywhere (Selection -> K01 -> K02 -> K03)
+  const c4MoonShadRec = chris4Engine.shadbala.byPlanet.Moon.totalVirupasRecord;
+  const c4MoonCheshtaVal = chris4Engine.shadbala.families.cheshta.byPlanetShadbala.Moon.rawResult;
+  const c4MoonCanEv = awK01.natalEvidence.find(
+    (e) => e.observation.code === 'CANONICAL_SHADBALA_STRENGTH' && e.subject.id === 'Moon'
+  )!;
+  const c4AwStrictK02 = evaluateK02FromRepository(awK01, { strictNonProvisional: true });
+  const c4MoonK02StrictRule = c4AwStrictK02.subjectStates.Moon.ruleExecutions.find(
+    (r) => r.ruleId === 'K02_CAPACITY_SHADBALA_RUPA_RATIO'
+  );
+  const c4JupK02StrictRule = c4AwStrictK02.subjectStates.Jupiter.ruleExecutions.find(
+    (r) => r.ruleId === 'K02_CAPACITY_SHADBALA_RUPA_RATIO'
+  );
+  const c4MoonCearDefault = awK03Cears.find(
+    (c) => c.evidenceId === c4MoonCanEv.evidenceId && c.objectiveId === 'planetary_quantitative_capacity'
+  );
+  const c4MoonCearStrict = awK03Strict.cearRecords.find(
+    (c) => c.evidenceId === c4MoonCanEv.evidenceId && c.objectiveId === 'planetary_quantitative_capacity'
+  );
+  assert(
+    Math.abs((c4MoonCheshtaVal ?? 0) - 51.3272) < 0.05 &&
+      c4MoonShadRec.applicabilityStatus === 'COMPLETE' &&
+      c4MoonShadRec.computationalVerification === 'verified_internal' &&
+      c4MoonShadRec.methodologicalVerification === 'alternative_classical_convention' &&
+      chris4Policy.shadbalaByPlanet.Moon.eligibleForCanonicalPrimary === false &&
+      chris4Policy.shadbalaByPlanet.Moon.selectedRole === 'provisional_observation' &&
+      c4MoonCanEv.verification.computational === 'verified_internal' &&
+      c4MoonCanEv.verification.methodological === 'contested_or_uncalibrated' &&
+      c4MoonCanEv.verification.propagatedTrust === 'provisional' &&
+      c4MoonK02StrictRule?.status === 'excluded_by_provisional_gate' &&
+      c4JupK02StrictRule?.status === 'applied' &&
+      c4MoonCearDefault?.authorityClassification === 'AC4' &&
+      c4MoonCearStrict?.authorityClassification === 'AC6',
+    'FA-01 failed: Chris 4 Moon ~51.33V Cheshta did not preserve computational completion while enforcing methodological provisional gate'
+  );
+  canonicalStrengthFinalAlignmentTestsPassed.push('FA01_5.1_chris4_moon_cheshta_numeric_complete_yet_methodologically_provisional');
+
+  // FA-02 (5.1): Both zero-strict & BPHS 28.4 Kendra luminary conventions blocked from unprovisional primary
+  const zeroLumEngFa = compileCanonicalStrengthEngine(chris4LayerBStrengthInputs, {
+    shadbala: { cheshta: { shadbalaLuminaryConventionId: 'CHESHTA_LUMINARY_ZERO_STRICT' } },
+  });
+  const zeroLumPolFa = evaluateCanonicalStrengthSelectionPolicy(zeroLumEngFa, null);
+  assert(
+    zeroLumEngFa.shadbala.families.cheshta.byPlanetShadbala.Moon.rawResult === 0 &&
+      zeroLumPolFa.shadbalaByPlanet.Sun.eligibleForCanonicalPrimary === false &&
+      zeroLumPolFa.shadbalaByPlanet.Moon.eligibleForCanonicalPrimary === false &&
+      provisionalLumPolicy.shadbalaByPlanet.Sun.eligibleForCanonicalPrimary === false &&
+      provisionalLumPolicy.shadbalaByPlanet.Moon.eligibleForCanonicalPrimary === false,
+    'FA-02 failed: CHESHTA_LUMINARY_ZERO_STRICT or BPHS_28_4_KENDRA promoted luminary as eligibleForCanonicalPrimary'
+  );
+  canonicalStrengthFinalAlignmentTestsPassed.push('FA02_5.1_disputed_luminary_cheshta_variants_never_unprovisional');
+
+  // FA-03 (5.2): Active planetary war (KALA_YUDDHA_PLANETARY_WAR) propagates PROVISIONAL ONLY to war pair + ruled houses, leaving non-war Tara Grahas & their houses AC2
+  const warInputsClone = JSON.parse(JSON.stringify(chris4LayerBStrengthInputs)) as typeof chris4LayerBStrengthInputs;
+  const marsLonFa = warInputsClone.planets.Mars.siderealLonDeg ?? 192.603;
+  warInputsClone.planets.Mars.eclipticLatitudeDeg = 1.5;
+  warInputsClone.planets.Jupiter.siderealLonDeg = marsLonFa + 0.35;
+  warInputsClone.planets.Jupiter.eclipticLatitudeDeg = -0.4;
+  const warEngine = compileCanonicalStrengthEngine(warInputsClone);
+  const warPolicy = evaluateCanonicalStrengthSelectionPolicy(warEngine, null);
+  const warLayerCClone = JSON.parse(JSON.stringify(awLayerC)) as typeof awLayerC;
+  warLayerCClone.natalInvariant.shadbalaReconciliation = null;
+  warLayerCClone.natalInvariant.canonicalStrength = {
+    schemaVersion: warEngine.schemaVersion,
+    chartFingerprint: warEngine.chartFingerprint,
+    empiricalStatus: 'not_validated',
+    normalized_canonical: warEngine.tiers.normalized_canonical,
+    focused_consumption: warEngine.tiers.focused_consumption,
+    selectionPolicy: warPolicy,
+  };
+  const warK01 = buildAnalyticalEvidenceRepository(warLayerCClone);
+  const warK02Default = evaluateK02FromRepository(warK01);
+  const warK02Strict = evaluateK02FromRepository(warK01, { strictNonProvisional: true });
+  const warK03Default = evaluateK03ContextualAuthority(warK01, warK02Default);
+  const warK03Strict = evaluateK03ContextualAuthority(warK01, warK02Strict, {
+    strictNonProvisional: true,
+  });
+  const warMarsEv = warK01.natalEvidence.find(
+    (e) => e.observation.code === 'CANONICAL_SHADBALA_STRENGTH' && e.subject.id === 'Mars'
+  )!;
+  const warSatEv = warK01.natalEvidence.find(
+    (e) => e.observation.code === 'CANONICAL_SHADBALA_STRENGTH' && e.subject.id === 'Saturn'
+  )!;
+  // In Chris 4 Sripati, H1 = Scorpio (Mars), H3 = Capricorn (Saturn)
+  const warH1Ev = warK01.natalEvidence.find(
+    (e) => e.observation.code === 'CANONICAL_BHAVABALA_STRENGTH' && e.subject.id === 'H1'
+  )!;
+  const warH3Ev = warK01.natalEvidence.find(
+    (e) => e.observation.code === 'CANONICAL_BHAVABALA_STRENGTH' && e.subject.id === 'H3'
+  )!;
+  assert(
+    warEngine.shadbala.byPlanet.Mars.applicabilityStatus === 'PROVISIONAL' &&
+      warEngine.shadbala.byPlanet.Jupiter.applicabilityStatus === 'PROVISIONAL' &&
+      warEngine.shadbala.byPlanet.Mars.totalVirupasRecord.methodologicalVerification === 'provisional_unverified_passage' &&
+      warEngine.shadbala.byPlanet.Saturn.applicabilityStatus === 'COMPLETE' &&
+      warEngine.shadbala.byPlanet.Saturn.totalVirupasRecord.methodologicalVerification === 'classical_standard' &&
+      warPolicy.shadbalaByPlanet.Mars.eligibleForCanonicalPrimary === false &&
+      warPolicy.shadbalaByPlanet.Saturn.eligibleForCanonicalPrimary === true &&
+      warPolicy.bhavabalaByHouse[1].eligibleForCanonicalPrimary === false &&
+      warPolicy.bhavabalaByHouse[3].eligibleForCanonicalPrimary === true &&
+      warK02Strict.subjectStates.Mars.ruleExecutions.find((r) => r.ruleId === 'K02_CAPACITY_SHADBALA_RUPA_RATIO')?.status === 'excluded_by_provisional_gate' &&
+      warK02Strict.subjectStates.Saturn.ruleExecutions.find((r) => r.ruleId === 'K02_CAPACITY_SHADBALA_RUPA_RATIO')?.status === 'applied' &&
+      warK03Default.cearRecords.find((c) => c.evidenceId === warMarsEv.evidenceId && c.objectiveId === 'planetary_quantitative_capacity')?.authorityClassification === 'AC4' &&
+      warK03Strict.cearRecords.find((c) => c.evidenceId === warMarsEv.evidenceId && c.objectiveId === 'planetary_quantitative_capacity')?.authorityClassification === 'AC6' &&
+      warK03Strict.cearRecords.find((c) => c.evidenceId === warSatEv.evidenceId && c.objectiveId === 'planetary_quantitative_capacity')?.authorityClassification === 'AC2' &&
+      warK03Strict.cearRecords.find((c) => c.evidenceId === warH1Ev.evidenceId && c.objectiveId === 'house_governance')?.authorityClassification === 'AC6' &&
+      warK03Strict.cearRecords.find((c) => c.evidenceId === warH3Ev.evidenceId && c.objectiveId === 'house_governance')?.authorityClassification === 'AC2',
+    'FA-03 failed: Planetary war uncertainty either failed to propagate to war pair/ruled houses or leaked to unaffected Tara Graha Saturn / H3'
+  );
+  canonicalStrengthFinalAlignmentTestsPassed.push('FA03_5.2_selective_planetary_war_propagation_preserving_unaffected_planets_and_houses');
+
+  // FA-04 (5.1 & 5.2): Minimum strength 5.0R vs 6.5R threshold convention & flip propagation across K01->K02->K03
+  const shadbala58SunClone = JSON.parse(JSON.stringify(chris4Engine.shadbala)) as typeof chris4Engine.shadbala;
+  shadbala58SunClone.byPlanet.Sun.applicabilityStatus = 'COMPLETE';
+  shadbala58SunClone.byPlanet.Sun.totalVirupas = 348; // 5.8 Rupas -> meets Modern 5.0R, fails BPHS 6.5R
+  shadbala58SunClone.byPlanet.Sun.totalRupas = 5.8;
+  shadbala58SunClone.byPlanet.Sun.totalVirupasRecord.methodologicalVerification = 'classical_standard';
+  const msFlip58Compiled = evaluateCanonicalMinimumStrength(shadbala58SunClone, {
+    conventionId: 'MIN_STRENGTH_BPHS_6_5_SUN',
+  });
+  const modern50SunEngine = compileCanonicalStrengthEngine(chris4LayerBStrengthInputs, {
+    minimumStrengthConventionId: 'MIN_STRENGTH_MODERN_5_0_SUN',
+  });
+  const modern50SunPolicy = evaluateCanonicalStrengthSelectionPolicy(modern50SunEngine, null);
+  const msFlipLayerCClone = JSON.parse(JSON.stringify(awLayerC)) as typeof awLayerC;
+  msFlipLayerCClone.natalInvariant.shadbalaReconciliation = null;
+  if (msFlipLayerCClone.natalInvariant.canonicalStrength) {
+    const cs = msFlipLayerCClone.natalInvariant.canonicalStrength;
+    // Patch Sun focused/normalized minimum flip & policy cleanly (synthetic probe without mutating global fixtures)
+    const sunRefs = cs.normalized_canonical.planetRecordRefs.Sun;
+    const msRecMut = cs.normalized_canonical.recordsById[sunRefs.minimumStrengthId];
+    const sbRecMut = cs.normalized_canonical.recordsById[sunRefs.shadbalaTotalVirupasId];
+    sbRecMut.methodologicalVerification = 'classical_standard';
+    msRecMut.methodologicalVerification = 'contested_unresolved';
+    (msRecMut.intermediateValues as Record<string, unknown>).flipsPassFailBetween5_0And6_5 = true;
+    cs.selectionPolicy.shadbalaByPlanet.Sun.eligibleForCanonicalPrimary = true;
+    cs.selectionPolicy.shadbalaByPlanet.Sun.selectedRole = 'selected_analytical_input';
+    cs.selectionPolicy.shadbalaByPlanet.Sun.isProvisional = false;
+    cs.selectionPolicy.minimumStrengthByPlanet.Sun.eligibleForCanonicalPrimary = false;
+    cs.selectionPolicy.minimumStrengthByPlanet.Sun.selectedRole = 'provisional_observation';
+    cs.selectionPolicy.minimumStrengthByPlanet.Sun.isProvisional = true;
+  }
+  const msFlipK01 = buildAnalyticalEvidenceRepository(msFlipLayerCClone);
+  const msFlipSunEv = msFlipK01.natalEvidence.find(
+    (e) => e.observation.code === 'CANONICAL_SHADBALA_STRENGTH' && e.subject.id === 'Sun'
+  )!;
+  const msFlipK02Default = evaluateK02FromRepository(msFlipK01);
+  const msFlipK02Strict = evaluateK02FromRepository(msFlipK01, { strictNonProvisional: true });
+  const msFlipK03Default = evaluateK03ContextualAuthority(msFlipK01, msFlipK02Default);
+  const msFlipK03Strict = evaluateK03ContextualAuthority(msFlipK01, msFlipK02Strict, {
+    strictNonProvisional: true,
+  });
+  assert(
+    msFlip58Compiled.byPlanet.Sun.evaluation?.flipsPassFailBetween5_0And6_5 === true &&
+      msFlip58Compiled.byPlanet.Sun.record.methodologicalVerification === 'contested_unresolved' &&
+      getStrengthConvention('MIN_STRENGTH_MODERN_5_0_SUN').verificationStatus === 'contested_unresolved' &&
+      modern50SunEngine.minimumStrength.byPlanet.Jupiter.record.methodologicalVerification === 'contested_unresolved' &&
+      modern50SunPolicy.minimumStrengthByPlanet.Jupiter.eligibleForCanonicalPrimary === false &&
+      msFlipSunEv.verification.propagatedTrust === 'provisional' &&
+      msFlipK02Strict.subjectStates.Sun.ruleExecutions.find((r) => r.ruleId === 'K02_CAPACITY_SHADBALA_RUPA_RATIO')?.status === 'excluded_by_provisional_gate' &&
+      msFlipK03Default.cearRecords.find((c) => c.evidenceId === msFlipSunEv.evidenceId && c.objectiveId === 'planetary_quantitative_capacity')?.authorityClassification === 'AC4' &&
+      msFlipK03Strict.cearRecords.find((c) => c.evidenceId === msFlipSunEv.evidenceId && c.objectiveId === 'planetary_quantitative_capacity')?.authorityClassification === 'AC6',
+    'FA-04 failed: Minimum strength 5.0R vs 6.5R flip or MIN_STRENGTH_MODERN_5_0_SUN did not enforce provisional ceiling downstream'
+  );
+  canonicalStrengthFinalAlignmentTestsPassed.push('FA04_5.2_minimum_strength_threshold_flip_downstream_provisional_propagation');
+
+  // FA-05 (5.1): Bhavabala placidus_midpoint_astroway carries provider_convention and never gets promoted to AC2
+  const awPlacidusBbEngine = compileCanonicalStrengthEngine(chris4LayerBStrengthInputs, {
+    bhavabala: { houseSystem: 'placidus_midpoint_astroway' },
+  });
+  const awPlacidusBbPolicy = evaluateCanonicalStrengthSelectionPolicy(awPlacidusBbEngine, null);
+  const placBbLayerCClone = JSON.parse(JSON.stringify(awLayerC)) as typeof awLayerC;
+  placBbLayerCClone.natalInvariant.canonicalStrength = {
+    schemaVersion: awPlacidusBbEngine.schemaVersion,
+    chartFingerprint: awPlacidusBbEngine.chartFingerprint,
+    empiricalStatus: 'not_validated',
+    normalized_canonical: awPlacidusBbEngine.tiers.normalized_canonical,
+    focused_consumption: awPlacidusBbEngine.tiers.focused_consumption,
+    selectionPolicy: awPlacidusBbPolicy,
+  };
+  const placBbK01 = buildAnalyticalEvidenceRepository(placBbLayerCClone);
+  const placBbH1 = placBbK01.natalEvidence.find(
+    (e) => e.observation.code === 'CANONICAL_BHAVABALA_STRENGTH' && e.subject.id === 'H1'
+  )!;
+  const placBbK03Strict = evaluateK03ContextualAuthority(
+    placBbK01,
+    evaluateK02FromRepository(placBbK01, { strictNonProvisional: true }),
+    { strictNonProvisional: true }
+  );
+  assert(
+    awPlacidusBbEngine.bhavabala.canonical.byHouse[1].totalVirupasRecord.methodologicalVerification === 'provider_convention' &&
+      awPlacidusBbPolicy.bhavabalaByHouse[1].eligibleForCanonicalPrimary === false &&
+      placBbH1.verification.methodological === 'provider_convention' &&
+      placBbH1.verification.propagatedTrust === 'provisional' &&
+      placBbK03Strict.cearRecords.find((c) => c.evidenceId === placBbH1.evidenceId && c.objectiveId === 'house_governance')?.authorityClassification === 'AC6',
+    'FA-05 failed: BHAVABALA_PLACIDUS_MIDPOINT_ASTROWAY was not kept under provider_convention provisional ceiling'
+  );
+  canonicalStrengthFinalAlignmentTestsPassed.push('FA05_5.1_bhavabala_placidus_midpoint_blocked_under_provider_convention');
+
+  // FA-06 (5.2): Missing canonical components alongside provider Shadbala NEVER coerce provider values into canonical metrics
+  const partialWithProvLayerC = JSON.parse(JSON.stringify(awLayerC)) as typeof awLayerC;
+  partialWithProvLayerC.natalInvariant.canonicalStrength = {
+    schemaVersion: partialStrengthEngine.schemaVersion,
+    chartFingerprint: partialStrengthEngine.chartFingerprint,
+    empiricalStatus: 'not_validated',
+    normalized_canonical: partialStrengthEngine.tiers.normalized_canonical,
+    focused_consumption: partialStrengthEngine.tiers.focused_consumption,
+    selectionPolicy: evaluateCanonicalStrengthSelectionPolicy(
+      partialStrengthEngine,
+      sanitizedAwRawOnlyCompiled.layerBMaster
+    ),
+  };
+  const partialWithProvK01 = buildAnalyticalEvidenceRepository(partialWithProvLayerC);
+  const partialSunEv = partialWithProvK01.natalEvidence.find(
+    (e) => e.observation.code === 'CANONICAL_SHADBALA_STRENGTH' && e.subject.id === 'Sun'
+  )!;
+  const partialProvSunEv = partialWithProvK01.natalEvidence.find(
+    (e) => e.observation.code === 'SHADBALA_MAJOR_SIX_BALA' && e.subject.id === 'Sun'
+  )!;
+  const partialWithProvK03 = evaluateK03ContextualAuthority(
+    partialWithProvK01,
+    evaluateK02FromRepository(partialWithProvK01)
+  );
+  assert(
+    getEvMetric(partialSunEv, 'total_virupas') === null &&
+      typeof getEvMetric(partialProvSunEv, 'total_virupas') === 'number' &&
+      partialWithProvK03.cearRecords.find((c) => c.evidenceId === partialSunEv.evidenceId && c.objectiveId === 'planetary_quantitative_capacity')?.authorityClassification === 'AC6' &&
+      partialWithProvK03.cearRecords.find((c) => c.evidenceId === partialProvSunEv.evidenceId && c.objectiveId === 'planetary_quantitative_capacity')?.authorityClassification === 'AC4',
+    'FA-06 failed: Missing canonical Shadbala with provider present suffered silent coercion or improper overlap ranking'
+  );
+  canonicalStrengthFinalAlignmentTestsPassed.push('FA06_5.2_missing_canonical_never_coerced_from_provider');
+
+  // FA-07 (5.3): Evidence independence & double-counting guard when both provider and canonical exist
+  const moonProvEvId = k01ProvShad.find((e) => e.subject.id === 'Moon')!.evidenceId;
+  const cearMoonProv = awK03Cears.find(
+    (c) => c.evidenceId === moonProvEvId && c.objectiveId === 'planetary_quantitative_capacity'
+  );
+  const bhavaOverlapPairs = awK01.lineageGraph.overlapRelations.filter(
+    (rel) =>
+      rel.overlapType === 'partial_mathematical_overlap' &&
+      rel.collapseRecommended === false &&
+      [rel.evidenceIdA, rel.evidenceIdB].some((id) => k01CanBb.some((c) => c.evidenceId === id))
+  );
+  assert(
+    c4MoonCearDefault?.authorityClassification === 'AC4' &&
+      cearMoonProv?.authorityClassification === 'AC5' &&
+      cearMoonProv?.evidenceIndependenceInfo.doubleCountingGuardApplied === true &&
+      bhavaOverlapPairs.length >= 12,
+    'FA-07 failed: Provider vs Canonical double-counting guard or Bhavabala partial overlap broken'
+  );
+  canonicalStrengthFinalAlignmentTestsPassed.push('FA07_5.3_provider_canonical_non_reinforcement_and_ac5_guard');
+
+  // FA-08 (5.4): Naisargika Bala reclassified from mathematical_invariant to canonical_convention / classical_standard
+  const naisConv = getStrengthConvention('NAISARGIKA_BPHS_FIXED_RATIOS');
+  assert(
+    naisConv.methodologyClassification === 'canonical_convention' &&
+      naisConv.verificationStatus === 'classical_standard' &&
+      chris4Engine.shadbala.families.naisargika.byPlanet.Sun.methodologicalVerification === 'classical_standard' &&
+      chris4Engine.shadbala.families.naisargika.byPlanet.Sun.rawResult === 60 &&
+      Math.abs((chris4Engine.shadbala.families.naisargika.byPlanet.Mercury.rawResult ?? 0) - 180 / 7) < 1e-10 &&
+      sunNaisargikaEv.verification.propagatedTrust === 'usable',
+    'FA-08 failed: NAISARGIKA_BPHS_FIXED_RATIOS classification or invariance invalid'
+  );
+  canonicalStrengthFinalAlignmentTestsPassed.push('FA08_5.4_naisargika_classical_convention_and_invariant_usability');
+
+  // FA-09 (5.5): Source attribution integrity — chapter-only attributions mark provisional_unverified_passage
+  const ikConvAudit = getStrengthConvention('ISHTA_KASHTA_GEOMETRIC_SQRT');
+  const msConvAudit = getStrengthConvention('MIN_STRENGTH_BPHS_6_5_SUN');
+  assert(
+    ikConvAudit.sourceEditionAndPassage.startsWith('provisional_unverified_passage') &&
+      msConvAudit.sourceEditionAndPassage.startsWith('provisional_unverified_passage'),
+    'FA-09 failed: Classical passage attribution still overclaims edition/verse verification'
+  );
+  canonicalStrengthFinalAlignmentTestsPassed.push('FA09_5.5_classical_source_passage_integrity');
+
+  // FA-10 (5.6 & 5.7): All 8 Issue Register items remain open & 3-tier containment preserved
+  assert(
+    ISSUE_REGISTER_DISPOSITIONS.length === 8 &&
+      ISSUE_REGISTER_DISPOSITIONS.every(
+        (d) =>
+          d.openExternalBoundary.length > 0 &&
+          d.empiricalStatus === 'not_validated' &&
+          (d.disposition === 'RESOLVED_WITH_DOCUMENTED_VARIANTS' ||
+            d.disposition === 'PARTIALLY_RESOLVED' ||
+            d.disposition === 'DEFERRED_WITH_JUSTIFICATION')
+      ) &&
+      csFocusedBytes < csNormalizedBytes &&
+      csNormalizedBytes < csExpandedBytes,
+    'FA-10 failed: Issue Register open obligations or 3-tier byte containment violated'
+  );
+  canonicalStrengthFinalAlignmentTestsPassed.push('FA10_5.6_5.7_issue_register_open_and_three_tier_efficiency');
+
+  console.log(
+    `Canonical Strength Final Alignment Checkpoint Suite: ALL ${canonicalStrengthFinalAlignmentTestsPassed.length}/10 GATES PASSED.`
+  );
+
   const combinedBundleOutPath = path.join(outDir, 'chris4-k01-k04-pipeline-bundle.json');
   fs.writeFileSync(
     combinedBundleOutPath,
@@ -8333,6 +8700,7 @@ async function main() {
       canonicalStrengthPhase4TestsPassed,
       canonicalStrengthPhase5TestsPassed,
       cs01To22Passed,
+      canonicalStrengthFinalAlignmentTestsPassed,
       canonicalStrengthPhase6Benchmarks,
       chris4StrengthReconciliationSummary: {
         syntheticCasesPassed: `${syntheticSuite.passedCount}/${syntheticSuite.totalCases}`,

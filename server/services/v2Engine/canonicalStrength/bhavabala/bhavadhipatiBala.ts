@@ -8,7 +8,11 @@
  */
 
 import type { CanonicalShadbalaCompilationResult } from '../shadbala/shadbalaCompiler';
-import { createStrengthCalculationRecord } from '../shadbala/recordHelper';
+import {
+  aggregateMethodologicalVerification,
+  createStrengthCalculationRecord,
+  isMethodologicallyEligibleForCanonicalPrimary,
+} from '../shadbala/recordHelper';
 import {
   CLASSICAL_STRENGTH_HOUSES,
   type ClassicalStrengthHouse,
@@ -97,7 +101,14 @@ export function computeBhavadhipatiBala(params: {
       lordShadbala.totalVirupas !== null &&
       Number.isFinite(lordShadbala.totalVirupas);
 
-    const limitations = [...contract.limitations];
+    const inheritedLordMethodological = aggregateMethodologicalVerification(
+      'classical_standard',
+      [contract.verificationStatus, lordRecord.methodologicalVerification]
+    );
+    const lordMethodologicallyDisputed =
+      !isMethodologicallyEligibleForCanonicalPrimary(inheritedLordMethodological);
+
+    const limitations = [...contract.limitations, ...lordRecord.limitations];
     if (!isResolved) {
       limitations.push(
         `House ${h} (${houseSystem}) lord ${lord} Shadbala status is ${status} (missing families: [${lordShadbala.missingOrBlockedFamilies.join(', ')}]); Bhavadhipati Bala set to null rather than promoting partial subtotal (${lordShadbala.knownComponentSubtotalVirupas?.toFixed(2) ?? 'null'}V) or falling back to provider Shadbala.`
@@ -105,6 +116,10 @@ export function computeBhavadhipatiBala(params: {
     } else if (status === 'PROVISIONAL') {
       limitations.push(
         `House ${h} (${houseSystem}) lord ${lord} carries PROVISIONAL Shadbala status propagated upstream.`
+      );
+    } else if (lordMethodologicallyDisputed) {
+      limitations.push(
+        `House ${h} (${houseSystem}) lord ${lord} Shadbala carries methodologicalVerification=${inheritedLordMethodological}; Bhavadhipati Bala (${lordShadbala.totalVirupas?.toFixed(2) ?? 'null'}V) is held provisional for analytical authority without downgrading unaffected houses.`
       );
     }
 
@@ -142,6 +157,8 @@ export function computeBhavadhipatiBala(params: {
         houseLord: lord,
         bhavaMadhya: contract.bhavaMadhya,
         lordShadbalaStatus: status,
+        lordShadbalaMethodologicalVerification: lordRecord.methodologicalVerification,
+        inheritedMethodologicalVerification: inheritedLordMethodological,
         lordShadbalaVirupas: lordShadbala.totalVirupas,
         lordShadbalaRupas: lordShadbala.totalRupas,
         lordKnownComponentSubtotalVirupas: lordShadbala.knownComponentSubtotalVirupas,
@@ -157,6 +174,7 @@ export function computeBhavadhipatiBala(params: {
           : status === 'PROVISIONAL'
           ? 'provisional'
           : 'blocked',
+      methodologicalVerificationOverride: inheritedLordMethodological,
       sensitivity: {
         birthTimeSensitive: lordRecord.sensitivity.birthTimeSensitive || h === 1 || h === 10,
         sandhiOrBoundaryRisk:
@@ -168,14 +186,14 @@ export function computeBhavadhipatiBala(params: {
           new Set([
             ...lordRecord.sensitivity.uncertaintySources,
             'methodological_variation',
-            ...(!isResolved || status === 'PROVISIONAL'
+            ...(!isResolved || status === 'PROVISIONAL' || lordMethodologicallyDisputed
               ? (['dependency_uncertainty'] as const)
               : []),
           ])
         ),
-        notes: limitations,
+        notes: Array.from(new Set(limitations)),
       },
-      limitations,
+      limitations: Array.from(new Set(limitations)),
       dependencyRefs: [
         `house_geometry:${houseSystem}:${houseEntityId}:${contract.conventionId}`,
         lordRecord.calculationId,

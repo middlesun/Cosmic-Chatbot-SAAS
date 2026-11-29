@@ -12,7 +12,11 @@
 
 import type { CanonicalShadbalaCompilationResult } from '../shadbala/shadbalaCompiler';
 import { virupaToRupa } from '../mathematicalPrimitives';
-import { createStrengthCalculationRecord } from '../shadbala/recordHelper';
+import {
+  aggregateMethodologicalVerification,
+  createStrengthCalculationRecord,
+  isMethodologicallyEligibleForCanonicalPrimary,
+} from '../shadbala/recordHelper';
 import {
   CANONICAL_STRENGTH_SCHEMA_VERSION,
   CLASSICAL_STRENGTH_HOUSES,
@@ -174,6 +178,22 @@ function compileBhavabalaForSystem(params: {
       ? 'PARTIALLY_CALCULATED'
       : 'BLOCKED_MISSING_INPUT';
 
+    const baseHouseMethodological =
+      houseSystem === 'placidus_midpoint_astroway'
+        ? 'provider_convention'
+        : 'classical_standard';
+    const inheritedBhavaMethodological = aggregateMethodologicalVerification(
+      baseHouseMethodological,
+      [contract.verificationStatus, ...parts.map((p) => p.rec.methodologicalVerification)]
+    );
+    const methodologicalCaveat = !isMethodologicallyEligibleForCanonicalPrimary(
+      inheritedBhavaMethodological
+    )
+      ? [
+          `${houseEntityId} (${houseSystem}) Bhavabala inherits methodologicalVerification=${inheritedBhavaMethodological} from lord/house convention; numerical total is ${status} but cannot assume unprovisional analytical authority.`,
+        ]
+      : [];
+
     const sourceEvidenceRefs = Array.from(
       new Set([
         ...contract.sourceEvidenceRefs,
@@ -188,6 +208,7 @@ function compileBhavabalaForSystem(params: {
               `Bhavabala incomplete for ${houseEntityId} (${houseSystem}): missing/blocked [${missingOrBlockedComponents.join(', ')}]. totalVirupas=null; partial subtotal (${knownSubtotalVirupas?.toFixed(2) ?? 'null'}V) never promoted to COMPLETE.`,
             ]
           : []),
+        ...methodologicalCaveat,
         ...parts.flatMap((p) => p.rec.limitations),
       ])
     );
@@ -219,6 +240,7 @@ function compileBhavabalaForSystem(params: {
         knownComponentSubtotalVirupas: knownSubtotalVirupas,
         knownComponentSubtotalRupas: knownSubtotalRupas,
         missingOrBlockedComponents,
+        inheritedMethodologicalVerification: inheritedBhavaMethodological,
         isHouseHealthIndex: false,
         classicalBoundaryDisclaimer: BHAVABALA_NON_HEALTH_INDEX_DISCLAIMER,
       },
@@ -230,6 +252,7 @@ function compileBhavabalaForSystem(params: {
           ? 'provisional'
           : 'verified_internal'
         : 'blocked',
+      methodologicalVerificationOverride: inheritedBhavaMethodological,
       sensitivity: {
         birthTimeSensitive: true,
         sandhiOrBoundaryRisk: parts.some((p) => p.rec.sensitivity.sandhiOrBoundaryRisk),

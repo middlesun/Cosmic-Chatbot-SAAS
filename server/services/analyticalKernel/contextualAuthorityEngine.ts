@@ -195,10 +195,18 @@ function isProvisionalEvidence(
     item.observation.code === 'CANONICAL_BHAVABALA_STRENGTH' ||
     item.observation.code === 'CANONICAL_BHAVABALA_COMPONENT'
   ) {
+    if (item.verification.methodological === 'provider_convention') return true;
     const appStatus = strMetric(item, 'applicability_status');
     const selRole = strMetric(item, 'selection_source_role');
+    const methVer = strMetric(item, 'methodological_verification');
+    const msRole = strMetric(item, 'minimum_selection_role');
     if (appStatus && appStatus !== 'COMPLETE') return true;
     if (selRole === 'provisional_observation') return true;
+    if (methVer && methVer !== 'classical_standard' && methVer !== 'mathematical_invariant') {
+      return true;
+    }
+    if (msRole === 'provisional_observation') return true;
+    if (boolMetric(item, 'minimum_flips_5_0_vs_6_5') === true) return true;
   }
   if (
     shadbalaUnassigned &&
@@ -385,12 +393,23 @@ function pickPartialGroupPrimaryId(
 ): string {
   const rank = (ev: CanonicalEvidenceObject): number => {
     if (ev.observation.code === 'CANONICAL_SHADBALA_STRENGTH') {
-      return strMetric(ev, 'selection_source_role') === 'selected_analytical_input' ? 110 : 98;
+      if (!hasAnyFiniteNumericMeasurement(ev, ['total_rupas', 'total_virupas'])) return 40;
+      return strMetric(ev, 'selection_source_role') === 'selected_analytical_input' ? 110 : 105;
     }
     if (ev.observation.code === 'SHADBALA_MAJOR_SIX_BALA') return 100;
     if (ev.observation.code === 'ASHTAKAVARGA_BHINNA_BAV') return 95;
     if (ev.observation.code === 'CANONICAL_BHAVABALA_STRENGTH') {
-      return strMetric(ev, 'selection_source_role') === 'selected_analytical_input' ? 92 : 88;
+      if (
+        !hasAnyFiniteNumericMeasurement(ev, [
+          'total_rupas',
+          'total_virupas',
+          'strength_virupas',
+          'bhavabala',
+        ])
+      ) {
+        return 35;
+      }
+      return strMetric(ev, 'selection_source_role') === 'selected_analytical_input' ? 94 : 92;
     }
     if (ev.observation.code === 'BHAVABALA_HOUSE_STRENGTH') return 90;
     const prefVim = preferredVimshopakaBySubject.get(ev.subject.id);
@@ -771,7 +790,8 @@ export function evaluateK03ContextualAuthority(
       const completeSelected =
         code === 'CANONICAL_SHADBALA_STRENGTH' &&
         appStatus === 'COMPLETE' &&
-        selRole === 'selected_analytical_input';
+        selRole === 'selected_analytical_input' &&
+        !isProvisionalEvidence(item, shadbalaUnassigned);
       const baseClass: AuthorityClassification = !isClassical
         ? 'AC6'
         : code === 'CANONICAL_SHADBALA_STRENGTH'
@@ -907,7 +927,8 @@ export function evaluateK03ContextualAuthority(
       const canonSbSelected =
         code === 'CANONICAL_SHADBALA_STRENGTH' &&
         strMetric(item, 'applicability_status') === 'COMPLETE' &&
-        strMetric(item, 'selection_source_role') === 'selected_analytical_input';
+        strMetric(item, 'selection_source_role') === 'selected_analytical_input' &&
+        !isProvisionalEvidence(item, shadbalaUnassigned);
       const baseClass: AuthorityClassification = isSecondaryOverlap
         ? 'AC5'
         : code === 'SHADBALA_MAJOR_SIX_BALA'
@@ -994,7 +1015,8 @@ export function evaluateK03ContextualAuthority(
       const canonBbSelected =
         code === 'CANONICAL_BHAVABALA_STRENGTH' &&
         strMetric(item, 'applicability_status') === 'COMPLETE' &&
-        strMetric(item, 'selection_source_role') === 'selected_analytical_input';
+        strMetric(item, 'selection_source_role') === 'selected_analytical_input' &&
+        !isProvisionalEvidence(item, shadbalaUnassigned);
       const baseClass: AuthorityClassification =
         code === 'BHAVABALA_HOUSE_STRENGTH'
           ? 'AC4'
@@ -1177,7 +1199,9 @@ export function evaluateK03ContextualAuthority(
           : code === 'VEDIC_ADVANCED_AVASTHAS' || code === 'VEDIC_VARGA_D5_PROVISIONAL'
           ? 'AC4'
           : isCanonicalStrengthAudit
-          ? strMetric(item, 'applicability_status') === 'COMPLETE'
+          ? strMetric(item, 'applicability_status') === 'COMPLETE' &&
+            strMetric(item, 'selection_source_role') === 'selected_analytical_input' &&
+            !isProvisionalEvidence(item, shadbalaUnassigned)
             ? 'AC2'
             : 'AC4'
           : code === 'ASTRONOMICAL_BODY_TELEMETRY' || code === 'VEDIC_NAKSHATRA_PADA'

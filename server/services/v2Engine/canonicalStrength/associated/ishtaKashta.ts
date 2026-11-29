@@ -13,9 +13,11 @@
  *   - Rahu, Ketu, and Ascendant receive strict `NOT_APPLICABLE`.
  */
 
+import { getStrengthConvention } from '../conventionRegistry';
 import { validateBoundedRange } from '../mathematicalPrimitives';
 import type { CanonicalShadbalaCompilationResult } from '../shadbala/shadbalaCompiler';
 import {
+  aggregateMethodologicalVerification,
   buildBlockedShadbalaRecord,
   buildNonApplicableShadbalaRecord,
   createStrengthCalculationRecord,
@@ -241,6 +243,12 @@ export function computeIshtaKashtaPhala(
       ])
     );
 
+    const ownVer = getStrengthConvention(conventionId).verificationStatus;
+    const inheritedIkMethodological = aggregateMethodologicalVerification(ownVer, [
+      uchchaRec.methodologicalVerification,
+      cheshtaRec.methodologicalVerification,
+    ]);
+
     const record = createStrengthCalculationRecord<PlanetIshtaKashtaValue | null>({
       calculationId: `ishta_kashta:phala:${planet}:${conventionId}:${cheshtaSourceMode}`,
       chartVersion,
@@ -266,6 +274,7 @@ export function computeIshtaKashtaPhala(
         cheshtaSourceMode,
         cheshtaConventionUsed: cheshtaRec.conventionId,
         shadbalaCheshtaVirupas: shadbalaCheshtaVal,
+        inheritedMethodologicalVerification: inheritedIkMethodological,
         geometric: {
           ishtaVirupas: geo.ishtaVirupas,
           kashtaVirupas: geo.kashtaVirupas,
@@ -285,6 +294,7 @@ export function computeIshtaKashtaPhala(
       resultUnit: 'virupas',
       displayPrecision: 2,
       computationalVerification: anyProvisional ? 'provisional' : 'verified_internal',
+      methodologicalVerificationOverride: inheritedIkMethodological,
       sensitivity: {
         birthTimeSensitive: uchchaRec.sensitivity.birthTimeSensitive || cheshtaRec.sensitivity.birthTimeSensitive,
         sandhiOrBoundaryRisk: uchchaRec.sensitivity.sandhiOrBoundaryRisk || cheshtaRec.sensitivity.sandhiOrBoundaryRisk,

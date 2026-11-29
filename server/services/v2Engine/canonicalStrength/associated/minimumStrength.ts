@@ -12,9 +12,11 @@
  * or real-world probability.
  */
 
+import { getStrengthConvention } from '../conventionRegistry';
 import { assertFiniteNumber, rupaToVirupa, virupaToRupa } from '../mathematicalPrimitives';
 import type { CanonicalShadbalaCompilationResult } from '../shadbala/shadbalaCompiler';
 import {
+  aggregateMethodologicalVerification,
   buildNonApplicableShadbalaRecord,
   createStrengthCalculationRecord,
   SHADBALA_EXCLUDED_NON_CLASSICAL_ENTITIES,
@@ -181,6 +183,11 @@ export function evaluateCanonicalMinimumStrength(
       summary.totalVirupas !== null &&
       Number.isFinite(summary.totalVirupas);
 
+    const ownMsVer = getStrengthConvention(conventionId).verificationStatus;
+    const inheritedMsMethodological = aggregateMethodologicalVerification(ownMsVer, [
+      totalRecord.methodologicalVerification,
+    ]);
+
     if (!isResolved) {
       const reason = `Minimum strength evaluation incomplete for ${planet}: upstream Shadbala is ${summary.applicabilityStatus} (missing [${summary.missingOrBlockedFamilies.join(', ')}]); partial subtotal is not compared against minimum Rupa requirement.`;
       const record = createStrengthCalculationRecord<MinimumStrengthEvaluation | null>({
@@ -200,6 +207,7 @@ export function evaluateCanonicalMinimumStrength(
         intermediateValues: {
           planet,
           upstreamStatus: summary.applicabilityStatus,
+          inheritedMethodologicalVerification: inheritedMsMethodological,
           knownComponentSubtotalVirupas: summary.knownComponentSubtotalVirupas,
           requiredRupas: thresholdsTableRupas[planet],
           requiredVirupas: rupaToVirupa(thresholdsTableRupas[planet]),
@@ -210,6 +218,7 @@ export function evaluateCanonicalMinimumStrength(
         resultUnit: 'ratio_and_boolean',
         displayPrecision: 2,
         computationalVerification: 'blocked',
+        methodologicalVerificationOverride: inheritedMsMethodological,
         sensitivity: {
           ...totalRecord.sensitivity,
           notes: [reason, ...totalRecord.sensitivity.notes],
@@ -244,6 +253,11 @@ export function evaluateCanonicalMinimumStrength(
       ])
     );
 
+    const effectiveMsMethodological =
+      evaluation.flipsPassFailBetween5_0And6_5
+        ? aggregateMethodologicalVerification('contested_unresolved', [inheritedMsMethodological])
+        : inheritedMsMethodological;
+
     const record = createStrengthCalculationRecord<MinimumStrengthEvaluation | null>({
       calculationId: `minimum_strength:threshold:${planet}:${conventionId}`,
       chartVersion: shadbala.chartFingerprint,
@@ -260,12 +274,14 @@ export function evaluateCanonicalMinimumStrength(
       ruleRefs: ['K02_CAPACITY_SHADBALA_CLASSICAL_7'],
       intermediateValues: {
         ...evaluation,
+        inheritedMethodologicalVerification: effectiveMsMethodological,
       },
       rawResult: evaluation,
       resultUnit: 'ratio_and_boolean',
       displayPrecision: 2,
       computationalVerification:
         summary.applicabilityStatus === 'COMPLETE' ? 'verified_internal' : 'provisional',
+      methodologicalVerificationOverride: effectiveMsMethodological,
       sensitivity: {
         ...totalRecord.sensitivity,
         conventionSensitive: true,

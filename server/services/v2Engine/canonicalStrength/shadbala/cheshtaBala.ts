@@ -370,11 +370,14 @@ function buildLuminaryCheshtaRecord(params: {
         birthTimeSensitive: false,
         sandhiOrBoundaryRisk: false,
         conventionSensitive: true,
-        uncertaintySources: ['methodological_variation'],
+        uncertaintySources: ['methodological_variation', 'source_disagreement'],
         notes: [
           `Issue #3: Sun Cheshta=${ayanaProxyVirupas.toFixed(2)}V (Ayana proxy) vs 0V (strict) vs ${bphs28_4KendraVirupas?.toFixed(2) ?? 'N/A'}V (BPHS 28.4 kendra).`,
         ],
       },
+      limitations: [
+        `Issue #3: Sun Cheshta=${ayanaProxyVirupas.toFixed(2)}V depends on contested luminary convention (${conventionId}, methodologicalVerification=alternative_classical_convention) vs strict zero or BPHS 28.4 kendra; held provisional for downstream analytical authority.`,
+      ],
     });
   }
 
@@ -422,11 +425,14 @@ function buildLuminaryCheshtaRecord(params: {
       birthTimeSensitive: true,
       sandhiOrBoundaryRisk: false,
       conventionSensitive: true,
-      uncertaintySources: ['methodological_variation', 'input_uncertainty'],
+      uncertaintySources: ['methodological_variation', 'source_disagreement', 'input_uncertainty'],
       notes: [
         `Issue #3: Moon Cheshta=${pakshaProxyVirupas.toFixed(2)}V (Paksha 0..60V proxy) vs 0V (strict zero).`,
       ],
     },
+    limitations: [
+      `Issue #3: Moon Cheshta=${pakshaProxyVirupas.toFixed(2)}V depends on contested luminary convention (${conventionId}, methodologicalVerification=alternative_classical_convention) vs strict zero; held provisional for downstream analytical authority.`,
+    ],
   });
 }
 

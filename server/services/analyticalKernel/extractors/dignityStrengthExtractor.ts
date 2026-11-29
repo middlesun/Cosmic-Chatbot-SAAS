@@ -19,6 +19,7 @@ import {
   hasStrengthConvention,
 } from '../../v2Engine/canonicalStrength/conventionRegistry';
 import type { CanonicalStrengthSelectionDecision } from '../../v2Engine/canonicalStrength/selectionPolicy';
+import { isMethodologicallyEligibleForCanonicalPrimary } from '../../v2Engine/canonicalStrength/shadbala/recordHelper';
 import { buildDeterministicEvidenceId } from '../lineage';
 import type { CanonicalEvidenceDraft, EvidenceVerificationMetadata } from '../types';
 import {
@@ -49,7 +50,7 @@ function getStrengthClassicalCitation(
 
 function mapCanonicalStrengthVerification(
   rec: StrengthCalculationRecord<unknown> | undefined,
-  decision?: CanonicalStrengthSelectionDecision | null
+  decision?: Pick<CanonicalStrengthSelectionDecision, 'isProvisional' | 'caveats'> | null
 ): EvidenceVerificationMetadata {
   if (!rec) {
     return {
@@ -82,42 +83,71 @@ function mapCanonicalStrengthVerification(
       ],
     };
   }
+
+  const mappedMethodological: EvidenceVerificationMetadata['methodological'] =
+    rec.methodologicalVerification === 'classical_standard' ||
+    rec.methodologicalVerification === 'mathematical_invariant'
+      ? 'classical_standard'
+      : rec.methodologicalVerification === 'provider_convention'
+      ? 'provider_convention'
+      : 'contested_or_uncalibrated';
+  const methodEligible = isMethodologicallyEligibleForCanonicalPrimary(
+    rec.methodologicalVerification
+  );
+
   if (
     app === 'PROVISIONAL' ||
     app === 'PARTIALLY_CALCULATED' ||
-    rec.computationalVerification === 'provisional' ||
-    decision?.isProvisional
+    rec.computationalVerification === 'provisional'
   ) {
     return {
       computational: 'provisional',
-      methodological: 'contested_or_uncalibrated',
+      methodological:
+        mappedMethodological === 'classical_standard'
+          ? 'contested_or_uncalibrated'
+          : mappedMethodological,
       empirical: 'not_validated',
       propagatedTrust: 'provisional',
       statusNotes: [
         ...(rec.limitations ?? []),
         ...(decision?.caveats ?? []),
-        `Canonical strength applicability=${app}; preserved as provisional without silent promotion.`,
+        `Canonical strength applicability=${app}; methodological=${rec.methodologicalVerification}; preserved as provisional without silent promotion.`,
       ],
     };
   }
   if (app === 'COMPLETE' && rec.computationalVerification === 'verified_internal') {
+    if (!methodEligible || decision?.isProvisional) {
+      return {
+        computational: 'verified_internal',
+        methodological:
+          mappedMethodological === 'classical_standard'
+            ? 'contested_or_uncalibrated'
+            : mappedMethodological,
+        empirical: 'not_validated',
+        propagatedTrust: 'provisional',
+        statusNotes: Array.from(
+          new Set([
+            ...(rec.limitations ?? []),
+            ...(decision?.caveats ?? []),
+            `Numerically COMPLETE & internally verified (convention=${rec.conventionId}), but methodologically=${rec.methodologicalVerification} / selection=${decision?.isProvisional ? 'provisional' : 'restricted'}; blocked from unprovisional primary authority.`,
+          ])
+        ),
+      };
+    }
     return {
       computational: 'verified_internal',
-      methodological:
-        rec.methodologicalVerification === 'alternative_classical_convention'
-          ? 'provider_convention'
-          : 'classical_standard',
+      methodological: mappedMethodological,
       empirical: 'not_validated',
       propagatedTrust: 'usable',
       statusNotes: [
         ...(rec.limitations ?? []),
-        `Canonical strength calculation COMPLETE & verified_internal (convention=${rec.conventionId}, empirical=not_validated).`,
+        `Canonical strength calculation COMPLETE & verified_internal (convention=${rec.conventionId}, methodological=${rec.methodologicalVerification}, empirical=not_validated).`,
       ],
     };
   }
   return {
     computational: 'unverified',
-    methodological: 'unspecified',
+    methodological: mappedMethodological,
     empirical: 'not_validated',
     propagatedTrust: 'provisional',
     statusNotes: [...(rec.limitations ?? []), `Canonical strength applicability=${app}.`],
@@ -481,7 +511,7 @@ export function extractDignityAndStrengthEvidence(
           if (!famRec) continue;
           const famVal = numOrNull(famRec.rawResult);
           familyValues[fSpec.key] = famVal;
-          const famVer = mapCanonicalStrengthVerification(famRec, sbDecision);
+          const famVer = mapCanonicalStrengthVerification(famRec, null);
           const famDraft = makeDraft(ctx, {
             frame: 'vedic_lahiri',
             family: 'quantitative',
@@ -503,6 +533,7 @@ export function extractDignityAndStrengthEvidence(
               { metric: 'applicability_status', value: famRec.applicabilityStatus, unit: null },
               { metric: 'calculation_id', value: famRec.calculationId, unit: null },
               { metric: 'convention_id', value: famRec.conventionId, unit: null },
+              { metric: 'methodological_verification', value: famRec.methodologicalVerification, unit: null },
               { metric: 'missing_inputs_count', value: famRec.missingInputs?.length ?? 0, unit: 'count' },
               { metric: 'empirical_status', value: 'not_validated', unit: null },
             ],
@@ -531,11 +562,17 @@ export function extractDignityAndStrengthEvidence(
         const totalRec = norm.recordsById[refs.shadbalaTotalVirupasId];
         const msRec = norm.recordsById[refs.minimumStrengthId];
         if (totalRec) {
-          const totalVer = mapCanonicalStrengthVerification(totalRec, sbDecision);
+          const combinedSbDecision = {
+            isProvisional: sbDecision.isProvisional || msDecision.isProvisional,
+            caveats: Array.from(new Set([...sbDecision.caveats, ...msDecision.caveats])),
+          };
+          const totalVer = mapCanonicalStrengthVerification(totalRec, combinedSbDecision);
           const totalV = fPlanet.shadbalaTotalVirupas;
           const totalR = fPlanet.shadbalaTotalRupas;
           const ratio = fPlanet.ratioToMinimum;
           const missingFamStr = fPlanet.missingOrBlockedFamilies.join(',') || 'none';
+          const msFlips =
+            asObj(msRec?.intermediateValues)?.flipsPassFailBetween5_0And6_5 === true;
 
           drafts.push(
             makeDraft(ctx, {
@@ -567,8 +604,11 @@ export function extractDignityAndStrengthEvidence(
                 { metric: 'drik_bala', value: familyValues.drik ?? null, unit: 'virupas' },
                 { metric: 'calculation_id', value: totalRec.calculationId, unit: null },
                 { metric: 'convention_id', value: totalRec.conventionId, unit: null },
+                { metric: 'methodological_verification', value: totalRec.methodologicalVerification, unit: null },
                 { metric: 'minimum_strength_calculation_id', value: msRec?.calculationId ?? null, unit: null },
                 { metric: 'minimum_strength_convention_id', value: msRec?.conventionId ?? null, unit: null },
+                { metric: 'minimum_methodological_verification', value: msRec?.methodologicalVerification ?? null, unit: null },
+                { metric: 'minimum_flips_5_0_vs_6_5', value: msFlips, unit: null },
                 { metric: 'selection_source_role', value: sbDecision.selectedRole, unit: null },
                 { metric: 'selection_source_kind', value: sbDecision.selectedSourceKind, unit: null },
                 { metric: 'minimum_selection_role', value: msDecision.selectedRole, unit: null },
@@ -652,6 +692,7 @@ export function extractDignityAndStrengthEvidence(
               { metric: 'net_ishta_minus_kashta', value: netVal, unit: 'virupas' },
               { metric: 'calculation_id', value: ikRec.calculationId, unit: null },
               { metric: 'convention_id', value: ikRec.conventionId, unit: null },
+              { metric: 'methodological_verification', value: ikRec.methodologicalVerification, unit: null },
               { metric: 'selection_source_role', value: ikDecision.selectedRole, unit: null },
               { metric: 'selection_source_kind', value: ikDecision.selectedSourceKind, unit: null },
               { metric: 'applicability_status', value: ikRec.applicabilityStatus, unit: null },
@@ -718,7 +759,7 @@ export function extractDignityAndStrengthEvidence(
           if (!compRec) continue;
           const compVal = numOrNull(compRec.rawResult);
           compValues[cSpec.key] = compVal;
-          const compVer = mapCanonicalStrengthVerification(compRec, bbDecision);
+          const compVer = mapCanonicalStrengthVerification(compRec, null);
 
           const compDraft = makeDraft(ctx, {
             frame: 'vedic_lahiri',
@@ -742,6 +783,7 @@ export function extractDignityAndStrengthEvidence(
               { metric: 'applicability_status', value: compRec.applicabilityStatus, unit: null },
               { metric: 'calculation_id', value: compRec.calculationId, unit: null },
               { metric: 'convention_id', value: compRec.conventionId, unit: null },
+              { metric: 'methodological_verification', value: compRec.methodologicalVerification, unit: null },
               { metric: 'empirical_status', value: 'not_validated', unit: null },
             ],
             methodology: vedicMeth,
@@ -803,6 +845,7 @@ export function extractDignityAndStrengthEvidence(
                 { metric: 'bhava_drishti_bala', value: compValues.bhava_drishti ?? null, unit: 'virupas' },
                 { metric: 'calculation_id', value: bbTotalRec.calculationId, unit: null },
                 { metric: 'convention_id', value: bbTotalRec.conventionId, unit: null },
+                { metric: 'methodological_verification', value: bbTotalRec.methodologicalVerification, unit: null },
                 { metric: 'house_geometry_calculation_id', value: hRefs.houseGeometryContractId, unit: null },
                 { metric: 'selection_source_role', value: bbDecision.selectedRole, unit: null },
                 { metric: 'selection_source_kind', value: bbDecision.selectedSourceKind, unit: null },

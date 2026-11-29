@@ -18,6 +18,7 @@
  */
 
 import type { LayerBMasterChartRecord } from '../types';
+import { isMethodologicallyEligibleForCanonicalPrimary } from './shadbala/recordHelper';
 import type { CanonicalStrengthEngineResult } from './strengthCompiler';
 import {
   CANONICAL_STRENGTH_SCHEMA_VERSION,
@@ -200,7 +201,6 @@ function summarizeDomainDecisions(
     recommendedManifestState = 'internally_verified';
     selectedPrimarySourceKind = 'canonical_calculated';
   } else if (eligibleCount === totalEntities && totalEntities > 0) {
-    // e.g., minimum_strength with convention flip caveat stays provisional
     recommendedManifestState = 'provisional';
     selectedPrimarySourceKind = 'canonical_calculated';
   } else if (eligibleCount > 0 || provisionalCount > 0) {
@@ -236,12 +236,16 @@ export function evaluateCanonicalStrengthSelectionPolicy(
     const pRec = pSum.totalVirupasRecord;
     const provSb = findProviderShadbalaRow(master, planet);
     const sbSources: SelectionSourceCandidate[] = [];
+    const sbMethodEligible = isMethodologicallyEligibleForCanonicalPrimary(
+      pRec.methodologicalVerification
+    );
 
     const canonicalEligible =
       pSum.applicabilityStatus === 'COMPLETE' &&
       pSum.totalVirupas !== null &&
       Number.isFinite(pSum.totalVirupas) &&
-      pRec.computationalVerification === 'verified_internal';
+      pRec.computationalVerification === 'verified_internal' &&
+      sbMethodEligible;
 
     if (canonicalEligible) {
       sbSources.push({
@@ -253,13 +257,22 @@ export function evaluateCanonicalStrengthSelectionPolicy(
         valueSummary: pSum.totalVirupas,
         unit: 'virupas',
         notes: [
-          'Canonical 6-family Shadbala is COMPLETE and internally verified; promoted to selected_analytical_input without replacing provider observation.',
+          'Canonical 6-family Shadbala is COMPLETE, internally verified, and uses classical standard methodology; promoted to selected_analytical_input without replacing provider observation.',
         ],
       });
     } else if (
+      pSum.applicabilityStatus === 'COMPLETE' ||
       pSum.applicabilityStatus === 'PROVISIONAL' ||
       pSum.applicabilityStatus === 'PARTIALLY_CALCULATED'
     ) {
+      const methNote =
+        pSum.applicabilityStatus === 'COMPLETE' && !sbMethodEligible
+          ? `Canonical Shadbala for ${planet} is numerically COMPLETE (${pSum.totalVirupas?.toFixed(2) ?? 'null'}V) and internally verified, but carries methodologicalVerification="${pRec.methodologicalVerification}"; withheld from selected_analytical_input under provisional gate.`
+          : `Canonical Shadbala for ${planet} has status "${pSum.applicabilityStatus}"${
+              pSum.missingOrBlockedFamilies.length > 0
+                ? ` (missing/blocked: ${pSum.missingOrBlockedFamilies.join(', ')})`
+                : ''
+            }; cannot be promoted as non-provisional selected_analytical_input.`;
       sbSources.push({
         role: 'provisional_observation',
         sourceKind: 'provisional_observation',
@@ -268,13 +281,7 @@ export function evaluateCanonicalStrengthSelectionPolicy(
         applicabilityStatus: pSum.applicabilityStatus,
         valueSummary: pSum.totalVirupas ?? pSum.knownComponentSubtotalVirupas,
         unit: 'virupas',
-        notes: [
-          `Canonical Shadbala for ${planet} has status "${pSum.applicabilityStatus}"${
-            pSum.missingOrBlockedFamilies.length > 0
-              ? ` (missing/blocked: ${pSum.missingOrBlockedFamilies.join(', ')})`
-              : ''
-          }; cannot be promoted as non-provisional selected_analytical_input.`,
-        ],
+        notes: [methNote],
       });
     }
 
@@ -306,7 +313,8 @@ export function evaluateCanonicalStrengthSelectionPolicy(
         : 'provisional_observation',
       selectedSourceKind: canonicalEligible
         ? 'canonical_calculated'
-        : pSum.applicabilityStatus === 'PROVISIONAL' ||
+        : pSum.applicabilityStatus === 'COMPLETE' ||
+          pSum.applicabilityStatus === 'PROVISIONAL' ||
           pSum.applicabilityStatus === 'PARTIALLY_CALCULATED' ||
           pSum.totalVirupas !== null ||
           provSb !== null
@@ -314,6 +322,7 @@ export function evaluateCanonicalStrengthSelectionPolicy(
         : 'unavailable',
       selectedCalculationId:
         canonicalEligible ||
+        pSum.applicabilityStatus === 'COMPLETE' ||
         pSum.applicabilityStatus === 'PROVISIONAL' ||
         pSum.applicabilityStatus === 'PARTIALLY_CALCULATED' ||
         pSum.totalVirupas !== null
@@ -326,17 +335,19 @@ export function evaluateCanonicalStrengthSelectionPolicy(
       fallbackApplied: !canonicalEligible,
       fallbackReason: canonicalEligible
         ? null
+        : pSum.applicabilityStatus === 'COMPLETE' && !sbMethodEligible
+        ? `Numerically COMPLETE canonical Shadbala carries disputed/provisional methodology (${pRec.methodologicalVerification}); retained as provisional_observation without silent promotion.`
         : pSum.applicabilityStatus === 'PROVISIONAL'
         ? 'Canonical Shadbala carries a provisional family/subcomponent; retained as provisional_observation.'
         : pSum.applicabilityStatus === 'PARTIALLY_CALCULATED'
-        ? `Partial Shadbala (${pSum.missingOrBlockedFamilies.join(', ')}) cannot masquerade as COMPLETE; fallback to provisional/provider observation.`
+        ? `Partial Shadbala (${pSum.missingOrBlockedFamilies.join(', ')}) cannot masquerade as COMPLETE; retained as provisional observation (zero silent provider coercion).`
         : provSb
-        ? 'Canonical Shadbala blocked; falling back to provider_observation with provisional ceiling.'
+        ? 'Canonical Shadbala blocked; provider_observation retained separately under provisional ceiling.'
         : 'Both canonical and provider Shadbala unavailable (zero-coercion guard).',
       empiricalStatus: 'not_validated',
       nonAveragingGuarantee: true,
       availableSources: sbSources,
-      caveats: sbCaveats,
+      caveats: Array.from(new Set(sbCaveats)),
     };
 
     // 2. Ishta / Kashta selection
@@ -344,10 +355,14 @@ export function evaluateCanonicalStrengthSelectionPolicy(
     const ikRec = ikSum.record;
     const provIk = findProviderIshtaKashta(master, planet);
     const ikSources: SelectionSourceCandidate[] = [];
+    const ikMethodEligible = isMethodologicallyEligibleForCanonicalPrimary(
+      ikRec.methodologicalVerification
+    );
     const ikEligible =
       ikRec.applicabilityStatus === 'COMPLETE' &&
       ikSum.value !== null &&
-      ikRec.computationalVerification === 'verified_internal';
+      ikRec.computationalVerification === 'verified_internal' &&
+      ikMethodEligible;
 
     if (ikEligible) {
       ikSources.push({
@@ -358,7 +373,7 @@ export function evaluateCanonicalStrengthSelectionPolicy(
         applicabilityStatus: ikRec.applicabilityStatus,
         valueSummary: `${ikSum.value!.ishtaVirupas.toFixed(2)}/${ikSum.value!.kashtaVirupas.toFixed(2)}`,
         unit: 'virupas',
-        notes: ['Canonical independent geometric Ishta/Kashta is COMPLETE.'],
+        notes: ['Canonical independent geometric Ishta/Kashta is COMPLETE and methodologically eligible.'],
       });
     } else if (ikSum.value !== null) {
       ikSources.push({
@@ -369,7 +384,11 @@ export function evaluateCanonicalStrengthSelectionPolicy(
         applicabilityStatus: ikRec.applicabilityStatus,
         valueSummary: `${ikSum.value.ishtaVirupas.toFixed(2)}/${ikSum.value.kashtaVirupas.toFixed(2)}`,
         unit: 'virupas',
-        notes: [`Canonical Ishta/Kashta is ${ikRec.applicabilityStatus}.`],
+        notes: [
+          ikRec.applicabilityStatus === 'COMPLETE' && !ikMethodEligible
+            ? `Canonical Ishta/Kashta is numerically COMPLETE but methodologicalVerification="${ikRec.methodologicalVerification}"; held provisional.`
+            : `Canonical Ishta/Kashta is ${ikRec.applicabilityStatus}.`,
+        ],
       });
     }
 
@@ -406,8 +425,10 @@ export function evaluateCanonicalStrengthSelectionPolicy(
       fallbackApplied: !ikEligible,
       fallbackReason: ikEligible
         ? null
+        : !ikMethodEligible
+        ? `Canonical Ishta/Kashta carries methodologicalVerification="${ikRec.methodologicalVerification}"; held under provisional ceiling.`
         : provIk
-        ? 'Canonical Ishta/Kashta not COMPLETE; falling back to provisional/provider observation.'
+        ? 'Canonical Ishta/Kashta not COMPLETE; provider/provisional observation preserved separately.'
         : 'Canonical and provider Ishta/Kashta unavailable.',
       empiricalStatus: 'not_validated',
       nonAveragingGuarantee: true,
@@ -418,11 +439,17 @@ export function evaluateCanonicalStrengthSelectionPolicy(
     // 3. Minimum strength threshold selection (BPHS 6.5 vs Modern 5.0 Sun)
     const msSum = engineResult.minimumStrength.byPlanet[planet];
     const msRec = msSum.record;
+    const msMethodEligible = isMethodologicallyEligibleForCanonicalPrimary(
+      msRec.methodologicalVerification
+    );
+    const msFlips = Boolean(msSum.evaluation?.flipsPassFailBetween5_0And6_5);
     const msEligible =
       canonicalEligible &&
       msSum.applicabilityStatus === 'COMPLETE' &&
       msSum.evaluation !== null &&
-      msRec.computationalVerification === 'verified_internal';
+      msRec.computationalVerification === 'verified_internal' &&
+      msMethodEligible &&
+      !msFlips;
     const msSources: SelectionSourceCandidate[] = [];
 
     if (msSum.evaluation) {
@@ -455,7 +482,7 @@ export function evaluateCanonicalStrengthSelectionPolicy(
     }
 
     const msCaveats = [...msRec.limitations];
-    if (planet === 'Sun' && msSum.evaluation?.flipsPassFailBetween5_0And6_5) {
+    if (planet === 'Sun' && msFlips) {
       msCaveats.push(
         'Issue #5 convention sensitivity: Sun minimum strength pass/fail flips between BPHS 6.5 Rupas and Modern 5.0 Rupas.'
       );
@@ -475,15 +502,19 @@ export function evaluateCanonicalStrengthSelectionPolicy(
       selectedConventionId: msRec.conventionId,
       applicabilityStatus: msSum.applicabilityStatus,
       eligibleForCanonicalPrimary: msEligible,
-      isProvisional: !msEligible || Boolean(msSum.evaluation?.flipsPassFailBetween5_0And6_5),
+      isProvisional: !msEligible,
       fallbackApplied: !msEligible,
       fallbackReason: msEligible
         ? null
+        : msFlips
+        ? 'Issue #5 Sun minimum threshold pass/fail flips between 5.0R and 6.5R; held provisional.'
+        : !msMethodEligible
+        ? `Minimum strength ratio inherits methodologicalVerification="${msRec.methodologicalVerification}"; held provisional.`
         : 'Minimum strength ratio inherits upstream Shadbala completeness/provisional gate.',
       empiricalStatus: 'not_validated',
       nonAveragingGuarantee: true,
       availableSources: msSources,
-      caveats: msCaveats,
+      caveats: Array.from(new Set(msCaveats)),
     };
   }
 
@@ -493,12 +524,16 @@ export function evaluateCanonicalStrengthSelectionPolicy(
     const hRec = hSum.totalVirupasRecord;
     const astroAlt = engineResult.bhavabala.astroWayPlacidusMidpointComparison?.byHouse[h] ?? null;
     const provBb = findProviderBhavabalaHouse(master, h);
+    const hMethodEligible = isMethodologicallyEligibleForCanonicalPrimary(
+      hRec.methodologicalVerification
+    );
 
     const hEligible =
       hSum.applicabilityStatus === 'COMPLETE' &&
       hSum.totalVirupas !== null &&
       Number.isFinite(hSum.totalVirupas) &&
-      hRec.computationalVerification === 'verified_internal';
+      hRec.computationalVerification === 'verified_internal' &&
+      hMethodEligible;
 
     const bbSources: SelectionSourceCandidate[] = [];
     if (hEligible) {
@@ -511,10 +546,11 @@ export function evaluateCanonicalStrengthSelectionPolicy(
         valueSummary: hSum.totalVirupas,
         unit: 'virupas',
         notes: [
-          `Canonical Sripati Bhavabala for H${h} is COMPLETE and internally verified (zero averaging with Placidus midpoint).`,
+          `Canonical Sripati Bhavabala for H${h} is COMPLETE, internally verified, and methodologically eligible (zero averaging with Placidus midpoint).`,
         ],
       });
     } else if (
+      hSum.applicabilityStatus === 'COMPLETE' ||
       hSum.applicabilityStatus === 'PROVISIONAL' ||
       hSum.applicabilityStatus === 'PARTIALLY_CALCULATED'
     ) {
@@ -527,11 +563,13 @@ export function evaluateCanonicalStrengthSelectionPolicy(
         valueSummary: hSum.totalVirupas ?? hSum.knownComponentSubtotalVirupas,
         unit: 'virupas',
         notes: [
-          `Canonical Sripati Bhavabala for H${h} has status "${hSum.applicabilityStatus}"${
-            hSum.missingOrBlockedComponents.length > 0
-              ? ` (missing/blocked: ${hSum.missingOrBlockedComponents.join(', ')})`
-              : ''
-          }; held under provisional ceiling.`,
+          hSum.applicabilityStatus === 'COMPLETE' && !hMethodEligible
+            ? `Canonical Bhavabala for H${h} (lord=${hSum.houseLord ?? 'unresolved'}) is numerically COMPLETE (${hSum.totalVirupas?.toFixed(2) ?? 'null'}V), but inherits methodologicalVerification="${hRec.methodologicalVerification}"; held under provisional ceiling.`
+            : `Canonical Bhavabala for H${h} has status "${hSum.applicabilityStatus}"${
+                hSum.missingOrBlockedComponents.length > 0
+                  ? ` (missing/blocked: ${hSum.missingOrBlockedComponents.join(', ')})`
+                  : ''
+              }; held under provisional ceiling.`,
         ],
       });
     }
@@ -571,7 +609,8 @@ export function evaluateCanonicalStrengthSelectionPolicy(
       selectedRole: hEligible ? 'selected_analytical_input' : 'provisional_observation',
       selectedSourceKind: hEligible
         ? 'canonical_calculated'
-        : hSum.applicabilityStatus === 'PROVISIONAL' ||
+        : hSum.applicabilityStatus === 'COMPLETE' ||
+          hSum.applicabilityStatus === 'PROVISIONAL' ||
           hSum.applicabilityStatus === 'PARTIALLY_CALCULATED' ||
           hSum.totalVirupas !== null ||
           provBb !== null
@@ -579,6 +618,7 @@ export function evaluateCanonicalStrengthSelectionPolicy(
         : 'unavailable',
       selectedCalculationId:
         hEligible ||
+        hSum.applicabilityStatus === 'COMPLETE' ||
         hSum.applicabilityStatus === 'PROVISIONAL' ||
         hSum.applicabilityStatus === 'PARTIALLY_CALCULATED' ||
         hSum.totalVirupas !== null
@@ -591,12 +631,14 @@ export function evaluateCanonicalStrengthSelectionPolicy(
       fallbackApplied: !hEligible,
       fallbackReason: hEligible
         ? null
+        : hSum.applicabilityStatus === 'COMPLETE' && !hMethodEligible
+        ? `Canonical Bhavabala H${h} (lord=${hSum.houseLord ?? 'unresolved'}) is numerically COMPLETE but inherits disputed/provisional methodology (${hRec.methodologicalVerification}); held under provisional ceiling.`
         : hSum.applicabilityStatus === 'PROVISIONAL'
         ? `Canonical Bhavabala H${h} depends on provisional Shadbala Bhavadhipati or input caveats.`
         : hSum.applicabilityStatus === 'PARTIALLY_CALCULATED'
         ? `Partial Bhavabala H${h} (${hSum.missingOrBlockedComponents.join(', ')}) withheld from COMPLETE promotion.`
         : provBb
-        ? `Canonical Bhavabala H${h} blocked; provider_observation retained under provisional ceiling.`
+        ? `Canonical Bhavabala H${h} blocked; provider_observation retained separately under provisional ceiling.`
         : `Both canonical and provider Bhavabala unavailable for H${h}.`,
       empiricalStatus: 'not_validated',
       nonAveragingGuarantee: true,

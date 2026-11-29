@@ -751,8 +751,16 @@ export function evaluateK02PlanetaryStates(
         const canonCandidates = canonCode
           ? direct.filter((e) => e.observation.code === canonCode)
           : [];
-        const usingCanonicalPrimary = provCandidates.length === 0 && canonCandidates.length > 0;
-        const candidates = provCandidates.length > 0 ? provCandidates : canonCandidates;
+        const provHasUsable = provCandidates.some((e) => e.verification.propagatedTrust === 'usable');
+        const canonHasUsable = canonCandidates.some((e) => e.verification.propagatedTrust === 'usable');
+        const usingCanonicalPrimary =
+          canonCandidates.length > 0 &&
+          (provCandidates.length === 0 || (strictNonProvisional && !provHasUsable && canonHasUsable));
+        const candidates = usingCanonicalPrimary
+          ? canonCandidates
+          : provCandidates.length > 0
+          ? provCandidates
+          : canonCandidates;
         const effectiveDatasetHint = usingCanonicalPrimary
           ? spec.ruleId === 'K02_CAPACITY_SHADBALA_RUPA_RATIO'
             ? 'canonical_shadbala'
@@ -788,9 +796,15 @@ export function evaluateK02PlanetaryStates(
             continue;
           }
           const evSelRole = strMetric(ev, 'selection_source_role') ?? 'provider_observation';
+          const evMsRole = strMetric(ev, 'minimum_selection_role');
+          const evMethVer = strMetric(ev, 'methodological_verification');
+          const evMsFlips = boolMetric(ev, 'minimum_flips_5_0_vs_6_5');
           const evCalcId = strMetric(ev, 'calculation_id');
           const evConvId = strMetric(ev, 'convention_id');
           const primaryConditions: string[] = [`selection_source_role:${evSelRole}`];
+          if (evMsRole) primaryConditions.push(`minimum_selection_role:${evMsRole}`);
+          if (evMethVer) primaryConditions.push(`methodological_verification:${evMethVer}`);
+          if (evMsFlips === true) primaryConditions.push('minimum_flips_5_0_vs_6_5:true');
           if (evCalcId) primaryConditions.push(`calculation_id:${evCalcId}`);
           if (evConvId) primaryConditions.push(`convention_id:${evConvId}`);
           primaryConditions.push('empirical_status:not_validated');
@@ -834,6 +848,9 @@ export function evaluateK02PlanetaryStates(
               });
               if (canonRes.valid && canonRes.normalizedValue !== null) {
                 const cRole = strMetric(canonEv, 'selection_source_role') ?? 'canonical_calculated';
+                const cMsRole = strMetric(canonEv, 'minimum_selection_role') ?? 'unrecorded';
+                const cMethVer = strMetric(canonEv, 'methodological_verification') ?? 'unrecorded';
+                const cMsFlips = boolMetric(canonEv, 'minimum_flips_5_0_vs_6_5') === true;
                 const cCalcId = strMetric(canonEv, 'calculation_id') ?? 'unknown';
                 const cConvId = strMetric(canonEv, 'convention_id') ?? 'unknown';
                 const cDir: EvidenceImpactDirection =
@@ -859,6 +876,9 @@ export function evaluateK02PlanetaryStates(
                   },
                   applicabilityConditions: [
                     `selection_source_role:${cRole}`,
+                    `minimum_selection_role:${cMsRole}`,
+                    `methodological_verification:${cMethVer}`,
+                    ...(cMsFlips ? ['minimum_flips_5_0_vs_6_5:true'] : []),
                     `calculation_id:${cCalcId}`,
                     `convention_id:${cConvId}`,
                     'empirical_status:not_validated',

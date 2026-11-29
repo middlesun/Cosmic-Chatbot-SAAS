@@ -30,6 +30,7 @@ import {
   type WeekdayInfo,
 } from '../types';
 import {
+  aggregateMethodologicalVerification,
   buildBlockedShadbalaRecord,
   buildNonApplicableShadbalaRecord,
   createStrengthCalculationRecord,
@@ -1433,6 +1434,22 @@ export function computeKalaBala(
       ? 'PARTIALLY_CALCULATED'
       : 'BLOCKED_MISSING_INPUT';
 
+    const yuddhaActiveOrUncertain =
+      yuddhaRecord.applicabilityStatus !== 'COMPLETE' ||
+      Boolean((yuddhaRecord.intermediateValues as { warActive?: boolean }).warActive);
+    const activeKalaDeps = [
+      partial.natonnata.methodologicalVerification,
+      partial.paksha.methodologicalVerification,
+      partial.tribhaga.methodologicalVerification,
+      partial.abdaMasaVaraHora.methodologicalVerification,
+      partial.ayana.methodologicalVerification,
+      ...(yuddhaActiveOrUncertain ? [yuddhaRecord.methodologicalVerification] : []),
+    ];
+    const inheritedKalaMethodological = aggregateMethodologicalVerification(
+      'classical_standard',
+      activeKalaDeps
+    );
+
     const totalRecord = createStrengthCalculationRecord<number | null>({
       calculationId: `shadbala_kala:total:${planet}:KALA_BALA_AGGREGATE_BPHS`,
       chartVersion: bundle.chartFingerprint,
@@ -1459,6 +1476,7 @@ export function computeKalaBala(
         yuddhaVirupas: yuddhaRecord.rawResult,
         knownSubtotalVirupas: resolved6.length > 0 ? totalSubtotal : null,
         missingSubcomponents: missing6,
+        inheritedMethodologicalVerification: inheritedKalaMethodological,
       },
       rawResult: all6Resolved ? totalSubtotal : null,
       resultUnit: 'virupas',
@@ -1468,6 +1486,7 @@ export function computeKalaBala(
           ? 'provisional'
           : 'verified_internal'
         : 'blocked',
+      methodologicalVerificationOverride: inheritedKalaMethodological,
       sensitivity: {
         birthTimeSensitive: true,
         sandhiOrBoundaryRisk: all6.some((s) => s.rec.sensitivity.sandhiOrBoundaryRisk),
@@ -1481,9 +1500,14 @@ export function computeKalaBala(
               `Kala Bala partial only: missing subcomponent(s) [${missing6.join(', ')}]. rawResult kept null; knownSubtotal=${totalSubtotal.toFixed(2)}V.`,
             ],
       },
-      limitations: all6Resolved
-        ? yuddhaRecord.limitations
-        : [`Incomplete Kala Bala: missing [${missing6.join(', ')}]; partial subtotal never masquerades as COMPLETE.`],
+      limitations: Array.from(
+        new Set([
+          ...(all6Resolved
+            ? []
+            : [`Incomplete Kala Bala: missing [${missing6.join(', ')}]; partial subtotal never masquerades as COMPLETE.`]),
+          ...all6.flatMap((s) => s.rec.limitations),
+        ])
+      ),
       dependencyRefs: all6.map((s) => s.rec.calculationId),
       additionalAlternativeConventions: [
         natonnataConventionId,

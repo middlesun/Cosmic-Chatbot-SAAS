@@ -26,6 +26,7 @@ import {
   type StrengthCalculationRecord,
 } from '../types';
 import {
+  aggregateMethodologicalVerification,
   buildBlockedShadbalaRecord,
   buildNonApplicableShadbalaRecord,
   createStrengthCalculationRecord,
@@ -813,6 +814,10 @@ export function computeSthanaBala(
         ? 'PARTIALLY_CALCULATED'
         : 'BLOCKED_MISSING_INPUT';
 
+    const inheritedSthanaMethodological = aggregateMethodologicalVerification(
+      'classical_standard',
+      subRecords.map((s) => s.rec.methodologicalVerification)
+    );
     const totalRecord = createStrengthCalculationRecord<number | null>({
       calculationId: `shadbala_sthana:total:${planet}:STHANA_BALA_AGGREGATE_BPHS`,
       chartVersion: bundle.chartFingerprint,
@@ -839,11 +844,13 @@ export function computeSthanaBala(
           kendradi: kendradiConventionId,
           drekkana: drekkanaConventionId,
         },
+        inheritedMethodologicalVerification: inheritedSthanaMethodological,
       },
       rawResult: all5Complete ? knownSubtotal : null,
       resultUnit: 'virupas',
       displayPrecision: 2,
       computationalVerification: all5Complete ? 'verified_internal' : 'blocked',
+      methodologicalVerificationOverride: inheritedSthanaMethodological,
       sensitivity: {
         birthTimeSensitive: subRecords.some((s) => s.rec.sensitivity.birthTimeSensitive),
         sandhiOrBoundaryRisk: subRecords.some((s) => s.rec.sensitivity.sandhiOrBoundaryRisk),
@@ -857,9 +864,14 @@ export function computeSthanaBala(
               `Sthana Bala partial only: missing subcomponent(s) [${missingSubKeys.join(', ')}]. rawResult kept null; knownSubtotal=${knownSubtotal.toFixed(2)}V.`,
             ],
       },
-      limitations: all5Complete
-        ? []
-        : [`Incomplete Sthana Bala: missing [${missingSubKeys.join(', ')}]; partial subtotal never masquerades as COMPLETE.`],
+      limitations: Array.from(
+        new Set([
+          ...(all5Complete
+            ? []
+            : [`Incomplete Sthana Bala: missing [${missingSubKeys.join(', ')}]; partial subtotal never masquerades as COMPLETE.`]),
+          ...subRecords.flatMap((s) => s.rec.limitations),
+        ])
+      ),
       dependencyRefs: subRecords.map((s) => s.rec.calculationId),
       additionalAlternativeConventions: [saptavargajaConventionId, kendradiConventionId, drekkanaConventionId],
     });

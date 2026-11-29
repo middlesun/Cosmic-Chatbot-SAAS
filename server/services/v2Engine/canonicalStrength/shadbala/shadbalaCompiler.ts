@@ -25,8 +25,10 @@ import { computeDrikBala, type DrikBalaFamilyResult, type DrikBalaOptions } from
 import { computeKalaBala, type KalaBalaFamilyResult, type KalaBalaOptions } from './kalaBala';
 import { computeNaisargikaBala, type NaisargikaBalaFamilyResult } from './naisargikaBala';
 import {
+  aggregateMethodologicalVerification,
   buildNonApplicableShadbalaRecord,
   createStrengthCalculationRecord,
+  isMethodologicallyEligibleForCanonicalPrimary,
   SHADBALA_EXCLUDED_NON_CLASSICAL_ENTITIES,
 } from './recordHelper';
 import { computeSthanaBala, type SthanaBalaFamilyResult, type SthanaBalaOptions } from './sthanaBala';
@@ -183,6 +185,16 @@ export function compileCanonicalShadbala(
       ? 'PARTIALLY_CALCULATED'
       : 'BLOCKED_MISSING_INPUT';
 
+    const inheritedMethodological = aggregateMethodologicalVerification(
+      'classical_standard',
+      familyEntries.map((f) => f.rec.methodologicalVerification)
+    );
+    const methodologicalCaveat = !isMethodologicallyEligibleForCanonicalPrimary(inheritedMethodological)
+      ? [
+          `${planet} Shadbala relies on disputed/provisional family convention (methodologicalVerification=${inheritedMethodological}); numerical computation is ${status}, but total cannot silently assume unprovisional analytical authority.`,
+        ]
+      : [];
+
     const sharedIntermediate = {
       sthanaVirupas: sthana.byPlanet[planet].total.rawResult,
       digVirupas: dig.byPlanet[planet].rawResult,
@@ -194,6 +206,7 @@ export function compileCanonicalShadbala(
       knownComponentSubtotalVirupas: knownSubtotalVirupas,
       knownComponentSubtotalRupas: knownSubtotalRupas,
       missingOrBlockedFamilies,
+      inheritedMethodologicalVerification: inheritedMethodological,
       activeConventions: {
         sthana: sthana.conventions,
         dig: dig.conventionId,
@@ -204,12 +217,17 @@ export function compileCanonicalShadbala(
       },
     };
 
-    const sharedLimitations = all6Complete
-      ? familyEntries.flatMap((f) => f.rec.limitations)
-      : [
-          `Shadbala incomplete for ${planet}: missing/blocked [${missingOrBlockedFamilies.join(', ')}]. rawResult is strictly null; partial subtotal (${knownSubtotalVirupas !== null ? knownSubtotalVirupas.toFixed(2) : 'N/A'}V) is never promoted to COMPLETE.`,
-          ...familyEntries.flatMap((f) => f.rec.limitations),
-        ];
+    const sharedLimitations = Array.from(
+      new Set([
+        ...(all6Complete
+          ? []
+          : [
+              `Shadbala incomplete for ${planet}: missing/blocked [${missingOrBlockedFamilies.join(', ')}]. rawResult is strictly null; partial subtotal (${knownSubtotalVirupas !== null ? knownSubtotalVirupas.toFixed(2) : 'N/A'}V) is never promoted to COMPLETE.`,
+            ]),
+        ...methodologicalCaveat,
+        ...familyEntries.flatMap((f) => f.rec.limitations),
+      ])
+    );
 
     const sharedSensitivity = {
       birthTimeSensitive: familyEntries.some((f) => f.rec.sensitivity.birthTimeSensitive),
@@ -219,9 +237,10 @@ export function compileCanonicalShadbala(
         new Set(familyEntries.flatMap((f) => f.rec.sensitivity.uncertaintySources))
       ),
       notes: all6Complete
-        ? []
+        ? [...methodologicalCaveat]
         : [
             `PARTIALLY_CALCULATED Shadbala (${resolved.length}/6 families): totalVirupas=null, knownComponentSubtotalVirupas=${knownSubtotalVirupas?.toFixed(2) ?? 'null'}.`,
+            ...methodologicalCaveat,
           ],
     };
 
@@ -247,6 +266,7 @@ export function compileCanonicalShadbala(
           ? 'provisional'
           : 'verified_internal'
         : 'blocked',
+      methodologicalVerificationOverride: inheritedMethodological,
       sensitivity: sharedSensitivity,
       limitations: sharedLimitations,
       dependencyRefs: familyEntries.map((f) => f.rec.calculationId),
@@ -270,6 +290,7 @@ export function compileCanonicalShadbala(
       resultUnit: 'rupas',
       displayPrecision: 2,
       computationalVerification: totalVirupasRecord.computationalVerification,
+      methodologicalVerificationOverride: inheritedMethodological,
       sensitivity: sharedSensitivity,
       limitations: sharedLimitations,
       dependencyRefs: [totalVirupasRecord.calculationId],
