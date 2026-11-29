@@ -24,3 +24,9 @@ export * from './graphTraversal';
 export * from './dispositorDependencyEngine';
 export * from './p08FootprintEnrichment';
 export * from './k03k04Pipeline';
+export * from './package05Types';
+export * from './r01QualificationRegistry';
+export * from './r03InteractionRegistry';
+export * from './r08VerificationRegistry';
+export * from './uncertaintyBridge';
+

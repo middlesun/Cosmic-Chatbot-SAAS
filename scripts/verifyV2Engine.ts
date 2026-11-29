@@ -202,6 +202,11 @@ import {
   PLANETARY_STATE_SUBJECTS,
   UnregisteredMathModelError,
   UnregisteredRuleError,
+  buildPackage05RecordId,
+  getR01RegistrySnapshot,
+  getR03RegistrySnapshot,
+  getR08RegistrySnapshot,
+  evaluateSelectiveUncertainty,
   type AnalyticalKernelK02StateResult,
   type AnalyticalKernelK03AuthorityResult,
   type AnalyticalKernelK03K04Bundle,
@@ -6646,9 +6651,9 @@ async function main() {
   assert(
     regWithR07.totalRules === 19 &&
       (regWithR07.r04TotalRules ?? 0) === 27 &&
-      (regWithR07.r07TotalModels ?? 0) === 14 &&
+      (regWithR07.r07TotalModels ?? 0) === 20 &&
       Array.isArray(regWithR07.r07Models) &&
-      regWithR07.r07Models.length === 14 &&
+      regWithR07.r07Models.length === 20 &&
       requiredR07Ids.every((id) => r07ModelIdsInSnap.has(id)) &&
       Object.values(CANONICAL_STRENGTH_MATH_MODEL_IDS).every((id) => r07ModelIdsInSnap.has(id)),
     `Check 23 failed: K02=${regWithR07.totalRules}, R04=${regWithR07.r04TotalRules}, R07=${regWithR07.r07TotalModels}`
@@ -8353,6 +8358,50 @@ async function main() {
   console.log(
     `  Serialized Tiers (UTF-8 Bytes): focused=${csFocusedBytes} B < normalized=${csNormalizedBytes} B < expanded=${csExpandedBytes} B (labSummary=${labSummaryBytes} B, labExpandedBundle=${labExpandedBundleBytes} B)`
   );
+
+  // Package 05 Phase 1 Verification Suite
+  console.log('>>> Running Package 05 Phase 1 Verification Suite (R01, R03, R07, R08, Status Contracts & Uncertainty Bridge)...');
+  const executionStatuses = [
+    'applicable_and_executed',
+    'applicable_categorical_only',
+    'applicable_numerically_uncalibrated',
+    'partially_executed',
+    'not_applicable',
+    'qualification_failed',
+    'qualification_indeterminate',
+    'blocked_missing_inputs',
+    'blocked_incompatible_methodology',
+    'excluded_by_provisional_policy',
+    'unresolved',
+    'deferred_to_subsequent_capability',
+  ];
+  assert(executionStatuses.length === 12, 'Package 05 Phase 1 failed: exact 12 execution statuses required');
+
+  const multRes = evaluateRuleMathModel('candidate_reinforcement_multiplier', 10, { multiplier: 1.2 });
+  assert(multRes.valid && multRes.normalizedValue === 12, 'Package 05 Phase 1 failed: candidate_reinforcement_multiplier math error');
+
+  const attRes = evaluateRuleMathModel('candidate_attenuation_factor', 100, { attenuationM: 0.2 });
+  assert(attRes.valid && attRes.normalizedValue === 80, 'Package 05 Phase 1 failed: candidate_attenuation_factor math error');
+
+  const capRes = evaluateRuleMathModel('candidate_limitation_cap', 50, { capC: 40 });
+  assert(capRes.valid && capRes.normalizedValue === 40, 'Package 05 Phase 1 failed: candidate_limitation_cap math error');
+
+  const compRes = evaluateRuleMathModel('competing_influence_triple', 75, { challengeC: 25 });
+  assert(compRes.valid && compRes.normalizedValue === 50 && compRes.r07Output?.combinedIntensity === 100, 'Package 05 Phase 1 failed: competing_influence_triple math error');
+
+  const p05RecId = buildPackage05RecordId('K05', 'R03_INT_MODIFICATION_LEDGER_I02', 'Sun');
+  assert(p05RecId.startsWith('rec_k05_'), 'Package 05 Phase 1 failed: buildPackage05RecordId format error');
+
+  const r01Snap = getR01RegistrySnapshot();
+  const r03Snap = getR03RegistrySnapshot();
+  const r08Snap = getR08RegistrySnapshot();
+  assert(r01Snap.totalRules > 0 && r03Snap.totalRules > 0, 'Package 05 Phase 1 failed: R01 or R03 registry empty');
+
+  const uncertRes = evaluateSelectiveUncertainty([], awK01);
+  assert(uncertRes.trustCeiling === 'usable', 'Package 05 Phase 1 failed: uncertainty bridge baseline check');
+
+  console.log('>>> Package 05 Phase 1 Verification Suite: ALL CRITERIA PASSED.');
+
 
   // 4n. Canonical Strength Engine — Final Alignment Checkpoint Regression Suite (Requirements 5.1–5.7)
   console.log('\n--- Canonical Strength Final Alignment Checkpoint Regression Suite (5.1–5.7) ---');

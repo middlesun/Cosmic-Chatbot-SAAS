@@ -1013,6 +1013,9 @@ export interface R07MathModelOutput {
   jaccard?: number;
   intersectionSize?: number;
   unionSize?: number;
+  netBalance?: number;
+  combinedIntensity?: number;
+  sharedIntensity?: number;
 }
 
 export const R07_GRAPH_SET_MATH_MODELS: readonly AnalyticalRuleDefinition['mathModel'][] = deepFreeze([
@@ -1156,7 +1159,68 @@ export const R07_GRAPH_SET_MATH_MODELS: readonly AnalyticalRuleDefinition['mathM
     nullOrZeroBehavior: 'Rejects NaN, ±Infinity, and non-finite inputs; preserves negative values without silent clamping.',
     formulaSummary: 'virupas = rupas * 60',
   },
+  {
+    modelId: 'candidate_reinforcement_multiplier',
+    modelType: 'threshold_ratio',
+    inputUnit: 'base_value',
+    outputUnit: 'modified_value',
+    parameters: { calibrationStatus: 'uncalibrated_synthetic_only' },
+    normalizationBounds: null,
+    nullOrZeroBehavior: 'Requires finite input and multiplier; returns null if non-finite.',
+    formulaSummary: "A' = A * R",
+  },
+  {
+    modelId: 'candidate_attenuation_factor',
+    modelType: 'threshold_ratio',
+    inputUnit: 'base_value',
+    outputUnit: 'modified_value',
+    parameters: { calibrationStatus: 'uncalibrated_synthetic_only', maxMod: 1.0 },
+    normalizationBounds: { min: 0, max: 1 },
+    nullOrZeroBehavior: 'Requires finite input and attenuation factor m in [0, 1].',
+    formulaSummary: "A' = A * (1 - m)",
+  },
+  {
+    modelId: 'candidate_limitation_cap',
+    modelType: 'threshold_ratio',
+    inputUnit: 'base_value',
+    outputUnit: 'capped_value',
+    parameters: { calibrationStatus: 'uncalibrated_synthetic_only' },
+    normalizationBounds: null,
+    nullOrZeroBehavior: 'Requires finite inputs.',
+    formulaSummary: "A' = min(A, C)",
+  },
+  {
+    modelId: 'candidate_synergy_joint_term',
+    modelType: 'multi_component_index',
+    inputUnit: 'dual_values',
+    outputUnit: 'joint_value',
+    parameters: { calibrationStatus: 'uncalibrated_synthetic_only' },
+    normalizationBounds: null,
+    nullOrZeroBehavior: 'Requires finite inputs for A, B, and J.',
+    formulaSummary: 'F(A,B) = F(A) + F(B) + J(A,B)',
+  },
+  {
+    modelId: 'candidate_saturation_exponential',
+    modelType: 'threshold_ratio',
+    inputUnit: 'x',
+    outputUnit: 'saturated_value',
+    parameters: { calibrationStatus: 'uncalibrated_synthetic_only' },
+    normalizationBounds: { min: 0, max: 1 },
+    nullOrZeroBehavior: 'Requires x >= 0, L > 0, k >= 0.',
+    formulaSummary: 'F(x) = L * (1 - exp(-kx))',
+  },
+  {
+    modelId: 'competing_influence_triple',
+    modelType: 'multi_component_index',
+    inputUnit: 'strength_and_challenge',
+    outputUnit: 'net_balance',
+    parameters: { calibrationStatus: 'mathematical_invariant' },
+    normalizationBounds: null,
+    nullOrZeroBehavior: 'Requires finite S and C.',
+    formulaSummary: 'netBalance = S - C, combinedIntensity = S + C, sharedIntensity = min(S, C)',
+  },
 ]);
+
 
 export const R07_MATH_MODEL_BY_ID: Readonly<Record<string, AnalyticalRuleDefinition['mathModel']>> =
   deepFreeze(Object.fromEntries(R07_GRAPH_SET_MATH_MODELS.map((m) => [m.modelId, m])));
@@ -1281,6 +1345,14 @@ export interface MathModelEvaluationContext {
   angleB?: number;
   fromDeg?: number;
   toDeg?: number;
+  multiplier?: number;
+  attenuationM?: number;
+  capC?: number;
+  termB?: number;
+  jointJ?: number;
+  limitL?: number;
+  rateK?: number;
+  challengeC?: number;
 }
 
 export interface MathModelEvaluationResult {
@@ -2500,6 +2572,138 @@ export function evaluateRuleMathModel(
           reason: err instanceof CanonicalStrengthMathError ? err.message : 'Invalid Rupa value.',
         };
       }
+    }
+
+    case 'candidate_reinforcement_multiplier': {
+      const a = typeof rawValue === 'number' && Number.isFinite(rawValue) ? rawValue : null;
+      const r = typeof context.multiplier === 'number' && Number.isFinite(context.multiplier) ? context.multiplier : 1.0;
+      if (a === null) {
+        return {
+          modelId,
+          valid: false,
+          normalizedValue: null,
+          normalizedUnit: spec.outputUnit,
+          qualitativeClass: 'invalid_inputs',
+          formulaTrace: 'candidate_reinforcement_multiplier -> invalid base',
+          reason: 'Base value must be a finite number.',
+        };
+      }
+      const res = round6(a * r);
+      return {
+        modelId,
+        valid: true,
+        normalizedValue: res,
+        normalizedUnit: spec.outputUnit,
+        qualitativeClass: 'candidate_uncalibrated_multiplied',
+        formulaTrace: `${a} * ${r} = ${res}`,
+        reason: `Candidate reinforcement multiplier A' = A * R (${res}). Synthetic uncalibrated candidate.`,
+      };
+    }
+
+    case 'candidate_attenuation_factor': {
+      const a = typeof rawValue === 'number' && Number.isFinite(rawValue) ? rawValue : null;
+      const m = typeof context.attenuationM === 'number' && Number.isFinite(context.attenuationM) ? clamp(context.attenuationM, 0, 1) : 0;
+      if (a === null) {
+        return {
+          modelId,
+          valid: false,
+          normalizedValue: null,
+          normalizedUnit: spec.outputUnit,
+          qualitativeClass: 'invalid_inputs',
+          formulaTrace: 'candidate_attenuation_factor -> invalid base',
+          reason: 'Base value must be a finite number.',
+        };
+      }
+      const res = round6(a * (1 - m));
+      return {
+        modelId,
+        valid: true,
+        normalizedValue: res,
+        normalizedUnit: spec.outputUnit,
+        qualitativeClass: 'candidate_uncalibrated_attenuated',
+        formulaTrace: `${a} * (1 - ${m}) = ${res}`,
+        reason: `Candidate attenuation factor A' = A * (1 - m) (${res}). Synthetic uncalibrated candidate.`,
+      };
+    }
+
+    case 'candidate_limitation_cap': {
+      const a = typeof rawValue === 'number' && Number.isFinite(rawValue) ? rawValue : null;
+      const c = typeof context.capC === 'number' && Number.isFinite(context.capC) ? context.capC : a;
+      if (a === null || c === null) {
+        return {
+          modelId,
+          valid: false,
+          normalizedValue: null,
+          normalizedUnit: spec.outputUnit,
+          qualitativeClass: 'invalid_inputs',
+          formulaTrace: 'candidate_limitation_cap -> invalid inputs',
+          reason: 'Base value and cap C must be finite numbers.',
+        };
+      }
+      const res = round6(Math.min(a, c));
+      return {
+        modelId,
+        valid: true,
+        normalizedValue: res,
+        normalizedUnit: spec.outputUnit,
+        qualitativeClass: 'candidate_capped',
+        formulaTrace: `min(${a}, ${c}) = ${res}`,
+        reason: `Candidate limitation cap A' = min(A, C) (${res}).`,
+      };
+    }
+
+    case 'candidate_synergy_joint_term': {
+      const fa = typeof rawValue === 'number' && Number.isFinite(rawValue) ? rawValue : 0;
+      const fb = typeof context.termB === 'number' && Number.isFinite(context.termB) ? context.termB : 0;
+      const j = typeof context.jointJ === 'number' && Number.isFinite(context.jointJ) ? context.jointJ : 0;
+      const res = round6(fa + fb + j);
+      return {
+        modelId,
+        valid: true,
+        normalizedValue: res,
+        normalizedUnit: spec.outputUnit,
+        qualitativeClass: 'candidate_synergy_sum',
+        formulaTrace: `${fa} + ${fb} + ${j} = ${res}`,
+        reason: `Candidate synergy joint term F(A,B) = F(A) + F(B) + J(A,B) (${res}). Synthetic uncalibrated candidate.`,
+      };
+    }
+
+    case 'candidate_saturation_exponential': {
+      const x = typeof rawValue === 'number' && Number.isFinite(rawValue) ? Math.max(0, rawValue) : 0;
+      const l = typeof context.limitL === 'number' && Number.isFinite(context.limitL) ? context.limitL : 1.0;
+      const k = typeof context.rateK === 'number' && Number.isFinite(context.rateK) ? Math.max(0, context.rateK) : 0.1;
+      const res = round6(l * (1 - Math.exp(-k * x)));
+      return {
+        modelId,
+        valid: true,
+        normalizedValue: res,
+        normalizedUnit: spec.outputUnit,
+        qualitativeClass: 'candidate_exponential_saturation',
+        formulaTrace: `${l} * (1 - exp(-${k} * ${x})) = ${res}`,
+        reason: `Candidate exponential saturation F(x) = L * (1 - exp(-kx)) (${res}). Synthetic uncalibrated candidate.`,
+      };
+    }
+
+    case 'competing_influence_triple': {
+      const s = typeof rawValue === 'number' && Number.isFinite(rawValue) ? rawValue : 0;
+      const c = typeof context.challengeC === 'number' && Number.isFinite(context.challengeC) ? context.challengeC : 0;
+      const netBalance = round6(s - c);
+      const combinedIntensity = round6(s + c);
+      const sharedIntensity = round6(Math.min(s, c));
+      return {
+        modelId,
+        valid: true,
+        normalizedValue: netBalance,
+        normalizedUnit: spec.outputUnit,
+        qualitativeClass: 'competing_influence_triad',
+        formulaTrace: `net=${s}-${c}=${netBalance}, combined=${s}+${c}=${combinedIntensity}, shared=min(${s},${c})=${sharedIntensity}`,
+        reason: `Competing-influence mathematics: netBalance=${netBalance}, combinedIntensity=${combinedIntensity}, sharedIntensity=${sharedIntensity}.`,
+        r07Output: {
+          netBalance,
+          combinedIntensity,
+          sharedIntensity,
+        },
+      };
     }
 
     default:
