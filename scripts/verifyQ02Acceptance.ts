@@ -19,6 +19,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   buildAnalyticalKernelK01ToK07Bundle,
+  buildQ02FingerprintSnapshot,
   classifyQ02D1D9DivisionalCondition,
   evaluateQ01FromK07Bundle,
   evaluateQ01Ranking,
@@ -27,6 +28,7 @@ import {
   evaluateQ02ExperimentalPolicy,
   evaluateQ02ExperimentalSensitivityDisclosure,
   evaluateQ02FingerprintsAndOverlays,
+  evaluateQ02FingerprintsFromSnapshot,
   evaluateQ02FromQ01AndK07,
   evaluateQ02IntrinsicDimensions,
   evaluateQ02NodalIntelligence,
@@ -1901,6 +1903,196 @@ async function run(): Promise<void> {
     const check = acceptanceChecks[critId];
     assert(Boolean(check?.ok), `Acceptance Criterion ${critId} failed: ${check?.ev ?? 'missing check'}`);
     record(critId, 'ACCEPTANCE_PH_A', check.ev);
+  }
+
+  // ============================================================================
+  // PART 6: Q02-R02 (§40–§41) REGRESSION SCENARIOS (5 MANDATORY CASES)
+  // ============================================================================
+  {
+    const baseInt = evaluateQ02IntrinsicDimensions({ bundle: awBundle });
+    const baseP2 = evaluateQ02Phase2RelationalAndModification({ bundle: awBundle });
+
+    const makeHealthyPlanetInt = (p: Q02ClassicalPlanet) => {
+      const cloned = JSON.parse(JSON.stringify(baseInt.byPlanet[p]));
+      cloned.intrinsicCapacity.shadbala.bphs6_5Evaluation.meetsThreshold = true;
+      cloned.intrinsicCapacity.shadbala.bphs6_5Evaluation.canonicalUncappedRatio = 1.35;
+      cloned.positionalIntegrity.d1Dignity.label = 'Own';
+      cloned.positionalIntegrity.degreeGeometry.isGandanta = false;
+      cloned.operatingCondition.combustion.isCombust = false;
+      cloned.operatingCondition.grahaYuddha = {
+        ...cloned.operatingCondition.grahaYuddha,
+        inGrahaYuddha: false,
+        role: 'none',
+      };
+      cloned.operatingCondition.avasthas = {
+        ...cloned.operatingCondition.avasthas,
+        available: true,
+        baladiAvastha: 'Yuva',
+        jagradadiAvastha: 'Jagrata',
+      };
+      return cloned;
+    };
+
+    // Case 1: Healthy collective core (cycle membership != vulnerability)
+    const c1Int = JSON.parse(JSON.stringify(baseInt));
+    const c1P2 = JSON.parse(JSON.stringify(baseP2));
+    for (const m of ['Sun', 'Moon', 'Mars'] as const) {
+      c1Int.byPlanet[m] = makeHealthyPlanetInt(m);
+      c1P2.phD05ByPlanet[m].d1Summary.qualitativeClass = 'favourable';
+      c1P2.phD04ByPlanet[m].inTarjanCycle = true;
+      c1P2.phD04ByPlanet[m].parivartanaPartners = [];
+      c1P2.phD04ByPlanet[m].cyclicGroup = {
+        sccId: 'scc_r02_healthy',
+        sccType: 'multi_node_cycle',
+        members: ['planet:Sun', 'planet:Moon', 'planet:Mars'],
+      };
+      c1P2.phD04ByPlanet[m].directSignDispositor.maitriSignedValue = 0.5;
+      c1P2.phD04ByPlanet[m].transmissions = [
+        {
+          transmissionId: `tx_r02_healthy_${m}`,
+          sourceEntity: { kind: 'planet', id: 'planet:Moon', name: 'Moon' },
+          targetEntity: { kind: 'planet', id: `planet:${m}`, name: m },
+          relationshipType: 'direct_sign_dispositor',
+          dependencyRole: 'mandatory',
+          qualificationState: 'unresolved_cyclic',
+          sourceCondition: { status: 'strong', dignityClass: 'Own' },
+          evidenceIds: ['ev_r02_1'],
+        },
+      ];
+    }
+    const c1Snap = buildQ02FingerprintSnapshot({ planet: 'Sun', q02Intrinsic: c1Int, q02Phase2: c1P2 });
+    const c1Fp = evaluateQ02FingerprintsFromSnapshot(c1Snap);
+    assert(
+      c1P2.phD04ByPlanet.Sun.inTarjanCycle === true &&
+        c1Snap.hasDependencyVulnerability === false &&
+        !c1Fp.classificationIds.includes('dependency_vulnerability'),
+      'Q02-R02 Case 1 (Healthy collective core must NOT trigger dependency_vulnerability) failed'
+    );
+
+    // Case 2: Constrained collective core (Chris 4 real cycle + constrained members -> triggers)
+    const c2Mars = chris4Q02.expandedForensic.planetaryHealthProfiles.Mars;
+    assert(
+      c2Mars.phD04DependencyIntegrity.inTarjanCycle === true &&
+        c2Mars.fingerprints.classificationIds.includes('dependency_vulnerability'),
+      'Q02-R02 Case 2 (Constrained collective core must trigger dependency_vulnerability) failed'
+    );
+
+    // Case 3: Unknown collective core condition (unavailable metrics != vulnerability)
+    const c3Int = JSON.parse(JSON.stringify(baseInt));
+    const c3P2 = JSON.parse(JSON.stringify(baseP2));
+    for (const m of ['Sun', 'Moon', 'Mars'] as const) {
+      const cloned = JSON.parse(JSON.stringify(baseInt.byPlanet[m]));
+      cloned.intrinsicCapacity.shadbala.bphs6_5Evaluation.meetsThreshold = null;
+      cloned.intrinsicCapacity.shadbala.bphs6_5Evaluation.canonicalUncappedRatio = null;
+      cloned.positionalIntegrity.d1Dignity.label = null;
+      cloned.positionalIntegrity.degreeGeometry.isGandanta = false;
+      cloned.operatingCondition.combustion.isCombust = null;
+      cloned.operatingCondition.grahaYuddha.inGrahaYuddha = false;
+      cloned.operatingCondition.avasthas.available = false;
+      cloned.operatingCondition.avasthas.baladiAvastha = null;
+      cloned.operatingCondition.avasthas.jagradadiAvastha = null;
+      c3Int.byPlanet[m] = cloned;
+      c3P2.phD05ByPlanet[m].d1Summary.qualitativeClass = 'unavailable';
+      c3P2.phD04ByPlanet[m].inTarjanCycle = true;
+      c3P2.phD04ByPlanet[m].parivartanaPartners = [];
+      c3P2.phD04ByPlanet[m].cyclicGroup = {
+        sccId: 'scc_r02_unknown',
+        sccType: 'multi_node_cycle',
+        members: ['planet:Sun', 'planet:Moon', 'planet:Mars'],
+      };
+      c3P2.phD04ByPlanet[m].directSignDispositor.maitriSignedValue = null;
+      c3P2.phD04ByPlanet[m].transmissions = [
+        {
+          transmissionId: `tx_r02_unknown_${m}`,
+          sourceEntity: { kind: 'planet', id: 'planet:Moon', name: 'Moon' },
+          targetEntity: { kind: 'planet', id: `planet:${m}`, name: m },
+          relationshipType: 'direct_sign_dispositor',
+          dependencyRole: 'mandatory',
+          qualificationState: 'unresolved_cyclic',
+          sourceCondition: { status: 'observed', dignityClass: null },
+          evidenceIds: ['ev_r02_3'],
+        },
+      ];
+    }
+    const c3Snap = buildQ02FingerprintSnapshot({ planet: 'Sun', q02Intrinsic: c3Int, q02Phase2: c3P2 });
+    const c3Fp = evaluateQ02FingerprintsFromSnapshot(c3Snap);
+    assert(
+      c3P2.phD04ByPlanet.Sun.inTarjanCycle === true &&
+        c3Snap.hasDependencyVulnerability === false &&
+        !c3Fp.classificationIds.includes('dependency_vulnerability'),
+      'Q02-R02 Case 3 (Unknown collective core condition must NOT trigger dependency_vulnerability) failed'
+    );
+
+    // Case 4: Concentrated dependency without established vulnerability
+    const c4Int = JSON.parse(JSON.stringify(baseInt));
+    const c4P2 = JSON.parse(JSON.stringify(baseP2));
+    c4Int.byPlanet.Saturn = makeHealthyPlanetInt('Saturn');
+    c4P2.phD05ByPlanet.Saturn.d1Summary.qualitativeClass = 'favourable';
+    for (const dependent of ['Sun', 'Moon', 'Mars'] as const) {
+      c4P2.phD04ByPlanet[dependent].inTarjanCycle = false;
+      c4P2.phD04ByPlanet[dependent].cyclicGroup = null;
+      c4P2.phD04ByPlanet[dependent].directSignDispositor.subject = 'Saturn';
+      c4P2.phD04ByPlanet[dependent].directSignDispositor.maitriSignedValue = 0.5;
+      c4P2.phD04ByPlanet[dependent].directSignDispositor.maitriLabel = 'Friend';
+      c4P2.phD04ByPlanet[dependent].transmissions = [
+        {
+          transmissionId: `tx_r02_conc_${dependent}`,
+          sourceEntity: { kind: 'planet', id: 'planet:Saturn', name: 'Saturn' },
+          targetEntity: { kind: 'planet', id: `planet:${dependent}`, name: dependent },
+          relationshipType: 'direct_sign_dispositor',
+          dependencyRole: 'mandatory',
+          qualificationState: 'true',
+          sourceCondition: { status: 'strong', dignityClass: 'Own' },
+          evidenceIds: ['ev_r02_4'],
+        },
+      ];
+      const snapConc = buildQ02FingerprintSnapshot({
+        planet: dependent,
+        q02Intrinsic: c4Int,
+        q02Phase2: c4P2,
+      });
+      assert(
+        snapConc.hasDependencyVulnerability === false,
+        `Q02-R02 Case 4 (${dependent} concentrated healthy Saturn dependency must NOT trigger vulnerability) failed`
+      );
+    }
+
+    // Case 5: Qualified shared dependency vulnerability (non-cyclic shared constrained mandatory dispositor)
+    const c5Int = JSON.parse(JSON.stringify(baseInt));
+    const c5P2 = JSON.parse(JSON.stringify(baseP2));
+    c5Int.byPlanet.Jupiter.positionalIntegrity.d1Dignity.label = 'Debilitated';
+    c5P2.phD05ByPlanet.Jupiter.d1Summary.qualitativeClass = 'constrained';
+    for (const dependent of ['Mercury', 'Venus'] as const) {
+      c5P2.phD04ByPlanet[dependent].inTarjanCycle = false;
+      c5P2.phD04ByPlanet[dependent].cyclicGroup = null;
+      c5P2.phD04ByPlanet[dependent].parivartanaPartners = [];
+      c5P2.phD04ByPlanet[dependent].transmissions = [
+        {
+          transmissionId: `tx_r02_shared_vuln_${dependent}`,
+          sourceEntity: { kind: 'planet', id: 'planet:Jupiter', name: 'Jupiter' },
+          targetEntity: { kind: 'planet', id: `planet:${dependent}`, name: dependent },
+          relationshipType: 'direct_sign_dispositor',
+          dependencyRole: 'mandatory',
+          qualificationState: 'true',
+          sourceCondition: { status: 'constrained', dignityClass: 'Debilitated' },
+          evidenceIds: ['ev_r02_5'],
+        },
+      ];
+      const snapSharedVuln = buildQ02FingerprintSnapshot({
+        planet: dependent,
+        q02Intrinsic: c5Int,
+        q02Phase2: c5P2,
+      });
+      const fpSharedVuln = evaluateQ02FingerprintsFromSnapshot(snapSharedVuln);
+      assert(
+        snapSharedVuln.hasDependencyVulnerability === true &&
+          fpSharedVuln.classificationIds.includes('dependency_vulnerability'),
+        `Q02-R02 Case 5 (${dependent} sharing constrained mandatory dispositor must trigger vulnerability) failed`
+      );
+    }
+    console.log(
+      '[PASS] Q02-R02 (§40–§41) Regression Suite: All 5 mandatory cases verified (healthy core, constrained core, unknown core, healthy concentration, shared constrained mandatory).'
+    );
   }
 
   // Print Structured Verification Summary Table

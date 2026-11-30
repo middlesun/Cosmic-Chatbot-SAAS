@@ -399,6 +399,75 @@ export function buildQ02FingerprintSnapshot(params: {
     );
   }
 
+  const inspectClassicalMemberCondition = (
+    targetPlanet: Q02ClassicalPlanet
+  ): {
+    planet: Q02ClassicalPlanet;
+    conditionKnown: boolean;
+    isMateriallyConstrained: boolean;
+    constraintReasons: string[];
+  } => {
+    const tInt = q02Intrinsic.byPlanet[targetPlanet];
+    const tD1 = tInt.intrinsicCapacity;
+    const tD2 = tInt.positionalIntegrity;
+    const tD3 = tInt.operatingCondition;
+    const tD5 = q02Phase2.phD05ByPlanet[targetPlanet];
+    const reasons: string[] = [];
+
+    const tShadbalaMeets = tD1.shadbala.bphs6_5Evaluation.meetsThreshold;
+    if (tShadbalaMeets === false) {
+      reasons.push('shadbala_below_bphs_requirement');
+    }
+    const tDigQual = tD5.d1Summary.qualitativeClass;
+    if (tDigQual === 'constrained') {
+      reasons.push(`d1_dignity_constrained(${tD2.d1Dignity.label ?? 'constrained'})`);
+    }
+    if (tD3.combustion.isCombust === true) {
+      reasons.push('combust');
+    }
+    if (tD3.grahaYuddha.inGrahaYuddha === true && tD3.grahaYuddha.role === 'loser') {
+      reasons.push('graha_yuddha_loser');
+    }
+    if (
+      tD3.avasthas.available &&
+      tD3.avasthas.baladiAvastha &&
+      /mrita|vriddha/i.test(tD3.avasthas.baladiAvastha)
+    ) {
+      reasons.push(`low_baladi_avastha(${tD3.avasthas.baladiAvastha})`);
+    }
+    if (
+      tD3.avasthas.available &&
+      tD3.avasthas.jagradadiAvastha &&
+      /sushupta/i.test(tD3.avasthas.jagradadiAvastha)
+    ) {
+      reasons.push('jagradadi_sushupta');
+    }
+    if (tD2.degreeGeometry.isGandanta) {
+      reasons.push('gandanta');
+    }
+
+    const conditionKnown =
+      tShadbalaMeets !== null ||
+      tDigQual !== 'unavailable' ||
+      tD3.combustion.isCombust !== null ||
+      tD3.avasthas.available === true;
+
+    return {
+      planet: targetPlanet,
+      conditionKnown,
+      isMateriallyConstrained: reasons.length > 0,
+      constraintReasons: reasons,
+    };
+  };
+
+  const hasQualifiedAlternativePathway =
+    d4.parivartanaPartners.length > 0 ||
+    d4.transmissions.some(
+      (t) =>
+        t.qualificationState === 'true' &&
+        (t.dependencyRole === 'reinforcing' || t.dependencyRole === 'compensating')
+    );
+
   const dependencySupportReasons: string[] = [];
   const dependencyVulnerabilityReasons: string[] = [];
 
@@ -421,13 +490,26 @@ export function buildQ02FingerprintSnapshot(params: {
       dependencySupportReasons.push(`${t.relationshipType} (${t.dependencyRole})`);
     }
     if (
-      t.qualificationState === 'true' &&
-      t.dependencyRole === 'mandatory' &&
-      /constraint|debil|combust|enemy|weak/i.test(`${t.sourceCondition.status} ${t.sourceCondition.dignityClass ?? ''}`)
+      (t.qualificationState === 'true' || t.qualificationState === 'unresolved_cyclic') &&
+      t.dependencyRole === 'mandatory'
     ) {
-      dependencyVulnerabilityReasons.push(
-        `Mandatory dependency ${t.sourceEntity.name} has constrained condition (${t.sourceCondition.status})`
-      );
+      const srcName = t.sourceEntity.name as Q02ClassicalPlanet;
+      const isClassicalSrc = (Q02_CLASSICAL_PLANETS as readonly string[]).includes(srcName);
+      const srcCondition = isClassicalSrc
+        ? inspectClassicalMemberCondition(srcName)
+        : null;
+      const matchesStatusHint =
+        /constraint|debil|combust|enemy|weak/i.test(
+          `${t.sourceCondition.status} ${t.sourceCondition.dignityClass ?? ''}`
+        );
+      if (matchesStatusHint || srcCondition?.isMateriallyConstrained) {
+        const detail = srcCondition?.isMateriallyConstrained
+          ? srcCondition.constraintReasons.join(', ')
+          : t.sourceCondition.status;
+        dependencyVulnerabilityReasons.push(
+          `Mandatory dependency ${t.sourceEntity.name} has constrained condition (${detail})`
+        );
+      }
     }
   }
   if (
@@ -438,10 +520,24 @@ export function buildQ02FingerprintSnapshot(params: {
       `Inimical dispositor Maitri (${d4.directSignDispositor.subject ?? 'dispositor'}: ${d4.directSignDispositor.maitriLabel})`
     );
   }
+  // Q02-R02 (§40–§41): Closed Tarjan dispositor cycle membership establishes collective
+  // topology only; vulnerability requires qualified constraint evidence on the collective
+  // core without a compensating/reinforcing alternative pathway.
   if (d4.inTarjanCycle && d4.cyclicGroup) {
-    dependencyVulnerabilityReasons.push(
-      `Participates in closed Tarjan dispositor cycle (${d4.cyclicGroup.sccType}: ${d4.cyclicGroup.members.join(' <-> ')})`
-    );
+    const coreAssessments = d4.cyclicGroup.members
+      .map((m) => (m.startsWith('planet:') ? m.slice('planet:'.length) : m))
+      .filter((name): name is Q02ClassicalPlanet =>
+        (Q02_CLASSICAL_PLANETS as readonly string[]).includes(name)
+      )
+      .map((p) => inspectClassicalMemberCondition(p));
+    const constrainedCoreMembers = coreAssessments.filter((a) => a.isMateriallyConstrained);
+    if (constrainedCoreMembers.length > 0 && !hasQualifiedAlternativePathway) {
+      dependencyVulnerabilityReasons.push(
+        `Constrained collective dispositor core (${d4.cyclicGroup.sccType}: ${d4.cyclicGroup.members.join(' <-> ')}; constrained: ${constrainedCoreMembers
+          .map((m) => `${m.planet}[${m.constraintReasons.join('+')}]`)
+          .join(', ')})`
+      );
+    }
   }
 
   const modifiedConstraintReasons: string[] = [];
@@ -738,7 +834,7 @@ export function evaluateQ02FingerprintsFromSnapshot(
   if (snap.hasDependencyVulnerability) {
     pushEntry(
       'dependency_vulnerability',
-      `${snap.planet} faces structural dependency vulnerability (constrained mandatory dispositor, inimical Maitri, or closed Tarjan cycle).`,
+      `${snap.planet} faces structural dependency vulnerability backed by qualified constraint evidence (constrained mandatory dispositor, inimical Maitri, or constrained collective core without viable compensating alternative).`,
       ['PH-D04'],
       snap.dependencyVulnerabilityReasons
     );

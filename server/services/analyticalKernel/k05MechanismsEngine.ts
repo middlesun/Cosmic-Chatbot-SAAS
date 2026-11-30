@@ -1964,9 +1964,19 @@ export function evaluateK05Mechanisms(params: {
         ((e.subject.id === debLord || (exaltLordOfDebSign && e.subject.id === exaltLordOfDebSign)) &&
           e.relatedEntities.some((r) => r.id === subject))
     );
+    const hasSiderealAspectEvidence = k01Repo.natalEvidence.some(
+      (e) =>
+        e.observation.code === 'SIDEREAL_PLANETARY_ASPECT' &&
+        e.verification.propagatedTrust !== 'blocked'
+    );
     if (nbExchangeEv) auditEvidenceIds.add(nbExchangeEv.evidenceId);
     if (nbAspectEv) auditEvidenceIds.add(nbAspectEv.evidenceId);
-    const nb3Satisfied = Boolean(nbExchangeEv || nbAspectEv);
+    const nb3Satisfied: boolean | 'indeterminate' =
+      nbExchangeEv || nbAspectEv
+        ? true
+        : hasSiderealAspectEvidence
+        ? false
+        : 'indeterminate';
     ruleEvaluations.push({
       ruleCode: 'NB3_DISPOSITOR_ASPECT_OR_PARIVARTANA',
       label: 'Aspected by or in Parivartana exchange with debilitation-sign lord / exaltation lord',
@@ -1979,7 +1989,9 @@ export function evaluateK05Mechanisms(params: {
         ? `Parivartana exchange between ${subject} and ${debLord}.`
         : nbAspectEv
         ? `${nbAspectEv.subject.id} casts sidereal aspect on debilitated ${subject}.`
-        : 'No Parivartana or classical lordship aspect detected.',
+        : hasSiderealAspectEvidence
+        ? 'No Parivartana or classical lordship aspect detected.'
+        : 'No Parivartana detected and sidereal aspect evidence unavailable in K01 lookup (indeterminate; Q02-R01 aspect integration retained for Q05).',
     });
 
     // NB4: Vargottama or D9 exaltation/own-sign strength
