@@ -70,3 +70,6 @@ export * from './q03NetworkAndFrames';
 export * from './q03ResilienceAndFingerprints';
 export * from './q04Types';
 export * from './q04Registry';
+export * from './q04DirectAndFootprint';
+export * from './q04CriticalityAndDistribution';
+export * from './q04ComparisonAndFingerprints';
