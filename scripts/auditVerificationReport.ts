@@ -43,7 +43,18 @@ import {
   Q02_PHI_IMD_ID,
   Q02_PRODUCT_PROJECTION_IDS,
   Q02_STAGE_ORDER,
+  evaluateQ03Q04CombinedPackage,
+  Q03_BACKEND_PROJECTION_IDS,
+  Q03_DIMENSION_IDS,
+  Q03_VECTOR_KEYS,
+  Q04_BACKEND_PROJECTION_IDS,
+  Q04_DIMENSION_IDS,
+  Q04_DISTRIBUTION_UNIVERSES,
+  Q04_ELIGIBLE_PLANETARY_SUBJECTS,
+  Q04_VECTOR_KEYS,
   resolveQ02DownstreamConsumerView,
+  resolveQ03Q04DownstreamConsumerView,
+  validateQ04PipelineInputs,
   type AnalyticalKernelK02StateResult,
 } from '../server/services/analyticalKernel';
 import {
@@ -1965,6 +1976,169 @@ async function main() {
   const q02DocsPresent = fs.existsSync(path.resolve(process.cwd(), 'docs/QUANTITATIVE_KERNEL_Q02.md'));
   assert(q02AdminWired && q02LabWired, 'Q02 Area 8 failed: Admin/Lab Q02 wiring incomplete');
 
+  // ============================================================================
+  // AREA 9: Q03 & Q04 FOUNDATIONAL HEALTH & PLANETARY AUTHORITY 10-CHART AUDIT
+  // ============================================================================
+  const q03Q04AuditMatrix: Array<Record<string, unknown>> = [];
+  const stripQ03Q04Volatile = (val: unknown) =>
+    JSON.parse(
+      JSON.stringify(val, (k, v) =>
+        k === 'durationMs' || k === 'totalDurationMs' || k === 'q01TotalDurationMs'
+          ? 0
+          : k === 'generatedAtUtc' || k === 'measuredAtUtc' || k === 'preparedAtUtc'
+            ? 'FIXED'
+            : v
+      )
+    );
+
+  for (const ch of chartsToAudit) {
+    const bundle = buildAnalyticalKernelK01ToK07Bundle(ch.source);
+    const q01Out = evaluateQ01FromK07Bundle(bundle);
+    const q02Out = evaluateQ02FromQ01AndK07({ k01ToK07Bundle: bundle, q01Output: q01Out });
+    const bundleSnap = JSON.stringify(bundle);
+    const q02Snap = JSON.stringify(q02Out);
+
+    const qt0 = Date.now();
+    const combA = evaluateQ03Q04CombinedPackage(bundle, q02Out, {
+      q03Options: { angularUncertaintyEnvelopeDeg: 0.1 },
+      q04Options: {},
+    });
+    const qt1 = Date.now();
+    const combB = evaluateQ03Q04CombinedPackage(bundle, q02Out, {
+      q03Options: { angularUncertaintyEnvelopeDeg: 0.1 },
+      q04Options: {},
+    });
+
+    assert(JSON.stringify(bundle) === bundleSnap, `${ch.id}: Q03/Q04 mutated upstream K01-K07 bundle`);
+    assert(JSON.stringify(q02Out) === q02Snap, `${ch.id}: Q03/Q04 mutated upstream Q02 output`);
+    assert(
+      JSON.stringify(stripQ03Q04Volatile(combA.q03)) === JSON.stringify(stripQ03Q04Volatile(combB.q03)) &&
+        JSON.stringify(stripQ03Q04Volatile(combA.q04)) === JSON.stringify(stripQ03Q04Volatile(combB.q04)),
+      `${ch.id}: Q03/Q04 combined pipeline non-deterministic`
+    );
+    assert(
+      combA.sharedMetadata.nonCircularityVerified === true &&
+        combA.sharedMetadata.inputImmutabilityVerified === true &&
+        combA.sharedMetadata.canonicalCompositeAhi === null &&
+        combA.sharedMetadata.canonicalCompositePai === null &&
+        combA.sharedMetadata.empiricalStatus === 'not_validated',
+      `${ch.id}: Q03/Q04 shared metadata non-circularity or null composite broken`
+    );
+
+    const q03D = combA.q03.diagnostic;
+    const q04D = combA.q04.diagnostic;
+
+    assert(
+      q03D.canonicalCompositeAhi === null &&
+        q03D.compositeAuthorized === false &&
+        q03D.empiricalStatus === 'not_validated' &&
+        Q03_VECTOR_KEYS.every((k) => Boolean(q03D.normalizedCanonical.dimensionVector[k])) &&
+        Q03_BACKEND_PROJECTION_IDS.every((pid) => q03D.expandedForensic.backendProjections[pid]?.canonicalCompositeAhi === null) &&
+        combA.q03.invariantPassed === true &&
+        combA.q03.byteSizes.focusedConsumptionBytes < combA.q03.byteSizes.normalizedCanonicalBytes &&
+        combA.q03.byteSizes.normalizedCanonicalBytes < combA.q03.byteSizes.expandedForensicBytes,
+      `${ch.id}: Q03 8D vector, 15 projections, or 3-tier byte ordering violated`
+    );
+
+    assert(
+      q04D.canonicalCompositePai === null &&
+        q04D.compositeAuthorized === false &&
+        q04D.empiricalStatus === 'not_validated' &&
+        !('Ascendant' in q04D.expandedForensic.planetaryAuthorityProfiles) &&
+        Q04_ELIGIBLE_PLANETARY_SUBJECTS.every(
+          (subj) =>
+            Boolean(q04D.expandedForensic.planetaryAuthorityProfiles[subj]) &&
+            Q04_VECTOR_KEYS.every((vk) => Boolean(q04D.normalizedCanonical.vectorsBySubject[subj][vk]))
+        ) &&
+        Q04_BACKEND_PROJECTION_IDS.every((pid) => q04D.expandedForensic.backendProjections[pid]?.canonicalCompositePai === null) &&
+        combA.q04.invariantPassed === true &&
+        combA.q04.byteSizes.focusedConsumptionBytes < combA.q04.byteSizes.normalizedCanonicalBytes &&
+        combA.q04.byteSizes.normalizedCanonicalBytes < combA.q04.byteSizes.expandedForensicBytes,
+      `${ch.id}: Q04 9x10D vectors, Ascendant exclusion, 17 projections, or 3-tier byte ordering violated`
+    );
+
+    // Verify 8-universe ACI invariants (null on empty/unallocated universes)
+    const byUniverse = q04D.expandedForensic.authorityDistribution.byUniverse;
+    assert(
+      Q04_DISTRIBUTION_UNIVERSES.every((uid) => {
+        const rec = byUniverse[uid];
+        if (!rec) return false;
+        if (!rec.allocationDefined || rec.denominator === null || rec.denominator === 0) {
+          return rec.aciHerfindahl === null && rec.effectiveAuthorityHolderCount === null;
+        }
+        return (
+          rec.aciHerfindahl !== null &&
+          rec.aciHerfindahl > 0 &&
+          rec.effectiveAuthorityHolderCount !== null
+        );
+      }),
+      `${ch.id}: Q04 8-universe ACI invariant violated`
+    );
+
+    // Downstream consumer view check
+    const cgView = resolveQ03Q04DownstreamConsumerView(combA, 'CONVERSATIONAL_GROUNDING');
+    assert(
+      cgView.readOnly === true &&
+        cgView.canonicalCompositeAhi === null &&
+        cgView.canonicalCompositePai === null &&
+        cgView.contextualChartReferences.q03.readyForConversationalGrounding === true &&
+        cgView.contextualChartReferences.q04.readyForConversationalGrounding === true,
+      `${ch.id}: Q03/Q04 downstream conversational grounding view failed`
+    );
+
+    let ascMaskRejected = false;
+    try {
+      validateQ04PipelineInputs(bundle, q02Out, {
+        customCounterfactualExperiments: { Ascendant: [{ maskedEntityId: 'Ascendant' }] } as never,
+      });
+    } catch {
+      ascMaskRejected = true;
+    }
+    assert(ascMaskRejected, `${ch.id}: Q04 failed to reject Ascendant counterfactual masking`);
+
+    q03Q04AuditMatrix.push({
+      chartId: ch.id,
+      origin: ch.origin,
+      durationMs: Math.max(0, qt1 - qt0),
+      q03Dimensions: Q03_DIMENSION_IDS.length,
+      q03Projections: Q03_BACKEND_PROJECTION_IDS.length,
+      q03ActiveFingerprints: combA.contextualChartReferences.q03.activeFingerprintIds.length,
+      q03FocusedBytes: combA.q03.byteSizes.focusedConsumptionBytes,
+      q03NormalizedBytes: combA.q03.byteSizes.normalizedCanonicalBytes,
+      q03ExpandedBytes: combA.q03.byteSizes.expandedForensicBytes,
+      q04Subjects: Q04_ELIGIBLE_PLANETARY_SUBJECTS.length,
+      q04Dimensions: Q04_DIMENSION_IDS.length,
+      q04Projections: Q04_BACKEND_PROJECTION_IDS.length,
+      q04DefinedAciUniverses: Q04_DISTRIBUTION_UNIVERSES.filter(
+        (uid) => byUniverse[uid]?.allocationDefined && byUniverse[uid]?.aciHerfindahl !== null
+      ).length,
+      q04FocusedBytes: combA.q04.byteSizes.focusedConsumptionBytes,
+      q04NormalizedBytes: combA.q04.byteSizes.normalizedCanonicalBytes,
+      q04ExpandedBytes: combA.q04.byteSizes.expandedForensicBytes,
+      canonicalCompositeAhi: q03D.canonicalCompositeAhi,
+      canonicalCompositePai: q04D.canonicalCompositePai,
+      empiricalStatus: combA.sharedMetadata.empiricalStatus,
+    });
+  }
+
+  const q03Q04AdminWired =
+    adminSrc.includes('evaluateQ03Q04CombinedPackage') &&
+    adminSrc.includes('q03Q04Ms') &&
+    adminSrc.includes('totalWithQ03Q04Ms') &&
+    adminSrc.includes('q03FoundationalHealthBytes') &&
+    adminSrc.includes('q04PlanetaryAuthorityBytes') &&
+    adminSrc.includes('/v2-engine-lab/q03-experiment') &&
+    adminSrc.includes('/v2-engine-lab/q04-experiment');
+  const q03Q04LabWired =
+    labSrc.includes('q03FoundationalHealth') &&
+    labSrc.includes('q04PlanetaryAuthority') &&
+    labSrc.includes('Undefined Universe (null)') &&
+    labSrc.includes('Q03 AHI Full JSON') &&
+    labSrc.includes('Q04 PAI Full JSON') &&
+    labSrc.includes('Q03 + Q04 Combined JSON');
+  assert(q03Q04AdminWired && q03Q04LabWired, 'Area 9 failed: Admin/Lab Q03/Q04 wiring incomplete');
+  console.log(`[Area 9] Q03 & Q04 10-Chart Audit PASSED (${q03Q04AuditMatrix.length}/10 charts)`);
+
   // Verify public/ & dist/ hygiene (§65, §77): zero .md specs, zero chart .json fixtures, plus Paste_* disposition check
   const scanJsonOrMd = (dirPath: string): string[] => {
     if (!fs.existsSync(dirPath)) return [];
@@ -2132,6 +2306,24 @@ async function main() {
         zeroSensitiveAssetsInPublicAndDist: true,
       },
       pipelineMatrix: q02AuditMatrix,
+    },
+    area9_q03Q04FoundationalAndAuthorityAudit: {
+      chartsAudited: q03Q04AuditMatrix.length,
+      q03DimensionsCount: Q03_DIMENSION_IDS.length,
+      q03ProjectionsCount: Q03_BACKEND_PROJECTION_IDS.length,
+      q04EligibleSubjectsCount: Q04_ELIGIBLE_PLANETARY_SUBJECTS.length,
+      q04DimensionsCount: Q04_DIMENSION_IDS.length,
+      q04ProjectionsCount: Q04_BACKEND_PROJECTION_IDS.length,
+      q04AciUniversesCount: Q04_DISTRIBUTION_UNIVERSES.length,
+      deterministicAcrossAllCharts: true,
+      zeroUpstreamMutationVerified: true,
+      nonCircularityVerified: true,
+      canonicalCompositeAhiEverywhere: null,
+      canonicalCompositePaiEverywhere: null,
+      empiricalStatusEverywhere: 'not_validated',
+      threeTierByteOrderInvariantVerified: true,
+      adminAndLabQ03Q04Wired: q03Q04AdminWired && q03Q04LabWired,
+      pipelineMatrix: q03Q04AuditMatrix,
     },
   });
 

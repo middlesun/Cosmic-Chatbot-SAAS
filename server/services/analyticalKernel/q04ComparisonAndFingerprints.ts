@@ -2037,18 +2037,21 @@ function buildBackendProjectionMetadataShells(
   profilesBySubject: Record<Q04PlanetarySubject, Q04PlanetaryAuthorityProfile>,
   authorityDistribution: Q04AuthorityDistributionProfile,
   healthAuthorityComparison: Q04HealthAuthorityComparisonMatrix,
-  compatibleRankings: Q04CompatibleRankingProfile[]
+  compatibleRankings: Q04CompatibleRankingProfile[],
+  vectorsBySubject: Q04NormalizedCanonicalProfile['vectorsBySubject'],
+  partialOrderBySubject: Record<Q04PlanetarySubject, Q04SubjectPartialOrderSummary>,
+  contributionTracesBySubject: Record<Q04PlanetarySubject, Q01ContributionTrace[]>,
+  experimentalEvaluationsBySubject: Record<
+    Q04PlanetarySubject,
+    Q04ExperimentalPaiEvaluationRecord[]
+  >
 ): Q04BackendProductProjections {
-  const allEv = dedupeStrings(
-    Q04_ELIGIBLE_PLANETARY_SUBJECTS.flatMap((s) =>
-      profilesBySubject[s].evidenceAndMathematicalTraces.sourceEvidenceIds.slice(0, 3)
-    )
-  );
   const mkProj = (
     projectionId: Q04BackendProjectionId,
     title: string,
     actualMeasurementDefinition: string,
-    payload: Record<string, unknown>
+    payload: Record<string, unknown>,
+    sourceEvidenceIds: string[]
   ) => ({
     projectionId,
     title,
@@ -2057,26 +2060,352 @@ function buildBackendProjectionMetadataShells(
     canonicalCompositePai: null,
     connectivityNotComprehensiveAuthority: true as const,
     payload,
-    sourceEvidenceIds: allEv,
+    sourceEvidenceIds,
     empiricalStatus: 'not_validated' as const,
   });
 
-  const out = {} as Q04BackendProductProjections;
-  for (const id of Q04_BACKEND_PROJECTION_IDS) {
-    out[id] = mkProj(
-      id,
-      id.replace(/_/g, ' '),
-      `Q04 engine-level projection data for ${id} (no UI/API wrapper).`,
-      id === 'pa13_authority_distribution_dashboard'
-        ? { universes: Object.keys(authorityDistribution.byUniverse) }
-        : id === 'pa14_health_authority_comparison'
-        ? { subjects: Object.keys(healthAuthorityComparison.rowsBySubject) }
-        : id === 'pa16_planetary_authority_analytical_trace'
-        ? { rankingCount: compatibleRankings.length }
-        : { subjects: [...Q04_ELIGIBLE_PLANETARY_SUBJECTS] }
-    );
-  }
-  return out;
+  const allEv = dedupeStrings(
+    Q04_ELIGIBLE_PLANETARY_SUBJECTS.flatMap(
+      (s) => profilesBySubject[s].evidenceAndMathematicalTraces.sourceEvidenceIds
+    )
+  ).slice(0, 48);
+
+  const bySubj = <T>(fn: (s: Q04PlanetarySubject, p: Q04PlanetaryAuthorityProfile) => T) =>
+    Object.fromEntries(
+      Q04_ELIGIBLE_PLANETARY_SUBJECTS.map((s) => [s, fn(s, profilesBySubject[s])])
+    ) as Record<Q04PlanetarySubject, T>;
+
+  const evFor = (dims: Q04DimensionId[]): string[] =>
+    dedupeStrings(
+      Q04_ELIGIBLE_PLANETARY_SUBJECTS.flatMap((s) => {
+        const p = profilesBySubject[s];
+        return dims.flatMap((d) =>
+          d === 'PA-D01'
+            ? p.governanceInventory.sourceEvidenceIds
+            : d === 'PA-D02'
+            ? p.foundationalResponsibilities.sourceEvidenceIds
+            : d === 'PA-D03'
+            ? p.directInfluence.sourceEvidenceIds
+            : d === 'PA-D04'
+            ? p.dispositionalResponsibilities.sourceEvidenceIds
+            : d === 'PA-D05'
+            ? p.completeInfluenceFootprint.sourceEvidenceIds
+            : d === 'PA-D06'
+            ? p.configurationResponsibilities.sourceEvidenceIds
+            : d === 'PA-D07'
+            ? p.divisionalAuthority.sourceEvidenceIds
+            : d === 'PA-D08'
+            ? p.structuralCentrality.sourceEvidenceIds
+            : d === 'PA-D09'
+            ? p.criticality.sourceEvidenceIds
+            : p.contextualSignificance.sourceEvidenceIds
+        );
+      })
+    ).slice(0, 36);
+
+  return {
+    pa01_most_influential_planets: mkProj(
+      'pa01_most_influential_planets',
+      'PA01 Most Influential Planets (Multi-Dimensional Non-Scalar Profile)',
+      'Multi-dimensional vector P(p)=[G,F,I,D,R,C,V,H,K,X], Pareto partial-order dominance, and compatible single-dimension QM01-QM06 rankings with canonicalCompositePai strictly null.',
+      {
+        subjects: [...Q04_ELIGIBLE_PLANETARY_SUBJECTS],
+        vectorsBySubject,
+        partialOrderBySubject,
+        compatibleRankingsSummary: compatibleRankings.map((r) => ({
+          rankingDimensionId: r.rankingDimensionId,
+          measurementUniverseId: r.measurementUniverseId,
+          nodalVsClassicalIncompatibleBlocked: r.nodalVsClassicalIncompatibleBlocked,
+          comparableEntityIds: r.q01RankingResult.comparableEntityIds,
+          orderedGroups: r.q01RankingResult.orderedGroups,
+          excludedEntityIds: r.q01RankingResult.excludedEntityIds ?? [],
+        })),
+        universalScalarCompositeBlocked: true,
+      },
+      allEv
+    ),
+    pa02_planetary_governance_matrix: mkProj(
+      'pa02_planetary_governance_matrix',
+      'PA02 Planetary Governance Matrix (PA-D01)',
+      'Classical house lordship inventory, coexisting functional roles (Lagnesh/Kendra/Trikona/Dusthana/Upachaya/Maraka/Yogakaraka), and PAL20 Rahu/Ketu non-lordship enforcement.',
+      {
+        matrixBySubject: bySubj((_s, p) => ({
+          isClassicalLordshipApplicable: p.governanceInventory.isClassicalLordshipApplicable,
+          nodalNonLordshipGuardApplied: p.governanceInventory.nodalNonLordshipGuardApplied,
+          coexistingRolesPreserved: p.governanceInventory.coexistingRolesPreserved,
+          descriptiveCounts: p.governanceInventory.descriptiveCounts,
+          governedHouses: p.governanceInventory.governanceInventory.map((g) => ({
+            houseNumber: g.houseNumber,
+            sign: g.sign,
+            frame: g.chartFrame,
+            coexistingClassifications: g.coexistingClassifications,
+          })),
+          trustCeiling: p.governanceInventory.trustCeiling,
+        })),
+      },
+      evFor(['PA-D01'])
+    ),
+    pa03_planetary_influence_footprint: mkProj(
+      'pa03_planetary_influence_footprint',
+      'PA03 Planetary Influence Footprint (PA-D05)',
+      'Semantic typed influence footprint counts across houses, planets, configurations, and vargas without unapproved edge-multiplier weighting.',
+      {
+        footprintBySubject: bySubj((_s, p) => {
+          const familyCounts: Record<string, number> = {};
+          for (const rec of p.completeInfluenceFootprint.footprintRecords) {
+            familyCounts[rec.relationshipFamily] = (familyCounts[rec.relationshipFamily] ?? 0) + 1;
+          }
+          return {
+            semanticFootprintCounts: p.completeInfluenceFootprint.semanticFootprintCounts,
+            propagationBoundaries: p.completeInfluenceFootprint.propagationBoundaries,
+            relationshipFamilyCounts: familyCounts,
+            trustCeiling: p.completeInfluenceFootprint.trustCeiling,
+          };
+        }),
+      },
+      evFor(['PA-D05'])
+    ),
+    pa04_direct_and_indirect_influence_explorer: mkProj(
+      'pa04_direct_and_indirect_influence_explorer',
+      'PA04 Direct & Indirect Influence Explorer (PA-D03 & PA-D05)',
+      'Direct occupancy/governance/association/aspect/dependency/modification counts paired with bounded K-hop reachability projections.',
+      {
+        influenceBySubject: bySubj((_s, p) => ({
+          occupiedHouses: p.directInfluence.occupiedHouses,
+          semanticBreakdownByMechanism: p.directInfluence.semanticBreakdownByMechanism,
+          directRelationshipCount: p.directInfluence.directRelationships.length,
+          indirectReachProjections: p.indirectReach.map((r) => ({
+            projectionId: r.projectionId,
+            frame: r.frame,
+            direction: r.direction,
+            maxDepthK: r.maxDepthK,
+            directTargetsR1Count: r.directTargetsR1.length,
+            boundedTargetsWithinKRleKCount: r.boundedTargetsWithinKRleK.length,
+            indirectTargetsRIndirectCount: r.indirectTargetsRIndirect.length,
+            declaredUniverseSizeU: r.declaredUniverseSizeU,
+            reachRatio: r.reachRatio,
+            truncated: r.truncated,
+          })),
+        })),
+      },
+      evFor(['PA-D03', 'PA-D05'])
+    ),
+    pa05_dispositor_authority_map: mkProj(
+      'pa05_dispositor_authority_map',
+      'PA05 Dispositor & Nakshatra Authority Map (PA-D04)',
+      'Sign-dispositor and stellar-dispositor dependency hierarchies separating planet-to-dispositor edges from reverse authority dependents.',
+      {
+        dispositorMapBySubject: bySubj((_s, p) => ({
+          signDispositionalGraph: p.dispositionalResponsibilities.signDispositionalGraph,
+          stellarDispositionalGraph: p.dispositionalResponsibilities.stellarDispositionalGraph,
+          directionConventionExplicit: p.dispositionalResponsibilities.directionConventionExplicit,
+          trustCeiling: p.dispositionalResponsibilities.trustCeiling,
+        })),
+      },
+      evFor(['PA-D04'])
+    ),
+    pa06_collective_dependency_core_explorer: mkProj(
+      'pa06_collective_dependency_core_explorer',
+      'PA06 Collective Dependency Core Explorer (Q02-R02 / Tarjan SCC)',
+      'Mutual reception / dispositor cycle strongly connected components preserved collectively without duplicate per-member inflation.',
+      {
+        distributionUniverse:
+          authorityDistribution.byUniverse.collective_core_responsibilities,
+        collectiveCoreBySubject: bySubj((_s, p) => ({
+          ...p.collectiveCoreResponsibilities,
+          terminalBasinMembership:
+            p.dispositionalResponsibilities.signDispositionalGraph.terminalBasinMembership,
+        })),
+      },
+      evFor(['PA-D04'])
+    ),
+    pa07_foundational_authority_profile: mkProj(
+      'pa07_foundational_authority_profile',
+      'PA07 Foundational Authority Profile (PA-D02)',
+      'Ascendant/Lagnesh, Kendra, Trikona, Chandra/Surya reference, and D9 foundational structural roles independent of Q02 PHI health.',
+      {
+        foundationalBySubject: bySubj((_s, p) => ({
+          holdsAscendantLordship: p.foundationalResponsibilities.holdsAscendantLordship,
+          firstHouseRelationshipRefs: p.foundationalResponsibilities.firstHouseRelationshipRefs,
+          kendraGovernanceHouses: p.foundationalResponsibilities.kendraGovernanceHouses,
+          trikonaGovernanceHouses: p.foundationalResponsibilities.trikonaGovernanceHouses,
+          foundationalDependencyResponsibilities:
+            p.foundationalResponsibilities.foundationalDependencyResponsibilities,
+          chandraReferenceRoles: p.foundationalResponsibilities.chandraReferenceRoles,
+          solarReferenceRoles: p.foundationalResponsibilities.solarReferenceRoles,
+          d9FoundationalResponsibilities:
+            p.foundationalResponsibilities.d9FoundationalResponsibilities,
+          authorityIndependentOfPhi: p.foundationalResponsibilities.authorityIndependentOfPhi,
+          trustCeiling: p.foundationalResponsibilities.trustCeiling,
+        })),
+      },
+      evFor(['PA-D02'])
+    ),
+    pa08_configuration_authority_explorer: mkProj(
+      'pa08_configuration_authority_explorer',
+      'PA08 Configuration Authority Explorer (PA-D06)',
+      'Qualified yoga/raja-yoga/dharma-karmadhipati/parivartana participation metrics enforcing Q02-R01 aspect-evidence safeguards.',
+      {
+        configurationsBySubject: bySubj((_s, p) => ({
+          metrics: p.configurationResponsibilities.metrics,
+          participations: p.configurationResponsibilities.participations,
+          q02R01AspectEvidenceSafeguard:
+            p.configurationResponsibilities.q02R01AspectEvidenceSafeguard,
+          trustCeiling: p.configurationResponsibilities.trustCeiling,
+        })),
+      },
+      evFor(['PA-D06'])
+    ),
+    pa09_cross_divisional_authority_comparison: mkProj(
+      'pa09_cross_divisional_authority_comparison',
+      'PA09 Cross-Divisional Authority Comparison (PA-D07)',
+      'Per-varga authority profiles separating D1 baseline from D9/D10/registered divisions without cross-divisional count inflation.',
+      {
+        divisionalBySubject: bySubj((_s, p) => ({
+          perFrameAuthority: p.divisionalAuthority.perFrameAuthority,
+          crossDivisionalComparison: p.divisionalAuthority.crossDivisionalComparison,
+          vargaEdgesExcludedFromD1Total: p.divisionalAuthority.vargaEdgesExcludedFromD1Total,
+          trustCeiling: p.divisionalAuthority.trustCeiling,
+        })),
+      },
+      evFor(['PA-D07'])
+    ),
+    pa10_effective_hub_profile: mkProj(
+      'pa10_effective_hub_profile',
+      'PA10 Effective Structural Hub Profile (PA-D08)',
+      'In-degree, out-degree, unique neighbor degree, relationship-family diversity, and additional K06 centrality models with explicit connectivity != authority guard.',
+      {
+        hubProfilesBySubject: bySubj((_s, p) => ({
+          k06EffectiveHubProfileRef: p.structuralCentrality.k06EffectiveHubProfileRef,
+          degreeMeasurements: p.structuralCentrality.degreeMeasurements,
+          relationshipFamilyDiversityCount:
+            p.structuralCentrality.relationshipFamilyDiversityCount,
+          additionalCentralityModels: p.structuralCentrality.additionalCentralityModels,
+          centralityNotAuthorityOrCriticality:
+            p.structuralCentrality.centralityNotAuthorityOrCriticality,
+          trustCeiling: p.structuralCentrality.trustCeiling,
+        })),
+      },
+      evFor(['PA-D08'])
+    ),
+    pa11_critical_dependency_explorer: mkProj(
+      'pa11_critical_dependency_explorer',
+      'PA11 Critical Dependency & Exclusivity Explorer (PA-D09)',
+      'Mandatory topological dependencies, exclusivity classifications, and bottleneck categories (functional deliverability deferred to K08).',
+      {
+        criticalityBySubject: bySubj((_s, p) => ({
+          mandatoryDependencies: p.criticality.mandatoryDependencies,
+          exclusivityClassifications: p.criticality.exclusivityClassifications,
+          bottleneckCategories: p.criticality.bottleneckCategories,
+          bottleneckSafeguards: p.criticality.bottleneckSafeguards,
+          trustCeiling: p.criticality.trustCeiling,
+        })),
+      },
+      evFor(['PA-D09'])
+    ),
+    pa12_structural_impact_analysis: mkProj(
+      'pa12_structural_impact_analysis',
+      'PA12 Counterfactual Structural Impact Analysis (PA-D09 & QX Traces)',
+      'Non-mutating counterfactual perturbation experiments Delta F(G)-F(G\') plus Q01 dimension contribution attribution traces.',
+      {
+        impactBySubject: bySubj((_s, p) => ({
+          counterfactualExperiments: p.criticality.counterfactualExperiments,
+          contributionTracesCount: contributionTracesBySubject[_s]?.length ?? 0,
+          contributionTraces: (contributionTracesBySubject[_s] ?? []).slice(0, 10),
+        })),
+      },
+      evFor(['PA-D09'])
+    ),
+    pa13_authority_distribution_dashboard: mkProj(
+      'pa13_authority_distribution_dashboard',
+      'PA13 Authority Distribution & Concentration Dashboard (ACI = Sum p_i^2)',
+      'Per-universe normalized responsibility shares, Herfindahl ACI concentration index, and effective authority holder counts across 8 declared universes.',
+      {
+        chartVersion: authorityDistribution.chartVersion,
+        singleCommonUniverseAssumed: authorityDistribution.singleCommonUniverseAssumed,
+        universes: Object.keys(authorityDistribution.byUniverse),
+        byUniverse: authorityDistribution.byUniverse,
+      },
+      allEv
+    ),
+    pa14_health_authority_comparison: mkProj(
+      'pa14_health_authority_comparison',
+      'PA14 Health (Q02 PHI) vs Authority (Q04 PAI) Comparison Matrix',
+      'Side-by-side non-scalar contrast of planetary health/NCI capacity against governance, footprint, dispositor reach, and topological criticality.',
+      {
+        chartVersion: healthAuthorityComparison.chartVersion,
+        subjects: Object.keys(healthAuthorityComparison.rowsBySubject),
+        requiresApprovedCutoffsForLabels:
+          healthAuthorityComparison.requiresApprovedCutoffsForLabels,
+        manufacturedScalarAxisBlocked: healthAuthorityComparison.manufacturedScalarAxisBlocked,
+        k08DeliverabilityNotImplemented:
+          healthAuthorityComparison.k08DeliverabilityNotImplemented,
+        rowsBySubject: healthAuthorityComparison.rowsBySubject,
+      },
+      allEv
+    ),
+    pa15_contextual_authority_explorer: mkProj(
+      'pa15_contextual_authority_explorer',
+      'PA15 Contextual Planetary Significance Explorer (PA-D10 / K03)',
+      'Objective-indexed K03 authority proposition traces and preserved multi-axis evaluations strictly separated from temporal activation.',
+      {
+        contextualBySubject: bySubj((_s, p) => ({
+          propositionTraces: p.contextualSignificance.propositionTraces,
+          k03PreservedAxes: p.contextualSignificance.k03PreservedAxes,
+          temporalSeparatedFromNatalPai: p.contextualSignificance.temporalSeparatedFromNatalPai,
+          trustCeiling: p.contextualSignificance.trustCeiling,
+        })),
+      },
+      evFor(['PA-D10'])
+    ),
+    pa16_planetary_authority_analytical_trace: mkProj(
+      'pa16_planetary_authority_analytical_trace',
+      'PA16 Planetary Authority Analytical Trace, Fingerprints & Dependability',
+      'Complete audit trace of active/indeterminate authority fingerprints, 7-axis Q01 dependability, completeness, sensitivity runs, and compatible rankings.',
+      {
+        rankingCount: compatibleRankings.length,
+        compatibleRankings,
+        tracesBySubject: bySubj((_s, p) => ({
+          activeFingerprints: p.fingerprints.activePropositionIds,
+          indeterminateFingerprints: p.fingerprints.indeterminatePropositionIds,
+          dependabilityCeiling:
+            p.dependabilityAndSensitivity.dependability.overallDependabilityCeiling,
+          completenessStatus: p.dependabilityAndSensitivity.completeness.status,
+          sensitivityScenarioCount: p.dependabilityAndSensitivity.sensitivityRecords.length,
+          independenceAuditCount: p.dependabilityAndSensitivity.independenceAudits.length,
+          eligibleRankingDimensions: p.rankingEligibility.eligibleRankingDimensions,
+          dimensionRecordIds: p.evidenceAndMathematicalTraces.dimensionRecordIds,
+          indicatorCount: p.evidenceAndMathematicalTraces.indicatorRecordIds.length,
+          sourceEvidenceCount: p.evidenceAndMathematicalTraces.sourceEvidenceIds.length,
+        })),
+      },
+      allEv
+    ),
+    pa17_pai_experimental_model_laboratory: mkProj(
+      'pa17_pai_experimental_model_laboratory',
+      'PA17 Experimental PAI Sandbox Laboratory',
+      'Isolated experimental candidate composite PAI models (A01/A02/A03/A05/A08) blocked from production release; canonicalCompositePai strictly null.',
+      {
+        experimentalOnly: true,
+        authorizedForProduction: false,
+        evaluationsBySubject: Object.fromEntries(
+          Q04_ELIGIBLE_PLANETARY_SUBJECTS.map((s) => [
+            s,
+            (experimentalEvaluationsBySubject[s] ?? []).map((e) => ({
+              experimentRunId: e.experimentRunId,
+              experimentModelId: e.request.experimentModelId,
+              aggregationMethodId: e.request.aggregationMethodId,
+              experimentalCompositeValue: e.experimentalCompositeValue,
+              canonicalCompositePai: null,
+              authorizedForProduction: false,
+              blockedReason: e.blockedReason,
+            })),
+          ])
+        ),
+      },
+      allEv
+    ),
+  };
 }
 
 export function evaluateQ04PlanetaryAuthorityEngine(
@@ -2127,7 +2456,11 @@ export function evaluateQ04PlanetaryAuthorityEngine(
     primaryBundle.profilesBySubject,
     primaryBundle.authorityDistribution,
     primaryBundle.healthAuthorityComparison,
-    compatibleRankings
+    compatibleRankings,
+    primaryBundle.normalizedCanonical.vectorsBySubject,
+    primaryBundle.partialOrderBySubject,
+    primaryBundle.contributionTracesBySubject,
+    primaryBundle.experimentalEvaluationsBySubject
   );
 
   const postFingerprint = sha256Hex(

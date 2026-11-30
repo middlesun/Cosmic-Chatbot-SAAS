@@ -73,4 +73,4 @@
 - **Known Limitations & Explicitly Deferred Scope:**
   - Qualitative findings remain `'unquantified'` in the Conflict–Resolution Matrix; `CSI` (`conflictSeverityIndexComputed: false`) is strictly uncomputed.
   - Explicitly deferred: `K08` Deliverability Intelligence, `K09` Temporal Intelligence (Dasha/Gochar execution), `K10` Adjudication, composite indices (`PHI`/`AHI`/`BHSI`/`BVI`/`YSI`/`DSI`), and empirical validation (`empiricalStatus: 'not_validated'`).
-  - Downstream Quantitative Substrate: See `docs/QUANTITATIVE_KERNEL_Q01.md` (`Q01` / CQIF Spec v1.0, `q01.pipeline.1.0`), which operates strictly read-only downstream of `K01`–`K07`.
+  - Downstream Quantitative Substrate: See `docs/QUANTITATIVE_KERNEL_Q01.md` (`Q01` / CQIF Spec v1.0, `q01.pipeline.1.0`), `docs/QUANTITATIVE_KERNEL_Q02.md` (`Q02` / PHI & NCI), and `docs/QUANTITATIVE_KERNEL_Q03_Q04.md` (`Q03` / AHI & `Q04` / PAI), operating strictly read-only downstream of `K01`–`K07`.

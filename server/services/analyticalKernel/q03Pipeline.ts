@@ -9,18 +9,72 @@
 
 import type { AnalyticalKernelK01ToK07Bundle } from './k05k07Pipeline';
 import type { Q02FullDiagnosticOutput } from './q02Pipeline';
+import type { Q01MeasurementState } from './q01Types';
 import {
   evaluateQ03FoundationalHealthPhase2 as evaluateQ03PipelineCombined,
   type EvaluateQ03PipelineOptions,
 } from './q03ResilienceAndFingerprints';
-import type {
-  Q03BackendProductProjections,
-  Q03FocusedConsumptionProfile,
-  Q03FullDiagnosticOutput,
-  Q03NormalizedCanonicalProfile,
+import {
+  Q03_AHI_IMD_ID,
+  Q03_DIMENSION_IDS,
+  Q03_DIMENSION_TO_VECTOR_SYMBOL,
+  type Q03BackendProductProjections,
+  type Q03DimensionId,
+  type Q03DownstreamConsumerId,
+  type Q03FingerprintPropositionId,
+  type Q03FocusedConsumptionProfile,
+  type Q03FullDiagnosticOutput,
+  type Q03NormalizedCanonicalProfile,
+  type Q03VectorKey,
 } from './q03Types';
+import type { PropagatedTrustLevel } from './types';
 
 export { evaluateQ03PipelineCombined, type EvaluateQ03PipelineOptions };
+
+const VALID_USAGE_TIERS = new Set([
+  'diagnostic',
+  'experimental',
+  'analytical',
+  'consumer',
+  'empirically_supported',
+]);
+
+export function validateQ03PipelineInputs(
+  k01ToK07Bundle: AnalyticalKernelK01ToK07Bundle,
+  q02Output: Q02FullDiagnosticOutput,
+  options: EvaluateQ03PipelineOptions = {}
+): void {
+  if (
+    !k01ToK07Bundle ||
+    typeof k01ToK07Bundle.sourceInputFingerprint !== 'string' ||
+    !k01ToK07Bundle.k01Repository
+  ) {
+    throw new Error('Q03 Validation Error: k01ToK07Bundle is missing required K01-K07 structure.');
+  }
+  if (
+    !q02Output ||
+    typeof q02Output.sourceInputFingerprint !== 'string' ||
+    !q02Output.expandedForensic?.planetaryHealthProfiles
+  ) {
+    throw new Error('Q03 Validation Error: q02Output is missing required Q02 diagnostic structure.');
+  }
+  if (
+    options.angularUncertaintyEnvelopeDeg !== undefined &&
+    options.angularUncertaintyEnvelopeDeg !== null
+  ) {
+    const u = options.angularUncertaintyEnvelopeDeg;
+    if (typeof u !== 'number' || !Number.isFinite(u) || u < 0 || u > 30) {
+      throw new Error(
+        `Q03 Validation Error: angularUncertaintyEnvelopeDeg must be a finite number in [0, 30] deg (received ${String(u)}).`
+      );
+    }
+  }
+  if (options.usagePolicyTier !== undefined && !VALID_USAGE_TIERS.has(options.usagePolicyTier)) {
+    throw new Error(
+      `Q03 Validation Error: unsupported usagePolicyTier "${String(options.usagePolicyTier)}".`
+    );
+  }
+}
 
 export interface Q03PipelineExecutionResult {
   diagnostic: Q03FullDiagnosticOutput;
@@ -38,12 +92,21 @@ export interface Q03PipelineExecutionResult {
   invariantPassed: boolean;
 }
 
+export function evaluateQ03FoundationalHealth(
+  k01ToK07Bundle: AnalyticalKernelK01ToK07Bundle,
+  q02Output: Q02FullDiagnosticOutput,
+  options: EvaluateQ03PipelineOptions = {}
+): Q03FullDiagnosticOutput {
+  validateQ03PipelineInputs(k01ToK07Bundle, q02Output, options);
+  return evaluateQ03PipelineCombined(k01ToK07Bundle, q02Output, options);
+}
+
 export function executeQ03Pipeline(
   k01ToK07Bundle: AnalyticalKernelK01ToK07Bundle,
   q02Output: Q02FullDiagnosticOutput,
   options: EvaluateQ03PipelineOptions = {}
 ): Q03PipelineExecutionResult {
-  const diagnostic = evaluateQ03PipelineCombined(k01ToK07Bundle, q02Output, options);
+  const diagnostic = evaluateQ03FoundationalHealth(k01ToK07Bundle, q02Output, options);
   const projections = diagnostic.expandedForensic.backendProjections;
   const expandedForensic = diagnostic;
   const normalizedCanonical = diagnostic.normalizedCanonical;
@@ -76,7 +139,7 @@ export function executeQ03Pipeline(
 
 export function getQ03Dimension(
   diagnostic: Q03FullDiagnosticOutput,
-  dimensionId: 'AH-D01' | 'AH-D02' | 'AH-D03' | 'AH-D04' | 'AH-D05' | 'AH-D06' | 'AH-D07' | 'AH-D08'
+  dimensionId: Q03DimensionId
 ) {
   const fsp = diagnostic.expandedForensic.foundationalStructuralProfile;
   switch (dimensionId) {
@@ -109,16 +172,145 @@ export function getQ03ReferenceFrame(
   return frame === 'chandra' ? fsp.moonReferenceFoundation : fsp.sunReferenceFoundation;
 }
 
+export interface Q03ContextualChartReferenceRecord {
+  referenceId: string;
+  dimensionId: Q03DimensionId;
+  vectorSymbol: Q03VectorKey;
+  claimScope: 'ascendant_foundational';
+  measurementState: Q01MeasurementState;
+  trustCeiling: PropagatedTrustLevel;
+  scalarValue: number | null;
+  propositionIds: Q03FingerprintPropositionId[];
+  evidenceIds: string[];
+  limitations: string[];
+  nonPredictiveNotice: string;
+  deferredEngines: readonly ['Q07', 'Q08', 'K08', 'K09'];
+}
+
+export interface Q03ContextualChartReferenceBundle {
+  chartVersion: string;
+  indexId: typeof Q03_AHI_IMD_ID;
+  canonicalCompositeAhi: null;
+  activeFingerprintIds: Q03FingerprintPropositionId[];
+  indeterminateFingerprintIds: Q03FingerprintPropositionId[];
+  dependabilityCeiling: PropagatedTrustLevel;
+  referencesByDimension: Record<Q03DimensionId, Q03ContextualChartReferenceRecord>;
+  allEvidenceIds: string[];
+  readyForConversationalGrounding: true;
+  empiricalStatus: 'not_validated';
+}
+
+export function buildQ03ContextualChartReferences(
+  diagnostic: Q03FullDiagnosticOutput
+): Q03ContextualChartReferenceBundle {
+  const fsp = diagnostic.expandedForensic.foundationalStructuralProfile;
+  const chartVersion = fsp.subjectAndChartVersion.chartVersion;
+  const activeSet = new Set(fsp.foundationalFingerprints.activePropositionIds);
+  const allEvSet = new Set<string>();
+
+  const evByDim: Record<Q03DimensionId, { evidenceIds: string[]; limitations: string[] }> = {
+    'AH-D01': {
+      evidenceIds: fsp.ascendantPositionalCondition.sourceEvidenceIds,
+      limitations: fsp.ascendantPositionalCondition.limitations,
+    },
+    'AH-D02': {
+      evidenceIds: fsp.lagneshIdentityAndHealthRefs.sourceEvidenceIds,
+      limitations: fsp.lagneshIdentityAndHealthRefs.limitations,
+    },
+    'AH-D03': {
+      evidenceIds: fsp.firstHouseStructuralCondition.sourceEvidenceIds,
+      limitations: fsp.firstHouseStructuralCondition.limitations,
+    },
+    'AH-D04': {
+      evidenceIds: fsp.ascendantLagneshAlignment.sourceEvidenceIds,
+      limitations: fsp.ascendantLagneshAlignment.limitations,
+    },
+    'AH-D05': {
+      evidenceIds: Array.from(
+        new Set([
+          ...fsp.kendraNetwork.flatMap((n) => n.dependencyRefs),
+          ...fsp.trikonaNetwork.flatMap((n) => n.dependencyRefs),
+        ])
+      ),
+      limitations: ['Foundational Kendra/Trikona network preserves H1 deduplication and shared governance.'],
+    },
+    'AH-D06': {
+      evidenceIds: fsp.dependencyArchitecture.sourceEvidenceIds,
+      limitations: fsp.dependencyArchitecture.limitations,
+    },
+    'AH-D07': {
+      evidenceIds: fsp.divisionalFoundation.sourceEvidenceIds,
+      limitations: fsp.divisionalFoundation.limitations,
+    },
+    'AH-D08': {
+      evidenceIds: fsp.resilienceAndAlternativePathways.sourceEvidenceIds,
+      limitations: fsp.resilienceAndAlternativePathways.limitations,
+    },
+  };
+
+  const referencesByDimension = {} as Record<
+    Q03DimensionId,
+    Q03ContextualChartReferenceRecord
+  >;
+
+  for (const dimId of Q03_DIMENSION_IDS) {
+    const vectorSymbol = Q03_DIMENSION_TO_VECTOR_SYMBOL[dimId];
+    const vec = diagnostic.normalizedCanonical.dimensionVector[vectorSymbol];
+    const meta = evByDim[dimId];
+    for (const ev of meta.evidenceIds) {
+      allEvSet.add(ev);
+    }
+    const matchingProps = fsp.foundationalFingerprints.entries
+      .filter((entry) => activeSet.has(entry.propositionId))
+      .map((entry) => entry.propositionId);
+
+    referencesByDimension[dimId] = {
+      referenceId: `q03ref:${chartVersion.slice(0, 12)}:${dimId}`,
+      dimensionId: dimId,
+      vectorSymbol,
+      claimScope: 'ascendant_foundational',
+      measurementState: vec.measurementState,
+      trustCeiling: vec.trustCeiling,
+      scalarValue: vec.scalarValue,
+      propositionIds: matchingProps,
+      evidenceIds: [...meta.evidenceIds],
+      limitations: [...meta.limitations],
+      nonPredictiveNotice:
+        'Structural natal foundation citation only (not medical/longevity/predictive outcome).',
+      deferredEngines: ['Q07', 'Q08', 'K08', 'K09'],
+    };
+  }
+
+  return {
+    chartVersion,
+    indexId: Q03_AHI_IMD_ID,
+    canonicalCompositeAhi: null,
+    activeFingerprintIds: [...fsp.foundationalFingerprints.activePropositionIds],
+    indeterminateFingerprintIds: [...fsp.foundationalFingerprints.indeterminatePropositionIds],
+    dependabilityCeiling: diagnostic.normalizedCanonical.dependability.overallDependabilityCeiling,
+    referencesByDimension,
+    allEvidenceIds: Array.from(allEvSet),
+    readyForConversationalGrounding: true,
+    empiricalStatus: 'not_validated',
+  };
+}
+
 export function resolveQ03ConsumerView(
   diagnostic: Q03FullDiagnosticOutput,
-  consumer: 'Q05' | 'Q06' | 'Q07' | 'Q08' | 'K08' | 'K09' | 'K10' | 'CONVERSATIONAL_GROUNDING'
+  consumer: Q03DownstreamConsumerId | 'CONVERSATIONAL_GROUNDING'
 ) {
+  const fsp = diagnostic.expandedForensic.foundationalStructuralProfile;
   return {
     consumerId: consumer,
     targetScope: 'ascendant' as const,
     canonicalCompositeAhi: diagnostic.canonicalCompositeAhi,
-    fingerprintPropositions: diagnostic.expandedForensic.foundationalStructuralProfile.foundationalFingerprints?.activePropositionIds ?? [],
-    dependability: diagnostic.expandedForensic.foundationalStructuralProfile.dependabilityAndSensitivity.dependability.overallTrustLevel ?? 'provisional',
+    fingerprintPropositions: fsp.foundationalFingerprints?.activePropositionIds ?? [],
+    dependability:
+      fsp.dependabilityAndSensitivity.dependability.overallDependabilityCeiling ?? 'provisional',
+    contextualReferences:
+      consumer === 'CONVERSATIONAL_GROUNDING'
+        ? buildQ03ContextualChartReferences(diagnostic)
+        : undefined,
     readOnly: true,
   };
 }

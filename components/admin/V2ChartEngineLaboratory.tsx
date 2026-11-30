@@ -162,9 +162,11 @@ interface V2DiagnosticRunResult {
       k07Ms: number | null;
       q01Ms?: number | null;
       q02Ms?: number | null;
+      q03Q04Ms?: number | null;
       totalPipelineMs: number;
       totalWithQ01Ms?: number | null;
       totalWithQ02Ms?: number | null;
+      totalWithQ03Q04Ms?: number | null;
     };
     heapMemoryStatus?: 'measured' | 'unavailable_in_worker_isolate';
     heapMeasurementNote?: string;
@@ -195,6 +197,14 @@ interface V2DiagnosticRunResult {
       q02FocusedSummaryBytes?: number;
       q02NormalizedCanonicalBytes?: number;
       q02ExpandedForensicBytes?: number;
+      q03FoundationalHealthBytes?: number;
+      q03FocusedSummaryBytes?: number;
+      q03NormalizedCanonicalBytes?: number;
+      q03ExpandedForensicBytes?: number;
+      q04PlanetaryAuthorityBytes?: number;
+      q04FocusedSummaryBytes?: number;
+      q04NormalizedCanonicalBytes?: number;
+      q04ExpandedForensicBytes?: number;
       analyticalRuleRegistryBytes?: number;
       canonicalStrengthDiagnosticsBytes?: number;
       verificationReportBytes: number;
@@ -397,6 +407,9 @@ interface V2DiagnosticRunResult {
   k05ToK07RepresentationEfficiency?: Record<string, any> | null;
   q01QuantitativeIntelligence?: Record<string, any> | null;
   q02PlanetaryHealthIntelligence?: Record<string, any> | null;
+  q03FoundationalHealth?: Record<string, any> | null;
+  q04PlanetaryAuthority?: Record<string, any> | null;
+  q03Q04SharedMetadata?: Record<string, any> | null;
   analyticalRuleRegistry?: Record<string, unknown> | null;
   canonicalStrengthDiagnostics?: CanonicalStrengthLabDiagnosticsPayload | null;
   verificationReport: {
@@ -666,6 +679,160 @@ const V2ChartEngineLaboratory: React.FC<V2ChartEngineLaboratoryProps> = ({ getAc
     q02ExpStrictMode,
     q02ExpUsageTier,
     q02ExpWeighting,
+    result,
+  ]);
+
+  const [q03ViewMode, setQ03ViewMode] = useState<'comprehensive' | 'strict'>('comprehensive');
+  const [q03ExpAggMethod, setQ03ExpAggMethod] = useState<'A01' | 'A02' | 'A03' | 'A05' | 'A08'>('A01');
+  const [q03ExpUsageTier, setQ03ExpUsageTier] = useState<'experimental' | 'diagnostic' | 'consumer'>('experimental');
+  const [q03ExpStrictMode, setQ03ExpStrictMode] = useState<'comprehensive' | 'strict'>('comprehensive');
+  const [q03ExpWeightsMode, setQ03ExpWeightsMode] = useState<'uniform' | 'none'>('uniform');
+  const [q03ExpEnvelopeDeg, setQ03ExpEnvelopeDeg] = useState<'0.1' | '0.5' | '1.0'>('0.1');
+  const [q03ExpRunning, setQ03ExpRunning] = useState(false);
+  const [q03ExpError, setQ03ExpError] = useState<string | null>(null);
+  const [q03ExpResult, setQ03ExpResult] = useState<Record<string, any> | null>(null);
+
+  const runQ03ExperimentProbe = useCallback(async () => {
+    if (!result) return;
+    setQ03ExpRunning(true);
+    setQ03ExpError(null);
+    try {
+      const token = await getAccessToken();
+      const dims = ['AH-D01', 'AH-D02', 'AH-D03', 'AH-D04', 'AH-D05', 'AH-D06', 'AH-D07', 'AH-D08'];
+      const explicitWeights =
+        q03ExpWeightsMode === 'uniform'
+          ? Object.fromEntries(dims.map((d) => [d, 0.125]))
+          : null;
+
+      const res = await fetch('/api/admin/v2-engine-lab/q03-experiment', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          profileId: result.profileSummary.id,
+          layerA: result.layerA,
+          canonicalBirthInstant: result.layerB.canonicalBirthInstant,
+          options: {
+            angularUncertaintyEnvelopeDeg: Number(q03ExpEnvelopeDeg),
+            strictViewDefault: q03ExpStrictMode === 'strict',
+          },
+          experimentalRequest: {
+            experimentModelId: `lab_q03_${q03ExpAggMethod.toLowerCase()}_${q03ExpWeightsMode}_${q03ExpUsageTier}`,
+            label: `[EXPERIMENTAL SANDBOX] Q03 ${q03ExpAggMethod} / ${q03ExpWeightsMode} / ${q03ExpUsageTier}`,
+            usagePolicyTier: q03ExpUsageTier,
+            includedDimensionIds: dims,
+            aggregationMethodId: q03ExpAggMethod,
+            weightingPolicyId: q03ExpWeightsMode === 'uniform' ? 'W01' : null,
+            explicitWeights,
+            weightsProvenance: 'Admin Chart Engine Lab isolated Q03 AHI probe.',
+            completenessPolicy: 'proportional_optional_only',
+            strictNonProvisional: q03ExpStrictMode === 'strict',
+          },
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || 'Failed to evaluate Q03 experimental sandbox.');
+      }
+      setQ03ExpResult(data);
+    } catch (err) {
+      setQ03ExpError(
+        err instanceof Error ? err.message : 'Q03 experimental evaluation failed.'
+      );
+    } finally {
+      setQ03ExpRunning(false);
+    }
+  }, [
+    getAccessToken,
+    q03ExpAggMethod,
+    q03ExpEnvelopeDeg,
+    q03ExpStrictMode,
+    q03ExpUsageTier,
+    q03ExpWeightsMode,
+    result,
+  ]);
+
+  const [q04ViewMode, setQ04ViewMode] = useState<'comprehensive' | 'strict'>('comprehensive');
+  const [q04ExpAggMethod, setQ04ExpAggMethod] = useState<'A01' | 'A02' | 'A03' | 'A05' | 'A08'>('A01');
+  const [q04ExpUsageTier, setQ04ExpUsageTier] = useState<'experimental' | 'diagnostic' | 'consumer'>('experimental');
+  const [q04ExpStrictMode, setQ04ExpStrictMode] = useState<'comprehensive' | 'strict'>('comprehensive');
+  const [q04ExpWeighting, setQ04ExpWeighting] = useState<'W01' | 'none'>('W01');
+  const [q04ExpRunning, setQ04ExpRunning] = useState(false);
+  const [q04ExpError, setQ04ExpError] = useState<string | null>(null);
+  const [q04ExpResult, setQ04ExpResult] = useState<Record<string, any> | null>(null);
+
+  const runQ04ExperimentProbe = useCallback(async () => {
+    if (!result) return;
+    setQ04ExpRunning(true);
+    setQ04ExpError(null);
+    try {
+      const token = await getAccessToken();
+      const dims = [
+        'PA-D01',
+        'PA-D02',
+        'PA-D03',
+        'PA-D04',
+        'PA-D05',
+        'PA-D06',
+        'PA-D07',
+        'PA-D08',
+        'PA-D09',
+        'PA-D10',
+      ];
+      const explicitWeights =
+        q04ExpWeighting === 'W01'
+          ? Object.fromEntries(dims.map((d) => [d, 0.1]))
+          : null;
+
+      const res = await fetch('/api/admin/v2-engine-lab/q04-experiment', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          profileId: result.profileSummary.id,
+          layerA: result.layerA,
+          canonicalBirthInstant: result.layerB.canonicalBirthInstant,
+          options: {
+            strictViewDefault: q04ExpStrictMode === 'strict',
+          },
+          experimentalRequest: {
+            experimentModelId: `lab_q04_${q04ExpAggMethod.toLowerCase()}_${q04ExpWeighting}_${q04ExpUsageTier}`,
+            label: `[EXPERIMENTAL SANDBOX] Q04 ${q04ExpAggMethod} / ${q04ExpWeighting} / ${q04ExpUsageTier}`,
+            measurementObjective: 'Admin Chart Engine Lab isolated Q04 PAI probe',
+            usagePolicyTier: q04ExpUsageTier,
+            graphProjection: 'd1_structural_authority',
+            includedDimensionIds: dims,
+            aggregationMethodId: q04ExpAggMethod,
+            weightingPolicyId: q04ExpWeighting === 'none' ? null : q04ExpWeighting,
+            explicitWeights,
+            weightsProvenance: 'Admin Chart Engine Lab isolated Q04 PAI probe.',
+            completenessPolicy: 'proportional_optional_only',
+            strictNonProvisional: q04ExpStrictMode === 'strict',
+          },
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || 'Failed to evaluate Q04 experimental sandbox.');
+      }
+      setQ04ExpResult(data);
+    } catch (err) {
+      setQ04ExpError(
+        err instanceof Error ? err.message : 'Q04 experimental evaluation failed.'
+      );
+    } finally {
+      setQ04ExpRunning(false);
+    }
+  }, [
+    getAccessToken,
+    q04ExpAggMethod,
+    q04ExpStrictMode,
+    q04ExpUsageTier,
+    q04ExpWeighting,
     result,
   ]);
 
@@ -1313,6 +1480,20 @@ const V2ChartEngineLaboratory: React.FC<V2ChartEngineLaboratoryProps> = ({ getAc
     const q02ExpandedForensic = q02PlanetaryHealthIntelligence?.expandedForensic ?? null;
     const q02NormalizedCanonical = q02PlanetaryHealthIntelligence?.normalizedCanonical ?? null;
     const q02FocusedSummary = q02PlanetaryHealthIntelligence?.focusedConsumption ?? null;
+    const q03FoundationalHealth = result.q03FoundationalHealth ?? null;
+    const q03NormalizedCanonical = q03FoundationalHealth?.normalizedCanonical ?? null;
+    const q03FocusedSummary = q03FoundationalHealth?.focusedConsumption ?? null;
+    const q04PlanetaryAuthority = result.q04PlanetaryAuthority ?? null;
+    const q04NormalizedCanonical = q04PlanetaryAuthority?.normalizedCanonical ?? null;
+    const q04FocusedSummary = q04PlanetaryAuthority?.focusedConsumption ?? null;
+    const q03Q04CombinedExport =
+      q03FoundationalHealth || q04PlanetaryAuthority
+        ? {
+            q03FoundationalHealth,
+            q04PlanetaryAuthority,
+            sharedMetadata: result.q03Q04SharedMetadata ?? null,
+          }
+        : null;
     const analyticalRuleRegistry = result.analyticalRuleRegistry ?? null;
     const canonicalStrengthDiagnostics = result.canonicalStrengthDiagnostics ?? null;
     const combinedK01ToK04Bundle = result.k01ToK04AnalyticalBundle
@@ -1351,6 +1532,9 @@ const V2ChartEngineLaboratory: React.FC<V2ChartEngineLaboratoryProps> = ({ getAc
       k05ToK07RepresentationEfficiency,
       q01QuantitativeIntelligence,
       q02PlanetaryHealthIntelligence,
+      q03FoundationalHealth,
+      q04PlanetaryAuthority,
+      q03Q04SharedMetadata: result.q03Q04SharedMetadata ?? null,
       analyticalRuleRegistry,
       canonicalStrengthDiagnostics,
       verificationAndProvenance,
@@ -1380,6 +1564,13 @@ const V2ChartEngineLaboratory: React.FC<V2ChartEngineLaboratoryProps> = ({ getAc
       q02ExpandedForensic,
       q02NormalizedCanonical,
       q02FocusedSummary,
+      q03FoundationalHealth,
+      q03NormalizedCanonical,
+      q03FocusedSummary,
+      q04PlanetaryAuthority,
+      q04NormalizedCanonical,
+      q04FocusedSummary,
+      q03Q04CombinedExport,
       analyticalRuleRegistry,
       canonicalStrengthDiagnostics,
       rawApiResponses,
@@ -2365,6 +2556,64 @@ const V2ChartEngineLaboratory: React.FC<V2ChartEngineLaboratoryProps> = ({ getAc
                       ? ` (${formatKb(result.runtimeTelemetry.artifactSizesBytes.q02FocusedSummaryBytes)})`
                       : ''}
                   </span>
+                </button>
+              )}
+
+              {downloadPayloads.q03FoundationalHealth && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    triggerJsonDownload(
+                      `${filePrefix}-q03-foundational-health.json`,
+                      downloadPayloads.q03FoundationalHealth
+                    )
+                  }
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[#3D3830]/15 bg-[#FDFBF7] px-3 py-1.5 text-[11px] font-medium text-[#5C5449] hover:text-[#3D3830] hover:bg-[#F1ECE3] cursor-pointer"
+                >
+                  <Download className="h-3 w-3" />
+                  <span>
+                    Q03 AHI Full JSON
+                    {result.runtimeTelemetry.artifactSizesBytes.q03FoundationalHealthBytes
+                      ? ` (${formatKb(result.runtimeTelemetry.artifactSizesBytes.q03FoundationalHealthBytes)})`
+                      : ''}
+                  </span>
+                </button>
+              )}
+
+              {downloadPayloads.q04PlanetaryAuthority && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    triggerJsonDownload(
+                      `${filePrefix}-q04-planetary-authority.json`,
+                      downloadPayloads.q04PlanetaryAuthority
+                    )
+                  }
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[#3D3830]/15 bg-[#FDFBF7] px-3 py-1.5 text-[11px] font-medium text-[#5C5449] hover:text-[#3D3830] hover:bg-[#F1ECE3] cursor-pointer"
+                >
+                  <Download className="h-3 w-3" />
+                  <span>
+                    Q04 PAI Full JSON
+                    {result.runtimeTelemetry.artifactSizesBytes.q04PlanetaryAuthorityBytes
+                      ? ` (${formatKb(result.runtimeTelemetry.artifactSizesBytes.q04PlanetaryAuthorityBytes)})`
+                      : ''}
+                  </span>
+                </button>
+              )}
+
+              {downloadPayloads.q03Q04CombinedExport && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    triggerJsonDownload(
+                      `${filePrefix}-q03-q04-combined-bundle.json`,
+                      downloadPayloads.q03Q04CombinedExport
+                    )
+                  }
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[#3D3830]/15 bg-[#FDFBF7] px-3 py-1.5 text-[11px] font-medium text-[#5C5449] hover:text-[#3D3830] hover:bg-[#F1ECE3] cursor-pointer"
+                >
+                  <Download className="h-3 w-3" />
+                  <span>Q03 + Q04 Combined JSON</span>
                 </button>
               )}
 
@@ -4993,6 +5242,897 @@ const V2ChartEngineLaboratory: React.FC<V2ChartEngineLaboratoryProps> = ({ getAc
                                       #{prj.projectionNumber} {prj.projectionId} ({prj.specSectionRef})
                                     </div>
                                   ))}
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })()}
+
+          {/* Q03 Foundational Health Intelligence (AHI: A = [P, L, H, R, N, D, V, S]) */}
+          {result.q03FoundationalHealth && (() => {
+            const q03 = result.q03FoundationalHealth;
+            const activeNorm =
+              q03ViewMode === 'strict'
+                ? q03.strictView ?? q03.normalizedCanonical ?? {}
+                : q03.comprehensiveView ?? q03.normalizedCanonical ?? {};
+            const exp = q03.expandedForensic ?? {};
+            const fsp = exp.foundationalStructuralProfile ?? {};
+            const foc = q03.focusedConsumption ?? {};
+            const dimVec = activeNorm.dimensionVector ?? {};
+            const projections = exp.backendProjections ?? {};
+            const byteSizes = q03.threeTierByteSizes ?? {};
+            const activeFps: string[] = fsp.foundationalFingerprints?.activePropositionIds ?? [];
+            const indeterminateFps: string[] =
+              fsp.foundationalFingerprints?.indeterminatePropositionIds ?? [];
+            const expEvals: any[] =
+              fsp.compositeAhiAndReleaseEligibility?.experimentalEvaluations ?? [];
+
+            const q03Sections = [
+              {
+                key: 'q03_01_vector_and_fingerprints',
+                title: '1. 8D Foundational Health Vector A = [P, L, H, R, N, D, V, S] & 13+1 Fingerprints',
+                badge: `mode=${q03ViewMode} · active=${activeFps.length} · canonicalCompositeAhi=null`,
+              },
+              {
+                key: 'q03_02_boundary_lagnesh_h1',
+                title: '2. AH-D01..D04 Positional Margin (d−u), Lagnesh Q02 Ref, H1 Bhavabala & Alignment',
+                badge: `Lagnesh=${fsp.lagneshIdentityAndHealthRefs?.lagneshPlanet ?? '—'} · D1=${fsp.ascendantPositionalCondition?.astronomicalCoordinates?.sign ?? '—'}`,
+              },
+              {
+                key: 'q03_03_networks_frames_d9_resilience',
+                title: '3. AH-D05..D08 Kendra/Trikona Networks, Collective Cores, D1/D9, Resilience & Chandra/Surya',
+                badge: `cores=${fsp.dependencyArchitecture?.collectiveDispositorCores?.length ?? 0} · D1=D9? ${(fsp.divisionalFoundation?.d1D9CorrespondenceClassifications ?? [])[0] ?? '—'}`,
+              },
+              {
+                key: 'q03_04_experimental_ahi_lab',
+                title: '4. Q03 Experimental AHI Sandbox Runner (Unapproved Models A01/A02/A03/A05/A08)',
+                badge: 'EXPERIMENTAL / UNAPPROVED · canonicalCompositeAhi=null',
+              },
+              {
+                key: 'q03_05_projections_and_efficiency',
+                title: '5. 15 Q03 Projections (§62), 3-Tier UTF-8 Efficiency & §141 Contextual Citations',
+                badge: q03.invariantPassed
+                  ? `${Object.keys(projections).length} projections · F <= N <= E`
+                  : `${Object.keys(projections).length} projections`,
+              },
+            ];
+
+            return (
+              <div className="rounded-2xl border border-[#3D3830]/15 bg-[#FAF7F2] p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="text-sm font-medium text-[#3D3830]">
+                      Q03 Ascendant Health &amp; Foundational Structural Intelligence (AHI = [P, L, H, R, N, D, V, S])
+                    </div>
+                    <p className="text-[11px] text-[#5C5449]">
+                      18 logical §61 collections · 15 projections (§62) · canonicalCompositeAhi=null · empiricalStatus=not_validated
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="inline-flex rounded-lg border border-[#3D3830]/15 bg-[#FDFBF7] p-0.5 text-[10px] font-medium">
+                      <button
+                        type="button"
+                        onClick={() => setQ03ViewMode('comprehensive')}
+                        className={`px-2.5 py-1 rounded-md transition-colors cursor-pointer ${
+                          q03ViewMode === 'comprehensive'
+                            ? 'bg-[#4A453D] text-[#FAF7F2]'
+                            : 'text-[#5C5449] hover:text-[#3D3830]'
+                        }`}
+                      >
+                        Comprehensive
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setQ03ViewMode('strict')}
+                        className={`px-2.5 py-1 rounded-md transition-colors cursor-pointer ${
+                          q03ViewMode === 'strict'
+                            ? 'bg-[#4A453D] text-[#FAF7F2]'
+                            : 'text-[#5C5449] hover:text-[#3D3830]'
+                        }`}
+                      >
+                        Strict
+                      </button>
+                    </div>
+                    <span className="font-mono text-[11px] text-[#5C5449] tabular-nums">
+                      {q03.pipelineVersion} · q03Q04Ms={result.runtimeTelemetry.analyticalKernelStageDurationsMs?.q03Q04Ms ?? '—'}ms
+                    </span>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 font-mono text-[11px] tabular-nums">
+                  <div className="rounded-xl border border-[#3D3830]/10 bg-[#FDFBF7] px-3 py-2">
+                    <div className="font-sans text-[10px] text-[#8B8275]">Canonical AHI</div>
+                    <div className="text-[#3D3830] font-medium mt-0.5">
+                      {String(q03.canonicalCompositeAhi ?? null)}
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-[#3D3830]/10 bg-[#FDFBF7] px-3 py-2">
+                    <div className="font-sans text-[10px] text-[#8B8275]">Ascendant / Lagnesh</div>
+                    <div className="text-[#3D3830] font-medium mt-0.5">
+                      {foc.ascendantSign ?? '—'} / {foc.lagneshPlanet ?? '—'}
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-[#3D3830]/10 bg-[#FDFBF7] px-3 py-2">
+                    <div className="font-sans text-[10px] text-[#8B8275]">Active Fingerprints</div>
+                    <div className="text-[#3D3830] font-medium mt-0.5">
+                      {activeFps.length} active ({indeterminateFps.length} indet)
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-[#3D3830]/10 bg-[#FDFBF7] px-3 py-2">
+                    <div className="font-sans text-[10px] text-[#8B8275]">Dependability ({q03ViewMode})</div>
+                    <div className="text-[#3D3830] font-medium mt-0.5">
+                      {activeNorm.dependability?.overallDependabilityCeiling ?? '—'}
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-[#3D3830]/10 bg-[#FDFBF7] px-3 py-2">
+                    <div className="font-sans text-[10px] text-[#8B8275]">3-Tier Size (F &lt;= N &lt;= E)</div>
+                    <div className="text-[#2D6A4F] font-medium mt-0.5">
+                      {formatKb(byteSizes.focusedConsumptionBytes)} &lt;{' '}
+                      {formatKb(byteSizes.normalizedCanonicalBytes)} &lt;{' '}
+                      {formatKb(byteSizes.expandedForensicBytes)}
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-[#3D3830]/10 bg-[#FDFBF7] px-3 py-2">
+                    <div className="font-sans text-[10px] text-[#8B8275]">Source Immutable</div>
+                    <div className="text-[#2D6A4F] font-medium mt-0.5">
+                      {String(q03.sourceChartImmutabilityVerified === true)}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  {q03Sections.map((sec) => {
+                    const isOpen = Boolean(expandedKernelSections[sec.key]);
+                    return (
+                      <div
+                        key={sec.key}
+                        className="rounded-xl border border-[#3D3830]/12 bg-[#FDFBF7] overflow-hidden"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => toggleKernelSection(sec.key)}
+                          className="w-full flex items-center justify-between gap-3 px-3.5 py-2.5 text-left hover:bg-[#F1ECE3]/60 transition-colors cursor-pointer"
+                        >
+                          <div className="flex items-center gap-2 text-xs font-medium text-[#3D3830]">
+                            {isOpen ? (
+                              <ChevronDown className="h-3.5 w-3.5 text-[#8B8275]" />
+                            ) : (
+                              <ChevronRight className="h-3.5 w-3.5 text-[#8B8275]" />
+                            )}
+                            <span>{sec.title}</span>
+                          </div>
+                          <span className="font-mono text-[10px] text-[#5C5449] tabular-nums">
+                            {sec.badge}
+                          </span>
+                        </button>
+
+                        {isOpen && (
+                          <div className="border-t border-[#3D3830]/10 px-3.5 py-3 text-[11px] text-[#5C5449] space-y-2.5">
+                            {sec.key === 'q03_01_vector_and_fingerprints' && (
+                              <div className="space-y-2.5">
+                                <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2 font-mono text-[10px] tabular-nums">
+                                  {Object.entries(dimVec).map(([sym, entry]: [string, any]) => (
+                                    <div key={sym} className="rounded border border-[#3D3830]/10 bg-[#FAF7F2] p-2">
+                                      <div className="text-[#8B8275]">
+                                        {sym} ({entry.dimensionId})
+                                      </div>
+                                      <div className="text-[#3D3830] font-medium mt-0.5">
+                                        {entry.scalarValue !== null && entry.scalarValue !== undefined
+                                          ? entry.scalarValue
+                                          : 'null'}
+                                      </div>
+                                      <div className="text-[9px] text-[#5C5449]">
+                                        {entry.measurementState} · {entry.trustCeiling}
+                                      </div>
+                                    </div>
+                                  ))}
+                                </div>
+                                <div className="font-mono text-[10px] space-y-1">
+                                  <div>
+                                    Active Fingerprints ({activeFps.length}):{' '}
+                                    {activeFps.join(', ') || 'none'}
+                                  </div>
+                                  <div>
+                                    Indeterminate Fingerprints ({indeterminateFps.length}):{' '}
+                                    {indeterminateFps.join(', ') || 'none'}
+                                  </div>
+                                </div>
+                              </div>
+                            )}
+
+                            {sec.key === 'q03_02_boundary_lagnesh_h1' && (
+                              <div className="space-y-2 font-mono text-[10px] tabular-nums">
+                                <div>
+                                  AH-D01 Ascendant: {fsp.ascendantPositionalCondition?.astronomicalCoordinates?.sign ?? '—'}{' '}
+                                  {fsp.ascendantPositionalCondition?.astronomicalCoordinates?.exactLongitudeDeg ?? '—'}° ·{' '}
+                                  Nakshatra={fsp.ascendantPositionalCondition?.astronomicalCoordinates?.nakshatra ?? '—'}{' '}
+                                  Pada {fsp.ascendantPositionalCondition?.astronomicalCoordinates?.pada ?? '—'} ·{' '}
+                                  Gandanta={String(fsp.ascendantPositionalCondition?.fourAspectClassification?.gandanta?.isGandanta ?? false)} ·{' '}
+                                  SignMargin={fsp.ascendantPositionalCondition?.boundaryDistances?.nearestSignBoundaryDeg ?? '—'}°
+                                </div>
+                                <div>
+                                  AH-D02 Lagnesh: {fsp.lagneshIdentityAndHealthRefs?.lagneshPlanet ?? '—'} ·{' '}
+                                  Q02 View Composite={String(fsp.lagneshIdentityAndHealthRefs?.q02LagneshProfileRef?.canonicalCompositePhi ?? null)} ·{' '}
+                                  Trust={fsp.lagneshIdentityAndHealthRefs?.trustCeiling ?? '—'}
+                                </div>
+                                <div>
+                                  AH-D03 First House: Sripati Madhya={fsp.firstHouseStructuralCondition?.frameSeparation?.sripatiHouse1Range?.madhyaDeg ?? '—'}° ·{' '}
+                                  Bhavabala Source={fsp.firstHouseStructuralCondition?.bhavabala?.source ?? '—'} ·{' '}
+                                  Occupants={fsp.firstHouseStructuralCondition?.occupants?.length ?? 0} ·{' '}
+                                  Aspects={fsp.firstHouseStructuralCondition?.aspects?.length ?? 0} ·{' '}
+                                  SAV={fsp.firstHouseStructuralCondition?.ashtakavarga?.savBindus ?? 'null'}
+                                </div>
+                                <div>
+                                  AH-D04 Asc–Lagnesh Alignment: Active Pathways={fsp.ascendantLagneshAlignment?.alignmentPathways?.length ?? 0} ·{' '}
+                                  H1 WholeSign={String(fsp.ascendantLagneshAlignment?.lagneshOccupiesFirstHouseWholeSign)} ·{' '}
+                                  Parivartana={String(fsp.ascendantLagneshAlignment?.parivartanaExchangeDetected)}
+                                </div>
+                              </div>
+                            )}
+
+                            {sec.key === 'q03_03_networks_frames_d9_resilience' && (
+                              <div className="space-y-2 font-mono text-[10px] tabular-nums">
+                                <div>
+                                  AH-D05 Networks: Kendra={[...(fsp.kendraNetwork ?? [])].map((n: any) => `H${n.houseNumber}:${n.lord ?? '?'}`).join(', ')} | Trikona={[...(fsp.trikonaNetwork ?? [])].map((n: any) => `H${n.houseNumber}:${n.lord ?? '?'}`).join(', ')}
+                                </div>
+                                <div>
+                                  AH-D06 Dependency DCI={fsp.dependencyArchitecture?.concentrationMeasurement?.dciHerfindahl ?? 'null'} · Collective Cores={fsp.dependencyArchitecture?.collectiveDispositorCores?.length ?? 0}
+                                </div>
+                                <div>
+                                  AH-D07 D9 Foundation: Classes={(fsp.divisionalFoundation?.d1D9CorrespondenceClassifications ?? []).join(', ') || 'none'} · D9 Lagna={fsp.divisionalFoundation?.fiveSubjects?.d9Ascendant?.sign ?? '—'} · Vargottama={String(fsp.divisionalFoundation?.fiveSubjects?.d9Ascendant?.vargottama)}
+                                </div>
+                                <div>
+                                  AH-D08 Resilience: SupportGroups={fsp.resilienceAndAlternativePathways?.independentSupportGroupsCount ?? 0} · Counterfactuals={fsp.resilienceAndAlternativePathways?.counterfactualExperiments?.length ?? 0} · ChandraSign={fsp.moonReferenceFoundation?.moonSign ?? '—'} · SuryaSign={fsp.sunReferenceFoundation?.sunSign ?? '—'}
+                                </div>
+                              </div>
+                            )}
+
+                            {sec.key === 'q03_04_experimental_ahi_lab' && (
+                              <div className="space-y-3">
+                                <div className="rounded-lg border border-[#B8965A]/45 bg-[#B8965A]/10 px-3 py-2 text-[10px] text-[#6B5120] font-medium">
+                                  EXPERIMENTAL / UNAPPROVED SANDBOX: Candidate AHI composite weights are uncalibrated and blocked from production use. canonicalCompositeAhi remains strictly null; empiricalStatus=not_validated.
+                                </div>
+
+                                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+                                  <div>
+                                    <label className="block text-[10px] uppercase tracking-wider text-[#8B8275] mb-1">
+                                      Aggregation Method
+                                    </label>
+                                    <CustomSelect
+                                      value={q03ExpAggMethod}
+                                      onChange={(v) => setQ03ExpAggMethod(v as 'A01' | 'A02' | 'A03' | 'A05' | 'A08')}
+                                      size="xs"
+                                      ariaLabel="Q03 Experimental Aggregation Method"
+                                      options={[
+                                        { value: 'A01', label: 'A01 Weighted Mean' },
+                                        { value: 'A02', label: 'A02 Geometric Mean' },
+                                        { value: 'A03', label: 'A03 Limiting Min' },
+                                        { value: 'A05', label: 'A05 Conditional Gate' },
+                                        { value: 'A08', label: 'A08 Vector (No Scalar)' },
+                                      ]}
+                                    />
+                                  </div>
+                                  <div>
+                                    <label className="block text-[10px] uppercase tracking-wider text-[#8B8275] mb-1">
+                                      Explicit Weighting
+                                    </label>
+                                    <CustomSelect
+                                      value={q03ExpWeightsMode}
+                                      onChange={(v) => setQ03ExpWeightsMode(v as 'uniform' | 'none')}
+                                      size="xs"
+                                      ariaLabel="Q03 Experimental Weighting Mode"
+                                      options={[
+                                        { value: 'uniform', label: 'Uniform 0.125 (Explicit)' },
+                                        { value: 'none', label: 'None (Test Fail-Closed)' },
+                                      ]}
+                                    />
+                                  </div>
+                                  <div>
+                                    <label className="block text-[10px] uppercase tracking-wider text-[#8B8275] mb-1">
+                                      Usage Policy Tier
+                                    </label>
+                                    <CustomSelect
+                                      value={q03ExpUsageTier}
+                                      onChange={(v) => setQ03ExpUsageTier(v as 'experimental' | 'diagnostic' | 'consumer')}
+                                      size="xs"
+                                      ariaLabel="Q03 Experimental Usage Policy Tier"
+                                      options={[
+                                        { value: 'experimental', label: 'experimental (Allowed)' },
+                                        { value: 'diagnostic', label: 'diagnostic (Allowed)' },
+                                        { value: 'consumer', label: 'consumer (Test Block)' },
+                                      ]}
+                                    />
+                                  </div>
+                                  <div>
+                                    <label className="block text-[10px] uppercase tracking-wider text-[#8B8275] mb-1">
+                                      View Strictness
+                                    </label>
+                                    <CustomSelect
+                                      value={q03ExpStrictMode}
+                                      onChange={(v) => setQ03ExpStrictMode(v as 'comprehensive' | 'strict')}
+                                      size="xs"
+                                      ariaLabel="Q03 Experimental Strictness"
+                                      options={[
+                                        { value: 'comprehensive', label: 'Comprehensive View' },
+                                        { value: 'strict', label: 'Strict Non-Provisional' },
+                                      ]}
+                                    />
+                                  </div>
+                                  <div>
+                                    <label className="block text-[10px] uppercase tracking-wider text-[#8B8275] mb-1">
+                                      Uncertainty u (deg)
+                                    </label>
+                                    <CustomSelect
+                                      value={q03ExpEnvelopeDeg}
+                                      onChange={(v) => setQ03ExpEnvelopeDeg(v as '0.1' | '0.5' | '1.0')}
+                                      size="xs"
+                                      ariaLabel="Q03 Angular Uncertainty Envelope"
+                                      options={[
+                                        { value: '0.1', label: 'u = 0.1°' },
+                                        { value: '0.5', label: 'u = 0.5°' },
+                                        { value: '1.0', label: 'u = 1.0°' },
+                                      ]}
+                                    />
+                                  </div>
+                                </div>
+
+                                <div className="flex flex-wrap items-center gap-3">
+                                  <button
+                                    type="button"
+                                    onClick={runQ03ExperimentProbe}
+                                    disabled={q03ExpRunning}
+                                    className="inline-flex items-center gap-1.5 rounded-full bg-[#4A453D] px-3.5 py-1.5 text-[11px] font-medium text-[#FAF7F2] hover:bg-[#38342E] disabled:opacity-50 cursor-pointer"
+                                  >
+                                    <FlaskConical className="h-3 w-3" />
+                                    <span>
+                                      {q03ExpRunning ? 'Evaluating Q03 Sandbox...' : 'Run Q03 Experimental AHI Probe (0 Live API Calls)'}
+                                    </span>
+                                  </button>
+                                  {q03ExpError && (
+                                    <span className="text-[11px] text-[#7A3E36]">{q03ExpError}</span>
+                                  )}
+                                </div>
+
+                                {q03ExpResult && (
+                                  <div className="rounded-xl border border-[#3D3830]/15 bg-[#FAF7F2] p-3 space-y-1.5 font-mono text-[10px]">
+                                    <div className="text-[#3D3830]">
+                                      canonicalCompositeAhi={String(q03ExpResult.canonicalCompositeAhi)} · authorizedForProduction={String(q03ExpResult.authorizedForProduction)} · apiCallsMade={q03ExpResult.apiCallsMade} · empiricalStatus={q03ExpResult.empiricalStatus}
+                                    </div>
+                                    {q03ExpResult.blockedReason && (
+                                      <div className="text-[#7A3E36]">{q03ExpResult.blockedReason}</div>
+                                    )}
+                                    {(q03ExpResult.experimentalEvaluations ?? []).map((ev: any) => (
+                                      <div key={ev.experimentRunId} className="rounded border border-[#3D3830]/10 bg-[#FDFBF7] px-2.5 py-1.5 text-[#3D3830]">
+                                        {ev.experimentRunId} · experimentalValue={ev.experimentalCompositeValue ?? 'null'} · canonicalCompositeAhi={String(ev.canonicalCompositeAhi)} · blockedReason={ev.blockedReason ?? 'none'}
+                                      </div>
+                                    ))}
+                                  </div>
+                                )}
+
+                                <div className="overflow-x-auto">
+                                  <table className="w-full text-left font-mono text-[10px] tabular-nums">
+                                    <thead>
+                                      <tr className="border-b border-[#3D3830]/10 text-[#8B8275]">
+                                        <th className="py-1 pr-2">Baseline Sandbox Model</th>
+                                        <th className="py-1 pr-2">Agg</th>
+                                        <th className="py-1 pr-2">Experimental Value</th>
+                                        <th className="py-1 pr-2">Canonical AHI</th>
+                                        <th className="py-1">Blocked / Guard Note</th>
+                                      </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-[#3D3830]/8 text-[#3D3830]">
+                                      {expEvals.map((ev: any) => (
+                                        <tr key={ev.experimentRunId}>
+                                          <td className="py-1 pr-2">{ev.request?.experimentModelId}</td>
+                                          <td className="py-1 pr-2">{ev.request?.aggregationMethodId}</td>
+                                          <td className="py-1 pr-2">{ev.experimentalCompositeValue ?? 'null'}</td>
+                                          <td className="py-1 pr-2">{String(ev.canonicalCompositeAhi)}</td>
+                                          <td className="py-1">{ev.blockedReason ?? 'Experimental only (not_validated)'}</td>
+                                        </tr>
+                                      ))}
+                                    </tbody>
+                                  </table>
+                                </div>
+                              </div>
+                            )}
+
+                            {sec.key === 'q03_05_projections_and_efficiency' && (
+                              <div className="space-y-2 font-mono text-[10px] tabular-nums">
+                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                                  <div className="rounded border border-[#3D3830]/10 bg-[#FAF7F2] p-2">
+                                    Focused: <strong>{formatKb(byteSizes.focusedConsumptionBytes)}</strong>
+                                  </div>
+                                  <div className="rounded border border-[#3D3830]/10 bg-[#FAF7F2] p-2">
+                                    Normalized: <strong>{formatKb(byteSizes.normalizedCanonicalBytes)}</strong>
+                                  </div>
+                                  <div className="rounded border border-[#3D3830]/10 bg-[#FAF7F2] p-2">
+                                    Expanded: <strong>{formatKb(byteSizes.expandedForensicBytes)}</strong>
+                                  </div>
+                                </div>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5">
+                                  {Object.values(projections).map((prj: any) => (
+                                    <div key={prj.projectionId} className="rounded border border-[#3D3830]/10 bg-[#FAF7F2] px-2 py-1">
+                                      {prj.projectionId} · ev={prj.sourceEvidenceIds?.length ?? 0}
+                                    </div>
+                                  ))}
+                                </div>
+                                <div>
+                                  §141 Contextual Chart Citations Ready: {String(q03.contextualChartReferences?.readyForConversationalGrounding === true)} · Total Citations={Object.keys(q03.contextualChartReferences?.referencesByDimension ?? {}).length} · EvidenceIDs={q03.contextualChartReferences?.allEvidenceIds?.length ?? 0}
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })()}
+
+          {/* Q04 Planetary Authority Intelligence (P(p) = [G, F, I, D, R, C, V, H, K, X]) */}
+          {result.q04PlanetaryAuthority && (() => {
+            const q04 = result.q04PlanetaryAuthority;
+            const activeNorm =
+              q04ViewMode === 'strict'
+                ? q04.strictView ?? q04.normalizedCanonical ?? {}
+                : q04.comprehensiveView ?? q04.normalizedCanonical ?? {};
+            const exp = q04.expandedForensic ?? {};
+            const profiles = exp.planetaryAuthorityProfiles ?? {};
+            const subjectKeys = Object.keys(profiles);
+            const vectorsBySubject = activeNorm.vectorsBySubject ?? {};
+            const authDist = activeNorm.authorityDistribution ?? exp.authorityDistribution ?? {};
+            const byUniverse = authDist.byUniverse ?? {};
+            const matrixRows =
+              activeNorm.healthAuthorityComparison?.rowsBySubject ??
+              exp.healthAuthorityComparison?.rowsBySubject ??
+              {};
+            const projections = exp.backendProjections ?? {};
+            const byteSizes = q04.threeTierByteSizes ?? {};
+            const sharedMeta = result.q03Q04SharedMetadata ?? {};
+
+            const q04Sections = [
+              {
+                key: 'q04_01_vectors_and_fingerprints',
+                title: '1. 9-Planet 10D Authority Vectors P(p) = [G, F, I, D, R, C, V, H, K, X] & Fingerprints',
+                badge: `mode=${q04ViewMode} · ${subjectKeys.length} subjects · Ascendant excluded`,
+              },
+              {
+                key: 'q04_02_aci_distribution',
+                title: '2. Chart Authority Distribution Dashboard (ACI = Σ pᵢ² across 8 Universes)',
+                badge: `${Object.keys(byUniverse).length} universes · null labeled Undefined Universe`,
+              },
+              {
+                key: 'q04_03_health_authority_matrix',
+                title: '3. Health (Q02 PHI) × Authority (Q04 PAI) Comparison Matrix',
+                badge: 'Non-scalar · K08 deliverability deferred · PHI=null / PAI=null',
+              },
+              {
+                key: 'q04_04_centrality_criticality_registers',
+                title: '4. Hub Centrality (PA-D08), Criticality Counterfactuals (PA-D09), Rankings & Registers',
+                badge: `rankings=${exp.compatibleRankings?.length ?? 0} · nonCircular=${String(sharedMeta.nonCircularityVerified ?? true)}`,
+              },
+              {
+                key: 'q04_05_experimental_pai_lab',
+                title: '5. Q04 Experimental PAI Sandbox Runner (Unapproved Models A01/A02/A03/A05/A08)',
+                badge: 'EXPERIMENTAL / UNAPPROVED · canonicalCompositePai=null',
+              },
+              {
+                key: 'q04_06_projections_and_efficiency',
+                title: '6. 17 Q04 Projections (§128), 3-Tier UTF-8 Efficiency & §141 Contextual Citations',
+                badge: q04.invariantPassed
+                  ? `${Object.keys(projections).length} projections · F <= N <= E`
+                  : `${Object.keys(projections).length} projections`,
+              },
+            ];
+
+            return (
+              <div className="rounded-2xl border border-[#3D3830]/15 bg-[#FAF7F2] p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="text-sm font-medium text-[#3D3830]">
+                      Q04 Planetary Authority &amp; Influence Intelligence (P(p) = [G, F, I, D, R, C, V, H, K, X])
+                    </div>
+                    <p className="text-[11px] text-[#5C5449]">
+                      9 planetary subjects (Ascendant excluded, PAL20 nodal guard) · 22 §126 collections · 17 projections (§128) · canonicalCompositePai=null · empiricalStatus=not_validated
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="inline-flex rounded-lg border border-[#3D3830]/15 bg-[#FDFBF7] p-0.5 text-[10px] font-medium">
+                      <button
+                        type="button"
+                        onClick={() => setQ04ViewMode('comprehensive')}
+                        className={`px-2.5 py-1 rounded-md transition-colors cursor-pointer ${
+                          q04ViewMode === 'comprehensive'
+                            ? 'bg-[#4A453D] text-[#FAF7F2]'
+                            : 'text-[#5C5449] hover:text-[#3D3830]'
+                        }`}
+                      >
+                        Comprehensive
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setQ04ViewMode('strict')}
+                        className={`px-2.5 py-1 rounded-md transition-colors cursor-pointer ${
+                          q04ViewMode === 'strict'
+                            ? 'bg-[#4A453D] text-[#FAF7F2]'
+                            : 'text-[#5C5449] hover:text-[#3D3830]'
+                        }`}
+                      >
+                        Strict
+                      </button>
+                    </div>
+                    <span className="font-mono text-[11px] text-[#5C5449] tabular-nums">
+                      {q04.pipelineVersion}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 font-mono text-[11px] tabular-nums">
+                  <div className="rounded-xl border border-[#3D3830]/10 bg-[#FDFBF7] px-3 py-2">
+                    <div className="font-sans text-[10px] text-[#8B8275]">Canonical PAI</div>
+                    <div className="text-[#3D3830] font-medium mt-0.5">
+                      {String(q04.canonicalCompositePai ?? null)}
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-[#3D3830]/10 bg-[#FDFBF7] px-3 py-2">
+                    <div className="font-sans text-[10px] text-[#8B8275]">Subjects (Asc Guard)</div>
+                    <div className="text-[#3D3830] font-medium mt-0.5">
+                      {subjectKeys.length} planets (Asc blocked)
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-[#3D3830]/10 bg-[#FDFBF7] px-3 py-2">
+                    <div className="font-sans text-[10px] text-[#8B8275]">ACI Universes</div>
+                    <div className="text-[#3D3830] font-medium mt-0.5">
+                      {Object.keys(byUniverse).length} declared
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-[#3D3830]/10 bg-[#FDFBF7] px-3 py-2">
+                    <div className="font-sans text-[10px] text-[#8B8275]">Product Projections</div>
+                    <div className="text-[#3D3830] font-medium mt-0.5">
+                      {Object.keys(projections).length} (§128)
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-[#3D3830]/10 bg-[#FDFBF7] px-3 py-2">
+                    <div className="font-sans text-[10px] text-[#8B8275]">3-Tier Size (F &lt;= N &lt;= E)</div>
+                    <div className="text-[#2D6A4F] font-medium mt-0.5">
+                      {formatKb(byteSizes.focusedConsumptionBytes)} &lt;{' '}
+                      {formatKb(byteSizes.normalizedCanonicalBytes)} &lt;{' '}
+                      {formatKb(byteSizes.expandedForensicBytes)}
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-[#3D3830]/10 bg-[#FDFBF7] px-3 py-2">
+                    <div className="font-sans text-[10px] text-[#8B8275]">Non-Circular / Immut</div>
+                    <div className="text-[#2D6A4F] font-medium mt-0.5">
+                      {String(sharedMeta.nonCircularityVerified ?? true)} /{' '}
+                      {String(q04.sourceChartImmutabilityVerified === true)}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  {q04Sections.map((sec) => {
+                    const isOpen = Boolean(expandedKernelSections[sec.key]);
+                    return (
+                      <div
+                        key={sec.key}
+                        className="rounded-xl border border-[#3D3830]/12 bg-[#FDFBF7] overflow-hidden"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => toggleKernelSection(sec.key)}
+                          className="w-full flex items-center justify-between gap-3 px-3.5 py-2.5 text-left hover:bg-[#F1ECE3]/60 transition-colors cursor-pointer"
+                        >
+                          <div className="flex items-center gap-2 text-xs font-medium text-[#3D3830]">
+                            {isOpen ? (
+                              <ChevronDown className="h-3.5 w-3.5 text-[#8B8275]" />
+                            ) : (
+                              <ChevronRight className="h-3.5 w-3.5 text-[#8B8275]" />
+                            )}
+                            <span>{sec.title}</span>
+                          </div>
+                          <span className="font-mono text-[10px] text-[#5C5449] tabular-nums">
+                            {sec.badge}
+                          </span>
+                        </button>
+
+                        {isOpen && (
+                          <div className="border-t border-[#3D3830]/10 px-3.5 py-3 text-[11px] text-[#5C5449] space-y-2.5">
+                            {sec.key === 'q04_01_vectors_and_fingerprints' && (
+                              <div className="overflow-x-auto">
+                                <table className="w-full text-left font-mono text-[10px] tabular-nums">
+                                  <thead>
+                                    <tr className="border-b border-[#3D3830]/10 text-[#8B8275]">
+                                      <th className="py-1 pr-2">Subject</th>
+                                      <th className="py-1 pr-2">P(p) = [G, F, I, D, R, C, V, H, K, X]</th>
+                                      <th className="py-1 pr-2">Core</th>
+                                      <th className="py-1">Active Fingerprints</th>
+                                    </tr>
+                                  </thead>
+                                  <tbody className="divide-y divide-[#3D3830]/8 text-[#3D3830]">
+                                    {subjectKeys.map((subj) => {
+                                      const vec = vectorsBySubject[subj] ?? {};
+                                      const prof = profiles[subj] ?? {};
+                                      const fpIds: string[] = prof.fingerprints?.activePropositionIds ?? [];
+                                      const vecStr = ['G', 'F', 'I', 'D', 'R', 'C', 'V', 'H', 'K', 'X']
+                                        .map((sym) => {
+                                          const cell = vec[sym];
+                                          if (!cell) return `${sym}:—`;
+                                          if (cell.measurementState !== 'measured') {
+                                            return `${sym}:${cell.measurementState}`;
+                                          }
+                                          return `${sym}:${cell.scalarValue ?? 'null'}`;
+                                        })
+                                        .join(' ');
+                                      return (
+                                        <tr key={subj}>
+                                          <td className="py-1 pr-2 font-medium">{subj}</td>
+                                          <td className="py-1 pr-2">[{vecStr}]</td>
+                                          <td className="py-1 pr-2">
+                                            {String(Boolean(prof.collectiveCoreResponsibilities?.inCollectiveCore))}
+                                          </td>
+                                          <td className="py-1">{fpIds.join(', ') || 'none'}</td>
+                                        </tr>
+                                      );
+                                    })}
+                                  </tbody>
+                                </table>
+                              </div>
+                            )}
+
+                            {sec.key === 'q04_02_aci_distribution' && (
+                              <div className="overflow-x-auto">
+                                <table className="w-full text-left font-mono text-[10px] tabular-nums">
+                                  <thead>
+                                    <tr className="border-b border-[#3D3830]/10 text-[#8B8275]">
+                                      <th className="py-1 pr-2">Responsibility Universe</th>
+                                      <th className="py-1 pr-2">Class</th>
+                                      <th className="py-1 pr-2">ACI (Σ pᵢ²)</th>
+                                      <th className="py-1 pr-2">1 / ACI</th>
+                                      <th className="py-1 pr-2">Denominator</th>
+                                      <th className="py-1">Top Holder Shares</th>
+                                    </tr>
+                                  </thead>
+                                  <tbody className="divide-y divide-[#3D3830]/8 text-[#3D3830]">
+                                    {Object.entries(byUniverse).map(([uKey, rec]: [string, any]) => {
+                                      const isUndefined = rec.aciHerfindahl === null || !rec.allocationDefined;
+                                      const topShares = Object.entries(rec.individualShares ?? {})
+                                        .sort((a, b) => Number(b[1]) - Number(a[1]))
+                                        .slice(0, 4)
+                                        .map(([k, v]) => `${k}:${v}`)
+                                        .join(', ');
+                                      return (
+                                        <tr key={uKey}>
+                                          <td className="py-1 pr-2 font-medium">{uKey}</td>
+                                          <td className="py-1 pr-2">{rec.interpretationClass}</td>
+                                          <td className="py-1 pr-2">
+                                            {isUndefined ? 'Undefined Universe (null)' : rec.aciHerfindahl}
+                                          </td>
+                                          <td className="py-1 pr-2">
+                                            {isUndefined ? 'Undefined Universe (null)' : rec.effectiveAuthorityHolderCount}
+                                          </td>
+                                          <td className="py-1 pr-2">{rec.denominator ?? 'null'}</td>
+                                          <td className="py-1">{topShares || 'none'}</td>
+                                        </tr>
+                                      );
+                                    })}
+                                  </tbody>
+                                </table>
+                              </div>
+                            )}
+
+                            {sec.key === 'q04_03_health_authority_matrix' && (
+                              <div className="overflow-x-auto">
+                                <table className="w-full text-left font-mono text-[10px] tabular-nums">
+                                  <thead>
+                                    <tr className="border-b border-[#3D3830]/10 text-[#8B8275]">
+                                      <th className="py-1 pr-2">Subject</th>
+                                      <th className="py-1 pr-2">Q02 Shadbala / BAV</th>
+                                      <th className="py-1 pr-2">Governed Houses / Roles</th>
+                                      <th className="py-1 pr-2">Direct / Indirect Reach</th>
+                                      <th className="py-1 pr-2">Dispositor Dependents</th>
+                                      <th className="py-1">Criticality Findings</th>
+                                    </tr>
+                                  </thead>
+                                  <tbody className="divide-y divide-[#3D3830]/8 text-[#3D3830]">
+                                    {subjectKeys.map((subj) => {
+                                      const row = matrixRows[subj] ?? {};
+                                      return (
+                                        <tr key={subj}>
+                                          <td className="py-1 pr-2 font-medium">{subj}</td>
+                                          <td className="py-1 pr-2">
+                                            {row.q02CapacityMeasurements?.applicableToSubject
+                                              ? `Shad=${row.q02CapacityMeasurements?.shadbalaUncappedRatio ?? 'null'} · BAV=${row.q02CapacityMeasurements?.bavBindus ?? 'null'}`
+                                              : 'N/A (Node)'}
+                                          </td>
+                                          <td className="py-1 pr-2">
+                                            {row.q04GovernanceMeasurements?.distinctGovernedHousesCount ?? 0} ({(row.q04GovernanceMeasurements?.coexistingRoles ?? []).join(', ') || 'none'})
+                                          </td>
+                                          <td className="py-1 pr-2">
+                                            {row.q04FootprintMeasurements?.totalTypedEdges ?? 0} edges / {row.q04FootprintMeasurements?.indirectReachCount ?? 0} reach
+                                          </td>
+                                          <td className="py-1 pr-2">
+                                            dir={row.q04DependencyResponsibilities?.directDependentsCount ?? 0} · ind={row.q04DependencyResponsibilities?.indirectDependentsCount ?? 0} · core={String(Boolean(row.q04DependencyResponsibilities?.inCollectiveCore))}
+                                          </td>
+                                          <td className="py-1">
+                                            {(row.q04CriticalityFindings ?? []).join(', ') || 'none'}
+                                          </td>
+                                        </tr>
+                                      );
+                                    })}
+                                  </tbody>
+                                </table>
+                              </div>
+                            )}
+
+                            {sec.key === 'q04_04_centrality_criticality_registers' && (
+                              <div className="space-y-2 font-mono text-[10px] tabular-nums">
+                                <div>
+                                  Compatible Rankings ({exp.compatibleRankings?.length ?? 0}):{' '}
+                                  {(exp.compatibleRankings ?? [])
+                                    .map((r: any) => `${r.rankingDimensionId}[${(r.q01RankingResult?.orderedGroups ?? []).flat().slice(0, 3).join('>')}]`)
+                                    .join(' | ')}
+                                </div>
+                                <div>
+                                  §162 Carry-Forward Register: Q02-R01={sharedMeta.carryForwardRegister?.['Q02-R01']?.status ?? '—'} · Q02-R02={sharedMeta.carryForwardRegister?.['Q02-R02']?.status ?? '—'} · Q02-R04={sharedMeta.carryForwardRegister?.['Q02-R04']?.status ?? '—'}
+                                </div>
+                                <div>
+                                  §164 Model Approval Register: PHI={sharedMeta.modelApprovalRegister?.PHI?.approvalStatus ?? '—'} · AHI={sharedMeta.modelApprovalRegister?.AHI?.approvalStatus ?? '—'} · PAI={sharedMeta.modelApprovalRegister?.PAI?.approvalStatus ?? '—'}
+                                </div>
+                              </div>
+                            )}
+
+                            {sec.key === 'q04_05_experimental_pai_lab' && (
+                              <div className="space-y-3">
+                                <div className="rounded-lg border border-[#B8965A]/45 bg-[#B8965A]/10 px-3 py-2 text-[10px] text-[#6B5120] font-medium">
+                                  EXPERIMENTAL / UNAPPROVED SANDBOX: Candidate PAI models are experimental and unapproved for production use. canonicalCompositePai remains strictly null; empiricalStatus=not_validated.
+                                </div>
+
+                                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                                  <div>
+                                    <label className="block text-[10px] uppercase tracking-wider text-[#8B8275] mb-1">
+                                      Aggregation Method
+                                    </label>
+                                    <CustomSelect
+                                      value={q04ExpAggMethod}
+                                      onChange={(v) => setQ04ExpAggMethod(v as 'A01' | 'A02' | 'A03' | 'A05' | 'A08')}
+                                      size="xs"
+                                      ariaLabel="Q04 Experimental Aggregation Method"
+                                      options={[
+                                        { value: 'A01', label: 'A01 Weighted Mean' },
+                                        { value: 'A02', label: 'A02 Geometric Mean' },
+                                        { value: 'A03', label: 'A03 Limiting Min' },
+                                        { value: 'A05', label: 'A05 Conditional Gate' },
+                                        { value: 'A08', label: 'A08 Vector (No Scalar)' },
+                                      ]}
+                                    />
+                                  </div>
+                                  <div>
+                                    <label className="block text-[10px] uppercase tracking-wider text-[#8B8275] mb-1">
+                                      Explicit Weighting
+                                    </label>
+                                    <CustomSelect
+                                      value={q04ExpWeighting}
+                                      onChange={(v) => setQ04ExpWeighting(v as 'W01' | 'none')}
+                                      size="xs"
+                                      ariaLabel="Q04 Experimental Weighting"
+                                      options={[
+                                        { value: 'W01', label: 'W01 Uniform 0.10' },
+                                        { value: 'none', label: 'None (Test Fail-Closed)' },
+                                      ]}
+                                    />
+                                  </div>
+                                  <div>
+                                    <label className="block text-[10px] uppercase tracking-wider text-[#8B8275] mb-1">
+                                      Usage Policy Tier
+                                    </label>
+                                    <CustomSelect
+                                      value={q04ExpUsageTier}
+                                      onChange={(v) => setQ04ExpUsageTier(v as 'experimental' | 'diagnostic' | 'consumer')}
+                                      size="xs"
+                                      ariaLabel="Q04 Experimental Usage Policy Tier"
+                                      options={[
+                                        { value: 'experimental', label: 'experimental (Allowed)' },
+                                        { value: 'diagnostic', label: 'diagnostic (Allowed)' },
+                                        { value: 'consumer', label: 'consumer (Test Block)' },
+                                      ]}
+                                    />
+                                  </div>
+                                  <div>
+                                    <label className="block text-[10px] uppercase tracking-wider text-[#8B8275] mb-1">
+                                      View Strictness
+                                    </label>
+                                    <CustomSelect
+                                      value={q04ExpStrictMode}
+                                      onChange={(v) => setQ04ExpStrictMode(v as 'comprehensive' | 'strict')}
+                                      size="xs"
+                                      ariaLabel="Q04 Experimental Strictness"
+                                      options={[
+                                        { value: 'comprehensive', label: 'Comprehensive View' },
+                                        { value: 'strict', label: 'Strict Non-Provisional' },
+                                      ]}
+                                    />
+                                  </div>
+                                </div>
+
+                                <div className="flex flex-wrap items-center gap-3">
+                                  <button
+                                    type="button"
+                                    onClick={runQ04ExperimentProbe}
+                                    disabled={q04ExpRunning}
+                                    className="inline-flex items-center gap-1.5 rounded-full bg-[#4A453D] px-3.5 py-1.5 text-[11px] font-medium text-[#FAF7F2] hover:bg-[#38342E] disabled:opacity-50 cursor-pointer"
+                                  >
+                                    <FlaskConical className="h-3 w-3" />
+                                    <span>
+                                      {q04ExpRunning ? 'Evaluating Q04 Sandbox...' : 'Run Q04 Experimental PAI Probe (0 Live API Calls)'}
+                                    </span>
+                                  </button>
+                                  {q04ExpError && (
+                                    <span className="text-[11px] text-[#7A3E36]">{q04ExpError}</span>
+                                  )}
+                                </div>
+
+                                {q04ExpResult && (
+                                  <div className="rounded-xl border border-[#3D3830]/15 bg-[#FAF7F2] p-3 space-y-2 font-mono text-[10px]">
+                                    <div className="text-[#3D3830]">
+                                      canonicalCompositePai={String(q04ExpResult.canonicalCompositePai)} · authorizedForProduction={String(q04ExpResult.authorizedForProduction)} · apiCallsMade={q04ExpResult.apiCallsMade} · empiricalStatus={q04ExpResult.empiricalStatus}
+                                    </div>
+                                    {q04ExpResult.blockedReason && (
+                                      <div className="text-[#7A3E36]">{q04ExpResult.blockedReason}</div>
+                                    )}
+                                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-9 gap-2">
+                                      {Object.entries(q04ExpResult.evaluationsBySubject ?? {}).map(
+                                        ([subj, evals]: [string, any]) => {
+                                          const first = Array.isArray(evals) ? evals[0] : null;
+                                          return (
+                                            <div key={subj} className="rounded border border-[#3D3830]/10 bg-[#FDFBF7] px-2 py-1.5">
+                                              <div className="text-[#8B8275]">{subj}</div>
+                                              <div className="text-[#3D3830] font-medium">
+                                                {first?.experimentalCompositeValue ?? 'null'}
+                                              </div>
+                                              <div className="text-[9px] text-[#5C5449]">
+                                                {first?.blockedReason ? 'blocked' : 'sandbox'}
+                                              </div>
+                                            </div>
+                                          );
+                                        }
+                                      )}
+                                    </div>
+                                  </div>
+                                )}
+                              </div>
+                            )}
+
+                            {sec.key === 'q04_06_projections_and_efficiency' && (
+                              <div className="space-y-2 font-mono text-[10px] tabular-nums">
+                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                                  <div className="rounded border border-[#3D3830]/10 bg-[#FAF7F2] p-2">
+                                    Focused: <strong>{formatKb(byteSizes.focusedConsumptionBytes)}</strong>
+                                  </div>
+                                  <div className="rounded border border-[#3D3830]/10 bg-[#FAF7F2] p-2">
+                                    Normalized: <strong>{formatKb(byteSizes.normalizedCanonicalBytes)}</strong>
+                                  </div>
+                                  <div className="rounded border border-[#3D3830]/10 bg-[#FAF7F2] p-2">
+                                    Expanded: <strong>{formatKb(byteSizes.expandedForensicBytes)}</strong>
+                                  </div>
+                                </div>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5">
+                                  {Object.values(projections).map((prj: any) => (
+                                    <div key={prj.projectionId} className="rounded border border-[#3D3830]/10 bg-[#FAF7F2] px-2 py-1">
+                                      {prj.projectionId} · ev={prj.sourceEvidenceIds?.length ?? 0}
+                                    </div>
+                                  ))}
+                                </div>
+                                <div>
+                                  §141 Contextual Chart Citations Ready: {String(q04.contextualChartReferences?.readyForConversationalGrounding === true)} · Subjects={Object.keys(q04.contextualChartReferences?.referencesBySubject ?? {}).length} · EvidenceIDs={q04.contextualChartReferences?.allEvidenceIds?.length ?? 0}
                                 </div>
                               </div>
                             )}

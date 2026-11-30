@@ -1,6 +1,6 @@
 # CosmicCouncil Analytical Intelligence Kernel — DEV06 / Q02 Specification (`q02.1.0`) & 15-Stage Pipeline (`q02.pipeline.1.0`)
 
-> **Scope Boundary:** This document specifies **DEV06 / Q02 (Planetary Health Intelligence)** implemented inside `server/services/analyticalKernel/` strictly downstream of `K01`–`K07` and `Q01 (CQIF v1.0)` and strictly upstream of deferred `Q03`–`Q08` and `K08`–`K10` modules (§76).
+> **Scope Boundary:** This document specifies **DEV06 / Q02 (Planetary Health Intelligence)** implemented inside `server/services/analyticalKernel/` strictly downstream of `K01`–`K07` and `Q01 (CQIF v1.0)` and strictly upstream of `Q03`–`Q04` (`docs/QUANTITATIVE_KERNEL_Q03_Q04.md`, with `Q02-R02` resolved in DEV06 Q03–Q04 Phase 1) and deferred `Q05`–`Q08` / `K08`–`K10` modules (§76).
 >
 > Q02 is 100% pure TypeScript using Web-standard APIs only (Cloudflare Workers `workerd` safe, zero `node:*` built-ins, zero LLM calls, zero live FreeAstrologyAPI calls, zero DB writes, zero upstream `K01`–`K07` / `Q01` mutation, zero legacy `PHI` heuristics, zero `AC1`–`AC6` authority multipliers, `canonicalCompositePhi === null`, `canonicalCompositeNci === null`, and strict `empiricalStatus: 'not_validated'`).
 
@@ -75,7 +75,7 @@ Dedicated `targetScope: 'lunar_node'` model for `Rahu` and `Ketu` across 7 dimen
 - **Empirical Validation:** `empiricalStatus: 'not_validated'` on every Q02 output. Internal mathematical verification (`verifyQ02Phase1..4`, `verifyQ02Acceptance`, `auditVerificationReport`) never implies empirical predictive calibration.
 - **Production Composite Weights:** `canonicalCompositePhi === null` and `canonicalCompositeNci === null` (`compositeAuthorized: false`) until future empirical calibration (`Q08`) is approved.
 - **Provisional / Methodology-Dependent Components:** `Moon` Cheshta caveats (Issue `#3`), `Sun` `6.5R` vs `5.0R` sensitivity (Issue `#5`), `D5` divisional status, categorical `VEDIC_ADVANCED_AVASTHAS`, combustion attenuation coefficients (`m` unapproved default = `null`), and disputed nodal dignity/aspect conventions remain uncalibrated and non-cardinal.
-- **Excluded / Deferred Scope (§76):** `Q03`–`Q07`, full `Q08` birth-time perturbation generator & population calibration, `K08`–`K10`, customer-facing DEV08 Chart Intelligence UI, and AI narrative integration remain out of scope for Q02.
+- **Excluded / Deferred Scope (§76) & Downstream Handoff:** `Q05`–`Q07`, full `Q08` birth-time perturbation generator & population calibration, `K08`–`K10`, customer-facing DEV08 Chart Intelligence UI, and AI narrative integration remain out of scope for Q02. Downstream `Q03` (AHI) and `Q04` (PAI) consume Q02 strictly read-only via `resolveQ02DownstreamConsumerView` (see `docs/QUANTITATIVE_KERNEL_Q03_Q04.md`, which also certifies the `Q02-R02` cycle/vulnerability qualification fix).
 
 ---
 
