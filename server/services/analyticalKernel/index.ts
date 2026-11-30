@@ -59,3 +59,7 @@ export * from './q02Registry';
 export * from './q02IntrinsicDimensions';
 export * from './q02PlanetPoliciesAndRelational';
 export * from './q02ModificationAndChannels';
+export * from './q02FingerprintsAndOverlays';
+export * from './q02NodalIntelligence';
+export * from './q02ExperimentalAndComparative';
+export * from './q02Pipeline';

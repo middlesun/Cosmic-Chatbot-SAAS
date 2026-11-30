@@ -161,8 +161,10 @@ interface V2DiagnosticRunResult {
       k06Ms: number | null;
       k07Ms: number | null;
       q01Ms?: number | null;
+      q02Ms?: number | null;
       totalPipelineMs: number;
       totalWithQ01Ms?: number | null;
+      totalWithQ02Ms?: number | null;
     };
     heapMemoryStatus?: 'measured' | 'unavailable_in_worker_isolate';
     heapMeasurementNote?: string;
@@ -189,6 +191,10 @@ interface V2DiagnosticRunResult {
       q01FocusedSummaryBytes?: number;
       q01NormalizedCanonicalBytes?: number;
       q01DemosAndRegistryBytes?: number;
+      q02PlanetaryHealthBytes?: number;
+      q02FocusedSummaryBytes?: number;
+      q02NormalizedCanonicalBytes?: number;
+      q02ExpandedForensicBytes?: number;
       analyticalRuleRegistryBytes?: number;
       canonicalStrengthDiagnosticsBytes?: number;
       verificationReportBytes: number;
@@ -390,6 +396,7 @@ interface V2DiagnosticRunResult {
   k05ToK07FocusedSummary?: Record<string, any> | null;
   k05ToK07RepresentationEfficiency?: Record<string, any> | null;
   q01QuantitativeIntelligence?: Record<string, any> | null;
+  q02PlanetaryHealthIntelligence?: Record<string, any> | null;
   analyticalRuleRegistry?: Record<string, unknown> | null;
   canonicalStrengthDiagnostics?: CanonicalStrengthLabDiagnosticsPayload | null;
   verificationReport: {
@@ -586,6 +593,81 @@ const V2ChartEngineLaboratory: React.FC<V2ChartEngineLaboratoryProps> = ({ getAc
   const toggleKernelSection = useCallback((key: string) => {
     setExpandedKernelSections((prev) => ({ ...prev, [key]: !prev[key] }));
   }, []);
+
+  const [q02ExpAggMethod, setQ02ExpAggMethod] = useState<'A01' | 'A02' | 'A03' | 'A05' | 'A08'>('A01');
+  const [q02ExpWeighting, setQ02ExpWeighting] = useState<'W01' | 'W02' | 'none'>('W01');
+  const [q02ExpUsageTier, setQ02ExpUsageTier] = useState<'experimental' | 'diagnostic' | 'consumer'>('experimental');
+  const [q02ExpStrictMode, setQ02ExpStrictMode] = useState<'comprehensive' | 'strict'>('comprehensive');
+  const [q02ExpOrdinalMode, setQ02ExpOrdinalMode] = useState<'exclude_ordinal' | 'unapproved_ordinal'>('exclude_ordinal');
+  const [q02ExpRunning, setQ02ExpRunning] = useState(false);
+  const [q02ExpError, setQ02ExpError] = useState<string | null>(null);
+  const [q02ExpResult, setQ02ExpResult] = useState<Record<string, any> | null>(null);
+
+  const runQ02ExperimentProbe = useCallback(async () => {
+    if (!result) return;
+    setQ02ExpRunning(true);
+    setQ02ExpError(null);
+    try {
+      const token = await getAccessToken();
+      const eligibleDimensions =
+        q02ExpAggMethod === 'A08' || q02ExpOrdinalMode === 'unapproved_ordinal'
+          ? ['PH-D01', 'PH-D02', 'PH-D03', 'PH-D04', 'PH-D05']
+          : ['PH-D01', 'PH-D02', 'PH-D03', 'PH-D04'];
+      const explicitWeights =
+        q02ExpWeighting === 'W02'
+          ? eligibleDimensions.includes('PH-D05')
+            ? { 'PH-D01': 0.3, 'PH-D02': 0.15, 'PH-D03': 0.25, 'PH-D04': 0.15, 'PH-D05': 0.15 }
+            : { 'PH-D01': 0.35, 'PH-D02': 0.2, 'PH-D03': 0.25, 'PH-D04': 0.2 }
+          : null;
+
+      const res = await fetch('/api/admin/v2-engine-lab/q02-experiment', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          profileId: result.profileSummary.id,
+          layerA: result.layerA,
+          canonicalBirthInstant: result.layerB.canonicalBirthInstant,
+          policy: {
+            policyId: `lab_${q02ExpAggMethod.toLowerCase()}_${q02ExpWeighting}_${q02ExpUsageTier}`,
+            label: `[EXPERIMENTAL LAB] ${q02ExpAggMethod} / ${q02ExpWeighting} / ${q02ExpUsageTier}`,
+            usagePolicyTier: q02ExpUsageTier,
+            eligibleDimensions,
+            aggregationMethodId: q02ExpAggMethod,
+            weightingPolicyId: q02ExpWeighting === 'none' ? null : q02ExpWeighting,
+            explicitWeights,
+            explicitDeclarationRationale:
+              'Admin Chart Engine Lab isolated experimental composite sensitivity probe.',
+            missingDataPolicy: 'exclude_optional',
+            excludeOrdinalDignityIndicators: q02ExpOrdinalMode === 'exclude_ordinal',
+            strictNonProvisional: q02ExpStrictMode === 'strict',
+          },
+          sensitivityScores: [0.9, 0.8, 0.2],
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || 'Failed to evaluate Q02 experimental policy.');
+      }
+      setQ02ExpResult(data);
+    } catch (err) {
+      setQ02ExpError(
+        err instanceof Error ? err.message : 'Q02 experimental policy evaluation failed.'
+      );
+    } finally {
+      setQ02ExpRunning(false);
+    }
+  }, [
+    getAccessToken,
+    q02ExpAggMethod,
+    q02ExpOrdinalMode,
+    q02ExpStrictMode,
+    q02ExpUsageTier,
+    q02ExpWeighting,
+    result,
+  ]);
 
   const inFlightRef = useRef(false);
   const pausedRef = useRef(false);
@@ -1227,6 +1309,10 @@ const V2ChartEngineLaboratory: React.FC<V2ChartEngineLaboratoryProps> = ({ getAc
           syntheticImdDemonstrations: q01QuantitativeIntelligence.syntheticImdDemonstrations ?? null,
         }
       : null;
+    const q02PlanetaryHealthIntelligence = result.q02PlanetaryHealthIntelligence ?? null;
+    const q02ExpandedForensic = q02PlanetaryHealthIntelligence?.expandedForensic ?? null;
+    const q02NormalizedCanonical = q02PlanetaryHealthIntelligence?.normalizedCanonical ?? null;
+    const q02FocusedSummary = q02PlanetaryHealthIntelligence?.focusedConsumption ?? null;
     const analyticalRuleRegistry = result.analyticalRuleRegistry ?? null;
     const canonicalStrengthDiagnostics = result.canonicalStrengthDiagnostics ?? null;
     const combinedK01ToK04Bundle = result.k01ToK04AnalyticalBundle
@@ -1264,6 +1350,7 @@ const V2ChartEngineLaboratory: React.FC<V2ChartEngineLaboratoryProps> = ({ getAc
       k05ToK07FocusedSummary,
       k05ToK07RepresentationEfficiency,
       q01QuantitativeIntelligence,
+      q02PlanetaryHealthIntelligence,
       analyticalRuleRegistry,
       canonicalStrengthDiagnostics,
       verificationAndProvenance,
@@ -1289,6 +1376,10 @@ const V2ChartEngineLaboratory: React.FC<V2ChartEngineLaboratoryProps> = ({ getAc
       q01FocusedSummary,
       q01NormalizedCanonical,
       q01DemosAndRegistry,
+      q02PlanetaryHealthIntelligence,
+      q02ExpandedForensic,
+      q02NormalizedCanonical,
+      q02FocusedSummary,
       analyticalRuleRegistry,
       canonicalStrengthDiagnostics,
       rawApiResponses,
@@ -2209,6 +2300,69 @@ const V2ChartEngineLaboratory: React.FC<V2ChartEngineLaboratoryProps> = ({ getAc
                     Q01 Demos &amp; Registry JSON
                     {result.runtimeTelemetry.artifactSizesBytes.q01DemosAndRegistryBytes
                       ? ` (${formatKb(result.runtimeTelemetry.artifactSizesBytes.q01DemosAndRegistryBytes)})`
+                      : ''}
+                  </span>
+                </button>
+              )}
+
+              {downloadPayloads.q02ExpandedForensic && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    triggerJsonDownload(
+                      `${filePrefix}-q02-expanded-forensic.json`,
+                      downloadPayloads.q02ExpandedForensic
+                    )
+                  }
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[#3D3830]/15 bg-[#FDFBF7] px-3 py-1.5 text-[11px] font-medium text-[#5C5449] hover:text-[#3D3830] hover:bg-[#F1ECE3] cursor-pointer"
+                >
+                  <Download className="h-3 w-3" />
+                  <span>
+                    Q02 Expanded Forensic JSON
+                    {result.runtimeTelemetry.artifactSizesBytes.q02ExpandedForensicBytes
+                      ? ` (${formatKb(result.runtimeTelemetry.artifactSizesBytes.q02ExpandedForensicBytes)})`
+                      : ''}
+                  </span>
+                </button>
+              )}
+
+              {downloadPayloads.q02NormalizedCanonical && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    triggerJsonDownload(
+                      `${filePrefix}-q02-normalized-canonical.json`,
+                      downloadPayloads.q02NormalizedCanonical
+                    )
+                  }
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[#3D3830]/15 bg-[#FDFBF7] px-3 py-1.5 text-[11px] font-medium text-[#5C5449] hover:text-[#3D3830] hover:bg-[#F1ECE3] cursor-pointer"
+                >
+                  <Download className="h-3 w-3" />
+                  <span>
+                    Q02 Normalized Canonical JSON
+                    {result.runtimeTelemetry.artifactSizesBytes.q02NormalizedCanonicalBytes
+                      ? ` (${formatKb(result.runtimeTelemetry.artifactSizesBytes.q02NormalizedCanonicalBytes)})`
+                      : ''}
+                  </span>
+                </button>
+              )}
+
+              {downloadPayloads.q02FocusedSummary && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    triggerJsonDownload(
+                      `${filePrefix}-q02-focused-summary.json`,
+                      downloadPayloads.q02FocusedSummary
+                    )
+                  }
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[#3D3830]/15 bg-[#FDFBF7] px-3 py-1.5 text-[11px] font-medium text-[#5C5449] hover:text-[#3D3830] hover:bg-[#F1ECE3] cursor-pointer"
+                >
+                  <Download className="h-3 w-3" />
+                  <span>
+                    Q02 Focused Summary JSON
+                    {result.runtimeTelemetry.artifactSizesBytes.q02FocusedSummaryBytes
+                      ? ` (${formatKb(result.runtimeTelemetry.artifactSizesBytes.q02FocusedSummaryBytes)})`
                       : ''}
                   </span>
                 </button>
@@ -4190,6 +4344,655 @@ const V2ChartEngineLaboratory: React.FC<V2ChartEngineLaboratoryProps> = ({ getAc
                                 </div>
                                 <div>
                                   12 Stages: {(q01.stageTelemetry ?? []).map((st: any) => `S${st.stageNumber}=${st.durationMs}ms`).join(' · ')}
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })()}
+
+          {/* Q02 Planetary Health Intelligence (H(p) = [C, P, O, D, V] & NCI) — 10 Collapsed-by-Default Sections */}
+          {result.q02PlanetaryHealthIntelligence && (() => {
+            const q02 = result.q02PlanetaryHealthIntelligence;
+            const exp = q02.expandedForensic ?? {};
+            const norm = q02.normalizedCanonical ?? {};
+            const foc = q02.focusedConsumption ?? {};
+            const classicalProfiles = exp.planetaryHealthProfiles ?? {};
+            const classicalKeys = Object.keys(classicalProfiles);
+            const nodalProfiles = exp.nodalConditionProfiles ?? {};
+            const nodalKeys = Object.keys(nodalProfiles);
+            const projections = exp.productProjections ?? {};
+            const comp = exp.comparativeIntelligence ?? {};
+            const expLab = exp.experimentalLaboratory ?? {};
+
+            const q02Sections = [
+              {
+                key: 'q02_01_overview_and_vector',
+                title: '1. 5D Vector Profiles H(p) = [C, P, O, D, V] & Planetary Health Fingerprints',
+                badge: `${classicalKeys.length} planets · composite=${String(q02.canonicalCompositePhi ?? null)}`,
+              },
+              {
+                key: 'q02_02_intrinsic_and_shadbala',
+                title: '2. PH-D01 Raw & Uncapped Shadbala (BPHS 6.5R vs 5.0R), BAV, Vimshopaka & Lineage',
+                badge: `Sun Issue5Flip=${String(norm.classicalPlanetsCompact?.Sun?.shadbalaBphsVsModern?.issue5FlipsPassFail ?? false)}`,
+              },
+              {
+                key: 'q02_03_positional_operating',
+                title: '3. PH-D02/D03 Positional Frames, D1/D9 Dignity, Combustion Margins, Kinematics & War',
+                badge: `${classicalKeys.length} profiles · cardinalized=false`,
+              },
+              {
+                key: 'q02_04_modifications_and_channels',
+                title: '4. K05 Modification Lineage (Original → Modified → Residual) & Competing Channels (S vs C)',
+                badge: `Tarjan cycles=${exp.cyclicDependencyGroups?.length ?? 0}`,
+              },
+              {
+                key: 'q02_05_k06_k07_context',
+                title: '5. K06 Structural Overlays (Read-Only) & K07 Conflict / Reconciliation Bridges',
+                badge: `9 subjects linked · quarantined bugs isolated`,
+              },
+              {
+                key: 'q02_06_nodal_intelligence',
+                title: '6. Nodal Condition Intelligence (NCI: Rahu & Ketu, 7 Dimensions, G03 & Axis Dedup)',
+                badge: `${nodalKeys.length} nodes · NCI composite=${String(q02.canonicalCompositeNci ?? null)}`,
+              },
+              {
+                key: 'q02_07_dependability_dual_views',
+                title: '7. Strict vs Comprehensive Dual Views, 7 Dependability Axes & QS01–QS06 Sensitivity',
+                badge: `sharedEvidence=${String(exp.dualViewsAndDependability?.sharedCanonicalEvidencePreserved ?? true)}`,
+              },
+              {
+                key: 'q02_08_comparative_rankings',
+                title: '8. Comparative Rankings (Raw vs BPHS vs BAV/Vim vs QM02 vs QM05 Pareto) & QX01/QX02 Traces',
+                badge: `Pareto=${norm.comparativeRankingsCompact?.paretoFrontierIds?.length ?? 0} · cross-cat blocked=${norm.comparativeRankingsCompact?.crossCategoryBlockedPairCount ?? 0}`,
+              },
+              {
+                key: 'q02_09_experimental_lab_runner',
+                title: '9. Isolated Experimental Composite Policy Lab (A01/A02/A03/A05/A08 · Zero Live API)',
+                badge: `experimental=true · baselineMutated=false`,
+              },
+              {
+                key: 'q02_10_projections_and_efficiency',
+                title: '10. 14 Backend Product Projections (§63), 3-Tier UTF-8 Efficiency & 15-Stage Telemetry',
+                badge: q02.representationEfficiency?.orderedSizeInvariantHolds
+                  ? `q02Ms=${q02.totalDurationMs ?? 0}ms · F < N < E`
+                  : `q02Ms=${q02.totalDurationMs ?? 0}ms`,
+              },
+            ];
+
+            return (
+              <div className="rounded-2xl border border-[#3D3830]/15 bg-[#FAF7F2] p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="text-sm font-medium text-[#3D3830]">
+                      Q02 Planetary Health Intelligence (H(p) = [C, P, O, D, V] &amp; Nodal Condition Intelligence)
+                    </div>
+                    <p className="text-[11px] text-[#5C5449]">
+                      15 deterministic stages · 18-collection planet profiles + 13-facet nodal profiles · canonicalCompositePhi=null · empiricalStatus=not_validated
+                    </p>
+                  </div>
+                  <div className="font-mono text-[11px] text-[#5C5449] tabular-nums">
+                    {q02.pipelineVersion} · q02Ms={result.runtimeTelemetry.analyticalKernelStageDurationsMs?.q02Ms ?? q02.totalDurationMs ?? '—'}ms · totalWithQ02Ms={result.runtimeTelemetry.analyticalKernelStageDurationsMs?.totalWithQ02Ms ?? '—'}ms
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 font-mono text-[11px] tabular-nums">
+                  <div className="rounded-xl border border-[#3D3830]/10 bg-[#FDFBF7] px-3 py-2">
+                    <div className="font-sans text-[10px] text-[#8B8275]">Real PHI / NCI</div>
+                    <div className="text-[#3D3830] font-medium mt-0.5">
+                      {String(q02.canonicalCompositePhi ?? null)} / {String(q02.canonicalCompositeNci ?? null)}
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-[#3D3830]/10 bg-[#FDFBF7] px-3 py-2">
+                    <div className="font-sans text-[10px] text-[#8B8275]">Classical / Nodal</div>
+                    <div className="text-[#3D3830] font-medium mt-0.5">
+                      {classicalKeys.length} / {nodalKeys.length}
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-[#3D3830]/10 bg-[#FDFBF7] px-3 py-2">
+                    <div className="font-sans text-[10px] text-[#8B8275]">Product Projections</div>
+                    <div className="text-[#3D3830] font-medium mt-0.5">
+                      {Object.keys(projections).length} (§63)
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-[#3D3830]/10 bg-[#FDFBF7] px-3 py-2">
+                    <div className="font-sans text-[10px] text-[#8B8275]">Cross-Cat Blocked</div>
+                    <div className="text-[#3D3830] font-medium mt-0.5">
+                      {norm.comparativeRankingsCompact?.crossCategoryBlockedPairCount ?? 0} pairs
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-[#3D3830]/10 bg-[#FDFBF7] px-3 py-2">
+                    <div className="font-sans text-[10px] text-[#8B8275]">3-Tier Size (F &lt; N &lt; E)</div>
+                    <div className="text-[#2D6A4F] font-medium mt-0.5">
+                      {formatKb(q02.representationEfficiency?.focusedBytes)} &lt;{' '}
+                      {formatKb(q02.representationEfficiency?.normalizedBytes)} &lt;{' '}
+                      {formatKb(q02.representationEfficiency?.expandedBytes)}
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-[#3D3830]/10 bg-[#FDFBF7] px-3 py-2">
+                    <div className="font-sans text-[10px] text-[#8B8275]">Source Immutable</div>
+                    <div className="text-[#2D6A4F] font-medium mt-0.5">
+                      {String(q02.sourceChartImmutabilityVerified === true)}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  {q02Sections.map((sec) => {
+                    const isOpen = Boolean(expandedKernelSections[sec.key]);
+                    return (
+                      <div
+                        key={sec.key}
+                        className="rounded-xl border border-[#3D3830]/12 bg-[#FDFBF7] overflow-hidden"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => toggleKernelSection(sec.key)}
+                          className="w-full flex items-center justify-between gap-3 px-3.5 py-2.5 text-left hover:bg-[#F1ECE3]/60 transition-colors cursor-pointer"
+                        >
+                          <div className="flex items-center gap-2 text-xs font-medium text-[#3D3830]">
+                            {isOpen ? (
+                              <ChevronDown className="h-3.5 w-3.5 text-[#8B8275]" />
+                            ) : (
+                              <ChevronRight className="h-3.5 w-3.5 text-[#8B8275]" />
+                            )}
+                            <span>{sec.title}</span>
+                          </div>
+                          <span className="font-mono text-[10px] text-[#5C5449] tabular-nums">
+                            {sec.badge}
+                          </span>
+                        </button>
+
+                        {isOpen && (
+                          <div className="border-t border-[#3D3830]/10 px-3.5 py-3 text-[11px] text-[#5C5449] space-y-2.5">
+                            {sec.key === 'q02_01_overview_and_vector' && (
+                              <div className="overflow-x-auto">
+                                <table className="w-full text-left font-mono text-[10px] tabular-nums">
+                                  <thead>
+                                    <tr className="border-b border-[#3D3830]/10 text-[#8B8275]">
+                                      <th className="py-1 pr-2">Planet</th>
+                                      <th className="py-1 pr-2">Composite</th>
+                                      <th className="py-1 pr-2">PH-D01..D05 States</th>
+                                      <th className="py-1 pr-2">Fingerprints</th>
+                                      <th className="py-1">Collections</th>
+                                    </tr>
+                                  </thead>
+                                  <tbody className="divide-y divide-[#3D3830]/8 text-[#3D3830]">
+                                    {classicalKeys.map((planet) => {
+                                      const cp = classicalProfiles[planet];
+                                      const states = (foc.classicalPlanets?.[planet]?.missingDataStatus?.dimensionStates ?? {}) as Record<string, string>;
+                                      return (
+                                        <tr key={planet}>
+                                          <td className="py-1 pr-2 font-medium">{planet}</td>
+                                          <td className="py-1 pr-2">{String(cp.metadata?.canonicalCompositePhi ?? null)}</td>
+                                          <td className="py-1 pr-2">
+                                            {Object.entries(states).map(([k, v]) => `${k}:${v}`).join(' · ')}
+                                          </td>
+                                          <td className="py-1 pr-2">
+                                            {(cp.fingerprints?.classificationIds ?? []).join(', ') || 'none'}
+                                          </td>
+                                          <td className="py-1">{Object.keys(cp).length} collections</td>
+                                        </tr>
+                                      );
+                                    })}
+                                  </tbody>
+                                </table>
+                              </div>
+                            )}
+
+                            {sec.key === 'q02_02_intrinsic_and_shadbala' && (
+                              <div className="overflow-x-auto">
+                                <table className="w-full text-left font-mono text-[10px] tabular-nums">
+                                  <thead>
+                                    <tr className="border-b border-[#3D3830]/10 text-[#8B8275]">
+                                      <th className="py-1 pr-2">Planet</th>
+                                      <th className="py-1 pr-2">Rupas (BPHS Min)</th>
+                                      <th className="py-1 pr-2">Uncapped 6.5R / 5.0R</th>
+                                      <th className="py-1 pr-2">BAV / Vimshopaka</th>
+                                      <th className="py-1 pr-2">Ishta / Kashta</th>
+                                      <th className="py-1">Evidence Refs</th>
+                                    </tr>
+                                  </thead>
+                                  <tbody className="divide-y divide-[#3D3830]/8 text-[#3D3830]">
+                                    {classicalKeys.map((planet) => {
+                                      const nc = norm.classicalPlanetsCompact?.[planet];
+                                      const sb = nc?.shadbalaBphsVsModern ?? {};
+                                      const bv = nc?.bavAndVimshopaka ?? {};
+                                      return (
+                                        <tr key={planet}>
+                                          <td className="py-1 pr-2 font-medium">{planet}</td>
+                                          <td className="py-1 pr-2">
+                                            {sb.totalRupas ?? '—'} ({sb.bphsMinRupas ?? '—'}R)
+                                          </td>
+                                          <td className="py-1 pr-2">
+                                            {sb.bphsUncappedRatio ?? 'null'} / {sb.modernUncappedRatio ?? '—'}
+                                          </td>
+                                          <td className="py-1 pr-2">
+                                            {bv.bavNatalSignBindus ?? 'null'}b / {bv.vimshopakaRatio ?? 'null'} ({bv.highestVimshopakaScheme ?? '—'})
+                                          </td>
+                                          <td className="py-1 pr-2">
+                                            {bv.ishtaPhala ?? '—'} / {bv.kashtaPhala ?? '—'}
+                                          </td>
+                                          <td className="py-1">{nc?.evidenceIds?.length ?? 0} IDs</td>
+                                        </tr>
+                                      );
+                                    })}
+                                  </tbody>
+                                </table>
+                              </div>
+                            )}
+
+                            {sec.key === 'q02_03_positional_operating' && (
+                              <div className="overflow-x-auto">
+                                <table className="w-full text-left font-mono text-[10px] tabular-nums">
+                                  <thead>
+                                    <tr className="border-b border-[#3D3830]/10 text-[#8B8275]">
+                                      <th className="py-1 pr-2">Planet</th>
+                                      <th className="py-1 pr-2">D1 / Chalit / KP</th>
+                                      <th className="py-1 pr-2">D1 Dignity (Non-Card)</th>
+                                      <th className="py-1 pr-2">D9 Class / Vargottama</th>
+                                      <th className="py-1 pr-2">Combustion (M=T-d)</th>
+                                      <th className="py-1">Kinematics / War / Avastha</th>
+                                    </tr>
+                                  </thead>
+                                  <tbody className="divide-y divide-[#3D3830]/8 text-[#3D3830]">
+                                    {classicalKeys.map((planet) => {
+                                      const nc = norm.classicalPlanetsCompact?.[planet];
+                                      const pos = nc?.positionalAndDivisionalCompact ?? {};
+                                      const op = nc?.operatingCompact ?? {};
+                                      return (
+                                        <tr key={planet}>
+                                          <td className="py-1 pr-2 font-medium">{planet}</td>
+                                          <td className="py-1 pr-2">
+                                            {pos.d1Sign ?? '—'} H{pos.d1House ?? '?'} / C{pos.bhavaChalitHouse ?? '?'} / KP{pos.kpHouse ?? '?'}
+                                          </td>
+                                          <td className="py-1 pr-2">
+                                            {pos.d1DignityLabel ?? '—'} (rank={pos.d1DignityOrdinalRank ?? '—'})
+                                          </td>
+                                          <td className="py-1 pr-2">
+                                            {pos.divisionalClassification ?? '—'} · Varg={String(pos.isVargottama)}
+                                          </td>
+                                          <td className="py-1 pr-2">
+                                            {op.isCombust === null ? op.combustionStatus : `${String(op.isCombust)} (M=${op.combustionMarginDeg ?? '—'}°)`}
+                                          </td>
+                                          <td className="py-1">
+                                            ret={String(op.isRetrograde)} · war={op.grahaYuddhaRole ?? 'none'} · {op.baladiAvastha ?? '—'}
+                                          </td>
+                                        </tr>
+                                      );
+                                    })}
+                                  </tbody>
+                                </table>
+                              </div>
+                            )}
+
+                            {sec.key === 'q02_04_modifications_and_channels' && (
+                              <div className="overflow-x-auto">
+                                <table className="w-full text-left font-mono text-[10px] tabular-nums">
+                                  <thead>
+                                    <tr className="border-b border-[#3D3830]/10 text-[#8B8275]">
+                                      <th className="py-1 pr-2">Planet</th>
+                                      <th className="py-1 pr-2">Transitions</th>
+                                      <th className="py-1 pr-2">Separation Flags</th>
+                                      <th className="py-1 pr-2">Residual Constraints</th>
+                                      <th className="py-1">Competing Channels (S vs C)</th>
+                                    </tr>
+                                  </thead>
+                                  <tbody className="divide-y divide-[#3D3830]/8 text-[#3D3830]">
+                                    {classicalKeys.map((planet) => {
+                                      const mc = norm.classicalPlanetsCompact?.[planet]?.modificationsAndChannelsCompact ?? {};
+                                      const focMod = foc.classicalPlanets?.[planet]?.significantModifications ?? {};
+                                      return (
+                                        <tr key={planet}>
+                                          <td className="py-1 pr-2 font-medium">{planet}</td>
+                                          <td className="py-1 pr-2">{mc.transitionsCount ?? 0}</td>
+                                          <td className="py-1 pr-2">
+                                            {(focMod.separationFlags ?? []).join(', ') || 'unmodified'}
+                                          </td>
+                                          <td className="py-1 pr-2">
+                                            {(mc.residualConstraints ?? []).slice(0, 3).join('; ') || 'none'}
+                                          </td>
+                                          <td className="py-1">
+                                            {mc.competingMode} · S={mc.supportingCount ?? 0} / C={mc.constrainingCount ?? 0} · tension={String(mc.highCoexistenceTension)}
+                                          </td>
+                                        </tr>
+                                      );
+                                    })}
+                                  </tbody>
+                                </table>
+                              </div>
+                            )}
+
+                            {sec.key === 'q02_05_k06_k07_context' && (
+                              <div className="overflow-x-auto">
+                                <table className="w-full text-left font-mono text-[10px] tabular-nums">
+                                  <thead>
+                                    <tr className="border-b border-[#3D3830]/10 text-[#8B8275]">
+                                      <th className="py-1 pr-2">Subject</th>
+                                      <th className="py-1 pr-2">K06 Overlay Tags (Read-Only)</th>
+                                      <th className="py-1 pr-2">K07 CIRs</th>
+                                      <th className="py-1 pr-2">Quarantined Bugs</th>
+                                      <th className="py-1">Active NCS Fingerprints</th>
+                                    </tr>
+                                  </thead>
+                                  <tbody className="divide-y divide-[#3D3830]/8 text-[#3D3830]">
+                                    {[...classicalKeys, ...nodalKeys].map((subj) => {
+                                      const isNode = subj === 'Rahu' || subj === 'Ketu';
+                                      const overlay = isNode
+                                        ? nodalProfiles[subj]?.k06AndK07Context?.k06Overlay
+                                        : classicalProfiles[subj]?.k06StructuralOverlay;
+                                      const bridge = isNode
+                                        ? nodalProfiles[subj]?.k06AndK07Context?.k07ConflictBridge
+                                        : classicalProfiles[subj]?.k07ConflictBridge;
+                                      return (
+                                        <tr key={subj}>
+                                          <td className="py-1 pr-2 font-medium">{subj}</td>
+                                          <td className="py-1 pr-2">{(overlay?.activeTags ?? []).join(', ') || 'none'}</td>
+                                          <td className="py-1 pr-2">{bridge?.totalLinkedCirs ?? 0}</td>
+                                          <td className="py-1 pr-2">{bridge?.quarantinedComputationalIssues?.length ?? 0}</td>
+                                          <td className="py-1">{(bridge?.activeNcsFingerprintsTouchingSubject ?? []).join(', ') || 'none'}</td>
+                                        </tr>
+                                      );
+                                    })}
+                                  </tbody>
+                                </table>
+                              </div>
+                            )}
+
+                            {sec.key === 'q02_06_nodal_intelligence' && (
+                              <div className="space-y-2 font-mono text-[10px]">
+                                <div className="rounded border border-[#3D3830]/12 bg-[#FAF7F2] p-2">
+                                  Joint 180° Axis: {exp.jointNodalAxisSummary?.rahuSign ?? '—'} (H{exp.jointNodalAxisSummary?.rahuHouse ?? '?'}) ⇄ {exp.jointNodalAxisSummary?.ketuSign ?? '—'} (H{exp.jointNodalAxisSummary?.ketuHouse ?? '?'}) · Δ={exp.jointNodalAxisSummary?.angularSeparationDeg ?? '—'}° · Deduplicated Facts={exp.jointNodalAxisSummary?.deduplicatedSharedAxisFacts?.length ?? 0} · Convention={exp.jointNodalAxisSummary?.nodeCalculationConvention ?? '—'}
+                                </div>
+                                <div className="overflow-x-auto">
+                                  <table className="w-full text-left tabular-nums">
+                                    <thead>
+                                      <tr className="border-b border-[#3D3830]/10 text-[#8B8275]">
+                                        <th className="py-1 pr-2">Node</th>
+                                        <th className="py-1 pr-2">NCI / G03 Non-Fab</th>
+                                        <th className="py-1 pr-2">Sign &amp; Stellar Dispositors</th>
+                                        <th className="py-1 pr-2">D9 / Vargottama</th>
+                                        <th className="py-1">Facets / Ceiling</th>
+                                      </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-[#3D3830]/8 text-[#3D3830]">
+                                      {nodalKeys.map((node) => {
+                                        const np = nodalProfiles[node];
+                                        return (
+                                          <tr key={node}>
+                                            <td className="py-1 pr-2 font-medium">{node}</td>
+                                            <td className="py-1 pr-2">
+                                              NCI={String(np.metadata?.canonicalCompositeNci ?? null)} · Shadbala/BAV fab={String(np.metadata?.shadbalaAndBavFabricated)}
+                                            </td>
+                                            <td className="py-1 pr-2">
+                                              {np.signDispositor?.d1SignLord ?? '—'} (hops={np.signDispositor?.dispositorHops ?? '—'}) · Star={np.stellarDispositor?.kpStarLord ?? np.stellarDispositor?.nakshatraLord ?? '—'} / Sub={np.stellarDispositor?.kpSubLord ?? '—'}
+                                            </td>
+                                            <td className="py-1 pr-2">
+                                              {np.divisional?.d9Sign ?? '—'} · Varg={String(np.divisional?.isVargottama)}
+                                            </td>
+                                            <td className="py-1">
+                                              {Object.keys(np).length} facets · {np.metadata?.reliabilityCeiling}
+                                            </td>
+                                          </tr>
+                                        );
+                                      })}
+                                    </tbody>
+                                  </table>
+                                </div>
+                              </div>
+                            )}
+
+                            {sec.key === 'q02_07_dependability_dual_views' && (
+                              <div className="overflow-x-auto">
+                                <table className="w-full text-left font-mono text-[10px] tabular-nums">
+                                  <thead>
+                                    <tr className="border-b border-[#3D3830]/10 text-[#8B8275]">
+                                      <th className="py-1 pr-2">Planet</th>
+                                      <th className="py-1 pr-2">Strict Ceiling (Ratio)</th>
+                                      <th className="py-1 pr-2">Comprehensive Ceiling (Ratio)</th>
+                                      <th className="py-1 pr-2">Strict vs Comp Changes</th>
+                                      <th className="py-1">Sensitivity Flips (QS01–06)</th>
+                                    </tr>
+                                  </thead>
+                                  <tbody className="divide-y divide-[#3D3830]/8 text-[#3D3830]">
+                                    {classicalKeys.map((planet) => {
+                                      const dc = norm.classicalPlanetsCompact?.[planet]?.dependabilityCompact ?? {};
+                                      const dv = classicalProfiles[planet]?.dependabilityDualView ?? {};
+                                      return (
+                                        <tr key={planet}>
+                                          <td className="py-1 pr-2 font-medium">{planet}</td>
+                                          <td className="py-1 pr-2">{dc.strictCeiling} ({dc.strictMeasuredRatio})</td>
+                                          <td className="py-1 pr-2">{dc.comprehensiveCeiling} ({dc.comprehensiveMeasuredRatio})</td>
+                                          <td className="py-1 pr-2">
+                                            {dv.strictVsComprehensiveChanges?.length ?? 0} (mag invariant={String(dv.dependabilityDoesNotMutateMagnitude)})
+                                          </td>
+                                          <td className="py-1">
+                                            {(dc.passFailFlippedScenarios ?? []).join(', ') || 'none'} ({dc.sensitivityScenarioCount ?? 0} tested)
+                                          </td>
+                                        </tr>
+                                      );
+                                    })}
+                                  </tbody>
+                                </table>
+                              </div>
+                            )}
+
+                            {sec.key === 'q02_08_comparative_rankings' && (
+                              <div className="space-y-2 font-mono text-[10px]">
+                                <div>
+                                  Raw Shadbala QM01: {JSON.stringify(norm.comparativeRankingsCompact?.rawShadbalaOrder ?? [])}
+                                </div>
+                                <div>
+                                  BPHS Requirement Ratio QM01: {JSON.stringify(norm.comparativeRankingsCompact?.bphsRequirementRatioOrder ?? [])}
+                                </div>
+                                <div>
+                                  BAV Natal Bindus QM01: {JSON.stringify(norm.comparativeRankingsCompact?.bavBindusOrder ?? [])}
+                                </div>
+                                <div>
+                                  Vimshopaka Ratio QM01: {JSON.stringify(norm.comparativeRankingsCompact?.vimshopakaRatioOrder ?? [])}
+                                </div>
+                                <div>
+                                  QM05 Pareto Frontier: {(norm.comparativeRankingsCompact?.paretoFrontierIds ?? []).join(', ') || 'none'} · Cross-Category Blocked: {norm.comparativeRankingsCompact?.crossCategoryBlockedPairCount ?? 0} · Nodal-Only Peer Order: {JSON.stringify(norm.comparativeRankingsCompact?.nodalPeerOrder ?? [])}
+                                </div>
+                                <div>
+                                  QX01 Linear Share Sums: {Object.entries(norm.comparativeRankingsCompact?.linearTraceShareSumsByPlanet ?? {}).map(([k, v]) => `${k}=${v}`).join(' · ')} · Mixed-Sign % Blocked={String(comp.contributionTraces?.mixedSignPercentageBlockedProbe?.percentageBreakdownBlocked ?? true)}
+                                </div>
+                              </div>
+                            )}
+
+                            {sec.key === 'q02_09_experimental_lab_runner' && (
+                              <div className="space-y-3">
+                                <div className="rounded-lg border border-[#B8965A]/35 bg-[#FAF7F2] px-3 py-2 text-[10px] text-[#6B5120] font-medium">
+                                  {expLab.bannerNotice} · Synthetic [0.90, 0.80, 0.20]: A01={expLab.syntheticSensitivityDisclosure?.a01WeightedArithmeticMean} · A02={expLab.syntheticSensitivityDisclosure?.a02WeightedGeometricMean} · A03={expLab.syntheticSensitivityDisclosure?.a03LimitingFactorMinimum}
+                                </div>
+
+                                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+                                  <div>
+                                    <label className="block text-[10px] uppercase tracking-wider text-[#8B8275] mb-1">
+                                      Aggregation Policy
+                                    </label>
+                                    <CustomSelect
+                                      value={q02ExpAggMethod}
+                                      onChange={(v) => setQ02ExpAggMethod(v as 'A01' | 'A02' | 'A03' | 'A05' | 'A08')}
+                                      size="xs"
+                                      ariaLabel="Q02 Experimental Aggregation Policy"
+                                      options={[
+                                        { value: 'A01', label: 'A01 Arithmetic Mean' },
+                                        { value: 'A02', label: 'A02 Geometric Mean' },
+                                        { value: 'A03', label: 'A03 Limiting Min' },
+                                        { value: 'A05', label: 'A05 Conditional Gate' },
+                                        { value: 'A08', label: 'A08 Vector (No Scalar)' },
+                                      ]}
+                                    />
+                                  </div>
+                                  <div>
+                                    <label className="block text-[10px] uppercase tracking-wider text-[#8B8275] mb-1">
+                                      Explicit Weighting
+                                    </label>
+                                    <CustomSelect
+                                      value={q02ExpWeighting}
+                                      onChange={(v) => setQ02ExpWeighting(v as 'W01' | 'W02' | 'none')}
+                                      size="xs"
+                                      ariaLabel="Q02 Experimental Weighting Policy"
+                                      options={[
+                                        { value: 'W01', label: 'W01 Explicit Uniform' },
+                                        { value: 'W02', label: 'W02 Explicit Domain' },
+                                        { value: 'none', label: 'None (Test Fail-Closed)' },
+                                      ]}
+                                    />
+                                  </div>
+                                  <div>
+                                    <label className="block text-[10px] uppercase tracking-wider text-[#8B8275] mb-1">
+                                      Usage Policy Tier
+                                    </label>
+                                    <CustomSelect
+                                      value={q02ExpUsageTier}
+                                      onChange={(v) => setQ02ExpUsageTier(v as 'experimental' | 'diagnostic' | 'consumer')}
+                                      size="xs"
+                                      ariaLabel="Q02 Experimental Usage Policy Tier"
+                                      options={[
+                                        { value: 'experimental', label: 'experimental (Allowed)' },
+                                        { value: 'diagnostic', label: 'diagnostic (Allowed)' },
+                                        { value: 'consumer', label: 'consumer (Test Block)' },
+                                      ]}
+                                    />
+                                  </div>
+                                  <div>
+                                    <label className="block text-[10px] uppercase tracking-wider text-[#8B8275] mb-1">
+                                      View Strictness
+                                    </label>
+                                    <CustomSelect
+                                      value={q02ExpStrictMode}
+                                      onChange={(v) => setQ02ExpStrictMode(v as 'comprehensive' | 'strict')}
+                                      size="xs"
+                                      ariaLabel="Q02 Experimental Strictness"
+                                      options={[
+                                        { value: 'comprehensive', label: 'Comprehensive View' },
+                                        { value: 'strict', label: 'Strict Non-Provisional' },
+                                      ]}
+                                    />
+                                  </div>
+                                  <div>
+                                    <label className="block text-[10px] uppercase tracking-wider text-[#8B8275] mb-1">
+                                      Ordinal Dignity Rule
+                                    </label>
+                                    <CustomSelect
+                                      value={q02ExpOrdinalMode}
+                                      onChange={(v) => setQ02ExpOrdinalMode(v as 'exclude_ordinal' | 'unapproved_ordinal')}
+                                      size="xs"
+                                      ariaLabel="Q02 Experimental Ordinal Handling"
+                                      options={[
+                                        { value: 'exclude_ordinal', label: 'Exclude Ordinal Dignity' },
+                                        { value: 'unapproved_ordinal', label: 'Unapproved Ordinal (Test Block)' },
+                                      ]}
+                                    />
+                                  </div>
+                                </div>
+
+                                <div className="flex flex-wrap items-center gap-3">
+                                  <button
+                                    type="button"
+                                    onClick={runQ02ExperimentProbe}
+                                    disabled={q02ExpRunning}
+                                    className="inline-flex items-center gap-1.5 rounded-full bg-[#4A453D] px-3.5 py-1.5 text-[11px] font-medium text-[#FAF7F2] hover:bg-[#38342E] disabled:opacity-50 cursor-pointer"
+                                  >
+                                    <FlaskConical className="h-3 w-3" />
+                                    <span>
+                                      {q02ExpRunning ? 'Evaluating Policy...' : 'Run Experimental Policy (Cached Bundle · 0 API Calls)'}
+                                    </span>
+                                  </button>
+                                  {q02ExpError && (
+                                    <span className="text-[11px] text-[#7A3E36]">{q02ExpError}</span>
+                                  )}
+                                </div>
+
+                                {q02ExpResult && (
+                                  <div className="rounded-xl border border-[#3D3830]/15 bg-[#FAF7F2] p-3 space-y-2 font-mono text-[10px]">
+                                    <div className="flex flex-wrap items-center justify-between gap-2 text-[#3D3830]">
+                                      <span>
+                                        Status: <strong>{q02ExpResult.evaluation?.status}</strong> · experimental={String(q02ExpResult.experimental)} · canonicalCompositePhi={String(q02ExpResult.canonicalCompositePhi)} · apiCallsMade={q02ExpResult.apiCallsMade}
+                                      </span>
+                                      <span>empiricalStatus={q02ExpResult.empiricalStatus}</span>
+                                    </div>
+                                    {q02ExpResult.evaluation?.rejectionReason ? (
+                                      <div className="text-[#7A3E36]">
+                                        Fail-Closed Block ({q02ExpResult.evaluation?.rejectionErrorName}): {q02ExpResult.evaluation?.rejectionReason}
+                                      </div>
+                                    ) : (
+                                      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2">
+                                        {Object.entries(q02ExpResult.evaluation?.byPlanet ?? {}).map(
+                                          ([pl, pv]: [string, any]) => (
+                                            <div key={pl} className="rounded border border-[#3D3830]/10 bg-[#FDFBF7] px-2 py-1.5">
+                                              <div className="text-[#8B8275]">{pl}</div>
+                                              <div className="text-[#3D3830] font-medium">
+                                                {pv.experimentalCompositeValue ?? 'null'}
+                                              </div>
+                                              <div className="text-[9px] text-[#5C5449]">
+                                                {pv.measurementState}
+                                              </div>
+                                            </div>
+                                          )
+                                        )}
+                                      </div>
+                                    )}
+                                  </div>
+                                )}
+
+                                <div className="overflow-x-auto">
+                                  <table className="w-full text-left font-mono text-[10px] tabular-nums">
+                                    <thead>
+                                      <tr className="border-b border-[#3D3830]/10 text-[#8B8275]">
+                                        <th className="py-1 pr-2">Default Probe ID</th>
+                                        <th className="py-1 pr-2">Agg</th>
+                                        <th className="py-1 pr-2">Status</th>
+                                        <th className="py-1">Sun / Moon / Saturn Experimental Probe</th>
+                                      </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-[#3D3830]/8 text-[#3D3830]">
+                                      {(norm.experimentalLabCompact?.evaluatedPolicies ?? []).map((ep: any) => (
+                                        <tr key={ep.policyId}>
+                                          <td className="py-1 pr-2">{ep.policyId}</td>
+                                          <td className="py-1 pr-2">{ep.aggregationMethodId}</td>
+                                          <td className="py-1 pr-2">{ep.status}</td>
+                                          <td className="py-1">
+                                            Sun={ep.planetValues?.Sun ?? 'null'} · Moon={ep.planetValues?.Moon ?? 'null'} · Saturn={ep.planetValues?.Saturn ?? 'null'}
+                                          </td>
+                                        </tr>
+                                      ))}
+                                    </tbody>
+                                  </table>
+                                </div>
+                              </div>
+                            )}
+
+                            {sec.key === 'q02_10_projections_and_efficiency' && (
+                              <div className="space-y-2 font-mono text-[10px] tabular-nums">
+                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                                  <div className="rounded border border-[#3D3830]/10 bg-[#FAF7F2] p-2">
+                                    Focused: <strong>{formatKb(q02.representationEfficiency?.focusedBytes)}</strong> ({q02.representationEfficiency?.focusedToExpandedPercent ?? '—'}% of expanded)
+                                  </div>
+                                  <div className="rounded border border-[#3D3830]/10 bg-[#FAF7F2] p-2">
+                                    Normalized: <strong>{formatKb(q02.representationEfficiency?.normalizedBytes)}</strong> ({q02.representationEfficiency?.normalizedToExpandedPercent ?? '—'}% of expanded)
+                                  </div>
+                                  <div className="rounded border border-[#3D3830]/10 bg-[#FAF7F2] p-2">
+                                    Expanded: <strong>{formatKb(q02.representationEfficiency?.expandedBytes)}</strong>
+                                  </div>
+                                </div>
+                                <div>
+                                  15 Stages: {(q02.stageTelemetry ?? []).map((st: any) => `S${st.stageNumber}=${st.durationMs}ms`).join(' · ')}
+                                </div>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                                  {(norm.productProjectionIndex ?? []).map((prj: any) => (
+                                    <div key={prj.projectionId} className="rounded border border-[#3D3830]/10 bg-[#FAF7F2] px-2 py-1">
+                                      #{prj.projectionNumber} {prj.projectionId} ({prj.specSectionRef})
+                                    </div>
+                                  ))}
                                 </div>
                               </div>
                             )}
