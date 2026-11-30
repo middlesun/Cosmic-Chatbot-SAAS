@@ -700,7 +700,7 @@ export interface IndexDefinition {
   name: string;
   version: string;
   description: string;
-  targetScope: 'planet' | 'house' | 'ascendant' | 'configuration' | 'chart' | 'synthetic_fixture';
+  targetScope: 'planet' | 'lunar_node' | 'house' | 'ascendant' | 'configuration' | 'chart' | 'synthetic_fixture';
   isSyntheticFixture: boolean;
   notAstrologicallyValidated?: boolean;
   usagePolicyTier: Q01UsagePolicyTier;

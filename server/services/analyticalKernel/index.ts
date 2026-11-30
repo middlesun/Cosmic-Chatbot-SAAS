@@ -54,3 +54,8 @@ export * from './q01CompletenessAndDependability';
 export * from './q01Sensitivity';
 export * from './q01RankingAndTracing';
 export * from './q01Pipeline';
+export * from './q02Types';
+export * from './q02Registry';
+export * from './q02IntrinsicDimensions';
+export * from './q02PlanetPoliciesAndRelational';
+export * from './q02ModificationAndChannels';

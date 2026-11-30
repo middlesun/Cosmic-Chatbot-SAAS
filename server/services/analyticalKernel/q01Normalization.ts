@@ -256,7 +256,8 @@ export function normalizeQ01Indicator(
         rawValue: null,
         normalizedValue: null,
         clamped: false,
-        clampBounds: params.clampBounds ?? scale.bounds ?? null,
+        clampBounds:
+          params.clampBounds !== undefined ? params.clampBounds : (scale.bounds ?? null),
         ordinalDetails: null,
         formulaTrace: `${methodId} -> missing rawValue (QI05 non-fabrication)`,
         reason: 'Missing raw measurement; QI05 forbids fabricating baseline or coercing missing to 0.',
@@ -298,7 +299,8 @@ export function normalizeQ01Indicator(
         threshold: refVal,
         referenceValue: refVal,
         minValue: params.minValue,
-        clampBounds: params.clampBounds ?? scale.bounds ?? null,
+        clampBounds:
+          params.clampBounds !== undefined ? params.clampBounds : (scale.bounds ?? null),
       });
       const norm = res.normalizedValue === null ? null : cleanZero(res.normalizedValue);
       return {
