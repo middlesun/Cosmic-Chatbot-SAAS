@@ -73,3 +73,5 @@ export * from './q04Registry';
 export * from './q04DirectAndFootprint';
 export * from './q04CriticalityAndDistribution';
 export * from './q04ComparisonAndFingerprints';
+export * from './q03Pipeline';
+export * from './q04Pipeline';

@@ -70,6 +70,8 @@ import {
   evaluateQ02FromQ01AndK07,
   evaluateQ02IntrinsicDimensions,
   evaluateQ02Phase2RelationalAndModification,
+  executeQ03Pipeline,
+  executeQ04Pipeline,
   exportRuleRegistrySnapshot,
   getK07ReconciliationRegistrySnapshot,
   Q02_DIMENSION_IDS,
@@ -4799,6 +4801,98 @@ router.post('/v2-engine-lab/q02-experiment', async (req: AuthenticatedRequest, r
   } catch (err) {
     const message =
       err instanceof Error ? err.message : 'Q02 experimental policy evaluation failed.';
+    res.status(500).json({ error: message });
+  }
+});
+
+router.post('/v2-engine-lab/q03-experiment', async (req: AuthenticatedRequest, res) => {
+  setPrivateNoStoreHeaders(res);
+  if (!req.appUser) {
+    res.status(401).json({ error: 'Unauthorized' });
+    return;
+  }
+  try {
+    const body = req.body || {};
+    let layerA = body.layerA;
+    const sessionId = typeof body.sessionId === 'string' ? body.sessionId.trim() : null;
+    let instant = body.canonicalBirthInstant;
+
+    if (!layerA && sessionId && instant) {
+      const loadedSession = await loadAstroWayBatchSession(sessionId);
+      if (loadedSession) {
+        const reconstructed = await reconstructAstroWayLayerAFromSession({
+          instant,
+          session: loadedSession,
+          apiKeyForRedaction: getAstroWayApiKey() || undefined,
+        });
+        layerA = reconstructed.layerA;
+      }
+    }
+
+    if (!layerA || !instant) {
+      res.status(400).json({ error: 'Cached diagnostic layerA + canonicalBirthInstant is required.' });
+      return;
+    }
+
+    const compiledFoundationalChart = compileV2FoundationalChart({
+      instant,
+      astroWayRaw: layerA.providerId === 'astroway' ? layerA : null,
+      primaryLayerA: layerA,
+    });
+    const layerCInputContract = prepareLayerCAnalyticalInput(compiledFoundationalChart);
+    const k01ToK04Bundle = buildAnalyticalKernelK03K04Bundle(layerCInputContract);
+    const k01ToK07Bundle = evaluateK05ToK07FromK04Bundle(k01ToK04Bundle);
+    const q02Out = evaluateQ02FromQ01AndK07({ k01ToK07Bundle });
+    const q03Res = executeQ03Pipeline(k01ToK07Bundle, q02Out, body.options || {});
+    res.json(redactSecretsDeep(q03Res));
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Q03 lab experiment failed.';
+    res.status(500).json({ error: message });
+  }
+});
+
+router.post('/v2-engine-lab/q04-experiment', async (req: AuthenticatedRequest, res) => {
+  setPrivateNoStoreHeaders(res);
+  if (!req.appUser) {
+    res.status(401).json({ error: 'Unauthorized' });
+    return;
+  }
+  try {
+    const body = req.body || {};
+    let layerA = body.layerA;
+    const sessionId = typeof body.sessionId === 'string' ? body.sessionId.trim() : null;
+    let instant = body.canonicalBirthInstant;
+
+    if (!layerA && sessionId && instant) {
+      const loadedSession = await loadAstroWayBatchSession(sessionId);
+      if (loadedSession) {
+        const reconstructed = await reconstructAstroWayLayerAFromSession({
+          instant,
+          session: loadedSession,
+          apiKeyForRedaction: getAstroWayApiKey() || undefined,
+        });
+        layerA = reconstructed.layerA;
+      }
+    }
+
+    if (!layerA || !instant) {
+      res.status(400).json({ error: 'Cached diagnostic layerA + canonicalBirthInstant is required.' });
+      return;
+    }
+
+    const compiledFoundationalChart = compileV2FoundationalChart({
+      instant,
+      astroWayRaw: layerA.providerId === 'astroway' ? layerA : null,
+      primaryLayerA: layerA,
+    });
+    const layerCInputContract = prepareLayerCAnalyticalInput(compiledFoundationalChart);
+    const k01ToK04Bundle = buildAnalyticalKernelK03K04Bundle(layerCInputContract);
+    const k01ToK07Bundle = evaluateK05ToK07FromK04Bundle(k01ToK04Bundle);
+    const q02Out = evaluateQ02FromQ01AndK07({ k01ToK07Bundle });
+    const q04Res = executeQ04Pipeline(k01ToK07Bundle, q02Out, body.options || {});
+    res.json(redactSecretsDeep(q04Res));
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Q04 lab experiment failed.';
     res.status(500).json({ error: message });
   }
 });
