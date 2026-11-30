@@ -610,10 +610,6 @@ export function runQ01SensitivitySuite(
           observedByOp[op] = null;
           continue;
         }
-        if (op === 'A03' && usableInds.some((i) => (i.normalizedValue as number) <= 0)) {
-          observedByOp[op] = null;
-          continue;
-        }
         const agg = aggregateQ01Dimension({
           indexId,
           dimensionId,

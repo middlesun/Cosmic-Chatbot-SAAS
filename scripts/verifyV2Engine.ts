@@ -6742,9 +6742,9 @@ async function main() {
   assert(
     regWithR07.totalRules === 19 &&
       (regWithR07.r04TotalRules ?? 0) === 27 &&
-      (regWithR07.r07TotalModels ?? 0) === 53 &&
+      (regWithR07.r07TotalModels ?? 0) === 55 &&
       Array.isArray(regWithR07.r07Models) &&
-      regWithR07.r07Models.length === 53 &&
+      regWithR07.r07Models.length === 55 &&
       requiredR07Ids.every((id) => r07ModelIdsInSnap.has(id)) &&
       Object.values(CANONICAL_STRENGTH_MATH_MODEL_IDS).every((id) => r07ModelIdsInSnap.has(id)) &&
       r07ModelIdsInSnap.has('degree_response_candidate_linear') &&
@@ -11427,8 +11427,15 @@ async function main() {
       indicators: [q01Chris4.expandedDiagnostic.indicatorRecords[0]],
       aggregationMethodId: 'A06',
       transitionAudit: qa10FirstTr!,
-      k05RuleOrderKeyToApply: qa10FirstTr!.alreadyAppliedK05OrderKeys[0],
-      modifierMultiplier: 0.9,
+      transformationSteps: [
+        {
+          stepId: 'qa10_dup',
+          order: 1,
+          operation: 'multiply',
+          value: 0.9,
+          k05OrderKey: qa10FirstTr!.alreadyAppliedK05OrderKeys[0],
+        },
+      ],
     });
   } catch (err) {
     qa10IdemBlocked = err instanceof Q01IndependenceViolationError;
@@ -11436,27 +11443,45 @@ async function main() {
   assert(qa10IdemBlocked, 'QA10 failed: K05 PML double-application in A06 was not blocked');
   q01TestsPassed.push('QA10_k05_transition_idempotency_QI06');
 
-  // QA11: W01–W06 matrix & W06 restricted strictly to experimental tier
+  // QA11: W01–W06 matrix, W05 experimental/diagnostic isolation, W06 fail-closed uncalibrated block, & 6-class consumer disclosure rules
   let qa11W06Blocked = false;
   try {
     resolveQ01ExplicitWeights({
       weightingPolicyId: 'W06',
       itemKeys: ['a', 'b'],
       explicitWeights: { a: 0.5, b: 0.5 },
-      usagePolicyTier: 'analytical',
+      usagePolicyTier: 'experimental',
     });
   } catch (err) {
     qa11W06Blocked = err instanceof Q01UsagePolicyBlockedError;
   }
+  let qa11W05BlockedOnAnalytical = false;
+  try {
+    resolveQ01ExplicitWeights({
+      weightingPolicyId: 'W05',
+      itemKeys: ['a', 'b'],
+      explicitWeights: { a: 0.5, b: 0.5 },
+      usagePolicyTier: 'analytical',
+    });
+  } catch (err) {
+    qa11W05BlockedOnAnalytical = err instanceof Q01UsagePolicyBlockedError;
+  }
   assert(
     Object.keys(q01Chris4.syntheticImdDemonstrations.weightingMatrixW01ToW06).length === 6 &&
       qa11W06Blocked &&
-      !checkQ01UsagePolicy(Q01_REAL_CHART_NON_COMPOSITE_PROOF_IMD.indexId, 'consumer').eligible,
-    'QA11 failed: W06 experimental restriction or consumer block violated'
+      qa11W05BlockedOnAnalytical &&
+      !checkQ01UsagePolicy(Q01_REAL_CHART_NON_COMPOSITE_PROOF_IMD.indexId, 'consumer').eligible &&
+      checkQ01UsagePolicy(Q01_REAL_CHART_NON_COMPOSITE_PROOF_IMD.indexId, 'consumer', {
+        consumerDisclosureVerified: true,
+      }).eligible &&
+      !checkQ01UsagePolicy(Q01_REAL_CHART_NON_COMPOSITE_PROOF_IMD.indexId, 'empirically_supported', {
+        consumerDisclosureVerified: true,
+      }).eligible,
+    'QA11 failed: W05/W06 isolation or 6-class consumer disclosure gate violated'
   );
   q01TestsPassed.push('QA11_w01_to_w06_and_usage_policy_gates_QI07');
 
-  // QA12: A01–A08 aggregation behaviors + A02 negative rejection + A03 zero rejection + A08 null scalar
+  // QA12: Aligned A01–A08 behaviors + A02 negative rejection + A03 legitimate zero preservation + weighted_harmonic_mean <=0 rejection + A08 null scalar
   let qa12A02Neg = false;
   try {
     evaluateRuleMathModel('A02', null, { itemValues: { a: -0.2, b: 0.5 }, weights: { a: 0.5, b: 0.5 } });
@@ -11464,13 +11489,16 @@ async function main() {
     qa12A02Neg = true;
   }
   const qa12A02Res = evaluateRuleMathModel('A02', null, { itemValues: { a: -0.2, b: 0.5 }, weights: { a: 0.5, b: 0.5 } });
-  const qa12A03Res = evaluateRuleMathModel('A03', null, { itemValues: { a: 0, b: 0.5 }, weights: { a: 0.5, b: 0.5 } });
+  const qa12A03ZeroRes = evaluateRuleMathModel('A03', null, { itemValues: { a: 0, b: 0.5 } });
+  const qa12HarmZeroRes = evaluateRuleMathModel('weighted_harmonic_mean', null, { itemValues: { a: 0, b: 0.5 }, weights: { a: 0.5, b: 0.5 } });
   assert(
     (qa12A02Neg || !qa12A02Res.valid) &&
-      !qa12A03Res.valid &&
+      qa12A03ZeroRes.valid &&
+      qa12A03ZeroRes.normalizedValue === 0 &&
+      !qa12HarmZeroRes.valid &&
       q01Chris4.syntheticImdDemonstrations.aggregationMatrixA01ToA08.A08 === null &&
       typeof q01Chris4.syntheticImdDemonstrations.aggregationMatrixA01ToA08.A01 === 'number',
-    'QA12 failed: A01–A08 domain guards or A08 non-scalar preservation violated'
+    'QA12 failed: Aligned A01–A08 domain guards or A08 non-scalar preservation violated'
   );
   q01TestsPassed.push('QA12_a01_to_a08_domain_guards');
 
@@ -11561,18 +11589,22 @@ async function main() {
   );
   q01TestsPassed.push('QA18_partial_order_uncertainty_incomparable');
 
-  // QA19: Reverse Contribution Trace (QX01 sum===1.0 for A01, explicit refusal + counterfactual for A02/A04)
+  // QA19: Reverse Contribution Trace (QX01 sum===1.0 for A01, explicit refusal + counterfactual for A02/A03/A04)
   const qa19A01 = q01Chris4.syntheticImdDemonstrations.linearTraceA01;
   const qa19A02 = q01Chris4.syntheticImdDemonstrations.nonlinearRefusalTraceA02;
+  const qa19A03 = q01Chris4.syntheticImdDemonstrations.nonlinearRefusalTraceA03;
   const qa19A04 = q01Chris4.syntheticImdDemonstrations.nonlinearRefusalTraceA04;
   assert(
     qa19A01.linearAttributionSupported === true &&
+      qa19A01.withinNumericalTolerance === true &&
       typeof qa19A01.shareSum === 'number' &&
       Math.abs(qa19A01.shareSum - 1.0) <= 1e-6 &&
       qa19A02.linearAttributionSupported === false &&
       qa19A02.linearShares === null &&
       typeof qa19A02.attributionUnavailableReason === 'string' &&
       (qa19A02.counterfactualAblationDeltas?.length ?? 0) > 0 &&
+      qa19A03.linearAttributionSupported === false &&
+      qa19A03.linearShares === null &&
       qa19A04.linearAttributionSupported === false &&
       qa19A04.linearShares === null,
     'QA19 failed: QX01 sum===1.0 or non-linear attribution refusal + counterfactuals failed'
@@ -11590,10 +11622,10 @@ async function main() {
   );
   q01TestsPassed.push('QA20_6_controlled_experiments_non_mutating');
 
-  // QA21: Strictly 16 top-level collections on QIP & compositeValue === null (+ real-chart N05/N07 non-null/unblocked)
+  // QA21: Strictly 16 top-level collections on QIP & compositeValue === null (+ real-chart N05/K05 gate non-null/unblocked)
   const qa21Keys = Object.keys(q01Chris4.expandedDiagnostic).sort();
   const qa21QualInd = q01Chris4.expandedDiagnostic.indicatorRecords.find(
-    (i) => i.indicatorKey === 'k05_configuration_existence_n07'
+    (i) => i.indicatorKey === 'k05_configuration_existence_qual'
   );
   assert(
     qa21Keys.length === 16 &&
@@ -11603,7 +11635,7 @@ async function main() {
       typeof q01Chris4.focusedConsumption.realChartProofHighlight.d1DciNormalized === 'number' &&
       qa21QualInd !== undefined &&
       qa21QualInd.measurementState !== 'excluded',
-    `QA21 failed: Expected 16 QIP collections, compositeValue=null, and valid real-chart N05/N07 indicators (got d1Dci=${q01Chris4.focusedConsumption.realChartProofHighlight.d1DciNormalized})`
+    `QA21 failed: Expected 16 QIP collections, compositeValue=null, and valid real-chart N05/K05 indicators (got d1Dci=${q01Chris4.focusedConsumption.realChartProofHighlight.d1DciNormalized})`
   );
   q01TestsPassed.push('QA21_qip_16_collections_and_null_composite');
 
@@ -11632,7 +11664,7 @@ async function main() {
   // QA24: R07 & Q01 Registry Completeness
   const qa24Reg = getQ01RegistrySnapshot();
   assert(
-    Q01_R07_MATH_MODEL_SPECS.length === 28 &&
+    Q01_R07_MATH_MODEL_SPECS.length === 30 &&
       qa24Reg.normalizationCount === 8 &&
       qa24Reg.aggregationCount === 8 &&
       qa24Reg.weightingCount === 6 &&

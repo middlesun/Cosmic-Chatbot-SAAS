@@ -29,7 +29,9 @@ import {
   evaluateQ01Dependability,
   evaluateQ01EligibilityGates,
   evaluateQ01EvidenceIndependence,
+  evaluateQ01Ranking,
   evaluateRuleMathModel,
+  evaluateWeightedHarmonicMean,
   exportRuleRegistrySnapshot,
   getQ01RegisteredEvaluatorSignature,
   getQ01RegistrySnapshot,
@@ -42,6 +44,7 @@ import {
   Q01UsagePolicyBlockedError,
   resolveQ01ExplicitWeights,
   runQ01SensitivitySuite,
+  traceQ01Contribution,
   type QuantitativeIndicatorRecord,
 } from '../server/services/analyticalKernel';
 import { adaptRealFreeAstroApiExport } from './fixtures/freeastroapiExportAdapter';
@@ -95,17 +98,17 @@ async function run(): Promise<void> {
   const bundle = buildAnalyticalKernelK01ToK07Bundle(realChris4.compiledResult);
   const { k01Repository: k01Repo, k03Authority, k05Interaction } = bundle;
 
-  // Verify R07 snapshot expansion (53 models) & Phase 2 evaluator links
+  // Verify R07 snapshot expansion (55 models: 25 prior + 30 Q01 specs) & Phase 2 evaluator links
   const r07Snap = exportRuleRegistrySnapshot();
   assert(
-    r07Snap.r07TotalModels === 53,
-    `Expected 53 R07 math models (31 prior + 22 Q01), got ${r07Snap.r07TotalModels}`
+    r07Snap.r07TotalModels === 55,
+    `Expected 55 R07 math models (25 prior + 30 Q01), got ${r07Snap.r07TotalModels}`
   );
   const q01Snap = getQ01RegistrySnapshot();
   for (const id of [
-    'N01','N02','N03','N04','N05','N06','N07','N08',
+    'N01','N02','N03','N04','N05','N06','N07','N08','k05_three_valued_qualification',
     'W01','W02','W03','W04','W05','W06',
-    'A01','A02','A03','A04','A05','A06','A07','A08',
+    'A01','A02','A03','A04','A05','A06','A07','A08','weighted_harmonic_mean',
     'QS01','QS02','QS03','QS04','QS05','QS06',
   ]) {
     assert(
@@ -114,7 +117,7 @@ async function run(): Promise<void> {
     );
   }
   assert(q01Snap.empiricalStatus === 'not_validated', 'Registry empiricalStatus must stay not_validated');
-  console.log('✓ R07 (53 models) & Q01 Phase 2 evaluator signatures verified.');
+  console.log('✓ R07 (55 models / 30 Q01 specs) & Q01 Phase 2 evaluator signatures verified.');
 
   // --------------------------------------------------------------------------
   // QA19: Normalization Models N01–N08
@@ -167,7 +170,7 @@ async function run(): Promise<void> {
   });
   assertApprox(n05.normalizedValue, 0.5, 1e-6, 'QA19 N05 herfindahl');
 
-  // N06 thresholded hazard
+  // N06 parameterized saturating response (requires explicit saturationModelId + saturationRateK > 0; zero defaults)
   const n06 = normalizeQ01Indicator({
     methodId: 'N06',
     scale: {
@@ -178,31 +181,66 @@ async function run(): Promise<void> {
       isCardinalized: false,
     },
     rawValue: 5,
-    safeThreshold: 10,
-    criticalThreshold: 0,
+    saturationModelId: 'hyperbolic_saturation',
+    saturationRateK: 5,
+    asymptoteL: 1,
   });
-  assertApprox(n06.normalizedValue, 0.5, 1e-6, 'QA19 N06 hazard curve');
+  assertApprox(n06.normalizedValue, 0.5, 1e-6, 'QA19 N06 saturation curve');
   assert(n06.uncalibratedSyntheticOnly === true, 'QA19 N06 must flag uncalibratedSyntheticOnly');
+  assertThrowsType(
+    () =>
+      normalizeQ01Indicator({
+        methodId: 'N06',
+        scale: {
+          scaleType: 'bounded_interval',
+          unit: 'combustion_hazard',
+          polarity: 'malefic_constraining',
+          orientation: 'lower_is_stronger',
+          isCardinalized: false,
+        },
+        rawValue: 5,
+      }),
+    Q01NonFabricationError,
+    'QA19 N06 omits saturation parameters rejected (no default constants)'
+  );
 
-  // N07 categorical three-valued gate: true->1, false->0, indeterminate->null (NEVER 0)
+  // Separate K05 categorical three-valued logical mechanism (distinct from N07 piecewise numeric)
   const binScale = {
     scaleType: 'binary' as const,
-    unit: 'three_valued_gate',
+    unit: 'three_valued_logic_non_cardinal',
     polarity: 'neutral' as const,
     orientation: 'non_directional' as const,
     isCardinalized: false,
   };
-  assert(normalizeQ01Indicator({ methodId: 'N07', scale: binScale, rawValue: true }).normalizedValue === 1, 'N07 true');
-  assert(normalizeQ01Indicator({ methodId: 'N07', scale: binScale, rawValue: false }).normalizedValue === 0, 'N07 false');
-  const n07Ind = normalizeQ01Indicator({ methodId: 'N07', scale: binScale, rawValue: 'indeterminate' });
   assert(
-    n07Ind.normalizedValue === null && n07Ind.measurementState === 'indeterminate',
-    'QA19 N07 indeterminate MUST remain null (never coerced to 0)'
+    normalizeQ01Indicator({
+      methodId: 'k05_three_valued_qualification',
+      scale: binScale,
+      rawValue: true,
+    }).normalizedValue === 1,
+    'k05_three_valued_qualification true'
+  );
+  assert(
+    normalizeQ01Indicator({
+      methodId: 'k05_three_valued_qualification',
+      scale: binScale,
+      rawValue: false,
+    }).normalizedValue === 0,
+    'k05_three_valued_qualification false'
+  );
+  const k05QualInd = normalizeQ01Indicator({
+    methodId: 'k05_three_valued_qualification',
+    scale: binScale,
+    rawValue: 'indeterminate',
+  });
+  assert(
+    k05QualInd.normalizedValue === null && k05QualInd.measurementState === 'indeterminate',
+    'QA19 k05_three_valued_qualification indeterminate MUST remain null (never coerced to 0)'
   );
 
-  // N08 piecewise linear monotonic anchor knots + out-of-range clamp flags
-  const n08In = normalizeQ01Indicator({
-    methodId: 'N08',
+  // N07 piecewise linear monotonic anchor knots + explicit boundarySemantics + provenance
+  const n07In = normalizeQ01Indicator({
+    methodId: 'N07',
     scale: {
       scaleType: 'ratio',
       unit: 'rupas',
@@ -216,13 +254,14 @@ async function run(): Promise<void> {
       { x: 4, y: 0.4 },
       { x: 8, y: 1.0 },
     ],
+    boundarySemantics: 'clamp',
     provenanceNote: 'QA19 test piecewise anchors',
   });
-  assertApprox(n08In.normalizedValue, 0.55, 1e-6, 'QA19 N08 interpolation');
-  assert(n08In.clamped === false, 'QA19 N08 in-range clamped=false');
+  assertApprox(n07In.normalizedValue, 0.55, 1e-6, 'QA19 N07 piecewise interpolation');
+  assert(n07In.clamped === false, 'QA19 N07 in-range clamped=false');
 
-  const n08ClampHigh = normalizeQ01Indicator({
-    methodId: 'N08',
+  const n07ClampHigh = normalizeQ01Indicator({
+    methodId: 'N07',
     scale: {
       scaleType: 'ratio',
       unit: 'rupas',
@@ -235,15 +274,108 @@ async function run(): Promise<void> {
       { x: 0, y: 0 },
       { x: 8, y: 1.0 },
     ],
+    boundarySemantics: 'clamp',
     provenanceNote: 'QA19 clamp high',
   });
   assert(
-    n08ClampHigh.normalizedValue === 1 &&
-      n08ClampHigh.clamped === true &&
-      n08ClampHigh.clampedDirection === 'high',
-    'QA19 N08 out-of-range high clamping flag'
+    n07ClampHigh.normalizedValue === 1 &&
+      n07ClampHigh.clamped === true &&
+      n07ClampHigh.clampedDirection === 'high',
+    'QA19 N07 out-of-range high clamping flag'
   );
-  console.log('✓ QA19 (Normalization N01–N08) passed.');
+  assertThrowsType(
+    () =>
+      normalizeQ01Indicator({
+        methodId: 'N07',
+        scale: {
+          scaleType: 'ratio',
+          unit: 'rupas',
+          polarity: 'benefic_supportive',
+          orientation: 'higher_is_stronger',
+          isCardinalized: false,
+        },
+        rawValue: 12,
+        anchorKnots: [
+          { x: 0, y: 0 },
+          { x: 8, y: 1.0 },
+        ],
+        boundarySemantics: 'reject_out_of_range',
+        provenanceNote: 'QA19 reject out of range',
+      }),
+    Q01ScaleCompatibilityError,
+    'QA19 N07 reject_out_of_range'
+  );
+
+  // N08 distribution-relative (tie-handled percentile + positive-SD z_score + live calibration blocked)
+  const n08Pct = normalizeQ01Indicator({
+    methodId: 'N08',
+    scale: {
+      scaleType: 'bounded_interval',
+      unit: 'percentile_0_1',
+      polarity: 'benefic_supportive',
+      orientation: 'higher_is_stronger',
+      isCardinalized: false,
+    },
+    rawValue: 5,
+    distributionContract: {
+      populationId: 'SYNTHETIC_cohort_A',
+      referencePopulationCompatible: true,
+      cohortSize: 5,
+      method: 'percentile',
+      referenceValues: [1, 5, 5, 8, 10],
+      provenanceNote: 'QA19 N08 tie-handling percentile test',
+    },
+  });
+  // Average rank at value 5 over 5 samples: below=1, tied=2 -> (1 + 0.5*2)/5 = 0.4
+  assertApprox(n08Pct.normalizedValue, 0.4, 1e-6, 'QA19 N08 tie-handled percentile');
+
+  const n08Z = normalizeQ01Indicator({
+    methodId: 'N08',
+    scale: {
+      scaleType: 'signed_balance',
+      unit: 'z_score',
+      polarity: 'bidirectional_signed',
+      orientation: 'signed_polarity_preserved',
+      isCardinalized: false,
+    },
+    rawValue: 70,
+    distributionContract: {
+      populationId: 'SYNTHETIC_cohort_A',
+      referencePopulationCompatible: true,
+      cohortSize: 100,
+      method: 'z_score',
+      referenceMean: 50,
+      referenceSd: 10,
+      provenanceNote: 'QA19 N08 z-score test',
+    },
+  });
+  assertApprox(n08Z.normalizedValue, 2.0, 1e-6, 'QA19 N08 standardized z-score');
+  assertThrowsType(
+    () =>
+      normalizeQ01Indicator({
+        methodId: 'N08',
+        scale: {
+          scaleType: 'bounded_interval',
+          unit: 'percentile_0_1',
+          polarity: 'benefic_supportive',
+          orientation: 'higher_is_stronger',
+          isCardinalized: false,
+        },
+        rawValue: 5,
+        distributionContract: {
+          populationId: 'LIVE_CHARTS_UNVALIDATED',
+          referencePopulationCompatible: true,
+          cohortSize: 100,
+          method: 'percentile',
+          referenceValues: [1, 2, 3],
+          chartPopulationCalibrationAttempt: true,
+          provenanceNote: 'Blocked chart calibration probe',
+        },
+      }),
+    Q01UsagePolicyBlockedError,
+    'QA19 N08 live chart-population calibration blocked'
+  );
+  console.log('✓ QA19 (Normalization N01–N08 & K05 Three-Valued Gate) passed.');
 
   // --------------------------------------------------------------------------
   // QA09: Ordinal Preservation & Non-Cardinal Guard (N04 & QI04)
@@ -424,19 +556,38 @@ async function run(): Promise<void> {
     weightingPolicyId: 'W04',
     itemKeys: ['a', 'b'],
     explicitWeights: { a: 0.5, b: 0.5 },
-    dependabilityScores: { a: 1.0, b: 0.4 },
+    methodologicalConventionId: 'bphs_convention_1',
+    dependabilityScores: { a: 1.0, b: 0.2 },
   });
-  assert(w04.normalizedWeights.a > w04.normalizedWeights.b, 'QA13 W04 dependability dampens b');
+  // W04 is Methodological origin — dependability MUST NOT silently multiply/alter weights or magnitudes
+  assertApprox(w04.normalizedWeights.a, 0.5, 1e-6, 'QA13 W04 dependability isolated from weight (a)');
+  assertApprox(w04.normalizedWeights.b, 0.5, 1e-6, 'QA13 W04 dependability isolated from weight (b)');
+  assert(w04.methodologicalConventionId === 'bphs_convention_1', 'QA13 W04 convention preserved');
 
+  // W05 is Expert-proposed research weighting (experimental/diagnostic only; dispersion never relevance)
+  assertThrowsType(
+    () =>
+      resolveQ01ExplicitWeights({
+        weightingPolicyId: 'W05',
+        itemKeys: ['a', 'b'],
+        explicitWeights: { a: 0.5, b: 0.5 },
+        usagePolicyTier: 'analytical',
+      }),
+    Q01UsagePolicyBlockedError,
+    'QA13 W05 blocked outside experimental/diagnostic'
+  );
   const w05 = resolveQ01ExplicitWeights({
     weightingPolicyId: 'W05',
     itemKeys: ['a', 'b'],
     explicitWeights: { a: 0.5, b: 0.5 },
+    usagePolicyTier: 'experimental',
     dispersionSeriesByKey: { a: [10, 10, 10], b: [2, 10, 18] },
   });
-  assert(w05.normalizedWeights.a > w05.normalizedWeights.b, 'QA13 W05 inverse-dispersion stabilizes b');
+  assertApprox(w05.normalizedWeights.a, 0.5, 1e-6, 'QA13 W05 dispersion does not fabricate relevance weight (a)');
+  assertApprox(w05.normalizedWeights.b, 0.5, 1e-6, 'QA13 W05 dispersion does not fabricate relevance weight (b)');
 
-  for (const blockedTier of ['diagnostic', 'analytical', 'consumer', 'empirically_supported'] as const) {
+  // W06 Empirically calibrated: fail-closed blocked across ALL tiers (including experimental!) without calibrationEvidenceId
+  for (const blockedTier of ['experimental', 'diagnostic', 'analytical', 'consumer', 'empirically_supported'] as const) {
     assertThrowsType(
       () =>
         resolveQ01ExplicitWeights({
@@ -446,17 +597,18 @@ async function run(): Promise<void> {
           usagePolicyTier: blockedTier,
         }),
       Q01UsagePolicyBlockedError,
-      `QA13 W06 blocked under ${blockedTier}`
+      `QA13 W06 fail-closed blocked under ${blockedTier} without calibrationEvidenceId`
     );
   }
-  const w06Exp = resolveQ01ExplicitWeights({
+  const w06CalibratedExp = resolveQ01ExplicitWeights({
     weightingPolicyId: 'W06',
     itemKeys: ['a', 'b'],
     explicitWeights: { a: 0.7, b: 0.3 },
     usagePolicyTier: 'experimental',
+    calibrationEvidenceId: 'cal_dataset_2026_v1',
   });
-  assertApprox(w06Exp.normalizedWeights.a, 0.7, 1e-6, 'QA13 W06 allowed in experimental tier');
-  console.log('✓ QA13 (Weighting Policies W01–W06 & Tier/AC* Enforcement) passed.');
+  assertApprox(w06CalibratedExp.normalizedWeights.a, 0.7, 1e-6, 'QA13 W06 unlocked on experimental with calibrationEvidenceId');
+  console.log('✓ QA13 (Weighting Origins W01–W06 & Tier/Dependability/Calibration Enforcement) passed.');
 
   // --------------------------------------------------------------------------
   // QA11: Aggregation Operators A01–A08
@@ -540,82 +692,173 @@ async function run(): Promise<void> {
     'QA11 A02 negative rejected'
   );
 
-  // A03 strictly positive guard
+  // A03 Limiting-Factor Aggregation: minimum of mandatory conditions (PRESERVES legitimate 0, vetoes indeterminate/missing)
+  const a03LegitZero = aggregateQ01Dimension({
+    indexId: 'qa11_idx',
+    dimensionId: 'dim_qa11_a03',
+    entityId: 'Sun',
+    property: 'capacity',
+    dimensionType: 'mandatory_prerequisite',
+    aggregationMethodId: 'A03',
+    indicators: [makeRatioInd('i1', 1.2), makeRatioInd('i2', 0)],
+    vetoThreshold: 0.2,
+  });
+  assert(
+    a03LegitZero.scalarValue === 0 && a03LegitZero.vetoTriggered === true,
+    'QA11 A03 must preserve legitimate zero-valued mandatory limiting factor'
+  );
+  const a03MissingBlocked = aggregateQ01Dimension({
+    indexId: 'qa11_idx',
+    dimensionId: 'dim_qa11_a03_miss',
+    entityId: 'Sun',
+    property: 'capacity',
+    dimensionType: 'mandatory_prerequisite',
+    aggregationMethodId: 'A03',
+    indicators: [makeRatioInd('i1', 1.2), makeRatioInd('i2', null, 'indeterminate')],
+  });
+  assert(
+    a03MissingBlocked.scalarValue === null && a03MissingBlocked.vetoTriggered === true,
+    'QA11 A03 indeterminate mandatory condition must emit scalarValue=null'
+  );
+
+  // Separate optional weighted_harmonic_mean calculates positive mean and rejects <= 0 cleanly
+  const harmOk = evaluateWeightedHarmonicMean({
+    itemValues: { i1: 1, i2: 3 },
+    weightingPolicyId: 'W02',
+    explicitWeights: { i1: 0.5, i2: 0.5 },
+  });
+  assertApprox(harmOk.scalarValue, 1.5, 1e-6, 'QA11 weighted_harmonic_mean positive');
   assertThrowsType(
     () =>
-      aggregateQ01Dimension({
-        indexId: 'qa11_idx',
-        dimensionId: 'dim_qa11',
-        entityId: 'Sun',
-        property: 'capacity',
-        dimensionType: 'complementary',
-        aggregationMethodId: 'A03',
-        indicators: [makeRatioInd('i1', 1.2), makeRatioInd('i2', 0)],
+      evaluateWeightedHarmonicMean({
+        itemValues: { i1: 1.2, i2: 0 },
         weightingPolicyId: 'W02',
         explicitWeights: { i1: 0.5, i2: 0.5 },
       }),
     Q01ScaleCompatibilityError,
-    'QA11 A03 zero rejected'
+    'QA11 weighted_harmonic_mean zero rejected'
   );
 
-  // A04 mandatory veto on indeterminate/missing
-  const a04Blocked = aggregateQ01Dimension({
+  // A04 Alternative Sufficient Pathway Aggregation (max of genuinely sufficient alternatives)
+  const a04AltMax = aggregateQ01Dimension({
     indexId: 'qa11_idx',
-    dimensionId: 'dim_qa11',
-    entityId: 'Sun',
-    property: 'capacity',
-    dimensionType: 'mandatory_prerequisite',
-    aggregationMethodId: 'A04',
-    indicators: [makeRatioInd('i1', 1.2), makeRatioInd('i2', null, 'indeterminate')],
-  });
-  assert(
-    a04Blocked.scalarValue === null && a04Blocked.vetoTriggered === true,
-    'QA11 A04 indeterminate mandatory must return scalarValue=null'
-  );
-
-  // A05 alternative sufficient max
-  const a05 = aggregateQ01Dimension({
-    indexId: 'qa11_idx',
-    dimensionId: 'dim_qa11',
+    dimensionId: 'dim_qa11_a04',
     entityId: 'Sun',
     property: 'capacity',
     dimensionType: 'alternative_sufficient',
-    aggregationMethodId: 'A05',
+    aggregationMethodId: 'A04',
     indicators: [makeRatioInd('i1', 0.4), makeRatioInd('i2', 1.3), makeRatioInd('i3', null, 'missing')],
+    sufficientAlternativeKeys: ['i1', 'i2'],
+    sufficiencyThreshold: 0.5,
   });
-  assertApprox(a05.scalarValue, 1.3, 1e-6, 'QA11 A05 max usable channel');
+  assertApprox(a04AltMax.scalarValue, 1.3, 1e-6, 'QA11 A04 max sufficient alternative');
 
-  // A06 separate baseline vs modified + K05 idempotency prevention
+  // A05 Conditional aggregation with explicit prerequisite states (fulfilled vs failed vs indeterminate; no fallback)
+  const a05Fulfilled = aggregateQ01Dimension({
+    indexId: 'qa11_idx',
+    dimensionId: 'dim_qa11_a05_ok',
+    entityId: 'Sun',
+    property: 'capacity',
+    dimensionType: 'complementary',
+    aggregationMethodId: 'A05',
+    indicators: [makeRatioInd('i1', 1.2), makeRatioInd('i2', 0.8)],
+    prerequisiteStates: [{ id: 'p1', state: 'fulfilled' }],
+    conditionalSubAggregationMethodId: 'A01',
+    weightingPolicyId: 'W02',
+    explicitWeights: { i1: 0.75, i2: 0.25 },
+  });
+  assertApprox(a05Fulfilled.scalarValue, 1.1, 1e-6, 'QA11 A05 fulfilled dispatches A01');
+
+  const a05Failed = aggregateQ01Dimension({
+    indexId: 'qa11_idx',
+    dimensionId: 'dim_qa11_a05_fail',
+    entityId: 'Sun',
+    property: 'capacity',
+    dimensionType: 'complementary',
+    aggregationMethodId: 'A05',
+    indicators: [makeRatioInd('i1', 1.2), makeRatioInd('i2', 0.8)],
+    prerequisiteStates: [{ id: 'p1', state: 'failed', reason: 'Required dignity missing' }],
+    conditionalSubAggregationMethodId: 'A01',
+    weightingPolicyId: 'W02',
+    explicitWeights: { i1: 0.75, i2: 0.25 },
+  });
+  assert(
+    a05Failed.scalarValue === null && a05Failed.prerequisiteOutcome === 'failed',
+    'QA11 A05 failed prerequisite must short-circuit to null'
+  );
+
+  const a05Indeterminate = aggregateQ01Dimension({
+    indexId: 'qa11_idx',
+    dimensionId: 'dim_qa11_a05_ind',
+    entityId: 'Sun',
+    property: 'capacity',
+    dimensionType: 'complementary',
+    aggregationMethodId: 'A05',
+    indicators: [makeRatioInd('i1', 1.2), makeRatioInd('i2', 0.8)],
+    prerequisiteStates: [{ id: 'p1', state: 'indeterminate' }],
+    conditionalSubAggregationMethodId: 'A01',
+    weightingPolicyId: 'W02',
+    explicitWeights: { i1: 0.75, i2: 0.25 },
+  });
+  assert(
+    a05Indeterminate.scalarValue === null && a05Indeterminate.prerequisiteOutcome === 'indeterminate',
+    'QA11 A05 indeterminate prerequisite must short-circuit cleanly'
+  );
+  assertThrowsType(
+    () =>
+      aggregateQ01Dimension({
+        indexId: 'qa11_idx',
+        dimensionId: 'dim_qa11_a05_nofallback',
+        entityId: 'Sun',
+        property: 'capacity',
+        dimensionType: 'complementary',
+        aggregationMethodId: 'A05',
+        indicators: [makeRatioInd('i1', 1.2)],
+        prerequisiteStates: [{ id: 'p1', state: 'fulfilled' }],
+      }),
+    Q01ScaleCompatibilityError,
+    'QA11 A05 rejects omitted conditionalSubAggregationMethodId (no fallback)'
+  );
+
+  // A06 Sequential transformation (ordered steps + K05 idempotency protection)
   const a06 = aggregateQ01Dimension({
     indexId: 'qa11_idx',
-    dimensionId: 'dim_qa11',
+    dimensionId: 'dim_qa11_a06',
     entityId: 'Sun',
     property: 'capacity',
     dimensionType: 'compensatory',
     aggregationMethodId: 'A06',
     indicators: [makeRatioInd('i1', 1.2)],
-    modifierMultiplier: 0.75,
-    minMultiplier: 0.5,
-    maxMultiplier: 1.5,
+    transformationSteps: [
+      { stepId: 'attenuate', order: 1, operation: 'multiply', value: 0.75 },
+      { stepId: 'floor', order: 2, operation: 'floor', value: 0.5 },
+    ],
   });
   assert(
     a06.originalStateValue === 1.2 &&
-      a06.modificationMultiplier === 0.75 &&
-      a06.modifiedStateValue === 0.9,
-    'QA11 A06 must preserve separate baseline vs modifier vs modifiedState'
+      a06.modifiedStateValue === 0.9 &&
+      a06.appliedStepsTrace?.length === 2,
+    'QA11 A06 must emit appliedStepsTrace and separate original vs modified states'
   );
   assertThrowsType(
     () =>
       aggregateQ01Dimension({
         indexId: 'qa11_idx',
-        dimensionId: 'dim_qa11',
+        dimensionId: 'dim_qa11_a06_idem',
         entityId: 'Sun',
         property: 'capacity',
         dimensionType: 'compensatory',
         aggregationMethodId: 'A06',
         indicators: [makeRatioInd('i1', 1.2)],
-        modifierMultiplier: 0.8,
-        k05RuleOrderKeyToApply: 'R_ALREADY_APPLIED:1',
+        transformationSteps: [
+          {
+            stepId: 'dup_step',
+            order: 1,
+            operation: 'multiply',
+            value: 0.8,
+            k05OrderKey: 'R_ALREADY_APPLIED:1',
+          },
+        ],
         transitionAudit: {
           transitionId: 't1',
           entityId: 'Sun',
@@ -645,10 +888,10 @@ async function run(): Promise<void> {
     'QA11 A06 K05 double-apply blocked'
   );
 
-  // A07 thresholded regime bands
+  // A07 Bounded interaction aggregation (rejects unbounded interaction, clamps within declared bounds)
   const a07 = aggregateQ01Dimension({
     indexId: 'qa11_idx',
-    dimensionId: 'dim_qa11',
+    dimensionId: 'dim_qa11_a07',
     entityId: 'Sun',
     property: 'capacity',
     dimensionType: 'compensatory',
@@ -656,12 +899,28 @@ async function run(): Promise<void> {
     indicators: [makeRatioInd('i1', 0.9), makeRatioInd('i2', 0.9)],
     weightingPolicyId: 'W01',
     explicitDeclarationRationale: 'QA11 A07 uniform',
-    regimeBands: [
-      { minInclusive: 0, maxExclusive: 0.7, outputValue: 0.25, label: 'weak_regime' },
-      { minInclusive: 0.7, maxExclusive: 1.5, outputValue: 0.85, label: 'capable_regime' },
-    ],
+    interactionTerm: 0.4,
+    interactionMinBound: -0.25,
+    interactionMaxBound: 0.15,
   });
-  assertApprox(a07.scalarValue, 0.85, 1e-6, 'QA11 A07 regime band');
+  assertApprox(a07.scalarValue, 1.05, 1e-6, 'QA11 A07 bounded interaction clamped (0.9 + 0.15)');
+  assertThrowsType(
+    () =>
+      aggregateQ01Dimension({
+        indexId: 'qa11_idx',
+        dimensionId: 'dim_qa11_a07_unbounded',
+        entityId: 'Sun',
+        property: 'capacity',
+        dimensionType: 'compensatory',
+        aggregationMethodId: 'A07',
+        indicators: [makeRatioInd('i1', 0.9), makeRatioInd('i2', 0.9)],
+        weightingPolicyId: 'W01',
+        explicitDeclarationRationale: 'QA11 A07 unbounded reject',
+        interactionTerm: 0.1,
+      }),
+    Q01ScaleCompatibilityError,
+    'QA11 A07 unbounded interaction rejected'
+  );
 
   // A08 non-scalar preservation
   const a08 = aggregateQ01Dimension({
@@ -677,7 +936,7 @@ async function run(): Promise<void> {
     a08.scalarValue === null && a08.vectorValues?.i1 === 1.2 && a08.vectorValues?.i2 === 0.5,
     'QA11 A08 must preserve vectorValues with scalarValue=null'
   );
-  console.log('✓ QA11 (Aggregations A01–A08) passed.');
+  console.log('✓ QA11 (Aligned Aggregations A01–A08 + Optional Harmonic Model) passed.');
 
   // --------------------------------------------------------------------------
   // QA12: Completeness Profiler & Optional-Only Weight Redistribution
@@ -999,8 +1258,85 @@ async function run(): Promise<void> {
   assert(runA === runB, 'QA21 sensitivity suite must be 100% deterministic');
   console.log('✓ QA21 (Non-Finite Rejection, Zero-Coercion Guard, Determinism) passed.');
 
+  // --------------------------------------------------------------------------
+  // DEV06 Item 5: Contribution Reconstruction Tolerance, Mixed-Sign Share Block & QM02 Invariance
+  // --------------------------------------------------------------------------
+  const tracePos = traceQ01Contribution({
+    indexId: 'dev06_trace_pos',
+    dimensionId: 'dim_pos',
+    dimensionType: 'compensatory',
+    entityId: 'Sun',
+    property: 'capacity',
+    indicators: [makeRatioInd('i1', 1.2), makeRatioInd('i2', 0.8)],
+    aggregationMethodId: 'A01',
+    weightingPolicyId: 'W02',
+    explicitWeights: { i1: 0.6, i2: 0.4 },
+    explanationMethodId: 'QX01',
+  });
+  assert(
+    tracePos.linearAttributionSupported === true &&
+      tracePos.percentageAttributionAllowed === true &&
+      tracePos.withinNumericalTolerance === true &&
+      typeof tracePos.reconstructionError === 'number' &&
+      tracePos.reconstructionError <= (tracePos.numericalTolerance ?? 1e-5),
+    'DEV06 QX01 must report withinNumericalTolerance=true and reconstructionError <= numericalTolerance'
+  );
+
+  const traceSignedZero = traceQ01Contribution({
+    indexId: 'dev06_trace_signed_zero',
+    dimensionId: 'dim_signed',
+    dimensionType: 'compensatory',
+    entityId: 'Sun',
+    property: 'capacity',
+    indicators: [
+      makeRatioInd('i1', 0.5, 'measured', 'bidirectional_signed'),
+      makeRatioInd('i2', -0.5, 'measured', 'bidirectional_signed'),
+    ],
+    aggregationMethodId: 'A01',
+    weightingPolicyId: 'W02',
+    explicitWeights: { i1: 0.5, i2: 0.5 },
+    explanationMethodId: 'QX01',
+  });
+  assert(
+    traceSignedZero.percentageAttributionAllowed === false &&
+      traceSignedZero.shareSum === null &&
+      (traceSignedZero.linearShares ?? []).every((s) => s.sharePct === null && s.contributionShare === null),
+    'DEV06 mixed-sign / zero-total A01 trace must block percentage shares cleanly'
+  );
+
+  const rankInvariant = evaluateQ01Ranking({
+    indexId: 'dev06_qm02_inv',
+    mode: 'partial_order_with_uncertainty_bands',
+    entities: [
+      {
+        entityId: 'A_Dominant',
+        scalarValue: 0.8,
+        sensitivityMinObserved: 0.6,
+        sensitivityMaxObserved: 0.9,
+        matchedScenarioValues: { s1: 0.72, s2: 0.85 },
+        measurementState: 'measured',
+        trustCeiling: 'usable',
+      },
+      {
+        entityId: 'B_Subordinate',
+        scalarValue: 0.7,
+        sensitivityMinObserved: 0.5,
+        sensitivityMaxObserved: 0.82,
+        matchedScenarioValues: { s1: 0.65, s2: 0.76 },
+        measurementState: 'measured',
+        trustCeiling: 'usable',
+      },
+    ],
+  });
+  assert(
+    rankInvariant.incomparablePairs.length === 0 &&
+      rankInvariant.orderedGroups[0]?.[0] === 'A_Dominant',
+    'DEV06 QM02 must respect matched-scenario invariant dominance instead of flagging false interval-overlap incomparability'
+  );
+  console.log('✓ DEV06 Item 5 (Reconstruction Tolerance, Mixed-Sign Share Block, QM02 Invariant Dominance) passed.');
+
   console.log(
-    '=== ALL Q01 PHASE 2 VERIFICATION CHECKS PASSED (QA05, QA07, QA09, QA10, QA11, QA12, QA13, QA14, QA15, QA19, QA20, QA21) ==='
+    '=== ALL Q01 PHASE 2 VERIFICATION CHECKS PASSED (QA05, QA07, QA09, QA10, QA11, QA12, QA13, QA14, QA15, QA19, QA20, QA21, DEV06) ==='
   );
 }
 

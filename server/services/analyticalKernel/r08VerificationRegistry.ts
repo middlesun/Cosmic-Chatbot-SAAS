@@ -676,6 +676,17 @@ function getEffectiveModelClassPolicy(
   blockReason?: string;
   requestedTier?: Q01UsagePolicyTier;
 } | null {
+  if (
+    record.usageEligibility &&
+    record.usageEligibility.allowedTiers.length === 0 &&
+    options?.calibrationEvidenceVerified !== true
+  ) {
+    return {
+      allowedTiers: record.usageEligibility.allowedTiers,
+      blockedTiers: record.usageEligibility.blockedTiers,
+    };
+  }
+
   const modelClass = record.modelClass;
   if (!modelClass) return null;
 

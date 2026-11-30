@@ -444,7 +444,7 @@ async function run(): Promise<void> {
       allowProvisionalEvidence: true,
       strictNonProvisional: false,
       usagePolicyTier: 'analytical',
-      normalizationMethodId: 'N07',
+      normalizationMethodId: 'k05_three_valued_qualification',
       aggregationMethodId: 'A08',
       domainKind: 'general',
       evidenceIds: [tempEv.evidenceId],
@@ -739,7 +739,29 @@ async function run(): Promise<void> {
       `QA08 G09 must block ${blockedTier}`
     );
   }
-  console.log('✓ QA08 (R08 5-Tier Usage Policy Enforcement) passed.');
+
+  // Verify 6-class consumer disclosure policy: Classes 1–3 allowed ONLY with disclosure; Class 4/5/6 still blocked on consumer
+  const consumerWithDisclosure = checkQ01UsagePolicy(
+    Q01_REAL_CHART_NON_COMPOSITE_PROOF_IMD.indexId,
+    'consumer',
+    { consumerDisclosureVerified: true }
+  );
+  assert(
+    consumerWithDisclosure.eligible === true,
+    'QA08 Class 2 established_classical_calculation must permit consumer when consumerDisclosureVerified=true'
+  );
+  assert(
+    !checkQ01UsagePolicy(Q01_REAL_CHART_NON_COMPOSITE_PROOF_IMD.indexId, 'empirically_supported', {
+      consumerDisclosureVerified: true,
+    }).eligible,
+    'QA08 empirically_supported must stay blocked even when consumerDisclosureVerified=true'
+  );
+  assert(
+    !checkQ01UsagePolicy('W05', 'consumer', { consumerDisclosureVerified: true }).eligible &&
+      !checkQ01UsagePolicy('W04', 'consumer', { consumerDisclosureVerified: true }).eligible,
+    'QA08 Class 4/5 models must block consumer even when consumerDisclosureVerified=true'
+  );
+  console.log('✓ QA08 (R08 5-Tier & 6-Class Release Eligibility Enforcement) passed.');
 
   // --------------------------------------------------------------------------
   // QA22: Unregistered Math Model / Rule / Forbidden Weighting Pattern Rejection

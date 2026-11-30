@@ -18,6 +18,7 @@ import {
   registerVerificationRecord,
   type K05MathematicalMaturityLevel,
   type R08UsagePolicyEvaluation,
+  type R08UsagePolicyEvaluationOptions,
 } from './r08VerificationRegistry';
 import { isR01RuleRegistered } from './r01QualificationRegistry';
 import { isR03RuleRegistered } from './r03InteractionRegistry';
@@ -37,6 +38,7 @@ import {
   type Q01DimensionDefinition,
   type Q01ExperimentModeId,
   type Q01ExplanationMethodId,
+  type Q01MeasurementModelClass,
   type Q01NormalizationMethodId,
   type Q01RankingModeId,
   type Q01ScaleType,
@@ -68,6 +70,7 @@ export interface Q01MethodMetadataSpec<TId extends string = string> {
   maturityStatus: RuleMaturityStatus;
   mathematicalMaturityLevel: K05MathematicalMaturityLevel;
   calibrationStatus: CalibrationStatus;
+  modelClass?: Q01MeasurementModelClass;
   empiricalStatus: 'not_validated';
   notes: readonly string[];
 }
@@ -110,6 +113,7 @@ export const Q01_NORMALIZATION_CATALOG: Readonly<
     maturityStatus: 'mathematical_invariant',
     mathematicalMaturityLevel: 'L1',
     calibrationStatus: 'mathematical_invariant',
+    modelClass: 'verified_mathematical_measurement',
     empiricalStatus: 'not_validated',
     notes: ['Preserves ratio semantics and zero anchor relative to an explicit reference standard without fabricating missing inputs.'],
   },
@@ -124,6 +128,7 @@ export const Q01_NORMALIZATION_CATALOG: Readonly<
     maturityStatus: 'mathematical_invariant',
     mathematicalMaturityLevel: 'L1',
     calibrationStatus: 'mathematical_invariant',
+    modelClass: 'verified_mathematical_measurement',
     empiricalStatus: 'not_validated',
     notes: ['QI03: Supports bounded-range [0,1] and signed polarity [-1,1] around explicit neutral midpoint (e.g. BAV 4).'],
   },
@@ -138,6 +143,7 @@ export const Q01_NORMALIZATION_CATALOG: Readonly<
     maturityStatus: 'mathematical_invariant',
     mathematicalMaturityLevel: 'L1',
     calibrationStatus: 'mathematical_invariant',
+    modelClass: 'verified_mathematical_measurement',
     empiricalStatus: 'not_validated',
     notes: ['Preserves raw input degrees and flags geometric proximity as descriptive-only with zero validated astrological weight.'],
   },
@@ -152,6 +158,7 @@ export const Q01_NORMALIZATION_CATALOG: Readonly<
     maturityStatus: 'classical_methodological_convention',
     mathematicalMaturityLevel: 'L2',
     calibrationStatus: 'calibrated_classical',
+    modelClass: 'established_classical_calculation',
     empiricalStatus: 'not_validated',
     notes: ['QI04: Blocks silent cardinal averaging; requires registered Q01CardinalizationPolicy for any ordinal-to-cardinal mapping.'],
   },
@@ -166,6 +173,7 @@ export const Q01_NORMALIZATION_CATALOG: Readonly<
     maturityStatus: 'mathematical_invariant',
     mathematicalMaturityLevel: 'L1',
     calibrationStatus: 'mathematical_invariant',
+    modelClass: 'transparent_deterministic_structural_measurement',
     empiricalStatus: 'not_validated',
     notes: ['Reuses ruleRegistry herfindahl_concentration_index and dependency_concentration_dci.'],
   },
@@ -180,6 +188,7 @@ export const Q01_NORMALIZATION_CATALOG: Readonly<
     maturityStatus: 'candidate_uncalibrated_model',
     mathematicalMaturityLevel: 'L4',
     calibrationStatus: 'uncalibrated_synthetic_only',
+    modelClass: 'provisional_proprietary_analytical_model',
     empiricalStatus: 'not_validated',
     notes: ['Explicitly registered parameterized saturation only; zero default astrological constants.'],
   },
@@ -194,6 +203,7 @@ export const Q01_NORMALIZATION_CATALOG: Readonly<
     maturityStatus: 'proprietary_analytical_mechanism',
     mathematicalMaturityLevel: 'L2',
     calibrationStatus: 'uncalibrated_synthetic_only',
+    modelClass: 'provisional_proprietary_analytical_model',
     empiricalStatus: 'not_validated',
     notes: ['Requires strictly increasing anchorKnots, explicit boundarySemantics, and mandatory provenanceNote; zero implicit parameters.'],
   },
@@ -208,6 +218,7 @@ export const Q01_NORMALIZATION_CATALOG: Readonly<
     maturityStatus: 'candidate_uncalibrated_model',
     mathematicalMaturityLevel: 'L4',
     calibrationStatus: 'uncalibrated_synthetic_only',
+    modelClass: 'provisional_proprietary_analytical_model',
     empiricalStatus: 'not_validated',
     notes: ['Handles ties explicitly, checks population compatibility & positive SD, and blocks live chart-population calibration until empirical dataset exists.'],
   },
@@ -227,6 +238,7 @@ export const Q01_AGGREGATION_CATALOG: Readonly<
     maturityStatus: 'mathematical_invariant',
     mathematicalMaturityLevel: 'L1',
     calibrationStatus: 'mathematical_invariant',
+    modelClass: 'verified_mathematical_measurement',
     empiricalStatus: 'not_validated',
     notes: ['Unique compensatory additive aggregation supporting linear contribution attribution (QX01).'],
   },
@@ -241,6 +253,7 @@ export const Q01_AGGREGATION_CATALOG: Readonly<
     maturityStatus: 'mathematical_invariant',
     mathematicalMaturityLevel: 'L2',
     calibrationStatus: 'mathematical_invariant',
+    modelClass: 'verified_mathematical_measurement',
     empiricalStatus: 'not_validated',
     notes: ['Non-linear: linear share attribution refused; counterfactual ablation used instead.'],
   },
@@ -255,6 +268,7 @@ export const Q01_AGGREGATION_CATALOG: Readonly<
     maturityStatus: 'mathematical_invariant',
     mathematicalMaturityLevel: 'L1',
     calibrationStatus: 'mathematical_invariant',
+    modelClass: 'verified_mathematical_measurement',
     empiricalStatus: 'not_validated',
     notes: ['Non-compensatory mandatory limiting-factor minimum preserving legitimate zero values.'],
   },
@@ -269,6 +283,7 @@ export const Q01_AGGREGATION_CATALOG: Readonly<
     maturityStatus: 'mathematical_invariant',
     mathematicalMaturityLevel: 'L1',
     calibrationStatus: 'mathematical_invariant',
+    modelClass: 'verified_mathematical_measurement',
     empiricalStatus: 'not_validated',
     notes: ['Selects best genuinely sufficient alternative pathway without diluting via compensatory averaging.'],
   },
@@ -283,6 +298,7 @@ export const Q01_AGGREGATION_CATALOG: Readonly<
     maturityStatus: 'mathematical_invariant',
     mathematicalMaturityLevel: 'L1',
     calibrationStatus: 'mathematical_invariant',
+    modelClass: 'verified_mathematical_measurement',
     empiricalStatus: 'not_validated',
     notes: ['Requires explicit prerequisiteStates and conditionalSubAggregationMethodId; never coerces indeterminate to failed/0.'],
   },
@@ -297,6 +313,7 @@ export const Q01_AGGREGATION_CATALOG: Readonly<
     maturityStatus: 'candidate_uncalibrated_model',
     mathematicalMaturityLevel: 'L4',
     calibrationStatus: 'uncalibrated_synthetic_only',
+    modelClass: 'provisional_proprietary_analytical_model',
     empiricalStatus: 'not_validated',
     notes: ['Non-linear; enforces strictly ordered transformationSteps and K05 PML idempotency.'],
   },
@@ -311,6 +328,7 @@ export const Q01_AGGREGATION_CATALOG: Readonly<
     maturityStatus: 'proprietary_analytical_mechanism',
     mathematicalMaturityLevel: 'L3',
     calibrationStatus: 'uncalibrated_synthetic_only',
+    modelClass: 'provisional_proprietary_analytical_model',
     empiricalStatus: 'not_validated',
     notes: ['Requires explicit finite interactionMinBound <= interactionMaxBound; rejects unbounded interactions.'],
   },
@@ -334,6 +352,7 @@ export const Q01_AGGREGATION_CATALOG: Readonly<
     maturityStatus: 'mathematical_invariant',
     mathematicalMaturityLevel: 'L1',
     calibrationStatus: 'mathematical_invariant',
+    modelClass: 'verified_mathematical_measurement',
     empiricalStatus: 'not_validated',
     notes: ['Mandatory for non_aggregatable dimensions and dual-channel / real-chart non-composite proofs.'],
   },
@@ -353,6 +372,7 @@ export const Q01_WEIGHTING_CATALOG: Readonly<
     maturityStatus: 'mathematical_invariant',
     mathematicalMaturityLevel: 'L1',
     calibrationStatus: 'mathematical_invariant',
+    modelClass: 'verified_mathematical_measurement',
     empiricalStatus: 'not_validated',
     notes: ['QI04: Equal weights are valid ONLY when W01 is explicitly declared in IMD with rationale.'],
   },
@@ -367,6 +387,7 @@ export const Q01_WEIGHTING_CATALOG: Readonly<
     maturityStatus: 'classical_methodological_convention',
     mathematicalMaturityLevel: 'L3',
     calibrationStatus: 'uncalibrated_synthetic_only',
+    modelClass: 'established_classical_calculation',
     empiricalStatus: 'not_validated',
     notes: ['Requires explicit non-negative explicitWeights map and classical provenance; rejects AC1-AC6 multipliers.'],
   },
@@ -381,6 +402,7 @@ export const Q01_WEIGHTING_CATALOG: Readonly<
     maturityStatus: 'proprietary_analytical_mechanism',
     mathematicalMaturityLevel: 'L3',
     calibrationStatus: 'uncalibrated_synthetic_only',
+    modelClass: 'transparent_deterministic_structural_measurement',
     empiricalStatus: 'not_validated',
     notes: ['Structural criticality is never mistaken for planetary health or beneficence; never derived from AC* codes.'],
   },
@@ -395,6 +417,7 @@ export const Q01_WEIGHTING_CATALOG: Readonly<
     maturityStatus: 'classical_methodological_convention',
     mathematicalMaturityLevel: 'L3',
     calibrationStatus: 'uncalibrated_synthetic_only',
+    modelClass: 'provisional_proprietary_analytical_model',
     empiricalStatus: 'not_validated',
     notes: ['Strict separation: dependability scores are preserved in Q01DependabilityProfile and NEVER modify weights or scalars.'],
   },
@@ -409,6 +432,7 @@ export const Q01_WEIGHTING_CATALOG: Readonly<
     maturityStatus: 'candidate_uncalibrated_model',
     mathematicalMaturityLevel: 'L4',
     calibrationStatus: 'uncalibrated_synthetic_only',
+    modelClass: 'experimental_composite',
     empiricalStatus: 'not_validated',
     notes: ['Non-production expert-proposed research origin; dispersion metrics are NEVER treated as relevance weights.'],
   },
@@ -423,6 +447,7 @@ export const Q01_WEIGHTING_CATALOG: Readonly<
     maturityStatus: 'candidate_uncalibrated_model',
     mathematicalMaturityLevel: 'L4',
     calibrationStatus: 'unresolved',
+    modelClass: 'empirically_supported_predictive_model',
     empiricalStatus: 'not_validated',
     notes: ['Fail-closed blocked with Q01UsagePolicyBlockedError until a validated empirical calibration dataset exists.'],
   },
@@ -1012,6 +1037,7 @@ export function ensureQ01MethodsRegisteredInR08(): void {
             ? 'synthetic_probe'
             : 'verified_internal',
         notes: [...m.notes],
+        modelClass: m.modelClass,
         usageEligibility:
           m.methodId === 'W06'
             ? W06_EMPIRICAL_BLOCKED_ELIGIBILITY
@@ -1039,6 +1065,7 @@ export const Q01_REAL_CHART_NON_COMPOSITE_PROOF_IMD: Readonly<IndexDefinition> =
   targetScope: 'planet',
   isSyntheticFixture: false,
   usagePolicyTier: 'analytical',
+  modelClass: 'established_classical_calculation',
   allowedFrames: ['vedic_lahiri'],
   temporalScope: 'natal_invariant',
   allowCrossFrameContract: null,
@@ -1155,6 +1182,7 @@ registerVerificationRecord({
   notes: [
     'Built-in non-composite real-chart Q01 proof index (compositeAggregationAuthorized=false).',
   ],
+  modelClass: Q01_REAL_CHART_NON_COMPOSITE_PROOF_IMD.modelClass,
   usageEligibility: DEFAULT_NOT_VALIDATED_USAGE_ELIGIBILITY,
 });
 
@@ -1523,10 +1551,11 @@ export function assertQ01MethodOrRuleRegistered(id: string): void {
 
 export function checkQ01UsagePolicy(
   methodOrIndexId: string,
-  requestedTier: Q01UsagePolicyTier
+  requestedTier: Q01UsagePolicyTier,
+  options?: R08UsagePolicyEvaluationOptions
 ): R08UsagePolicyEvaluation {
   ensureQ01MethodsRegisteredInR08();
-  return evaluateR08UsagePolicyEligibility(methodOrIndexId, requestedTier);
+  return evaluateR08UsagePolicyEligibility(methodOrIndexId, requestedTier, options);
 }
 
 export function buildQ01DeterministicRecordId(

@@ -534,6 +534,9 @@ export interface Q01EligibilityCandidate {
   ruleId?: string | null;
   domainKind?: 'shadbala' | 'ashtakavarga' | 'operating_condition' | 'dignity' | 'general';
   evidenceIds: string[];
+  modelClass?: Q01MeasurementModelClass;
+  consumerDisclosureVerified?: boolean;
+  calibrationEvidenceId?: string | null;
   /**
    * Optional explicit numeric multiplier token if caller attempted to bind AC* code as weight.
    */
@@ -737,7 +740,7 @@ export interface QuantitativeIndicatorRecord {
   measurementState: Q01MeasurementState;
   rawValue: number | string | boolean | null;
   normalizedValue: number | null;
-  normalizationMethodId: Q01NormalizationMethodId;
+  normalizationMethodId: Q01NormalizationMethodId | 'k05_three_valued_qualification';
   trustCeiling: PropagatedTrustLevel;
   sourceEvidenceIds: string[];
   gatingAuditId: string;

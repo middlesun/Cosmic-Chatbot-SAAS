@@ -1371,7 +1371,7 @@ async function main() {
   assert(
     regSnapAudit.totalRules === 19 &&
       (regSnapAudit.r04TotalRules ?? 0) === 27 &&
-      (regSnapAudit.r07TotalModels ?? 0) === 53,
+      (regSnapAudit.r07TotalModels ?? 0) === 55,
     `Registry snapshot completeness mismatch: K02=${regSnapAudit.totalRules}, R04=${regSnapAudit.r04TotalRules}, R07=${regSnapAudit.r07TotalModels}`
   );
 
@@ -1513,7 +1513,7 @@ async function main() {
   const q01AuditMatrix: Array<Record<string, unknown>> = [];
   const q01RegSnap = getQ01RegistrySnapshot();
   assert(
-    q01RegSnap.r07ModelIds.length === 28 &&
+    q01RegSnap.r07ModelIds.length === 30 &&
       q01RegSnap.normalizationCount === 8 &&
       q01RegSnap.aggregationCount === 8 &&
       q01RegSnap.weightingCount === 6 &&
@@ -1702,13 +1702,21 @@ async function main() {
   );
   qlChecksPassed.push('QL14_ordinal_d1_dignity_non_cardinalized');
 
-  // QL15: R08 5-tier usage policy gates (consumer & empirically_supported blocked; W06 restricted to experimental)
+  // QL15: R08 6-class usage policy gates (disclosure-gated consumer, empirically_supported blocked, W05 experimental/diagnostic, W06 fail-closed without calibration)
   assert(
     !checkQ01UsagePolicy(Q01_REAL_CHART_NON_COMPOSITE_PROOF_IMD.indexId, 'consumer').eligible &&
-      !checkQ01UsagePolicy(Q01_REAL_CHART_NON_COMPOSITE_PROOF_IMD.indexId, 'empirically_supported').eligible &&
+      checkQ01UsagePolicy(Q01_REAL_CHART_NON_COMPOSITE_PROOF_IMD.indexId, 'consumer', {
+        consumerDisclosureVerified: true,
+      }).eligible &&
+      !checkQ01UsagePolicy(Q01_REAL_CHART_NON_COMPOSITE_PROOF_IMD.indexId, 'empirically_supported', {
+        consumerDisclosureVerified: true,
+      }).eligible &&
+      !checkQ01UsagePolicy('W05', 'analytical').eligible &&
+      checkQ01UsagePolicy('W05', 'experimental').eligible &&
       !checkQ01UsagePolicy('W06', 'analytical').eligible &&
-      checkQ01UsagePolicy('W06', 'experimental').eligible,
-    'QL15 failed: R08 consumer/empirically_supported block or W06 experimental restriction violated'
+      !checkQ01UsagePolicy('W06', 'experimental').eligible &&
+      checkQ01UsagePolicy('W06', 'experimental', { calibrationEvidenceVerified: true }).eligible,
+    'QL15 failed: R08 6-class consumer disclosure or W05/W06 calibration gate violated'
   );
   qlChecksPassed.push('QL15_r08_usage_policy_and_w06_tier_gates');
 
@@ -1746,19 +1754,19 @@ async function main() {
   );
   qlChecksPassed.push('QL17_6_ranking_modes_cross_category_and_pareto_guard');
 
-  // QL18: Stage 3 independence & Shadbala/BAV overlap deduplication + real N05/N07 gating on FreeAstroAPI chart
+  // QL18: Stage 3 independence & Shadbala/BAV overlap deduplication + real N05/K05 gating on FreeAstroAPI chart
   const freeAstroAuditChart = chartsToAudit.find((c) => c.id === 'real_freeastroapi_chris4') ?? chartsToAudit[0];
   const ql18Q01 = evaluateQ01FromK07Bundle(buildAnalyticalKernelK01ToK07Bundle(freeAstroAuditChart.source));
-  const ql18QualN07 = ql18Q01.expandedDiagnostic.indicatorRecords.find(
-    (i) => i.indicatorKey === 'k05_configuration_existence_n07'
+  const ql18QualK05 = ql18Q01.expandedDiagnostic.indicatorRecords.find(
+    (i) => i.indicatorKey === 'k05_configuration_existence_qual'
   );
   assert(
     ql18Q01.expandedDiagnostic.independenceAuditRecords.length >= 7 &&
       ql18Q01.focusedConsumption.realChartProofHighlight.doubleCountingBlockedTotal > 0 &&
       typeof ql18Q01.focusedConsumption.realChartProofHighlight.d1DciNormalized === 'number' &&
-      ql18QualN07 !== undefined &&
-      ql18QualN07.measurementState !== 'excluded',
-    'QL18 failed: Stage 3 overlap deduplication or real N05/N07 gating failed on FreeAstroAPI chart'
+      ql18QualK05 !== undefined &&
+      ql18QualK05.measurementState !== 'excluded',
+    'QL18 failed: Stage 3 overlap deduplication or real N05/K05 gating failed on FreeAstroAPI chart'
   );
   qlChecksPassed.push('QL18_stage3_shadbala_bav_overlap_dedup');
 
@@ -1778,8 +1786,15 @@ async function main() {
         indicators: [ql18Q01.expandedDiagnostic.indicatorRecords[0]],
         aggregationMethodId: 'A06',
         transitionAudit: ql19Tr,
-        k05RuleOrderKeyToApply: ql19Tr.alreadyAppliedK05OrderKeys[0],
-        modifierMultiplier: 0.9,
+        transformationSteps: [
+          {
+            stepId: 'ql19_dup',
+            order: 1,
+            operation: 'multiply',
+            value: 0.9,
+            k05OrderKey: ql19Tr.alreadyAppliedK05OrderKeys[0],
+          },
+        ],
       });
     } catch (err) {
       ql19IdemGuarded = err instanceof Q01IndependenceViolationError;

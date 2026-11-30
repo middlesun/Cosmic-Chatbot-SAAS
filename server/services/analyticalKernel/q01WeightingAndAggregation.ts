@@ -31,6 +31,8 @@ import {
   type Q01MeasurementProperty,
   type Q01MeasurementState,
   type Q01Polarity,
+  type Q01PrerequisiteState,
+  type Q01SequentialTransformationStep,
   type Q01TransitionAuditRecord,
   type Q01UsagePolicyTier,
   type Q01WeightingPolicyId,
@@ -69,14 +71,19 @@ export interface ResolveQ01WeightsParams {
   criticalityScores?: Readonly<Record<string, number>>;
   criticalityAlpha?: number;
   /**
-   * W04: post-weighting dependability factor per key in [0, 1]
+   * W04: methodological convention identifier (never multiplied by dependability scores)
    */
+  methodologicalConventionId?: string | null;
   dependabilityScores?: Readonly<Record<string, number>>;
   /**
-   * W05: dispersion/spread metrics per key (or numeric series computed via distribution_statistics)
+   * W05: expert-proposed research weighting (experimental/diagnostic only; dispersion never relevance weight)
    */
   spreadMetrics?: Readonly<Record<string, number>>;
   dispersionSeriesByKey?: Readonly<Record<string, readonly number[]>>;
+  /**
+   * W06: empirical calibration dataset provenance (fail-closed blocked if omitted)
+   */
+  calibrationEvidenceId?: string | null;
   wMin?: number;
   wMax?: number;
 }
@@ -88,6 +95,8 @@ export interface ResolveQ01WeightsResult {
   totalRawWeight: number;
   normalizedSum: number;
   usagePolicyTier: Q01UsagePolicyTier;
+  methodologicalConventionId?: string | null;
+  calibrationEvidenceId?: string | null;
   formulaTrace: string;
   empiricalStatus: 'not_validated';
 }
@@ -101,6 +110,8 @@ export function resolveQ01ExplicitWeights(
     explicitWeights = null,
     usagePolicyTier = 'analytical',
     explicitDeclarationRationale,
+    methodologicalConventionId = null,
+    calibrationEvidenceId = null,
   } = params;
 
   if (!weightingPolicyId) {
@@ -114,8 +125,32 @@ export function resolveQ01ExplicitWeights(
   const policySpec = assertQ01WeightingPolicyRegistered(weightingPolicyId);
   const policyId = policySpec.methodId;
 
-  // Check R08 tier eligibility (notably blocks W06 outside experimental tier)
-  const usageEval = checkQ01UsagePolicy(policyId, usagePolicyTier);
+  const hasCalibrationEvidence = Boolean(calibrationEvidenceId?.trim());
+  if (policyId === 'W06' && !hasCalibrationEvidence) {
+    throw new Q01UsagePolicyBlockedError(
+      'W06',
+      usagePolicyTier,
+      'not_validated',
+      'QI07/R08 policy block: W06 empirically calibrated weighting is fail-closed blocked until a validated empirical calibrationEvidenceId dataset exists.'
+    );
+  }
+  if (
+    policyId === 'W05' &&
+    usagePolicyTier !== 'experimental' &&
+    usagePolicyTier !== 'diagnostic'
+  ) {
+    throw new Q01UsagePolicyBlockedError(
+      'W05',
+      usagePolicyTier,
+      'not_validated',
+      `QI07/R08 policy block: W05 expert-proposed research weighting permits strictly experimental or diagnostic tiers (received "${usagePolicyTier}").`
+    );
+  }
+
+  // Check R08 tier eligibility
+  const usageEval = checkQ01UsagePolicy(policyId, usagePolicyTier, {
+    calibrationEvidenceVerified: hasCalibrationEvidence,
+  });
   if (!usageEval.eligible) {
     throw new Q01UsagePolicyBlockedError(
       policyId,
@@ -193,7 +228,7 @@ export function resolveQ01ExplicitWeights(
     }
   }
 
-  // W05 optional dispersion computation via R07 distribution_statistics
+  // W05 optional dispersion computation via R07 distribution_statistics (diagnostics only; never treated as relevance)
   let resolvedSpreadMetrics = params.spreadMetrics;
   if (policyId === 'W05' && !resolvedSpreadMetrics && params.dispersionSeriesByKey) {
     const computed: Record<string, number> = {};
@@ -218,6 +253,8 @@ export function resolveQ01ExplicitWeights(
     explicitDeclarationRationale,
     criticalityScores: params.criticalityScores,
     criticalityAlpha: params.criticalityAlpha,
+    methodologicalConventionId,
+    calibrationEvidenceId,
     dependabilityScores: params.dependabilityScores,
     spreadMetrics: resolvedSpreadMetrics,
     wMin: params.wMin,
@@ -234,7 +271,6 @@ export function resolveQ01ExplicitWeights(
   const normalizedWeights: Record<string, number> = { ...out.normalizedWeights };
   const rawSum = uniqueKeys.reduce((acc, k) => acc + normalizedWeights[k], 0);
   if (uniqueKeys.length > 0 && Math.abs(rawSum - 1) > 1e-6 && rawSum > 0) {
-    // Adjust largest key by tiny rounding residual so simplex sum equals 1.000000
     const maxKey = [...uniqueKeys].sort(
       (a, b) => normalizedWeights[b] - normalizedWeights[a] || a.localeCompare(b)
     )[0];
@@ -251,6 +287,8 @@ export function resolveQ01ExplicitWeights(
     totalRawWeight: out.totalRawWeight,
     normalizedSum,
     usagePolicyTier,
+    methodologicalConventionId,
+    calibrationEvidenceId,
     formulaTrace: r07Res.formulaTrace,
     empiricalStatus: 'not_validated',
   };
@@ -275,35 +313,45 @@ export interface AggregateQ01DimensionParams {
   independenceAudit?: Q01IndependenceAuditRecord | null;
   transitionAudit?: Q01TransitionAuditRecord | null;
   /**
-   * A04 optional threshold veto
+   * A03 optional threshold veto
    */
   vetoThreshold?: number;
   /**
-   * A06 optional bounded multiplier parameters
+   * A04 alternative sufficient pathway filtering
    */
-  modifierMultiplier?: number;
-  minMultiplier?: number;
-  maxMultiplier?: number;
+  sufficientAlternativeKeys?: readonly string[];
+  sufficiencyThreshold?: number;
+  /**
+   * A05 conditional aggregation prerequisites & explicit sub-method ('A01'–'A04')
+   */
+  prerequisiteStates?: readonly Q01PrerequisiteState[];
+  conditionalSubAggregationMethodId?: 'A01' | 'A02' | 'A03' | 'A04';
+  /**
+   * A06 sequential transformation ordered steps & K05 idempotency key
+   */
+  transformationSteps?: readonly Q01SequentialTransformationStep[];
   k05RuleOrderKeyToApply?: string;
   /**
-   * A07 thresholded regime bands
+   * A07 bounded interaction parameters (explicit finite bounds required)
    */
-  regimeBands?: ReadonlyArray<{
-    minInclusive: number;
-    maxExclusive: number;
-    outputValue: number;
-    label: string;
-  }>;
+  baseScalar?: number;
+  interactionTerm?: number;
+  interactionMatrix?: Readonly<Record<string, Readonly<Record<string, number>>>>;
+  interactionMinBound?: number;
+  interactionMaxBound?: number;
   /**
    * A08 reason for non-scalar preservation
    */
   nonAggregatableReason?: string;
   /**
-   * Optional overrides for W03/W04/W05 weighting context
+   * Optional provenance & weighting overrides
    */
   criticalityScores?: Readonly<Record<string, number>>;
   dependabilityScores?: Readonly<Record<string, number>>;
   spreadMetrics?: Readonly<Record<string, number>>;
+  methodologicalConventionId?: string | null;
+  calibrationEvidenceId?: string | null;
+  consumerDisclosureVerified?: boolean;
 }
 
 function polarityGroup(polarity: Q01Polarity): 'supportive' | 'constraining' | 'neutral_or_signed' {
@@ -330,21 +378,33 @@ export function aggregateQ01Dimension(
     independenceAudit = null,
     transitionAudit = null,
     vetoThreshold,
-    modifierMultiplier,
-    minMultiplier,
-    maxMultiplier,
+    sufficientAlternativeKeys,
+    sufficiencyThreshold,
+    prerequisiteStates,
+    conditionalSubAggregationMethodId,
+    transformationSteps,
     k05RuleOrderKeyToApply,
-    regimeBands,
+    baseScalar,
+    interactionTerm,
+    interactionMatrix,
+    interactionMinBound,
+    interactionMaxBound,
     nonAggregatableReason,
     criticalityScores,
     dependabilityScores,
     spreadMetrics,
+    methodologicalConventionId = null,
+    calibrationEvidenceId = null,
+    consumerDisclosureVerified,
   } = params;
 
   const aggSpec = assertQ01AggregationMethodRegistered(aggregationMethodId);
 
   // R08 tier check
-  const usageEval = checkQ01UsagePolicy(aggregationMethodId, usagePolicyTier);
+  const usageEval = checkQ01UsagePolicy(aggregationMethodId, usagePolicyTier, {
+    consumerDisclosureVerified,
+    calibrationEvidenceVerified: Boolean(calibrationEvidenceId?.trim()),
+  });
   if (!usageEval.eligible) {
     throw new Q01UsagePolicyBlockedError(
       aggregationMethodId,
@@ -398,7 +458,7 @@ export function aggregateQ01Dimension(
 
   const indicatorIds = indicators.map((i) => i.indicatorId);
 
-  // A08 Vector / Profile-Preserving Non-Scalar Aggregation (scalarValue = null ALWAYS)
+  // A08 Multidimensional Non-Aggregation (scalarValue = null ALWAYS)
   if (aggregationMethodId === 'A08') {
     const vectorValues: Record<string, number | null> = {};
     for (const ind of indicators) {
@@ -449,11 +509,10 @@ export function aggregateQ01Dimension(
     );
   }
 
-  // QI03 Polarity alignment guard for compensatory scalar A01–A03, A07
+  // QI03 Polarity alignment guard for compensatory/interaction scalar A01, A02, A07
   if (
     aggregationMethodId === 'A01' ||
     aggregationMethodId === 'A02' ||
-    aggregationMethodId === 'A03' ||
     aggregationMethodId === 'A07'
   ) {
     const polarities = new Set(indicators.map((i) => polarityGroup(i.scale.polarity)));
@@ -466,8 +525,29 @@ export function aggregateQ01Dimension(
     }
   }
 
-  // A04 Mandatory Prerequisite Veto
-  if (aggregationMethodId === 'A04') {
+  // A03: Limiting-Factor Aggregation (minimum of applicable mandatory conditions; preserves legitimate 0)
+  if (aggregationMethodId === 'A03') {
+    if (indicators.length === 0) {
+      return {
+        dimensionRecordId: recordId,
+        indexId,
+        dimensionId,
+        entityId,
+        property,
+        dimensionType,
+        measurementState: 'missing',
+        scalarValue: null,
+        vectorValues: {},
+        aggregationMethodId: 'A03',
+        weightingPolicyId: null,
+        indicatorIds,
+        blockedReason: 'A03 limiting-factor minimum requires at least one mandatory condition.',
+        trustCeiling,
+        vetoTriggered: true,
+        formulaTrace: 'A03 -> null (0 conditions)',
+        empiricalStatus: 'not_validated',
+      };
+    }
     const blocker = indicators.find(
       (i) =>
         i.measurementState === 'missing' ||
@@ -487,24 +567,31 @@ export function aggregateQ01Dimension(
         measurementState: blocker.measurementState,
         scalarValue: null,
         vectorValues: Object.fromEntries(indicators.map((i) => [i.indicatorKey, i.normalizedValue])),
-        aggregationMethodId: 'A04',
+        aggregationMethodId: 'A03',
         weightingPolicyId: null,
         indicatorIds,
-        blockedReason: `A04 prerequisite "${blocker.indicatorKey}" is ${blocker.measurementState}.`,
+        blockedReason: `A03 mandatory limiting condition "${blocker.indicatorKey}" is ${blocker.measurementState}.`,
         trustCeiling,
         vetoTriggered: true,
-        formulaTrace: `A04 -> null (prerequisite ${blocker.indicatorKey}=${blocker.measurementState})`,
+        formulaTrace: `A03 -> null (condition ${blocker.indicatorKey}=${blocker.measurementState})`,
         empiricalStatus: 'not_validated',
       };
     }
     const itemValues = Object.fromEntries(
       indicators.map((i) => [i.indicatorKey, i.normalizedValue])
     );
-    const r07A04 = evaluateRuleMathModel('A04', null, {
+    const r07A03 = evaluateRuleMathModel('A03', null, {
       itemValues,
       vetoThreshold,
     });
-    const vetoTriggered = Boolean(r07A04.r07Output?.q01AggregationOutput?.vetoTriggered);
+    if (!r07A03.valid) {
+      throw new Q01ScaleCompatibilityError(
+        'QI04',
+        'ratio',
+        `A03 failed: ${r07A03.reason}`
+      );
+    }
+    const vetoTriggered = Boolean(r07A03.r07Output?.q01AggregationOutput?.vetoTriggered);
     const hasProvisional = indicators.some((i) => i.measurementState === 'provisional');
     return {
       dimensionRecordId: recordId,
@@ -514,23 +601,23 @@ export function aggregateQ01Dimension(
       property,
       dimensionType,
       measurementState: hasProvisional ? 'provisional' : 'measured',
-      scalarValue: r07A04.normalizedValue,
+      scalarValue: r07A03.normalizedValue,
       vectorValues: itemValues,
-      aggregationMethodId: 'A04',
+      aggregationMethodId: 'A03',
       weightingPolicyId: null,
       indicatorIds,
       blockedReason: vetoTriggered
-        ? `A04 minimum ${r07A04.normalizedValue} below vetoThreshold=${vetoThreshold}.`
+        ? `A03 limiting-factor minimum ${r07A03.normalizedValue} below vetoThreshold=${vetoThreshold}.`
         : null,
       trustCeiling,
       vetoTriggered,
-      formulaTrace: r07A04.formulaTrace,
+      formulaTrace: r07A03.formulaTrace,
       empiricalStatus: 'not_validated',
     };
   }
 
-  // A05 Alternative Sufficient Envelope
-  if (aggregationMethodId === 'A05') {
+  // A04: Alternative Sufficient Pathway Aggregation (maximum of genuinely sufficient alternatives)
+  if (aggregationMethodId === 'A04') {
     const usableChannels = indicators.filter(
       (i) =>
         (i.measurementState === 'measured' || i.measurementState === 'provisional') &&
@@ -540,8 +627,133 @@ export function aggregateQ01Dimension(
     const itemValues = Object.fromEntries(
       usableChannels.map((i) => [i.indicatorKey, i.normalizedValue])
     );
-    const r07A05 = evaluateRuleMathModel('A05', null, { itemValues });
-    if (!r07A05.valid || r07A05.normalizedValue === null) {
+    const r07A04 = evaluateRuleMathModel('A04', null, {
+      itemValues,
+      sufficientAlternativeKeys,
+      sufficiencyThreshold,
+    });
+    if (!r07A04.valid || r07A04.normalizedValue === null) {
+      return {
+        dimensionRecordId: recordId,
+        indexId,
+        dimensionId,
+        entityId,
+        property,
+        dimensionType,
+        measurementState: 'missing',
+        scalarValue: null,
+        vectorValues: Object.fromEntries(indicators.map((i) => [i.indicatorKey, i.normalizedValue])),
+        aggregationMethodId: 'A04',
+        weightingPolicyId: null,
+        indicatorIds,
+        blockedReason: r07A04.reason || 'A04: zero genuinely sufficient alternative channels.',
+        trustCeiling,
+        formulaTrace: r07A04.formulaTrace,
+        empiricalStatus: 'not_validated',
+      };
+    }
+    const allowedSet = sufficientAlternativeKeys ? new Set(sufficientAlternativeKeys) : null;
+    const qualifyingChannels = usableChannels.filter(
+      (c) =>
+        (!allowedSet || allowedSet.has(c.indicatorKey)) &&
+        (typeof sufficiencyThreshold !== 'number' ||
+          (c.normalizedValue as number) >= sufficiencyThreshold)
+    );
+    const bestState = qualifyingChannels.some((c) => c.measurementState === 'measured')
+      ? 'measured'
+      : 'provisional';
+    return {
+      dimensionRecordId: recordId,
+      indexId,
+      dimensionId,
+      entityId,
+      property,
+      dimensionType,
+      measurementState: bestState,
+      scalarValue: r07A04.normalizedValue,
+      vectorValues: Object.fromEntries(indicators.map((i) => [i.indicatorKey, i.normalizedValue])),
+      aggregationMethodId: 'A04',
+      weightingPolicyId: null,
+      indicatorIds,
+      blockedReason: null,
+      trustCeiling: bestState === 'measured' ? 'usable' : trustCeiling,
+      formulaTrace: r07A04.formulaTrace,
+      empiricalStatus: 'not_validated',
+    };
+  }
+
+  // A05: Conditional Aggregation with Explicit Prerequisite States
+  if (aggregationMethodId === 'A05') {
+    if (
+      !prerequisiteStates ||
+      prerequisiteStates.length === 0 ||
+      (conditionalSubAggregationMethodId !== 'A01' &&
+        conditionalSubAggregationMethodId !== 'A02' &&
+        conditionalSubAggregationMethodId !== 'A03' &&
+        conditionalSubAggregationMethodId !== 'A04')
+    ) {
+      throw new Q01ScaleCompatibilityError(
+        'QI04',
+        'ratio',
+        'A05 conditional aggregation strictly requires non-empty prerequisiteStates and explicit conditionalSubAggregationMethodId ("A01" | "A02" | "A03" | "A04"); undocumented fallback is forbidden.'
+      );
+    }
+
+    const failedPrereq = prerequisiteStates.find((p) => p.state === 'failed');
+    if (failedPrereq) {
+      return {
+        dimensionRecordId: recordId,
+        indexId,
+        dimensionId,
+        entityId,
+        property,
+        dimensionType,
+        measurementState: 'excluded',
+        scalarValue: null,
+        vectorValues: Object.fromEntries(indicators.map((i) => [i.indicatorKey, i.normalizedValue])),
+        aggregationMethodId: 'A05',
+        weightingPolicyId: (weightingPolicyId as Q01WeightingPolicyId | null) ?? null,
+        indicatorIds,
+        blockedReason: `A05 prerequisite "${failedPrereq.id}" failed (${failedPrereq.reason ?? 'failed'}).`,
+        trustCeiling,
+        vetoTriggered: true,
+        prerequisiteOutcome: 'failed',
+        formulaTrace: `A05 -> excluded (prerequisite ${failedPrereq.id}=failed)`,
+        empiricalStatus: 'not_validated',
+      };
+    }
+
+    const indetPrereq = prerequisiteStates.find((p) => p.state === 'indeterminate');
+    if (indetPrereq) {
+      return {
+        dimensionRecordId: recordId,
+        indexId,
+        dimensionId,
+        entityId,
+        property,
+        dimensionType,
+        measurementState: 'indeterminate',
+        scalarValue: null,
+        vectorValues: Object.fromEntries(indicators.map((i) => [i.indicatorKey, i.normalizedValue])),
+        aggregationMethodId: 'A05',
+        weightingPolicyId: (weightingPolicyId as Q01WeightingPolicyId | null) ?? null,
+        indicatorIds,
+        blockedReason: `A05 prerequisite "${indetPrereq.id}" indeterminate (distinct from failed/0).`,
+        trustCeiling,
+        vetoTriggered: false,
+        prerequisiteOutcome: 'indeterminate',
+        formulaTrace: `A05 -> indeterminate (prerequisite ${indetPrereq.id}=indeterminate)`,
+        empiricalStatus: 'not_validated',
+      };
+    }
+
+    const activeCond = indicators.filter(
+      (i) =>
+        (i.measurementState === 'measured' || i.measurementState === 'provisional') &&
+        typeof i.normalizedValue === 'number' &&
+        Number.isFinite(i.normalizedValue)
+    );
+    if (activeCond.length === 0) {
       return {
         dimensionRecordId: recordId,
         indexId,
@@ -553,17 +765,62 @@ export function aggregateQ01Dimension(
         scalarValue: null,
         vectorValues: Object.fromEntries(indicators.map((i) => [i.indicatorKey, i.normalizedValue])),
         aggregationMethodId: 'A05',
-        weightingPolicyId: null,
+        weightingPolicyId: (weightingPolicyId as Q01WeightingPolicyId | null) ?? null,
         indicatorIds,
-        blockedReason: 'A05: zero usable alternative channels.',
+        blockedReason: `A05 prerequisites fulfilled but zero usable indicators for ${conditionalSubAggregationMethodId}.`,
         trustCeiling,
-        formulaTrace: r07A05.formulaTrace,
+        prerequisiteOutcome: 'fulfilled',
+        formulaTrace: 'A05 -> missing (0 active indicators)',
         empiricalStatus: 'not_validated',
       };
     }
-    const bestState = usableChannels.some((c) => c.measurementState === 'measured')
-      ? 'measured'
-      : 'provisional';
+
+    let condResolvedWeights: Record<string, number> | null = null;
+    if (conditionalSubAggregationMethodId === 'A01' || conditionalSubAggregationMethodId === 'A02') {
+      if (conditionalSubAggregationMethodId === 'A02') {
+        const neg = activeCond.find((i) => (i.normalizedValue as number) < 0);
+        if (neg) {
+          throw new Q01ScaleCompatibilityError(
+            'QI03',
+            neg.scale.scaleType,
+            `A05(sub=A02) rejects negative input on "${neg.indicatorKey}".`
+          );
+        }
+      }
+      const wRes = resolveQ01ExplicitWeights({
+        weightingPolicyId,
+        itemKeys: activeCond.map((i) => i.indicatorKey),
+        explicitWeights,
+        usagePolicyTier,
+        explicitDeclarationRationale,
+        criticalityScores,
+        dependabilityScores,
+        spreadMetrics,
+        methodologicalConventionId,
+        calibrationEvidenceId,
+      });
+      condResolvedWeights = wRes.normalizedWeights;
+    }
+
+    const itemValues = Object.fromEntries(activeCond.map((i) => [i.indicatorKey, i.normalizedValue]));
+    const r07A05 = evaluateRuleMathModel('A05', null, {
+      itemValues,
+      weights: condResolvedWeights ?? undefined,
+      prerequisiteStates,
+      conditionalSubAggregationMethodId,
+      vetoThreshold,
+      sufficientAlternativeKeys,
+      sufficiencyThreshold,
+    });
+    if (!r07A05.valid) {
+      throw new Q01ScaleCompatibilityError(
+        'QI04',
+        'ratio',
+        `A05(${conditionalSubAggregationMethodId}) failed: ${r07A05.reason}`
+      );
+    }
+    const out = r07A05.r07Output?.q01AggregationOutput;
+    const hasProvisional = activeCond.some((i) => i.measurementState === 'provisional');
     return {
       dimensionRecordId: recordId,
       indexId,
@@ -571,32 +828,55 @@ export function aggregateQ01Dimension(
       entityId,
       property,
       dimensionType,
-      measurementState: bestState,
+      measurementState: hasProvisional ? 'provisional' : 'measured',
       scalarValue: r07A05.normalizedValue,
       vectorValues: Object.fromEntries(indicators.map((i) => [i.indicatorKey, i.normalizedValue])),
       aggregationMethodId: 'A05',
-      weightingPolicyId: null,
+      weightingPolicyId: (weightingPolicyId as Q01WeightingPolicyId | null) ?? null,
       indicatorIds,
       blockedReason: null,
-      trustCeiling: bestState === 'measured' ? 'usable' : trustCeiling,
+      trustCeiling,
+      vetoTriggered: out?.vetoTriggered,
+      zeroCollapseOccurred: out?.zeroCollapseOccurred,
+      prerequisiteOutcome: 'fulfilled',
+      resolvedWeights: condResolvedWeights,
       formulaTrace: r07A05.formulaTrace,
       empiricalStatus: 'not_validated',
     };
   }
 
-  // A06 Multiplicative Interaction Modifier (separate baseline vs modified + K05 idempotency check)
+  // A06: Sequential Transformation Aggregation (strict ordered steps + K05 idempotency)
   if (aggregationMethodId === 'A06') {
-    if (
-      transitionAudit &&
-      k05RuleOrderKeyToApply &&
-      transitionAudit.alreadyAppliedK05OrderKeys.includes(k05RuleOrderKeyToApply)
-    ) {
-      throw new Q01IndependenceViolationError(
-        `QI06 violation: K05 modifier "${k05RuleOrderKeyToApply}" was already resolved in K05 PML and cannot be re-applied in A06.`
+    const candidateKeysToCheck = [
+      ...(k05RuleOrderKeyToApply ? [k05RuleOrderKeyToApply] : []),
+      ...((transformationSteps ?? [])
+        .map((s) => s.k05OrderKey)
+        .filter((k): k is string => Boolean(k))),
+    ];
+    if (transitionAudit) {
+      const dupKey = candidateKeysToCheck.find((k) =>
+        transitionAudit.alreadyAppliedK05OrderKeys.includes(k)
+      );
+      if (dupKey) {
+        throw new Q01IndependenceViolationError(
+          `QI06 violation: K05 modifier "${dupKey}" was already resolved in K05 PML and cannot be re-applied in A06.`
+        );
+      }
+    }
+
+    if (!transformationSteps || transformationSteps.length === 0) {
+      throw new Q01ScaleCompatibilityError(
+        'QI04',
+        'ratio',
+        'A06 sequential transformation requires non-empty ordered transformationSteps (undocumented fallback multiplier is forbidden).'
       );
     }
+
     const baseInd = indicators.find(
-      (i) => typeof i.normalizedValue === 'number' && Number.isFinite(i.normalizedValue)
+      (i) =>
+        (i.measurementState === 'measured' || i.measurementState === 'provisional') &&
+        typeof i.normalizedValue === 'number' &&
+        Number.isFinite(i.normalizedValue)
     );
     if (!baseInd || baseInd.normalizedValue === null) {
       return {
@@ -617,16 +897,22 @@ export function aggregateQ01Dimension(
         originalStateValue: null,
         modificationMultiplier: null,
         modifiedStateValue: null,
+        appliedStepsTrace: [],
         formulaTrace: 'A06 -> missing baseline',
         empiricalStatus: 'not_validated',
       };
     }
-    const mult = modifierMultiplier ?? 1;
+
     const r07A06 = evaluateRuleMathModel('A06', baseInd.normalizedValue, {
-      modifierMultiplier: mult,
-      minMultiplier,
-      maxMultiplier,
+      transformationSteps,
     });
+    if (!r07A06.valid) {
+      throw new Q01ScaleCompatibilityError(
+        'QI04',
+        'ratio',
+        `A06 failed: ${r07A06.reason}`
+      );
+    }
     const out = r07A06.r07Output?.q01AggregationOutput;
     return {
       dimensionRecordId: recordId,
@@ -644,14 +930,116 @@ export function aggregateQ01Dimension(
       blockedReason: null,
       trustCeiling,
       originalStateValue: out?.originalStateValue ?? baseInd.normalizedValue,
-      modificationMultiplier: out?.modificationMultiplier ?? mult,
       modifiedStateValue: out?.modifiedStateValue ?? r07A06.normalizedValue,
+      appliedStepsTrace: out?.appliedStepsTrace ?? [],
       formulaTrace: r07A06.formulaTrace,
       empiricalStatus: 'not_validated',
     };
   }
 
-  // A01, A02, A03, A07: require explicit weights & active numeric values
+  // A07: Bounded Interaction Aggregation (strict finite interaction bounds required)
+  if (aggregationMethodId === 'A07') {
+    if (
+      typeof interactionMinBound !== 'number' ||
+      !Number.isFinite(interactionMinBound) ||
+      typeof interactionMaxBound !== 'number' ||
+      !Number.isFinite(interactionMaxBound) ||
+      interactionMinBound > interactionMaxBound
+    ) {
+      throw new Q01ScaleCompatibilityError(
+        'QI04',
+        'ratio',
+        'A07 bounded interaction aggregation strictly rejects unbounded or missing interactionMinBound/interactionMaxBound.'
+      );
+    }
+    if (interactionTerm === undefined && interactionMatrix === undefined) {
+      throw new Q01ScaleCompatibilityError(
+        'QI04',
+        'ratio',
+        'A07 bounded interaction aggregation requires explicit interactionTerm or interactionMatrix.'
+      );
+    }
+
+    const activeInds = indicators.filter(
+      (i) =>
+        (i.measurementState === 'measured' || i.measurementState === 'provisional') &&
+        typeof i.normalizedValue === 'number' &&
+        Number.isFinite(i.normalizedValue)
+    );
+    if (activeInds.length === 0 && (typeof baseScalar !== 'number' || !Number.isFinite(baseScalar))) {
+      return {
+        dimensionRecordId: recordId,
+        indexId,
+        dimensionId,
+        entityId,
+        property,
+        dimensionType,
+        measurementState: 'missing',
+        scalarValue: null,
+        vectorValues: Object.fromEntries(indicators.map((i) => [i.indicatorKey, i.normalizedValue])),
+        aggregationMethodId: 'A07',
+        weightingPolicyId: (weightingPolicyId as Q01WeightingPolicyId | null) ?? null,
+        indicatorIds,
+        blockedReason: 'A07 requires active numeric indicators or finite baseScalar.',
+        trustCeiling,
+        formulaTrace: 'A07 -> missing baseline',
+        empiricalStatus: 'not_validated',
+      };
+    }
+
+    let resolvedWeights: Record<string, number> | null = null;
+    if (baseScalar === undefined && activeInds.length > 0) {
+      const wRes = resolveQ01ExplicitWeights({
+        weightingPolicyId,
+        itemKeys: activeInds.map((i) => i.indicatorKey),
+        explicitWeights,
+        usagePolicyTier,
+        explicitDeclarationRationale,
+        criticalityScores,
+        dependabilityScores,
+        spreadMetrics,
+        methodologicalConventionId,
+        calibrationEvidenceId,
+      });
+      resolvedWeights = wRes.normalizedWeights;
+    }
+
+    const itemValues = Object.fromEntries(activeInds.map((i) => [i.indicatorKey, i.normalizedValue]));
+    const r07A07 = evaluateRuleMathModel('A07', null, {
+      itemValues,
+      weights: resolvedWeights ?? undefined,
+      baseScalar,
+      interactionTerm,
+      interactionMatrix,
+      interactionMinBound,
+      interactionMaxBound,
+    });
+    if (!r07A07.valid) {
+      throw new Q01ScaleCompatibilityError('QI04', 'ratio', `A07 failed: ${r07A07.reason}`);
+    }
+    const hasProvisional = activeInds.some((i) => i.measurementState === 'provisional');
+    return {
+      dimensionRecordId: recordId,
+      indexId,
+      dimensionId,
+      entityId,
+      property,
+      dimensionType,
+      measurementState: hasProvisional ? 'provisional' : 'measured',
+      scalarValue: r07A07.normalizedValue,
+      vectorValues: Object.fromEntries(indicators.map((i) => [i.indicatorKey, i.normalizedValue])),
+      aggregationMethodId: 'A07',
+      weightingPolicyId: resolvedWeights ? (weightingPolicyId as Q01WeightingPolicyId) : null,
+      indicatorIds,
+      blockedReason: null,
+      trustCeiling,
+      resolvedWeights,
+      formulaTrace: r07A07.formulaTrace,
+      empiricalStatus: 'not_validated',
+    };
+  }
+
+  // A01, A02: require explicit weights & active numeric values
   if (aggSpec.requiresExplicitWeights && !weightingPolicyId) {
     throw new Q01ScaleCompatibilityError(
       'QI04',
@@ -688,7 +1076,6 @@ export function aggregateQ01Dimension(
     };
   }
 
-  // Validate domain guards explicitly BEFORE calling R07 so violations raise crisp typed errors
   if (aggregationMethodId === 'A02') {
     const neg = activeIndicators.find((i) => (i.normalizedValue as number) < 0);
     if (neg) {
@@ -696,16 +1083,6 @@ export function aggregateQ01Dimension(
         'QI03',
         neg.scale.scaleType,
         `A02 weighted geometric mean rejects negative input on "${neg.indicatorKey}" (${neg.normalizedValue}).`
-      );
-    }
-  }
-  if (aggregationMethodId === 'A03') {
-    const nonPos = activeIndicators.find((i) => (i.normalizedValue as number) <= 0);
-    if (nonPos) {
-      throw new Q01ScaleCompatibilityError(
-        'QI04',
-        nonPos.scale.scaleType,
-        `A03 weighted harmonic mean requires strictly positive inputs (> 0); received ${nonPos.normalizedValue} on "${nonPos.indicatorKey}".`
       );
     }
   }
@@ -720,6 +1097,8 @@ export function aggregateQ01Dimension(
     criticalityScores,
     dependabilityScores,
     spreadMetrics,
+    methodologicalConventionId,
+    calibrationEvidenceId,
   });
 
   const itemValues = Object.fromEntries(
@@ -728,7 +1107,6 @@ export function aggregateQ01Dimension(
   const r07Agg = evaluateRuleMathModel(aggregationMethodId, null, {
     itemValues,
     weights: resolvedWeightsResult.normalizedWeights,
-    regimeBands,
   });
 
   if (!r07Agg.valid) {
@@ -760,6 +1138,53 @@ export function aggregateQ01Dimension(
     zeroCollapseOccurred: out?.zeroCollapseOccurred,
     resolvedWeights: resolvedWeightsResult.normalizedWeights,
     formulaTrace: r07Agg.formulaTrace,
+    empiricalStatus: 'not_validated',
+  };
+}
+
+/**
+ * Separately identified optional mathematical model (NOT A01–A08).
+ * Weighted harmonic mean requiring strictly positive inputs > 0 and explicit weights.
+ */
+export function evaluateWeightedHarmonicMean(params: {
+  itemValues: Readonly<Record<string, number>>;
+  weightingPolicyId: Q01WeightingPolicyId | string;
+  explicitWeights?: Readonly<Record<string, number>> | null;
+  explicitDeclarationRationale?: string;
+  usagePolicyTier?: Q01UsagePolicyTier;
+  calibrationEvidenceId?: string | null;
+}): {
+  modelId: 'weighted_harmonic_mean';
+  scalarValue: number;
+  resolvedWeights: Record<string, number>;
+  formulaTrace: string;
+  empiricalStatus: 'not_validated';
+} {
+  const keys = Object.keys(params.itemValues).sort((a, b) => a.localeCompare(b));
+  const resolvedWeights = resolveQ01ExplicitWeights({
+    weightingPolicyId: params.weightingPolicyId,
+    itemKeys: keys,
+    explicitWeights: params.explicitWeights,
+    explicitDeclarationRationale: params.explicitDeclarationRationale,
+    usagePolicyTier: params.usagePolicyTier,
+    calibrationEvidenceId: params.calibrationEvidenceId,
+  });
+  const res = evaluateRuleMathModel('weighted_harmonic_mean', null, {
+    itemValues: params.itemValues,
+    weights: resolvedWeights.normalizedWeights,
+  });
+  if (!res.valid || res.normalizedValue === null) {
+    throw new Q01ScaleCompatibilityError(
+      'QI04',
+      'ratio',
+      `weighted_harmonic_mean failed: ${res.reason}`
+    );
+  }
+  return {
+    modelId: 'weighted_harmonic_mean',
+    scalarValue: res.normalizedValue,
+    resolvedWeights: resolvedWeights.normalizedWeights,
+    formulaTrace: res.formulaTrace,
     empiricalStatus: 'not_validated',
   };
 }

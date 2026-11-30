@@ -50,6 +50,7 @@ import {
   Q01_IMD_SCHEMA_VERSION,
   Q01_QIP_SCHEMA_VERSION,
   Q01_REGISTRY_VERSION,
+  Q01UsagePolicyBlockedError,
   type IndexDefinition,
   type Q01ChannelBalanceRecord,
   type Q01CompletenessProfile,
@@ -143,6 +144,7 @@ function getMetricStr(ev: CanonicalEvidenceObject | undefined, metric: string): 
 
 export function buildQ01SyntheticDemoImdSuite(): {
   compensatoryLinearImd: IndexDefinition;
+  experimentalW05Imd: IndexDefinition;
   experimentalW06Imd: IndexDefinition;
   nonlinearVetoImd: IndexDefinition;
 } {
@@ -195,7 +197,7 @@ export function buildQ01SyntheticDemoImdSuite(): {
           },
           {
             indicatorKey: 'syn_cap_beta',
-            label: 'Synthetic Capacity Beta (Anchored N08)',
+            label: 'Synthetic Capacity Beta (Piecewise N07)',
             property: 'capacity',
             scale: {
               scaleType: 'bounded_interval',
@@ -205,7 +207,7 @@ export function buildQ01SyntheticDemoImdSuite(): {
               isCardinalized: false,
               bounds: { min: 0, max: 1 },
             },
-            normalizationMethodId: 'N08',
+            normalizationMethodId: 'N07',
             requiredFrame: 'vedic_lahiri',
             temporalScope: 'natal_invariant',
             observationCodes: ['SYNTHETIC_PROBE'],
@@ -256,17 +258,18 @@ export function buildQ01SyntheticDemoImdSuite(): {
     empiricalStatus: 'not_validated',
   };
 
-  const experimentalW06Imd: IndexDefinition = {
+  const experimentalW05Imd: IndexDefinition = {
     schemaVersion: Q01_IMD_SCHEMA_VERSION,
-    indexId: 'SYNTHETIC_ONLY_imd_experimental_w06_v1',
-    name: '[SYNTHETIC_ONLY] Experimental W06 Weighting Probe',
+    indexId: 'SYNTHETIC_ONLY_imd_experimental_w05_v1',
+    name: '[SYNTHETIC_ONLY] Experimental W05 Research Weighting Probe',
     version: '1.0.0',
     description:
-      'SYNTHETIC_ONLY experimental-tier index testing W06 custom weighting policy eligibility isolation (blocked outside experimental tier).',
+      'SYNTHETIC_ONLY experimental-tier index testing W05 expert-proposed research weighting isolation (blocked outside experimental/diagnostic tier).',
     targetScope: 'synthetic_fixture',
     isSyntheticFixture: true,
     notAstrologicallyValidated: true,
     usagePolicyTier: 'experimental',
+    modelClass: 'experimental_composite',
     allowedFrames: ['vedic_lahiri'],
     temporalScope: 'natal_invariant',
     allowCrossFrameContract: null,
@@ -274,14 +277,14 @@ export function buildQ01SyntheticDemoImdSuite(): {
     strictNonProvisional: false,
     dimensions: [
       {
-        dimensionId: 'syn_dim_exp_w06',
-        label: 'Synthetic W06 Experimental Dimension',
+        dimensionId: 'syn_dim_exp_w05',
+        label: 'Synthetic W05 Experimental Dimension',
         property: 'potency',
         dimensionType: 'compensatory',
         mandatory: true,
         optionalRedistributable: false,
         aggregationMethodId: 'A01',
-        weightingPolicyId: 'W06',
+        weightingPolicyId: 'W05',
         explicitWeights: { syn_pot_1: 0.7, syn_pot_2: 0.3 },
         indicatorSpecs: [
           {
@@ -326,10 +329,49 @@ export function buildQ01SyntheticDemoImdSuite(): {
       },
     ],
     topLevelAggregationMethodId: 'A01',
+    topLevelWeightingPolicyId: 'W05',
+    topLevelWeights: { syn_dim_exp_w05: 1.0 },
+    compositeAggregationAuthorized: false,
+    nonCompositeReason: 'Experimental W05 research probe only.',
+    empiricalStatus: 'not_validated',
+  };
+
+  const experimentalW06Imd: IndexDefinition = {
+    schemaVersion: Q01_IMD_SCHEMA_VERSION,
+    indexId: 'SYNTHETIC_ONLY_imd_experimental_w06_v1',
+    name: '[SYNTHETIC_ONLY] Uncalibrated W06 Fail-Closed Probe',
+    version: '1.0.0',
+    description:
+      'SYNTHETIC_ONLY uncalibrated W06 schema probe verifying fail-closed rejection until an empirical calibrationEvidenceId dataset exists.',
+    targetScope: 'synthetic_fixture',
+    isSyntheticFixture: true,
+    notAstrologicallyValidated: true,
+    usagePolicyTier: 'experimental',
+    modelClass: 'empirically_supported_predictive_model',
+    allowedFrames: ['vedic_lahiri'],
+    temporalScope: 'natal_invariant',
+    allowCrossFrameContract: null,
+    allowProvisionalEvidence: true,
+    strictNonProvisional: false,
+    dimensions: [
+      {
+        dimensionId: 'syn_dim_exp_w06',
+        label: 'Synthetic W06 Empirical Probe Dimension',
+        property: 'potency',
+        dimensionType: 'compensatory',
+        mandatory: true,
+        optionalRedistributable: false,
+        aggregationMethodId: 'A01',
+        weightingPolicyId: 'W06',
+        explicitWeights: { syn_pot_1: 0.7, syn_pot_2: 0.3 },
+        indicatorSpecs: experimentalW05Imd.dimensions[0].indicatorSpecs,
+      },
+    ],
+    topLevelAggregationMethodId: 'A01',
     topLevelWeightingPolicyId: 'W06',
     topLevelWeights: { syn_dim_exp_w06: 1.0 },
     compositeAggregationAuthorized: false,
-    nonCompositeReason: 'Experimental W06 probe only.',
+    nonCompositeReason: 'Uncalibrated W06 fail-closed probe only.',
     empiricalStatus: 'not_validated',
   };
 
@@ -351,13 +393,13 @@ export function buildQ01SyntheticDemoImdSuite(): {
     strictNonProvisional: false,
     dimensions: [
       {
-        dimensionId: 'syn_dim_prereq_a04',
-        label: 'Synthetic Mandatory Prerequisite Dimension (A04)',
+        dimensionId: 'syn_dim_prereq_a03',
+        label: 'Synthetic Mandatory Prerequisite Dimension (A03)',
         property: 'integrity',
         dimensionType: 'mandatory_prerequisite',
         mandatory: true,
         optionalRedistributable: false,
-        aggregationMethodId: 'A04',
+        aggregationMethodId: 'A03',
         weightingPolicyId: null,
         explicitWeights: null,
         indicatorSpecs: [
@@ -385,13 +427,13 @@ export function buildQ01SyntheticDemoImdSuite(): {
     ],
     topLevelAggregationMethodId: 'A02',
     topLevelWeightingPolicyId: 'W01',
-    topLevelWeights: { syn_dim_prereq_a04: 1.0 },
+    topLevelWeights: { syn_dim_prereq_a03: 1.0 },
     compositeAggregationAuthorized: false,
     nonCompositeReason: 'Synthetic non-linear demonstration only.',
     empiricalStatus: 'not_validated',
   };
 
-  return { compensatoryLinearImd, experimentalW06Imd, nonlinearVetoImd };
+  return { compensatoryLinearImd, experimentalW05Imd, experimentalW06Imd, nonlinearVetoImd };
 }
 
 // ============================================================================
@@ -620,11 +662,12 @@ export interface Q01FullDiagnosticOutput {
     bannerNotice: string;
     imds: ReturnType<typeof buildQ01SyntheticDemoImdSuite>;
     aggregationMatrixA01ToA08: Record<string, number | null>;
-    weightingMatrixW01ToW06: Record<string, Record<string, number>>;
+    weightingMatrixW01ToW06: Record<string, Record<string, number | string>>;
     channelBalanceHighTension: Q01ChannelBalanceRecord;
     rankingByMode: Record<string, Q01RankingResult>;
     linearTraceA01: Q01ContributionTrace;
     nonlinearRefusalTraceA02: Q01ContributionTrace;
+    nonlinearRefusalTraceA03: Q01ContributionTrace;
     nonlinearRefusalTraceA04: Q01ContributionTrace;
     controlledExperiments6Modes: Q01ExperimentRun[];
   };
@@ -917,18 +960,32 @@ export function evaluateQ01FromK07Bundle(
   for (const dim of realImd.dimensions) assertDimensionPropertyIsolation(dim);
 
   const syntheticSuite = buildQ01SyntheticDemoImdSuite();
-  for (const synImd of Object.values(syntheticSuite)) {
-    registerQ01IndexDefinition(synImd);
+  registerQ01IndexDefinition(syntheticSuite.compensatoryLinearImd);
+  registerQ01IndexDefinition(syntheticSuite.experimentalW05Imd);
+  registerQ01IndexDefinition(syntheticSuite.nonlinearVetoImd);
+
+  let w06UncalibratedProbeBlocked = false;
+  try {
+    validateQ01IndexDefinition(syntheticSuite.experimentalW06Imd);
+  } catch (err) {
+    if (err instanceof Q01UsagePolicyBlockedError) {
+      w06UncalibratedProbeBlocked = true;
+    } else {
+      throw err;
+    }
   }
 
   const indexDefinitions: IndexDefinition[] = [
     realImd,
     syntheticSuite.compensatoryLinearImd,
-    syntheticSuite.experimentalW06Imd,
+    syntheticSuite.experimentalW05Imd,
     syntheticSuite.nonlinearVetoImd,
   ];
-  // Verify consumer policy blocks fail closed without throwing globally
-  const consumerPolicyCheck = checkQ01UsagePolicy(realImd.indexId, 'consumer');
+  // Verify 6-class consumer disclosure rules & W06 fail-closed isolation without throwing globally
+  const consumerWithoutDisclosureCheck = checkQ01UsagePolicy(realImd.indexId, 'consumer');
+  const consumerWithDisclosureCheck = checkQ01UsagePolicy(realImd.indexId, 'consumer', {
+    consumerDisclosureVerified: true,
+  });
   const w06AnalyticalCheck = checkQ01UsagePolicy('W06', 'analytical');
   stageTelemetry.push({
     stageNumber: 1,
@@ -937,8 +994,10 @@ export function evaluateQ01FromK07Bundle(
     summaryCounts: {
       indexDefinitionsCount: indexDefinitions.length,
       r07ModelCount: Q01_R07_MATH_MODEL_SPECS.length,
-      consumerPolicyBlocked: !consumerPolicyCheck.eligible,
+      consumerPolicyBlocked: !consumerWithoutDisclosureCheck.eligible,
+      consumerWithDisclosureAllowed: consumerWithDisclosureCheck.eligible,
       w06AnalyticalBlocked: !w06AnalyticalCheck.eligible,
+      w06UncalibratedProbeBlocked,
     },
   });
 
@@ -1454,7 +1513,7 @@ export function evaluateQ01FromK07Bundle(
   });
   indicatorRecords.push(qirD1Dci);
 
-  // Real-chart N07 K05 qualification three-valued record
+  // Real-chart K05 three-valued qualification record (explicitly non-cardinal logical mechanism)
   const firstQual =
     bundle.k05Interaction.qualificationRecords.evaluations.find(
       (e) => e.combinedResult === true && e.qualifyingEvidenceIds.length > 0
@@ -1468,8 +1527,8 @@ export function evaluateQ01FromK07Bundle(
     k03Authority: bundle.k03Authority,
     candidate: {
       indexId: realImd.indexId,
-      dimensionId: 'dim_config_existence_n07',
-      indicatorKey: 'k05_configuration_existence_n07',
+      dimensionId: 'dim_config_existence_qual',
+      indicatorKey: 'k05_configuration_existence_qual',
       entityRef: {
         type: 'configuration',
         id: firstQual?.targetEntity.id ?? 'cfg:none',
@@ -1487,7 +1546,7 @@ export function evaluateQ01FromK07Bundle(
       dimensionType: 'non_aggregatable',
       scale: {
         scaleType: 'binary',
-        unit: 'three_valued_truth',
+        unit: 'three_valued_logic_non_cardinal',
         polarity: 'neutral',
         orientation: 'higher_is_stronger',
         isCardinalized: false,
@@ -1498,7 +1557,7 @@ export function evaluateQ01FromK07Bundle(
       allowProvisionalEvidence: true,
       strictNonProvisional: false,
       usagePolicyTier: 'analytical',
-      normalizationMethodId: 'N07',
+      normalizationMethodId: 'k05_three_valued_qualification',
       aggregationMethodId: 'A08',
       evidenceIds: qualEvIds.length > 0 ? qualEvIds : vedicChartEvidence ? [vedicChartEvidence.evidenceId] : [],
       rawNumericPresent: firstQual !== undefined,
@@ -1508,21 +1567,21 @@ export function evaluateQ01FromK07Bundle(
   }).audit;
   gatingAuditRecords.push(qualGate);
 
-  const qirQualN07 = buildQuantitativeIndicatorRecord({
+  const qirQualK05 = buildQuantitativeIndicatorRecord({
     indexId: realImd.indexId,
-    dimensionId: 'dim_config_existence_n07',
+    dimensionId: 'dim_config_existence_qual',
     spec: {
-      indicatorKey: 'k05_configuration_existence_n07',
+      indicatorKey: 'k05_configuration_existence_qual',
       property: 'existence',
       scale: {
         scaleType: 'binary',
-        unit: 'three_valued_truth',
+        unit: 'three_valued_logic_non_cardinal',
         polarity: 'neutral',
         orientation: 'higher_is_stronger',
         isCardinalized: false,
         bounds: { min: 0, max: 1 },
       },
-      normalizationMethodId: 'N07',
+      normalizationMethodId: 'k05_three_valued_qualification',
     },
     entityRef: {
       type: 'configuration',
@@ -1532,9 +1591,9 @@ export function evaluateQ01FromK07Bundle(
     gatingAudit: qualGate,
     rawValue: firstQual?.combinedResult ?? 'indeterminate',
   });
-  indicatorRecords.push(qirQualN07);
+  indicatorRecords.push(qirQualK05);
 
-  // Build SYNTHETIC_ONLY indicators covering N01–N08 (including N08 piecewise anchors & N06 density)
+  // Build SYNTHETIC_ONLY indicators covering N01–N08 (N07 piecewise knots, N08 distribution-relative, N06 saturation)
   const synEntityRef: EvidenceEntityRef = {
     type: 'planet',
     id: 'SyntheticEntity_A',
@@ -1568,7 +1627,7 @@ export function evaluateQ01FromK07Bundle(
     rawValue: 7.2,
     normalizationContext: { threshold: 6.0, minValue: 0, clampBounds: { min: 0, max: 2 } },
   });
-  const synQirBetaN08 = buildQuantitativeIndicatorRecord({
+  const synQirBetaN07 = buildQuantitativeIndicatorRecord({
     indexId: syntheticSuite.compensatoryLinearImd.indexId,
     dimensionId: 'syn_dim_capacity_a01',
     spec: syntheticSuite.compensatoryLinearImd.dimensions[0].indicatorSpecs[1],
@@ -1581,7 +1640,8 @@ export function evaluateQ01FromK07Bundle(
         { x: 0.5, y: 0.4 },
         { x: 1.0, y: 1.0 },
       ],
-      provenanceNote: 'SYNTHETIC_ONLY piecewise calibration knots (uncalibrated demo)',
+      boundarySemantics: 'clamp',
+      provenanceNote: 'SYNTHETIC_ONLY N07 piecewise calibration knots (uncalibrated demo)',
     },
   });
   const synQirGammaN06 = buildQuantitativeIndicatorRecord({
@@ -1604,16 +1664,47 @@ export function evaluateQ01FromK07Bundle(
     gatingAudit: synGateAnchor,
     rawValue: 4,
     normalizationContext: {
-      safeThreshold: 0,
-      criticalThreshold: 12,
-      provenanceNote: 'SYNTHETIC_ONLY uncalibrated threshold attenuation demo (N06)',
+      saturationModelId: 'hyperbolic_saturation',
+      saturationRateK: 4,
+      asymptoteL: 1,
+      provenanceNote: 'SYNTHETIC_ONLY uncalibrated saturation demo (N06)',
+    },
+  });
+  const synQirDeltaN08 = buildQuantitativeIndicatorRecord({
+    indexId: syntheticSuite.compensatoryLinearImd.indexId,
+    dimensionId: 'syn_dim_capacity_a01',
+    spec: {
+      indicatorKey: 'syn_cap_delta_n08',
+      property: 'capacity',
+      scale: {
+        scaleType: 'bounded_interval',
+        unit: 'percentile_0_1',
+        polarity: 'benefic_supportive',
+        orientation: 'higher_is_stronger',
+        isCardinalized: false,
+        bounds: { min: 0, max: 1 },
+      },
+      normalizationMethodId: 'N08',
+    },
+    entityRef: synEntityRef,
+    gatingAudit: synGateAnchor,
+    rawValue: 0.65,
+    normalizationContext: {
+      distributionContract: {
+        populationId: 'SYNTHETIC_ONLY_cohort_v1',
+        referencePopulationCompatible: true,
+        cohortSize: 6,
+        method: 'percentile',
+        referenceValues: [0.2, 0.45, 0.65, 0.65, 0.85, 0.95],
+        provenanceNote: 'SYNTHETIC_ONLY N08 reference distribution probe (uncalibrated demo)',
+      },
     },
   });
   const synProvisionalInd: QuantitativeIndicatorRecord = {
     ...buildQuantitativeIndicatorRecord({
       indexId: syntheticSuite.compensatoryLinearImd.indexId,
       dimensionId: 'syn_dim_capacity_a01',
-      spec: syntheticSuite.experimentalW06Imd.dimensions[0].indicatorSpecs[0],
+      spec: syntheticSuite.experimentalW05Imd.dimensions[0].indicatorSpecs[0],
       entityRef: synEntityRef,
       gatingAudit: {
         ...synGateAnchor,
@@ -1627,7 +1718,13 @@ export function evaluateQ01FromK07Bundle(
     property: 'capacity',
   };
 
-  indicatorRecords.push(synQirAlpha, synQirBetaN08, synQirGammaN06, synProvisionalInd);
+  indicatorRecords.push(
+    synQirAlpha,
+    synQirBetaN07,
+    synQirGammaN06,
+    synQirDeltaN08,
+    synProvisionalInd
+  );
 
   stageTelemetry.push({
     stageNumber: 5,
@@ -1722,31 +1819,49 @@ export function evaluateQ01FromK07Bundle(
     weightingPolicyId: 'W04',
     itemKeys: synKeys,
     explicitWeights: { syn_cap_alpha: 0.5, syn_cap_beta: 0.3, syn_cap_gamma_n06: 0.2 },
-    dependabilityScores: { syn_cap_alpha: 0.95, syn_cap_beta: 0.8, syn_cap_gamma_n06: 0.6 },
+    methodologicalConventionId: 'syn_bphs_convention_v1',
   });
   const w05 = resolveQ01ExplicitWeights({
     weightingPolicyId: 'W05',
     itemKeys: synKeys,
     explicitWeights: { syn_cap_alpha: 0.5, syn_cap_beta: 0.3, syn_cap_gamma_n06: 0.2 },
+    usagePolicyTier: 'experimental',
     spreadMetrics: { syn_cap_alpha: 0.35, syn_cap_beta: 0.2, syn_cap_gamma_n06: 0.1 },
     wMin: 0.1,
     wMax: 0.7,
+    explicitDeclarationRationale: 'SYNTHETIC_ONLY expert-proposed experimental weighting probe',
   });
-  const w06 = resolveQ01ExplicitWeights({
-    weightingPolicyId: 'W06',
-    itemKeys: ['syn_pot_1', 'syn_pot_2'],
-    explicitWeights: { syn_pot_1: 0.7, syn_pot_2: 0.3 },
-    usagePolicyTier: 'experimental',
-    explicitDeclarationRationale: 'SYNTHETIC_ONLY experimental weighting probe',
-  });
+  let w06Entry: Record<string, number | string> = {
+    status: 'UNEXPECTEDLY_ALLOWED',
+    blocked: 0,
+  };
+  try {
+    const w06 = resolveQ01ExplicitWeights({
+      weightingPolicyId: 'W06',
+      itemKeys: ['syn_pot_1', 'syn_pot_2'],
+      explicitWeights: { syn_pot_1: 0.7, syn_pot_2: 0.3 },
+      usagePolicyTier: 'experimental',
+      explicitDeclarationRationale: 'SYNTHETIC_ONLY uncalibrated empirical probe',
+    });
+    w06Entry = w06.normalizedWeights;
+  } catch (err) {
+    if (err instanceof Q01UsagePolicyBlockedError) {
+      w06Entry = {
+        status: 'BLOCKED_MISSING_EMPIRICAL_CALIBRATION',
+        blocked: 1,
+      };
+    } else {
+      throw err;
+    }
+  }
 
-  const weightingMatrixW01ToW06: Record<string, Record<string, number>> = {
+  const weightingMatrixW01ToW06: Record<string, Record<string, number | string>> = {
     W01: w01.normalizedWeights,
     W02: w02.normalizedWeights,
     W03: w03.normalizedWeights,
     W04: w04.normalizedWeights,
     W05: w05.normalizedWeights,
-    W06: w06.normalizedWeights,
+    W06: w06Entry,
   };
 
   stageTelemetry.push({
@@ -1755,6 +1870,7 @@ export function evaluateQ01FromK07Bundle(
     durationMs: roundMs(nowMs() - s7Start),
     summaryCounts: {
       weightingPoliciesEvaluated: 6,
+      w06BlockedWithoutCalibration: w06Entry.blocked === 1,
     },
   });
 
@@ -1843,7 +1959,7 @@ export function evaluateQ01FromK07Bundle(
   }
 
   // Synthetic A01–A08 aggregation matrix on homogeneous capacity indicators
-  const synNumericInds = [synQirAlpha, synQirBetaN08, synQirGammaN06];
+  const synNumericInds = [synQirAlpha, synQirBetaN07, synQirGammaN06];
   const synWeights = { syn_cap_alpha: 0.5, syn_cap_beta: 0.3, syn_cap_gamma_n06: 0.2 };
 
   const synQdrA01 = aggregateQ01Dimension({
@@ -1869,34 +1985,44 @@ export function evaluateQ01FromK07Bundle(
     explicitWeights: synWeights,
   });
   const synQdrA03 = aggregateQ01Dimension({
-    indexId: syntheticSuite.compensatoryLinearImd.indexId,
-    dimensionId: 'syn_dim_a03',
-    dimensionType: 'compensatory',
-    entityId: synEntityRef.id,
-    property: 'capacity',
-    indicators: synNumericInds,
-    aggregationMethodId: 'A03',
-    weightingPolicyId: 'W02',
-    explicitWeights: synWeights,
-  });
-  const synQdrA04 = aggregateQ01Dimension({
     indexId: syntheticSuite.nonlinearVetoImd.indexId,
-    dimensionId: 'syn_dim_a04',
+    dimensionId: 'syn_dim_a03',
     dimensionType: 'mandatory_prerequisite',
     entityId: synEntityRef.id,
     property: 'capacity',
     indicators: synNumericInds,
-    aggregationMethodId: 'A04',
+    aggregationMethodId: 'A03',
     vetoThreshold: 0.3,
   });
-  const synQdrA05 = aggregateQ01Dimension({
+  const synQdrA04 = aggregateQ01Dimension({
     indexId: syntheticSuite.compensatoryLinearImd.indexId,
-    dimensionId: 'syn_dim_a05',
+    dimensionId: 'syn_dim_a04',
     dimensionType: 'alternative_sufficient',
     entityId: synEntityRef.id,
     property: 'capacity',
     indicators: synNumericInds,
+    aggregationMethodId: 'A04',
+    sufficientAlternativeKeys: ['syn_cap_alpha', 'syn_cap_beta'],
+    sufficiencyThreshold: 0.5,
+  });
+  const synQdrA05 = aggregateQ01Dimension({
+    indexId: syntheticSuite.compensatoryLinearImd.indexId,
+    dimensionId: 'syn_dim_a05',
+    dimensionType: 'complementary',
+    entityId: synEntityRef.id,
+    property: 'capacity',
+    indicators: synNumericInds,
     aggregationMethodId: 'A05',
+    prerequisiteStates: [
+      {
+        id: 'syn_prereq_1',
+        state: 'fulfilled',
+        reason: 'SYNTHETIC_ONLY fulfilled prerequisite state',
+      },
+    ],
+    conditionalSubAggregationMethodId: 'A01',
+    weightingPolicyId: 'W02',
+    explicitWeights: synWeights,
   });
   const synQdrA06 = aggregateQ01Dimension({
     indexId: syntheticSuite.compensatoryLinearImd.indexId,
@@ -1906,7 +2032,10 @@ export function evaluateQ01FromK07Bundle(
     property: 'capacity',
     indicators: [synQirAlpha],
     aggregationMethodId: 'A06',
-    modifierMultiplier: 0.8,
+    transformationSteps: [
+      { stepId: 'step_attenuate', order: 1, operation: 'multiply', value: 0.8 },
+      { stepId: 'step_cap', order: 2, operation: 'cap', value: 0.95 },
+    ],
   });
   const synQdrA07 = aggregateQ01Dimension({
     indexId: syntheticSuite.compensatoryLinearImd.indexId,
@@ -1918,11 +2047,9 @@ export function evaluateQ01FromK07Bundle(
     aggregationMethodId: 'A07',
     weightingPolicyId: 'W02',
     explicitWeights: synWeights,
-    regimeBands: [
-      { minInclusive: 0, maxExclusive: 0.4, outputValue: 0.25, label: 'low_regime' },
-      { minInclusive: 0.4, maxExclusive: 0.75, outputValue: 0.6, label: 'moderate_regime' },
-      { minInclusive: 0.75, maxExclusive: 2.0, outputValue: 0.9, label: 'high_regime' },
-    ],
+    interactionTerm: 0.12,
+    interactionMinBound: -0.25,
+    interactionMaxBound: 0.25,
   });
   const synQdrA08 = aggregateQ01Dimension({
     indexId: syntheticSuite.compensatoryLinearImd.indexId,
@@ -2285,20 +2412,33 @@ export function evaluateQ01FromK07Bundle(
     explicitWeights: synWeights,
     explanationMethodId: 'QX02',
   });
-  const nonlinearRefusalTraceA04 = traceQ01Contribution({
+  const nonlinearRefusalTraceA03 = traceQ01Contribution({
     indexId: syntheticSuite.nonlinearVetoImd.indexId,
-    dimensionId: 'syn_dim_a04',
+    dimensionId: 'syn_dim_a03',
     dimensionType: 'mandatory_prerequisite',
     entityId: synEntityRef.id,
     property: 'capacity',
     indicators: synNumericInds,
-    aggregationMethodId: 'A04',
+    aggregationMethodId: 'A03',
     vetoThreshold: 0.3,
+    explanationMethodId: 'QX02',
+  });
+  const nonlinearRefusalTraceA04 = traceQ01Contribution({
+    indexId: syntheticSuite.compensatoryLinearImd.indexId,
+    dimensionId: 'syn_dim_a04',
+    dimensionType: 'alternative_sufficient',
+    entityId: synEntityRef.id,
+    property: 'capacity',
+    indicators: synNumericInds,
+    aggregationMethodId: 'A04',
+    sufficientAlternativeKeys: ['syn_cap_alpha', 'syn_cap_beta'],
+    sufficiencyThreshold: 0.5,
     explanationMethodId: 'QX02',
   });
   const contributionTraces: Q01ContributionTrace[] = [
     linearTraceA01,
     nonlinearRefusalTraceA02,
+    nonlinearRefusalTraceA03,
     nonlinearRefusalTraceA04,
   ];
 
@@ -2530,6 +2670,7 @@ export function evaluateQ01FromK07Bundle(
       rankingByMode,
       linearTraceA01,
       nonlinearRefusalTraceA02,
+      nonlinearRefusalTraceA03,
       nonlinearRefusalTraceA04,
       controlledExperiments6Modes,
     },

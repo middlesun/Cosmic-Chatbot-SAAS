@@ -31,10 +31,12 @@ import {
   type Q01MeasurementProperty,
   type Q01MeasurementState,
   type Q01ParetoDimensionSpec,
+  type Q01PrerequisiteState,
   type Q01RankingModeId,
   type Q01RankingModeKey,
   type Q01RankingPairwiseRelationOutcome,
   type Q01RankingResult,
+  type Q01SequentialTransformationStep,
   type Q01UsagePolicyTier,
   type Q01WeightingPolicyId,
   type QuantitativeDimensionRecord,
@@ -163,6 +165,11 @@ export interface Q01RankingCandidateEntity {
   isNonAggregatable?: boolean;
   scenarioId?: string | null;
   /**
+   * Optional per-scenario evaluations across shared scenarios. If one entity strictly outperforms
+   * another across ALL shared matched scenarios, marginal interval overlap must not fabricate rank reversal.
+   */
+  matchedScenarioValues?: Readonly<Record<string, number | null>>;
+  /**
    * Optional ordered gate/lexicographic keys for QM06/lexicographic priority tie-breaks
    */
   lexicographicGates?: readonly number[];
@@ -194,6 +201,40 @@ function resolveEntityCategory(e: Q01RankingCandidateEntity): Q01SubjectCategory
   if (/^house[:_]/i.test(probe)) return 'house';
   if (/^cfg[:_]|^yoga[:_]/i.test(probe)) return 'configuration';
   return 'synthetic_entity';
+}
+
+function getMatchedScenarioInvariantRelation(
+  a: Q01RankingCandidateEntity,
+  b: Q01RankingCandidateEntity,
+  tieEpsilon: number
+): { relation: 'a_above_b' | 'b_above_a' | 'none'; minMargin: number | null; scenariosChecked: number } {
+  const mapA = a.matchedScenarioValues;
+  const mapB = b.matchedScenarioValues;
+  if (!mapA || !mapB) return { relation: 'none', minMargin: null, scenariosChecked: 0 };
+  const sharedKeys = Object.keys(mapA).filter(
+    (k) =>
+      typeof mapA[k] === 'number' &&
+      Number.isFinite(mapA[k]) &&
+      typeof mapB[k] === 'number' &&
+      Number.isFinite(mapB[k])
+  );
+  if (sharedKeys.length === 0) return { relation: 'none', minMargin: null, scenariosChecked: 0 };
+  const diffs = sharedKeys.map((k) => (mapA[k] as number) - (mapB[k] as number));
+  if (diffs.every((d) => d > tieEpsilon)) {
+    return {
+      relation: 'a_above_b',
+      minMargin: round6(Math.min(...diffs)),
+      scenariosChecked: sharedKeys.length,
+    };
+  }
+  if (diffs.every((d) => -d > tieEpsilon)) {
+    return {
+      relation: 'b_above_a',
+      minMargin: round6(Math.min(...diffs.map((d) => -d))),
+      scenariosChecked: sharedKeys.length,
+    };
+  }
+  return { relation: 'none', minMargin: null, scenariosChecked: sharedKeys.length };
 }
 
 function getEffectiveInterval(e: Q01RankingCandidateEntity): [number, number] | null {
@@ -494,13 +535,34 @@ export function evaluateQ01Ranking(params: EvaluateQ01RankingParams): Q01Ranking
         const scalarA = a.scalarValue as number;
         const scalarB = b.scalarValue as number;
 
-        if (Math.abs(scalarA - scalarB) <= tieEpsilon && Math.abs(ivA[0] - ivB[0]) <= tieEpsilon && Math.abs(ivA[1] - ivB[1]) <= tieEpsilon) {
+        const matchedRel = getMatchedScenarioInvariantRelation(a, b, tieEpsilon);
+        if (Math.abs(scalarA - scalarB) <= tieEpsilon && Math.abs(ivA[0] - ivB[0]) <= tieEpsilon && Math.abs(ivA[1] - ivB[1]) <= tieEpsilon && matchedRel.relation === 'none') {
           pairwiseRelations.push({
             entityA: a.entityId,
             entityB: b.entityId,
             outcome: 'tie',
             margin: 0,
             detail: `Scalar & interval tie within epsilon=${tieEpsilon}.`,
+          });
+        } else if (matchedRel.relation === 'a_above_b') {
+          strictlyAboveCount.set(a.entityId, (strictlyAboveCount.get(a.entityId) ?? 0) + 1);
+          strictlyBelowCount.set(b.entityId, (strictlyBelowCount.get(b.entityId) ?? 0) + 1);
+          pairwiseRelations.push({
+            entityA: a.entityId,
+            entityB: b.entityId,
+            outcome: 'strictly_above',
+            margin: matchedRel.minMargin,
+            detail: `Matched-scenario invariant dominance across ${matchedRel.scenariosChecked} shared scenario(s) (marginal intervals [${ivA[0]}, ${ivA[1]}] vs [${ivB[0]}, ${ivB[1]}] do not override).`,
+          });
+        } else if (matchedRel.relation === 'b_above_a') {
+          strictlyAboveCount.set(b.entityId, (strictlyAboveCount.get(b.entityId) ?? 0) + 1);
+          strictlyBelowCount.set(a.entityId, (strictlyBelowCount.get(a.entityId) ?? 0) + 1);
+          pairwiseRelations.push({
+            entityA: a.entityId,
+            entityB: b.entityId,
+            outcome: 'strictly_below',
+            margin: matchedRel.minMargin,
+            detail: `Matched-scenario invariant dominance across ${matchedRel.scenariosChecked} shared scenario(s) (marginal intervals [${ivB[0]}, ${ivB[1]}] vs [${ivA[0]}, ${ivA[1]}] do not override).`,
           });
         } else if (ivA[0] > ivB[1] + tieEpsilon) {
           strictlyAboveCount.set(a.entityId, (strictlyAboveCount.get(a.entityId) ?? 0) + 1);
@@ -663,13 +725,17 @@ export interface TraceQ01ContributionParams {
   explicitDeclarationRationale?: string;
   explanationMethodId?: Q01ExplanationMethodId;
   vetoThreshold?: number;
-  regimeBands?: ReadonlyArray<{
-    minInclusive: number;
-    maxExclusive: number;
-    outputValue: number;
-    label: string;
-  }>;
-  modifierMultiplier?: number;
+  sufficientAlternativeKeys?: readonly string[];
+  sufficiencyThreshold?: number;
+  prerequisiteStates?: readonly Q01PrerequisiteState[];
+  conditionalSubAggregationMethodId?: 'A01' | 'A02' | 'A03' | 'A04';
+  transformationSteps?: readonly Q01SequentialTransformationStep[];
+  baseScalar?: number;
+  interactionTerm?: number;
+  interactionMatrix?: Readonly<Record<string, Readonly<Record<string, number>>>>;
+  interactionMinBound?: number;
+  interactionMaxBound?: number;
+  numericalTolerance?: number;
   criticalityScores?: Readonly<Record<string, number>>;
   dependabilityScores?: Readonly<Record<string, number>>;
   spreadMetrics?: Readonly<Record<string, number>>;
@@ -692,8 +758,17 @@ export function traceQ01Contribution(
     explicitDeclarationRationale,
     explanationMethodId,
     vetoThreshold,
-    regimeBands,
-    modifierMultiplier,
+    sufficientAlternativeKeys,
+    sufficiencyThreshold,
+    prerequisiteStates,
+    conditionalSubAggregationMethodId,
+    transformationSteps,
+    baseScalar,
+    interactionTerm,
+    interactionMatrix,
+    interactionMinBound,
+    interactionMaxBound,
+    numericalTolerance = 1e-6,
     criticalityScores,
     dependabilityScores,
     spreadMetrics,
@@ -718,8 +793,16 @@ export function traceQ01Contribution(
     usagePolicyTier,
     explicitDeclarationRationale,
     vetoThreshold,
-    regimeBands,
-    modifierMultiplier,
+    sufficientAlternativeKeys,
+    sufficiencyThreshold,
+    prerequisiteStates,
+    conditionalSubAggregationMethodId,
+    transformationSteps,
+    baseScalar,
+    interactionTerm,
+    interactionMatrix,
+    interactionMinBound,
+    interactionMaxBound,
     criticalityScores,
     dependabilityScores,
     spreadMetrics,
@@ -762,8 +845,16 @@ export function traceQ01Contribution(
             usagePolicyTier,
             explicitDeclarationRationale,
             vetoThreshold,
-            regimeBands,
-            modifierMultiplier,
+            sufficientAlternativeKeys,
+            sufficiencyThreshold,
+            prerequisiteStates,
+            conditionalSubAggregationMethodId,
+            transformationSteps,
+            baseScalar,
+            interactionTerm,
+            interactionMatrix,
+            interactionMinBound,
+            interactionMaxBound,
             criticalityScores,
             dependabilityScores,
             spreadMetrics,
@@ -798,44 +889,80 @@ export function traceQ01Contribution(
 
   if (aggregationMethodId === 'A01') {
     const resolvedWeights = baselineQdr.resolvedWeights ?? {};
-    const terms = activeIndicators.map((ind) => {
+    const rawTerms = activeIndicators.map((ind) => {
       const w = resolvedWeights[ind.indicatorKey] ?? 0;
       const v = ind.normalizedValue as number;
-      const contrib = round6(w * v);
+      const exactContrib = w * v;
       return {
         key: ind.indicatorKey,
         indicatorId: ind.indicatorId,
         contributingEvidenceIds: [...ind.sourceEvidenceIds],
         weight: round6(w),
         value: round6(v),
-        contribution: contrib,
+        exactContrib,
+        contribution: round6(exactContrib),
       };
     });
 
-    const totalContrib = terms.reduce((acc, t) => acc + t.contribution, 0);
-    const linearShares = terms.map((t, idx) => {
-      const share =
-        Math.abs(totalContrib) > 1e-12
-          ? t.contribution / totalContrib
-          : terms.length > 0
-          ? t.weight
-          : 0;
-      const roundedShare = round6(share);
-      return {
-        ...t,
-        contributionShare: idx === terms.length - 1 ? round6(share) : roundedShare,
-        sharePct: round6(share * 100),
-      };
-    });
+    const totalExactContrib = rawTerms.reduce((acc, t) => acc + t.exactContrib, 0);
+    const totalContrib = round6(totalExactContrib);
+    const reconstructionError =
+      baselineQdr.scalarValue !== null
+        ? round6(Math.abs(totalExactContrib - baselineQdr.scalarValue))
+        : null;
+    const withinNumericalTolerance =
+      reconstructionError !== null && reconstructionError <= numericalTolerance;
 
-    // Enforce exact sum === 1.0 within 1e-6 when non-empty linear terms exist
-    let shareSum = round6(linearShares.reduce((acc, s) => acc + (s.contributionShare ?? 0), 0));
-    if (linearShares.length > 0 && Math.abs(shareSum - 1.0) > 1e-6) {
-      const drift = round6(1.0 - shareSum);
-      const last = linearShares[linearShares.length - 1];
-      last.contributionShare = round6((last.contributionShare ?? 0) + drift);
-      last.sharePct = round6((last.contributionShare ?? 0) * 100);
+    const hasPositive = rawTerms.some((t) => t.exactContrib > 1e-12);
+    const hasNegative = rawTerms.some((t) => t.exactContrib < -1e-12);
+    const hasMixedSigns = hasPositive && hasNegative;
+    const isZeroTotal = Math.abs(totalExactContrib) <= 1e-12;
+    const percentageAttributionAllowed =
+      rawTerms.length > 0 && !hasMixedSigns && !isZeroTotal;
+    const percentageAttributionBlockedReason = !percentageAttributionAllowed
+      ? rawTerms.length === 0
+        ? 'No active linear terms available for percentage share calculation.'
+        : hasMixedSigns
+        ? 'Mixed-sign contributions cannot be expressed as additive percentage shares (only raw w_i * x_i contributions preserve exact reconstruction).'
+        : 'Near-zero total contribution prevents meaningful division for percentage shares.'
+      : null;
+
+    let linearShares: NonNullable<Q01ContributionTrace['linearShares']>;
+    let shareSum: number | null = null;
+
+    if (percentageAttributionAllowed) {
+      linearShares = rawTerms.map((t) => {
+        const share = t.exactContrib / totalExactContrib;
+        return {
+          key: t.key,
+          indicatorId: t.indicatorId,
+          contributingEvidenceIds: t.contributingEvidenceIds,
+          weight: t.weight,
+          value: t.value,
+          contribution: t.contribution,
+          contributionShare: round6(share),
+          sharePct: round6(share * 100),
+        };
+      });
       shareSum = round6(linearShares.reduce((acc, s) => acc + (s.contributionShare ?? 0), 0));
+      if (linearShares.length > 0 && Math.abs(shareSum - 1.0) > 1e-6) {
+        const drift = round6(1.0 - shareSum);
+        const last = linearShares[linearShares.length - 1];
+        last.contributionShare = round6((last.contributionShare ?? 0) + drift);
+        last.sharePct = round6((last.contributionShare ?? 0) * 100);
+        shareSum = round6(linearShares.reduce((acc, s) => acc + (s.contributionShare ?? 0), 0));
+      }
+    } else {
+      linearShares = rawTerms.map((t) => ({
+        key: t.key,
+        indicatorId: t.indicatorId,
+        contributingEvidenceIds: t.contributingEvidenceIds,
+        weight: t.weight,
+        value: t.value,
+        contribution: t.contribution,
+        contributionShare: null,
+        sharePct: null,
+      }));
     }
 
     return {
@@ -852,7 +979,12 @@ export function traceQ01Contribution(
       explanationMethodId: 'QX01',
       linearAttributionSupported: true,
       attributionUnavailableReason: null,
-      baselineValue: baselineQdr.scalarValue,
+      percentageAttributionAllowed,
+      percentageAttributionBlockedReason,
+      reconstructionError,
+      numericalTolerance,
+      withinNumericalTolerance,
+      baselineValue: baselineQdr.scalarValue ?? totalContrib,
       linearShares,
       shareSum,
       counterfactualAblationDeltas: computeCounterfactuals(),
@@ -861,6 +993,7 @@ export function traceQ01Contribution(
   }
 
   // Strictly refuse linear additive attribution for A02–A08 and supply Counterfactual Marginal Impact
+  const refusalReason = `Non-linear / non-compensatory aggregation (${aggregationMethodId}) does not admit unique additive contribution shares; use counterfactualAblationDeltas (QX02) instead.`;
   return {
     traceId: buildQ01DeterministicRecordId('qtr', [
       indexId,
@@ -874,7 +1007,12 @@ export function traceQ01Contribution(
     aggregationMethodId,
     explanationMethodId: effectiveExplId === 'QX01' ? 'QX02' : effectiveExplId,
     linearAttributionSupported: false,
-    attributionUnavailableReason: `Non-linear / non-compensatory aggregation (${aggregationMethodId}) does not admit unique additive contribution shares; use counterfactualAblationDeltas (QX02) instead.`,
+    attributionUnavailableReason: refusalReason,
+    percentageAttributionAllowed: false,
+    percentageAttributionBlockedReason: refusalReason,
+    reconstructionError: null,
+    numericalTolerance,
+    withinNumericalTolerance: false,
     baselineValue: baselineQdr.scalarValue,
     linearShares: null,
     shareSum: null,

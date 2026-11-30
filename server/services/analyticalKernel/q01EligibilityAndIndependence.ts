@@ -166,7 +166,11 @@ export function evaluateQ01EligibilityGates(
   let g10Code = 'g10_registered';
 
   try {
-    assertQ01NormalizationMethodRegistered(candidate.normalizationMethodId);
+    if (candidate.normalizationMethodId === 'k05_three_valued_qualification') {
+      assertQ01MethodOrRuleRegistered('k05_three_valued_qualification');
+    } else {
+      assertQ01NormalizationMethodRegistered(candidate.normalizationMethodId);
+    }
     assertQ01AggregationMethodRegistered(candidate.aggregationMethodId);
     if (candidate.weightingPolicyId) {
       assertQ01WeightingPolicyRegistered(candidate.weightingPolicyId);
@@ -778,27 +782,86 @@ export function evaluateQ01EligibilityGates(
   gateResults.push(g08Result);
 
   // --------------------------------------------------------------------------
-  // G09: Policy Usage Tier Check (R08 5-Tier Eligibility)
+  // G09: Policy Usage Tier Check (R08 5-Tier & 6-Class Eligibility)
   // --------------------------------------------------------------------------
   let g09Result: Q01GateCheckResult;
+  const registeredImd = getQ01IndexDefinition(candidate.indexId);
+  const effectiveModelClass = candidate.modelClass ?? registeredImd?.modelClass;
+  const evalOptions = {
+    consumerDisclosureVerified:
+      candidate.consumerDisclosureVerified ?? registeredImd?.consumerDisclosureVerified,
+    calibrationEvidenceVerified: Boolean(
+      (candidate.calibrationEvidenceId ?? registeredImd?.calibrationEvidenceId)?.trim()
+    ),
+  };
   const policyTargetId = g10Passed ? candidate.aggregationMethodId : 'Q01_FRAMEWORK';
-  const usageEval = evaluateR08UsagePolicyEligibility(policyTargetId, candidate.usagePolicyTier);
+  const indexUsageEval = registeredImd
+    ? evaluateR08UsagePolicyEligibility(registeredImd.indexId, candidate.usagePolicyTier, evalOptions)
+    : null;
+  const usageEval = evaluateR08UsagePolicyEligibility(
+    policyTargetId,
+    candidate.usagePolicyTier,
+    evalOptions
+  );
+  const normUsageEval =
+    g10Passed &&
+    candidate.normalizationMethodId !== 'k05_three_valued_qualification'
+      ? evaluateR08UsagePolicyEligibility(
+          candidate.normalizationMethodId,
+          candidate.usagePolicyTier,
+          evalOptions
+        )
+      : null;
   const weightUsageEval =
     g10Passed && candidate.weightingPolicyId
-      ? evaluateR08UsagePolicyEligibility(candidate.weightingPolicyId, candidate.usagePolicyTier)
+      ? evaluateR08UsagePolicyEligibility(
+          candidate.weightingPolicyId,
+          candidate.usagePolicyTier,
+          evalOptions
+        )
       : null;
-  const failedUsageEval = !usageEval.eligible
-    ? usageEval
-    : weightUsageEval && !weightUsageEval.eligible
-    ? weightUsageEval
-    : null;
-  if (failedUsageEval) {
+
+  let candidateClassBlockReason: string | null = null;
+  if (candidate.usagePolicyTier === 'empirically_supported') {
+    candidateClassBlockReason = `QI07/R08 policy block: candidate "${candidate.indicatorKey}" has empiricalStatus="not_validated" and cannot emit under "empirically_supported" tier.`;
+  } else if (
+    effectiveModelClass === 'experimental_composite' &&
+    candidate.usagePolicyTier !== 'experimental' &&
+    candidate.usagePolicyTier !== 'diagnostic'
+  ) {
+    candidateClassBlockReason = `QI07/R08 policy block: modelClass="experimental_composite" on "${candidate.indexId}" permits strictly experimental or diagnostic tiers.`;
+  } else if (candidate.usagePolicyTier === 'consumer') {
+    const classAllowsConsumer =
+      (effectiveModelClass === 'verified_mathematical_measurement' ||
+        effectiveModelClass === 'established_classical_calculation' ||
+        effectiveModelClass === 'transparent_deterministic_structural_measurement') &&
+      evalOptions.consumerDisclosureVerified === true;
+    if (!classAllowsConsumer) {
+      candidateClassBlockReason = `QI07/R08 policy block: "${candidate.indexId}" (${effectiveModelClass ?? 'unclassified'}) cannot emit under "consumer" tier while empiricalStatus="not_validated" without eligible Classes 1-3 + consumerDisclosureVerified=true.`;
+    }
+  } else if (
+    candidate.weightingPolicyId === 'W06' &&
+    !evalOptions.calibrationEvidenceVerified
+  ) {
+    candidateClassBlockReason =
+      'QI07/R08 policy block: W06 empirically calibrated weighting is fail-closed blocked without a validated calibrationEvidenceId dataset.';
+  }
+
+  const failedUsageEval =
+    (indexUsageEval && !indexUsageEval.eligible ? indexUsageEval : null) ??
+    (!usageEval.eligible ? usageEval : null) ??
+    (normUsageEval && !normUsageEval.eligible ? normUsageEval : null) ??
+    (weightUsageEval && !weightUsageEval.eligible ? weightUsageEval : null);
+
+  const blockMsg = candidateClassBlockReason ?? failedUsageEval?.reason ?? null;
+
+  if (blockMsg) {
     violations.push(
       makeViolation({
         invariantId: 'QI07',
         severity: 'blocking',
         code: 'g09_usage_policy_blocked',
-        message: failedUsageEval.reason,
+        message: blockMsg,
         entityId: candidate.entityRef.id,
         dimensionId: candidate.dimensionId,
         indexId: candidate.indexId,
@@ -811,7 +874,7 @@ export function evaluateQ01EligibilityGates(
       passed: false,
       action: 'block',
       reasonCode: 'g09_usage_policy_blocked',
-      message: failedUsageEval.reason,
+      message: blockMsg,
       affectedEvidenceIds: [],
       taintFlags: ['usage_tier_blocked'],
     };
@@ -822,7 +885,7 @@ export function evaluateQ01EligibilityGates(
       passed: true,
       action: 'pass',
       reasonCode: 'g09_usage_policy_permitted',
-      message: usageEval.reason,
+      message: indexUsageEval?.reason ?? usageEval.reason,
       affectedEvidenceIds: [],
       taintFlags: [],
     };
@@ -905,7 +968,11 @@ export function assertQ01GateInputsRegistered(params: {
   ruleId?: string | null;
   indexId?: string | null;
 }): void {
-  assertQ01NormalizationMethodRegistered(params.normalizationMethodId);
+  if (params.normalizationMethodId === 'k05_three_valued_qualification') {
+    assertQ01MethodOrRuleRegistered('k05_three_valued_qualification');
+  } else {
+    assertQ01NormalizationMethodRegistered(params.normalizationMethodId);
+  }
   assertQ01AggregationMethodRegistered(params.aggregationMethodId);
   if (params.weightingPolicyId) {
     assertQ01WeightingPolicyRegistered(params.weightingPolicyId);

@@ -54,7 +54,7 @@ function round6(val: number): number {
 }
 
 export interface NormalizeQ01IndicatorParams {
-  methodId: Q01NormalizationMethodId;
+  methodId: Q01NormalizationMethodId | 'k05_three_valued_qualification';
   scale: Q01ScaleContract;
   rawValue: number | string | boolean | null | undefined;
   /**
@@ -117,7 +117,7 @@ export interface NormalizeQ01IndicatorParams {
 }
 
 export interface NormalizeQ01IndicatorResult {
-  methodId: Q01NormalizationMethodId;
+  methodId: Q01NormalizationMethodId | 'k05_three_valued_qualification';
   valid: boolean;
   measurementState: Q01MeasurementState;
   rawValue: number | string | boolean | null;
@@ -202,6 +202,29 @@ export function normalizeQ01Indicator(
   params: NormalizeQ01IndicatorParams
 ): NormalizeQ01IndicatorResult {
   const { methodId, scale, rawValue } = params;
+  if (methodId === 'k05_three_valued_qualification') {
+    const qual = evaluateThreeValuedQualification(
+      rawValue as Parameters<typeof evaluateThreeValuedQualification>[0]
+    );
+    return {
+      methodId: 'k05_three_valued_qualification',
+      valid: qual.valid,
+      measurementState: qual.measurementState,
+      rawValue: rawValue ?? 'indeterminate',
+      normalizedValue: qual.value,
+      clamped: false,
+      clampBounds: null,
+      isDescriptiveOnly: true,
+      ordinalDetails: null,
+      formulaTrace: qual.formulaTrace,
+      reason: qual.reason,
+      provenanceNote:
+        params.provenanceNote ??
+        'Non-N K05 three-valued qualification gate (logical/categorical, distinct from cardinal potency).',
+      uncalibratedSyntheticOnly: false,
+      empiricalStatus: 'not_validated',
+    };
+  }
   const spec = assertQ01NormalizationMethodRegistered(methodId);
   assertQ01NormalizationScaleCompatible(methodId, scale, {
     unsignedBounded: params.unsignedBounded,
@@ -771,10 +794,12 @@ export function normalizeQ01Indicator(
 export interface BuildQuantitativeIndicatorRecordParams {
   indexId: string;
   dimensionId: string;
-  spec: Pick<
-    Q01IndicatorSpec,
-    'indicatorKey' | 'property' | 'scale' | 'normalizationMethodId'
-  >;
+  spec: Omit<
+    Pick<Q01IndicatorSpec, 'indicatorKey' | 'property' | 'scale' | 'normalizationMethodId'>,
+    'normalizationMethodId'
+  > & {
+    normalizationMethodId: Q01NormalizationMethodId | 'k05_three_valued_qualification';
+  };
   entityRef: EvidenceEntityRef;
   gatingAudit: Q01GatingAuditRecord;
   independenceAuditId?: string | null;
