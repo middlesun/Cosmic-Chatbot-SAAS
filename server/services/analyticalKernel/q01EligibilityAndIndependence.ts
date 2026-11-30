@@ -9,6 +9,7 @@
 import { analyzeEvidenceOverlaps, sha256Hex } from './lineage';
 import { evaluateR08UsagePolicyEligibility } from './r08VerificationRegistry';
 import { evaluateQualificationRule } from './r01QualificationRegistry';
+import { evaluateRuleMathModel } from './ruleRegistry';
 import { evaluateSelectiveUncertainty } from './uncertaintyBridge';
 import {
   assertQ01AggregationMethodRegistered,
@@ -782,13 +783,22 @@ export function evaluateQ01EligibilityGates(
   let g09Result: Q01GateCheckResult;
   const policyTargetId = g10Passed ? candidate.aggregationMethodId : 'Q01_FRAMEWORK';
   const usageEval = evaluateR08UsagePolicyEligibility(policyTargetId, candidate.usagePolicyTier);
-  if (!usageEval.eligible) {
+  const weightUsageEval =
+    g10Passed && candidate.weightingPolicyId
+      ? evaluateR08UsagePolicyEligibility(candidate.weightingPolicyId, candidate.usagePolicyTier)
+      : null;
+  const failedUsageEval = !usageEval.eligible
+    ? usageEval
+    : weightUsageEval && !weightUsageEval.eligible
+    ? weightUsageEval
+    : null;
+  if (failedUsageEval) {
     violations.push(
       makeViolation({
         invariantId: 'QI07',
         severity: 'blocking',
         code: 'g09_usage_policy_blocked',
-        message: usageEval.reason,
+        message: failedUsageEval.reason,
         entityId: candidate.entityRef.id,
         dimensionId: candidate.dimensionId,
         indexId: candidate.indexId,
@@ -801,7 +811,7 @@ export function evaluateQ01EligibilityGates(
       passed: false,
       action: 'block',
       reasonCode: 'g09_usage_policy_blocked',
-      message: usageEval.reason,
+      message: failedUsageEval.reason,
       affectedEvidenceIds: [],
       taintFlags: ['usage_tier_blocked'],
     };
@@ -910,6 +920,35 @@ export function assertQ01GateInputsRegistered(params: {
 
 export function validateQ01DimensionHomogeneity(dim: Q01DimensionDefinition): void {
   assertCompensatoryPropertiesHomogeneous(dim.dimensionId, dim.property, dim.indicatorSpecs);
+}
+
+export function evaluateThreeValuedQualification(
+  rawValue: ThreeValuedLogicValue | boolean | string | null | undefined
+): {
+  modelId: 'k05_three_valued_qualification';
+  valid: boolean;
+  value: number | null;
+  measurementState: Q01MeasurementState;
+  qualitativeClass: string | null;
+  formulaTrace: string;
+  reason: string;
+} {
+  const res = evaluateRuleMathModel('k05_three_valued_qualification', rawValue, {});
+  const outState =
+    res.r07Output?.q01NormalizedOutput?.measurementState === 'indeterminate'
+      ? 'indeterminate'
+      : res.valid
+      ? 'measured'
+      : 'excluded';
+  return {
+    modelId: 'k05_three_valued_qualification',
+    valid: res.valid,
+    value: res.normalizedValue,
+    measurementState: outState,
+    qualitativeClass: res.qualitativeClass,
+    formulaTrace: res.formulaTrace,
+    reason: res.reason,
+  };
 }
 
 // ============================================================================

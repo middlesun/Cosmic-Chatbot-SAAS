@@ -1082,12 +1082,27 @@ export interface R07MathModelOutput {
     relativeBalance: number | null;
     denominatorZeroGuardApplied: boolean;
   };
-  // Q01 (CQIF) Mathematical Outputs (N01-N08, W01-W06, A01-A08)
+  // Q01 (CQIF) Mathematical Outputs (N01-N08, k05_three_valued_qualification, W01-W06, A01-A08, weighted_harmonic_mean)
   q01NormalizedOutput?: {
     methodId: string;
     clamped: boolean;
     clampBounds: { min: number; max: number } | null;
     isCardinalized: boolean;
+    cardinalizationPolicyId?: string | null;
+    isDescriptiveOnly?: boolean;
+    circularDiagnostics?: {
+      angleADeg: number;
+      angleBDeg: number;
+      shortestArcDeg: number;
+      directedArcDeg: number;
+    } | null;
+    saturationDetails?: {
+      saturationModelId: string;
+      asymptoteL: number;
+      saturationRateK: number;
+    } | null;
+    boundarySemantics?: 'clamp' | 'reject_out_of_range' | 'extrapolate';
+    distributionDetails?: Record<string, unknown> | null;
     ordinalRank?: number;
     totalLevels?: number;
     categoryLabel?: string | null;
@@ -1101,6 +1116,9 @@ export interface R07MathModelOutput {
     normalizedWeights: Record<string, number>;
     totalRawWeight: number;
     usagePolicyTier: string;
+    weightOriginClass?: string;
+    methodologicalConventionId?: string | null;
+    calibrationEvidenceId?: string | null;
     empiricalStatus: 'not_validated';
   };
   q01AggregationOutput?: {
@@ -1109,11 +1127,20 @@ export interface R07MathModelOutput {
     isLinearAdditive: boolean;
     zeroCollapseOccurred?: boolean;
     vetoTriggered?: boolean;
+    prerequisiteOutcome?: 'fulfilled' | 'failed' | 'indeterminate';
     vectorMembers?: Record<string, number | null>;
     nonAggregatableReason?: string | null;
     originalStateValue?: number | null;
     modificationMultiplier?: number | null;
     modifiedStateValue?: number | null;
+    appliedStepsTrace?: readonly Record<string, unknown>[];
+    interactionDetails?: {
+      baseScalar: number;
+      rawInteraction: number;
+      clampedInteraction: number;
+      minBound: number;
+      maxBound: number;
+    } | null;
     empiricalStatus: 'not_validated';
   };
 }
@@ -1436,46 +1463,46 @@ export const R07_GRAPH_SET_MATH_MODELS: readonly AnalyticalRuleDefinition['mathM
     nullOrZeroBehavior: 'When S + C === 0, relativeOrientation and relativeBalance return null with denominatorZeroGuardApplied=true; incompatible scales return valid=false.',
     formulaSummary: 'net=S-C, combined=S+C, coexistence=min(S,C), absImbalance=|S-C|, relOrient=(S-C)/(S+C) or null, relBalance=2*min(S,C)/(S+C) or null',
   },
-  // Q01 (CQIF) Normalization Models N01–N08
+  // Q01 (CQIF) Normalization Models N01–N08 + Non-N Three-Valued Logic Gate
   {
     modelId: 'N01',
     modelType: 'threshold_ratio',
     inputUnit: 'ratio_or_bounded_interval',
-    outputUnit: 'threshold_sufficiency_ratio',
-    parameters: { calibrationStatus: 'mathematical_invariant', requiresPositiveThreshold: true },
+    outputUnit: 'reference_relative_ratio',
+    parameters: { calibrationStatus: 'mathematical_invariant', requiresPositiveReferenceSpan: true },
     normalizationBounds: { min: 0, max: 1 },
-    nullOrZeroBehavior: 'Rejects non-finite values and threshold <= 0; zero-safe and preserves optional clamp bounds.',
-    formulaSummary: 'value / threshold (optionally clamped to explicit clampBounds)',
+    nullOrZeroBehavior: 'Rejects non-finite values and reference <= minValue; preserves zero anchor without fabricating missing values.',
+    formulaSummary: '(value - minValue) / (referenceValue - minValue) (optionally clamped to explicit clampBounds)',
   },
   {
     modelId: 'N02',
     modelType: 'bounded_linear_deviation',
-    inputUnit: 'signed_balance',
-    outputUnit: 'signed_unit_interval_[-1,1]',
+    inputUnit: 'bounded_interval_or_signed_balance',
+    outputUnit: 'bounded_unit_or_signed_interval',
     parameters: { calibrationStatus: 'mathematical_invariant', preservesPolarity: true },
     normalizationBounds: { min: -1, max: 1 },
-    nullOrZeroBehavior: 'Requires finite midpoint and halfSpan > 0; preserves sign around midpoint.',
-    formulaSummary: 'clamp((value - midpoint) / halfSpan, -1, 1)',
+    nullOrZeroBehavior: 'Supports [0,1] bounded-range when unsignedBounded=true or signed neutral-centered [-1,1] when bidirectional_signed.',
+    formulaSummary: 'unsignedBounded ? clamp((v-min)/(max-min),0,1) : clamp((v-midpoint)/halfSpan,-1,1)',
   },
   {
     modelId: 'N03',
     modelType: 'threshold_ratio',
     inputUnit: 'angular_arc_deg',
-    outputUnit: 'circular_proximity_[0,1]',
-    parameters: { calibrationStatus: 'mathematical_invariant', usesMathematicalPrimitives: true },
+    outputUnit: 'descriptive_circular_proximity_[0,1]',
+    parameters: { calibrationStatus: 'mathematical_invariant', usesMathematicalPrimitives: true, isDescriptiveOnly: true },
     normalizationBounds: { min: 0, max: 1 },
-    nullOrZeroBehavior: 'Requires orbLimit > 0; never fabricates hidden cutoff orb; uses shortestCircularArcDeg.',
+    nullOrZeroBehavior: 'Requires orbLimit > 0; preserves raw input degrees and flags geometric proximity as descriptive-only.',
     formulaSummary: 'clamp(1 - shortestCircularArcDeg(angleA, angleB) / orbLimit, 0, 1)',
   },
   {
     modelId: 'N04',
     modelType: 'categorical_lookup',
     inputUnit: 'ordinal_level',
-    outputUnit: 'non_cardinal_ordinal_rank',
+    outputUnit: 'non_cardinal_ordinal_rank_or_registered_policy_map',
     parameters: { calibrationStatus: 'calibrated_classical', isCardinalized: false, forbidsSilentCardinalization: true },
     normalizationBounds: null,
-    nullOrZeroBehavior: 'Emits normalizedValue=null with ordinalRank/totalLevels/categoryLabel (never silent cardinal score).',
-    formulaSummary: 'ordinalRank of totalLevels preserving isCardinalized=false',
+    nullOrZeroBehavior: 'Defaults to normalizedValue=null with ordinalRank/totalLevels/categoryLabel; cardinalizes only under registered Q01CardinalizationPolicy.',
+    formulaSummary: 'ordinalRank of totalLevels (isCardinalized=false unless explicit registered Q01CardinalizationPolicy supplied)',
   },
   {
     modelId: 'N05',
@@ -1490,15 +1517,35 @@ export const R07_GRAPH_SET_MATH_MODELS: readonly AnalyticalRuleDefinition['mathM
   {
     modelId: 'N06',
     modelType: 'threshold_ratio',
-    inputUnit: 'hazard_metric',
-    outputUnit: 'attenuation_hazard_[0,1]',
-    parameters: { calibrationStatus: 'uncalibrated_synthetic_only', piecewiseContinuous: true },
+    inputUnit: 'non_negative_magnitude',
+    outputUnit: 'parameterized_saturating_response',
+    parameters: { calibrationStatus: 'uncalibrated_synthetic_only', zeroDefaultAstrologicalConstants: true },
     normalizationBounds: { min: 0, max: 1 },
-    nullOrZeroBehavior: 'Requires finite distinct safeThreshold and criticalThreshold.',
-    formulaSummary: 'clamp((v - safeThreshold) / (criticalThreshold - safeThreshold), 0, 1)',
+    nullOrZeroBehavior: 'Requires explicit saturationModelId, saturationRateK > 0, optional asymptoteL > 0 (default 1), and value >= 0.',
+    formulaSummary: 'hyperbolic: L * (x / (x + k)) | exponential: L * (1 - exp(-k * x))',
   },
   {
     modelId: 'N07',
+    modelType: 'threshold_ratio',
+    inputUnit: 'reference_scalar',
+    outputUnit: 'piecewise_interpolated_value',
+    parameters: { calibrationStatus: 'uncalibrated_synthetic_only', requiresMonotonicAnchors: true },
+    normalizationBounds: { min: 0, max: 1 },
+    nullOrZeroBehavior: 'Requires sorted strictly increasing anchorKnots[(x_k, y_k)], explicit boundarySemantics, and mandatory provenanceNote.',
+    formulaSummary: 'Piecewise-linear interpolation over explicit sorted anchorKnots with declared boundarySemantics',
+  },
+  {
+    modelId: 'N08',
+    modelType: 'threshold_ratio',
+    inputUnit: 'distribution_referenced_scalar',
+    outputUnit: 'percentile_or_z_score',
+    parameters: { calibrationStatus: 'uncalibrated_synthetic_only', requiresReferencePopulationContract: true, blocksLiveChartCalibration: true },
+    normalizationBounds: null,
+    nullOrZeroBehavior: 'Requires compatible reference-population contract, handles percentile ties explicitly, enforces referenceSd > 0 for z-scores, and blocks live chart calibration.',
+    formulaSummary: 'percentile_rank(x, ref, tieHandling) | (x - refMean) / refSd (when refSd > 0)',
+  },
+  {
+    modelId: 'k05_three_valued_qualification',
     modelType: 'categorical_lookup',
     inputUnit: 'three_valued_gate',
     outputUnit: 'binary_or_null_indeterminate',
@@ -1507,33 +1554,23 @@ export const R07_GRAPH_SET_MATH_MODELS: readonly AnalyticalRuleDefinition['mathM
     nullOrZeroBehavior: 'true -> 1, false -> 0, indeterminate -> null (never coerced to 0 or 0.5).',
     formulaSummary: 'true=>1, false=>0, indeterminate=>null',
   },
-  {
-    modelId: 'N08',
-    modelType: 'threshold_ratio',
-    inputUnit: 'reference_scalar',
-    outputUnit: 'piecewise_interpolated_value',
-    parameters: { calibrationStatus: 'uncalibrated_synthetic_only', requiresMonotonicAnchors: true },
-    normalizationBounds: { min: 0, max: 1 },
-    nullOrZeroBehavior: 'Requires sorted strictly increasing anchorKnots[(x_k, y_k)] and provenanceNote.',
-    formulaSummary: 'Piecewise-linear interpolation over explicit sorted anchorKnots with boundary clamping flags',
-  },
-  // Q01 (CQIF) Explicit Weighting Policies W01–W06
+  // Q01 (CQIF) Explicit Weighting Origin Policies W01–W06
   {
     modelId: 'W01',
     modelType: 'non_scalar_qualitative',
     inputUnit: 'explicit_item_keys',
     outputUnit: 'simplex_weights',
-    parameters: { calibrationStatus: 'mathematical_invariant', requiresExplicitDeclaration: true },
+    parameters: { calibrationStatus: 'mathematical_invariant', weightOriginClass: 'mathematical_symmetric_explicit' },
     normalizationBounds: { min: 0, max: 1 },
     nullOrZeroBehavior: 'Uniform 1/n valid ONLY when W01 is explicitly declared with rationale.',
-    formulaSummary: 'w_i = 1 / n (explicitly declared)',
+    formulaSummary: 'w_i = 1 / n (explicitly declared mathematical symmetry origin)',
   },
   {
     modelId: 'W02',
     modelType: 'non_scalar_qualitative',
     inputUnit: 'classical_explicit_weights',
     outputUnit: 'simplex_weights',
-    parameters: { calibrationStatus: 'uncalibrated_synthetic_only', empiricalStatus: 'not_validated' },
+    parameters: { calibrationStatus: 'uncalibrated_synthetic_only', weightOriginClass: 'classical_methodological_origin', empiricalStatus: 'not_validated' },
     normalizationBounds: { min: 0, max: 1 },
     nullOrZeroBehavior: 'Rejects omitted weights, negative weights, zero sum, and AC1-AC6 tokens.',
     formulaSummary: 'w_norm_i = w_explicit_i / sum(w_explicit)',
@@ -1543,42 +1580,42 @@ export const R07_GRAPH_SET_MATH_MODELS: readonly AnalyticalRuleDefinition['mathM
     modelType: 'non_scalar_qualitative',
     inputUnit: 'weights_plus_structural_criticality',
     outputUnit: 'simplex_weights',
-    parameters: { calibrationStatus: 'uncalibrated_synthetic_only', alphaBounds: '[0, 1]' },
+    parameters: { calibrationStatus: 'uncalibrated_synthetic_only', weightOriginClass: 'structural_centrality_criticality_origin', alphaBounds: '[0, 1]' },
     normalizationBounds: { min: 0, max: 1 },
-    nullOrZeroBehavior: 'Modulates explicit base weights by bounded K04/K06 structural criticality.',
+    nullOrZeroBehavior: 'Explicit structural criticality/centrality origin bounded to [0,1]; structural criticality never conflated with chart health.',
     formulaSummary: 'w_mod_i = w_base_i * (1 + alpha * criticality_i), normalized',
   },
   {
     modelId: 'W04',
     modelType: 'non_scalar_qualitative',
-    inputUnit: 'weights_plus_dependability',
+    inputUnit: 'methodological_convention_explicit_weights',
     outputUnit: 'simplex_weights',
-    parameters: { calibrationStatus: 'uncalibrated_synthetic_only', postWeightingOnly: true },
+    parameters: { calibrationStatus: 'uncalibrated_synthetic_only', weightOriginClass: 'methodological_convention_origin', excludesDependabilityMixing: true },
     normalizationBounds: { min: 0, max: 1 },
-    nullOrZeroBehavior: 'Dampens explicit base weights strictly after primary assignment by dependability in [0,1].',
-    formulaSummary: 'w_eff_i = w_base_i * dependability_i, normalized',
+    nullOrZeroBehavior: 'Explicit methodological convention weight origin; dependability scores NEVER alter numeric weights or scalars.',
+    formulaSummary: 'w_conv_i = w_explicit_i / sum(w_explicit) [tagged by methodologicalConventionId]',
   },
   {
     modelId: 'W05',
     modelType: 'non_scalar_qualitative',
-    inputUnit: 'weights_plus_dispersion',
+    inputUnit: 'expert_proposed_research_weights',
     outputUnit: 'simplex_weights',
-    parameters: { calibrationStatus: 'uncalibrated_synthetic_only', boundedInverseSpread: true },
+    parameters: { calibrationStatus: 'uncalibrated_synthetic_only', weightOriginClass: 'expert_proposed_research_origin', dispersionNeverRelevance: true },
     normalizationBounds: { min: 0, max: 1 },
-    nullOrZeroBehavior: 'Bounded inverse-spread stabilization within [wMin, wMax].',
-    formulaSummary: 'w_stab_i = clamp(w_base_i / (1 + spread_i), wMin, wMax), normalized',
+    nullOrZeroBehavior: 'Expert-proposed non-production research weights; dispersion metrics NEVER treated as relevance weights.',
+    formulaSummary: 'w_res_i = w_explicit_i / sum(w_explicit) [non-production research only]',
   },
   {
     modelId: 'W06',
     modelType: 'non_scalar_qualitative',
-    inputUnit: 'experimental_weights',
+    inputUnit: 'empirically_calibrated_weights',
     outputUnit: 'simplex_weights',
-    parameters: { calibrationStatus: 'uncalibrated_synthetic_only', experimentalTierOnly: true },
+    parameters: { calibrationStatus: 'unresolved', weightOriginClass: 'empirically_calibrated_origin', failClosedWithoutDataset: true },
     normalizationBounds: { min: 0, max: 1 },
-    nullOrZeroBehavior: 'Blocked from analytical/consumer tiers; experimental tier only.',
-    formulaSummary: 'Explicit experimental research weight simplex (blocked outside experimental tier)',
+    nullOrZeroBehavior: 'Fail-closed blocked unless validated external calibrationEvidenceId dataset exists.',
+    formulaSummary: 'w_cal_i = w_calibrated_i / sum(w_calibrated) [blocked pending empirical calibration dataset]',
   },
-  // Q01 (CQIF) Aggregation Models A01–A08
+  // Q01 (CQIF) Aggregation Models A01–A08 + Optional Weighted Harmonic Mean
   {
     modelId: 'A01',
     modelType: 'multi_component_index',
@@ -1586,7 +1623,7 @@ export const R07_GRAPH_SET_MATH_MODELS: readonly AnalyticalRuleDefinition['mathM
     outputUnit: 'weighted_arithmetic_mean',
     parameters: { calibrationStatus: 'mathematical_invariant', linearAttributionSupported: true },
     normalizationBounds: { min: -1, max: 1 },
-    nullOrZeroBehavior: 'Compensatory only; requires explicit weights and positive weight sum.',
+    nullOrZeroBehavior: 'Compensatory linear rollup; requires explicit weights and positive weight sum.',
     formulaSummary: 'sum(w_i * x_i) / sum(w_i)',
   },
   {
@@ -1601,53 +1638,53 @@ export const R07_GRAPH_SET_MATH_MODELS: readonly AnalyticalRuleDefinition['mathM
   },
   {
     modelId: 'A03',
-    modelType: 'multi_component_index',
-    inputUnit: 'strictly_positive_values_and_weights',
-    outputUnit: 'weighted_harmonic_mean',
-    parameters: { calibrationStatus: 'mathematical_invariant', linearAttributionSupported: false },
-    normalizationBounds: { min: 0, max: 3 },
-    nullOrZeroBehavior: 'Rejects any input <= 0 to guard against zero division.',
-    formulaSummary: 'sum(w_i) / sum(w_i / x_i)',
+    modelType: 'threshold_ratio',
+    inputUnit: 'mandatory_limiting_factor_values',
+    outputUnit: 'limiting_factor_minimum',
+    parameters: { calibrationStatus: 'mathematical_invariant', nonCompensatoryVeto: true, preservesLegitimateZero: true },
+    normalizationBounds: { min: 0, max: 1 },
+    nullOrZeroBehavior: 'Preserves legitimate 0 as 0; returns null/blocked only when mandatory condition is missing, indeterminate, or invalid.',
+    formulaSummary: 'min_i(x_i) over applicable mandatory conditions',
   },
   {
     modelId: 'A04',
     modelType: 'threshold_ratio',
-    inputUnit: 'prerequisite_values',
-    outputUnit: 'bottleneck_minimum',
-    parameters: { calibrationStatus: 'mathematical_invariant', nonCompensatoryVeto: true },
+    inputUnit: 'sufficient_alternative_pathway_values',
+    outputUnit: 'sufficient_alternative_maximum',
+    parameters: { calibrationStatus: 'mathematical_invariant', alternativeSufficient: true },
     normalizationBounds: { min: 0, max: 1 },
-    nullOrZeroBehavior: 'Returns null if mandatory prerequisites contain missing/indeterminate states.',
-    formulaSummary: 'min_i(x_i) with optional threshold veto',
+    nullOrZeroBehavior: 'Selects max over genuinely sufficient usable pathways; returns null if zero sufficient channels exist.',
+    formulaSummary: 'max_i(x_i) over genuinely sufficient alternatives',
   },
   {
     modelId: 'A05',
     modelType: 'threshold_ratio',
-    inputUnit: 'alternative_channel_values',
-    outputUnit: 'alternative_maximum',
-    parameters: { calibrationStatus: 'mathematical_invariant', alternativeSufficient: true },
+    inputUnit: 'prerequisite_states_plus_sub_aggregation',
+    outputUnit: 'conditional_aggregated_value',
+    parameters: { calibrationStatus: 'mathematical_invariant', distinguishesFailedVsIndeterminate: true },
     normalizationBounds: { min: 0, max: 1 },
-    nullOrZeroBehavior: 'Returns max over usable channels or null if none usable.',
-    formulaSummary: 'max_i(x_i)',
+    nullOrZeroBehavior: 'Distinguishes failed (blocked) vs indeterminate (null indeterminate) vs fulfilled (executes declared sub-aggregation without silent fallback).',
+    formulaSummary: 'if all(fulfilled) then agg_sub(X) else indeterminate(null) | failed(blocked)',
   },
   {
     modelId: 'A06',
     modelType: 'threshold_ratio',
-    inputUnit: 'base_value_and_bounded_multiplier',
-    outputUnit: 'modified_value',
-    parameters: { calibrationStatus: 'uncalibrated_synthetic_only', preservesOriginalBaseline: true },
+    inputUnit: 'baseline_plus_ordered_transformation_steps',
+    outputUnit: 'sequentially_transformed_state',
+    parameters: { calibrationStatus: 'uncalibrated_synthetic_only', preservesOriginalBaseline: true, requiresOrderedSteps: true },
     normalizationBounds: { min: 0, max: 3 },
-    nullOrZeroBehavior: 'Preserves baseline separately from clamped modifier factor.',
-    formulaSummary: 'x_base * clamp(m, minMultiplier, maxMultiplier)',
+    nullOrZeroBehavior: 'Executes strictly ordered transformationSteps preserving originalStateValue and appliedStepsTrace; rejects out-of-order steps.',
+    formulaSummary: 'T_k(...T_1(x_base)) with ordered steps & K05 idempotency check',
   },
   {
     modelId: 'A07',
-    modelType: 'categorical_lookup',
-    inputUnit: 'scalar_or_weighted_inputs',
-    outputUnit: 'banded_regime_value',
-    parameters: { calibrationStatus: 'uncalibrated_synthetic_only', preservesDiscontinuityTrace: true },
-    normalizationBounds: { min: 0, max: 1 },
-    nullOrZeroBehavior: 'Maps scalar against explicit regimeBands preserving transition trace.',
-    formulaSummary: 'Explicit piecewise regime band assignment',
+    modelType: 'multi_component_index',
+    inputUnit: 'base_scalar_and_bounded_interaction',
+    outputUnit: 'bounded_interaction_scalar',
+    parameters: { calibrationStatus: 'uncalibrated_synthetic_only', requiresFiniteInteractionBounds: true },
+    normalizationBounds: null,
+    nullOrZeroBehavior: 'Requires explicit finite interactionMinBound <= interactionMaxBound; rejects unbounded or missing bounds.',
+    formulaSummary: 'baseScalar + clamp(interactionTerm, interactionMinBound, interactionMaxBound)',
   },
   {
     modelId: 'A08',
@@ -1658,6 +1695,16 @@ export const R07_GRAPH_SET_MATH_MODELS: readonly AnalyticalRuleDefinition['mathM
     normalizationBounds: null,
     nullOrZeroBehavior: 'Always returns normalizedValue=null while preserving vector members.',
     formulaSummary: 'Vector / profile preservation with scalarValue = null',
+  },
+  {
+    modelId: 'weighted_harmonic_mean',
+    modelType: 'multi_component_index',
+    inputUnit: 'strictly_positive_values_and_weights',
+    outputUnit: 'weighted_harmonic_mean',
+    parameters: { calibrationStatus: 'mathematical_invariant', linearAttributionSupported: false },
+    normalizationBounds: { min: 0, max: 3 },
+    nullOrZeroBehavior: 'Optional mathematical model separate from A01-A08; rejects any weighted input <= 0.',
+    formulaSummary: 'sum(w_i) / sum(w_i / x_i)',
   },
 ]);
 
@@ -1808,9 +1855,12 @@ export interface MathModelEvaluationContext {
   scaleCompatible?: boolean;
   unitS?: string | null;
   unitC?: string | null;
-  // Q01 (CQIF) Normalization, Weighting & Aggregation Inputs (N01-N08, W01-W06, A01-A08)
+  // Q01 (CQIF) Normalization, Weighting & Aggregation Inputs (N01-N08, k05_three_valued_qualification, W01-W06, A01-A08, weighted_harmonic_mean)
   threshold?: number;
+  referenceValue?: number;
   minValue?: number;
+  maxValue?: number;
+  unsignedBounded?: boolean;
   clampBounds?: { min: number; max: number } | null;
   midpoint?: number;
   halfSpan?: number;
@@ -1819,11 +1869,29 @@ export interface MathModelEvaluationContext {
   totalLevels?: number;
   categoryLabel?: string | null;
   isCardinalized?: boolean;
+  cardinalizationPolicyId?: string | null;
+  cardinalizedValue?: number | null;
   edgeCount?: number;
   maxPossibleEdges?: number;
   safeThreshold?: number;
   criticalThreshold?: number;
+  saturationModelId?: 'hyperbolic_saturation' | 'exponential_saturation';
+  asymptoteL?: number;
+  saturationRateK?: number;
   anchorKnots?: ReadonlyArray<{ x: number; y: number }>;
+  boundarySemantics?: 'clamp' | 'reject_out_of_range' | 'extrapolate';
+  distributionContract?: {
+    populationId: string;
+    referencePopulationCompatible: boolean;
+    cohortSize: number;
+    method: 'percentile' | 'z_score';
+    referenceValues?: readonly number[];
+    referenceMean?: number;
+    referenceSd?: number;
+    tieHandling?: 'midrank' | 'minrank' | 'maxrank';
+    chartPopulationCalibrationAttempt?: boolean;
+    provenanceNote: string;
+  };
   provenanceNote?: string;
   itemValues?: Readonly<Record<string, number | null>>;
   weights?: Readonly<Record<string, number>>;
@@ -1831,10 +1899,30 @@ export interface MathModelEvaluationContext {
   dependabilityScores?: Readonly<Record<string, number>>;
   spreadMetrics?: Readonly<Record<string, number>>;
   criticalityAlpha?: number;
+  methodologicalConventionId?: string | null;
+  calibrationEvidenceId?: string | null;
   wMin?: number;
   wMax?: number;
   usagePolicyTier?: string;
   explicitDeclarationRationale?: string;
+  sufficientAlternativeKeys?: readonly string[];
+  sufficiencyThreshold?: number;
+  prerequisiteStates?: ReadonlyArray<{ id: string; state: 'fulfilled' | 'failed' | 'indeterminate'; reason?: string }>;
+  conditionalSubAggregationMethodId?: 'A01' | 'A02' | 'A03' | 'A04';
+  transformationSteps?: ReadonlyArray<{
+    stepId: string;
+    order: number;
+    operation: 'multiply' | 'add' | 'cap' | 'floor' | 'scale_clamp';
+    value: number;
+    minBound?: number;
+    maxBound?: number;
+    k05OrderKey?: string;
+  }>;
+  interactionTerm?: number;
+  interactionMatrix?: Readonly<Record<string, Readonly<Record<string, number>>>>;
+  interactionMinBound?: number;
+  interactionMaxBound?: number;
+  baseScalar?: number;
   modifierMultiplier?: number;
   minMultiplier?: number;
   maxMultiplier?: number;
@@ -4105,11 +4193,11 @@ export function evaluateRuleMathModel(
     }
 
     // =========================================================================
-    // Q01 (CQIF) Normalization (N01-N08), Weighting (W01-W06) & Aggregation (A01-A08)
+    // Q01 (CQIF) Normalization (N01-N08), k05_three_valued_qualification, Weighting (W01-W06), Aggregation (A01-A08) & weighted_harmonic_mean
     // =========================================================================
     case 'N01': {
       const val = typeof rawValue === 'number' && Number.isFinite(rawValue) ? rawValue : null;
-      const threshold = context.threshold;
+      const threshold = context.threshold ?? context.referenceValue;
       const minV = typeof context.minValue === 'number' && Number.isFinite(context.minValue) ? context.minValue : 0;
       if (val === null || typeof threshold !== 'number' || !Number.isFinite(threshold) || threshold <= minV) {
         return {
@@ -4119,7 +4207,7 @@ export function evaluateRuleMathModel(
           normalizedUnit: spec.outputUnit,
           qualitativeClass: 'invalid_n01_inputs',
           formulaTrace: `N01 -> invalid value=${String(rawValue)} or threshold=${String(threshold)}`,
-          reason: 'N01 requires finite numeric value and threshold > minValue (never fabricates denominator).',
+          reason: 'N01 requires finite numeric value and referenceValue/threshold > minValue (never fabricates denominator).',
           r07Output: {
             q01NormalizedOutput: {
               methodId: 'N01',
@@ -4145,7 +4233,7 @@ export function evaluateRuleMathModel(
         normalizedUnit: spec.outputUnit,
         qualitativeClass: cleanVal >= 1 ? 'meets_or_exceeds_threshold' : 'below_threshold',
         formulaTrace: `(${val} - ${minV}) / (${threshold} - ${minV}) = ${cleanVal}${clamped ? ' [clamped]' : ''}`,
-        reason: `N01 threshold ratio = ${cleanVal}.`,
+        reason: `N01 reference-relative ratio = ${cleanVal}.`,
         r07Output: {
           q01NormalizedOutput: {
             methodId: 'N01',
@@ -4160,6 +4248,49 @@ export function evaluateRuleMathModel(
 
     case 'N02': {
       const val = typeof rawValue === 'number' && Number.isFinite(rawValue) ? rawValue : null;
+      if (context.unsignedBounded === true) {
+        const minV = context.minValue ?? context.clampBounds?.min;
+        const maxV = context.maxValue ?? context.clampBounds?.max;
+        if (
+          val === null ||
+          typeof minV !== 'number' ||
+          !Number.isFinite(minV) ||
+          typeof maxV !== 'number' ||
+          !Number.isFinite(maxV) ||
+          maxV <= minV
+        ) {
+          return {
+            modelId,
+            valid: false,
+            normalizedValue: null,
+            normalizedUnit: spec.outputUnit,
+            qualitativeClass: 'invalid_n02_bounded_inputs',
+            formulaTrace: 'N02(unsignedBounded) -> invalid min/max bounds',
+            reason: 'N02 bounded-range requires finite value and min < max bounds.',
+          };
+        }
+        const rawUnit = (val - minV) / (maxV - minV);
+        const unitVal = round6(clamp(rawUnit, 0, 1));
+        const cleanUnit = Object.is(unitVal, -0) ? 0 : unitVal;
+        return {
+          modelId,
+          valid: true,
+          normalizedValue: cleanUnit,
+          normalizedUnit: 'bounded_unit_interval_[0,1]',
+          qualitativeClass: cleanUnit >= 0.5 ? 'upper_bounded_half' : 'lower_bounded_half',
+          formulaTrace: `clamp((${val} - ${minV}) / (${maxV} - ${minV}), 0, 1) = ${cleanUnit}`,
+          reason: `N02 bounded-range [0,1] = ${cleanUnit}.`,
+          r07Output: {
+            q01NormalizedOutput: {
+              methodId: 'N02',
+              clamped: rawUnit < 0 || rawUnit > 1,
+              clampBounds: { min: 0, max: 1 },
+              isCardinalized: false,
+              measurementState: 'measured',
+            },
+          },
+        };
+      }
       const mid = context.midpoint;
       const half = context.halfSpan;
       if (
@@ -4196,7 +4327,7 @@ export function evaluateRuleMathModel(
         modelId,
         valid: true,
         normalizedValue: cleanVal,
-        normalizedUnit: spec.outputUnit,
+        normalizedUnit: 'signed_unit_interval_[-1,1]',
         qualitativeClass: cleanVal > 0 ? 'supportive_deviation' : cleanVal < 0 ? 'constraining_deviation' : 'neutral_midpoint',
         formulaTrace: `clamp((${val} - ${mid}) / ${half}, -1, 1) = ${cleanVal}`,
         reason: `N02 signed deviation = ${cleanVal}.`,
@@ -4233,22 +4364,32 @@ export function evaluateRuleMathModel(
           reason: 'N03 requires finite angles and explicit orbLimit > 0 (never fabricates hidden cutoff orb).',
         };
       }
-      const orb = shortestCircularArcDeg(a, b);
+      const angleANorm = round6(normalizeAngle360(a));
+      const angleBNorm = round6(normalizeAngle360(b));
+      const orb = round6(shortestCircularArcDeg(a, b));
+      const directed = round6(directedCircularArcDeg(a, b));
       const closeness = round6(clamp(1 - orb / orbLimit, 0, 1));
       return {
         modelId,
         valid: true,
         normalizedValue: Object.is(closeness, -0) ? 0 : closeness,
         normalizedUnit: spec.outputUnit,
-        qualitativeClass: orb <= orbLimit ? 'within_orb_proximity' : 'outside_orb',
-        formulaTrace: `clamp(1 - shortestCircularArcDeg(${a}, ${b})=${round6(orb)} / ${orbLimit}, 0, 1) = ${closeness}`,
-        reason: `N03 circular proximity=${closeness} (shortestArc=${round6(orb)}°, orbLimit=${orbLimit}°).`,
+        qualitativeClass: orb <= orbLimit ? 'within_orb_proximity_descriptive_only' : 'outside_orb_descriptive_only',
+        formulaTrace: `clamp(1 - shortestCircularArcDeg(${a}, ${b})=${orb} / ${orbLimit}, 0, 1) = ${closeness}`,
+        reason: `N03 descriptive circular proximity=${closeness} (shortestArc=${orb}°, directedArc=${directed}°, orbLimit=${orbLimit}°; descriptive-only, zero validated astrological weight).`,
         r07Output: {
           q01NormalizedOutput: {
             methodId: 'N03',
             clamped: orb > orbLimit,
             clampBounds: { min: 0, max: 1 },
             isCardinalized: false,
+            isDescriptiveOnly: true,
+            circularDiagnostics: {
+              angleADeg: angleANorm,
+              angleBDeg: angleBNorm,
+              shortestArcDeg: orb,
+              directedArcDeg: directed,
+            },
             measurementState: 'measured',
           },
         },
@@ -4257,21 +4398,48 @@ export function evaluateRuleMathModel(
 
     case 'N04': {
       if (context.isCardinalized) {
+        const policyId = context.cardinalizationPolicyId?.trim();
+        const mappedVal = context.cardinalizedValue;
+        if (!policyId || typeof mappedVal !== 'number' || !Number.isFinite(mappedVal)) {
+          return {
+            modelId,
+            valid: false,
+            normalizedValue: null,
+            normalizedUnit: spec.outputUnit,
+            qualitativeClass: 'qi04_ordinal_cardinalization_blocked',
+            formulaTrace: 'N04 -> rejected silent cardinalization without registered policy',
+            reason: 'QI04 forbids silent cardinalization of ordinal scales under N04; an explicit registered Q01CardinalizationPolicy is required.',
+            r07Output: {
+              q01NormalizedOutput: {
+                methodId: 'N04',
+                clamped: false,
+                clampBounds: null,
+                isCardinalized: false,
+                measurementState: 'excluded',
+              },
+            },
+          };
+        }
+        const cleanMapped = round6(mappedVal);
         return {
           modelId,
-          valid: false,
-          normalizedValue: null,
-          normalizedUnit: spec.outputUnit,
-          qualitativeClass: 'qi04_ordinal_cardinalization_blocked',
-          formulaTrace: 'N04 -> rejected silent cardinalization of ordinal ladder',
-          reason: 'QI04 forbids silent cardinal scoring of ordinal scales under N04.',
+          valid: true,
+          normalizedValue: Object.is(cleanMapped, -0) ? 0 : cleanMapped,
+          normalizedUnit: 'registered_cardinalized_ordinal',
+          qualitativeClass: `cardinalized_via_${policyId}`,
+          formulaTrace: `N04(policy=${policyId}, level=${context.categoryLabel ?? String(rawValue ?? '')}) = ${cleanMapped}`,
+          reason: `N04 cardinalized ordinal level explicitly via registered policy "${policyId}".`,
           r07Output: {
             q01NormalizedOutput: {
               methodId: 'N04',
               clamped: false,
               clampBounds: null,
-              isCardinalized: false,
-              measurementState: 'excluded',
+              isCardinalized: true,
+              cardinalizationPolicyId: policyId,
+              ordinalRank: context.ordinalRank,
+              totalLevels: context.totalLevels,
+              categoryLabel: context.categoryLabel ?? (typeof rawValue === 'string' ? rawValue : null),
+              measurementState: 'measured',
             },
           },
         };
@@ -4303,6 +4471,7 @@ export function evaluateRuleMathModel(
             clamped: false,
             clampBounds: null,
             isCardinalized: false,
+            cardinalizationPolicyId: null,
             ordinalRank: rank,
             totalLevels: total,
             categoryLabel: context.categoryLabel ?? (typeof rawValue === 'string' ? rawValue : null),
@@ -4383,42 +4552,59 @@ export function evaluateRuleMathModel(
 
     case 'N06': {
       const val = typeof rawValue === 'number' && Number.isFinite(rawValue) ? rawValue : null;
-      const safeT = context.safeThreshold;
-      const critT = context.criticalThreshold;
+      const satModel = context.saturationModelId;
+      const rateK = context.saturationRateK ?? context.rateK;
+      const asymL = context.asymptoteL ?? context.limitL ?? 1;
       if (
         val === null ||
-        typeof safeT !== 'number' ||
-        !Number.isFinite(safeT) ||
-        typeof critT !== 'number' ||
-        !Number.isFinite(critT) ||
-        safeT === critT
+        val < 0 ||
+        (satModel !== 'hyperbolic_saturation' && satModel !== 'exponential_saturation') ||
+        typeof rateK !== 'number' ||
+        !Number.isFinite(rateK) ||
+        rateK <= 0 ||
+        typeof asymL !== 'number' ||
+        !Number.isFinite(asymL) ||
+        asymL <= 0
       ) {
         return {
           modelId,
           valid: false,
           normalizedValue: null,
           normalizedUnit: spec.outputUnit,
-          qualitativeClass: 'invalid_n06_inputs',
-          formulaTrace: 'N06 -> invalid threshold attenuation inputs',
-          reason: 'N06 requires finite value and distinct finite safeThreshold != criticalThreshold.',
+          qualitativeClass: 'invalid_n06_saturation_inputs',
+          formulaTrace: 'N06 -> invalid saturation domain or parameters',
+          reason:
+            'N06 requires explicit saturationModelId ("hyperbolic_saturation"|"exponential_saturation"), value >= 0, saturationRateK > 0, asymptoteL > 0, and zero default astrological constants.',
         };
       }
-      const rawHazard = (val - safeT) / (critT - safeT);
-      const hazard = round6(clamp(rawHazard, 0, 1));
+      const satValRaw =
+        satModel === 'hyperbolic_saturation'
+          ? asymL * (val / (val + rateK))
+          : asymL * (1 - Math.exp(-rateK * val));
+      const satVal = round6(satValRaw);
+      const cleanSat = Object.is(satVal, -0) ? 0 : satVal;
       return {
         modelId,
         valid: true,
-        normalizedValue: Object.is(hazard, -0) ? 0 : hazard,
+        normalizedValue: cleanSat,
         normalizedUnit: spec.outputUnit,
-        qualitativeClass: hazard === 0 ? 'outside_hazard_threshold' : hazard >= 1 ? 'critical_hazard_saturated' : 'attenuating_hazard_zone',
-        formulaTrace: `clamp((${val} - ${safeT}) / (${critT} - ${safeT}), 0, 1) = ${hazard}`,
-        reason: `N06 threshold attenuation index = ${hazard} (uncalibrated_synthetic_only unless classically fixed).`,
+        qualitativeClass: `${satModel}_uncalibrated_synthetic`,
+        formulaTrace:
+          satModel === 'hyperbolic_saturation'
+            ? `${asymL} * (${val} / (${val} + ${rateK})) = ${cleanSat}`
+            : `${asymL} * (1 - exp(-${rateK} * ${val})) = ${cleanSat}`,
+        reason: `N06 parameterized ${satModel} = ${cleanSat} (uncalibrated_synthetic_only; no default astrological constants).`,
         r07Output: {
           q01NormalizedOutput: {
             methodId: 'N06',
-            clamped: rawHazard < 0 || rawHazard > 1,
-            clampBounds: { min: 0, max: 1 },
+            clamped: false,
+            clampBounds: { min: 0, max: asymL },
             isCardinalized: false,
+            saturationDetails: {
+              saturationModelId: satModel,
+              asymptoteL: asymL,
+              saturationRateK: rateK,
+            },
             measurementState: 'measured',
           },
         },
@@ -4426,71 +4612,18 @@ export function evaluateRuleMathModel(
     }
 
     case 'N07': {
-      if (rawValue === true) {
-        return {
-          modelId,
-          valid: true,
-          normalizedValue: 1,
-          normalizedUnit: spec.outputUnit,
-          qualitativeClass: 'gate_true',
-          formulaTrace: 'N07(true) = 1',
-          reason: 'N07 mapped boolean true -> 1.',
-          r07Output: {
-            q01NormalizedOutput: { methodId: 'N07', clamped: false, clampBounds: { min: 0, max: 1 }, isCardinalized: false, measurementState: 'measured' },
-          },
-        };
-      }
-      if (rawValue === false) {
-        return {
-          modelId,
-          valid: true,
-          normalizedValue: 0,
-          normalizedUnit: spec.outputUnit,
-          qualitativeClass: 'gate_false',
-          formulaTrace: 'N07(false) = 0',
-          reason: 'N07 mapped boolean false -> 0.',
-          r07Output: {
-            q01NormalizedOutput: { methodId: 'N07', clamped: false, clampBounds: { min: 0, max: 1 }, isCardinalized: false, measurementState: 'measured' },
-          },
-        };
-      }
-      if (rawValue === 'indeterminate') {
-        return {
-          modelId,
-          valid: true,
-          normalizedValue: null,
-          normalizedUnit: spec.outputUnit,
-          qualitativeClass: 'gate_indeterminate',
-          formulaTrace: 'N07("indeterminate") = null (never coerced to 0)',
-          reason: 'N07 preserved indeterminate three-valued gate as null without zero-coercion.',
-          r07Output: {
-            q01NormalizedOutput: { methodId: 'N07', clamped: false, clampBounds: { min: 0, max: 1 }, isCardinalized: false, measurementState: 'indeterminate' },
-          },
-        };
-      }
-      return {
-        modelId,
-        valid: false,
-        normalizedValue: null,
-        normalizedUnit: spec.outputUnit,
-        qualitativeClass: 'invalid_n07_input',
-        formulaTrace: `N07(${String(rawValue)}) -> rejected`,
-        reason: 'N07 accepts strictly true, false, or "indeterminate".',
-      };
-    }
-
-    case 'N08': {
       const val = typeof rawValue === 'number' && Number.isFinite(rawValue) ? rawValue : null;
       const knots = context.anchorKnots ?? [];
+      const boundarySemantics = context.boundarySemantics ?? 'clamp';
       if (val === null || knots.length < 2 || !context.provenanceNote?.trim()) {
         return {
           modelId,
           valid: false,
           normalizedValue: null,
           normalizedUnit: spec.outputUnit,
-          qualitativeClass: 'invalid_n08_inputs',
-          formulaTrace: 'N08 -> missing value, anchorKnots(<2), or provenanceNote',
-          reason: 'N08 requires finite value, >=2 sorted strictly increasing anchorKnots, and explicit provenanceNote.',
+          qualitativeClass: 'invalid_n07_piecewise_inputs',
+          formulaTrace: 'N07 -> missing value, anchorKnots(<2), or provenanceNote',
+          reason: 'N07 piecewise normalization requires finite value, >=2 sorted strictly increasing anchorKnots, boundarySemantics, and mandatory provenanceNote.',
         };
       }
       for (let i = 0; i < knots.length; i++) {
@@ -4500,9 +4633,9 @@ export function evaluateRuleMathModel(
             valid: false,
             normalizedValue: null,
             normalizedUnit: spec.outputUnit,
-            qualitativeClass: 'invalid_n08_knots',
-            formulaTrace: 'N08 -> non-finite anchor knot',
-            reason: 'N08 anchorKnots must have finite x and y values.',
+            qualitativeClass: 'invalid_n07_knots',
+            formulaTrace: 'N07 -> non-finite anchor knot',
+            reason: 'N07 anchorKnots must have finite x and y values.',
           };
         }
         if (i > 0 && knots[i].x <= knots[i - 1].x) {
@@ -4511,22 +4644,47 @@ export function evaluateRuleMathModel(
             valid: false,
             normalizedValue: null,
             normalizedUnit: spec.outputUnit,
-            qualitativeClass: 'non_monotonic_n08_knots',
-            formulaTrace: 'N08 -> anchorKnots.x not strictly increasing',
-            reason: 'N08 requires anchorKnots with strictly increasing x coordinates.',
+            qualitativeClass: 'non_monotonic_n07_knots',
+            formulaTrace: 'N07 -> anchorKnots.x not strictly increasing',
+            reason: 'N07 requires anchorKnots with strictly increasing x coordinates.',
           };
         }
       }
+      const firstK = knots[0];
+      const lastK = knots[knots.length - 1];
       let outVal: number;
       let clampedDir: 'low' | 'high' | null = null;
-      if (val <= knots[0].x) {
-        outVal = knots[0].y;
-        clampedDir = val < knots[0].x ? 'low' : null;
-      } else if (val >= knots[knots.length - 1].x) {
-        outVal = knots[knots.length - 1].y;
-        clampedDir = val > knots[knots.length - 1].x ? 'high' : null;
+
+      if (val < firstK.x || val > lastK.x) {
+        if (boundarySemantics === 'reject_out_of_range') {
+          return {
+            modelId,
+            valid: false,
+            normalizedValue: null,
+            normalizedUnit: spec.outputUnit,
+            qualitativeClass: 'n07_out_of_range_rejected',
+            formulaTrace: `N07(${val}) rejected outside [${firstK.x}, ${lastK.x}] under boundarySemantics="reject_out_of_range"`,
+            reason: `N07 rejected out-of-range value ${val} under explicit boundarySemantics="reject_out_of_range".`,
+          };
+        }
+        if (boundarySemantics === 'extrapolate') {
+          if (val < firstK.x) {
+            const nextK = knots[1];
+            const slope = (nextK.y - firstK.y) / (nextK.x - firstK.x);
+            outVal = firstK.y + slope * (val - firstK.x);
+            clampedDir = 'low';
+          } else {
+            const prevK = knots[knots.length - 2];
+            const slope = (lastK.y - prevK.y) / (lastK.x - prevK.x);
+            outVal = lastK.y + slope * (val - lastK.x);
+            clampedDir = 'high';
+          }
+        } else {
+          outVal = val < firstK.x ? firstK.y : lastK.y;
+          clampedDir = val < firstK.x ? 'low' : 'high';
+        }
       } else {
-        outVal = knots[0].y;
+        outVal = firstK.y;
         for (let i = 0; i < knots.length - 1; i++) {
           const k0 = knots[i];
           const k1 = knots[i + 1];
@@ -4543,20 +4701,213 @@ export function evaluateRuleMathModel(
         valid: true,
         normalizedValue: Object.is(res, -0) ? 0 : res,
         normalizedUnit: spec.outputUnit,
-        qualitativeClass: clampedDir ? `interpolated_clamped_${clampedDir}` : 'interpolated_in_range',
-        formulaTrace: `N08_interp(${val}, knots=${knots.length}) = ${res}${clampedDir ? ` [clamped_${clampedDir}]` : ''}`,
-        reason: `N08 piecewise linear interpolation = ${res} (provenance: ${context.provenanceNote}).`,
+        qualitativeClass: clampedDir
+          ? `piecewise_${boundarySemantics}_${clampedDir}`
+          : 'piecewise_in_range',
+        formulaTrace: `N07_piecewise(${val}, knots=${knots.length}, boundary=${boundarySemantics}) = ${res}`,
+        reason: `N07 piecewise normalization = ${res} (boundarySemantics="${boundarySemantics}", provenance: ${context.provenanceNote}).`,
         r07Output: {
           q01NormalizedOutput: {
-            methodId: 'N08',
-            clamped: clampedDir !== null,
-            clampBounds: { min: knots[0].y, max: knots[knots.length - 1].y },
+            methodId: 'N07',
+            clamped: boundarySemantics === 'clamp' && clampedDir !== null,
+            clampBounds: { min: Math.min(firstK.y, lastK.y), max: Math.max(firstK.y, lastK.y) },
             isCardinalized: false,
-            outOfRangeClamped: clampedDir !== null,
+            boundarySemantics,
+            outOfRangeClamped: boundarySemantics === 'clamp' && clampedDir !== null,
             clampedDirection: clampedDir,
             measurementState: 'measured',
           },
         },
+      };
+    }
+
+    case 'N08': {
+      const val = typeof rawValue === 'number' && Number.isFinite(rawValue) ? rawValue : null;
+      const contract = context.distributionContract;
+      if (!contract || val === null) {
+        return {
+          modelId,
+          valid: false,
+          normalizedValue: null,
+          normalizedUnit: spec.outputUnit,
+          qualitativeClass: 'invalid_n08_distribution_inputs',
+          formulaTrace: 'N08 -> missing value or distributionContract',
+          reason: 'N08 requires finite value and explicit distributionContract.',
+        };
+      }
+      if (contract.chartPopulationCalibrationAttempt) {
+        return {
+          modelId,
+          valid: false,
+          normalizedValue: null,
+          normalizedUnit: spec.outputUnit,
+          qualitativeClass: 'n08_live_chart_calibration_blocked',
+          formulaTrace: 'N08 -> live chart-population calibration blocked',
+          reason: 'N08 live chart-population calibration is strictly blocked until a validated empirical reference dataset exists.',
+        };
+      }
+      if (!contract.referencePopulationCompatible || contract.cohortSize < 2 || !contract.provenanceNote?.trim()) {
+        return {
+          modelId,
+          valid: false,
+          normalizedValue: null,
+          normalizedUnit: spec.outputUnit,
+          qualitativeClass: 'n08_incompatible_population_contract',
+          formulaTrace: 'N08 -> incompatible population contract or cohortSize < 2',
+          reason: 'N08 requires referencePopulationCompatible=true, cohortSize >= 2, and explicit provenanceNote.',
+        };
+      }
+
+      if (contract.method === 'percentile') {
+        const refVals = (contract.referenceValues ?? []).filter((x) => typeof x === 'number' && Number.isFinite(x));
+        if (refVals.length < 2) {
+          return {
+            modelId,
+            valid: false,
+            normalizedValue: null,
+            normalizedUnit: spec.outputUnit,
+            qualitativeClass: 'n08_missing_reference_values',
+            formulaTrace: 'N08(percentile) -> referenceValues length < 2',
+            reason: 'N08 percentile normalization requires referenceValues with at least 2 finite cohort observations.',
+          };
+        }
+        const tieHandling = contract.tieHandling ?? 'midrank';
+        let below = 0;
+        let equal = 0;
+        for (const r of refVals) {
+          if (r < val) below += 1;
+          else if (r === val) equal += 1;
+        }
+        const rawPct =
+          tieHandling === 'minrank'
+            ? below / refVals.length
+            : tieHandling === 'maxrank'
+            ? (below + equal) / refVals.length
+            : (below + 0.5 * equal) / refVals.length;
+        const pct = round6(clamp(rawPct, 0, 1));
+        return {
+          modelId,
+          valid: true,
+          normalizedValue: Object.is(pct, -0) ? 0 : pct,
+          normalizedUnit: 'synthetic_percentile_[0,1]',
+          qualitativeClass: `percentile_${tieHandling}_synthetic_only`,
+          formulaTrace: `N08_pct(${val}, below=${below}, equal=${equal}, N=${refVals.length}, tie=${tieHandling}) = ${pct}`,
+          reason: `N08 synthetic percentile=${pct} under population "${contract.populationId}" (tieHandling="${tieHandling}").`,
+          r07Output: {
+            q01NormalizedOutput: {
+              methodId: 'N08',
+              clamped: rawPct < 0 || rawPct > 1,
+              clampBounds: { min: 0, max: 1 },
+              isCardinalized: false,
+              distributionDetails: {
+                populationId: contract.populationId,
+                method: 'percentile',
+                tieHandling,
+                cohortSize: refVals.length,
+                belowCount: below,
+                equalCount: equal,
+                uncalibratedSyntheticOnly: true,
+              },
+              measurementState: 'measured',
+            },
+          },
+        };
+      }
+
+      // z_score
+      const mean = contract.referenceMean;
+      const sd = contract.referenceSd;
+      if (typeof mean !== 'number' || !Number.isFinite(mean) || typeof sd !== 'number' || !Number.isFinite(sd) || sd <= 0) {
+        return {
+          modelId,
+          valid: false,
+          normalizedValue: null,
+          normalizedUnit: spec.outputUnit,
+          qualitativeClass: 'n08_invalid_dispersion_sd',
+          formulaTrace: `N08(z_score) -> rejected referenceSd=${String(sd)}`,
+          reason: 'N08 standardized-deviation (z_score) strictly requires finite referenceMean and positive dispersion referenceSd > 0.',
+        };
+      }
+      const z = round6((val - mean) / sd);
+      return {
+        modelId,
+        valid: true,
+        normalizedValue: Object.is(z, -0) ? 0 : z,
+        normalizedUnit: 'synthetic_z_score',
+        qualitativeClass: 'z_score_synthetic_only',
+        formulaTrace: `(${val} - ${mean}) / ${sd} = ${z}`,
+        reason: `N08 synthetic z-score=${z} under population "${contract.populationId}".`,
+        r07Output: {
+          q01NormalizedOutput: {
+            methodId: 'N08',
+            clamped: false,
+            clampBounds: null,
+            isCardinalized: false,
+            distributionDetails: {
+              populationId: contract.populationId,
+              method: 'z_score',
+              referenceMean: mean,
+              referenceSd: sd,
+              cohortSize: contract.cohortSize,
+              uncalibratedSyntheticOnly: true,
+            },
+            measurementState: 'measured',
+          },
+        },
+      };
+    }
+
+    case 'k05_three_valued_qualification': {
+      if (rawValue === true) {
+        return {
+          modelId,
+          valid: true,
+          normalizedValue: 1,
+          normalizedUnit: spec.outputUnit,
+          qualitativeClass: 'gate_true',
+          formulaTrace: 'k05_three_valued_qualification(true) = 1',
+          reason: 'k05_three_valued_qualification mapped boolean true -> 1.',
+          r07Output: {
+            q01NormalizedOutput: { methodId: 'k05_three_valued_qualification', clamped: false, clampBounds: { min: 0, max: 1 }, isCardinalized: false, measurementState: 'measured' },
+          },
+        };
+      }
+      if (rawValue === false) {
+        return {
+          modelId,
+          valid: true,
+          normalizedValue: 0,
+          normalizedUnit: spec.outputUnit,
+          qualitativeClass: 'gate_false',
+          formulaTrace: 'k05_three_valued_qualification(false) = 0',
+          reason: 'k05_three_valued_qualification mapped boolean false -> 0.',
+          r07Output: {
+            q01NormalizedOutput: { methodId: 'k05_three_valued_qualification', clamped: false, clampBounds: { min: 0, max: 1 }, isCardinalized: false, measurementState: 'measured' },
+          },
+        };
+      }
+      if (rawValue === 'indeterminate') {
+        return {
+          modelId,
+          valid: true,
+          normalizedValue: null,
+          normalizedUnit: spec.outputUnit,
+          qualitativeClass: 'gate_indeterminate',
+          formulaTrace: 'k05_three_valued_qualification("indeterminate") = null (never coerced to 0)',
+          reason: 'k05_three_valued_qualification preserved indeterminate three-valued gate as null without zero-coercion.',
+          r07Output: {
+            q01NormalizedOutput: { methodId: 'k05_three_valued_qualification', clamped: false, clampBounds: { min: 0, max: 1 }, isCardinalized: false, measurementState: 'indeterminate' },
+          },
+        };
+      }
+      return {
+        modelId,
+        valid: false,
+        normalizedValue: null,
+        normalizedUnit: spec.outputUnit,
+        qualitativeClass: 'invalid_three_valued_input',
+        formulaTrace: `k05_three_valued_qualification(${String(rawValue)}) -> rejected`,
+        reason: 'k05_three_valued_qualification accepts strictly true, false, or "indeterminate".',
       };
     }
 
@@ -4568,16 +4919,19 @@ export function evaluateRuleMathModel(
     case 'W06': {
       const weightsMap = context.weights ?? {};
       const keys = Object.keys(weightsMap).sort((a, b) => a.localeCompare(b));
-      if (modelId === 'W06' && context.usagePolicyTier && context.usagePolicyTier !== 'experimental') {
-        return {
-          modelId,
-          valid: false,
-          normalizedValue: null,
-          normalizedUnit: spec.outputUnit,
-          qualitativeClass: 'w06_blocked_non_experimental_tier',
-          formulaTrace: `W06 blocked under tier=${context.usagePolicyTier}`,
-          reason: `W06 experimental weighting strictly requires usagePolicyTier="experimental" (received "${context.usagePolicyTier}").`,
-        };
+      if (modelId === 'W06') {
+        const hasCalibration = Boolean(context.calibrationEvidenceId?.trim());
+        if (!hasCalibration || context.usagePolicyTier === 'consumer' || context.usagePolicyTier === 'empirically_supported') {
+          return {
+            modelId,
+            valid: false,
+            normalizedValue: null,
+            normalizedUnit: spec.outputUnit,
+            qualitativeClass: 'w06_empirical_calibration_blocked',
+            formulaTrace: 'W06 blocked (fail-closed without validated empirical calibration dataset)',
+            reason: 'W06 empirically calibrated weighting is fail-closed blocked unless a validated empirical calibrationEvidenceId dataset exists.',
+          };
+        }
       }
       if (keys.length === 0 && modelId !== 'W01') {
         return {
@@ -4634,15 +4988,9 @@ export function evaluateRuleMathModel(
           const crit = clamp(context.criticalityScores?.[k] ?? 0, 0, 1);
           const alpha = clamp(context.criticalityAlpha ?? 0.5, 0, 1);
           mod = base * (1 + alpha * crit);
-        } else if (modelId === 'W04') {
-          const dep = clamp(context.dependabilityScores?.[k] ?? 1, 0, 1);
-          mod = base * dep;
-        } else if (modelId === 'W05') {
-          const spread = Math.max(0, context.spreadMetrics?.[k] ?? 0);
-          const lo = typeof context.wMin === 'number' && Number.isFinite(context.wMin) ? context.wMin : 0;
-          const hi = typeof context.wMax === 'number' && Number.isFinite(context.wMax) ? context.wMax : Number.POSITIVE_INFINITY;
-          mod = clamp(base / (1 + spread), lo, hi);
         }
+        // Separation Invariant: W04 Methodological Convention Origin never multiplies weights by dependabilityScores,
+        // and W05 Expert-Proposed Research Weighting never treats dispersion/spreadMetrics as relevance weights.
         effW[k] = mod;
       }
       const total = entityKeys.reduce((acc, k) => acc + effW[k], 0);
@@ -4659,21 +5007,32 @@ export function evaluateRuleMathModel(
       }
       const normW: Record<string, number> = {};
       for (const k of entityKeys) normW[k] = round6(effW[k] / total);
+      const originClassMap: Record<string, string> = {
+        W01: 'mathematical_symmetric_explicit',
+        W02: 'classical_methodological_origin',
+        W03: 'structural_centrality_criticality_origin',
+        W04: 'methodological_convention_origin',
+        W05: 'expert_proposed_research_origin',
+        W06: 'empirically_calibrated_origin',
+      };
       return {
         modelId,
         valid: true,
         normalizedValue: round6(total),
         normalizedUnit: spec.outputUnit,
-        qualitativeClass: 'explicit_simplex_resolved',
-        formulaTrace: `${modelId}(items=${entityKeys.length}, rawSum=${round6(total)})`,
-        reason: `Resolved explicit ${modelId} simplex weights across ${entityKeys.length} item(s).`,
+        qualitativeClass: originClassMap[modelId] ?? 'explicit_simplex_resolved',
+        formulaTrace: `${modelId}(origin=${originClassMap[modelId]}, items=${entityKeys.length}, rawSum=${round6(total)})`,
+        reason: `Resolved ${modelId} (${originClassMap[modelId]}) simplex weights across ${entityKeys.length} item(s).`,
         r07Output: {
           q01WeightOutput: {
             policyId: modelId,
             rawWeights: rawW,
             normalizedWeights: normW,
             totalRawWeight: round6(total),
-            usagePolicyTier: context.usagePolicyTier ?? (modelId === 'W06' ? 'experimental' : 'analytical'),
+            usagePolicyTier: context.usagePolicyTier ?? (modelId === 'W05' ? 'experimental' : 'analytical'),
+            weightOriginClass: originClassMap[modelId],
+            methodologicalConventionId: context.methodologicalConventionId ?? null,
+            calibrationEvidenceId: context.calibrationEvidenceId ?? null,
             empiricalStatus: 'not_validated',
           },
         },
@@ -4687,7 +5046,8 @@ export function evaluateRuleMathModel(
     case 'A05':
     case 'A06':
     case 'A07':
-    case 'A08': {
+    case 'A08':
+    case 'weighted_harmonic_mean': {
       const itemsMap = context.itemValues ?? {};
       const keys = Object.keys(itemsMap).sort((a, b) => a.localeCompare(b));
       if (modelId === 'A08') {
@@ -4713,95 +5073,44 @@ export function evaluateRuleMathModel(
           },
         };
       }
-      if (modelId === 'A06') {
-        const base = typeof rawValue === 'number' && Number.isFinite(rawValue) ? rawValue : null;
-        const mult = typeof context.modifierMultiplier === 'number' && Number.isFinite(context.modifierMultiplier) ? context.modifierMultiplier : null;
-        const minM = typeof context.minMultiplier === 'number' && Number.isFinite(context.minMultiplier) ? context.minMultiplier : 0;
-        const maxM = typeof context.maxMultiplier === 'number' && Number.isFinite(context.maxMultiplier) ? context.maxMultiplier : 2;
-        if (base === null || mult === null) {
+      if (modelId === 'A03') {
+        // A03: Limiting-Factor Aggregation — min over applicable mandatory conditions; preserves legitimate 0 as 0
+        if (keys.length === 0 || keys.some((k) => typeof itemsMap[k] !== 'number' || !Number.isFinite(itemsMap[k]))) {
           return {
             modelId,
             valid: false,
             normalizedValue: null,
             normalizedUnit: spec.outputUnit,
-            qualitativeClass: 'invalid_a06_inputs',
-            formulaTrace: 'A06 -> missing base or modifierMultiplier',
-            reason: 'A06 requires finite baseline rawValue and finite modifierMultiplier.',
-          };
-        }
-        const clampedMult = round6(clamp(mult, minM, maxM));
-        const modified = round6(base * clampedMult);
-        return {
-          modelId,
-          valid: true,
-          normalizedValue: Object.is(modified, -0) ? 0 : modified,
-          normalizedUnit: spec.outputUnit,
-          qualitativeClass: 'bounded_multiplicative_modified',
-          formulaTrace: `${base} * clamp(${mult}, ${minM}, ${maxM})=${clampedMult} = ${modified}`,
-          reason: `A06 modified state = ${modified} (baseline=${base} preserved cleanly).`,
-          r07Output: {
-            q01AggregationOutput: {
-              methodId: 'A06',
-              scalarValue: modified,
-              isLinearAdditive: false,
-              originalStateValue: base,
-              modificationMultiplier: clampedMult,
-              modifiedStateValue: modified,
-              empiricalStatus: 'not_validated',
-            },
-          },
-        };
-      }
-      if (modelId === 'A04' || modelId === 'A05') {
-        const entries = keys.map((k) => itemsMap[k]);
-        if (entries.length === 0 || (modelId === 'A04' && entries.some((v) => v === null || !Number.isFinite(v)))) {
-          return {
-            modelId,
-            valid: false,
-            normalizedValue: null,
-            normalizedUnit: spec.outputUnit,
-            qualitativeClass: modelId === 'A04' ? 'a04_mandatory_veto_blocked' : 'a05_empty_channels',
-            formulaTrace: `${modelId} -> null (missing/empty prerequisite)`,
-            reason: modelId === 'A04'
-              ? 'A04 bottleneck veto: missing or indeterminate prerequisite blocks scalar output.'
-              : 'A05 requires at least one usable channel.',
+            qualitativeClass: 'a03_limiting_factor_missing_or_blocked',
+            formulaTrace: 'A03 -> null (missing or indeterminate mandatory condition)',
+            reason: 'A03 limiting-factor minimum requires all applicable mandatory conditions to have finite numeric values.',
             r07Output: {
               q01AggregationOutput: {
-                methodId: modelId,
+                methodId: 'A03',
                 scalarValue: null,
                 isLinearAdditive: false,
-                vetoTriggered: modelId === 'A04',
+                vetoTriggered: true,
                 empiricalStatus: 'not_validated',
               },
             },
           };
         }
-        const finiteVals = entries.filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
-        if (finiteVals.length === 0) {
-          return {
-            modelId,
-            valid: false,
-            normalizedValue: null,
-            normalizedUnit: spec.outputUnit,
-            qualitativeClass: 'no_usable_channels',
-            formulaTrace: `${modelId} -> no finite channels`,
-            reason: `${modelId} has no finite usable inputs.`,
-          };
-        }
-        const scalar = round6(modelId === 'A04' ? Math.min(...finiteVals) : Math.max(...finiteVals));
-        const veto = modelId === 'A04' && typeof context.vetoThreshold === 'number' ? scalar < context.vetoThreshold : false;
+        const vals = keys.map((k) => itemsMap[k] as number);
+        const minVal = round6(Math.min(...vals));
+        const cleanMin = Object.is(minVal, -0) ? 0 : minVal;
+        const veto = typeof context.vetoThreshold === 'number' ? cleanMin < context.vetoThreshold : false;
         return {
           modelId,
           valid: true,
-          normalizedValue: Object.is(scalar, -0) ? 0 : scalar,
+          normalizedValue: cleanMin,
           normalizedUnit: spec.outputUnit,
-          qualitativeClass: modelId === 'A04' ? (veto ? 'bottleneck_veto_triggered' : 'bottleneck_minimum') : 'alternative_sufficient_best',
-          formulaTrace: `${modelId}(n=${finiteVals.length}) = ${scalar}`,
-          reason: `${modelId} computed ${scalar}.`,
+          qualitativeClass: cleanMin === 0 ? 'limiting_factor_zero_preserved' : veto ? 'limiting_factor_veto_triggered' : 'limiting_factor_minimum',
+          formulaTrace: `A03_min(n=${vals.length}) = ${cleanMin}`,
+          reason: `A03 limiting-factor minimum = ${cleanMin}${cleanMin === 0 ? ' (legitimate zero preserved)' : ''}.`,
           r07Output: {
             q01AggregationOutput: {
-              methodId: modelId,
-              scalarValue: scalar,
+              methodId: 'A03',
+              scalarValue: cleanMin,
               isLinearAdditive: false,
               vetoTriggered: veto,
               empiricalStatus: 'not_validated',
@@ -4809,7 +5118,330 @@ export function evaluateRuleMathModel(
           },
         };
       }
-      // A01, A02, A03, A07 over numeric weighted entries
+      if (modelId === 'A04') {
+        // A04: Alternative Sufficient Pathway Aggregation — max over genuinely sufficient alternatives
+        const allowedKeys = context.sufficientAlternativeKeys
+          ? new Set(context.sufficientAlternativeKeys)
+          : null;
+        const candidateKeys = allowedKeys ? keys.filter((k) => allowedKeys.has(k)) : keys;
+        const finiteVals = candidateKeys
+          .map((k) => itemsMap[k])
+          .filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
+        const sufficientVals =
+          typeof context.sufficiencyThreshold === 'number'
+            ? finiteVals.filter((v) => v >= (context.sufficiencyThreshold as number))
+            : finiteVals;
+        if (sufficientVals.length === 0) {
+          return {
+            modelId,
+            valid: false,
+            normalizedValue: null,
+            normalizedUnit: spec.outputUnit,
+            qualitativeClass: 'a04_no_sufficient_alternative',
+            formulaTrace: 'A04 -> null (no genuinely sufficient alternative channel)',
+            reason: 'A04 requires at least one finite genuinely sufficient alternative pathway.',
+            r07Output: {
+              q01AggregationOutput: {
+                methodId: 'A04',
+                scalarValue: null,
+                isLinearAdditive: false,
+                vetoTriggered: false,
+                empiricalStatus: 'not_validated',
+              },
+            },
+          };
+        }
+        const best = round6(Math.max(...sufficientVals));
+        const cleanBest = Object.is(best, -0) ? 0 : best;
+        return {
+          modelId,
+          valid: true,
+          normalizedValue: cleanBest,
+          normalizedUnit: spec.outputUnit,
+          qualitativeClass: 'alternative_sufficient_pathway_best',
+          formulaTrace: `A04_max(sufficient=${sufficientVals.length}) = ${cleanBest}`,
+          reason: `A04 best genuinely sufficient alternative pathway = ${cleanBest}.`,
+          r07Output: {
+            q01AggregationOutput: {
+              methodId: 'A04',
+              scalarValue: cleanBest,
+              isLinearAdditive: false,
+              vetoTriggered: false,
+              empiricalStatus: 'not_validated',
+            },
+          },
+        };
+      }
+      if (modelId === 'A05') {
+        // A05: Conditional Aggregation with explicit prerequisite states
+        const prereqs = context.prerequisiteStates ?? [];
+        const subMethod = context.conditionalSubAggregationMethodId;
+        if (
+          prereqs.length === 0 ||
+          (subMethod !== 'A01' && subMethod !== 'A02' && subMethod !== 'A03' && subMethod !== 'A04')
+        ) {
+          return {
+            modelId,
+            valid: false,
+            normalizedValue: null,
+            normalizedUnit: spec.outputUnit,
+            qualitativeClass: 'invalid_a05_conditional_inputs',
+            formulaTrace: 'A05 -> rejected missing prerequisiteStates or conditionalSubAggregationMethodId',
+            reason: 'A05 conditional aggregation requires non-empty prerequisiteStates and explicit conditionalSubAggregationMethodId (no undocumented fallback).',
+          };
+        }
+        const failedPrereqs = prereqs.filter((p) => p.state === 'failed');
+        if (failedPrereqs.length > 0) {
+          return {
+            modelId,
+            valid: false,
+            normalizedValue: null,
+            normalizedUnit: spec.outputUnit,
+            qualitativeClass: 'a05_prerequisite_failed',
+            formulaTrace: `A05 -> blocked (failed prerequisites: [${failedPrereqs.map((p) => p.id).join(', ')}])`,
+            reason: `A05 conditional aggregation blocked by failed prerequisites [${failedPrereqs.map((p) => p.id).join(', ')}].`,
+            r07Output: {
+              q01AggregationOutput: {
+                methodId: 'A05',
+                scalarValue: null,
+                isLinearAdditive: false,
+                vetoTriggered: true,
+                prerequisiteOutcome: 'failed',
+                empiricalStatus: 'not_validated',
+              },
+            },
+          };
+        }
+        const indetPrereqs = prereqs.filter((p) => p.state === 'indeterminate');
+        if (indetPrereqs.length > 0) {
+          return {
+            modelId,
+            valid: false,
+            normalizedValue: null,
+            normalizedUnit: spec.outputUnit,
+            qualitativeClass: 'a05_prerequisite_indeterminate',
+            formulaTrace: `A05 -> indeterminate (unresolved prerequisites: [${indetPrereqs.map((p) => p.id).join(', ')}])`,
+            reason: `A05 conditional aggregation remained indeterminate (never coerced to failed/0): [${indetPrereqs.map((p) => p.id).join(', ')}].`,
+            r07Output: {
+              q01AggregationOutput: {
+                methodId: 'A05',
+                scalarValue: null,
+                isLinearAdditive: false,
+                vetoTriggered: false,
+                prerequisiteOutcome: 'indeterminate',
+                empiricalStatus: 'not_validated',
+              },
+            },
+          };
+        }
+        const subRes = evaluateRuleMathModel(subMethod, rawValue, context);
+        return {
+          ...subRes,
+          modelId: 'A05',
+          formulaTrace: `A05(prereqs=fulfilled, sub=${subMethod}) -> ${subRes.formulaTrace}`,
+          reason: `A05 fulfilled all ${prereqs.length} prerequisites and executed ${subMethod}: ${subRes.reason}`,
+          r07Output: {
+            q01AggregationOutput: {
+              methodId: 'A05',
+              scalarValue: subRes.normalizedValue,
+              isLinearAdditive: false,
+              vetoTriggered: subRes.r07Output?.q01AggregationOutput?.vetoTriggered ?? false,
+              prerequisiteOutcome: 'fulfilled',
+              zeroCollapseOccurred: subRes.r07Output?.q01AggregationOutput?.zeroCollapseOccurred,
+              empiricalStatus: 'not_validated',
+            },
+          },
+        };
+      }
+      if (modelId === 'A06') {
+        const base = typeof rawValue === 'number' && Number.isFinite(rawValue) ? rawValue : null;
+        const steps = context.transformationSteps ?? [];
+        if (base === null || steps.length === 0) {
+          return {
+            modelId,
+            valid: false,
+            normalizedValue: null,
+            normalizedUnit: spec.outputUnit,
+            qualitativeClass: 'invalid_a06_sequential_inputs',
+            formulaTrace: 'A06 -> missing baseline rawValue or transformationSteps',
+            reason: 'A06 sequential transformation requires finite baseline rawValue and non-empty ordered transformationSteps.',
+          };
+        }
+        let current = base;
+        let prevOrder = -Infinity;
+        const appliedStepsTrace: Array<Record<string, unknown>> = [];
+        for (const step of steps) {
+          if (
+            typeof step.order !== 'number' ||
+            !Number.isFinite(step.order) ||
+            step.order <= prevOrder ||
+            typeof step.value !== 'number' ||
+            !Number.isFinite(step.value)
+          ) {
+            return {
+              modelId,
+              valid: false,
+              normalizedValue: null,
+              normalizedUnit: spec.outputUnit,
+              qualitativeClass: 'a06_invalid_step_ordering',
+              formulaTrace: `A06 -> invalid step order=${String(step.order)} after prev=${prevOrder}`,
+              reason: 'A06 sequential transformation requires strictly increasing step.order and finite step values.',
+            };
+          }
+          prevOrder = step.order;
+          const before = current;
+          if (step.operation === 'multiply') {
+            current = current * step.value;
+          } else if (step.operation === 'add') {
+            current = current + step.value;
+          } else if (step.operation === 'cap') {
+            current = Math.min(current, step.value);
+          } else if (step.operation === 'floor') {
+            current = Math.max(current, step.value);
+          } else if (step.operation === 'scale_clamp') {
+            const lo = step.minBound;
+            const hi = step.maxBound;
+            if (typeof lo !== 'number' || !Number.isFinite(lo) || typeof hi !== 'number' || !Number.isFinite(hi) || lo > hi) {
+              return {
+                modelId,
+                valid: false,
+                normalizedValue: null,
+                normalizedUnit: spec.outputUnit,
+                qualitativeClass: 'a06_invalid_clamp_bounds',
+                formulaTrace: `A06(step=${step.stepId}) -> invalid scale_clamp bounds`,
+                reason: 'A06 scale_clamp step requires finite minBound <= maxBound.',
+              };
+            }
+            current = clamp(current * step.value, lo, hi);
+          } else {
+            return {
+              modelId,
+              valid: false,
+              normalizedValue: null,
+              normalizedUnit: spec.outputUnit,
+              qualitativeClass: 'a06_invalid_operation',
+              formulaTrace: `A06 -> unsupported operation "${String(step.operation)}"`,
+              reason: `A06 unsupported step operation "${String(step.operation)}".`,
+            };
+          }
+          current = round6(current);
+          appliedStepsTrace.push({
+            stepId: step.stepId,
+            order: step.order,
+            operation: step.operation,
+            value: step.value,
+            beforeValue: before,
+            afterValue: current,
+            k05OrderKey: step.k05OrderKey ?? null,
+          });
+        }
+        const finalVal = Object.is(current, -0) ? 0 : current;
+        return {
+          modelId,
+          valid: true,
+          normalizedValue: finalVal,
+          normalizedUnit: spec.outputUnit,
+          qualitativeClass: 'sequential_transformation_applied',
+          formulaTrace: `A06_seq(base=${base}, steps=${steps.length}) = ${finalVal}`,
+          reason: `A06 executed ${steps.length} ordered sequential transformation step(s): ${base} -> ${finalVal}.`,
+          r07Output: {
+            q01AggregationOutput: {
+              methodId: 'A06',
+              scalarValue: finalVal,
+              isLinearAdditive: false,
+              originalStateValue: base,
+              modifiedStateValue: finalVal,
+              appliedStepsTrace,
+              empiricalStatus: 'not_validated',
+            },
+          },
+        };
+      }
+      if (modelId === 'A07') {
+        const minB = context.interactionMinBound;
+        const maxB = context.interactionMaxBound;
+        if (typeof minB !== 'number' || !Number.isFinite(minB) || typeof maxB !== 'number' || !Number.isFinite(maxB) || minB > maxB) {
+          return {
+            modelId,
+            valid: false,
+            normalizedValue: null,
+            normalizedUnit: spec.outputUnit,
+            qualitativeClass: 'a07_unbounded_interaction_rejected',
+            formulaTrace: 'A07 -> rejected missing or inverted interaction bounds',
+            reason: 'A07 bounded interaction aggregation strictly requires finite interactionMinBound <= interactionMaxBound.',
+          };
+        }
+        let baseScalar =
+          typeof context.baseScalar === 'number' && Number.isFinite(context.baseScalar)
+            ? context.baseScalar
+            : typeof rawValue === 'number' && Number.isFinite(rawValue)
+            ? rawValue
+            : null;
+        if (baseScalar === null && keys.length > 0 && context.weights) {
+          const wMap = context.weights;
+          const validItems = keys.filter((k) => typeof itemsMap[k] === 'number' && Number.isFinite(itemsMap[k]) && typeof wMap[k] === 'number' && Number.isFinite(wMap[k]) && wMap[k] >= 0);
+          const wSum = validItems.reduce((acc, k) => acc + wMap[k], 0);
+          if (validItems.length > 0 && wSum > 0) {
+            baseScalar = validItems.reduce((acc, k) => acc + (wMap[k] / wSum) * (itemsMap[k] as number), 0);
+          }
+        }
+        let rawInteraction: number | null =
+          typeof context.interactionTerm === 'number' && Number.isFinite(context.interactionTerm)
+            ? context.interactionTerm
+            : null;
+        if (rawInteraction === null && context.interactionMatrix) {
+          let sumInt = 0;
+          for (const [rowKey, cols] of Object.entries(context.interactionMatrix)) {
+            const xi = itemsMap[rowKey];
+            if (typeof xi !== 'number' || !Number.isFinite(xi)) continue;
+            for (const [colKey, coeff] of Object.entries(cols ?? {})) {
+              const xj = itemsMap[colKey];
+              if (typeof xj !== 'number' || !Number.isFinite(xj) || !Number.isFinite(coeff)) continue;
+              sumInt += coeff * xi * xj;
+            }
+          }
+          rawInteraction = sumInt;
+        }
+        if (baseScalar === null || rawInteraction === null) {
+          return {
+            modelId,
+            valid: false,
+            normalizedValue: null,
+            normalizedUnit: spec.outputUnit,
+            qualitativeClass: 'invalid_a07_inputs',
+            formulaTrace: 'A07 -> missing baseScalar or interaction term/matrix',
+            reason: 'A07 bounded interaction aggregation requires baseScalar (or weighted items) and explicit interactionTerm or interactionMatrix.',
+          };
+        }
+        const clampedInt = round6(clamp(rawInteraction, minB, maxB));
+        const out = round6(baseScalar + clampedInt);
+        const cleanOut = Object.is(out, -0) ? 0 : out;
+        return {
+          modelId,
+          valid: true,
+          normalizedValue: cleanOut,
+          normalizedUnit: spec.outputUnit,
+          qualitativeClass: clampedInt !== round6(rawInteraction) ? 'bounded_interaction_clamped' : 'bounded_interaction_in_bounds',
+          formulaTrace: `${round6(baseScalar)} + clamp(${round6(rawInteraction)}, ${minB}, ${maxB})=${clampedInt} = ${cleanOut}`,
+          reason: `A07 bounded interaction = ${cleanOut} (interaction clamped from ${round6(rawInteraction)} to ${clampedInt}).`,
+          r07Output: {
+            q01AggregationOutput: {
+              methodId: 'A07',
+              scalarValue: cleanOut,
+              isLinearAdditive: false,
+              interactionDetails: {
+                baseScalar: round6(baseScalar),
+                rawInteraction: round6(rawInteraction),
+                clampedInteraction: clampedInt,
+                minBound: minB,
+                maxBound: maxB,
+              },
+              empiricalStatus: 'not_validated',
+            },
+          },
+        };
+      }
+      // A01, A02, weighted_harmonic_mean over numeric weighted entries
       const numericKeys = keys.filter((k) => typeof itemsMap[k] === 'number' && Number.isFinite(itemsMap[k]));
       if (numericKeys.length === 0) {
         return {
@@ -4847,36 +5479,19 @@ export function evaluateRuleMathModel(
           reason: `${modelId} requires positive total weight.`,
         };
       }
-      if (modelId === 'A01' || modelId === 'A07') {
+      if (modelId === 'A01') {
         const arith = numericKeys.reduce((acc, k) => acc + (wMap[k] / wSum) * (itemsMap[k] as number), 0);
-        if (modelId === 'A01') {
-          const scalar = round6(arith);
-          return {
-            modelId,
-            valid: true,
-            normalizedValue: Object.is(scalar, -0) ? 0 : scalar,
-            normalizedUnit: spec.outputUnit,
-            qualitativeClass: 'linear_compensatory_mean',
-            formulaTrace: `sum(w_i * x_i) / ${round6(wSum)} = ${scalar}`,
-            reason: `A01 weighted arithmetic mean = ${scalar}.`,
-            r07Output: {
-              q01AggregationOutput: { methodId: 'A01', scalarValue: scalar, isLinearAdditive: true, empiricalStatus: 'not_validated' },
-            },
-          };
-        }
-        const bands = context.regimeBands ?? [];
-        const matched = bands.find((b) => arith >= b.minInclusive && arith < b.maxExclusive);
-        const out = matched ? round6(matched.outputValue) : round6(arith);
+        const scalar = round6(arith);
         return {
           modelId,
           valid: true,
-          normalizedValue: Object.is(out, -0) ? 0 : out,
+          normalizedValue: Object.is(scalar, -0) ? 0 : scalar,
           normalizedUnit: spec.outputUnit,
-          qualitativeClass: matched ? matched.label : 'unbanded_passthrough',
-          formulaTrace: `A07(base=${round6(arith)}, band=${matched?.label ?? 'none'}) = ${out}`,
-          reason: `A07 thresholded regime output = ${out}.`,
+          qualitativeClass: 'linear_compensatory_mean',
+          formulaTrace: `sum(w_i * x_i) / ${round6(wSum)} = ${scalar}`,
+          reason: `A01 weighted arithmetic mean = ${scalar}.`,
           r07Output: {
-            q01AggregationOutput: { methodId: 'A07', scalarValue: out, isLinearAdditive: false, empiricalStatus: 'not_validated' },
+            q01AggregationOutput: { methodId: 'A01', scalarValue: scalar, isLinearAdditive: true, empiricalStatus: 'not_validated' },
           },
         };
       }
@@ -4924,7 +5539,7 @@ export function evaluateRuleMathModel(
           },
         };
       }
-      // A03 Weighted Harmonic Mean
+      // weighted_harmonic_mean (separate optional mathematical model)
       const invalidPos = numericKeys.some((k) => wMap[k] > 0 && (itemsMap[k] as number) <= 0);
       if (invalidPos) {
         return {
@@ -4932,9 +5547,9 @@ export function evaluateRuleMathModel(
           valid: false,
           normalizedValue: null,
           normalizedUnit: spec.outputUnit,
-          qualitativeClass: 'a03_non_positive_input_rejected',
-          formulaTrace: 'A03 -> input <= 0 rejected (zero-division guard)',
-          reason: 'A03 weighted harmonic mean requires strictly positive inputs > 0.',
+          qualitativeClass: 'harmonic_non_positive_input_rejected',
+          formulaTrace: 'weighted_harmonic_mean -> input <= 0 rejected (zero-division guard)',
+          reason: 'weighted_harmonic_mean requires strictly positive inputs > 0.',
         };
       }
       const denom = numericKeys.reduce((acc, k) => (wMap[k] > 0 ? acc + wMap[k] / (itemsMap[k] as number) : acc), 0);
@@ -4946,9 +5561,9 @@ export function evaluateRuleMathModel(
         normalizedUnit: spec.outputUnit,
         qualitativeClass: 'weighted_harmonic_mean',
         formulaTrace: `${round6(wSum)} / sum(w_i / x_i) = ${harm}`,
-        reason: `A03 weighted harmonic mean = ${harm}.`,
+        reason: `weighted_harmonic_mean = ${harm}.`,
         r07Output: {
-          q01AggregationOutput: { methodId: 'A03', scalarValue: harm, isLinearAdditive: false, empiricalStatus: 'not_validated' },
+          q01AggregationOutput: { methodId: 'weighted_harmonic_mean', scalarValue: harm, isLinearAdditive: false, empiricalStatus: 'not_validated' },
         },
       };
     }

@@ -116,6 +116,16 @@ export type Q01DirectionalOrientation =
   | 'signed_polarity_preserved'
   | 'non_directional';
 
+export interface Q01CardinalizationPolicy {
+  policyId: string;
+  name: string;
+  scaleType: 'ordinal';
+  justification: string;
+  levelMapping: Readonly<Record<string, number>>;
+  monotonicityVerified: true;
+  empiricalStatus: 'not_validated';
+}
+
 export interface Q01ScaleContract {
   scaleType: Q01ScaleType;
   unit: string;
@@ -124,10 +134,11 @@ export interface Q01ScaleContract {
   /**
    * QI04: Ordinal scales MUST default to `isCardinalized: false` and cannot
    * silently be added or averaged as cardinal integers unless converted under
-   * an explicit registered `N04` / ordinal-preserving policy.
+   * an explicit registered `N04` `Q01CardinalizationPolicy`.
    */
   isCardinalized: boolean;
   explicitConversionMethodId?: Q01NormalizationMethodId | null;
+  cardinalizationPolicyId?: string | null;
   bounds?: { min: number; max: number } | null;
   compatibleWithUnits?: readonly string[];
 }
@@ -312,6 +323,51 @@ export const Q01_USAGE_POLICY_TIERS = [
 ] as const;
 
 export type Q01UsagePolicyTier = (typeof Q01_USAGE_POLICY_TIERS)[number];
+
+export const Q01_MEASUREMENT_MODEL_CLASSES = [
+  'verified_mathematical_measurement',
+  'established_classical_calculation',
+  'transparent_deterministic_structural_measurement',
+  'provisional_proprietary_analytical_model',
+  'experimental_composite',
+  'empirically_supported_predictive_model',
+] as const;
+
+export type Q01MeasurementModelClass = (typeof Q01_MEASUREMENT_MODEL_CLASSES)[number];
+
+export type Q01SaturationModelId = 'hyperbolic_saturation' | 'exponential_saturation';
+
+export type Q01PiecewiseBoundarySemantics = 'clamp' | 'reject_out_of_range' | 'extrapolate';
+
+export interface Q01DistributionContract {
+  populationId: string;
+  referencePopulationCompatible: boolean;
+  cohortSize: number;
+  method: 'percentile' | 'z_score';
+  referenceValues?: readonly number[];
+  referenceMean?: number;
+  referenceSd?: number;
+  tieHandling?: 'midrank' | 'minrank' | 'maxrank';
+  chartPopulationCalibrationAttempt?: boolean;
+  provenanceNote: string;
+}
+
+export interface Q01PrerequisiteState {
+  id: string;
+  state: 'fulfilled' | 'failed' | 'indeterminate';
+  reason?: string;
+}
+
+export interface Q01SequentialTransformationStep {
+  stepId: string;
+  order: number;
+  operation: 'multiply' | 'add' | 'cap' | 'floor' | 'scale_clamp';
+  value: number;
+  minBound?: number;
+  maxBound?: number;
+  k05OrderKey?: string;
+  provenanceNote?: string;
+}
 
 export const Q01_DIMENSION_TYPES = [
   'compensatory',
@@ -627,6 +683,12 @@ export interface Q01DimensionDefinition {
   weightingPolicyId: Q01WeightingPolicyId | null;
   explicitWeights?: Readonly<Record<string, number>> | null;
   indicatorSpecs: readonly Q01IndicatorSpec[];
+  prerequisiteStates?: readonly Q01PrerequisiteState[];
+  conditionalSubAggregationMethodId?: 'A01' | 'A02' | 'A03' | 'A04';
+  transformationSteps?: readonly Q01SequentialTransformationStep[];
+  interactionBounds?: { min: number; max: number } | null;
+  sufficientAlternativeKeys?: readonly string[];
+  sufficiencyThreshold?: number;
 }
 
 export interface IndexDefinition {
@@ -639,6 +701,9 @@ export interface IndexDefinition {
   isSyntheticFixture: boolean;
   notAstrologicallyValidated?: boolean;
   usagePolicyTier: Q01UsagePolicyTier;
+  modelClass?: Q01MeasurementModelClass;
+  consumerDisclosureVerified?: boolean;
+  calibrationEvidenceId?: string | null;
   allowedFrames: readonly CanonicalEvidenceFrame[];
   temporalScope: TemporalScope;
   allowCrossFrameContract?: {
@@ -681,11 +746,20 @@ export interface QuantitativeIndicatorRecord {
   limitations: string[];
   clamped?: boolean;
   clampBounds?: { min: number; max: number } | null;
+  isDescriptiveOnly?: boolean;
+  circularDiagnostics?: {
+    angleADeg: number;
+    angleBDeg: number;
+    shortestArcDeg: number;
+    directedArcDeg: number;
+  } | null;
+  distributionDetails?: Record<string, unknown> | null;
   ordinalDetails?: {
     ordinalRank: number;
     totalLevels: number;
     categoryLabel: string | null;
-    isCardinalized: false;
+    isCardinalized: boolean;
+    cardinalizationPolicyId?: string | null;
   } | null;
   formulaTrace?: string;
   provenanceNote?: string | null;
@@ -709,9 +783,11 @@ export interface QuantitativeDimensionRecord {
   trustCeiling: PropagatedTrustLevel;
   zeroCollapseOccurred?: boolean;
   vetoTriggered?: boolean;
+  prerequisiteOutcome?: 'fulfilled' | 'failed' | 'indeterminate';
   originalStateValue?: number | null;
   modificationMultiplier?: number | null;
   modifiedStateValue?: number | null;
+  appliedStepsTrace?: readonly Record<string, unknown>[];
   resolvedWeights?: Record<string, number> | null;
   formulaTrace?: string;
   empiricalStatus: 'not_validated';
@@ -908,6 +984,11 @@ export interface Q01ContributionTrace {
   explanationMethodId: Q01ExplanationMethodId;
   linearAttributionSupported: boolean;
   attributionUnavailableReason: string | null;
+  percentageAttributionAllowed?: boolean;
+  percentageAttributionBlockedReason?: string | null;
+  reconstructionError?: number | null;
+  numericalTolerance?: number;
+  withinNumericalTolerance?: boolean;
   baselineValue?: number | null;
   linearShares: Array<{
     key: string;
@@ -916,8 +997,8 @@ export interface Q01ContributionTrace {
     weight: number;
     value?: number;
     contribution: number;
-    contributionShare?: number;
-    sharePct: number;
+    contributionShare?: number | null;
+    sharePct: number | null;
   }> | null;
   shareSum?: number | null;
   counterfactualAblationDeltas: Array<{

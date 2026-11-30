@@ -18,23 +18,31 @@ import {
   validateBoundedRange,
 } from '../v2Engine/canonicalStrength/mathematicalPrimitives';
 import { evaluateRuleMathModel } from './ruleRegistry';
+import { evaluateThreeValuedQualification } from './q01EligibilityAndIndependence';
 import {
   Q01_NORMALIZATION_CATALOG,
+  assertQ01CardinalizationPolicyRegistered,
   assertQ01NormalizationMethodRegistered,
   buildQ01DeterministicRecordId,
 } from './q01Registry';
 import {
   Q01NonFabricationError,
   Q01ScaleCompatibilityError,
+  Q01UsagePolicyBlockedError,
+  type Q01DistributionContract,
   type Q01GatingAuditRecord,
   type Q01IndicatorSpec,
   type Q01MeasurementProperty,
   type Q01MeasurementState,
   type Q01NormalizationMethodId,
+  type Q01PiecewiseBoundarySemantics,
+  type Q01SaturationModelId,
   type Q01ScaleContract,
   type QuantitativeIndicatorRecord,
 } from './q01Types';
 import type { EvidenceEntityRef, PropagatedTrustLevel } from './types';
+
+export { evaluateThreeValuedQualification };
 
 function cleanZero(val: number): number {
   return Object.is(val, -0) ? 0 : val;
@@ -50,29 +58,33 @@ export interface NormalizeQ01IndicatorParams {
   scale: Q01ScaleContract;
   rawValue: number | string | boolean | null | undefined;
   /**
-   * N01: Sufficiency ratio denominator (e.g., BPHS min rupas) and optional min/clampBounds
+   * N01: Reference standard denominator (e.g., BPHS min rupas) and optional min/clampBounds
    */
   threshold?: number;
+  referenceValue?: number;
   minValue?: number;
+  maxValue?: number;
   clampBounds?: { min: number; max: number } | null;
   /**
-   * N02: Signed neutral-centered deviation (e.g., midpoint=4, halfSpan=4 for BAV)
+   * N02: Signed neutral-centered deviation (midpoint/halfSpan) OR unsigned bounded [0,1]
    */
+  unsignedBounded?: boolean;
   midpoint?: number;
   halfSpan?: number;
   /**
-   * N03: Circular / angular proximity parameters (reuses mathematicalPrimitives.ts)
+   * N03: Circular / angular proximity parameters (reuses mathematicalPrimitives.ts; descriptive-only)
    */
   angleA?: number;
   angleB?: number;
   orbLimit?: number;
   directed?: boolean;
   /**
-   * N04: Discrete ordinal metadata (QI04 non-cardinalized by default)
+   * N04: Discrete ordinal metadata (QI04 non-cardinalized by default; requires registered cardinalizationPolicyId if cardinalized)
    */
   ordinalRank?: number;
   totalLevels?: number;
   categoryLabel?: string | null;
+  cardinalizationPolicyId?: string | null;
   /**
    * N05: Structural concentration / density parameters
    */
@@ -82,15 +94,21 @@ export interface NormalizeQ01IndicatorParams {
   edgeCount?: number;
   maxPossibleEdges?: number;
   /**
-   * N06: Thresholded hazard / exposure bounds
+   * N06: Explicitly registered parameterized saturation (zero default astrological constants)
    */
-  safeThreshold?: number;
-  criticalThreshold?: number;
+  saturationModelId?: Q01SaturationModelId;
+  saturationRateK?: number;
+  asymptoteL?: number;
   /**
-   * N08: Piecewise-linear anchor knots [(x_k, y_k)] and provenance
+   * N07: Piecewise reference anchor knots [(x_k, y_k)], explicit boundary semantics, and provenance
    */
   anchorKnots?: ReadonlyArray<{ x: number; y: number }>;
+  boundarySemantics?: Q01PiecewiseBoundarySemantics;
   provenanceNote?: string;
+  /**
+   * N08: Distribution-relative reference-population contract (blocks live chart calibration)
+   */
+  distributionContract?: Q01DistributionContract;
   /**
    * If true, throws Q01NonFabricationError when rawValue is missing (null/undefined)
    * on numeric methods instead of returning measurementState='missing'.
@@ -107,18 +125,23 @@ export interface NormalizeQ01IndicatorResult {
   clamped: boolean;
   clampBounds: { min: number; max: number } | null;
   clampedDirection?: 'low' | 'high' | null;
+  isDescriptiveOnly?: boolean;
   ordinalDetails: {
     ordinalRank: number;
     totalLevels: number;
     categoryLabel: string | null;
-    isCardinalized: false;
+    isCardinalized: boolean;
+    cardinalizationPolicyId?: string | null;
   } | null;
   circularDiagnostics?: {
+    angleADeg: number;
+    angleBDeg: number;
     normalizedAngleA: number;
     normalizedAngleB: number;
     shortestArcDeg: number;
     directedArcDeg: number;
   } | null;
+  distributionDetails?: Record<string, unknown> | null;
   formulaTrace: string;
   reason: string;
   provenanceNote: string | null;
@@ -128,7 +151,8 @@ export interface NormalizeQ01IndicatorResult {
 
 export function assertQ01NormalizationScaleCompatible(
   methodId: Q01NormalizationMethodId,
-  scale: Q01ScaleContract
+  scale: Q01ScaleContract,
+  options: { unsignedBounded?: boolean; cardinalizationPolicyId?: string | null } = {}
 ): void {
   const spec = assertQ01NormalizationMethodRegistered(methodId);
 
@@ -136,19 +160,23 @@ export function assertQ01NormalizationScaleCompatible(
     throw new Q01ScaleCompatibilityError(
       'QI04',
       scale.scaleType,
-      `QI04 violation: ordinal scale indicator cannot be silently cardinalized via "${methodId}". Use N04 to preserve discrete rank.`
+      `QI04 violation: ordinal scale indicator cannot be silently cardinalized via "${methodId}". Use N04.`
     );
   }
 
   if (methodId === 'N04' && scale.isCardinalized) {
-    throw new Q01ScaleCompatibilityError(
-      'QI04',
-      scale.scaleType,
-      'QI04 violation: N04 requires isCardinalized=false and refuses silent cardinal scoring of ordinal ladders.'
-    );
+    const policyId = scale.cardinalizationPolicyId ?? options.cardinalizationPolicyId;
+    if (!policyId?.trim()) {
+      throw new Q01ScaleCompatibilityError(
+        'QI04',
+        scale.scaleType,
+        'QI04 violation: N04 requires isCardinalized=false unless an explicit registered Q01CardinalizationPolicy is declared.'
+      );
+    }
+    assertQ01CardinalizationPolicyRegistered(policyId);
   }
 
-  if (methodId === 'N02') {
+  if (methodId === 'N02' && options.unsignedBounded !== true) {
     if (
       scale.polarity !== 'bidirectional_signed' &&
       scale.orientation !== 'signed_polarity_preserved'
@@ -175,7 +203,10 @@ export function normalizeQ01Indicator(
 ): NormalizeQ01IndicatorResult {
   const { methodId, scale, rawValue } = params;
   const spec = assertQ01NormalizationMethodRegistered(methodId);
-  assertQ01NormalizationScaleCompatible(methodId, scale);
+  assertQ01NormalizationScaleCompatible(methodId, scale, {
+    unsignedBounded: params.unsignedBounded,
+    cardinalizationPolicyId: params.cardinalizationPolicyId,
+  });
 
   // Check for missing rawValue on methods that require an input
   if (rawValue === null || rawValue === undefined) {
@@ -229,17 +260,20 @@ export function normalizeQ01Indicator(
           `N01 requires numeric rawValue, got ${typeof rawValue}.`
         );
       }
+      const refVal = params.threshold ?? params.referenceValue;
+      const minV = params.minValue ?? 0;
       if (
-        typeof params.threshold !== 'number' ||
-        !Number.isFinite(params.threshold) ||
-        params.threshold <= (params.minValue ?? 0)
+        typeof refVal !== 'number' ||
+        !Number.isFinite(refVal) ||
+        refVal <= minV
       ) {
         throw new Q01NonFabricationError(
-          `QI05 violation: N01 requires explicit finite threshold > minValue (received threshold=${String(params.threshold)}).`
+          `QI05 violation: N01 requires explicit finite referenceValue/threshold > minValue (received threshold=${String(refVal)}).`
         );
       }
       const res = evaluateRuleMathModel('N01', rawValue, {
-        threshold: params.threshold,
+        threshold: refVal,
+        referenceValue: refVal,
         minValue: params.minValue,
         clampBounds: params.clampBounds ?? scale.bounds ?? null,
       });
@@ -268,6 +302,46 @@ export function normalizeQ01Indicator(
           scale.scaleType,
           `N02 requires numeric rawValue, got ${typeof rawValue}.`
         );
+      }
+      if (params.unsignedBounded === true) {
+        const minV = params.minValue ?? params.clampBounds?.min ?? scale.bounds?.min;
+        const maxV = params.maxValue ?? params.clampBounds?.max ?? scale.bounds?.max;
+        if (
+          typeof minV !== 'number' ||
+          !Number.isFinite(minV) ||
+          typeof maxV !== 'number' ||
+          !Number.isFinite(maxV) ||
+          maxV <= minV
+        ) {
+          throw new Q01NonFabricationError(
+            'QI05 violation: N02 bounded-range requires explicit finite minValue < maxValue (or bounds).'
+          );
+        }
+        const res = evaluateRuleMathModel('N02', rawValue, {
+          unsignedBounded: true,
+          minValue: minV,
+          maxValue: maxV,
+          clampBounds: { min: minV, max: maxV },
+        });
+        const val =
+          res.normalizedValue === null
+            ? null
+            : validateBoundedRange(res.normalizedValue, 0, 1, 'N02.normalizedValue');
+        return {
+          methodId,
+          valid: res.valid,
+          measurementState: res.valid ? 'measured' : 'missing',
+          rawValue,
+          normalizedValue: val === null ? null : cleanZero(val),
+          clamped: Boolean(res.r07Output?.q01NormalizedOutput?.clamped),
+          clampBounds: { min: 0, max: 1 },
+          ordinalDetails: null,
+          formulaTrace: res.formulaTrace,
+          reason: res.reason,
+          provenanceNote: params.provenanceNote ?? null,
+          uncalibratedSyntheticOnly: false,
+          empiricalStatus: 'not_validated',
+        };
       }
       if (
         typeof params.midpoint !== 'number' ||
@@ -331,12 +405,15 @@ export function normalizeQ01Indicator(
         methodId,
         valid: res.valid,
         measurementState: res.valid ? 'measured' : 'missing',
-        rawValue: round6(shortestArcDeg),
+        rawValue: typeof rawValue === 'number' ? rawValue : round6(rawA),
         normalizedValue: val === null ? null : cleanZero(val),
         clamped: Boolean(res.r07Output?.q01NormalizedOutput?.clamped),
         clampBounds: { min: 0, max: 1 },
+        isDescriptiveOnly: true,
         ordinalDetails: null,
         circularDiagnostics: {
+          angleADeg: round6(normalizedAngleA),
+          angleBDeg: round6(normalizedAngleB),
           normalizedAngleA: round6(normalizedAngleA),
           normalizedAngleB: round6(normalizedAngleB),
           shortestArcDeg: round6(shortestArcDeg),
@@ -344,7 +421,9 @@ export function normalizeQ01Indicator(
         },
         formulaTrace: res.formulaTrace,
         reason: res.reason,
-        provenanceNote: params.provenanceNote ?? null,
+        provenanceNote:
+          params.provenanceNote ??
+          'N03 geometric proximity is descriptive-only with zero validated astrological weight.',
         uncalibratedSyntheticOnly: false,
         empiricalStatus: 'not_validated',
       };
@@ -367,25 +446,79 @@ export function normalizeQ01Indicator(
           `N04 requires integer ordinalRank in [1, totalLevels] (received ordinalRank=${String(rank)}, totalLevels=${String(total)}).`
         );
       }
+      const label = params.categoryLabel ?? (typeof rawValue === 'string' ? rawValue : null);
+      if (scale.isCardinalized) {
+        const policyId = scale.cardinalizationPolicyId ?? params.cardinalizationPolicyId;
+        if (!policyId?.trim()) {
+          throw new Q01ScaleCompatibilityError(
+            'QI04',
+            scale.scaleType,
+            'QI04 violation: N04 cardinalization requires registered cardinalizationPolicyId.'
+          );
+        }
+        const policy = assertQ01CardinalizationPolicyRegistered(policyId);
+        const lookupKey = label ?? '';
+        const mappedVal =
+          policy.levelMapping[lookupKey] ??
+          policy.levelMapping[lookupKey.toLowerCase().trim()] ??
+          policy.levelMapping[String(rank)];
+        if (typeof mappedVal !== 'number' || !Number.isFinite(mappedVal)) {
+          throw new Q01ScaleCompatibilityError(
+            'QI04',
+            scale.scaleType,
+            `QI04 violation: Ordinal label "${lookupKey || rank}" is missing from registered cardinalization policy "${policy.policyId}".`
+          );
+        }
+        const res = evaluateRuleMathModel('N04', label, {
+          ordinalRank: rank,
+          totalLevels: total,
+          categoryLabel: label,
+          isCardinalized: true,
+          cardinalizationPolicyId: policy.policyId,
+          cardinalizedValue: mappedVal,
+        });
+        return {
+          methodId,
+          valid: res.valid,
+          measurementState: 'measured',
+          rawValue: rawValue ?? label ?? rank,
+          normalizedValue: res.normalizedValue,
+          clamped: false,
+          clampBounds: null,
+          ordinalDetails: {
+            ordinalRank: rank,
+            totalLevels: total,
+            categoryLabel: label,
+            isCardinalized: true,
+            cardinalizationPolicyId: policy.policyId,
+          },
+          formulaTrace: res.formulaTrace,
+          reason: res.reason,
+          provenanceNote: params.provenanceNote ?? policy.justification,
+          uncalibratedSyntheticOnly: false,
+          empiricalStatus: 'not_validated',
+        };
+      }
       const res = evaluateRuleMathModel('N04', typeof rawValue === 'string' ? rawValue : null, {
         ordinalRank: rank,
         totalLevels: total,
-        categoryLabel: params.categoryLabel ?? (typeof rawValue === 'string' ? rawValue : null),
-        isCardinalized: scale.isCardinalized,
+        categoryLabel: label,
+        isCardinalized: false,
       });
       return {
         methodId,
         valid: res.valid,
         measurementState: 'measured',
-        rawValue: rawValue ?? params.categoryLabel ?? rank,
+        rawValue: rawValue ?? label ?? rank,
         normalizedValue: null,
         clamped: false,
         clampBounds: null,
         ordinalDetails: {
           ordinalRank: rank,
           totalLevels: total,
-          categoryLabel: params.categoryLabel ?? (typeof rawValue === 'string' ? rawValue : null),
+          categoryLabel: label,
           isCardinalized: false,
+          cardinalizationPolicyId: null,
         },
         formulaTrace: res.formulaTrace,
         reason: res.reason,
@@ -439,108 +572,116 @@ export function normalizeQ01Indicator(
           `N06 requires numeric rawValue, got ${typeof rawValue}.`
         );
       }
+      if (rawValue < 0) {
+        throw new Q01ScaleCompatibilityError(
+          'QI04',
+          scale.scaleType,
+          `N06 parameterized saturation requires non-negative rawValue >= 0 (received ${rawValue}).`
+        );
+      }
       if (
-        typeof params.safeThreshold !== 'number' ||
-        !Number.isFinite(params.safeThreshold) ||
-        typeof params.criticalThreshold !== 'number' ||
-        !Number.isFinite(params.criticalThreshold) ||
-        params.safeThreshold === params.criticalThreshold
+        params.saturationModelId !== 'hyperbolic_saturation' &&
+        params.saturationModelId !== 'exponential_saturation'
       ) {
         throw new Q01NonFabricationError(
-          'QI05 violation: N06 requires finite distinct safeThreshold and criticalThreshold.'
+          'QI05 violation: N06 requires explicit saturationModelId ("hyperbolic_saturation" | "exponential_saturation"); zero default astrological constants.'
+        );
+      }
+      if (
+        typeof params.saturationRateK !== 'number' ||
+        !Number.isFinite(params.saturationRateK) ||
+        params.saturationRateK <= 0
+      ) {
+        throw new Q01NonFabricationError(
+          'QI05 violation: N06 requires explicit finite saturationRateK > 0 (zero default astrological constants).'
+        );
+      }
+      const asymL = params.asymptoteL ?? 1;
+      if (typeof asymL !== 'number' || !Number.isFinite(asymL) || asymL <= 0) {
+        throw new Q01NonFabricationError(
+          'QI05 violation: N06 asymptoteL must be finite and > 0.'
         );
       }
       const res = evaluateRuleMathModel('N06', rawValue, {
-        safeThreshold: params.safeThreshold,
-        criticalThreshold: params.criticalThreshold,
+        saturationModelId: params.saturationModelId,
+        saturationRateK: params.saturationRateK,
+        asymptoteL: asymL,
       });
       const val =
         res.normalizedValue === null
           ? null
-          : validateBoundedRange(res.normalizedValue, 0, 1, 'N06.normalizedValue');
+          : validateBoundedRange(res.normalizedValue, 0, asymL, 'N06.normalizedValue');
       return {
         methodId,
         valid: res.valid,
         measurementState: res.valid ? 'measured' : 'missing',
         rawValue,
         normalizedValue: val === null ? null : cleanZero(val),
-        clamped: Boolean(res.r07Output?.q01NormalizedOutput?.clamped),
-        clampBounds: { min: 0, max: 1 },
+        clamped: false,
+        clampBounds: { min: 0, max: asymL },
         ordinalDetails: null,
         formulaTrace: res.formulaTrace,
         reason: res.reason,
-        provenanceNote: params.provenanceNote ?? 'uncalibrated_synthetic_only unless classically fixed',
+        provenanceNote:
+          params.provenanceNote ??
+          `uncalibrated_synthetic_only (${params.saturationModelId}, k=${params.saturationRateK}, L=${asymL})`,
         uncalibratedSyntheticOnly: true,
         empiricalStatus: 'not_validated',
       };
     }
 
     case 'N07': {
-      if (rawValue !== true && rawValue !== false && rawValue !== 'indeterminate') {
-        throw new Q01ScaleCompatibilityError(
-          'QI04',
-          scale.scaleType,
-          `N07 accepts strictly boolean true/false or "indeterminate", received ${String(rawValue)}.`
-        );
-      }
-      const res = evaluateRuleMathModel('N07', rawValue, {});
-      const state: Q01MeasurementState =
-        rawValue === 'indeterminate' ? 'indeterminate' : 'measured';
-      return {
-        methodId,
-        valid: res.valid,
-        measurementState: state,
-        rawValue,
-        normalizedValue: res.normalizedValue,
-        clamped: false,
-        clampBounds: { min: 0, max: 1 },
-        ordinalDetails: null,
-        formulaTrace: res.formulaTrace,
-        reason: res.reason,
-        provenanceNote: params.provenanceNote ?? null,
-        uncalibratedSyntheticOnly: false,
-        empiricalStatus: 'not_validated',
-      };
-    }
-
-    case 'N08': {
       if (typeof rawValue !== 'number') {
         throw new Q01ScaleCompatibilityError(
           'QI04',
           scale.scaleType,
-          `N08 requires numeric rawValue, got ${typeof rawValue}.`
+          `N07 piecewise normalization requires numeric rawValue, got ${typeof rawValue}.`
         );
       }
       const knots = params.anchorKnots ?? [];
       if (knots.length < 2) {
         throw new Q01NonFabricationError(
-          'N08 requires at least 2 sorted strictly increasing anchorKnots[(x, y)].'
+          'N07 requires at least 2 sorted strictly increasing anchorKnots[(x, y)].'
+        );
+      }
+      const boundarySemantics = params.boundarySemantics;
+      if (
+        boundarySemantics !== 'clamp' &&
+        boundarySemantics !== 'reject_out_of_range' &&
+        boundarySemantics !== 'extrapolate'
+      ) {
+        throw new Q01NonFabricationError(
+          'N07 requires explicit boundarySemantics ("clamp" | "reject_out_of_range" | "extrapolate").'
         );
       }
       if (!params.provenanceNote?.trim()) {
         throw new Q01NonFabricationError(
-          'N08 requires explicit provenanceNote documenting anchor knots.'
+          'N07 requires explicit provenanceNote documenting piecewise breakpoints & parameters.'
         );
       }
       for (let i = 0; i < knots.length; i++) {
-        assertFiniteNumber(knots[i].x, `N08.anchorKnots[${i}].x`);
-        assertFiniteNumber(knots[i].y, `N08.anchorKnots[${i}].y`);
+        assertFiniteNumber(knots[i].x, `N07.anchorKnots[${i}].x`);
+        assertFiniteNumber(knots[i].y, `N07.anchorKnots[${i}].y`);
         if (i > 0 && knots[i].x <= knots[i - 1].x) {
           throw new Q01ScaleCompatibilityError(
             'QI04',
             scale.scaleType,
-            'N08 requires anchorKnots.x to be strictly increasing (monotonic).'
+            'N07 requires anchorKnots.x to be strictly increasing (monotonic).'
           );
         }
       }
-      const res = evaluateRuleMathModel('N08', rawValue, {
+      const res = evaluateRuleMathModel('N07', rawValue, {
         anchorKnots: knots,
+        boundarySemantics,
         provenanceNote: params.provenanceNote,
       });
+      if (!res.valid) {
+        throw new Q01ScaleCompatibilityError('QI04', scale.scaleType, res.reason);
+      }
       return {
         methodId,
         valid: res.valid,
-        measurementState: res.valid ? 'measured' : 'missing',
+        measurementState: 'measured',
         rawValue,
         normalizedValue: res.normalizedValue === null ? null : cleanZero(res.normalizedValue),
         clamped: Boolean(res.r07Output?.q01NormalizedOutput?.outOfRangeClamped),
@@ -550,6 +691,76 @@ export function normalizeQ01Indicator(
         formulaTrace: res.formulaTrace,
         reason: res.reason,
         provenanceNote: params.provenanceNote,
+        uncalibratedSyntheticOnly: true,
+        empiricalStatus: 'not_validated',
+      };
+    }
+
+    case 'N08': {
+      if (typeof rawValue !== 'number') {
+        throw new Q01ScaleCompatibilityError(
+          'QI04',
+          scale.scaleType,
+          `N08 distribution-relative normalization requires numeric rawValue, got ${typeof rawValue}.`
+        );
+      }
+      const contract = params.distributionContract;
+      if (!contract) {
+        throw new Q01NonFabricationError(
+          'N08 requires explicit distributionContract (populationId, referencePopulationCompatible, cohortSize, method, provenanceNote).'
+        );
+      }
+      if (contract.chartPopulationCalibrationAttempt) {
+        throw new Q01UsagePolicyBlockedError(
+          'N08',
+          'analytical',
+          'not_validated',
+          'N08 live chart-population calibration is strictly blocked until an empirical reference dataset exists.'
+        );
+      }
+      if (
+        !contract.referencePopulationCompatible ||
+        !Number.isFinite(contract.cohortSize) ||
+        contract.cohortSize < 2 ||
+        !contract.provenanceNote?.trim()
+      ) {
+        throw new Q01ScaleCompatibilityError(
+          'QI04',
+          scale.scaleType,
+          'N08 requires referencePopulationCompatible=true, cohortSize >= 2, and explicit provenanceNote.'
+        );
+      }
+      if (
+        contract.method === 'z_score' &&
+        (typeof contract.referenceMean !== 'number' ||
+          !Number.isFinite(contract.referenceMean) ||
+          typeof contract.referenceSd !== 'number' ||
+          !Number.isFinite(contract.referenceSd) ||
+          contract.referenceSd <= 0)
+      ) {
+        throw new Q01NonFabricationError(
+          'N08 z_score strictly requires finite referenceMean and positive dispersion referenceSd > 0.'
+        );
+      }
+      const res = evaluateRuleMathModel('N08', rawValue, {
+        distributionContract: contract,
+      });
+      if (!res.valid) {
+        throw new Q01NonFabricationError(res.reason);
+      }
+      return {
+        methodId,
+        valid: res.valid,
+        measurementState: 'measured',
+        rawValue,
+        normalizedValue: res.normalizedValue === null ? null : cleanZero(res.normalizedValue),
+        clamped: Boolean(res.r07Output?.q01NormalizedOutput?.clamped),
+        clampBounds: res.r07Output?.q01NormalizedOutput?.clampBounds ?? null,
+        ordinalDetails: null,
+        distributionDetails: res.r07Output?.q01NormalizedOutput?.distributionDetails ?? null,
+        formulaTrace: res.formulaTrace,
+        reason: res.reason,
+        provenanceNote: params.provenanceNote ?? contract.provenanceNote,
         uncalibratedSyntheticOnly: true,
         empiricalStatus: 'not_validated',
       };
@@ -679,6 +890,16 @@ export function buildQuantitativeIndicatorRecord(
     ],
     clamped: norm.clamped,
     clampBounds: norm.clampBounds,
+    isDescriptiveOnly: norm.isDescriptiveOnly,
+    circularDiagnostics: norm.circularDiagnostics
+      ? {
+          angleADeg: norm.circularDiagnostics.angleADeg,
+          angleBDeg: norm.circularDiagnostics.angleBDeg,
+          shortestArcDeg: norm.circularDiagnostics.shortestArcDeg,
+          directedArcDeg: norm.circularDiagnostics.directedArcDeg,
+        }
+      : null,
+    distributionDetails: norm.distributionDetails ?? null,
     ordinalDetails: norm.ordinalDetails,
     formulaTrace: norm.formulaTrace,
     provenanceNote: norm.provenanceNote,

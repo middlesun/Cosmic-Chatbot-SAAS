@@ -951,9 +951,11 @@ export function evaluateQ01FromK07Bundle(
   const governanceViolations: Q01GovernanceViolation[] = [];
 
   const shadbalaByPlanet = new Map<string, CanonicalEvidenceObject>();
-  const shadbalaBucketsByPlanet = new Map<string, CanonicalEvidenceObject[]>();
+  const shadbalaMajorFallbackByPlanet = new Map<string, CanonicalEvidenceObject>();
+  const shadbalaSiblingsByPlanet = new Map<string, CanonicalEvidenceObject[]>();
   const bavByPlanet = new Map<string, CanonicalEvidenceObject>();
-  const prastaraByPlanet = new Map<string, CanonicalEvidenceObject>();
+  const ashtakavargaSiblingsByPlanet = new Map<string, CanonicalEvidenceObject[]>();
+  const vimshopakaByPlanet = new Map<string, CanonicalEvidenceObject[]>();
   const dignityByPlanet = new Map<string, CanonicalEvidenceObject>();
   const vedicDegreeBySubject = new Map<string, CanonicalEvidenceObject>();
 
@@ -962,18 +964,41 @@ export function evaluateQ01FromK07Bundle(
     const subj = ev.subject.id;
     if (ev.observation.code === 'CANONICAL_SHADBALA_STRENGTH') {
       shadbalaByPlanet.set(subj, ev);
-    } else if (ev.observation.code === 'SHADBALA_SUBCOMPONENT_BUCKET') {
-      const arr = shadbalaBucketsByPlanet.get(subj) ?? [];
+    } else if (
+      ev.observation.code === 'SHADBALA_SUBCOMPONENT_BUCKET' ||
+      ev.observation.code === 'SHADBALA_MAJOR_SIX_BALA' ||
+      ev.observation.code === 'CANONICAL_SHADBALA_FAMILY' ||
+      ev.observation.code === 'ISHTA_KASHTA_PHALA' ||
+      ev.observation.code === 'CANONICAL_ISHTA_KASHTA_PHALA'
+    ) {
+      if (ev.observation.code === 'SHADBALA_MAJOR_SIX_BALA' && !shadbalaMajorFallbackByPlanet.has(subj)) {
+        shadbalaMajorFallbackByPlanet.set(subj, ev);
+      }
+      const arr = shadbalaSiblingsByPlanet.get(subj) ?? [];
       arr.push(ev);
-      shadbalaBucketsByPlanet.set(subj, arr);
+      shadbalaSiblingsByPlanet.set(subj, arr);
     } else if (ev.observation.code === 'ASHTAKAVARGA_BHINNA_BAV') {
       bavByPlanet.set(subj, ev);
-    } else if (ev.observation.code === 'ASHTAKAVARGA_PRASTARA') {
-      prastaraByPlanet.set(subj, ev);
+    } else if (
+      ev.observation.code === 'ASHTAKAVARGA_PRASTARA' ||
+      ev.observation.code === 'ASHTAKAVARGA_SHODHANA_PINDA'
+    ) {
+      const arr = ashtakavargaSiblingsByPlanet.get(subj) ?? [];
+      arr.push(ev);
+      ashtakavargaSiblingsByPlanet.set(subj, arr);
+    } else if (ev.observation.code === 'VIMSHOPAKA_BALA_SCHEME') {
+      const arr = vimshopakaByPlanet.get(subj) ?? [];
+      arr.push(ev);
+      vimshopakaByPlanet.set(subj, arr);
     } else if (ev.observation.code === 'VEDIC_D1_DIGNITY') {
       dignityByPlanet.set(subj, ev);
     } else if (ev.family === 'degree_level' && getMetricNum(ev, 'longitude_deg') !== null) {
       vedicDegreeBySubject.set(subj, ev);
+    }
+  }
+  for (const [subj, fallbackEv] of shadbalaMajorFallbackByPlanet.entries()) {
+    if (!shadbalaByPlanet.has(subj)) {
+      shadbalaByPlanet.set(subj, fallbackEv);
     }
   }
 
@@ -1118,18 +1143,22 @@ export function evaluateQ01FromK07Bundle(
 
   for (const planet of classicalPlanets) {
     const sbEv = shadbalaByPlanet.get(planet);
-    const sbBuckets = shadbalaBucketsByPlanet.get(planet) ?? [];
+    const sbSiblings = shadbalaSiblingsByPlanet.get(planet) ?? [];
     const bavEv = bavByPlanet.get(planet);
-    const prastaraEv = prastaraByPlanet.get(planet);
+    const avSiblings = ashtakavargaSiblingsByPlanet.get(planet) ?? [];
+    const vimSiblings = vimshopakaByPlanet.get(planet) ?? [];
     const digEv = dignityByPlanet.get(planet);
 
-    const candidateIds = [
-      ...(sbEv ? [sbEv.evidenceId] : []),
-      ...sbBuckets.map((x) => x.evidenceId),
-      ...(bavEv ? [bavEv.evidenceId] : []),
-      ...(prastaraEv ? [prastaraEv.evidenceId] : []),
-      ...(digEv ? [digEv.evidenceId] : []),
-    ];
+    const candidateIds = Array.from(
+      new Set([
+        ...(sbEv ? [sbEv.evidenceId] : []),
+        ...sbSiblings.map((x) => x.evidenceId),
+        ...(bavEv ? [bavEv.evidenceId] : []),
+        ...avSiblings.map((x) => x.evidenceId),
+        ...vimSiblings.map((x) => x.evidenceId),
+        ...(digEv ? [digEv.evidenceId] : []),
+      ])
+    );
 
     if (candidateIds.length > 0) {
       const indAudit = evaluateQ01EvidenceIndependence({
@@ -1362,6 +1391,11 @@ export function evaluateQ01FromK07Bundle(
   }
 
   // Real-chart N05 D1 Dispositor Connectivity Index (chart-level)
+  const vedicChartEvidence =
+    k01Repo.natalEvidence.find(
+      (e) => e.frame === 'vedic_lahiri' && e.verification.propagatedTrust === 'usable'
+    ) ?? k01Repo.natalEvidence.find((e) => e.frame === 'vedic_lahiri');
+
   const chartGate = evaluateQ01EligibilityGates({
     k01Repo,
     k03Authority: bundle.k03Authority,
@@ -1389,12 +1423,13 @@ export function evaluateQ01FromK07Bundle(
       usagePolicyTier: 'analytical',
       normalizationMethodId: 'N05',
       aggregationMethodId: 'A08',
-      evidenceIds: k01Repo.natalEvidence[0] ? [k01Repo.natalEvidence[0].evidenceId] : [],
+      evidenceIds: vedicChartEvidence ? [vedicChartEvidence.evidenceId] : [],
       rawNumericPresent: d1DciRaw !== null,
     },
     throwOnUnregistered: false,
     throwOnInvariantViolation: false,
   }).audit;
+  gatingAuditRecords.push(chartGate);
 
   const qirD1Dci = buildQuantitativeIndicatorRecord({
     indexId: realImd.indexId,
@@ -1420,7 +1455,59 @@ export function evaluateQ01FromK07Bundle(
   indicatorRecords.push(qirD1Dci);
 
   // Real-chart N07 K05 qualification three-valued record
-  const firstQual = bundle.k05Interaction.qualificationRecords.evaluations[0];
+  const firstQual =
+    bundle.k05Interaction.qualificationRecords.evaluations.find(
+      (e) => e.combinedResult === true && e.qualifyingEvidenceIds.length > 0
+    ) ?? bundle.k05Interaction.qualificationRecords.evaluations[0];
+  const qualEvIds = (firstQual?.qualifyingEvidenceIds ?? [])
+    .map((id) => k01Repo.natalEvidence.find((e) => e.evidenceId === id))
+    .filter((e): e is NonNullable<typeof e> => Boolean(e && e.frame === 'vedic_lahiri'))
+    .map((e) => e.evidenceId);
+  const qualGate = evaluateQ01EligibilityGates({
+    k01Repo,
+    k03Authority: bundle.k03Authority,
+    candidate: {
+      indexId: realImd.indexId,
+      dimensionId: 'dim_config_existence_n07',
+      indicatorKey: 'k05_configuration_existence_n07',
+      entityRef: {
+        type: 'configuration',
+        id: firstQual?.targetEntity.id ?? 'cfg:none',
+        name: firstQual?.targetEntity.name ?? 'Configuration Sample',
+      },
+      subjectName:
+        firstQual?.targetEntity.name &&
+        ['Sun', 'Moon', 'Mars', 'Mercury', 'Jupiter', 'Venus', 'Saturn', 'Rahu', 'Ketu', 'Ascendant'].includes(
+          firstQual.targetEntity.name
+        )
+          ? firstQual.targetEntity.name
+          : 'Sun',
+      targetProperty: 'existence',
+      dimensionProperty: 'existence',
+      dimensionType: 'non_aggregatable',
+      scale: {
+        scaleType: 'binary',
+        unit: 'three_valued_truth',
+        polarity: 'neutral',
+        orientation: 'higher_is_stronger',
+        isCardinalized: false,
+        bounds: { min: 0, max: 1 },
+      },
+      expectedFrame: 'vedic_lahiri',
+      expectedTemporalScope: 'natal_invariant',
+      allowProvisionalEvidence: true,
+      strictNonProvisional: false,
+      usagePolicyTier: 'analytical',
+      normalizationMethodId: 'N07',
+      aggregationMethodId: 'A08',
+      evidenceIds: qualEvIds.length > 0 ? qualEvIds : vedicChartEvidence ? [vedicChartEvidence.evidenceId] : [],
+      rawNumericPresent: firstQual !== undefined,
+    },
+    throwOnUnregistered: false,
+    throwOnInvariantViolation: false,
+  }).audit;
+  gatingAuditRecords.push(qualGate);
+
   const qirQualN07 = buildQuantitativeIndicatorRecord({
     indexId: realImd.indexId,
     dimensionId: 'dim_config_existence_n07',
@@ -1442,7 +1529,7 @@ export function evaluateQ01FromK07Bundle(
       id: firstQual?.targetEntity.id ?? 'cfg:none',
       name: firstQual?.targetEntity.name ?? 'Configuration Sample',
     },
-    gatingAudit: chartGate,
+    gatingAudit: qualGate,
     rawValue: firstQual?.combinedResult ?? 'indeterminate',
   });
   indicatorRecords.push(qirQualN07);

@@ -15,19 +15,25 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {
+  aggregateQ01Dimension,
   analyzeK01ToK07RepresentationEfficiency,
   buildAnalyticalEvidenceRepository,
   buildAnalyticalKernelK01ToK07Bundle,
   buildAnalyticalKernelK02Bundle,
   buildAnalyticalKernelK03K04Bundle,
   BPHS_SHADBALA_MIN_RUPAS,
+  checkQ01UsagePolicy,
   evaluateK02FromRepository,
   evaluateQ01FromK07Bundle,
+  evaluateQ01Ranking,
   exportRuleRegistrySnapshot,
   getQ01RegistrySnapshot,
   PHI_READY_PLANETS,
   PLANETARY_STATE_SUBJECTS,
+  Q01_REAL_CHART_NON_COMPOSITE_PROOF_IMD,
   Q01_STAGE_ORDER,
+  Q01IndependenceViolationError,
+  Q01ScaleCompatibilityError,
   type AnalyticalKernelK02StateResult,
 } from '../server/services/analyticalKernel';
 import {
@@ -1507,7 +1513,7 @@ async function main() {
   const q01AuditMatrix: Array<Record<string, unknown>> = [];
   const q01RegSnap = getQ01RegistrySnapshot();
   assert(
-    q01RegSnap.r07ModelIds.length === 22 &&
+    q01RegSnap.r07ModelIds.length === 28 &&
       q01RegSnap.normalizationCount === 8 &&
       q01RegSnap.aggregationCount === 8 &&
       q01RegSnap.weightingCount === 6 &&
@@ -1677,10 +1683,125 @@ async function main() {
     hasLeakedFixtureOrSpec(publicDir).length === 0,
     'QL13 failed: Spec markdown or private verification fixture found inside public/'
   );
-  qlChecksPassed.push(
-    'QL13_public_clean_no_fixtures_or_specs',
-    'QL14_ql20_ordinal_noncardinal_noncomposite_empirical_not_validated_verified'
+  qlChecksPassed.push('QL13_public_clean_no_fixtures_or_specs');
+
+  // QL14: Ordinal D1 dignity N04 non-cardinalization preserved across audited charts
+  const ql14Sample = evaluateQ01FromK07Bundle(buildAnalyticalKernelK01ToK07Bundle(chartsToAudit[0].source));
+  const ql14OrdinalInds = ql14Sample.expandedDiagnostic.indicatorRecords.filter(
+    (i) => i.normalizationMethodId === 'N04'
   );
+  assert(
+    ql14OrdinalInds.length >= 7 &&
+      ql14OrdinalInds.every(
+        (i) =>
+          i.scale.scaleType === 'ordinal' &&
+          i.scale.isCardinalized === false &&
+          i.ordinalDetails?.isCardinalized === false
+      ),
+    'QL14 failed: N04 ordinal D1 dignity lost non-cardinal preservation'
+  );
+  qlChecksPassed.push('QL14_ordinal_d1_dignity_non_cardinalized');
+
+  // QL15: R08 5-tier usage policy gates (consumer & empirically_supported blocked; W06 restricted to experimental)
+  assert(
+    !checkQ01UsagePolicy(Q01_REAL_CHART_NON_COMPOSITE_PROOF_IMD.indexId, 'consumer').eligible &&
+      !checkQ01UsagePolicy(Q01_REAL_CHART_NON_COMPOSITE_PROOF_IMD.indexId, 'empirically_supported').eligible &&
+      !checkQ01UsagePolicy('W06', 'analytical').eligible &&
+      checkQ01UsagePolicy('W06', 'experimental').eligible,
+    'QL15 failed: R08 consumer/empirically_supported block or W06 experimental restriction violated'
+  );
+  qlChecksPassed.push('QL15_r08_usage_policy_and_w06_tier_gates');
+
+  // QL16: Issue #5 Sun 5.0R vs 6.5R sensitivity probe flips cleanly without mutating baseline
+  const ql16Issue5 = ql14Sample.realChartDemonstrations.sunIssue5ThresholdSensitivity;
+  assert(
+    ql16Issue5 !== null &&
+      ql16Issue5.scenarioCode === 'QS03' &&
+      ql16Issue5.passFailFlipped === true &&
+      ql16Issue5.baselineMutated === false,
+    'QL16 failed: Issue #5 Sun 5.0R vs 6.5R QS03 flip missing'
+  );
+  qlChecksPassed.push('QL16_issue5_sun_threshold_qs03_flip');
+
+  // QL17: All 6 ranking modes + cross-category blocking + Pareto >=2-dimension guard
+  let ql17ParetoGuarded = false;
+  try {
+    evaluateQ01Ranking({
+      indexId: 'ql17',
+      mode: 'pareto_multi_objective',
+      entities: [
+        { entityId: 'A', scalarValue: 0.5, vectorDimensions: { x: 0.5 } },
+        { entityId: 'B', scalarValue: 0.6, vectorDimensions: { x: 0.6 } },
+      ],
+      paretoDimensions: [{ dimensionId: 'x', direction: 'higher_better' }],
+    });
+  } catch (err) {
+    ql17ParetoGuarded = err instanceof Q01ScaleCompatibilityError;
+  }
+  assert(
+    Object.keys(ql14Sample.syntheticImdDemonstrations.rankingByMode).length === 6 &&
+      ql14Sample.realChartDemonstrations.blockedCrossCategoryPairCount >= 5 &&
+      ql17ParetoGuarded,
+    'QL17 failed: 6 ranking modes, cross-category isolation, or Pareto 2-dim guard failed'
+  );
+  qlChecksPassed.push('QL17_6_ranking_modes_cross_category_and_pareto_guard');
+
+  // QL18: Stage 3 independence & Shadbala/BAV overlap deduplication + real N05/N07 gating on FreeAstroAPI chart
+  const freeAstroAuditChart = chartsToAudit.find((c) => c.id === 'real_freeastroapi_chris4') ?? chartsToAudit[0];
+  const ql18Q01 = evaluateQ01FromK07Bundle(buildAnalyticalKernelK01ToK07Bundle(freeAstroAuditChart.source));
+  const ql18QualN07 = ql18Q01.expandedDiagnostic.indicatorRecords.find(
+    (i) => i.indicatorKey === 'k05_configuration_existence_n07'
+  );
+  assert(
+    ql18Q01.expandedDiagnostic.independenceAuditRecords.length >= 7 &&
+      ql18Q01.focusedConsumption.realChartProofHighlight.doubleCountingBlockedTotal > 0 &&
+      typeof ql18Q01.focusedConsumption.realChartProofHighlight.d1DciNormalized === 'number' &&
+      ql18QualN07 !== undefined &&
+      ql18QualN07.measurementState !== 'excluded',
+    'QL18 failed: Stage 3 overlap deduplication or real N05/N07 gating failed on FreeAstroAPI chart'
+  );
+  qlChecksPassed.push('QL18_stage3_shadbala_bav_overlap_dedup');
+
+  // QL19: K05 transition adapter & A06 PML idempotency guard
+  const ql19Tr = ql18Q01.expandedDiagnostic.transitionAuditRecords.find(
+    (t) => t.alreadyAppliedK05OrderKeys.length > 0
+  );
+  let ql19IdemGuarded = false;
+  if (ql19Tr) {
+    try {
+      aggregateQ01Dimension({
+        indexId: 'ql19',
+        dimensionId: 'dim_a06',
+        dimensionType: 'complementary',
+        entityId: ql19Tr.entityId,
+        property: 'capacity',
+        indicators: [ql18Q01.expandedDiagnostic.indicatorRecords[0]],
+        aggregationMethodId: 'A06',
+        transitionAudit: ql19Tr,
+        k05RuleOrderKeyToApply: ql19Tr.alreadyAppliedK05OrderKeys[0],
+        modifierMultiplier: 0.9,
+      });
+    } catch (err) {
+      ql19IdemGuarded = err instanceof Q01IndependenceViolationError;
+    }
+  }
+  assert(
+    Boolean(ql19Tr) && ql19IdemGuarded,
+    'QL19 failed: K05 PML idempotency guard in A06 did not fire'
+  );
+  qlChecksPassed.push('QL19_k05_transition_idempotency_guard');
+
+  // QL20: dist/ clean of spec markdowns & private fixtures + empiricalStatus strictly not_validated
+  const distDir = path.resolve(process.cwd(), 'dist');
+  assert(
+    hasLeakedFixtureOrSpec(distDir).length === 0 &&
+      ql18Q01.empiricalStatus === 'not_validated' &&
+      ql18Q01.expandedDiagnostic.epistemicGuarantees.empiricalStatus === 'not_validated' &&
+      ql18Q01.syntheticImdDemonstrations.isSyntheticFixture === true &&
+      ql18Q01.syntheticImdDemonstrations.notAstrologicallyValidated === true,
+    'QL20 failed: dist/ fixture/spec leak or empirical honesty boundary violated'
+  );
+  qlChecksPassed.push('QL20_dist_clean_and_empirical_honesty_verified');
 
   const realAwRow = regressionSummary.find((r) => r.chartId === 'real_astroway_chris4');
   const synthAwRow = regressionSummary.find((r) => r.chartId === 'synthetic_full_astroway_shape');

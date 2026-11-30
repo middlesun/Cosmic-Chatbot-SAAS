@@ -33,6 +33,7 @@ import {
   isAuthorityClassificationToken,
   type IndexDefinition,
   type Q01AggregationMethodId,
+  type Q01CardinalizationPolicy,
   type Q01DimensionDefinition,
   type Q01ExperimentModeId,
   type Q01ExplanationMethodId,
@@ -101,8 +102,8 @@ export const Q01_NORMALIZATION_CATALOG: Readonly<
   N01: {
     methodId: 'N01',
     category: 'normalization',
-    name: 'Bounded Ratio / Sufficiency Normalization',
-    formulaSummary: 'clamp((x - min) / (ref - min), 0, cap) or x / bphs_min_rupas clamped to [0, cap]',
+    name: 'Reference-Relative Normalization',
+    formulaSummary: '(x - min) / (referenceValue - min) (optionally clamped to explicit clampBounds)',
     supportedScales: ['ratio', 'bounded_interval', 'rate_per_horizon'],
     linearAttributionSupported: true,
     requiresExplicitWeights: false,
@@ -110,26 +111,26 @@ export const Q01_NORMALIZATION_CATALOG: Readonly<
     mathematicalMaturityLevel: 'L1',
     calibrationStatus: 'mathematical_invariant',
     empiricalStatus: 'not_validated',
-    notes: ['Preserves ratio semantics and zero anchor without fabricating missing inputs.'],
+    notes: ['Preserves ratio semantics and zero anchor relative to an explicit reference standard without fabricating missing inputs.'],
   },
   N02: {
     methodId: 'N02',
     category: 'normalization',
-    name: 'Signed Neutral-Centered Deviation',
-    formulaSummary: 'clamp((x - neutralMidpoint) / halfSpan, -1, 1)',
-    supportedScales: ['signed_balance', 'bounded_interval'],
+    name: 'Bounded Range & Signed Neutral-Centered Normalization',
+    formulaSummary: 'unsignedBounded ? clamp((x-min)/(max-min),0,1) : clamp((x-midpoint)/halfSpan,-1,1)',
+    supportedScales: ['bounded_interval', 'signed_balance'],
     linearAttributionSupported: true,
     requiresExplicitWeights: false,
     maturityStatus: 'mathematical_invariant',
     mathematicalMaturityLevel: 'L1',
     calibrationStatus: 'mathematical_invariant',
     empiricalStatus: 'not_validated',
-    notes: ['QI03: Preserves positive/supportive vs negative/constraining polarity around explicit neutral midpoint (e.g. BAV 4).'],
+    notes: ['QI03: Supports bounded-range [0,1] and signed polarity [-1,1] around explicit neutral midpoint (e.g. BAV 4).'],
   },
   N03: {
     methodId: 'N03',
     category: 'normalization',
-    name: 'Circular / Angular Proximity Normalization',
+    name: 'Angular & Geometric Circular Proximity (Descriptive-Only)',
     formulaSummary: '1 - (shortestCircularArcDeg(a, b) / maxOrbDeg) clamped to [0, 1] using mathematicalPrimitives',
     supportedScales: ['angular_arc'],
     linearAttributionSupported: false,
@@ -138,13 +139,13 @@ export const Q01_NORMALIZATION_CATALOG: Readonly<
     mathematicalMaturityLevel: 'L1',
     calibrationStatus: 'mathematical_invariant',
     empiricalStatus: 'not_validated',
-    notes: ['Reuses canonicalStrength/mathematicalPrimitives (normalizeAngle360, shortestCircularArcDeg).'],
+    notes: ['Preserves raw input degrees and flags geometric proximity as descriptive-only with zero validated astrological weight.'],
   },
   N04: {
     methodId: 'N04',
     category: 'normalization',
-    name: 'Ordinal-Preserving Non-Cardinal Tagging / Explicit Rank Map',
-    formulaSummary: 'Preserves discrete ordinal rank k of K without silent cardinal spacing; optional explicit monotonic map only under registered policy',
+    name: 'Ordinal-Preserving Non-Cardinal Tagging / Registered Policy Map',
+    formulaSummary: 'Preserves discrete ordinal rank k of K (normalizedValue=null) unless converted under explicit registered Q01CardinalizationPolicy',
     supportedScales: ['ordinal'],
     linearAttributionSupported: false,
     requiresExplicitWeights: false,
@@ -152,7 +153,7 @@ export const Q01_NORMALIZATION_CATALOG: Readonly<
     mathematicalMaturityLevel: 'L2',
     calibrationStatus: 'calibrated_classical',
     empiricalStatus: 'not_validated',
-    notes: ['QI04: Blocks silent cardinal averaging of D1 dignity ladders.'],
+    notes: ['QI04: Blocks silent cardinal averaging; requires registered Q01CardinalizationPolicy for any ordinal-to-cardinal mapping.'],
   },
   N05: {
     methodId: 'N05',
@@ -171,36 +172,22 @@ export const Q01_NORMALIZATION_CATALOG: Readonly<
   N06: {
     methodId: 'N06',
     category: 'normalization',
-    name: 'Thresholded Hazard / Exposure Curve',
-    formulaSummary: 'Explicit piecewise threshold gate with uncalibrated synthetic flag unless classically fixed',
-    supportedScales: ['bounded_interval', 'ratio', 'angular_arc'],
+    name: 'Parameterized Saturating Response Normalization',
+    formulaSummary: 'hyperbolic: L * (x / (x + k)) | exponential: L * (1 - exp(-k * x)) (x >= 0, k > 0, L > 0)',
+    supportedScales: ['bounded_interval', 'ratio', 'rate_per_horizon'],
     linearAttributionSupported: false,
     requiresExplicitWeights: false,
     maturityStatus: 'candidate_uncalibrated_model',
     mathematicalMaturityLevel: 'L4',
     calibrationStatus: 'uncalibrated_synthetic_only',
     empiricalStatus: 'not_validated',
-    notes: ['Strictly flagged uncalibrated_synthetic_only unless fixed by classical orb threshold.'],
+    notes: ['Explicitly registered parameterized saturation only; zero default astrological constants.'],
   },
   N07: {
     methodId: 'N07',
     category: 'normalization',
-    name: 'Categorical Three-Valued Gate Mapping',
-    formulaSummary: 'true -> 1, false -> 0, indeterminate -> null (never coerced to 0)',
-    supportedScales: ['binary'],
-    linearAttributionSupported: false,
-    requiresExplicitWeights: false,
-    maturityStatus: 'mathematical_invariant',
-    mathematicalMaturityLevel: 'L1',
-    calibrationStatus: 'mathematical_invariant',
-    empiricalStatus: 'not_validated',
-    notes: ['Preserves K05 I01 indeterminate state as null rather than zero-coercing.'],
-  },
-  N08: {
-    methodId: 'N08',
-    category: 'normalization',
-    name: 'Explicit Piecewise-Linear Reference Interpolation',
-    formulaSummary: 'Linear interpolation across explicitly declared monotone anchor knots [(x_k, y_k)]',
+    name: 'Piecewise Reference Normalization',
+    formulaSummary: 'Linear interpolation across explicitly declared strictly increasing anchorKnots[(x_k, y_k)] with explicit boundarySemantics',
     supportedScales: ['ratio', 'bounded_interval', 'signed_balance', 'rate_per_horizon'],
     linearAttributionSupported: false,
     requiresExplicitWeights: false,
@@ -208,7 +195,21 @@ export const Q01_NORMALIZATION_CATALOG: Readonly<
     mathematicalMaturityLevel: 'L2',
     calibrationStatus: 'uncalibrated_synthetic_only',
     empiricalStatus: 'not_validated',
-    notes: ['Requires explicit anchor knots; zero implicit parameters.'],
+    notes: ['Requires strictly increasing anchorKnots, explicit boundarySemantics, and mandatory provenanceNote; zero implicit parameters.'],
+  },
+  N08: {
+    methodId: 'N08',
+    category: 'normalization',
+    name: 'Distribution-Relative Reference-Population Normalization',
+    formulaSummary: 'percentile_rank(x, ref, tieHandling) or (x - refMean) / refSd (requires compatible population & refSd > 0)',
+    supportedScales: ['ratio', 'bounded_interval', 'signed_balance', 'rate_per_horizon'],
+    linearAttributionSupported: false,
+    requiresExplicitWeights: false,
+    maturityStatus: 'candidate_uncalibrated_model',
+    mathematicalMaturityLevel: 'L4',
+    calibrationStatus: 'uncalibrated_synthetic_only',
+    empiricalStatus: 'not_validated',
+    notes: ['Handles ties explicitly, checks population compatibility & positive SD, and blocks live chart-population calibration until empirical dataset exists.'],
   },
 });
 
@@ -218,7 +219,7 @@ export const Q01_AGGREGATION_CATALOG: Readonly<
   A01: {
     methodId: 'A01',
     category: 'aggregation',
-    name: 'Weighted Additive Rollup',
+    name: 'Weighted Arithmetic Rollup',
     formulaSummary: 'sum(w_i * x_i) / sum(w_i) over homogeneous compensatory property with explicit weights',
     supportedScales: ['bounded_interval', 'ratio', 'signed_balance', 'structural_density', 'rate_per_horizon'],
     linearAttributionSupported: true,
@@ -227,13 +228,13 @@ export const Q01_AGGREGATION_CATALOG: Readonly<
     mathematicalMaturityLevel: 'L1',
     calibrationStatus: 'mathematical_invariant',
     empiricalStatus: 'not_validated',
-    notes: ['Only aggregation method supporting exact linear contribution share attribution (QX01).'],
+    notes: ['Unique compensatory additive aggregation supporting linear contribution attribution (QX01).'],
   },
   A02: {
     methodId: 'A02',
     category: 'aggregation',
-    name: 'Weighted Geometric / Bottleneck-Sensitive Mean',
-    formulaSummary: 'prod(x_i ^ (w_i / sum(w))) for strictly positive inputs',
+    name: 'Weighted Geometric Mean',
+    formulaSummary: 'prod(x_i ^ (w_i / sum(w))) for non-negative inputs with explicit zeroCollapseOccurred',
     supportedScales: ['bounded_interval', 'ratio'],
     linearAttributionSupported: false,
     requiresExplicitWeights: true,
@@ -246,22 +247,8 @@ export const Q01_AGGREGATION_CATALOG: Readonly<
   A03: {
     methodId: 'A03',
     category: 'aggregation',
-    name: 'Weighted Harmonic Mean',
-    formulaSummary: 'sum(w_i) / sum(w_i / x_i) for strictly positive inputs',
-    supportedScales: ['ratio', 'rate_per_horizon', 'bounded_interval'],
-    linearAttributionSupported: false,
-    requiresExplicitWeights: true,
-    maturityStatus: 'mathematical_invariant',
-    mathematicalMaturityLevel: 'L2',
-    calibrationStatus: 'mathematical_invariant',
-    empiricalStatus: 'not_validated',
-    notes: ['Strongly penalizes low outliers; non-linear attribution semantics.'],
-  },
-  A04: {
-    methodId: 'A04',
-    category: 'aggregation',
-    name: 'Minimum / Mandatory Prerequisite Veto',
-    formulaSummary: 'min_i(x_i) (or null if any mandatory prerequisite is missing/blocked/indeterminate)',
+    name: 'Limiting-Factor Aggregation (Mandatory Minimum)',
+    formulaSummary: 'min_i(x_i) over applicable mandatory conditions (preserves legitimate 0; blocks missing/indeterminate)',
     supportedScales: ['bounded_interval', 'ratio', 'binary', 'structural_density'],
     linearAttributionSupported: false,
     requiresExplicitWeights: false,
@@ -269,13 +256,13 @@ export const Q01_AGGREGATION_CATALOG: Readonly<
     mathematicalMaturityLevel: 'L1',
     calibrationStatus: 'mathematical_invariant',
     empiricalStatus: 'not_validated',
-    notes: ['Used for mandatory_prerequisite dimensions; non-compensatory veto.'],
+    notes: ['Non-compensatory mandatory limiting-factor minimum preserving legitimate zero values.'],
   },
-  A05: {
-    methodId: 'A05',
+  A04: {
+    methodId: 'A04',
     category: 'aggregation',
-    name: 'Maximum / Alternative Sufficient Envelope',
-    formulaSummary: 'max_i(x_i) over usable alternative_sufficient channels',
+    name: 'Alternative Sufficient Pathway Aggregation (Maximum)',
+    formulaSummary: 'max_i(x_i) over genuinely sufficient alternative channels',
     supportedScales: ['bounded_interval', 'ratio', 'binary'],
     linearAttributionSupported: false,
     requiresExplicitWeights: false,
@@ -283,13 +270,27 @@ export const Q01_AGGREGATION_CATALOG: Readonly<
     mathematicalMaturityLevel: 'L1',
     calibrationStatus: 'mathematical_invariant',
     empiricalStatus: 'not_validated',
-    notes: ['Used for alternative_sufficient dimensions (best usable route dominates).'],
+    notes: ['Selects best genuinely sufficient alternative pathway without diluting via compensatory averaging.'],
+  },
+  A05: {
+    methodId: 'A05',
+    category: 'aggregation',
+    name: 'Conditional Aggregation with Explicit Prerequisite States',
+    formulaSummary: 'Distinguishes fulfilled -> declared sub-aggregation, failed -> blocked, indeterminate -> null indeterminate',
+    supportedScales: ['bounded_interval', 'ratio', 'binary'],
+    linearAttributionSupported: false,
+    requiresExplicitWeights: false,
+    maturityStatus: 'mathematical_invariant',
+    mathematicalMaturityLevel: 'L1',
+    calibrationStatus: 'mathematical_invariant',
+    empiricalStatus: 'not_validated',
+    notes: ['Requires explicit prerequisiteStates and conditionalSubAggregationMethodId; never coerces indeterminate to failed/0.'],
   },
   A06: {
     methodId: 'A06',
     category: 'aggregation',
-    name: 'Multiplicative Interaction Modifier',
-    formulaSummary: 'baseline * clamp(modifierFactor, minFactor, maxFactor)',
+    name: 'Sequential Transformation Aggregation',
+    formulaSummary: 'T_k(...T_1(x_base)) applying strictly ordered transformationSteps and preserving appliedStepsTrace',
     supportedScales: ['bounded_interval', 'ratio'],
     linearAttributionSupported: false,
     requiresExplicitWeights: false,
@@ -297,26 +298,26 @@ export const Q01_AGGREGATION_CATALOG: Readonly<
     mathematicalMaturityLevel: 'L4',
     calibrationStatus: 'uncalibrated_synthetic_only',
     empiricalStatus: 'not_validated',
-    notes: ['Non-linear; respects K05 PML idempotency so modifiers are never double-applied.'],
+    notes: ['Non-linear; enforces strictly ordered transformationSteps and K05 PML idempotency.'],
   },
   A07: {
     methodId: 'A07',
     category: 'aggregation',
-    name: 'Piecewise Thresholded Regime Aggregation',
-    formulaSummary: 'Regime-switched evaluation governed by explicit prerequisite gates',
-    supportedScales: ['bounded_interval', 'ratio', 'binary'],
+    name: 'Bounded Interaction Aggregation',
+    formulaSummary: 'baseScalar + clamp(interactionTerm, interactionMinBound, interactionMaxBound)',
+    supportedScales: ['bounded_interval', 'ratio'],
     linearAttributionSupported: false,
-    requiresExplicitWeights: true,
+    requiresExplicitWeights: false,
     maturityStatus: 'proprietary_analytical_mechanism',
     mathematicalMaturityLevel: 'L3',
     calibrationStatus: 'uncalibrated_synthetic_only',
     empiricalStatus: 'not_validated',
-    notes: ['Non-linear threshold aggregation; counterfactual ablation required for attribution.'],
+    notes: ['Requires explicit finite interactionMinBound <= interactionMaxBound; rejects unbounded interactions.'],
   },
   A08: {
     methodId: 'A08',
     category: 'aggregation',
-    name: 'Vector / Profile-Preserving Non-Scalar Aggregation',
+    name: 'Multidimensional Non-Aggregation (Profile Preservation)',
     formulaSummary: 'Preserves named tuple/vector without scalar collapse (scalarValue = null)',
     supportedScales: [
       'binary',
@@ -344,7 +345,7 @@ export const Q01_WEIGHTING_CATALOG: Readonly<
   W01: {
     methodId: 'W01',
     category: 'weighting',
-    name: 'Explicit Uniform Policy',
+    name: 'Mathematical / Symmetric Explicit Origin',
     formulaSummary: 'w_i = 1 / n declared explicitly by W01 (never silent fallback for omitted weights)',
     supportedScales: ['bounded_interval', 'ratio', 'signed_balance', 'structural_density', 'rate_per_horizon'],
     linearAttributionSupported: true,
@@ -353,13 +354,13 @@ export const Q01_WEIGHTING_CATALOG: Readonly<
     mathematicalMaturityLevel: 'L1',
     calibrationStatus: 'mathematical_invariant',
     empiricalStatus: 'not_validated',
-    notes: ['QI04: Equal weights are valid ONLY when W01 is explicitly declared in IMD.'],
+    notes: ['QI04: Equal weights are valid ONLY when W01 is explicitly declared in IMD with rationale.'],
   },
   W02: {
     methodId: 'W02',
     category: 'weighting',
-    name: 'Classical Hierarchy Explicit Weights',
-    formulaSummary: 'Explicit positive weights declared per classical rubric in IMD (non-AC* derived)',
+    name: 'Classical Methodological Weight Origin',
+    formulaSummary: 'Explicit non-negative weights declared per classical rubric provenance in IMD (non-AC* derived)',
     supportedScales: ['bounded_interval', 'ratio', 'signed_balance'],
     linearAttributionSupported: true,
     requiresExplicitWeights: true,
@@ -367,13 +368,13 @@ export const Q01_WEIGHTING_CATALOG: Readonly<
     mathematicalMaturityLevel: 'L3',
     calibrationStatus: 'uncalibrated_synthetic_only',
     empiricalStatus: 'not_validated',
-    notes: ['Requires explicit non-negative explicitWeights map; rejects AC1-AC6 multipliers.'],
+    notes: ['Requires explicit non-negative explicitWeights map and classical provenance; rejects AC1-AC6 multipliers.'],
   },
   W03: {
     methodId: 'W03',
     category: 'weighting',
-    name: 'Structural Criticality Explicit Weights',
-    formulaSummary: 'Explicit weights grounded in structural criticality declarations in IMD',
+    name: 'Structural Centrality / Criticality Origin',
+    formulaSummary: 'Explicit base weights boundedly modulated by K04/K06 structural criticality/centrality',
     supportedScales: ['bounded_interval', 'ratio', 'structural_density'],
     linearAttributionSupported: true,
     requiresExplicitWeights: true,
@@ -381,49 +382,49 @@ export const Q01_WEIGHTING_CATALOG: Readonly<
     mathematicalMaturityLevel: 'L3',
     calibrationStatus: 'uncalibrated_synthetic_only',
     empiricalStatus: 'not_validated',
-    notes: ['Requires explicit weights; never derived from AC* codes.'],
+    notes: ['Structural criticality is never mistaken for planetary health or beneficence; never derived from AC* codes.'],
   },
   W04: {
     methodId: 'W04',
     category: 'weighting',
-    name: 'Reliability-Moderated Post-Weighting',
-    formulaSummary: 'w_eff_i = w_explicit_i * dependabilityFactor_i (explicit baseline required)',
+    name: 'Methodological Convention Weight Origin',
+    formulaSummary: 'w_conv_i = w_explicit_i / sum(w_explicit) [tagged by methodologicalConventionId]',
     supportedScales: ['bounded_interval', 'ratio', 'signed_balance'],
-    linearAttributionSupported: false,
+    linearAttributionSupported: true,
     requiresExplicitWeights: true,
-    maturityStatus: 'proprietary_analytical_mechanism',
+    maturityStatus: 'classical_methodological_convention',
     mathematicalMaturityLevel: 'L3',
     calibrationStatus: 'uncalibrated_synthetic_only',
     empiricalStatus: 'not_validated',
-    notes: ['Moderates explicit weights by dependability ceiling without fabricating omitted weights.'],
+    notes: ['Strict separation: dependability scores are preserved in Q01DependabilityProfile and NEVER modify weights or scalars.'],
   },
   W05: {
     methodId: 'W05',
     category: 'weighting',
-    name: 'Variance-Stabilized Explicit Weighting',
-    formulaSummary: 'Explicit weights tempered by observed dispersion bounds from distribution_statistics',
+    name: 'Expert-Proposed Research Weighting Origin',
+    formulaSummary: 'w_res_i = w_explicit_i / sum(w_explicit) [non-production diagnostic/experimental only]',
     supportedScales: ['bounded_interval', 'ratio', 'structural_density'],
-    linearAttributionSupported: false,
+    linearAttributionSupported: true,
     requiresExplicitWeights: true,
     maturityStatus: 'candidate_uncalibrated_model',
     mathematicalMaturityLevel: 'L4',
     calibrationStatus: 'uncalibrated_synthetic_only',
     empiricalStatus: 'not_validated',
-    notes: ['Reuses ruleRegistry distribution_statistics; requires explicit baseline weights.'],
+    notes: ['Non-production expert-proposed research origin; dispersion metrics are NEVER treated as relevance weights.'],
   },
   W06: {
     methodId: 'W06',
     category: 'weighting',
-    name: 'Explicit Research Experimental Weighting',
-    formulaSummary: 'Explicit synthetic/experimental weight vector strictly restricted to experimental tier only',
+    name: 'Empirically Calibrated Weighting Origin',
+    formulaSummary: 'Fail-closed blocked unless validated external calibrationEvidenceId dataset exists',
     supportedScales: ['bounded_interval', 'ratio', 'signed_balance', 'structural_density', 'rate_per_horizon'],
     linearAttributionSupported: true,
     requiresExplicitWeights: true,
     maturityStatus: 'candidate_uncalibrated_model',
     mathematicalMaturityLevel: 'L4',
-    calibrationStatus: 'uncalibrated_synthetic_only',
+    calibrationStatus: 'unresolved',
     empiricalStatus: 'not_validated',
-    notes: ['Restricted strictly to experimental tier; blocked from diagnostic, analytical, consumer, and empirically_supported tiers.'],
+    notes: ['Fail-closed blocked with Q01UsagePolicyBlockedError until a validated empirical calibration dataset exists.'],
   },
 });
 
@@ -550,16 +551,16 @@ export const Q01_RANKING_MODE_CATALOG: Readonly<
   QM03: {
     methodId: 'QM03',
     category: 'ranking',
-    name: 'Interval Dominance Ranking (Sensitivity-Aware)',
-    formulaSummary: 'A dominates B iff minObserved(A) > maxObserved(B) across QS01–QS06',
-    supportedScales: ['bounded_interval', 'ratio'],
+    name: 'Threshold Tier Grouping (Tiered Partial Equivalence)',
+    formulaSummary: 'Groups comparable entities into explicit bounded tiers (e.g. high / moderate / low) without brittle within-tier forced order',
+    supportedScales: ['bounded_interval', 'ratio', 'signed_balance'],
     linearAttributionSupported: false,
     requiresExplicitWeights: false,
     maturityStatus: 'mathematical_invariant',
     mathematicalMaturityLevel: 'L1',
     calibrationStatus: 'mathematical_invariant',
     empiricalStatus: 'not_validated',
-    notes: ['Overlapping sensitivity intervals become ties/incomparable rather than brittle ranks.'],
+    notes: ['Groups entities into non-overlapping threshold bands without fabricating within-band significance.'],
   },
   QM04: {
     methodId: 'QM04',
@@ -592,8 +593,8 @@ export const Q01_RANKING_MODE_CATALOG: Readonly<
   QM06: {
     methodId: 'QM06',
     category: 'ranking',
-    name: 'Lexicographic Mandatory-Gate Ordering',
-    formulaSummary: 'Orders by mandatory prerequisite satisfaction first, then dependability, then primary metric',
+    name: 'Provisional-Excluded Baseline Ordering (with Optional Lexicographic Gates)',
+    formulaSummary: 'Excludes provisional/non-measured entities first, then ranks strict measured baseline (supporting optional lexicographic gates)',
     supportedScales: ['bounded_interval', 'ratio', 'binary'],
     linearAttributionSupported: false,
     requiresExplicitWeights: false,
@@ -601,7 +602,7 @@ export const Q01_RANKING_MODE_CATALOG: Readonly<
     mathematicalMaturityLevel: 'L2',
     calibrationStatus: 'mathematical_invariant',
     empiricalStatus: 'not_validated',
-    notes: ['Ensures failed/blocked entities never outrank qualified ones.'],
+    notes: ['Ensures provisional or blocked entities never outrank measured baseline entities.'],
   },
 });
 
@@ -764,7 +765,7 @@ function toR07MathModelSpec(spec: Q01MethodMetadataSpec): AnalyticalRuleDefiniti
     modelId: spec.methodId,
     modelType:
       spec.category === 'normalization'
-        ? spec.methodId === 'N04' || spec.methodId === 'N07'
+        ? spec.methodId === 'N04'
           ? 'categorical_lookup'
           : spec.methodId === 'N02'
           ? 'bounded_linear_deviation'
@@ -777,7 +778,7 @@ function toR07MathModelSpec(spec: Q01MethodMetadataSpec): AnalyticalRuleDefiniti
     inputUnit: spec.supportedScales.join('|'),
     outputUnit:
       spec.methodId === 'N02'
-        ? 'signed_unit_interval_[-1,1]'
+        ? 'bounded_unit_or_signed_interval'
         : spec.methodId === 'A08'
         ? 'non_scalar_vector_null_composite'
         : 'q01_normalized_or_aggregated_unit',
@@ -799,16 +800,88 @@ function toR07MathModelSpec(spec: Q01MethodMetadataSpec): AnalyticalRuleDefiniti
   };
 }
 
+export const Q01_AUXILIARY_R07_MATH_MODEL_SPECS: readonly AnalyticalRuleDefinition['mathModel'][] =
+  Object.freeze([
+    {
+      modelId: 'k05_three_valued_qualification',
+      modelType: 'categorical_lookup',
+      inputUnit: 'three_valued_gate',
+      outputUnit: 'binary_or_null_indeterminate',
+      parameters: {
+        category: 'logic_qualification',
+        linearAttributionSupported: false,
+        requiresExplicitWeights: false,
+        empiricalStatus: 'not_validated',
+      },
+      normalizationBounds: { min: 0, max: 1 },
+      nullOrZeroBehavior: 'true -> 1, false -> 0, indeterminate -> null (never coerced to 0 or 0.5).',
+      formulaSummary: 'true=>1, false=>0, indeterminate=>null',
+    },
+    {
+      modelId: 'weighted_harmonic_mean',
+      modelType: 'multi_component_index',
+      inputUnit: 'strictly_positive_values_and_weights',
+      outputUnit: 'weighted_harmonic_mean',
+      parameters: {
+        category: 'optional_aggregation',
+        linearAttributionSupported: false,
+        requiresExplicitWeights: true,
+        empiricalStatus: 'not_validated',
+      },
+      normalizationBounds: { min: 0, max: 3 },
+      nullOrZeroBehavior: 'Optional mathematical model separate from A01-A08; rejects any weighted input <= 0.',
+      formulaSummary: 'sum(w_i) / sum(w_i / x_i)',
+    },
+  ]);
+
 export const Q01_R07_MATH_MODEL_SPECS: readonly AnalyticalRuleDefinition['mathModel'][] =
   Object.freeze([
     ...Object.values(Q01_NORMALIZATION_CATALOG).map(toR07MathModelSpec),
     ...Object.values(Q01_AGGREGATION_CATALOG).map(toR07MathModelSpec),
     ...Object.values(Q01_WEIGHTING_CATALOG).map(toR07MathModelSpec),
     ...Object.values(Q01_SENSITIVITY_CATALOG).map(toR07MathModelSpec),
+    ...Q01_AUXILIARY_R07_MATH_MODEL_SPECS,
   ]);
 
 const Q01_R07_BY_ID: Readonly<Record<string, AnalyticalRuleDefinition['mathModel']>> =
   Object.freeze(Object.fromEntries(Q01_R07_MATH_MODEL_SPECS.map((m) => [m.modelId, m])));
+
+// Registered N04 Cardinalization Policies (closed fail-closed lookup)
+const registeredCardinalizationPolicies = new Map<string, Q01CardinalizationPolicy>();
+
+export function registerQ01CardinalizationPolicy(
+  policy: Q01CardinalizationPolicy
+): Q01CardinalizationPolicy {
+  if (!policy.policyId.trim() || !policy.justification.trim() || !policy.monotonicityVerified) {
+    throw new Q01ScaleCompatibilityError(
+      'QI04',
+      'ordinal',
+      'Q01CardinalizationPolicy requires non-empty policyId, justification, and monotonicityVerified=true.'
+    );
+  }
+  registeredCardinalizationPolicies.set(policy.policyId, Object.freeze({ ...policy }));
+  return policy;
+}
+
+export function getQ01CardinalizationPolicy(
+  policyId: string
+): Q01CardinalizationPolicy | undefined {
+  return registeredCardinalizationPolicies.get(policyId);
+}
+
+export function assertQ01CardinalizationPolicyRegistered(
+  policyId: string
+): Q01CardinalizationPolicy {
+  const found = registeredCardinalizationPolicies.get(policyId);
+  if (!found) {
+    throw new Q01ScaleCompatibilityError(
+      'QI04',
+      'ordinal',
+      `QI04 violation: Ordinal cardinalization policy "${policyId}" is not registered.`
+    );
+  }
+  return found;
+}
 
 // Register Q01 framework, gates, and all methods into R08 Verification Registry
 let q01R08Bootstrapped = false;
@@ -819,7 +892,7 @@ export function ensureQ01MethodsRegisteredInR08(): void {
 
   const coreIds: Array<{
     id: string;
-    entityType: 'mechanism' | 'q01_method';
+    entityType: 'mechanism' | 'q01_method' | 'math_model';
     maturity: RuleMaturityStatus;
     level: K05MathematicalMaturityLevel;
     calibration: CalibrationStatus;
@@ -857,6 +930,22 @@ export function ensureQ01MethodsRegisteredInR08(): void {
       calibration: 'calibrated_classical',
       note: 'Q01 K05 PML Interaction-Aware Transition Adapter preserving I05 vs I06 and idempotency.',
     },
+    {
+      id: 'k05_three_valued_qualification',
+      entityType: 'math_model',
+      maturity: 'mathematical_invariant',
+      level: 'L1',
+      calibration: 'mathematical_invariant',
+      note: 'Non-N three-valued qualification gate mapping true->1, false->0, indeterminate->null.',
+    },
+    {
+      id: 'weighted_harmonic_mean',
+      entityType: 'math_model',
+      maturity: 'mathematical_invariant',
+      level: 'L2',
+      calibration: 'mathematical_invariant',
+      note: 'Optional weighted harmonic mean separate from A01-A08; requires strictly positive inputs.',
+    },
   ];
 
   for (const item of coreIds) {
@@ -885,9 +974,21 @@ export function ensureQ01MethodsRegisteredInR08(): void {
     ...Object.values(Q01_EXPLANATION_METHOD_CATALOG),
   ];
 
-  const W06_EXPERIMENTAL_ONLY_ELIGIBILITY = Object.freeze({
-    allowedTiers: Object.freeze(['experimental'] as const),
+  const W05_RESEARCH_ONLY_ELIGIBILITY = Object.freeze({
+    allowedTiers: Object.freeze(['experimental', 'diagnostic'] as const),
     blockedTiers: Object.freeze([
+      'analytical',
+      'consumer',
+      'empirically_supported',
+    ] as const),
+    defaultTier: 'experimental' as const,
+    requiresExternalValidationForConsumer: true as const,
+  });
+
+  const W06_EMPIRICAL_BLOCKED_ELIGIBILITY = Object.freeze({
+    allowedTiers: Object.freeze([] as const),
+    blockedTiers: Object.freeze([
+      'experimental',
       'diagnostic',
       'analytical',
       'consumer',
@@ -913,7 +1014,9 @@ export function ensureQ01MethodsRegisteredInR08(): void {
         notes: [...m.notes],
         usageEligibility:
           m.methodId === 'W06'
-            ? W06_EXPERIMENTAL_ONLY_ELIGIBILITY
+            ? W06_EMPIRICAL_BLOCKED_ELIGIBILITY
+            : m.methodId === 'W05'
+            ? W05_RESEARCH_ONLY_ELIGIBILITY
             : DEFAULT_NOT_VALIDATED_USAGE_ELIGIBILITY,
       });
     }
@@ -1080,12 +1183,35 @@ export function validateQ01IndexDefinition(imd: IndexDefinition): void {
     );
   }
 
-  if (imd.usagePolicyTier === 'consumer' || imd.usagePolicyTier === 'empirically_supported') {
+  if (imd.usagePolicyTier === 'empirically_supported') {
     throw new Q01UsagePolicyBlockedError(
       imd.indexId,
       imd.usagePolicyTier,
       imd.empiricalStatus,
-      `QI07/R08 violation: Index "${imd.indexId}" cannot emit under "${imd.usagePolicyTier}" while empiricalStatus="not_validated".`
+      `QI07/R08 violation: Index "${imd.indexId}" cannot emit under "empirically_supported" while empiricalStatus="not_validated".`
+    );
+  }
+  if (imd.usagePolicyTier === 'consumer') {
+    const classPermitsConsumerWithDisclosure =
+      (imd.modelClass === 'verified_mathematical_measurement' ||
+        imd.modelClass === 'established_classical_calculation' ||
+        imd.modelClass === 'transparent_deterministic_structural_measurement') &&
+      imd.consumerDisclosureVerified === true;
+    if (!classPermitsConsumerWithDisclosure) {
+      throw new Q01UsagePolicyBlockedError(
+        imd.indexId,
+        imd.usagePolicyTier,
+        imd.empiricalStatus,
+        `QI07/R08 violation: Index "${imd.indexId}" cannot emit under "consumer" while empiricalStatus="not_validated" without eligible modelClass (1-3) and consumerDisclosureVerified=true.`
+      );
+    }
+  }
+  if (imd.modelClass === 'experimental_composite' && imd.usagePolicyTier !== 'experimental' && imd.usagePolicyTier !== 'diagnostic') {
+    throw new Q01UsagePolicyBlockedError(
+      imd.indexId,
+      imd.usagePolicyTier,
+      imd.empiricalStatus,
+      `QI07/R08 violation: Experimental composite "${imd.indexId}" permits strictly experimental/diagnostic tiers (received "${imd.usagePolicyTier}").`
     );
   }
 
@@ -1094,12 +1220,20 @@ export function validateQ01IndexDefinition(imd: IndexDefinition): void {
   }
   if (imd.topLevelWeightingPolicyId) {
     assertQ01WeightingPolicyRegistered(imd.topLevelWeightingPolicyId);
-    if (imd.topLevelWeightingPolicyId === 'W06' && imd.usagePolicyTier !== 'experimental') {
+    if (imd.topLevelWeightingPolicyId === 'W06' && !imd.calibrationEvidenceId?.trim()) {
       throw new Q01UsagePolicyBlockedError(
         'W06',
         imd.usagePolicyTier,
         imd.empiricalStatus,
-        `QI07/R08 violation: W06 experimental weighting in index "${imd.indexId}" requires usagePolicyTier="experimental".`
+        `QI07/R08 violation: W06 empirically calibrated weighting in index "${imd.indexId}" is fail-closed blocked without a validated empirical calibrationEvidenceId dataset.`
+      );
+    }
+    if (imd.topLevelWeightingPolicyId === 'W05' && imd.usagePolicyTier !== 'experimental' && imd.usagePolicyTier !== 'diagnostic') {
+      throw new Q01UsagePolicyBlockedError(
+        'W05',
+        imd.usagePolicyTier,
+        imd.empiricalStatus,
+        `QI07/R08 violation: W05 expert-proposed research weighting in index "${imd.indexId}" requires experimental or diagnostic tier.`
       );
     }
   }
@@ -1143,12 +1277,20 @@ export function validateQ01IndexDefinition(imd: IndexDefinition): void {
     assertQ01AggregationMethodRegistered(dim.aggregationMethodId);
     if (dim.weightingPolicyId) {
       assertQ01WeightingPolicyRegistered(dim.weightingPolicyId);
-      if (dim.weightingPolicyId === 'W06' && imd.usagePolicyTier !== 'experimental') {
+      if (dim.weightingPolicyId === 'W06' && !imd.calibrationEvidenceId?.trim()) {
         throw new Q01UsagePolicyBlockedError(
           'W06',
           imd.usagePolicyTier,
           imd.empiricalStatus,
-          `QI07/R08 violation: W06 experimental weighting in dimension "${dim.dimensionId}" requires usagePolicyTier="experimental".`
+          `QI07/R08 violation: W06 empirically calibrated weighting in dimension "${dim.dimensionId}" is fail-closed blocked without a validated empirical calibrationEvidenceId dataset.`
+        );
+      }
+      if (dim.weightingPolicyId === 'W05' && imd.usagePolicyTier !== 'experimental' && imd.usagePolicyTier !== 'diagnostic') {
+        throw new Q01UsagePolicyBlockedError(
+          'W05',
+          imd.usagePolicyTier,
+          imd.empiricalStatus,
+          `QI07/R08 violation: W05 expert-proposed research weighting in dimension "${dim.dimensionId}" requires experimental or diagnostic tier.`
         );
       }
     }
@@ -1189,13 +1331,12 @@ export function validateQ01IndexDefinition(imd: IndexDefinition): void {
       if (
         ind.scale.scaleType === 'ordinal' &&
         ind.scale.isCardinalized &&
-        ind.normalizationMethodId !== 'N04' &&
-        !ind.scale.explicitConversionMethodId
+        (!ind.scale.cardinalizationPolicyId || !getQ01CardinalizationPolicy(ind.scale.cardinalizationPolicyId))
       ) {
         throw new Q01ScaleCompatibilityError(
           'QI04',
           'ordinal',
-          `QI04 violation on indicator "${ind.indicatorKey}": ordinal scale cannot be cardinalized without explicit N04 policy.`
+          `QI04 violation on indicator "${ind.indicatorKey}": ordinal scale cannot be cardinalized without explicit registered Q01CardinalizationPolicy.`
         );
       }
       if (
@@ -1230,6 +1371,7 @@ export function registerQ01IndexDefinition(imd: IndexDefinition): IndexDefinitio
     empiricalStatus: 'not_validated',
     verificationChannel: imd.isSyntheticFixture ? 'synthetic_probe' : 'verified_internal',
     notes: [imd.description],
+    modelClass: imd.modelClass,
     usageEligibility: DEFAULT_NOT_VALIDATED_USAGE_ELIGIBILITY,
   });
   return imd;
@@ -1407,6 +1549,7 @@ export interface Q01EvaluatorLink {
 }
 
 export const Q01_PHASE2_EVALUATOR_LINKS: Readonly<Record<string, Q01EvaluatorLink>> = Object.freeze({
+  k05_three_valued_qualification: { methodId: 'k05_three_valued_qualification', r07ModelId: 'k05_three_valued_qualification', phase2Module: 'q01Normalization', evaluatorName: 'evaluateThreeValuedQualification', delegatesToRuleRegistry: true },
   N01: { methodId: 'N01', r07ModelId: 'N01', phase2Module: 'q01Normalization', evaluatorName: 'normalizeQ01Indicator', delegatesToRuleRegistry: true },
   N02: { methodId: 'N02', r07ModelId: 'N02', phase2Module: 'q01Normalization', evaluatorName: 'normalizeQ01Indicator', delegatesToRuleRegistry: true },
   N03: { methodId: 'N03', r07ModelId: 'N03', phase2Module: 'q01Normalization', evaluatorName: 'normalizeQ01Indicator', delegatesToRuleRegistry: true },
@@ -1429,6 +1572,7 @@ export const Q01_PHASE2_EVALUATOR_LINKS: Readonly<Record<string, Q01EvaluatorLin
   A06: { methodId: 'A06', r07ModelId: 'A06', phase2Module: 'q01WeightingAndAggregation', evaluatorName: 'aggregateQ01Dimension', delegatesToRuleRegistry: true },
   A07: { methodId: 'A07', r07ModelId: 'A07', phase2Module: 'q01WeightingAndAggregation', evaluatorName: 'aggregateQ01Dimension', delegatesToRuleRegistry: true },
   A08: { methodId: 'A08', r07ModelId: 'A08', phase2Module: 'q01WeightingAndAggregation', evaluatorName: 'aggregateQ01Dimension', delegatesToRuleRegistry: true },
+  weighted_harmonic_mean: { methodId: 'weighted_harmonic_mean', r07ModelId: 'weighted_harmonic_mean', phase2Module: 'q01WeightingAndAggregation', evaluatorName: 'evaluateWeightedHarmonicMean', delegatesToRuleRegistry: true },
   QS01: { methodId: 'QS01', r07ModelId: 'QS01', phase2Module: 'q01Sensitivity', evaluatorName: 'runQ01SensitivitySuite', delegatesToRuleRegistry: false },
   QS02: { methodId: 'QS02', r07ModelId: 'QS02', phase2Module: 'q01Sensitivity', evaluatorName: 'runQ01SensitivitySuite', delegatesToRuleRegistry: false },
   QS03: { methodId: 'QS03', r07ModelId: 'QS03', phase2Module: 'q01Sensitivity', evaluatorName: 'runQ01SensitivitySuite', delegatesToRuleRegistry: false },

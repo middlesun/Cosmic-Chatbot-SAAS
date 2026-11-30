@@ -9,6 +9,7 @@ import type { RuleMaturityStatus, CalibrationStatus } from './package05Types';
 import {
   Q01_USAGE_POLICY_TIERS,
   Q01UsagePolicyBlockedError,
+  type Q01MeasurementModelClass,
   type Q01UsagePolicyTier,
 } from './q01Types';
 
@@ -40,6 +41,7 @@ export interface R08VerificationRecord {
   empiricalStatus: 'not_validated';
   verificationChannel: 'verified_internal' | 'methodological_convention' | 'synthetic_probe';
   notes: string[];
+  modelClass?: Q01MeasurementModelClass;
   usageEligibility?: R08UsageEligibilityPolicy;
 }
 
@@ -648,41 +650,126 @@ export function assertVerificationRecordRegistered(entityId: string): R08Verific
   return rec;
 }
 
+export interface R08UsagePolicyEvaluationOptions {
+  consumerDisclosureVerified?: boolean;
+  calibrationEvidenceVerified?: boolean;
+}
+
 export interface R08UsagePolicyEvaluation {
   eligible: boolean;
   entityId: string;
   requestedTier: Q01UsagePolicyTier;
   empiricalStatus: R08VerificationRecord['empiricalStatus'];
+  modelClass?: Q01MeasurementModelClass;
   allowedTiers: readonly Q01UsagePolicyTier[];
   blockedTiers: readonly Q01UsagePolicyTier[];
   reason: string;
   record: R08VerificationRecord;
 }
 
+function getEffectiveModelClassPolicy(
+  record: R08VerificationRecord,
+  options?: R08UsagePolicyEvaluationOptions
+): {
+  allowedTiers: readonly Q01UsagePolicyTier[];
+  blockedTiers: readonly Q01UsagePolicyTier[];
+  blockReason?: string;
+  requestedTier?: Q01UsagePolicyTier;
+} | null {
+  const modelClass = record.modelClass;
+  if (!modelClass) return null;
+
+  if (
+    modelClass === 'verified_mathematical_measurement' ||
+    modelClass === 'established_classical_calculation' ||
+    modelClass === 'transparent_deterministic_structural_measurement'
+  ) {
+    const consumerOk = options?.consumerDisclosureVerified === true;
+    const allowed: Q01UsagePolicyTier[] = consumerOk
+      ? ['experimental', 'diagnostic', 'analytical', 'consumer']
+      : ['experimental', 'diagnostic', 'analytical'];
+    const blocked: Q01UsagePolicyTier[] = consumerOk
+      ? ['empirically_supported']
+      : ['consumer', 'empirically_supported'];
+    return {
+      allowedTiers: Object.freeze(allowed),
+      blockedTiers: Object.freeze(blocked),
+    };
+  }
+
+  if (modelClass === 'experimental_composite') {
+    return {
+      allowedTiers: Object.freeze(['experimental', 'diagnostic'] as const),
+      blockedTiers: Object.freeze(['analytical', 'consumer', 'empirically_supported'] as const),
+    };
+  }
+
+  // Class 4 ('provisional_proprietary_analytical_model') and Class 6 ('empirically_supported_predictive_model' while empiricalStatus='not_validated')
+  return {
+    allowedTiers: Object.freeze(['experimental', 'diagnostic', 'analytical'] as const),
+    blockedTiers: Object.freeze(['consumer', 'empirically_supported'] as const),
+  };
+}
+
 export function evaluateR08UsagePolicyEligibility(
   entityId: string,
-  requestedTier: Q01UsagePolicyTier
+  requestedTier: Q01UsagePolicyTier,
+  options?: R08UsagePolicyEvaluationOptions
 ): R08UsagePolicyEvaluation {
   if (!Q01_USAGE_POLICY_TIERS.includes(requestedTier)) {
     throw new Error(`Invalid Q01 usage policy tier "${String(requestedTier)}".`);
   }
   const record = assertVerificationRecordRegistered(entityId);
-  const policy = record.usageEligibility ?? DEFAULT_NOT_VALIDATED_USAGE_ELIGIBILITY;
+  const classPolicy = getEffectiveModelClassPolicy(record, options);
+  const policy = classPolicy
+    ? {
+        allowedTiers: classPolicy.allowedTiers,
+        blockedTiers: classPolicy.blockedTiers,
+      }
+    : record.usageEligibility ?? DEFAULT_NOT_VALIDATED_USAGE_ELIGIBILITY;
 
-  if (
-    record.empiricalStatus === 'not_validated' &&
-    (requestedTier === 'consumer' || requestedTier === 'empirically_supported')
-  ) {
+  if (requestedTier === 'empirically_supported' && record.empiricalStatus === 'not_validated') {
     return {
       eligible: false,
       entityId,
       requestedTier,
       empiricalStatus: record.empiricalStatus,
+      modelClass: record.modelClass,
       allowedTiers: policy.allowedTiers,
       blockedTiers: policy.blockedTiers,
-      reason: `QI07/R08 policy block: "${entityId}" has empiricalStatus="not_validated" and cannot be emitted under "${requestedTier}" tier without external empirical validation.`,
+      reason: `QI07/R08 policy block: "${entityId}" has empiricalStatus="not_validated" and cannot be emitted under "empirically_supported" tier without external empirical validation.`,
       record,
     };
+  }
+
+  if (requestedTier === 'consumer' && record.empiricalStatus === 'not_validated') {
+    const classAllowsConsumerWithDisclosure =
+      (record.modelClass === 'verified_mathematical_measurement' ||
+        record.modelClass === 'established_classical_calculation' ||
+        record.modelClass === 'transparent_deterministic_structural_measurement') &&
+      options?.consumerDisclosureVerified === true &&
+      !policy.blockedTiers.includes('consumer') &&
+      policy.allowedTiers.includes('consumer');
+
+    if (!classAllowsConsumerWithDisclosure) {
+      const disclosureHint =
+        record.modelClass === 'verified_mathematical_measurement' ||
+        record.modelClass === 'established_classical_calculation' ||
+        record.modelClass === 'transparent_deterministic_structural_measurement'
+          ? ' without consumerDisclosureVerified=true'
+          : ' without external empirical validation';
+      return {
+        eligible: false,
+        entityId,
+        requestedTier,
+        empiricalStatus: record.empiricalStatus,
+        modelClass: record.modelClass,
+        allowedTiers: policy.allowedTiers,
+        blockedTiers: policy.blockedTiers,
+        reason: `QI07/R08 policy block: "${entityId}"${record.modelClass ? ` (${record.modelClass})` : ''} has empiricalStatus="not_validated" and cannot be emitted under "consumer" tier${disclosureHint}.`,
+        record,
+      };
+    }
   }
 
   if (
@@ -694,9 +781,10 @@ export function evaluateR08UsagePolicyEligibility(
       entityId,
       requestedTier,
       empiricalStatus: record.empiricalStatus,
+      modelClass: record.modelClass,
       allowedTiers: policy.allowedTiers,
       blockedTiers: policy.blockedTiers,
-      reason: `R08 usage policy blocks tier "${requestedTier}" for "${entityId}" (allowed: [${policy.allowedTiers.join(', ')}]).`,
+      reason: `R08 usage policy blocks tier "${requestedTier}"${record.modelClass ? ` for modelClass="${record.modelClass}"` : ''} on "${entityId}" (allowed: [${policy.allowedTiers.join(', ')}]).`,
       record,
     };
   }
@@ -706,18 +794,20 @@ export function evaluateR08UsagePolicyEligibility(
     entityId,
     requestedTier,
     empiricalStatus: record.empiricalStatus,
+    modelClass: record.modelClass,
     allowedTiers: policy.allowedTiers,
     blockedTiers: policy.blockedTiers,
-    reason: `R08 usage policy permits "${requestedTier}" for "${entityId}" (empiricalStatus="${record.empiricalStatus}").`,
+    reason: `R08 usage policy permits "${requestedTier}" for "${entityId}"${record.modelClass ? ` (modelClass="${record.modelClass}", empiricalStatus="${record.empiricalStatus}")` : ` (empiricalStatus="${record.empiricalStatus}")`}.`,
     record,
   };
 }
 
 export function assertR08UsagePolicyEligible(
   entityId: string,
-  requestedTier: Q01UsagePolicyTier
+  requestedTier: Q01UsagePolicyTier,
+  options?: R08UsagePolicyEvaluationOptions
 ): R08VerificationRecord {
-  const result = evaluateR08UsagePolicyEligibility(entityId, requestedTier);
+  const result = evaluateR08UsagePolicyEligibility(entityId, requestedTier, options);
   if (!result.eligible) {
     throw new Q01UsagePolicyBlockedError(
       entityId,
