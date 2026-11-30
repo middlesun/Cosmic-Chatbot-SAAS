@@ -132,6 +132,13 @@ interface ResolvedNeechaBhangaAudit {
   neechaBhangaQualifies: boolean;
   neechaBhangaRajaYogaQualifies: boolean;
   originalD1DebilitationPreserved: boolean;
+  k05AuditId: string | null;
+  k05NbRuleId: string | null;
+  k05NbRajaYogaRuleId: string | null;
+  satisfiedNbRuleCodes: string[];
+  combinationPolicy: string | null;
+  modificationTargetProperty: 'positional_integrity';
+  rajaYogaTargetProperty: 'configuration_integrity';
   residualConstraints: string[];
 }
 
@@ -164,6 +171,15 @@ function resolveNeechaBhangaForPlanet(
       neechaBhangaQualifies: existing.neechaBhangaQualifies,
       neechaBhangaRajaYogaQualifies: existing.neechaBhangaRajaYogaQualifies,
       originalD1DebilitationPreserved: existing.originalD1DebilitationPreserved,
+      k05AuditId: existing.auditId,
+      k05NbRuleId: existing.ruleId,
+      k05NbRajaYogaRuleId: existing.rajaYogaRuleId,
+      satisfiedNbRuleCodes: existing.ruleEvaluations
+        .filter((r) => r.satisfied === true)
+        .map((r) => r.ruleCode),
+      combinationPolicy: existing.combinationPolicy,
+      modificationTargetProperty: 'positional_integrity',
+      rajaYogaTargetProperty: 'configuration_integrity',
       residualConstraints: [
         'Original D1 debilitation remains recorded in originalState; equivalence to exaltation explicitly blocked.',
         ...(existing.neechaBhangaRajaYogaQualifies
@@ -277,11 +293,24 @@ function resolveNeechaBhangaForPlanet(
       ]
     : [];
 
+  const satisfiedCodes: string[] = [];
+  if (nb1) satisfiedCodes.push('NB1_DEBILITATION_LORD_IN_KENDRA');
+  if (nb2) satisfiedCodes.push('NB2_EXALTATION_LORD_OF_SIGN_IN_KENDRA');
+  if (nb3) satisfiedCodes.push('NB3_DISPOSITOR_ASPECT_OR_PARIVARTANA');
+  if (nb4) satisfiedCodes.push('NB4_VARGOTTAMA_OR_D9_DIGNITY_SUPPORT');
+
   return {
     evaluated: true,
     neechaBhangaQualifies,
     neechaBhangaRajaYogaQualifies,
     originalD1DebilitationPreserved: true,
+    k05AuditId: null,
+    k05NbRuleId: 'R03_INT_NEECHA_BHANGA_RULE_EVAL',
+    k05NbRajaYogaRuleId: 'R03_INT_NEECHA_BHANGA_RAJA_YOGA',
+    satisfiedNbRuleCodes: satisfiedCodes,
+    combinationPolicy: 'alternative_qualification',
+    modificationTargetProperty: 'positional_integrity',
+    rajaYogaTargetProperty: 'configuration_integrity',
     residualConstraints,
   };
 }
@@ -544,7 +573,7 @@ export function evaluateQ02ModificationStatesAndChannels(
         (r) => r.targetEntity.id === entityId && targetProperties.includes(r.targetProperty)
       );
 
-      const nbAppliesToDim = Boolean(nbAudit?.neechaBhangaQualifies && (dimId === 'PH-D02' || dimId === 'PH-D05'));
+      const nbAppliesToDim = Boolean(nbAudit?.neechaBhangaQualifies && dimId === 'PH-D02');
 
       const allMechs: K05MechanismId[] = [...pmlMechanisms];
       for (const r of i05I06Recs) {
@@ -620,9 +649,9 @@ export function evaluateQ02ModificationStatesAndChannels(
 
       const evaluatedAtten = residualAttenuationEvaluations.find((e) => e.status === 'evaluated');
 
-      // Neecha Bhanga separation explicitly attached on PH-D02 & PH-D05 when planet has NB audit
+      // Neecha Bhanga separation explicitly attached to its target dimension PH-D02 (positional_integrity)
       const neechaBhangaSeparationSummary =
-        nbAudit && (dimId === 'PH-D02' || dimId === 'PH-D05')
+        nbAudit && dimId === 'PH-D02'
           ? {
               evaluated: true,
               neechaBhangaQualifies: nbAudit.neechaBhangaQualifies,
@@ -630,6 +659,13 @@ export function evaluateQ02ModificationStatesAndChannels(
               originalD1DebilitationPreserved: nbAudit.originalD1DebilitationPreserved,
               cancelsSpecificallyDebilitationOnly: true,
               distinctFromDignityCombustionShadbalaAndRajaYoga: true as const,
+              k05AuditId: nbAudit.k05AuditId,
+              k05NbRuleId: nbAudit.k05NbRuleId,
+              k05NbRajaYogaRuleId: nbAudit.k05NbRajaYogaRuleId,
+              satisfiedNbRuleCodes: nbAudit.satisfiedNbRuleCodes,
+              combinationPolicy: nbAudit.combinationPolicy,
+              modificationTargetProperty: nbAudit.modificationTargetProperty,
+              rajaYogaTargetProperty: nbAudit.rajaYogaTargetProperty,
               residualConstraints: [...residualConstraints],
             }
           : null;

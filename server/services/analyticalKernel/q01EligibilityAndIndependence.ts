@@ -1470,8 +1470,12 @@ export function adaptK05TransitionsForQ01(
     const mechanisms = Array.from(new Set(mods.map((m) => m.mechanism)));
     const independentCompensation = Array.from(
       new Set([
-        ...mods.flatMap((m) => m.independentSupportOrCompensation),
-        ...(entTransition?.independentCompensation ?? []),
+        ...mods
+          .filter((m) => m.mechanism === 'I06')
+          .flatMap((m) => m.independentSupportOrCompensation),
+        ...(entTransition?.modificationHistory
+          .filter((m) => m.targetProperty === first.targetProperty && m.mechanism === 'I06')
+          .flatMap((m) => m.independentSupportOrCompensation) ?? []),
       ])
     );
     const residualConstraints = Array.from(

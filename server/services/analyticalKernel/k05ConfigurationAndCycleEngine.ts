@@ -329,13 +329,16 @@ export function evaluateK05ConfigurationsAndCycles(params: {
         supportingStrengthNotes.push(`${part.name}: Shadbala ratio ${capSig.normalizedValue} >= 1.0`);
       }
 
+      const digNorm = dignity?.toLowerCase().trim().replace(/[\s-]+/g, '_') ?? null;
       const hasAffliction =
-        dignity === 'debilitated' ||
-        dignity === 'enemy_sign' ||
+        digNorm === 'debilitated' ||
+        digNorm === 'enemy_sign' ||
+        digNorm === 'shatru' ||
+        digNorm === 'adhi_shatru' ||
         mods.some((m) => m === 'combust' || m === 'combustion_asta' || m === 'gandanta' || m === 'graha_yuddha');
       if (hasAffliction) {
         compromisedParticipantIds.push(part.entityId);
-        if (dignity === 'debilitated' || dignity === 'enemy_sign') {
+        if (digNorm === 'debilitated' || digNorm === 'enemy_sign' || digNorm === 'shatru' || digNorm === 'adhi_shatru') {
           afflictionFlags.push(`${part.name}:${dignity}`);
         }
         for (const m of mods) {

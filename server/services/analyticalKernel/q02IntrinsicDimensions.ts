@@ -1024,9 +1024,15 @@ export function evaluateQ02IntrinsicDimensions(
     phD02Qirs.push(d1DigQir);
 
     // Coordinate frames (Whole-Sign D1 vs Bhava Chalit vs KP Placidus)
-    const chalitEv = pickBestEvidence(byCode('BHAVA_CHALIT_HOUSE_PLACEMENT'));
-    const kpHouseEv = pickBestEvidence(byCode('KP_PLACIDUS_HOUSE_PLACEMENT'));
-    const kpSubEv = pickBestEvidence(byCode('KP_PLANET_SUB_LORDS'));
+    const byFrameAndCode = (frame: 'bhava_chalit' | 'kp_placidus', code: string) => {
+      const exactFrame = k01Repo.natalEvidence.filter(
+        (e) => e.subject.id === planet && e.frame === frame && e.observation.code === code
+      );
+      return exactFrame.length > 0 ? exactFrame : byCode(code);
+    };
+    const chalitEv = pickBestEvidence(byFrameAndCode('bhava_chalit', 'BHAVA_CHALIT_HOUSE_PLACEMENT'));
+    const kpHouseEv = pickBestEvidence(byFrameAndCode('kp_placidus', 'KP_PLACIDUS_HOUSE_PLACEMENT'));
+    const kpSubEv = pickBestEvidence(byFrameAndCode('kp_placidus', 'KP_PLANET_SUB_LORDS'));
     const nakEv = pickBestEvidence(byCode('VEDIC_NAKSHATRA_PADA'));
     const gandantaEv = pickBestEvidence(byCode('MODIFIER_GANDANTA_JUNCTION'));
 

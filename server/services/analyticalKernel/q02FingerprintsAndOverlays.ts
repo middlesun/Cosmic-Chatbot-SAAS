@@ -569,14 +569,12 @@ export function evaluateQ02FingerprintsFromSnapshot(
     });
   };
 
-  const hasHighQuantitativeCapacity =
-    snap.shadbalaMeetsRequirement === true ||
-    (snap.bavBindus !== null && snap.bavBindus >= 5) ||
-    (snap.vimshopakaRatio !== null && snap.vimshopakaRatio >= 0.65);
+  // Strictly enforce registered proposition states only (no ad-hoc scalar cutoffs
+  // on BAV bindus or cross-Varga Vimshopaka, which cannot substitute for missing
+  // or insufficient canonical Shadbala intrinsic capacity).
+  const hasHighQuantitativeCapacity = snap.shadbalaMeetsRequirement === true;
 
-  const hasInsufficientQuantitativeCapacity =
-    snap.shadbalaMeetsRequirement === false ||
-    (snap.bavBindus !== null && snap.bavBindus <= 2);
+  const hasInsufficientQuantitativeCapacity = snap.shadbalaMeetsRequirement === false;
 
   const hasIntrinsicStrength =
     hasHighQuantitativeCapacity || snap.d1DignityQual === 'favourable';
@@ -591,9 +589,7 @@ export function evaluateQ02FingerprintsFromSnapshot(
       `${snap.planet} meets quantitative capacity expectations while simultaneously exhibiting operating-condition constraints.`,
       ['PH-D01', 'PH-D03'],
       [
-        snap.shadbalaMeetsRequirement === true
-          ? `Shadbala meets BPHS minimum (ratio=${snap.shadbalaRatio ?? 'present'})`
-          : `Strong BAV/Vimshopaka capacity indicator`,
+        `Shadbala meets BPHS minimum (ratio=${snap.shadbalaRatio ?? 'present'})`,
         ...snap.operatingConstraintReasons,
       ]
     );
@@ -606,9 +602,7 @@ export function evaluateQ02FingerprintsFromSnapshot(
       `${snap.planet} carries quantitative strength despite constrained D1/boundary positional integrity.`,
       ['PH-D01', 'PH-D02'],
       [
-        snap.shadbalaMeetsRequirement === true
-          ? `Shadbala meets BPHS minimum (ratio=${snap.shadbalaRatio ?? 'present'})`
-          : `Quantitative capacity above baseline reference`,
+        `Shadbala meets BPHS minimum (ratio=${snap.shadbalaRatio ?? 'present'})`,
         ...snap.positionalConstraintReasons,
       ]
     );

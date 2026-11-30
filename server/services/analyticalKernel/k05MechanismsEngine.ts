@@ -1325,8 +1325,9 @@ export function evaluateK05Mechanisms(params: {
     const neechaMod = k02Subj?.overlays.modification.modifiers.find(
       (m) => m.modifierType === 'neecha_bhanga_candidate'
     );
+    const digNorm = dignityClass?.toLowerCase().trim().replace(/[\s-]+/g, '_') ?? null;
     const hasSupportDuringDebilitation =
-      (dignityClass === 'debilitated' || Boolean(combustEv)) &&
+      (digNorm === 'debilitated' || Boolean(combustEv)) &&
       (Boolean(vargottamaEv) || subjParivartana.length > 0 || Boolean(neechaMod));
 
     if (hasSupportDuringDebilitation) {
@@ -1340,7 +1341,7 @@ export function evaluateK05Mechanisms(params: {
         ])
       );
       const trust = evaluateSelectiveUncertainty(evIds, k01Repo).trustCeiling;
-      const condLabel = dignityClass === 'debilitated' ? 'D1 debilitation' : 'Solar combustion (Asta)';
+      const condLabel = digNorm === 'debilitated' ? 'D1 debilitation' : 'Solar combustion (Asta)';
       const compChannels: string[] = [];
       if (vargottamaEv) compChannels.push('Vargottama D1=D9 reinforcement');
       if (subjParivartana.length > 0) compChannels.push('Parivartana mutual exchange');
@@ -1882,7 +1883,8 @@ export function evaluateK05Mechanisms(params: {
         e.verification.propagatedTrust !== 'blocked'
     );
     const digClass = getStrMeasurement(digEv, 'dignity');
-    if (digClass !== 'debilitated') continue;
+    const digClassNorm = digClass?.toLowerCase().trim().replace(/[\s-]+/g, '_') ?? null;
+    if (digClassNorm !== 'debilitated') continue;
 
     const d1Info = d1LonBySubject.get(subject);
     const d1Sign = d1Info?.sign ?? null;
@@ -1981,18 +1983,40 @@ export function evaluateK05Mechanisms(params: {
     });
 
     // NB4: Vargottama or D9 exaltation/own-sign strength
+    const d9DigNorm = d9Dignity?.toLowerCase().trim().replace(/[\s-]+/g, '_') ?? null;
+    const d9SignIdx = d9Sign ? (SIGNS as readonly string[]).indexOf(d9Sign) : -1;
+    const d9ExaltSign = SIGNS[Math.floor(BPHS_EXALTATION_DEGREES[subject] / 30) % 12];
+    const d9IsExaltedBySign = d9Sign !== null && d9Sign === d9ExaltSign;
+    const d9IsOwnBySign = d9SignIdx >= 0 && SIGN_LORDS[d9SignIdx] === subject;
+    const hasVargottama = Boolean(
+      vargottamaEv &&
+        !vargottamaEv.measurements.some((m) => m.metric === 'is_vargottama' && m.value === false)
+    );
     const nb4Satisfied =
-      Boolean(vargottamaEv) || d9Dignity === 'exalted' || d9Dignity === 'own_sign';
-    if (vargottamaEv) auditEvidenceIds.add(vargottamaEv.evidenceId);
+      hasVargottama ||
+      d9DigNorm === 'exalted' ||
+      d9DigNorm === 'own_sign' ||
+      d9DigNorm === 'own' ||
+      d9DigNorm === 'swakshetra' ||
+      d9IsExaltedBySign ||
+      d9IsOwnBySign;
+    if (hasVargottama && vargottamaEv) auditEvidenceIds.add(vargottamaEv.evidenceId);
     ruleEvaluations.push({
       ruleCode: 'NB4_VARGOTTAMA_OR_D9_DIGNITY_SUPPORT',
       label: 'Vargottama (D1=D9) or Navamsa exaltation/own-sign reinforcement',
       satisfied: d9Ev ? nb4Satisfied : 'indeterminate',
-      evidenceIds: [...(vargottamaEv ? [vargottamaEv.evidenceId] : []), ...(d9Ev ? [d9Ev.evidenceId] : [])],
-      reason: vargottamaEv
+      evidenceIds: [...(hasVargottama && vargottamaEv ? [vargottamaEv.evidenceId] : []), ...(d9Ev ? [d9Ev.evidenceId] : [])],
+      reason: hasVargottama
         ? `${subject} is Vargottama in ${d1Sign}.`
-        : d9Dignity === 'exalted' || d9Dignity === 'own_sign'
+        : d9DigNorm === 'exalted' ||
+          d9DigNorm === 'own_sign' ||
+          d9DigNorm === 'own' ||
+          d9DigNorm === 'swakshetra'
         ? `${subject} attains ${d9Dignity} in D9 (${d9Sign}).`
+        : d9IsExaltedBySign
+        ? `${subject} is Exalted by D9 sign (${d9Sign}).`
+        : d9IsOwnBySign
+        ? `${subject} is in Own Sign in D9 (${d9Sign}).`
         : d9Ev
         ? `D9 placement (${d9Sign ?? '?'}) does not provide Vargottama/exalted/own-sign support.`
         : 'D9 data unavailable.',

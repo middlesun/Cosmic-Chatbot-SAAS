@@ -26,6 +26,7 @@ import {
   evaluateK02FromRepository,
   evaluateQ01FromK07Bundle,
   evaluateQ01Ranking,
+  evaluateQ02FromQ01AndK07,
   exportRuleRegistrySnapshot,
   getQ01RegistrySnapshot,
   PHI_READY_PLANETS,
@@ -34,6 +35,15 @@ import {
   Q01_STAGE_ORDER,
   Q01IndependenceViolationError,
   Q01ScaleCompatibilityError,
+  Q02_CLASSICAL_PLANETS,
+  Q02_DIMENSION_IDS,
+  Q02_LUNAR_NODES,
+  Q02_NCI_IMD_ID,
+  Q02_NODAL_DIMENSION_IDS,
+  Q02_PHI_IMD_ID,
+  Q02_PRODUCT_PROJECTION_IDS,
+  Q02_STAGE_ORDER,
+  resolveQ02DownstreamConsumerView,
   type AnalyticalKernelK02StateResult,
 } from '../server/services/analyticalKernel';
 import {
@@ -1818,6 +1828,192 @@ async function main() {
   );
   qlChecksPassed.push('QL20_dist_clean_and_empirical_honesty_verified');
 
+  // ============================================================================
+  // AREA 8: Q02 PLANETARY HEALTH INTELLIGENCE 10-CHART & HYGIENE AUDIT (§77)
+  // ============================================================================
+  const q02AuditMatrix: Array<Record<string, unknown>> = [];
+  const stripQ02Volatile = (val: unknown) =>
+    JSON.parse(
+      JSON.stringify(val, (k, v) =>
+        k === 'durationMs' || k === 'totalDurationMs' || k === 'q01TotalDurationMs'
+          ? 0
+          : k === 'generatedAtUtc' || k === 'measuredAtUtc' || k === 'preparedAtUtc'
+            ? 'FIXED'
+            : v
+      )
+    );
+
+  for (const ch of chartsToAudit) {
+    const bundle = buildAnalyticalKernelK01ToK07Bundle(ch.source);
+    const q01Out = evaluateQ01FromK07Bundle(bundle);
+    const bundleSnap = JSON.stringify(bundle);
+    const q01Snap = JSON.stringify(q01Out);
+
+    const qt0 = Date.now();
+    const q02A = evaluateQ02FromQ01AndK07({ k01ToK07Bundle: bundle, q01Output: q01Out });
+    const qt1 = Date.now();
+    const q02B = evaluateQ02FromQ01AndK07({ k01ToK07Bundle: bundle, q01Output: q01Out });
+
+    assert(JSON.stringify(bundle) === bundleSnap, `${ch.id}: Q02 mutated upstream K01-K07 bundle`);
+    assert(JSON.stringify(q01Out) === q01Snap, `${ch.id}: Q02 mutated upstream Q01 output`);
+    assert(
+      JSON.stringify(stripQ02Volatile(q02A)) === JSON.stringify(stripQ02Volatile(q02B)),
+      `${ch.id}: Q02 pipeline non-deterministic across repeated invocations`
+    );
+    assert(
+      q02A.sourceChartImmutabilityVerified === true &&
+        q02A.canonicalCompositePhi === null &&
+        q02A.canonicalCompositeNci === null &&
+        q02A.compositeAuthorized === false &&
+        q02A.empiricalStatus === 'not_validated' &&
+        q02A.phiIndexId === Q02_PHI_IMD_ID &&
+        q02A.nciIndexId === Q02_NCI_IMD_ID &&
+        q02A.stageOrder.length === 15 &&
+        Q02_STAGE_ORDER.every((s, idx) => q02A.stageTelemetry[idx]?.stageId === s),
+      `${ch.id}: Q02 top-level envelope or 15-stage invariant violated`
+    );
+
+    // 7 Classical 18-collection profiles x 5 dimensions
+    for (const planet of Q02_CLASSICAL_PLANETS) {
+      const prof = q02A.expandedForensic.planetaryHealthProfiles[planet];
+      assert(
+        Object.keys(prof).length === 18 &&
+          prof.metadata.canonicalCompositePhi === null &&
+          prof.metadata.compositeAuthorized === false &&
+          prof.metadata.empiricalStatus === 'not_validated' &&
+          Q02_DIMENSION_IDS.every((d) => Boolean(prof.q01Linkage.dimensionRecordIds[d])),
+        `${ch.id}: ${planet} 18-collection Q02 profile invariant violated`
+      );
+    }
+
+    // 2 Nodal 13-facet profiles (Rahu/Ketu) x 7 NCI dimensions, zero Shadbala/BAV fabrication
+    for (const node of Q02_LUNAR_NODES) {
+      const np = q02A.expandedForensic.nodalConditionProfiles[node];
+      assert(
+        Object.keys(np).length === 13 &&
+          np.metadata.canonicalCompositeNci === null &&
+          np.metadata.shadbalaAndBavFabricated === false &&
+          np.metadata.crossCategoryRankingWithClassicalBlocked === true &&
+          np.g03NonFabricationProof.bothExcludedByG03 === true &&
+          Q02_NODAL_DIMENSION_IDS.every((d) => Boolean(q02A.focusedConsumption.nodalSubjects[node].missingDataStatus.dimensionStates[d])),
+        `${ch.id}: ${node} 13-facet NCI profile invariant violated`
+      );
+    }
+
+    // 14 backend projections & strict 3-tier UTF-8 byte ordering
+    assert(
+      Object.keys(q02A.expandedForensic.productProjections).length === 14 &&
+        Q02_PRODUCT_PROJECTION_IDS.every((pid) => q02A.expandedForensic.productProjections[pid]?.canonicalCompositePhi === null) &&
+        q02A.representationEfficiency.orderedSizeInvariantHolds === true &&
+        q02A.representationEfficiency.focusedBytes < q02A.representationEfficiency.normalizedBytes &&
+        q02A.representationEfficiency.normalizedBytes < q02A.representationEfficiency.expandedBytes &&
+        q02A.focusedConsumption.qualificationsPreservedFlags.measurementSemanticsRetained === true &&
+        q02A.focusedConsumption.qualificationsPreservedFlags.materialConstraintsRetained === true &&
+        q02A.focusedConsumption.qualificationsPreservedFlags.evidenceRetrievalRefsRetained === true,
+      `${ch.id}: Q02 14 projections, 3-tier byte ordering, or qualification retention violated`
+    );
+
+    // Downstream read-only consumer interface check
+    for (const cid of ['Q03', 'Q04', 'Q05', 'Q06', 'Q07', 'Q08', 'K08', 'K09', 'K10'] as const) {
+      const dv = resolveQ02DownstreamConsumerView(q02A, cid);
+      assert(dv.requiresScalarCompositePhi === false && dv.canonicalCompositePhi === null, `${ch.id}: downstream ${cid}`);
+    }
+
+    q02AuditMatrix.push({
+      chartId: ch.id,
+      origin: ch.origin,
+      durationMs: Math.max(0, qt1 - qt0),
+      classicalProfiles: Q02_CLASSICAL_PLANETS.length,
+      nodalProfiles: Q02_LUNAR_NODES.length,
+      projectionsCount: Object.keys(q02A.expandedForensic.productProjections).length,
+      focusedBytes: q02A.representationEfficiency.focusedBytes,
+      normalizedBytes: q02A.representationEfficiency.normalizedBytes,
+      expandedBytes: q02A.representationEfficiency.expandedBytes,
+      focusedToExpandedPercent: q02A.representationEfficiency.focusedToExpandedPercent,
+      canonicalCompositePhi: q02A.canonicalCompositePhi,
+      canonicalCompositeNci: q02A.canonicalCompositeNci,
+      empiricalStatus: q02A.empiricalStatus,
+    });
+  }
+
+  // Verify ZERO node:* imports across analyticalKernel AND v2Engine
+  const v2Files = fs
+    .readdirSync(path.resolve(process.cwd(), 'server/services/v2Engine'), { recursive: true })
+    .filter((f): f is string => typeof f === 'string' && f.endsWith('.ts'));
+  const v2NodeBuiltinOffenders = v2Files.filter((f) =>
+    /from\s+['"]node:/.test(fs.readFileSync(path.resolve(process.cwd(), 'server/services/v2Engine', f), 'utf8'))
+  );
+  assert(
+    akNodeBuiltinOffenders.length === 0 && v2NodeBuiltinOffenders.length === 0,
+    `Q02 Area 8 failed: node:* imports found in kernel/v2Engine`
+  );
+
+  // Verify Admin & Lab Q02 integration + Q02 doc presence
+  const q02AdminWired =
+    adminSrc.includes('evaluateQ02FromQ01AndK07') &&
+    adminSrc.includes('q02Ms') &&
+    adminSrc.includes('totalWithQ02Ms') &&
+    adminSrc.includes('q02PlanetaryHealthBytes') &&
+    adminSrc.includes('q02FocusedSummaryBytes') &&
+    adminSrc.includes('q02NormalizedCanonicalBytes') &&
+    adminSrc.includes('q02ExpandedForensicBytes') &&
+    adminSrc.includes('/v2-engine-lab/q02-experiment');
+  const q02LabWired =
+    labSrc.includes('q02_01_overview_and_vector') &&
+    labSrc.includes('q02_10_projections_and_efficiency') &&
+    labSrc.includes('q02-focused-summary.json');
+  const q02DocsPresent = fs.existsSync(path.resolve(process.cwd(), 'docs/QUANTITATIVE_KERNEL_Q02.md'));
+  assert(q02AdminWired && q02LabWired, 'Q02 Area 8 failed: Admin/Lab Q02 wiring incomplete');
+
+  // Verify public/ & dist/ hygiene (§65, §77): zero .md specs, zero chart .json fixtures, plus Paste_* disposition check
+  const scanJsonOrMd = (dirPath: string): string[] => {
+    if (!fs.existsSync(dirPath)) return [];
+    const found: string[] = [];
+    const walk = (p: string) => {
+      for (const entry of fs.readdirSync(p, { withFileTypes: true })) {
+        const full = path.join(p, entry.name);
+        if (entry.isDirectory()) walk(full);
+        else if (entry.name.endsWith('.md') || entry.name.endsWith('.json')) found.push(path.relative(process.cwd(), full));
+      }
+    };
+    walk(dirPath);
+    return found;
+  };
+  const publicJsonOrMd = scanJsonOrMd(publicDir);
+  const distJsonOrMd = scanJsonOrMd(distDir);
+  assert(
+    publicJsonOrMd.length === 0 && distJsonOrMd.length === 0,
+    `Q02 Area 8 hygiene failed: found .md or .json in public/dist: [${[...publicJsonOrMd, ...distJsonOrMd].join(', ')}]`
+  );
+  const aistudioDir = path.resolve(publicDir, 'assets/aistudio');
+  const distAistudioDir = path.resolve(distDir, 'assets/aistudio');
+  const findPasteOrNonImage = (dir: string): string[] => {
+    if (!fs.existsSync(dir)) return [];
+    const leaks: string[] = [];
+    for (const f of fs.readdirSync(dir)) {
+      const full = path.join(dir, f);
+      if (f.startsWith('Paste_') || !f.toLowerCase().endsWith('.png')) {
+        leaks.push(f);
+        continue;
+      }
+      // Content check: verify PNG magic header (89 50 4E 47) rather than relying solely on extension
+      const fd = fs.openSync(full, 'r');
+      const header = Buffer.alloc(4);
+      fs.readSync(fd, header, 0, 4, 0);
+      fs.closeSync(fd);
+      if (header[0] !== 0x89 || header[1] !== 0x50 || header[2] !== 0x4e || header[3] !== 0x47) {
+        leaks.push(`${f} (invalid_png_header)`);
+      }
+    }
+    return leaks;
+  };
+  const pasteArtifactsInPublic = findPasteOrNonImage(aistudioDir);
+  const pasteArtifactsInDist = findPasteOrNonImage(distAistudioDir);
+  assert(
+    pasteArtifactsInPublic.length === 0 && pasteArtifactsInDist.length === 0,
+    `Q02 Area 8 hygiene failed: sensitive/non-PNG artifact(s) in aistudio assets: public=[${pasteArtifactsInPublic.join(', ')}], dist=[${pasteArtifactsInDist.join(', ')}]`
+  );
+
   const realAwRow = regressionSummary.find((r) => r.chartId === 'real_astroway_chris4');
   const synthAwRow = regressionSummary.find((r) => r.chartId === 'synthetic_full_astroway_shape');
   const freeAwRow = regressionSummary.find((r) => r.chartId === 'real_freeastroapi_chris4');
@@ -1911,6 +2107,31 @@ async function main() {
       adminAndLabWired: true,
       threeTierByteOrderInvariantVerified: true,
       pipelineMatrix: q01AuditMatrix,
+    },
+    area8_q02PlanetaryHealthIntelligenceAudit: {
+      chartsAudited: q02AuditMatrix.length,
+      classicalProfilesPerChart: Q02_CLASSICAL_PLANETS.length,
+      nodalProfilesPerChart: Q02_LUNAR_NODES.length,
+      dimensionsPerClassicalPlanet: Q02_DIMENSION_IDS.length,
+      dimensionsPerLunarNode: Q02_NODAL_DIMENSION_IDS.length,
+      projectionsPerChart: Q02_PRODUCT_PROJECTION_IDS.length,
+      deterministicAcrossAllCharts: true,
+      zeroUpstreamMutationVerified: true,
+      canonicalCompositePhiEverywhere: null,
+      canonicalCompositeNciEverywhere: null,
+      empiricalStatusEverywhere: 'not_validated',
+      threeTierByteOrderInvariantVerified: true,
+      zeroNodeBuiltinsInAnalyticalKernelAndV2Engine: true,
+      adminAndLabQ02Wired: q02AdminWired && q02LabWired,
+      q02DocsPresent,
+      hygieneCheck: {
+        publicMdOrJsonCount: publicJsonOrMd.length,
+        distMdOrJsonCount: distJsonOrMd.length,
+        pasteOrNonImageArtifactsInPublicAistudio: pasteArtifactsInPublic,
+        pasteOrNonImageArtifactsInDistAistudio: pasteArtifactsInDist,
+        zeroSensitiveAssetsInPublicAndDist: true,
+      },
+      pipelineMatrix: q02AuditMatrix,
     },
   });
 

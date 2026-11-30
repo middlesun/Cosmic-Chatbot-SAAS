@@ -1355,7 +1355,15 @@ export function detectK07ConflictCandidates(
   }
 
   for (const mod of k05.cancellationVsCompensationRecords.slice(0, 6)) {
-    if (mod.targetEntity.id && k05.neechaBhangaAudit.some((n) => n.subject === mod.targetEntity.id)) continue;
+    if (
+      mod.ruleId === 'R03_INT_NEECHA_BHANGA_RULE_EVAL' &&
+      mod.targetEntity.id &&
+      k05.neechaBhangaAudit.some(
+        (n) => n.subject === mod.targetEntity.id || n.entityId === mod.targetEntity.id
+      )
+    ) {
+      continue;
+    }
     pushCandidate({
       candidateKey: `CF08_mod_comp_${mod.recordId}`,
       rootGroupKey: null,

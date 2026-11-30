@@ -1270,6 +1270,13 @@ export interface Q02ModificationAwareDimensionState {
     originalD1DebilitationPreserved: boolean;
     cancelsSpecificallyDebilitationOnly: boolean;
     distinctFromDignityCombustionShadbalaAndRajaYoga: true;
+    k05AuditId?: string | null;
+    k05NbRuleId?: string | null;
+    k05NbRajaYogaRuleId?: string | null;
+    satisfiedNbRuleCodes?: string[];
+    combinationPolicy?: string | null;
+    modificationTargetProperty?: string | null;
+    rajaYogaTargetProperty?: string | null;
     residualConstraints: string[];
   } | null;
   residualAttenuationEvaluations: Q02ResidualAttenuationEvaluation[];

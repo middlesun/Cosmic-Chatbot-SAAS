@@ -213,13 +213,21 @@ async function run(): Promise<void> {
     }
   }
 
-  // Chris 4 Jupiter check (debilitated D1 + D9 exaltation + Neecha Bhanga -> divisional_contrast, modified_constraint, supported_weakness, residual_affliction)
+  // Chris 4 Jupiter check (debilitated D1 + D9 exaltation + Neecha Bhanga -> 6 evidence-backed fingerprints;
+  // missing canonical Shadbala prevents high_capacity_* and exposed_strength from misfiring)
   const jupFps = fpOverlays1.fingerprintsByPlanet.Jupiter.classificationIds;
   assert(
     jupFps.includes('divisional_contrast') &&
       jupFps.includes('modified_constraint') &&
-      jupFps.includes('residual_affliction'),
-    `Chris 4 Jupiter fingerprints missing expected propositions: got [${jupFps.join(', ')}]`
+      jupFps.includes('supported_weakness') &&
+      jupFps.includes('compounded_constraints') &&
+      jupFps.includes('dependency_vulnerability') &&
+      jupFps.includes('residual_affliction') &&
+      !jupFps.includes('high_capacity_with_operating_constraints') &&
+      !jupFps.includes('high_capacity_with_positional_constraints') &&
+      !jupFps.includes('exposed_strength') &&
+      !jupFps.includes('unresolved_mixed_condition'),
+    `Chris 4 Jupiter fingerprint qualification integrity check failed: got [${jupFps.join(', ')}]`
   );
 
   // Synthetic verification of ALL 13 fingerprint propositions + indeterminate fallback
@@ -253,6 +261,42 @@ async function run(): Promise<void> {
     trustCeiling: 'usable',
     ...overrides,
   });
+
+  // Negative-guard regression: missing Shadbala + high BAV/Vimshopaka + D9 exaltation + D1 debilitated
+  // MUST NOT fabricate high_capacity_* or exposed_strength or reinforced_intrinsic_condition.
+  const synthMissingShadbalaNonSub = evaluateQ02FingerprintsFromSnapshot(
+    synthBase({
+      planet: 'Jupiter',
+      shadbalaMeetsRequirement: null,
+      shadbalaRatio: null,
+      bavBindus: 6,
+      vimshopakaRatio: 0.78375,
+      d1DignityQual: 'constrained',
+      d1DignityLabel: 'Debilitated',
+      hasOperatingConstraint: true,
+      operatingConstraintReasons: ['Jagradadi Avastha in Sushupta'],
+      hasPositionalConstraint: true,
+      positionalConstraintReasons: ['D1 dignity constrained (Debilitated)'],
+      d9Classification: 'd1_constraint_with_d9_reinforcement',
+      isVargottama: false,
+      hasDependencyVulnerability: true,
+      dependencyVulnerabilityReasons: ['Participates in closed Tarjan cycle'],
+      hasModifiedConstraint: true,
+      modifiedConstraintReasons: ['PH-D02: Neecha Bhanga constraint cancellation qualified'],
+      hasResidualAffliction: true,
+      residualAfflictionReasons: ['PH-D02: Original D1 debilitation retained'],
+    })
+  );
+  assert(
+    !synthMissingShadbalaNonSub.classificationIds.includes('high_capacity_with_operating_constraints') &&
+      !synthMissingShadbalaNonSub.classificationIds.includes('high_capacity_with_positional_constraints') &&
+      !synthMissingShadbalaNonSub.classificationIds.includes('exposed_strength') &&
+      !synthMissingShadbalaNonSub.classificationIds.includes('reinforced_intrinsic_condition') &&
+      !synthMissingShadbalaNonSub.classificationIds.includes('favourable_dignity_with_insufficient_quantitative_capacity') &&
+      synthMissingShadbalaNonSub.classificationIds.includes('supported_weakness') &&
+      synthMissingShadbalaNonSub.classificationIds.includes('divisional_contrast'),
+    'Missing Shadbala must not allow BAV/Vimshopaka/D9 to trigger high_capacity_* or exposed_strength'
+  );
 
   const synthAll13 = evaluateQ02FingerprintsFromSnapshot(
     synthBase({
