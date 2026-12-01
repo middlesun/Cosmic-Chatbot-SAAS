@@ -166,6 +166,7 @@ function inferConfigurationKindAndPolar(params: {
     nameL.includes('hamsa') ||
     nameL.includes('malavya') ||
     nameL.includes('sasa') ||
+    nameL.includes('sasha') ||
     nameL.includes('mahapurusha')
   ) {
     return { kind: 'parashari_yoga', polarClass: 'yoga', family: 'pancha_mahapurusha' };
@@ -460,33 +461,74 @@ function buildConfigurationModificationTransitions(params: {
   const seenKeys = new Set<string>();
 
   // 1. Consume K05 PML transitions scoped to this configuration or its direct participants without duplicate keys (§15, YD-A16)
+  // Strictly ignore I01 qualification gates, I14 NB classifications, subject boilerplate (_profile_applied),
+  // non-constraint I02 descriptive observations, and failed/not_applicable PML entries.
+  const NON_CONSTRAINT_I02_RULES = new Set<string>([
+    'R03_INT_POSITIONAL_INTEGRITY_OBSERVATION',
+    'R03_INT_CAPACITY_SHADBALA_OBSERVATION',
+    'R03_INT_FUNCTIONAL_RESPONSIBILITY_GATE',
+    'R03_INT_DEPENDENCY_CONDITION_GATE',
+    'R03_MOD_DIVISIONAL_CONDITION',
+    'R03_MOD_STRUCTURAL_AUTHORITY',
+    'R03_MOD_DOMAIN_INFLUENCE',
+    'R03_INT_INDEPENDENT_CONTRIBUTION_I02',
+    'R03_INT_MODIFICATION_LEDGER_I02',
+    'R03_INT_AUTONOMY_DISPOSITOR_STATE',
+    'R03_INT_OPERATING_CONDITION_RETROGRESSION',
+  ]);
+  const I02_OPERATION_BY_RULE: Record<string, Q05Q06ModificationTransitionRecord['operation']> = {
+    R03_INT_OPERATING_CONDITION_COMBUSTION: 'attenuation',
+    R03_INT_VULNERABILITY_GANDANTA_OR_WAR: 'limitation',
+    R03_INT_STABILITY_CHALIT_SHIFT: 'limitation',
+    R03_INT_RESILIENCE_VARGOTTAMA_SUPPORT: 'reinforcement',
+  };
+  const opMap: Record<string, Q05Q06ModificationTransitionRecord['operation']> = {
+    I03: 'reinforcement',
+    I04: 'attenuation',
+    I05: 'cancellation',
+    I06: 'compensation',
+    I07: 'transformation',
+    I08: 'limitation',
+    I09: 'conditional_activation',
+    I10: 'dependency_transmission',
+    I11: 'synergy',
+    I13: 'competition',
+  };
+
   for (const entry of k01ToK07Bundle.k05Interaction.pml.entries) {
     const matchesCfg = entry.targetEntity.id === configurationId;
     const matchesPart = pSet.has(entry.targetEntity.id);
     if (!matchesCfg && !matchesPart) continue;
+    if (
+      entry.executionStatus === 'qualification_failed' ||
+      entry.executionStatus === 'not_applicable'
+    ) {
+      continue;
+    }
+    if (entry.mechanism === 'I01' || entry.mechanism === 'I14') continue;
+    if (entry.appliedModification.categoricalOutcome.endsWith('_profile_applied')) continue;
+
+    let mappedOp: Q05Q06ModificationTransitionRecord['operation'] | undefined;
+    if (entry.mechanism === 'I02') {
+      if (NON_CONSTRAINT_I02_RULES.has(entry.ruleRef.ruleId)) continue;
+      mappedOp = I02_OPERATION_BY_RULE[entry.ruleRef.ruleId];
+      if (!mappedOp) continue;
+    } else {
+      mappedOp = opMap[entry.mechanism];
+      if (!mappedOp) continue;
+    }
+
     const orderKey = `${entry.executionOrder}:${entry.ruleRef.ruleId}:${entry.targetEntity.id}:${entry.targetProperty}`;
     if (seenKeys.has(orderKey)) continue;
     seenKeys.add(orderKey);
 
-    const opMap: Record<string, Q05Q06ModificationTransitionRecord['operation']> = {
-      I03: 'reinforcement',
-      I04: 'attenuation',
-      I05: 'cancellation',
-      I06: 'compensation',
-      I07: 'transformation',
-      I08: 'limitation',
-      I09: 'conditional_activation',
-      I10: 'dependency_transmission',
-      I11: 'synergy',
-      I13: 'competition',
-    };
     mods.push({
       modificationId: entry.modificationId,
       ruleId: entry.ruleRef.ruleId,
       targetEntityId: entry.targetEntity.id,
       targetProperty: entry.targetProperty,
       modifyingMechanism: entry.mechanism,
-      operation: opMap[entry.mechanism] ?? 'limitation',
+      operation: mappedOp,
       originalCondition: originalSummary,
       qualification:
         entry.executionStatus === 'applicable_and_executed' ||
@@ -494,9 +536,6 @@ function buildConfigurationModificationTransitions(params: {
         entry.executionStatus === 'applicable_numerically_uncalibrated' ||
         entry.executionStatus === 'partially_executed'
           ? true
-          : entry.executionStatus === 'qualification_failed' ||
-            entry.executionStatus === 'not_applicable'
-          ? false
           : 'indeterminate',
       modifiedCondition: entry.appliedModification.categoricalOutcome,
       residualCondition: entry.residualState.note,
@@ -765,16 +804,21 @@ export function buildSharedConfigurationFoundation(
       ruleId = 'RULE_CFG_PROVIDER_UNVERIFIED';
       ruleVersion = '1.0.0';
       localStatus = 'unverified_provider_only';
-      threeValuedResult = k05Cfg?.qualification.result ?? (providerPresent ? true : false);
+      threeValuedResult =
+        providerPresent === false
+          ? 'indeterminate'
+          : k05Cfg?.qualification.result ?? true;
       qualificationState =
         providerPresent === false
-          ? 'not_qualified'
+          ? 'not_evaluated'
           : desc.methodology === 'jaimini' || desc.methodology === 'kp'
           ? 'method_dependent'
           : 'conditionally_qualified';
       coverageCategory =
         desc.methodology === 'jaimini' || desc.methodology === 'kp'
           ? 'methodological_variant'
+          : providerPresent === false
+          ? 'requires_additional_rule_implementation'
           : 'provider_detected_locally_unverified';
       definingConditions = [
         {
@@ -785,7 +829,10 @@ export function buildSharedConfigurationFoundation(
           pathwayId: null,
           evidenceIds: [...desc.originalEvidenceIds],
           missingInputs: ['local_classical_rule_verifier'],
-          reason: `Provider reported is_present=${String(providerPresent)}; preserved as provider-detected without claiming independent classical verification (§5).`,
+          reason:
+            providerPresent === false
+              ? 'Provider reported is_present=false and no local classical rule verifier is registered yet (not_evaluated, distinct from locally verified not_qualified).'
+              : `Provider reported is_present=${String(providerPresent)}; preserved as provider-detected without claiming independent classical verification (§5).`,
         },
       ];
       pathwayMatches = [];
@@ -814,12 +861,19 @@ export function buildSharedConfigurationFoundation(
     const establishedCount = definingConditions.filter((c) => c.satisfied === true).length;
     const totalCount = definingConditions.length;
     const conditionCoverageRatio =
-      totalCount > 0 ? Number((establishedCount / totalCount).toFixed(4)) : null;
+      qualificationState === 'not_evaluated' || qualificationState === 'unsupported_by_current_registry'
+        ? null
+        : totalCount > 0
+        ? Number((establishedCount / totalCount).toFixed(4))
+        : null;
 
     const purityClass: Q05Q06ConfigurationFoundationProfile['purityClass'] =
       qualificationState === 'not_qualified'
         ? 'disqualified'
-        : localStatus === 'unverified_provider_only' || threeValuedResult === 'indeterminate'
+        : localStatus === 'unverified_provider_only' ||
+          threeValuedResult === 'indeterminate' ||
+          qualificationState === 'not_evaluated' ||
+          qualificationState === 'unsupported_by_current_registry'
         ? 'unverified_or_indeterminate'
         : pathwayMatches.length > 1 && definingConditions.some((c) => c.conditionRole === 'alternative_sufficient')
         ? 'alternative_pathway'
@@ -999,7 +1053,12 @@ export function buildSharedConfigurationFoundation(
         ? `${desc.name} original affliction mechanism (${definingConditions.map((c) => c.reason).join('; ') || 'provider-reported'}) prior to mitigation/compensation`
         : `${desc.name} original configuration mechanism (${qualificationState})`;
 
-    const { modifications, compensations, conflictRefs } = buildConfigurationModificationTransitions({
+    const isInactiveConfig =
+      qualificationState === 'not_qualified' ||
+      qualificationState === 'not_evaluated' ||
+      qualificationState === 'unsupported_by_current_registry';
+
+    const rawTransitions = buildConfigurationModificationTransitions({
       configurationId: desc.configurationId,
       polarClass,
       chartFrame: desc.chartFrame,
@@ -1007,13 +1066,21 @@ export function buildSharedConfigurationFoundation(
       k01ToK07Bundle,
       originalSummary,
     });
+    const modifications = isInactiveConfig ? [] : rawTransitions.modifications;
+    const compensations = isInactiveConfig ? [] : rawTransitions.compensations;
+    const conflictRefs = isInactiveConfig ? [] : rawTransitions.conflictRefs;
 
     const hasI05Cancel =
-      providerCancelled === true || modifications.some((m) => m.operation === 'cancellation');
-    const hasI04Atten = modifications.some((m) => m.operation === 'attenuation');
+      !isInactiveConfig &&
+      (providerCancelled === true || modifications.some((m) => m.operation === 'cancellation'));
+    const hasI04Atten =
+      !isInactiveConfig && modifications.some((m) => m.operation === 'attenuation');
     const residualSummary =
       qualificationState === 'not_qualified'
         ? 'Configuration not qualified under defining rules.'
+        : qualificationState === 'not_evaluated' ||
+          qualificationState === 'unsupported_by_current_registry'
+        ? 'Provider-negative or unimplemented configuration rule; not locally evaluated as an active mechanism.'
         : hasI05Cancel
         ? `Qualified cancellation signal recorded separately while preserving original baseline (${originalSummary}).`
         : hasI04Atten
@@ -1193,22 +1260,29 @@ export function buildSharedConfigurationFoundation(
         status:
           qualificationState === 'not_qualified'
             ? 'failed_qualification'
-            : threeValuedResult === 'indeterminate'
+            : isInactiveConfig || threeValuedResult === 'indeterminate'
             ? 'indeterminate'
             : compromisedIds.length > 0 || modifications.some((m) => m.operation === 'attenuation')
             ? 'partially_compromised_preserved'
             : 'intact',
-        requiredParticipantConditionIntact: reqPartIntact,
-        requiredRelationshipContinuityIntact:
-          requiredRelationships.length > 0 ? true : participants.length <= 1 ? true : 'indeterminate',
-        dependencyIntegrityIntact: !inCycleBasin,
+        requiredParticipantConditionIntact: isInactiveConfig ? 'indeterminate' : reqPartIntact,
+        requiredRelationshipContinuityIntact: isInactiveConfig
+          ? 'indeterminate'
+          : requiredRelationships.length > 0
+          ? true
+          : participants.length <= 1
+          ? true
+          : 'indeterminate',
+        dependencyIntegrityIntact: isInactiveConfig ? true : !inCycleBasin,
         competingRelationshipCount: conflictRefs.length,
-        crossDivisionalContrastDetected: isCrossDivContrast,
-        compromisedParticipantIds: dedupeSorted(compromisedIds),
-        internalConstraints: participants.flatMap((p) => p.constrainedReasons),
-        externalConstraints: modifications
-          .filter((m) => m.operation === 'limitation' || m.operation === 'competition')
-          .map((m) => m.modifiedCondition),
+        crossDivisionalContrastDetected: isInactiveConfig ? false : isCrossDivContrast,
+        compromisedParticipantIds: isInactiveConfig ? [] : dedupeSorted(compromisedIds),
+        internalConstraints: isInactiveConfig ? [] : participants.flatMap((p) => p.constrainedReasons),
+        externalConstraints: isInactiveConfig
+          ? []
+          : modifications
+              .filter((m) => m.operation === 'limitation' || m.operation === 'competition')
+              .map((m) => m.modifiedCondition),
         constituentCancellationNeverAutoCancelsWhole: true,
         constraintsDoNotAutoCancel: true,
       },
@@ -1371,7 +1445,12 @@ export function buildSharedConfigurationFoundation(
   });
 
   const excludedOrUnqualifiedConfigurationIds = rawProfiles
-    .filter((p) => p.qualificationState === 'not_qualified')
+    .filter(
+      (p) =>
+        p.qualificationState === 'not_qualified' ||
+        p.qualificationState === 'not_evaluated' ||
+        p.qualificationState === 'unsupported_by_current_registry'
+    )
     .map((p) => p.configurationId);
 
   return {

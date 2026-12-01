@@ -96,6 +96,14 @@ function uniqueSorted(values: Iterable<string>): string[] {
   return Array.from(new Set(Array.from(values).filter((v) => v.length > 0))).sort();
 }
 
+function isInactiveConfigurationState(q: Q05Q06QualificationState): boolean {
+  return (
+    q === 'not_qualified' ||
+    q === 'not_evaluated' ||
+    q === 'unsupported_by_current_registry'
+  );
+}
+
 // ============================================================================
 // 1. Pipeline Options & Input Validation
 // ============================================================================
@@ -996,25 +1004,27 @@ function buildBackendProductProjections(params: {
     {
       totalYogasInspected: yogaProfList.length,
       countsByQualificationState: yogaQualCounts,
-      items: yogaProfList.map((yp) => {
-        const base = configById.get(yp.configurationId)!;
-        const fp = dimResult.yogaFingerprints[yp.configurationId];
-        return {
-          configurationId: yp.configurationId,
-          name: yp.name,
-          configurationKind: yp.configurationKind,
-          configurationFamily: yp.configurationFamily,
-          chartFrame: yp.chartFrame,
-          methodology: base.methodology,
-          ruleId: base.ruleId,
-          coverageCategory: base.coverageCategory,
-          qualificationState: yp.qualificationState,
-          threeValuedResult: yp.threeValuedResult,
-          activeFingerprints: fp?.activeFingerprintIds ?? [],
-          indeterminateFingerprints: fp?.indeterminateFingerprintIds ?? [],
-          dependabilityCeiling: yp.dependability.overallDependabilityCeiling,
-        };
-      }),
+      items: yogaProfList
+        .filter((yp) => !isInactiveConfigurationState(yp.qualificationState))
+        .map((yp) => {
+          const base = configById.get(yp.configurationId)!;
+          const fp = dimResult.yogaFingerprints[yp.configurationId];
+          return {
+            configurationId: yp.configurationId,
+            name: yp.name,
+            configurationKind: yp.configurationKind,
+            configurationFamily: yp.configurationFamily,
+            chartFrame: yp.chartFrame,
+            methodology: base.methodology,
+            ruleId: base.ruleId,
+            coverageCategory: base.coverageCategory,
+            qualificationState: yp.qualificationState,
+            threeValuedResult: yp.threeValuedResult,
+            activeFingerprints: fp?.activeFingerprintIds ?? [],
+            indeterminateFingerprints: fp?.indeterminateFingerprintIds ?? [],
+            dependabilityCeiling: yp.dependability.overallDependabilityCeiling,
+          };
+        }),
     }
   );
 
@@ -1198,24 +1208,26 @@ function buildBackendProductProjections(params: {
     {
       totalDoshasInspected: doshaProfList.length,
       countsByQualificationState: doshaQualCounts,
-      items: doshaProfList.map((dp) => {
-        const base = configById.get(dp.configurationId)!;
-        const fp = dimResult.doshaFingerprints[dp.configurationId];
-        return {
-          configurationId: dp.configurationId,
-          name: dp.name,
-          configurationFamily: dp.configurationFamily,
-          chartFrame: dp.chartFrame,
-          methodology: base.methodology,
-          ruleId: base.ruleId,
-          coverageCategory: base.coverageCategory,
-          qualificationState: dp.qualificationState,
-          threeValuedResult: dp.threeValuedResult,
-          activeFingerprints: fp?.activeFingerprintIds ?? [],
-          indeterminateFingerprints: fp?.indeterminateFingerprintIds ?? [],
-          dependabilityCeiling: dp.dependability.overallDependabilityCeiling,
-        };
-      }),
+      items: doshaProfList
+        .filter((dp) => !isInactiveConfigurationState(dp.qualificationState))
+        .map((dp) => {
+          const base = configById.get(dp.configurationId)!;
+          const fp = dimResult.doshaFingerprints[dp.configurationId];
+          return {
+            configurationId: dp.configurationId,
+            name: dp.name,
+            configurationFamily: dp.configurationFamily,
+            chartFrame: dp.chartFrame,
+            methodology: base.methodology,
+            ruleId: base.ruleId,
+            coverageCategory: base.coverageCategory,
+            qualificationState: dp.qualificationState,
+            threeValuedResult: dp.threeValuedResult,
+            activeFingerprints: fp?.activeFingerprintIds ?? [],
+            indeterminateFingerprints: fp?.indeterminateFingerprintIds ?? [],
+            dependabilityCeiling: dp.dependability.overallDependabilityCeiling,
+          };
+        }),
     }
   );
 
@@ -1635,45 +1647,49 @@ function buildFocusedConsumptionOutput(params: {
   const allEvSet = new Set<string>();
   const evidenceIdsByConfigurationId: Record<string, string[]> = {};
 
-  const qualifiedYogaHighlights = Object.values(dimResult.yogaProfiles).map((yp) => {
-    const depRec = dimResult.dependabilityAndDualViews.recordsByConfigurationId[yp.configurationId];
-    const fp = dimResult.yogaFingerprints[yp.configurationId];
-    for (const ev of yp.sourceEvidenceIds) allEvSet.add(ev);
-    evidenceIdsByConfigurationId[yp.configurationId] = yp.sourceEvidenceIds.slice(0, 8);
-    return {
-      configurationId: yp.configurationId,
-      name: yp.name,
-      qualificationState: yp.qualificationState,
-      strictViewQualificationState:
-        depRec?.strictViewQualificationState ?? yp.qualificationState,
-      purityClass: yp.purityClass,
-      dependabilityCeiling: yp.dependability.overallDependabilityCeiling,
-      activeFingerprints: fp?.activeFingerprintIds ?? [],
-      constraintsPresent: yp.reinforcementSummary.constraintCount > 0,
-      evidenceRefIds: yp.sourceEvidenceIds.slice(0, 6),
-    };
-  });
+  const qualifiedYogaHighlights = Object.values(dimResult.yogaProfiles)
+    .filter((yp) => !isInactiveConfigurationState(yp.qualificationState))
+    .map((yp) => {
+      const depRec = dimResult.dependabilityAndDualViews.recordsByConfigurationId[yp.configurationId];
+      const fp = dimResult.yogaFingerprints[yp.configurationId];
+      for (const ev of yp.sourceEvidenceIds) allEvSet.add(ev);
+      evidenceIdsByConfigurationId[yp.configurationId] = yp.sourceEvidenceIds.slice(0, 8);
+      return {
+        configurationId: yp.configurationId,
+        name: yp.name,
+        qualificationState: yp.qualificationState,
+        strictViewQualificationState:
+          depRec?.strictViewQualificationState ?? yp.qualificationState,
+        purityClass: yp.purityClass,
+        dependabilityCeiling: yp.dependability.overallDependabilityCeiling,
+        activeFingerprints: fp?.activeFingerprintIds ?? [],
+        constraintsPresent: yp.reinforcementSummary.constraintCount > 0,
+        evidenceRefIds: yp.sourceEvidenceIds.slice(0, 6),
+      };
+    });
 
-  const doshaConditionHighlights = Object.values(dimResult.doshaProfiles).map((dp) => {
-    const depRec = dimResult.dependabilityAndDualViews.recordsByConfigurationId[dp.configurationId];
-    const fp = dimResult.doshaFingerprints[dp.configurationId];
-    for (const ev of dp.sourceEvidenceIds) allEvSet.add(ev);
-    evidenceIdsByConfigurationId[dp.configurationId] = dp.sourceEvidenceIds.slice(0, 8);
-    return {
-      configurationId: dp.configurationId,
-      name: dp.name,
-      qualificationState: dp.qualificationState,
-      strictViewQualificationState:
-        depRec?.strictViewQualificationState ?? dp.qualificationState,
-      residualStatus: dp.residualCondition.residualStatus,
-      qualifiedCancellationApplied:
-        dp.mitigationCancellationTransformation.qualifiedCancellationApplied,
-      hasIndependentCompensation: dp.independentCompensation.hasIndependentCompensation,
-      dependabilityCeiling: dp.dependability.overallDependabilityCeiling,
-      activeFingerprints: fp?.activeFingerprintIds ?? [],
-      evidenceRefIds: dp.sourceEvidenceIds.slice(0, 6),
-    };
-  });
+  const doshaConditionHighlights = Object.values(dimResult.doshaProfiles)
+    .filter((dp) => !isInactiveConfigurationState(dp.qualificationState))
+    .map((dp) => {
+      const depRec = dimResult.dependabilityAndDualViews.recordsByConfigurationId[dp.configurationId];
+      const fp = dimResult.doshaFingerprints[dp.configurationId];
+      for (const ev of dp.sourceEvidenceIds) allEvSet.add(ev);
+      evidenceIdsByConfigurationId[dp.configurationId] = dp.sourceEvidenceIds.slice(0, 8);
+      return {
+        configurationId: dp.configurationId,
+        name: dp.name,
+        qualificationState: dp.qualificationState,
+        strictViewQualificationState:
+          depRec?.strictViewQualificationState ?? dp.qualificationState,
+        residualStatus: dp.residualCondition.residualStatus,
+        qualifiedCancellationApplied:
+          dp.mitigationCancellationTransformation.qualifiedCancellationApplied,
+        hasIndependentCompensation: dp.independentCompensation.hasIndependentCompensation,
+        dependabilityCeiling: dp.dependability.overallDependabilityCeiling,
+        activeFingerprints: fp?.activeFingerprintIds ?? [],
+        evidenceRefIds: dp.sourceEvidenceIds.slice(0, 6),
+      };
+    });
 
   const missingOrRegistryLimitationsCount = foundation.configurations.reduce(
     (acc, cfg) => acc + (cfg.limitations.length > 0 ? 1 : 0),
@@ -1730,6 +1746,7 @@ function buildQ05Q06ContextualChartReferences(
     {};
 
   for (const yp of Object.values(dimResult.yogaProfiles)) {
+    if (isInactiveConfigurationState(yp.qualificationState)) continue;
     const fp = dimResult.yogaFingerprints[yp.configurationId];
     for (const ev of yp.sourceEvidenceIds) allEv.add(ev);
     yogaReferencesByConfigId[yp.configurationId] = {
@@ -1746,6 +1763,7 @@ function buildQ05Q06ContextualChartReferences(
   }
 
   for (const dp of Object.values(dimResult.doshaProfiles)) {
+    if (isInactiveConfigurationState(dp.qualificationState)) continue;
     const fp = dimResult.doshaFingerprints[dp.configurationId];
     for (const ev of dp.sourceEvidenceIds) allEv.add(ev);
     doshaReferencesByConfigId[dp.configurationId] = {

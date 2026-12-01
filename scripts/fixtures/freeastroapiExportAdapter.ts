@@ -284,6 +284,16 @@ export function adaptRealFreeAstroApiExport(params: {
         }
       : null,
     yogas: (() => {
+      if (Array.isArray(d.yogas)) {
+        const items = d.yogas.filter((x): x is Record<string, unknown> => Boolean(x && typeof x === 'object'));
+        return items.length > 0
+          ? {
+              summary: null,
+              items,
+              metadata: null,
+            }
+          : null;
+      }
       const rawYogas = asObj(d.yogas);
       if (!rawYogas) return null;
       return {

@@ -310,7 +310,199 @@ async function run(): Promise<void> {
       ),
       `${label}: Jupiter D1 debilitation must remain visible alongside NB/D9`
     );
+
+    // Check 1: NeechaBhanga_Jupiter & NeechaBhangaRajaYoga_Jupiter must NOT emit contradictory qualification fingerprints
+    const nbActiveFps = ph2.yogaFingerprints[jupNb!.configurationId].activeFingerprintIds;
+    const nbryActiveFps = ph2.yogaFingerprints[jupNbry!.configurationId].activeFingerprintIds;
+    assert(
+      jupNb!.qualificationState === 'qualified' &&
+        jupNb!.purityClass === 'alternative_pathway' &&
+        nbActiveFps.includes('fully_qualified_configuration') &&
+        !nbActiveFps.includes('conditionally_qualified_configuration') &&
+        nbryActiveFps.includes('fully_qualified_configuration') &&
+        !nbryActiveFps.includes('conditionally_qualified_configuration'),
+      `${label}: contradictory qualification fingerprints on Jupiter NB/NBRY (${JSON.stringify(nbActiveFps)})`
+    );
+
+    // Check 2 & Check 4 (dimension-level): inactive configs stay clean & Q01 blocked/missing states force null scalarValue
+    for (const cfg of found.configurations) {
+      const isInactive =
+        cfg.qualificationState === 'not_qualified' ||
+        cfg.qualificationState === 'not_evaluated' ||
+        cfg.qualificationState === 'unsupported_by_current_registry';
+      if (isInactive) {
+        assert(
+          cfg.applicableModifications.length === 0 &&
+            cfg.independentCompensationRecords.length === 0 &&
+            cfg.conflictReferences.length === 0 &&
+            cfg.integrityProfile.compromisedParticipantIds.length === 0,
+          `${label}: inactive configuration "${cfg.configurationId}" leaked post-qualification modifications/conflicts`
+        );
+      }
+
+      const isNonScalarState = (st: string): boolean =>
+        st === 'missing' ||
+        st === 'indeterminate' ||
+        st === 'excluded' ||
+        st === 'not_applicable';
+
+      const yProf = ph2.yogaProfiles[cfg.configurationId];
+      if (yProf) {
+        const yFps = ph2.yogaFingerprints[cfg.configurationId].activeFingerprintIds;
+        if (isInactive) {
+          assert(
+            yFps.length === 0 &&
+              yProf.dimensions['YS-D02'].scalarValue === null &&
+              yProf.dimensions['YS-D04'].scalarValue ===
+                (isNonScalarState(yProf.dimensions['YS-D04'].measurementState) ? null : 0) &&
+              yProf.dimensions['YS-D05'].scalarValue ===
+                (isNonScalarState(yProf.dimensions['YS-D05'].measurementState) ? null : 0) &&
+              yProf.dimensions['YS-D06'].scalarValue ===
+                (isNonScalarState(yProf.dimensions['YS-D06'].measurementState) ? null : 0),
+            `${label}: inactive Yoga "${cfg.configurationId}" emitted active fingerprints or non-zero activity`
+          );
+        }
+        for (const dimId of Q05_DIMENSION_IDS) {
+          const d = yProf.dimensions[dimId];
+          assert(
+            d.gatingAudit.subjectName === yProf.name,
+            `${label}: Yoga "${cfg.configurationId}" ${dimId} gatingAudit.subjectName="${d.gatingAudit.subjectName}" != "${yProf.name}"`
+          );
+          if (isNonScalarState(d.measurementState)) {
+            assert(
+              d.scalarValue === null &&
+                d.q01IndicatorRecord.normalizedValue === null &&
+                d.q01DimensionRecord.scalarValue === null &&
+                d.q01DimensionRecord.measurementState === d.measurementState,
+              `${label}: Yoga "${cfg.configurationId}" ${dimId} violated Q01 state-scalar invariant (${d.measurementState} -> ${d.scalarValue})`
+            );
+          }
+        }
+      }
+
+      const dProf = ph2.doshaProfiles[cfg.configurationId];
+      if (dProf) {
+        const dFps = ph2.doshaFingerprints[cfg.configurationId].activeFingerprintIds;
+        if (isInactive) {
+          assert(
+            dFps.length === 0 &&
+              dProf.dimensions['DS-D02'].scalarValue === null &&
+              dProf.dimensions['DS-D04'].scalarValue ===
+                (isNonScalarState(dProf.dimensions['DS-D04'].measurementState) ? null : 0) &&
+              dProf.dimensions['DS-D05'].scalarValue ===
+                (isNonScalarState(dProf.dimensions['DS-D05'].measurementState) ? null : 0) &&
+              dProf.dimensions['DS-D06'].scalarValue ===
+                (isNonScalarState(dProf.dimensions['DS-D06'].measurementState) ? null : 0) &&
+              dProf.originalCondition.originalAfflictionPotencyRatio === null &&
+              dProf.reinforcementAndCompounding.compoundingConstraintCount === 0 &&
+              dProf.mitigationCancellationTransformation.mitigationChannelCount === 0 &&
+              dProf.independentCompensation.compensationChannelCount === 0,
+            `${label}: inactive Dosha "${cfg.configurationId}" emitted active affliction fingerprints or DS-D05/DS-D06 inflation`
+          );
+        }
+        for (const dimId of Q06_DIMENSION_IDS) {
+          const d = dProf.dimensions[dimId];
+          assert(
+            d.gatingAudit.subjectName === dProf.name,
+            `${label}: Dosha "${cfg.configurationId}" ${dimId} gatingAudit.subjectName="${d.gatingAudit.subjectName}" != "${dProf.name}"`
+          );
+          if (
+            d.measurementState === 'missing' ||
+            d.measurementState === 'indeterminate' ||
+            d.measurementState === 'excluded' ||
+            d.measurementState === 'not_applicable'
+          ) {
+            assert(
+              d.scalarValue === null &&
+                d.q01IndicatorRecord.normalizedValue === null &&
+                d.q01DimensionRecord.scalarValue === null &&
+                d.q01DimensionRecord.measurementState === d.measurementState,
+              `${label}: Dosha "${cfg.configurationId}" ${dimId} violated Q01 state-scalar invariant (${d.measurementState} -> ${d.scalarValue})`
+            );
+          }
+        }
+      }
+    }
   }
+
+  // Check 3: FreeAstroAPI Chris 4 array-shaped d.yogas preserved without dropping provider yogas
+  const faVry = faFoundation.configurations.find(
+    (c) => c.configurationId === 'configuration:Yoga_vipareeta_raja_yoga_6th_lord_mars_in_h12'
+  );
+  const faKem = faFoundation.configurations.find(
+    (c) => c.configurationId === 'configuration:Yoga_kemadruma_bhanga_cancelled'
+  );
+  assert(
+    Boolean(faVry) &&
+      Boolean(faKem) &&
+      faVry!.providerObservation.present === true &&
+      faVry!.coverageCategory === 'provider_detected_locally_unverified' &&
+      faVry!.qualificationState === 'conditionally_qualified' &&
+      faKem!.providerObservation.present === true &&
+      faKem!.coverageCategory === 'provider_detected_locally_unverified' &&
+      faKem!.qualificationState === 'conditionally_qualified',
+    'FreeAstroAPI Chris 4 array-shaped d.yogas (Vipareeta Raja Yoga & Kemadruma Bhanga) were not preserved cleanly'
+  );
+
+  // Check 3 & Check 4 (AstroWay Chris 4): Yoga_sasha Pancha Mahapurusha mapping, provider-negative not_evaluated, & Mangal Dosha G08 consistency
+  const awSasha = awFoundation.configurations.find(
+    (c) => c.configurationId === 'configuration:Yoga_sasha'
+  );
+  assert(
+    awSasha?.ruleId === 'RULE_CFG_PANCHA_MAHAPURUSHA' &&
+      awSasha.localVerification.status !== 'unverified_provider_only' &&
+      awSasha.qualificationState === 'not_qualified' &&
+      awSasha.coverageCategory === 'fully_supported',
+    `AstroWay Chris 4 Yoga_sasha must resolve via RULE_CFG_PANCHA_MAHAPURUSHA (got ${awSasha?.ruleId}, ${awSasha?.qualificationState})`
+  );
+
+  for (const lahiriUnverifiedDoshaId of [
+    'configuration:Dosha_vedic_lahiri_kaalsarp',
+    'configuration:Dosha_vedic_lahiri_grahan',
+    'configuration:Dosha_vedic_lahiri_guruchandal',
+    'configuration:Dosha_vedic_lahiri_pitru',
+    'configuration:Dosha_vedic_lahiri_shrapit',
+  ]) {
+    const cfg = awFoundation.configurations.find((c) => c.configurationId === lahiriUnverifiedDoshaId);
+    assert(
+      cfg?.qualificationState === 'not_evaluated' &&
+        cfg.localVerification.status === 'unverified_provider_only' &&
+        cfg.coverageCategory === 'requires_additional_rule_implementation' &&
+        cfg.purityClass === 'unverified_or_indeterminate',
+      `AstroWay Chris 4 "${lahiriUnverifiedDoshaId}" must be not_evaluated / requires_additional_rule_implementation`
+    );
+  }
+
+  for (const variantUnverifiedId of [
+    'configuration:Dosha_kp_placidus_manglik',
+    'configuration:Dosha_kp_placidus_kalasarpa',
+    'configuration:JaiminiYoga_raja_yoga_ak_in_lagna_kendra',
+  ]) {
+    const cfg = awFoundation.configurations.find((c) => c.configurationId === variantUnverifiedId);
+    assert(
+      cfg?.qualificationState === 'not_evaluated' &&
+        cfg.localVerification.status === 'unverified_provider_only' &&
+        cfg.coverageCategory === 'methodological_variant' &&
+        cfg.purityClass === 'unverified_or_indeterminate',
+      `AstroWay Chris 4 "${variantUnverifiedId}" must be not_evaluated / methodological_variant`
+    );
+  }
+
+  const awMangalCfg = awFoundation.configurations.find(
+    (c) => c.configurationId === 'configuration:Dosha_vedic_lahiri_mangal'
+  );
+  const awMangalProf = awPhase2.doshaProfiles['configuration:Dosha_vedic_lahiri_mangal'];
+  assert(
+    awMangalCfg?.qualificationState === 'qualified' &&
+      awMangalProf?.dimensions['DS-D01'].measurementState === 'provisional' &&
+      awMangalProf.dimensions['DS-D01'].scalarValue === 1 &&
+      awMangalProf.dimensions['DS-D01'].gatingAudit.overallEligible === true &&
+      awMangalProf.dimensions['DS-D01'].gatingAudit.subjectName === 'mangal' &&
+      awMangalProf.dimensions['DS-D05'].scalarValue === 0 &&
+      awMangalProf.dimensions['DS-D06'].scalarValue === 0 &&
+      awMangalProf.residualCondition.residualStatus === 'full_unmitigated',
+    'AstroWay Chris 4 Dosha_vedic_lahiri_mangal G08/DS-D01/DS-D05 consistency failed'
+  );
 
   // Verify Q02-R01 degraded guard: stripping K04 parashari_graha_drishti keeps NB3 'indeterminate'
   const strippedK04 = JSON.parse(JSON.stringify(faBundle.k04Relational)) as typeof faBundle.k04Relational;
@@ -1123,6 +1315,44 @@ async function run(): Promise<void> {
     'Standalone Phase 2 helper check failed'
   );
 
+  // Universal Q01 state-scalar consistency on synthetic profiles (while preserving Scenario 4 YS-D07 === 0)
+  for (const yProf of Object.values(synPhase2.yogaProfiles)) {
+    for (const dimId of Q05_DIMENSION_IDS) {
+      const d = yProf.dimensions[dimId];
+      if (
+        d.measurementState === 'missing' ||
+        d.measurementState === 'indeterminate' ||
+        d.measurementState === 'excluded' ||
+        d.measurementState === 'not_applicable'
+      ) {
+        assert(
+          d.scalarValue === null &&
+            d.q01IndicatorRecord.normalizedValue === null &&
+            d.q01DimensionRecord.scalarValue === null,
+          `Synthetic Yoga "${yProf.configurationId}" ${dimId} non-measured state had non-null scalar`
+        );
+      }
+    }
+  }
+  for (const dProf of Object.values(synPhase2.doshaProfiles)) {
+    for (const dimId of Q06_DIMENSION_IDS) {
+      const d = dProf.dimensions[dimId];
+      if (
+        d.measurementState === 'missing' ||
+        d.measurementState === 'indeterminate' ||
+        d.measurementState === 'excluded' ||
+        d.measurementState === 'not_applicable'
+      ) {
+        assert(
+          d.scalarValue === null &&
+            d.q01IndicatorRecord.normalizedValue === null &&
+            d.q01DimensionRecord.scalarValue === null,
+          `Synthetic Dosha "${dProf.configurationId}" ${dimId} non-measured state had non-null scalar`
+        );
+      }
+    }
+  }
+
   console.log('[PASS] All 25 §39 Synthetic Verification Scenarios passed');
 
   // ---------------------------------------------------------------------------
@@ -1255,6 +1485,61 @@ async function run(): Promise<void> {
         pkg.byteSizes.focusedConsumptionBytes < pkg.byteSizes.normalizedCanonicalBytes &&
         pkg.byteSizes.normalizedCanonicalBytes < pkg.byteSizes.expandedForensicBytes,
       `${label}: §36 three-tier UTF-8 byte invariant failed (${JSON.stringify(pkg.byteSizes)})`
+    );
+
+    // Check 2: Zero downstream leakage of inactive configurations into inventories, coexistence, rankings, highlights, or grounding
+    const inactiveIdSet = new Set(
+      pkg.foundation.configurations
+        .filter(
+          (c) =>
+            c.qualificationState === 'not_qualified' ||
+            c.qualificationState === 'not_evaluated' ||
+            c.qualificationState === 'unsupported_by_current_registry'
+        )
+        .map((c) => c.configurationId)
+    );
+    const yi01Ids = pkg.projections.yi01_qualified_yoga_inventory.payload.items.map(
+      (i) => i.configurationId
+    );
+    const di01Ids = pkg.projections.di01_qualified_dosha_inventory.payload.items.map(
+      (i) => i.configurationId
+    );
+    const coexIds = pkg.dimensionsAndComparison.coexistenceSummary.interactionRecords.flatMap(
+      (r) => [r.yogaConfigurationId, r.doshaConfigurationId]
+    );
+    const rankedIds = [
+      ...pkg.dimensionsAndComparison.rankings.yogaRankings,
+      ...pkg.dimensionsAndComparison.rankings.doshaRankings,
+      ...pkg.dimensionsAndComparison.rankings.paretoTradeoffRankings,
+    ].flatMap((r) => r.q01RankingResult.orderedGroups.flat());
+    const highlightIds = [
+      ...pkg.focusedConsumption.qualifiedYogaHighlights.map((h) => h.configurationId),
+      ...pkg.focusedConsumption.doshaConditionHighlights.map((h) => h.configurationId),
+    ];
+    const groundingView = resolveQ05Q06DownstreamConsumerView(pkg, 'CONVERSATIONAL_GROUNDING');
+    const groundingRefIds = [
+      ...Object.keys(groundingView.contextualChartReferences.yogaReferencesByConfigId),
+      ...Object.keys(groundingView.contextualChartReferences.doshaReferencesByConfigId),
+    ];
+    for (const leaked of [
+      ...yi01Ids,
+      ...di01Ids,
+      ...coexIds,
+      ...rankedIds,
+      ...highlightIds,
+      ...groundingRefIds,
+    ]) {
+      assert(
+        !inactiveIdSet.has(leaked),
+        `${label}: inactive configuration "${leaked}" leaked into downstream Q05-Q06 projections/rankings/grounding`
+      );
+    }
+    assert(
+      pkg.projections.yi01_qualified_yoga_inventory.payload.totalYogasInspected ===
+        Object.keys(pkg.q05YogaStrength.profiles).length &&
+        pkg.projections.di01_qualified_dosha_inventory.payload.totalDoshasInspected ===
+          Object.keys(pkg.q06DoshaStrength.profiles).length,
+      `${label}: totalYogasInspected/totalDoshasInspected should preserve full inspected counts`
     );
   }
 

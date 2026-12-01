@@ -1000,13 +1000,14 @@ export function evaluateLocalConfigurationRule(params: {
     };
   }
 
-  // 5. Pancha Mahapurusha (Ruchaka / Bhadra / Hamsa / Malavya / Sasa)
+  // 5. Pancha Mahapurusha (Ruchaka / Bhadra / Hamsa / Malavya / Sasa / Sasha)
   if (
     (normName.includes('ruchaka') ||
       normName.includes('bhadra') ||
       normName.includes('hamsa') ||
       normName.includes('malavya') ||
       normName.includes('sasa') ||
+      normName.includes('sasha') ||
       normName.includes('mahapurusha')) &&
     chartFrame === 'vedic_lahiri'
   ) {
@@ -1019,7 +1020,7 @@ export function evaluateLocalConfigurationRule(params: {
       ? 'Jupiter'
       : normName.includes('malavya')
       ? 'Venus'
-      : normName.includes('sasa')
+      : normName.includes('sasa') || normName.includes('sasha')
       ? 'Saturn'
       : participantIds.map(canonicalSubjectFromEntityId).find((s) => s && PANCHA_MAHAPURUSHA_ELIGIBLE.has(s)) ?? null;
     if (inferredPlanet && PANCHA_MAHAPURUSHA_ELIGIBLE.has(inferredPlanet)) {

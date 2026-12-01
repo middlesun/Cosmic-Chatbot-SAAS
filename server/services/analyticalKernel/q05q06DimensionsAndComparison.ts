@@ -298,19 +298,43 @@ function measureConfigurationIndicator(
       ? typeof ordinalRank === 'number'
       : typeof rawValue === 'number' && Number.isFinite(rawValue);
 
+  // When a local classical rule resolved this configuration's qualification (e.g. Mars in H12 -> Mangal Dosha qualified
+  // despite provider reporting is_present=false), prevent K05's raw provider-presence R01 evaluation from spuriously blocking G08.
+  const effectiveK05Interaction =
+    k05Interaction &&
+    config.localVerification.status !== 'unverified_provider_only' &&
+    (config.qualificationState === 'qualified' ||
+      config.qualificationState === 'conditionally_qualified' ||
+      config.qualificationState === 'method_dependent')
+      ? {
+          ...k05Interaction,
+          qualificationRecords: {
+            ...k05Interaction.qualificationRecords,
+            evaluations: k05Interaction.qualificationRecords.evaluations.filter(
+              (q) =>
+                !(
+                  q.targetEntity.id === config.configurationId &&
+                  q.ruleId === 'R01_QUAL_CONFIGURATION_YOGA_OR_DOSHA' &&
+                  q.combinedResult !== true
+                )
+            ),
+          },
+        }
+      : k05Interaction;
+
   let gatingAudit: Q01GatingAuditRecord;
   if (hasEvidence) {
     const gatingRes = evaluateQ01EligibilityGates({
       k01Repo,
       k03Authority,
-      k05Interaction,
+      k05Interaction: effectiveK05Interaction,
       requireRegisteredIndex: true,
       candidate: {
         indexId,
         dimensionId: q01DimId,
         indicatorKey: spec.indicatorKey,
         entityRef,
-        subjectName: 'Jupiter',
+        subjectName: config.name,
         targetProperty: spec.property,
         dimensionProperty: spec.property,
         dimensionType: 'non_aggregatable',
@@ -433,11 +457,12 @@ function measureConfigurationIndicator(
     weightingPolicyId: null,
   });
 
-  // If A08 kept dimensionState 'measured' despite missing/indeterminate non-cardinal status, preserve exact indicator state
+  // If A08 kept dimensionState 'measured' despite missing/indeterminate/excluded/not_applicable status, preserve exact indicator state
   const normalizedDimensionRecord: QuantitativeDimensionRecord =
     indicatorRecord.measurementState === 'missing' ||
     indicatorRecord.measurementState === 'indeterminate' ||
-    indicatorRecord.measurementState === 'excluded'
+    indicatorRecord.measurementState === 'excluded' ||
+    indicatorRecord.measurementState === 'not_applicable'
       ? {
           ...dimensionRecord,
           measurementState: indicatorRecord.measurementState,
@@ -479,6 +504,16 @@ function mapDoshaIntegrityOrdinal(
   return { rank: 2, total: 4, label: 'indeterminate_persistence' };
 }
 
+function isInactiveConfigurationState(
+  qualificationState: Q05Q06QualificationState
+): boolean {
+  return (
+    qualificationState === 'not_qualified' ||
+    qualificationState === 'not_evaluated' ||
+    qualificationState === 'unsupported_by_current_registry'
+  );
+}
+
 // ============================================================================
 // 1. YSI 7-Dimensional Evaluator (§17–§19, YD-A12)
 // ============================================================================
@@ -511,29 +546,35 @@ export function evaluateQ05YogaDimensions(
     const yogaInteg = mapYogaIntegrityOrdinal(config);
     const hasMandatoryFailed = config.mandatoryConditionsSatisfied === false;
     const hasMandatoryIndet = config.mandatoryConditionsSatisfied === 'indeterminate';
+    const isInactive = isInactiveConfigurationState(config.qualificationState);
 
     // YS-D02: Mandatory participant minimum capacity preferred if available, else mean qualified ratio
-    const ysD02Raw =
-      config.potencyProfile.mandatoryParticipantMinShadbalaRatio ??
-      config.potencyProfile.meanQualifiedParticipantShadbalaRatio ??
-      null;
+    const ysD02Raw = isInactive
+      ? null
+      : config.potencyProfile.mandatoryParticipantMinShadbalaRatio ??
+        config.potencyProfile.meanQualifiedParticipantShadbalaRatio ??
+        null;
 
     // YS-D04: Divisional & dependency support count (D9/Vargottama + non-constraining supporting channels)
-    const ysD04Raw = config.potencyProfile.divisionalContinuityCount;
+    const ysD04Raw = isInactive ? 0 : config.potencyProfile.divisionalContinuityCount;
 
     // YS-D05: Structural significance distinct houses touched (never multiplies potency by authority!)
-    const ysD05Raw = config.structuralSignificance.relevantHouses.length;
+    const ysD05Raw = isInactive ? 0 : config.structuralSignificance.relevantHouses.length;
 
     // YS-D06: Independent reinforcement channels (I03 / reinforcing participants)
-    const reinforcementMods = config.applicableModifications.filter(
-      (m) => m.operation === 'reinforcement' || m.operation === 'synergy'
-    );
-    const constraintMods = config.applicableModifications.filter(
-      (m) => m.operation === 'attenuation' || m.operation === 'limitation' || m.operation === 'competition'
-    );
-    const reinforcingParticipants = config.participants.filter((p) =>
-      p.roles.includes('reinforcing')
-    );
+    const reinforcementMods = isInactive
+      ? []
+      : config.applicableModifications.filter(
+          (m) => m.operation === 'reinforcement' || m.operation === 'synergy'
+        );
+    const constraintMods = isInactive
+      ? []
+      : config.applicableModifications.filter(
+          (m) => m.operation === 'attenuation' || m.operation === 'limitation' || m.operation === 'competition'
+        );
+    const reinforcingParticipants = isInactive
+      ? []
+      : config.participants.filter((p) => p.roles.includes('reinforcing'));
     const ysD06Raw = reinforcementMods.length + reinforcingParticipants.length;
 
     // YS-D07: Residual configuration retention ratio (strictly non-composite, zero fallback for indeterminate)
@@ -542,7 +583,12 @@ export function evaluateQ05YogaDimensions(
     if (hasMandatoryFailed || config.qualificationState === 'not_qualified') {
       residualStatus = 'disqualified';
       ysD07Raw = 0;
-    } else if (hasMandatoryIndet || config.qualificationState === 'indeterminate') {
+    } else if (
+      hasMandatoryIndet ||
+      config.qualificationState === 'indeterminate' ||
+      config.qualificationState === 'not_evaluated' ||
+      config.qualificationState === 'unsupported_by_current_registry'
+    ) {
       residualStatus = 'indeterminate';
       ysD07Raw = null;
     } else if (constraintMods.length > 0 || config.integrityProfile.internalConstraints.length > 0) {
@@ -553,6 +599,13 @@ export function evaluateQ05YogaDimensions(
       residualStatus = 'unconstrained';
       ysD07Raw = config.conditionCoverageRatio ?? 1.0;
     }
+
+    const ysD01Raw =
+      config.qualificationState === 'indeterminate' ||
+      config.qualificationState === 'not_evaluated' ||
+      config.qualificationState === 'unsupported_by_current_registry'
+        ? null
+        : config.conditionCoverageRatio;
 
     const rawSpecs: Record<
       Q05DimensionId,
@@ -567,8 +620,7 @@ export function evaluateQ05YogaDimensions(
     > = {
       'YS-D01': {
         indicatorKey: 'yoga_defining_condition_coverage',
-        rawValue:
-          config.qualificationState === 'indeterminate' ? null : config.conditionCoverageRatio,
+        rawValue: ysD01Raw,
         extraLimitations: hasMandatoryFailed
           ? ['Mandatory condition failed (YD-L07): optional coverage cannot override disqualification.']
           : [],
@@ -578,7 +630,7 @@ export function evaluateQ05YogaDimensions(
         rawValue: ysD02Raw,
         extraLimitations:
           ysD02Raw === null
-            ? ['No classical Shadbala participant ratio (e.g. Rahu/Ketu nodal configuration or missing capacity).']
+            ? ['No classical Shadbala participant ratio (e.g. Rahu/Ketu nodal configuration, unverified rule, or missing capacity).']
             : [],
       },
       'YS-D03': {
@@ -630,9 +682,15 @@ export function evaluateQ05YogaDimensions(
         extraLimitations: specInput.extraLimitations,
       });
 
-      const scalarValue =
+      const isBlockedOrMissing =
+        measured.indicatorRecord.measurementState === 'missing' ||
+        measured.indicatorRecord.measurementState === 'indeterminate' ||
+        measured.indicatorRecord.measurementState === 'excluded' ||
+        measured.indicatorRecord.measurementState === 'not_applicable';
+
+      const candidateScalar =
         dimId === 'YS-D01'
-          ? (config.qualificationState === 'indeterminate' ? null : config.conditionCoverageRatio)
+          ? ysD01Raw
           : dimId === 'YS-D02'
           ? ysD02Raw
           : dimId === 'YS-D03'
@@ -644,6 +702,8 @@ export function evaluateQ05YogaDimensions(
           : dimId === 'YS-D06'
           ? ysD06Raw
           : ysD07Raw;
+
+      const scalarValue = isBlockedOrMissing ? null : candidateScalar;
 
       dimensions[dimId] = {
         dimensionId: dimId,
@@ -788,64 +848,79 @@ export function evaluateQ06DoshaDimensions(
     }
 
     const doshaInteg = mapDoshaIntegrityOrdinal(config);
+    const isInactive = isInactiveConfigurationState(config.qualificationState);
 
-    // §22 Original Condition preserved pre-mitigation
-    const originalAfflictionPotencyRatio =
-      config.potencyProfile.mandatoryParticipantMinShadbalaRatio ??
-      config.potencyProfile.meanQualifiedParticipantShadbalaRatio ??
-      null;
+    // §22 Original Condition preserved pre-mitigation (strictly null for disqualified / unverified configs)
+    const originalAfflictionPotencyRatio = isInactive
+      ? null
+      : config.potencyProfile.mandatoryParticipantMinShadbalaRatio ??
+        config.potencyProfile.meanQualifiedParticipantShadbalaRatio ??
+        null;
 
     // §23 Compounding constraints
-    const compoundingMods = config.applicableModifications.filter(
-      (m) => m.operation === 'reinforcement' || m.operation === 'limitation' || m.operation === 'competition'
-    );
-    const compoundingReasons = dedupeSorted([
-      ...config.integrityProfile.internalConstraints,
-      ...config.integrityProfile.externalConstraints,
-      ...compoundingMods.map((m) => `${m.ruleId}:${m.modifiedCondition}`),
-    ]);
-    const compoundingCount = compoundingMods.length + config.integrityProfile.internalConstraints.length;
+    const compoundingMods = isInactive
+      ? []
+      : config.applicableModifications.filter(
+          (m) => m.operation === 'reinforcement' || m.operation === 'limitation' || m.operation === 'competition'
+        );
+    const compoundingReasons = isInactive
+      ? []
+      : dedupeSorted([
+          ...config.integrityProfile.internalConstraints,
+          ...config.integrityProfile.externalConstraints,
+          ...compoundingMods.map((m) => `${m.ruleId}:${m.modifiedCondition}`),
+        ]);
+    const compoundingCount = isInactive
+      ? 0
+      : compoundingMods.length + config.integrityProfile.internalConstraints.length;
 
     // §24 Mitigation / Cancellation / Transformation separated cleanly from I06 Independent Compensation
-    const cancellationMods = config.applicableModifications.filter(
-      (m) => m.operation === 'cancellation'
-    );
-    const attenuationMods = config.applicableModifications.filter(
-      (m) => m.operation === 'attenuation'
-    );
-    const transformationMods = config.applicableModifications.filter(
-      (m) => m.operation === 'transformation'
-    );
-    const compensationMods = config.applicableModifications.filter(
-      (m) => m.operation === 'compensation'
-    );
+    const cancellationMods = isInactive
+      ? []
+      : config.applicableModifications.filter((m) => m.operation === 'cancellation');
+    const attenuationMods = isInactive
+      ? []
+      : config.applicableModifications.filter((m) => m.operation === 'attenuation');
+    const transformationMods = isInactive
+      ? []
+      : config.applicableModifications.filter((m) => m.operation === 'transformation');
+    const compensationMods = isInactive
+      ? []
+      : config.applicableModifications.filter((m) => m.operation === 'compensation');
 
-    const conditionalMitigationDefining = config.definingConditions.filter(
-      (c) => c.conditionRole === 'conditional' && c.satisfied === true
-    );
+    const conditionalMitigationDefining = isInactive
+      ? []
+      : config.definingConditions.filter(
+          (c) => c.conditionRole === 'conditional' && c.satisfied === true
+        );
     const mitigationChannelCount =
       cancellationMods.length +
       attenuationMods.length +
       transformationMods.length +
       conditionalMitigationDefining.length;
 
-    const orderKeysApplied = dedupeSorted(
-      config.applicableModifications
-        .map((m) => m.alreadyAppliedK05OrderKey)
-        .filter((k): k is string => Boolean(k))
-    );
+    const orderKeysApplied = isInactive
+      ? []
+      : dedupeSorted(
+          config.applicableModifications
+            .map((m) => m.alreadyAppliedK05OrderKey)
+            .filter((k): k is string => Boolean(k))
+        );
 
-    const compensatingEntities = dedupeSorted([
-      ...config.independentCompensationRecords.map((r) => r.targetEntityId),
-      ...config.participants
-        .filter((p) => p.roles.includes('compensating'))
-        .map((p) => p.entityId),
-      ...compensationMods.map((m) => m.targetEntityId),
-    ]);
-    const compensationChannelCount =
-      config.independentCompensationRecords.length + compensatingEntities.length > 0
-        ? Math.max(config.independentCompensationRecords.length, compensatingEntities.length)
-        : 0;
+    const compensatingEntities = isInactive
+      ? []
+      : dedupeSorted([
+          ...config.independentCompensationRecords.map((r) => r.targetEntityId),
+          ...config.participants
+            .filter((p) => p.roles.includes('compensating'))
+            .map((p) => p.entityId),
+          ...compensationMods.map((m) => m.targetEntityId),
+        ]);
+    const compensationChannelCount = isInactive
+      ? 0
+      : config.independentCompensationRecords.length + compensatingEntities.length > 0
+      ? Math.max(config.independentCompensationRecords.length, compensatingEntities.length)
+      : 0;
 
     // §25 Residual Calculation (proportional formula ONLY if compatible policy + explicit m in [0, 1])
     const explicitOverride =
@@ -869,7 +944,11 @@ export function evaluateQ06DoshaDimensions(
     if (config.qualificationState === 'not_qualified') {
       residualStatus = 'disqualified';
       residualScalar = 0;
-    } else if (config.qualificationState === 'indeterminate') {
+    } else if (
+      config.qualificationState === 'indeterminate' ||
+      config.qualificationState === 'not_evaluated' ||
+      config.qualificationState === 'unsupported_by_current_registry'
+    ) {
       residualStatus = 'indeterminate';
       residualScalar = null;
     } else if (transformationMods.length > 0) {
@@ -897,6 +976,14 @@ export function evaluateQ06DoshaDimensions(
       residualScalar = originalAfflictionPotencyRatio;
     }
 
+    const exposedHouses = isInactive ? [] : [...config.structuralSignificance.relevantHouses];
+    const dsD01Raw =
+      config.qualificationState === 'indeterminate' ||
+      config.qualificationState === 'not_evaluated' ||
+      config.qualificationState === 'unsupported_by_current_registry'
+        ? null
+        : config.conditionCoverageRatio;
+
     const rawSpecs: Record<
       Q06DimensionId,
       {
@@ -910,8 +997,7 @@ export function evaluateQ06DoshaDimensions(
     > = {
       'DS-D01': {
         indicatorKey: 'dosha_defining_condition_coverage',
-        rawValue:
-          config.qualificationState === 'indeterminate' ? null : config.conditionCoverageRatio,
+        rawValue: dsD01Raw,
       },
       'DS-D02': {
         indicatorKey: 'dosha_original_affliction_potency_ratio',
@@ -929,7 +1015,7 @@ export function evaluateQ06DoshaDimensions(
       },
       'DS-D04': {
         indicatorKey: 'dosha_structural_exposure_house_count',
-        rawValue: config.structuralSignificance.relevantHouses.length,
+        rawValue: exposedHouses.length,
       },
       'DS-D05': {
         indicatorKey: 'dosha_compounding_constraint_potency',
@@ -976,22 +1062,28 @@ export function evaluateQ06DoshaDimensions(
         extraLimitations: specInput.extraLimitations,
       });
 
-      const scalarValue =
+      const isBlockedOrMissing =
+        measured.indicatorRecord.measurementState === 'missing' ||
+        measured.indicatorRecord.measurementState === 'indeterminate' ||
+        measured.indicatorRecord.measurementState === 'excluded' ||
+        measured.indicatorRecord.measurementState === 'not_applicable';
+
+      const candidateScalar =
         dimId === 'DS-D01'
-          ? config.qualificationState === 'indeterminate'
-            ? null
-            : config.conditionCoverageRatio
+          ? dsD01Raw
           : dimId === 'DS-D02'
           ? originalAfflictionPotencyRatio
           : dimId === 'DS-D03'
           ? null
           : dimId === 'DS-D04'
-          ? config.structuralSignificance.relevantHouses.length
+          ? exposedHouses.length
           : dimId === 'DS-D05'
           ? compoundingCount
           : dimId === 'DS-D06'
           ? mitigationChannelCount + compensationChannelCount
           : residualScalar;
+
+      const scalarValue = isBlockedOrMissing ? null : candidateScalar;
 
       dimensions[dimId] = {
         dimensionId: dimId,
@@ -1081,8 +1173,8 @@ export function evaluateQ06DoshaDimensions(
         definingConditionCoverageRatio: config.conditionCoverageRatio,
         originalAfflictionPotencyRatio,
         originalIntegrityStatus: config.integrityProfile.status,
-        structuralExposureHouseCount: config.structuralSignificance.relevantHouses.length,
-        exposedHouses: [...config.structuralSignificance.relevantHouses],
+        structuralExposureHouseCount: exposedHouses.length,
+        exposedHouses,
         originalConditionSummary: config.originalConditionSummary,
         preservedPreMitigationBaseline: true,
       },
@@ -1151,13 +1243,14 @@ export function evaluateQ05YogaFingerprints(params: {
     const ysD04 = profile.dimensions['YS-D04'].scalarValue;
     const ysD06 = profile.dimensions['YS-D06'].scalarValue;
     const isIndet = profile.qualificationState === 'indeterminate';
+    const isInactive = isInactiveConfigurationState(profile.qualificationState) || profile.threeValuedResult === false;
 
     const constrainedCount =
       base.integrityProfile.internalConstraints.length +
       base.integrityProfile.externalConstraints.length +
       base.participants.filter((p) => p.isConstrained).length;
     const substantialCapacity: ThreeValuedLogicValue =
-      ysD02 === null ? 'indeterminate' : ysD02 >= 1.0;
+      isInactive ? false : ysD02 === null ? 'indeterminate' : ysD02 >= 1.0;
 
     const specs: Array<{
       id: Q05YogaFingerprintId;
@@ -1171,30 +1264,34 @@ export function evaluateQ05YogaFingerprints(params: {
         title: 'Fully Qualified Configuration',
         stmt: 'Mandatory defining conditions verified locally with qualified purity.',
         req: ['qualificationState=qualified', 'mandatoryConditionsSatisfied=true'],
-        state: isIndet
+        state: isInactive
+          ? false
+          : isIndet
           ? 'indeterminate'
           : profile.qualificationState === 'qualified' && base.mandatoryConditionsSatisfied === true,
       },
       {
         id: 'conditionally_qualified_configuration',
         title: 'Conditionally Qualified Configuration',
-        stmt: 'Configuration qualification depends on alternative pathway, variant school rule, or conditional prerequisites.',
-        req: ['qualificationState in {conditionally_qualified, method_dependent} OR alternative_pathway'],
-        state: isIndet
+        stmt: 'Configuration qualification depends on variant school rule or conditional prerequisites rather than unconditional full qualification.',
+        req: ['qualificationState in {conditionally_qualified, method_dependent}'],
+        state: isInactive
+          ? false
+          : isIndet
           ? 'indeterminate'
           : profile.qualificationState === 'conditionally_qualified' ||
-            profile.qualificationState === 'method_dependent' ||
-            base.purityClass === 'alternative_pathway',
+            profile.qualificationState === 'method_dependent',
       },
       {
         id: 'high_defining_purity',
         title: 'High Defining Purity',
         stmt: 'Established defining conditions cover full classical rule definition without failed mandatory prerequisites.',
         req: ['conditionCoverageRatio >= 1', 'mandatoryConditionsSatisfied=true'],
-        state:
-          profile.conditionCoverageRatio === null
-            ? 'indeterminate'
-            : profile.conditionCoverageRatio >= 1 && base.mandatoryConditionsSatisfied === true,
+        state: isInactive
+          ? false
+          : profile.conditionCoverageRatio === null
+          ? 'indeterminate'
+          : profile.conditionCoverageRatio >= 1 && base.mandatoryConditionsSatisfied === true,
       },
       {
         id: 'substantial_participant_capacity',
@@ -1208,79 +1305,86 @@ export function evaluateQ05YogaFingerprints(params: {
         title: 'Potent but Constrained Configuration',
         stmt: 'Substantial participant capacity coexists with internal or external operational/dignity constraints.',
         req: ['YS-D02 >= 1.0', 'constraints > 0'],
-        state:
-          ysD02 === null
-            ? 'indeterminate'
-            : ysD02 >= 1.0 && constrainedCount > 0,
+        state: isInactive
+          ? false
+          : ysD02 === null
+          ? 'indeterminate'
+          : ysD02 >= 1.0 && constrainedCount > 0,
       },
       {
         id: 'intact_but_limited_configuration',
         title: 'Intact but Limited Configuration',
         stmt: 'Structural integrity intact while participant Shadbala capacity stays below BPHS minimum (< 1.0) or narrowly scoped.',
         req: ['integrity=intact', 'YS-D02 < 1.0 OR narrow authority'],
-        state:
-          base.integrityProfile.status === 'indeterminate'
-            ? 'indeterminate'
-            : base.integrityProfile.status === 'intact' && ysD02 !== null && ysD02 < 1.0,
+        state: isInactive
+          ? false
+          : base.integrityProfile.status === 'indeterminate'
+          ? 'indeterminate'
+          : base.integrityProfile.status === 'intact' && ysD02 !== null && ysD02 < 1.0,
       },
       {
         id: 'independently_reinforced_configuration',
         title: 'Independently Reinforced Configuration',
         stmt: 'Supported by independent reinforcement channels or divisional continuity.',
         req: ['YS-D06 > 0 OR YS-D04 > 0'],
-        state:
-          ysD06 === null && ysD04 === null
-            ? 'indeterminate'
-            : (ysD06 ?? 0) > 0 || (ysD04 ?? 0) > 0,
+        state: isInactive
+          ? false
+          : ysD06 === null && ysD04 === null
+          ? 'indeterminate'
+          : (ysD06 ?? 0) > 0 || (ysD04 ?? 0) > 0,
       },
       {
         id: 'shared_dependency_configuration',
         title: 'Shared Dependency Configuration',
         stmt: 'Shares upstream dispositor dependencies, SCC cycle basin, or named cluster mechanism.',
         req: ['sharedDependencies > 0 OR inCycleBasin OR coMembers > 0'],
-        state:
-          base.sharedDependencies.length > 0 ||
-          base.inCycleBasin ||
-          base.clusterMembership.coMemberConfigurationIds.length > 0,
+        state: isInactive
+          ? false
+          : base.sharedDependencies.length > 0 ||
+            base.inCycleBasin ||
+            base.clusterMembership.coMemberConfigurationIds.length > 0,
       },
       {
         id: 'foundationally_significant_configuration',
         title: 'Foundationally Significant Configuration',
         stmt: 'Relates directly to Ascendant, Lagnesh, H1, or Kendra/Trikona foundational network (Q03).',
         req: ['foundationalRelevance.hasQualifiedFoundationalRelevance=true'],
-        state: base.foundationalRelevance.hasQualifiedFoundationalRelevance,
+        state: isInactive ? false : base.foundationalRelevance.hasQualifiedFoundationalRelevance,
       },
       {
         id: 'structurally_significant_but_constrained_configuration',
         title: 'Structurally Significant but Constrained',
         stmt: 'Carries structural/foundational reach while simultaneously subject to active constraints.',
         req: ['relevantHouses > 0', 'constraints > 0'],
-        state: base.structuralSignificance.relevantHouses.length > 0 && constrainedCount > 0,
+        state: isInactive
+          ? false
+          : base.structuralSignificance.relevantHouses.length > 0 && constrainedCount > 0,
       },
       {
         id: 'divisional_contrast',
         title: 'Divisional Contrast',
         stmt: 'Cross-divisional contrast detected (e.g. D1 debilitation/affliction vs D9 support) without equating D9 to D1.',
         req: ['integrityProfile.crossDivisionalContrastDetected=true'],
-        state: base.integrityProfile.crossDivisionalContrastDetected,
+        state: isInactive ? false : base.integrityProfile.crossDivisionalContrastDetected,
       },
       {
         id: 'modified_configuration',
         title: 'Modified Configuration',
         stmt: 'Target-specific K05 PML or K07 transition applies to configuration participants or mechanism.',
         req: ['applicableModifications.length > 0'],
-        state: base.applicableModifications.length > 0,
+        state: isInactive ? false : base.applicableModifications.length > 0,
       },
       {
         id: 'residual_limitation',
         title: 'Residual Limitation',
         stmt: 'Residual operational constraints remain inspectable after modifications.',
         req: ['residualStatus in {constrained_preserved, modified_retained}'],
-        state:
-          isIndet
-            ? 'indeterminate'
-            : profile.residualSummary.residualStatus === 'constrained_preserved' ||
-              profile.residualSummary.residualStatus === 'modified_retained',
+        state: isInactive
+          ? false
+          : isIndet
+          ? 'indeterminate'
+          : profile.residualSummary.residualStatus === 'constrained_preserved' ||
+            profile.residualSummary.residualStatus === 'modified_retained',
       },
       {
         id: 'indeterminate_configuration_condition',
@@ -1288,9 +1392,14 @@ export function evaluateQ05YogaFingerprints(params: {
         stmt: 'Missing upstream evidence or unverified provider detection prevents definitive evaluation.',
         req: ['qualificationState=indeterminate OR coverageCategory=provider_detected_locally_unverified'],
         state:
-          profile.qualificationState === 'indeterminate' ||
-          base.coverageCategory === 'provider_detected_locally_unverified' ||
-          base.integrityProfile.status === 'indeterminate',
+          profile.qualificationState === 'not_qualified'
+            ? false
+            : profile.qualificationState === 'not_evaluated' ||
+              profile.qualificationState === 'unsupported_by_current_registry'
+            ? 'indeterminate'
+            : profile.qualificationState === 'indeterminate' ||
+              base.coverageCategory === 'provider_detected_locally_unverified' ||
+              base.integrityProfile.status === 'indeterminate',
       },
     ];
 
@@ -1337,14 +1446,16 @@ export function evaluateQ06DoshaFingerprints(params: {
 
     const origPotency = profile.originalCondition.originalAfflictionPotencyRatio;
     const isIndet = profile.qualificationState === 'indeterminate';
+    const isInactive = isInactiveConfigurationState(profile.qualificationState) || profile.threeValuedResult === false;
 
     // Strictly separate I05 cancellation vs I06 independent compensation (YD-L11)
-    const isI05Cancelled = profile.mitigationCancellationTransformation.qualifiedCancellationApplied;
-    const isI06Compensated = profile.independentCompensation.hasIndependentCompensation;
-    const isTransformed = profile.mitigationCancellationTransformation.transformationApplied;
+    const isI05Cancelled = !isInactive && profile.mitigationCancellationTransformation.qualifiedCancellationApplied;
+    const isI06Compensated = !isInactive && profile.independentCompensation.hasIndependentCompensation;
+    const isTransformed = !isInactive && profile.mitigationCancellationTransformation.transformationApplied;
     const isPartialMit =
-      profile.residualCondition.residualStatus === 'partially_mitigated_categorical' ||
-      profile.residualCondition.residualStatus === 'partially_mitigated_proportional_experimental';
+      !isInactive &&
+      (profile.residualCondition.residualStatus === 'partially_mitigated_categorical' ||
+        profile.residualCondition.residualStatus === 'partially_mitigated_proportional_experimental');
 
     const specs: Array<{
       id: Q06DoshaFingerprintId;
@@ -1358,7 +1469,9 @@ export function evaluateQ06DoshaFingerprints(params: {
         title: 'Qualified Afflicting Mechanism',
         stmt: 'Mandatory Dosha defining affliction mechanism verified in chart frame.',
         req: ['qualificationState=qualified', 'mandatoryConditionsSatisfied=true'],
-        state: isIndet
+        state: isInactive
+          ? false
+          : isIndet
           ? 'indeterminate'
           : profile.qualificationState === 'qualified' && base.mandatoryConditionsSatisfied === true,
       },
@@ -1367,7 +1480,9 @@ export function evaluateQ06DoshaFingerprints(params: {
         title: 'Conditionally Qualified Dosha',
         stmt: 'Dosha qualification is method/school-dependent or conditional (e.g. Mars in H2 variant).',
         req: ['qualificationState in {conditionally_qualified, method_dependent}'],
-        state: isIndet
+        state: isInactive
+          ? false
+          : isIndet
           ? 'indeterminate'
           : profile.qualificationState === 'conditionally_qualified' ||
             profile.qualificationState === 'method_dependent',
@@ -1377,38 +1492,39 @@ export function evaluateQ06DoshaFingerprints(params: {
         title: 'Substantial Original Affliction',
         stmt: 'Original afflicting planet meets canonical BPHS Shadbala minimum (>= 1.0) pre-mitigation.',
         req: ['DS-D02 >= 1.0 BPHS minimum ratio'],
-        state: origPotency === null ? 'indeterminate' : origPotency >= 1.0,
+        state: isInactive ? false : origPotency === null ? 'indeterminate' : origPotency >= 1.0,
       },
       {
         id: 'limited_original_potency',
         title: 'Limited Original Potency',
         stmt: 'Original afflicting planet carries sub-requirement Shadbala ratio (< 1.0).',
         req: ['DS-D02 < 1.0 BPHS minimum ratio'],
-        state: origPotency === null ? 'indeterminate' : origPotency < 1.0,
+        state: isInactive ? false : origPotency === null ? 'indeterminate' : origPotency < 1.0,
       },
       {
         id: 'compounded_constraint',
         title: 'Compounded Constraint',
         stmt: 'Additional independent constraints compound the primary Dosha mechanism.',
         req: ['DS-D05 compoundingConstraintCount > 0'],
-        state: profile.reinforcementAndCompounding.compoundingConstraintCount > 0,
+        state: isInactive ? false : profile.reinforcementAndCompounding.compoundingConstraintCount > 0,
       },
       {
         id: 'shared_structural_exposure',
         title: 'Shared Structural Exposure',
         stmt: 'Dosha touches multiple foundational houses or shared dependency basins.',
         req: ['DS-D04 > 0 OR sharedDependencies > 0 OR inCycleBasin'],
-        state:
-          profile.originalCondition.structuralExposureHouseCount > 0 ||
-          base.sharedDependencies.length > 0 ||
-          base.inCycleBasin,
+        state: isInactive
+          ? false
+          : profile.originalCondition.structuralExposureHouseCount > 0 ||
+            base.sharedDependencies.length > 0 ||
+            base.inCycleBasin,
       },
       {
         id: 'partially_mitigated_condition',
         title: 'Partially Mitigated Condition (I04)',
         stmt: 'Qualified attenuation or classical exception reduces operational severity while retaining residual condition.',
         req: ['I04 partial mitigation present', 'NOT full I05 cancellation'],
-        state: isPartialMit && !isI05Cancelled,
+        state: isInactive ? false : isPartialMit && !isI05Cancelled,
       },
       {
         id: 'qualified_cancellation',
@@ -1436,18 +1552,20 @@ export function evaluateQ06DoshaFingerprints(params: {
         title: 'Residual Affliction Retained',
         stmt: 'Active residual affliction remains inspectable after mitigation evaluation.',
         req: ['residualStatus not in {disqualified, indeterminate}'],
-        state:
-          isIndet
-            ? 'indeterminate'
-            : profile.residualCondition.residualStatus !== 'disqualified' &&
-              !isI05Cancelled,
+        state: isInactive
+          ? false
+          : isIndet
+          ? 'indeterminate'
+          : profile.residualCondition.residualStatus !== 'disqualified' &&
+            profile.residualCondition.residualStatus !== 'indeterminate' &&
+            !isI05Cancelled,
       },
       {
         id: 'divisional_contrast',
         title: 'Divisional Contrast',
         stmt: 'Cross-divisional condition differs between D1 Dosha baseline and D9/Varga support.',
         req: ['crossDivisionalContrastDetected=true'],
-        state: base.integrityProfile.crossDivisionalContrastDetected,
+        state: isInactive ? false : base.integrityProfile.crossDivisionalContrastDetected,
       },
       {
         id: 'indeterminate_residual_condition',
@@ -1455,9 +1573,14 @@ export function evaluateQ06DoshaFingerprints(params: {
         stmt: 'Missing evidence or unquantified/unverified rule status keeps residual state indeterminate.',
         req: ['qualificationState=indeterminate OR residualStatus=indeterminate OR provider_unverified'],
         state:
-          profile.qualificationState === 'indeterminate' ||
-          profile.residualCondition.residualStatus === 'indeterminate' ||
-          base.coverageCategory === 'provider_detected_locally_unverified',
+          profile.qualificationState === 'not_qualified'
+            ? false
+            : profile.qualificationState === 'not_evaluated' ||
+              profile.qualificationState === 'unsupported_by_current_registry'
+            ? 'indeterminate'
+            : profile.qualificationState === 'indeterminate' ||
+              profile.residualCondition.residualStatus === 'indeterminate' ||
+              base.coverageCategory === 'provider_detected_locally_unverified',
       },
     ];
 
@@ -1506,8 +1629,12 @@ export function evaluateQ05Q06CoexistenceAndConflicts(params: {
   const channelBalances: Q01ChannelBalanceRecord[] = [];
   const allConsumedCirIds = new Set<string>();
 
-  const yogaIds = Object.keys(yogaProfiles).sort((a, b) => a.localeCompare(b));
-  const doshaIds = Object.keys(doshaProfiles).sort((a, b) => a.localeCompare(b));
+  const yogaIds = Object.keys(yogaProfiles)
+    .filter((id) => !isInactiveConfigurationState(yogaProfiles[id].qualificationState))
+    .sort((a, b) => a.localeCompare(b));
+  const doshaIds = Object.keys(doshaProfiles)
+    .filter((id) => !isInactiveConfigurationState(doshaProfiles[id].qualificationState))
+    .sort((a, b) => a.localeCompare(b));
 
   for (const yId of yogaIds) {
     const yogaProf = yogaProfiles[yId];
@@ -1692,9 +1819,11 @@ export function evaluateQ05Q06ComparativeRankings(params: {
     definition: string,
     extractValue: (p: Q05YogaDimensionProfile) => number | null
   ) => {
-    const vedicYogas = yConfigs.filter((p) => p.chartFrame === 'vedic_lahiri');
+    const vedicYogas = yConfigs.filter(
+      (p) => p.chartFrame === 'vedic_lahiri' && !isInactiveConfigurationState(p.qualificationState)
+    );
     const foreignYogas = yConfigs
-      .filter((p) => p.chartFrame !== 'vedic_lahiri')
+      .filter((p) => p.chartFrame !== 'vedic_lahiri' || isInactiveConfigurationState(p.qualificationState))
       .map((p) => p.configurationId);
 
     const candidates: Q01RankingCandidateEntity[] = vedicYogas.map((p) => {
@@ -1711,7 +1840,7 @@ export function evaluateQ05Q06ComparativeRankings(params: {
           val === null ? 'missing' : isProv ? 'provisional' : 'measured',
         trustCeiling: p.dependability.overallDependabilityCeiling,
         isProvisional: isProv,
-        isNonAggregatable: p.qualificationState === 'not_qualified',
+        isNonAggregatable: isInactiveConfigurationState(p.qualificationState),
       };
     });
 
@@ -1768,7 +1897,9 @@ export function evaluateQ05Q06ComparativeRankings(params: {
     );
 
     // QM05 Pareto Multi-Objective Tradeoff (Coverage vs Participant Capacity)
-    const vedicYogas = yConfigs.filter((p) => p.chartFrame === 'vedic_lahiri');
+    const vedicYogas = yConfigs.filter(
+      (p) => p.chartFrame === 'vedic_lahiri' && !isInactiveConfigurationState(p.qualificationState)
+    );
     const paretoRes = evaluateQ01Ranking({
       indexId: Q05_YSI_IMD_ID,
       mode: 'QM05',
@@ -1787,6 +1918,7 @@ export function evaluateQ05Q06ComparativeRankings(params: {
           capacity: p.dimensions['YS-D02'].scalarValue,
         },
         trustCeiling: p.dependability.overallDependabilityCeiling,
+        isNonAggregatable: isInactiveConfigurationState(p.qualificationState),
       })),
     });
     paretoTradeoffRankings.push({
@@ -1798,7 +1930,9 @@ export function evaluateQ05Q06ComparativeRankings(params: {
       modeId: 'QM05',
       q01RankingResult: paretoRes,
       missingOrIndeterminateConfigIds: [],
-      excludedCrossFamilyConfigIds: [],
+      excludedCrossFamilyConfigIds: yConfigs
+        .filter((p) => p.chartFrame !== 'vedic_lahiri' || isInactiveConfigurationState(p.qualificationState))
+        .map((p) => p.configurationId),
       tiesRetained: true,
       universalCompositeRankingBlocked: true,
       empiricalStatus: 'not_validated',
@@ -1811,9 +1945,11 @@ export function evaluateQ05Q06ComparativeRankings(params: {
     definition: string,
     extractValue: (p: Q06DoshaDimensionProfile) => number | null
   ) => {
-    const vedicDoshas = dConfigs.filter((p) => p.chartFrame === 'vedic_lahiri');
+    const vedicDoshas = dConfigs.filter(
+      (p) => p.chartFrame === 'vedic_lahiri' && !isInactiveConfigurationState(p.qualificationState)
+    );
     const foreignDoshas = dConfigs
-      .filter((p) => p.chartFrame !== 'vedic_lahiri')
+      .filter((p) => p.chartFrame !== 'vedic_lahiri' || isInactiveConfigurationState(p.qualificationState))
       .map((p) => p.configurationId);
 
     const candidates: Q01RankingCandidateEntity[] = vedicDoshas.map((p) => {
@@ -1830,7 +1966,7 @@ export function evaluateQ05Q06ComparativeRankings(params: {
           val === null ? 'missing' : isProv ? 'provisional' : 'measured',
         trustCeiling: p.dependability.overallDependabilityCeiling,
         isProvisional: isProv,
-        isNonAggregatable: p.qualificationState === 'not_qualified',
+        isNonAggregatable: isInactiveConfigurationState(p.qualificationState),
       };
     });
 
