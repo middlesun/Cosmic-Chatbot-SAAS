@@ -709,4 +709,50 @@ router.post('/profiles/:profileId/refresh', requireAuth, async (req: Authenticat
   }
 });
 
+// ─── 7. POST /api/intelligence/profiles/:profileId/transits/acquire ───────────
+router.post('/profiles/:profileId/transits/acquire', requireAuth, async (req: AuthenticatedRequest, res) => {
+  if (!req.appUser) {
+    res.status(401).json({ error: 'Authentication required' });
+    return;
+  }
+  if (sendRateLimitedIfExceeded(req, res)) return;
+
+  const targetDateIso = normalizeTargetDateIso(
+    typeof req.body?.targetDateIso === 'string'
+      ? req.body.targetDateIso
+      : typeof req.query?.targetDateIso === 'string'
+      ? req.query.targetDateIso
+      : undefined
+  );
+  const laboratoryActive = resolveLaboratoryFlag(req);
+
+  try {
+    const row = await fetchOwnedProfileForBridge(paramStr(req.params.profileId), req.appUser.id);
+    if (!row) {
+      res.status(404).json({ error: 'Profile not found' });
+      return;
+    }
+
+    const { variantKey, transitSnapshot } = await resolveDailyTransitVariant(targetDateIso);
+    const { engine, cacheMeta } = await resolveNatalAndTemporalBundle(row, targetDateIso, { forceRefresh: true });
+    const temporalSlice = projectChartIntelligenceSlice(engine, 'temporal', {
+      houseFrame: 'whole_sign',
+      laboratoryActive,
+    });
+
+    res.json({
+      profileId: row.id,
+      targetDateIso,
+      variantKey,
+      ephemerisStatus: isAstrologyApiConfigured() ? 'live_acquired' : 'offline_ephemeris_unavailable',
+      cache: cacheMeta,
+      data: temporalSlice.data,
+    });
+  } catch (err) {
+    res.status(500).json({
+      error: err instanceof Error ? err.message : 'Failed to acquire transit snapshot',
+    });
+  }
+});
+
 export default router;

@@ -481,6 +481,358 @@ export function buildLineageIndex(
     };
   }
 
+  // Aliases for Ascendant Triad & Sun/Moon
+  if (index['ascendant:Ascendant']) {
+    index['ascendant:lagna'] = index['ascendant:Ascendant'];
+  }
+  if (index['planet:Sun']) {
+    index['ascendant:sun'] = index['planet:Sun'];
+  }
+  if (index['planet:Moon']) {
+    index['ascendant:moon'] = index['planet:Moon'];
+  }
+
+  // HIM Interconnection matrix pairs
+  for (let i = 1; i <= 12; i++) {
+    for (let j = 1; j <= 12; j++) {
+      const himRef = `him:${i}-${j}`;
+      index[himRef] = {
+        entityRef: himRef,
+        target: {
+          id: `${i}-${j}`,
+          label: `House Interconnection HIM H${i} ↔ H${j}`,
+          entityType: 'House Interconnection Matrix (K06 HIM)',
+          subtitle: `Topological link between House ${i} and House ${j}`,
+        },
+        epistemic: wrapWithEpistemicEnvelope({ isMultidimensionalVector: true, trustCeiling: 'usable' }, { conventionTags: ['k06_him'] }),
+        metricDefinition: {
+          summary: `Measures aspect, lord exchange, and dispositor linkage between House ${i} and House ${j}.`,
+          measurementState: 'measured',
+          trustCeiling: 'usable',
+          conventionBindings: ['K06 HIM Topology'],
+        },
+        evidenceObservations: [],
+        supportingVsConstraining: {
+          supporting: [{ label: 'Interconnection Link', detail: `H${i} connected to H${j}` }],
+          constraining: [],
+        },
+        modificationTrail: [],
+        mathematicalScaleRules: {
+          scaleRange: 'HIM Edge Weight [0, 3]',
+          compositeAuthorized: false,
+          compositeNote: 'Structural edge weights describe topology without predictive scoring.',
+          guardRules: ['Zero scalar consolidation'],
+        },
+        dependabilityAndCaveats: { issuesTriggered: [], sensitivityNotes: [], oarRefs: ['OAR-08'] },
+        crossLinks: [{ label: 'Houses Topology', pillar: 'Houses', view: 'houses', entityRef: `house:${i}` }],
+      };
+    }
+  }
+
+  // Vargas (D1, D9, D10, D2, D7, D12, etc.)
+  for (const varga of ['D1', 'D2', 'D7', 'D9', 'D10', 'D12', 'D24', 'D30']) {
+    const vRef = `varga:${varga}`;
+    index[vRef] = {
+      entityRef: vRef,
+      target: {
+        id: varga,
+        label: `${varga} Divisional Chart`,
+        entityType: 'Divisional Congruence Matrix',
+        subtitle: `Isotropic divisional harmonic chart ${varga}`,
+      },
+      epistemic: wrapWithEpistemicEnvelope({ isClassicalCalculation: true, trustCeiling: 'usable' }, { conventionTags: [`varga_${varga.toLowerCase()}`] }),
+      metricDefinition: {
+        summary: `Harmonic chart ${varga} evaluating micro-divisional placements independently of D1 Rashi.`,
+        measurementState: 'measured',
+        trustCeiling: 'usable',
+        conventionBindings: [`Divisional Harmonic ${varga}`],
+      },
+      evidenceObservations: [],
+      supportingVsConstraining: {
+        supporting: [{ label: 'Harmonic Placement', detail: `Planets evaluated in ${varga} grid` }],
+        constraining: [],
+      },
+      modificationTrail: [],
+      mathematicalScaleRules: {
+        scaleRange: 'Divisional Sign Index [0..11]',
+        compositeAuthorized: false,
+        compositeNote: 'Divisional dignity and Vargottama reinforcement refine resilience without replacing D1 constraints.',
+        guardRules: ['Zero Varga averaging'],
+      },
+      dependabilityAndCaveats: { issuesTriggered: [], sensitivityNotes: [], oarRefs: ['OAR-04'] },
+      crossLinks: [{ label: 'Divisional Congruence', pillar: 'Entities', view: 'vargas', entityRef: vRef }],
+    };
+  }
+
+  // Birth Integrity Issues #1–#8
+  for (let issueNum = 1; issueNum <= 8; issueNum++) {
+    const issueRef = `integrity:issue${issueNum}`;
+    index[issueRef] = {
+      entityRef: issueRef,
+      target: {
+        id: `issue${issueNum}`,
+        label: `Birth Integrity Issue #${issueNum}`,
+        entityType: 'Q08 Dependability Taint Isolation',
+        subtitle: `Q08 7-Dimension Dependability Profile Issue #${issueNum}`,
+      },
+      epistemic: wrapWithEpistemicEnvelope({ measurementState: 'measured', trustCeiling: 'usable' }, { conventionTags: [`q08_issue_${issueNum}`] }),
+      metricDefinition: {
+        summary: `Q08 dependability analysis isolating measurement taint or boundary sensitivity for issue #${issueNum}.`,
+        measurementState: 'measured',
+        trustCeiling: 'usable',
+        conventionBindings: ['Q08 Dependability Engine'],
+      },
+      evidenceObservations: [],
+      supportingVsConstraining: {
+        supporting: [{ label: 'Unaffected Measurements', detail: 'Measurements holding robust across perturbation windows' }],
+        constraining: [{ label: 'Tainted / Conditional Scope', detail: `Issue #${issueNum} isolation boundary` }],
+      },
+      modificationTrail: [],
+      mathematicalScaleRules: {
+        scaleRange: 'Binary Taint / Robustness State',
+        compositeAuthorized: false,
+        compositeNote: 'Taint isolation prevents unvalidated inputs from corrupting unaffected chart sectors.',
+        guardRules: ['Fail closed on missing input'],
+      },
+      dependabilityAndCaveats: { issuesTriggered: [`Issue #${issueNum} taint isolation active`], sensitivityNotes: [], oarRefs: ['OAR-02'] },
+      crossLinks: [{ label: 'Data Dependability', pillar: 'Overview', view: 'dependability', entityRef: issueRef }],
+    };
+  }
+
+  const disp = k01ToK07?.k04Relational.dispositorAnalysis;
+  const d1 = disp?.primaryD1Frame ?? disp?.frames?.vedic_lahiri;
+
+  // SCC basins (`scc:<basinId>`)
+  for (const basin of d1?.terminalBasins ?? []) {
+    const sccRef = `scc:${basin.basinId}`;
+    index[sccRef] = {
+      entityRef: sccRef,
+      target: {
+        id: basin.basinId,
+        label: `Tarjan SCC Basin ${basin.basinId}`,
+        entityType: 'Tarjan Strongly Connected Component',
+        subtitle: `Terminal sink basin with ${((basin as any).members || (basin as any).entityIds || []).length} members`,
+      },
+      epistemic: wrapWithEpistemicEnvelope({ isMultidimensionalVector: true, trustCeiling: 'usable' }, { conventionTags: ['tarjan_scc'] }),
+      metricDefinition: {
+        summary: 'Tarjan strongly connected component identifying mutual dependency sink basins in the Dispositor Graph.',
+        measurementState: 'measured',
+        trustCeiling: 'usable',
+        conventionBindings: ['Tarjan SCC Graph Traversal'],
+      },
+      evidenceObservations: [],
+      supportingVsConstraining: {
+        supporting: [{ label: 'Basin Members', detail: ((basin as any).members || (basin as any).entityIds || []).join(', ') }],
+        constraining: [],
+      },
+      modificationTrail: [],
+      mathematicalScaleRules: {
+        scaleRange: 'SCC Basin Topology',
+        compositeAuthorized: false,
+        compositeNote: 'Cyclic dependency basins describe topology without predictive scoring.',
+        guardRules: ['Zero recursive PHI multiplication'],
+      },
+      dependabilityAndCaveats: { issuesTriggered: [], sensitivityNotes: [], oarRefs: ['OAR-03'] },
+      crossLinks: [{ label: 'Dispositor Chains', pillar: 'Structural', view: 'dispositors', entityRef: sccRef }],
+    };
+  }
+
+  // Bottlenecks (`bottleneck:<id>`)
+  for (const bn of k01ToK07.k06Structural.natalStructuralSignature.vulnerabilityProfile.bottlenecks ?? []) {
+    const bId = (bn as any).bottleneckId || String(bn);
+    const bLabel = (bn as any).label || `Bottleneck ${bId}`;
+    const bSev = (bn as any).severity || 'Moderate';
+    const bSum = (bn as any).summary || 'Structural constraint point';
+    const bnRef = `bottleneck:${bId}`;
+    index[bnRef] = {
+      entityRef: bnRef,
+      target: {
+        id: bId,
+        label: bLabel,
+        entityType: '6-Class Structural Bottleneck',
+        subtitle: `${bSev} severity structural vulnerability`,
+      },
+      epistemic: wrapWithEpistemicEnvelope({ isMultidimensionalVector: true, trustCeiling: 'usable' }, { conventionTags: ['k06_bottleneck'] }),
+      metricDefinition: {
+        summary: 'Identifies single-point vulnerabilities and bottleneck constraints across chart architecture.',
+        measurementState: 'measured',
+        trustCeiling: 'usable',
+        conventionBindings: ['K06 Counterfactual Criticality'],
+      },
+      evidenceObservations: [],
+      supportingVsConstraining: {
+        supporting: [],
+        constraining: [{ label: 'Bottleneck Exposure', detail: bSum }],
+      },
+      modificationTrail: [],
+      mathematicalScaleRules: {
+        scaleRange: 'Criticality Delta Δ_j',
+        compositeAuthorized: false,
+        compositeNote: 'Counterfactual criticality measures structural dependence without normative value judgment.',
+        guardRules: ['Edmonds-Karp Disjoint Backup isolation'],
+      },
+      dependabilityAndCaveats: { issuesTriggered: [], sensitivityNotes: [], oarRefs: ['OAR-08'] },
+      crossLinks: [{ label: 'Criticality & Backups', pillar: 'Structural', view: 'criticality', entityRef: bnRef }],
+    };
+  }
+
+  // Pathways (`pathway:<id>`)
+  for (const fp of k08?.natalDeliverabilitySignature?.fingerprints ?? []) {
+    const pathRef = `pathway:${fp.fingerprintId}`;
+    index[pathRef] = {
+      entityRef: pathRef,
+      target: {
+        id: fp.fingerprintId,
+        label: fp.summary || `Expression Pathway ${fp.fingerprintId}`,
+        entityType: 'Natal Deliverability Pathway',
+        subtitle: 'Independent natal pathway readiness',
+      },
+      epistemic: wrapWithEpistemicEnvelope({ isMultidimensionalVector: true, trustCeiling: 'usable' }, { conventionTags: ['k08_pathway'] }),
+      metricDefinition: {
+        summary: 'Evaluates structural prerequisites and expression pathways independent of Dasha timing.',
+        measurementState: 'measured',
+        trustCeiling: 'usable',
+        conventionBindings: ['K08 Natal Deliverability Signature'],
+      },
+      evidenceObservations: [],
+      supportingVsConstraining: {
+        supporting: [{ label: 'Pathway Readiness', detail: fp.summary || 'Supporting architecture active' }],
+        constraining: [],
+      },
+      modificationTrail: [],
+      mathematicalScaleRules: {
+        scaleRange: 'Path Prerequisite Fulfillment [0..1]',
+        compositeAuthorized: false,
+        compositeNote: 'Deliverability pathways remain uncollapsed across dual channels.',
+        guardRules: ['Zero Dasha override of natal absence'],
+      },
+      dependabilityAndCaveats: { issuesTriggered: [], sensitivityNotes: [], oarRefs: ['OAR-10'] },
+      crossLinks: [{ label: 'Expression Pathways', pillar: 'Deliverability', view: 'pathways', entityRef: pathRef }],
+    };
+  }
+
+  // Yoga & Dosha explicit entityRefs (`yoga:<configId>`, `dosha:<configId>`)
+  for (const cfg of q05q06?.expandedForensic.configurations ?? []) {
+    const yOrDRef = `${cfg.polarClass === 'yoga' ? 'yoga' : 'dosha'}:${cfg.configurationId}`;
+    if (index[`config:${cfg.configurationId}`]) {
+      index[yOrDRef] = index[`config:${cfg.configurationId}`];
+    }
+  }
+
+  // Clusters (`cluster:<s09Id>`)
+  for (const cl of q05q06?.expandedForensic.clusters ?? []) {
+    const cId = (cl as any).clusterId || String(cl);
+    const cLabel = (cl as any).label || `S09 Cluster ${cId}`;
+    const cMembers = (cl as any).configurationIds || (cl as any).memberIds || [];
+    const clRef = `cluster:${cId}`;
+    index[clRef] = {
+      entityRef: clRef,
+      target: {
+        id: cId,
+        label: cLabel,
+        entityType: 'S09 Shared-Mechanism Cluster',
+        subtitle: `Collapsed cluster of ${cMembers.length} overlapping configurations`,
+      },
+      epistemic: wrapWithEpistemicEnvelope({ isMultidimensionalVector: true, trustCeiling: 'usable' }, { conventionTags: ['s09_cluster'] }),
+      metricDefinition: {
+        summary: 'S09 cluster grouping overlapping Yoga/Dosha signatures under root mechanisms to prevent inflation.',
+        measurementState: 'measured',
+        trustCeiling: 'usable',
+        conventionBindings: ['S09 Cluster Deduplication'],
+      },
+      evidenceObservations: [],
+      supportingVsConstraining: {
+        supporting: [{ label: 'Cluster Members', detail: cMembers.join(', ') }],
+        constraining: [],
+      },
+      modificationTrail: [],
+      mathematicalScaleRules: {
+        scaleRange: 'Cluster Deduplication Ledger',
+        compositeAuthorized: false,
+        compositeNote: 'Primary cluster member represents root mechanism; redundant members marked secondary.',
+        guardRules: ['Prevent Yoga inflation'],
+      },
+      dependabilityAndCaveats: { issuesTriggered: [], sensitivityNotes: [], oarRefs: ['OAR-06'] },
+      crossLinks: [{ label: 'Yoga & Dosha Registry', pillar: 'Configurations', view: 'yogas-doshas', entityRef: clRef }],
+    };
+  }
+
+  // Modifications (`modification:<ruleId>`)
+  for (const pml of k01ToK07.k05Interaction.pml.entries ?? []) {
+    const modRef = `modification:${pml.mechanism}`;
+    index[modRef] = {
+      entityRef: modRef,
+      target: {
+        id: pml.mechanism,
+        label: `Modification Rule ${pml.mechanism}`,
+        entityType: 'K05 Modification Ledger (I05 vs I06)',
+        subtitle: pml.appliedModification.summary,
+      },
+      epistemic: wrapWithEpistemicEnvelope({ isClassicalCalculation: true, trustCeiling: 'usable' }, { conventionTags: ['i05_i06_pml'] }),
+      metricDefinition: {
+        summary: 'Tracks I05 (qualified cancellation/mitigation) vs I06 (independent compensating support) without overwriting baseline.',
+        measurementState: 'measured',
+        trustCeiling: 'usable',
+        conventionBindings: ['K05 PML Engine'],
+      },
+      evidenceObservations: [],
+      supportingVsConstraining: {
+        supporting: [{ label: 'Applied Modification', detail: pml.appliedModification.summary }],
+        constraining: [{ label: 'Original State', detail: String(pml.originalState.qualitativeClass ?? 'Baseline') }],
+      },
+      modificationTrail: [{
+        mechanismId: pml.mechanism,
+        ruleType: pml.mechanism === 'I05' ? 'I05_cancellation' : 'I06_independent_compensation',
+        description: pml.appliedModification.summary,
+        preState: String(pml.originalState.qualitativeClass ?? 'Baseline'),
+        postState: String(pml.residualState.residualStatus),
+      }],
+      mathematicalScaleRules: {
+        scaleRange: 'Potency -> Residual Transformation',
+        compositeAuthorized: false,
+        compositeNote: 'I05 and I06 are kept strictly separate from raw Dosha intensity subtraction.',
+        guardRules: ['Non-destructive modification ledger'],
+      },
+      dependabilityAndCaveats: { issuesTriggered: [], sensitivityNotes: [], oarRefs: ['OAR-07'] },
+      crossLinks: [{ label: 'Modification Ledger', pillar: 'Configurations', view: 'modifications', entityRef: modRef }],
+    };
+  }
+
+  // Conflicts (`conflict:<cirId>`)
+  for (const cir of k01ToK07.k07Conflict.cirRecords ?? []) {
+    const confRef = `conflict:${cir.conflictId}`;
+    index[confRef] = {
+      entityRef: confRef,
+      target: {
+        id: cir.conflictId,
+        label: `Conflict Record ${cir.conflictId} (${cir.primaryConflictFamily})`,
+        entityType: 'K07 Competing Influence Record (CIR)',
+        subtitle: cir.propositionRef,
+      },
+      epistemic: wrapWithEpistemicEnvelope({ isMultidimensionalVector: true, trustCeiling: 'usable' }, { conventionTags: ['k07_cir'] }),
+      metricDefinition: {
+        summary: 'Preserves competing astrological signals as side-by-side poles rather than averaging them.',
+        measurementState: 'measured',
+        trustCeiling: 'usable',
+        conventionBindings: ['K07 Reconciliation Engine'],
+      },
+      evidenceObservations: [],
+      supportingVsConstraining: {
+        supporting: [{ label: 'Pole A (Supporting)', detail: cir.structuredRationale.sideASummary }],
+        constraining: [{ label: 'Pole B (Constraining)', detail: cir.structuredRationale.sideBSummary }],
+      },
+      modificationTrail: [],
+      mathematicalScaleRules: {
+        scaleRange: 'Dual-Channel Pole Comparison',
+        compositeAuthorized: false,
+        compositeNote: 'Competing signals are preserved explicitly.',
+        guardRules: ['Never average multi-system contradictions'],
+      },
+      dependabilityAndCaveats: { issuesTriggered: [cir.reconciliationStatus], sensitivityNotes: [], oarRefs: ['OAR-09'] },
+      crossLinks: [{ label: 'Conflict Explorer', pillar: 'Configurations', view: 'conflicts', entityRef: confRef }],
+    };
+  }
+
   return index;
 }
 
