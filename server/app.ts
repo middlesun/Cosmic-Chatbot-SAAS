@@ -10,6 +10,7 @@ import adminRouter from './routes/admin';
 import appsRouter from './routes/apps';
 import notesRouter from './routes/notes';
 import favouritesRouter from './routes/favourites';
+import intelligenceRouter from './routes/intelligence';
 import {
   getOrFetchDailyTransits,
   isAstrologyApiConfigured,
@@ -542,6 +543,7 @@ export function createExpressApp(): Express {
   app.use('/api/apps', appsRouter);
   app.use('/api/notes', notesRouter);
   app.use('/api/favourites', favouritesRouter);
+  app.use('/api/intelligence', intelligenceRouter);
 
   app.get('/api/blog/posts', async (_req, res) => {
     const posts = await fetchSanityBlogPosts();

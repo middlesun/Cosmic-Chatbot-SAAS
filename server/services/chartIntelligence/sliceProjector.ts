@@ -1,0 +1,1316 @@
+/**
+ * Chart Intelligence (DEV08-B) — 16-Slice Projector
+ *
+ * Projects lightweight, purpose-built slices across K01–K09, Q01–Q08, and V2 Canonical Strength
+ * onto the 16 `CHART_INTELLIGENCE_SLICE_KEYS`, respecting `houseFrame`, `laboratoryActive`,
+ * and DEV08-A 7-category epistemic tagging (`wrapWithEpistemicEnvelope`).
+ *
+ * Pure TypeScript / Web-standard module (zero Node built-ins; Cloudflare Workers safe).
+ */
+
+import {
+  DEV08A_CLOSURE_VERSION,
+  DEV08A_EXPERIMENTAL_MATHEMATICAL_MODEL_REGISTER,
+  DEV08A_OUTSTANDING_REFINEMENT_REGISTER,
+  K07_CONFLICT_FAMILY_CATALOG,
+  K08_DOMAIN_IDS,
+  Q03_DIMENSION_IDS,
+  Q03_DIMENSION_TO_VECTOR_SYMBOL,
+  Q04_DIMENSION_IDS,
+  Q04_DIMENSION_TO_VECTOR_SYMBOL,
+  Q04_ELIGIBLE_PLANETARY_SUBJECTS,
+  Q05_DIMENSION_IDS,
+  Q06_DIMENSION_IDS,
+  type K08DomainId,
+  type Q02ClassicalPlanet,
+  type Q02LunarNode,
+  type Q04PlanetarySubject,
+} from '../analyticalKernel';
+import { Q02_CLASSICAL_PLANETS, Q02_DIMENSION_IDS, Q02_LUNAR_NODES } from '../analyticalKernel/q02Types';
+import { wrapWithEpistemicEnvelope } from './accessPolicy';
+import type { ChartIntelligenceEngineResult } from './pipelineRunner';
+import type {
+  ChartIntelligenceHouseFrame,
+  ChartIntelligenceSliceKey,
+  EpistemicEnvelope,
+} from './types';
+
+export interface ProjectedSlicePayload {
+  epistemic: EpistemicEnvelope;
+  data: Record<string, unknown>;
+}
+
+const DOMAIN_LABELS: Readonly<Record<K08DomainId, { title: string; subtitle: string }>> = {
+  wealth: { title: 'Wealth & Resources', subtitle: '2nd & 11th houses, D2 Hora, Dhana pathways & liquidity' },
+  career: { title: 'Career & Vocation', subtitle: '10th house, D10 Dasamsa, authority & execution pathways' },
+  relationships: { title: 'Relationships & Partnership', subtitle: '7th house, D9 Navamsa, reciprocity & relational alignment' },
+  education: { title: 'Learning & Intellect', subtitle: '4th & 5th houses, D24/D9 alignment, Mercury/Jupiter channels' },
+  family: { title: 'Family & Roots', subtitle: '2nd & 4th houses, Moon/Venus stability & lineage bonds' },
+  creativity: { title: 'Creativity & Expression', subtitle: '5th house, D7/D9 corroboration & creative transmission' },
+  residence: { title: 'Home & Relocation', subtitle: '4th & 12th houses, D4 Chaturthamsa & spatial anchors' },
+  social_influence: { title: 'Social Reach & Standing', subtitle: '11th & 10th houses, structural authority & public resonance' },
+  spirituality: { title: 'Contemplation & Inner Path', subtitle: '9th & 12th houses, Ketu/Jupiter synthesis & detachment' },
+};
+
+function safeArray<T>(val: readonly T[] | undefined | null): T[] {
+  return Array.isArray(val) ? [...val] : [];
+}
+
+function getInsufficientSlice(
+  sliceKey: ChartIntelligenceSliceKey,
+  engine: ChartIntelligenceEngineResult
+): ProjectedSlicePayload {
+  return {
+    epistemic: wrapWithEpistemicEnvelope(
+      {
+        measurementState: 'missing',
+        trustCeiling: 'blocked',
+      },
+      {
+        conventionTags: [engine.bridge.bridgeReport.ayanamsa],
+        caveats: engine.bridge.bridgeReport.caveats,
+      }
+    ),
+    data: {
+      sliceKey,
+      insufficientInputs: true,
+      bridgeStatus: engine.bridge.bridgeReport.bridgeStatus,
+      missingInputs: engine.bridge.bridgeReport.missingInputs,
+      caveats: engine.bridge.bridgeReport.caveats,
+    },
+  };
+}
+
+function projectOverviewSlice(engine: ChartIntelligenceEngineResult): ProjectedSlicePayload {
+  const { bridge, compiledChart, q02, q03, q05q06, q07q08, k08, k09 } = engine;
+  const vedic = compiledChart?.layerBMaster.frames.vedicLahiri.data;
+  const kp = compiledChart?.layerBMaster.frames.kpPlacidus.data;
+
+  const asc = (vedic?.ascendant ?? null) as Record<string, unknown> | null;
+  const sun = vedic?.planets.find((p) => String(p.name) === 'Sun') ?? null;
+  const moon = vedic?.planets.find((p) => String(p.name) === 'Moon') ?? null;
+
+  const activeK08Fingerprints = (k08?.natalDeliverabilitySignature.fingerprints ?? [])
+    .filter((f) => f.active)
+    .map((f) => ({ id: f.fingerprintId, summary: f.summary }));
+
+  const activeK09Fingerprints = (k09?.fingerprints ?? [])
+    .filter((f) => f.active)
+    .map((f) => ({ id: f.fingerprintId, summary: f.summary }));
+
+  const robustCounts = q07q08?.focusedConsumption.robustCoreCounts ?? null;
+  const qualifiedYogas = (q05q06?.focusedConsumption.qualifiedYogaHighlights ?? []).slice(0, 6);
+  const doshaHighlights = (q05q06?.focusedConsumption.doshaConditionHighlights ?? []).slice(0, 6);
+
+  return {
+    epistemic: wrapWithEpistemicEnvelope(
+      {
+        isMultidimensionalVector: true,
+        hasMethodologicalCaveat: bridge.bridgeReport.bridgeStatus !== 'full_canonical',
+      },
+      {
+        conventionTags: [
+          `ayanamsa:${bridge.bridgeReport.ayanamsa}`,
+          `node:${bridge.bridgeReport.nodeConvention}`,
+          `strength:${bridge.bridgeReport.canonicalStrengthStatus}`,
+        ],
+        caveats: bridge.bridgeReport.caveats,
+      }
+    ),
+    data: {
+      anchors: {
+        ascendant: asc
+          ? {
+              entityRef: 'ascendant:Ascendant',
+              sign: asc.sign ?? q03?.focusedConsumption.ascendantSign ?? null,
+              degreeInSign: asc.degreeInSign ?? null,
+              dms: asc.dms ?? null,
+              nakshatra: asc.nakshatra ?? null,
+              pada: asc.pada ?? null,
+              lagnesh: q03?.focusedConsumption.lagneshPlanet ?? null,
+            }
+          : null,
+        sun: sun
+          ? {
+              entityRef: 'planet:Sun',
+              sign: sun.sign ?? null,
+              house: sun.house ?? null,
+              degreeInSign: sun.degreeInSign ?? null,
+              nakshatra: sun.nakshatra ?? null,
+              dignity: sun.dignity ?? null,
+            }
+          : null,
+        moon: moon
+          ? {
+              entityRef: 'planet:Moon',
+              sign: moon.sign ?? null,
+              house: moon.house ?? null,
+              degreeInSign: moon.degreeInSign ?? null,
+              nakshatra: moon.nakshatra ?? null,
+              pada: moon.pada ?? null,
+              dignity: moon.dignity ?? null,
+            }
+          : null,
+      },
+      houseFrameSupport: bridge.bridgeReport.houseFrameSupport,
+      kpAvailable: Boolean(kp && Array.isArray(kp.cusps) && kp.cusps.length === 12),
+      robustCoreCounts: robustCounts,
+      dependabilitySummary: q07q08?.normalizedCanonical.dependabilityAndLineageSummary ?? null,
+      birthDataIntegrity: q07q08?.normalizedCanonical.birthDataIntegritySummary ?? null,
+      configurationCounts: q05q06?.focusedConsumption.coverageCounts ?? null,
+      qualifiedYogasPreview: qualifiedYogas,
+      doshaHighlightsPreview: doshaHighlights,
+      deliverabilityFingerprints: activeK08Fingerprints,
+      temporalFingerprints: activeK09Fingerprints,
+      activeDashaStack: k09?.activeStack ?? null,
+      activeIntervals: (k09?.activeIntervals ?? []).slice(0, 5).map((iv) => ({
+        intervalId: iv.intervalId,
+        level: iv.hierarchyLevel,
+        lord: iv.lord,
+        startUtc: iv.startUtc,
+        endUtcExclusive: iv.endUtcExclusive,
+        progressFraction: iv.progressFractionAtTarget,
+      })),
+      domainPulse: K08_DOMAIN_IDS.map((domainId) => {
+        const k08Dom = k08?.domainDeliverability[domainId];
+        const k09Dom = k09?.domainTemporalMatrix.domains[domainId];
+        return {
+          domainId,
+          entityRef: `domain:${domainId}`,
+          label: DOMAIN_LABELS[domainId].title,
+          natalDeliverabilityStatus: k08Dom?.functionalDeliverabilitySummary ?? 'indeterminate',
+          dynamicTemporalQualification: k09Dom?.dynamicTemporalQualification ?? 'dormant_baseline_preserved',
+        };
+      }),
+      q02StrictVsComprehensiveDivergences:
+        q02?.expandedForensic.dualViewsAndDependability.strictNonProvisionalSummary
+          .strictVsComprehensiveDeltaCountByPlanet ?? null,
+    },
+  };
+}
+
+function projectDependabilitySlice(engine: ChartIntelligenceEngineResult): ProjectedSlicePayload {
+  const { bridge, q07q08, compiledChart } = engine;
+  const q08Proj = q07q08?.expandedForensic.q08DependabilityAndScenarios;
+  const projections = q07q08?.projections;
+  const manifest = compiledChart?.manifest;
+
+  return {
+    epistemic: wrapWithEpistemicEnvelope(
+      {
+        isClassicalCalculation: true,
+        hasMethodologicalCaveat: true,
+      },
+      {
+        conventionTags: [
+          `bridge:${bridge.bridgeReport.bridgeStatus}`,
+          `strength:${bridge.bridgeReport.canonicalStrengthStatus}`,
+          `node:${bridge.bridgeReport.nodeConvention}`,
+        ],
+        caveats: bridge.bridgeReport.caveats,
+      }
+    ),
+    data: {
+      bridgeProvenance: bridge.bridgeReport,
+      datasetManifestSummary: manifest
+        ? {
+            minimumChartReady: manifest.minimumChartReadiness.ready,
+            comprehensiveReady: manifest.comprehensiveFoundationalCompleteness.ready,
+            completenessRatio: manifest.comprehensiveFoundationalCompleteness.completenessRatio,
+            missingKeys: manifest.comprehensiveFoundationalCompleteness.missingOrUnresolvedKeys,
+            countsByStatus: manifest.countsByStatus,
+          }
+        : null,
+      birthDataIntegrityProfile: projections?.birth_data_integrity_profile.payload ?? null,
+      evidenceDependabilityExplorer: projections?.evidence_dependability_explorer.payload ?? null,
+      boundarySensitivityMap: projections?.boundary_sensitivity_map.payload ?? null,
+      stressTestingResults: projections?.natal_chart_stress_testing_results.payload ?? null,
+      robustNatalCore: projections?.robust_natal_core.payload ?? null,
+      conditionalAndSensitiveFindings:
+        projections?.conditional_and_sensitive_findings.payload ?? null,
+      methodologicalStabilityExplorer: projections?.methodological_stability_explorer.payload ?? null,
+      dependencyReliabilityTrace: projections?.dependency_reliability_trace.payload ?? null,
+      robustVsComprehensiveComparison:
+        projections?.robust_vs_comprehensive_comparison.payload ?? null,
+      q08Summary: q08Proj
+        ? {
+            overallComparisonTrustCeiling:
+              q07q08?.normalizedCanonical.dependabilityAndLineageSummary ?? null,
+            robustCore: q07q08?.normalizedCanonical.robustCoreSummary ?? null,
+          }
+        : null,
+    },
+  };
+}
+
+function projectPlanetsSlice(
+  engine: ChartIntelligenceEngineResult,
+  houseFrame: ChartIntelligenceHouseFrame,
+  laboratoryActive: boolean
+): ProjectedSlicePayload {
+  const { q02, q04, k01ToK07, k08, compiledChart } = engine;
+  const vedicPlanets = compiledChart?.layerBMaster.frames.vedicLahiri.data?.planets ?? [];
+  const bhavaPlanets = compiledChart?.layerBMaster.frames.bhavaChalit.data?.planets ?? [];
+  const kpPlanets = compiledChart?.layerBMaster.frames.kpPlacidus.data?.planets ?? [];
+  const canonicalStrength = compiledChart?.layerBMaster.canonicalStrength;
+
+  const classicalPlanets = Q02_CLASSICAL_PLANETS.map((planet: Q02ClassicalPlanet) => {
+    const entityRef = `planet:${planet}`;
+    const q02Forensic = q02?.expandedForensic.planetaryHealthProfiles[planet];
+    const q02Compact = q02?.normalizedCanonical.classicalPlanetsCompact[planet];
+    const q04Vector = q04?.normalizedCanonical.vectorsBySubject[planet as Q04PlanetarySubject];
+    const q04Forensic = q04?.expandedForensic.planetaryAuthorityProfiles[planet as Q04PlanetarySubject];
+    const vedicPos = vedicPlanets.find((p) => String(p.name) === planet) ?? null;
+    const bhavaPos = bhavaPlanets.find((p) => String(p.name) === planet) ?? null;
+    const kpPos = kpPlanets.find((p) => String(p.name) === planet) ?? null;
+    const k08Resp = k08?.responsibilityProfilesByPlanet[planet] ?? [];
+
+    const activeHouse =
+      houseFrame === 'sripati'
+        ? (bhavaPos?.house ?? q02Compact?.positionalAndDivisionalCompact.bhavaChalitHouse ?? vedicPos?.house ?? null)
+        : houseFrame === 'placidus'
+        ? (kpPos?.house ?? q02Compact?.positionalAndDivisionalCompact.kpHouse ?? vedicPos?.house ?? null)
+        : (vedicPos?.house ?? q02Compact?.positionalAndDivisionalCompact.d1House ?? null);
+
+    const phiDimensions = q02Compact?.dimensionRecordsCompact.map((d) => ({
+      dimensionId: d.dimensionId,
+      dimensionKey: d.dimensionKey,
+      property: d.property,
+      measurementState: d.measurementState,
+      trustCeiling: d.trustCeiling,
+      indicatorCount: d.indicatorSummaries.length,
+      indicators: d.indicatorSummaries.map((ind) => ({
+        key: ind.indicatorKey,
+        property: ind.property,
+        scaleType: ind.scaleType,
+        unit: ind.unit,
+        measurementState: ind.measurementState,
+        rawValue: ind.rawValue,
+        normalizedValue: ind.normalizedValue,
+      })),
+    })) ?? [];
+
+    const paiVector = q04Vector
+      ? Q04_DIMENSION_IDS.map((dimId) => {
+          const sym = Q04_DIMENSION_TO_VECTOR_SYMBOL[dimId];
+          const slot = q04Vector[sym];
+          return {
+            dimensionId: dimId,
+            symbol: sym,
+            measurementState: slot?.measurementState ?? 'missing',
+            scalarValue: slot?.scalarValue ?? null,
+            trustCeiling: slot?.trustCeiling ?? 'provisional',
+          };
+        })
+      : [];
+
+    const k03Ori = k01ToK07?.k03Authority.functionalOrientationProfiles?.[planet] ?? null;
+
+    return {
+      entityRef,
+      planet,
+      kind: 'classical_planet' as const,
+      canonicalCompositePhi: null,
+      canonicalCompositePai: null,
+      compositeAuthorized: false,
+      trustCeiling: q02Compact?.trustCeiling ?? 'provisional',
+      positions: {
+        sign: vedicPos?.sign ?? q02Compact?.positionalAndDivisionalCompact.d1Sign ?? null,
+        degreeInSign: vedicPos?.degreeInSign ?? null,
+        dms: vedicPos?.dms ?? null,
+        nakshatra: vedicPos?.nakshatra ?? null,
+        pada: vedicPos?.pada ?? null,
+        d1House: vedicPos?.house ?? q02Compact?.positionalAndDivisionalCompact.d1House ?? null,
+        sripatiHouse: bhavaPos?.house ?? q02Compact?.positionalAndDivisionalCompact.bhavaChalitHouse ?? null,
+        kpHouse: kpPos?.house ?? q02Compact?.positionalAndDivisionalCompact.kpHouse ?? null,
+        activeFrameHouse: activeHouse,
+        d1Dignity: q02Compact?.positionalAndDivisionalCompact.d1DignityLabel ?? vedicPos?.dignity ?? null,
+        d9Sign: q02Compact?.positionalAndDivisionalCompact.d9Sign ?? null,
+        d9Dignity: q02Compact?.positionalAndDivisionalCompact.d9DignityLabel ?? null,
+        isVargottama: q02Compact?.positionalAndDivisionalCompact.isVargottama ?? null,
+        isGandanta: q02Compact?.positionalAndDivisionalCompact.isGandanta ?? false,
+      },
+      operating: q02Compact?.operatingCompact ?? null,
+      shadbala: q02Compact?.shadbalaBphsVsModern ?? null,
+      ashtakavargaAndVimshopaka: q02Compact?.bavAndVimshopaka ?? null,
+      functionalOrientation: k03Ori
+        ? {
+            role: k03Ori.role ?? null,
+            governedHouses: k03Ori.directHouseLordships?.ruledHouses ?? [],
+            isYogakaraka: Boolean(k03Ori.yogakaraka),
+            isConditionalMaraka: Boolean(k03Ori.conditionalMaraka),
+          }
+        : null,
+      phiDimensions,
+      paiVector,
+      competingInfluences: q02Compact?.modificationsAndChannelsCompact ?? null,
+      fingerprints: q02Compact?.fingerprintsCompact ?? null,
+      k06OverlayTags: q02Compact?.k06OverlayTags ?? [],
+      k07LinkedCirsCount: q02Compact?.k07ConflictSummary.totalLinkedCirs ?? 0,
+      deliverabilityResponsibilitiesCount: k08Resp.length,
+      deliverabilityResponsibilities: k08Resp.slice(0, 6).map((r) => ({
+        responsibilityId: r.responsibilityId,
+        kind: r.responsibilityKind,
+        targetFunctionRef: r.targetFunctionRef,
+        orientation: r.orientation,
+        deliverabilityStatus: r.deliverabilityStatus,
+      })),
+      structuralCentrality: q04Forensic?.structuralCentrality ?? null,
+      experimentalSandboxNotes: laboratoryActive
+        ? q02Forensic?.contributionTraces ?? null
+        : null,
+    };
+  });
+
+  const lunarNodes = Q02_LUNAR_NODES.map((node: Q02LunarNode) => {
+    const entityRef = `planet:${node}`;
+    const nciForensic = q02?.expandedForensic.nodalConditionProfiles[node];
+    const nciCompact = q02?.normalizedCanonical.nodalProfilesCompact[node];
+    const q04Vector = q04?.normalizedCanonical.vectorsBySubject[node as Q04PlanetarySubject];
+    const vedicPos = vedicPlanets.find((p) => String(p.name) === node) ?? null;
+    const bhavaPos = bhavaPlanets.find((p) => String(p.name) === node) ?? null;
+    const kpPos = kpPlanets.find((p) => String(p.name) === node) ?? null;
+
+    const activeHouse =
+      houseFrame === 'sripati'
+        ? (bhavaPos?.house ?? vedicPos?.house ?? null)
+        : houseFrame === 'placidus'
+        ? (kpPos?.house ?? vedicPos?.house ?? null)
+        : (vedicPos?.house ?? null);
+
+    return {
+      entityRef,
+      planet: node,
+      kind: 'lunar_node' as const,
+      canonicalCompositeNci: null,
+      canonicalCompositePai: null,
+      compositeAuthorized: false,
+      shadbalaAndBavFabricated: false,
+      nodeCalculationConvention: nciCompact?.nodeCalculationConvention ?? 'mean',
+      reliabilityCeiling: nciCompact?.reliabilityCeiling ?? 'provisional',
+      positions: {
+        sign: vedicPos?.sign ?? null,
+        degreeInSign: vedicPos?.degreeInSign ?? null,
+        dms: vedicPos?.dms ?? null,
+        nakshatra: vedicPos?.nakshatra ?? null,
+        pada: vedicPos?.pada ?? null,
+        d1House: vedicPos?.house ?? null,
+        sripatiHouse: bhavaPos?.house ?? null,
+        kpHouse: kpPos?.house ?? null,
+        activeFrameHouse: activeHouse,
+      },
+      dimensions: nciCompact?.dimensionsCompact ?? [],
+      dispositorSummary: {
+        signDispositor: nciForensic?.signDispositor ?? null,
+        stellarDispositor: nciForensic?.stellarDispositor ?? null,
+      },
+      meanVsTrueSensitivity: nciCompact?.qs02MeanVsTrueSensitivity ?? null,
+      paiVector: q04Vector
+        ? Q04_DIMENSION_IDS.map((dimId) => {
+            const sym = Q04_DIMENSION_TO_VECTOR_SYMBOL[dimId];
+            const slot = q04Vector[sym];
+            return {
+              dimensionId: dimId,
+              symbol: sym,
+              measurementState: slot?.measurementState ?? 'not_applicable',
+              scalarValue: slot?.scalarValue ?? null,
+              trustCeiling: slot?.trustCeiling ?? 'provisional',
+            };
+          })
+        : [],
+      k06OverlayTags: nciCompact?.k06OverlayTags ?? [],
+      k07LinkedCirsCount: nciCompact?.k07LinkedCirsCount ?? 0,
+    };
+  });
+
+  const strengthPolicy = canonicalStrength?.selectionPolicy ?? null;
+  const strengthCaveats = strengthPolicy?.datasetSummaries
+    ? Array.from(
+        new Set(
+          Object.values(strengthPolicy.datasetSummaries).flatMap((d) => d.caveats ?? [])
+        )
+      )
+    : [];
+
+  return {
+    epistemic: wrapWithEpistemicEnvelope(
+      {
+        isMultidimensionalVector: true,
+        hasMethodologicalCaveat: engine.bridge.bridgeReport.bridgeStatus !== 'full_canonical',
+      },
+      {
+        conventionTags: [
+          `houseFrame:${houseFrame}`,
+          `node:${engine.bridge.bridgeReport.nodeConvention}`,
+          `canonicalStrength:${engine.bridge.bridgeReport.canonicalStrengthStatus}`,
+        ],
+        caveats: [
+          'PHI 5D (Classical 7) and NCI 7D (Lunar Nodes) are preserved as multidimensional vectors; canonical scalars remain null.',
+          ...strengthCaveats,
+        ],
+      }
+    ),
+    data: {
+      houseFrame,
+      classicalPlanets,
+      lunarNodes,
+      jointNodalAxisSummary: q02?.expandedForensic.jointNodalAxisSummary ?? null,
+      authorityDistribution: q04?.normalizedCanonical.authorityDistribution ?? null,
+      compatibleRankingsSummary: {
+        phiRankings: q02?.expandedForensic.comparativeIntelligence ?? null,
+        paiRankingsCount: q04?.expandedForensic.compatibleRankings?.length ?? 0,
+      },
+      canonicalStrengthSummary: canonicalStrength?.focused_consumption ?? null,
+    },
+  };
+}
+
+function projectAscendantSlice(
+  engine: ChartIntelligenceEngineResult,
+  laboratoryActive: boolean
+): ProjectedSlicePayload {
+  const { q03, compiledChart } = engine;
+  const vedic = compiledChart?.layerBMaster.frames.vedicLahiri.data;
+  const asc = vedic?.ascendant ?? null;
+  const fsp = q03?.expandedForensic.foundationalStructuralProfile;
+  const norm = q03?.normalizedCanonical;
+
+  const ahiVector = norm
+    ? Q03_DIMENSION_IDS.map((dimId) => {
+        const sym = Q03_DIMENSION_TO_VECTOR_SYMBOL[dimId];
+        const slot = norm.dimensionVector[sym];
+        return {
+          dimensionId: dimId,
+          symbol: sym,
+          measurementState: slot?.measurementState ?? 'missing',
+          scalarValue: slot?.scalarValue ?? null,
+          trustCeiling: slot?.trustCeiling ?? 'provisional',
+        };
+      })
+    : [];
+
+  return {
+    epistemic: wrapWithEpistemicEnvelope(
+      {
+        isMultidimensionalVector: true,
+        hasMethodologicalCaveat: true,
+      },
+      {
+        conventionTags: ['ascendant_not_planet', `ayanamsa:${engine.bridge.bridgeReport.ayanamsa}`],
+        caveats: [
+          'Ascendant (Lagna) is a foundational structural point—not a classical planet (zero Shadbala/combustion/retrogression).',
+          'Ascendant Health Index (AHI) measures chart-structural coherence only and makes zero medical, psychological, or longevity claims.',
+        ],
+      }
+    ),
+    data: {
+      entityRef: 'ascendant:Ascendant',
+      canonicalCompositeAhi: null,
+      compositeAuthorized: false,
+      ascendant: asc
+        ? {
+            sign: asc.sign ?? q03?.focusedConsumption.ascendantSign ?? null,
+            longitudeDeg: asc.longitude ?? q03?.focusedConsumption.ascendantLongitudeDeg ?? null,
+            degreeInSign: asc.degreeInSign ?? null,
+            dms: asc.dms ?? null,
+            nakshatra: asc.nakshatra ?? null,
+            nakshatraLord: asc.nakshatraLord ?? null,
+            pada: asc.pada ?? null,
+            subLord: asc.subLord ?? null,
+          }
+        : null,
+      lagneshPlanet: q03?.focusedConsumption.lagneshPlanet ?? null,
+      ahiVector,
+      positionalCondition: fsp?.ascendantPositionalCondition ?? null,
+      lagneshCondition: fsp?.lagneshIdentityAndHealthRefs ?? null,
+      firstHouseStructuralCondition: fsp?.firstHouseStructuralCondition ?? null,
+      ascendantLagneshAlignment: fsp?.ascendantLagneshAlignment ?? null,
+      kendraNetwork: fsp?.kendraNetwork ?? null,
+      trikonaNetwork: fsp?.trikonaNetwork ?? null,
+      referenceFrameworks: fsp?.referenceFrameworkComparison ?? null,
+      moonReferenceFoundation: fsp?.moonReferenceFoundation ?? null,
+      sunReferenceFoundation: fsp?.sunReferenceFoundation ?? null,
+      foundationalFingerprints: fsp?.foundationalFingerprints ?? null,
+      activeFingerprintIds: q03?.focusedConsumption.activeFingerprintIds ?? [],
+      dependabilitySummary: q03?.focusedConsumption.dependabilitySummary ?? null,
+      experimentalEvaluations: laboratoryActive
+        ? fsp?.compositeAhiAndReleaseEligibility.experimentalEvaluations ?? []
+        : [],
+    },
+  };
+}
+
+function projectHousesSlice(
+  engine: ChartIntelligenceEngineResult,
+  houseFrame: ChartIntelligenceHouseFrame
+): ProjectedSlicePayload {
+  const { compiledChart, k08, q07q08 } = engine;
+  const vedic = compiledChart?.layerBMaster.frames.vedicLahiri.data;
+  const bhava = compiledChart?.layerBMaster.frames.bhavaChalit.data;
+  const kp = compiledChart?.layerBMaster.frames.kpPlacidus.data;
+  const bhavabalaHouseStrengths =
+    compiledChart?.layerBMaster.canonicalStrength?.focused_consumption?.houseStrengths ?? null;
+
+  const vedicPlanets = vedic?.planets ?? [];
+  const bhavaPlanets = bhava?.planets ?? [];
+  const kpPlanets = kp?.planets ?? [];
+  const sav = vedic?.ashtakavarga?.sarvashtakavarga ?? [];
+  const ascSignIdx = Number((vedic?.ascendant as Record<string, unknown> | null)?.signIndex ?? 0);
+
+  const houses = Array.from({ length: 12 }, (_, idx) => {
+    const houseNumber = idx + 1;
+    const entityRef = `house:${houseNumber}`;
+    const k08House = k08?.houseDeliverabilityProfiles[houseNumber];
+    const q07HouseSummary = q07q08?.normalizedCanonical.houseSummaryByNumber[houseNumber];
+    const vedicHouse = (vedic?.houses ?? []).find((h) => Number(h.house ?? h.houseNumber) === houseNumber);
+    const kpCusp = (kp?.cusps ?? []).find((c) => Number(c.house ?? c.houseNumber) === houseNumber);
+    const bhavaHouse = (bhava?.houses ?? []).find((h) => Number(h.house ?? h.houseNumber) === houseNumber);
+    const bbEntry =
+      bhavabalaHouseStrengths?.[houseNumber as keyof typeof bhavabalaHouseStrengths] ?? null;
+
+    const wholeSignIdx = (ascSignIdx + idx) % 12;
+    const savBindus =
+      typeof q07HouseSummary?.savBindus === 'number'
+        ? q07HouseSummary.savBindus
+        : typeof sav[wholeSignIdx] === 'number'
+        ? sav[wholeSignIdx]
+        : null;
+
+    const framePlanets =
+      houseFrame === 'sripati'
+        ? bhavaPlanets.filter((p) => Number(p.house) === houseNumber)
+        : houseFrame === 'placidus'
+        ? kpPlanets.filter((p) => Number(p.house) === houseNumber)
+        : vedicPlanets.filter((p) => Number(p.house) === houseNumber);
+
+    const wholeSignOccupants = vedicPlanets
+      .filter((p) => Number(p.house) === houseNumber && String(p.name) !== 'Ascendant')
+      .map((p) => String(p.name));
+
+    const activeOccupants = framePlanets
+      .filter((p) => String(p.name) !== 'Ascendant')
+      .map((p) => String(p.name));
+
+    return {
+      houseNumber,
+      entityRef,
+      wholeSignName: k08House?.wholeSignName ?? (vedicHouse?.sign ? String(vedicHouse.sign) : null),
+      bhaveshaSubject: k08House?.bhaveshaSubject ?? q07HouseSummary?.lordPlanet ?? null,
+      bhaveshaPlacedInHouse: k08House?.framesPreserved.wholeSignLordPlacedInHouse ?? null,
+      activeFrame: houseFrame,
+      activeFrameSign:
+        houseFrame === 'placidus'
+          ? (kpCusp?.sign ? String(kpCusp.sign) : k08House?.wholeSignName ?? null)
+          : houseFrame === 'sripati'
+          ? (bhavaHouse?.sign ? String(bhavaHouse.sign) : k08House?.wholeSignName ?? null)
+          : k08House?.wholeSignName ?? null,
+      cuspDetails: {
+        kpLongitudeDeg: kpCusp?.longitude ?? null,
+        kpSign: kpCusp?.sign ?? null,
+        kpStarLord: kpCusp?.starLord ?? null,
+        kpSubLord: kpCusp?.subLord ?? k08House?.framesPreserved.kpCuspalSubLord ?? null,
+        sripatiMidpointDeg: bhavaHouse?.midpointLongitude ?? bhavaHouse?.cuspLongitude ?? null,
+      },
+      bhavabalaVirupas:
+        k08House?.dimensions.bhavabalaVirupas ??
+        q07HouseSummary?.bhavabalaTotalVirupas ??
+        bbEntry?.bhavabalaTotalVirupas ??
+        null,
+      bhavabalaRupas: bbEntry?.bhavabalaTotalRupas ?? null,
+      savBindus,
+      wholeSignOccupants,
+      activeOccupants,
+      shiftedFromWholeSign:
+        houseFrame === 'sripati'
+          ? k08House?.framesPreserved.sripatiShiftedOccupants ?? []
+          : houseFrame === 'placidus'
+          ? k08House?.framesPreserved.kpShiftedOccupants ?? []
+          : [],
+      deliverabilityStatus: k08House?.deliverabilityStatus ?? 'indeterminate',
+      orientation: k08House?.orientation ?? 'neutral_or_structural',
+      dimensions: k08House?.dimensions ?? null,
+      supportingChannels: k08House?.supportingChannels ?? [],
+      constrainingChannels: k08House?.constrainingChannels ?? [],
+      residualConstraints: k08House?.residualConstraints ?? [],
+      connectedHouseNumbers: k08House?.connectedHouseNumbers ?? [],
+    };
+  });
+
+  return {
+    epistemic: wrapWithEpistemicEnvelope(
+      {
+        isMultidimensionalVector: true,
+        hasMethodologicalCaveat: houseFrame !== 'whole_sign',
+      },
+      {
+        conventionTags: [
+          `houseFrame:${houseFrame}`,
+          `bhavabala:${engine.bridge.bridgeReport.canonicalStrengthStatus}`,
+        ],
+        caveats: [
+          'Whole-Sign, Sripati Bhava Chalit, and KP Placidus house placements are preserved separately and never averaged.',
+          'Canonical House Strength/Vulnerability scalar indices remain null (A08 multi-axis profile).',
+        ],
+      }
+    ),
+    data: {
+      houseFrame,
+      canonicalCompositeHouse: null,
+      compositeAuthorized: false,
+      sripatiAvailable: engine.bridge.bridgeReport.houseFrameSupport.sripati,
+      placidusKpAvailable: engine.bridge.bridgeReport.houseFrameSupport.placidusKp,
+      houses,
+    },
+  };
+}
+
+function projectVargasSlice(engine: ChartIntelligenceEngineResult): ProjectedSlicePayload {
+  const { compiledChart, q02 } = engine;
+  const vargas = compiledChart?.layerBMaster.frames.vedicLahiri.data?.vargas ?? null;
+  const chartsByDivision = vargas?.chartsByDivision ?? {};
+  const vimshopaka = compiledChart?.layerBMaster.localModules?.vimshopakaBala?.data ?? null;
+
+  const divisions = Object.entries(chartsByDivision).map(([divKey, chart]) => {
+    const placements = Array.isArray((chart as Record<string, unknown>).placements)
+      ? ((chart as Record<string, unknown>).placements as Array<Record<string, unknown>>)
+      : [];
+    return {
+      division: divKey,
+      ascendantSign: (chart as Record<string, unknown>).ascendantSign ?? null,
+      ascendantSignIndex: (chart as Record<string, unknown>).ascendantSignIndex ?? null,
+      placements,
+    };
+  });
+
+  const d1VsD9Comparisons = Q02_CLASSICAL_PLANETS.map((planet) => {
+    const compact = q02?.normalizedCanonical.classicalPlanetsCompact[planet];
+    return {
+      entityRef: `planet:${planet}`,
+      planet,
+      d1Sign: compact?.positionalAndDivisionalCompact.d1Sign ?? null,
+      d1Dignity: compact?.positionalAndDivisionalCompact.d1DignityLabel ?? null,
+      d9Sign: compact?.positionalAndDivisionalCompact.d9Sign ?? null,
+      d9Dignity: compact?.positionalAndDivisionalCompact.d9DignityLabel ?? null,
+      isVargottama: compact?.positionalAndDivisionalCompact.isVargottama ?? null,
+      divisionalClassification:
+        compact?.positionalAndDivisionalCompact.divisionalClassification ?? 'unavailable',
+      vimshopakaRatio: compact?.bavAndVimshopaka.vimshopakaRatio ?? null,
+      highestVimshopakaScheme: compact?.bavAndVimshopaka.highestVimshopakaScheme ?? null,
+    };
+  });
+
+  return {
+    epistemic: wrapWithEpistemicEnvelope(
+      {
+        isClassicalCalculation: true,
+        hasMethodologicalCaveat: true,
+      },
+      {
+        conventionTags: ['varga_isolation', 'zero_varga_averaging'],
+        caveats: [
+          'Divisional charts (D1, D9, D10, D7, D2, etc.) retain isolated domain purposes; D9 support never automatically cancels D1 constraints.',
+        ],
+      }
+    ),
+    data: {
+      supportedCount: vargas?.supportedCount ?? divisions.length,
+      divisionsReturned: vargas?.divisionsReturned ?? Object.keys(chartsByDivision),
+      divisions,
+      d1VsD9Comparisons,
+      vimshopakaSummary: vimshopaka,
+    },
+  };
+}
+
+function projectDispositorsSlice(engine: ChartIntelligenceEngineResult): ProjectedSlicePayload {
+  const { k01ToK07 } = engine;
+  const disp = k01ToK07?.k04Relational.dispositorAnalysis;
+  const d1 = disp?.primaryD1Frame ?? disp?.frames?.vedic_lahiri;
+  const d9 = disp?.frames?.['vedic_lahiri:D9'];
+
+  const subjectDependencies = Object.values(d1?.subjectProfiles ?? {}).map((sp) => ({
+    entityRef: `planet:${sp.subject}`,
+    subject: sp.subject,
+    directDispositorSubject: sp.directDispositorSubject,
+    sccId: sp.sccId,
+    sccMembers: sp.sccMembers,
+    hopsToTerminalBasin: sp.properties.depth.hopsToTerminalBasin,
+    isSelfDisposited: sp.properties.depth.isSelfDisposited,
+    isInCycle: sp.properties.depth.isInCycle,
+    isTerminalSinkMember: sp.properties.depth.isTerminalSinkMember,
+    directDependentsCount: sp.properties.breadth.directDependentsCount,
+    totalUpstreamDependentCount: sp.properties.breadth.totalUpstreamDependentCount,
+    inParivartana: sp.properties.redundancy.inParivartana,
+    parivartanaPartners: sp.properties.redundancy.parivartanaPartnerEntityIds,
+    qualitativeSummary: sp.properties.quality.qualitativeSummary,
+    terminalBasinKind: sp.properties.concentration.terminalBasinKind,
+  }));
+
+  return {
+    epistemic: wrapWithEpistemicEnvelope(
+      {
+        measurementState: 'measured',
+        trustCeiling: 'usable',
+      },
+      {
+        conventionTags: ['tarjan_scc', 'non_recursive_phi_guard'],
+        caveats: [
+          'Dependency Concentration Index (DCI) and Tarjan SCC basins describe structural topology neutrally; cyclic dependency does not imply weakness or amplify scores.',
+        ],
+      }
+    ),
+    data: {
+      d1Dispositor: d1
+        ? {
+            dci: d1.dci,
+            hasSingleFinalDispositor: d1.hasSingleFinalDispositor,
+            singleFinalDispositorEntityId: d1.singleFinalDispositorEntityId,
+            multipleTerminalBasinsDetected: d1.multipleTerminalBasinsDetected,
+            selfDispositedEntities: d1.selfDispositedEntities,
+            mutualDispositorPairs: d1.mutualDispositorPairs,
+            closedMultiPlanetCycles: d1.closedMultiPlanetCycles,
+            terminalBasins: d1.terminalBasins,
+            subjectDependencies,
+          }
+        : null,
+      d9DispositorSummary: d9
+        ? {
+            dci: d9.dci,
+            hasSingleFinalDispositor: d9.hasSingleFinalDispositor,
+            singleFinalDispositorEntityId: d9.singleFinalDispositorEntityId,
+            mutualDispositorPairs: d9.mutualDispositorPairs,
+            closedMultiPlanetCycles: d9.closedMultiPlanetCycles,
+          }
+        : null,
+      cyclicSafeguardsApplied:
+        k01ToK07?.k05Interaction.dependencyTransmissionRecords.cyclicDispositorSafeguards ?? [],
+    },
+  };
+}
+
+function projectStructuralSlice(engine: ChartIntelligenceEngineResult): ProjectedSlicePayload {
+  const { k01ToK07 } = engine;
+  const k06 = k01ToK07?.k06Structural;
+  const nss = k06?.natalStructuralSignature;
+
+  return {
+    epistemic: wrapWithEpistemicEnvelope(
+      {
+        isMultidimensionalVector: true,
+        hasMethodologicalCaveat: false,
+      },
+      {
+        conventionTags: ['k06_nss', '16_structural_dimensions'],
+        caveats: [
+          'Structural dominance, concentration (Herfindahl C = sum p_i^2), and bottlenecks describe chart topology without predictive bias.',
+        ],
+      }
+    ),
+    data: {
+      collectivePlanetaryCores: nss?.dependencyArchitecture.collectivePlanetaryCores ?? [],
+      authorityConcentration: nss?.authorityDistribution ?? null,
+      criticalityProfile: nss?.criticalityProfile ?? [],
+      bottlenecks: nss?.vulnerabilityProfile.bottlenecks ?? [],
+      emergentPatterns: nss?.robustnessProfile.emergentPatterns ?? [],
+      houseInterconnectionSummary: nss?.houseArchitecture
+        ? {
+            houseCount: Object.keys(nss.houseArchitecture.houseRecords ?? {}).length,
+            nonZeroHimEdgesCount:
+              k01ToK07?.manifest.summaryCounts.k06HimNonZeroEdgesCount ?? 0,
+            himEdgesPreview: (nss.houseArchitecture.houseInterconnectionMatrix?.cells ?? []).slice(
+              0,
+              24
+            ),
+          }
+        : null,
+      structuralFindings: (k06?.findings ?? []).slice(0, 30),
+    },
+  };
+}
+
+function projectYogasDoshasSlice(engine: ChartIntelligenceEngineResult): ProjectedSlicePayload {
+  const { q05q06 } = engine;
+  const expanded = q05q06?.expandedForensic;
+  const norm = q05q06?.normalizedCanonical;
+
+  const allConfigs = safeArray(expanded?.configurations);
+  const dualRecords = expanded?.dependabilityAndDualViews.recordsByConfigurationId ?? {};
+  const yogas = allConfigs
+    .filter((c) => c.polarClass === 'yoga')
+    .map((cfg) => {
+      const vecEntry = norm?.yogaVectorsByConfigId[cfg.configurationId];
+      const profile = expanded?.yogaProfiles[cfg.configurationId];
+      const dualRec = dualRecords[cfg.configurationId];
+      const cfgTrust = cfg.dependability.overallDependabilityCeiling;
+      return {
+        entityRef: `config:${cfg.configurationId}`,
+        configurationId: cfg.configurationId,
+        name: cfg.name,
+        category: cfg.configurationFamily,
+        chartFrame: cfg.chartFrame,
+        qualificationState: cfg.qualificationState,
+        strictViewQualificationState:
+          dualRec?.strictViewQualificationState ?? cfg.qualificationState,
+        purityClass: cfg.purityClass,
+        conditionCoverageRatio: cfg.conditionCoverageRatio,
+        dependabilityCeiling: cfgTrust,
+        affectedByProvisionalEvidence: cfg.dependability.provisionalEvidenceIds.length > 0,
+        canonicalCompositeYsi: null,
+        compositeAuthorized: false,
+        participants: cfg.participants,
+        activeFingerprints: vecEntry?.activeFingerprints ?? [],
+        vector: Q05_DIMENSION_IDS.map((dimId) => {
+          const slot = vecEntry?.vector?.[dimId];
+          return {
+            dimensionId: dimId,
+            measurementState: slot?.measurementState ?? 'missing',
+            scalarValue: slot?.scalarValue ?? null,
+            trustCeiling: slot?.trustCeiling ?? cfgTrust,
+          };
+        }),
+        limitations: cfg.limitations,
+        structuralSignificance: cfg.structuralSignificance,
+        reinforcementSummary: profile?.reinforcementSummary ?? null,
+        residualSummary: profile?.residualSummary ?? null,
+      };
+    });
+
+  const doshas = allConfigs
+    .filter((c) => c.polarClass === 'dosha')
+    .map((cfg) => {
+      const vecEntry = norm?.doshaVectorsByConfigId[cfg.configurationId];
+      const profile = expanded?.doshaProfiles[cfg.configurationId];
+      const dualRec = dualRecords[cfg.configurationId];
+      const cfgTrust = cfg.dependability.overallDependabilityCeiling;
+      return {
+        entityRef: `config:${cfg.configurationId}`,
+        configurationId: cfg.configurationId,
+        name: cfg.name,
+        category: cfg.configurationFamily,
+        chartFrame: cfg.chartFrame,
+        qualificationState: cfg.qualificationState,
+        strictViewQualificationState:
+          dualRec?.strictViewQualificationState ?? cfg.qualificationState,
+        purityClass: cfg.purityClass,
+        dependabilityCeiling: cfgTrust,
+        affectedByProvisionalEvidence: cfg.dependability.provisionalEvidenceIds.length > 0,
+        canonicalCompositeDsi: null,
+        compositeAuthorized: false,
+        participants: cfg.participants,
+        activeFingerprints: vecEntry?.activeFingerprints ?? [],
+        originalConditionSummary: vecEntry?.originalConditionSummary ?? null,
+        residualStatus: vecEntry?.residualStatus ?? 'unresolved',
+        qualifiedCancellationApplied: vecEntry?.qualifiedCancellationApplied ?? false,
+        hasIndependentCompensation: vecEntry?.hasIndependentCompensation ?? false,
+        vector: Q06_DIMENSION_IDS.map((dimId) => {
+          const slot = vecEntry?.vector?.[dimId];
+          return {
+            dimensionId: dimId,
+            measurementState: slot?.measurementState ?? 'missing',
+            scalarValue: slot?.scalarValue ?? null,
+            trustCeiling: slot?.trustCeiling ?? cfgTrust,
+          };
+        }),
+        originalCondition: profile?.originalCondition ?? null,
+        residualCondition: profile?.residualCondition ?? null,
+        mitigationCancellation: profile?.mitigationCancellationTransformation ?? null,
+        independentCompensation: profile?.independentCompensation ?? null,
+        limitations: cfg.limitations,
+      };
+    });
+
+  return {
+    epistemic: wrapWithEpistemicEnvelope(
+      {
+        isMultidimensionalVector: true,
+        hasMethodologicalCaveat: true,
+      },
+      {
+        conventionTags: ['i01_three_valued_logic', 'non_subtraction_yoga_dosha'],
+        caveats: [
+          'Yogas and Doshas are evaluated independently using 3-valued logic (true / false / indeterminate). Coexistence never performs Yoga minus Dosha subtraction.',
+          'Dosha mitigation or cancellation preserves the original baseline condition transparently alongside residual severity.',
+        ],
+      }
+    ),
+    data: {
+      canonicalCompositeYsi: null,
+      canonicalCompositeDsi: null,
+      compositeAuthorized: false,
+      coverageSummary: norm?.coverageSummary ?? null,
+      yogas,
+      doshas,
+      clusters: expanded?.clusters ?? [],
+      coexistenceInteractions: norm?.coexistenceInteractions ?? [],
+      dualViews: norm?.dualViews ?? null,
+    },
+  };
+}
+
+function projectModificationsSlice(engine: ChartIntelligenceEngineResult): ProjectedSlicePayload {
+  const { k01ToK07 } = engine;
+  const k05 = k01ToK07?.k05Interaction;
+
+  return {
+    epistemic: wrapWithEpistemicEnvelope(
+      {
+        isClassicalCalculation: true,
+        hasMethodologicalCaveat: true,
+      },
+      {
+        conventionTags: ['i05_vs_i06_distinction', 'non_destructive_pml'],
+        caveats: [
+          'Original planetary or configuration baseline condition is never overwritten when K05 mitigation/cancellation applies.',
+          'Provisional evidence triggers conditional pathways cleanly without fabricating verified cancellation.',
+          'I05 (qualified cancellation/mitigation) is separated strictly from I06 (independent compensating support).',
+        ],
+      }
+    ),
+    data: {
+      pmlEntries: k05?.pml.entries ?? [],
+      neechaBhangaAudit: k05?.neechaBhangaAudit ?? null,
+      configurationIntegrityRecords: k05?.configurationIntegrityRecords ?? [],
+      cyclicDispositorSafeguards: k05?.dependencyTransmissionRecords.cyclicDispositorSafeguards ?? [],
+      unresolvedRequirements: k05?.unresolvedRequirements ?? [],
+    },
+  };
+}
+
+function projectConflictsSlice(engine: ChartIntelligenceEngineResult): ProjectedSlicePayload {
+  const { k01ToK07 } = engine;
+  const k07 = k01ToK07?.k07Conflict;
+
+  return {
+    epistemic: wrapWithEpistemicEnvelope(
+      {
+        isMultidimensionalVector: true,
+        hasMethodologicalCaveat: true,
+      },
+      {
+        conventionTags: ['k07_competing_channels', 'never_average_contradictions'],
+        caveats: [
+          'Competing influences across K07 families (CF01–CF14) preserve supporting and constraining poles explicitly rather than cancelling them into a net score.',
+        ],
+      }
+    ),
+    data: {
+      conflictFamiliesCatalog: K07_CONFLICT_FAMILY_CATALOG,
+      totalCirs: k07?.cirRecords?.length ?? 0,
+      cirRecords: (k07?.cirRecords ?? []).map((cir) => ({
+        cirId: cir.conflictId,
+        familyId: cir.primaryConflictFamily,
+        relationshipClass: cir.relationshipClass,
+        proposition: cir.propositionRef,
+        entitiesInvolved: cir.subjects,
+        poleA: cir.structuredRationale.sideASummary,
+        poleB: cir.structuredRationale.sideBSummary,
+        materialSignificance: cir.intensityVsSignificance?.structuralSignificance ?? null,
+        unresolved: cir.reconciliationStatus === 'unresolved',
+        reconciliationRefs: cir.reconciliationRefs,
+      })),
+      reconciliationRecords: (k07?.reconciliationExecutionRecords ?? []).slice(0, 40),
+      fourAxisStatusDistribution: k07?.fourAxisStatusDistribution ?? null,
+      activeNcsFingerprints: Object.values(k07?.natalConflictSignature?.fingerprints ?? {}).filter(
+        (f) => f.active
+      ),
+      conflictClusters: k07?.conflictDependencyGraph?.clusters ?? [],
+    },
+  };
+}
+
+function projectDeliverabilitySlice(engine: ChartIntelligenceEngineResult): ProjectedSlicePayload {
+  const { k08 } = engine;
+  const nds = k08?.natalDeliverabilitySignature;
+
+  return {
+    epistemic: wrapWithEpistemicEnvelope(
+      {
+        isMultidimensionalVector: true,
+        hasMethodologicalCaveat: true,
+      },
+      {
+        conventionTags: ['k08_natal_deliverability', 'independent_from_dasha'],
+        caveats: [
+          'Natal deliverability evaluates structural pathway readiness independently of current Dasha/Gochar timing.',
+          'Canonical Universal Deliverability Score remains null until empirical validation.',
+        ],
+      }
+    ),
+    data: {
+      canonicalUniversalDeliverabilityScore: null,
+      compositeAuthorized: false,
+      independentFromTemporalDasha: true,
+      fingerprints: (nds?.fingerprints ?? []).filter((f) => f.active),
+      prerequisiteLedger: k08?.prerequisiteLedger ?? null,
+      bottlenecks: k08?.bottlenecks ?? [],
+      potentialDeliverabilityMatrix: k08?.potentialDeliverabilityMatrix ?? [],
+      pathwayOverlaps: (k08?.pathwayOverlaps ?? []).slice(0, 20),
+      dependencyConcentrations: k08?.dependencyConcentrations ?? [],
+      competingAxesPreserved: nds?.competingAxesPreserved ?? [],
+      residualLimitations: nds?.residualLimitations ?? [],
+      stressTestScenarios: k08?.stressTestScenarios ?? [],
+    },
+  };
+}
+
+function projectDomainsSlice(engine: ChartIntelligenceEngineResult): ProjectedSlicePayload {
+  const { k08, k09 } = engine;
+
+  const domains = K08_DOMAIN_IDS.map((domainId) => {
+    const profile = k08?.domainDeliverability[domainId];
+    const temporal = k09?.domainTemporalMatrix.domains[domainId];
+    const meta = DOMAIN_LABELS[domainId];
+
+    return {
+      entityRef: `domain:${domainId}`,
+      domainId,
+      title: meta.title,
+      subtitle: meta.subtitle,
+      natalDeliverabilityStatus: profile?.functionalDeliverabilitySummary ?? 'indeterminate',
+      structuralResilienceNote: profile?.structuralResilienceNote ?? '',
+      supportingArchitectureRefs: profile?.supportingArchitectureRefs ?? [],
+      constrainingArchitectureRefs: profile?.constrainingArchitectureRefs ?? [],
+      criticalDependencyRefs: profile?.criticalDependencyRefs ?? [],
+      subfunctions: (profile?.subfunctions ?? []).map((sf) => ({
+        subfunctionId: sf.subfunctionId,
+        label: sf.label,
+        primaryHouses: sf.primaryHouses,
+        deliverabilityStatus: sf.deliverabilityStatus,
+        possibilitySupport: sf.possibilitySupport,
+        supportChannelSummary: sf.supportChannelSummary,
+        constraintChannelSummary: sf.constraintChannelSummary,
+        disclaimers: sf.disclaimers,
+      })),
+      temporalOverlay: temporal
+        ? {
+            dynamicTemporalQualification: temporal.dynamicTemporalQualification,
+            activeSupportSignals: temporal.activeSupportSignals,
+            activeConstraintSignals: temporal.activeConstraintSignals,
+            activeTransitInteractions: temporal.activeTransitInteractions,
+            natalNonCreationEnforced: true,
+            subfunctionHighlights: temporal.subfunctionHighlights,
+          }
+        : null,
+    };
+  });
+
+  return {
+    epistemic: wrapWithEpistemicEnvelope(
+      {
+        isMultidimensionalVector: true,
+        hasMethodologicalCaveat: true,
+      },
+      {
+        conventionTags: ['dual_channel_ds_dc', 'natal_non_creation_enforced'],
+        caveats: [
+          'Every domain preserves supporting (D_S) and constraining (D_C) channels separately without net collapse.',
+          'Dynamic temporal qualification never overrides blocked or absent natal foundations.',
+        ],
+      }
+    ),
+    data: {
+      domains,
+      domainPlanetMatrix: k08?.domainPlanetMatrix ?? [],
+      referenceDateIso: engine.targetDateIso,
+    },
+  };
+}
+
+function projectTemporalSlice(engine: ChartIntelligenceEngineResult): ProjectedSlicePayload {
+  const { k09, targetDateIso, targetUtcIso } = engine;
+
+  return {
+    epistemic: wrapWithEpistemicEnvelope(
+      {
+        isClassicalCalculation: true,
+        hasMethodologicalCaveat: true,
+      },
+      {
+        conventionTags: [
+          `targetDate:${targetDateIso}`,
+          'no_p_d_a_scalar',
+          'half_open_intervals',
+        ],
+        caveats: [
+          'Timing models represent structural activation corridors F(t) = (P, D, A(t), R(t), C(t), U(t)) and never guaranteed life events.',
+          ...(k09?.ephemerisCapabilities.capabilityDisclosureTags ?? []),
+        ],
+      }
+    ),
+    data: {
+      canonicalUniversalActivationScore: null,
+      compositeAuthorized: false,
+      natalImmutabilityVerified: k09?.natalImmutabilityVerified ?? true,
+      referenceDateIso: targetDateIso,
+      targetUtcIso,
+      dashaYearConventionDays: k09?.dashaYearConventionDays ?? 365.24219,
+      activeStack: k09?.activeStack ?? null,
+      activeIntervals: k09?.activeIntervals ?? [],
+      periodLordDossiers: k09?.periodLordDossiers ?? [],
+      coPeriodInteractions: k09?.coPeriodMatrix?.cells ?? [],
+      configurationActivations: k09?.configurationActivations ?? [],
+      dependencyActivations: k09?.dependencyActivations ?? [],
+      transitStates: k09?.transitStates ?? [],
+      transitInteractions: (k09?.transitInteractions ?? []).slice(0, 36),
+      transitPeriodAlignments: k09?.transitPeriodAlignments ?? [],
+      clockRegistry: k09?.clockRegistry ?? [],
+      temporalConvergences: k09?.temporalConvergences ?? [],
+      conflictReconciliationLedger: k09?.conflictReconciliationLedger ?? null,
+      analyticalTemporalWindows: k09?.analyticalTemporalWindows ?? [],
+      upcomingTransitions: k09?.transitions ?? [],
+      persistenceProfiles: k09?.persistenceProfiles ?? [],
+      sensitivityReport: k09?.sensitivityReport ?? null,
+      fingerprints: (k09?.fingerprints ?? []).filter((f) => f.active),
+      ephemerisCapabilities: k09?.ephemerisCapabilities ?? null,
+    },
+  };
+}
+
+function projectLabModelsSlice(engine: ChartIntelligenceEngineResult): ProjectedSlicePayload {
+  const { q02, q03, q04, q05q06 } = engine;
+
+  return {
+    epistemic: wrapWithEpistemicEnvelope(
+      {
+        isExperimental: true,
+        compositeAuthorized: false,
+      },
+      {
+        conventionTags: ['admin_only_laboratory', `register:${DEV08A_CLOSURE_VERSION}`],
+        caveats: [
+          'Sandbox Experimental Mathematical Models are strictly unapproved for consumer release (`compositeAuthorized: false`, `empiricalStatus: not_validated`).',
+        ],
+      }
+    ),
+    data: {
+      registerVersion: DEV08A_CLOSURE_VERSION,
+      models: Object.values(DEV08A_EXPERIMENTAL_MATHEMATICAL_MODEL_REGISTER.modelsById),
+      recommendedByFamily:
+        DEV08A_EXPERIMENTAL_MATHEMATICAL_MODEL_REGISTER.recommendedExperimentalIdByFamily,
+      liveChartSandboxEvaluations: {
+        q02PhiPolicies: q02?.expandedForensic.experimentalLaboratory.defaultCandidatePolicyEvaluations ?? [],
+        q03AhiEvaluations:
+          q03?.expandedForensic.foundationalStructuralProfile.compositeAhiAndReleaseEligibility
+            .experimentalEvaluations ?? [],
+        q04PaiEvaluations: Q04_ELIGIBLE_PLANETARY_SUBJECTS.map((sub) => ({
+          subject: sub,
+          evaluations:
+            q04?.expandedForensic.planetaryAuthorityProfiles[sub]?.compositePaiAndReleaseEligibility
+              .experimentalEvaluations ?? [],
+        })),
+        q05q06Evaluations: q05q06?.expandedForensic.experimentalEvaluations ?? [],
+      },
+    },
+  };
+}
+
+function projectLabRefinementsSlice(engine: ChartIntelligenceEngineResult): ProjectedSlicePayload {
+  const { q07q08 } = engine;
+
+  return {
+    epistemic: wrapWithEpistemicEnvelope(
+      {
+        hasMethodologicalCaveat: true,
+        trustCeiling: 'provisional',
+      },
+      {
+        conventionTags: ['admin_only_laboratory', 'oar_01_to_oar_10'],
+        caveats: [
+          'Open Analytical Refinements (OAR-01..OAR-10) track ongoing methodological investigations from DEV08-A.',
+        ],
+      }
+    ),
+    data: {
+      registerVersion: DEV08A_CLOSURE_VERSION,
+      refinementRegister: DEV08A_OUTSTANDING_REFINEMENT_REGISTER,
+      canonicalStrengthIssues:
+        q07q08?.sharedMetadata.canonicalStrengthIssueRegister ?? [],
+      carryForwardRegister: q07q08?.sharedMetadata.carryForwardRegister ?? [],
+      modelApprovalRegister: q07q08?.sharedMetadata.modelApprovalRegister ?? [],
+    },
+  };
+}
+
+export function projectChartIntelligenceSlice(
+  engine: ChartIntelligenceEngineResult,
+  sliceKey: ChartIntelligenceSliceKey,
+  options?: {
+    houseFrame?: ChartIntelligenceHouseFrame;
+    laboratoryActive?: boolean;
+  }
+): ProjectedSlicePayload {
+  const houseFrame = options?.houseFrame ?? 'whole_sign';
+  const laboratoryActive = Boolean(options?.laboratoryActive);
+
+  if (sliceKey === 'lab_models') {
+    return projectLabModelsSlice(engine);
+  }
+  if (sliceKey === 'lab_refinements') {
+    return projectLabRefinementsSlice(engine);
+  }
+
+  if (!engine.compiledChart && sliceKey !== 'dependability') {
+    return getInsufficientSlice(sliceKey, engine);
+  }
+
+  switch (sliceKey) {
+    case 'overview':
+      return projectOverviewSlice(engine);
+    case 'dependability':
+      return projectDependabilitySlice(engine);
+    case 'planets':
+      return projectPlanetsSlice(engine, houseFrame, laboratoryActive);
+    case 'ascendant':
+      return projectAscendantSlice(engine, laboratoryActive);
+    case 'houses':
+      return projectHousesSlice(engine, houseFrame);
+    case 'vargas':
+      return projectVargasSlice(engine);
+    case 'dispositors':
+      return projectDispositorsSlice(engine);
+    case 'structural':
+      return projectStructuralSlice(engine);
+    case 'yogas_doshas':
+      return projectYogasDoshasSlice(engine);
+    case 'modifications':
+      return projectModificationsSlice(engine);
+    case 'conflicts':
+      return projectConflictsSlice(engine);
+    case 'deliverability':
+      return projectDeliverabilitySlice(engine);
+    case 'domains':
+      return projectDomainsSlice(engine);
+    case 'temporal':
+      return projectTemporalSlice(engine);
+    default:
+      return getInsufficientSlice(sliceKey, engine);
+  }
+}
+
+export function buildAllNatalSlicesMap(
+  engine: ChartIntelligenceEngineResult
+): Record<string, ProjectedSlicePayload> {
+  const natalSliceKeys: ChartIntelligenceSliceKey[] = [
+    'overview',
+    'dependability',
+    'planets',
+    'ascendant',
+    'houses',
+    'vargas',
+    'dispositors',
+    'structural',
+    'yogas_doshas',
+    'modifications',
+    'conflicts',
+    'deliverability',
+  ];
+
+  const map: Record<string, ProjectedSlicePayload> = {};
+  for (const key of natalSliceKeys) {
+    map[key] = projectChartIntelligenceSlice(engine, key, {
+      houseFrame: 'whole_sign',
+      laboratoryActive: false,
+    });
+  }
+  return map;
+}

@@ -16,6 +16,7 @@ import {
   X,
   Check,
   ArrowRight,
+  Compass,
 } from 'lucide-react';
 import { useAuth } from './AuthContext';
 import ChartViewer, {
@@ -559,6 +560,14 @@ const ProfileManager: React.FC = () => {
             <span>Back to Profiles</span>
           </button>
           <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={() => navigate(`/app/intelligence/${selectedProfile.id}`)}
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#3D3830]/15 bg-[#FDFBF7] px-3.5 py-1.5 text-xs font-medium text-[#3D3830] hover:bg-[#F1ECE3] transition-colors cursor-pointer"
+            >
+              <Compass className="h-3.5 w-3.5 text-[#8B7355]" />
+              <span>Chart Intelligence</span>
+            </button>
             <button
               type="button"
               onClick={() => setLifeContextTarget(selectedProfile)}

@@ -1,0 +1,184 @@
+import React from 'react';
+
+export interface ClockLaneTrack {
+  clockId: string;
+  clockName: string;
+  activeLabel: string;
+  startIso?: string;
+  endIso?: string;
+  progressFraction?: number;
+  supportTone?: 'support' | 'constraint' | 'neutral';
+  entityRef?: string;
+}
+
+export interface TemporalWindowMarker {
+  id: string;
+  label: string;
+  kind: 'W_core' | 'W_envelope';
+  supportScore: number; // 0..1
+  constraintScore: number; // 0..1
+  rangeLabel: string;
+  summary?: string;
+}
+
+export interface MultiClockSwimlaneProps {
+  referenceDateIso: string;
+  tracks: ClockLaneTrack[];
+  windows?: TemporalWindowMarker[];
+  onSelectTrack?: (track: ClockLaneTrack) => void;
+}
+
+const MultiClockSwimlane: React.FC<MultiClockSwimlaneProps> = ({
+  referenceDateIso,
+  tracks,
+  windows = [],
+  onSelectTrack,
+}) => {
+  return (
+    <div className="rounded-3xl bg-gradient-to-br from-[#1F2229] to-[#292D36] p-5 sm:p-6 text-[#F4EFE6] space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <p className="text-[11px] uppercase tracking-wider text-[#B8965A] font-medium">
+            Synchronized Timing Clocks · Target {referenceDateIso}
+          </p>
+          <h3 className="font-['Cormorant_Garamond',serif] text-2xl font-medium">
+            Multi-Clock Convergence & Support/Constraint Ribbon
+          </h3>
+        </div>
+        <div className="flex flex-wrap items-center gap-3 text-[11px] text-[#F4EFE6]/75">
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2 w-2 rounded-full bg-[#2D6A4F]" />
+            <span>T_S(t) Support</span>
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2 w-2 rounded-full bg-[#7A3E36]" />
+            <span>T_C(t) Constraint</span>
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="inline-block h-2.5 w-4 rounded-xs bg-[#B8965A]/35 border border-[#B8965A]" />
+            <span>W_core</span>
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="inline-block h-2.5 w-4 rounded-xs border border-dashed border-[#F4EFE6]/50" />
+            <span>W_envelope</span>
+          </span>
+        </div>
+      </div>
+
+      {/* Synchronized Horizontal Clock Lanes */}
+      <div className="space-y-2.5">
+        {tracks.map((track) => {
+          const pct = Math.max(4, Math.min(100, Math.round((track.progressFraction ?? 0.5) * 100)));
+          const barColor =
+            track.supportTone === 'support'
+              ? 'bg-[#2D6A4F]'
+              : track.supportTone === 'constraint'
+              ? 'bg-[#7A3E36]'
+              : 'bg-[#B8965A]';
+
+          return (
+            <button
+              key={track.clockId}
+              type="button"
+              onClick={() => onSelectTrack?.(track)}
+              className={`w-full rounded-2xl border border-white/10 bg-white/[0.04] p-3 text-left transition-colors hover:border-[#B8965A]/45 ${
+                onSelectTrack ? 'cursor-pointer' : 'cursor-default'
+              }`}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="font-['JetBrains_Mono',monospace] text-[10px] uppercase tracking-wider text-[#B8965A] shrink-0">
+                    {track.clockName}
+                  </span>
+                  <span className="font-medium text-[#F4EFE6] truncate">{track.activeLabel}</span>
+                </div>
+                <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[11px] text-[#F4EFE6]/70 shrink-0">
+                  {track.startIso ? `${track.startIso.slice(0, 10)} → ${track.endIso?.slice(0, 10) || '—'}` : `${pct}%`}
+                </span>
+              </div>
+
+              <div className="mt-2 relative h-2 w-full rounded-full bg-white/10 overflow-hidden">
+                <div
+                  className={`h-full rounded-full transition-all duration-300 ${barColor}`}
+                  style={{ width: `${pct}%` }}
+                />
+              </div>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Diverging T_S(t) / T_C(t) Ribbon + Core vs Envelope Markers */}
+      {windows.length > 0 && (
+        <div className="space-y-2.5 pt-1 border-t border-white/10">
+          <p className="text-[11px] uppercase tracking-wider text-[#F4EFE6]/70">
+            Diverging Activation Ribbon — W_core (Shaded) vs W_envelope (Dashed)
+          </p>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {windows.map((w) => {
+              const sPct = Math.max(8, Math.min(100, Math.round(w.supportScore * 100)));
+              const cPct = Math.max(8, Math.min(100, Math.round(w.constraintScore * 100)));
+              const isCore = w.kind === 'W_core';
+
+              return (
+                <div
+                  key={w.id}
+                  className={`rounded-2xl p-3.5 text-xs space-y-2 ${
+                    isCore
+                      ? 'bg-[#B8965A]/15 border border-[#B8965A]/45'
+                      : 'bg-white/[0.02] border border-dashed border-white/25'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-medium text-[#F4EFE6] truncate">{w.label}</span>
+                    <span className="font-['JetBrains_Mono',monospace] text-[10px] text-[#B8965A] shrink-0">
+                      {w.kind} · {w.rangeLabel}
+                    </span>
+                  </div>
+
+                  {/* Diverging dual-channel bars around center baseline */}
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2">
+                      <span className="w-10 font-['JetBrains_Mono',monospace] text-[10px] text-[#7DD3A8]">
+                        +T_S
+                      </span>
+                      <div className="flex-1 h-2 rounded-xs bg-white/10 overflow-hidden">
+                        <div
+                          className="h-full bg-[#2D6A4F]"
+                          style={{ width: `${sPct}%` }}
+                        />
+                      </div>
+                      <span className="w-9 text-right font-['JetBrains_Mono',monospace] tabular-nums text-[10px] text-[#F4EFE6]/75">
+                        {sPct}%
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="w-10 font-['JetBrains_Mono',monospace] text-[10px] text-[#E5988B]">
+                        −T_C
+                      </span>
+                      <div className="flex-1 h-2 rounded-xs bg-white/10 overflow-hidden">
+                        <div
+                          className="h-full bg-[#7A3E36]"
+                          style={{ width: `${cPct}%` }}
+                        />
+                      </div>
+                      <span className="w-9 text-right font-['JetBrains_Mono',monospace] tabular-nums text-[10px] text-[#F4EFE6]/75">
+                        {cPct}%
+                      </span>
+                    </div>
+                  </div>
+
+                  {w.summary && (
+                    <p className="text-[11px] text-[#F4EFE6]/75 leading-snug">{w.summary}</p>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+export default MultiClockSwimlane;

@@ -2,6 +2,7 @@ import React, { createContext, useContext, useEffect, useRef, useState } from 'r
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   Coins,
+  Compass,
   Database,
   HeartHandshake,
   Home,
@@ -247,6 +248,11 @@ const AppLayout: React.FC = () => {
             <NavLink to="/app/profiles" aria-label="Profiles" className={desktopNavLinkClass}>
               <Users className="h-4 w-4 shrink-0 text-[#8B7355]" />
               {isDesktopSidebarOpen && <span>Profiles</span>}
+            </NavLink>
+
+            <NavLink to="/app/intelligence" aria-label="Chart Intelligence" className={desktopNavLinkClass}>
+              <Compass className="h-4 w-4 shrink-0 text-[#8B7355]" />
+              {isDesktopSidebarOpen && <span>Chart Intelligence</span>}
             </NavLink>
 
             <NavLink to="/app/apps" aria-label="Apps" className={desktopNavLinkClass}>
@@ -524,6 +530,14 @@ const AppLayout: React.FC = () => {
                   >
                     <Users className="h-4 w-4 text-[#8B7355]" />
                     <span>Profiles</span>
+                  </NavLink>
+                  <NavLink
+                    to="/app/intelligence"
+                    onClick={() => setShowMobileNavDrawer(false)}
+                    className={mobileNavLinkClass}
+                  >
+                    <Compass className="h-4 w-4 text-[#8B7355]" />
+                    <span>Chart Intelligence</span>
                   </NavLink>
                   <NavLink
                     to="/app/apps"

@@ -15,6 +15,7 @@ import ReportOrderDetail from './ReportOrderDetail';
 import AppsHub from './AppsHub';
 import MiniAppRunner from './MiniAppRunner';
 import CompanionsPage from './CompanionsPage';
+import ChartIntelligenceWorkspace from './intelligence/ChartIntelligenceWorkspace';
 import AdminPanel from '../admin/AdminPanel';
 
 const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -66,6 +67,9 @@ const AppRoutes: React.FC = () => {
           <Route path="apps" element={<AppsHub />} />
           <Route path="apps/:appSlug" element={<MiniAppRunner />} />
           <Route path="profiles" element={<ProfileManager />} />
+          <Route path="intelligence" element={<ChartIntelligenceWorkspace />} />
+          <Route path="intelligence/:pillar/:view" element={<ChartIntelligenceWorkspace />} />
+          <Route path="intelligence/:profileId" element={<ChartIntelligenceWorkspace />} />
           <Route path="chat" element={<ChatWorkspace />} />
           <Route path="chat/:conversationId" element={<ChatWorkspace />} />
           <Route path="companions" element={<CompanionsPage />} />
