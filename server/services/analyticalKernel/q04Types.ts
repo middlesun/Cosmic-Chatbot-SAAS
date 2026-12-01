@@ -1141,6 +1141,9 @@ export interface Q02CarryForwardRequirementEntry {
   status:
     | 'resolved_in_q03_q04_phase1'
     | 'resolved_in_q05_q06'
+    | 'resolved_in_q07'
+    | 'resolved_in_q08'
+    | 'evaluated_in_q07_q08_composite_null_pending_dev22'
     | 'retained_for_q05'
     | 'retained_for_q07'
     | 'retained_for_q07_q08'
@@ -1178,6 +1181,8 @@ export interface MathematicalModelApprovalEntry {
   releaseEligibility: Q01UsagePolicyTier;
   approvalStatus: 'unapproved_composite_null';
   canonicalCompositeAuthorized: false;
-  ownerBeforeDev08: 'Q07_Q08_model_evaluation_and_approval';
+  ownerBeforeDev08:
+    | 'Q07_Q08_model_evaluation_and_approval'
+    | 'DEV22_empirical_validation_and_owner_signoff';
   empiricalStatus: 'not_validated';
 }

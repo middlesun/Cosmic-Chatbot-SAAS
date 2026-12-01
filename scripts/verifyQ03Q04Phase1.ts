@@ -267,9 +267,10 @@ async function run(): Promise<void> {
     Object.keys(Q02_CARRY_FORWARD_REGISTER).length === 6 &&
       Q02_CARRY_FORWARD_REGISTER['Q02-R01'].status === 'resolved_in_q05_q06' &&
       Q02_CARRY_FORWARD_REGISTER['Q02-R02'].status === 'resolved_in_q03_q04_phase1' &&
-      Q02_CARRY_FORWARD_REGISTER['Q02-R03'].status === 'retained_for_q07' &&
-      Q02_CARRY_FORWARD_REGISTER['Q02-R04'].status === 'retained_for_q07_q08' &&
-      Q02_CARRY_FORWARD_REGISTER['Q02-R05'].status === 'applied_in_q03_q04_owned_q08' &&
+      Q02_CARRY_FORWARD_REGISTER['Q02-R03'].status === 'resolved_in_q07' &&
+      Q02_CARRY_FORWARD_REGISTER['Q02-R04'].status ===
+        'evaluated_in_q07_q08_composite_null_pending_dev22' &&
+      Q02_CARRY_FORWARD_REGISTER['Q02-R05'].status === 'resolved_in_q08' &&
       Q02_CARRY_FORWARD_REGISTER['Q02-R06'].status === 'retained_for_external_empirical_dev22',
     'Q02_CARRY_FORWARD_REGISTER statuses mismatch'
   );

@@ -82,3 +82,6 @@ export * from './q05q06DimensionsAndComparison';
 export * from './q05q06Pipeline';
 export * from './q07Types';
 export * from './q07ComparativeAndComposite';
+export * from './q08Types';
+export * from './q08DependabilityAndScenarios';
+export * from './q07q08Pipeline';

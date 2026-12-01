@@ -72,6 +72,7 @@ import {
   evaluateQ02Phase2RelationalAndModification,
   evaluateQ03Q04CombinedPackage,
   evaluateQ05Q06CombinedPackage,
+  evaluateQ07Q08CombinedPackage,
   executeQ03Pipeline,
   executeQ04Pipeline,
   exportRuleRegistrySnapshot,
@@ -80,9 +81,12 @@ import {
   Q03_DIMENSION_IDS,
   Q04_DIMENSION_IDS,
   Q04_ELIGIBLE_PLANETARY_SUBJECTS,
+  Q07_Q08_DOWNSTREAM_CONSUMER_IDS,
+  resolveQ07Q08DownstreamConsumerView,
   validateQ03PipelineInputs,
   validateQ04PipelineInputs,
   validateQ05Q06PipelineInputs,
+  validateQ07Q08PipelineInputs,
   type Q02DimensionId,
   type Q02ExperimentalPolicyInput,
   type Q03DimensionId,
@@ -91,6 +95,7 @@ import {
   type Q04ExperimentalPaiModelRequest,
   type Q04PlanetarySubject,
   type Q05Q06ExperimentalPolicyRequest,
+  type Q08BirthDataIntegrityMetadata,
 } from '../services/analyticalKernel';
 import { sendClientInviteEmail, sendSupportReplyEmail } from '../services/email';
 import {
@@ -3746,6 +3751,75 @@ function assembleV2DiagnosticBundleResponse(params: {
     focusedConsumption: combinedQ05Q06.focusedConsumption,
     stageTelemetry: combinedQ05Q06.stageTelemetry,
   };
+  const q07Q08StartedAt = Date.now();
+  const combinedQ07Q08 = evaluateQ07Q08CombinedPackage({
+    k01ToK07Bundle,
+    q02Output: q02PlanetaryHealthIntelligence,
+    q01Output: q01QuantitativeIntelligence,
+    q03Output: combinedQ03Q04.q03.diagnostic,
+    q04Output: combinedQ03Q04.q04.diagnostic,
+    q05q06Output: combinedQ05Q06,
+    options: {
+      birthInstant: instant,
+      scenarios: { budget: { maxScenarios: 20 } },
+    },
+  });
+  const q07Q08Ms = Math.max(0, Date.now() - q07Q08StartedAt);
+  const q07ComparativeAndComposite = {
+    ...combinedQ07Q08.q07ComparativeAndComposite,
+    baselineRankingStability: combinedQ07Q08.q07Baseline.rankingStabilityExplorer,
+    projections: {
+      planetary_health_comparisons: combinedQ07Q08.projections.planetary_health_comparisons,
+      nodal_condition_comparisons: combinedQ07Q08.projections.nodal_condition_comparisons,
+      planetary_authority_comparisons: combinedQ07Q08.projections.planetary_authority_comparisons,
+      house_strength_and_condition_comparisons:
+        combinedQ07Q08.projections.house_strength_and_condition_comparisons,
+      yoga_and_dosha_comparisons: combinedQ07Q08.projections.yoga_and_dosha_comparisons,
+      cross_index_relationship_matrix: combinedQ07Q08.projections.cross_index_relationship_matrix,
+      mixed_condition_profiles: combinedQ07Q08.projections.mixed_condition_profiles,
+      support_and_constraint_comparisons:
+        combinedQ07Q08.projections.support_and_constraint_comparisons,
+      composite_model_evaluation_dossier:
+        combinedQ07Q08.projections.composite_model_evaluation_dossier,
+      ranking_stability_explorer: combinedQ07Q08.projections.ranking_stability_explorer,
+    },
+  };
+  const q08DependabilityAndScenarios = {
+    ...combinedQ07Q08.q08DependabilityAndScenarios,
+    projections: {
+      birth_data_integrity_profile: combinedQ07Q08.projections.birth_data_integrity_profile,
+      evidence_dependability_explorer: combinedQ07Q08.projections.evidence_dependability_explorer,
+      boundary_sensitivity_map: combinedQ07Q08.projections.boundary_sensitivity_map,
+      natal_chart_stress_testing_results:
+        combinedQ07Q08.projections.natal_chart_stress_testing_results,
+      scenario_comparison_explorer: combinedQ07Q08.projections.scenario_comparison_explorer,
+      robust_natal_core: combinedQ07Q08.projections.robust_natal_core,
+      conditional_and_sensitive_findings:
+        combinedQ07Q08.projections.conditional_and_sensitive_findings,
+      methodological_stability_explorer:
+        combinedQ07Q08.projections.methodological_stability_explorer,
+      dependency_reliability_trace: combinedQ07Q08.projections.dependency_reliability_trace,
+      robust_vs_comprehensive_comparison:
+        combinedQ07Q08.projections.robust_vs_comprehensive_comparison,
+    },
+  };
+  const q07Q08SharedMetadata = {
+    ...combinedQ07Q08.sharedMetadata,
+    schemaVersion: combinedQ07Q08.schemaVersion,
+    pipelineVersion: combinedQ07Q08.pipelineVersion,
+    cacheIdentityHash: combinedQ07Q08.cacheIdentityHash,
+    threeTierByteSizes: combinedQ07Q08.byteSizes,
+    invariantPassed: combinedQ07Q08.invariantPassed,
+    normalizedCanonical: combinedQ07Q08.normalizedCanonical,
+    focusedConsumption: combinedQ07Q08.focusedConsumption,
+    stageTelemetry: combinedQ07Q08.stageTelemetry,
+    downstreamConsumerViews: Object.fromEntries(
+      Q07_Q08_DOWNSTREAM_CONSUMER_IDS.map((cid) => [
+        cid,
+        resolveQ07Q08DownstreamConsumerView(combinedQ07Q08, cid),
+      ])
+    ),
+  };
   const stageDurationById = new Map(
     k01ToK07Bundle.manifest.stages.map((s) => [s.stageId, s.durationMs])
   );
@@ -3762,6 +3836,7 @@ function assembleV2DiagnosticBundleResponse(params: {
     q02Ms: q02PlanetaryHealthIntelligence.totalDurationMs,
     q03Q04Ms,
     q05Q06Ms,
+    q07Q08Ms,
     totalPipelineMs: k01ToK07Bundle.manifest.totalDurationMs,
     totalWithQ01Ms: Number(
       (k01ToK07Bundle.manifest.totalDurationMs + q01QuantitativeIntelligence.totalDurationMs).toFixed(3)
@@ -3788,6 +3863,16 @@ function assembleV2DiagnosticBundleResponse(params: {
         q02PlanetaryHealthIntelligence.totalDurationMs +
         q03Q04Ms +
         q05Q06Ms
+      ).toFixed(3)
+    ),
+    totalWithQ07Q08Ms: Number(
+      (
+        k01ToK07Bundle.manifest.totalDurationMs +
+        q01QuantitativeIntelligence.totalDurationMs +
+        q02PlanetaryHealthIntelligence.totalDurationMs +
+        q03Q04Ms +
+        q05Q06Ms +
+        q07Q08Ms
       ).toFixed(3)
     ),
   };
@@ -3940,6 +4025,10 @@ function assembleV2DiagnosticBundleResponse(params: {
         combinedQ05Q06.sharedMetadata.q02R01ResolvedViaK04AspectLineage,
       q05YogaConfigsCount: Object.keys(combinedQ05Q06.q05YogaStrength.profiles).length,
       q06DoshaConfigsCount: Object.keys(combinedQ05Q06.q06DoshaStrength.profiles).length,
+      q07Q08InvariantPassed: combinedQ07Q08.invariantPassed,
+      q07Q08InputImmutabilityVerified: combinedQ07Q08.sharedMetadata.inputImmutabilityVerified,
+      q07Q08CacheIdentityHash: combinedQ07Q08.cacheIdentityHash,
+      q07Q08ProjectionsCount: Object.keys(combinedQ07Q08.projections).length,
       externalValidationAchieved:
         k01ToK04Bundle.k01Repository.sourceChart.externalValidationAchieved,
     },
@@ -4012,6 +4101,9 @@ function assembleV2DiagnosticBundleResponse(params: {
     q05YogaStrength,
     q06DoshaStrength,
     q05Q06SharedMetadata,
+    q07ComparativeAndComposite,
+    q08DependabilityAndScenarios,
+    q07Q08SharedMetadata,
     analyticalRuleRegistry,
     canonicalStrengthDiagnostics,
     verificationReport,
@@ -4121,6 +4213,18 @@ function assembleV2DiagnosticBundleResponse(params: {
       sanitizedPayload.q05Q06SharedMetadata?.threeTierByteSizes?.normalizedCanonicalBytes ?? 0,
     q05Q06ExpandedForensicBytes:
       sanitizedPayload.q05Q06SharedMetadata?.threeTierByteSizes?.expandedForensicBytes ?? 0,
+    q07ComparativeBytes: v2TextEncoder.encode(
+      JSON.stringify(sanitizedPayload.q07ComparativeAndComposite)
+    ).length,
+    q08DependabilityBytes: v2TextEncoder.encode(
+      JSON.stringify(sanitizedPayload.q08DependabilityAndScenarios)
+    ).length,
+    q07Q08FocusedSummaryBytes:
+      sanitizedPayload.q07Q08SharedMetadata?.threeTierByteSizes?.focusedConsumptionBytes ?? 0,
+    q07Q08NormalizedCanonicalBytes:
+      sanitizedPayload.q07Q08SharedMetadata?.threeTierByteSizes?.normalizedCanonicalBytes ?? 0,
+    q07Q08ExpandedForensicBytes:
+      sanitizedPayload.q07Q08SharedMetadata?.threeTierByteSizes?.expandedForensicBytes ?? 0,
     analyticalRuleRegistryBytes: v2TextEncoder.encode(
       JSON.stringify(sanitizedPayload.analyticalRuleRegistry)
     ).length,
@@ -5788,6 +5892,270 @@ router.post('/v2-engine-lab/q06-experiment', async (req: AuthenticatedRequest, r
     );
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Q06 lab experiment failed.';
+    const statusCode = /Validation Error|Eligibility Error/i.test(message) ? 400 : 500;
+    res.status(statusCode).json({ error: message });
+  }
+});
+
+router.post('/v2-engine-lab/q07q08-experiment', async (req: AuthenticatedRequest, res) => {
+  setPrivateNoStoreHeaders(res);
+  if (!req.appUser) {
+    res.status(401).json({ error: 'Unauthorized' });
+    return;
+  }
+
+  const burst = checkRateLimit(`v2_q07q08_exp:${req.appUser.id}`, 120, 15 * 60 * 1000);
+  if (!burst.allowed) {
+    res.setHeader('Retry-After', String(burst.retryAfterSec));
+    res.status(429).json({
+      error: `Q07–Q08 scenario/uncertainty rate limit reached. Retry in ${burst.retryAfterSec}s.`,
+    });
+    return;
+  }
+
+  const body = (req.body && typeof req.body === 'object' && !Array.isArray(req.body)
+    ? req.body
+    : null) as Record<string, unknown> | null;
+  if (!body) {
+    res.status(400).json({ error: 'Request JSON object is required.' });
+    return;
+  }
+
+  const rawOptions =
+    body.options && typeof body.options === 'object' && !Array.isArray(body.options)
+      ? (body.options as Record<string, unknown>)
+      : {};
+
+  const usagePolicyTierRaw =
+    typeof rawOptions.usagePolicyTier === 'string' && rawOptions.usagePolicyTier.trim()
+      ? rawOptions.usagePolicyTier.trim()
+      : 'analytical';
+  if (
+    !['analytical', 'diagnostic', 'experimental', 'consumer', 'empirically_supported'].includes(
+      usagePolicyTierRaw
+    )
+  ) {
+    res.status(400).json({ error: 'Invalid options.usagePolicyTier.' });
+    return;
+  }
+
+  const strictNonProvisional = Boolean(rawOptions.strictNonProvisional);
+  let explicitTimeOffsetsMinutes: number[] | undefined;
+  if (rawOptions.explicitTimeOffsetsMinutes !== undefined) {
+    if (
+      !Array.isArray(rawOptions.explicitTimeOffsetsMinutes) ||
+      rawOptions.explicitTimeOffsetsMinutes.length > 16
+    ) {
+      res.status(400).json({
+        error: 'options.explicitTimeOffsetsMinutes must be an array of up to 16 finite numbers in [-720, 720].',
+      });
+      return;
+    }
+    explicitTimeOffsetsMinutes = [];
+    for (const v of rawOptions.explicitTimeOffsetsMinutes) {
+      if (typeof v !== 'number' || !Number.isFinite(v) || v < -720 || v > 720) {
+        res.status(400).json({
+          error: 'Each offset in options.explicitTimeOffsetsMinutes must be a finite number in [-720, 720].',
+        });
+        return;
+      }
+      explicitTimeOffsetsMinutes.push(v);
+    }
+  }
+
+  let scenarioBudget = 20;
+  if (rawOptions.scenarioBudget !== undefined) {
+    if (
+      typeof rawOptions.scenarioBudget !== 'number' ||
+      !Number.isInteger(rawOptions.scenarioBudget) ||
+      rawOptions.scenarioBudget < 1 ||
+      rawOptions.scenarioBudget > 32
+    ) {
+      res.status(400).json({
+        error: 'options.scenarioBudget must be an integer between 1 and 32.',
+      });
+      return;
+    }
+    scenarioBudget = rawOptions.scenarioBudget;
+  }
+
+  const rawMeta =
+    body.birthDataMetadata &&
+    typeof body.birthDataMetadata === 'object' &&
+    !Array.isArray(body.birthDataMetadata)
+      ? (body.birthDataMetadata as Record<string, unknown>)
+      : null;
+
+  let birthDataMetadata: Q08BirthDataIntegrityMetadata | undefined;
+  if (rawMeta) {
+    birthDataMetadata = {};
+    if (typeof rawMeta.birthTimeSource === 'string') {
+      const s = rawMeta.birthTimeSource.trim();
+      const aliasMap: Record<string, Q08BirthDataIntegrityMetadata['birthTimeSource']> = {
+        birth_certificate: 'birth_certificate',
+        certificate: 'birth_certificate',
+        hospital_record: 'hospital_record',
+        parental_recollection: 'parental_recollection',
+        memory: 'parental_recollection',
+        rectified: 'rectified',
+        approximate_estimate: 'approximate_estimate',
+        approximated: 'approximate_estimate',
+        astrologer_notes: 'astrologer_notes',
+        unknown: 'unknown',
+      };
+      if (aliasMap[s]) {
+        birthDataMetadata.birthTimeSource = aliasMap[s];
+      }
+    }
+    if (typeof rawMeta.rectificationStatus === 'string') {
+      const r = rawMeta.rectificationStatus.trim();
+      const rectMap: Record<string, Q08BirthDataIntegrityMetadata['rectificationStatus']> = {
+        not_rectified: 'not_rectified',
+        unrectified: 'not_rectified',
+        self_rectified: 'self_rectified',
+        claimed_rectified: 'self_rectified',
+        astrologer_rectified: 'astrologer_rectified',
+        verified_rectified: 'astrologer_rectified',
+        contested_rectification: 'contested_rectification',
+        unknown: 'unknown',
+      };
+      if (rectMap[r]) {
+        birthDataMetadata.rectificationStatus = rectMap[r];
+      }
+    }
+    if (
+      typeof rawMeta.userDeclaredUncertaintyMinutes === 'number' &&
+      Number.isFinite(rawMeta.userDeclaredUncertaintyMinutes)
+    ) {
+      birthDataMetadata.userDeclaredUncertaintyMinutes = Math.max(
+        0,
+        Math.min(720, Math.abs(rawMeta.userDeclaredUncertaintyMinutes))
+      );
+    } else if (
+      rawMeta.userDeclaredUncertainty &&
+      typeof rawMeta.userDeclaredUncertainty === 'object' &&
+      !Array.isArray(rawMeta.userDeclaredUncertainty)
+    ) {
+      const u = rawMeta.userDeclaredUncertainty as Record<string, unknown>;
+      const lower =
+        typeof u.lowerMinutes === 'number' && Number.isFinite(u.lowerMinutes)
+          ? Math.max(-720, Math.min(720, u.lowerMinutes))
+          : null;
+      const upper =
+        typeof u.upperMinutes === 'number' && Number.isFinite(u.upperMinutes)
+          ? Math.max(-720, Math.min(720, u.upperMinutes))
+          : null;
+      if (lower !== null && upper !== null) {
+        const spanMax = Math.max(Math.abs(lower), Math.abs(upper));
+        birthDataMetadata.userDeclaredUncertaintyMinutes = spanMax;
+        birthDataMetadata.plausibleTimeInterval = {
+          minusMinutes: Math.abs(lower),
+          plusMinutes: Math.abs(upper),
+          basisLabel:
+            typeof u.notes === 'string' && u.notes.trim()
+              ? u.notes.trim().slice(0, 240)
+              : `Admin lab explicit uncertainty [${lower}, +${upper}]m`,
+        };
+      }
+    }
+  }
+
+  try {
+    const { layerA, instant } = await resolveCachedLabBundleInputs(body);
+    if (!layerA || !instant || !('calls' in layerA)) {
+      res.status(400).json({
+        error:
+          'Cached diagnostic `layerA` + `canonicalBirthInstant` (or valid `profileId` + persisted `sessionId`) is required. Live FreeAstroAPI calls are blocked in experimental probes.',
+      });
+      return;
+    }
+
+    const compiledFoundationalChart = compileV2FoundationalChart({
+      instant,
+      astroWayRaw: layerA.providerId === 'astroway' ? layerA : null,
+      primaryLayerA: layerA,
+    });
+    const layerCInputContract = prepareLayerCAnalyticalInput(compiledFoundationalChart);
+    const k01ToK04Bundle = buildAnalyticalKernelK03K04Bundle(layerCInputContract);
+    const k01ToK07Bundle = evaluateK05ToK07FromK04Bundle(k01ToK04Bundle);
+    const q01Out = evaluateQ01FromK07Bundle(k01ToK07Bundle);
+    const q02Out = evaluateQ02FromQ01AndK07({ k01ToK07Bundle, q01Output: q01Out });
+    const q03Out = executeQ03Pipeline(k01ToK07Bundle, q02Out, {});
+    const q04Out = executeQ04Pipeline(k01ToK07Bundle, q02Out, {});
+    const q05q06Out = evaluateQ05Q06CombinedPackage(
+      k01ToK07Bundle,
+      q02Out,
+      q03Out.diagnostic,
+      q04Out.diagnostic,
+      { strictNonProvisional }
+    );
+
+    const pipelineOptions = {
+      usagePolicyTier: usagePolicyTierRaw as
+        | 'analytical'
+        | 'diagnostic'
+        | 'experimental'
+        | 'consumer'
+        | 'empirically_supported',
+      strictNonProvisional,
+      birthInstant: instant,
+      ...(birthDataMetadata ? { birthDataMetadata } : {}),
+      scenarios: {
+        ...(explicitTimeOffsetsMinutes ? { explicitTimeOffsetsMinutes } : {}),
+        budget: {
+          maxScenarios: scenarioBudget,
+        },
+      },
+    };
+
+    validateQ07Q08PipelineInputs(
+      k01ToK07Bundle,
+      q02Out,
+      q03Out.diagnostic,
+      q04Out.diagnostic,
+      q05q06Out,
+      pipelineOptions
+    );
+
+    const pkg = evaluateQ07Q08CombinedPackage({
+      k01ToK07Bundle,
+      q02Output: q02Out,
+      q01Output: q01Out,
+      q03Output: q03Out.diagnostic,
+      q04Output: q04Out.diagnostic,
+      q05q06Output: q05q06Out,
+      options: pipelineOptions,
+    });
+
+    res.json(
+      redactSecretsDeep({
+        experimental: true,
+        apiCallsMade: 0,
+        baselineMutated: false,
+        canonicalCompositePhi: null,
+        canonicalCompositeNci: null,
+        canonicalCompositeAhi: null,
+        canonicalCompositePai: null,
+        canonicalCompositeYsi: null,
+        canonicalCompositeDsi: null,
+        canonicalCompositeHouse: null,
+        compositeAuthorized: false,
+        empiricalStatus: 'not_validated',
+        cacheIdentityHash: pkg.cacheIdentityHash,
+        byteSizes: pkg.byteSizes,
+        invariantPassed: pkg.invariantPassed,
+        stageTelemetry: pkg.stageTelemetry,
+        birthDataIntegrityProfile: pkg.q08DependabilityAndScenarios.birthDataIntegrityProfile,
+        scenarioGeneration: pkg.q08DependabilityAndScenarios.scenarioGeneration,
+        boundarySensitivityMap: pkg.q08DependabilityAndScenarios.boundarySensitivityMap,
+        stressTesting: pkg.q08DependabilityAndScenarios.stressTesting,
+        robustNatalCore: pkg.q08DependabilityAndScenarios.robustNatalCore,
+        dualViews: pkg.q08DependabilityAndScenarios.dualViews,
+        rankingStabilityExplorer: pkg.q07ComparativeAndComposite.rankingStabilityExplorer,
+      })
+    );
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Q07–Q08 lab experiment failed.';
     const statusCode = /Validation Error|Eligibility Error/i.test(message) ? 400 : 500;
     res.status(statusCode).json({ error: message });
   }

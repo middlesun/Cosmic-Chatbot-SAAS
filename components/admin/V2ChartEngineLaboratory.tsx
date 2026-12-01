@@ -164,11 +164,13 @@ interface V2DiagnosticRunResult {
       q02Ms?: number | null;
       q03Q04Ms?: number | null;
       q05Q06Ms?: number | null;
+      q07Q08Ms?: number | null;
       totalPipelineMs: number;
       totalWithQ01Ms?: number | null;
       totalWithQ02Ms?: number | null;
       totalWithQ03Q04Ms?: number | null;
       totalWithQ05Q06Ms?: number | null;
+      totalWithQ07Q08Ms?: number | null;
     };
     heapMemoryStatus?: 'measured' | 'unavailable_in_worker_isolate';
     heapMeasurementNote?: string;
@@ -212,6 +214,11 @@ interface V2DiagnosticRunResult {
       q05Q06FocusedSummaryBytes?: number;
       q05Q06NormalizedCanonicalBytes?: number;
       q05Q06ExpandedForensicBytes?: number;
+      q07ComparativeBytes?: number;
+      q08DependabilityBytes?: number;
+      q07Q08FocusedSummaryBytes?: number;
+      q07Q08NormalizedCanonicalBytes?: number;
+      q07Q08ExpandedForensicBytes?: number;
       analyticalRuleRegistryBytes?: number;
       canonicalStrengthDiagnosticsBytes?: number;
       verificationReportBytes: number;
@@ -420,6 +427,9 @@ interface V2DiagnosticRunResult {
   q05YogaStrength?: Record<string, any> | null;
   q06DoshaStrength?: Record<string, any> | null;
   q05Q06SharedMetadata?: Record<string, any> | null;
+  q07ComparativeAndComposite?: Record<string, any> | null;
+  q08DependabilityAndScenarios?: Record<string, any> | null;
+  q07Q08SharedMetadata?: Record<string, any> | null;
   analyticalRuleRegistry?: Record<string, unknown> | null;
   canonicalStrengthDiagnostics?: CanonicalStrengthLabDiagnosticsPayload | null;
   verificationReport: {
@@ -988,6 +998,80 @@ const V2ChartEngineLaboratory: React.FC<V2ChartEngineLaboratoryProps> = ({ getAc
     q06ExpStrictMode,
     q06ExpUsageTier,
     q06ExpWeighting,
+    result,
+  ]);
+
+  const [q08ViewMode, setQ08ViewMode] = useState<'robust' | 'comprehensive'>('robust');
+  const [q08ExpBirthSource, setQ08ExpBirthSource] = useState<
+    'hospital_record' | 'birth_certificate' | 'parental_recollection' | 'approximate_estimate' | 'unknown'
+  >('approximate_estimate');
+  const [q08ExpOffsetsPreset, setQ08ExpOffsetsPreset] = useState<'narrow' | 'medium' | 'wide'>('narrow');
+  const [q08ExpUsageTier, setQ08ExpUsageTier] = useState<'analytical' | 'diagnostic' | 'experimental'>(
+    'analytical'
+  );
+  const [q08ExpBudget, setQ08ExpBudget] = useState<'6' | '12' | '20'>('12');
+  const [q08ExpRunning, setQ08ExpRunning] = useState(false);
+  const [q08ExpError, setQ08ExpError] = useState<string | null>(null);
+  const [q08ExpResult, setQ08ExpResult] = useState<Record<string, any> | null>(null);
+
+  const runQ07Q08ExperimentProbe = useCallback(async () => {
+    if (!result) return;
+    setQ08ExpRunning(true);
+    setQ08ExpError(null);
+    try {
+      const token = await getAccessToken();
+      const offsets =
+        q08ExpOffsetsPreset === 'wide'
+          ? [-30, -15, 0, 15, 30]
+          : q08ExpOffsetsPreset === 'medium'
+          ? [-10, -5, 0, 5, 10]
+          : [-2, -1, 0, 1, 2];
+      const maxAbs = Math.max(...offsets.map((n) => Math.abs(n)));
+      const res = await fetch('/api/admin/v2-engine-lab/q07q08-experiment', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          profileId: result.profileSummary.id,
+          layerA: result.layerA,
+          canonicalBirthInstant: result.layerB.canonicalBirthInstant,
+          birthDataMetadata: {
+            birthTimeSource: q08ExpBirthSource,
+            userDeclaredUncertainty: {
+              lowerMinutes: -maxAbs,
+              upperMinutes: maxAbs,
+              notes: `Admin Chart Engine Lab Q08 scenario exploration (${q08ExpOffsetsPreset}).`,
+            },
+          },
+          options: {
+            usagePolicyTier: q08ExpUsageTier,
+            explicitTimeOffsetsMinutes: offsets,
+            scenarioBudget: Number(q08ExpBudget),
+            includeIntervalBounds: true,
+            includeMethodologicalVariants: true,
+          },
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || 'Failed to evaluate Q07–Q08 scenario/uncertainty probe.');
+      }
+      setQ08ExpResult(data);
+    } catch (err) {
+      setQ08ExpError(
+        err instanceof Error ? err.message : 'Q07–Q08 experimental scenario probe failed.'
+      );
+    } finally {
+      setQ08ExpRunning(false);
+    }
+  }, [
+    getAccessToken,
+    q08ExpBirthSource,
+    q08ExpBudget,
+    q08ExpOffsetsPreset,
+    q08ExpUsageTier,
     result,
   ]);
 
@@ -1659,6 +1743,16 @@ const V2ChartEngineLaboratory: React.FC<V2ChartEngineLaboratoryProps> = ({ getAc
             sharedMetadata: result.q05Q06SharedMetadata ?? null,
           }
         : null;
+    const q07ComparativeAndComposite = result.q07ComparativeAndComposite ?? null;
+    const q08DependabilityAndScenarios = result.q08DependabilityAndScenarios ?? null;
+    const q07Q08CombinedExport =
+      q07ComparativeAndComposite || q08DependabilityAndScenarios
+        ? {
+            q07ComparativeAndComposite,
+            q08DependabilityAndScenarios,
+            sharedMetadata: result.q07Q08SharedMetadata ?? null,
+          }
+        : null;
     const analyticalRuleRegistry = result.analyticalRuleRegistry ?? null;
     const canonicalStrengthDiagnostics = result.canonicalStrengthDiagnostics ?? null;
     const combinedK01ToK04Bundle = result.k01ToK04AnalyticalBundle
@@ -1703,6 +1797,9 @@ const V2ChartEngineLaboratory: React.FC<V2ChartEngineLaboratoryProps> = ({ getAc
       q05YogaStrength,
       q06DoshaStrength,
       q05Q06SharedMetadata: result.q05Q06SharedMetadata ?? null,
+      q07ComparativeAndComposite,
+      q08DependabilityAndScenarios,
+      q07Q08SharedMetadata: result.q07Q08SharedMetadata ?? null,
       analyticalRuleRegistry,
       canonicalStrengthDiagnostics,
       verificationAndProvenance,
@@ -1742,6 +1839,9 @@ const V2ChartEngineLaboratory: React.FC<V2ChartEngineLaboratoryProps> = ({ getAc
       q05YogaStrength,
       q06DoshaStrength,
       q05Q06CombinedExport,
+      q07ComparativeAndComposite,
+      q08DependabilityAndScenarios,
+      q07Q08CombinedExport,
       analyticalRuleRegistry,
       canonicalStrengthDiagnostics,
       rawApiResponses,
@@ -2843,6 +2943,64 @@ const V2ChartEngineLaboratory: React.FC<V2ChartEngineLaboratoryProps> = ({ getAc
                 >
                   <Download className="h-3 w-3" />
                   <span>Q05 + Q06 Combined JSON</span>
+                </button>
+              )}
+
+              {downloadPayloads.q07ComparativeAndComposite && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    triggerJsonDownload(
+                      `${filePrefix}-q07-comparative-composite.json`,
+                      downloadPayloads.q07ComparativeAndComposite
+                    )
+                  }
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[#3D3830]/15 bg-[#FDFBF7] px-3 py-1.5 text-[11px] font-medium text-[#5C5449] hover:text-[#3D3830] hover:bg-[#F1ECE3] cursor-pointer"
+                >
+                  <Download className="h-3 w-3" />
+                  <span>
+                    Q07 Comparative JSON
+                    {result.runtimeTelemetry.artifactSizesBytes.q07ComparativeBytes
+                      ? ` (${formatKb(result.runtimeTelemetry.artifactSizesBytes.q07ComparativeBytes)})`
+                      : ''}
+                  </span>
+                </button>
+              )}
+
+              {downloadPayloads.q08DependabilityAndScenarios && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    triggerJsonDownload(
+                      `${filePrefix}-q08-dependability-scenarios.json`,
+                      downloadPayloads.q08DependabilityAndScenarios
+                    )
+                  }
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[#3D3830]/15 bg-[#FDFBF7] px-3 py-1.5 text-[11px] font-medium text-[#5C5449] hover:text-[#3D3830] hover:bg-[#F1ECE3] cursor-pointer"
+                >
+                  <Download className="h-3 w-3" />
+                  <span>
+                    Q08 Dependability JSON
+                    {result.runtimeTelemetry.artifactSizesBytes.q08DependabilityBytes
+                      ? ` (${formatKb(result.runtimeTelemetry.artifactSizesBytes.q08DependabilityBytes)})`
+                      : ''}
+                  </span>
+                </button>
+              )}
+
+              {downloadPayloads.q07Q08CombinedExport && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    triggerJsonDownload(
+                      `${filePrefix}-q07-q08-diagnostic.json`,
+                      downloadPayloads.q07Q08CombinedExport
+                    )
+                  }
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[#3D3830]/15 bg-[#FDFBF7] px-3 py-1.5 text-[11px] font-medium text-[#5C5449] hover:text-[#3D3830] hover:bg-[#F1ECE3] cursor-pointer"
+                >
+                  <Download className="h-3 w-3" />
+                  <span>Q07 + Q08 Diagnostic JSON</span>
                 </button>
               )}
 
@@ -7191,6 +7349,605 @@ const V2ChartEngineLaboratory: React.FC<V2ChartEngineLaboratoryProps> = ({ getAc
                                     ))}
                                   </div>
                                 )}
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })()}
+
+          {/* Q07 Comparative, House Conditions & Composite Evaluation Dossier */}
+          {result.q07ComparativeAndComposite && (() => {
+            const q07 = result.q07ComparativeAndComposite;
+            const q07Shared = result.q07Q08SharedMetadata ?? {};
+            const mixedProfiles = Object.values(q07.mixedConditionResolution?.bySubject ?? {}) as any[];
+            const houseByNo = q07.houseProfiles?.byHouse ?? {};
+            const matrixProps = q07.configurationAndCrossIndexIntel?.crossIndexMatrix?.propositions ?? [];
+            const channelsObj = q07.configurationAndCrossIndexIntel?.competingChannels ?? {};
+            const totalChannelsCount =
+              Object.keys(channelsObj.planetaryHealthChannels ?? {}).length +
+              Object.keys(channelsObj.houseChannels ?? {}).length +
+              (channelsObj.yogaDoshaCoexistenceChannels?.length ?? 0);
+            const dossierByFamily = q07.recommendationDossier?.modelRecommendationByFamily ?? {};
+            const stabilityCounts = q07.rankingStabilityExplorer?.summaryCountsByClass ?? {};
+
+            const q07Sections = [
+              {
+                key: 'q07_01_mixed_and_planetary',
+                title: '1. Planetary Health, Nodal Isolation & Mixed-Condition Profiles (Q02-R03)',
+                badge: `envelopes=${q07.sharedComparativeFoundation?.totalEnvelopeCount ?? 0} · Rahu/Ketu Shadbala=false`,
+              },
+              {
+                key: 'q07_02_houses_12',
+                title: '2. 12-House Strength & Vulnerability Profiles (3 Separate Frames + Bhavabala Non-Duplication)',
+                badge: 'Whole-Sign | Sripati | KP Placidus · IG_BHAVABALA_LORD_OVERLAP',
+              },
+              {
+                key: 'q07_03_cross_index_channels',
+                title: '3. Cross-Index Relationship Matrix & Competing Channels (S, C, S-C, S+C)',
+                badge: `${matrixProps.length} propositions · ${totalChannelsCount} channels · Yoga-Dosha blocked`,
+              },
+              {
+                key: 'q07_04_composite_dossier_and_stability',
+                title: '4. Composite Model Dossier (Q02-R04) & Ranking Stability Explorer',
+                badge: `all canonical composites=null · q08Overlay=${String(Boolean(q07.rankingStabilityExplorer?.q08OverlayConsumed))}`,
+              },
+            ];
+
+            return (
+              <div className="rounded-2xl border border-[#3D3830]/15 bg-[#FAF7F2] p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="text-sm font-medium text-[#3D3830]">
+                      Q07 Comparative, 12-House Condition &amp; Composite Model Intelligence
+                    </div>
+                    <p className="text-[11px] text-[#5C5449]">
+                      Partial-order comparative foundation · Mixed-condition Q02-R03 · 12 houses (3 frames) · Composite dossier Q02-R04 · All canonical composites strictly null
+                    </p>
+                  </div>
+                  <span className="font-mono text-[11px] text-[#5C5449] tabular-nums">
+                    {q07.pipelineVersion} · q07Q08Ms={result.runtimeTelemetry.analyticalKernelStageDurationsMs?.q07Q08Ms ?? '—'}ms
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 font-mono text-[11px] tabular-nums">
+                  <div className="rounded-xl border border-[#3D3830]/10 bg-[#FDFBF7] px-3 py-2">
+                    <div className="font-sans text-[10px] text-[#8B8275]">Canonical Composites</div>
+                    <div className="text-[#3D3830] font-medium mt-0.5">
+                      null ({String(q07.compositeAuthorized)})
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-[#3D3830]/10 bg-[#FDFBF7] px-3 py-2">
+                    <div className="font-sans text-[10px] text-[#8B8275]">Q02-R03 Mixed</div>
+                    <div className="text-[#2D6A4F] font-medium mt-0.5">
+                      {mixedProfiles.length} subjects ({q07Shared.carryForwardRegister?.['Q02-R03']?.status ?? 'resolved'})
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-[#3D3830]/10 bg-[#FDFBF7] px-3 py-2">
+                    <div className="font-sans text-[10px] text-[#8B8275]">Envelopes (PO)</div>
+                    <div className="text-[#3D3830] font-medium mt-0.5">
+                      {q07.sharedComparativeFoundation?.totalEnvelopeCount ?? 0} ({q07.sharedComparativeFoundation?.partialOrderEnvelopeCount ?? 0} PO)
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-[#3D3830]/10 bg-[#FDFBF7] px-3 py-2">
+                    <div className="font-sans text-[10px] text-[#8B8275]">Candidate Models</div>
+                    <div className="text-[#3D3830] font-medium mt-0.5">
+                      {(q07.candidateModelEvaluations ?? []).length} evaluated
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-[#3D3830]/10 bg-[#FDFBF7] px-3 py-2">
+                    <div className="font-sans text-[10px] text-[#8B8275]">Ranking Stability</div>
+                    <div className="text-[#3D3830] font-medium mt-0.5">
+                      stable={stabilityCounts.stable ?? 0} / sens={stabilityCounts.sensitive ?? 0}
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-[#3D3830]/10 bg-[#FDFBF7] px-3 py-2">
+                    <div className="font-sans text-[10px] text-[#8B8275]">Empirical Status</div>
+                    <div className="text-[#7A3E36] font-medium mt-0.5">
+                      {q07.empiricalStatus}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  {q07Sections.map((sec) => {
+                    const isOpen = Boolean(expandedKernelSections[sec.key]);
+                    return (
+                      <div
+                        key={sec.key}
+                        className="rounded-xl border border-[#3D3830]/12 bg-[#FDFBF7] overflow-hidden"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => toggleKernelSection(sec.key)}
+                          className="w-full flex items-center justify-between gap-3 px-3.5 py-2.5 text-left hover:bg-[#F1ECE3]/60 transition-colors cursor-pointer"
+                        >
+                          <div className="flex items-center gap-2 text-xs font-medium text-[#3D3830]">
+                            {isOpen ? (
+                              <ChevronDown className="h-3.5 w-3.5 text-[#8B8275]" />
+                            ) : (
+                              <ChevronRight className="h-3.5 w-3.5 text-[#8B8275]" />
+                            )}
+                            <span>{sec.title}</span>
+                          </div>
+                          <span className="font-mono text-[10px] text-[#5C5449] tabular-nums">
+                            {sec.badge}
+                          </span>
+                        </button>
+
+                        {isOpen && (
+                          <div className="border-t border-[#3D3830]/10 px-3.5 py-3 text-[11px] text-[#5C5449] space-y-2.5">
+                            {sec.key === 'q07_01_mixed_and_planetary' && (
+                              <div className="overflow-x-auto">
+                                <table className="w-full text-left font-mono text-[10px] tabular-nums">
+                                  <thead>
+                                    <tr className="border-b border-[#3D3830]/10 text-[#8B8275]">
+                                      <th className="py-1 pr-2">Subject</th>
+                                      <th className="py-1 pr-2">Mixed Classification</th>
+                                      <th className="py-1 pr-2">Capacity Blocked</th>
+                                      <th className="py-1 pr-2">Support / Constraint</th>
+                                    </tr>
+                                  </thead>
+                                  <tbody>
+                                    {mixedProfiles.map((mp: any) => (
+                                      <tr key={mp.subject} className="border-b border-[#3D3830]/5">
+                                        <td className="py-1 pr-2 text-[#3D3830] font-medium">{mp.subject}</td>
+                                        <td className="py-1 pr-2">{mp.primaryClassification}</td>
+                                        <td className="py-1 pr-2">{String(mp.capacityClaimsBlocked)}</td>
+                                        <td className="py-1 pr-2">
+                                          S={mp.establishedSupportChannelsCount ?? 0} / C={mp.establishedConstraintChannelsCount ?? 0}
+                                        </td>
+                                      </tr>
+                                    ))}
+                                  </tbody>
+                                </table>
+                              </div>
+                            )}
+
+                            {sec.key === 'q07_02_houses_12' && (
+                              <div className="overflow-x-auto">
+                                <table className="w-full text-left font-mono text-[10px] tabular-nums">
+                                  <thead>
+                                    <tr className="border-b border-[#3D3830]/10 text-[#8B8275]">
+                                      <th className="py-1 pr-2">House</th>
+                                      <th className="py-1 pr-2">Lord</th>
+                                      <th className="py-1 pr-2">Bhavabala (V)</th>
+                                      <th className="py-1 pr-2">SAV Bindus</th>
+                                      <th className="py-1 pr-2">Constraints</th>
+                                      <th className="py-1 pr-2">WS == Sripati</th>
+                                    </tr>
+                                  </thead>
+                                  <tbody>
+                                    {Object.entries(houseByNo).map(([hNo, hp]: [string, any]) => (
+                                      <tr key={hNo} className="border-b border-[#3D3830]/5">
+                                        <td className="py-1 pr-2 text-[#3D3830] font-medium">H{hNo}</td>
+                                        <td className="py-1 pr-2">{hp.lordCondition?.lordPlanet ?? '—'}</td>
+                                        <td className="py-1 pr-2">
+                                          {typeof hp.bhavabala?.totalVirupas === 'number'
+                                            ? hp.bhavabala.totalVirupas.toFixed(1)
+                                            : 'null'}
+                                        </td>
+                                        <td className="py-1 pr-2">{hp.ashtakavarga?.savSignBindus ?? 'null'}</td>
+                                        <td className="py-1 pr-2">{(hp.channels?.constrainingChannels ?? []).length}</td>
+                                        <td className="py-1 pr-2">
+                                          {String((hp.frames?.sripati_bhava?.shiftedOccupantsFromWholeSign ?? []).length === 0)}
+                                        </td>
+                                      </tr>
+                                    ))}
+                                  </tbody>
+                                </table>
+                              </div>
+                            )}
+
+                            {sec.key === 'q07_03_cross_index_channels' && (
+                              <div className="space-y-2">
+                                <div className="text-[11px] font-medium text-[#3D3830]">
+                                  Cross-Index Propositions ({matrixProps.length})
+                                </div>
+                                {matrixProps.slice(0, 8).map((p: any) => (
+                                  <div
+                                    key={p.propositionId}
+                                    className="rounded-lg border border-[#3D3830]/10 bg-[#FAF7F2] px-2.5 py-1.5"
+                                  >
+                                    <div className="font-mono text-[10px] text-[#3D3830]">
+                                      [{p.sourceFamily} → {p.targetFamily}] {p.relationshipKind} ({(p.subjectEntityIds ?? []).join(', ')})
+                                    </div>
+                                    <div className="text-[10px] text-[#5C5449] mt-0.5">{p.statement}</div>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+
+                            {sec.key === 'q07_04_composite_dossier_and_stability' && (
+                              <div className="space-y-2">
+                                <div className="font-mono text-[10px] text-[#3D3830]">
+                                  Composite Approval Status (Q02-R04 / Q02-R06):
+                                </div>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                  {Object.values(dossierByFamily).map((entry: any) => (
+                                    <div
+                                      key={entry.modelKey}
+                                      className="rounded-lg border border-[#3D3830]/10 bg-[#FAF7F2] px-2.5 py-1.5 font-mono text-[10px]"
+                                    >
+                                      <div className="text-[#3D3830] font-medium">
+                                        {entry.modelKey}: canonical=null · {entry.descriptiveCompositeReadiness}
+                                      </div>
+                                      <div className="text-[#8B8275] mt-0.5">
+                                        Candidates: {(entry.candidateExperimentalAggregations ?? []).join(', ')}
+                                      </div>
+                                    </div>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })()}
+
+          {/* Q08 Dependability, Birth-Data Integrity, Scenarios, Boundary Sensitivity & Robust Natal Core */}
+          {result.q08DependabilityAndScenarios && (() => {
+            const q08 = result.q08DependabilityAndScenarios;
+            const q07Shared = result.q07Q08SharedMetadata ?? {};
+            const birthProfile = q08.birthDataIntegrityProfile ?? {};
+            const lineage = q08.evidenceLineageDependability ?? {};
+            const boundaries = q08.boundarySensitivityMap ?? {};
+            const stress = q08.stressTesting ?? {};
+            const robustCore = q08.robustNatalCore ?? {};
+            const dualViews = q08.dualViews ?? {};
+            const byteSizes = q07Shared.threeTierByteSizes ?? {};
+            const allProjections = {
+              ...(result.q07ComparativeAndComposite?.projections ?? {}),
+              ...(q08.projections ?? {}),
+            };
+
+            const isolatedCount = (lineage.downgradedDependentFindingIds ?? []).length;
+            const usableD1Ids = Object.values(lineage.recordsByFindingId ?? {})
+              .filter((r: any) => r.indexFamily === 'D1_COORDINATES' && r.lineageTrustCeiling === 'usable')
+              .map((r: any) => r.targetSubject);
+            const exposedCount = boundaries.countsByClassification?.boundary_exposed ?? 0;
+
+            const q08Sections = [
+              {
+                key: 'q08_01_birth_and_lineage',
+                title: '1. Birth-Data Integrity (QC-L10) & 7D Evidence Lineage Dependability (Q02-R05)',
+                badge: `precision=${birthProfile.recordedPrecision ?? '—'} · isolated=${isolatedCount} · D1 usable=${usableD1Ids.length}`,
+              },
+              {
+                key: 'q08_02_boundaries_and_stress',
+                title: '2. Boundary Sensitivity Map & Natal Stress Testing',
+                badge: `exposed=${exposedCount} · scenarios=${stress.scenariosEvaluatedCount ?? 0} · time->deg blocked`,
+              },
+              {
+                key: 'q08_03_robust_core_dual_views',
+                title: `3. Robust Natal Core (Buckets A–D) & Dual Analytical Views (${q08ViewMode})`,
+                badge: `A=${robustCore.countsByBucket?.A_robust_core ?? 0} B=${robustCore.countsByBucket?.B_stable_and_conditional ?? 0} C=${robustCore.countsByBucket?.C_sensitive ?? 0} D=${robustCore.countsByBucket?.D_indeterminate ?? 0}`,
+              },
+              {
+                key: 'q08_04_scenario_sandbox',
+                title: '4. Q08 Uncertainty & Time-Offset Scenario Explorer (0 Live API Calls)',
+                badge: `cacheHash=${String(q07Shared.cacheIdentityHash ?? '').slice(0, 12)}…`,
+              },
+              {
+                key: 'q08_05_projections_and_consumers',
+                title: '5. 20 Backend Projections (§31), 3-Tier Compression & 7 Downstream Consumer Contracts',
+                badge: `${Object.keys(allProjections).length} projections · F < N < E (${String(byteSizes.invariantPassed === true)})`,
+              },
+            ];
+
+            return (
+              <div className="rounded-2xl border border-[#3D3830]/15 bg-[#FAF7F2] p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="text-sm font-medium text-[#3D3830]">
+                      Q08 Dependability, Birth-Data Integrity, Boundary Sensitivity &amp; Robust Natal Core
+                    </div>
+                    <p className="text-[11px] text-[#5C5449]">
+                      7D dependability (zero mag*rel) · Q02-R05 lineage isolation · Offline Meeus/Ascendant scenarios · 4-bucket Robust Natal Core · Read-only cross-index overlay
+                    </p>
+                  </div>
+                  <div className="inline-flex rounded-lg border border-[#3D3830]/15 bg-[#FDFBF7] p-0.5 text-[10px] font-medium">
+                    <button
+                      type="button"
+                      onClick={() => setQ08ViewMode('robust')}
+                      className={`px-2.5 py-1 rounded-md transition-colors cursor-pointer ${
+                        q08ViewMode === 'robust'
+                          ? 'bg-[#4A453D] text-[#FAF7F2]'
+                          : 'text-[#5C5449] hover:text-[#3D3830]'
+                      }`}
+                    >
+                      Robust View
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setQ08ViewMode('comprehensive')}
+                      className={`px-2.5 py-1 rounded-md transition-colors cursor-pointer ${
+                        q08ViewMode === 'comprehensive'
+                          ? 'bg-[#4A453D] text-[#FAF7F2]'
+                          : 'text-[#5C5449] hover:text-[#3D3830]'
+                      }`}
+                    >
+                      Comprehensive View
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 font-mono text-[11px] tabular-nums">
+                  <div className="rounded-xl border border-[#3D3830]/10 bg-[#FDFBF7] px-3 py-2">
+                    <div className="font-sans text-[10px] text-[#8B8275]">Bucket A (Robust)</div>
+                    <div className="text-[#2D6A4F] font-medium mt-0.5">
+                      {robustCore.countsByBucket?.A_robust_core ?? 0} assertions
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-[#3D3830]/10 bg-[#FDFBF7] px-3 py-2">
+                    <div className="font-sans text-[10px] text-[#8B8275]">B / C / D</div>
+                    <div className="text-[#3D3830] font-medium mt-0.5">
+                      {robustCore.countsByBucket?.B_stable_and_conditional ?? 0} / {robustCore.countsByBucket?.C_sensitive ?? 0} / {robustCore.countsByBucket?.D_indeterminate ?? 0}
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-[#3D3830]/10 bg-[#FDFBF7] px-3 py-2">
+                    <div className="font-sans text-[10px] text-[#8B8275]">Ephemeris Boundary</div>
+                    <div className="text-[#6B5120] font-medium mt-0.5">
+                      {q08.scenarioGeneration?.capabilityDisclosure?.capabilityGapCode ? 'Explicitly Scoped' : '—'}
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-[#3D3830]/10 bg-[#FDFBF7] px-3 py-2">
+                    <div className="font-sans text-[10px] text-[#8B8275]">3-Tier (F &lt; N &lt; E)</div>
+                    <div className="text-[#2D6A4F] font-medium mt-0.5">
+                      {formatKb(byteSizes.focusedConsumptionBytes)} &lt; {formatKb(byteSizes.normalizedCanonicalBytes)} &lt; {formatKb(byteSizes.expandedForensicBytes)}
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-[#3D3830]/10 bg-[#FDFBF7] px-3 py-2">
+                    <div className="font-sans text-[10px] text-[#8B8275]">mag * rel Blocked</div>
+                    <div className="text-[#2D6A4F] font-medium mt-0.5">
+                      {String(q08.confidenceEqualsMagTimesRelBlocked === true)}
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-[#3D3830]/10 bg-[#FDFBF7] px-3 py-2">
+                    <div className="font-sans text-[10px] text-[#8B8275]">Immutability</div>
+                    <div className="text-[#2D6A4F] font-medium mt-0.5">
+                      {String(q07Shared.inputImmutabilityVerified === true)}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  {q08Sections.map((sec) => {
+                    const isOpen = Boolean(expandedKernelSections[sec.key]);
+                    return (
+                      <div
+                        key={sec.key}
+                        className="rounded-xl border border-[#3D3830]/12 bg-[#FDFBF7] overflow-hidden"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => toggleKernelSection(sec.key)}
+                          className="w-full flex items-center justify-between gap-3 px-3.5 py-2.5 text-left hover:bg-[#F1ECE3]/60 transition-colors cursor-pointer"
+                        >
+                          <div className="flex items-center gap-2 text-xs font-medium text-[#3D3830]">
+                            {isOpen ? (
+                              <ChevronDown className="h-3.5 w-3.5 text-[#8B8275]" />
+                            ) : (
+                              <ChevronRight className="h-3.5 w-3.5 text-[#8B8275]" />
+                            )}
+                            <span>{sec.title}</span>
+                          </div>
+                          <span className="font-mono text-[10px] text-[#5C5449] tabular-nums">
+                            {sec.badge}
+                          </span>
+                        </button>
+
+                        {isOpen && (
+                          <div className="border-t border-[#3D3830]/10 px-3.5 py-3 text-[11px] text-[#5C5449] space-y-2.5">
+                            {sec.key === 'q08_01_birth_and_lineage' && (
+                              <div className="space-y-2 font-mono text-[10px]">
+                                <div className="text-[#3D3830]">
+                                  local={birthProfile.originalLocalTime?.date ?? ''} {birthProfile.originalLocalTime?.time ?? '—'} · utc={birthProfile.canonicalUtcInstant?.iso ?? '—'} · precision={birthProfile.recordedPrecision ?? '—'} · interval={birthProfile.plausibleTimeInterval?.status ?? '—'} · secondsDoNotImplyVerifiedAccuracy={String(birthProfile.originalLocalTime?.secondsDoNotImplyVerifiedAccuracy)}
+                                </div>
+                                <div>
+                                  Q02-R05 Provisional Findings Isolated: {isolatedCount} · Unaffected Independent D1 Longitudes: {usableD1Ids.join(', ') || 'none'}
+                                </div>
+                              </div>
+                            )}
+
+                            {sec.key === 'q08_02_boundaries_and_stress' && (
+                              <div className="space-y-2">
+                                <div className="font-mono text-[10px] text-[#6B5120]">
+                                  Capability Disclosure: {q08.scenarioGeneration?.capabilityDisclosure?.statement}
+                                </div>
+                                <div className="overflow-x-auto">
+                                  <table className="w-full text-left font-mono text-[10px] tabular-nums">
+                                    <thead>
+                                      <tr className="border-b border-[#3D3830]/10 text-[#8B8275]">
+                                        <th className="py-1 pr-2">Boundary</th>
+                                        <th className="py-1 pr-2">Domain</th>
+                                        <th className="py-1 pr-2">Min Margin</th>
+                                        <th className="py-1 pr-2">Class</th>
+                                      </tr>
+                                    </thead>
+                                    <tbody>
+                                      {(boundaries.entries ?? []).slice(0, 14).map((b: any) => (
+                                        <tr key={b.entryId} className="border-b border-[#3D3830]/5">
+                                          <td className="py-1 pr-2 text-[#3D3830]">{b.subject}</td>
+                                          <td className="py-1 pr-2">{b.boundaryDomain}</td>
+                                          <td className="py-1 pr-2">
+                                            {typeof b.circularDistanceDeg === 'number'
+                                              ? `${b.circularDistanceDeg.toFixed(3)}°`
+                                              : 'null'}
+                                          </td>
+                                          <td className="py-1 pr-2">{b.classification}</td>
+                                        </tr>
+                                      ))}
+                                    </tbody>
+                                  </table>
+                                </div>
+                              </div>
+                            )}
+
+                            {sec.key === 'q08_03_robust_core_dual_views' && (() => {
+                              const activeList =
+                                q08ViewMode === 'robust'
+                                  ? dualViews.robustView?.propositions ?? []
+                                  : dualViews.comprehensiveView?.propositions ?? [];
+                              return (
+                                <div className="space-y-2">
+                                  <div className="font-mono text-[10px] text-[#3D3830]">
+                                    Showing {activeList.length} assertions ({q08ViewMode}) · Divergences flagged: {(dualViews.divergences ?? []).length} · Auto-override blocked: {String(dualViews.autoOverrideBlocked === true)}
+                                  </div>
+                                  {activeList.slice(0, 12).map((prop: any) => (
+                                    <div
+                                      key={prop.propositionId}
+                                      className="rounded-lg border border-[#3D3830]/10 bg-[#FAF7F2] px-2.5 py-1.5"
+                                    >
+                                      <div className="font-mono text-[10px] text-[#3D3830] font-medium">
+                                        [{prop.bucket}] {prop.title} ({prop.dependabilityClass} / {prop.coverageLevel})
+                                      </div>
+                                      <div className="text-[10px] text-[#5C5449] mt-0.5">{prop.statement}</div>
+                                    </div>
+                                  ))}
+                                </div>
+                              );
+                            })()}
+
+                            {sec.key === 'q08_04_scenario_sandbox' && (
+                              <div className="space-y-3">
+                                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                                  <div>
+                                    <label className="block text-[10px] text-[#8B8275] mb-1">
+                                      Birth Time Source
+                                    </label>
+                                    <CustomSelect
+                                      value={q08ExpBirthSource}
+                                      onChange={(v) =>
+                                        setQ08ExpBirthSource(
+                                          v as
+                                            | 'hospital_record'
+                                            | 'birth_certificate'
+                                            | 'parental_recollection'
+                                            | 'approximate_estimate'
+                                            | 'unknown'
+                                        )
+                                      }
+                                      size="xs"
+                                      ariaLabel="Q08 Birth Time Source"
+                                      options={[
+                                        { value: 'hospital_record', label: 'Hospital Record' },
+                                        { value: 'birth_certificate', label: 'Birth Certificate' },
+                                        { value: 'approximate_estimate', label: 'Approximated' },
+                                        { value: 'parental_recollection', label: 'Parental Recollection' },
+                                        { value: 'unknown', label: 'Unknown' },
+                                      ]}
+                                    />
+                                  </div>
+                                  <div>
+                                    <label className="block text-[10px] text-[#8B8275] mb-1">
+                                      Time Offset Bracket
+                                    </label>
+                                    <CustomSelect
+                                      value={q08ExpOffsetsPreset}
+                                      onChange={(v) =>
+                                        setQ08ExpOffsetsPreset(v as 'narrow' | 'medium' | 'wide')
+                                      }
+                                      size="xs"
+                                      ariaLabel="Q08 Time Offset Bracket"
+                                      options={[
+                                        { value: 'narrow', label: '±2 min (-2,-1,0,1,2)' },
+                                        { value: 'medium', label: '±10 min (-10,-5,0,5,10)' },
+                                        { value: 'wide', label: '±30 min (-30,-15,0,15,30)' },
+                                      ]}
+                                    />
+                                  </div>
+                                  <div>
+                                    <label className="block text-[10px] text-[#8B8275] mb-1">
+                                      Scenario Budget
+                                    </label>
+                                    <CustomSelect
+                                      value={q08ExpBudget}
+                                      onChange={(v) => setQ08ExpBudget(v as '6' | '12' | '20')}
+                                      size="xs"
+                                      ariaLabel="Q08 Scenario Budget"
+                                      options={[
+                                        { value: '6', label: '6 Scenarios' },
+                                        { value: '12', label: '12 Scenarios' },
+                                        { value: '20', label: '20 Scenarios' },
+                                      ]}
+                                    />
+                                  </div>
+                                  <div>
+                                    <label className="block text-[10px] text-[#8B8275] mb-1">
+                                      Usage Policy Tier
+                                    </label>
+                                    <CustomSelect
+                                      value={q08ExpUsageTier}
+                                      onChange={(v) =>
+                                        setQ08ExpUsageTier(
+                                          v as 'analytical' | 'diagnostic' | 'experimental'
+                                        )
+                                      }
+                                      size="xs"
+                                      ariaLabel="Q08 Usage Policy Tier"
+                                      options={[
+                                        { value: 'analytical', label: 'analytical' },
+                                        { value: 'diagnostic', label: 'diagnostic' },
+                                        { value: 'experimental', label: 'experimental' },
+                                      ]}
+                                    />
+                                  </div>
+                                </div>
+
+                                <div className="flex flex-wrap items-center gap-3">
+                                  <button
+                                    type="button"
+                                    onClick={runQ07Q08ExperimentProbe}
+                                    disabled={q08ExpRunning}
+                                    className="inline-flex items-center gap-1.5 rounded-full bg-[#4A453D] px-3.5 py-1.5 text-[11px] font-medium text-[#FAF7F2] hover:bg-[#38342E] disabled:opacity-50 cursor-pointer"
+                                  >
+                                    <FlaskConical className="h-3 w-3" />
+                                    <span>
+                                      {q08ExpRunning
+                                        ? 'Running Q07–Q08 Scenario Probe...'
+                                        : 'Run Q07–Q08 Scenario & Uncertainty Probe (0 Live API Calls)'}
+                                    </span>
+                                  </button>
+                                  {q08ExpError && (
+                                    <span className="text-[11px] text-[#7A3E36]">{q08ExpError}</span>
+                                  )}
+                                </div>
+
+                                {q08ExpResult && (
+                                  <div className="rounded-xl border border-[#3D3830]/15 bg-[#FAF7F2] p-3 space-y-1.5 font-mono text-[10px]">
+                                    <div className="text-[#3D3830]">
+                                      cacheIdentityHash={String(q08ExpResult.cacheIdentityHash ?? '').slice(0, 16)}… · scenariosEvaluated={q08ExpResult.stressTesting?.scenariosEvaluatedCount ?? 0} · apiCallsMade={q08ExpResult.apiCallsMade} · baselineMutated={String(q08ExpResult.baselineMutated)} · canonicalComposites=null
+                                    </div>
+                                    <div className="text-[#5C5449]">
+                                      Buckets: A={q08ExpResult.robustNatalCore?.countsByBucket?.A_robust_core ?? 0} · B={q08ExpResult.robustNatalCore?.countsByBucket?.B_stable_and_conditional ?? 0} · C={q08ExpResult.robustNatalCore?.countsByBucket?.C_sensitive ?? 0} · D={q08ExpResult.robustNatalCore?.countsByBucket?.D_indeterminate ?? 0}
+                                    </div>
+                                  </div>
+                                )}
+                              </div>
+                            )}
+
+                            {sec.key === 'q08_05_projections_and_consumers' && (
+                              <div className="space-y-2 font-mono text-[10px]">
+                                <div className="text-[#3D3830]">
+                                  20 Projections: {Object.keys(allProjections).join(', ')}
+                                </div>
+                                <div className="text-[#5C5449]">
+                                  7 Downstream Consumer Views: {Object.keys(q07Shared.downstreamConsumerViews ?? {}).join(', ')}
+                                </div>
+                                <div className="text-[#2D6A4F]">
+                                  3-Tier Bytes: Focused={byteSizes.focusedConsumptionBytes ?? 0} B &lt; Normalized={byteSizes.normalizedCanonicalBytes ?? 0} B &lt; Expanded={byteSizes.expandedForensicBytes ?? 0} B
+                                </div>
                               </div>
                             )}
                           </div>
