@@ -566,6 +566,11 @@ export interface Q02ExperimentalPolicyInput {
   vetoThreshold?: number;
   calibrationEvidenceId?: string | null;
   strictNonProvisional?: boolean;
+  /**
+   * Optional diagnostic override allowing PH-D01 experimental partial [Vim, BAV] averaging
+   * when canonical Shadbala is missing. Default false (fail-closed per DEV08-A).
+   */
+  allowDiagnosticPartialPhD01WithoutShadbala?: boolean;
 }
 
 export interface Q02ExperimentalPlanetEvaluation {
@@ -748,15 +753,18 @@ function extractExperimentalDimensionScalar(params: {
     const vim = pInt.intrinsicCapacity.vimshopaka.normalizedRatio;
     const bavBindus = pInt.intrinsicCapacity.ashtakavargaBav.natalSignBindus;
     const bavUnit = bavBindus !== null ? round6(bavBindus / 8) : null;
+    const st = pInt.intrinsicCapacity.dimensionRecord.measurementState;
+    if ((sb === null || !Number.isFinite(sb)) && !policy.allowDiagnosticPartialPhD01WithoutShadbala) {
+      return { value: null, state: 'missing' };
+    }
     const candidates = [
       sb !== null ? Math.min(1.5, sb) / 1.5 : null,
       vim,
       bavUnit,
     ].filter((x): x is number => x !== null && Number.isFinite(x));
-    const st = pInt.intrinsicCapacity.dimensionRecord.measurementState;
     if (!isUsable(st) || candidates.length === 0) return { value: null, state: st };
     return {
-      value: round6(candidates.reduce((a, b) => a + b, 0) / candidates.length),
+      value: Math.max(0, Math.min(1, round6(candidates.reduce((a, b) => a + b, 0) / candidates.length))),
       state: st,
     };
   }
@@ -948,17 +956,25 @@ export function evaluateQ02ExperimentalPolicy(
       }
     }
 
+    const missingMandatoryShadbala =
+      policy.aggregationMethodId !== 'A08' &&
+      policy.eligibleDimensions.includes('PH-D01') &&
+      dimInputs['PH-D01'] === null &&
+      !policy.allowDiagnosticPartialPhD01WithoutShadbala;
+
     if (
+      missingMandatoryShadbala ||
       missingRequired.length > 0 ||
       (policy.missingDataPolicy === 'block_if_missing' && missingDimKeys.length > 0) ||
       validDimKeys.length === 0
     ) {
-      const reason =
-        missingRequired.length > 0
-          ? `Required indicator(s) unavailable: [${missingRequired.join(', ')}].`
-          : missingDimKeys.length > 0
-          ? `Missing dimension(s) [${missingDimKeys.join(', ')}] blocked under missingDataPolicy="block_if_missing".`
-          : 'No valid eligible dimension values available.';
+      const reason = missingMandatoryShadbala
+        ? 'Mandatory PH-D01 Shadbala input is missing; silent omission/imputation blocked (DEV08-A).'
+        : missingRequired.length > 0
+        ? `Required indicator(s) unavailable: [${missingRequired.join(', ')}].`
+        : missingDimKeys.length > 0
+        ? `Missing dimension(s) [${missingDimKeys.join(', ')}] blocked under missingDataPolicy="block_if_missing".`
+        : 'No valid eligible dimension values available.';
       byPlanet[planet] = {
         planet,
         entityId,

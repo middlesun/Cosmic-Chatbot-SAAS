@@ -597,6 +597,7 @@ export interface Q07CompositeModelRecommendationDossier {
       descriptiveCompositeReadiness: 'ready_for_descriptive_experimentation' | 'vector_only_a08';
       recommendedVectorPreservation: 'A08';
       candidateExperimentalAggregations: readonly Q01AggregationMethodId[];
+      descriptiveApprovalRequirements?: string[];
       empiricalValidationBlockers: string[];
       canonicalCompositeValue: null;
       canonicalCompositeAuthorized: false;

@@ -704,13 +704,15 @@ async function run(): Promise<void> {
       `Experimental policy ${expRes.policyId} failed isolation tags`
     );
   }
+  // Mandatory Shadbala fail-closed check on FreeAstroAPI Chris 4 (missing Shadbala)
   assert(
-    typeof expA01.byPlanet.Sun.experimentalCompositeValue === 'number' &&
-      typeof expA02.byPlanet.Sun.experimentalCompositeValue === 'number' &&
-      typeof expA03.byPlanet.Sun.experimentalCompositeValue === 'number' &&
-      typeof expA05.byPlanet.Sun.experimentalCompositeValue === 'number' &&
+    expA01.byPlanet.Sun.experimentalCompositeValue === null &&
+      expA01.byPlanet.Sun.blockedReason !== null &&
+      expA02.byPlanet.Sun.experimentalCompositeValue === null &&
+      expA03.byPlanet.Sun.experimentalCompositeValue === null &&
+      expA05.byPlanet.Sun.experimentalCompositeValue === null &&
       expA08.byPlanet.Sun.experimentalCompositeValue === null,
-    'Experimental A01/A02/A03/A05 numeric vs A08 null vector verification failed'
+    'Mandatory Shadbala fail-closed check on FreeAstroAPI A01/A02/A03/A05 vs A08 null vector failed'
   );
 
   // Verify canonical Phase 1/2 profiles were NEVER touched by experimental lab
@@ -768,6 +770,32 @@ async function run(): Promise<void> {
     q02Intrinsic: awInt,
     q02Phase2: awPhase2,
   });
+  const awExpA03 = evaluateQ02ExperimentalPolicy({
+    policy: { ...expBaseCfg, policyId: 'aw_exp_phi_a03', label: 'AW Exp A03', aggregationMethodId: 'A03', weightingPolicyId: null, explicitWeights: null },
+    q02Intrinsic: awInt,
+    q02Phase2: awPhase2,
+  });
+  const awExpA05 = evaluateQ02ExperimentalPolicy({
+    policy: {
+      ...expBaseCfg,
+      policyId: 'aw_exp_phi_a05',
+      label: 'AW Exp A05',
+      aggregationMethodId: 'A05',
+      conditionalPrerequisites: [{ id: 'valid_chart', state: 'fulfilled' }],
+      conditionalSubAggregationMethodId: 'A01',
+    },
+    q02Intrinsic: awInt,
+    q02Phase2: awPhase2,
+  });
+  assert(
+    typeof awExpA01.byPlanet.Sun.experimentalCompositeValue === 'number' &&
+      awExpA01.byPlanet.Sun.experimentalCompositeValue >= 0 &&
+      awExpA01.byPlanet.Sun.experimentalCompositeValue <= 1 &&
+      typeof awExpA02.byPlanet.Sun.experimentalCompositeValue === 'number' &&
+      typeof awExpA03.byPlanet.Sun.experimentalCompositeValue === 'number' &&
+      typeof awExpA05.byPlanet.Sun.experimentalCompositeValue === 'number',
+    'AstroWay experimental A01/A02/A03/A05 bounded numeric verification failed'
+  );
 
   const comp = evaluateQ02ComparativeIntelligence({
     q02Intrinsic: awInt,

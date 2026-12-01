@@ -119,3 +119,34 @@
 - **Canonical Strength Engine Reconciliation Disposition (2026-11-28):** `DEFERRED_WITH_JUSTIFICATION`
   - **Code & Verification Evidence:** `inputResolver.ts` anchors strength calculations on exact UTC instants (`utcBirthInstant.iso`, `julianDayUt`) and sunrise/sunset astronomical timestamps without relying on Dasha year-length constants.
   - **Justification:** Multi-decade Vimshottari year-length standardization (`360` vs `365.2422` vs `365.2425` vs `365.25636`) governs Temporal/Dasha timing (K09/Dasha module scope) and is intentionally excluded from Package 04 Canonical Strength scope.
+
+---
+
+## 3. DEV08-A Carry-Forward: Outstanding Analytical Refinement Issues (`OAR-01`–`OAR-10`) & Retained Obligations (`2026-12-01`)
+
+> **Acceptance Boundary:** DEV08-A is internally closed (`dev08a-v1.0.0`), with **no canonical composite authorized** (`canonicalComposite* = null`, `empiricalStatus = 'not_validated'`). Experimental models remain preserved in `DEV08A_EXPERIMENTAL_MATHEMATICAL_MODEL_REGISTER` and strictly distinguished from approved customer-facing descriptive measurements via the 7-category Chart Intelligence output contract (`server/services/analyticalKernel/dev08aGovernanceRegistry.ts`).
+
+### 3.1 Open Analytical Refinement Register (`OAR-01`–`OAR-10` — Iterative DEV08-B Scope)
+
+All ten issues remain **`open_for_dashboard_refinement`** (`resolvedInDev08a = false`) to be refined iteratively alongside Chart Intelligence dashboard implementation and real chart inspection:
+
+| Issue ID | Title | Affected Families | Mandatory Constraint / Blocking Condition | Status |
+|---|---|---|---|---|
+| `OAR-01` | Explicit contribution of qualified Neecha Bhanga and other K05 modification mechanisms to PHI | `PHI` | Must not double-count D9 or Shadbala | `open_for_dashboard_refinement` |
+| `OAR-02` | Ordinal dignity cardinalisation and arbitrary debilitation floors | `PHI`, `YSI` | Must satisfy `QI04` explicit cardinalization policy | `open_for_dashboard_refinement` |
+| `OAR-03` | Provisional operating-condition penalties (`PH-D03`) | `PHI` | Provisional heuristics (`0.90/0.45/0.20`) must remain disclosed | `open_for_dashboard_refinement` |
+| `OAR-04` | Separation of Ascendant health from boundary dependability | `AHI` | **MANDATORY:** Must preserve the distinction between Ascendant health and boundary dependability (`AH-D01` safety margin is coordinate dependability, never health) | `open_for_dashboard_refinement` |
+| `OAR-05` | DSI severity versus participant planetary capacity | `DSI` | Audit interaction of high participant Shadbala vs structural affliction severity | `open_for_dashboard_refinement` |
+| `OAR-06` | YSI residual retention and cross-family comparability | `YSI` | Unavailable `YS-D07` stays `null` on constrained/modified yogas unless justified evidence exists | `open_for_dashboard_refinement` |
+| `OAR-07` | Structural authority independence from planetary capacity | `PAI_AUTH` | Audit indirect Shadbala coupling in `PA-D06` qualified configurations | `open_for_dashboard_refinement` |
+| `OAR-08` | House Strength normalisation and weighting justification | `HOUSE_STRENGTH` | Justify `[-80, +120]`, `/600` cap, and `35/25/40` vs `60/40` without Bhavadhipati overlap | `open_for_dashboard_refinement` |
+| `OAR-09` | AHI weight inconsistencies within the evaluation report | `AHI` | **BLOCKING AHI GATE:** Must be reconciled (`[.25,.40,.20,.15]` vs `[.25,.35,.20,.20]`) before approval of an AHI composite | `open_for_dashboard_refinement` |
+| `OAR-10` | True-node versus mean-node metadata consistency | `NCI`, `PAI_AUTH`, `PAI_INF` | **MANDATORY:** Must prevent silent mixing of True-node and Mean-node conventions | `open_for_dashboard_refinement` |
+
+### 3.2 Previously Outstanding Verification, External Audit & Empirical Obligations (Retained Open)
+
+1. **Issues `#1`–`#8` & `Q02-R06` External Verification:** External `JHora`, `PyJHora`, and `Swiss Ephemeris` fixture reconciliation remains open (`absent_in_workspace`).
+2. **DEV07 10-Chart Extended Audit:** `npx tsx scripts/auditVerificationReport.ts` (Areas 1–12) remains **PENDING VERIFICATION** in `/docs/DEV07_K08_K09_CHECKPOINT.md`.
+3. **DEV22 Empirical Predictive Validation:** All predictive and `empirically_supported` claims remain blocked pending population-level empirical validation (`empiricalStatus: 'not_validated'`), cleanly decoupled from descriptive model sign-off (`Q07_Q08_model_evaluation_and_approval`).
+4. **Experimental vs. Consumer Distinction & Zero Composite Authorization:** Canonical composites remain unauthorized; experimental candidate models stay strictly non-consumer until explicit mathematical approval, reconciliation of any blocking gates (e.g., `OAR-09`), verification, and disclosure.
+

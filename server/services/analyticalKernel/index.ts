@@ -94,3 +94,4 @@ export * from './r06TemporalRegistry';
 export * from './k09ChronologyAndActivation';
 export * from './k09TransitAndOverlayEngine';
 export * from './k08k09Pipeline';
+export * from './dev08aGovernanceRegistry';

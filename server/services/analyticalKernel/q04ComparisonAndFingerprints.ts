@@ -1260,11 +1260,11 @@ export function buildDefaultQ04ExperimentalPaiRequests(
       measurementObjective: 'experimental_limiting_authority_floor',
       usagePolicyTier: 'experimental',
       graphProjection: 'd1_foundational_dispositional_configuration_projection',
-      includedDimensionIds: ['PA-D02', 'PA-D04', 'PA-D06'],
+      includedDimensionIds: isQ04ClassicalPlanet(subject) ? ['PA-D01', 'PA-D02'] : ['PA-D02'],
       aggregationMethodId: 'A03',
       weightingPolicyId: 'W01',
       explicitWeights: null,
-      weightsProvenance: 'Explicit uniform floor check (uncalibrated).',
+      weightsProvenance: 'Explicit uniform floor check over foundational governance prerequisites (preserves structural zeros in PA-D04/PA-D06).',
       independencePolicy: 'non_compensatory_minimum',
       completenessPolicy: 'none',
       strictNonProvisional: false,
@@ -1338,11 +1338,18 @@ export function evaluateQ04ExperimentalPaiModel(params: {
     }
   }
 
+  const foundationalIndicatorKeys = new Set([
+    'planet_functional_role_class_d1',
+    ...(isQ04ClassicalPlanet(subject) ? ['planet_house_lordship_count_d1'] : []),
+  ]);
   const completenessItems: CompletenessInputItem[] = selectedIndicators.map((ind) => ({
     id: ind.indicatorKey,
     measurementState: ind.measurementState,
-    mandatory: request.aggregationMethodId === 'A03',
-    optionalRedistributable: request.completenessPolicy === 'proportional_optional_only',
+    mandatory:
+      request.aggregationMethodId === 'A03' && foundationalIndicatorKeys.has(ind.indicatorKey),
+    optionalRedistributable:
+      request.completenessPolicy === 'proportional_optional_only' ||
+      !foundationalIndicatorKeys.has(ind.indicatorKey),
     explicitWeight: weightMap[ind.indicatorKey],
   }));
 

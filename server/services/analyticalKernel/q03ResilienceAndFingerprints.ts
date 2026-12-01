@@ -1351,6 +1351,7 @@ function buildNormalizedViewForStrictness(params: {
         ? [`ascendant_u=${ahD01.angularUncertaintyEnvelopeDeg}deg`]
         : []),
       ...ahD01.classifications.filter((c) => c === 'boundary_sensitive_condition'),
+      `ascendant_boundary_dependability:${ahD01.stabilityBandOverall}`,
     ],
     evidenceDependabilityRef: dependability.dependabilityId,
     overlaysNeverAutoBecomeHealthBonus: true,
@@ -1436,6 +1437,29 @@ export function evaluateQ03ExperimentalAhiModel(
   const fsp = q03Output.expandedForensic.foundationalStructuralProfile;
 
   // Map Q03 dimensions to indicator/proxy numeric measurements purely inside experimental laboratory
+  // Bound AH-D02 (/1.5) and non-overlapping AH-D03 (Dig+Drishti / [-80,+120]) to [0, 1] without mutating canonical baselines.
+  // AH-D06 concentration (DCI) is never evaluated as a vulnerability penalty (AHL12/AHL17).
+  const rawLagVal = fsp.lagneshIdentityAndHealthRefs.q01IndicatorRecords[0]?.normalizedValue ?? null;
+  const boundedLagVal =
+    typeof rawLagVal === 'number' && Number.isFinite(rawLagVal)
+      ? Math.min(1, Math.max(0, round6(rawLagVal / 1.5)))
+      : null;
+
+  const h1Bb = fsp.firstHouseStructuralCondition.bhavabala;
+  const rawBbNorm = fsp.firstHouseStructuralCondition.q01IndicatorRecords[0]?.normalizedValue ?? null;
+  const boundedH1NonOverlapVal =
+    h1Bb.bhavaDigBalaVirupas !== null && h1Bb.bhavaDrishtiBalaVirupas !== null
+      ? Math.min(
+          1,
+          Math.max(
+            0,
+            round6((h1Bb.bhavaDigBalaVirupas + h1Bb.bhavaDrishtiBalaVirupas + 80) / 200)
+          )
+        )
+      : typeof rawBbNorm === 'number' && Number.isFinite(rawBbNorm)
+      ? Math.min(1, Math.max(0, round6((rawBbNorm * 360) / 600)))
+      : null;
+
   const dimNumericMap: Record<Q03DimensionId, { val: number | null; state: Q01MeasurementState; trust: PropagatedTrustLevel; evIds: string[] }> = {
     'AH-D01': {
       val: fsp.ascendantPositionalCondition.q01IndicatorRecords[0]?.normalizedValue ?? null,
@@ -1444,13 +1468,13 @@ export function evaluateQ03ExperimentalAhiModel(
       evIds: fsp.ascendantPositionalCondition.sourceEvidenceIds,
     },
     'AH-D02': {
-      val: fsp.lagneshIdentityAndHealthRefs.q01IndicatorRecords[0]?.normalizedValue ?? null,
+      val: boundedLagVal,
       state: fsp.lagneshIdentityAndHealthRefs.q01IndicatorRecords[0]?.measurementState ?? 'missing',
       trust: fsp.lagneshIdentityAndHealthRefs.trustCeiling,
       evIds: fsp.lagneshIdentityAndHealthRefs.sourceEvidenceIds,
     },
     'AH-D03': {
-      val: fsp.firstHouseStructuralCondition.q01IndicatorRecords[0]?.normalizedValue ?? null,
+      val: boundedH1NonOverlapVal,
       state: fsp.firstHouseStructuralCondition.q01IndicatorRecords[0]?.measurementState ?? 'missing',
       trust: fsp.firstHouseStructuralCondition.trustCeiling,
       evIds: fsp.firstHouseStructuralCondition.sourceEvidenceIds,
@@ -1474,11 +1498,9 @@ export function evaluateQ03ExperimentalAhiModel(
       evIds: fsp.lagneshIdentityAndHealthRefs.sourceEvidenceIds,
     },
     'AH-D06': {
-      val:
-        fsp.dependencyArchitecture.concentrationMeasurement.dciHerfindahl !== null
-          ? round6(1 - fsp.dependencyArchitecture.concentrationMeasurement.dciHerfindahl)
-          : null,
-      state: fsp.dependencyArchitecture.q01IndicatorRecords[0]?.measurementState ?? 'missing',
+      // Dependency concentration (DCI) must not automatically be scored as a vulnerability penalty (AHL12/AHL17)
+      val: null,
+      state: 'excluded',
       trust: fsp.dependencyArchitecture.trustCeiling,
       evIds: fsp.dependencyArchitecture.sourceEvidenceIds,
     },
@@ -1530,6 +1552,12 @@ export function evaluateQ03ExperimentalAhiModel(
   if (request.aggregationMethodId === 'A08') {
     experimentalCompositeValue = null;
     blockedReason = 'A08 preserves non-aggregatable 8D vector without scalar collapse.';
+  } else if (!includedDims.includes('AH-D02')) {
+    blockedReason =
+      'Blocked (AHL04/DEV08-A): scalar experimental AHI models must explicitly include mandatory AH-D02 (Lagnesh).';
+  } else if (includedDims.includes('AH-D06')) {
+    blockedReason =
+      'Blocked (AHL12/AHL17): dependency concentration AH-D06 must not be penalized as vulnerability in scalar experimental AHI models.';
   } else {
     const usableDims = includedDims.filter((d) => {
       const m = dimNumericMap[d];
@@ -1572,7 +1600,7 @@ export function evaluateQ03ExperimentalAhiModel(
                 (Math.max(0, request.explicitWeights?.[d] ?? 0) / weightSum),
             0
           );
-          experimentalCompositeValue = round6(sum);
+          experimentalCompositeValue = Math.min(1, Math.max(0, round6(sum)));
         }
       } else if (request.aggregationMethodId === 'A02') {
         if (weightSum <= 0) {
@@ -1589,11 +1617,12 @@ export function evaluateQ03ExperimentalAhiModel(
             }
             if (w > 0) logSum += w * Math.log(v);
           }
-          experimentalCompositeValue = zeroHit ? 0 : round6(Math.exp(logSum));
+          experimentalCompositeValue = zeroHit ? 0 : Math.min(1, Math.max(0, round6(Math.exp(logSum))));
         }
       } else if (request.aggregationMethodId === 'A03') {
-        experimentalCompositeValue = round6(
-          Math.min(...usableDims.map((d) => dimNumericMap[d].val as number))
+        experimentalCompositeValue = Math.min(
+          1,
+          Math.max(0, round6(Math.min(...usableDims.map((d) => dimNumericMap[d].val as number))))
         );
       } else if (request.aggregationMethodId === 'A05') {
         const prereqOk = usableDims.includes('AH-D01') && usableDims.includes('AH-D02');
@@ -1603,7 +1632,7 @@ export function evaluateQ03ExperimentalAhiModel(
           const mean =
             usableDims.reduce((acc, d) => acc + (dimNumericMap[d].val as number), 0) /
             usableDims.length;
-          experimentalCompositeValue = round6(mean);
+          experimentalCompositeValue = Math.min(1, Math.max(0, round6(mean)));
         }
       }
     }
@@ -1660,7 +1689,8 @@ export function evaluateQ03ExperimentalAhiModel(
 export function buildDefaultQ03ExperimentalRequests(
   strictNonProvisional: boolean
 ): Q03ExperimentalAhiModelRequest[] {
-  const equalNumericDims: Q03DimensionId[] = ['AH-D01', 'AH-D03', 'AH-D04', 'AH-D05', 'AH-D06', 'AH-D08'];
+  // Include mandatory AH-D02 (Lagnesh) and exclude AH-D06 concentration from vulnerability penalties (AHL12/AHL17)
+  const equalNumericDims: Q03DimensionId[] = ['AH-D01', 'AH-D02', 'AH-D03', 'AH-D04', 'AH-D05', 'AH-D08'];
   const uniformExplicitWeights = Object.fromEntries(
     equalNumericDims.map((d) => [d, round6(1 / equalNumericDims.length)])
   );

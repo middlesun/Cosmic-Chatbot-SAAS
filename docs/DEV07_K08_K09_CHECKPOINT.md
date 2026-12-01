@@ -51,4 +51,23 @@
 4. **Strict per-responsibility isolation** (never merge distinct house lordships or karaka roles into one blended planetary score).
 5. **Strict natal vs. temporal cache separation:** `K08` outputs depend strictly on natal chart inputs (`baselineChartHash`) and are byte-identical across arbitrary `referenceDateIso` values.
 6. **Offline Ephemeris Capability Disclosure:** Retain `full_offline_planetary_ephemeris_unavailable` whenever outer-planet transit snapshots for an arbitrary target date are not supplied by caller/fixture.
-7. **Existing Carry-Forward Ledger:** `CANONICAL_COMPOSITES_NULL`, `SHADBALA_BHAVABALA_ISSUE_REGISTER #1–#8`, `Q02-R06 / DEV22`, Q03–Q04/Q08 performance baselines remain preserved and tracked through Phase 4's extended 10-chart audit.
+7. **Existing Carry-Forward Ledger:** `CANONICAL_COMPOSITES_NULL`, `SHADBALA_BHAVABALA_ISSUE_REGISTER #1–#8`, `Q02-R06 / DEV22`, Q03–Q04/Q08 performance baselines, and the Phase 4 extended 10-chart audit (`auditVerificationReport.ts`) remain preserved and open.
+
+---
+
+## 5. DEV08-A Closure Status & Transition to DEV08-B (`2026-12-01`)
+
+- **DEV08-A Status:** **INTERNALLY CLOSED** (`DEV08A_CLOSURE_VERSION = 'dev08a-v1.0.0'`). Targeted defect fixes, governance separation, experimental model preservation, and targeted offline verification (`verifyDev01..Q08` + `verifyDev08aClosure.ts`, `tsc --noEmit`, `vite build`) are complete and accepted.
+- **Canonical Composite Authorization:** **NONE.** Zero canonical composites are authorized (`canonicalComposite* === null`, `compositeAuthorized: false`, `empiricalStatus: 'not_validated'`).
+- **Preserved Contracts & Registers (`/server/services/analyticalKernel/dev08aGovernanceRegistry.ts` & `q04Registry.ts`):**
+  1. `DEV08A_EXPERIMENTAL_MATHEMATICAL_MODEL_REGISTER` (`dev08a-v1.0.0`) — experimental models remain strictly distinguishable from approved customer-facing descriptive measurements.
+  2. Seven-category Chart Intelligence output classification contract (`CHART_INTELLIGENCE_OUTPUT_CATEGORIES` + `classifyChartIntelligenceOutput`).
+  3. Separate descriptive approval governance (`Q07_Q08_model_evaluation_and_approval`) and empirical validation gating (`DEV22_blocking_predictive_and_empirically_supported_claims`).
+  4. All ten open analytical refinement issues (`OAR-01`–`OAR-10`), refined iteratively during DEV08-B dashboard development and real chart inspection with mandatory constraints:
+     - **`OAR-04`**: Must preserve strict separation between Ascendant health and boundary dependability.
+     - **`OAR-09`**: Must be reconciled before approval of any AHI composite.
+     - **`OAR-10`**: Must prevent silent mixing of True-node and Mean-node conventions.
+- **Retained Outstanding Obligations (Unchanged):** Phase 4 10-chart audit (`npx tsx scripts/auditVerificationReport.ts`), full regression obligations, external `JHora` / `PyJHora` / `Swiss Ephemeris` verification (`Q02-R06`, Issues `#1`–`#8`), and `DEV22` empirical predictive validation remain open.
+- **Next Stage (`DEV08-B`):** Moving to DEV08-B Chart Intelligence product planning, design, and implementation (including internal workbench capabilities for inspecting real analytical outputs, comparing experimental models, and surfacing refinements). **Awaiting collaborative Chart Intelligence planning directive before starting frontend implementation.**
+- **DEV08 Operational Checkpoint:** `/docs/DEV08_CHART_INTELLIGENCE_CHECKPOINT.md`
+

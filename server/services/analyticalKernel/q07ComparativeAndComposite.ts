@@ -3354,9 +3354,19 @@ export function evaluateQ07CompositeInventoryAndDossier(params: {
         : 'ready_for_descriptive_experimentation',
       recommendedVectorPreservation: 'A08',
       candidateExperimentalAggregations: inv.candidateAggregationMethods,
+      descriptiveApprovalRequirements: vectorOnly
+        ? [
+            'Multidimensional A08 preservation only; no scalar composite proposed.',
+            'Mandatory consumer disclosure identifying frame, provisional caveats, and non-predictive nature.',
+          ]
+        : [
+            'Explicit owner mathematical and methodological sign-off on model formulas and weights.',
+            'Deterministic computational verification across clean and edge-case fixtures.',
+            'Mandatory consumer disclosure distinguishing descriptive structural profile from empirical prediction.',
+          ],
       empiricalValidationBlockers: [
-        'Q02-R06: External JHora/PyJHora computation audit & DEV22 empirical cohort calibration pending.',
-        'SHADBALA_BHAVABALA_ISSUE_REGISTER Issues #1-#8 open for cross-software arbitration.',
+        'DEV22: Predictive or empirically_supported claims remain blocked pending external cohort calibration and Q02-R06 audit.',
+        'SHADBALA_BHAVABALA_ISSUE_REGISTER Issues #1-#8 documented for methodological disclosure.',
         ...inv.blockers,
       ],
       canonicalCompositeValue: null,

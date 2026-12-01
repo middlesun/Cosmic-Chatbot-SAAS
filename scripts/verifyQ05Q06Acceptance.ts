@@ -551,16 +551,45 @@ async function run(): Promise<void> {
     'FreeAstroAPI Chris 4 experimental YSI A01 must fail-closed when YS-D02 Shadbala is missing'
   );
 
-  // 2) AstroWay Chris 4 has full Shadbala -> NeechaBhanga_Jupiter executes A01 cleanly with linear trace
+  // 2) AstroWay Chris 4:
+  //    - Constrained/modified NeechaBhanga_Jupiter preserves YS-D07 as unavailable (null) without inventing retention
+  //    - Unconstrained qualified Dhana Yoga executes A01 cleanly within [0, 1] with linear trace
   const awNbId =
     Object.keys(awPhase2.yogaProfiles).find((id) => id.includes('NeechaBhanga_Jupiter')) ??
     Object.keys(awPhase2.yogaProfiles)[0];
   assert(Boolean(awNbId), 'AstroWay Chris 4 must yield NeechaBhanga_Jupiter YSI profile');
-  const chris4ExpA01 = evaluateQ05Q06ExperimentalPolicy({
+  assert(
+    awPhase2.yogaProfiles[awNbId].dimensions['YS-D07'].scalarValue === null &&
+      awPhase2.yogaProfiles[awNbId].dimensions['YS-D07'].measurementState === 'missing',
+    'Constrained NeechaBhanga_Jupiter must preserve unavailable YS-D07 (null) rather than copying coverage or inventing retention'
+  );
+  const chris4NbBlocked = evaluateQ05Q06ExperimentalPolicy({
     request: {
       indexTarget: 'YSI',
       policyId: 'ysi_exp_weighted_arithmetic_a01',
       configurationId: awNbId,
+      weightingPolicyId: 'W01',
+      explicitWeights: { 'YS-D01': 0.4, 'YS-D02': 0.4, 'YS-D07': 0.2 },
+      weightsProvenance: 'Chris 4 AstroWay blocked unavailable YS-D07 check',
+    },
+    foundation: awFoundation,
+    yogaProfiles: awPhase2.yogaProfiles,
+    doshaProfiles: awPhase2.doshaProfiles,
+  });
+  assert(
+    chris4NbBlocked.executed === false && chris4NbBlocked.experimentalCompositeValue === null,
+    'NeechaBhanga_Jupiter with unavailable YS-D07 must fail closed in A01 requiring YS-D07'
+  );
+
+  const awDhanaId = Object.keys(awPhase2.yogaProfiles).find((id) =>
+    id.includes('Yoga_dhana_yoga')
+  );
+  assert(Boolean(awDhanaId), 'AstroWay Chris 4 must yield Yoga_dhana_yoga YSI profile');
+  const chris4ExpA01 = evaluateQ05Q06ExperimentalPolicy({
+    request: {
+      indexTarget: 'YSI',
+      policyId: 'ysi_exp_weighted_arithmetic_a01',
+      configurationId: awDhanaId!,
       weightingPolicyId: 'W01',
       explicitWeights: { 'YS-D01': 0.4, 'YS-D02': 0.4, 'YS-D07': 0.2 },
       weightsProvenance: 'Chris 4 AstroWay experimental diagnostic weights',
@@ -572,10 +601,12 @@ async function run(): Promise<void> {
   assert(
     chris4ExpA01.executed === true &&
       typeof chris4ExpA01.experimentalCompositeValue === 'number' &&
+      chris4ExpA01.experimentalCompositeValue >= 0 &&
+      chris4ExpA01.experimentalCompositeValue <= 1 &&
       chris4ExpA01.canonicalCompositeYsi === null &&
       chris4ExpA01.authorizedForProduction === false &&
       chris4ExpA01.contributionTrace?.linearAttributionSupported === true,
-    'AstroWay Chris 4 experimental YSI A01 failed invariants'
+    'AstroWay Chris 4 experimental YSI A01 failed bounded [0,1] invariants'
   );
   console.log('[PASS] Real-Chart Chris 4 (FreeAstroAPI + AstroWay): Q02-R01, Jupiter NB vs NBRY, 7D profiles, determinism');
 

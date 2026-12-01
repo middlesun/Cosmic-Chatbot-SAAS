@@ -729,30 +729,35 @@ export function evaluateQ03AhD01PositionalIntegrity(
   });
 
   const signBoundaryRec = boundaries.records.find((r) => r.boundaryKind === 'sign_boundary');
-  const qirBoundary = buildQuantitativeIndicatorRecord({
-    indexId: Q03_AHI_IMD_ID,
-    dimensionId: dimId,
-    spec: makeCatalogFallbackSpec('ascendant_boundary_margin_deg', 'integrity'),
-    entityRef: ASCENDANT_ENTITY_REF,
-    gatingAudit: boundaryGate,
-    rawValue: signBoundaryRec?.nearestBoundaryDistanceDeg ?? null,
-    normalizationContext: {
-      angleA: exactLongitudeDeg ?? undefined,
-      angleB: signBoundaryRec?.nearestBoundaryDeg ?? undefined,
-      orbLimit: 15,
-      directed: false,
-      provenanceNote:
-        uDeg !== null
-          ? `Circular distance to nearest sign cusp with envelope u=${uDeg}° (margin=${signBoundaryRec?.boundaryMarginDeg ?? 'N/A'}°).`
-          : 'Circular distance to nearest D1 sign boundary (no uncertainty envelope u supplied).',
-    },
-    limitations:
-      exactLongitudeDeg === null
-        ? ['Ascendant D1 longitude missing; boundary margin preserved as missing (AHL19).']
-        : uDeg === null
-        ? ['No caller uncertainty envelope u supplied; margin d - u omitted cleanly.']
-        : [],
-  });
+  const qirBoundary = {
+    ...buildQuantitativeIndicatorRecord({
+      indexId: Q03_AHI_IMD_ID,
+      dimensionId: dimId,
+      spec: makeCatalogFallbackSpec('ascendant_boundary_margin_deg', 'integrity'),
+      entityRef: ASCENDANT_ENTITY_REF,
+      gatingAudit: boundaryGate,
+      rawValue: signBoundaryRec?.nearestBoundaryDistanceDeg ?? null,
+      normalizationContext: {
+        threshold: 15,
+        minValue: 0,
+        clampBounds: { min: 0, max: 1 },
+        provenanceNote:
+          uDeg !== null
+            ? `Boundary safety margin ratio min(1, d/15) from sign cusp with envelope u=${uDeg}° (margin=${signBoundaryRec?.boundaryMarginDeg ?? 'N/A'}°); coordinate dependability only (AHL07), not Ascendant health.`
+            : 'Boundary safety margin ratio min(1, d/15) from nearest D1 sign boundary (no uncertainty envelope u supplied); coordinate dependability only (AHL07), not Ascendant health.',
+      },
+      limitations:
+        exactLongitudeDeg === null
+          ? ['Ascendant D1 longitude missing; boundary margin preserved as missing (AHL19).']
+          : uDeg === null
+          ? [
+              'No caller uncertainty envelope u supplied; margin d - u omitted cleanly.',
+              'Boundary safety ratio reflects coordinate dependability (AHL07), not Ascendant health.',
+            ]
+          : ['Boundary safety ratio reflects coordinate dependability (AHL07), not Ascendant health.'],
+    }),
+    isDescriptiveOnly: true,
+  };
 
   const primaryClass = classifications[0] ?? 'indeterminate_condition';
   const ordinalRankByClass: Record<Q03AscendantConditionClassification, number> = {

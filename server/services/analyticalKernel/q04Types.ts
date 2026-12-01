@@ -1181,6 +1181,9 @@ export interface MathematicalModelApprovalEntry {
   releaseEligibility: Q01UsagePolicyTier;
   approvalStatus: 'unapproved_composite_null';
   canonicalCompositeAuthorized: false;
+  descriptiveApprovalStatus?: 'pending_explicit_descriptive_owner_signoff' | 'vector_only_no_scalar_composite';
+  descriptiveReleaseRequirements?: readonly string[];
+  empiricalValidationGate?: 'DEV22_blocking_predictive_and_empirically_supported_claims';
   ownerBeforeDev08:
     | 'Q07_Q08_model_evaluation_and_approval'
     | 'DEV22_empirical_validation_and_owner_signoff';

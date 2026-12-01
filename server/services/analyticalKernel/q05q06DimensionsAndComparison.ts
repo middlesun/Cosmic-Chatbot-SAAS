@@ -577,7 +577,7 @@ export function evaluateQ05YogaDimensions(
       : config.participants.filter((p) => p.roles.includes('reinforcing'));
     const ysD06Raw = reinforcementMods.length + reinforcingParticipants.length;
 
-    // YS-D07: Residual configuration retention ratio (strictly non-composite, zero fallback for indeterminate)
+    // YS-D07: Residual configuration retention ratio (distinct from YS-D01; never copied or invented)
     let residualStatus: Q05YogaDimensionProfile['residualSummary']['residualStatus'];
     let ysD07Raw: number | null;
     if (hasMandatoryFailed || config.qualificationState === 'not_qualified') {
@@ -594,10 +594,11 @@ export function evaluateQ05YogaDimensions(
     } else if (constraintMods.length > 0 || config.integrityProfile.internalConstraints.length > 0) {
       residualStatus =
         config.applicableModifications.length > 0 ? 'modified_retained' : 'constrained_preserved';
-      ysD07Raw = config.conditionCoverageRatio ?? 0.5;
+      // Preserve as unavailable (null) when residual strength cannot be computed from justified modification evidence
+      ysD07Raw = null;
     } else {
       residualStatus = 'unconstrained';
-      ysD07Raw = config.conditionCoverageRatio ?? 1.0;
+      ysD07Raw = 1.0;
     }
 
     const ysD01Raw =
@@ -657,6 +658,13 @@ export function evaluateQ05YogaDimensions(
       'YS-D07': {
         indicatorKey: 'yoga_residual_potency_state',
         rawValue: ysD07Raw,
+        extraLimitations:
+          ysD07Raw === null &&
+          (residualStatus === 'modified_retained' || residualStatus === 'constrained_preserved')
+            ? [
+                'Residual Yoga strength unavailable: constrained/modified configuration lacks a justified modification retention coefficient (preserved as null rather than inventing retention or copying YS-D01 coverage).',
+              ]
+            : ['Distinct residual retention axis (never copies YS-D01 condition coverage).'],
       },
     };
 
@@ -2330,11 +2338,83 @@ export function evaluateQ05Q06ExperimentalPolicy(params: {
     };
   }
 
+  // Hard qualification & eligibility gates for experimental scalar policies (YD-L01 / YD-L07)
+  if (request.indexTarget === 'YSI' && yogaProf) {
+    const covVal = yogaProf.dimensions['YS-D01'].scalarValue ?? 0;
+    const isEligibleQual =
+      yogaProf.qualificationState === 'qualified' ||
+      yogaProf.qualificationState === 'conditionally_qualified';
+    if (!isEligibleQual || covVal < 1) {
+      return {
+        experimentRunId: runId,
+        indexTarget: 'YSI',
+        policyId: request.policyId,
+        configurationId: request.configurationId,
+        configurationName: yogaProf.name,
+        aggregationMethodId: spec.aggregationMethodId,
+        executed: false,
+        blockedReason: `Fail-closed (YD-L01/DEV08-A): YSI experimental composite blocked unless qualificationState is qualified/conditionally_qualified with coverage=1 (got state="${yogaProf.qualificationState}", coverage=${covVal}).`,
+        experimentalCompositeValue: null,
+        canonicalCompositeYsi: null,
+        canonicalCompositeDsi: null,
+        compositeAuthorized: false,
+        authorizedForProduction: false,
+        underlyingVectorsPreserved: true,
+        dimensionScalarsUsed: {
+          'YS-D01': yogaProf.dimensions['YS-D01'].scalarValue,
+          'YS-D02': yogaProf.dimensions['YS-D02'].scalarValue,
+        },
+        contributionTrace: null,
+        sensitivityScenarios: [],
+        completeness: yogaProf.completeness,
+        dependability: yogaProf.dependability,
+        empiricalStatus: 'not_validated',
+      };
+    }
+  }
+  if (request.indexTarget === 'DSI' && doshaProf) {
+    const isEligibleQual =
+      doshaProf.qualificationState === 'qualified' ||
+      doshaProf.qualificationState === 'conditionally_qualified';
+    if (!isEligibleQual) {
+      return {
+        experimentRunId: runId,
+        indexTarget: 'DSI',
+        policyId: request.policyId,
+        configurationId: request.configurationId,
+        configurationName: doshaProf.name,
+        aggregationMethodId: spec.aggregationMethodId,
+        executed: false,
+        blockedReason: `Fail-closed (DEV08-A): DSI experimental composite blocked for non-qualified Dosha state "${doshaProf.qualificationState}".`,
+        experimentalCompositeValue: null,
+        canonicalCompositeYsi: null,
+        canonicalCompositeDsi: null,
+        compositeAuthorized: false,
+        authorizedForProduction: false,
+        underlyingVectorsPreserved: true,
+        dimensionScalarsUsed: {
+          'DS-D01': doshaProf.dimensions['DS-D01'].scalarValue,
+          'DS-D02': doshaProf.dimensions['DS-D02'].scalarValue,
+        },
+        contributionTrace: null,
+        sensitivityScenarios: [],
+        completeness: doshaProf.completeness,
+        dependability: doshaProf.dependability,
+        empiricalStatus: 'not_validated',
+      };
+    }
+  }
+
   // A06 Proportional Partial Mitigation DSI (Residual = Original * (1 - m))
   if (spec.aggregationMethodId === 'A06' && doshaProf) {
     const origInd = doshaProf.dimensions['DS-D02'].q01IndicatorRecord;
     const origVal = doshaProf.originalCondition.originalAfflictionPotencyRatio;
-    const m = request.partialMitigationM;
+    const isI05Cancelled =
+      doshaProf.residualCondition.residualStatus === 'qualified_cancellation_target_specific';
+    const isBoundedPolicy = spec.policyId === 'dsi_exp_proportional_residual_bounded_a06';
+    const rawM = request.partialMitigationM;
+    const effectiveM =
+      isI05Cancelled && (rawM === undefined || rawM === 1) ? 1 : rawM;
 
     if (origVal === null) {
       return {
@@ -2361,7 +2441,7 @@ export function evaluateQ05Q06ExperimentalPolicy(params: {
       };
     }
 
-    if (typeof m !== 'number' || !Number.isFinite(m) || m < 0 || m > 1) {
+    if (typeof effectiveM !== 'number' || !Number.isFinite(effectiveM) || effectiveM < 0 || effectiveM > 1) {
       return {
         experimentRunId: runId,
         indexTarget: 'DSI',
@@ -2371,7 +2451,7 @@ export function evaluateQ05Q06ExperimentalPolicy(params: {
         aggregationMethodId: 'A06',
         executed: false,
         blockedReason:
-          'Fail-closed (YD-L19/§25): A06 proportional mitigation strictly requires caller-supplied finite m in [0, 1].',
+          'Fail-closed (YD-L19/§25): A06 proportional mitigation strictly requires caller-supplied finite m in [0, 1] (or I05 full cancellation).',
         experimentalCompositeValue: null,
         canonicalCompositeYsi: null,
         canonicalCompositeDsi: null,
@@ -2387,14 +2467,26 @@ export function evaluateQ05Q06ExperimentalPolicy(params: {
       };
     }
 
+    const boundedOrigVal = isBoundedPolicy
+      ? Math.max(0, Math.min(1, round6(origVal / 1.5)))
+      : origVal;
+    const activeOrigInd: QuantitativeIndicatorRecord = isBoundedPolicy
+      ? {
+          ...origInd,
+          normalizedValue: boundedOrigVal,
+        }
+      : origInd;
+
     const step = {
       order: 1,
-      stepId: 'res_proportional_partial_mitigation',
+      stepId: isI05Cancelled && effectiveM === 1 ? 'res_i05_qualified_cancellation' : 'res_proportional_partial_mitigation',
       operation: 'multiply' as const,
-      value: round6(1 - m),
+      value: round6(1 - effectiveM),
       provenanceNote:
         request.mitigationMProvenance ??
-        `Experimental partial mitigation Residual = Original * (1 - ${m}).`,
+        (isI05Cancelled && effectiveM === 1
+          ? 'I05 qualified cancellation applied (m=1 -> residual=0) while preserving Original affliction.'
+          : `Experimental partial mitigation Residual = Original * (1 - ${effectiveM}).`),
     };
     const qdr = aggregateQ01Dimension({
       indexId: Q06_DSI_IMD_ID,
@@ -2402,7 +2494,7 @@ export function evaluateQ05Q06ExperimentalPolicy(params: {
       dimensionType: 'complementary',
       entityId: request.configurationId,
       property: 'potency',
-      indicators: [origInd],
+      indicators: [activeOrigInd],
       aggregationMethodId: 'A06',
       transformationSteps: [step],
     });
@@ -2415,7 +2507,7 @@ export function evaluateQ05Q06ExperimentalPolicy(params: {
             dimensionType: 'complementary',
             entityId: request.configurationId,
             property: 'potency',
-            indicators: [origInd],
+            indicators: [activeOrigInd],
             aggregationMethodId: 'A06',
             transformationSteps: [step],
           })
@@ -2423,10 +2515,10 @@ export function evaluateQ05Q06ExperimentalPolicy(params: {
 
     const sens: Q01SensitivityScenarioRecord[] = [];
     if (request.includeSensitivity !== false && qdr.scalarValue !== null) {
-      const mLo = Math.max(0, round6(m - 0.1));
-      const mHi = Math.min(1, round6(m + 0.1));
-      const vLo = round6(origVal * (1 - mHi));
-      const vHi = round6(origVal * (1 - mLo));
+      const mLo = Math.max(0, round6(effectiveM - 0.1));
+      const mHi = Math.min(1, round6(effectiveM + 0.1));
+      const vLo = round6(boundedOrigVal * (1 - mHi));
+      const vHi = round6(boundedOrigVal * (1 - mLo));
       sens.push({
         scenarioId: buildQ01DeterministicRecordId('qsen_yd', [runId, 'S1_mitigation_m_band']),
         scenarioCode: 'QS01',
@@ -2434,7 +2526,7 @@ export function evaluateQ05Q06ExperimentalPolicy(params: {
         indexId: Q06_DSI_IMD_ID,
         entityId: request.configurationId,
         label: 'Mitigation Parameter m ±0.10 Sensitivity',
-        perturbationDescription: `Perturb m=${m} across [${mLo}, ${mHi}]`,
+        perturbationDescription: `Perturb m=${effectiveM} across [${mLo}, ${mHi}]`,
         baselineValue: qdr.scalarValue,
         observedValue: vLo,
         observedValues: [vLo, qdr.scalarValue, vHi],
@@ -2464,7 +2556,7 @@ export function evaluateQ05Q06ExperimentalPolicy(params: {
       compositeAuthorized: false,
       authorizedForProduction: false,
       underlyingVectorsPreserved: true,
-      dimensionScalarsUsed: { 'DS-D02': origVal, 'DS-D07_exp': qdr.scalarValue },
+      dimensionScalarsUsed: { 'DS-D02': boundedOrigVal, 'DS-D07_exp': qdr.scalarValue },
       contributionTrace: trace,
       sensitivityScenarios: sens,
       completeness: doshaProf.completeness,
@@ -2513,13 +2605,15 @@ export function evaluateQ05Q06ExperimentalPolicy(params: {
       };
     }
 
-    // Compatible ratio inputs normalized on identical potency property scale for A03 min check
+    // Compatible ratio inputs normalized strictly into [0, 1] for A03 min check (never mutating raw classical YS-D02)
+    const boundedCapVal = Math.max(0, Math.min(1, round6((capInd.normalizedValue as number) / 1.5)));
     const covAsPotency: QuantitativeIndicatorRecord = {
       ...covInd,
       property: 'potency',
     };
     const capAsPotency: QuantitativeIndicatorRecord = {
       ...capInd,
+      normalizedValue: boundedCapVal,
       property: 'potency',
     };
 
@@ -2581,21 +2675,70 @@ export function evaluateQ05Q06ExperimentalPolicy(params: {
   const selectedIndicators: QuantitativeIndicatorRecord[] = [];
   const scalarsUsed: Record<string, number | null> = {};
 
+  // Reflect Dosha I05 cancellation / I04 partial mitigation inside experimental A01 (never silent/frozen)
+  let dsiEffectiveMitigationM = 0;
+  if (request.indexTarget === 'DSI' && doshaProf) {
+    const resStatus = doshaProf.residualCondition.residualStatus;
+    if (resStatus === 'qualified_cancellation_target_specific') {
+      dsiEffectiveMitigationM = request.partialMitigationM ?? 1.0;
+    } else if (
+      resStatus === 'partially_mitigated_categorical' ||
+      resStatus === 'partially_mitigated_proportional_experimental'
+    ) {
+      const m = request.partialMitigationM;
+      if (typeof m !== 'number' || !Number.isFinite(m) || m < 0 || m > 1) {
+        return {
+          experimentRunId: runId,
+          indexTarget: 'DSI',
+          policyId: request.policyId,
+          configurationId: request.configurationId,
+          configurationName: doshaProf.name,
+          aggregationMethodId: 'A01',
+          executed: false,
+          blockedReason:
+            'Fail-closed (YD-L19/DEV08-A): partially mitigated Dosha refuses A01 experimental scoring without explicit m in [0, 1].',
+          experimentalCompositeValue: null,
+          canonicalCompositeYsi: null,
+          canonicalCompositeDsi: null,
+          compositeAuthorized: false,
+          authorizedForProduction: false,
+          underlyingVectorsPreserved: true,
+          dimensionScalarsUsed: { 'DS-D02': doshaProf.dimensions['DS-D02'].scalarValue },
+          contributionTrace: null,
+          sensitivityScenarios: [],
+          completeness: doshaProf.completeness,
+          dependability: doshaProf.dependability,
+          empiricalStatus: 'not_validated',
+        };
+      }
+      dsiEffectiveMitigationM = m;
+    }
+  }
+
   for (const key of targetKeys) {
     const dim =
       request.indexTarget === 'YSI'
         ? yogaProf?.dimensions[key as Q05DimensionId]
         : doshaProf?.dimensions[key as Q06DimensionId];
     if (!dim) continue;
+    let expNormalized = dim.q01IndicatorRecord.normalizedValue;
+    if (expNormalized !== null && (key === 'YS-D02' || key === 'DS-D02')) {
+      // Bound Shadbala ratio into [0, 1] using /1.50 without altering raw canonical scalarValue
+      expNormalized = Math.max(0, Math.min(1, round6(expNormalized / 1.5)));
+    }
+    if (expNormalized !== null && request.indexTarget === 'DSI' && (key === 'DS-D02' || key === 'DS-D05')) {
+      expNormalized = round6(expNormalized * (1 - dsiEffectiveMitigationM));
+    }
     scalarsUsed[key] = dim.scalarValue;
     if (
-      dim.q01IndicatorRecord.normalizedValue !== null &&
+      expNormalized !== null &&
       (dim.measurementState === 'measured' || dim.measurementState === 'provisional')
     ) {
       // Align experimental sub-projection property under explicit experimental policy
       selectedIndicators.push({
         ...dim.q01IndicatorRecord,
         indicatorKey: key,
+        normalizedValue: Math.max(0, Math.min(1, expNormalized)),
         property: 'potency',
       });
     }
