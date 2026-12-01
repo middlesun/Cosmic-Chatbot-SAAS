@@ -46,6 +46,12 @@ import {
   type Q04SharedAcceptanceCriterionId,
 } from './q04Types';
 import type { PlanetaryStateSubjectName } from './types';
+import {
+  Q07_HOUSE_STRENGTH_IMD_ID,
+  Q07_HOUSE_VULNERABILITY_IMD_ID,
+  type Q07ConsolidatedModelApprovalEntry,
+  type Q07IndexFamilyKey,
+} from './q07Types';
 
 const CLASSICAL_SEVEN_SUBJECTS: readonly Q04PlanetarySubject[] = Object.freeze([
   'Sun',
@@ -1006,7 +1012,219 @@ export const MATHEMATICAL_MODEL_APPROVAL_REGISTER: Readonly<
   },
 });
 
+export const Q07_HOUSE_STRENGTH_IMD: Readonly<IndexDefinition> = Object.freeze<IndexDefinition>({
+  schemaVersion: Q01_IMD_SCHEMA_VERSION,
+  indexId: Q07_HOUSE_STRENGTH_IMD_ID,
+  name: 'Q07 Candidate Descriptive House Strength Profile (Bhavabala + SAV + Lord Reference)',
+  version: '1.0.0',
+  description:
+    'Descriptive house structural strength profile preserving Whole-Sign, Sripati Bhava, and KP Placidus frames separately with IG_BHAVABALA_LAGNESH_OVERLAP / IG_BHAVABALA_LORD_OVERLAP non-duplication guards. Canonical composite house strength remains strictly null.',
+  targetScope: 'house',
+  isSyntheticFixture: false,
+  usagePolicyTier: 'analytical',
+  modelClass: 'transparent_deterministic_structural_measurement',
+  allowedFrames: ['vedic_lahiri', 'bhava_chalit', 'kp_placidus'],
+  temporalScope: 'natal_invariant',
+  allowCrossFrameContract: null,
+  allowProvisionalEvidence: true,
+  strictNonProvisional: false,
+  dimensions: [
+    {
+      dimensionId: 'q07_house_bhavabala_capacity',
+      label: 'House Bhavabala Structural Strength (Virupas)',
+      property: 'capacity',
+      dimensionType: 'non_aggregatable',
+      mandatory: false,
+      optionalRedistributable: false,
+      aggregationMethodId: 'A08',
+      weightingPolicyId: null,
+      explicitWeights: null,
+      indicatorSpecs: [
+        {
+          indicatorKey: 'house_bhavabala_total_virupas',
+          label: 'Canonical Bhavabala Total Virupas',
+          property: 'capacity',
+          scale: {
+            scaleType: 'ratio',
+            unit: 'virupas',
+            polarity: 'benefic_supportive',
+            orientation: 'higher_is_stronger',
+            isCardinalized: false,
+            bounds: { min: 0, max: 1200 },
+          },
+          normalizationMethodId: 'N01',
+          requiredFrame: 'vedic_lahiri',
+          temporalScope: 'natal_invariant',
+          observationCodes: ['CANONICAL_BHAVABALA_STRENGTH', 'BHAVABALA_HOUSE_STRENGTH'],
+          mandatory: false,
+          optionalRedistributable: false,
+          domainKind: 'general',
+        },
+        {
+          indicatorKey: 'house_ashtakavarga_sav_bindus',
+          label: 'Sarvashtakavarga Sign Bindus',
+          property: 'capacity',
+          scale: {
+            scaleType: 'bounded_interval',
+            unit: 'sav_bindus',
+            polarity: 'benefic_supportive',
+            orientation: 'higher_is_stronger',
+            isCardinalized: false,
+            bounds: { min: 0, max: 56 },
+          },
+          normalizationMethodId: 'N02',
+          requiredFrame: 'vedic_lahiri',
+          temporalScope: 'natal_invariant',
+          observationCodes: ['ASHTAKAVARGA_SARVA_SAV_SIGN'],
+          mandatory: false,
+          optionalRedistributable: false,
+          domainKind: 'general',
+        },
+      ],
+      interactionBounds: null,
+    },
+  ],
+  topLevelAggregationMethodId: 'A08',
+  topLevelWeightingPolicyId: null,
+  topLevelWeights: null,
+  compositeAggregationAuthorized: false,
+  nonCompositeReason:
+    'No universal production House Strength weights are approved (§8, Q02-R04). Canonical composite House Strength remains strictly null.',
+  empiricalStatus: 'not_validated',
+});
+
+export const Q07_HOUSE_VULNERABILITY_IMD: Readonly<IndexDefinition> = Object.freeze<IndexDefinition>({
+  schemaVersion: Q01_IMD_SCHEMA_VERSION,
+  indexId: Q07_HOUSE_VULNERABILITY_IMD_ID,
+  name: 'Q07 Candidate Descriptive House Vulnerability & Constraint Exposure Profile',
+  version: '1.0.0',
+  description:
+    'Descriptive house constraint/dosha/residual exposure profile tracking structural constraints separately from house strength (never House Strength - Vulnerability). Canonical composite house vulnerability remains strictly null.',
+  targetScope: 'house',
+  isSyntheticFixture: false,
+  usagePolicyTier: 'analytical',
+  modelClass: 'transparent_deterministic_structural_measurement',
+  allowedFrames: ['vedic_lahiri', 'bhava_chalit', 'kp_placidus'],
+  temporalScope: 'natal_invariant',
+  allowCrossFrameContract: null,
+  allowProvisionalEvidence: true,
+  strictNonProvisional: false,
+  dimensions: [
+    {
+      dimensionId: 'q07_house_constraint_exposure',
+      label: 'House Structural & Dosha Constraint Exposure Count',
+      property: 'integrity',
+      dimensionType: 'non_aggregatable',
+      mandatory: false,
+      optionalRedistributable: false,
+      aggregationMethodId: 'A08',
+      weightingPolicyId: null,
+      explicitWeights: null,
+      indicatorSpecs: [
+        {
+          indicatorKey: 'house_constraining_channel_count',
+          label: 'House Constraining & Residual Channel Count',
+          property: 'integrity',
+          scale: {
+            scaleType: 'structural_density',
+            unit: 'distinct_constraint_channels',
+            polarity: 'malefic_constraining',
+            orientation: 'non_directional',
+            isCardinalized: false,
+            bounds: { min: 0, max: 32 },
+          },
+          normalizationMethodId: 'N06',
+          requiredFrame: 'vedic_lahiri',
+          temporalScope: 'natal_invariant',
+          observationCodes: ['VEDIC_D1_SIGN_HOUSE_PLACEMENT'],
+          mandatory: false,
+          optionalRedistributable: false,
+          domainKind: 'general',
+        },
+      ],
+      interactionBounds: null,
+    },
+  ],
+  topLevelAggregationMethodId: 'A08',
+  topLevelWeightingPolicyId: null,
+  topLevelWeights: null,
+  compositeAggregationAuthorized: false,
+  nonCompositeReason:
+    'No universal production House Vulnerability weights are approved (§8, Q02-R04). Canonical composite House Vulnerability remains strictly null.',
+  empiricalStatus: 'not_validated',
+});
+
+export const Q07_HOUSE_MODEL_APPROVAL_REGISTER: Readonly<
+  Record<'HOUSE_STRENGTH' | 'HOUSE_VULNERABILITY', Q07ConsolidatedModelApprovalEntry>
+> = Object.freeze({
+  HOUSE_STRENGTH: {
+    modelKey: 'HOUSE_STRENGTH',
+    indexId: Q07_HOUSE_STRENGTH_IMD_ID,
+    intendedProperty:
+      'Candidate descriptive 12-house structural strength profile (Bhavabala + SAV + Lord condition under IG_BHAVABALA_LAGNESH_OVERLAP / IG_BHAVABALA_LORD_OVERLAP non-duplication guard)',
+    currentMaturity: 'L1_vector_foundation',
+    availableMeasurements: [
+      'house_bhavabala_total_virupas',
+      'house_ashtakavarga_sav_bindus',
+      'house_lord_health_and_authority_refs',
+    ],
+    candidateAggregationModels: ['A01', 'A05', 'A08'],
+    unapprovedParameters: [
+      'canonicalCompositeHouseStrengthWeights',
+      'bhavabalaVsSavAllocationWeight',
+      'houseLordWeightInsideHouseCondition',
+    ],
+    verificationRequirements: [
+      'Q07_house_non_duplication_audit',
+      'Q08_robust_core_calibration',
+      'external_empirical_validation',
+    ],
+    releaseEligibility: 'analytical',
+    approvalStatus: 'unapproved_composite_null',
+    canonicalCompositeAuthorized: false,
+    ownerBeforeDev08: 'Q07_Q08_model_evaluation_and_approval',
+    empiricalStatus: 'not_validated',
+  },
+  HOUSE_VULNERABILITY: {
+    modelKey: 'HOUSE_VULNERABILITY',
+    indexId: Q07_HOUSE_VULNERABILITY_IMD_ID,
+    intendedProperty:
+      'Candidate descriptive 12-house structural vulnerability & residual constraint exposure profile (kept separate from strength)',
+    currentMaturity: 'L1_vector_foundation',
+    availableMeasurements: [
+      'house_constraining_channel_count',
+      'house_dosha_exposure_refs',
+      'house_lord_residual_constraints',
+    ],
+    candidateAggregationModels: ['A01', 'A05', 'A08'],
+    unapprovedParameters: [
+      'canonicalCompositeHouseVulnerabilityWeights',
+      'constraintVsStrengthNetWeight',
+    ],
+    verificationRequirements: [
+      'Q07_house_non_duplication_audit',
+      'Q08_robust_core_calibration',
+      'external_empirical_validation',
+    ],
+    releaseEligibility: 'analytical',
+    approvalStatus: 'unapproved_composite_null',
+    canonicalCompositeAuthorized: false,
+    ownerBeforeDev08: 'Q07_Q08_model_evaluation_and_approval',
+    empiricalStatus: 'not_validated',
+  },
+});
+
+export function getConsolidatedModelApprovalRegister(): Readonly<
+  Record<Q07IndexFamilyKey, Q07ConsolidatedModelApprovalEntry>
+> {
+  return Object.freeze({
+    ...MATHEMATICAL_MODEL_APPROVAL_REGISTER,
+    ...Q07_HOUSE_MODEL_APPROVAL_REGISTER,
+  });
+}
+
 let q04RegistryInitialized = false;
+let q07HouseRegistryInitialized = false;
 
 export function ensureQ04RegistryRegistered(): Readonly<IndexDefinition> {
   if (!q04RegistryInitialized) {
@@ -1017,4 +1235,22 @@ export function ensureQ04RegistryRegistered(): Readonly<IndexDefinition> {
   return Q04_PAI_IMD;
 }
 
+export function ensureQ07HouseRegistryRegistered(): {
+  houseStrengthImd: Readonly<IndexDefinition>;
+  houseVulnerabilityImd: Readonly<IndexDefinition>;
+} {
+  if (!q07HouseRegistryInitialized) {
+    validateQ01IndexDefinition(Q07_HOUSE_STRENGTH_IMD);
+    registerQ01IndexDefinition(Q07_HOUSE_STRENGTH_IMD);
+    validateQ01IndexDefinition(Q07_HOUSE_VULNERABILITY_IMD);
+    registerQ01IndexDefinition(Q07_HOUSE_VULNERABILITY_IMD);
+    q07HouseRegistryInitialized = true;
+  }
+  return {
+    houseStrengthImd: Q07_HOUSE_STRENGTH_IMD,
+    houseVulnerabilityImd: Q07_HOUSE_VULNERABILITY_IMD,
+  };
+}
+
 ensureQ04RegistryRegistered();
+ensureQ07HouseRegistryRegistered();

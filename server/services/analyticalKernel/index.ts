@@ -80,4 +80,5 @@ export * from './q05q06Registry';
 export * from './q05q06ConfigurationCore';
 export * from './q05q06DimensionsAndComparison';
 export * from './q05q06Pipeline';
-
+export * from './q07Types';
+export * from './q07ComparativeAndComposite';
