@@ -254,7 +254,7 @@ async function run(): Promise<void> {
     faProfs.Jupiter.configurationResponsibilities.q02R01AspectEvidenceSafeguard
       .missingAspectEvidenceNotFailed === true &&
       faProfs.Jupiter.configurationResponsibilities.q02R01AspectEvidenceSafeguard.status ===
-        'retained_for_q05',
+        'resolved_in_q05_q06',
     'Chris 4 FreeAstroAPI Jupiter Q02-R01 safeguard in PA-D06 failed'
   );
 
@@ -561,17 +561,38 @@ async function run(): Promise<void> {
   pass('PA-S13', 'SYNTHETIC_PA_S', 'Failed I01 (result=false) configurations strictly excluded from PA-D06');
 
   // PA-S14: Q02-R01 missing-aspect safeguard preserved without failure
+  const b14 = cloneBundle(faBundle);
+  b14.k04Relational = {
+    ...b14.k04Relational,
+    nig: {
+      ...b14.k04Relational.nig,
+      edges: b14.k04Relational.nig.edges.filter(
+        (e) => e.relationshipType !== 'parashari_graha_drishti'
+      ),
+    },
+  };
+  const { evaluateK05InteractionIntelligence: evalK05S14 } = await import(
+    '../server/services/analyticalKernel/k05Engine'
+  );
+  const k05S14 = evalK05S14(
+    b14.k01Repository,
+    b14.k02State,
+    b14.k03Authority,
+    b14.k04Relational
+  );
   assert(
     faProfs.Jupiter.configurationResponsibilities.q02R01AspectEvidenceSafeguard
       .missingAspectEvidenceNotFailed === true &&
-      faBundle.k05Interaction.neechaBhangaAudit
+      faProfs.Jupiter.configurationResponsibilities.q02R01AspectEvidenceSafeguard.status ===
+        'resolved_in_q05_q06' &&
+      k05S14.neechaBhangaAudit
         .find((a) => a.subject === 'Jupiter')
         ?.ruleEvaluations.some(
           (r) => r.ruleCode === 'NB3_DISPOSITOR_ASPECT_OR_PARIVARTANA' && r.satisfied === 'indeterminate'
         ),
     'PA-S14 Q02-R01 aspect safeguard check failed'
   );
-  pass('PA-S14', 'SYNTHETIC_PA_S', 'Q02-R01 NB3 indeterminate aspect evidence preserved safely in PA-D06');
+  pass('PA-S14', 'SYNTHETIC_PA_S', 'Q02-R01 resolved via K04 Graha Drishti & NB3 indeterminate aspect safeguard preserved when aspect sources absent');
 
   // PA-S15: Frame-isolated cross-divisional authority (D9/Varga never inflates D1, PAL15)
   const b15 = cloneBundle(awBundle);

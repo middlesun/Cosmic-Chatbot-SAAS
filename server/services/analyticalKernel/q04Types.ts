@@ -525,7 +525,7 @@ export interface Q04ConfigurationAuthorityDimension {
   q02R01AspectEvidenceSafeguard: {
     carryForwardId: 'Q02-R01';
     missingAspectEvidenceNotFailed: true;
-    status: 'retained_for_q05';
+    status: 'resolved_in_q05_q06';
   };
   q01DimensionRecord: QuantitativeDimensionRecord;
   q01IndicatorRecords: QuantitativeIndicatorRecord[];
@@ -1140,6 +1140,7 @@ export interface Q02CarryForwardRequirementEntry {
   specSectionRef: string;
   status:
     | 'resolved_in_q03_q04_phase1'
+    | 'resolved_in_q05_q06'
     | 'retained_for_q05'
     | 'retained_for_q07'
     | 'retained_for_q07_q08'
@@ -1166,7 +1167,7 @@ export interface CanonicalStrengthIssueBridgeEntry {
 }
 
 export interface MathematicalModelApprovalEntry {
-  modelKey: 'PHI' | 'NCI' | 'AHI' | 'PAI';
+  modelKey: 'PHI' | 'NCI' | 'AHI' | 'PAI' | 'YSI' | 'DSI';
   indexId: string;
   intendedProperty: string;
   currentMaturity: 'L1_vector_foundation' | 'L4_uncalibrated_experimental_composite';

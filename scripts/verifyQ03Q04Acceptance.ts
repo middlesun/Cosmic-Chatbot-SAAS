@@ -588,7 +588,7 @@ async function run(): Promise<void> {
     carryForwardEntries.length === 6 &&
       Q02_CARRY_FORWARD_REGISTER['Q02-R02'].status === 'resolved_in_q03_q04_phase1' &&
       CANONICAL_STRENGTH_ISSUE_BRIDGE_REGISTER.length === 8 &&
-      approvalEntries.length === 4 &&
+      approvalEntries.length === 6 &&
       approvalEntries.every((m) => m.canonicalCompositeAuthorized === false),
     'Shared governance registers (Q02-R01..R06, Issues #1..#8, Approval Register) contract failed'
   );

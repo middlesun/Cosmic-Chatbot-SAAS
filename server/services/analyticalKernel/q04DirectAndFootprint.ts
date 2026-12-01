@@ -2009,7 +2009,7 @@ export function evaluateQ04PaD06ConfigurationAuthority(
     q02R01AspectEvidenceSafeguard: {
       carryForwardId: 'Q02-R01',
       missingAspectEvidenceNotFailed: true,
-      status: 'retained_for_q05',
+      status: 'resolved_in_q05_q06',
     },
     q01DimensionRecord: qdr,
     q01IndicatorRecords: [qir],

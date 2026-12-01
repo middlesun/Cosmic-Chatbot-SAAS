@@ -1951,7 +1951,7 @@ export function evaluateK05Mechanisms(params: {
         : `No classical planet is exalted in ${d1Sign}.`,
     });
 
-    // NB3: Mutual exchange (Parivartana) or sidereal aspect from debilitation-sign lord / exaltation lord
+    // NB3: Mutual exchange (Parivartana) or sidereal/Parashari aspect from debilitation-sign lord / exaltation lord (Q02-R01)
     const nbExchangeEv = parivartanaEvs.find(
       (pv) =>
         (pv.subject.id === subject && pv.relatedEntities.some((r) => r.id === debLord)) ||
@@ -1964,34 +1964,76 @@ export function evaluateK05Mechanisms(params: {
         ((e.subject.id === debLord || (exaltLordOfDebSign && e.subject.id === exaltLordOfDebSign)) &&
           e.relatedEntities.some((r) => r.id === subject))
     );
-    const hasSiderealAspectEvidence = k01Repo.natalEvidence.some(
+    const hasK01SiderealAspectEvidence = k01Repo.natalEvidence.some(
       (e) =>
         e.observation.code === 'SIDEREAL_PLANETARY_ASPECT' &&
         e.verification.propagatedTrust !== 'blocked'
     );
+    const debLordEntityId = debLord ? `planet:${debLord}` : null;
+    const exaltLordEntityId = exaltLordOfDebSign ? `planet:${exaltLordOfDebSign}` : null;
+    const targetSubjectEntityId = `planet:${subject}`;
+    const qualifiedK04ParashariAspectEdges = (k04Relational.nig.edges ?? []).filter(
+      (edge) =>
+        edge.relationshipType === 'parashari_graha_drishti' &&
+        edge.chartFrame === 'vedic_lahiri' &&
+        edge.methodology === 'vedic_parashari' &&
+        edge.qualificationStatus !== 'blocked' &&
+        edge.qualificationStatus !== 'deferred_to_k09' &&
+        edge.verificationStatus.propagatedTrust !== 'blocked'
+    );
+    const nbK04AspectEdges = qualifiedK04ParashariAspectEdges.filter(
+      (edge) =>
+        edge.targetEntityId === targetSubjectEntityId &&
+        ((debLordEntityId !== null && edge.sourceEntityId === debLordEntityId) ||
+          (exaltLordEntityId !== null && edge.sourceEntityId === exaltLordEntityId))
+    );
+    const nbK04EvidenceIds = Array.from(
+      new Set(nbK04AspectEdges.flatMap((edge) => edge.originalEvidenceIds))
+    ).sort((a, b) => a.localeCompare(b));
+    const hasAnySiderealAspectSource =
+      hasK01SiderealAspectEvidence || qualifiedK04ParashariAspectEdges.length > 0;
+
     if (nbExchangeEv) auditEvidenceIds.add(nbExchangeEv.evidenceId);
     if (nbAspectEv) auditEvidenceIds.add(nbAspectEv.evidenceId);
+    for (const evId of nbK04EvidenceIds) auditEvidenceIds.add(evId);
+
+    const nb3EvidenceIds = Array.from(
+      new Set([
+        ...(nbExchangeEv ? [nbExchangeEv.evidenceId] : []),
+        ...(nbAspectEv ? [nbAspectEv.evidenceId] : []),
+        ...nbK04EvidenceIds,
+      ])
+    ).sort((a, b) => a.localeCompare(b));
+
     const nb3Satisfied: boolean | 'indeterminate' =
-      nbExchangeEv || nbAspectEv
+      nbExchangeEv || nbAspectEv || nbK04AspectEdges.length > 0
         ? true
-        : hasSiderealAspectEvidence
+        : hasAnySiderealAspectSource
         ? false
         : 'indeterminate';
     ruleEvaluations.push({
       ruleCode: 'NB3_DISPOSITOR_ASPECT_OR_PARIVARTANA',
       label: 'Aspected by or in Parivartana exchange with debilitation-sign lord / exaltation lord',
       satisfied: nb3Satisfied,
-      evidenceIds: [
-        ...(nbExchangeEv ? [nbExchangeEv.evidenceId] : []),
-        ...(nbAspectEv ? [nbAspectEv.evidenceId] : []),
-      ],
+      evidenceIds: nb3EvidenceIds,
       reason: nbExchangeEv
         ? `Parivartana exchange between ${subject} and ${debLord}.`
         : nbAspectEv
         ? `${nbAspectEv.subject.id} casts sidereal aspect on debilitated ${subject}.`
-        : hasSiderealAspectEvidence
-        ? 'No Parivartana or classical lordship aspect detected.'
-        : 'No Parivartana detected and sidereal aspect evidence unavailable in K01 lookup (indeterminate; Q02-R01 aspect integration retained for Q05).',
+        : nbK04AspectEdges.length > 0
+        ? `K04 Parashari Graha Drishti (${nbK04AspectEdges
+            .map(
+              (edge) =>
+                `${edge.sourceEntityId.replace('planet:', '')}->${subject} [${String(
+                  edge.attributes?.drishtiType ?? 'drishti'
+                )}]`
+            )
+            .join(', ')}) qualifies NB3 (Q02-R01 resolved via K04->K05 edge lineage).`
+        : hasAnySiderealAspectSource
+        ? `No Parivartana or Parashari/sidereal lordship aspect from ${debLord ?? 'dispositor'}${
+            exaltLordOfDebSign ? `/${exaltLordOfDebSign}` : ''
+          } detected onto ${subject}.`
+        : 'No Parivartana detected and neither K01 SIDEREAL_PLANETARY_ASPECT nor K04 parashari_graha_drishti evidence is available (indeterminate; Q02-R01 missing-aspect safeguard).',
     });
 
     // NB4: Vargottama or D9 exaltation/own-sign strength

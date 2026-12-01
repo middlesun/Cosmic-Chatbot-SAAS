@@ -265,7 +265,7 @@ async function run(): Promise<void> {
   // ============================================================================
   assert(
     Object.keys(Q02_CARRY_FORWARD_REGISTER).length === 6 &&
-      Q02_CARRY_FORWARD_REGISTER['Q02-R01'].status === 'retained_for_q05' &&
+      Q02_CARRY_FORWARD_REGISTER['Q02-R01'].status === 'resolved_in_q05_q06' &&
       Q02_CARRY_FORWARD_REGISTER['Q02-R02'].status === 'resolved_in_q03_q04_phase1' &&
       Q02_CARRY_FORWARD_REGISTER['Q02-R03'].status === 'retained_for_q07' &&
       Q02_CARRY_FORWARD_REGISTER['Q02-R04'].status === 'retained_for_q07_q08' &&
@@ -310,8 +310,10 @@ async function run(): Promise<void> {
   });
   const chris4Bundle = buildAnalyticalKernelK01ToK07Bundle(realChris4.compiledResult);
 
-  // Q02-R01 check: FreeAstroAPI Chris 4 has no SIDEREAL_PLANETARY_ASPECT evidence, so NB3_DISPOSITOR_ASPECT_OR_PARIVARTANA
-  // must preserve 'indeterminate' instead of 'false'
+  // Q02-R01 resolved check: FreeAstroAPI Chris 4 has no K01 SIDEREAL_PLANETARY_ASPECT evidence,
+  // but K04 parashari_graha_drishti (vedic_lahiri + vedic_parashari) IS present, so NB3 resolves cleanly
+  // (boolean, with evidence lineage if true). Also verify that stripping K04 parashari_graha_drishti
+  // still preserves 'indeterminate' when aspect evidence is genuinely unavailable everywhere.
   const jupNbAudit = chris4Bundle.k05Interaction.neechaBhangaAudit.find(
     (a) => a.subject === 'Jupiter'
   );
@@ -324,11 +326,50 @@ async function run(): Promise<void> {
       e.observation.code === 'SIDEREAL_PLANETARY_ASPECT' &&
       e.verification.propagatedTrust !== 'blocked'
   );
-  assert(
-    hasSiderealAspectInRepo === false && nb3Rule?.satisfied === 'indeterminate',
-    `Q02-R01 NB3 expected 'indeterminate' when SIDEREAL_PLANETARY_ASPECT is absent, got ${String(nb3Rule?.satisfied)}`
+  const hasK04ParashariAspect = chris4Bundle.k04Relational.nig.edges.some(
+    (e) =>
+      e.relationshipType === 'parashari_graha_drishti' &&
+      e.chartFrame === 'vedic_lahiri' &&
+      e.methodology === 'vedic_parashari' &&
+      e.qualificationStatus !== 'blocked'
   );
-  pass('Q02-R01 Chris 4 FreeAstroAPI NB3_DISPOSITOR_ASPECT_OR_PARIVARTANA preserves "indeterminate" on missing aspect evidence');
+  assert(
+    hasSiderealAspectInRepo === false &&
+      hasK04ParashariAspect === true &&
+      typeof nb3Rule?.satisfied === 'boolean' &&
+      (nb3Rule.satisfied === false || nb3Rule.evidenceIds.length > 0),
+    `Q02-R01 NB3 expected resolved boolean via K04 parashari_graha_drishti on Chris 4 FreeAstroAPI, got ${String(nb3Rule?.satisfied)}`
+  );
+
+  // Probe missing aspect evidence everywhere -> must preserve 'indeterminate'
+  const strippedK04Relational = {
+    ...chris4Bundle.k04Relational,
+    nig: {
+      ...chris4Bundle.k04Relational.nig,
+      edges: chris4Bundle.k04Relational.nig.edges.filter(
+        (e) => e.relationshipType !== 'parashari_graha_drishti'
+      ),
+    },
+  };
+  const { evaluateK05InteractionIntelligence } = await import(
+    '../server/services/analyticalKernel/k05Engine'
+  );
+  const missingAspectK05 = evaluateK05InteractionIntelligence(
+    chris4Bundle.k01Repository,
+    chris4Bundle.k02State,
+    chris4Bundle.k03Authority,
+    strippedK04Relational
+  );
+  const missingAspectNb3 = missingAspectK05.neechaBhangaAudit
+    .find((a) => a.subject === 'Jupiter')
+    ?.ruleEvaluations.find((r) => r.ruleCode === 'NB3_DISPOSITOR_ASPECT_OR_PARIVARTANA');
+  assert(
+    missingAspectNb3?.satisfied === 'indeterminate',
+    `Q02-R01 missing-aspect safeguard expected 'indeterminate', got ${String(missingAspectNb3?.satisfied)}`
+  );
+  pass(
+    `Q02-R01 resolved on Chris 4 FreeAstroAPI (NB3=${String(nb3Rule?.satisfied)} via K04 parashari_graha_drishti) and preserves 'indeterminate' when aspect sources are absent`
+  );
 
   // Q02-R02 check across Chris 4 + 5 mandatory cases
   const chris4Q02 = evaluateQ02FromQ01AndK07({ k01ToK07Bundle: chris4Bundle });

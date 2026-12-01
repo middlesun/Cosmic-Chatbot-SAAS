@@ -7,7 +7,7 @@
  * and maintains the shared DEV06 registers:
  *   - `Q02_CARRY_FORWARD_REGISTER` (`Q02-R01`..`Q02-R06`, §162)
  *   - `CANONICAL_STRENGTH_ISSUE_BRIDGE_REGISTER` (`#1`..`#8`, §163)
- *   - `MATHEMATICAL_MODEL_APPROVAL_REGISTER` (`PHI`, `NCI`, `AHI`, `PAI`, §164)
+ *   - `MATHEMATICAL_MODEL_APPROVAL_REGISTER` (`PHI`, `NCI`, `AHI`, `PAI`, `YSI`, `DSI`, §164 / YD-A30)
  *
  * Pure TypeScript / Web-standard implementation (zero Node built-ins; Cloudflare Workers safe).
  * Zero LLM calls, zero live API calls, zero DB writes.
@@ -745,15 +745,18 @@ export const Q02_CARRY_FORWARD_REGISTER: Readonly<
     requirementId: 'Q02-R01',
     title: 'Configuration aspect evidence availability',
     specSectionRef: '§§90, 162',
-    status: 'retained_for_q05',
-    primaryOwner: 'Q05 Yoga Strength Intelligence (with narrow K05 NB3 indeterminate guard applied in Phase 1)',
+    status: 'resolved_in_q05_q06',
+    primaryOwner: 'DEV06 / Q05 Yoga Strength Intelligence (resolved via K04 parashari_graha_drishti -> K05 NB3 integration)',
     summary:
-      'K05 NB3_DISPOSITOR_ASPECT_OR_PARIVARTANA now preserves "indeterminate" instead of "false" when SIDEREAL_PLANETARY_ASPECT evidence is unavailable in K01 lookup (zero methodology change). Full K04 parashari_graha_drishti -> K05 Yoga & Neecha Bhanga configuration aspect integration remains explicitly owned by Q05.',
+      'Resolved Q02-R01: K05 NB3_DISPOSITOR_ASPECT_OR_PARIVARTANA now consumes K04 qualified vedic_lahiri / vedic_parashari parashari_graha_drishti edges (preserving full originalEvidenceIds lineage) alongside K01 SIDEREAL_PLANETARY_ASPECT, while preserving "indeterminate" when both K01 and K04 aspect sources are missing, preserving NB1–NB4 alternative semantics without duplicate cancellation, and keeping Neecha Bhanga distinct from Neecha Bhanga Raja Yoga.',
     affectedFiles: [
       'server/services/analyticalKernel/k05MechanismsEngine.ts',
+      'server/services/analyticalKernel/q04Types.ts',
       'server/services/analyticalKernel/q04Registry.ts',
+      'server/services/analyticalKernel/q04DirectAndFootprint.ts',
+      'server/services/analyticalKernel/q05q06ConfigurationCore.ts',
     ],
-    verificationEvidence: 'scripts/verifyQ03Q04Phase1.ts + scripts/verifyV2Engine.ts',
+    verificationEvidence: 'scripts/verifyQ03Q04Phase1.ts + scripts/verifyQ04Phase3.ts + scripts/verifyV2Engine.ts',
   },
   'Q02-R02': {
     requirementId: 'Q02-R02',
@@ -909,7 +912,7 @@ export const CANONICAL_STRENGTH_ISSUE_BRIDGE_REGISTER: readonly CanonicalStrengt
   ]);
 
 export const MATHEMATICAL_MODEL_APPROVAL_REGISTER: Readonly<
-  Record<'PHI' | 'NCI' | 'AHI' | 'PAI', MathematicalModelApprovalEntry>
+  Record<'PHI' | 'NCI' | 'AHI' | 'PAI' | 'YSI' | 'DSI', MathematicalModelApprovalEntry>
 > = Object.freeze({
   PHI: {
     modelKey: 'PHI',
@@ -965,6 +968,36 @@ export const MATHEMATICAL_MODEL_APPROVAL_REGISTER: Readonly<
     candidateAggregationModels: ['A01', 'A02', 'A03', 'A05', 'A08'],
     unapprovedParameters: ['canonicalCompositePaiWeights', 'crossDimensionAuthorityWeights', 'objectiveSpecificAuthorityWeights'],
     verificationRequirements: ['Q04_unit_and_synthetic_suite', 'Q07_Q08_model_evaluation', 'external_empirical_validation'],
+    releaseEligibility: 'analytical',
+    approvalStatus: 'unapproved_composite_null',
+    canonicalCompositeAuthorized: false,
+    ownerBeforeDev08: 'Q07_Q08_model_evaluation_and_approval',
+    empiricalStatus: 'not_validated',
+  },
+  YSI: {
+    modelKey: 'YSI',
+    indexId: 'q05_ysi_v1',
+    intendedProperty: 'Seven-dimensional Yoga Strength Intelligence Profile (YS-D01..YS-D07) preserving purity, potency, integrity, divisional support, structural significance, modification, and residual condition',
+    currentMaturity: 'L1_vector_foundation',
+    availableMeasurements: ['YS-D01', 'YS-D02', 'YS-D03', 'YS-D04', 'YS-D05', 'YS-D06', 'YS-D07'],
+    candidateAggregationModels: ['A01', 'A03', 'A05', 'A08'],
+    unapprovedParameters: ['canonicalCompositeYsiWeights', 'yogaConfigurationFamilyMultipliers', 'ordinalPurityCardinalization'],
+    verificationRequirements: ['Q05_Q06_acceptance_suite', 'Q07_Q08_model_evaluation', 'external_empirical_validation'],
+    releaseEligibility: 'analytical',
+    approvalStatus: 'unapproved_composite_null',
+    canonicalCompositeAuthorized: false,
+    ownerBeforeDev08: 'Q07_Q08_model_evaluation_and_approval',
+    empiricalStatus: 'not_validated',
+  },
+  DSI: {
+    modelKey: 'DSI',
+    indexId: 'q06_dsi_v1',
+    intendedProperty: 'Seven-dimensional Dosha Strength Intelligence Profile (DS-D01..DS-D07) separating original affliction, compounding constraints, mitigation/cancellation/transformation, independent compensation, and residual condition',
+    currentMaturity: 'L1_vector_foundation',
+    availableMeasurements: ['DS-D01', 'DS-D02', 'DS-D03', 'DS-D04', 'DS-D05', 'DS-D06', 'DS-D07'],
+    candidateAggregationModels: ['A01', 'A05', 'A08'],
+    unapprovedParameters: ['canonicalCompositeDsiWeights', 'partialMitigationParameterM', 'yogaMinusDoshaNetWeight'],
+    verificationRequirements: ['Q05_Q06_acceptance_suite', 'Q07_Q08_model_evaluation', 'external_empirical_validation'],
     releaseEligibility: 'analytical',
     approvalStatus: 'unapproved_composite_null',
     canonicalCompositeAuthorized: false,

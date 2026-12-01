@@ -75,3 +75,7 @@ export * from './q04CriticalityAndDistribution';
 export * from './q04ComparisonAndFingerprints';
 export * from './q03Pipeline';
 export * from './q04Pipeline';
+export * from './q05q06Types';
+export * from './q05q06Registry';
+export * from './q05q06ConfigurationCore';
+export * from './q05q06DimensionsAndComparison';
