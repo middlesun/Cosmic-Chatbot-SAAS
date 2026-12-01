@@ -73,6 +73,8 @@ import {
   evaluateQ03Q04CombinedPackage,
   evaluateQ05Q06CombinedPackage,
   evaluateQ07Q08CombinedPackage,
+  evaluateDev07K08K09Pipeline,
+  DEV07_PRODUCT_BRIDGE_IDS,
   executeQ03Pipeline,
   executeQ04Pipeline,
   exportRuleRegistrySnapshot,
@@ -3820,6 +3822,37 @@ function assembleV2DiagnosticBundleResponse(params: {
       ])
     ),
   };
+  const k08K09StartedAt = Date.now();
+  const effectiveTargetDateIso =
+    layerCInputContract.referenceDateTiming?.referenceDateIso ?? new Date().toISOString().slice(0, 10);
+  const combinedK08K09 = evaluateDev07K08K09Pipeline({
+    k01ToK07Bundle,
+    q07q08Output: combinedQ07Q08,
+    options: {
+      referenceDateIso: effectiveTargetDateIso,
+    },
+  });
+  const k08K09Ms = Math.max(0, Date.now() - k08K09StartedAt);
+  const k08Deliverability = combinedK08K09.k08Deliverability;
+  const k09TemporalIntelligence = combinedK08K09.k09TemporalIntelligence;
+  const k08K09SharedMetadata = {
+    schemaVersion: combinedK08K09.schemaVersion,
+    pipelineVersion: combinedK08K09.pipelineVersion,
+    chartVersion: combinedK08K09.chartVersion,
+    referenceDateIso: combinedK08K09.referenceDateIso,
+    targetUtcIso: combinedK08K09.targetUtcIso,
+    natalCacheIdentityHash: combinedK08K09.natalCacheIdentityHash,
+    temporalCacheIdentityHash: combinedK08K09.temporalCacheIdentityHash,
+    natalReusedFromCache: combinedK08K09.natalReusedFromCache,
+    canonicalUniversalDeliverabilityScore: combinedK08K09.canonicalUniversalDeliverabilityScore,
+    canonicalUniversalActivationScore: combinedK08K09.canonicalUniversalActivationScore,
+    compositeAuthorized: combinedK08K09.compositeAuthorized,
+    empiricalStatus: combinedK08K09.empiricalStatus,
+    stageTelemetry: combinedK08K09.stageTelemetry,
+    ...combinedK08K09.sharedMetadata,
+    productBridgeIds: [...DEV07_PRODUCT_BRIDGE_IDS],
+    productBridges: combinedK08K09.productBridges,
+  };
   const stageDurationById = new Map(
     k01ToK07Bundle.manifest.stages.map((s) => [s.stageId, s.durationMs])
   );
@@ -3837,6 +3870,7 @@ function assembleV2DiagnosticBundleResponse(params: {
     q03Q04Ms,
     q05Q06Ms,
     q07Q08Ms,
+    k08K09Ms,
     totalPipelineMs: k01ToK07Bundle.manifest.totalDurationMs,
     totalWithQ01Ms: Number(
       (k01ToK07Bundle.manifest.totalDurationMs + q01QuantitativeIntelligence.totalDurationMs).toFixed(3)
@@ -3873,6 +3907,17 @@ function assembleV2DiagnosticBundleResponse(params: {
         q03Q04Ms +
         q05Q06Ms +
         q07Q08Ms
+      ).toFixed(3)
+    ),
+    totalWithK08K09Ms: Number(
+      (
+        k01ToK07Bundle.manifest.totalDurationMs +
+        q01QuantitativeIntelligence.totalDurationMs +
+        q02PlanetaryHealthIntelligence.totalDurationMs +
+        q03Q04Ms +
+        q05Q06Ms +
+        q07Q08Ms +
+        k08K09Ms
       ).toFixed(3)
     ),
   };
@@ -4029,6 +4074,12 @@ function assembleV2DiagnosticBundleResponse(params: {
       q07Q08InputImmutabilityVerified: combinedQ07Q08.sharedMetadata.inputImmutabilityVerified,
       q07Q08CacheIdentityHash: combinedQ07Q08.cacheIdentityHash,
       q07Q08ProjectionsCount: Object.keys(combinedQ07Q08.projections).length,
+      k08CompleteHash: k08Deliverability.k08CompleteHash,
+      k09TemporalHash: k09TemporalIntelligence.k09TemporalHash,
+      k08K09NatalCacheIdentityHash: combinedK08K09.natalCacheIdentityHash,
+      k08K09TemporalCacheIdentityHash: combinedK08K09.temporalCacheIdentityHash,
+      k08K09NatalImmutabilityVerified: combinedK08K09.sharedMetadata.natalImmutabilityVerified,
+      k08K09UpstreamImmutabilityVerified: combinedK08K09.sharedMetadata.upstreamImmutabilityVerified,
       externalValidationAchieved:
         k01ToK04Bundle.k01Repository.sourceChart.externalValidationAchieved,
     },
@@ -4104,6 +4155,9 @@ function assembleV2DiagnosticBundleResponse(params: {
     q07ComparativeAndComposite,
     q08DependabilityAndScenarios,
     q07Q08SharedMetadata,
+    k08Deliverability,
+    k09TemporalIntelligence,
+    k08K09SharedMetadata,
     analyticalRuleRegistry,
     canonicalStrengthDiagnostics,
     verificationReport,
@@ -4225,6 +4279,24 @@ function assembleV2DiagnosticBundleResponse(params: {
       sanitizedPayload.q07Q08SharedMetadata?.threeTierByteSizes?.normalizedCanonicalBytes ?? 0,
     q07Q08ExpandedForensicBytes:
       sanitizedPayload.q07Q08SharedMetadata?.threeTierByteSizes?.expandedForensicBytes ?? 0,
+    k08DeliverabilityBytes: v2TextEncoder.encode(
+      JSON.stringify(sanitizedPayload.k08Deliverability)
+    ).length,
+    k09TemporalIntelligenceBytes: v2TextEncoder.encode(
+      JSON.stringify(sanitizedPayload.k09TemporalIntelligence)
+    ).length,
+    k08FocusedBytes:
+      sanitizedPayload.k08K09SharedMetadata?.k08ThreeTierByteSizes?.tier1Bytes ?? 0,
+    k08NormalizedBytes:
+      sanitizedPayload.k08K09SharedMetadata?.k08ThreeTierByteSizes?.tier2Bytes ?? 0,
+    k08ExpandedBytes:
+      sanitizedPayload.k08K09SharedMetadata?.k08ThreeTierByteSizes?.tier3Bytes ?? 0,
+    k09FocusedBytes:
+      sanitizedPayload.k08K09SharedMetadata?.k09ThreeTierByteSizes?.tier1Bytes ?? 0,
+    k09NormalizedBytes:
+      sanitizedPayload.k08K09SharedMetadata?.k09ThreeTierByteSizes?.tier2Bytes ?? 0,
+    k09ExpandedBytes:
+      sanitizedPayload.k08K09SharedMetadata?.k09ThreeTierByteSizes?.tier3Bytes ?? 0,
     analyticalRuleRegistryBytes: v2TextEncoder.encode(
       JSON.stringify(sanitizedPayload.analyticalRuleRegistry)
     ).length,

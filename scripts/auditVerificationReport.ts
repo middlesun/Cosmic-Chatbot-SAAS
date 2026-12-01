@@ -62,6 +62,23 @@ import {
   resolveQ03Q04DownstreamConsumerView,
   resolveQ05Q06DownstreamConsumerView,
   validateQ04PipelineInputs,
+  evaluateQ07Q08CombinedPackage,
+  Q07_Q08_BACKEND_PROJECTION_IDS,
+  Q07_Q08_DOWNSTREAM_CONSUMER_IDS,
+  resolveQ07Q08DownstreamConsumerView,
+  evaluateDev07K08K09Pipeline,
+  DEV07_PRODUCT_BRIDGE_IDS,
+  K08_BACKEND_PRODUCT_IDS,
+  K09_BACKEND_PRODUCT_IDS,
+  K08_DOMAIN_IDS,
+  K08_FINGERPRINT_IDS,
+  K09_TEMPORAL_FINGERPRINT_IDS,
+  getR05RegistrySnapshot,
+  getR06RegistrySnapshot,
+  assertRegisteredR05Rule,
+  assertRegisteredR06Rule,
+  UnregisteredDeliverabilityRuleError,
+  UnregisteredTemporalRuleError,
   type AnalyticalKernelK02StateResult,
   type Q05Q06DownstreamConsumerId,
 } from '../server/services/analyticalKernel';
@@ -2310,6 +2327,354 @@ async function main() {
   );
   console.log(`[Area 10] Q05 & Q06 10-Chart Audit PASSED (${q05Q06AuditMatrix.length}/10 charts)`);
 
+  // ============================================================================
+  // AREA 11: Q07 & Q08 COMPARATIVE, COMPOSITE & DEPENDABILITY 10-CHART AUDIT
+  // ============================================================================
+  const q07Q08AuditMatrix: Array<Record<string, unknown>> = [];
+  const stripQ07Q08Volatile = (val: unknown) =>
+    JSON.parse(
+      JSON.stringify(val, (k, v) =>
+        k === 'executionTimeMs' || k === 'durationMs' || k === 'totalDurationMs'
+          ? 0
+          : k === 'generatedAtUtc' || k === 'measuredAtUtc' || k === 'preparedAtUtc'
+            ? 'FIXED'
+            : v
+      )
+    );
+
+  for (const ch of chartsToAudit) {
+    const bundle = buildAnalyticalKernelK01ToK07Bundle(ch.source);
+    const q01Out = evaluateQ01FromK07Bundle(bundle);
+    const q02Out = evaluateQ02FromQ01AndK07({ k01ToK07Bundle: bundle, q01Output: q01Out });
+    const comb34 = evaluateQ03Q04CombinedPackage(bundle, q02Out, {
+      q03Options: { angularUncertaintyEnvelopeDeg: 0.1 },
+      q04Options: {},
+    });
+    const comb56 = evaluateQ05Q06CombinedPackage(
+      bundle,
+      q02Out,
+      comb34.q03.diagnostic,
+      comb34.q04.diagnostic,
+      {}
+    );
+    const upstreamSnap78 = JSON.stringify({
+      bundle,
+      q01Out,
+      q02Out,
+      q03: comb34.q03.diagnostic,
+      q04: comb34.q04.diagnostic,
+      comb56,
+    });
+
+    const t78_0 = Date.now();
+    const p78A = evaluateQ07Q08CombinedPackage({
+      k01ToK07Bundle: bundle,
+      q01Output: q01Out,
+      q02Output: q02Out,
+      q03Output: comb34.q03.diagnostic,
+      q04Output: comb34.q04.diagnostic,
+      q05q06Output: comb56,
+      options: { scenarios: { budget: { maxScenarios: 20 } } },
+    });
+    const t78_1 = Date.now();
+    const p78B = evaluateQ07Q08CombinedPackage({
+      k01ToK07Bundle: bundle,
+      q01Output: q01Out,
+      q02Output: q02Out,
+      q03Output: comb34.q03.diagnostic,
+      q04Output: comb34.q04.diagnostic,
+      q05q06Output: comb56,
+      options: { scenarios: { budget: { maxScenarios: 20 } } },
+    });
+
+    assert(
+      JSON.stringify({
+        bundle,
+        q01Out,
+        q02Out,
+        q03: comb34.q03.diagnostic,
+        q04: comb34.q04.diagnostic,
+        comb56,
+      }) === upstreamSnap78,
+      `${ch.id}: Q07/Q08 mutated upstream K01-K07 / Q01-Q06 state`
+    );
+    assert(
+      p78A.cacheIdentityHash === p78B.cacheIdentityHash &&
+        JSON.stringify(stripQ07Q08Volatile(p78A.normalizedCanonical)) ===
+          JSON.stringify(stripQ07Q08Volatile(p78B.normalizedCanonical)) &&
+        JSON.stringify(stripQ07Q08Volatile(p78A.focusedConsumption)) ===
+          JSON.stringify(stripQ07Q08Volatile(p78B.focusedConsumption)),
+      `${ch.id}: Q07/Q08 combined pipeline non-deterministic`
+    );
+    assert(
+      p78A.sharedMetadata.canonicalCompositePhi === null &&
+        p78A.sharedMetadata.canonicalCompositeNci === null &&
+        p78A.sharedMetadata.canonicalCompositeAhi === null &&
+        p78A.sharedMetadata.canonicalCompositePai === null &&
+        p78A.sharedMetadata.canonicalCompositeYsi === null &&
+        p78A.sharedMetadata.canonicalCompositeDsi === null &&
+        p78A.sharedMetadata.canonicalCompositeHouse === null &&
+        p78A.sharedMetadata.compositeAuthorized === false &&
+        p78A.sharedMetadata.empiricalStatus === 'not_validated' &&
+        p78A.sharedMetadata.inputImmutabilityVerified === true,
+      `${ch.id}: Q07/Q08 canonical null composites / immutability / empirical status failed`
+    );
+    assert(
+      Q07_Q08_BACKEND_PROJECTION_IDS.every((pid) => Boolean(p78A.projections[pid])),
+      `${ch.id}: Q07/Q08 20 projections completeness failed`
+    );
+    assert(
+      p78A.invariantPassed === true &&
+        p78A.byteSizes.focusedConsumptionBytes < p78A.byteSizes.normalizedCanonicalBytes &&
+        p78A.byteSizes.normalizedCanonicalBytes < p78A.byteSizes.expandedForensicBytes,
+      `${ch.id}: Q07/Q08 3-tier UTF-8 byte invariant failed`
+    );
+
+    for (const cid of Q07_Q08_DOWNSTREAM_CONSUMER_IDS) {
+      const dv = resolveQ07Q08DownstreamConsumerView(p78A, cid);
+      assert(
+        dv.readOnly === true &&
+          dv.requiresScalarComposites === false &&
+          dv.compositeAuthorized === false &&
+          dv.canonicalCompositePhi === null &&
+          dv.empiricalStatus === 'not_validated',
+        `${ch.id}: Q07/Q08 downstream consumer view failed for ${cid}`
+      );
+    }
+
+    q07Q08AuditMatrix.push({
+      chartId: ch.id,
+      origin: ch.origin,
+      durationMs: Math.max(0, t78_1 - t78_0),
+      cacheIdentityHash: p78A.cacheIdentityHash,
+      envelopesCount: p78A.q07ComparativeAndComposite.sharedComparativeFoundation.totalEnvelopeCount,
+      scenariosEvaluated: p78A.q08DependabilityAndScenarios.stressTesting.scenariosEvaluatedCount,
+      robustCoreCounts: p78A.q08DependabilityAndScenarios.robustNatalCore.countsByBucket,
+      projectionsCount: Object.keys(p78A.projections).length,
+      focusedBytes: p78A.byteSizes.focusedConsumptionBytes,
+      normalizedBytes: p78A.byteSizes.normalizedCanonicalBytes,
+      expandedBytes: p78A.byteSizes.expandedForensicBytes,
+      empiricalStatus: p78A.sharedMetadata.empiricalStatus,
+    });
+  }
+
+  const q07Q08AdminWired =
+    adminSrc.includes('evaluateQ07Q08CombinedPackage') &&
+    adminSrc.includes('q07Q08Ms') &&
+    adminSrc.includes('totalWithQ07Q08Ms') &&
+    adminSrc.includes('q07ComparativeBytes') &&
+    adminSrc.includes('q08DependabilityBytes');
+  const q07Q08LabWired =
+    labSrc.includes('q07ComparativeAndComposite') &&
+    labSrc.includes('q08DependabilityAndScenarios') &&
+    labSrc.includes('Q07 + Q08 Diagnostic JSON');
+  assert(
+    q07Q08AdminWired && q07Q08LabWired,
+    'Area 11 failed: Admin/Lab Q07-Q08 wiring incomplete'
+  );
+  console.log(`[Area 11] Q07 & Q08 10-Chart Audit PASSED (${q07Q08AuditMatrix.length}/10 charts)`);
+
+  // ============================================================================
+  // AREA 12: DEV07 (K08 FUNCTIONAL DELIVERABILITY & K09 TEMPORAL INTELLIGENCE) 10-CHART AUDIT
+  // ============================================================================
+  const kernelDir = path.resolve(process.cwd(), 'server/services/analyticalKernel');
+  const dev07KernelFiles = fs
+    .readdirSync(kernelDir)
+    .filter((f) => /^(k08|k09|r05|r06).*\.ts$/.test(f));
+  const dev07NodeImportViolations = dev07KernelFiles.filter((f) =>
+    fs.readFileSync(path.join(kernelDir, f), 'utf8').includes('node:')
+  );
+  assert(
+    dev07KernelFiles.length === 9 && dev07NodeImportViolations.length === 0,
+    `Area 12 failed: expected 9 pure TS DEV07 kernel files with 0 node:* imports, found count=${dev07KernelFiles.length}, violations=[${dev07NodeImportViolations.join(', ')}]`
+  );
+
+  let r05UnregisteredRejected = false;
+  try {
+    assertRegisteredR05Rule('R05-UNREGISTERED-FAKE');
+  } catch (err) {
+    if (err instanceof UnregisteredDeliverabilityRuleError) r05UnregisteredRejected = true;
+  }
+  let r06UnregisteredRejected = false;
+  try {
+    assertRegisteredR06Rule('R06-UNREGISTERED-FAKE');
+  } catch (err) {
+    if (err instanceof UnregisteredTemporalRuleError) r06UnregisteredRejected = true;
+  }
+  assert(
+    r05UnregisteredRejected && r06UnregisteredRejected,
+    'Area 12 failed: unregistered R05/R06 rule registry guards did not fail closed'
+  );
+
+  const r05SnapAudit = getR05RegistrySnapshot();
+  const r06SnapAudit = getR06RegistrySnapshot();
+  const dev07AuditMatrix: Array<Record<string, unknown>> = [];
+
+  for (const ch of chartsToAudit) {
+    const bundle = buildAnalyticalKernelK01ToK07Bundle(ch.source);
+    const q01Out = evaluateQ01FromK07Bundle(bundle);
+    const q02Out = evaluateQ02FromQ01AndK07({ k01ToK07Bundle: bundle, q01Output: q01Out });
+    const comb34 = evaluateQ03Q04CombinedPackage(bundle, q02Out, {
+      q03Options: { angularUncertaintyEnvelopeDeg: 0.1 },
+      q04Options: {},
+    });
+    const comb56 = evaluateQ05Q06CombinedPackage(
+      bundle,
+      q02Out,
+      comb34.q03.diagnostic,
+      comb34.q04.diagnostic,
+      {}
+    );
+    const comb78 = evaluateQ07Q08CombinedPackage({
+      k01ToK07Bundle: bundle,
+      q01Output: q01Out,
+      q02Output: q02Out,
+      q03Output: comb34.q03.diagnostic,
+      q04Output: comb34.q04.diagnostic,
+      q05q06Output: comb56,
+      options: { scenarios: { budget: { maxScenarios: 20 } } },
+    });
+
+    const upstreamSnapDev07 = JSON.stringify({ bundle, comb78 });
+
+    const td0 = Date.now();
+    const dev07A = evaluateDev07K08K09Pipeline({
+      k01ToK07Bundle: bundle,
+      q07q08Output: comb78,
+      options: { referenceDateIso: '2026-11-27' },
+    });
+    const td1 = Date.now();
+    const dev07B = evaluateDev07K08K09Pipeline({
+      k01ToK07Bundle: bundle,
+      q07q08Output: comb78,
+      options: { referenceDateIso: '2026-11-27' },
+    });
+
+    // Split-cache verification: shift referenceDateIso to 2019-06-15 with cachedK08Result
+    const dev07Shifted = evaluateDev07K08K09Pipeline({
+      k01ToK07Bundle: bundle,
+      q07q08Output: comb78,
+      options: {
+        referenceDateIso: '2019-06-15',
+        cachedK08Result: dev07A.k08Deliverability,
+      },
+    });
+
+    assert(
+      JSON.stringify({ bundle, comb78 }) === upstreamSnapDev07,
+      `${ch.id}: DEV07 K08/K09 mutated upstream K01-K07 / Q07-Q08 state`
+    );
+    assert(
+      dev07A.natalCacheIdentityHash === dev07B.natalCacheIdentityHash &&
+        dev07A.temporalCacheIdentityHash === dev07B.temporalCacheIdentityHash &&
+        dev07A.k08Deliverability.k08CompleteHash === dev07B.k08Deliverability.k08CompleteHash &&
+        dev07A.k09TemporalIntelligence.k09TemporalHash ===
+          dev07B.k09TemporalIntelligence.k09TemporalHash,
+      `${ch.id}: DEV07 K08/K09 non-deterministic across repeated runs`
+    );
+    assert(
+      dev07Shifted.natalReusedFromCache === true &&
+        dev07Shifted.natalCacheIdentityHash === dev07A.natalCacheIdentityHash &&
+        dev07Shifted.k08Deliverability.k08CompleteHash === dev07A.k08Deliverability.k08CompleteHash &&
+        dev07Shifted.temporalCacheIdentityHash !== dev07A.temporalCacheIdentityHash &&
+        dev07Shifted.k09TemporalIntelligence.k09TemporalHash !==
+          dev07A.k09TemporalIntelligence.k09TemporalHash,
+      `${ch.id}: DEV07 split natal/temporal cache invariance failed across date shift`
+    );
+    assert(
+      dev07A.canonicalUniversalDeliverabilityScore === null &&
+        dev07A.canonicalUniversalActivationScore === null &&
+        dev07A.compositeAuthorized === false &&
+        dev07A.empiricalStatus === 'not_validated' &&
+        dev07A.sharedMetadata.natalImmutabilityVerified === true &&
+        dev07A.sharedMetadata.upstreamImmutabilityVerified === true &&
+        dev07A.sharedMetadata.k08PreHash === dev07A.sharedMetadata.k08PostHash &&
+        dev07A.sharedMetadata.upstreamPreHash === dev07A.sharedMetadata.upstreamPostHash,
+      `${ch.id}: DEV07 epistemic locks or pre/post immutability hashes failed`
+    );
+
+    const k08 = dev07A.k08Deliverability;
+    const k09 = dev07A.k09TemporalIntelligence;
+    assert(
+      K08_DOMAIN_IDS.every((d) => Boolean(k08.domainDeliverability[d]) && Boolean(k09.domainTemporalMatrix.domains[d])) &&
+        k08.natalDeliverabilitySignature.fingerprints.length === K08_FINGERPRINT_IDS.length &&
+        k09.fingerprints.length === K09_TEMPORAL_FINGERPRINT_IDS.length &&
+        K08_BACKEND_PRODUCT_IDS.every((pid) => Boolean(k08.backendProjections[pid])) &&
+        K09_BACKEND_PRODUCT_IDS.every((pid) => Boolean(k09.backendProjections[pid])) &&
+        DEV07_PRODUCT_BRIDGE_IDS.every((bid) => {
+          const b = dev07A.productBridges[bid];
+          return (
+            Boolean(b) &&
+            b.readOnly === true &&
+            b.canonicalUniversalDeliverabilityScore === null &&
+            b.canonicalUniversalActivationScore === null &&
+            b.compositeAuthorized === false
+          );
+        }),
+      `${ch.id}: DEV07 K08/K09 domain matrices, fingerprints, backend products, or bridges incomplete`
+    );
+
+    const k08Sizes = k08.threeTierOutputs.byteSizes;
+    const k09Sizes = k09.threeTierOutputs.byteSizes;
+    assert(
+      k08Sizes.invariantPassed === true &&
+        k08Sizes.tier1Bytes < k08Sizes.tier2Bytes &&
+        k08Sizes.tier2Bytes < k08Sizes.tier3Bytes &&
+        k09Sizes.invariantPassed === true &&
+        k09Sizes.tier1Bytes < k09Sizes.tier2Bytes &&
+        k09Sizes.tier2Bytes < k09Sizes.tier3Bytes,
+      `${ch.id}: DEV07 K08/K09 3-tier UTF-8 byte ordering invariant failed`
+    );
+
+    dev07AuditMatrix.push({
+      chartId: ch.id,
+      origin: ch.origin,
+      durationMs: Math.max(0, td1 - td0),
+      natalCacheIdentityHash: dev07A.natalCacheIdentityHash,
+      temporalCacheDate1Hash: dev07A.temporalCacheIdentityHash,
+      temporalCacheDate2Hash: dev07Shifted.temporalCacheIdentityHash,
+      natalReusedOnDateShift: dev07Shifted.natalReusedFromCache,
+      k08ActiveFingerprints: k08.natalDeliverabilitySignature.fingerprints
+        .filter((f) => f.active)
+        .map((f) => f.fingerprintId),
+      k09ActiveFingerprints: k09.fingerprints
+        .filter((f) => f.active)
+        .map((f) => f.fingerprintId),
+      k09ActiveStack: k09.activeStack,
+      k09SccGuards: k09.natalActivationGraph.sccCycleGuardsTriggered,
+      k09AtwsCount: k09.analyticalTemporalWindows.length,
+      k08TierBytes: k08Sizes,
+      k09TierBytes: k09Sizes,
+      ephemerisDisclosures: k09.ephemerisCapabilities.capabilityDisclosureTags,
+    });
+  }
+
+  const dev07AdminWired =
+    adminSrc.includes('evaluateDev07K08K09Pipeline') &&
+    adminSrc.includes('k08K09Ms') &&
+    adminSrc.includes('totalWithK08K09Ms') &&
+    adminSrc.includes('k08DeliverabilityBytes') &&
+    adminSrc.includes('k09TemporalIntelligenceBytes') &&
+    adminSrc.includes('k08K09SharedMetadata');
+  const dev07LabWired =
+    labSrc.includes('k08Deliverability') &&
+    labSrc.includes('k09TemporalIntelligence') &&
+    labSrc.includes('k08K09SharedMetadata') &&
+    labSrc.includes('DEV07 K08+K09 JSON') &&
+    labSrc.includes('DEV07 — K08 Functional Deliverability');
+  const dev07ChatUntouched =
+    !chatSrc.includes('evaluateDev07K08K09Pipeline') &&
+    !chatSrc.includes('evaluateK08Complete') &&
+    !chatSrc.includes('evaluateK09Complete');
+  const dev07CheckpointPresent = fs.existsSync(
+    path.resolve(process.cwd(), 'docs/DEV07_K08_K09_CHECKPOINT.md')
+  );
+  assert(
+    dev07AdminWired && dev07LabWired && dev07ChatUntouched && dev07CheckpointPresent,
+    'Area 12 failed: Admin/Lab DEV07 wiring, checkpoint doc, or chat isolation incomplete'
+  );
+  console.log(`[Area 12] DEV07 K08 & K09 10-Chart Audit PASSED (${dev07AuditMatrix.length}/10 charts)`);
+
   // Verify public/ & dist/ hygiene (§65, §77): zero .md specs, zero chart .json fixtures, plus Paste_* disposition check
   const scanJsonOrMd = (dirPath: string): string[] => {
     if (!fs.existsSync(dirPath)) return [];
@@ -2515,6 +2880,42 @@ async function main() {
       q05Q06DocsPresent,
       q05Q06ChatUntouched,
       pipelineMatrix: q05Q06AuditMatrix,
+    },
+    area11_q07Q08ComparativeAndDependabilityAudit: {
+      chartsAudited: q07Q08AuditMatrix.length,
+      projectionsCount: Q07_Q08_BACKEND_PROJECTION_IDS.length,
+      downstreamConsumersCount: Q07_Q08_DOWNSTREAM_CONSUMER_IDS.length,
+      deterministicAcrossAllCharts: true,
+      zeroUpstreamMutationVerified: true,
+      canonicalCompositesEverywhere: null,
+      empiricalStatusEverywhere: 'not_validated',
+      threeTierByteOrderInvariantVerified: true,
+      adminAndLabQ07Q08Wired: q07Q08AdminWired && q07Q08LabWired,
+      pipelineMatrix: q07Q08AuditMatrix,
+    },
+    area12_dev07K08K09DeliverabilityAndTemporalAudit: {
+      chartsAudited: dev07AuditMatrix.length,
+      dev07KernelFilesCount: dev07KernelFiles.length,
+      zeroNodeBuiltinsInDev07Kernel: dev07NodeImportViolations.length === 0,
+      r05RegistryRulesCount: r05SnapAudit.totalRules,
+      r06RegistryRulesCount: r06SnapAudit.totalRules,
+      unregisteredR05AndR06GuardsRejected: r05UnregisteredRejected && r06UnregisteredRejected,
+      k08DomainsCount: K08_DOMAIN_IDS.length,
+      k08FingerprintsCount: K08_FINGERPRINT_IDS.length,
+      k08ProductsCount: K08_BACKEND_PRODUCT_IDS.length,
+      k09FingerprintsCount: K09_TEMPORAL_FINGERPRINT_IDS.length,
+      k09ProductsCount: K09_BACKEND_PRODUCT_IDS.length,
+      productBridgesCount: DEV07_PRODUCT_BRIDGE_IDS.length,
+      splitNatalTemporalCacheInvarianceVerifiedAcrossAllCharts: true,
+      natalAndUpstreamImmutabilityVerifiedAcrossAllCharts: true,
+      threeTierByteOrderInvariantVerifiedAcrossAllCharts: true,
+      canonicalUniversalDeliverabilityEverywhere: null,
+      canonicalUniversalActivationEverywhere: null,
+      empiricalStatusEverywhere: 'not_validated',
+      adminAndLabDev07Wired: dev07AdminWired && dev07LabWired,
+      dev07ChatUntouched,
+      dev07CheckpointPresent,
+      pipelineMatrix: dev07AuditMatrix,
     },
   });
 

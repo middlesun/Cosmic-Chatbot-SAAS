@@ -165,12 +165,14 @@ interface V2DiagnosticRunResult {
       q03Q04Ms?: number | null;
       q05Q06Ms?: number | null;
       q07Q08Ms?: number | null;
+      k08K09Ms?: number | null;
       totalPipelineMs: number;
       totalWithQ01Ms?: number | null;
       totalWithQ02Ms?: number | null;
       totalWithQ03Q04Ms?: number | null;
       totalWithQ05Q06Ms?: number | null;
       totalWithQ07Q08Ms?: number | null;
+      totalWithK08K09Ms?: number | null;
     };
     heapMemoryStatus?: 'measured' | 'unavailable_in_worker_isolate';
     heapMeasurementNote?: string;
@@ -219,6 +221,14 @@ interface V2DiagnosticRunResult {
       q07Q08FocusedSummaryBytes?: number;
       q07Q08NormalizedCanonicalBytes?: number;
       q07Q08ExpandedForensicBytes?: number;
+      k08DeliverabilityBytes?: number;
+      k09TemporalIntelligenceBytes?: number;
+      k08FocusedBytes?: number;
+      k08NormalizedBytes?: number;
+      k08ExpandedBytes?: number;
+      k09FocusedBytes?: number;
+      k09NormalizedBytes?: number;
+      k09ExpandedBytes?: number;
       analyticalRuleRegistryBytes?: number;
       canonicalStrengthDiagnosticsBytes?: number;
       verificationReportBytes: number;
@@ -430,6 +440,9 @@ interface V2DiagnosticRunResult {
   q07ComparativeAndComposite?: Record<string, any> | null;
   q08DependabilityAndScenarios?: Record<string, any> | null;
   q07Q08SharedMetadata?: Record<string, any> | null;
+  k08Deliverability?: Record<string, any> | null;
+  k09TemporalIntelligence?: Record<string, any> | null;
+  k08K09SharedMetadata?: Record<string, any> | null;
   analyticalRuleRegistry?: Record<string, unknown> | null;
   canonicalStrengthDiagnostics?: CanonicalStrengthLabDiagnosticsPayload | null;
   verificationReport: {
@@ -1753,6 +1766,16 @@ const V2ChartEngineLaboratory: React.FC<V2ChartEngineLaboratoryProps> = ({ getAc
             sharedMetadata: result.q07Q08SharedMetadata ?? null,
           }
         : null;
+    const k08Deliverability = result.k08Deliverability ?? null;
+    const k09TemporalIntelligence = result.k09TemporalIntelligence ?? null;
+    const k08K09CombinedExport =
+      k08Deliverability || k09TemporalIntelligence
+        ? {
+            k08Deliverability,
+            k09TemporalIntelligence,
+            sharedMetadata: result.k08K09SharedMetadata ?? null,
+          }
+        : null;
     const analyticalRuleRegistry = result.analyticalRuleRegistry ?? null;
     const canonicalStrengthDiagnostics = result.canonicalStrengthDiagnostics ?? null;
     const combinedK01ToK04Bundle = result.k01ToK04AnalyticalBundle
@@ -1800,6 +1823,9 @@ const V2ChartEngineLaboratory: React.FC<V2ChartEngineLaboratoryProps> = ({ getAc
       q07ComparativeAndComposite,
       q08DependabilityAndScenarios,
       q07Q08SharedMetadata: result.q07Q08SharedMetadata ?? null,
+      k08Deliverability,
+      k09TemporalIntelligence,
+      k08K09SharedMetadata: result.k08K09SharedMetadata ?? null,
       analyticalRuleRegistry,
       canonicalStrengthDiagnostics,
       verificationAndProvenance,
@@ -1842,6 +1868,9 @@ const V2ChartEngineLaboratory: React.FC<V2ChartEngineLaboratoryProps> = ({ getAc
       q07ComparativeAndComposite,
       q08DependabilityAndScenarios,
       q07Q08CombinedExport,
+      k08Deliverability,
+      k09TemporalIntelligence,
+      k08K09CombinedExport,
       analyticalRuleRegistry,
       canonicalStrengthDiagnostics,
       rawApiResponses,
@@ -3001,6 +3030,64 @@ const V2ChartEngineLaboratory: React.FC<V2ChartEngineLaboratoryProps> = ({ getAc
                 >
                   <Download className="h-3 w-3" />
                   <span>Q07 + Q08 Diagnostic JSON</span>
+                </button>
+              )}
+
+              {downloadPayloads.k08Deliverability && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    triggerJsonDownload(
+                      `${filePrefix}-k08-deliverability.json`,
+                      downloadPayloads.k08Deliverability
+                    )
+                  }
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[#3D3830]/15 bg-[#FDFBF7] px-3 py-1.5 text-[11px] font-medium text-[#5C5449] hover:text-[#3D3830] hover:bg-[#F1ECE3] cursor-pointer"
+                >
+                  <Download className="h-3 w-3" />
+                  <span>
+                    K08 Deliverability JSON
+                    {result.runtimeTelemetry.artifactSizesBytes.k08DeliverabilityBytes
+                      ? ` (${formatKb(result.runtimeTelemetry.artifactSizesBytes.k08DeliverabilityBytes)})`
+                      : ''}
+                  </span>
+                </button>
+              )}
+
+              {downloadPayloads.k09TemporalIntelligence && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    triggerJsonDownload(
+                      `${filePrefix}-k09-temporal.json`,
+                      downloadPayloads.k09TemporalIntelligence
+                    )
+                  }
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[#3D3830]/15 bg-[#FDFBF7] px-3 py-1.5 text-[11px] font-medium text-[#5C5449] hover:text-[#3D3830] hover:bg-[#F1ECE3] cursor-pointer"
+                >
+                  <Download className="h-3 w-3" />
+                  <span>
+                    K09 Temporal JSON
+                    {result.runtimeTelemetry.artifactSizesBytes.k09TemporalIntelligenceBytes
+                      ? ` (${formatKb(result.runtimeTelemetry.artifactSizesBytes.k09TemporalIntelligenceBytes)})`
+                      : ''}
+                  </span>
+                </button>
+              )}
+
+              {downloadPayloads.k08K09CombinedExport && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    triggerJsonDownload(
+                      `${filePrefix}-dev07-k08-k09-diagnostic.json`,
+                      downloadPayloads.k08K09CombinedExport
+                    )
+                  }
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[#3D3830]/15 bg-[#FDFBF7] px-3 py-1.5 text-[11px] font-medium text-[#5C5449] hover:text-[#3D3830] hover:bg-[#F1ECE3] cursor-pointer"
+                >
+                  <Download className="h-3 w-3" />
+                  <span>DEV07 K08+K09 JSON</span>
                 </button>
               )}
 
@@ -7947,6 +8034,254 @@ const V2ChartEngineLaboratory: React.FC<V2ChartEngineLaboratoryProps> = ({ getAc
                                 </div>
                                 <div className="text-[#2D6A4F]">
                                   3-Tier Bytes: Focused={byteSizes.focusedConsumptionBytes ?? 0} B &lt; Normalized={byteSizes.normalizedCanonicalBytes ?? 0} B &lt; Expanded={byteSizes.expandedForensicBytes ?? 0} B
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })()}
+
+          {/* DEV07: K08 Functional Deliverability & K09 Temporal Intelligence */}
+          {(result.k08Deliverability || result.k09TemporalIntelligence) && (() => {
+            const k08 = result.k08Deliverability ?? {};
+            const k09 = result.k09TemporalIntelligence ?? {};
+            const dev07Shared = result.k08K09SharedMetadata ?? {};
+            const k08Bytes = dev07Shared.k08ThreeTierByteSizes ?? {};
+            const k09Bytes = dev07Shared.k09ThreeTierByteSizes ?? {};
+            const k08Domains = Object.values(k08.domainDeliverability ?? {}) as any[];
+            const k08ActiveFingerprints = (k08.natalDeliverabilitySignature?.fingerprints ?? []).filter(
+              (f: any) => f.active
+            );
+            const k09ActiveFingerprints = (k09.fingerprints ?? []).filter((f: any) => f.active);
+            const k09ActiveStack = k09.activeStack ?? {};
+            const k09Domains = Object.values(k09.domainTemporalMatrix?.domains ?? {}) as any[];
+            const k09Transits = (k09.transitStates ?? []) as any[];
+            const k09Disclosures = (k09.ephemerisCapabilities?.capabilityDisclosureTags ?? []) as string[];
+            const bridges = Object.values(dev07Shared.productBridges ?? {}) as any[];
+
+            const dev07Sections = [
+              {
+                key: 'dev07_01_k08_domains_and_nds',
+                title: '1. K08 Natal Deliverability — 9 Life Domains, NDS (12) & 20 Products',
+                badge: `${k08Domains.length} domains · ${k08ActiveFingerprints.length} active fingerprints · ${(k08.bottlenecks ?? []).length} bottlenecks`,
+              },
+              {
+                key: 'dev07_02_k09_dasha_and_transits',
+                title: '2. K09 Chronology, 5-Level Vimshottari & Offline Astronomical Ephemeris',
+                badge: `${(k09.clockRegistry ?? []).length} clocks · ${k09Transits.length} transit states · ${k09Disclosures[0] ?? 'ephemeris_ok'}`,
+              },
+              {
+                key: 'dev07_03_k09_dtss_atw_sensitivity',
+                title: '3. K09 Dynamic Domain Matrix, Dual-Channel ATWs F(t), W_core & Sensitivity',
+                badge: `${k09Domains.length} dynamic domains · ${(k09.analyticalTemporalWindows ?? []).length} ATWs · ${k09ActiveFingerprints.length} temporal fingerprints`,
+              },
+              {
+                key: 'dev07_04_split_cache_and_bridges',
+                title: '4. DEV07 Split Natal/Temporal Cache, 3-Tier Bytes & 4 Product Bridges',
+                badge: `${bridges.length} product bridges · R05=${dev07Shared.r05RulesCount ?? 0} · R06=${dev07Shared.r06RulesCount ?? 0}`,
+              },
+            ];
+
+            return (
+              <div className="rounded-2xl border border-[#3D3830]/15 bg-[#FAF7F2] p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="text-sm font-medium text-[#3D3830]">
+                      DEV07 — K08 Functional Deliverability &amp; K09 Temporal Intelligence
+                    </div>
+                    <p className="text-[11px] text-[#5C5449]">
+                      Split Natal/Temporal Caching · Offline Meeus Sun/Moon + Outer-Planet Disclosure · Read-Only Product Bridges · Empirical Status: {String(dev07Shared.empiricalStatus ?? 'not_validated')}
+                    </p>
+                  </div>
+                  <span className="font-mono text-[11px] text-[#5C5449] tabular-nums">
+                    {dev07Shared.pipelineVersion ?? 'k08_k09.pipeline.1.0'} · k08K09Ms={result.runtimeTelemetry.analyticalKernelStageDurationsMs?.k08K09Ms ?? '—'}ms
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 font-mono text-[11px] tabular-nums">
+                  <div className="rounded-xl border border-[#3D3830]/10 bg-[#FDFBF7] px-3 py-2">
+                    <div className="font-sans text-[10px] text-[#8B8275]">Natal Cache Hash</div>
+                    <div className="text-[#3D3830] font-medium mt-0.5">
+                      {String(dev07Shared.natalCacheIdentityHash ?? '').slice(0, 12) || '—'}…
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-[#3D3830]/10 bg-[#FDFBF7] px-3 py-2">
+                    <div className="font-sans text-[10px] text-[#8B8275]">Temporal Cache Hash</div>
+                    <div className="text-[#3D3830] font-medium mt-0.5">
+                      {String(dev07Shared.temporalCacheIdentityHash ?? '').slice(0, 12) || '—'}…
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-[#3D3830]/10 bg-[#FDFBF7] px-3 py-2">
+                    <div className="font-sans text-[10px] text-[#8B8275]">Target Date (UTC)</div>
+                    <div className="text-[#3D3830] font-medium mt-0.5">
+                      {String(dev07Shared.referenceDateIso ?? '—').slice(0, 10)}
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-[#3D3830]/10 bg-[#FDFBF7] px-3 py-2">
+                    <div className="font-sans text-[10px] text-[#8B8275]">K08 3-Tier (F &lt; N &lt; E)</div>
+                    <div className="text-[#2D6A4F] font-medium mt-0.5">
+                      {formatKb(k08Bytes.tier1Bytes)} &lt; {formatKb(k08Bytes.tier2Bytes)} &lt; {formatKb(k08Bytes.tier3Bytes)}
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-[#3D3830]/10 bg-[#FDFBF7] px-3 py-2">
+                    <div className="font-sans text-[10px] text-[#8B8275]">K09 3-Tier (F &lt; N &lt; E)</div>
+                    <div className="text-[#2D6A4F] font-medium mt-0.5">
+                      {formatKb(k09Bytes.tier1Bytes)} &lt; {formatKb(k09Bytes.tier2Bytes)} &lt; {formatKb(k09Bytes.tier3Bytes)}
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-[#3D3830]/10 bg-[#FDFBF7] px-3 py-2">
+                    <div className="font-sans text-[10px] text-[#8B8275]">Immutability Lock</div>
+                    <div className="text-[#2D6A4F] font-medium mt-0.5">
+                      natal={String(dev07Shared.natalImmutabilityVerified === true)} · up={String(dev07Shared.upstreamImmutabilityVerified === true)}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  {dev07Sections.map((sec) => {
+                    const isOpen = Boolean(expandedKernelSections[sec.key]);
+                    return (
+                      <div
+                        key={sec.key}
+                        className="rounded-xl border border-[#3D3830]/12 bg-[#FDFBF7] overflow-hidden"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => toggleKernelSection(sec.key)}
+                          className="w-full flex items-center justify-between gap-3 px-3.5 py-2.5 text-left hover:bg-[#F1ECE3]/60 transition-colors cursor-pointer"
+                        >
+                          <div className="flex items-center gap-2 text-xs font-medium text-[#3D3830]">
+                            {isOpen ? (
+                              <ChevronDown className="h-3.5 w-3.5 text-[#8B8275]" />
+                            ) : (
+                              <ChevronRight className="h-3.5 w-3.5 text-[#8B8275]" />
+                            )}
+                            <span>{sec.title}</span>
+                          </div>
+                          <span className="font-mono text-[10px] text-[#5C5449] tabular-nums">
+                            {sec.badge}
+                          </span>
+                        </button>
+
+                        {isOpen && (
+                          <div className="border-t border-[#3D3830]/10 px-3.5 py-3 text-[11px] text-[#5C5449] space-y-2.5">
+                            {sec.key === 'dev07_01_k08_domains_and_nds' && (
+                              <div className="space-y-2">
+                                <div className="font-mono text-[10px] text-[#3D3830]">
+                                  k08CompleteHash={String(k08.k08CompleteHash ?? '').slice(0, 16)}… · canonicalUniversalDeliverabilityScore=null · Active Fingerprints ({k08ActiveFingerprints.length}): {k08ActiveFingerprints.map((f: any) => f.fingerprintId).join(', ') || 'none'}
+                                </div>
+                                <div className="overflow-x-auto">
+                                  <table className="w-full text-left font-mono text-[10px] tabular-nums">
+                                    <thead>
+                                      <tr className="border-b border-[#3D3830]/10 text-[#8B8275]">
+                                        <th className="py-1 pr-2">Domain</th>
+                                        <th className="py-1 pr-2">Deliverability Summary</th>
+                                        <th className="py-1 pr-2">Subfunctions</th>
+                                        <th className="py-1 pr-2">Resilience Note</th>
+                                      </tr>
+                                    </thead>
+                                    <tbody>
+                                      {k08Domains.map((dom: any) => (
+                                        <tr key={dom.domain} className="border-b border-[#3D3830]/5">
+                                          <td className="py-1 pr-2 text-[#3D3830]">{dom.domain}</td>
+                                          <td className="py-1 pr-2">{dom.functionalDeliverabilitySummary ?? '—'}</td>
+                                          <td className="py-1 pr-2">{(dom.subfunctions ?? []).length}</td>
+                                          <td className="py-1 pr-2">{dom.structuralResilienceNote ?? '—'}</td>
+                                        </tr>
+                                      ))}
+                                    </tbody>
+                                  </table>
+                                </div>
+                              </div>
+                            )}
+
+                            {sec.key === 'dev07_02_k09_dasha_and_transits' && (
+                              <div className="space-y-2 font-mono text-[10px]">
+                                <div className="text-[#3D3830]">
+                                  Active 5-Level Vimshottari Stack: MD={k09ActiveStack.mahadasha ?? '—'} / AD={k09ActiveStack.antardasha ?? '—'} / PD={k09ActiveStack.pratyantardasha ?? '—'} / SD={k09ActiveStack.sookshma ?? '—'} / PR={k09ActiveStack.prana ?? '—'}
+                                </div>
+                                <div className="text-[#7A3E36]">
+                                  Ephemeris Capability Disclosures: {k09Disclosures.join(', ') || 'none'}
+                                </div>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                  {k09Transits.slice(0, 9).map((ts: any) => (
+                                    <div
+                                      key={ts.planet}
+                                      className="rounded-lg border border-[#3D3830]/10 bg-[#FAF7F2] px-2.5 py-1.5"
+                                    >
+                                      <span className="text-[#3D3830] font-medium">{ts.planet}</span>:{' '}
+                                      {ts.availability !== 'unavailable' && typeof ts.longitudeDeg === 'number'
+                                        ? `${ts.longitudeDeg.toFixed(4)}° (${ts.sign ?? '—'}) · motion=${typeof ts.dailyMotionDegPerDay === 'number' ? ts.dailyMotionDegPerDay.toFixed(3) : '—'}°/d · ${ts.availability}`
+                                        : `${ts.availability ?? 'unavailable'} (${ts.disclosureNote ?? 'missing_ephemeris'})`}
+                                    </div>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
+
+                            {sec.key === 'dev07_03_k09_dtss_atw_sensitivity' && (
+                              <div className="space-y-2 font-mono text-[10px]">
+                                <div className="text-[#3D3830]">
+                                  k09TemporalHash={String(k09.k09TemporalHash ?? '').slice(0, 16)}… · canonicalUniversalActivationScore=null · Robust Core W_core Targets ({(k09.sensitivityReport?.robustCoreTargetsWCore ?? []).length}): {(k09.sensitivityReport?.robustCoreTargetsWCore ?? []).join(', ') || 'none'}
+                                </div>
+                                <div>
+                                  Active Temporal Fingerprints ({k09ActiveFingerprints.length}): {k09ActiveFingerprints.map((f: any) => f.fingerprintId).join(', ') || 'none'} · Conflicts={k09.conflictReconciliationLedger?.totalConflicts ?? 0}
+                                </div>
+                                <div className="overflow-x-auto">
+                                  <table className="w-full text-left font-mono text-[10px] tabular-nums">
+                                    <thead>
+                                      <tr className="border-b border-[#3D3830]/10 text-[#8B8275]">
+                                        <th className="py-1 pr-2">Domain</th>
+                                        <th className="py-1 pr-2">Dynamic Qualification</th>
+                                        <th className="py-1 pr-2">K08 Baseline (Read-Only)</th>
+                                        <th className="py-1 pr-2">Support / Constraint Signals</th>
+                                      </tr>
+                                    </thead>
+                                    <tbody>
+                                      {k09Domains.map((dom: any) => (
+                                        <tr key={dom.domain} className="border-b border-[#3D3830]/5">
+                                          <td className="py-1 pr-2 text-[#3D3830]">{dom.domain}</td>
+                                          <td className="py-1 pr-2">{dom.dynamicTemporalQualification ?? '—'}</td>
+                                          <td className="py-1 pr-2">{dom.k08NatalDeliverabilityStatus ?? '—'}</td>
+                                          <td className="py-1 pr-2">
+                                            {(dom.activeSupportSignals ?? []).length}S / {(dom.activeConstraintSignals ?? []).length}C
+                                          </td>
+                                        </tr>
+                                      ))}
+                                    </tbody>
+                                  </table>
+                                </div>
+                              </div>
+                            )}
+
+                            {sec.key === 'dev07_04_split_cache_and_bridges' && (
+                              <div className="space-y-2 font-mono text-[10px]">
+                                <div className="text-[#2D6A4F]">
+                                  zeroNodeBuiltins={String(dev07Shared.zeroNodeBuiltins)} · zeroLlmCalls={String(dev07Shared.zeroLlmCalls)} · zeroLiveApiCalls={String(dev07Shared.zeroLiveApiCalls)} · zeroDatabaseWrites={String(dev07Shared.zeroDatabaseWrites)}
+                                </div>
+                                <div className="text-[#3D3830]">
+                                  K08 Products={dev07Shared.k08ProductsCount ?? 20} · K09 Products={dev07Shared.k09ProductsCount ?? 24} · K08 Laws={dev07Shared.k08LawsCount ?? 20} · K09 Laws={dev07Shared.k09LawsCount ?? 24}
+                                </div>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                  {bridges.map((br: any) => (
+                                    <div
+                                      key={br.bridgeId}
+                                      className="rounded-lg border border-[#3D3830]/10 bg-[#FAF7F2] px-2.5 py-1.5"
+                                    >
+                                      <div className="text-[#3D3830] font-medium">
+                                        {br.bridgeId} (readOnly={String(br.readOnly)}, composites=null)
+                                      </div>
+                                      <div className="font-sans text-[10px] text-[#5C5449] mt-0.5">
+                                        {br.guidance}
+                                      </div>
+                                    </div>
+                                  ))}
                                 </div>
                               </div>
                             )}
