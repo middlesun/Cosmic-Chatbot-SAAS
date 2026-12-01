@@ -163,10 +163,12 @@ interface V2DiagnosticRunResult {
       q01Ms?: number | null;
       q02Ms?: number | null;
       q03Q04Ms?: number | null;
+      q05Q06Ms?: number | null;
       totalPipelineMs: number;
       totalWithQ01Ms?: number | null;
       totalWithQ02Ms?: number | null;
       totalWithQ03Q04Ms?: number | null;
+      totalWithQ05Q06Ms?: number | null;
     };
     heapMemoryStatus?: 'measured' | 'unavailable_in_worker_isolate';
     heapMeasurementNote?: string;
@@ -205,6 +207,11 @@ interface V2DiagnosticRunResult {
       q04FocusedSummaryBytes?: number;
       q04NormalizedCanonicalBytes?: number;
       q04ExpandedForensicBytes?: number;
+      q05YogaStrengthBytes?: number;
+      q06DoshaStrengthBytes?: number;
+      q05Q06FocusedSummaryBytes?: number;
+      q05Q06NormalizedCanonicalBytes?: number;
+      q05Q06ExpandedForensicBytes?: number;
       analyticalRuleRegistryBytes?: number;
       canonicalStrengthDiagnosticsBytes?: number;
       verificationReportBytes: number;
@@ -410,6 +417,9 @@ interface V2DiagnosticRunResult {
   q03FoundationalHealth?: Record<string, any> | null;
   q04PlanetaryAuthority?: Record<string, any> | null;
   q03Q04SharedMetadata?: Record<string, any> | null;
+  q05YogaStrength?: Record<string, any> | null;
+  q06DoshaStrength?: Record<string, any> | null;
+  q05Q06SharedMetadata?: Record<string, any> | null;
   analyticalRuleRegistry?: Record<string, unknown> | null;
   canonicalStrengthDiagnostics?: CanonicalStrengthLabDiagnosticsPayload | null;
   verificationReport: {
@@ -833,6 +843,151 @@ const V2ChartEngineLaboratory: React.FC<V2ChartEngineLaboratoryProps> = ({ getAc
     q04ExpStrictMode,
     q04ExpUsageTier,
     q04ExpWeighting,
+    result,
+  ]);
+
+  const [q05ViewMode, setQ05ViewMode] = useState<'comprehensive' | 'strict'>('comprehensive');
+  const [q05ExpPolicyId, setQ05ExpPolicyId] = useState<
+    'ysi_exp_limiting_factor_a03' | 'ysi_exp_weighted_arithmetic_a01' | 'ysi_exp_non_aggregatable_a08'
+  >('ysi_exp_limiting_factor_a03');
+  const [q05ExpUsageTier, setQ05ExpUsageTier] = useState<'experimental' | 'diagnostic' | 'consumer'>('experimental');
+  const [q05ExpStrictMode, setQ05ExpStrictMode] = useState<'comprehensive' | 'strict'>('comprehensive');
+  const [q05ExpWeighting, setQ05ExpWeighting] = useState<'W01' | 'none'>('W01');
+  const [q05ExpRunning, setQ05ExpRunning] = useState(false);
+  const [q05ExpError, setQ05ExpError] = useState<string | null>(null);
+  const [q05ExpResult, setQ05ExpResult] = useState<Record<string, any> | null>(null);
+
+  const runQ05ExperimentProbe = useCallback(async () => {
+    if (!result) return;
+    setQ05ExpRunning(true);
+    setQ05ExpError(null);
+    try {
+      const token = await getAccessToken();
+      const dims = ['YS-D01', 'YS-D02', 'YS-D03', 'YS-D04', 'YS-D05', 'YS-D06', 'YS-D07'];
+      const explicitWeights =
+        q05ExpWeighting === 'W01'
+          ? Object.fromEntries(dims.map((d) => [d, Number((1 / dims.length).toFixed(4))]))
+          : null;
+
+      const res = await fetch('/api/admin/v2-engine-lab/q05-experiment', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          profileId: result.profileSummary.id,
+          layerA: result.layerA,
+          canonicalBirthInstant: result.layerB.canonicalBirthInstant,
+          options: {
+            strictNonProvisional: q05ExpStrictMode === 'strict',
+          },
+          experimentalRequest: {
+            experimentRunLabel: `lab_q05_${q05ExpPolicyId}_${q05ExpWeighting}_${q05ExpUsageTier}`,
+            indexTarget: 'YSI',
+            policyId: q05ExpPolicyId,
+            usagePolicyTier: q05ExpUsageTier,
+            weightingPolicyId: q05ExpWeighting === 'none' ? null : q05ExpWeighting,
+            explicitWeights,
+            weightsProvenance: 'Admin Chart Engine Lab isolated Q05 YSI probe.',
+            strictNonProvisional: q05ExpStrictMode === 'strict',
+          },
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || 'Failed to evaluate Q05 experimental YSI sandbox.');
+      }
+      setQ05ExpResult(data);
+    } catch (err) {
+      setQ05ExpError(
+        err instanceof Error ? err.message : 'Q05 experimental evaluation failed.'
+      );
+    } finally {
+      setQ05ExpRunning(false);
+    }
+  }, [
+    getAccessToken,
+    q05ExpPolicyId,
+    q05ExpStrictMode,
+    q05ExpUsageTier,
+    q05ExpWeighting,
+    result,
+  ]);
+
+  const [q06ViewMode, setQ06ViewMode] = useState<'comprehensive' | 'strict'>('comprehensive');
+  const [q06ExpPolicyId, setQ06ExpPolicyId] = useState<
+    'dsi_exp_proportional_residual_a06' | 'dsi_exp_weighted_arithmetic_a01' | 'dsi_exp_non_aggregatable_a08'
+  >('dsi_exp_proportional_residual_a06');
+  const [q06ExpUsageTier, setQ06ExpUsageTier] = useState<'experimental' | 'diagnostic' | 'consumer'>('experimental');
+  const [q06ExpStrictMode, setQ06ExpStrictMode] = useState<'comprehensive' | 'strict'>('comprehensive');
+  const [q06ExpPartialM, setQ06ExpPartialM] = useState<'0.5' | '0.25' | '0.75' | 'none'>('0.5');
+  const [q06ExpWeighting, setQ06ExpWeighting] = useState<'W01' | 'none'>('W01');
+  const [q06ExpRunning, setQ06ExpRunning] = useState(false);
+  const [q06ExpError, setQ06ExpError] = useState<string | null>(null);
+  const [q06ExpResult, setQ06ExpResult] = useState<Record<string, any> | null>(null);
+
+  const runQ06ExperimentProbe = useCallback(async () => {
+    if (!result) return;
+    setQ06ExpRunning(true);
+    setQ06ExpError(null);
+    try {
+      const token = await getAccessToken();
+      const dims = ['DS-D01', 'DS-D02', 'DS-D03', 'DS-D04', 'DS-D05', 'DS-D06', 'DS-D07'];
+      const explicitWeights =
+        q06ExpWeighting === 'W01'
+          ? Object.fromEntries(dims.map((d) => [d, Number((1 / dims.length).toFixed(4))]))
+          : null;
+
+      const res = await fetch('/api/admin/v2-engine-lab/q06-experiment', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          profileId: result.profileSummary.id,
+          layerA: result.layerA,
+          canonicalBirthInstant: result.layerB.canonicalBirthInstant,
+          options: {
+            strictNonProvisional: q06ExpStrictMode === 'strict',
+          },
+          experimentalRequest: {
+            experimentRunLabel: `lab_q06_${q06ExpPolicyId}_${q06ExpPartialM}_${q06ExpUsageTier}`,
+            indexTarget: 'DSI',
+            policyId: q06ExpPolicyId,
+            usagePolicyTier: q06ExpUsageTier,
+            weightingPolicyId: q06ExpWeighting === 'none' ? null : q06ExpWeighting,
+            explicitWeights,
+            weightsProvenance: 'Admin Chart Engine Lab isolated Q06 DSI probe.',
+            partialMitigationM: q06ExpPartialM === 'none' ? null : Number(q06ExpPartialM),
+            mitigationMProvenance:
+              q06ExpPartialM === 'none'
+                ? null
+                : `Admin Chart Engine Lab explicit m=${q06ExpPartialM} sensitivity test.`,
+            strictNonProvisional: q06ExpStrictMode === 'strict',
+          },
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || 'Failed to evaluate Q06 experimental DSI sandbox.');
+      }
+      setQ06ExpResult(data);
+    } catch (err) {
+      setQ06ExpError(
+        err instanceof Error ? err.message : 'Q06 experimental evaluation failed.'
+      );
+    } finally {
+      setQ06ExpRunning(false);
+    }
+  }, [
+    getAccessToken,
+    q06ExpPartialM,
+    q06ExpPolicyId,
+    q06ExpStrictMode,
+    q06ExpUsageTier,
+    q06ExpWeighting,
     result,
   ]);
 
@@ -1494,6 +1649,16 @@ const V2ChartEngineLaboratory: React.FC<V2ChartEngineLaboratoryProps> = ({ getAc
             sharedMetadata: result.q03Q04SharedMetadata ?? null,
           }
         : null;
+    const q05YogaStrength = result.q05YogaStrength ?? null;
+    const q06DoshaStrength = result.q06DoshaStrength ?? null;
+    const q05Q06CombinedExport =
+      q05YogaStrength || q06DoshaStrength
+        ? {
+            q05YogaStrength,
+            q06DoshaStrength,
+            sharedMetadata: result.q05Q06SharedMetadata ?? null,
+          }
+        : null;
     const analyticalRuleRegistry = result.analyticalRuleRegistry ?? null;
     const canonicalStrengthDiagnostics = result.canonicalStrengthDiagnostics ?? null;
     const combinedK01ToK04Bundle = result.k01ToK04AnalyticalBundle
@@ -1535,6 +1700,9 @@ const V2ChartEngineLaboratory: React.FC<V2ChartEngineLaboratoryProps> = ({ getAc
       q03FoundationalHealth,
       q04PlanetaryAuthority,
       q03Q04SharedMetadata: result.q03Q04SharedMetadata ?? null,
+      q05YogaStrength,
+      q06DoshaStrength,
+      q05Q06SharedMetadata: result.q05Q06SharedMetadata ?? null,
       analyticalRuleRegistry,
       canonicalStrengthDiagnostics,
       verificationAndProvenance,
@@ -1571,6 +1739,9 @@ const V2ChartEngineLaboratory: React.FC<V2ChartEngineLaboratoryProps> = ({ getAc
       q04NormalizedCanonical,
       q04FocusedSummary,
       q03Q04CombinedExport,
+      q05YogaStrength,
+      q06DoshaStrength,
+      q05Q06CombinedExport,
       analyticalRuleRegistry,
       canonicalStrengthDiagnostics,
       rawApiResponses,
@@ -2614,6 +2785,64 @@ const V2ChartEngineLaboratory: React.FC<V2ChartEngineLaboratoryProps> = ({ getAc
                 >
                   <Download className="h-3 w-3" />
                   <span>Q03 + Q04 Combined JSON</span>
+                </button>
+              )}
+
+              {downloadPayloads.q05YogaStrength && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    triggerJsonDownload(
+                      `${filePrefix}-q05-yoga-strength.json`,
+                      downloadPayloads.q05YogaStrength
+                    )
+                  }
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[#3D3830]/15 bg-[#FDFBF7] px-3 py-1.5 text-[11px] font-medium text-[#5C5449] hover:text-[#3D3830] hover:bg-[#F1ECE3] cursor-pointer"
+                >
+                  <Download className="h-3 w-3" />
+                  <span>
+                    Q05 YSI Yoga JSON
+                    {result.runtimeTelemetry.artifactSizesBytes.q05YogaStrengthBytes
+                      ? ` (${formatKb(result.runtimeTelemetry.artifactSizesBytes.q05YogaStrengthBytes)})`
+                      : ''}
+                  </span>
+                </button>
+              )}
+
+              {downloadPayloads.q06DoshaStrength && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    triggerJsonDownload(
+                      `${filePrefix}-q06-dosha-strength.json`,
+                      downloadPayloads.q06DoshaStrength
+                    )
+                  }
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[#3D3830]/15 bg-[#FDFBF7] px-3 py-1.5 text-[11px] font-medium text-[#5C5449] hover:text-[#3D3830] hover:bg-[#F1ECE3] cursor-pointer"
+                >
+                  <Download className="h-3 w-3" />
+                  <span>
+                    Q06 DSI Dosha JSON
+                    {result.runtimeTelemetry.artifactSizesBytes.q06DoshaStrengthBytes
+                      ? ` (${formatKb(result.runtimeTelemetry.artifactSizesBytes.q06DoshaStrengthBytes)})`
+                      : ''}
+                  </span>
+                </button>
+              )}
+
+              {downloadPayloads.q05Q06CombinedExport && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    triggerJsonDownload(
+                      `${filePrefix}-q05-q06-combined-bundle.json`,
+                      downloadPayloads.q05Q06CombinedExport
+                    )
+                  }
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[#3D3830]/15 bg-[#FDFBF7] px-3 py-1.5 text-[11px] font-medium text-[#5C5449] hover:text-[#3D3830] hover:bg-[#F1ECE3] cursor-pointer"
+                >
+                  <Download className="h-3 w-3" />
+                  <span>Q05 + Q06 Combined JSON</span>
                 </button>
               )}
 
@@ -6134,6 +6363,834 @@ const V2ChartEngineLaboratory: React.FC<V2ChartEngineLaboratoryProps> = ({ getAc
                                 <div>
                                   §141 Contextual Chart Citations Ready: {String(q04.contextualChartReferences?.readyForConversationalGrounding === true)} · Subjects={Object.keys(q04.contextualChartReferences?.referencesBySubject ?? {}).length} · EvidenceIDs={q04.contextualChartReferences?.allEvidenceIds?.length ?? 0}
                                 </div>
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })()}
+
+          {/* Q05 Yoga Strength Intelligence (YSI = [YS-D01..YS-D07]) */}
+          {result.q05YogaStrength && (() => {
+            const q05 = result.q05YogaStrength;
+            const shared = result.q05Q06SharedMetadata ?? {};
+            const profiles = q05.profiles ?? {};
+            const yogaKeys = Object.keys(profiles);
+            const vectors = q05.vectorsByConfigId ?? {};
+            const fpMap = q05.fingerprints ?? {};
+            const coverage = shared.coverageInventory ?? {};
+            const clusters = (shared.clusters ?? []).filter((c: any) => c.polarClass === 'yoga');
+            const configBaseById = new Map<string, any>(
+              (shared.configurations ?? []).map((c: any) => [c.configurationId, c])
+            );
+            const dualMap = shared.dependabilityAndDualViews?.recordsByConfigurationId ?? {};
+            const coexistence = shared.coexistenceSummary ?? {};
+            const byteSizes = q05.threeTierByteSizes ?? shared.threeTierByteSizes ?? {};
+            const allProjections = {
+              ...(q05.projections ?? {}),
+              ...(result.q06DoshaStrength?.projections ?? {}),
+              ...(shared.sharedProjections ?? {}),
+            };
+
+            const q05Sections = [
+              {
+                key: 'q05_01_vectors_and_coverage',
+                title: '1. 7D Yoga Vectors (YS-D01..YS-D07), Purity & Qualification States',
+                badge: `mode=${q05ViewMode} · ${yogaKeys.length} yogas · canonicalCompositeYsi=null`,
+              },
+              {
+                key: 'q05_02_roles_and_residual',
+                title: '2. Participant Roles (8 Roles), Structural Significance & Reinforcement/Residual',
+                badge: `Q02 PHI=null / Q04 PAI=null · D9 != D1 cancel`,
+              },
+              {
+                key: 'q05_03_clusters_and_coexistence',
+                title: '3. S09 Overlap Clusters, Yoga–Dosha Coexistence & K07 Conflicts',
+                badge: `clusters=${clusters.length} · interactions=${coexistence.interactionRecords?.length ?? 0} · Yoga-Dosha blocked`,
+              },
+              {
+                key: 'q05_04_experimental_ysi_lab',
+                title: '4. Q05 Experimental YSI Sandbox Runner (Unapproved Models A03/A01/A08)',
+                badge: 'EXPERIMENTAL / UNAPPROVED · canonicalCompositeYsi=null',
+              },
+              {
+                key: 'q05_05_projections_and_governance',
+                title: '5. 20 Backend Projections (§35), 3-Tier UTF-8 Efficiency & Governance Registers',
+                badge: `${Object.keys(allProjections).length} projections · F <= N <= E`,
+              },
+            ];
+
+            return (
+              <div className="rounded-2xl border border-[#3D3830]/15 bg-[#FAF7F2] p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="text-sm font-medium text-[#3D3830]">
+                      Q05 Yoga Strength Intelligence (YSI = [YS-D01..YS-D07])
+                    </div>
+                    <p className="text-[11px] text-[#5C5449]">
+                      7-bucket §6 coverage inventory · S09 overlap clusters · 20 §35 projections · canonicalCompositeYsi=null · empiricalStatus=not_validated
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="inline-flex rounded-lg border border-[#3D3830]/15 bg-[#FDFBF7] p-0.5 text-[10px] font-medium">
+                      <button
+                        type="button"
+                        onClick={() => setQ05ViewMode('comprehensive')}
+                        className={`px-2.5 py-1 rounded-md transition-colors cursor-pointer ${
+                          q05ViewMode === 'comprehensive'
+                            ? 'bg-[#4A453D] text-[#FAF7F2]'
+                            : 'text-[#5C5449] hover:text-[#3D3830]'
+                        }`}
+                      >
+                        Comprehensive
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setQ05ViewMode('strict')}
+                        className={`px-2.5 py-1 rounded-md transition-colors cursor-pointer ${
+                          q05ViewMode === 'strict'
+                            ? 'bg-[#4A453D] text-[#FAF7F2]'
+                            : 'text-[#5C5449] hover:text-[#3D3830]'
+                        }`}
+                      >
+                        Strict
+                      </button>
+                    </div>
+                    <span className="font-mono text-[11px] text-[#5C5449] tabular-nums">
+                      {q05.pipelineVersion} · q05Q06Ms={result.runtimeTelemetry.analyticalKernelStageDurationsMs?.q05Q06Ms ?? '—'}ms
+                    </span>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 font-mono text-[11px] tabular-nums">
+                  <div className="rounded-xl border border-[#3D3830]/10 bg-[#FDFBF7] px-3 py-2">
+                    <div className="font-sans text-[10px] text-[#8B8275]">Canonical YSI</div>
+                    <div className="text-[#3D3830] font-medium mt-0.5">
+                      {String(q05.canonicalCompositeYsi ?? null)}
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-[#3D3830]/10 bg-[#FDFBF7] px-3 py-2">
+                    <div className="font-sans text-[10px] text-[#8B8275]">Yogas / Coverage</div>
+                    <div className="text-[#3D3830] font-medium mt-0.5">
+                      {yogaKeys.length} yogas ({coverage.totalConfigurationsInspected ?? 0} total)
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-[#3D3830]/10 bg-[#FDFBF7] px-3 py-2">
+                    <div className="font-sans text-[10px] text-[#8B8275]">Q02-R01 Aspect Lineage</div>
+                    <div className="text-[#2D6A4F] font-medium mt-0.5">
+                      {String(shared.q02R01ResolvedViaK04AspectLineage === true)} ({shared.carryForwardRegister?.['Q02-R01']?.status ?? '—'})
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-[#3D3830]/10 bg-[#FDFBF7] px-3 py-2">
+                    <div className="font-sans text-[10px] text-[#8B8275]">§35 Projections</div>
+                    <div className="text-[#3D3830] font-medium mt-0.5">
+                      {Object.keys(allProjections).length} (8Y / 8D / 4S)
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-[#3D3830]/10 bg-[#FDFBF7] px-3 py-2">
+                    <div className="font-sans text-[10px] text-[#8B8275]">3-Tier Size (F &lt;= N &lt;= E)</div>
+                    <div className="text-[#2D6A4F] font-medium mt-0.5">
+                      {formatKb(byteSizes.focusedConsumptionBytes)} &lt;{' '}
+                      {formatKb(byteSizes.normalizedCanonicalBytes)} &lt;{' '}
+                      {formatKb(byteSizes.expandedForensicBytes)}
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-[#3D3830]/10 bg-[#FDFBF7] px-3 py-2">
+                    <div className="font-sans text-[10px] text-[#8B8275]">Immutability</div>
+                    <div className="text-[#2D6A4F] font-medium mt-0.5">
+                      {String(shared.inputImmutabilityVerified === true)}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  {q05Sections.map((sec) => {
+                    const isOpen = Boolean(expandedKernelSections[sec.key]);
+                    return (
+                      <div
+                        key={sec.key}
+                        className="rounded-xl border border-[#3D3830]/12 bg-[#FDFBF7] overflow-hidden"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => toggleKernelSection(sec.key)}
+                          className="w-full flex items-center justify-between gap-3 px-3.5 py-2.5 text-left hover:bg-[#F1ECE3]/60 transition-colors cursor-pointer"
+                        >
+                          <div className="flex items-center gap-2 text-xs font-medium text-[#3D3830]">
+                            {isOpen ? (
+                              <ChevronDown className="h-3.5 w-3.5 text-[#8B8275]" />
+                            ) : (
+                              <ChevronRight className="h-3.5 w-3.5 text-[#8B8275]" />
+                            )}
+                            <span>{sec.title}</span>
+                          </div>
+                          <span className="font-mono text-[10px] text-[#5C5449] tabular-nums">
+                            {sec.badge}
+                          </span>
+                        </button>
+
+                        {isOpen && (
+                          <div className="border-t border-[#3D3830]/10 px-3.5 py-3 text-[11px] text-[#5C5449] space-y-2.5">
+                            {sec.key === 'q05_01_vectors_and_coverage' && (
+                              <div className="space-y-2">
+                                <div className="font-mono text-[10px] text-[#5C5449]">
+                                  7-Bucket Coverage: {Object.entries(coverage.countsByCategory ?? {}).map(([k, v]) => `${k}=${v}`).join(' · ')}
+                                </div>
+                                <div className="overflow-x-auto">
+                                  <table className="w-full text-left font-mono text-[10px] tabular-nums">
+                                    <thead>
+                                      <tr className="border-b border-[#3D3830]/10 text-[#8B8275]">
+                                        <th className="py-1 pr-2">Yoga</th>
+                                        <th className="py-1 pr-2">Qual ({q05ViewMode})</th>
+                                        <th className="py-1 pr-2">Purity / Cov</th>
+                                        <th className="py-1 pr-2">YS-D01..YS-D07 Vector</th>
+                                        <th className="py-1">Active Fingerprints</th>
+                                      </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-[#3D3830]/8 text-[#3D3830]">
+                                      {yogaKeys.map((cfgId) => {
+                                        const prof = profiles[cfgId] ?? {};
+                                        const vec = vectors[cfgId]?.vector ?? {};
+                                        const dual = dualMap[cfgId] ?? {};
+                                        const qual =
+                                          q05ViewMode === 'strict'
+                                            ? dual.strictViewQualificationState ?? prof.qualificationState
+                                            : prof.qualificationState;
+                                        const vecSummary = [
+                                          'YS-D01',
+                                          'YS-D02',
+                                          'YS-D03',
+                                          'YS-D04',
+                                          'YS-D05',
+                                          'YS-D06',
+                                          'YS-D07',
+                                        ]
+                                          .map((dId) => {
+                                            const entry = prof.dimensions?.[dId] ?? Object.values(vec).find((x: any) => x.dimensionId === dId);
+                                            if (!entry) return `${dId}:—`;
+                                            return `${dId}:${entry.scalarValue !== null && entry.scalarValue !== undefined ? entry.scalarValue : entry.measurementState}`;
+                                          })
+                                          .join(' ');
+                                        const fps: string[] = fpMap[cfgId]?.activeFingerprintIds ?? [];
+                                        return (
+                                          <tr key={cfgId}>
+                                            <td className="py-1 pr-2 font-medium">{prof.name ?? cfgId}</td>
+                                            <td className="py-1 pr-2">{qual}</td>
+                                            <td className="py-1 pr-2">
+                                              {prof.purityClass} ({prof.conditionCoverageRatio ?? 'null'})
+                                            </td>
+                                            <td className="py-1 pr-2">[{vecSummary}]</td>
+                                            <td className="py-1">{fps.join(', ') || 'none'}</td>
+                                          </tr>
+                                        );
+                                      })}
+                                    </tbody>
+                                  </table>
+                                </div>
+                              </div>
+                            )}
+
+                            {sec.key === 'q05_02_roles_and_residual' && (
+                              <div className="overflow-x-auto">
+                                <table className="w-full text-left font-mono text-[10px] tabular-nums">
+                                  <thead>
+                                    <tr className="border-b border-[#3D3830]/10 text-[#8B8275]">
+                                      <th className="py-1 pr-2">Yoga</th>
+                                      <th className="py-1 pr-2">Participants (Role-Bound)</th>
+                                      <th className="py-1 pr-2">Reinforcements / Constraints</th>
+                                      <th className="py-1">Residual Status</th>
+                                    </tr>
+                                  </thead>
+                                  <tbody className="divide-y divide-[#3D3830]/8 text-[#3D3830]">
+                                    {yogaKeys.map((cfgId) => {
+                                      const prof = profiles[cfgId] ?? {};
+                                      const base = configBaseById.get(cfgId) ?? {};
+                                      const partStr = (base.participants ?? [])
+                                        .map((p: any) => `${p.entityId}[${p.role}${p.mandatory ? '*' : ''}]`)
+                                        .join(', ');
+                                      return (
+                                        <tr key={cfgId}>
+                                          <td className="py-1 pr-2 font-medium">{prof.name ?? cfgId}</td>
+                                          <td className="py-1 pr-2">{partStr || 'none'}</td>
+                                          <td className="py-1 pr-2">
+                                            reinf={prof.reinforcementSummary?.reinforcementChannelCount ?? 0} · D9={prof.reinforcementSummary?.divisionalSupportCount ?? 0} · constr={prof.reinforcementSummary?.constraintCount ?? 0}
+                                          </td>
+                                          <td className="py-1">
+                                            {prof.residualSummary?.residualStatus ?? '—'} (dep={prof.dependability?.overallDependabilityCeiling ?? '—'})
+                                          </td>
+                                        </tr>
+                                      );
+                                    })}
+                                  </tbody>
+                                </table>
+                              </div>
+                            )}
+
+                            {sec.key === 'q05_03_clusters_and_coexistence' && (
+                              <div className="space-y-2 font-mono text-[10px] tabular-nums">
+                                <div>
+                                  S09 Clusters (All): {(shared.clusters ?? []).map((c: any) => `${c.clusterId}(${c.polarClass}:${c.memberNames?.join('+')})`).join(' | ') || 'none'}
+                                </div>
+                                <div>
+                                  Yoga–Dosha Coexistence: yogas={coexistence.totalYogaCount ?? 0} · doshas={coexistence.totalDoshaCount ?? 0} · quantified={coexistence.quantifiedPairCount ?? 0} · unquantified={coexistence.unquantifiedPairCount ?? 0} · chartQualityYogaMinusDoshaForbidden={String(coexistence.chartQualityYogaMinusDoshaForbidden === true)}
+                                </div>
+                                {(coexistence.interactionRecords ?? []).length > 0 && (
+                                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                                    {(coexistence.interactionRecords ?? []).slice(0, 6).map((ir: any) => (
+                                      <div key={ir.interactionId} className="rounded border border-[#3D3830]/10 bg-[#FAF7F2] px-2 py-1">
+                                        {ir.yogaName} × {ir.doshaName} · [{(ir.mechanisms ?? []).join(', ')}] · {ir.channelBalanceStatus}
+                                      </div>
+                                    ))}
+                                  </div>
+                                )}
+                              </div>
+                            )}
+
+                            {sec.key === 'q05_04_experimental_ysi_lab' && (
+                              <div className="space-y-3">
+                                <div className="rounded-lg border border-[#B8965A]/45 bg-[#B8965A]/10 px-3 py-2 text-[10px] text-[#6B5120] font-medium">
+                                  EXPERIMENTAL / UNAPPROVED SANDBOX: Candidate YSI composite models are unvalidated research probes. canonicalCompositeYsi remains strictly null; empiricalStatus=not_validated.
+                                </div>
+
+                                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                                  <div>
+                                    <label className="block text-[10px] uppercase tracking-wider text-[#8B8275] mb-1">
+                                      YSI Policy
+                                    </label>
+                                    <CustomSelect
+                                      value={q05ExpPolicyId}
+                                      onChange={(v) =>
+                                        setQ05ExpPolicyId(
+                                          v as
+                                            | 'ysi_exp_limiting_factor_a03'
+                                            | 'ysi_exp_weighted_arithmetic_a01'
+                                            | 'ysi_exp_non_aggregatable_a08'
+                                        )
+                                      }
+                                      size="xs"
+                                      ariaLabel="Q05 Experimental Policy"
+                                      options={[
+                                        { value: 'ysi_exp_limiting_factor_a03', label: 'A03 Limiting-Factor Min' },
+                                        { value: 'ysi_exp_weighted_arithmetic_a01', label: 'A01 Weighted Mean' },
+                                        { value: 'ysi_exp_non_aggregatable_a08', label: 'A08 Vector (No Scalar)' },
+                                      ]}
+                                    />
+                                  </div>
+                                  <div>
+                                    <label className="block text-[10px] uppercase tracking-wider text-[#8B8275] mb-1">
+                                      Explicit Weighting
+                                    </label>
+                                    <CustomSelect
+                                      value={q05ExpWeighting}
+                                      onChange={(v) => setQ05ExpWeighting(v as 'W01' | 'none')}
+                                      size="xs"
+                                      ariaLabel="Q05 Experimental Weighting"
+                                      options={[
+                                        { value: 'W01', label: 'W01 Uniform 1/7' },
+                                        { value: 'none', label: 'None (Test Fail-Closed)' },
+                                      ]}
+                                    />
+                                  </div>
+                                  <div>
+                                    <label className="block text-[10px] uppercase tracking-wider text-[#8B8275] mb-1">
+                                      Usage Policy Tier
+                                    </label>
+                                    <CustomSelect
+                                      value={q05ExpUsageTier}
+                                      onChange={(v) => setQ05ExpUsageTier(v as 'experimental' | 'diagnostic' | 'consumer')}
+                                      size="xs"
+                                      ariaLabel="Q05 Experimental Usage Policy Tier"
+                                      options={[
+                                        { value: 'experimental', label: 'experimental (Allowed)' },
+                                        { value: 'diagnostic', label: 'diagnostic (Allowed)' },
+                                        { value: 'consumer', label: 'consumer (Test R08 Block)' },
+                                      ]}
+                                    />
+                                  </div>
+                                  <div>
+                                    <label className="block text-[10px] uppercase tracking-wider text-[#8B8275] mb-1">
+                                      View Strictness
+                                    </label>
+                                    <CustomSelect
+                                      value={q05ExpStrictMode}
+                                      onChange={(v) => setQ05ExpStrictMode(v as 'comprehensive' | 'strict')}
+                                      size="xs"
+                                      ariaLabel="Q05 Experimental Strictness"
+                                      options={[
+                                        { value: 'comprehensive', label: 'Comprehensive View' },
+                                        { value: 'strict', label: 'Strict Non-Provisional' },
+                                      ]}
+                                    />
+                                  </div>
+                                </div>
+
+                                <div className="flex flex-wrap items-center gap-3">
+                                  <button
+                                    type="button"
+                                    onClick={runQ05ExperimentProbe}
+                                    disabled={q05ExpRunning}
+                                    className="inline-flex items-center gap-1.5 rounded-full bg-[#4A453D] px-3.5 py-1.5 text-[11px] font-medium text-[#FAF7F2] hover:bg-[#38342E] disabled:opacity-50 cursor-pointer"
+                                  >
+                                    <FlaskConical className="h-3 w-3" />
+                                    <span>
+                                      {q05ExpRunning ? 'Evaluating Q05 Sandbox...' : 'Run Q05 Experimental YSI Probe (0 Live API Calls)'}
+                                    </span>
+                                  </button>
+                                  {q05ExpError && (
+                                    <span className="text-[11px] text-[#7A3E36]">{q05ExpError}</span>
+                                  )}
+                                </div>
+
+                                {q05ExpResult && (
+                                  <div className="rounded-xl border border-[#3D3830]/15 bg-[#FAF7F2] p-3 space-y-1.5 font-mono text-[10px]">
+                                    <div className="text-[#3D3830]">
+                                      canonicalCompositeYsi={String(q05ExpResult.canonicalCompositeYsi)} · authorizedForProduction={String(q05ExpResult.authorizedForProduction)} · apiCallsMade={q05ExpResult.apiCallsMade} · empiricalStatus={q05ExpResult.empiricalStatus}
+                                    </div>
+                                    {q05ExpResult.blockedReason && (
+                                      <div className="text-[#7A3E36]">{q05ExpResult.blockedReason}</div>
+                                    )}
+                                    {(q05ExpResult.experimentalEvaluations ?? []).map((ev: any) => (
+                                      <div key={`${ev.experimentRunId}-${ev.configurationId}`} className="rounded border border-[#3D3830]/10 bg-[#FDFBF7] px-2.5 py-1.5 text-[#3D3830]">
+                                        {ev.configurationName ?? ev.configurationId} · experimentalValue={ev.experimentalCompositeValue ?? 'null'} · canonicalCompositeYsi={String(ev.canonicalCompositeYsi)} · {ev.blockedReason ?? 'sandbox'}
+                                      </div>
+                                    ))}
+                                  </div>
+                                )}
+                              </div>
+                            )}
+
+                            {sec.key === 'q05_05_projections_and_governance' && (
+                              <div className="space-y-2 font-mono text-[10px] tabular-nums">
+                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                                  <div className="rounded border border-[#3D3830]/10 bg-[#FAF7F2] p-2">
+                                    Focused: <strong>{formatKb(byteSizes.focusedConsumptionBytes)}</strong>
+                                  </div>
+                                  <div className="rounded border border-[#3D3830]/10 bg-[#FAF7F2] p-2">
+                                    Normalized: <strong>{formatKb(byteSizes.normalizedCanonicalBytes)}</strong>
+                                  </div>
+                                  <div className="rounded border border-[#3D3830]/10 bg-[#FAF7F2] p-2">
+                                    Expanded: <strong>{formatKb(byteSizes.expandedForensicBytes)}</strong>
+                                  </div>
+                                </div>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-1.5">
+                                  {Object.values(allProjections).map((prj: any) => (
+                                    <div key={prj.projectionId} className="rounded border border-[#3D3830]/10 bg-[#FAF7F2] px-2 py-1">
+                                      {prj.projectionId} · ev={prj.sourceEvidenceIds?.length ?? 0}
+                                    </div>
+                                  ))}
+                                </div>
+                                <div>
+                                  §41 Governance Registers: Q02-R01={shared.carryForwardRegister?.['Q02-R01']?.status ?? '—'} · YSI={shared.modelApprovalRegister?.YSI?.approvalStatus ?? '—'} · DSI={shared.modelApprovalRegister?.DSI?.approvalStatus ?? '—'}
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })()}
+
+          {/* Q06 Dosha Strength Intelligence (DSI = [DS-D01..DS-D07]) */}
+          {result.q06DoshaStrength && (() => {
+            const q06 = result.q06DoshaStrength;
+            const shared = result.q05Q06SharedMetadata ?? {};
+            const profiles = q06.profiles ?? {};
+            const doshaKeys = Object.keys(profiles);
+            const fpMap = q06.fingerprints ?? {};
+            const dualMap = shared.dependabilityAndDualViews?.recordsByConfigurationId ?? {};
+            const dualSummary = shared.dependabilityAndDualViews ?? {};
+
+            const q06Sections = [
+              {
+                key: 'q06_01_vectors_and_fingerprints',
+                title: '1. 7D Dosha Vectors (DS-D01..DS-D07) & Active Dosha Fingerprints',
+                badge: `mode=${q06ViewMode} · ${doshaKeys.length} doshas · canonicalCompositeDsi=null`,
+              },
+              {
+                key: 'q06_02_original_vs_residual',
+                title: '2. Original vs Mitigation/Cancellation/Transformation vs Residual Condition',
+                badge: 'Original preserved · Cancellation != 0 baseline',
+              },
+              {
+                key: 'q06_03_exposure_and_compensation',
+                title: '3. Afflicting Mechanisms, Structural Exposure & Independent Compensation',
+                badge: 'Independent compensation != I05 cancellation',
+              },
+              {
+                key: 'q06_04_experimental_dsi_lab',
+                title: '4. Q06 Experimental DSI Sandbox Runner (Unapproved Models A06/A01/A08)',
+                badge: 'EXPERIMENTAL / UNAPPROVED · canonicalCompositeDsi=null',
+              },
+            ];
+
+            return (
+              <div className="rounded-2xl border border-[#3D3830]/15 bg-[#FAF7F2] p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="text-sm font-medium text-[#3D3830]">
+                      Q06 Dosha Strength Intelligence (DSI = [DS-D01..DS-D07])
+                    </div>
+                    <p className="text-[11px] text-[#5C5449]">
+                      Original affliction vs target-specific cancellation vs independent compensation vs residual condition · canonicalCompositeDsi=null · empiricalStatus=not_validated
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="inline-flex rounded-lg border border-[#3D3830]/15 bg-[#FDFBF7] p-0.5 text-[10px] font-medium">
+                      <button
+                        type="button"
+                        onClick={() => setQ06ViewMode('comprehensive')}
+                        className={`px-2.5 py-1 rounded-md transition-colors cursor-pointer ${
+                          q06ViewMode === 'comprehensive'
+                            ? 'bg-[#4A453D] text-[#FAF7F2]'
+                            : 'text-[#5C5449] hover:text-[#3D3830]'
+                        }`}
+                      >
+                        Comprehensive
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setQ06ViewMode('strict')}
+                        className={`px-2.5 py-1 rounded-md transition-colors cursor-pointer ${
+                          q06ViewMode === 'strict'
+                            ? 'bg-[#4A453D] text-[#FAF7F2]'
+                            : 'text-[#5C5449] hover:text-[#3D3830]'
+                        }`}
+                      >
+                        Strict
+                      </button>
+                    </div>
+                    <span className="font-mono text-[11px] text-[#5C5449] tabular-nums">
+                      {q06.pipelineVersion}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 font-mono text-[11px] tabular-nums">
+                  <div className="rounded-xl border border-[#3D3830]/10 bg-[#FDFBF7] px-3 py-2">
+                    <div className="font-sans text-[10px] text-[#8B8275]">Canonical DSI</div>
+                    <div className="text-[#3D3830] font-medium mt-0.5">
+                      {String(q06.canonicalCompositeDsi ?? null)}
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-[#3D3830]/10 bg-[#FDFBF7] px-3 py-2">
+                    <div className="font-sans text-[10px] text-[#8B8275]">Doshas Inspected</div>
+                    <div className="text-[#3D3830] font-medium mt-0.5">
+                      {doshaKeys.length} configurations
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-[#3D3830]/10 bg-[#FDFBF7] px-3 py-2">
+                    <div className="font-sans text-[10px] text-[#8B8275]">Cancellations</div>
+                    <div className="text-[#3D3830] font-medium mt-0.5">
+                      {Object.values(profiles).filter((p: any) => p.mitigationCancellationTransformation?.qualifiedCancellationApplied).length} applied
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-[#3D3830]/10 bg-[#FDFBF7] px-3 py-2">
+                    <div className="font-sans text-[10px] text-[#8B8275]">Indep. Compensation</div>
+                    <div className="text-[#3D3830] font-medium mt-0.5">
+                      {Object.values(profiles).filter((p: any) => p.independentCompensation?.hasIndependentCompensation).length} present
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-[#3D3830]/10 bg-[#FDFBF7] px-3 py-2">
+                    <div className="font-sans text-[10px] text-[#8B8275]">Strict Eligible / Excl</div>
+                    <div className="text-[#3D3830] font-medium mt-0.5">
+                      {dualSummary.strictViewEligibleIds?.length ?? 0} / {dualSummary.strictViewExcludedProvisionalIds?.length ?? 0}
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-[#3D3830]/10 bg-[#FDFBF7] px-3 py-2">
+                    <div className="font-sans text-[10px] text-[#8B8275]">Provisional Isolated</div>
+                    <div className="text-[#2D6A4F] font-medium mt-0.5">
+                      {String(dualSummary.provisionalEvidenceIsolated === true)}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  {q06Sections.map((sec) => {
+                    const isOpen = Boolean(expandedKernelSections[sec.key]);
+                    return (
+                      <div
+                        key={sec.key}
+                        className="rounded-xl border border-[#3D3830]/12 bg-[#FDFBF7] overflow-hidden"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => toggleKernelSection(sec.key)}
+                          className="w-full flex items-center justify-between gap-3 px-3.5 py-2.5 text-left hover:bg-[#F1ECE3]/60 transition-colors cursor-pointer"
+                        >
+                          <div className="flex items-center gap-2 text-xs font-medium text-[#3D3830]">
+                            {isOpen ? (
+                              <ChevronDown className="h-3.5 w-3.5 text-[#8B8275]" />
+                            ) : (
+                              <ChevronRight className="h-3.5 w-3.5 text-[#8B8275]" />
+                            )}
+                            <span>{sec.title}</span>
+                          </div>
+                          <span className="font-mono text-[10px] text-[#5C5449] tabular-nums">
+                            {sec.badge}
+                          </span>
+                        </button>
+
+                        {isOpen && (
+                          <div className="border-t border-[#3D3830]/10 px-3.5 py-3 text-[11px] text-[#5C5449] space-y-2.5">
+                            {sec.key === 'q06_01_vectors_and_fingerprints' && (
+                              <div className="overflow-x-auto">
+                                <table className="w-full text-left font-mono text-[10px] tabular-nums">
+                                  <thead>
+                                    <tr className="border-b border-[#3D3830]/10 text-[#8B8275]">
+                                      <th className="py-1 pr-2">Dosha</th>
+                                      <th className="py-1 pr-2">Qual ({q06ViewMode})</th>
+                                      <th className="py-1 pr-2">DS-D01..DS-D07 Vector</th>
+                                      <th className="py-1">Active Fingerprints</th>
+                                    </tr>
+                                  </thead>
+                                  <tbody className="divide-y divide-[#3D3830]/8 text-[#3D3830]">
+                                    {doshaKeys.map((cfgId) => {
+                                      const prof = profiles[cfgId] ?? {};
+                                      const dual = dualMap[cfgId] ?? {};
+                                      const qual =
+                                        q06ViewMode === 'strict'
+                                          ? dual.strictViewQualificationState ?? prof.qualificationState
+                                          : prof.qualificationState;
+                                      const vecSummary = [
+                                        'DS-D01',
+                                        'DS-D02',
+                                        'DS-D03',
+                                        'DS-D04',
+                                        'DS-D05',
+                                        'DS-D06',
+                                        'DS-D07',
+                                      ]
+                                        .map((dId) => {
+                                          const entry = prof.dimensions?.[dId];
+                                          if (!entry) return `${dId}:—`;
+                                          return `${dId}:${entry.scalarValue !== null && entry.scalarValue !== undefined ? entry.scalarValue : entry.measurementState}`;
+                                        })
+                                        .join(' ');
+                                      const fps: string[] = fpMap[cfgId]?.activeFingerprintIds ?? [];
+                                      return (
+                                        <tr key={cfgId}>
+                                          <td className="py-1 pr-2 font-medium">{prof.name ?? cfgId}</td>
+                                          <td className="py-1 pr-2">{qual}</td>
+                                          <td className="py-1 pr-2">[{vecSummary}]</td>
+                                          <td className="py-1">{fps.join(', ') || 'none'}</td>
+                                        </tr>
+                                      );
+                                    })}
+                                  </tbody>
+                                </table>
+                              </div>
+                            )}
+
+                            {sec.key === 'q06_02_original_vs_residual' && (
+                              <div className="overflow-x-auto">
+                                <table className="w-full text-left font-mono text-[10px] tabular-nums">
+                                  <thead>
+                                    <tr className="border-b border-[#3D3830]/10 text-[#8B8275]">
+                                      <th className="py-1 pr-2">Dosha</th>
+                                      <th className="py-1 pr-2">Original Potency / Cov</th>
+                                      <th className="py-1 pr-2">Mitigation / Cancellation / Transform</th>
+                                      <th className="py-1">Residual Condition</th>
+                                    </tr>
+                                  </thead>
+                                  <tbody className="divide-y divide-[#3D3830]/8 text-[#3D3830]">
+                                    {doshaKeys.map((cfgId) => {
+                                      const prof = profiles[cfgId] ?? {};
+                                      const orig = prof.originalCondition ?? {};
+                                      const mit = prof.mitigationCancellationTransformation ?? {};
+                                      const res = prof.residualCondition ?? {};
+                                      return (
+                                        <tr key={cfgId}>
+                                          <td className="py-1 pr-2 font-medium">{prof.name ?? cfgId}</td>
+                                          <td className="py-1 pr-2">
+                                            potency={orig.originalAfflictionPotencyRatio ?? 'null'} · cov={orig.definingConditionCoverageRatio ?? 'null'}
+                                          </td>
+                                          <td className="py-1 pr-2">
+                                            cancel={String(Boolean(mit.qualifiedCancellationApplied))} · transform={String(Boolean(mit.transformationApplied))} · ch={mit.mitigationChannelCount ?? 0}
+                                          </td>
+                                          <td className="py-1">
+                                            {res.residualStatus ?? '—'} (scalar={res.residualAfflictionScalar ?? 'null'})
+                                          </td>
+                                        </tr>
+                                      );
+                                    })}
+                                  </tbody>
+                                </table>
+                              </div>
+                            )}
+
+                            {sec.key === 'q06_03_exposure_and_compensation' && (
+                              <div className="overflow-x-auto">
+                                <table className="w-full text-left font-mono text-[10px] tabular-nums">
+                                  <thead>
+                                    <tr className="border-b border-[#3D3830]/10 text-[#8B8275]">
+                                      <th className="py-1 pr-2">Dosha</th>
+                                      <th className="py-1 pr-2">Exposed Houses</th>
+                                      <th className="py-1 pr-2">Compounding Constraints</th>
+                                      <th className="py-1">Independent Compensation</th>
+                                    </tr>
+                                  </thead>
+                                  <tbody className="divide-y divide-[#3D3830]/8 text-[#3D3830]">
+                                    {doshaKeys.map((cfgId) => {
+                                      const prof = profiles[cfgId] ?? {};
+                                      const orig = prof.originalCondition ?? {};
+                                      const reinf = prof.reinforcementAndCompounding ?? {};
+                                      const comp = prof.independentCompensation ?? {};
+                                      return (
+                                        <tr key={cfgId}>
+                                          <td className="py-1 pr-2 font-medium">{prof.name ?? cfgId}</td>
+                                          <td className="py-1 pr-2">
+                                            {(orig.exposedHouses ?? []).map((h: number) => `H${h}`).join(', ') || 'none'}
+                                          </td>
+                                          <td className="py-1 pr-2">
+                                            {reinf.compoundingConstraintCount ?? 0} ({(reinf.compoundingReasons ?? []).slice(0, 2).join('; ') || 'none'})
+                                          </td>
+                                          <td className="py-1">
+                                            {String(Boolean(comp.hasIndependentCompensation))} ({(comp.compensatingEntities ?? []).join(', ') || 'none'})
+                                          </td>
+                                        </tr>
+                                      );
+                                    })}
+                                  </tbody>
+                                </table>
+                              </div>
+                            )}
+
+                            {sec.key === 'q06_04_experimental_dsi_lab' && (
+                              <div className="space-y-3">
+                                <div className="rounded-lg border border-[#B8965A]/45 bg-[#B8965A]/10 px-3 py-2 text-[10px] text-[#6B5120] font-medium">
+                                  EXPERIMENTAL / UNAPPROVED SANDBOX: Candidate DSI &amp; proportional partial-mitigation models are uncalibrated and blocked from production use. canonicalCompositeDsi remains strictly null; empiricalStatus=not_validated.
+                                </div>
+
+                                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+                                  <div>
+                                    <label className="block text-[10px] uppercase tracking-wider text-[#8B8275] mb-1">
+                                      DSI Policy
+                                    </label>
+                                    <CustomSelect
+                                      value={q06ExpPolicyId}
+                                      onChange={(v) =>
+                                        setQ06ExpPolicyId(
+                                          v as
+                                            | 'dsi_exp_proportional_residual_a06'
+                                            | 'dsi_exp_weighted_arithmetic_a01'
+                                            | 'dsi_exp_non_aggregatable_a08'
+                                        )
+                                      }
+                                      size="xs"
+                                      ariaLabel="Q06 Experimental Policy"
+                                      options={[
+                                        { value: 'dsi_exp_proportional_residual_a06', label: 'A06 Proportional (1 - m)' },
+                                        { value: 'dsi_exp_weighted_arithmetic_a01', label: 'A01 Weighted Mean' },
+                                        { value: 'dsi_exp_non_aggregatable_a08', label: 'A08 Vector (No Scalar)' },
+                                      ]}
+                                    />
+                                  </div>
+                                  <div>
+                                    <label className="block text-[10px] uppercase tracking-wider text-[#8B8275] mb-1">
+                                      Partial Mitigation m
+                                    </label>
+                                    <CustomSelect
+                                      value={q06ExpPartialM}
+                                      onChange={(v) => setQ06ExpPartialM(v as '0.5' | '0.25' | '0.75' | 'none')}
+                                      size="xs"
+                                      ariaLabel="Q06 Partial Mitigation m"
+                                      options={[
+                                        { value: '0.5', label: 'm = 0.50 (Explicit)' },
+                                        { value: '0.25', label: 'm = 0.25 (Explicit)' },
+                                        { value: '0.75', label: 'm = 0.75 (Explicit)' },
+                                        { value: 'none', label: 'None (Test Fail-Closed)' },
+                                      ]}
+                                    />
+                                  </div>
+                                  <div>
+                                    <label className="block text-[10px] uppercase tracking-wider text-[#8B8275] mb-1">
+                                      Explicit Weighting
+                                    </label>
+                                    <CustomSelect
+                                      value={q06ExpWeighting}
+                                      onChange={(v) => setQ06ExpWeighting(v as 'W01' | 'none')}
+                                      size="xs"
+                                      ariaLabel="Q06 Experimental Weighting"
+                                      options={[
+                                        { value: 'W01', label: 'W01 Uniform 1/7' },
+                                        { value: 'none', label: 'None (Test Fail-Closed)' },
+                                      ]}
+                                    />
+                                  </div>
+                                  <div>
+                                    <label className="block text-[10px] uppercase tracking-wider text-[#8B8275] mb-1">
+                                      Usage Policy Tier
+                                    </label>
+                                    <CustomSelect
+                                      value={q06ExpUsageTier}
+                                      onChange={(v) => setQ06ExpUsageTier(v as 'experimental' | 'diagnostic' | 'consumer')}
+                                      size="xs"
+                                      ariaLabel="Q06 Experimental Usage Policy Tier"
+                                      options={[
+                                        { value: 'experimental', label: 'experimental (Allowed)' },
+                                        { value: 'diagnostic', label: 'diagnostic (Allowed)' },
+                                        { value: 'consumer', label: 'consumer (Test R08 Block)' },
+                                      ]}
+                                    />
+                                  </div>
+                                  <div>
+                                    <label className="block text-[10px] uppercase tracking-wider text-[#8B8275] mb-1">
+                                      View Strictness
+                                    </label>
+                                    <CustomSelect
+                                      value={q06ExpStrictMode}
+                                      onChange={(v) => setQ06ExpStrictMode(v as 'comprehensive' | 'strict')}
+                                      size="xs"
+                                      ariaLabel="Q06 Experimental Strictness"
+                                      options={[
+                                        { value: 'comprehensive', label: 'Comprehensive View' },
+                                        { value: 'strict', label: 'Strict Non-Provisional' },
+                                      ]}
+                                    />
+                                  </div>
+                                </div>
+
+                                <div className="flex flex-wrap items-center gap-3">
+                                  <button
+                                    type="button"
+                                    onClick={runQ06ExperimentProbe}
+                                    disabled={q06ExpRunning}
+                                    className="inline-flex items-center gap-1.5 rounded-full bg-[#4A453D] px-3.5 py-1.5 text-[11px] font-medium text-[#FAF7F2] hover:bg-[#38342E] disabled:opacity-50 cursor-pointer"
+                                  >
+                                    <FlaskConical className="h-3 w-3" />
+                                    <span>
+                                      {q06ExpRunning ? 'Evaluating Q06 Sandbox...' : 'Run Q06 Experimental DSI Probe (0 Live API Calls)'}
+                                    </span>
+                                  </button>
+                                  {q06ExpError && (
+                                    <span className="text-[11px] text-[#7A3E36]">{q06ExpError}</span>
+                                  )}
+                                </div>
+
+                                {q06ExpResult && (
+                                  <div className="rounded-xl border border-[#3D3830]/15 bg-[#FAF7F2] p-3 space-y-1.5 font-mono text-[10px]">
+                                    <div className="text-[#3D3830]">
+                                      canonicalCompositeDsi={String(q06ExpResult.canonicalCompositeDsi)} · authorizedForProduction={String(q06ExpResult.authorizedForProduction)} · apiCallsMade={q06ExpResult.apiCallsMade} · empiricalStatus={q06ExpResult.empiricalStatus}
+                                    </div>
+                                    {q06ExpResult.blockedReason && (
+                                      <div className="text-[#7A3E36]">{q06ExpResult.blockedReason}</div>
+                                    )}
+                                    {(q06ExpResult.experimentalEvaluations ?? []).map((ev: any) => (
+                                      <div key={`${ev.experimentRunId}-${ev.configurationId}`} className="rounded border border-[#3D3830]/10 bg-[#FDFBF7] px-2.5 py-1.5 text-[#3D3830]">
+                                        {ev.configurationName ?? ev.configurationId} · experimentalValue={ev.experimentalCompositeValue ?? 'null'} · canonicalCompositeDsi={String(ev.canonicalCompositeDsi)} · {ev.blockedReason ?? 'sandbox'}
+                                      </div>
+                                    ))}
+                                  </div>
+                                )}
                               </div>
                             )}
                           </div>

@@ -18,6 +18,7 @@ import {
   evaluateQ02FromQ01AndK07,
   evaluateQ03Q04CombinedPackage,
   evaluateQ05Q06CoexistenceAndConflicts,
+  evaluateQ05Q06CombinedPackage,
   evaluateQ05Q06ComparativeRankings,
   evaluateQ05Q06DimensionsAndComparison,
   evaluateQ05Q06DualViewsAndDependability,
@@ -29,12 +30,19 @@ import {
   MATHEMATICAL_MODEL_APPROVAL_REGISTER,
   Q02_CARRY_FORWARD_REGISTER,
   Q05_DIMENSION_IDS,
+  Q05_Q06_ACCEPTANCE_CRITERIA,
+  Q05_Q06_ACCEPTANCE_CRITERIA_REGISTRY,
+  Q05_Q06_BACKEND_PROJECTION_IDS,
   Q05_YOGA_FINGERPRINTS,
   Q05_Q06_GOVERNING_LAWS,
   Q05_Q06_GOVERNING_LAWS_REGISTRY,
   Q06_DIMENSION_IDS,
   Q06_DOSHA_FINGERPRINTS,
+  resolveQ05Q06DownstreamConsumerView,
+  validateQ05Q06PipelineInputs,
+  type Q05Q06AcceptanceCriterionId,
   type Q05Q06ConfigurationFoundationProfile,
+  type Q05Q06DownstreamConsumerId,
   type Q05Q06GoverningLawId,
   type Q05Q06SharedFoundationResult,
 } from '../server/services/analyticalKernel';
@@ -1125,6 +1133,247 @@ async function run(): Promise<void> {
     assert(Boolean(spec?.enforcedInvariant), `Missing registry spec for ${lawId}`);
   }
   console.log('[PASS] Governing Laws YD-L01..YD-L20 (20/20) & Phase 1/2 Acceptance verified cleanly');
+
+  // ---------------------------------------------------------------------------
+  // 5. Phase 3 Pipeline: 20 Projections (§35), 3-Tier Bytes (§36), Downstream Views, Admin Lab & YD-A01..A30
+  // ---------------------------------------------------------------------------
+  // Reuse awQ03Q04 computed in Section 1
+
+  const faSnapPreP3 = JSON.stringify({
+    bundle: faBundle,
+    q02: faQ02,
+    q03: faQ03Q04.q03.diagnostic,
+    q04: faQ03Q04.q04.diagnostic,
+  });
+  const awSnapPreP3 = JSON.stringify({
+    bundle: awBundle,
+    q02: awQ02,
+    q03: awQ03Q04.q03.diagnostic,
+    q04: awQ03Q04.q04.diagnostic,
+  });
+
+  validateQ05Q06PipelineInputs(
+    faBundle,
+    faQ02,
+    faQ03Q04.q03.diagnostic,
+    faQ03Q04.q04.diagnostic,
+    {}
+  );
+
+  const p3Fa1 = evaluateQ05Q06CombinedPackage(
+    faBundle,
+    faQ02,
+    faQ03Q04.q03.diagnostic,
+    faQ03Q04.q04.diagnostic,
+    {}
+  );
+  const p3Fa2 = evaluateQ05Q06CombinedPackage(
+    faBundle,
+    faQ02,
+    faQ03Q04.q03.diagnostic,
+    faQ03Q04.q04.diagnostic,
+    {}
+  );
+  const p3Aw = evaluateQ05Q06CombinedPackage(
+    awBundle,
+    awQ02,
+    awQ03Q04.q03.diagnostic,
+    awQ03Q04.q04.diagnostic,
+    {}
+  );
+
+  // Zero upstream mutation across K01-K07, Q02, Q03, Q04
+  assert(
+    JSON.stringify({
+      bundle: faBundle,
+      q02: faQ02,
+      q03: faQ03Q04.q03.diagnostic,
+      q04: faQ03Q04.q04.diagnostic,
+    }) === faSnapPreP3 &&
+      JSON.stringify({
+        bundle: awBundle,
+        q02: awQ02,
+        q03: awQ03Q04.q03.diagnostic,
+        q04: awQ03Q04.q04.diagnostic,
+      }) === awSnapPreP3 &&
+      p3Fa1.sharedMetadata.inputImmutabilityVerified === true &&
+      p3Fa1.sharedMetadata.upstreamPreHash === p3Fa1.sharedMetadata.upstreamPostHash &&
+      p3Aw.sharedMetadata.inputImmutabilityVerified === true,
+    'Phase 3 mutated upstream K01-K07 / Q02 / Q03 / Q04 state'
+  );
+
+  // Determinism & chartVersion stability
+  assert(
+    p3Fa1.chartVersion === p3Fa2.chartVersion &&
+      p3Fa1.sourceInputFingerprint === p3Fa2.sourceInputFingerprint &&
+      JSON.stringify(stripExecutionTiming(p3Fa1.expandedForensic)) ===
+        JSON.stringify(stripExecutionTiming(p3Fa2.expandedForensic)) &&
+      JSON.stringify(stripExecutionTiming(p3Fa1.normalizedCanonical)) ===
+        JSON.stringify(stripExecutionTiming(p3Fa2.normalizedCanonical)) &&
+      JSON.stringify(stripExecutionTiming(p3Fa1.focusedConsumption)) ===
+        JSON.stringify(stripExecutionTiming(p3Fa2.focusedConsumption)),
+    'Phase 3 pipeline is not deterministic across repeated runs'
+  );
+
+  // 20 §35 Projections + Three-Tier UTF-8 Byte Invariants (§36) on both captures
+  for (const [label, pkg] of [
+    ['FreeAstroAPI_Chris4', p3Fa1],
+    ['AstroWay_Chris4', p3Aw],
+  ] as const) {
+    assert(
+      pkg.canonicalCompositeYsi === null &&
+        pkg.canonicalCompositeDsi === null &&
+        pkg.compositeAuthorized === false &&
+        pkg.empiricalStatus === 'not_validated' &&
+        pkg.sharedMetadata.canonicalCompositeYsi === null &&
+        pkg.sharedMetadata.canonicalCompositeDsi === null &&
+        pkg.sharedMetadata.nonCircularityVerified === true,
+      `${label}: Phase 3 top-level canonical composites or empirical status invalid`
+    );
+
+    assert(
+      Q05_Q06_BACKEND_PROJECTION_IDS.length === 20 &&
+        Q05_Q06_BACKEND_PROJECTION_IDS.every((pid) => {
+          const p = pkg.projections[pid];
+          return (
+            Boolean(p) &&
+            p.projectionId === pid &&
+            p.backendProjectionOnly === true &&
+            p.compositeAuthorized === false &&
+            p.canonicalCompositeYsi === null &&
+            p.canonicalCompositeDsi === null &&
+            p.empiricalStatus === 'not_validated' &&
+            Array.isArray(p.sourceEvidenceIds)
+          );
+        }),
+      `${label}: missing or invalid §35 20 backend projections`
+    );
+
+    assert(
+      pkg.invariantPassed === true &&
+        pkg.byteSizes.invariantPassed === true &&
+        pkg.byteSizes.focusedConsumptionBytes < pkg.byteSizes.normalizedCanonicalBytes &&
+        pkg.byteSizes.normalizedCanonicalBytes < pkg.byteSizes.expandedForensicBytes,
+      `${label}: §36 three-tier UTF-8 byte invariant failed (${JSON.stringify(pkg.byteSizes)})`
+    );
+  }
+
+  // Downstream Consumer Bridge across all 6 consumer IDs
+  const consumerIds: readonly Q05Q06DownstreamConsumerId[] = [
+    'Q07',
+    'Q08',
+    'K08',
+    'K09',
+    'K10',
+    'CONVERSATIONAL_GROUNDING',
+  ];
+  for (const cid of consumerIds) {
+    const view = resolveQ05Q06DownstreamConsumerView(p3Fa1, cid);
+    assert(
+      view.consumerId === cid &&
+        view.readOnly === true &&
+        view.requiresScalarCompositeYsi === false &&
+        view.requiresScalarCompositeDsi === false &&
+        view.canonicalCompositeYsi === null &&
+        view.canonicalCompositeDsi === null &&
+        view.empiricalStatus === 'not_validated' &&
+        view.contextualChartReferences.readyForConversationalGrounding === true,
+      `Downstream consumer view failed for "${cid}"`
+    );
+  }
+
+  // R08 fail-closed block under consumer/empirically_supported tier
+  const firstYogaId = Object.keys(p3Fa1.q05YogaStrength.profiles)[0];
+  const r08BlockedPkg = evaluateQ05Q06CombinedPackage(
+    faBundle,
+    faQ02,
+    faQ03Q04.q03.diagnostic,
+    faQ03Q04.q04.diagnostic,
+    {
+      usagePolicyTier: 'consumer',
+      experimentalRequests: [
+        {
+          indexTarget: 'YSI',
+          policyId: 'ysi_exp_limiting_factor_a03',
+          configurationId: firstYogaId,
+        },
+      ],
+    }
+  );
+  assert(
+    r08BlockedPkg.dimensionsAndComparison.experimentalEvaluations[0]?.executed === false &&
+      Boolean(r08BlockedPkg.dimensionsAndComparison.experimentalEvaluations[0]?.blockedReason) &&
+      r08BlockedPkg.canonicalCompositeYsi === null &&
+      r08BlockedPkg.canonicalCompositeDsi === null,
+    'R08 fail-closed blocking for usagePolicyTier=consumer failed in q05q06Pipeline'
+  );
+
+  // Governance Registers
+  assert(
+    Q02_CARRY_FORWARD_REGISTER['Q02-R01'].status === 'resolved_in_q05_q06' &&
+      MATHEMATICAL_MODEL_APPROVAL_REGISTER.YSI.approvalStatus === 'unapproved_composite_null' &&
+      MATHEMATICAL_MODEL_APPROVAL_REGISTER.YSI.canonicalCompositeAuthorized === false &&
+      MATHEMATICAL_MODEL_APPROVAL_REGISTER.DSI.approvalStatus === 'unapproved_composite_null' &&
+      MATHEMATICAL_MODEL_APPROVAL_REGISTER.DSI.canonicalCompositeAuthorized === false,
+    'Governance registers (Q02-R01 / YSI / DSI) verification failed'
+  );
+
+  // Admin Lab wiring, Docs, Worker purity & Chat isolation
+  const adminSrc = fs.readFileSync(path.resolve(process.cwd(), 'server/routes/admin.ts'), 'utf8');
+  const labSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'components/admin/V2ChartEngineLaboratory.tsx'),
+    'utf8'
+  );
+  const docsSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'docs/QUANTITATIVE_KERNEL_Q05_Q06.md'),
+    'utf8'
+  );
+  const chatOrchSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'server/services/geminiOrchestrator.ts'),
+    'utf8'
+  );
+  assert(
+    adminSrc.includes('evaluateQ05Q06CombinedPackage') &&
+      adminSrc.includes('q05Q06Ms') &&
+      adminSrc.includes('totalWithQ05Q06Ms') &&
+      adminSrc.includes('/v2-engine-lab/q05-experiment') &&
+      adminSrc.includes('/v2-engine-lab/q06-experiment'),
+    'Admin API routes for Q05-Q06 inspect/experiments are not fully wired'
+  );
+  assert(
+    labSrc.includes('q05YogaStrength') &&
+      labSrc.includes('q06DoshaStrength') &&
+      labSrc.includes('q05-experiment') &&
+      labSrc.includes('q06-experiment') &&
+      labSrc.includes('Q05 YSI Yoga JSON') &&
+      labSrc.includes('Q06 DSI Dosha JSON'),
+    'Admin Lab UI components for Q05-Q06 are not fully wired'
+  );
+  assert(
+    docsSrc.includes('QUANTITATIVE_KERNEL_Q05_Q06') &&
+      docsSrc.includes('YD-L20') &&
+      docsSrc.includes('YD-A30'),
+    'docs/QUANTITATIVE_KERNEL_Q05_Q06.md missing required RTM / governance sections'
+  );
+  assert(
+    !chatOrchSrc.includes('evaluateQ05Q06CombinedPackage') &&
+      !chatOrchSrc.includes('buildSharedConfigurationFoundation') &&
+      !chatOrchSrc.includes('evaluateQ05Q06DimensionsAndComparison'),
+    'geminiOrchestrator.ts must not invoke Q05-Q06 pipelines (§42)'
+  );
+
+  // Acceptance Criteria Registry YD-A01..YD-A30 (30/30)
+  for (const critId of Q05_Q06_ACCEPTANCE_CRITERIA) {
+    const spec = Q05_Q06_ACCEPTANCE_CRITERIA_REGISTRY[critId as Q05Q06AcceptanceCriterionId];
+    assert(Boolean(spec?.enforcedInvariant), `Missing registry spec for ${critId}`);
+  }
+
+  console.log(
+    `[PASS] Phase 3 Pipeline (20 projections, F=${p3Fa1.byteSizes.focusedConsumptionBytes}B < N=${p3Fa1.byteSizes.normalizedCanonicalBytes}B < E=${p3Fa1.byteSizes.expandedForensicBytes}B, q05Q06Ms=${p3Fa1.stageTelemetry.totalDurationMs}ms)`
+  );
+  console.log(
+    `[PASS] Acceptance Criteria YD-A01..YD-A30 (30/30), Downstream Views (6/6), Admin Lab & Docs verified cleanly`
+  );
   console.log('==============================================================================');
 }
 

@@ -44,6 +44,9 @@ import {
   Q02_PRODUCT_PROJECTION_IDS,
   Q02_STAGE_ORDER,
   evaluateQ03Q04CombinedPackage,
+  evaluateQ05Q06CombinedPackage,
+  MATHEMATICAL_MODEL_APPROVAL_REGISTER,
+  Q02_CARRY_FORWARD_REGISTER,
   Q03_BACKEND_PROJECTION_IDS,
   Q03_DIMENSION_IDS,
   Q03_VECTOR_KEYS,
@@ -52,10 +55,15 @@ import {
   Q04_DISTRIBUTION_UNIVERSES,
   Q04_ELIGIBLE_PLANETARY_SUBJECTS,
   Q04_VECTOR_KEYS,
+  Q05_DIMENSION_IDS,
+  Q05_Q06_BACKEND_PROJECTION_IDS,
+  Q06_DIMENSION_IDS,
   resolveQ02DownstreamConsumerView,
   resolveQ03Q04DownstreamConsumerView,
+  resolveQ05Q06DownstreamConsumerView,
   validateQ04PipelineInputs,
   type AnalyticalKernelK02StateResult,
+  type Q05Q06DownstreamConsumerId,
 } from '../server/services/analyticalKernel';
 import {
   buildLayerBMasterChartRecord,
@@ -2139,6 +2147,169 @@ async function main() {
   assert(q03Q04AdminWired && q03Q04LabWired, 'Area 9 failed: Admin/Lab Q03/Q04 wiring incomplete');
   console.log(`[Area 9] Q03 & Q04 10-Chart Audit PASSED (${q03Q04AuditMatrix.length}/10 charts)`);
 
+  // ============================================================================
+  // AREA 10: Q05 & Q06 YOGA & DOSHA STRENGTH INTELLIGENCE 10-CHART AUDIT
+  // ============================================================================
+  const q05Q06AuditMatrix: Array<Record<string, unknown>> = [];
+  const stripQ05Q06Volatile = (val: unknown) =>
+    JSON.parse(
+      JSON.stringify(val, (k, v) =>
+        k === 'executionTimeMs' || k === 'durationMs' || k === 'totalDurationMs'
+          ? 0
+          : k === 'generatedAtUtc' || k === 'measuredAtUtc' || k === 'preparedAtUtc'
+            ? 'FIXED'
+            : v
+      )
+    );
+
+  for (const ch of chartsToAudit) {
+    const bundle = buildAnalyticalKernelK01ToK07Bundle(ch.source);
+    const q01Out = evaluateQ01FromK07Bundle(bundle);
+    const q02Out = evaluateQ02FromQ01AndK07({ k01ToK07Bundle: bundle, q01Output: q01Out });
+    const comb34 = evaluateQ03Q04CombinedPackage(bundle, q02Out, {
+      q03Options: { angularUncertaintyEnvelopeDeg: 0.1 },
+      q04Options: {},
+    });
+    const upstreamSnap = JSON.stringify({
+      bundle,
+      q02Out,
+      q03: comb34.q03.diagnostic,
+      q04: comb34.q04.diagnostic,
+    });
+
+    const t56_0 = Date.now();
+    const p56A = evaluateQ05Q06CombinedPackage(
+      bundle,
+      q02Out,
+      comb34.q03.diagnostic,
+      comb34.q04.diagnostic,
+      {}
+    );
+    const t56_1 = Date.now();
+    const p56B = evaluateQ05Q06CombinedPackage(
+      bundle,
+      q02Out,
+      comb34.q03.diagnostic,
+      comb34.q04.diagnostic,
+      {}
+    );
+
+    assert(
+      JSON.stringify({
+        bundle,
+        q02Out,
+        q03: comb34.q03.diagnostic,
+        q04: comb34.q04.diagnostic,
+      }) === upstreamSnap,
+      `${ch.id}: Q05/Q06 mutated upstream K01-K07 / Q02 / Q03 / Q04 state`
+    );
+    assert(
+      p56A.chartVersion === p56B.chartVersion &&
+        JSON.stringify(stripQ05Q06Volatile(p56A.normalizedCanonical)) ===
+          JSON.stringify(stripQ05Q06Volatile(p56B.normalizedCanonical)) &&
+        JSON.stringify(stripQ05Q06Volatile(p56A.focusedConsumption)) ===
+          JSON.stringify(stripQ05Q06Volatile(p56B.focusedConsumption)),
+      `${ch.id}: Q05/Q06 combined pipeline non-deterministic`
+    );
+    assert(
+      p56A.canonicalCompositeYsi === null &&
+        p56A.canonicalCompositeDsi === null &&
+        p56A.compositeAuthorized === false &&
+        p56A.empiricalStatus === 'not_validated' &&
+        p56A.sharedMetadata.nonCircularityVerified === true &&
+        p56A.sharedMetadata.inputImmutabilityVerified === true &&
+        (ch.id === 'synthetic_empty_missing_inputs' ||
+          p56A.sharedMetadata.q02R01ResolvedViaK04AspectLineage === true),
+      `${ch.id}: Q05/Q06 invariants (null composites, Q02-R01, non-circularity) failed`
+    );
+    assert(
+      Q05_Q06_BACKEND_PROJECTION_IDS.every((pid) => {
+        const prj = p56A.projections[pid];
+        return (
+          Boolean(prj) &&
+          prj.backendProjectionOnly === true &&
+          prj.compositeAuthorized === false &&
+          prj.canonicalCompositeYsi === null &&
+          prj.canonicalCompositeDsi === null &&
+          prj.empiricalStatus === 'not_validated'
+        );
+      }),
+      `${ch.id}: Q05/Q06 20 §35 backend projections invariant failed`
+    );
+    assert(
+      p56A.invariantPassed === true &&
+        p56A.byteSizes.focusedConsumptionBytes < p56A.byteSizes.normalizedCanonicalBytes &&
+        p56A.byteSizes.normalizedCanonicalBytes < p56A.byteSizes.expandedForensicBytes,
+      `${ch.id}: Q05/Q06 3-tier UTF-8 byte invariant failed`
+    );
+
+    for (const cid of ['Q07', 'Q08', 'K08', 'K09', 'K10', 'CONVERSATIONAL_GROUNDING'] as Q05Q06DownstreamConsumerId[]) {
+      const dv = resolveQ05Q06DownstreamConsumerView(p56A, cid);
+      assert(
+        dv.readOnly === true &&
+          dv.requiresScalarCompositeYsi === false &&
+          dv.requiresScalarCompositeDsi === false &&
+          dv.canonicalCompositeYsi === null &&
+          dv.canonicalCompositeDsi === null,
+        `${ch.id}: Q05/Q06 downstream view failed for ${cid}`
+      );
+    }
+
+    q05Q06AuditMatrix.push({
+      chartId: ch.id,
+      origin: ch.origin,
+      durationMs: Math.max(0, t56_1 - t56_0),
+      totalConfigurationsInspected: p56A.foundation.coverageInventory.totalConfigurationsInspected,
+      yogaCount: Object.keys(p56A.q05YogaStrength.profiles).length,
+      doshaCount: Object.keys(p56A.q06DoshaStrength.profiles).length,
+      clustersCount: p56A.foundation.clusters.length,
+      coexistencePairs: p56A.dimensionsAndComparison.coexistenceSummary.interactionRecords.length,
+      projectionsCount: Q05_Q06_BACKEND_PROJECTION_IDS.length,
+      focusedBytes: p56A.byteSizes.focusedConsumptionBytes,
+      normalizedBytes: p56A.byteSizes.normalizedCanonicalBytes,
+      expandedBytes: p56A.byteSizes.expandedForensicBytes,
+      canonicalCompositeYsi: p56A.canonicalCompositeYsi,
+      canonicalCompositeDsi: p56A.canonicalCompositeDsi,
+      empiricalStatus: p56A.empiricalStatus,
+    });
+  }
+
+  const q05Q06AdminWired =
+    adminSrc.includes('evaluateQ05Q06CombinedPackage') &&
+    adminSrc.includes('q05Q06Ms') &&
+    adminSrc.includes('totalWithQ05Q06Ms') &&
+    adminSrc.includes('q05YogaStrengthBytes') &&
+    adminSrc.includes('q06DoshaStrengthBytes') &&
+    adminSrc.includes('/v2-engine-lab/q05-experiment') &&
+    adminSrc.includes('/v2-engine-lab/q06-experiment');
+  const q05Q06LabWired =
+    labSrc.includes('q05YogaStrength') &&
+    labSrc.includes('q06DoshaStrength') &&
+    labSrc.includes('Q05 YSI Yoga JSON') &&
+    labSrc.includes('Q06 DSI Dosha JSON') &&
+    labSrc.includes('Q05 + Q06 Combined JSON');
+  const q05Q06DocsPresent = fs.existsSync(
+    path.resolve(process.cwd(), 'docs/QUANTITATIVE_KERNEL_Q05_Q06.md')
+  );
+  const chatSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'server/services/geminiOrchestrator.ts'),
+    'utf8'
+  );
+  const q05Q06ChatUntouched =
+    !chatSrc.includes('evaluateQ05Q06CombinedPackage') &&
+    !chatSrc.includes('buildSharedConfigurationFoundation');
+  assert(
+    q05Q06AdminWired &&
+      q05Q06LabWired &&
+      q05Q06DocsPresent &&
+      q05Q06ChatUntouched &&
+      Q02_CARRY_FORWARD_REGISTER['Q02-R01'].status === 'resolved_in_q05_q06' &&
+      MATHEMATICAL_MODEL_APPROVAL_REGISTER.YSI.approvalStatus === 'unapproved_composite_null' &&
+      MATHEMATICAL_MODEL_APPROVAL_REGISTER.DSI.approvalStatus === 'unapproved_composite_null',
+    'Area 10 failed: Admin/Lab Q05-Q06 wiring, docs, chat isolation, or registers incomplete'
+  );
+  console.log(`[Area 10] Q05 & Q06 10-Chart Audit PASSED (${q05Q06AuditMatrix.length}/10 charts)`);
+
   // Verify public/ & dist/ hygiene (§65, §77): zero .md specs, zero chart .json fixtures, plus Paste_* disposition check
   const scanJsonOrMd = (dirPath: string): string[] => {
     if (!fs.existsSync(dirPath)) return [];
@@ -2324,6 +2495,26 @@ async function main() {
       threeTierByteOrderInvariantVerified: true,
       adminAndLabQ03Q04Wired: q03Q04AdminWired && q03Q04LabWired,
       pipelineMatrix: q03Q04AuditMatrix,
+    },
+    area10_q05Q06YogaAndDoshaAudit: {
+      chartsAudited: q05Q06AuditMatrix.length,
+      q05DimensionsCount: Q05_DIMENSION_IDS.length,
+      q06DimensionsCount: Q06_DIMENSION_IDS.length,
+      projectionsCount: Q05_Q06_BACKEND_PROJECTION_IDS.length,
+      q02R01Status: Q02_CARRY_FORWARD_REGISTER['Q02-R01'].status,
+      ysiApprovalStatus: MATHEMATICAL_MODEL_APPROVAL_REGISTER.YSI.approvalStatus,
+      dsiApprovalStatus: MATHEMATICAL_MODEL_APPROVAL_REGISTER.DSI.approvalStatus,
+      deterministicAcrossAllCharts: true,
+      zeroUpstreamMutationVerified: true,
+      nonCircularityVerified: true,
+      canonicalCompositeYsiEverywhere: null,
+      canonicalCompositeDsiEverywhere: null,
+      empiricalStatusEverywhere: 'not_validated',
+      threeTierByteOrderInvariantVerified: true,
+      adminAndLabQ05Q06Wired: q05Q06AdminWired && q05Q06LabWired,
+      q05Q06DocsPresent,
+      q05Q06ChatUntouched,
+      pipelineMatrix: q05Q06AuditMatrix,
     },
   });
 

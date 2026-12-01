@@ -71,6 +71,7 @@ import {
   evaluateQ02IntrinsicDimensions,
   evaluateQ02Phase2RelationalAndModification,
   evaluateQ03Q04CombinedPackage,
+  evaluateQ05Q06CombinedPackage,
   executeQ03Pipeline,
   executeQ04Pipeline,
   exportRuleRegistrySnapshot,
@@ -81,6 +82,7 @@ import {
   Q04_ELIGIBLE_PLANETARY_SUBJECTS,
   validateQ03PipelineInputs,
   validateQ04PipelineInputs,
+  validateQ05Q06PipelineInputs,
   type Q02DimensionId,
   type Q02ExperimentalPolicyInput,
   type Q03DimensionId,
@@ -88,6 +90,7 @@ import {
   type Q04DimensionId,
   type Q04ExperimentalPaiModelRequest,
   type Q04PlanetarySubject,
+  type Q05Q06ExperimentalPolicyRequest,
 } from '../services/analyticalKernel';
 import { sendClientInviteEmail, sendSupportReplyEmail } from '../services/email';
 import {
@@ -3633,6 +3636,116 @@ function assembleV2DiagnosticBundleResponse(params: {
     contextualChartReferences: combinedQ03Q04.contextualChartReferences.q04,
   };
   const q03Q04SharedMetadata = combinedQ03Q04.sharedMetadata;
+  const q05Q06StartedAt = Date.now();
+  const combinedQ05Q06 = evaluateQ05Q06CombinedPackage(
+    k01ToK07Bundle,
+    q02PlanetaryHealthIntelligence,
+    combinedQ03Q04.q03.diagnostic,
+    combinedQ03Q04.q04.diagnostic,
+    {}
+  );
+  const q05Q06Ms = Math.max(0, Date.now() - q05Q06StartedAt);
+  const q05YogaStrength = {
+    ...combinedQ05Q06.q05YogaStrength,
+    schemaVersion: combinedQ05Q06.schemaVersion,
+    pipelineVersion: combinedQ05Q06.pipelineVersion,
+    chartVersion: combinedQ05Q06.chartVersion,
+    sourceInputFingerprint: combinedQ05Q06.sourceInputFingerprint,
+    empiricalStatus: combinedQ05Q06.empiricalStatus,
+    vectorsByConfigId: combinedQ05Q06.normalizedCanonical.yogaVectorsByConfigId,
+    projections: {
+      yi01_qualified_yoga_inventory: combinedQ05Q06.projections.yi01_qualified_yoga_inventory,
+      yi02_top_yogas_by_declared_measurement:
+        combinedQ05Q06.projections.yi02_top_yogas_by_declared_measurement,
+      yi03_yoga_purity_and_potency_breakdown:
+        combinedQ05Q06.projections.yi03_yoga_purity_and_potency_breakdown,
+      yi04_participant_health_and_role_breakdown:
+        combinedQ05Q06.projections.yi04_participant_health_and_role_breakdown,
+      yi05_yoga_structural_significance:
+        combinedQ05Q06.projections.yi05_yoga_structural_significance,
+      yi06_reinforcement_and_limitation_explorer:
+        combinedQ05Q06.projections.yi06_reinforcement_and_limitation_explorer,
+      yi07_yoga_dependency_and_cluster_explorer:
+        combinedQ05Q06.projections.yi07_yoga_dependency_and_cluster_explorer,
+      yi08_yoga_analytical_trace: combinedQ05Q06.projections.yi08_yoga_analytical_trace,
+    },
+    experimentalEvaluations: combinedQ05Q06.dimensionsAndComparison.experimentalEvaluations.filter(
+      (ev) => ev.indexTarget === 'YSI'
+    ),
+    threeTierByteSizes: combinedQ05Q06.byteSizes,
+    invariantPassed: combinedQ05Q06.invariantPassed,
+    contextualChartReferences: {
+      chartVersion: combinedQ05Q06.contextualChartReferences.chartVersion,
+      indexId: combinedQ05Q06.contextualChartReferences.yogaIndexId,
+      readyForConversationalGrounding:
+        combinedQ05Q06.contextualChartReferences.readyForConversationalGrounding,
+      referencesByConfigId: combinedQ05Q06.contextualChartReferences.yogaReferencesByConfigId,
+      allEvidenceIds: combinedQ05Q06.contextualChartReferences.allEvidenceIds,
+    },
+  };
+  const q06DoshaStrength = {
+    ...combinedQ05Q06.q06DoshaStrength,
+    schemaVersion: combinedQ05Q06.schemaVersion,
+    pipelineVersion: combinedQ05Q06.pipelineVersion,
+    chartVersion: combinedQ05Q06.chartVersion,
+    sourceInputFingerprint: combinedQ05Q06.sourceInputFingerprint,
+    empiricalStatus: combinedQ05Q06.empiricalStatus,
+    vectorsByConfigId: combinedQ05Q06.normalizedCanonical.doshaVectorsByConfigId,
+    projections: {
+      di01_qualified_dosha_inventory: combinedQ05Q06.projections.di01_qualified_dosha_inventory,
+      di02_original_vs_residual_dosha_condition:
+        combinedQ05Q06.projections.di02_original_vs_residual_dosha_condition,
+      di03_most_significant_doshas_by_declared_measurement:
+        combinedQ05Q06.projections.di03_most_significant_doshas_by_declared_measurement,
+      di04_afflicting_mechanism_breakdown:
+        combinedQ05Q06.projections.di04_afflicting_mechanism_breakdown,
+      di05_participant_and_structural_exposure:
+        combinedQ05Q06.projections.di05_participant_and_structural_exposure,
+      di06_mitigation_and_cancellation_explorer:
+        combinedQ05Q06.projections.di06_mitigation_and_cancellation_explorer,
+      di07_independent_compensation_explorer:
+        combinedQ05Q06.projections.di07_independent_compensation_explorer,
+      di08_dosha_analytical_trace: combinedQ05Q06.projections.di08_dosha_analytical_trace,
+    },
+    experimentalEvaluations: combinedQ05Q06.dimensionsAndComparison.experimentalEvaluations.filter(
+      (ev) => ev.indexTarget === 'DSI'
+    ),
+    threeTierByteSizes: combinedQ05Q06.byteSizes,
+    invariantPassed: combinedQ05Q06.invariantPassed,
+    contextualChartReferences: {
+      chartVersion: combinedQ05Q06.contextualChartReferences.chartVersion,
+      indexId: combinedQ05Q06.contextualChartReferences.doshaIndexId,
+      readyForConversationalGrounding:
+        combinedQ05Q06.contextualChartReferences.readyForConversationalGrounding,
+      referencesByConfigId: combinedQ05Q06.contextualChartReferences.doshaReferencesByConfigId,
+      allEvidenceIds: combinedQ05Q06.contextualChartReferences.allEvidenceIds,
+    },
+  };
+  const q05Q06SharedMetadata = {
+    ...combinedQ05Q06.sharedMetadata,
+    threeTierByteSizes: combinedQ05Q06.byteSizes,
+    invariantPassed: combinedQ05Q06.invariantPassed,
+    coverageInventory: combinedQ05Q06.foundation.coverageInventory,
+    expansionRegister: combinedQ05Q06.foundation.expansionRegister,
+    clusters: combinedQ05Q06.foundation.clusters,
+    configurations: combinedQ05Q06.foundation.configurations,
+    coexistenceSummary: combinedQ05Q06.dimensionsAndComparison.coexistenceSummary,
+    dependabilityAndDualViews: combinedQ05Q06.dimensionsAndComparison.dependabilityAndDualViews,
+    rejectedComparisons: combinedQ05Q06.dimensionsAndComparison.rankings.rejectedComparisons,
+    paretoTradeoffRankings: combinedQ05Q06.dimensionsAndComparison.rankings.paretoTradeoffRankings,
+    sharedProjections: {
+      yd01_yoga_dosha_interaction_matrix:
+        combinedQ05Q06.projections.yd01_yoga_dosha_interaction_matrix,
+      yd02_configuration_overlap_explorer:
+        combinedQ05Q06.projections.yd02_configuration_overlap_explorer,
+      yd03_configuration_dependability: combinedQ05Q06.projections.yd03_configuration_dependability,
+      yd04_experimental_ysi_dsi_model_laboratory:
+        combinedQ05Q06.projections.yd04_experimental_ysi_dsi_model_laboratory,
+    },
+    normalizedCanonical: combinedQ05Q06.normalizedCanonical,
+    focusedConsumption: combinedQ05Q06.focusedConsumption,
+    stageTelemetry: combinedQ05Q06.stageTelemetry,
+  };
   const stageDurationById = new Map(
     k01ToK07Bundle.manifest.stages.map((s) => [s.stageId, s.durationMs])
   );
@@ -3648,6 +3761,7 @@ function assembleV2DiagnosticBundleResponse(params: {
     q01Ms: q01QuantitativeIntelligence.totalDurationMs,
     q02Ms: q02PlanetaryHealthIntelligence.totalDurationMs,
     q03Q04Ms,
+    q05Q06Ms,
     totalPipelineMs: k01ToK07Bundle.manifest.totalDurationMs,
     totalWithQ01Ms: Number(
       (k01ToK07Bundle.manifest.totalDurationMs + q01QuantitativeIntelligence.totalDurationMs).toFixed(3)
@@ -3665,6 +3779,15 @@ function assembleV2DiagnosticBundleResponse(params: {
         q01QuantitativeIntelligence.totalDurationMs +
         q02PlanetaryHealthIntelligence.totalDurationMs +
         q03Q04Ms
+      ).toFixed(3)
+    ),
+    totalWithQ05Q06Ms: Number(
+      (
+        k01ToK07Bundle.manifest.totalDurationMs +
+        q01QuantitativeIntelligence.totalDurationMs +
+        q02PlanetaryHealthIntelligence.totalDurationMs +
+        q03Q04Ms +
+        q05Q06Ms
       ).toFixed(3)
     ),
   };
@@ -3811,6 +3934,12 @@ function assembleV2DiagnosticBundleResponse(params: {
         combinedQ03Q04.q03.diagnostic.focusedConsumption.activeFingerprintIds.length,
       q04NonCircularityVerified: combinedQ03Q04.sharedMetadata.nonCircularityVerified,
       q03Q04InputImmutabilityVerified: combinedQ03Q04.sharedMetadata.inputImmutabilityVerified,
+      q05Q06InvariantPassed: combinedQ05Q06.invariantPassed,
+      q05Q06InputImmutabilityVerified: combinedQ05Q06.sharedMetadata.inputImmutabilityVerified,
+      q02R01ResolvedViaK04AspectLineage:
+        combinedQ05Q06.sharedMetadata.q02R01ResolvedViaK04AspectLineage,
+      q05YogaConfigsCount: Object.keys(combinedQ05Q06.q05YogaStrength.profiles).length,
+      q06DoshaConfigsCount: Object.keys(combinedQ05Q06.q06DoshaStrength.profiles).length,
       externalValidationAchieved:
         k01ToK04Bundle.k01Repository.sourceChart.externalValidationAchieved,
     },
@@ -3880,6 +4009,9 @@ function assembleV2DiagnosticBundleResponse(params: {
     q03FoundationalHealth,
     q04PlanetaryAuthority,
     q03Q04SharedMetadata,
+    q05YogaStrength,
+    q06DoshaStrength,
+    q05Q06SharedMetadata,
     analyticalRuleRegistry,
     canonicalStrengthDiagnostics,
     verificationReport,
@@ -3977,6 +4109,18 @@ function assembleV2DiagnosticBundleResponse(params: {
       sanitizedPayload.q04PlanetaryAuthority?.threeTierByteSizes?.normalizedCanonicalBytes ?? 0,
     q04ExpandedForensicBytes:
       sanitizedPayload.q04PlanetaryAuthority?.threeTierByteSizes?.expandedForensicBytes ?? 0,
+    q05YogaStrengthBytes: v2TextEncoder.encode(
+      JSON.stringify(sanitizedPayload.q05YogaStrength)
+    ).length,
+    q06DoshaStrengthBytes: v2TextEncoder.encode(
+      JSON.stringify(sanitizedPayload.q06DoshaStrength)
+    ).length,
+    q05Q06FocusedSummaryBytes:
+      sanitizedPayload.q05Q06SharedMetadata?.threeTierByteSizes?.focusedConsumptionBytes ?? 0,
+    q05Q06NormalizedCanonicalBytes:
+      sanitizedPayload.q05Q06SharedMetadata?.threeTierByteSizes?.normalizedCanonicalBytes ?? 0,
+    q05Q06ExpandedForensicBytes:
+      sanitizedPayload.q05Q06SharedMetadata?.threeTierByteSizes?.expandedForensicBytes ?? 0,
     analyticalRuleRegistryBytes: v2TextEncoder.encode(
       JSON.stringify(sanitizedPayload.analyticalRuleRegistry)
     ).length,
@@ -5174,6 +5318,476 @@ router.post('/v2-engine-lab/q03-experiment', async (req: AuthenticatedRequest, r
     );
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Q03 lab experiment failed.';
+    const statusCode = /Validation Error|Eligibility Error/i.test(message) ? 400 : 500;
+    res.status(statusCode).json({ error: message });
+  }
+});
+
+router.post('/v2-engine-lab/q05-experiment', async (req: AuthenticatedRequest, res) => {
+  setPrivateNoStoreHeaders(res);
+  if (!req.appUser) {
+    res.status(401).json({ error: 'Unauthorized' });
+    return;
+  }
+
+  const burst = checkRateLimit(`v2_q05_exp:${req.appUser.id}`, 120, 15 * 60 * 1000);
+  if (!burst.allowed) {
+    res.setHeader('Retry-After', String(burst.retryAfterSec));
+    res.status(429).json({
+      error: `Q05 experimental rate limit reached. Retry in ${burst.retryAfterSec}s.`,
+    });
+    return;
+  }
+
+  const body = (req.body && typeof req.body === 'object' && !Array.isArray(req.body)
+    ? req.body
+    : null) as Record<string, unknown> | null;
+  if (!body) {
+    res.status(400).json({ error: 'Request JSON object is required.' });
+    return;
+  }
+
+  const rawOptions =
+    body.options && typeof body.options === 'object' && !Array.isArray(body.options)
+      ? (body.options as Record<string, unknown>)
+      : {};
+  const rawExp =
+    body.experimentalRequest &&
+    typeof body.experimentalRequest === 'object' &&
+    !Array.isArray(body.experimentalRequest)
+      ? (body.experimentalRequest as Record<string, unknown>)
+      : null;
+
+  const requestedUsageTierRaw =
+    rawExp && typeof rawExp.usagePolicyTier === 'string' && rawExp.usagePolicyTier.trim()
+      ? rawExp.usagePolicyTier.trim()
+      : 'experimental';
+
+  if (requestedUsageTierRaw === 'consumer' || requestedUsageTierRaw === 'empirically_supported') {
+    res.json(
+      redactSecretsDeep({
+        experimental: true,
+        indexTarget: 'YSI',
+        empiricalStatus: 'not_validated',
+        canonicalCompositeYsi: null,
+        compositeAuthorized: false,
+        authorizedForProduction: false,
+        baselineMutated: false,
+        apiCallsMade: 0,
+        blockedReason: `Fail-closed tier block (YD-L19/R08): usagePolicyTier="${requestedUsageTierRaw}" cannot release unapproved YSI composite models.`,
+        experimentalEvaluations: [
+          {
+            experimentRunId: 'q05exp_blocked_tier',
+            indexTarget: 'YSI',
+            experimentalCompositeValue: null,
+            canonicalCompositeYsi: null,
+            compositeAuthorized: false,
+            authorizedForProduction: false,
+            blockedReason: `Usage policy tier "${requestedUsageTierRaw}" is blocked for unapproved composite YSI (YD-L19/R08).`,
+            empiricalStatus: 'not_validated',
+          },
+        ],
+      })
+    );
+    return;
+  }
+
+  const allowedYsiPolicies = new Set([
+    'ysi_exp_limiting_factor_a03',
+    'ysi_exp_weighted_arithmetic_a01',
+    'ysi_exp_non_aggregatable_a08',
+  ]);
+  const policyId =
+    rawExp && typeof rawExp.policyId === 'string' && rawExp.policyId.trim()
+      ? rawExp.policyId.trim()
+      : 'ysi_exp_limiting_factor_a03';
+  if (!allowedYsiPolicies.has(policyId)) {
+    res.status(400).json({
+      error:
+        'experimentalRequest.policyId must be one of ysi_exp_limiting_factor_a03, ysi_exp_weighted_arithmetic_a01, ysi_exp_non_aggregatable_a08.',
+    });
+    return;
+  }
+
+  let explicitWeights: Record<string, number> | null = null;
+  if (rawExp?.explicitWeights !== undefined && rawExp.explicitWeights !== null) {
+    if (typeof rawExp.explicitWeights !== 'object' || Array.isArray(rawExp.explicitWeights)) {
+      res.status(400).json({
+        error: 'experimentalRequest.explicitWeights must be a plain object mapping YS-D01..YS-D07 to numbers.',
+      });
+      return;
+    }
+    explicitWeights = {};
+    for (const [k, v] of Object.entries(rawExp.explicitWeights as Record<string, unknown>)) {
+      if (typeof v === 'number' && Number.isFinite(v) && v >= 0) {
+        explicitWeights[k] = v;
+      } else {
+        res.status(400).json({
+          error: `experimentalRequest.explicitWeights.${k} must be a non-negative finite number.`,
+        });
+        return;
+      }
+    }
+  }
+
+  try {
+    const { layerA, instant } = await resolveCachedLabBundleInputs(body);
+    if (!layerA || !instant || !('calls' in layerA)) {
+      res.status(400).json({
+        error:
+          'Cached diagnostic `layerA` + `canonicalBirthInstant` (or valid `profileId` + persisted `sessionId`) is required. Live FreeAstroAPI calls are blocked in experimental probes.',
+      });
+      return;
+    }
+
+    const compiledFoundationalChart = compileV2FoundationalChart({
+      instant,
+      astroWayRaw: layerA.providerId === 'astroway' ? layerA : null,
+      primaryLayerA: layerA,
+    });
+    const layerCInputContract = prepareLayerCAnalyticalInput(compiledFoundationalChart);
+    const k01ToK04Bundle = buildAnalyticalKernelK03K04Bundle(layerCInputContract);
+    const k01ToK07Bundle = evaluateK05ToK07FromK04Bundle(k01ToK04Bundle);
+    const q02Out = evaluateQ02FromQ01AndK07({ k01ToK07Bundle });
+    const q03Out = executeQ03Pipeline(k01ToK07Bundle, q02Out, {});
+    const q04Out = executeQ04Pipeline(k01ToK07Bundle, q02Out, {});
+
+    const strictNonProvisional = Boolean(rawOptions.strictNonProvisional || rawExp?.strictNonProvisional);
+    const baseline = evaluateQ05Q06CombinedPackage(
+      k01ToK07Bundle,
+      q02Out,
+      q03Out.diagnostic,
+      q04Out.diagnostic,
+      { strictNonProvisional }
+    );
+
+    const yogaIds = Object.keys(baseline.q05YogaStrength.profiles);
+    const requestedConfigId =
+      rawExp && typeof rawExp.configurationId === 'string' && rawExp.configurationId.trim()
+        ? rawExp.configurationId.trim()
+        : null;
+    const targetConfigIds = requestedConfigId ? [requestedConfigId] : yogaIds;
+
+    const experimentalRequests: Q05Q06ExperimentalPolicyRequest[] = targetConfigIds.map((cfgId) => ({
+      experimentRunLabel:
+        rawExp && typeof rawExp.experimentRunLabel === 'string'
+          ? rawExp.experimentRunLabel.slice(0, 120)
+          : `lab_q05_${policyId}`,
+      indexTarget: 'YSI',
+      policyId,
+      configurationId: cfgId,
+      weightingPolicyId:
+        rawExp && typeof rawExp.weightingPolicyId === 'string' && rawExp.weightingPolicyId.trim()
+          ? (rawExp.weightingPolicyId.trim() as Q05Q06ExperimentalPolicyRequest['weightingPolicyId'])
+          : null,
+      explicitWeights,
+      weightsProvenance:
+        rawExp && typeof rawExp.weightsProvenance === 'string'
+          ? rawExp.weightsProvenance.slice(0, 240)
+          : 'Admin Chart Engine Laboratory isolated Q05 experimental YSI probe.',
+      includeContributionTrace: true,
+      includeSensitivity: true,
+      strictNonProvisional,
+    }));
+
+    const pipelineOptions = {
+      strictNonProvisional,
+      usagePolicyTier: (requestedUsageTierRaw === 'diagnostic' ? 'diagnostic' : 'experimental') as
+        | 'diagnostic'
+        | 'experimental',
+      ...(experimentalRequests.length > 0 ? { experimentalRequests } : {}),
+    };
+    validateQ05Q06PipelineInputs(
+      k01ToK07Bundle,
+      q02Out,
+      q03Out.diagnostic,
+      q04Out.diagnostic,
+      pipelineOptions
+    );
+    const q05Res = evaluateQ05Q06CombinedPackage(
+      k01ToK07Bundle,
+      q02Out,
+      q03Out.diagnostic,
+      q04Out.diagnostic,
+      pipelineOptions
+    );
+    const experimentalEvaluations = q05Res.dimensionsAndComparison.experimentalEvaluations;
+
+    res.json(
+      redactSecretsDeep({
+        experimental: true,
+        indexTarget: 'YSI',
+        policyId,
+        empiricalStatus: 'not_validated',
+        canonicalCompositeYsi: null,
+        canonicalCompositeDsi: null,
+        compositeAuthorized: false,
+        authorizedForProduction: false,
+        baselineMutated: false,
+        apiCallsMade: 0,
+        availableYogaIds: yogaIds,
+        experimentalEvaluations,
+        evaluationsByConfigurationId: Object.fromEntries(
+          experimentalEvaluations.map((ev) => [ev.configurationId, ev])
+        ),
+        stageTelemetry: q05Res.stageTelemetry,
+      })
+    );
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Q05 lab experiment failed.';
+    const statusCode = /Validation Error|Eligibility Error/i.test(message) ? 400 : 500;
+    res.status(statusCode).json({ error: message });
+  }
+});
+
+router.post('/v2-engine-lab/q06-experiment', async (req: AuthenticatedRequest, res) => {
+  setPrivateNoStoreHeaders(res);
+  if (!req.appUser) {
+    res.status(401).json({ error: 'Unauthorized' });
+    return;
+  }
+
+  const burst = checkRateLimit(`v2_q06_exp:${req.appUser.id}`, 120, 15 * 60 * 1000);
+  if (!burst.allowed) {
+    res.setHeader('Retry-After', String(burst.retryAfterSec));
+    res.status(429).json({
+      error: `Q06 experimental rate limit reached. Retry in ${burst.retryAfterSec}s.`,
+    });
+    return;
+  }
+
+  const body = (req.body && typeof req.body === 'object' && !Array.isArray(req.body)
+    ? req.body
+    : null) as Record<string, unknown> | null;
+  if (!body) {
+    res.status(400).json({ error: 'Request JSON object is required.' });
+    return;
+  }
+
+  const rawOptions =
+    body.options && typeof body.options === 'object' && !Array.isArray(body.options)
+      ? (body.options as Record<string, unknown>)
+      : {};
+  const rawExp =
+    body.experimentalRequest &&
+    typeof body.experimentalRequest === 'object' &&
+    !Array.isArray(body.experimentalRequest)
+      ? (body.experimentalRequest as Record<string, unknown>)
+      : null;
+
+  const requestedUsageTierRaw =
+    rawExp && typeof rawExp.usagePolicyTier === 'string' && rawExp.usagePolicyTier.trim()
+      ? rawExp.usagePolicyTier.trim()
+      : 'experimental';
+
+  if (requestedUsageTierRaw === 'consumer' || requestedUsageTierRaw === 'empirically_supported') {
+    res.json(
+      redactSecretsDeep({
+        experimental: true,
+        indexTarget: 'DSI',
+        empiricalStatus: 'not_validated',
+        canonicalCompositeYsi: null,
+        canonicalCompositeDsi: null,
+        compositeAuthorized: false,
+        authorizedForProduction: false,
+        baselineMutated: false,
+        apiCallsMade: 0,
+        blockedReason: `Fail-closed tier block (YD-L19/R08): usagePolicyTier="${requestedUsageTierRaw}" cannot release unapproved DSI composite models.`,
+        experimentalEvaluations: [
+          {
+            experimentRunId: 'q06exp_blocked_tier',
+            indexTarget: 'DSI',
+            experimentalCompositeValue: null,
+            canonicalCompositeDsi: null,
+            compositeAuthorized: false,
+            authorizedForProduction: false,
+            blockedReason: `Usage policy tier "${requestedUsageTierRaw}" is blocked for unapproved composite DSI (YD-L19/R08).`,
+            empiricalStatus: 'not_validated',
+          },
+        ],
+      })
+    );
+    return;
+  }
+
+  const allowedDsiPolicies = new Set([
+    'dsi_exp_proportional_residual_a06',
+    'dsi_exp_weighted_arithmetic_a01',
+    'dsi_exp_non_aggregatable_a08',
+  ]);
+  const policyId =
+    rawExp && typeof rawExp.policyId === 'string' && rawExp.policyId.trim()
+      ? rawExp.policyId.trim()
+      : 'dsi_exp_proportional_residual_a06';
+  if (!allowedDsiPolicies.has(policyId)) {
+    res.status(400).json({
+      error:
+        'experimentalRequest.policyId must be one of dsi_exp_proportional_residual_a06, dsi_exp_weighted_arithmetic_a01, dsi_exp_non_aggregatable_a08.',
+    });
+    return;
+  }
+
+  let partialMitigationM: number | null = null;
+  if (rawExp?.partialMitigationM !== undefined && rawExp.partialMitigationM !== null) {
+    if (
+      typeof rawExp.partialMitigationM === 'number' &&
+      Number.isFinite(rawExp.partialMitigationM) &&
+      rawExp.partialMitigationM >= 0 &&
+      rawExp.partialMitigationM <= 1
+    ) {
+      partialMitigationM = rawExp.partialMitigationM;
+    } else {
+      res.status(400).json({
+        error: 'experimentalRequest.partialMitigationM must be a finite number in [0, 1] or null.',
+      });
+      return;
+    }
+  }
+
+  let explicitWeights: Record<string, number> | null = null;
+  if (rawExp?.explicitWeights !== undefined && rawExp.explicitWeights !== null) {
+    if (typeof rawExp.explicitWeights !== 'object' || Array.isArray(rawExp.explicitWeights)) {
+      res.status(400).json({
+        error: 'experimentalRequest.explicitWeights must be a plain object mapping DS-D01..DS-D07 to numbers.',
+      });
+      return;
+    }
+    explicitWeights = {};
+    for (const [k, v] of Object.entries(rawExp.explicitWeights as Record<string, unknown>)) {
+      if (typeof v === 'number' && Number.isFinite(v) && v >= 0) {
+        explicitWeights[k] = v;
+      } else {
+        res.status(400).json({
+          error: `experimentalRequest.explicitWeights.${k} must be a non-negative finite number.`,
+        });
+        return;
+      }
+    }
+  }
+
+  try {
+    const { layerA, instant } = await resolveCachedLabBundleInputs(body);
+    if (!layerA || !instant || !('calls' in layerA)) {
+      res.status(400).json({
+        error:
+          'Cached diagnostic `layerA` + `canonicalBirthInstant` (or valid `profileId` + persisted `sessionId`) is required. Live FreeAstroAPI calls are blocked in experimental probes.',
+      });
+      return;
+    }
+
+    const compiledFoundationalChart = compileV2FoundationalChart({
+      instant,
+      astroWayRaw: layerA.providerId === 'astroway' ? layerA : null,
+      primaryLayerA: layerA,
+    });
+    const layerCInputContract = prepareLayerCAnalyticalInput(compiledFoundationalChart);
+    const k01ToK04Bundle = buildAnalyticalKernelK03K04Bundle(layerCInputContract);
+    const k01ToK07Bundle = evaluateK05ToK07FromK04Bundle(k01ToK04Bundle);
+    const q02Out = evaluateQ02FromQ01AndK07({ k01ToK07Bundle });
+    const q03Out = executeQ03Pipeline(k01ToK07Bundle, q02Out, {});
+    const q04Out = executeQ04Pipeline(k01ToK07Bundle, q02Out, {});
+
+    const strictNonProvisional = Boolean(rawOptions.strictNonProvisional || rawExp?.strictNonProvisional);
+    const baseline = evaluateQ05Q06CombinedPackage(
+      k01ToK07Bundle,
+      q02Out,
+      q03Out.diagnostic,
+      q04Out.diagnostic,
+      { strictNonProvisional }
+    );
+
+    const doshaIds = Object.keys(baseline.q06DoshaStrength.profiles);
+    const requestedConfigId =
+      rawExp && typeof rawExp.configurationId === 'string' && rawExp.configurationId.trim()
+        ? rawExp.configurationId.trim()
+        : null;
+    const targetConfigIds = requestedConfigId ? [requestedConfigId] : doshaIds;
+
+    const experimentalRequests: Q05Q06ExperimentalPolicyRequest[] = targetConfigIds.map((cfgId) => ({
+      experimentRunLabel:
+        rawExp && typeof rawExp.experimentRunLabel === 'string'
+          ? rawExp.experimentRunLabel.slice(0, 120)
+          : `lab_q06_${policyId}`,
+      indexTarget: 'DSI',
+      policyId,
+      configurationId: cfgId,
+      weightingPolicyId:
+        rawExp && typeof rawExp.weightingPolicyId === 'string' && rawExp.weightingPolicyId.trim()
+          ? (rawExp.weightingPolicyId.trim() as Q05Q06ExperimentalPolicyRequest['weightingPolicyId'])
+          : null,
+      explicitWeights,
+      weightsProvenance:
+        rawExp && typeof rawExp.weightsProvenance === 'string'
+          ? rawExp.weightsProvenance.slice(0, 240)
+          : 'Admin Chart Engine Laboratory isolated Q06 experimental DSI probe.',
+      partialMitigationM,
+      mitigationMProvenance:
+        partialMitigationM !== null
+          ? rawExp && typeof rawExp.mitigationMProvenance === 'string'
+            ? rawExp.mitigationMProvenance.slice(0, 240)
+            : 'Admin Chart Engine Laboratory isolated Q06 partial mitigation probe.'
+          : null,
+      includeContributionTrace: true,
+      includeSensitivity: true,
+      strictNonProvisional,
+    }));
+
+    const explicitPartialMitigationMByConfigId =
+      partialMitigationM !== null && policyId === 'dsi_exp_proportional_residual_a06'
+        ? Object.fromEntries(
+            targetConfigIds.map((cfgId) => [
+              cfgId,
+              { policyId: 'dsi_exp_proportional_residual_a06', m: partialMitigationM! },
+            ])
+          )
+        : undefined;
+
+    const pipelineOptions = {
+      strictNonProvisional,
+      usagePolicyTier: (requestedUsageTierRaw === 'diagnostic' ? 'diagnostic' : 'experimental') as
+        | 'diagnostic'
+        | 'experimental',
+      ...(explicitPartialMitigationMByConfigId ? { explicitPartialMitigationMByConfigId } : {}),
+      ...(experimentalRequests.length > 0 ? { experimentalRequests } : {}),
+    };
+    validateQ05Q06PipelineInputs(
+      k01ToK07Bundle,
+      q02Out,
+      q03Out.diagnostic,
+      q04Out.diagnostic,
+      pipelineOptions
+    );
+    const q06Res = evaluateQ05Q06CombinedPackage(
+      k01ToK07Bundle,
+      q02Out,
+      q03Out.diagnostic,
+      q04Out.diagnostic,
+      pipelineOptions
+    );
+    const experimentalEvaluations = q06Res.dimensionsAndComparison.experimentalEvaluations;
+
+    res.json(
+      redactSecretsDeep({
+        experimental: true,
+        indexTarget: 'DSI',
+        policyId,
+        empiricalStatus: 'not_validated',
+        canonicalCompositeYsi: null,
+        canonicalCompositeDsi: null,
+        compositeAuthorized: false,
+        authorizedForProduction: false,
+        baselineMutated: false,
+        apiCallsMade: 0,
+        availableDoshaIds: doshaIds,
+        experimentalEvaluations,
+        evaluationsByConfigurationId: Object.fromEntries(
+          experimentalEvaluations.map((ev) => [ev.configurationId, ev])
+        ),
+        stageTelemetry: q06Res.stageTelemetry,
+      })
+    );
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Q06 lab experiment failed.';
     const statusCode = /Validation Error|Eligibility Error/i.test(message) ? 400 : 500;
     res.status(statusCode).json({ error: message });
   }

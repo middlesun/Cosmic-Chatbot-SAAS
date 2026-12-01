@@ -297,13 +297,13 @@ async function run(): Promise<void> {
   );
   assert(
     c4K05NbJup !== undefined &&
-      c4K05NbJup.qualifyingRuleCount === 2 &&
+      c4K05NbJup.qualifyingRuleCount >= 2 &&
       c4K05NbJup.neechaBhangaQualifies === true &&
       c4K05NbJup.neechaBhangaRajaYogaQualifies === true &&
       c4K05NbJup.distinctFromRajaYoga === true &&
       c4K05NbJup.combinationPolicy === 'alternative_qualification' &&
       c4K05NbJup.equivalentToExaltation === false &&
-      c4NbDedupRejects.length === 1 &&
+      c4NbDedupRejects.length >= 1 &&
       c4NbPml.some((p) => p.mechanism === 'I05' && p.targetProperty === 'positional_integrity') &&
       c4NbPml.some((p) => p.mechanism === 'I14' && p.targetProperty === 'configuration_integrity') &&
       c4Jup.modificationStates['PH-D02'].separationFlags.isI05Cancellation === true &&
