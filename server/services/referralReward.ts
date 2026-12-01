@@ -1,4 +1,5 @@
 import { getSupabaseAdmin } from '../lib/supabaseAdmin';
+import { logger } from '../lib/logger';
 import { sendReferralBonusEmail } from './email';
 import { getPricingConfig } from './platformSettings';
 
@@ -80,7 +81,7 @@ export async function rewardReferralIfEligible(refereeUserId: string): Promise<{
 
     return { rewarded: true, creditsAwarded: rewardAmount };
   } catch (err) {
-    console.warn('[referralReward] Non-fatal error checking referral reward:', err);
+    logger.warn('[referralReward] Non-fatal error checking referral reward', { error: err });
     return { rewarded: false };
   }
 }

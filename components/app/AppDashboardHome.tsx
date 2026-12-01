@@ -124,17 +124,18 @@ const AppDashboardHome: React.FC = () => {
         setSummaryLoading(false);
         return;
       }
-      const [res, catRes] = await Promise.all([
-        fetch('/api/apps/home-summary', {
-          headers: { Authorization: `Bearer ${token}` },
-        }),
-        fetch('/api/apps/catalog', {
-          headers: { Authorization: `Bearer ${token}` },
-        }).catch(() => null),
-      ]);
+      const res = await fetch('/api/apps/home-summary', {
+        headers: { Authorization: `Bearer ${token}` },
+      });
       if (res.ok) {
         const data = (await res.json()) as HomeSummaryResponse;
         setSummary(data);
+        if (Array.isArray(data.categories)) {
+          setAppCategories(data.categories);
+        }
+        if (Array.isArray(data.apps)) {
+          setCatalogApps(data.apps);
+        }
         if (Array.isArray(data.favoriteAppSlugs)) {
           setFavoriteSlugs(data.favoriteAppSlugs);
           try {
@@ -142,18 +143,6 @@ const AppDashboardHome: React.FC = () => {
           } catch {
             // Ignore quota
           }
-        }
-      }
-      if (catRes && catRes.ok) {
-        const catData = await catRes.json();
-        if (Array.isArray(catData.categories)) {
-          setAppCategories(catData.categories as MiniAppCategoryRecord[]);
-        }
-        if (Array.isArray(catData.apps)) {
-          setCatalogApps(catData.apps as MiniAppDefinition[]);
-        }
-        if (Array.isArray(catData.favoriteSlugs)) {
-          setFavoriteSlugs(catData.favoriteSlugs as string[]);
         }
       }
     } catch {

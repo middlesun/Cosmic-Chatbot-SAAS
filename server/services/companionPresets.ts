@@ -3299,6 +3299,7 @@ function resolveEffectiveSpecializations(
 const COMPANIONS_CACHE_TTL_MS = 60 * 1000;
 let companionsCache: { items: CompanionPresetRecord[]; expiresAt: number } | null = null;
 let seedAttemptedInProcess = false;
+let ensureCompanionsSeededPromise: Promise<void> | null = null;
 
 export function invalidateCompanionsCache(): void {
   companionsCache = null;
@@ -3958,10 +3959,14 @@ async function writeDeletedDefaultSlugs(slugs: Set<string>): Promise<void> {
  */
 export async function ensureCompanionsSeeded(force = false): Promise<void> {
   if (seedAttemptedInProcess && !force) return;
+  if (ensureCompanionsSeededPromise && !force) {
+    return ensureCompanionsSeededPromise;
+  }
   const supabaseAdmin = getSupabaseAdmin();
   if (!supabaseAdmin) return;
 
   seedAttemptedInProcess = true;
+  const runSeed = async () => {
   try {
     const [{ data: existingRows, error: checkError }, deletedDefaults] = await Promise.all([
       supabaseAdmin.from('companions').select('slug'),
@@ -4280,6 +4285,12 @@ export async function ensureCompanionsSeeded(force = false): Promise<void> {
   } catch {
     // Non-fatal fallback to code presets
   }
+  };
+
+  ensureCompanionsSeededPromise = runSeed().finally(() => {
+    ensureCompanionsSeededPromise = null;
+  });
+  return ensureCompanionsSeededPromise;
 }
 
 export async function isCompanionsTableReady(): Promise<boolean> {
@@ -4343,16 +4354,27 @@ export async function getAllCompanionsServerCached(): Promise<CompanionPresetRec
   }
 
   try {
-    await ensureCompanionsSeeded();
-    const [initialRes, metaOverlay, v2Overlay] = await Promise.all([
-      supabaseAdmin
-        .from('companions')
-        .select(COMPANION_023_SELECT_COLUMNS)
-        .order('sort_order', { ascending: true })
-        .order('name', { ascending: true }),
-      readCompanionMetaOverlay(),
-      readCompanionV2Overlay(),
-    ]);
+    const fetchCompanionRowsAndOverlays = async () =>
+      Promise.all([
+        supabaseAdmin
+          .from('companions')
+          .select(COMPANION_023_SELECT_COLUMNS)
+          .order('sort_order', { ascending: true })
+          .order('name', { ascending: true }),
+        readCompanionMetaOverlay(),
+        readCompanionV2Overlay(),
+      ]);
+
+    let [initialRes, metaOverlay, v2Overlay] = await fetchCompanionRowsAndOverlays();
+    if (
+      !seedAttemptedInProcess &&
+      !initialRes.error &&
+      Array.isArray(initialRes.data) &&
+      initialRes.data.length === 0
+    ) {
+      await ensureCompanionsSeeded();
+      [initialRes, metaOverlay, v2Overlay] = await fetchCompanionRowsAndOverlays();
+    }
 
     let rows: Array<Record<string, unknown>> | null = null;
     let overlayMap: CompanionSoulOverlayMap | undefined;

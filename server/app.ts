@@ -1,29 +1,15 @@
-import express, { type Express } from 'express';
-import { getSupabaseAdmin, isSupabaseServerConfigured } from './lib/supabaseAdmin';
-import { requireAuth, type AuthenticatedRequest } from './middleware/auth';
-import profilesRouter from './routes/profiles';
-import chatRouter from './routes/chat';
-import paymentsRouter, { dodoWebhookMiddleware } from './routes/payments';
-import radarRouter from './routes/radar';
-import reportsRouter from './routes/reports';
-import adminRouter from './routes/admin';
-import appsRouter from './routes/apps';
-import notesRouter from './routes/notes';
-import favouritesRouter from './routes/favourites';
-import intelligenceRouter from './routes/intelligence';
-import {
-  getOrFetchDailyTransits,
-  isAstrologyApiConfigured,
-  searchBirthPlaces,
-} from './services/astrologyApi';
-import { getPublicCompanionsCatalogCached } from './services/companionPresets';
-import { getCompanionSpecializations } from './services/companionV2Service';
-import { getDynamicMiniAppsPublicCatalog } from './services/miniAppsRegistry';
-import { checkRateLimit, getClientIpHash } from './services/abuseGuard';
-import { fetchSanityBlogPosts, isSanityConfigured } from '../lib/sanity';
-import { normalizeCouncilSlug } from '../lib/vedicTypes';
-import { ALLOWED_CHAT_NUMERIC_FONTS, getPricingConfig } from './services/platformSettings';
-import { sanitizeUserContextPreferences } from './services/lifeContextGuard';
+import express, {
+  type Express,
+  type NextFunction,
+  type Request,
+  type RequestHandler,
+  type Response,
+  type Router,
+} from 'express';
+import { logger } from './lib/logger';
+import type { AuthenticatedRequest } from './middleware/auth';
+
+const LAST_ACTIVE_DEBOUNCE_MS = 5 * 60 * 1000;
 
 function isValidIanaTimezone(tz: string): boolean {
   try {
@@ -34,44 +20,78 @@ function isValidIanaTimezone(tz: string): boolean {
   }
 }
 
-function toClientSafeAppUser(raw: Record<string, unknown>) {
-  const {
-    user_living_context_json: _ulc,
-    user_deep_profile_json: _udp,
-    ...rest
-  } = raw;
-  return {
-    ...rest,
-    user_context_preferences: sanitizeUserContextPreferences(raw.user_context_preferences),
-    timezone: typeof raw.timezone === 'string' && raw.timezone.trim() ? raw.timezone.trim() : null,
-    proactive_opt_in: Boolean(raw.proactive_opt_in),
+function lazyRouter(loader: () => Promise<{ default: Router }>): RequestHandler {
+  let routerPromise: Promise<Router> | null = null;
+  return (req: Request, res: Response, next: NextFunction) => {
+    if (!routerPromise) {
+      routerPromise = loader().then((mod) => mod.default);
+    }
+    routerPromise
+      .then((router) => router(req, res, next))
+      .catch((err) => {
+        routerPromise = null;
+        next(err);
+      });
   };
 }
+
+let authModPromise: Promise<typeof import('./middleware/auth')> | null = null;
+const lazyRequireAuth: RequestHandler = (req: Request, res: Response, next: NextFunction) => {
+  if (!authModPromise) {
+    authModPromise = import('./middleware/auth');
+  }
+  authModPromise
+    .then((mod) => mod.requireAuth(req as AuthenticatedRequest, res, next))
+    .catch((err) => {
+      authModPromise = null;
+      next(err);
+    });
+};
 
 export function createExpressApp(): Express {
   const app = express();
 
   // Dodo webhook needs raw body for HMAC-SHA256 verification before express.json()
-  app.post('/api/payments/webhook', ...dodoWebhookMiddleware);
+  app.post(
+    '/api/payments/webhook',
+    express.raw({ type: 'application/json' }),
+    async (req, res, next) => {
+      try {
+        const { dodoWebhookHandler } = await import('./routes/payments');
+        await dodoWebhookHandler(req, res);
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
 
   app.use(express.json({ limit: '15mb' }));
 
   // Public client-safe Supabase config fallback for static builds without compile-time VITE_* env injection
   app.get('/api/config/public', (_req, res) => {
     const supabaseUrl = (process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || '').trim();
-    const supabaseAnonKey = (process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY || '').trim();
-    res.setHeader('Cache-Control', 'public, max-age=300');
+    const supabaseAnonKey = (
+      process.env.VITE_SUPABASE_ANON_KEY ||
+      process.env.SUPABASE_ANON_KEY ||
+      ''
+    ).trim();
+    res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=300');
     res.json({ supabaseUrl, supabaseAnonKey });
   });
 
   // Public companions for landing showcase (never returns system prompts or private layers)
   app.get('/api/public/companions', async (_req, res) => {
     try {
+      const [{ getPublicCompanionsCatalogCached }, { getCompanionSpecializations }] =
+        await Promise.all([
+          import('./services/companionPresets'),
+          import('./services/companionV2Service'),
+        ]);
       const [companions, specializations] = await Promise.all([
         getPublicCompanionsCatalogCached(),
         getCompanionSpecializations(),
       ]);
-      res.setHeader('Cache-Control', 'public, max-age=120');
+      res.setHeader('Cache-Control', 'public, max-age=120, s-maxage=300, stale-while-revalidate=600');
       res.json({ companions, specializations });
     } catch {
       res.status(500).json({ error: 'Unable to load specialist companions right now.' });
@@ -81,8 +101,9 @@ export function createExpressApp(): Express {
   // Public-safe mini-apps catalog for landing & preview dashboard (strips system prompts)
   app.get('/api/public/apps', async (_req, res) => {
     try {
+      const { getDynamicMiniAppsPublicCatalog } = await import('./services/miniAppsRegistry');
       const publicCatalog = await getDynamicMiniAppsPublicCatalog();
-      res.setHeader('Cache-Control', 'public, max-age=120');
+      res.setHeader('Cache-Control', 'public, max-age=120, s-maxage=300, stale-while-revalidate=600');
       res.json(publicCatalog);
     } catch {
       res.status(500).json({ error: 'Unable to load astrology apps right now.' });
@@ -92,8 +113,9 @@ export function createExpressApp(): Express {
   // Public pricing catalog for landing showcase (mirrors live Admin Pricing without internal IDs)
   app.get('/api/public/pricing', async (_req, res) => {
     try {
+      const { getPricingConfig } = await import('./services/platformSettings');
       const pricing = await getPricingConfig();
-      res.setHeader('Cache-Control', 'public, max-age=120');
+      res.setHeader('Cache-Control', 'public, max-age=120, s-maxage=300, stale-while-revalidate=600');
       res.json({
         signupWelcomeCredits: pricing.signup_welcome_credits,
         referralRewardCredits: pricing.referral_reward_credits,
@@ -130,10 +152,18 @@ export function createExpressApp(): Express {
       return;
     }
 
+    const [{ checkRateLimit, getClientIpHash }, { searchBirthPlaces }] = await Promise.all([
+      import('./services/abuseGuard'),
+      import('./services/astrologyApi'),
+    ]);
+
     const ipHash = getClientIpHash(req) || 'unknown';
     const rate = checkRateLimit(`public_place_search:${ipHash}`, 35, 5 * 60 * 1000);
     if (!rate.allowed) {
-      res.status(429).json({ error: 'Please pause a moment before searching more places.', places: [] });
+      res.status(429).json({
+        error: 'Please pause a moment before searching more places.',
+        places: [],
+      });
       return;
     }
 
@@ -146,9 +176,16 @@ export function createExpressApp(): Express {
   });
 
   // Health & Environment readiness check (never exposes secret values)
-  app.get('/api/health', (_req, res) => {
+  app.get('/api/health', async (_req, res) => {
+    const [{ isSupabaseServerConfigured }, { isSanityConfigured }] = await Promise.all([
+      import('./lib/supabaseAdmin'),
+      import('../lib/sanity'),
+    ]);
     const hasPublicUrl = Boolean(process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL);
-    const hasPublicAnon = Boolean(process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY);
+    const hasPublicAnon = Boolean(
+      process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY
+    );
+    res.setHeader('Cache-Control', 'no-store');
     res.json({
       status: 'ok',
       timestamp: new Date().toISOString(),
@@ -164,31 +201,49 @@ export function createExpressApp(): Express {
     });
   });
 
-  // Current authenticated user record + activity ping
-  app.get('/api/app/me', requireAuth, async (req: AuthenticatedRequest, res) => {
+  // Current authenticated user record + debounced activity ping
+  app.get('/api/app/me', lazyRequireAuth, async (req: AuthenticatedRequest, res) => {
+    const [{ getSupabaseAdmin }, { sanitizeUserContextPreferences }] = await Promise.all([
+      import('./lib/supabaseAdmin'),
+      import('./services/lifeContextGuard'),
+    ]);
     const supabaseAdmin = getSupabaseAdmin();
     if (!supabaseAdmin || !req.appUser) {
       res.status(503).json({ error: 'Backend unavailable' });
       return;
     }
 
-    // Best-effort location/activity tracking from headers (supports Cloudflare & Vercel headers)
+    // Best-effort location/activity tracking debounced to avoid redundant DB writes on every session check
     const countryHeader =
       (req.headers['cf-ipcountry'] as string) ||
       (req.headers['x-vercel-ip-country'] as string) ||
       null;
     const cityHeader = (req.headers['x-vercel-ip-city'] as string) || null;
 
-    void Promise.resolve(
-      supabaseAdmin
-        .from('users')
-        .update({
-          last_active_at: new Date().toISOString(),
-          ...(countryHeader && !req.appUser.location_country ? { location_country: countryHeader } : {}),
-          ...(cityHeader && !req.appUser.location_city ? { location_city: decodeURIComponent(cityHeader) } : {}),
-        })
-        .eq('id', req.appUser.id)
-    ).catch(() => null);
+    const lastActiveMs = req.appUser.last_active_at
+      ? Date.parse(req.appUser.last_active_at)
+      : 0;
+    const needsLastActiveBump =
+      !Number.isFinite(lastActiveMs) || Date.now() - lastActiveMs > LAST_ACTIVE_DEBOUNCE_MS;
+    const needsCountryUpdate = Boolean(countryHeader && !req.appUser.location_country);
+    const needsCityUpdate = Boolean(cityHeader && !req.appUser.location_city);
+
+    if (needsLastActiveBump || needsCountryUpdate || needsCityUpdate) {
+      const activityUpdates: Record<string, string> = {};
+      if (needsLastActiveBump) {
+        activityUpdates.last_active_at = new Date().toISOString();
+      }
+      if (needsCountryUpdate && countryHeader) {
+        activityUpdates.location_country = countryHeader;
+      }
+      if (needsCityUpdate && cityHeader) {
+        activityUpdates.location_city = decodeURIComponent(cityHeader);
+      }
+
+      void Promise.resolve(
+        supabaseAdmin.from('users').update(activityUpdates).eq('id', req.appUser.id)
+      ).catch(() => null);
+    }
 
     const [{ count: profileCount }, { count: referralCount }] = await Promise.all([
       supabaseAdmin
@@ -202,8 +257,22 @@ export function createExpressApp(): Express {
         .eq('status', 'rewarded'),
     ]);
 
+    const {
+      user_living_context_json: _ulc,
+      user_deep_profile_json: _udp,
+      ...rest
+    } = req.appUser as unknown as Record<string, unknown>;
+
     res.json({
-      user: toClientSafeAppUser(req.appUser as unknown as Record<string, unknown>),
+      user: {
+        ...rest,
+        user_context_preferences: sanitizeUserContextPreferences(req.appUser.user_context_preferences),
+        timezone:
+          typeof req.appUser.timezone === 'string' && req.appUser.timezone.trim()
+            ? req.appUser.timezone.trim()
+            : null,
+        proactive_opt_in: Boolean(req.appUser.proactive_opt_in),
+      },
       stats: {
         savedProfiles: profileCount || 0,
         successfulReferrals: referralCount || 0,
@@ -212,7 +281,33 @@ export function createExpressApp(): Express {
   });
 
   // Update user defaults (expert, output format, currency, display name)
-  app.patch('/api/app/me/preferences', requireAuth, async (req: AuthenticatedRequest, res) => {
+  app.patch('/api/app/me/preferences', lazyRequireAuth, async (req: AuthenticatedRequest, res) => {
+    const [
+      { getSupabaseAdmin },
+      { normalizeCouncilSlug },
+      { ALLOWED_CHAT_NUMERIC_FONTS },
+      { sanitizeUserContextPreferences },
+    ] = await Promise.all([
+      import('./lib/supabaseAdmin'),
+      import('../lib/vedicTypes'),
+      import('./services/platformSettings'),
+      import('./services/lifeContextGuard'),
+    ]);
+
+    const toClientSafeAppUser = (raw: Record<string, unknown>) => {
+      const {
+        user_living_context_json: _ulc,
+        user_deep_profile_json: _udp,
+        ...rest
+      } = raw;
+      return {
+        ...rest,
+        user_context_preferences: sanitizeUserContextPreferences(raw.user_context_preferences),
+        timezone: typeof raw.timezone === 'string' && raw.timezone.trim() ? raw.timezone.trim() : null,
+        proactive_opt_in: Boolean(raw.proactive_opt_in),
+      };
+    };
+
     const supabaseAdmin = getSupabaseAdmin();
     if (!supabaseAdmin || !req.appUser) {
       res.status(503).json({ error: 'Backend unavailable' });
@@ -295,7 +390,6 @@ export function createExpressApp(): Express {
       .single();
 
     if (error) {
-      // Safe fallback if newer columns (including Migration 021 timezone/proactive_opt_in) aren't migrated yet
       const without021 = { ...updates };
       delete without021.timezone;
       delete without021.proactive_opt_in;
@@ -420,7 +514,6 @@ export function createExpressApp(): Express {
         }
       }
 
-      // If only newer-migration fields were sent before migration ran, return non-blocking success
       if (
         Object.keys(updates).every(
           (k) =>
@@ -457,100 +550,119 @@ export function createExpressApp(): Express {
   });
 
   // Clear forced password reset flag after invited old client sets new password
-  app.post('/api/app/me/password-completed', requireAuth, async (req: AuthenticatedRequest, res) => {
-    const supabaseAdmin = getSupabaseAdmin();
-    if (!supabaseAdmin || !req.appUser) {
-      res.status(503).json({ error: 'Backend unavailable' });
-      return;
+  app.post(
+    '/api/app/me/password-completed',
+    lazyRequireAuth,
+    async (req: AuthenticatedRequest, res) => {
+      const { getSupabaseAdmin } = await import('./lib/supabaseAdmin');
+      const supabaseAdmin = getSupabaseAdmin();
+      if (!supabaseAdmin || !req.appUser) {
+        res.status(503).json({ error: 'Backend unavailable' });
+        return;
+      }
+
+      const { error } = await supabaseAdmin
+        .from('users')
+        .update({ must_change_password: false, updated_at: new Date().toISOString() })
+        .eq('id', req.appUser.id);
+
+      if (error) {
+        res.status(500).json({ error: 'Failed to clear password requirement' });
+        return;
+      }
+
+      await supabaseAdmin.auth.admin.updateUserById(req.appUser.id, {
+        user_metadata: { must_change_password: false },
+      });
+
+      res.json({ ok: true });
     }
-
-    const { error } = await supabaseAdmin
-      .from('users')
-      .update({ must_change_password: false, updated_at: new Date().toISOString() })
-      .eq('id', req.appUser.id);
-
-    if (error) {
-      res.status(500).json({ error: 'Failed to clear password requirement' });
-      return;
-    }
-
-    await supabaseAdmin.auth.admin.updateUserById(req.appUser.id, {
-      user_metadata: { must_change_password: false },
-    });
-
-    res.json({ ok: true });
-  });
+  );
 
   // Attach referral code post-OAuth if user signed up via referral link and doesn't already have referred_by
-  app.post('/api/app/referral/apply', requireAuth, async (req: AuthenticatedRequest, res) => {
-    const supabaseAdmin = getSupabaseAdmin();
-    if (!supabaseAdmin || !req.appUser) {
-      res.status(503).json({ error: 'Backend unavailable' });
-      return;
+  app.post(
+    '/api/app/referral/apply',
+    lazyRequireAuth,
+    async (req: AuthenticatedRequest, res) => {
+      const { getSupabaseAdmin } = await import('./lib/supabaseAdmin');
+      const supabaseAdmin = getSupabaseAdmin();
+      if (!supabaseAdmin || !req.appUser) {
+        res.status(503).json({ error: 'Backend unavailable' });
+        return;
+      }
+
+      if (req.appUser.referred_by) {
+        res.json({ applied: false, reason: 'Referral already recorded' });
+        return;
+      }
+
+      const rawCode =
+        typeof req.body?.referralCode === 'string'
+          ? req.body.referralCode.trim().toUpperCase()
+          : '';
+      if (!rawCode || rawCode === req.appUser.referral_code) {
+        res.json({ applied: false, reason: 'Invalid referral code' });
+        return;
+      }
+
+      const { data: referrer } = await supabaseAdmin
+        .from('users')
+        .select('id')
+        .eq('referral_code', rawCode)
+        .maybeSingle();
+
+      if (!referrer || referrer.id === req.appUser.id) {
+        res.json({ applied: false, reason: 'Referral code not found' });
+        return;
+      }
+
+      await supabaseAdmin
+        .from('users')
+        .update({ referred_by: referrer.id })
+        .eq('id', req.appUser.id);
+
+      const { getPricingConfig } = await import('./services/platformSettings');
+      const pricing = await getPricingConfig();
+
+      await supabaseAdmin
+        .from('referrals')
+        .upsert(
+          {
+            referrer_id: referrer.id,
+            referee_id: req.appUser.id,
+            status: 'pending',
+            reward_credits: pricing.referral_reward_credits,
+          },
+          { onConflict: 'referee_id' }
+        );
+
+      res.json({ applied: true });
     }
+  );
 
-    if (req.appUser.referred_by) {
-      res.json({ applied: false, reason: 'Referral already recorded' });
-      return;
-    }
-
-    const rawCode = typeof req.body?.referralCode === 'string' ? req.body.referralCode.trim().toUpperCase() : '';
-    if (!rawCode || rawCode === req.appUser.referral_code) {
-      res.json({ applied: false, reason: 'Invalid referral code' });
-      return;
-    }
-
-    const { data: referrer } = await supabaseAdmin
-      .from('users')
-      .select('id')
-      .eq('referral_code', rawCode)
-      .maybeSingle();
-
-    if (!referrer || referrer.id === req.appUser.id) {
-      res.json({ applied: false, reason: 'Referral code not found' });
-      return;
-    }
-
-    await supabaseAdmin
-      .from('users')
-      .update({ referred_by: referrer.id })
-      .eq('id', req.appUser.id);
-
-    const { getPricingConfig } = await import('./services/platformSettings');
-    const pricing = await getPricingConfig();
-
-    await supabaseAdmin
-      .from('referrals')
-      .upsert(
-        {
-          referrer_id: referrer.id,
-          referee_id: req.appUser.id,
-          status: 'pending',
-          reward_credits: pricing.referral_reward_credits,
-        },
-        { onConflict: 'referee_id' }
-      );
-
-    res.json({ applied: true });
-  });
-
-  app.use('/api/profiles', profilesRouter);
-  app.use('/api/chat', chatRouter);
-  app.use('/api/payments', paymentsRouter);
-  app.use('/api/radar', radarRouter);
-  app.use('/api/reports', reportsRouter);
-  app.use('/api/admin', adminRouter);
-  app.use('/api/apps', appsRouter);
-  app.use('/api/notes', notesRouter);
-  app.use('/api/favourites', favouritesRouter);
-  app.use('/api/intelligence', intelligenceRouter);
+  // Lazy-mounted feature routers (deferred module evaluation per isolate)
+  app.use('/api/profiles', lazyRouter(() => import('./routes/profiles')));
+  app.use('/api/chat', lazyRouter(() => import('./routes/chat')));
+  app.use('/api/payments', lazyRouter(() => import('./routes/payments')));
+  app.use('/api/radar', lazyRouter(() => import('./routes/radar')));
+  app.use('/api/reports', lazyRouter(() => import('./routes/reports')));
+  app.use('/api/admin', lazyRouter(() => import('./routes/admin')));
+  app.use('/api/apps', lazyRouter(() => import('./routes/apps')));
+  app.use('/api/notes', lazyRouter(() => import('./routes/notes')));
+  app.use('/api/favourites', lazyRouter(() => import('./routes/favourites')));
+  app.use('/api/intelligence', lazyRouter(() => import('./routes/intelligence')));
 
   app.get('/api/blog/posts', async (_req, res) => {
+    const { fetchSanityBlogPosts, isSanityConfigured } = await import('../lib/sanity');
     const posts = await fetchSanityBlogPosts();
+    res.setHeader('Cache-Control', 'public, max-age=120, s-maxage=300, stale-while-revalidate=600');
     res.json({ sanityConfigured: isSanityConfigured(), posts });
   });
 
-  app.get('/api/transits/today', requireAuth, async (_req, res) => {
+  app.get('/api/transits/today', lazyRequireAuth, async (_req, res) => {
+    const { getOrFetchDailyTransits, isAstrologyApiConfigured } = await import(
+      './services/astrologyApi'
+    );
     if (!isAstrologyApiConfigured()) {
       res.status(503).json({ error: 'FREE_ASTROLOGY_API_KEY not configured' });
       return;
@@ -559,12 +671,14 @@ export function createExpressApp(): Express {
       const data = await getOrFetchDailyTransits();
       res.json(data);
     } catch (err) {
-      res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to fetch daily transits' });
+      res.status(500).json({
+        error: err instanceof Error ? err.message : 'Failed to fetch daily transits',
+      });
     }
   });
 
   // Business Support Contact Submission
-  app.post('/api/app/support', requireAuth, async (req: AuthenticatedRequest, res) => {
+  app.post('/api/app/support', lazyRequireAuth, async (req: AuthenticatedRequest, res) => {
     if (!req.appUser) {
       res.status(503).json({ error: 'Backend unavailable' });
       return;
@@ -573,15 +687,23 @@ export function createExpressApp(): Express {
     const { name, email, category, subject, message } = req.body || {};
     const cleanSubject = typeof subject === 'string' ? subject.trim().slice(0, 140) : '';
     const cleanMessage = typeof message === 'string' ? message.trim().slice(0, 4000) : '';
-    const cleanCategory = typeof category === 'string' && category.trim() ? category.trim().slice(0, 60) : 'General Support';
-    const fromName = typeof name === 'string' && name.trim() ? name.trim().slice(0, 100) : (req.appUser.full_name || 'Member');
-    const fromEmail = typeof email === 'string' && email.trim() ? email.trim().slice(0, 140) : req.appUser.email;
+    const cleanCategory =
+      typeof category === 'string' && category.trim()
+        ? category.trim().slice(0, 60)
+        : 'General Support';
+    const fromName =
+      typeof name === 'string' && name.trim()
+        ? name.trim().slice(0, 100)
+        : req.appUser.full_name || 'Member';
+    const fromEmail =
+      typeof email === 'string' && email.trim() ? email.trim().slice(0, 140) : req.appUser.email;
 
     if (!cleanSubject || !cleanMessage) {
       res.status(400).json({ error: 'Subject and message are required.' });
       return;
     }
 
+    const { getSupabaseAdmin } = await import('./lib/supabaseAdmin');
     const supabaseAdmin = getSupabaseAdmin();
     let ticketId: string | null = null;
     if (supabaseAdmin) {
@@ -629,7 +751,11 @@ export function createExpressApp(): Express {
   });
 
   // Full User Data Export (Backup .json)
-  app.get('/api/app/data/export', requireAuth, async (req: AuthenticatedRequest, res) => {
+  app.get('/api/app/data/export', lazyRequireAuth, async (req: AuthenticatedRequest, res) => {
+    const [{ getSupabaseAdmin }, { normalizeCouncilSlug }] = await Promise.all([
+      import('./lib/supabaseAdmin'),
+      import('../lib/vedicTypes'),
+    ]);
     const supabaseAdmin = getSupabaseAdmin();
     if (!supabaseAdmin || !req.appUser) {
       res.status(503).json({ error: 'Backend unavailable' });
@@ -639,12 +765,16 @@ export function createExpressApp(): Express {
     const [profilesRes, convsRes, promptsRes, reportsRes] = await Promise.all([
       supabaseAdmin
         .from('profiles')
-        .select('id, name, short_name, is_default, birth_date, birth_time, birth_city, birth_state, birth_country, latitude, longitude, timezone_offset, gender, relationship, profile_memory_summary, is_activated, created_at')
+        .select(
+          'id, name, short_name, is_default, birth_date, birth_time, birth_city, birth_state, birth_country, latitude, longitude, timezone_offset, gender, relationship, profile_memory_summary, is_activated, created_at'
+        )
         .eq('user_id', req.appUser.id)
         .order('created_at', { ascending: false }),
       supabaseAdmin
         .from('conversations')
-        .select('id, profile_id, title, mode_type, is_bookmarked, use_full_profile_memory, created_at, updated_at')
+        .select(
+          'id, profile_id, title, mode_type, is_bookmarked, use_full_profile_memory, created_at, updated_at'
+        )
         .eq('user_id', req.appUser.id)
         .order('updated_at', { ascending: false }),
       supabaseAdmin
@@ -661,12 +791,14 @@ export function createExpressApp(): Express {
 
     const convs = convsRes.data || [];
     const convIds = convs.map((c) => c.id);
-    let messagesByConv: Record<string, Array<Record<string, unknown>>> = {};
+    const messagesByConv: Record<string, Array<Record<string, unknown>>> = {};
 
     if (convIds.length > 0) {
       const { data: msgRows } = await supabaseAdmin
         .from('messages')
-        .select('conversation_id, role, content, expert_used, mode_used, output_format_used, language_used, is_starred, created_at')
+        .select(
+          'conversation_id, role, content, expert_used, mode_used, output_format_used, language_used, is_starred, created_at'
+        )
         .in('conversation_id', convIds)
         .order('created_at', { ascending: true });
 
@@ -703,7 +835,11 @@ export function createExpressApp(): Express {
   });
 
   // Restore / Import Data Backup (Profiles, Custom Prompts, Preferences)
-  app.post('/api/app/data/import', requireAuth, async (req: AuthenticatedRequest, res) => {
+  app.post('/api/app/data/import', lazyRequireAuth, async (req: AuthenticatedRequest, res) => {
+    const [{ getSupabaseAdmin }, { normalizeCouncilSlug }] = await Promise.all([
+      import('./lib/supabaseAdmin'),
+      import('../lib/vedicTypes'),
+    ]);
     const supabaseAdmin = getSupabaseAdmin();
     if (!supabaseAdmin || !req.appUser) {
       res.status(503).json({ error: 'Backend unavailable' });
@@ -723,7 +859,6 @@ export function createExpressApp(): Express {
     let importedPrompts = 0;
     let updatedPreferences = false;
 
-    // 1. Restore Preferences if present
     if (payload.preferences && typeof payload.preferences === 'object') {
       const p = payload.preferences as Record<string, unknown>;
       const prefUpdates: Record<string, unknown> = {};
@@ -757,7 +892,6 @@ export function createExpressApp(): Express {
       }
     }
 
-    // 2. Import non-duplicate Profiles (respecting tier limit)
     if (Array.isArray(payload.profiles) && payload.profiles.length > 0) {
       const { data: existingProfs } = await supabaseAdmin
         .from('profiles')
@@ -766,7 +900,8 @@ export function createExpressApp(): Express {
 
       const existingKeys = new Set(
         (existingProfs || []).map(
-          (e) => `${String(e.name).toLowerCase()}|${e.birth_date}|${String(e.birth_time).slice(0, 5)}`
+          (e) =>
+            `${String(e.name).toLowerCase()}|${e.birth_date}|${String(e.birth_time).slice(0, 5)}`
         )
       );
       let currentCount = (existingProfs || []).length;
@@ -788,7 +923,8 @@ export function createExpressApp(): Express {
         const { error: insErr } = await supabaseAdmin.from('profiles').insert({
           user_id: req.appUser.id,
           name: name.slice(0, 100),
-          short_name: typeof r.short_name === 'string' ? r.short_name.trim().slice(0, 40) || null : null,
+          short_name:
+            typeof r.short_name === 'string' ? r.short_name.trim().slice(0, 40) || null : null,
           is_default: false,
           birth_date: birthDate,
           birth_time: birthTime,
@@ -797,7 +933,9 @@ export function createExpressApp(): Express {
           birth_country: birthCountry,
           latitude: Number.isFinite(Number(r.latitude)) ? Number(r.latitude) : 0,
           longitude: Number.isFinite(Number(r.longitude)) ? Number(r.longitude) : 0,
-          timezone_offset: Number.isFinite(Number(r.timezone_offset)) ? Number(r.timezone_offset) : 5.5,
+          timezone_offset: Number.isFinite(Number(r.timezone_offset))
+            ? Number(r.timezone_offset)
+            : 5.5,
           gender: typeof r.gender === 'string' ? r.gender : null,
           relationship: typeof r.relationship === 'string' ? r.relationship : null,
           is_activated: false,
@@ -810,7 +948,6 @@ export function createExpressApp(): Express {
       }
     }
 
-    // 3. Import non-duplicate Custom Prompts (max 10 total)
     if (Array.isArray(payload.customPrompts) && payload.customPrompts.length > 0) {
       const { data: existingPrompts } = await supabaseAdmin
         .from('custom_prompts')
@@ -827,7 +964,8 @@ export function createExpressApp(): Express {
         if (!raw || typeof raw !== 'object') continue;
         const p = raw as Record<string, unknown>;
         const title = typeof p.title === 'string' ? p.title.trim().slice(0, 80) : '';
-        const promptText = typeof p.prompt_text === 'string' ? p.prompt_text.trim().slice(0, 4000) : '';
+        const promptText =
+          typeof p.prompt_text === 'string' ? p.prompt_text.trim().slice(0, 4000) : '';
         if (!title || !promptText || promptTitles.has(title.toLowerCase())) continue;
 
         const { error: pErr } = await supabaseAdmin.from('custom_prompts').insert({
@@ -849,6 +987,25 @@ export function createExpressApp(): Express {
       importedPrompts,
       updatedPreferences,
     });
+  });
+
+  // Fast 404 for unmatched /api/* routes (prevents SPA fallback & avoids unhandled noise)
+  app.use('/api', (_req, res) => {
+    res.status(404).json({ error: 'Not found' });
+  });
+
+  // Sanitized API error handler (suppresses Express finalhandler raw stack dumps)
+  app.use('/api', (err: unknown, req: Request, res: Response, next: NextFunction) => {
+    if (res.headersSent) {
+      next(err);
+      return;
+    }
+    logger.error('[express] Unhandled API error', {
+      method: req.method,
+      path: req.path,
+      error: err,
+    });
+    res.status(500).json({ error: 'Internal server error' });
   });
 
   return app;

@@ -3,8 +3,6 @@ import { getSupabaseAdmin } from '../lib/supabaseAdmin';
 import { requireAuth, type AuthenticatedRequest } from '../middleware/auth';
 import { isOpenRouterConfiguredAsync } from '../services/openrouter';
 import { isAstrologyApiConfigured } from '../services/astrologyApi';
-import { compileBirthChart } from '../services/chartCompiler';
-import { generateReportPdfBuffer } from '../services/pdfGenerator';
 import { ensureReportCatalogSeeded } from '../services/reportDefaults';
 import { enqueueReportOrder } from '../workers/reportWorker';
 
@@ -18,9 +16,7 @@ router.get('/catalog', requireAuth, async (req: AuthenticatedRequest, res) => {
     return;
   }
 
-  await ensureReportCatalogSeeded();
-
-  const [catRes, profResV5, ordersResV8, favRes] = await Promise.all([
+  let [catRes, profResV5, ordersResV8, favRes] = await Promise.all([
     supabaseAdmin
       .from('report_catalog')
       .select('id, slug, name, category, short_description, long_description, price_credits, prompt_chain_json, sort_order')
@@ -48,6 +44,19 @@ router.get('/catalog', requireAuth, async (req: AuthenticatedRequest, res) => {
   if (catRes.error) {
     res.status(500).json({ error: 'Failed to load Research Reports catalog' });
     return;
+  }
+
+  if (!catRes.data || catRes.data.length === 0) {
+    await ensureReportCatalogSeeded();
+    catRes = await supabaseAdmin
+      .from('report_catalog')
+      .select('id, slug, name, category, short_description, long_description, price_credits, prompt_chain_json, sort_order')
+      .eq('is_active', true)
+      .order('sort_order', { ascending: true });
+    if (catRes.error) {
+      res.status(500).json({ error: 'Failed to load Research Reports catalog' });
+      return;
+    }
   }
 
   let profiles = profResV5.data;
@@ -220,6 +229,7 @@ router.post('/orders', requireAuth, async (req: AuthenticatedRequest, res) => {
       return;
     }
     try {
+      const { compileBirthChart } = await import('../services/chartCompiler');
       const compiled = await compileBirthChart({
         name: profile.name,
         birthDate: profile.birth_date,
@@ -491,6 +501,7 @@ router.get('/orders/:id/pdf', requireAuth, async (req: AuthenticatedRequest, res
     const arr = await fileBlob.arrayBuffer();
     pdfBuffer = Buffer.from(arr);
   } else {
+    const { generateReportPdfBuffer } = await import('../services/pdfGenerator');
     pdfBuffer = await generateReportPdfBuffer({
       orderId: order.id,
       reportTitle: catalogItem?.name || 'Cosmic Council Deep Research Dossier',

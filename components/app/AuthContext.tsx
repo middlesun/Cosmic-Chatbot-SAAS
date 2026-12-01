@@ -103,6 +103,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   });
 
   const inFlightFetchRef = useRef<{ token: string; promise: Promise<void> } | null>(null);
+  const inFlightSessionRef = useRef<Promise<Session | null> | null>(null);
+  const lastResolvedFetchRef = useRef<{ token: string; userId: string; at: number } | null>(null);
   const isPreviewMode = previewRequested && !session;
 
   const setAstrologyMode = useCallback((mode: AstrologyMode) => {
@@ -120,10 +122,26 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setPreviewRequested(false);
   }, []);
 
+  const readSessionCoalesced = useCallback(async (): Promise<Session | null> => {
+    const supabase = getSupabaseClient();
+    if (!supabase) return null;
+    if (!inFlightSessionRef.current) {
+      inFlightSessionRef.current = supabase.auth
+        .getSession()
+        .then(({ data }) => data.session ?? null)
+        .finally(() => {
+          inFlightSessionRef.current = null;
+        });
+    }
+    return inFlightSessionRef.current;
+  }, []);
+
   const fetchAppUser = useCallback(async (activeSession: Session | null, force = false) => {
     const accessToken = activeSession?.access_token;
+    const authUserId = activeSession?.user?.id || '';
     if (!accessToken) {
       inFlightFetchRef.current = null;
+      lastResolvedFetchRef.current = null;
       setAppUser(null);
       setStats({ savedProfiles: 0, successfulReferrals: 0 });
       setIsLoading(false);
@@ -132,6 +150,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     if (!force && inFlightFetchRef.current?.token === accessToken) {
       return inFlightFetchRef.current.promise;
+    }
+
+    if (
+      !force &&
+      lastResolvedFetchRef.current &&
+      lastResolvedFetchRef.current.token === accessToken &&
+      lastResolvedFetchRef.current.userId === authUserId &&
+      Date.now() - lastResolvedFetchRef.current.at < 3000
+    ) {
+      setIsLoading(false);
+      return;
     }
 
     const promise = (async () => {
@@ -159,6 +188,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           const body = await res.json().catch(() => ({}));
           setError(body.error || 'Unable to load account profile');
           setAppUser(null);
+          lastResolvedFetchRef.current = null;
         } else {
           const data = await res.json();
           const hydratedUser = data.user
@@ -170,6 +200,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           setAppUser(hydratedUser);
           setStats(data.stats || { savedProfiles: 0, successfulReferrals: 0 });
           setError(null);
+          lastResolvedFetchRef.current = {
+            token: accessToken,
+            userId: hydratedUser?.id || authUserId,
+            at: Date.now(),
+          };
           if (!sessionStorage.getItem(ASTROLOGY_MODE_STORAGE_KEY) && data.user?.default_astrology_mode) {
             setAstrologyModeState(data.user.default_astrology_mode === 'western' ? 'western' : 'vedic');
           }
@@ -198,6 +233,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     let mounted = true;
     let unsubscribe: (() => void) | null = null;
+    let handledSessionByListener = false;
 
     const initAuth = async () => {
       if (!isSupabaseClientConfigured()) {
@@ -214,24 +250,46 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       const { data: listener } = supabase.auth.onAuthStateChange((event, nextSession) => {
         if (!mounted) return;
+        handledSessionByListener = true;
         if (event === 'PASSWORD_RECOVERY') {
           setIsPasswordRecovery(true);
+        }
+        if (event === 'SIGNED_OUT') {
+          lastResolvedFetchRef.current = null;
+          inFlightFetchRef.current = null;
         }
         if (nextSession && window.location.hash.includes('access_token=')) {
           window.history.replaceState(null, '', window.location.pathname + window.location.search);
         }
         setSession(nextSession);
+
+        // Background TOKEN_REFRESHED for the already-hydrated user only updates session token
+        if (
+          event === 'TOKEN_REFRESHED' &&
+          nextSession?.user?.id &&
+          lastResolvedFetchRef.current?.userId === nextSession.user.id
+        ) {
+          lastResolvedFetchRef.current = {
+            token: nextSession.access_token,
+            userId: nextSession.user.id,
+            at: lastResolvedFetchRef.current.at,
+          };
+          return;
+        }
+
         void fetchAppUser(nextSession);
       });
       unsubscribe = () => listener.subscription.unsubscribe();
 
-      const { data } = await supabase.auth.getSession();
+      const initialSession = await readSessionCoalesced();
       if (!mounted) return;
-      if (data.session && window.location.hash.includes('access_token=')) {
+      if (initialSession && window.location.hash.includes('access_token=')) {
         window.history.replaceState(null, '', window.location.pathname + window.location.search);
       }
-      setSession(data.session);
-      await fetchAppUser(data.session);
+      if (!handledSessionByListener || initialSession?.access_token !== lastResolvedFetchRef.current?.token) {
+        setSession(initialSession);
+        await fetchAppUser(initialSession);
+      }
     };
 
     void initAuth();
@@ -240,21 +298,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       mounted = false;
       unsubscribe?.();
     };
-  }, [fetchAppUser]);
+  }, [fetchAppUser, readSessionCoalesced]);
 
   const refreshUser = useCallback(async () => {
-    const supabase = getSupabaseClient();
-    if (!supabase) return;
-    const { data } = await supabase.auth.getSession();
-    setSession(data.session);
-    await fetchAppUser(data.session, true);
-  }, [fetchAppUser]);
+    const activeSession = await readSessionCoalesced();
+    setSession(activeSession);
+    await fetchAppUser(activeSession, true);
+  }, [fetchAppUser, readSessionCoalesced]);
 
   const signOut = useCallback(async () => {
     const supabase = getSupabaseClient();
     if (supabase) {
       await supabase.auth.signOut();
     }
+    inFlightFetchRef.current = null;
+    inFlightSessionRef.current = null;
+    lastResolvedFetchRef.current = null;
     sessionStorage.removeItem(PREVIEW_STORAGE_KEY);
     sessionStorage.removeItem(ASTROLOGY_MODE_STORAGE_KEY);
     setPreviewRequested(false);
@@ -264,11 +323,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   const getAccessToken = useCallback(async (): Promise<string | null> => {
-    const supabase = getSupabaseClient();
-    if (!supabase) return null;
-    const { data } = await supabase.auth.getSession();
-    return data.session?.access_token || null;
-  }, []);
+    const activeSession = await readSessionCoalesced();
+    return activeSession?.access_token || null;
+  }, [readSessionCoalesced]);
 
   const effectiveAppUser = isPreviewMode ? PREVIEW_APP_USER : appUser;
   const effectiveStats = isPreviewMode

@@ -20,6 +20,7 @@ import {
 import type { CompanionFamiliarityPolicy } from '../../lib/companionV2Schema';
 import type { Stage1RouterResult, UserFluencyTier, VedicUserProfile } from '../../lib/vedicTypes';
 import { getSupabaseAdmin } from '../lib/supabaseAdmin';
+import { logger } from '../lib/logger';
 import {
   DEFAULT_MEMORY_COMPANION_BOND_PROMPT,
   DEFAULT_MEMORY_DEEP_PROFILE_EXTRACTOR_PROMPT,
@@ -658,7 +659,7 @@ export async function extractAndPersistDeepProfileFacts(
 
     return stressAreas;
   } catch (err) {
-    console.warn('[memoryArchivist] Non-fatal life-event extraction error:', err);
+    logger.warn('[memoryArchivist] Non-fatal life-event extraction error', { error: err });
     return [];
   }
 }
@@ -861,7 +862,7 @@ export async function rebuildProfileMemory(
       })
       .eq('id', profileId);
   } catch (err) {
-    console.warn('[memoryArchivist] Non-fatal memory rebuild error:', err);
+    logger.warn('[memoryArchivist] Non-fatal memory rebuild error', { error: err });
   }
 }
 
@@ -932,7 +933,7 @@ export async function compactConversationThreadMemory(params: {
     }
     return nextSummary;
   } catch (err) {
-    console.warn('[memoryArchivist] Non-fatal thread compaction error:', err);
+    logger.warn('[memoryArchivist] Non-fatal thread compaction error', { error: err });
     return null;
   }
 }
@@ -1026,7 +1027,7 @@ Return strictly JSON: {"notes": ["..."]}`,
         .eq('user_id', params.userId);
     }
   } catch (err) {
-    console.warn('[memoryArchivist] Non-fatal analyst notes extraction error:', err);
+    logger.warn('[memoryArchivist] Non-fatal analyst notes extraction error', { error: err });
   }
 }
 
@@ -1234,7 +1235,9 @@ export async function recordCompanionBubbleReactionBond(params: {
       );
 
     if (error && !isMissingRelationError(error)) {
-      console.warn('[memoryArchivist] Companion reaction bond update skipped:', error.message);
+      logger.warn('[memoryArchivist] Companion reaction bond update skipped', {
+        message: error.message,
+      });
     }
   } catch {
     // Non-fatal silent relationship update
@@ -1398,10 +1401,10 @@ export async function updateCompanionBondAfterTurn(params: {
       );
 
     if (error && !isMissingRelationError(error)) {
-      console.warn('[memoryArchivist] Companion bond upsert error:', error.message);
+      logger.warn('[memoryArchivist] Companion bond upsert error', { message: error.message });
     }
   } catch (err) {
-    console.warn('[memoryArchivist] Non-fatal companion bond error:', err);
+    logger.warn('[memoryArchivist] Non-fatal companion bond error', { error: err });
   }
 }
 

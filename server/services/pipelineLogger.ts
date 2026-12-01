@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import { getSupabaseAdmin } from '../lib/supabaseAdmin';
+import { logger } from '../lib/logger';
 import { getPipelineLoggingEnabledFast } from './platformSettings';
 
 export type PipelinePillar = 'council' | 'companion' | 'clarity';
@@ -324,7 +325,9 @@ export async function recordChatbotPipelineLog(
     if (insertRes.error) {
       lastWriteError = `${insertRes.error.code ? `[${insertRes.error.code}] ` : ''}${insertRes.error.message || 'Insert failed'}`;
       if (insertRes.error.code !== '42P01') {
-        console.warn('[pipelineLogger] Supabase insert warning:', insertRes.error.message);
+        logger.warn('[pipelineLogger] Supabase insert warning', {
+          message: insertRes.error.message,
+        });
       }
     } else {
       lastWriteError = null;

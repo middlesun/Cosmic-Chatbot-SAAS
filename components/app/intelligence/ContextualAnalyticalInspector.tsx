@@ -300,9 +300,21 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
                     </>
                   )}
                   {data.dependabilityAndCaveats.oarRefs.length > 0 && (
-                    <p className="font-['JetBrains_Mono',monospace] text-[10px] text-[#8B8275] pt-1">
-                      OAR Refs: {data.dependabilityAndCaveats.oarRefs.join(', ')}
-                    </p>
+                    <div className="flex flex-wrap items-center gap-1.5 pt-1.5">
+                      <span className="font-['JetBrains_Mono',monospace] text-[10px] text-[#8B8275]">
+                        OAR Refs:
+                      </span>
+                      {data.dependabilityAndCaveats.oarRefs.map((ref) => (
+                        <button
+                          key={ref}
+                          type="button"
+                          onClick={() => onInspectEntity(ref.startsWith('oar:') ? ref : `oar:${ref}`)}
+                          className="inline-flex items-center rounded-md border border-dashed border-[#5D3A58]/50 bg-[#F6EEF4] px-1.5 py-0.5 font-['JetBrains_Mono',monospace] text-[10px] font-medium text-[#5D3A58] hover:border-[#5D3A58] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                        >
+                          {ref}
+                        </button>
+                      ))}
+                    </div>
                   )}
                 </div>
               </section>

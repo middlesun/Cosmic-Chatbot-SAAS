@@ -62,9 +62,15 @@ const App: React.FC = () => {
   const [showOnlyFavorites, setShowOnlyFavorites] = useState(false);
   const [sanityPosts, setSanityPosts] = useState<SanityArticleItem[]>([]);
   const [sanityLoaded, setSanityLoaded] = useState(false);
+  const blogFetchedRef = React.useRef(false);
 
   useEffect(() => {
-    if (location.pathname.startsWith('/app')) return;
+    if (!siteUnlocked) return;
+    const isBlogRoute =
+      location.pathname === '/blog' || location.pathname.startsWith('/blog/');
+    if (!isBlogRoute || blogFetchedRef.current) return;
+
+    blogFetchedRef.current = true;
     let cancelled = false;
     fetch('/api/blog/posts')
       .then((res) => (res.ok ? res.json() : { posts: [] }))
@@ -73,14 +79,16 @@ const App: React.FC = () => {
           setSanityPosts(json.posts);
         }
       })
-      .catch(() => {})
+      .catch(() => {
+        blogFetchedRef.current = false;
+      })
       .finally(() => {
         if (!cancelled) setSanityLoaded(true);
       });
     return () => {
       cancelled = true;
     };
-  }, [location.pathname]);
+  }, [siteUnlocked, location.pathname]);
 
   useEffect(() => {
     localStorage.setItem('cc_currency', currency);

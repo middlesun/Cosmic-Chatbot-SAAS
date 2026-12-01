@@ -20,6 +20,7 @@ import {
   type Q04PlanetarySubject,
 } from '../analyticalKernel';
 import { wrapWithEpistemicEnvelope } from './accessPolicy';
+import { computeLiveOarDiagnostics } from './labComparator';
 import type { ChartIntelligenceEngineResult } from './pipelineRunner';
 import type { LineageInspectionPayload } from './types';
 
@@ -31,7 +32,8 @@ function formatDomainName(domain: K08DomainId): string {
 }
 
 export function buildLineageIndex(
-  engine: ChartIntelligenceEngineResult
+  engine: ChartIntelligenceEngineResult,
+  options?: { laboratoryActive?: boolean }
 ): Record<string, LineageInspectionPayload> {
   const index: Record<string, LineageInspectionPayload> = {};
   if (!engine.compiledChart || !engine.k01ToK07 || !engine.q02 || !engine.q03 || !engine.q04) {
@@ -833,6 +835,121 @@ export function buildLineageIndex(
     };
   }
 
+  // Admin-Only OAR-01..OAR-10 Diagnostic Lineage (`oar:OAR-01`..`oar:OAR-10`)
+  if (options?.laboratoryActive) {
+    const oarProbes = computeLiveOarDiagnostics(engine);
+    for (const probe of oarProbes) {
+      const oarRef = `oar:${probe.issueId}`;
+      const metricDetails = Object.entries(probe.metrics).map(([k, v]) => ({
+        label: k,
+        detail: String(v ?? 'null'),
+      }));
+      const deltaArr = probe.beforeAfterDelta
+        ? [
+            {
+              label: `${probe.beforeAfterDelta.baselineLabel} -> ${probe.beforeAfterDelta.alternativeLabel}`,
+              detail: `Baseline=${probe.beforeAfterDelta.baselineValue ?? 'null'} · Alternative=${probe.beforeAfterDelta.alternativeValue ?? 'null'} · Δ=${probe.beforeAfterDelta.delta ?? 'null'}`,
+              weightOrScore: probe.beforeAfterDelta.delta,
+            },
+          ]
+        : [];
+
+      index[oarRef] = {
+        entityRef: oarRef,
+        target: {
+          id: probe.issueId,
+          label: `${probe.issueId} — ${probe.title}`,
+          entityType: 'Admin Lab Open Analytical Refinement',
+          subtitle: `Families: ${probe.affectedFamilies.join(', ')} · Status: ${probe.severity.replace(/_/g, ' ')}`,
+        },
+        epistemic: wrapWithEpistemicEnvelope(
+          {
+            isExperimental: true,
+            compositeAuthorized: false,
+            trustCeiling: 'provisional',
+          },
+          {
+            conventionTags: ['admin_only_laboratory', 'oar_refinement_probe', probe.issueId],
+            caveats: [
+              'Admin-only Open Analytical Refinement diagnostic. Never exposed to standard consumer paths.',
+              probe.summary,
+            ],
+          }
+        ),
+        metricDefinition: {
+          summary: `${probe.summary} Live finding: ${probe.liveChartFinding}`,
+          measurementState:
+            probe.severity === 'blocked_missing_inputs' ? 'provisional' : 'measured',
+          trustCeiling: 'provisional',
+          conventionBindings: [...probe.affectedFamilies],
+        },
+        evidenceObservations: metricDetails.slice(0, 8).map((m, idx) => ({
+          evidenceId: `${probe.issueId}-m-${idx}`,
+          code: probe.issueId,
+          label: m.label,
+          valueSummary: m.detail,
+          sourceDataset: 'DEV08-B Admin Lab Comparator',
+          trust: 'provisional',
+        })),
+        supportingVsConstraining: {
+          supporting: [...deltaArr, ...metricDetails.slice(0, 4)],
+          constraining:
+            probe.severity === 'blocked_missing_inputs'
+              ? [{ label: 'Missing Inputs Gate', detail: probe.liveChartFinding }]
+              : [{ label: 'Methodological Caveat', detail: probe.summary }],
+        },
+        modificationTrail: [],
+        mathematicalScaleRules: {
+          scaleRange: 'Quarantined Sensitivity Probe (empiricalStatus: not_validated)',
+          compositeAuthorized: false,
+          compositeNote: 'Canonical consumer composites remain strictly null.',
+          guardRules: [
+            'Admin Laboratory isolation enforced (is_admin === true)',
+            'Zero live API calls or consumer score mutation',
+          ],
+        },
+        dependabilityAndCaveats: {
+          issuesTriggered: [probe.liveChartFinding],
+          sensitivityNotes: probe.beforeAfterDelta
+            ? [
+                `${probe.beforeAfterDelta.baselineLabel} (${probe.beforeAfterDelta.baselineValue}) vs ${probe.beforeAfterDelta.alternativeLabel} (${probe.beforeAfterDelta.alternativeValue})`,
+              ]
+            : [],
+          oarRefs: [probe.issueId],
+        },
+        crossLinks: [
+          {
+            label: 'Refinement Workbench',
+            pillar: 'laboratory',
+            view: 'refinements',
+            entityRef: oarRef,
+          },
+          {
+            label: 'Model Sandbox',
+            pillar: 'laboratory',
+            view: 'sandbox',
+          },
+          ...probe.affectedEntityRefs.slice(0, 3).map((ref) => ({
+            label: `Inspect ${ref}`,
+            pillar: ref.startsWith('house:')
+              ? 'entities'
+              : ref.startsWith('config:')
+              ? 'configurations'
+              : 'entities',
+            view: ref.startsWith('house:')
+              ? 'houses'
+              : ref.startsWith('config:')
+              ? 'yogas-doshas'
+              : ref.startsWith('ascendant:')
+              ? 'ascendant'
+              : 'planets',
+            entityRef: ref,
+          })),
+        ],
+      };
+    }
+  }
+
   return index;
 }
 
@@ -841,6 +958,9 @@ export function resolveLineageEntity(
   entityRef: string,
   options?: { laboratoryActive?: boolean }
 ): LineageInspectionPayload | null {
+  if (entityRef.startsWith('oar:') && !options?.laboratoryActive) {
+    return null;
+  }
   const item = index[entityRef];
   if (!item) return null;
   if (options?.laboratoryActive) {

@@ -1,11 +1,19 @@
 import React, { useMemo, useState } from 'react';
-import { AlertCircle, ArrowUpRight, FlaskConical, ShieldAlert, ShieldCheck } from 'lucide-react';
+import { AlertCircle, ArrowUpRight, ShieldAlert, ShieldCheck } from 'lucide-react';
 import Tooltip from '../Tooltip';
 import AnalyticalDataGrid, { BlockedCellValue, type AnalyticalGridColumn } from './AnalyticalDataGrid';
 import DependencyFlowView from './DependencyFlowView';
 import DiscreteHeatMatrix, { type HeatMatrixCell } from './DiscreteHeatMatrix';
 import DualChannelComparator from './DualChannelComparator';
 import EpistemicBadgeInline from './EpistemicBadgeInline';
+import {
+  buildLabHouseColumns,
+  buildLabPlanetColumns,
+  LabAscendantOverlayStrip,
+  LabConfigOverlayBadge,
+} from './lab/LabComparisonColumn';
+import ExperimentalModelSandboxView from './lab/ExperimentalModelSandboxView';
+import RefinementWorkbenchView from './lab/RefinementWorkbenchView';
 import MultiClockSwimlane, { type ClockLaneTrack, type TemporalWindowMarker } from './MultiClockSwimlane';
 import VectorAxisStrip, { type VectorAxisItem } from './VectorAxisStrip';
 import {
@@ -19,6 +27,9 @@ import {
   type ChartIntelligenceSliceKey,
   type ChartIntelligenceViewId,
   type EpistemicEnvelopeClient,
+  type LabConfigOverlayEntryClient,
+  type LabHouseOverlayEntryClient,
+  type LabPlanetOverlayEntryClient,
 } from './intelligenceTypes';
 
 type AnyRec = Record<string, unknown>;
@@ -301,8 +312,9 @@ const SynthesisView: React.FC<{
 const PlanetsView: React.FC<{
   data: AnyRec;
   houseFrame: ChartIntelligenceHouseFrame;
+  isLabMode?: boolean;
   onInspectEntity: (ref: string) => void;
-}> = ({ data, houseFrame, onInspectEntity }) => {
+}> = ({ data, houseFrame, isLabMode, onInspectEntity }) => {
   const classical = asArr(data.classicalPlanets);
   const nodes = asArr(data.lunarNodes);
   const [lens, setLens] = useState<'all' | 'classical' | 'nodes'>('all');
@@ -444,6 +456,17 @@ const PlanetsView: React.FC<{
     },
   ];
 
+  const labOverlayRec = isLabMode ? asRec(data.labOverlay) : null;
+  if (labOverlayRec && labOverlayRec.laboratoryActive === true) {
+    const planetOverlays = asRec(labOverlayRec.planets) as Record<string, LabPlanetOverlayEntryClient>;
+    columns.push(
+      ...buildLabPlanetColumns<PlanetRow>({
+        planetOverlays,
+        onInspectOar: onInspectEntity,
+      })
+    );
+  }
+
   const activeClassical =
     classical.find((p) => String(p.planet) === selectedPlanet) || classical[0];
   const vectorAxes: VectorAxisItem[] = asArr(activeClassical?.phiDimensions).map((d) => ({
@@ -532,11 +555,13 @@ const PlanetsView: React.FC<{
 // ─── 3. Ascendant Triad (entities / ascendant) ───────────────────────────────
 const AscendantView: React.FC<{
   data: AnyRec;
+  isLabMode?: boolean;
   onInspectEntity: (ref: string) => void;
-}> = ({ data, onInspectEntity }) => {
+}> = ({ data, isLabMode, onInspectEntity }) => {
   const asc = asRec(data.ascendant);
   const ahiVector = asArr(data.ahiVector);
   const lagnesh = String(data.lagneshPlanet || '—');
+  const labAsc = isLabMode ? asRec(data.labOverlay) : null;
 
   const axes: VectorAxisItem[] = ahiVector.map((slot) => ({
     id: String(slot.dimensionId || slot.symbol),
@@ -571,6 +596,17 @@ const AscendantView: React.FC<{
         </button>
       </div>
 
+      {labAsc && labAsc.laboratoryActive === true && (
+        <LabAscendantOverlayStrip
+          ahiPresetA={typeof labAsc.ahiPresetA === 'number' ? labAsc.ahiPresetA : null}
+          ahiPresetB={typeof labAsc.ahiPresetB === 'number' ? labAsc.ahiPresetB : null}
+          oar09Delta={typeof labAsc.oar09Delta === 'number' ? labAsc.oar09Delta : null}
+          oarPins={asArr<string>(labAsc.oarPins)}
+          blockedReason={typeof labAsc.blockedReason === 'string' ? labAsc.blockedReason : null}
+          onInspectOar={onInspectEntity}
+        />
+      )}
+
       <div className="rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] p-5">
         <VectorAxisStrip
           title="Ascendant Health Index (AHI 8-Dimension Structural Vector)"
@@ -586,8 +622,9 @@ const AscendantView: React.FC<{
 const HousesView: React.FC<{
   data: AnyRec;
   houseFrame: ChartIntelligenceHouseFrame;
+  isLabMode?: boolean;
   onInspectEntity: (ref: string) => void;
-}> = ({ data, houseFrame, onInspectEntity }) => {
+}> = ({ data, houseFrame, isLabMode, onInspectEntity }) => {
   const houses = asArr(data.houses);
 
   const columns: AnalyticalGridColumn<AnyRec>[] = [
@@ -651,6 +688,17 @@ const HousesView: React.FC<{
       },
     },
   ];
+
+  const labHouseRec = isLabMode ? asRec(data.labOverlay) : null;
+  if (labHouseRec && labHouseRec.laboratoryActive === true) {
+    const houseOverlays = asRec(labHouseRec.houses) as Record<string, LabHouseOverlayEntryClient>;
+    columns.push(
+      ...buildLabHouseColumns<AnyRec>({
+        houseOverlays,
+        onInspectOar: onInspectEntity,
+      })
+    );
+  }
 
   return (
     <div className="space-y-5">
@@ -942,11 +990,18 @@ const StructuralFlowView: React.FC<{
 const ConfigurationsView: React.FC<{
   mode: 'yogas-doshas' | 'modifications' | 'conflicts';
   data: AnyRec;
+  isLabMode?: boolean;
   onInspectEntity: (ref: string) => void;
-}> = ({ mode, data, onInspectEntity }) => {
+}> = ({ mode, data, isLabMode, onInspectEntity }) => {
   if (mode === 'yogas-doshas') {
     const yogas = asArr(data.yogas);
     const doshas = asArr(data.doshas);
+    const labCfgRec = isLabMode ? asRec(data.labOverlay) : null;
+    const configOverlays =
+      labCfgRec && labCfgRec.laboratoryActive === true
+        ? (asRec(labCfgRec.configs) as Record<string, LabConfigOverlayEntryClient>)
+        : null;
+
     return (
       <div className="space-y-6">
         <div className="rounded-2xl border border-[#3D3830]/12 bg-[#F1ECE3]/75 p-4 text-xs text-[#5C5449]">
@@ -959,10 +1014,17 @@ const ConfigurationsView: React.FC<{
           </h3>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
             {yogas.map((y) => (
-              <button
+              <div
                 key={String(y.configurationId)}
-                type="button"
+                role="button"
+                tabIndex={0}
                 onClick={() => onInspectEntity(String(y.entityRef))}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    onInspectEntity(String(y.entityRef));
+                  }
+                }}
                 className="rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] p-4 text-left hover:border-[#2D6A4F]/45 transition-colors cursor-pointer space-y-2 text-xs"
               >
                 <div className="flex items-start justify-between gap-2">
@@ -980,7 +1042,13 @@ const ConfigurationsView: React.FC<{
                   Strict view: {humanize(y.strictViewQualificationState)} · Trust:{' '}
                   {String(y.dependabilityCeiling)}
                 </p>
-              </button>
+                {configOverlays && (
+                  <LabConfigOverlayBadge
+                    entry={configOverlays[String(y.entityRef)]}
+                    onInspectOar={onInspectEntity}
+                  />
+                )}
+              </div>
             ))}
           </div>
         </div>
@@ -1022,6 +1090,12 @@ const ConfigurationsView: React.FC<{
                     originalSummary={d.originalConditionSummary ? String(d.originalConditionSummary) : undefined}
                     mechanismType={mech}
                   />
+                  {configOverlays && (
+                    <LabConfigOverlayBadge
+                      entry={configOverlays[String(d.entityRef)]}
+                      onInspectOar={onInspectEntity}
+                    />
+                  )}
                 </div>
               );
             })}
@@ -1433,75 +1507,6 @@ const DependabilityView: React.FC<{
   );
 };
 
-const LaboratoryView: React.FC<{
-  mode: 'sandbox' | 'refinements';
-  data: AnyRec;
-}> = ({ mode, data }) => {
-  const items = asArr(mode === 'sandbox' ? data.models : data.refinementRegister);
-
-  const columns: AnalyticalGridColumn<AnyRec>[] = [
-    {
-      key: 'id',
-      label: 'Spec / OAR ID',
-      sticky: true,
-      sortValue: (item) => String(item.modelId || item.issueId || item.id || ''),
-      render: (item) => (
-        <span className="font-['JetBrains_Mono',monospace] font-medium text-[#5D3A58]">
-          {String(item.modelId || item.issueId || item.id || 'Spec')}
-        </span>
-      ),
-    },
-    {
-      key: 'title',
-      label: 'Title',
-      render: (item) => String(item.title || item.name || item.formulaName || 'Analytical Spec'),
-    },
-    {
-      key: 'status',
-      label: 'Epistemic Status',
-      render: (item) => (
-        <EpistemicBadgeInline
-          category={mode === 'sandbox' ? 'experimental' : 'provisional'}
-          compact
-          labelOverride={String(item.status || item.approvalStatus || 'quarantined')}
-        />
-      ),
-    },
-    {
-      key: 'rationale',
-      label: 'Summary',
-      render: (item) => (
-        <span className="line-clamp-2 max-w-md">
-          {String(item.description || item.summary || item.rationale || '')}
-        </span>
-      ),
-    },
-  ];
-
-  return (
-    <div className="space-y-4">
-      <div className="rounded-2xl border border-dashed border-[#5D3A58]/50 bg-[#F6EEF4] p-4 flex items-center gap-2.5 text-xs text-[#5D3A58]">
-        <FlaskConical className="h-4 w-4 shrink-0" />
-        <span>
-          <strong>Admin Analytical Laboratory ({String(data.registerVersion || 'DEV08-A')}):</strong>{' '}
-          Quarantined experimental specs & Open Analytical Refinements (`empiricalStatus: not_validated`). Strictly hidden from standard user paths.
-        </span>
-      </div>
-
-      <AnalyticalDataGrid
-        rows={items}
-        columns={columns}
-        getRowKey={(item, idx) => String(item.modelId || item.issueId || item.id || idx)}
-        caption={
-          mode === 'sandbox'
-            ? 'Experimental Mathematical Models (DEV08-A Quarantine)'
-            : 'Open Analytical Refinement Register (OAR-01..10)'
-        }
-      />
-    </div>
-  );
-};
-
 // ─── Master Workspace View Switcher ──────────────────────────────────────────
 export interface IntelligenceViewRendererProps {
   viewId: ChartIntelligenceViewId;
@@ -1510,6 +1515,7 @@ export interface IntelligenceViewRendererProps {
   epistemic: EpistemicEnvelopeClient | null;
   bridge: BridgeProvenanceClient | null;
   houseFrame: ChartIntelligenceHouseFrame;
+  isLabMode?: boolean;
   onInspectEntity: (entityRef: string) => void;
   onNavigateView: (pillar: ChartIntelligencePillarId, view: ChartIntelligenceViewId) => void;
 }
@@ -1521,6 +1527,7 @@ const IntelligenceViewRenderer: React.FC<IntelligenceViewRendererProps> = ({
   epistemic,
   bridge,
   houseFrame,
+  isLabMode,
   onInspectEntity,
   onNavigateView,
 }) => {
@@ -1565,13 +1572,27 @@ const IntelligenceViewRenderer: React.FC<IntelligenceViewRendererProps> = ({
       )}
       {viewId === 'dependability' && <DependabilityView data={data} bridge={bridge} />}
       {viewId === 'planets' && (
-        <PlanetsView data={data} houseFrame={houseFrame} onInspectEntity={onInspectEntity} />
+        <PlanetsView
+          data={data}
+          houseFrame={houseFrame}
+          isLabMode={isLabMode}
+          onInspectEntity={onInspectEntity}
+        />
       )}
       {viewId === 'ascendant' && (
-        <AscendantView data={data} onInspectEntity={onInspectEntity} />
+        <AscendantView
+          data={data}
+          isLabMode={isLabMode}
+          onInspectEntity={onInspectEntity}
+        />
       )}
       {viewId === 'houses' && (
-        <HousesView data={data} houseFrame={houseFrame} onInspectEntity={onInspectEntity} />
+        <HousesView
+          data={data}
+          houseFrame={houseFrame}
+          isLabMode={isLabMode}
+          onInspectEntity={onInspectEntity}
+        />
       )}
       {viewId === 'vargas' && <VargasView data={data} onInspectEntity={onInspectEntity} />}
       {(viewId === 'dispositors' || viewId === 'criticality') && (
@@ -1585,6 +1606,7 @@ const IntelligenceViewRenderer: React.FC<IntelligenceViewRendererProps> = ({
         <ConfigurationsView
           mode={viewId}
           data={data}
+          isLabMode={isLabMode}
           onInspectEntity={onInspectEntity}
         />
       )}
@@ -1602,8 +1624,11 @@ const IntelligenceViewRenderer: React.FC<IntelligenceViewRendererProps> = ({
           onInspectEntity={onInspectEntity}
         />
       )}
-      {(viewId === 'sandbox' || viewId === 'refinements') && (
-        <LaboratoryView mode={viewId} data={data} />
+      {viewId === 'sandbox' && isLabMode && (
+        <ExperimentalModelSandboxView data={data} onInspectEntity={onInspectEntity} />
+      )}
+      {viewId === 'refinements' && isLabMode && (
+        <RefinementWorkbenchView data={data} onInspectEntity={onInspectEntity} />
       )}
       {/* Fallback if sliceKey mapped unexpectedly */}
       {!sliceKey && (

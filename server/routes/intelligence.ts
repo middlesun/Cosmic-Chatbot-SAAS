@@ -1,5 +1,6 @@
 import { Router, type Response } from 'express';
 import { getSupabaseAdmin } from '../lib/supabaseAdmin';
+import { logger } from '../lib/logger';
 import { requireAuth, type AuthenticatedRequest } from '../middleware/auth';
 import { checkRateLimit } from '../services/abuseGuard';
 import { getOrFetchDailyTransits, isAstrologyApiConfigured } from '../services/astrologyApi';
@@ -14,6 +15,8 @@ import {
   assertAdminLaboratoryAccess,
   buildAllNatalSlicesMap,
   buildDeterministicTransitSnapshotForDate,
+  buildLabProviderDiffReport,
+  buildLayerAFromCachedAstroWayCalls,
   buildLineageIndex,
   CHART_INTELLIGENCE_BUNDLE_VERSION,
   CHART_INTELLIGENCE_HOUSE_FRAMES,
@@ -43,6 +46,10 @@ import {
   type ChartIntelligenceSummaryResponse,
   type SavedProfileBridgeInput,
 } from '../services/chartIntelligence';
+import {
+  listResumableAstroWaySessions,
+  loadAstroWayBatchSession,
+} from '../services/v2Engine/astrowayCoordinator';
 
 const router = Router();
 
@@ -198,7 +205,7 @@ async function persistSnapshotToSupabase(
         }
       );
   } catch (err) {
-    console.warn('[intelligence] Non-fatal snapshot persistence error:', err);
+    logger.warn('[intelligence] Non-fatal snapshot persistence error', { error: err });
   }
 }
 
@@ -571,6 +578,13 @@ router.get('/profiles/:profileId/lineage', requireAuth, async (req: Authenticate
     return;
   }
 
+  if (entityRef.startsWith('oar:') && !req.appUser.is_admin) {
+    res.status(403).json({
+      error: 'OAR refinement lineage is restricted to platform administrators.',
+    });
+    return;
+  }
+
   const targetDateIso = normalizeTargetDateIso(
     typeof req.query?.targetDateIso === 'string' ? req.query.targetDateIso : undefined
   );
@@ -584,7 +598,7 @@ router.get('/profiles/:profileId/lineage', requireAuth, async (req: Authenticate
     }
 
     const { engine } = await resolveNatalAndTemporalBundle(row, targetDateIso);
-    const index = buildLineageIndex(engine);
+    const index = buildLineageIndex(engine, { laboratoryActive });
     const lineage = resolveLineageEntity(index, entityRef, { laboratoryActive });
 
     if (!lineage) {
@@ -656,6 +670,80 @@ router.get('/profiles/:profileId/lab', requireAuth, async (req: AuthenticatedReq
     });
   }
 });
+
+// ─── 5b. POST /api/intelligence/profiles/:profileId/lab/provider-diff (Admin Only) ─
+async function handleLabProviderDiff(req: AuthenticatedRequest, res: Response): Promise<void> {
+  if (!req.appUser) {
+    res.status(401).json({ error: 'Authentication required' });
+    return;
+  }
+  if (!req.appUser.is_admin) {
+    res.status(403).json({
+      error: 'Cross-provider canonical strength diffing is restricted to platform administrators.',
+    });
+    return;
+  }
+  if (sendRateLimitedIfExceeded(req, res)) return;
+
+  const targetDateIso = normalizeTargetDateIso(
+    typeof req.body?.targetDateIso === 'string'
+      ? req.body.targetDateIso
+      : typeof req.query?.targetDateIso === 'string'
+      ? req.query.targetDateIso
+      : undefined
+  );
+
+  try {
+    const row = await fetchOwnedProfileForBridge(paramStr(req.params.profileId), req.appUser.id);
+    if (!row) {
+      res.status(404).json({ error: 'Profile not found' });
+      return;
+    }
+
+    const { engine } = await resolveNatalAndTemporalBundle(row, targetDateIso);
+
+    // Offline snapshot lookup only — ZERO live paid provider API calls
+    let cachedAstroWaySessionMeta = null;
+    let cachedAstroWayLayerA = null;
+    try {
+      const sessions = await listResumableAstroWaySessions({
+        profileId: row.id,
+        includeCompleted: true,
+      });
+      const matching = sessions.find((s) => s.matchesProfileId) ?? sessions[0] ?? null;
+      if (matching) {
+        const rec = await loadAstroWayBatchSession(matching.sessionId);
+        if (rec && Object.keys(rec.calls || {}).length > 0) {
+          cachedAstroWaySessionMeta = matching;
+          cachedAstroWayLayerA = buildLayerAFromCachedAstroWayCalls({
+            profileId: row.id,
+            sessionId: rec.sessionId,
+            calls: rec.calls,
+          });
+        }
+      }
+    } catch {
+      // Non-fatal offline cache lookup
+    }
+
+    const report = buildLabProviderDiffReport({
+      profileId: row.id,
+      engine,
+      legacyChartJson: row.chart_json ?? null,
+      cachedAstroWayLayerA,
+      cachedAstroWaySessionMeta,
+    });
+
+    res.json(report);
+  } catch (err) {
+    res.status(500).json({
+      error: err instanceof Error ? err.message : 'Failed to compute provider diff report',
+    });
+  }
+}
+
+router.post('/profiles/:profileId/lab/provider-diff', requireAuth, handleLabProviderDiff);
+router.post('/:profileId/lab/provider-diff', requireAuth, handleLabProviderDiff);
 
 // ─── 6. POST /api/intelligence/profiles/:profileId/refresh ───────────────────
 router.post('/profiles/:profileId/refresh', requireAuth, async (req: AuthenticatedRequest, res) => {

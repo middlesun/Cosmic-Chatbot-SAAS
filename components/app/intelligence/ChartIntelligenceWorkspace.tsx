@@ -24,6 +24,7 @@ const WorkspaceShellInner: React.FC = () => {
     targetDate,
     houseFrame,
     isLabMode,
+    canUseLabMode,
     isPreviewMode,
     loadingProfiles,
     loadingSummary,
@@ -143,6 +144,7 @@ const WorkspaceShellInner: React.FC = () => {
                 epistemic={activeSlice?.epistemic || null}
                 bridge={summary?.bridge || null}
                 houseFrame={houseFrame}
+                isLabMode={Boolean(isLabMode && canUseLabMode && !isPreviewMode)}
                 onInspectEntity={openInspector}
                 onNavigateView={handleNavigateView}
               />

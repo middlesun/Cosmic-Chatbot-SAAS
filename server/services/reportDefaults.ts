@@ -1,4 +1,5 @@
 import { getSupabaseAdmin } from '../lib/supabaseAdmin';
+import { logger } from '../lib/logger';
 
 export interface ReportPromptStep {
   stepNumber: number;
@@ -246,35 +247,43 @@ export const DEFAULT_REPORT_CATALOG: DefaultReportSeed[] = [
 ];
 
 let seededCatalogOnce = false;
+let seedCatalogPromise: Promise<void> | null = null;
 
 export async function ensureReportCatalogSeeded(): Promise<void> {
   if (seededCatalogOnce) return;
+  if (seedCatalogPromise) return seedCatalogPromise;
   const supabaseAdmin = getSupabaseAdmin();
   if (!supabaseAdmin) return;
 
-  try {
-    const { count } = await supabaseAdmin
-      .from('report_catalog')
-      .select('id', { count: 'exact', head: true });
+  seedCatalogPromise = (async () => {
+    try {
+      const { count } = await supabaseAdmin
+        .from('report_catalog')
+        .select('id', { count: 'exact', head: true });
 
-    if ((count || 0) === 0) {
-      await supabaseAdmin.from('report_catalog').upsert(
-        DEFAULT_REPORT_CATALOG.map((item) => ({
-          slug: item.slug,
-          name: item.name,
-          category: item.category,
-          short_description: item.short_description,
-          long_description: item.long_description,
-          price_credits: item.price_credits,
-          prompt_chain_json: item.prompt_chain_json,
-          sort_order: item.sort_order,
-          is_active: true,
-        })),
-        { onConflict: 'slug' }
-      );
+      if ((count || 0) === 0) {
+        await supabaseAdmin.from('report_catalog').upsert(
+          DEFAULT_REPORT_CATALOG.map((item) => ({
+            slug: item.slug,
+            name: item.name,
+            category: item.category,
+            short_description: item.short_description,
+            long_description: item.long_description,
+            price_credits: item.price_credits,
+            prompt_chain_json: item.prompt_chain_json,
+            sort_order: item.sort_order,
+            is_active: true,
+          })),
+          { onConflict: 'slug' }
+        );
+      }
+      seededCatalogOnce = true;
+    } catch (err) {
+      logger.warn('[reportDefaults] Seed warning', { error: err });
+    } finally {
+      seedCatalogPromise = null;
     }
-    seededCatalogOnce = true;
-  } catch (err) {
-    console.warn('[reportDefaults] Seed warning:', err);
-  }
+  })();
+
+  return seedCatalogPromise;
 }

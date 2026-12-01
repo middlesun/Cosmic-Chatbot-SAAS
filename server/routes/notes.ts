@@ -2,6 +2,7 @@ import crypto from 'crypto';
 import { Router } from 'express';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { getSupabaseAdmin } from '../lib/supabaseAdmin';
+import { logger } from '../lib/logger';
 import { requireAuth, type AuthenticatedRequest } from '../middleware/auth';
 
 const router = Router();
@@ -295,7 +296,7 @@ router.post('/', requireAuth, async (req: AuthenticatedRequest, res) => {
         return;
       }
 
-      console.error('[notes] Failed to insert note:', error);
+      logger.error('[notes] Failed to insert note', { error });
       res.status(500).json({
         error: error?.message || 'Unable to save note right now.',
       });
@@ -304,7 +305,7 @@ router.post('/', requireAuth, async (req: AuthenticatedRequest, res) => {
 
     res.status(201).json({ note: inserted, alreadySaved: false });
   } catch (err) {
-    console.error('[notes] Unexpected error saving note:', err);
+    logger.error('[notes] Unexpected error saving note', { error: err });
     res.status(500).json({
       error: 'Unable to save note right now.',
     });

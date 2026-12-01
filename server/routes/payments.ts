@@ -127,13 +127,13 @@ router.get('/catalog', requireAuth, async (req: AuthenticatedRequest, res) => {
     getPricingConfig(),
     supabaseAdmin
       .from('credit_transactions')
-      .select('*')
+      .select('id, amount, balance_after, tx_type, description, created_at')
       .eq('user_id', req.appUser.id)
       .order('created_at', { ascending: false })
       .limit(40),
     supabaseAdmin
       .from('payment_orders')
-      .select('*')
+      .select('id, dodo_payment_id, order_type, package_slug, amount_paid, currency, credits_granted, status, created_at')
       .eq('user_id', req.appUser.id)
       .order('created_at', { ascending: false })
       .limit(20),
@@ -344,9 +344,7 @@ function verifyDodoWebhookSignature(
 }
 
 // 3. Dodo Payments Webhook Handler (Raw body required for HMAC signature verification)
-export const dodoWebhookMiddleware = [
-  express.raw({ type: 'application/json' }),
-  async (req: Request, res: Response) => {
+export const dodoWebhookHandler = async (req: Request, res: Response): Promise<void> => {
     const supabaseAdmin = getSupabaseAdmin();
     if (!supabaseAdmin) {
       res.status(503).json({ error: 'Backend unavailable' });
@@ -498,12 +496,16 @@ export const dodoWebhookMiddleware = [
       }
 
       res.json({ received: true, processed: true });
-    } catch (err) {
+  } catch (err) {
       res.status(500).json({
         error: err instanceof Error ? err.message : 'Webhook processing failed',
       });
     }
-  },
+  };
+
+export const dodoWebhookMiddleware = [
+  express.raw({ type: 'application/json' }),
+  dodoWebhookHandler,
 ];
 
 export default router;

@@ -306,7 +306,8 @@ export function normalizeEpistemicCategory(
 ): EpistemicCategoryCode {
   if (explicit) return explicit;
   if (!envelope) return 'classical';
-  const cat = String(envelope.epistemicCategory || '').toLowerCase();
+  const rawRecord = envelope as Record<string, unknown>;
+  const cat = String(envelope.epistemicCategory || rawRecord.category || '').toLowerCase();
   const state = String(envelope.measurementState || '').toLowerCase();
   const trust = String(envelope.trustCeiling || '').toLowerCase();
 
@@ -314,7 +315,7 @@ export function normalizeEpistemicCategory(
   if (cat.includes('experimental') || cat.includes('sandbox')) return 'experimental';
   if (cat.includes('approved') || cat.includes('model')) return 'approved';
   if (cat.includes('vector') || cat.includes('multidimensional')) return 'a08_vector';
-  if (state === 'provisional' || trust === 'provisional') return 'provisional';
+  if (state === 'provisional' || trust === 'provisional' || cat.includes('provisional')) return 'provisional';
   if (cat.includes('verified') || trust === 'usable' || trust === 'verified') return 'verified';
   return 'classical';
 }
@@ -482,4 +483,291 @@ export function sliceKeyToRoute(
   const found = ALL_INTELLIGENCE_VIEWS.find((v) => v.sliceKey === key);
   if (found) return { pillar: found.pillarId, view: found.id };
   return { pillar: 'overview', view: 'synthesis' };
+}
+
+// ─── Phase 6 Admin Laboratory Client Interfaces ──────────────────────────────
+export interface LabPhiPlanetEvaluationClient {
+  planet: string;
+  entityRef: string;
+  dimensions: {
+    'PH-D01': number | null;
+    'PH-D02': number | null;
+    'PH-D03': number | null;
+    'PH-D04': number | null;
+    'PH-D05': number | null;
+  };
+  phiC3Hyb50: number | null;
+  phiC3W25Sensitivity: number | null;
+  phiC5FlrHyb: number | null;
+  floorDelta: number | null;
+  a01: number | null;
+  a02: number | null;
+  partialDiagnosticWithoutShadbala: number | null;
+  sunIssue5Delta: number | null;
+  blockedReason: string | null;
+}
+
+export interface LabAhiEvaluationClient {
+  entityRef: 'ascendant:Ascendant';
+  lagneshPlanet: string | null;
+  canonicalCompositeAhi: null;
+  corePresetAWeights: readonly number[];
+  corePresetBWeights: readonly number[];
+  coreInputs: {
+    ahD01SafetyMargin: number | null;
+    ahD02LagneshPhiA01: number | null;
+    ahD03H1NonOverlap: number | null;
+    ahD04AlignPathways: number | null;
+    ahD05KendraTrikona: number | null;
+    ahD06DciConcentration: number | null;
+    ahD08Resilience: number | null;
+  };
+  ahiPresetA: number | null;
+  ahiPresetB: number | null;
+  oar09Delta: number | null;
+  partialProxyWithoutLagneshShadbala: number | null;
+  flat6BaselineNoLagnesh: number | null;
+  blockedReason: string | null;
+}
+
+export interface LabPaiSubjectEvaluationClient {
+  subject: string;
+  entityRef: string;
+  isNode: boolean;
+  authInputs: Record<string, number | null>;
+  infInputs: Record<string, number | null>;
+  paiAuthA01: number | null;
+  paiAuthGovSensitivity: number | null;
+  paiInfA02: number | null;
+}
+
+export interface LabYsiConfigEvaluationClient {
+  entityRef: string;
+  configurationId: string;
+  name: string;
+  qualificationState: string;
+  conditionCoverageRatio: number;
+  isClusterPrimary: boolean;
+  dimensions: {
+    ysD02Normalized: number | null;
+    ysD02RawRatio: number | null;
+    ysD03Normalized: number | null;
+    ysD04Normalized: number | null;
+    ysD07Distinct: number | null;
+  };
+  ysiGatedHyb50: number | null;
+  blockedReason: string | null;
+}
+
+export interface LabDsiConfigEvaluationClient {
+  entityRef: string;
+  configurationId: string;
+  name: string;
+  qualificationState: string;
+  residualStatus: string;
+  rawDsD02: number | null;
+  origNorm: number | null;
+  residualNormM0: number | null;
+  residualNormPartialProbeM40: number | null;
+  hasI05Cancellation: boolean;
+  hasI06Compensation: boolean;
+  blockedReason: string | null;
+}
+
+export interface LabHouseEvaluationClient {
+  houseNumber: number;
+  entityRef: string;
+  lordPlanet: string | null;
+  lordCapacityNorm: number | null;
+  digPlusDrishtiVirupas: number | null;
+  digDrishtiNorm: number | null;
+  bhavabalaVirupas: number | null;
+  savBindus: number | null;
+  savNorm: number | null;
+  hsNonOverlap352540: number | null;
+  hsComb6040: number | null;
+  delta6040MinusNonOverlap: number | null;
+  constrainingChannelsCount: number;
+  residualConstraintsCount: number;
+  blockedReason: string | null;
+}
+
+export interface LabExperimentalModelsEvaluationClient {
+  registerVersion: string;
+  canonicalComposites: Record<string, null | false>;
+  empiricalStatus: 'not_validated';
+  phiByPlanet: Record<string, LabPhiPlanetEvaluationClient>;
+  nciNodes: Array<{
+    node: 'Rahu' | 'Ketu';
+    entityRef: string;
+    canonicalCompositeNci: null;
+    shadbalaAndBavFabricated: false;
+    nodeConvention: string;
+    dimensionCount: number;
+  }>;
+  ahi: LabAhiEvaluationClient;
+  paiBySubject: Record<string, LabPaiSubjectEvaluationClient>;
+  ysiByConfig: LabYsiConfigEvaluationClient[];
+  dsiByConfig: LabDsiConfigEvaluationClient[];
+  houses: LabHouseEvaluationClient[];
+  houseParetoGroupIds: string[][];
+}
+
+export interface OarDiagnosticProbeClient {
+  issueId: string;
+  title: string;
+  affectedFamilies: string[];
+  status: string;
+  triggered: boolean;
+  severity: 'active_on_chart' | 'informational' | 'blocked_missing_inputs';
+  summary: string;
+  liveChartFinding: string;
+  affectedEntityRefs: string[];
+  metrics: Record<string, string | number | boolean | null>;
+  beforeAfterDelta: {
+    baselineLabel: string;
+    baselineValue: number | null;
+    alternativeLabel: string;
+    alternativeValue: number | null;
+    delta: number | null;
+  } | null;
+}
+
+export interface ZeroVsNullAuditClient {
+  auditId: string;
+  family: string;
+  title: string;
+  subjectRef: string;
+  zeroBehaviorExpected: string;
+  nullBehaviorExpected: string;
+  observedZeroValue: number | null;
+  observedNullValue: number | null;
+  distinctionVerified: boolean;
+  notes: string;
+}
+
+export interface LabPlanetOverlayEntryClient {
+  entityRef: string;
+  phiC3Hyb50: number | null;
+  phiC5FlrHyb: number | null;
+  paiAuthA01: number | null;
+  paiInfA02: number | null;
+  oarPins: string[];
+  blockedReason: string | null;
+}
+
+export interface LabHouseOverlayEntryClient {
+  entityRef: string;
+  hsNonOverlap352540: number | null;
+  hsComb6040: number | null;
+  delta: number | null;
+  oarPins: string[];
+  blockedReason: string | null;
+}
+
+export interface LabConfigOverlayEntryClient {
+  entityRef: string;
+  polarClass: 'yoga' | 'dosha';
+  experimentalScore: number | null;
+  secondaryLabel: string | null;
+  oarPins: string[];
+  blockedReason: string | null;
+}
+
+export interface LabProviderDiffReportClient {
+  profileId: string;
+  generatedAtUtc: string;
+  zeroLiveApiCalls: true;
+  empiricalStatus: 'not_validated';
+  canonicalCompositesAuthorized: false;
+  availableSnapshots: {
+    localV2Canonical: boolean;
+    savedLegacyChartJson: boolean;
+    cachedAstroWaySession: {
+      sessionId: string;
+      status: string;
+      successfulCount: number;
+      totalPlannedCount: number;
+    } | null;
+    cachedFreeAstroApiSummary: boolean;
+  };
+  canonicalStrengthSummary: {
+    chartFingerprint: string;
+    empiricalStatus: string;
+    empiricalBadgeText: string;
+    houseGeometrySummary: {
+      canonicalHouseSystem: string;
+      sripatiVsAstroWayHouse1Swing: {
+        sripatiSign: string | null;
+        sripatiLord: string | null;
+        sripatiMadhyaDeg: number | null;
+        astroWayPlacidusMidpointSign: string | null;
+        astroWayPlacidusMidpointLord: string | null;
+        astroWayPlacidusMidpointMadhyaDeg: number | null;
+        bhavadhipatiSwingVirupas: number | null;
+      };
+    };
+    providerVsCanonicalComparison: {
+      discrepancyCountsByCategory?: Record<string, number>;
+      alignmentChecklist?: Array<{
+        itemId: string;
+        label: string;
+        status: string;
+        notes: string;
+      }>;
+      deltaRows?: Array<{
+        entityType: string;
+        entityId: string;
+        component: string;
+        referenceProvider: string;
+        canonicalValue: number | string | null;
+        referenceValue: number | string | null;
+        deltaVirupas: number | null;
+      }>;
+    };
+    issueRegisterDispositions: Array<{
+      issueNumber: number;
+      title: string;
+      disposition: string;
+      verifiedObservations: string;
+      openExternalBoundary: string;
+    }>;
+  } | null;
+  shadbalaReconciliation: {
+    authoritativeDesignation: string;
+    sunThresholdInvestigation?: {
+      providerSunRupas: number | null;
+      ratioAt5_0Threshold: number | null;
+      ratioAt6_5Threshold: number | null;
+      flipsPassFailStatus: boolean;
+    };
+    perPlanet?: Array<{
+      planet: string;
+      provider: {
+        totalVirupas: number;
+        rupas: number;
+        ratio: number;
+        cheshtaBala: number | null;
+      } | null;
+      legacyLocal: {
+        totalVirupas: number;
+        rupas: number;
+        ratio: number;
+        chestaBala: number;
+      } | null;
+      deltas?: {
+        totalVirupasProviderMinusLocal: number | null;
+        ratioProviderMinusLocal: number | null;
+      };
+    }>;
+    methodologicalInvestigation?: {
+      cheshtaBalaZeroLuminaries?: {
+        detectedOnProvider: boolean;
+        sunProviderCheshta: number | null;
+        moonProviderCheshta: number | null;
+        ishtaKashtaImpactNote: string;
+      };
+    };
+  } | null;
+  limitations: string[];
 }

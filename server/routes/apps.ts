@@ -773,7 +773,10 @@ router.get('/home-summary', requireAuth, async (req: AuthenticatedRequest, res) 
     ? countLivingContextSignals(mergedForHome.life_context_json, mergedForHome.deep_profile_json)
     : countLivingContextSignals(primaryProfile?.life_context_json || null);
 
-  const companionSpecializations = await getCompanionSpecializations().catch(() => undefined);
+  const [companionSpecializations, publicAppsCatalog] = await Promise.all([
+    getCompanionSpecializations().catch(() => undefined),
+    getDynamicMiniAppsPublicCatalog().catch(() => null),
+  ]);
 
   res.json({
     recentConversations,
@@ -790,6 +793,12 @@ router.get('/home-summary', requireAuth, async (req: AuthenticatedRequest, res) 
         ? livingState.preferences.allow_cross_companion_memory !== false
         : true,
     },
+    ...(publicAppsCatalog
+      ? {
+          categories: publicAppsCatalog.categories,
+          apps: publicAppsCatalog.apps,
+        }
+      : {}),
   });
 });
 

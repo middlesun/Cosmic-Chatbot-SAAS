@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { logger } from './logger';
 
 type WaitUntilFn = (promise: Promise<unknown>) => void;
 
@@ -13,7 +14,11 @@ export function scheduleBackgroundTask(task: () => Promise<void>): void {
   if (waitUntil) {
     waitUntil(
       task().catch((err) => {
-        console.error('[backgroundTask] Cloudflare waitUntil task error:', err);
+        logger.dedupedError(
+          'backgroundTask:waitUntil',
+          '[backgroundTask] Cloudflare waitUntil task error',
+          err
+        );
       })
     );
     return;
@@ -21,7 +26,11 @@ export function scheduleBackgroundTask(task: () => Promise<void>): void {
 
   queueMicrotask(() => {
     void task().catch((err) => {
-      console.error('[backgroundTask] Node background task error:', err);
+      logger.dedupedError(
+        'backgroundTask:microtask',
+        '[backgroundTask] Node background task error',
+        err
+      );
     });
   });
 }

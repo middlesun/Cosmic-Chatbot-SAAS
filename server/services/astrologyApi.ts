@@ -2,6 +2,7 @@
 // Handles Geo Location, Timezone with DST, Planets Extended, Vargas, Vimsottari, Shad Bala, and Daily Gochar cache.
 
 import { getSupabaseAdmin } from '../lib/supabaseAdmin';
+import { logger } from '../lib/logger';
 import {
   computeDeterministicSiderealPlanets,
   computeSlowPlanetTransitPairs,
@@ -1102,9 +1103,9 @@ export async function getOrFetchDailyTransits(): Promise<{
         fetchedFromApi = true;
       }
     } catch (err) {
-      console.warn(
-        '[astrologyApi] FreeAstroAPI daily transits fetch failed; using deterministic Sidereal Lahiri ephemeris fallback:',
-        err instanceof Error ? err.message : err
+      logger.warn(
+        '[astrologyApi] FreeAstroAPI daily transits fetch failed; using deterministic Sidereal Lahiri ephemeris fallback',
+        { error: err }
       );
     }
   } else if (isAstrologyApiConfigured()) {
@@ -1120,9 +1121,9 @@ export async function getOrFetchDailyTransits(): Promise<{
         fetchedFromApi = true;
       }
     } catch (err) {
-      console.warn(
-        '[astrologyApi] Daily transits API fetch failed; using deterministic Sidereal Lahiri ephemeris fallback:',
-        err instanceof Error ? err.message : err
+      logger.warn(
+        '[astrologyApi] Daily transits API fetch failed; using deterministic Sidereal Lahiri ephemeris fallback',
+        { error: err }
       );
     }
   }

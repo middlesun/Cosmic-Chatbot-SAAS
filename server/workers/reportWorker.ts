@@ -1,7 +1,6 @@
 import { enrichCompiledChart, formatChartForLLM, type CompiledChartData } from '../services/chartCompiler';
 import { getSupabaseAdmin } from '../lib/supabaseAdmin';
 import { getOrFetchDailyTransits, isAstrologyApiConfigured } from '../services/astrologyApi';
-import { sendReportReadyEmail } from '../services/email';
 import {
   countWords,
   generateFollowUpQuestions,
@@ -11,7 +10,6 @@ import {
   getConsultationModel,
   isOpenRouterConfiguredAsync,
 } from '../services/openrouter';
-import { generateReportPdfBuffer } from '../services/pdfGenerator';
 import { CORE_COUNCIL_CONSTITUTION, resolvePromptModules } from '../services/promptDefaults';
 import {
   getActiveRecipeBySlug,
@@ -19,6 +17,7 @@ import {
 } from '../services/platformSettings';
 import type { ReportPromptStep } from '../services/reportDefaults';
 import { scheduleBackgroundTask } from '../lib/backgroundTask';
+import { logger } from '../lib/logger';
 
 export interface StepOutputRecord {
   stepNumber: number;
@@ -315,6 +314,7 @@ ${transitsText ? `\n${transitsText}` : ''}`,
     const birthSummary = `${profile.birth_date} ${profile.birth_time} · ${profile.birth_city}, ${profile.birth_country}`;
     const pdfModeLabel =
       mode === 'western' ? 'Western Astrology (Tropical)' : 'Vedic Astrology (Sidereal)';
+    const { generateReportPdfBuffer } = await import('../services/pdfGenerator');
     const pdfBuffer = await generateReportPdfBuffer({
       orderId,
       reportTitle: catalogItem.name,
@@ -381,7 +381,7 @@ ${transitsText ? `\n${transitsText}` : ''}`,
         });
       }
     } catch (chatErr) {
-      console.warn('[reportWorker] Report-to-Chat link non-fatal error:', chatErr);
+      logger.warn('[reportWorker] Report-to-Chat link non-fatal error', { error: chatErr });
     }
 
     const pdfDownloadRoute = `/api/reports/orders/${orderId}/pdf`;
@@ -401,6 +401,7 @@ ${transitsText ? `\n${transitsText}` : ''}`,
 
     // Notify user via Resend email
     if (userRow?.email) {
+      const { sendReportReadyEmail } = await import('../services/email');
       void sendReportReadyEmail({
         to: userRow.email,
         name: userRow.full_name,

@@ -5,3 +5,5 @@ export * from './pipelineRunner';
 export * from './sliceProjector';
 export * from './lineageResolver';
 export * from './snapshotCache';
+export * from './labComparator';
+

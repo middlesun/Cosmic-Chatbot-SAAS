@@ -12,6 +12,7 @@ import type {
   IntelligenceProfileMeta,
   IntelligenceSliceResponse,
   IntelligenceSummaryResponse,
+  LabProviderDiffReportClient,
   LineageInspectionPayloadClient,
 } from './intelligenceTypes';
 
@@ -43,6 +44,7 @@ interface IntelligenceContextValue {
   inspectorData: LineageInspectionPayloadClient | null;
   openInspector: (entityRef: string) => void;
   closeInspector: () => void;
+  runLabProviderDiff: () => Promise<LabProviderDiffReportClient | null>;
 }
 
 const IntelligenceContext = createContext<IntelligenceContextValue | undefined>(undefined);
@@ -347,6 +349,32 @@ export const IntelligenceProvider: React.FC<{
     setInspectorOpen(false);
   }, []);
 
+  const runLabProviderDiff = useCallback(async (): Promise<LabProviderDiffReportClient | null> => {
+    if (!canUseLabMode || isPreviewMode || !activeProfileId) {
+      return null;
+    }
+    const token = await getAccessToken();
+    if (!token) {
+      throw new Error('Authentication token required for admin provider diff.');
+    }
+    const res = await fetch(
+      `/api/intelligence/profiles/${activeProfileId}/lab/provider-diff`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ targetDateIso: targetDate }),
+      }
+    );
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(json.error || 'Failed to compute cross-provider diff.');
+    }
+    return json as LabProviderDiffReportClient;
+  }, [activeProfileId, canUseLabMode, getAccessToken, isPreviewMode, targetDate]);
+
   const value = useMemo<IntelligenceContextValue>(
     () => ({
       profiles,
@@ -376,6 +404,7 @@ export const IntelligenceProvider: React.FC<{
       inspectorData,
       openInspector,
       closeInspector,
+      runLabProviderDiff,
     }),
     [
       profiles,
@@ -402,6 +431,7 @@ export const IntelligenceProvider: React.FC<{
       inspectorData,
       openInspector,
       closeInspector,
+      runLabProviderDiff,
     ]
   );
 

@@ -179,6 +179,8 @@ export interface HomeSummaryResponse {
     memoryPaused: boolean;
     allowCrossCompanionMemory: boolean;
   };
+  categories?: MiniAppCategoryRecord[];
+  apps?: MiniAppDefinition[];
 }
 
 export const DEFAULT_MINI_APP_CATEGORY_RECORDS: MiniAppCategoryRecord[] = [

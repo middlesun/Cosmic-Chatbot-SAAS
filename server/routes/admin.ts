@@ -7,6 +7,7 @@ import {
 import crypto from 'crypto';
 import { Router } from 'express';
 import { getSupabaseAdmin, isSupabaseServerConfigured } from '../lib/supabaseAdmin';
+import { logger } from '../lib/logger';
 import {
   isPrimaryAdminEmail,
   requireAdmin,
@@ -391,7 +392,7 @@ async function ensureDefaultPromptsSeeded(): Promise<void> {
     }
     defaultPromptsSeeded = true;
   } catch (err) {
-    console.warn('[admin] Prompt seed warning:', err);
+    logger.warn('[admin] Prompt seed warning', { error: err });
   }
 }
 

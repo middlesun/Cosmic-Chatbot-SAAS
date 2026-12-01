@@ -28,6 +28,12 @@ import {
 } from '../analyticalKernel';
 import { Q02_CLASSICAL_PLANETS, Q02_DIMENSION_IDS, Q02_LUNAR_NODES } from '../analyticalKernel/q02Types';
 import { wrapWithEpistemicEnvelope } from './accessPolicy';
+import {
+  buildLabOverlaysForSlices,
+  computeLiveOarDiagnostics,
+  evaluateAllExperimentalModelsOnChart,
+  runZeroVsNullAudits,
+} from './labComparator';
 import type { ChartIntelligenceEngineResult } from './pipelineRunner';
 import type {
   ChartIntelligenceHouseFrame,
@@ -432,6 +438,18 @@ function projectPlanetsSlice(
       )
     : [];
 
+  const labOverlayData = laboratoryActive
+    ? (() => {
+        const overlays = buildLabOverlaysForSlices(engine);
+        return {
+          laboratoryActive: true as const,
+          empiricalStatus: overlays.empiricalStatus,
+          compositeAuthorized: overlays.compositeAuthorized,
+          planets: overlays.planets,
+        };
+      })()
+    : undefined;
+
   return {
     epistemic: wrapWithEpistemicEnvelope(
       {
@@ -461,6 +479,7 @@ function projectPlanetsSlice(
         paiRankingsCount: q04?.expandedForensic.compatibleRankings?.length ?? 0,
       },
       canonicalStrengthSummary: canonicalStrength?.focused_consumption ?? null,
+      ...(labOverlayData ? { labOverlay: labOverlayData } : {}),
     },
   };
 }
@@ -536,13 +555,24 @@ function projectAscendantSlice(
       experimentalEvaluations: laboratoryActive
         ? fsp?.compositeAhiAndReleaseEligibility.experimentalEvaluations ?? []
         : [],
+      ...(laboratoryActive
+        ? {
+            labOverlay: {
+              laboratoryActive: true as const,
+              empiricalStatus: 'not_validated' as const,
+              compositeAuthorized: false as const,
+              ...buildLabOverlaysForSlices(engine).ascendant,
+            },
+          }
+        : {}),
     },
   };
 }
 
 function projectHousesSlice(
   engine: ChartIntelligenceEngineResult,
-  houseFrame: ChartIntelligenceHouseFrame
+  houseFrame: ChartIntelligenceHouseFrame,
+  laboratoryActive: boolean
 ): ProjectedSlicePayload {
   const { compiledChart, k08, q07q08 } = engine;
   const vedic = compiledChart?.layerBMaster.frames.vedicLahiri.data;
@@ -660,6 +690,16 @@ function projectHousesSlice(
       sripatiAvailable: engine.bridge.bridgeReport.houseFrameSupport.sripati,
       placidusKpAvailable: engine.bridge.bridgeReport.houseFrameSupport.placidusKp,
       houses,
+      ...(laboratoryActive
+        ? {
+            labOverlay: {
+              laboratoryActive: true as const,
+              empiricalStatus: 'not_validated' as const,
+              compositeAuthorized: false as const,
+              houses: buildLabOverlaysForSlices(engine).houses,
+            },
+          }
+        : {}),
     },
   };
 }
@@ -828,7 +868,10 @@ function projectStructuralSlice(engine: ChartIntelligenceEngineResult): Projecte
   };
 }
 
-function projectYogasDoshasSlice(engine: ChartIntelligenceEngineResult): ProjectedSlicePayload {
+function projectYogasDoshasSlice(
+  engine: ChartIntelligenceEngineResult,
+  laboratoryActive: boolean
+): ProjectedSlicePayload {
   const { q05q06 } = engine;
   const expanded = q05q06?.expandedForensic;
   const norm = q05q06?.normalizedCanonical;
@@ -943,6 +986,16 @@ function projectYogasDoshasSlice(engine: ChartIntelligenceEngineResult): Project
       clusters: expanded?.clusters ?? [],
       coexistenceInteractions: norm?.coexistenceInteractions ?? [],
       dualViews: norm?.dualViews ?? null,
+      ...(laboratoryActive
+        ? {
+            labOverlay: {
+              laboratoryActive: true as const,
+              empiricalStatus: 'not_validated' as const,
+              compositeAuthorized: false as const,
+              configs: buildLabOverlaysForSlices(engine).yogasDoshas,
+            },
+          }
+        : {}),
     },
   };
 }
@@ -1168,6 +1221,8 @@ function projectTemporalSlice(engine: ChartIntelligenceEngineResult): ProjectedS
 
 function projectLabModelsSlice(engine: ChartIntelligenceEngineResult): ProjectedSlicePayload {
   const { q02, q03, q04, q05q06 } = engine;
+  const modelsEvaluation = evaluateAllExperimentalModelsOnChart(engine);
+  const zeroVsNullAudits = runZeroVsNullAudits(engine, modelsEvaluation);
 
   return {
     epistemic: wrapWithEpistemicEnvelope(
@@ -1184,9 +1239,12 @@ function projectLabModelsSlice(engine: ChartIntelligenceEngineResult): Projected
     ),
     data: {
       registerVersion: DEV08A_CLOSURE_VERSION,
+      canonicalComposites: modelsEvaluation.canonicalComposites,
       models: Object.values(DEV08A_EXPERIMENTAL_MATHEMATICAL_MODEL_REGISTER.modelsById),
       recommendedByFamily:
         DEV08A_EXPERIMENTAL_MATHEMATICAL_MODEL_REGISTER.recommendedExperimentalIdByFamily,
+      modelsEvaluation,
+      zeroVsNullAudits,
       liveChartSandboxEvaluations: {
         q02PhiPolicies: q02?.expandedForensic.experimentalLaboratory.defaultCandidatePolicyEvaluations ?? [],
         q03AhiEvaluations:
@@ -1206,6 +1264,7 @@ function projectLabModelsSlice(engine: ChartIntelligenceEngineResult): Projected
 
 function projectLabRefinementsSlice(engine: ChartIntelligenceEngineResult): ProjectedSlicePayload {
   const { q07q08 } = engine;
+  const oarDiagnostics = computeLiveOarDiagnostics(engine);
 
   return {
     epistemic: wrapWithEpistemicEnvelope(
@@ -1223,6 +1282,7 @@ function projectLabRefinementsSlice(engine: ChartIntelligenceEngineResult): Proj
     data: {
       registerVersion: DEV08A_CLOSURE_VERSION,
       refinementRegister: DEV08A_OUTSTANDING_REFINEMENT_REGISTER,
+      oarDiagnostics,
       canonicalStrengthIssues:
         q07q08?.sharedMetadata.canonicalStrengthIssueRegister ?? [],
       carryForwardRegister: q07q08?.sharedMetadata.carryForwardRegister ?? [],
@@ -1263,7 +1323,7 @@ export function projectChartIntelligenceSlice(
     case 'ascendant':
       return projectAscendantSlice(engine, laboratoryActive);
     case 'houses':
-      return projectHousesSlice(engine, houseFrame);
+      return projectHousesSlice(engine, houseFrame, laboratoryActive);
     case 'vargas':
       return projectVargasSlice(engine);
     case 'dispositors':
@@ -1271,7 +1331,7 @@ export function projectChartIntelligenceSlice(
     case 'structural':
       return projectStructuralSlice(engine);
     case 'yogas_doshas':
-      return projectYogasDoshasSlice(engine);
+      return projectYogasDoshasSlice(engine, laboratoryActive);
     case 'modifications':
       return projectModificationsSlice(engine);
     case 'conflicts':
