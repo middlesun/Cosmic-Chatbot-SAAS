@@ -106,7 +106,7 @@ export const HouseIntelligenceWorkspace: React.FC<HouseIntelligenceWorkspaceProp
 
   const frameNotice = (
     <div className="rounded-2xl border border-[#DED6C8] bg-[#EBE5DA]/65 px-4 py-3 text-xs text-[#716B60] flex flex-wrap items-center justify-between gap-2">
-      <div>
+      <div className="min-w-0 flex-1">
         <strong className="font-semibold text-[#302E29]">Frame Separation Enforced:</strong>{' '}
         Active frame is <strong className="text-[#302E29] capitalize">{humanize(houseFrame)}</strong>.{' '}
         <JyotishTerm term="Bhavabala">Bhavabala</JyotishTerm>,{' '}
@@ -114,7 +114,7 @@ export const HouseIntelligenceWorkspace: React.FC<HouseIntelligenceWorkspaceProp
         <JyotishTerm term="KP Sub-Lord">KP Sub-Lord</JyotishTerm> cusps remain strictly isolated without cross-frame averaging.
       </div>
       {shiftedHouseCount > 0 && (
-        <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[11px] text-[#7A5E21]">
+        <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[11px] font-medium text-[#7A5E21] whitespace-nowrap shrink-0">
           {shiftedHouseCount} house{shiftedHouseCount > 1 ? 's' : ''} shifted vs Whole-Sign
         </span>
       )}
@@ -132,7 +132,7 @@ export const HouseIntelligenceWorkspace: React.FC<HouseIntelligenceWorkspaceProp
         const hn = Number(h.houseNumber);
         return (
           <div className="flex flex-col">
-            <span className="font-['JetBrains_Mono',monospace] font-semibold text-[#A68B5E]">
+            <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums font-semibold text-[#A68B5E]">
               H{hn} · {formatShortSign(h.activeFrameSign || h.wholeSignName)}
             </span>
             <span className="text-[10.5px] text-[#716B60]">
@@ -150,7 +150,7 @@ export const HouseIntelligenceWorkspace: React.FC<HouseIntelligenceWorkspaceProp
         <span>
           {GRAHA_SYMBOLS[String(h.bhaveshaSubject)] || ''} {String(h.bhaveshaSubject || '—')}
           {h.bhaveshaPlacedInHouse != null ? (
-            <span className="font-['JetBrains_Mono',monospace] text-[11px] text-[#716B60]">
+            <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[11px] text-[#716B60]">
               {' '}
               → H{String(h.bhaveshaPlacedInHouse)}
             </span>
@@ -169,7 +169,7 @@ export const HouseIntelligenceWorkspace: React.FC<HouseIntelligenceWorkspaceProp
         const r = asNum(h.bhavabalaRupas);
         if (v === null) return <BlockedCellValue />;
         return (
-          <span className="font-['JetBrains_Mono',monospace] tabular-nums">
+          <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums">
             {Math.round(v)}v{r !== null ? ` (${r.toFixed(1)}R)` : ''}
           </span>
         );
@@ -187,7 +187,7 @@ export const HouseIntelligenceWorkspace: React.FC<HouseIntelligenceWorkspaceProp
         const cls =
           sav >= 30 ? 'text-[#477D64]' : sav < 25 ? 'text-[#A65349]' : 'text-[#302E29]';
         return (
-          <span className={`font-['JetBrains_Mono',monospace] tabular-nums font-semibold ${cls}`}>
+          <span className={`font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums font-semibold ${cls}`}>
             {sav} pt
           </span>
         );
@@ -339,17 +339,17 @@ export const HouseIntelligenceWorkspace: React.FC<HouseIntelligenceWorkspaceProp
                 className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-4 hover:border-[#A68B5E] transition-colors cursor-pointer space-y-2 text-xs"
               >
                 <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <p className="font-['JetBrains_Mono',monospace] text-[11px] font-semibold text-[#A68B5E]">
+                  <div className="min-w-0 flex-1">
+                    <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[11px] font-semibold text-[#A68B5E]">
                       House {hn} · {formatShortSign(h.activeFrameSign || h.wholeSignName)}
                     </p>
-                    <p className="font-['Manrope',sans-serif] text-[15px] font-semibold text-[#302E29]">
+                    <p className="ci-display text-[15px] font-semibold text-[#302E29]">
                       {HOUSE_MEANINGS[hn]?.theme || `House ${hn}`}
                     </p>
                   </div>
                   <ArrowUpRight className="h-3.5 w-3.5 text-[#A68B5E] shrink-0" />
                 </div>
-                <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-[#716B60] font-['JetBrains_Mono',monospace] tabular-nums">
+                <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-[#716B60] font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums">
                   <span>Lord: {String(h.bhaveshaSubject || '—')} (H{String(h.bhaveshaPlacedInHouse ?? '—')})</span>
                   <span>SAV: {h.savBindus != null ? String(h.savBindus) : '—'}</span>
                 </div>
@@ -439,7 +439,7 @@ export const HouseIntelligenceWorkspace: React.FC<HouseIntelligenceWorkspaceProp
 
         <CapacityIntegrityScatterplot
           title="Twelve Houses: SAV Bindu Density vs. Bhavabala Strength"
-          subtitle="Two independent strength scales plotted side-by-side without composite averaging"
+          subtitle="Two independent strength scales plotted side-by-side without averaging into a single score"
           points={scatterPoints}
           xLabel="Sarvashtakavarga Bindus (Normalized / 42)"
           yLabel="Bhavabala Virupas (Normalized / 620)"
@@ -461,10 +461,10 @@ export const HouseIntelligenceWorkspace: React.FC<HouseIntelligenceWorkspaceProp
                 className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-4 hover:border-[#477D64]/60 cursor-pointer space-y-2 text-xs"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-['JetBrains_Mono',monospace] font-semibold text-[#477D64]">
+                  <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums font-semibold text-[#477D64] min-w-0">
                     #{idx + 1} · H{hn} {formatShortSign(h.activeFrameSign || h.wholeSignName)}
                   </span>
-                  <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[#302E29] font-semibold">
+                  <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[#302E29] font-semibold whitespace-nowrap shrink-0">
                     {bb !== null ? `${Math.round(bb)}v` : '—'} · {sav !== null ? `${sav} pt` : '—'}
                   </span>
                 </div>
@@ -510,22 +510,23 @@ export const HouseIntelligenceWorkspace: React.FC<HouseIntelligenceWorkspaceProp
                 className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-4 sm:p-5 hover:border-[#C47C6E] cursor-pointer space-y-3 text-xs"
               >
                 <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <p className="font-['JetBrains_Mono',monospace] text-[11px] font-semibold text-[#A65349]">
+                  <div className="min-w-0 flex-1">
+                    <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[11px] font-semibold text-[#A65349]">
                       House {hn} · {formatShortSign(h.wholeSignName)}
                       {isDusthana ? ' · Trik / Dusthana' : ''}
                     </p>
-                    <h3 className="font-['Manrope',sans-serif] text-[16px] font-semibold text-[#302E29]">
+                    <h3 className="ci-display text-[16px] font-semibold text-[#302E29]">
                       {HOUSE_MEANINGS[hn]?.theme}
                     </h3>
                   </div>
-                  <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[11px] text-[#716B60]">
+                  <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[11px] text-[#716B60] whitespace-nowrap shrink-0">
                     SAV: {h.savBindus != null ? String(h.savBindus) : '—'}
                   </span>
                 </div>
 
                 <DualChannelComparator
                   mode="support_constraint"
+                  isLabMode={Boolean(isLabMode)}
                   supportValue={sups.length}
                   supportSummary={sups.slice(0, 2).join(' · ') || 'Baseline support'}
                   constraintValue={cons.length + residuals.length}
@@ -553,7 +554,7 @@ export const HouseIntelligenceWorkspace: React.FC<HouseIntelligenceWorkspaceProp
         sortValue: (h) => Number(h.bhaveshaPlacedInHouse ?? 0),
         render: (h) =>
           h.bhaveshaPlacedInHouse != null ? (
-            <span className="font-['JetBrains_Mono',monospace] text-[#302E29]">
+            <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[#302E29]">
               H{String(h.bhaveshaPlacedInHouse)} ({HOUSE_MEANINGS[Number(h.bhaveshaPlacedInHouse)]?.sanskrit || ''})
             </span>
           ) : (
@@ -610,7 +611,7 @@ export const HouseIntelligenceWorkspace: React.FC<HouseIntelligenceWorkspaceProp
                   key={hn}
                   type="button"
                   onClick={() => setSelectedHouseNum(hn)}
-                  className={`whitespace-nowrap shrink-0 rounded-xl px-3 py-1.5 font-['JetBrains_Mono',monospace] text-xs font-medium cursor-pointer transition-colors ${
+                  className={`whitespace-nowrap shrink-0 rounded-xl px-3 py-1.5 font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-xs font-medium cursor-pointer transition-colors ${
                     selected
                       ? 'bg-[#37342E] text-[#F7F4EE]'
                       : 'border border-[#DED6C8] bg-[#F7F4EE] text-[#716B60] hover:border-[#A68B5E] hover:text-[#302E29]'
@@ -630,7 +631,7 @@ export const HouseIntelligenceWorkspace: React.FC<HouseIntelligenceWorkspaceProp
                   <p className="text-[11px] uppercase tracking-wider text-[#B8965A]">
                     House {activeHNum} · {HOUSE_MEANINGS[activeHNum]?.sanskrit} · {humanize(houseFrame)} Frame
                   </p>
-                  <h2 className="font-['Manrope',sans-serif] text-2xl sm:text-3xl font-semibold">
+                  <h2 className="ci-display text-2xl sm:text-3xl font-semibold">
                     {formatShortSign(activeHouse.activeFrameSign || activeHouse.wholeSignName)} ·{' '}
                     {HOUSE_MEANINGS[activeHNum]?.theme}
                   </h2>
@@ -655,7 +656,7 @@ export const HouseIntelligenceWorkspace: React.FC<HouseIntelligenceWorkspaceProp
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs border-t border-white/10 pt-4">
                 <div>
                   <p className="text-[#F4EFE6]/60">Bhavabala</p>
-                  <p className="font-['JetBrains_Mono',monospace] tabular-nums text-lg font-semibold">
+                  <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-lg font-semibold">
                     {activeHouse.bhavabalaVirupas != null
                       ? `${Math.round(Number(activeHouse.bhavabalaVirupas))} v`
                       : '—'}
@@ -663,7 +664,7 @@ export const HouseIntelligenceWorkspace: React.FC<HouseIntelligenceWorkspaceProp
                 </div>
                 <div>
                   <p className="text-[#F4EFE6]/60">SAV Bindus</p>
-                  <p className="font-['JetBrains_Mono',monospace] tabular-nums text-lg font-semibold text-[#82A58A]">
+                  <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-lg font-semibold text-[#82A58A]">
                     {activeHouse.savBindus != null ? `${String(activeHouse.savBindus)} pt` : '—'}
                   </p>
                 </div>
@@ -736,19 +737,19 @@ export const HouseIntelligenceWorkspace: React.FC<HouseIntelligenceWorkspaceProp
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 <div className="rounded-2xl bg-[#F7F4EE] p-3">
                   <p className="text-[#716B60]">Bhavabala Virupas</p>
-                  <p className="font-['JetBrains_Mono',monospace] tabular-nums text-base font-semibold text-[#302E29]">
+                  <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-base font-semibold text-[#302E29]">
                     {activeHouse.bhavabalaVirupas != null ? Math.round(Number(activeHouse.bhavabalaVirupas)) : '—'}
                   </p>
                 </div>
                 <div className="rounded-2xl bg-[#F7F4EE] p-3">
                   <p className="text-[#716B60]">Bhavabala Rupas</p>
-                  <p className="font-['JetBrains_Mono',monospace] tabular-nums text-base font-semibold text-[#302E29]">
+                  <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-base font-semibold text-[#302E29]">
                     {activeHouse.bhavabalaRupas != null ? Number(activeHouse.bhavabalaRupas).toFixed(2) : '—'}
                   </p>
                 </div>
                 <div className="rounded-2xl bg-[#F7F4EE] p-3">
                   <p className="text-[#716B60]">SAV Bindus</p>
-                  <p className="font-['JetBrains_Mono',monospace] tabular-nums text-base font-semibold text-[#477D64]">
+                  <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-base font-semibold text-[#477D64]">
                     {activeHouse.savBindus != null ? `${String(activeHouse.savBindus)} / 56` : '—'}
                   </p>
                 </div>
@@ -764,6 +765,7 @@ export const HouseIntelligenceWorkspace: React.FC<HouseIntelligenceWorkspaceProp
             {explorerTab === 'channels' && (
               <DualChannelComparator
                 mode="support_constraint"
+                isLabMode={Boolean(isLabMode)}
                 supportValue={asArr(activeHouse.supportingChannels).length}
                 supportSummary={
                   asArr<string>(activeHouse.supportingChannels).slice(0, 3).join(' · ') ||
@@ -790,7 +792,7 @@ export const HouseIntelligenceWorkspace: React.FC<HouseIntelligenceWorkspaceProp
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div className="rounded-2xl bg-[#F7F4EE] p-3">
                     <p className="text-[#716B60]">KP Cusp Longitude</p>
-                    <p className="font-['JetBrains_Mono',monospace] tabular-nums font-medium text-[#302E29]">
+                    <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums font-medium text-[#302E29]">
                       {activeCusp.kpLongitudeDeg != null
                         ? `${Number(activeCusp.kpLongitudeDeg).toFixed(2)}° (${String(activeCusp.kpSign || '—')})`
                         : '—'}
@@ -804,7 +806,7 @@ export const HouseIntelligenceWorkspace: React.FC<HouseIntelligenceWorkspaceProp
                   </div>
                   <div className="rounded-2xl bg-[#F7F4EE] p-3">
                     <p className="text-[#716B60]">Sripati Midpoint</p>
-                    <p className="font-['JetBrains_Mono',monospace] tabular-nums font-medium text-[#302E29]">
+                    <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums font-medium text-[#302E29]">
                       {activeCusp.sripatiMidpointDeg != null
                         ? `${Number(activeCusp.sripatiMidpointDeg).toFixed(2)}°`
                         : '—'}
@@ -821,7 +823,7 @@ export const HouseIntelligenceWorkspace: React.FC<HouseIntelligenceWorkspaceProp
                         key={ch}
                         type="button"
                         onClick={() => setSelectedHouseNum(ch)}
-                        className="rounded-lg border border-[#DED6C8] bg-[#F7F4EE] px-2.5 py-1 font-['JetBrains_Mono',monospace] text-[11px] font-medium text-[#302E29] hover:border-[#A68B5E] cursor-pointer"
+                        className="rounded-lg border border-[#DED6C8] bg-[#F7F4EE] px-2.5 py-1 font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[11px] font-medium text-[#302E29] hover:border-[#A68B5E] cursor-pointer"
                       >
                         H{ch}
                       </button>

@@ -60,7 +60,7 @@ export const BirthChartPreviewPanel: React.FC = () => {
           </button>
         </div>
 
-        <p className="font-['JetBrains_Mono',monospace] tabular-nums text-xs text-[#6B6256]">
+        <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-xs text-[#6B6256]">
           600+ natal, divisional &amp; timing points
         </p>
       </div>
@@ -87,7 +87,7 @@ export const BirthChartPreviewPanel: React.FC = () => {
                 Parashari · KP Sub-Lords · Shadbala · Vimshottari
               </h3>
             </div>
-            <p className="font-['JetBrains_Mono',monospace] tabular-nums text-xs text-[#6B6256]">
+            <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-xs text-[#6B6256]">
               {PREVIEW_CHART_JSON.meta.ayanamsha} Ayanamsha · {PREVIEW_CHART_JSON.meta.birthDate}
             </p>
           </div>
@@ -107,13 +107,13 @@ export const BirthChartPreviewPanel: React.FC = () => {
                     <span className="col-span-3 font-medium text-[#3D3830] truncate">
                       {row.name}
                     </span>
-                    <span className="col-span-4 font-['JetBrains_Mono',monospace] tabular-nums text-xs text-[#5C5449] truncate">
+                    <span className="col-span-4 font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-xs text-[#5C5449] truncate">
                       {row.sign} {row.dms}
                     </span>
                     <span className="col-span-3 text-xs text-[#6B6256] truncate">
                       {row.nakshatra} · P{row.pada}
                     </span>
-                    <span className="col-span-2 text-right font-['JetBrains_Mono',monospace] tabular-nums text-xs text-[#8B7355]">
+                    <span className="col-span-2 text-right font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-xs text-[#8B7355]">
                       Sub {row.subLord.slice(0, 3)}
                     </span>
                   </div>
@@ -136,7 +136,7 @@ export const BirthChartPreviewPanel: React.FC = () => {
                           <span className="font-medium text-[#3D3830]">
                             {planet.planet}
                           </span>
-                          <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[#6B6256]">
+                          <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[#6B6256]">
                             {planet.totalRupas.toFixed(2)} Rupas
                           </span>
                         </div>
@@ -157,7 +157,7 @@ export const BirthChartPreviewPanel: React.FC = () => {
                 <p className="font-['Cormorant_Garamond',serif] text-xl font-medium text-[#3D3830]">
                   {activeStack.mahadasha} Mahadasha · {activeStack.antardasha} Antardasha
                 </p>
-                <p className="font-['JetBrains_Mono',monospace] tabular-nums text-xs text-[#6B6256]">
+                <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-xs text-[#6B6256]">
                   Pratyantardasha: {activeStack.pratyantardasha} · Cross-verified across D1 &amp; D10
                 </p>
               </div>

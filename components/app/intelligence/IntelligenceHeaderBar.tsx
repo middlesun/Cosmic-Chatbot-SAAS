@@ -147,7 +147,7 @@ const IntelligenceHeaderBar: React.FC<IntelligenceHeaderBarProps> = ({
             className={`hidden xl:inline-flex items-center gap-1.5 text-[11px] font-medium px-2 ${bridgeGlyph.cls}`}
             title={summary?.bridge?.provenanceSource || 'Chart data status'}
           >
-            <span aria-hidden="true" className="font-['JetBrains_Mono',monospace]">
+            <span aria-hidden="true" className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif]">
               {bridgeGlyph.glyph}
             </span>
             <span>{bridgeGlyph.text}</span>
@@ -172,7 +172,7 @@ const IntelligenceHeaderBar: React.FC<IntelligenceHeaderBarProps> = ({
               >
                 <FlaskConical className="h-3.5 w-3.5 shrink-0" />
                 <span>Lab Mode</span>
-                <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[10px] opacity-85">
+                <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10px] opacity-85">
                   {isLabMode ? 'ON' : 'OFF'}
                 </span>
               </button>

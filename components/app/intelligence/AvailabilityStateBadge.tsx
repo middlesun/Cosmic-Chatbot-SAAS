@@ -117,7 +117,7 @@ export const AvailabilityStateBadge: React.FC<AvailabilityStateBadgeProps> = ({
         >
           <span
             aria-hidden="true"
-            className="font-['JetBrains_Mono',monospace] text-[10px] font-semibold"
+            className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[10px] font-semibold"
           >
             {spec.glyph}
           </span>
@@ -170,7 +170,7 @@ export const AvailabilityStateBanner: React.FC<AvailabilityStateBannerProps> = (
     >
       <div className="space-y-1 min-w-0">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="font-['JetBrains_Mono',monospace] text-xs font-semibold">
+          <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-xs font-semibold">
             {spec.glyph}
           </span>
           <p className="text-[13px] font-semibold text-[#302E29]">
@@ -181,7 +181,7 @@ export const AvailabilityStateBanner: React.FC<AvailabilityStateBannerProps> = (
           {message || spec.description}
         </p>
         {items && items.length > 0 && (
-          <p className="font-['JetBrains_Mono',monospace] text-[11px] text-[#716B60] pt-0.5">
+          <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[11px] text-[#716B60] pt-0.5">
             {items.join(' · ')}
           </p>
         )}

@@ -79,7 +79,7 @@ function clamp01(val: number): number {
 
 const CapacityIntegrityScatterplot: React.FC<CapacityIntegrityScatterplotProps> = ({
   title = 'Capacity vs. Integrity Quadrant Map',
-  subtitle = 'Two eligible axes plotted directly without composite collapsing — powerful-but-constrained entities sit bottom-right.',
+  subtitle = 'Two independent axes plotted side by side — strong-but-constrained planets appear bottom-right.',
   points,
   xLabel = 'Intrinsic Capacity',
   yLabel = 'Dependency Integrity',
@@ -143,7 +143,7 @@ const CapacityIntegrityScatterplot: React.FC<CapacityIntegrityScatterplotProps> 
     <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-4 sm:p-5 space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-0.5">
-          <h3 className="font-['Manrope',sans-serif] text-[17px] font-semibold tracking-tight text-[#302E29]">
+          <h3 className="ci-display text-[17px] font-semibold tracking-tight text-[#302E29]">
             {title}
           </h3>
           <p className="text-xs text-[#716B60]">{subtitle}</p>
@@ -181,16 +181,16 @@ const CapacityIntegrityScatterplot: React.FC<CapacityIntegrityScatterplotProps> 
       {/* Legend strip */}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-[#716B60]">
         <span className="inline-flex items-center gap-1 text-[#477D64]">
-          <span className="font-['JetBrains_Mono',monospace]">✓</span> Strong Support
+          <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif]">✓</span> Strong Support
         </span>
         <span className="inline-flex items-center gap-1 text-[#7A5E21]">
-          <span className="font-['JetBrains_Mono',monospace]">◐</span> Mixed / Conditional
+          <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif]">◐</span> Mixed / Conditional
         </span>
         <span className="inline-flex items-center gap-1 text-[#A65349]">
-          <span className="font-['JetBrains_Mono',monospace]">▲</span> Constraint / Pressure
+          <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif]">▲</span> Constraint / Pressure
         </span>
         <span className="inline-flex items-center gap-1 text-[#5C536B]">
-          <span className="font-['JetBrains_Mono',monospace]">◆</span> Structural Focus
+          <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif]">◆</span> Structural Focus
         </span>
       </div>
 
@@ -277,7 +277,7 @@ const CapacityIntegrityScatterplot: React.FC<CapacityIntegrityScatterplotProps> 
               textAnchor="end"
               fontSize="9.5"
               fill="#477D64"
-              fontFamily="Inter, sans-serif"
+              fontFamily="Plus Jakarta Sans, DM Sans, sans-serif"
               fontWeight={600}
             >
               High Capacity · High Integrity
@@ -288,7 +288,7 @@ const CapacityIntegrityScatterplot: React.FC<CapacityIntegrityScatterplotProps> 
               textAnchor="end"
               fontSize="9.5"
               fill="#7A5E21"
-              fontFamily="Inter, sans-serif"
+              fontFamily="Plus Jakarta Sans, DM Sans, sans-serif"
               fontWeight={600}
             >
               Powerful · Constrained Delivery
@@ -299,7 +299,7 @@ const CapacityIntegrityScatterplot: React.FC<CapacityIntegrityScatterplotProps> 
               textAnchor="start"
               fontSize="9.5"
               fill="#718B9B"
-              fontFamily="Inter, sans-serif"
+              fontFamily="Plus Jakarta Sans, DM Sans, sans-serif"
             >
               Modest Capacity · Protected
             </text>
@@ -309,7 +309,7 @@ const CapacityIntegrityScatterplot: React.FC<CapacityIntegrityScatterplotProps> 
               textAnchor="start"
               fontSize="9.5"
               fill="#A65349"
-              fontFamily="Inter, sans-serif"
+              fontFamily="Plus Jakarta Sans, DM Sans, sans-serif"
             >
               Low Capacity · Fragile
             </text>
@@ -323,7 +323,7 @@ const CapacityIntegrityScatterplot: React.FC<CapacityIntegrityScatterplotProps> 
                   textAnchor="middle"
                   fontSize="9.5"
                   fill="#716B60"
-                  fontFamily="JetBrains Mono, monospace"
+                  fontFamily="DM Sans, Plus Jakarta Sans, sans-serif"
                 >
                   {t.toFixed(2)}
                 </text>
@@ -333,7 +333,7 @@ const CapacityIntegrityScatterplot: React.FC<CapacityIntegrityScatterplotProps> 
                   textAnchor="end"
                   fontSize="9.5"
                   fill="#716B60"
-                  fontFamily="JetBrains Mono, monospace"
+                  fontFamily="DM Sans, Plus Jakarta Sans, sans-serif"
                 >
                   {t.toFixed(2)}
                 </text>
@@ -347,7 +347,7 @@ const CapacityIntegrityScatterplot: React.FC<CapacityIntegrityScatterplotProps> 
               textAnchor="middle"
               fontSize="11"
               fill="#302E29"
-              fontFamily="Inter, sans-serif"
+              fontFamily="Plus Jakarta Sans, DM Sans, sans-serif"
               fontWeight={600}
             >
               {effXLabel} →
@@ -358,7 +358,7 @@ const CapacityIntegrityScatterplot: React.FC<CapacityIntegrityScatterplotProps> 
               textAnchor="middle"
               fontSize="11"
               fill="#302E29"
-              fontFamily="Inter, sans-serif"
+              fontFamily="Plus Jakarta Sans, DM Sans, sans-serif"
               fontWeight={600}
               transform={`rotate(-90 14 ${padT + plotH / 2})`}
             >
@@ -418,7 +418,7 @@ const CapacityIntegrityScatterplot: React.FC<CapacityIntegrityScatterplotProps> 
                     fontSize={isHover ? '11' : '10'}
                     fontWeight={isHover ? 700 : 600}
                     fill="#302E29"
-                    fontFamily="Inter, sans-serif"
+                    fontFamily="Plus Jakarta Sans, DM Sans, sans-serif"
                   >
                     {pt.shortLabel || pt.label}
                   </text>
@@ -435,7 +435,7 @@ const CapacityIntegrityScatterplot: React.FC<CapacityIntegrityScatterplotProps> 
                   {hoveredPoint.label}
                   {hoveredPoint.categoryLabel ? ` · ${hoveredPoint.categoryLabel}` : ''}
                 </span>
-                <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[#302E29]">
+                <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[#302E29]">
                   {effXLabel}: {hoveredPoint.px.toFixed(2)} · {effYLabel}: {hoveredPoint.py.toFixed(2)}
                 </span>
               </>

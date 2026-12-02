@@ -146,7 +146,7 @@ const CompanionDiscoveryControls: React.FC<CompanionDiscoveryControlsProps> = ({
                   <span>{tab.label}</span>
                   {showCounts && cards.length > 0 && (
                     <span
-                      className={`ml-1.5 font-['JetBrains_Mono',monospace] tabular-nums text-[10px] ${
+                      className={`ml-1.5 font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10px] ${
                         isActive ? 'text-[#FAF7F2]/75' : 'text-[#8B8275]'
                       }`}
                     >
@@ -263,7 +263,7 @@ const CompanionDiscoveryControls: React.FC<CompanionDiscoveryControlsProps> = ({
               className="inline-flex items-center gap-1.5 rounded-full border border-[#3D3830]/15 bg-[#FDFBF7] px-3 py-1 text-[11px] font-medium text-[#3D3830] hover:bg-[#EAE3D7] transition-colors cursor-pointer"
             >
               <span>{other.label}</span>
-              <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[10px] text-[#8B8275]">
+              <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10px] text-[#8B8275]">
                 {other.count}
               </span>
             </button>

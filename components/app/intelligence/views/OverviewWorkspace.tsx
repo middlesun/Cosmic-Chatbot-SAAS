@@ -2,6 +2,13 @@ import React, { useMemo, useState } from 'react';
 import { ArrowUpRight, Compass, ShieldAlert, ShieldCheck } from 'lucide-react';
 import AvailabilityStateBadge from '../AvailabilityStateBadge';
 import DualChannelComparator from '../DualChannelComparator';
+import {
+  formatConflictFamilyLabel,
+  formatFingerprintBadge,
+  formatSourceDataset,
+  humanizeCopyText,
+} from '../humanizeIntelligence';
+import { useIntelligence } from '../IntelligenceContext';
 import { type ClockLaneTrack } from '../MultiClockSwimlane';
 import { EvidenceAuditArchetype } from '../PageArchetypeShells';
 import {
@@ -26,6 +33,7 @@ export interface OverviewWorkspaceProps {
   viewId: string;
   data: AnyRec;
   bridge: BridgeProvenanceClient | null;
+  isLabMode?: boolean;
   onInspectEntity: (ref: string) => void;
   onNavigateView: (pillar: ChartIntelligencePillarId, view: ChartIntelligenceViewId) => void;
 }
@@ -46,9 +54,12 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
   viewId,
   data,
   bridge,
+  isLabMode,
   onInspectEntity,
   onNavigateView,
 }) => {
+  const { isLabMode: ctxLabMode } = useIntelligence();
+  const effectiveLabMode = isLabMode ?? ctxLabMode;
   const activeDestId = destination?.id || 'chart-intelligence-overview';
   const [conflictFamilyFilter, setConflictFamilyFilter] = useState<string>('all');
   const [conflictStateFilter, setConflictStateFilter] = useState<'all' | 'unresolved' | 'reconciled'>('all');
@@ -116,13 +127,19 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
         <EvidenceAuditArchetype
           metadata={[
             {
-              label: 'Bridge Status',
-              value: humanize(bridgeData?.bridgeStatus || 'unknown'),
+              label: effectiveLabMode ? 'Bridge Status' : 'Chart Readiness',
+              value:
+                bridgeData?.bridgeStatus === 'full_canonical' && !effectiveLabMode
+                  ? 'Complete'
+                  : humanize(bridgeData?.bridgeStatus || 'unknown'),
               tone: bridgeData?.bridgeStatus === 'full_canonical' ? 'support' : 'mixed',
             },
             {
-              label: 'Canonical Strength',
-              value: humanize(bridgeData?.canonicalStrengthStatus || 'pending'),
+              label: effectiveLabMode ? 'Canonical Strength' : 'Strength Data',
+              value:
+                bridgeData?.canonicalStrengthStatus === 'verified_local' && !effectiveLabMode
+                  ? 'Calculated'
+                  : humanize(bridgeData?.canonicalStrengthStatus || 'pending'),
             },
             {
               label: 'Ayanamsa',
@@ -145,7 +162,7 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
               <div className="flex items-start gap-2.5">
                 <ShieldCheck className="h-5 w-5 text-[#477D64] shrink-0 mt-0.5" />
                 <div>
-                  <h2 className="font-['Manrope',sans-serif] text-[18px] font-semibold text-[#302E29]">
+                  <h2 className="ci-display text-[18px] font-semibold text-[#302E29]">
                     Birth-Data Integrity & Dataset Completeness
                   </h2>
                   <p className="text-xs text-[#716B60]">
@@ -163,8 +180,10 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
                 }
                 label={
                   bridgeData?.bridgeStatus === 'full_canonical'
-                    ? 'Canonical Bridge Ready'
-                    : humanize(bridgeData?.bridgeStatus || 'Partial Bridge')
+                    ? effectiveLabMode
+                      ? 'Canonical Bridge Ready'
+                      : 'All Datasets Ready'
+                    : humanize(bridgeData?.bridgeStatus || 'Partial Coverage')
                 }
                 compact
               />
@@ -174,7 +193,10 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
               <div className="rounded-2xl bg-[#F7F4EE] p-3.5 space-y-1">
                 <p className="text-[11px] text-[#716B60]">Provenance Source</p>
                 <p className="font-medium text-[#302E29]">
-                  {bridgeData?.provenanceSource || 'Deterministic Local Ephemeris'}
+                  {formatSourceDataset(
+                    bridgeData?.provenanceSource || 'Deterministic Local Ephemeris',
+                    effectiveLabMode
+                  )}
                 </p>
               </div>
               <div className="rounded-2xl bg-[#F7F4EE] p-3.5 space-y-1">
@@ -191,13 +213,13 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
               </div>
               <div className="rounded-2xl bg-[#F7F4EE] p-3.5 space-y-1">
                 <p className="text-[11px] text-[#716B60]">Completeness Ratio</p>
-                <p className="font-['JetBrains_Mono',monospace] tabular-nums text-[18px] font-semibold text-[#302E29]">
+                <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[18px] font-semibold text-[#302E29]">
                   {completeness !== null ? `${Math.round(completeness * 100)}%` : '—'}
                 </p>
               </div>
               <div className="rounded-2xl bg-[#F7F4EE] p-3.5 space-y-1">
                 <p className="text-[11px] text-[#716B60]">Missing / Unresolved Keys</p>
-                <p className="font-['JetBrains_Mono',monospace] tabular-nums text-[18px] font-semibold text-[#302E29]">
+                <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[18px] font-semibold text-[#302E29]">
                   {missingKeys.length}
                 </p>
               </div>
@@ -207,7 +229,7 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
               <div className="border-t border-[#DED6C8] pt-3 flex flex-wrap items-center gap-4 text-xs text-[#716B60]">
                 <span className="font-medium text-[#302E29]">Dataset Manifest Status:</span>
                 {Object.entries(countsByStatus).map(([k, v]) => (
-                  <span key={k} className="font-['JetBrains_Mono',monospace] tabular-nums">
+                  <span key={k} className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums">
                     {humanize(k)}: <strong className="text-[#302E29]">{String(v)}</strong>
                   </span>
                 ))}
@@ -219,8 +241,8 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
                 <p className="font-semibold text-[#A65349]">
                   Missing or Unresolved Foundational Datasets
                 </p>
-                <p className="text-[#716B60] font-['JetBrains_Mono',monospace]">
-                  {missingKeys.join(' · ')}
+                <p className="text-[#716B60] font-['DM_Sans','Plus_Jakarta_Sans',sans-serif]">
+                  {missingKeys.map((k) => formatSourceDataset(k, effectiveLabMode)).join(' · ')}
                 </p>
               </div>
             )}
@@ -230,7 +252,7 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
                 {bridgeData.caveats.map((c, idx) => (
                   <p key={idx} className="flex items-start gap-2 text-[#716B60]">
                     <ShieldAlert className="h-3.5 w-3.5 text-[#A68B5E] shrink-0 mt-0.5" />
-                    <span>{c}</span>
+                    <span>{humanizeCopyText(c, effectiveLabMode)}</span>
                   </p>
                 ))}
               </div>
@@ -246,7 +268,7 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
             Object.keys(robustVsComp).length > 0) && (
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
               <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3 text-xs">
-                <h3 className="font-['Manrope',sans-serif] text-[16px] font-semibold text-[#302E29]">
+                <h3 className="ci-display text-[16px] font-semibold text-[#302E29]">
                   Robust Natal Core vs. Boundary Sensitivity
                 </h3>
                 <p className="text-[#716B60]">
@@ -265,17 +287,20 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
                   </ul>
                 ) : (
                   <p className="text-[#716B60]">
-                    {String(
-                      robustVsComp.summary ||
-                        integrityProfile.summary ||
-                        'Core foundational positions verified within deterministic tolerance.'
+                    {humanizeCopyText(
+                      String(
+                        robustVsComp.summary ||
+                          integrityProfile.summary ||
+                          'Core foundational positions verified within deterministic tolerance.'
+                      ),
+                      effectiveLabMode
                     )}
                   </p>
                 )}
               </div>
 
               <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3 text-xs">
-                <h3 className="font-['Manrope',sans-serif] text-[16px] font-semibold text-[#302E29]">
+                <h3 className="ci-display text-[16px] font-semibold text-[#302E29]">
                   Conditional & Method-Sensitive Watchpoints
                 </h3>
                 {conditionalItems.length > 0 ? (
@@ -289,7 +314,7 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
                         <strong className="text-[#302E29]">
                           {String(item.label || item.title || item.id || `Condition ${idx + 1}`)}:
                         </strong>{' '}
-                        {String(item.summary || item.reason || item.note || '')}
+                        {humanizeCopyText(String(item.summary || item.reason || item.note || ''), effectiveLabMode)}
                       </li>
                     ))}
                   </ul>
@@ -301,15 +326,18 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
                         className="rounded-xl bg-[#F7F4EE] px-3 py-2 text-[#716B60]"
                       >
                         ◐ {String(sc.label || sc.dimension || sc.scenarioId || `Scenario ${idx + 1}`)} ·{' '}
-                        {String(sc.summary || sc.impact || sc.status || 'Evaluated')}
+                        {humanizeCopyText(String(sc.summary || sc.impact || sc.status || 'Evaluated'), effectiveLabMode)}
                       </li>
                     ))}
                   </ul>
                 ) : (
                   <p className="text-[#716B60]">
-                    {String(
-                      methodExplorer.summary ||
-                        'Mean vs. True node conventions and Sripati vs. KP house cusps remain separated explicitly.'
+                    {humanizeCopyText(
+                      String(
+                        methodExplorer.summary ||
+                          'Mean vs. True node conventions and Sripati vs. KP house cusps remain separated explicitly.'
+                      ),
+                      effectiveLabMode
                     )}
                   </p>
                 )}
@@ -346,7 +374,11 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
         {quickNav}
         <EvidenceAuditArchetype
           metadata={[
-            { label: 'Total Contrasts (CIR)', value: String(data.totalCirs ?? cirs.length), mono: true },
+            {
+              label: effectiveLabMode ? 'Total Contrasts (CIR)' : 'Total Contrasts',
+              value: String(data.totalCirs ?? cirs.length),
+              mono: true,
+            },
             { label: 'Preserved Unresolved', value: String(unresolvedCount), mono: true, tone: 'mixed' },
             { label: 'Reconciled', value: String(cirs.length - unresolvedCount), mono: true, tone: 'support' },
             { label: 'Clusters', value: String(conflictClusters.length), mono: true },
@@ -388,13 +420,13 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
                         key={fam}
                         type="button"
                         onClick={() => setConflictFamilyFilter(fam)}
-                        className={`whitespace-nowrap shrink-0 rounded-lg px-2.5 py-1 text-[11px] font-['JetBrains_Mono',monospace] cursor-pointer ${
+                        className={`whitespace-nowrap shrink-0 rounded-lg px-2.5 py-1 text-[11px] font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] cursor-pointer ${
                           conflictFamilyFilter === fam
                             ? 'bg-[#37342E] text-[#F7F4EE]'
                             : 'border border-[#DED6C8] bg-[#FDFBF7] text-[#716B60]'
                         }`}
                       >
-                        {fam}
+                        {formatConflictFamilyLabel(fam, effectiveLabMode)}
                       </button>
                     ))}
                   </div>
@@ -408,12 +440,20 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
               <div className="flex flex-wrap items-center gap-3">
                 {ncsFingerprints.slice(0, 4).map((fp, idx) => (
                   <span key={idx} className="text-[#302E29] font-medium">
-                    ◆ {String(fp.label || fp.fingerprintId || humanize(fp.id))}
+                    ◆{' '}
+                    {String(
+                      fp.label ||
+                        formatFingerprintBadge(
+                          fp.fingerprintId || fp.id ? String(fp.fingerprintId || fp.id) : undefined,
+                          idx,
+                          effectiveLabMode
+                        )
+                    )}
                   </span>
                 ))}
               </div>
               {Object.keys(fourAxis).length > 0 && (
-                <div className="flex flex-wrap gap-3 font-['JetBrains_Mono',monospace] text-[11px] text-[#716B60]">
+                <div className="flex flex-wrap gap-3 font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[11px] text-[#716B60]">
                   {Object.entries(fourAxis).slice(0, 4).map(([k, v]) => (
                     <span key={k}>
                       {humanize(k)}: <strong className="text-[#302E29]">{String(v)}</strong>
@@ -442,8 +482,10 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
                       className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-4 space-y-2.5 text-xs"
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="font-['JetBrains_Mono',monospace] font-medium text-[#A68B5E]">
-                          {cirId} · {String(cir.familyId)}
+                        <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] font-medium text-[#A68B5E]">
+                          {effectiveLabMode
+                            ? `${cirId} · ${String(cir.familyId)}`
+                            : formatConflictFamilyLabel(String(cir.familyId || 'other'), false)}
                         </span>
                         <span
                           className={`font-medium ${
@@ -453,28 +495,33 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
                           {cir.unresolved ? '◐ Preserved Unresolved' : '✓ Reconciled'}
                         </span>
                       </div>
-                      <p className="font-['Manrope',sans-serif] text-[14px] font-semibold text-[#302E29]">
-                        {String(cir.proposition)}
+                      <p className="ci-display text-[14px] font-semibold text-[#302E29]">
+                        {humanizeCopyText(String(cir.proposition || ''), effectiveLabMode)}
                       </p>
                       <DualChannelComparator
                         mode="support_constraint"
+                        isLabMode={effectiveLabMode}
                         supportLabel="Pole A"
                         supportValue={1}
-                        supportSummary={String(cir.poleA || '—')}
+                        supportSummary={humanizeCopyText(String(cir.poleA || '—'), effectiveLabMode)}
                         constraintLabel="Pole B"
                         constraintValue={1}
-                        constraintSummary={String(cir.poleB || '—')}
+                        constraintSummary={humanizeCopyText(String(cir.poleB || '—'), effectiveLabMode)}
                       />
                       {(rer || matrix || involved.length > 0) && (
                         <div className="border-t border-[#DED6C8] pt-2 text-[11px] text-[#716B60] space-y-1.5">
                           {(rer || matrix) && (
                             <div className="flex flex-wrap items-center justify-between gap-2">
-                              <span className="font-['JetBrains_Mono',monospace] text-[#302E29]">
+                              <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[#302E29]">
                                 {rer
-                                  ? `${String(rer.mechanismId)} · ${String(rer.mechanismName)}`
-                                  : `${String(matrix?.recommendedMechanismId || 'RM')} · ${humanize(
+                                  ? effectiveLabMode
+                                    ? `${String(rer.mechanismId)} · ${String(rer.mechanismName)}`
+                                    : String(rer.mechanismName)
+                                  : effectiveLabMode
+                                  ? `${String(matrix?.recommendedMechanismId || 'RM')} · ${humanize(
                                       matrix?.matrixCell
-                                    )}`}
+                                    )}`
+                                  : humanize(matrix?.matrixCell)}
                               </span>
                               {matrix?.structuralProminence && (
                                 <span className="capitalize">
@@ -485,7 +532,7 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
                           )}
                           {(rer?.rationale || matrix?.rationale) && (
                             <p className="leading-snug">
-                              {String(rer?.rationale || matrix?.rationale)}
+                              {humanizeCopyText(String(rer?.rationale || matrix?.rationale), effectiveLabMode)}
                             </p>
                           )}
                           {involved.length > 0 && (
@@ -526,7 +573,7 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
 
               {conflictClusters.length > 0 && (
                 <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3 text-xs">
-                  <h3 className="font-['Manrope',sans-serif] text-[16px] font-semibold text-[#302E29]">
+                  <h3 className="ci-display text-[16px] font-semibold text-[#302E29]">
                     Contrast Origin & Propagation Clusters ({conflictClusters.length})
                   </h3>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -535,15 +582,21 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
                         key={String(cl.clusterId || idx)}
                         className="rounded-2xl bg-[#F7F4EE] p-3.5 space-y-1"
                       >
-                        <div className="flex items-center justify-between gap-2 font-['JetBrains_Mono',monospace] text-[10px] text-[#A68B5E]">
-                          <span>{String(cl.clusterId || `Cluster ${idx + 1}`)}</span>
+                        <div className="flex items-center justify-between gap-2 font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[10px] text-[#A68B5E]">
+                          <span>
+                            {effectiveLabMode
+                              ? String(cl.clusterId || `Cluster ${idx + 1}`)
+                              : `Cluster ${idx + 1}`}
+                          </span>
                           <span className="uppercase">{String(cl.origin || 'primary')}</span>
                         </div>
                         <p className="font-medium text-[#302E29]">
-                          Root: {String(cl.rootConflictId || '—')}
+                          {effectiveLabMode
+                            ? `Root: ${String(cl.rootConflictId || '—')}`
+                            : `Origin: ${humanize(cl.origin || 'primary')}`}
                         </p>
                         <p className="text-[11px] text-[#716B60]">
-                          Dependents: {asArr<string>(cl.dependentConflictIds).length} · Deduplicated evidence:{' '}
+                          Dependents: {asArr<string>(cl.dependentConflictIds).length} · Evidence points:{' '}
                           {String(cl.deduplicatedEvidenceCount ?? '—')}
                         </p>
                       </div>
@@ -600,7 +653,7 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
               <p className="text-[11px] uppercase tracking-wider text-[#B8965A]">
                 Enduring Natal Architecture · Independent of Transit Timing
               </p>
-              <h2 className="font-['Manrope',sans-serif] text-[24px] font-semibold tracking-tight">
+              <h2 className="ci-display text-[24px] font-semibold tracking-tight">
                 {formatShortSign(asc.sign)} Lagna · Lagnesh {String(asc.lagnesh || '—')}
               </h2>
               <p className="text-xs text-[#F4EFE6]/75">
@@ -622,25 +675,25 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs border-t border-white/10 pt-4">
             <div>
               <p className="text-[#F4EFE6]/60">Qualified Yogas</p>
-              <p className="font-['JetBrains_Mono',monospace] tabular-nums text-[20px] font-semibold text-[#82A58A]">
+              <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[20px] font-semibold text-[#82A58A]">
                 {counts.qualifiedYogasCount != null ? String(counts.qualifiedYogasCount) : '—'}
               </p>
             </div>
             <div>
               <p className="text-[#F4EFE6]/60">Dosha Conditions</p>
-              <p className="font-['JetBrains_Mono',monospace] tabular-nums text-[20px] font-semibold text-[#C47C6E]">
+              <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[20px] font-semibold text-[#C47C6E]">
                 {counts.qualifiedDoshasCount != null ? String(counts.qualifiedDoshasCount) : '—'}
               </p>
             </div>
             <div>
               <p className="text-[#F4EFE6]/60">Robust Signals</p>
-              <p className="font-['JetBrains_Mono',monospace] tabular-nums text-[20px] font-semibold text-[#F4EFE6]">
+              <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[20px] font-semibold text-[#F4EFE6]">
                 {String(robustCounts.robustFindingsCount ?? '—')}
               </p>
             </div>
             <div>
               <p className="text-[#F4EFE6]/60">Deliverability Signals</p>
-              <p className="font-['JetBrains_Mono',monospace] tabular-nums text-[20px] font-semibold text-[#B8965A]">
+              <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[20px] font-semibold text-[#B8965A]">
                 {delivFingerprints.length}
               </p>
             </div>
@@ -650,7 +703,7 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3">
             <div className="flex items-center justify-between gap-2">
-              <h3 className="font-['Manrope',sans-serif] text-[16px] font-semibold text-[#302E29]">
+              <h3 className="ci-display text-[16px] font-semibold text-[#302E29]">
                 Natal Deliverability Fingerprints
               </h3>
               <button
@@ -667,10 +720,10 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
               <div className="space-y-2 text-xs">
                 {delivFingerprints.map((fp, idx) => (
                   <div key={idx} className="rounded-xl bg-[#F7F4EE] px-3.5 py-2.5 space-y-0.5">
-                    <p className="font-['JetBrains_Mono',monospace] text-[10.5px] font-semibold text-[#477D64]">
-                      {String(fp.id || `NDS-${idx + 1}`)}
+                    <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[10.5px] font-semibold text-[#477D64]">
+                      {formatFingerprintBadge(fp.id ? String(fp.id) : undefined, idx, effectiveLabMode)}
                     </p>
-                    <p className="text-[#302E29]">{String(fp.summary || '')}</p>
+                    <p className="text-[#302E29]">{humanizeCopyText(String(fp.summary || ''), effectiveLabMode)}</p>
                   </div>
                 ))}
               </div>
@@ -679,8 +732,10 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
 
           <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3">
             <div className="flex items-center justify-between gap-2">
-              <h3 className="font-['Manrope',sans-serif] text-[16px] font-semibold text-[#302E29]">
-                Strict vs. Comprehensive Divergence Watch
+              <h3 className="ci-display text-[16px] font-semibold text-[#302E29]">
+                {effectiveLabMode
+                  ? 'Strict vs. Comprehensive Divergence Watch'
+                  : 'Direct vs. Conditional Signals'}
               </h3>
               <button
                 type="button"
@@ -692,7 +747,9 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
             </div>
             {deltaEntries.length === 0 ? (
               <p className="text-xs text-[#716B60]">
-                ✓ Zero strict-vs-provisional divergences detected across classical planets.
+                {effectiveLabMode
+                  ? '✓ Zero strict-vs-provisional divergences detected across classical planets.'
+                  : '✓ Zero threshold shifts detected across classical planets.'}
               </p>
             ) : (
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs">
@@ -704,7 +761,7 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
                     className="rounded-xl bg-[#F7F4EE] px-3 py-2 text-left hover:bg-[#E9DDC7]/50 cursor-pointer"
                   >
                     <p className="font-medium text-[#302E29]">{planet}</p>
-                    <p className="font-['JetBrains_Mono',monospace] tabular-nums text-[11px] text-[#7A5E21]">
+                    <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[11px] text-[#7A5E21]">
                       {String(cnt)} provisional shift{Number(cnt) > 1 ? 's' : ''}
                     </p>
                   </button>
@@ -729,14 +786,18 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
             <p className="text-[11px] uppercase tracking-wider text-[#B8965A] font-medium">
               Observatory Anchors · {bridge?.ayanamsa || 'Lahiri'} Sidereal
             </p>
-            <h2 className="font-['Manrope',sans-serif] tracking-tight text-2xl sm:text-3xl font-semibold">
+            <h2 className="ci-display tracking-tight text-2xl sm:text-3xl font-semibold">
               Foundational Chart Signature
             </h2>
           </div>
-          <div className="text-right font-['JetBrains_Mono',monospace] tabular-nums text-[11px] text-[#F4EFE6]/75 space-y-0.5">
+          <div className="text-right font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[11px] text-[#F4EFE6]/75 space-y-0.5">
             <p>
               Strength:{' '}
-              {bridge?.canonicalStrengthStatus ? humanize(bridge.canonicalStrengthStatus) : 'Pending'}
+              {bridge?.canonicalStrengthStatus === 'verified_local' && !effectiveLabMode
+                ? 'Calculated'
+                : bridge?.canonicalStrengthStatus
+                ? humanize(bridge.canonicalStrengthStatus)
+                : 'Pending'}
             </p>
             <p>
               Dataset Readiness:{' '}
@@ -784,10 +845,10 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
                 </div>
                 <ArrowUpRight className="h-3.5 w-3.5 text-[#F4EFE6]/50 shrink-0" />
               </div>
-              <p className="font-['Manrope',sans-serif] tracking-tight text-2xl font-semibold text-[#F4EFE6]">
+              <p className="ci-display tracking-tight text-2xl font-semibold text-[#F4EFE6]">
                 {formatShortSign(card.rec.sign)}
               </p>
-              <p className="font-['JetBrains_Mono',monospace] tabular-nums text-[11px] text-[#F4EFE6]/75">
+              <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[11px] text-[#F4EFE6]/75">
                 {String(card.rec.dms || '—')} · {String(card.rec.nakshatra || '—')}
               </p>
               <p className="text-[11px] text-[#F4EFE6]/65">{card.extra}</p>
@@ -826,7 +887,7 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
                 >
                   <div className="flex items-center justify-between text-[10px] text-[#F4EFE6]/70">
                     <span>{tr.clockName}</span>
-                    <span className="font-['JetBrains_Mono',monospace] tabular-nums">
+                    <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums">
                       {Math.round((tr.progressFraction ?? 0) * 100)}%
                     </span>
                   </div>
@@ -843,10 +904,10 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
         <button
           type="button"
           onClick={() => onNavigateView('yogas', 'qualified-yoga-inventory')}
-          className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-4 text-left hover:border-[#A68B5E] transition-colors cursor-pointer"
+          className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-4 text-left hover:border-[#A68B5E] transition-colors cursor-pointer flex flex-col justify-between"
         >
           <p className="text-[11px] uppercase tracking-wider text-[#716B60]">Qualified Yogas</p>
-          <p className="mt-1 font-['Manrope',sans-serif] tabular-nums text-2xl font-bold text-[#477D64]">
+          <p className="mt-1 ci-display tabular-nums text-2xl font-bold text-[#477D64]">
             {counts.qualifiedYogasCount != null ? String(counts.qualifiedYogasCount) : '—'}
           </p>
           <p className="mt-1 text-xs text-[#716B60]">
@@ -857,10 +918,10 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
         <button
           type="button"
           onClick={() => onNavigateView('doshas', 'dosha-inventory')}
-          className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-4 text-left hover:border-[#A68B5E] transition-colors cursor-pointer"
+          className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-4 text-left hover:border-[#A68B5E] transition-colors cursor-pointer flex flex-col justify-between"
         >
           <p className="text-[11px] uppercase tracking-wider text-[#716B60]">Dosha Conditions</p>
-          <p className="mt-1 font-['Manrope',sans-serif] tabular-nums text-2xl font-bold text-[#A65349]">
+          <p className="mt-1 ci-display tabular-nums text-2xl font-bold text-[#A65349]">
             {counts.qualifiedDoshasCount != null ? String(counts.qualifiedDoshasCount) : '—'}
           </p>
           <p className="mt-1 text-xs text-[#716B60]">
@@ -871,10 +932,10 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
         <button
           type="button"
           onClick={() => onNavigateView('overview', 'data-coverage-reliability')}
-          className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-4 text-left hover:border-[#A68B5E] transition-colors cursor-pointer"
+          className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-4 text-left hover:border-[#A68B5E] transition-colors cursor-pointer flex flex-col justify-between"
         >
           <p className="text-[11px] uppercase tracking-wider text-[#716B60]">Robust Core Signals</p>
-          <p className="mt-1 font-['Manrope',sans-serif] tabular-nums text-2xl font-bold text-[#302E29]">
+          <p className="mt-1 ci-display tabular-nums text-2xl font-bold text-[#302E29]">
             {String(robustCounts.robustFindingsCount ?? '—')}
           </p>
           <p className="mt-1 text-xs text-[#716B60]">Stable under sensitivity</p>
@@ -883,10 +944,10 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
         <button
           type="button"
           onClick={() => onNavigateView('houses', 'house-overview')}
-          className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-4 text-left hover:border-[#A68B5E] transition-colors cursor-pointer"
+          className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-4 text-left hover:border-[#A68B5E] transition-colors cursor-pointer flex flex-col justify-between"
         >
           <p className="text-[11px] uppercase tracking-wider text-[#716B60]">KP Sub-Lord Frame</p>
-          <p className="mt-1 font-['Manrope',sans-serif] text-2xl font-bold tracking-tight text-[#302E29]">
+          <p className="mt-1 ci-display text-2xl font-bold tracking-tight text-[#302E29]">
             {data.kpAvailable ? 'Active' : 'Unavailable'}
           </p>
           <p className="mt-1 text-xs text-[#716B60]">Cuspal Sub-Lord architecture</p>
@@ -902,7 +963,7 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <Compass className="h-4 w-4 text-[#A68B5E]" />
-              <h3 className="font-['Manrope',sans-serif] text-[18px] font-semibold text-[#302E29]">
+              <h3 className="ci-display text-[18px] font-semibold text-[#302E29]">
                 Key Structural Highlights & Contrasts
               </h3>
             </div>
@@ -942,8 +1003,10 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
                   ))}
                   {delivFingerprints.slice(0, 2).map((fp, idx) => (
                     <li key={`fp-${idx}`} className="text-[#716B60]">
-                      <strong className="text-[#302E29]">{String(fp.id)}:</strong>{' '}
-                      {String(fp.summary || '')}
+                      <strong className="text-[#302E29]">
+                        {formatFingerprintBadge(fp.id ? String(fp.id) : undefined, idx, effectiveLabMode)}:
+                      </strong>{' '}
+                      {humanizeCopyText(String(fp.summary || ''), effectiveLabMode)}
                     </li>
                   ))}
                 </ul>
@@ -955,7 +1018,7 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
                 − Preserved Tensions & Timing Signals
               </p>
               {doshasPreview.length === 0 && tempFingerprints.length === 0 ? (
-                <p className="text-[#716B60]">No major active Dosha tensions flagged in summary preview.</p>
+                <p className="text-[#716B60]">No major active Dosha tensions flagged.</p>
               ) : (
                 <ul className="space-y-1.5">
                   {doshasPreview.slice(0, 3).map((d, idx) => (
@@ -976,8 +1039,10 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
                   ))}
                   {tempFingerprints.slice(0, 2).map((tf, idx) => (
                     <li key={`tf-${idx}`} className="text-[#716B60]">
-                      <strong className="text-[#302E29]">{String(tf.id)}:</strong>{' '}
-                      {String(tf.summary || '')}
+                      <strong className="text-[#302E29]">
+                        {formatFingerprintBadge(tf.id ? String(tf.id) : undefined, idx, effectiveLabMode)}:
+                      </strong>{' '}
+                      {humanizeCopyText(String(tf.summary || ''), effectiveLabMode)}
                     </li>
                   ))}
                 </ul>
@@ -991,7 +1056,7 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
       <section className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h3 className="font-['Manrope',sans-serif] text-[18px] font-semibold tracking-tight text-[#302E29]">
+            <h3 className="ci-display text-[18px] font-semibold tracking-tight text-[#302E29]">
               Nine Life Domains — Natal Readiness vs Timing Pulse
             </h3>
             <p className="text-xs text-[#716B60]">
@@ -1026,7 +1091,7 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
                 </div>
                 <p className="text-xs text-[#302E29] capitalize">
                   <span
-                    className={`mr-1 font-['JetBrains_Mono',monospace] font-semibold ${
+                    className={`mr-1 font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] font-semibold ${
                       isSupport
                         ? 'text-[#477D64]'
                         : isMixed

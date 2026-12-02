@@ -1,4 +1,5 @@
 import React from 'react';
+import { humanizeCopyText } from './humanizeIntelligence';
 
 export interface ClockLaneTrack {
   clockId: string;
@@ -23,10 +24,21 @@ export interface TemporalWindowMarker {
   summary?: string;
 }
 
+export interface ClockRegistryChip {
+  clockId: string;
+  methodologyName: string;
+  tradition: string;
+  available: boolean;
+  lineageRootFamily?: string;
+  yearLengthConventionDays?: number | null;
+}
+
 export interface MultiClockSwimlaneProps {
   referenceDateIso: string;
   tracks: ClockLaneTrack[];
   windows?: TemporalWindowMarker[];
+  clockRegistry?: ClockRegistryChip[];
+  isLabMode?: boolean;
   onSelectTrack?: (track: ClockLaneTrack) => void;
 }
 
@@ -34,6 +46,8 @@ const MultiClockSwimlane: React.FC<MultiClockSwimlaneProps> = ({
   referenceDateIso,
   tracks,
   windows = [],
+  clockRegistry = [],
+  isLabMode = false,
   onSelectTrack,
 }) => {
   return (
@@ -43,29 +57,54 @@ const MultiClockSwimlane: React.FC<MultiClockSwimlaneProps> = ({
           <p className="text-[11px] uppercase tracking-wider text-[#B8965A] font-medium">
             Synchronized Timing Clocks · Target {referenceDateIso}
           </p>
-          <h3 className="font-['Manrope',sans-serif] text-xl font-semibold tracking-tight">
+          <h3 className="ci-display text-xl font-semibold tracking-tight">
             Multi-Clock Convergence & Support/Constraint Ribbon
           </h3>
         </div>
         <div className="flex flex-wrap items-center gap-3 text-[11px] text-[#F4EFE6]/75">
           <span className="inline-flex items-center gap-1.5">
             <span className="h-2 w-2 rounded-full bg-[#2D6A4F]" />
-            <span>T_S(t) Support</span>
+            <span>{isLabMode ? 'T_S(t) Support' : 'Supporting Timing'}</span>
           </span>
           <span className="inline-flex items-center gap-1.5">
             <span className="h-2 w-2 rounded-full bg-[#7A3E36]" />
-            <span>T_C(t) Constraint</span>
+            <span>{isLabMode ? 'T_C(t) Constraint' : 'Constraining Timing'}</span>
           </span>
           <span className="inline-flex items-center gap-1.5">
             <span className="inline-block h-2.5 w-4 rounded-xs bg-[#B8965A]/35 border border-[#B8965A]" />
-            <span>W_core</span>
+            <span>{isLabMode ? 'W_core' : 'Consistent Core'}</span>
           </span>
           <span className="inline-flex items-center gap-1.5">
             <span className="inline-block h-2.5 w-4 rounded-xs border border-dashed border-[#F4EFE6]/50" />
-            <span>W_envelope</span>
+            <span>{isLabMode ? 'W_envelope' : 'Extended Window'}</span>
           </span>
         </div>
       </div>
+
+      {clockRegistry.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 border-b border-white/10 pb-3.5 text-[11px]">
+          <span className="text-[#F4EFE6]/65 uppercase tracking-wider text-[10px] mr-1">
+            Isolated Clocks:
+          </span>
+          {clockRegistry.map((clk) => (
+            <span
+              key={clk.clockId}
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 ${
+                clk.available
+                  ? 'border-[#B8965A]/45 bg-[#B8965A]/10 text-[#F4EFE6]'
+                  : 'border-white/10 bg-white/[0.02] text-[#F4EFE6]/45'
+              }`}
+            >
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${
+                  clk.available ? 'bg-[#2D6A4F]' : 'bg-white/30'
+                }`}
+              />
+              <span>{clk.methodologyName}</span>
+            </span>
+          ))}
+        </div>
+      )}
 
       {/* Synchronized Horizontal Clock Lanes */}
       <div className="space-y-2.5">
@@ -93,12 +132,12 @@ const MultiClockSwimlane: React.FC<MultiClockSwimlaneProps> = ({
             >
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                 <div className="flex items-center gap-2 min-w-0">
-                  <span className="font-['JetBrains_Mono',monospace] text-[10px] uppercase tracking-wider text-[#B8965A] shrink-0">
+                  <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[10px] uppercase tracking-wider text-[#B8965A] shrink-0">
                     {track.clockName}
                   </span>
                   <span className="font-medium text-[#F4EFE6] truncate">{track.activeLabel}</span>
                 </div>
-                <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[11px] text-[#F4EFE6]/70 shrink-0">
+                <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[11px] text-[#F4EFE6]/70 shrink-0">
                   {track.startIso
                     ? `${track.startIso.slice(0, 10)} → ${track.endIso?.slice(0, 10) || '—'}`
                     : pct !== null
@@ -126,7 +165,10 @@ const MultiClockSwimlane: React.FC<MultiClockSwimlaneProps> = ({
       {windows.length > 0 && (
         <div className="space-y-2.5 pt-1 border-t border-white/10">
           <p className="text-[11px] uppercase tracking-wider text-[#F4EFE6]/70">
-            Diverging Activation Ribbon — W_core (Shaded) vs W_envelope (Dashed)
+            Diverging Activation Ribbon —{' '}
+            {isLabMode
+              ? 'W_core (Shaded) vs W_envelope (Dashed)'
+              : 'Consistent Core (Shaded) vs Extended Window (Dashed)'}
           </p>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {windows.map((w) => {
@@ -159,16 +201,16 @@ const MultiClockSwimlane: React.FC<MultiClockSwimlaneProps> = ({
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-medium text-[#F4EFE6] truncate">{w.label}</span>
-                    <span className="font-['JetBrains_Mono',monospace] text-[10px] text-[#B8965A] shrink-0">
-                      {w.kind} · {w.rangeLabel}
+                    <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[10px] text-[#B8965A] shrink-0">
+                      {isLabMode ? w.kind : isCore ? 'Consistent Core' : 'Extended Window'} · {w.rangeLabel}
                     </span>
                   </div>
 
                   {/* Diverging dual-channel bars around center baseline */}
                   <div className="space-y-1">
                     <div className="flex items-center gap-2">
-                      <span className="w-10 font-['JetBrains_Mono',monospace] text-[10px] text-[#7DD3A8]">
-                        +T_S
+                      <span className="w-11 font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[10px] text-[#7DD3A8]">
+                        {isLabMode ? '+T_S' : '+Sup'}
                       </span>
                       <div className="flex-1 h-2 rounded-xs bg-white/10 overflow-hidden">
                         <div
@@ -176,13 +218,13 @@ const MultiClockSwimlane: React.FC<MultiClockSwimlaneProps> = ({
                           style={{ width: `${sPct}%` }}
                         />
                       </div>
-                      <span className="w-12 text-right font-['JetBrains_Mono',monospace] tabular-nums text-[10px] text-[#F4EFE6]/75">
+                      <span className="w-12 text-right font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10px] text-[#F4EFE6]/75">
                         {hasSupScore ? `${sPct}%` : supCnt !== null ? `${supCnt} sig` : '—'}
                       </span>
                     </div>
                     <div className="flex items-center gap-2">
-                      <span className="w-10 font-['JetBrains_Mono',monospace] text-[10px] text-[#E5988B]">
-                        −T_C
+                      <span className="w-11 font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[10px] text-[#E5988B]">
+                        {isLabMode ? '−T_C' : '−Con'}
                       </span>
                       <div className="flex-1 h-2 rounded-xs bg-white/10 overflow-hidden">
                         <div
@@ -190,14 +232,16 @@ const MultiClockSwimlane: React.FC<MultiClockSwimlaneProps> = ({
                           style={{ width: `${cPct}%` }}
                         />
                       </div>
-                      <span className="w-12 text-right font-['JetBrains_Mono',monospace] tabular-nums text-[10px] text-[#F4EFE6]/75">
+                      <span className="w-12 text-right font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10px] text-[#F4EFE6]/75">
                         {hasConScore ? `${cPct}%` : conCnt !== null ? `${conCnt} sig` : '—'}
                       </span>
                     </div>
                   </div>
 
                   {w.summary && (
-                    <p className="text-[11px] text-[#F4EFE6]/75 leading-snug">{w.summary}</p>
+                    <p className="text-[11px] text-[#F4EFE6]/75 leading-snug">
+                      {humanizeCopyText(w.summary, isLabMode)}
+                    </p>
                   )}
                 </div>
               );

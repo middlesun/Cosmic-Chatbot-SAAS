@@ -575,7 +575,7 @@ const ProfileManager: React.FC = () => {
             >
               <span>Life Context</span>
               <span
-                className={`font-['JetBrains_Mono',monospace] tabular-nums ${
+                className={`font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums ${
                   (selectedProfile.life_context_completeness ?? 0) >= 80
                     ? 'text-[#2D6A4F]'
                     : 'text-[#8B7355]'
@@ -912,7 +912,7 @@ const ProfileManager: React.FC = () => {
                       <span className="text-[#8B8275]">
                         Context Calibration{' '}
                         <span
-                          className={`font-['JetBrains_Mono',monospace] tabular-nums font-medium ${
+                          className={`font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums font-medium ${
                             (profile.life_context_completeness ?? 0) >= 80
                               ? 'text-[#2D6A4F]'
                               : 'text-[#3D3830]'

@@ -11,6 +11,7 @@ export interface DualChannelSupportConstraintProps {
   constraintSummary?: string;
   maxValue?: number;
   prerequisites?: string[];
+  isLabMode?: boolean;
 }
 
 export interface DualChannelPotencyResidualProps {
@@ -26,6 +27,7 @@ export interface DualChannelPotencyResidualProps {
   residualSummary?: string;
   mechanismType: 'I05_cancellation' | 'I06_independent_compensation' | 'attenuation' | 'none';
   prerequisites?: string[];
+  isLabMode?: boolean;
 }
 
 export type DualChannelComparatorProps =
@@ -48,8 +50,8 @@ const DualChannelComparator: React.FC<DualChannelComparatorProps> = (props) => {
         {props.title && (
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-xs font-semibold text-[#302E29]">{props.title}</p>
-            <span className="text-[10px] font-['JetBrains_Mono',monospace] text-[#716B60]">
-              Independent D_S ≠ D_C
+            <span className="text-[10px] font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[#716B60]">
+              {props.isLabMode ? 'Independent D_S ≠ D_C' : 'Separate channels (not netted)'}
             </span>
           </div>
         )}
@@ -59,12 +61,12 @@ const DualChannelComparator: React.FC<DualChannelComparatorProps> = (props) => {
           <div className="rounded-xl border border-[#477D64]/25 bg-[#FDFBF7] p-2.5 space-y-1.5">
             <div className="flex items-center justify-between text-[11px]">
               <span className="inline-flex items-center gap-1 font-semibold text-[#477D64]">
-                <span aria-hidden="true" className="font-['JetBrains_Mono',monospace]">
+                <span aria-hidden="true" className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif]">
                   +
                 </span>
-                <span>{props.supportLabel || 'Support (D_S)'}</span>
+                <span>{props.supportLabel || (props.isLabMode ? 'Support (D_S)' : 'Supporting Factors')}</span>
               </span>
-              <span className="font-['JetBrains_Mono',monospace] tabular-nums font-semibold text-[#477D64]">
+              <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums font-semibold text-[#477D64]">
                 {Number.isInteger(props.supportValue)
                   ? props.supportValue
                   : props.supportValue.toFixed(2)}
@@ -85,12 +87,12 @@ const DualChannelComparator: React.FC<DualChannelComparatorProps> = (props) => {
           <div className="rounded-xl border border-[#C47C6E]/35 bg-[#FDFBF7] p-2.5 space-y-1.5">
             <div className="flex items-center justify-between text-[11px]">
               <span className="inline-flex items-center gap-1 font-semibold text-[#A65349]">
-                <span aria-hidden="true" className="font-['JetBrains_Mono',monospace]">
+                <span aria-hidden="true" className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif]">
                   −
                 </span>
-                <span>{props.constraintLabel || 'Constraint (D_C)'}</span>
+                <span>{props.constraintLabel || (props.isLabMode ? 'Constraint (D_C)' : 'Constraining Factors')}</span>
               </span>
-              <span className="font-['JetBrains_Mono',monospace] tabular-nums font-semibold text-[#A65349]">
+              <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums font-semibold text-[#A65349]">
                 {Number.isInteger(props.constraintValue)
                   ? props.constraintValue
                   : props.constraintValue.toFixed(2)}
@@ -126,13 +128,13 @@ const DualChannelComparator: React.FC<DualChannelComparatorProps> = (props) => {
     props.mechanismType === 'I05_cancellation'
       ? {
           glyph: '✓',
-          label: 'I05 Qualified Cancellation',
+          label: props.isLabMode ? 'I05 Qualified Cancellation' : 'Qualified Cancellation',
           tone: 'text-[#477D64] bg-[#477D64]/10 border-[#477D64]/30',
         }
       : props.mechanismType === 'I06_independent_compensation'
       ? {
           glyph: '◐',
-          label: 'I06 Independent Compensation',
+          label: props.isLabMode ? 'I06 Independent Compensation' : 'Independent Benefic Support',
           tone: 'text-[#7A5E21] bg-[#B99A53]/12 border-[#B99A53]/35',
         }
       : props.mechanismType === 'attenuation'
@@ -154,7 +156,7 @@ const DualChannelComparator: React.FC<DualChannelComparatorProps> = (props) => {
         <span
           className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[10px] font-medium ${mechanismTag.tone}`}
         >
-          <span className="font-['JetBrains_Mono',monospace]">{mechanismTag.glyph}</span>
+          <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif]">{mechanismTag.glyph}</span>
           <span>{mechanismTag.label}</span>
         </span>
       </div>
@@ -163,7 +165,7 @@ const DualChannelComparator: React.FC<DualChannelComparatorProps> = (props) => {
         <div>
           <div className="flex items-center justify-between gap-2 text-[11px] text-[#716B60]">
             <span>{props.originalLabel || 'Original Baseline Potency (Preserved)'}</span>
-            <span className="font-['JetBrains_Mono',monospace] tabular-nums capitalize">
+            <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums capitalize">
               {origHasNum ? `${Math.round(origPct)}%` : props.originalStatusLabel || 'Categorical'}
             </span>
           </div>
@@ -185,7 +187,7 @@ const DualChannelComparator: React.FC<DualChannelComparatorProps> = (props) => {
         <div>
           <div className="flex items-center justify-between gap-2 text-[11px] text-[#302E29] font-medium">
             <span>{props.residualLabel || 'Residual Condition'}</span>
-            <span className="font-['JetBrains_Mono',monospace] tabular-nums capitalize">
+            <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums capitalize">
               {resHasNum ? `${Math.round(resPct)}%` : props.residualStatusLabel || 'Categorical'}
             </span>
           </div>

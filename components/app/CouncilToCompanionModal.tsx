@@ -191,7 +191,7 @@ const CouncilToCompanionModal: React.FC<CouncilToCompanionModalProps> = ({
               >
                 Reading note shared with your {COMPANION_LABEL_SINGULAR}
               </label>
-              <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[10px] text-[#8B8275]">
+              <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10px] text-[#8B8275]">
                 {summaryText.length}/1400
               </span>
             </div>

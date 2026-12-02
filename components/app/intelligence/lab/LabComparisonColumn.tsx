@@ -9,7 +9,7 @@ import type {
 import { LabOarPinList } from './LabOarDiagnosticPin';
 
 export const LabExpTag: React.FC<{ label?: string }> = ({ label = 'EXP' }) => (
-  <span className="inline-flex items-center gap-1 rounded-md border border-dashed border-[#5D3A58]/60 bg-[#F6EEF4] px-1.5 py-0.5 font-['JetBrains_Mono',monospace] text-[10px] font-semibold text-[#5D3A58] whitespace-nowrap shrink-0">
+  <span className="inline-flex items-center gap-1 rounded-md border border-dashed border-[#5D3A58]/60 bg-[#F6EEF4] px-1.5 py-0.5 font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[10px] font-semibold text-[#5D3A58] whitespace-nowrap shrink-0">
     <FlaskConical className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
     <span>{label}</span>
   </span>
@@ -48,13 +48,13 @@ export function buildLabPlanetColumns<T extends PlanetLabRowShape>(params: {
           <div className="inline-flex flex-col items-end gap-0.5 rounded-lg border border-dashed border-[#5D3A58]/40 bg-[#F6EEF4]/75 px-2 py-1">
             <div className="inline-flex items-center gap-1.5">
               <LabExpTag label="EXP" />
-              <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[11px] font-medium text-[#5D3A58]">
+              <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[11px] font-medium text-[#5D3A58]">
                 {isNode
                   ? 'NCI 7D'
                   : `${fmtExp(entry.phiC3Hyb50)} / ${fmtExp(entry.phiC5FlrHyb)}`}
               </span>
             </div>
-            <span className="font-['JetBrains_Mono',monospace] text-[9px] text-[#5D3A58]/80">
+            <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[9.5px] text-[#5D3A58]/80">
               Canonical: null · PAI_A: {fmtExp(entry.paiAuthA01)}
             </span>
           </div>
@@ -108,11 +108,11 @@ export function buildLabHouseColumns<T extends HouseLabRowShape>(params: {
           <div className="inline-flex flex-col items-end gap-0.5 rounded-lg border border-dashed border-[#5D3A58]/40 bg-[#F6EEF4]/75 px-2 py-1">
             <div className="inline-flex items-center gap-1.5">
               <LabExpTag label="EXP" />
-              <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[11px] font-medium text-[#5D3A58]">
+              <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[11px] font-medium text-[#5D3A58]">
                 {fmtExp(entry.hsNonOverlap352540)} / {fmtExp(entry.hsComb6040)}
               </span>
             </div>
-            <span className="font-['JetBrains_Mono',monospace] text-[9px] text-[#5D3A58]/80">
+            <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[9.5px] text-[#5D3A58]/80">
               Canonical: null · Δ={entry.delta !== null ? `${entry.delta >= 0 ? '+' : ''}${entry.delta.toFixed(4)}` : '—'}
             </span>
           </div>
@@ -149,19 +149,19 @@ export const LabAscendantOverlayStrip: React.FC<{
 }> = ({ ahiPresetA, ahiPresetB, oar09Delta, oarPins, blockedReason, onInspectOar }) => {
   return (
     <div className="rounded-2xl border border-dashed border-[#5D3A58]/55 bg-[#F6EEF4] p-4 flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs text-[#5D3A58]">
-      <div className="space-y-1.5">
+      <div className="space-y-1.5 min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2">
           <LabExpTag label="EXP AHI_HIER_CHYB_7030" />
           <span className="font-semibold">Admin Laboratory Overlay (Unapproved)</span>
-          <span className="font-['JetBrains_Mono',monospace] text-[10px] opacity-80">
-            Canonical AHI: null (compositeAuthorized: false)
+          <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[10.5px] opacity-80">
+            Canonical AHI: null (Independent Axes Locked)
           </span>
         </div>
         {blockedReason ? (
           <p className="text-[11px] text-[#5D3A58]/90">{blockedReason}</p>
         ) : (
-          <p className="font-['JetBrains_Mono',monospace] tabular-nums text-[11px]">
-            Preset A [0.25,0.40,0.20,0.15]: <strong>{fmtExp(ahiPresetA)}</strong> · Preset B [0.25,0.35,0.20,0.20]:{' '}
+          <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[11px]">
+            Preset A [0.25, 0.40, 0.20, 0.15]: <strong>{fmtExp(ahiPresetA)}</strong> · Preset B [0.25, 0.35, 0.20, 0.20]:{' '}
             <strong>{fmtExp(ahiPresetB)}</strong> · OAR-09 Δ:{' '}
             <strong>
               {oar09Delta !== null ? `${oar09Delta >= 0 ? '+' : ''}${oar09Delta.toFixed(4)}` : '—'}
@@ -189,10 +189,10 @@ export const LabConfigOverlayBadge: React.FC<{
       <div className="space-y-0.5 min-w-0">
         <div className="flex flex-wrap items-center gap-1.5">
           <LabExpTag label={`EXP ${modelTag}`} />
-          <span className="font-['JetBrains_Mono',monospace] tabular-nums font-medium">
+          <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums font-medium">
             {fmtExp(entry.experimentalScore)}
           </span>
-          <span className="font-['JetBrains_Mono',monospace] text-[10px] opacity-75">
+          <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[10px] opacity-75">
             (Canonical: null)
           </span>
         </div>

@@ -309,54 +309,68 @@ const AnalyticalSidebarNav: React.FC<AnalyticalSidebarNavProps> = ({
                   </span>
 
                   <span className="flex shrink-0 items-center gap-1.5">
-                    <span className="font-['Inter',sans-serif] tabular-nums text-[11px] font-medium text-[#716B60]">
+                    <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[11px] font-medium text-[#716B60]">
                       {views.length}
                     </span>
                     <ChevronDown
-                      className={`h-3.5 w-3.5 text-[#716B60] transition-transform duration-150 ${
+                      className={`h-3.5 w-3.5 text-[#716B60] transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
                         isExpanded ? 'rotate-0' : '-rotate-90'
                       }`}
                     />
                   </span>
                 </button>
 
-                {isExpanded && (
-                  <div className="ml-2.5 border-l border-[#DED6C8] pl-2 py-0.5 space-y-0.5">
-                    {views.map((view) => {
-                      const isActive = isActiveCategory && view.id === activeViewId;
-                      return (
-                        <button
-                          key={view.id}
-                          type="button"
-                          onClick={() =>
-                            handleSelectDestination(pillar.id, view.id, isMobileContext)
-                          }
-                          aria-current={isActive ? 'page' : undefined}
-                          title={view.plainEnglish}
-                          className={`relative flex w-full items-center justify-between gap-2 rounded-lg px-2.5 ${
-                            isMobileContext ? 'min-h-[44px]' : 'py-1.5'
-                          } text-left text-[12.5px] leading-snug transition-colors cursor-pointer ${
-                            isActive
-                              ? isLabCategory
-                                ? 'bg-[#5D3A58] font-medium text-[#FAF7F2]'
-                                : 'bg-[#E9DDC7] font-medium text-[#302E29]'
-                              : isLabCategory
-                              ? 'text-[#5D3A58]/85 hover:bg-[#F6EEF4]'
-                              : 'text-[#524D44] hover:bg-[#E2D9C9]/60 hover:text-[#302E29]'
-                          }`}
-                        >
-                          {isActive && !isLabCategory && (
-                            <span
-                              aria-hidden="true"
-                              className="absolute left-0 top-1.5 bottom-1.5 w-[2.5px] rounded-full bg-[#A68B5E]"
-                            />
-                          )}
-                          <span className="truncate pl-0.5">{view.label}</span>
-                        </button>
-                      );
-                    })}
+                <div
+                  aria-hidden={!isExpanded}
+                  className={`grid transition-[grid-template-rows,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+                    isExpanded
+                      ? 'grid-rows-[1fr] opacity-100'
+                      : 'grid-rows-[0fr] opacity-0 pointer-events-none'
+                  }`}
+                >
+                  <div className="min-h-0 overflow-hidden">
+                    <div
+                      className={`ml-2.5 border-l border-[#DED6C8] pl-2 py-0.5 space-y-0.5 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+                        isExpanded ? 'translate-y-0' : '-translate-y-1.5'
+                      }`}
+                    >
+                      {views.map((view) => {
+                        const isActive = isActiveCategory && view.id === activeViewId;
+                        return (
+                          <button
+                            key={view.id}
+                            type="button"
+                            tabIndex={isExpanded ? 0 : -1}
+                            onClick={() =>
+                              handleSelectDestination(pillar.id, view.id, isMobileContext)
+                            }
+                            aria-current={isActive ? 'page' : undefined}
+                            title={view.plainEnglish}
+                            className={`relative flex w-full items-center justify-between gap-2 rounded-lg px-2.5 ${
+                              isMobileContext ? 'min-h-[44px]' : 'py-1.5'
+                            } text-left text-[12.5px] leading-snug transition-colors duration-150 cursor-pointer ${
+                              isActive
+                                ? isLabCategory
+                                  ? 'bg-[#5D3A58] font-medium text-[#FAF7F2]'
+                                  : 'bg-[#E9DDC7] font-medium text-[#302E29]'
+                                : isLabCategory
+                                ? 'text-[#5D3A58]/85 hover:bg-[#F6EEF4]'
+                                : 'text-[#524D44] hover:bg-[#E2D9C9]/60 hover:text-[#302E29]'
+                            }`}
+                          >
+                            {isActive && !isLabCategory && (
+                              <span
+                                aria-hidden="true"
+                                className="absolute left-0 top-1.5 bottom-1.5 w-[2.5px] rounded-full bg-[#A68B5E]"
+                              />
+                            )}
+                            <span className="truncate pl-0.5">{view.label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
-                )}
+                </div>
               </div>
             );
           })

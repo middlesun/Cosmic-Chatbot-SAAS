@@ -14,6 +14,7 @@ import {
   ArchetypeMetadataStrip,
   RelationalTopologyArchetype,
 } from './PageArchetypeShells';
+import { humanizeCopyText } from './humanizeIntelligence';
 import VectorAxisStrip, { type VectorAxisItem } from './VectorAxisStrip';
 import {
   formatShortSign,
@@ -126,6 +127,19 @@ const CONCENTRATION_SCOPE_TITLES: Record<string, { title: string; subtitle: stri
   },
 };
 
+const PAI_DIM_LABELS: Record<string, string> = {
+  'PA-D01': 'Intrinsic Health',
+  'PA-D02': 'Positional Authority',
+  'PA-D03': 'Functional Role',
+  'PA-D04': 'Dispositional Hub',
+  'PA-D05': 'House Governance',
+  'PA-D06': 'Configuration Load',
+  'PA-D07': 'Aspectual Reach',
+  'PA-D08': 'Network Centrality',
+  'PA-D09': 'Domain Responsibility',
+  'PA-D10': 'Divisional Continuity',
+};
+
 export interface StructuralRelationalWorkspaceProps {
   destination?: IntelligenceViewDef;
   viewId: LegacyIntelligenceRendererViewId;
@@ -141,7 +155,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
   onInspectEntity,
   onNavigateView,
 }) => {
-  const { getCachedSlice, loadSlice } = useIntelligence();
+  const { getCachedSlice, loadSlice, isLabMode } = useIntelligence();
 
   // Ensure structural, dispositors, and planets slices are available seamlessly across all 15 views
   useEffect(() => {
@@ -240,7 +254,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
   const quickNavBar = (
     <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
       <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 sm:pb-0">
-        <span className="font-['JetBrains_Mono',monospace] text-[10px] uppercase tracking-wider text-[#716B60] pr-1 whitespace-nowrap">
+        <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[10.5px] font-semibold uppercase tracking-wider text-[#716B60] pr-1 whitespace-nowrap">
           {isStructuralCategory ? 'Structural:' : 'Relational:'}
         </span>
         {(isStructuralCategory ? STRUCTURAL_VIEWS : RELATIONAL_VIEWS).map((v) => {
@@ -264,8 +278,8 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
           );
         })}
       </div>
-      <span className="font-['JetBrains_Mono',monospace] text-[11px] text-[#716B60] whitespace-nowrap">
-        compositeAuthorized: false
+      <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[11px] font-medium text-[#716B60] whitespace-nowrap shrink-0">
+        Independent Axes · Non-Collapsed
       </span>
     </div>
   );
@@ -295,7 +309,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
             isCycleMember: internalEdges.length > 0,
             isTerminal: internalEdges.length === 0,
             hasDisjointBackup: members.length === 1,
-            note: String(core.conditionSummary || `Core Basin ${idx + 1}`),
+            note: humanizeCopyText(String(core.conditionSummary || `Core Basin ${idx + 1}`), isLabMode),
           });
         }
       });
@@ -364,7 +378,11 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
           }
           graph={
             <DependencyFlowView
-              title="Dominant Planetary Cores & Tarjan Basin Architecture"
+              title={
+                isLabMode
+                  ? 'Dominant Planetary Cores & Tarjan Basin Architecture'
+                  : 'Dominant Planetary Cores & Dispositor Basins'
+              }
               subtitle="Highlights self-disposited sinks and closed dispositor loops alongside inbound feeders."
               nodes={coreNodes}
               edges={coreEdges.length > 0 ? coreEdges : undefined}
@@ -376,7 +394,9 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {cores.length === 0 ? (
                 <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-5 text-xs text-[#716B60]">
-                  No multi-planet Tarjan core or self-disposited anchor recorded in this snapshot.
+                  {isLabMode
+                    ? 'No multi-planet Tarjan core or self-disposited anchor recorded in this snapshot.'
+                    : 'No multi-planet mutual cycle or self-disposited anchor recorded in this chart.'}
                 </div>
               ) : (
                 cores.map((c, idx) => {
@@ -389,10 +409,12 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div>
-                          <p className="font-['JetBrains_Mono',monospace] text-[10.5px] uppercase tracking-wider text-[#8D829F]">
-                            {humanize(c.coreType)} · {String(c.sccId || c.coreId)}
+                          <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[10.5px] uppercase tracking-wider text-[#8D829F]">
+                            {isLabMode
+                              ? `${humanize(c.coreType)} · ${String(c.sccId || c.coreId)}`
+                              : humanize(c.coreType)}
                           </p>
-                          <h3 className="mt-0.5 font-['Manrope',sans-serif] text-[18px] font-semibold text-[#302E29]">
+                          <h3 className="mt-0.5 ci-display text-[18px] font-semibold text-[#302E29]">
                             {members.map(cleanEntityLabel).join(' ⇄ ')}
                           </h3>
                         </div>
@@ -401,7 +423,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
                         </span>
                       </div>
                       <p className="text-xs text-[#716B60] leading-relaxed">
-                        {String(c.conditionSummary || '')}
+                        {humanizeCopyText(String(c.conditionSummary || ''), isLabMode)}
                       </p>
                       <div className="flex flex-wrap items-center gap-1.5 pt-1 text-xs">
                         {members.map((m) => (
@@ -446,21 +468,23 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
         <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h2 className="font-['Manrope',sans-serif] text-[18px] font-semibold text-[#302E29]">
+              <h2 className="ci-display text-[18px] font-semibold text-[#302E29]">
                 Governing Authority Distribution Across Structural Scopes
               </h2>
               <p className="text-xs text-[#716B60]">
                 Dispositional hubs, house lordship weight, and configuration anchors kept separate from intrinsic health.
               </p>
             </div>
-            <span className="font-['JetBrains_Mono',monospace] text-[11px] text-[#8D829F]">
-              #8D829F Structural Importance
+            <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[11px] text-[#8D829F]">
+              {isLabMode ? '#8D829F Structural Importance' : 'Structural Importance'}
             </span>
           </div>
 
           {authorityConcentrations.length === 0 ? (
             <p className="text-xs text-[#716B60]">
-              Loading K06 authority concentration scopes…
+              {isLabMode
+                ? 'Loading K06 authority concentration scopes…'
+                : 'Loading authority concentration scopes…'}
             </p>
           ) : (
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -480,13 +504,13 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div>
-                        <h3 className="font-['Manrope',sans-serif] text-[15px] font-semibold text-[#302E29]">
+                        <h3 className="ci-display text-[15px] font-semibold text-[#302E29]">
                           {meta.title}
                         </h3>
                         <p className="text-[11px] text-[#716B60]">{meta.subtitle}</p>
                       </div>
                       {typeof scopeRec.effectiveHubsCount === 'number' && (
-                        <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[11px] text-[#302E29] shrink-0">
+                        <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[11px] text-[#302E29] shrink-0">
                           {scopeRec.effectiveHubsCount.toFixed(1)} hubs
                         </span>
                       )}
@@ -506,7 +530,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
                               <span className="font-medium text-[#302E29] group-hover:text-[#A68B5E]">
                                 {String(sh.label || cleanEntityLabel(sh.entityId))}
                               </span>
-                              <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[#716B60]">
+                              <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[#716B60]">
                                 {pct}% ({String(sh.rawCount ?? 0)})
                               </span>
                             </div>
@@ -546,8 +570,8 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
         {/* 10D PAI Vectors for All Grahas */}
         {allGrahas.length > 0 && (
           <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-4">
-            <h3 className="font-['Manrope',sans-serif] text-[17px] font-semibold text-[#302E29]">
-              10D Planetary Authority Vectors (PAI)
+            <h3 className="ci-display text-[17px] font-semibold text-[#302E29]">
+              {isLabMode ? '10D Planetary Authority Vectors (PAI)' : 'Planetary Authority Profiles'}
             </h3>
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
               {allGrahas.map((p) => (
@@ -559,7 +583,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
                     <button
                       type="button"
                       onClick={() => onInspectEntity(String(p.entityRef))}
-                      className="font-['Manrope',sans-serif] text-[14px] font-semibold text-[#302E29] hover:text-[#A68B5E] cursor-pointer"
+                      className="ci-display text-[14px] font-semibold text-[#302E29] hover:text-[#A68B5E] cursor-pointer"
                     >
                       {String(p.planet)} ↗
                     </button>
@@ -569,9 +593,12 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
                   </div>
                   <VectorAxisStrip
                     compact
+                    isLabMode={isLabMode}
                     axes={asArr(p.paiVector).map((slot) => ({
                       id: String(slot.dimensionId),
-                      label: String(slot.symbol || slot.dimensionId),
+                      label:
+                        PAI_DIM_LABELS[String(slot.dimensionId)] ||
+                        String(slot.symbol || slot.dimensionId),
                       value: typeof slot.scalarValue === 'number' ? slot.scalarValue : null,
                       state: (slot.measurementState as VectorAxisItem['state']) || 'measured',
                       polarity: 'structural',
@@ -599,51 +626,70 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
     return (
       <div className="space-y-5">
         {quickNavBar}
-        <div className="rounded-2xl border border-[#DED6C8] bg-[#EBE5DA]/60 px-4 py-3 text-xs text-[#302E29] flex items-start gap-2">
+        <div className="rounded-2xl border border-[#DED6C8] bg-[#EBE5DA]/60 px-4 py-3 text-xs text-[#302E29] flex items-start gap-2.5">
           <ShieldAlert className="h-4 w-4 text-[#A68B5E] shrink-0 mt-0.5" />
-          <span>
-            <strong className="font-semibold">Concentration Neutrality Enforced:</strong> Herfindahl concentration{' '}
-            <code className="font-['JetBrains_Mono',monospace]">C = Σpᵢ²</code> and effective hub counts describe how distributed or focused chart dependencies are—neither centralized nor distributed charts are inherently "better" or "worse".
+          <span className="min-w-0 flex-1 leading-relaxed">
+            {isLabMode ? (
+              <>
+                <strong className="font-semibold">Concentration Neutrality Enforced:</strong>{' '}
+                Herfindahl concentration{' '}
+                <code className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] font-semibold">
+                  C = Σpᵢ²
+                </code>{' '}
+                and effective hub counts describe how distributed or focused chart dependencies are—neither centralized nor distributed charts are inherently "better" or "worse".
+              </>
+            ) : (
+              <>
+                <strong className="font-semibold">Neutral Concentration View:</strong>{' '}
+                Concentration metrics simply show whether planetary rulerships gather around a few hubs or spread evenly across your chart—neither pattern is inherently "better" or "worse".
+              </>
+            )}
           </span>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-1.5">
-            <p className="text-[11px] uppercase tracking-wider text-[#716B60]">
-              D1 Dependency Concentration (DCI)
-            </p>
-            <p className="font-['JetBrains_Mono',monospace] tabular-nums text-[28px] font-semibold text-[#302E29]">
-              {d1Dci != null ? d1Dci.toFixed(2) : 'Unavailable'}
-            </p>
-            <p className="text-xs text-[#716B60]">
+          <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-5 flex flex-col justify-between gap-2.5">
+            <div className="space-y-2">
+              <p className="text-[11px] font-medium uppercase tracking-wider text-[#716B60] leading-snug md:min-h-[2.5em]">
+                {isLabMode ? 'D1 Dependency Concentration (DCI)' : 'D1 Dispositor Concentration'}
+              </p>
+              <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[30px] leading-none font-semibold tracking-tight text-[#302E29]">
+                {d1Dci != null ? d1Dci.toFixed(2) : 'Unavailable'}
+              </p>
+            </div>
+            <p className="text-xs text-[#716B60] leading-relaxed">
               {d1.hasSingleFinalDispositor
                 ? `Anchored by single final dispositor (${cleanEntityLabel(d1.singleFinalDispositorEntityId)})`
                 : `Distributed across ${terminalBasins.length || 'multiple'} terminal basins`}
             </p>
           </div>
 
-          <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-1.5">
-            <p className="text-[11px] uppercase tracking-wider text-[#716B60]">
-              D9 Navamsa Concentration (DCI)
-            </p>
-            <p className="font-['JetBrains_Mono',monospace] tabular-nums text-[28px] font-semibold text-[#302E29]">
-              {d9Dci != null ? d9Dci.toFixed(2) : 'Unavailable'}
-            </p>
-            <p className="text-xs text-[#716B60]">
+          <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-5 flex flex-col justify-between gap-2.5">
+            <div className="space-y-2">
+              <p className="text-[11px] font-medium uppercase tracking-wider text-[#716B60] leading-snug md:min-h-[2.5em]">
+                {isLabMode ? 'D9 Navamsa Concentration (DCI)' : 'D9 Navamsa Concentration'}
+              </p>
+              <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[30px] leading-none font-semibold tracking-tight text-[#302E29]">
+                {d9Dci != null ? d9Dci.toFixed(2) : 'Unavailable'}
+              </p>
+            </div>
+            <p className="text-xs text-[#716B60] leading-relaxed">
               {d9.hasSingleFinalDispositor
                 ? `D9 final dispositor: ${cleanEntityLabel(d9.singleFinalDispositorEntityId)}`
                 : 'D9 dependencies spread across multiple hubs'}
             </p>
           </div>
 
-          <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-1.5">
-            <p className="text-[11px] uppercase tracking-wider text-[#716B60]">
-              Self-Disposited Planets
-            </p>
-            <p className="font-['JetBrains_Mono',monospace] tabular-nums text-[28px] font-semibold text-[#302E29]">
-              {selfDisposited.length}
-            </p>
-            <p className="text-xs text-[#716B60]">
+          <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-5 flex flex-col justify-between gap-2.5">
+            <div className="space-y-2">
+              <p className="text-[11px] font-medium uppercase tracking-wider text-[#716B60] leading-snug md:min-h-[2.5em]">
+                Self-Disposited Planets
+              </p>
+              <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[30px] leading-none font-semibold tracking-tight text-[#302E29]">
+                {selfDisposited.length}
+              </p>
+            </div>
+            <p className="text-xs text-[#716B60] leading-relaxed">
               {selfDisposited.length > 0
                 ? selfDisposited.map(cleanEntityLabel).join(', ')
                 : 'No classical self-disposited Swakshetra anchors'}
@@ -660,12 +706,16 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
                 key={String(rec.scope)}
                 className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3 text-xs"
               >
-                <div className="flex items-center justify-between gap-2">
-                  <h3 className="font-['Manrope',sans-serif] text-[16px] font-semibold text-[#302E29]">
+                <div className="flex items-start justify-between gap-3">
+                  <h3 className="min-w-0 flex-1 ci-display text-[16px] font-semibold text-[#302E29] leading-snug">
                     {CONCENTRATION_SCOPE_TITLES[String(rec.scope)]?.title || humanize(rec.scope)}
                   </h3>
-                  <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[#8D829F] font-semibold">
-                    C = {cVal != null ? cVal.toFixed(3) : '—'}
+                  <span className="shrink-0 whitespace-nowrap font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[12.5px] text-[#8D829F] font-semibold pt-0.5">
+                    {isLabMode
+                      ? `C = ${cVal != null ? cVal.toFixed(3) : '—'}`
+                      : cVal != null
+                      ? `${Math.round(cVal * 100)}% focus`
+                      : '—'}
                   </span>
                 </div>
                 <div className="h-2.5 w-full rounded-full bg-[#EBE5DA] overflow-hidden">
@@ -677,13 +727,17 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
                 <div className="flex flex-wrap items-center justify-between gap-2 text-[#716B60]">
                   <span>
                     Effective Independent Hubs:{' '}
-                    <strong className="font-['JetBrains_Mono',monospace] text-[#302E29]">
+                    <strong className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[#302E29]">
                       {effHubs != null ? effHubs.toFixed(2) : '—'}
                     </strong>
                   </span>
                   <span>Top hubs: {asArr<string>(rec.topHubEntityIds).map(cleanEntityLabel).join(', ')}</span>
                 </div>
-                {rec.limitation && <p className="text-[11px] text-[#716B60]">{String(rec.limitation)}</p>}
+                {rec.limitation && (
+                  <p className="text-[11px] text-[#716B60] leading-relaxed">
+                    {humanizeCopyText(String(rec.limitation), isLabMode)}
+                  </p>
+                )}
               </div>
             );
           })}
@@ -729,7 +783,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
         numeric: true,
         sortValue: (r) => Number(r.counterfactualReachabilityDrop ?? 0),
         render: (r) => (
-          <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[#A65349]">
+          <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[#A65349]">
             {String(r.baselineReachableCount ?? 0)} → {String(r.constrainedReachableCount ?? 0)} (−
             {String(r.counterfactualReachabilityDrop ?? 0)})
           </span>
@@ -742,7 +796,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
         numeric: true,
         sortValue: (r) => Number(r.alternativeDisjointPaths ?? 0),
         render: (r) => (
-          <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[#477D64]">
+          <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[#477D64]">
             {String(r.alternativeDisjointPaths ?? 0)} routes
           </span>
         ),
@@ -790,7 +844,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
             <p className="text-[11px] uppercase tracking-wider text-[#716B60]">
               Single-Point Bottlenecks (▲)
             </p>
-            <p className="mt-1 font-['Manrope',sans-serif] text-[26px] font-semibold text-[#A65349] tabular-nums">
+            <p className="mt-1 ci-display text-[26px] font-semibold text-[#A65349] tabular-nums">
               {bottlenecks.length}
             </p>
           </div>
@@ -798,7 +852,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
             <p className="text-[11px] uppercase tracking-wider text-[#716B60]">
               Criticality Consequence Probes
             </p>
-            <p className="mt-1 font-['Manrope',sans-serif] text-[26px] font-semibold text-[#302E29] tabular-nums">
+            <p className="mt-1 ci-display text-[26px] font-semibold text-[#302E29] tabular-nums">
               {criticalityProfile.length}
             </p>
           </div>
@@ -806,7 +860,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
             <p className="text-[11px] uppercase tracking-wider text-[#716B60]">
               Independent Backup Routes (✓)
             </p>
-            <p className="mt-1 font-['Manrope',sans-serif] text-[26px] font-semibold text-[#477D64] tabular-nums">
+            <p className="mt-1 ci-display text-[26px] font-semibold text-[#477D64] tabular-nums">
               {alternativePathways.length}
             </p>
           </div>
@@ -821,10 +875,10 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
               >
                 <div className="flex items-start justify-between gap-2">
                   <div>
-                    <p className="font-['JetBrains_Mono',monospace] text-[10.5px] uppercase text-[#A65349]">
+                    <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[10.5px] uppercase text-[#A65349]">
                       ▲ {humanize(bn.bottleneckType)} Bottleneck
                     </p>
-                    <h3 className="mt-0.5 font-['Manrope',sans-serif] text-[17px] font-semibold text-[#302E29]">
+                    <h3 className="mt-0.5 ci-display text-[17px] font-semibold text-[#302E29]">
                       {cleanEntityLabel(bn.targetEntityId)} via{' '}
                       {cleanEntityLabel(bn.limitingNodeEntityId)}
                     </h3>
@@ -841,7 +895,9 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
                     Inspect ↗
                   </button>
                 </div>
-                <p className="text-[#302E29] leading-relaxed">{String(bn.limitingFactor || '')}</p>
+                <p className="text-[#302E29] leading-relaxed">
+                  {humanizeCopyText(String(bn.limitingFactor || ''), isLabMode)}
+                </p>
                 {asArr<string>(bn.upstreamStrengths).length > 0 && (
                   <p className="text-[#477D64]">
                     ✓ Upstream Strengths: {asArr<string>(bn.upstreamStrengths).join(' · ')}
@@ -863,7 +919,11 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
             columns={critColumns}
             getRowKey={(r, i) => String(r.recordId || i)}
             onRowClick={(r) => onInspectEntity(normalizeEntityRef(r.criticalTargetEntityId))}
-            caption="Counterfactual structural consequence (Δ = baseline reachable minus constrained reachable) without assuming weakest-link collapse."
+            caption={
+              isLabMode
+                ? 'Counterfactual structural consequence (Δ = baseline reachable minus constrained reachable) without assuming weakest-link collapse.'
+                : 'Shows how many downstream chart pathways depend on each hub without assuming single-point collapse.'
+            }
           />
         )}
 
@@ -885,7 +945,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
         {quickNavBar}
         <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-4">
           <div>
-            <h2 className="font-['Manrope',sans-serif] text-[18px] font-semibold text-[#302E29]">
+            <h2 className="ci-display text-[18px] font-semibold text-[#302E29]">
               Redundancy & Vertex-Disjoint Alternative Pathways
             </h2>
             <p className="text-xs text-[#716B60]">
@@ -910,10 +970,12 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div>
-                        <p className="font-['JetBrains_Mono',monospace] text-[10.5px] uppercase text-[#716B60]">
-                          {humanize(ap.projectionId)} · {humanize(ap.classification)}
+                        <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[10.5px] uppercase text-[#716B60]">
+                          {isLabMode
+                            ? `${humanize(ap.projectionId)} · ${humanize(ap.classification)}`
+                            : humanize(ap.classification)}
                         </p>
-                        <h3 className="mt-0.5 font-['Manrope',sans-serif] text-[16px] font-semibold text-[#302E29]">
+                        <h3 className="mt-0.5 ci-display text-[16px] font-semibold text-[#302E29]">
                           {cleanEntityLabel(ap.sourceEntityId)} →{' '}
                           {cleanEntityLabel(ap.targetEntityId)}
                         </h3>
@@ -937,7 +999,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
                           key={pIdx}
                           className="flex flex-wrap items-center gap-1 rounded-xl border border-[#DED6C8] bg-[#FDFBF7] px-3 py-2"
                         >
-                          <span className="font-['JetBrains_Mono',monospace] text-[10px] text-[#477D64] mr-1">
+                          <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[10px] text-[#477D64] mr-1">
                             Route {pIdx + 1}:
                           </span>
                           {asArr<string>(pathArr).map((hop, hIdx) => (
@@ -958,7 +1020,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
 
                     <p className="text-[11px] text-[#716B60]">
                       Stress-test reachability drop if primary constrained:{' '}
-                      <strong className="font-['JetBrains_Mono',monospace] text-[#302E29]">
+                      <strong className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[#302E29]">
                         {String(ap.stressTestDropIfPrimaryConstrained ?? 0)}
                       </strong>
                     </p>
@@ -982,15 +1044,15 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
         <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h2 className="font-['Manrope',sans-serif] text-[18px] font-semibold text-[#302E29]">
+              <h2 className="ci-display text-[18px] font-semibold text-[#302E29]">
                 Architectural Resilience Across Six Structural Domains
               </h2>
               <p className="text-xs text-[#716B60]">
                 Mitigation, compensation, redundancy, and reinforcement are audited transparently without erasing preserved constraints.
               </p>
             </div>
-            <span className="font-['JetBrains_Mono',monospace] text-[11px] text-[#477D64]">
-              constraintsErased: false
+            <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[11px] font-medium text-[#477D64]">
+              Constraints Preserved · Non-Collapsed
             </span>
           </div>
 
@@ -1010,10 +1072,10 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div>
-                      <p className="font-['JetBrains_Mono',monospace] text-[10.5px] uppercase text-[#716B60]">
+                      <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[10.5px] uppercase text-[#716B60]">
                         {humanize(rec.domain)} Domain · Redundancy: {String(rec.redundancyCount ?? 0)}
                       </p>
-                      <h3 className="mt-0.5 font-['Manrope',sans-serif] text-[16px] font-semibold text-[#302E29] capitalize">
+                      <h3 className="mt-0.5 ci-display text-[16px] font-semibold text-[#302E29] capitalize">
                         {humanize(assessment)}
                       </h3>
                     </div>
@@ -1058,7 +1120,9 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
                   )}
 
                   {compDetails.length > 0 && (
-                    <p className="text-[11px] text-[#716B60]">{compDetails.join(' · ')}</p>
+                    <p className="text-[11px] text-[#716B60]">
+                      {humanizeCopyText(compDetails.join(' · '), isLabMode)}
+                    </p>
                   )}
                 </div>
               );
@@ -1082,14 +1146,14 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
         <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h2 className="font-['Manrope',sans-serif] text-[18px] font-semibold text-[#302E29]">
+              <h2 className="ci-display text-[18px] font-semibold text-[#302E29]">
                 Emergent Topological Chart Patterns ({activePatterns.length} Active)
               </h2>
               <p className="text-xs text-[#716B60]">
                 Whole-chart architectural descriptors derived non-exclusively from dependency, divisional, and house clustering.
               </p>
             </div>
-            <span className="font-['JetBrains_Mono',monospace] text-[11px] text-[#716B60]">
+            <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[11px] text-[#716B60]">
               Non-predictive descriptors
             </span>
           </div>
@@ -1103,16 +1167,16 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
                   className="rounded-2xl border border-[#A68B5E]/45 bg-[#F7F4EE] p-4 space-y-2.5 text-xs"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <h3 className="font-['Manrope',sans-serif] text-[16px] font-semibold text-[#302E29]">
+                    <h3 className="ci-display text-[16px] font-semibold text-[#302E29]">
                       <span className="mr-1.5 text-[#477D64]">✓</span>
                       {String(p.label || p.patternId)}
                     </h3>
-                    <span className="font-['JetBrains_Mono',monospace] text-[10.5px] text-[#477D64]">
+                    <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[10.5px] text-[#477D64]">
                       ACTIVE
                     </span>
                   </div>
                   <p className="text-[#302E29] leading-relaxed">
-                    {String(p.evidenceSummary || p.summary || '')}
+                    {humanizeCopyText(String(p.evidenceSummary || p.summary || ''), isLabMode)}
                   </p>
                   {entities.length > 0 && (
                     <div className="flex flex-wrap gap-1.5 pt-1">
@@ -1144,8 +1208,12 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
                     key={String(p.patternId || idx)}
                     className="rounded-xl border border-[#DED6C8] bg-[#FDFBF7] p-3 text-[#716B60]"
                   >
-                    <p className="font-medium text-[#302E29]">· {String(p.patternId)}</p>
-                    <p className="mt-0.5 leading-snug">{String(p.evidenceSummary || '')}</p>
+                    <p className="font-medium text-[#302E29]">
+                      · {String(p.label || humanize(p.patternId))}
+                    </p>
+                    <p className="mt-0.5 leading-snug">
+                      {humanizeCopyText(String(p.evidenceSummary || ''), isLabMode)}
+                    </p>
                   </div>
                 ))}
               </div>
@@ -1275,7 +1343,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
         {selectedMaitriPair && (
           <div className="rounded-2xl border border-[#A68B5E]/60 bg-[#FDFBF7] p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
             <div className="space-y-1">
-              <p className="font-['Manrope',sans-serif] text-[15px] font-semibold text-[#302E29]">
+              <p className="ci-display text-[15px] font-semibold text-[#302E29]">
                 {selectedMaitriPair.source} → {selectedMaitriPair.target}:{' '}
                 {selectedPairRec
                   ? String(selectedPairRec.compoundRelation)
@@ -1350,7 +1418,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
         render: (r) => (
           <span className="font-semibold text-[#302E29]">
             {String(r.source)}{' '}
-            <span className="font-['JetBrains_Mono',monospace] text-[11px] text-[#716B60]">
+            <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[11px] text-[#716B60]">
               (H{String(r.sourceHouse ?? '—')})
             </span>
           </span>
@@ -1365,7 +1433,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
           const isSpecial = !dt.includes('7th');
           return (
             <span
-              className={`font-['JetBrains_Mono',monospace] text-[11px] ${
+              className={`font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[11px] ${
                 isSpecial ? 'text-[#8D829F] font-semibold' : 'text-[#302E29]'
               }`}
             >
@@ -1545,35 +1613,37 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
         <RelationalTopologyArchetype
           summaryStrip={
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-              <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-4">
-                <p className="text-[11px] uppercase tracking-wider text-[#716B60]">
+              <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-4 flex flex-col justify-between gap-1.5">
+                <p className="text-[11px] uppercase tracking-wider text-[#716B60] leading-snug">
                   Final <JyotishTerm term="Dispositor">Dispositor</JyotishTerm> Basin
                 </p>
-                <p className="mt-1 font-['Manrope',sans-serif] text-[22px] font-semibold text-[#302E29]">
+                <p className="ci-display text-[22px] font-semibold text-[#302E29] leading-tight">
                   {activeFrameObj.hasSingleFinalDispositor
                     ? cleanEntityLabel(activeFrameObj.singleFinalDispositorEntityId || 'Single')
                     : 'Distributed'}
                 </p>
               </div>
-              <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-4">
-                <p className="text-[11px] uppercase tracking-wider text-[#716B60]">
+              <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-4 flex flex-col justify-between gap-1.5">
+                <p className="text-[11px] uppercase tracking-wider text-[#716B60] leading-snug">
                   <JyotishTerm term="Parivartana">Parivartana</JyotishTerm> Pairs
                 </p>
-                <p className="mt-1 font-['JetBrains_Mono',monospace] tabular-nums text-[24px] font-semibold text-[#302E29]">
+                <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[24px] font-semibold text-[#302E29] leading-tight">
                   {parivartana.length}
                 </p>
               </div>
-              <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-4">
-                <p className="text-[11px] uppercase tracking-wider text-[#716B60]">Tarjan Cycles</p>
-                <p className="mt-1 font-['JetBrains_Mono',monospace] tabular-nums text-[24px] font-semibold text-[#302E29]">
+              <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-4 flex flex-col justify-between gap-1.5">
+                <p className="text-[11px] uppercase tracking-wider text-[#716B60] leading-snug">
+                  {isLabMode ? 'Tarjan Cycles' : 'Mutual Cycles'}
+                </p>
+                <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[24px] font-semibold text-[#302E29] leading-tight">
                   {cycles.length}
                 </p>
               </div>
-              <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-4">
-                <p className="text-[11px] uppercase tracking-wider text-[#716B60]">
-                  DCI ({dispositorFrame})
+              <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-4 flex flex-col justify-between gap-1.5">
+                <p className="text-[11px] uppercase tracking-wider text-[#716B60] leading-snug">
+                  {isLabMode ? `DCI (${dispositorFrame})` : `Concentration (${dispositorFrame})`}
                 </p>
-                <p className="mt-1 font-['JetBrains_Mono',monospace] tabular-nums text-[24px] font-semibold text-[#302E29]">
+                <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[24px] font-semibold text-[#302E29] leading-tight">
                   {typeof activeFrameObj.dci === 'number'
                     ? activeFrameObj.dci.toFixed(2)
                     : '—'}
@@ -1597,7 +1667,9 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
                   <span className="font-semibold text-[#302E29]">
                     Non-Recursive Safeguards Active:
                   </span>{' '}
-                  {safeguards.map((s) => String(s.rule || humanize(s.cycleId))).join(' · ')}
+                  {safeguards
+                    .map((s) => humanizeCopyText(String(s.rule || humanize(s.cycleId)), isLabMode))
+                    .join(' · ')}
                 </div>
               </div>
             ) : undefined
@@ -1645,7 +1717,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
         numeric: true,
         sortValue: (r) => Number(r.hopsToTerminalBasin ?? 0),
         render: (r) => (
-          <span className="font-['JetBrains_Mono',monospace] tabular-nums">
+          <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums">
             {String(r.hopsToTerminalBasin ?? 0)}
           </span>
         ),
@@ -1657,7 +1729,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
         numeric: true,
         sortValue: (r) => Number(r.totalUpstreamDependentCount ?? 0),
         render: (r) => (
-          <span className="font-['JetBrains_Mono',monospace] tabular-nums">
+          <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums">
             {String(r.totalUpstreamDependentCount ?? 0)}
           </span>
         ),
@@ -1709,7 +1781,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
         label: 'KP Sub-Lord',
         sortValue: (r) => String(r.kpSubLord || ''),
         render: (r) => (
-          <span className="font-['JetBrains_Mono',monospace] text-[11px] text-[#8D829F] font-semibold">
+          <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[11px] text-[#8D829F] font-semibold">
             {String(r.kpSubLord || '—')}
           </span>
         ),
@@ -1731,7 +1803,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
         )}
 
         <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3">
-          <h3 className="font-['Manrope',sans-serif] text-[17px] font-semibold text-[#302E29]">
+          <h3 className="ci-display text-[17px] font-semibold text-[#302E29]">
             Hop-by-Hop Sign Dispositor Chains
           </h3>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
@@ -1744,7 +1816,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
                 >
                   <div className="flex items-center justify-between">
                     <span className="font-semibold text-[#302E29]">{String(sp.subject)}</span>
-                    <span className="font-['JetBrains_Mono',monospace] text-[10.5px] text-[#716B60]">
+                    <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[10.5px] text-[#716B60]">
                       {sp.isSelfDisposited
                         ? 'Self-disposited'
                         : sp.isInCycle
@@ -1767,7 +1839,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
                     ))}
                   </div>
                   <p className="text-[11px] text-[#716B60] leading-snug">
-                    {String(sp.qualitativeSummary || '')}
+                    {humanizeCopyText(String(sp.qualitativeSummary || ''), isLabMode)}
                   </p>
                 </div>
               );
@@ -1848,9 +1920,9 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
         <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-4 flex flex-wrap items-center justify-between gap-2 text-xs">
           <span>
             <strong className="font-semibold text-[#302E29]">9×12 Influence Footprint Matrix:</strong>{' '}
-            <code className="font-['JetBrains_Mono',monospace]">O</code> Occupied ·{' '}
-            <code className="font-['JetBrains_Mono',monospace]">G</code> Governed (Bhavesha) ·{' '}
-            <code className="font-['JetBrains_Mono',monospace]">A</code> Aspected (Drishti).
+            <code className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif]">O</code> Occupied ·{' '}
+            <code className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif]">G</code> Governed (Bhavesha) ·{' '}
+            <code className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif]">A</code> Aspected (Drishti).
           </span>
           <div className="flex flex-wrap gap-1.5">
             {(
@@ -1895,10 +1967,10 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
           <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3 text-xs">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <h3 className="font-['Manrope',sans-serif] text-[16px] font-semibold text-[#302E29]">
+                <h3 className="ci-display text-[16px] font-semibold text-[#302E29]">
                   {String(activeFpDetail.planet)} — Reach Breakdown
                 </h3>
-                <span className="font-['JetBrains_Mono',monospace] text-[11px] text-[#716B60]">
+                <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[11px] text-[#716B60]">
                   {String(activeFpDetail.uniqueConnectedD1Count ?? 0)} D1 connected ·{' '}
                   {String(activeFpDetail.indirectReachabilityCount ?? 0)} indirect links
                 </span>
@@ -1915,19 +1987,19 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div className="rounded-xl bg-[#F7F4EE] p-3">
                 <p className="text-[#716B60]">Occupied Houses</p>
-                <p className="mt-1 font-['JetBrains_Mono',monospace] font-semibold text-[#302E29]">
+                <p className="mt-1 font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] font-semibold text-[#302E29]">
                   {asArr<number>(activeFpDetail.occupiedHouses).map((h) => `H${h}`).join(', ') || 'None'}
                 </p>
               </div>
               <div className="rounded-xl bg-[#F7F4EE] p-3">
                 <p className="text-[#716B60]">Governed Houses</p>
-                <p className="mt-1 font-['JetBrains_Mono',monospace] font-semibold text-[#302E29]">
+                <p className="mt-1 font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] font-semibold text-[#302E29]">
                   {asArr<number>(activeFpDetail.governedHouses).map((h) => `H${h}`).join(', ') || 'None (Node)'}
                 </p>
               </div>
               <div className="rounded-xl bg-[#F7F4EE] p-3">
                 <p className="text-[#716B60]">Aspected Houses</p>
-                <p className="mt-1 font-['JetBrains_Mono',monospace] font-semibold text-[#302E29]">
+                <p className="mt-1 font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] font-semibold text-[#302E29]">
                   {asArr<number>(activeFpDetail.aspectedHouses).map((h) => `H${h}`).join(', ') || 'None'}
                 </p>
               </div>
@@ -2013,9 +2085,9 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
         <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-4">
           <p className="text-[11px] uppercase tracking-wider text-[#716B60]">
-            Non-Zero HIM Links
+            {isLabMode ? 'Non-Zero HIM Links' : 'Active House Connections'}
           </p>
-          <p className="mt-1 font-['Manrope',sans-serif] text-[26px] font-semibold text-[#302E29] tabular-nums">
+          <p className="mt-1 ci-display text-[26px] font-semibold text-[#302E29] tabular-nums">
             {String(himSummary.nonZeroHimEdgesCount ?? himEdges.length)}
           </p>
         </div>
@@ -2034,7 +2106,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
                   onClick={() => onInspectEntity(`house:${String(tc.houseNumber)}`)}
                   className="inline-flex items-center gap-1.5 rounded-xl border border-[#DED6C8] bg-[#F7F4EE] px-3 py-1 text-xs font-medium text-[#302E29] hover:border-[#A68B5E] cursor-pointer"
                 >
-                  <span className="font-['JetBrains_Mono',monospace] font-semibold text-[#A68B5E]">
+                  <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] font-semibold text-[#A68B5E]">
                     H{String(tc.houseNumber)}
                   </span>
                   <span className="text-[#716B60]">
@@ -2048,7 +2120,11 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
       </div>
 
       <DiscreteHeatMatrix
-        title="12×12 Directional House Interconnection Matrix (HIM)"
+        title={
+          isLabMode
+            ? '12×12 Directional House Interconnection Matrix (HIM)'
+            : '12×12 House Interconnection Matrix'
+        }
         subtitle="Captures shared lordship, Parivartana exchange, Drishti aspect, lord occupation & configuration links."
         cornerLabel="From ↓ / To →"
         rowHeaders={houseHeaders}
@@ -2072,7 +2148,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
       {selectedHimEdge && (
         <div className="rounded-2xl border border-[#A68B5E]/60 bg-[#FDFBF7] p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
           <div className="space-y-1">
-            <p className="font-['Manrope',sans-serif] text-[15px] font-semibold text-[#302E29]">
+            <p className="ci-display text-[15px] font-semibold text-[#302E29]">
               House {String(selectedHimEdge.fromHouse)} → House {String(selectedHimEdge.toHouse)}
             </p>
             <p className="text-[#716B60]">

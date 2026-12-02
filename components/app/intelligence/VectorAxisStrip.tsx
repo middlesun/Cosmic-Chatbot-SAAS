@@ -2,6 +2,7 @@ import React from 'react';
 import { ArrowUpRight } from 'lucide-react';
 import Tooltip from '../Tooltip';
 import AvailabilityStateBadge from './AvailabilityStateBadge';
+import { formatTrustCeiling, humanizeCopyText } from './humanizeIntelligence';
 
 export interface VectorAxisItem {
   id: string;
@@ -23,6 +24,7 @@ export interface VectorAxisStripProps {
   onSelectAxis?: (axis: VectorAxisItem) => void;
   compact?: boolean;
   segmented?: boolean;
+  isLabMode?: boolean;
 }
 
 const HUMAN_AXIS_NAMES: Record<string, string> = {
@@ -56,12 +58,19 @@ function resolveHumanAxisName(axis: VectorAxisItem): string {
 
 const VectorAxisStrip: React.FC<VectorAxisStripProps> = ({
   title,
-  subtitle = 'Unaveraged dimensions preserved independently (compositeAuthorized: false)',
+  subtitle,
   axes,
   onSelectAxis,
   compact = false,
   segmented = true,
+  isLabMode = false,
 }) => {
+  const effectiveSubtitle =
+    subtitle !== undefined
+      ? humanizeCopyText(subtitle, isLabMode)
+      : isLabMode
+      ? 'Unaveraged dimensions preserved independently · Non-collapsed'
+      : 'Each dimension shown separately without averaging';
   if (axes.length === 0) {
     return (
       <div className="rounded-2xl border border-[#DED6C8] bg-[#F7F4EE] px-4 py-3 text-xs text-[#716B60]">
@@ -72,15 +81,15 @@ const VectorAxisStrip: React.FC<VectorAxisStripProps> = ({
 
   return (
     <div className="space-y-3">
-      {(title || subtitle) && (
+      {(title || effectiveSubtitle) && (
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           {title && (
-            <p className="font-['Manrope',sans-serif] text-[15px] font-semibold text-[#302E29]">
+            <p className="ci-display text-[15px] font-semibold text-[#302E29]">
               {title}
             </p>
           )}
-          {subtitle && (
-            <p className="text-[11px] text-[#716B60]">{subtitle}</p>
+          {effectiveSubtitle && (
+            <p className="text-[11px] text-[#716B60]">{effectiveSubtitle}</p>
           )}
         </div>
       )}
@@ -138,15 +147,18 @@ const VectorAxisStrip: React.FC<VectorAxisStripProps> = ({
             : 'text-[#302E29]';
 
           const humanName = resolveHumanAxisName(axis);
-          const tip = axis.detail
-            ? `${axis.id} · ${humanName}: ${axis.detail}`
-            : `${axis.id} · ${humanName} (${
+          const cleanDetail = axis.detail ? humanizeCopyText(axis.detail, isLabMode) : '';
+          const tip = cleanDetail
+            ? isLabMode
+              ? `${axis.id} · ${humanName}: ${cleanDetail}`
+              : `${humanName}: ${cleanDetail}`
+            : `${isLabMode ? `${axis.id} · ` : ''}${humanName} (${
                 isMissing
                   ? axis.state === 'not_applicable'
                     ? 'Not Applicable'
                     : 'Blocked / Missing'
                   : isEvaluatedNonScalar
-                  ? axis.displayValue || 'Non-scalar A08 vector'
+                  ? axis.displayValue || (isLabMode ? 'Non-scalar A08 vector' : 'Multi-axis profile')
                   : `${normalized.toFixed(2)} / 1.00 (${pct}%)`
               })`;
 
@@ -174,14 +186,16 @@ const VectorAxisStrip: React.FC<VectorAxisStripProps> = ({
                     <p className="text-[12.5px] font-semibold text-[#302E29] leading-snug truncate">
                       {humanName}
                     </p>
-                    <p className="font-['JetBrains_Mono',monospace] text-[10px] text-[#716B60] truncate">
-                      {axis.id}
-                    </p>
+                    {isLabMode && (
+                      <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[10px] text-[#716B60] truncate">
+                        {axis.id}
+                      </p>
+                    )}
                   </div>
 
                   <div className="flex items-center gap-1 shrink-0">
                     <span
-                      className={`font-['JetBrains_Mono',monospace] tabular-nums text-[13px] font-semibold ${valueColor} max-w-[110px] truncate`}
+                      className={`font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[13px] font-semibold ${valueColor} max-w-[110px] truncate`}
                     >
                       {isMissing
                         ? axis.state === 'not_applicable'
@@ -189,7 +203,7 @@ const VectorAxisStrip: React.FC<VectorAxisStripProps> = ({
                           : '∅'
                         : hasNumeric
                         ? normalized.toFixed(2)
-                        : axis.displayValue || 'A08'}
+                        : axis.displayValue || (isLabMode ? 'A08' : 'Evaluated')}
                     </span>
                     {onSelectAxis && (
                       <ArrowUpRight className="h-3 w-3 text-[#A68B5E] opacity-55 group-hover:opacity-100" />
@@ -231,19 +245,33 @@ const VectorAxisStrip: React.FC<VectorAxisStripProps> = ({
                   ) : isProvisional ? (
                     <AvailabilityStateBadge
                       state="provisional"
-                      label={isEvaluatedNonScalar ? 'Provisional · A08' : 'Provisional'}
+                      label={
+                        isEvaluatedNonScalar
+                          ? isLabMode
+                            ? 'Provisional · A08'
+                            : 'Provisional · Multi-Axis'
+                          : 'Provisional'
+                      }
                       compact
                     />
                   ) : (
                     <span className="inline-flex items-center gap-1 text-[#477D64] font-medium">
-                      <span className="font-['JetBrains_Mono',monospace]">✓</span>
-                      <span>{isEvaluatedNonScalar ? 'Vector · A08' : 'Measured'}</span>
+                      <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif]">✓</span>
+                      <span>
+                        {isEvaluatedNonScalar
+                          ? isLabMode
+                            ? 'Vector · A08'
+                            : 'Multi-Axis'
+                          : isLabMode
+                          ? 'Measured'
+                          : 'Calculated'}
+                      </span>
                     </span>
                   )}
 
                   {axis.trustCeiling && (
-                    <span className="font-['JetBrains_Mono',monospace] text-[10px] text-[#716B60] truncate max-w-[85px]">
-                      {axis.trustCeiling}
+                    <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[10px] text-[#716B60] truncate max-w-[85px]">
+                      {formatTrustCeiling(axis.trustCeiling, isLabMode)}
                     </span>
                   )}
                 </div>

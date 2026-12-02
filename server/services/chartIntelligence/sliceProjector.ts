@@ -1414,6 +1414,57 @@ function projectDeliverabilitySlice(engine: ChartIntelligenceEngineResult): Proj
   const { k08 } = engine;
   const nds = k08?.natalDeliverabilitySignature;
 
+  const planetaryResponsibilities = (k08?.planetaryResponsibilityProfiles ?? []).map((pr) => ({
+    responsibilityId: pr.responsibilityId,
+    subject: pr.subject,
+    responsibilityKind: pr.responsibilityKind,
+    targetFunctionRef: pr.targetFunctionRef,
+    governedHouseNumber: pr.governedHouseNumber,
+    methodology: pr.methodology,
+    orientation: pr.orientation,
+    deliverabilityStatus: pr.deliverabilityStatus,
+    intrinsicCapacitySnapshot: pr.intrinsicCapacitySnapshot,
+    authorityContextSnapshot: pr.authorityContextSnapshot,
+    operatingConstraints: {
+      isRetrograde: pr.operatingConstraints.isRetrograde,
+      isCombustCandidate: pr.operatingConstraints.isCombustCandidate,
+      inPlanetaryWar: pr.operatingConstraints.inPlanetaryWar,
+      sandhiOrGandantaRisk: pr.operatingConstraints.sandhiOrGandantaRisk,
+      neechaBhangaQualifies: pr.operatingConstraints.neechaBhangaQualifies,
+      residualConstraints: pr.operatingConstraints.residualConstraints,
+    },
+    dependencyProfile: {
+      d1SignDispositor: pr.dependencyProfile.d1SignDispositor,
+      inTarjanSccCycle: pr.dependencyProfile.inTarjanSccCycle,
+      d9Dispositor: pr.dependencyProfile.d9Dispositor,
+      dependencyConditionStatus: pr.dependencyProfile.dependencyConditionStatus,
+    },
+    divisionalCorroboration: pr.divisionalCorroboration,
+    dependabilitySnapshot: pr.dependabilitySnapshot,
+    supportingMechanismRefs: pr.supportingMechanismRefs,
+    constrainingMechanismRefs: pr.constrainingMechanismRefs,
+    alternativePathwayRefs: pr.alternativePathwayRefs,
+  }));
+
+  const expressionPathways = (k08?.functionalExpressionPathways ?? []).slice(0, 48).map((ep) => ({
+    id: ep.id,
+    targetFunctionRef: ep.targetFunctionRef,
+    propositionRef: ep.propositionRef,
+    methodologyRef: ep.methodologyRef,
+    architectureKind: ep.architectureKind,
+    orientation: ep.orientation,
+    qualificationStatus: ep.qualificationStatus,
+    deliverabilityStatus: ep.deliverabilityStatus,
+    participantRefs: ep.participantRefs,
+    mandatoryComponentRefs: ep.mandatoryComponentRefs,
+    optionalComponentRefs: ep.optionalComponentRefs,
+    alternativeComponentRefs: ep.alternativeComponentRefs,
+    sharedDependencyRefs: ep.sharedDependencyRefs,
+    supportingFindingRefs: ep.supportingFindingRefs,
+    constrainingFindingRefs: ep.constrainingFindingRefs,
+    verificationStatus: ep.verificationStatus,
+  }));
+
   return {
     epistemic: wrapWithEpistemicEnvelope(
       {
@@ -1441,6 +1492,8 @@ function projectDeliverabilitySlice(engine: ChartIntelligenceEngineResult): Proj
       competingAxesPreserved: nds?.competingAxesPreserved ?? [],
       residualLimitations: nds?.residualLimitations ?? [],
       stressTestScenarios: k08?.stressTestScenarios ?? [],
+      planetaryResponsibilities,
+      expressionPathways,
     },
   };
 }
@@ -1604,6 +1657,8 @@ function projectLabModelsSlice(engine: ChartIntelligenceEngineResult): Projected
 function projectLabRefinementsSlice(engine: ChartIntelligenceEngineResult): ProjectedSlicePayload {
   const { q07q08 } = engine;
   const oarDiagnostics = computeLiveOarDiagnostics(engine);
+  const modelsEvaluation = evaluateAllExperimentalModelsOnChart(engine);
+  const zeroVsNullAudits = runZeroVsNullAudits(engine, modelsEvaluation);
 
   return {
     epistemic: wrapWithEpistemicEnvelope(
@@ -1622,6 +1677,26 @@ function projectLabRefinementsSlice(engine: ChartIntelligenceEngineResult): Proj
       registerVersion: DEV08A_CLOSURE_VERSION,
       refinementRegister: DEV08A_OUTSTANDING_REFINEMENT_REGISTER,
       oarDiagnostics,
+      zeroVsNullAudits,
+      calibrationSummary: {
+        ahiOar09Delta: modelsEvaluation.ahi.oar09Delta,
+        ahiPresetA: modelsEvaluation.ahi.ahiPresetA,
+        ahiPresetB: modelsEvaluation.ahi.ahiPresetB,
+        phiSensitivity: Object.values(modelsEvaluation.phiByPlanet).map((p) => ({
+          planet: p.planet,
+          phiC3Hyb50: p.phiC3Hyb50,
+          phiC3W25Sensitivity: p.phiC3W25Sensitivity,
+          phiC5FlrHyb: p.phiC5FlrHyb,
+          floorDelta: p.floorDelta,
+          sunIssue5Delta: p.sunIssue5Delta,
+        })),
+        houseSensitivity: modelsEvaluation.houses.map((h) => ({
+          houseNumber: h.houseNumber,
+          hsNonOverlap352540: h.hsNonOverlap352540,
+          hsComb6040: h.hsComb6040,
+          delta6040MinusNonOverlap: h.delta6040MinusNonOverlap,
+        })),
+      },
       canonicalStrengthIssues:
         q07q08?.sharedMetadata.canonicalStrengthIssueRegister ?? [],
       carryForwardRegister: q07q08?.sharedMetadata.carryForwardRegister ?? [],

@@ -180,7 +180,7 @@ export const ChartCreationProgress: React.FC<ChartCreationProgressProps> = ({
             </p>
           </div>
         </div>
-        <span className="font-['JetBrains_Mono',monospace] tabular-nums text-xs text-[#8B8275] shrink-0">
+        <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-xs text-[#8B8275] shrink-0">
           {percentage}%
         </span>
       </div>

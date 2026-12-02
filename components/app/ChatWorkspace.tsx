@@ -5345,7 +5345,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
                   >
                     <BookOpen className="h-3.5 w-3.5 text-[#8B7355]" />
                     <span className="hidden md:inline">Council notes</span>
-                    <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[10px] text-[#8B8275]">
+                    <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10px] text-[#8B8275]">
                       {sharedReadingNotes.length}
                     </span>
                   </button>

@@ -215,7 +215,7 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
         label: 'Rashi & Degree',
         sortValue: (r) => asNum(r.degreeInSign),
         render: (r) => (
-          <span className="font-['JetBrains_Mono',monospace] tabular-nums">
+          <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums">
             {formatShortSign(r.sign)} {String(r.dms)}
           </span>
         ),
@@ -236,7 +236,7 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
           if (e === null) return '—';
           return (
             <span
-              className={`font-['JetBrains_Mono',monospace] tabular-nums font-semibold ${
+              className={`font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums font-semibold ${
                 e < 1.5 ? 'text-[#A65349]' : e < 3.5 ? 'text-[#7A5E21]' : 'text-[#477D64]'
               }`}
             >
@@ -292,7 +292,7 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
           <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3 text-xs">
             <div className="flex items-center gap-2">
               <Compass className="h-4 w-4 text-[#A68B5E]" />
-              <h3 className="font-['Manrope',sans-serif] text-[17px] font-semibold text-[#302E29]">
+              <h3 className="ci-display text-[17px] font-semibold text-[#302E29]">
                 Ascendant Cusp & Junction Margins
               </h3>
             </div>
@@ -310,13 +310,13 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
                     <div
                       key={idx}
                       onClick={() => onInspectEntity('ascendant:Ascendant')}
-                      className="rounded-2xl bg-[#F7F4EE] p-3.5 hover:bg-[#E9DDC7]/50 cursor-pointer space-y-1"
+                      className="rounded-2xl bg-[#F7F4EE] p-3.5 hover:bg-[#E9DDC7]/50 cursor-pointer space-y-1 flex flex-col justify-between"
                     >
-                      <p className="font-semibold text-[#302E29] capitalize">
+                      <p className="font-semibold text-[#302E29] capitalize leading-snug">
                         {humanize(bd.boundaryKind)}
                       </p>
                       <p
-                        className={`font-['JetBrains_Mono',monospace] tabular-nums text-sm font-semibold ${
+                        className={`font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-sm font-semibold ${
                           isWatch ? 'text-[#A65349]' : 'text-[#477D64]'
                         }`}
                       >
@@ -382,7 +382,7 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
         numeric: true,
         sortValue: (r) => Number(r.pada ?? 0),
         render: (r) => (
-          <span className="font-['JetBrains_Mono',monospace] tabular-nums">
+          <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums">
             P{String(r.pada ?? '—')}
           </span>
         ),
@@ -403,7 +403,7 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
         key: 'signHouse',
         label: 'Rashi & House',
         render: (r) => (
-          <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[#716B60]">
+          <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[#716B60]">
             {formatShortSign(r.sign)} · H{String(r.house ?? '—')} ({String(r.dms)})
           </span>
         ),
@@ -416,14 +416,14 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
 
         {moonRow && (
           <section className="rounded-3xl bg-gradient-to-br from-[#1F2229] to-[#292D36] p-5 sm:p-6 text-[#F4EFE6] flex flex-wrap items-center justify-between gap-4">
-            <div className="space-y-1">
+            <div className="space-y-1 min-w-0 flex-1">
               <p className="text-[11px] uppercase tracking-wider text-[#B8965A]">
                 <JyotishTerm term="Nakshatra">Janma Nakshatra</JyotishTerm> · Lunar Mansion & Vimshottari Starting Clock
               </p>
-              <h2 className="font-['Manrope',sans-serif] text-2xl sm:text-3xl font-semibold">
+              <h2 className="ci-display text-2xl sm:text-3xl font-semibold leading-tight">
                 {String(moonRow.nakshatra)} · Pada {String(moonRow.pada)}
               </h2>
-              <p className="font-['JetBrains_Mono',monospace] tabular-nums text-xs text-[#F4EFE6]/75">
+              <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-xs text-[#F4EFE6]/75">
                 Moon in {String(moonRow.sign)} ({String(moonRow.dms)}) · Star Lord:{' '}
                 {String(moonRow.nakshatraLord)} · KP Sub-Lord: {String(moonRow.kpSubLord)}
               </p>
@@ -450,7 +450,7 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
         <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3 text-xs">
           <div className="flex items-center gap-2">
             <Star className="h-4 w-4 text-[#A68B5E]" />
-            <h3 className="font-['Manrope',sans-serif] text-[17px] font-semibold text-[#302E29]">
+            <h3 className="ci-display text-[17px] font-semibold text-[#302E29]">
               Stellar Lord Clusterings
             </h3>
           </div>
@@ -463,12 +463,12 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
                   onClick={() => onInspectEntity(`planet:${lord}`)}
                   className="rounded-2xl bg-[#F7F4EE] p-3.5 hover:bg-[#E9DDC7]/50 cursor-pointer space-y-1.5"
                 >
-                  <div className="flex items-center justify-between">
-                    <span className="font-semibold text-[#302E29]">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold text-[#302E29] min-w-0 flex-1 truncate">
                       {GRAHA_SYMBOLS[lord] || ''} {lord} Star Rule
                     </span>
-                    <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[11px] text-[#A68B5E]">
-                      {members.length} body{members.length > 1 ? 'ies' : ''}
+                    <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[11px] text-[#A68B5E] whitespace-nowrap shrink-0">
+                      {members.length} {members.length === 1 ? 'body' : 'bodies'}
                     </span>
                   </div>
                   <p className="text-[11.5px] text-[#716B60]">
@@ -501,7 +501,7 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
         <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3">
-          <h3 className="font-['Manrope',sans-serif] text-[17px] font-semibold text-[#302E29]">
+          <h3 className="ci-display text-[17px] font-semibold text-[#302E29]">
             Elemental Balance (Tattva Distribution)
           </h3>
           <div className="space-y-2.5">
@@ -509,9 +509,9 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
               const pct = placementRows.length > 0 ? Math.round((ec.members.length / placementRows.length) * 100) : 0;
               return (
                 <div key={ec.label} className="space-y-1">
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between gap-2">
                     <span className="font-medium text-[#302E29]">{ec.label}</span>
-                    <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[#716B60]">
+                    <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[#716B60] whitespace-nowrap shrink-0">
                       {ec.members.length} / {placementRows.length} ({pct}%)
                     </span>
                   </div>
@@ -542,7 +542,7 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
         </div>
 
         <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3">
-          <h3 className="font-['Manrope',sans-serif] text-[17px] font-semibold text-[#302E29]">
+          <h3 className="ci-display text-[17px] font-semibold text-[#302E29]">
             Modality Distribution (Chara · Sthira · Dwiswabhava)
           </h3>
           <div className="space-y-2.5">
@@ -550,9 +550,9 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
               const pct = placementRows.length > 0 ? Math.round((mc.members.length / placementRows.length) * 100) : 0;
               return (
                 <div key={mc.label} className="space-y-1">
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between gap-2">
                     <span className="font-medium text-[#302E29]">{mc.label}</span>
-                    <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[#716B60]">
+                    <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[#716B60] whitespace-nowrap shrink-0">
                       {mc.members.length} / {placementRows.length} ({pct}%)
                     </span>
                   </div>
@@ -585,7 +585,7 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
 
       {/* 12-Rashi Governance Grid */}
       <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3 text-xs">
-        <h3 className="font-['Manrope',sans-serif] text-[17px] font-semibold text-[#302E29]">
+        <h3 className="ci-display text-[17px] font-semibold text-[#302E29]">
           Twelve Rashis — Sign Lords & Natal Occupancy
         </h3>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
@@ -602,11 +602,11 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
                     : 'border-[#DED6C8] bg-[#FDFBF7]'
                 }`}
               >
-                <div className="flex items-center justify-between">
-                  <span className="font-['Manrope',sans-serif] text-[14px] font-semibold text-[#302E29]">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="ci-display text-[14px] font-semibold text-[#302E29] min-w-0 flex-1 truncate">
                     {sign.name}
                   </span>
-                  <span className="text-[10.5px] text-[#716B60]">
+                  <span className="text-[10.5px] text-[#716B60] whitespace-nowrap shrink-0">
                     {sign.element} · {sign.modality}
                   </span>
                 </div>
@@ -629,7 +629,7 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
                         className="inline-flex items-center gap-1 rounded-md border border-[#DED6C8] bg-[#FDFBF7] px-2 py-0.5 text-[11px] font-medium text-[#302E29] hover:border-[#A68B5E] cursor-pointer"
                       >
                         <span>{String(occ.shortName)}</span>
-                        <span className="font-['JetBrains_Mono',monospace] text-[10px] text-[#716B60]">
+                        <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10px] text-[#716B60]">
                           {String(occ.dms)}
                         </span>
                       </button>

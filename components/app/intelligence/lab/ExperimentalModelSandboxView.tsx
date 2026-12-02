@@ -163,13 +163,13 @@ export const ExperimentalModelSandboxView: React.FC<{
       sortValue: (m) => String(m.modelId || ''),
       render: (m) => (
         <div className="space-y-0.5">
-          <span className="font-['JetBrains_Mono',monospace] font-semibold text-[#5D3A58]">
+          <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] font-semibold text-[#5D3A58]">
             {String(m.modelId)}
           </span>
           <div className="flex items-center gap-1">
             <LabExpTag label={String(m.familyKey || 'EXP')} />
             {m.isRecommendedExperimental && (
-              <span className="font-['JetBrains_Mono',monospace] text-[9px] text-[#5D3A58]">
+              <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[9px] text-[#5D3A58]">
                 ★ Primary Exp
               </span>
             )}
@@ -183,7 +183,7 @@ export const ExperimentalModelSandboxView: React.FC<{
       render: (m) => (
         <div className="max-w-xs space-y-0.5">
           <p className="font-medium text-[#3D3830]">{String(m.label || m.modelId)}</p>
-          <p className="font-['JetBrains_Mono',monospace] text-[10px] text-[#5C5449] break-words">
+          <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[10px] text-[#5C5449] break-words">
             {String(m.formulaSummary || '')}
           </p>
         </div>
@@ -233,7 +233,7 @@ export const ExperimentalModelSandboxView: React.FC<{
       label: 'Canonical PHI',
       align: 'right',
       render: () => (
-        <span className="font-['JetBrains_Mono',monospace] text-[10px] text-[#8B8275]">
+        <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[10px] text-[#8B8275]">
           null (locked)
         </span>
       ),
@@ -271,7 +271,7 @@ export const ExperimentalModelSandboxView: React.FC<{
       key: 'dims',
       label: '5D Inputs (D1..D5)',
       render: (r) => (
-        <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[10px] text-[#5C5449]">
+        <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10px] text-[#5C5449]">
           {[
             r.dimensions['PH-D01'],
             r.dimensions['PH-D02'],
@@ -292,7 +292,7 @@ export const ExperimentalModelSandboxView: React.FC<{
       render: (r) => {
         const pai = evaluation?.paiBySubject?.[r.planet];
         return (
-          <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[11px] text-[#5D3A58]">
+          <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[11px] text-[#5D3A58]">
             {pai?.paiAuthA01 != null ? pai.paiAuthA01.toFixed(4) : '∅'} /{' '}
             {pai?.paiInfA02 != null ? pai.paiInfA02.toFixed(4) : '∅'}
           </span>
@@ -309,7 +309,7 @@ export const ExperimentalModelSandboxView: React.FC<{
       sticky: true,
       sortValue: (h) => h.houseNumber,
       render: (h) => (
-        <span className="font-['JetBrains_Mono',monospace] font-semibold text-[#8B7355]">
+        <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] font-semibold text-[#8B7355]">
           H{h.houseNumber} ({h.lordPlanet || '—'})
         </span>
       ),
@@ -318,7 +318,7 @@ export const ExperimentalModelSandboxView: React.FC<{
       key: 'canonical',
       label: 'Canonical House',
       align: 'right',
-      render: () => <span className="font-['JetBrains_Mono',monospace] text-[10px] text-[#8B8275]">null</span>,
+      render: () => <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[10px] text-[#8B8275]">null</span>,
     },
     {
       key: 'sav',
@@ -359,7 +359,7 @@ export const ExperimentalModelSandboxView: React.FC<{
       sortValue: (h) => h.delta6040MinusNonOverlap,
       render: (h) =>
         h.delta6040MinusNonOverlap != null ? (
-          <span className="font-['JetBrains_Mono',monospace] text-[11px] text-[#5D3A58]">
+          <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[11px] text-[#5D3A58]">
             {h.delta6040MinusNonOverlap >= 0 ? '+' : ''}
             {h.delta6040MinusNonOverlap.toFixed(4)}
           </span>
@@ -382,9 +382,9 @@ export const ExperimentalModelSandboxView: React.FC<{
           </div>
           <p className="text-[#5D3A58]/90 leading-relaxed max-w-3xl">
             Evaluates all 9 candidate scalar models from the DEV08-A quarantine register alongside live chart vectors.
-            Every canonical consumer composite remains strictly locked (<code className="font-['JetBrains_Mono',monospace]">canonicalComposite* = null</code>,{' '}
-            <code className="font-['JetBrains_Mono',monospace]">compositeAuthorized = false</code>,{' '}
-            <code className="font-['JetBrains_Mono',monospace]">empiricalStatus = not_validated</code>).
+            Every canonical consumer composite remains strictly locked (<code className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif]">canonicalComposite* = null</code>,{' '}
+            <code className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif]">compositeAuthorized = false</code>,{' '}
+            <code className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif]">empiricalStatus = not_validated</code>).
           </p>
         </div>
         <EpistemicBadgeInline category="experimental" labelOverride="EXP · NOT VALIDATED" />
@@ -395,7 +395,7 @@ export const ExperimentalModelSandboxView: React.FC<{
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#3D3830]/10 pb-3">
           <div className="flex items-center gap-2">
             <SlidersHorizontal className="h-4 w-4 text-[#5D3A58]" />
-            <h3 className="font-['Manrope',sans-serif] text-2xl font-medium text-[#3D3830]">
+            <h3 className="ci-display text-2xl font-medium text-[#3D3830]">
               Interactive Weight & Parameter Sensitivity Simulator
             </h3>
           </div>
@@ -429,7 +429,7 @@ export const ExperimentalModelSandboxView: React.FC<{
               <div>
                 <div className="flex items-center justify-between text-[11px] text-[#5C5449] mb-1">
                   <span>PH-D01 Intrinsic Weight (Baseline 0.30 vs Alt 0.25)</span>
-                  <span className="font-['JetBrains_Mono',monospace] tabular-nums font-semibold text-[#5D3A58]">
+                  <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums font-semibold text-[#5D3A58]">
                     {phD01Weight.toFixed(2)}
                   </span>
                 </div>
@@ -453,7 +453,7 @@ export const ExperimentalModelSandboxView: React.FC<{
                       key={flr}
                       type="button"
                       onClick={() => setDebilFloor(flr)}
-                      className={`rounded-md px-2.5 py-1 font-['JetBrains_Mono',monospace] text-[10px] cursor-pointer ${
+                      className={`rounded-md px-2.5 py-1 font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[10px] cursor-pointer ${
                         debilFloor === flr ? 'bg-[#5D3A58] text-[#FAF7F2]' : 'text-[#5C5449]'
                       }`}
                     >
@@ -482,7 +482,7 @@ export const ExperimentalModelSandboxView: React.FC<{
               </div>
             </div>
 
-            <div className="rounded-xl border border-dashed border-[#5D3A58]/40 bg-[#F6EEF4] p-3 font-['JetBrains_Mono',monospace] tabular-nums text-[11px] text-[#5D3A58]">
+            <div className="rounded-xl border border-dashed border-[#5D3A58]/40 bg-[#F6EEF4] p-3 font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[11px] text-[#5D3A58]">
               {!phiProbeResult || phiProbeResult.blocked ? (
                 <p>
                   {selectedPlanet}: Canonical = null · EXP = ∅ blocked ({phiProbeResult?.reason || 'Missing PH-D01 Shadbala'})
@@ -515,7 +515,7 @@ export const ExperimentalModelSandboxView: React.FC<{
                   <button
                     type="button"
                     onClick={() => setAhiPreset('A')}
-                    className={`rounded-md px-2.5 py-1 font-['JetBrains_Mono',monospace] text-[10px] cursor-pointer ${
+                    className={`rounded-md px-2.5 py-1 font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[10px] cursor-pointer ${
                       ahiPreset === 'A' ? 'bg-[#5D3A58] text-[#FAF7F2]' : 'text-[#5C5449]'
                     }`}
                   >
@@ -524,7 +524,7 @@ export const ExperimentalModelSandboxView: React.FC<{
                   <button
                     type="button"
                     onClick={() => setAhiPreset('B')}
-                    className={`rounded-md px-2.5 py-1 font-['JetBrains_Mono',monospace] text-[10px] cursor-pointer ${
+                    className={`rounded-md px-2.5 py-1 font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[10px] cursor-pointer ${
                       ahiPreset === 'B' ? 'bg-[#5D3A58] text-[#FAF7F2]' : 'text-[#5C5449]'
                     }`}
                   >
@@ -538,7 +538,7 @@ export const ExperimentalModelSandboxView: React.FC<{
                 <button
                   type="button"
                   onClick={() => setIsolateAhD01((v) => !v)}
-                  className={`rounded-md px-2.5 py-1 font-['JetBrains_Mono',monospace] text-[10px] cursor-pointer border ${
+                  className={`rounded-md px-2.5 py-1 font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[10px] cursor-pointer border ${
                     isolateAhD01
                       ? 'border-[#5D3A58] bg-[#5D3A58] text-[#FAF7F2]'
                       : 'border-[#3D3830]/15 bg-[#FDFBF7] text-[#5C5449]'
@@ -554,7 +554,7 @@ export const ExperimentalModelSandboxView: React.FC<{
                   <button
                     type="button"
                     onClick={() => setHouseScheme('non_overlap')}
-                    className={`rounded-md px-2.5 py-1 font-['JetBrains_Mono',monospace] text-[10px] cursor-pointer ${
+                    className={`rounded-md px-2.5 py-1 font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[10px] cursor-pointer ${
                       houseScheme === 'non_overlap' ? 'bg-[#5D3A58] text-[#FAF7F2]' : 'text-[#5C5449]'
                     }`}
                   >
@@ -563,7 +563,7 @@ export const ExperimentalModelSandboxView: React.FC<{
                   <button
                     type="button"
                     onClick={() => setHouseScheme('comb_6040')}
-                    className={`rounded-md px-2.5 py-1 font-['JetBrains_Mono',monospace] text-[10px] cursor-pointer ${
+                    className={`rounded-md px-2.5 py-1 font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[10px] cursor-pointer ${
                       houseScheme === 'comb_6040' ? 'bg-[#5D3A58] text-[#FAF7F2]' : 'text-[#5C5449]'
                     }`}
                   >
@@ -573,7 +573,7 @@ export const ExperimentalModelSandboxView: React.FC<{
               </div>
             </div>
 
-            <div className="rounded-xl border border-dashed border-[#5D3A58]/40 bg-[#F6EEF4] p-3 font-['JetBrains_Mono',monospace] tabular-nums text-[11px] text-[#5D3A58]">
+            <div className="rounded-xl border border-dashed border-[#5D3A58]/40 bg-[#F6EEF4] p-3 font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[11px] text-[#5D3A58]">
               {!ahiProbeResult || ahiProbeResult.blocked ? (
                 <p>AHI Probe: Canonical = null · EXP = ∅ blocked ({ahiProbeResult?.reason || 'Missing Lagnesh Shadbala'})</p>
               ) : (
@@ -597,7 +597,7 @@ export const ExperimentalModelSandboxView: React.FC<{
       {planetEvalList.length > 0 && (
         <section className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="font-['Manrope',sans-serif] text-2xl font-medium text-[#3D3830]">
+            <h3 className="ci-display text-2xl font-medium text-[#3D3830]">
               Live Chart Planetary & Nodal Sandbox Evaluations
             </h3>
             <LabExpTag label="PHI + PAI + NCI" />
@@ -626,7 +626,7 @@ export const ExperimentalModelSandboxView: React.FC<{
                       7D Nodal Vector preserved · Convention: {n.nodeConvention} · Shadbala Fabricated: false
                     </p>
                   </div>
-                  <span className="font-['JetBrains_Mono',monospace] text-[11px] text-[#5D3A58] shrink-0">
+                  <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[11px] text-[#5D3A58] shrink-0">
                     Canonical: null
                   </span>
                 </div>
@@ -640,11 +640,11 @@ export const ExperimentalModelSandboxView: React.FC<{
       {houseRows.length > 0 && (
         <section className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="font-['Manrope',sans-serif] text-2xl font-medium text-[#3D3830]">
+            <h3 className="ci-display text-2xl font-medium text-[#3D3830]">
               Live Chart House Strength Sandbox (HS_NON_OVERLAP_35_25_40 vs HS_COMB_6040)
             </h3>
             {evaluation?.houseParetoGroupIds?.[0] && (
-              <span className="font-['JetBrains_Mono',monospace] text-[11px] text-[#5D3A58]">
+              <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[11px] text-[#5D3A58]">
                 Q07 Pareto Top: [{evaluation.houseParetoGroupIds[0].join(', ')}]
               </span>
             )}
@@ -664,7 +664,7 @@ export const ExperimentalModelSandboxView: React.FC<{
         <section className="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
           <div className="rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] p-5 space-y-3">
             <div className="flex items-center justify-between gap-2">
-              <h4 className="font-['Manrope',sans-serif] text-xl font-medium text-[#3D3830]">
+              <h4 className="ci-display text-xl font-medium text-[#3D3830]">
                 YSI_GATED_HYB50 Evaluations ({evaluation.ysiByConfig.length})
               </h4>
               <LabExpTag label="YSI" />
@@ -682,7 +682,7 @@ export const ExperimentalModelSandboxView: React.FC<{
                       {y.blockedReason || `YS-D02=${y.dimensions.ysD02RawRatio ?? '∅'} · YS-D07=${y.dimensions.ysD07Distinct ?? 'null'}`}
                     </p>
                   </div>
-                  <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[11px] font-semibold text-[#5D3A58] shrink-0">
+                  <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[11px] font-semibold text-[#5D3A58] shrink-0">
                     {y.ysiGatedHyb50 != null ? y.ysiGatedHyb50.toFixed(4) : '∅ null'}
                   </span>
                 </div>
@@ -692,7 +692,7 @@ export const ExperimentalModelSandboxView: React.FC<{
 
           <div className="rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] p-5 space-y-3">
             <div className="flex items-center justify-between gap-2">
-              <h4 className="font-['Manrope',sans-serif] text-xl font-medium text-[#3D3830]">
+              <h4 className="ci-display text-xl font-medium text-[#3D3830]">
                 DSI_A06_BOUNDED Evaluations ({evaluation.dsiByConfig.length})
               </h4>
               <LabExpTag label="DSI" />
@@ -713,7 +713,7 @@ export const ExperimentalModelSandboxView: React.FC<{
                         Status: {d.residualStatus} · Orig={d.origNorm ?? 'null'} · Probe(m=0.40)={d.residualNormPartialProbeM40 ?? 'null'}
                       </p>
                     </div>
-                    <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[11px] font-semibold text-[#5D3A58] shrink-0">
+                    <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[11px] font-semibold text-[#5D3A58] shrink-0">
                       Res: {d.residualNormM0 != null ? d.residualNormM0.toFixed(4) : '∅ null'}
                     </span>
                   </div>
@@ -728,7 +728,7 @@ export const ExperimentalModelSandboxView: React.FC<{
       {zeroVsNullAudits.length > 0 && (
         <section className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="font-['Manrope',sans-serif] text-2xl font-medium text-[#3D3830]">
+            <h3 className="ci-display text-2xl font-medium text-[#3D3830]">
               Zero-vs-Null Fail-Closed Contract Audits ({zeroVsNullAudits.length})
             </h3>
             <LabExpTag label="AUDIT SUITE" />
@@ -741,13 +741,13 @@ export const ExperimentalModelSandboxView: React.FC<{
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="space-y-0.5">
-                    <span className="font-['JetBrains_Mono',monospace] text-[10px] text-[#5D3A58]">
+                    <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[10px] text-[#5D3A58]">
                       {audit.auditId} · {audit.family}
                     </span>
                     <h4 className="font-medium text-[#3D3830]">{audit.title}</h4>
                   </div>
                   <span
-                    className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-['JetBrains_Mono',monospace] text-[10px] whitespace-nowrap shrink-0 ${
+                    className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[10px] whitespace-nowrap shrink-0 ${
                       audit.distinctionVerified
                         ? 'bg-[#2D6A4F]/10 text-[#2D6A4F]'
                         : 'bg-[#7A3E36]/10 text-[#7A3E36]'
@@ -767,7 +767,7 @@ export const ExperimentalModelSandboxView: React.FC<{
                 <p className="text-[11px] text-[#5C5449]">
                   <strong>Missing null:</strong> {audit.nullBehaviorExpected}
                 </p>
-                <p className="font-['JetBrains_Mono',monospace] text-[10px] text-[#5D3A58] bg-[#F6EEF4] rounded-lg px-2.5 py-1.5">
+                <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[10px] text-[#5D3A58] bg-[#F6EEF4] rounded-lg px-2.5 py-1.5">
                   {audit.notes}
                 </p>
               </div>
@@ -779,7 +779,7 @@ export const ExperimentalModelSandboxView: React.FC<{
       {/* 6. Full DEV08-A Experimental Register Table */}
       <section className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="font-['Manrope',sans-serif] text-2xl font-medium text-[#3D3830]">
+          <h3 className="ci-display text-2xl font-medium text-[#3D3830]">
             DEV08-A Experimental Mathematical Model Register ({filteredModels.length})
           </h3>
           <div className="flex flex-wrap gap-1 rounded-xl bg-[#F1ECE3] p-1">

@@ -178,7 +178,7 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
     <div className="ci-workspace h-full min-h-0 flex flex-col bg-[#F7F4EE] text-[#302E29] overflow-hidden">
       {isPreviewMode && (
         <div className="shrink-0 border-b border-[#A68B5E]/25 bg-[#E9DDC7]/60 px-4 py-1.5 text-center text-xs text-[#716B60]">
-          Preview Sample Chart (Static Epistemic Dossier) — Sign in to evaluate your own saved birth charts.
+          Preview Sample Chart — Sign in to explore your own saved birth charts.
         </div>
       )}
 
@@ -198,20 +198,20 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
           <div className="mx-auto max-w-[1180px] space-y-5 pb-10">
             {/* Active View Heading */}
             <div className="flex flex-wrap items-end justify-between gap-3 border-b border-[#DED6C8]/80 pb-4">
-              <div className="space-y-1">
+              <div className="min-w-0 flex-1 space-y-1.5">
                 <p className="text-[12px] font-medium text-[#716B60]">
                   {activePillar.label} / {activeView.label}
                 </p>
-                <h1 className="ci-display text-[26px] sm:text-[30px] font-semibold tracking-tight text-[#302E29] leading-tight">
+                <h1 className="ci-display text-[26px] sm:text-[30px] font-semibold tracking-tight text-[#302E29] leading-tight [text-wrap:balance]">
                   {activeView.title}
                 </h1>
-                <p className="text-[13px] text-[#716B60] leading-relaxed">
+                <p className="text-[13px] text-[#716B60] leading-relaxed max-w-3xl">
                   {activeView.plainEnglish}
                 </p>
               </div>
 
               {effectiveLabMode && summary?.cache && (
-                <p className="font-['JetBrains_Mono',monospace] tabular-nums text-[11px] text-[#716B60]">
+                <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[11px] font-medium text-[#716B60] shrink-0">
                   {summary.cache.engineBundleVersion}
                 </p>
               )}
@@ -304,6 +304,7 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
         error={inspectorError}
         activeRef={activeInspectorRef}
         data={inspectorData}
+        isLabMode={effectiveLabMode}
         onClose={closeInspector}
         onInspectEntity={openInspector}
         onCrossNavigate={handleCrossNavigate}

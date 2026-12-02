@@ -12,6 +12,17 @@ import DualChannelComparator from './DualChannelComparator';
 import EpistemicBadgeInline from './EpistemicBadgeInline';
 import ModificationLedgerView, { type ModificationFlowEntry } from './ModificationLedgerView';
 import {
+  capitalizeSentence,
+  formatConventionBinding,
+  formatEntityRefHeading,
+  formatEvidenceCode,
+  formatMeasurementState,
+  formatMechanismLabel,
+  formatSourceDataset,
+  formatTrustCeiling,
+  humanizeCopyText,
+} from './humanizeIntelligence';
+import {
   resolvePillarAndView,
   sliceKeyToRoute,
   type ChartIntelligencePillarId,
@@ -26,6 +37,7 @@ export interface ContextualAnalyticalInspectorProps {
   error: string | null;
   activeRef: string | null;
   data: LineageInspectionPayloadClient | null;
+  isLabMode?: boolean;
   onClose: () => void;
   onInspectEntity: (entityRef: string) => void;
   onCrossNavigate: (
@@ -61,7 +73,7 @@ const DisclosureSection: React.FC<DisclosureSectionProps> = ({
         <span className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-[#716B60]">
           <span>{title}</span>
           {typeof count === 'number' && (
-            <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[#302E29]">
+            <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[#302E29]">
               ({count})
             </span>
           )}
@@ -83,6 +95,7 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
   error,
   activeRef,
   data,
+  isLabMode = false,
   onClose,
   onInspectEntity,
   onCrossNavigate,
@@ -137,26 +150,36 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
       return {
         id: `${m.mechanismId}-${idx}`,
         entityLabel: data?.target.label || activeRef || 'Entity',
-        mechanismLabel: m.mechanismId,
+        mechanismLabel: formatMechanismLabel(m.mechanismId, isLabMode),
         mechanismType: mechType,
         originalCondition: {
           statusLabel: m.preState,
         },
         reinforcementOrCancellation: {
           applied: mechType === 'I05_cancellation',
-          ruleLabel: m.ruleType.replace(/_/g, ' '),
-          summary: mechType === 'I05_cancellation' ? m.description : undefined,
+          ruleLabel: isLabMode
+            ? m.ruleType.replace(/_/g, ' ')
+            : 'Qualified Cancellation',
+          summary:
+            mechType === 'I05_cancellation'
+              ? humanizeCopyText(m.description, isLabMode)
+              : undefined,
         },
         independentCompensation: {
           applied: mechType === 'I06_independent_compensation',
-          ruleLabel: m.ruleType.replace(/_/g, ' '),
-          summary: mechType === 'I06_independent_compensation' ? m.description : undefined,
+          ruleLabel: isLabMode
+            ? m.ruleType.replace(/_/g, ' ')
+            : 'Independent Benefic Support',
+          summary:
+            mechType === 'I06_independent_compensation'
+              ? humanizeCopyText(m.description, isLabMode)
+              : undefined,
         },
         remainingConstraints: {
           summary:
             mechType === 'attenuation' || mechType === 'none'
-              ? m.description
-              : 'Residual state preserved alongside baseline tension.',
+              ? humanizeCopyText(m.description, isLabMode)
+              : 'Original condition preserved alongside any supportive factors.',
         },
         residualState: {
           statusLabel: m.postState,
@@ -196,15 +219,17 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
 
         {/* Inspector Header */}
         <div className="flex items-start justify-between gap-3 border-b border-[#DED6C8] px-4 py-3.5 sm:px-5">
-          <div className="min-w-0 space-y-1">
-            <p className="font-['JetBrains_Mono',monospace] text-[10px] uppercase tracking-wider text-[#A68B5E] truncate">
-              Analytical Lineage · {activeRef || 'Entity'}
+          <div className="min-w-0 flex-1 space-y-1">
+            <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[10.5px] font-semibold uppercase tracking-wider text-[#A68B5E] truncate">
+              {formatEntityRefHeading(activeRef, isLabMode)}
             </p>
-            <h2 className="font-['Manrope',sans-serif] text-xl font-semibold tracking-tight text-[#302E29] truncate">
-              {data?.target.label || (loading ? 'Resolving Lineage...' : 'Analytical Trace')}
+            <h2 className="ci-display text-xl font-semibold tracking-tight text-[#302E29] leading-snug">
+              {data?.target.label || (loading ? 'Loading Insights...' : 'Chart Insights')}
             </h2>
             {data?.target.subtitle && (
-              <p className="text-[11.5px] text-[#716B60] leading-snug">{data.target.subtitle}</p>
+              <p className="text-[11.5px] text-[#716B60] leading-relaxed">
+                {humanizeCopyText(data.target.subtitle, isLabMode)}
+              </p>
             )}
           </div>
 
@@ -258,17 +283,21 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
               {/* 1. Plain-English Summary & Epistemic Standing */}
               <DisclosureSection title="1 · Plain-English Summary & Significance" defaultOpen>
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <EpistemicBadgeInline envelope={data.epistemic} />
-                  <span className="font-['JetBrains_Mono',monospace] text-[10px] text-[#716B60]">
-                    {data.metricDefinition.measurementState} · {data.metricDefinition.trustCeiling}
+                  <EpistemicBadgeInline envelope={data.epistemic} isLabMode={isLabMode} />
+                  <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[10.5px] font-medium text-[#716B60]">
+                    {formatMeasurementState(data.metricDefinition.measurementState, isLabMode)} ·{' '}
+                    {formatTrustCeiling(data.metricDefinition.trustCeiling, isLabMode)}
                   </span>
                 </div>
                 <p className="text-[12.5px] text-[#302E29] leading-relaxed">
-                  {data.metricDefinition.summary}
+                  {humanizeCopyText(data.metricDefinition.summary, isLabMode)}
                 </p>
                 {data.metricDefinition.conventionBindings.length > 0 && (
                   <p className="text-[11px] text-[#716B60]">
-                    Conventions: {data.metricDefinition.conventionBindings.join(' · ')}
+                    Conventions:{' '}
+                    {data.metricDefinition.conventionBindings
+                      .map((b) => formatConventionBinding(b, isLabMode))
+                      .join(' · ')}
                   </p>
                 )}
               </DisclosureSection>
@@ -286,23 +315,33 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
                   />
                 ) : (
                   <div className="space-y-2">
-                    {data.evidenceObservations.map((ev) => (
-                      <div
-                        key={ev.evidenceId}
-                        className="rounded-xl border border-[#DED6C8] bg-[#FDFBF7] p-3 space-y-1"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-semibold text-[#302E29]">{ev.label}</span>
-                          <span className="font-['JetBrains_Mono',monospace] text-[10px] text-[#A68B5E] shrink-0">
-                            {ev.code}
-                          </span>
+                    {data.evidenceObservations.map((ev) => {
+                      const codeLabel = formatEvidenceCode(ev.code, isLabMode);
+                      return (
+                        <div
+                          key={ev.evidenceId}
+                          className="rounded-xl border border-[#DED6C8] bg-[#FDFBF7] p-3 space-y-1"
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <span className="min-w-0 flex-1 font-semibold text-[#302E29] leading-snug">
+                              {ev.label}
+                            </span>
+                            {codeLabel && (
+                              <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10.5px] font-semibold text-[#A68B5E] shrink-0">
+                                {codeLabel}
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-[#302E29]/85 leading-relaxed">
+                            {capitalizeSentence(humanizeCopyText(ev.valueSummary, isLabMode))}
+                          </p>
+                          <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[10.5px] text-[#716B60]">
+                            Source: {formatSourceDataset(ev.sourceDataset, isLabMode)} ·{' '}
+                            {formatTrustCeiling(ev.trust, isLabMode)}
+                          </p>
                         </div>
-                        <p className="text-[#302E29]/85 leading-snug">{ev.valueSummary}</p>
-                        <p className="font-['JetBrains_Mono',monospace] text-[10px] text-[#716B60]">
-                          Source: {ev.sourceDataset} · {ev.trust}
-                        </p>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
               </DisclosureSection>
@@ -319,6 +358,7 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
                   supportLabel="Supporting Signals"
                   constraintValue={conCount}
                   constraintLabel="Constraining Factors"
+                  isLabMode={isLabMode}
                 />
 
                 {supCount > 0 && (
@@ -329,7 +369,7 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
                         className="rounded-xl border border-[#477D64]/25 bg-[#477D64]/[0.05] px-3 py-2"
                       >
                         <p className="font-semibold text-[#477D64]">✓ {s.label}</p>
-                        <p className="mt-0.5 text-[#716B60]">{s.detail}</p>
+                        <p className="mt-0.5 text-[#716B60]">{humanizeCopyText(s.detail, isLabMode)}</p>
                       </div>
                     ))}
                   </div>
@@ -343,7 +383,7 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
                         className="rounded-xl border border-[#C47C6E]/35 bg-[#C47C6E]/[0.06] px-3 py-2"
                       >
                         <p className="font-semibold text-[#A65349]">− {c.label}</p>
-                        <p className="mt-0.5 text-[#716B60]">{c.detail}</p>
+                        <p className="mt-0.5 text-[#716B60]">{humanizeCopyText(c.detail, isLabMode)}</p>
                       </div>
                     ))}
                   </div>
@@ -359,7 +399,8 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
                 <ModificationLedgerView
                   entries={modificationEntries}
                   compact
-                  emptyMessage="No cancellation, attenuation, or independent compensation trails apply to this entity."
+                  isLabMode={isLabMode}
+                  emptyMessage="No cancellation, attenuation, or independent compensation trails apply to this element."
                 />
               </DisclosureSection>
 
@@ -368,23 +409,24 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
                 title="5 · Calculation Conventions & Limitations"
                 defaultOpen={
                   data.dependabilityAndCaveats.issuesTriggered.length > 0 ||
-                  data.dependabilityAndCaveats.oarRefs.length > 0
+                  (isLabMode && data.dependabilityAndCaveats.oarRefs.length > 0)
                 }
               >
                 <div className="rounded-xl border border-[#DED6C8] bg-[#FDFBF7] p-3 space-y-1.5">
-                  <p className="font-['JetBrains_Mono',monospace] text-[10.5px] text-[#302E29]">
-                    Scale: {data.mathematicalScaleRules.scaleRange}
+                  <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[11px] font-semibold text-[#302E29]">
+                    {isLabMode
+                      ? `Scale: ${data.mathematicalScaleRules.scaleRange}`
+                      : 'How Factors Are Measured'}
                   </p>
-                  <p className="text-[#716B60]">
-                    Composite Authorized:{' '}
-                    <span className="font-['JetBrains_Mono',monospace] font-semibold text-[#A65349]">
-                      false
-                    </span>{' '}
-                    — {data.mathematicalScaleRules.compositeNote}
+                  <p className="text-[#716B60] leading-relaxed">
+                    <span className="font-semibold text-[#302E29]">Independent Factors Preserved:</span>{' '}
+                    {isLabMode
+                      ? data.mathematicalScaleRules.compositeNote
+                      : 'Each astrological factor is kept on its own axis rather than blended into a single generic score.'}
                   </p>
                   {data.mathematicalScaleRules.guardRules.map((rule, i) => (
-                    <p key={i} className="text-[11px] text-[#716B60]">
-                      • {rule}
+                    <p key={i} className="text-[11px] text-[#716B60] leading-relaxed">
+                      • {humanizeCopyText(rule, isLabMode)}
                     </p>
                   ))}
                 </div>
@@ -398,19 +440,21 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
                       {data.dependabilityAndCaveats.issuesTriggered.map((iss, i) => (
                         <p key={`iss-${i}`} className="flex items-start gap-1.5 text-[#302E29]">
                           <ShieldAlert className="h-3.5 w-3.5 text-[#B99A53] shrink-0 mt-0.5" />
-                          <span>{iss}</span>
+                          <span className="min-w-0 flex-1 leading-relaxed">
+                            {humanizeCopyText(iss, isLabMode)}
+                          </span>
                         </p>
                       ))}
                       {data.dependabilityAndCaveats.sensitivityNotes.map((note, i) => (
-                        <p key={`sens-${i}`} className="text-[#716B60]">
-                          • {note}
+                        <p key={`sens-${i}`} className="text-[#716B60] leading-relaxed">
+                          • {humanizeCopyText(note, isLabMode)}
                         </p>
                       ))}
                     </>
                   )}
-                  {data.dependabilityAndCaveats.oarRefs.length > 0 && (
+                  {isLabMode && data.dependabilityAndCaveats.oarRefs.length > 0 && (
                     <div className="flex flex-wrap items-center gap-1.5 pt-1.5">
-                      <span className="font-['JetBrains_Mono',monospace] text-[10px] text-[#716B60]">
+                      <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[10.5px] font-medium text-[#716B60]">
                         Diagnostic Refs:
                       </span>
                       {data.dependabilityAndCaveats.oarRefs.map((ref) => (
@@ -418,7 +462,7 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
                           key={ref}
                           type="button"
                           onClick={() => onInspectEntity(ref.startsWith('oar:') ? ref : `oar:${ref}`)}
-                          className="inline-flex items-center rounded-md border border-dashed border-[#5D3A58]/50 bg-[#F6EEF4] px-1.5 py-0.5 font-['JetBrains_Mono',monospace] text-[10px] font-medium text-[#5D3A58] hover:border-[#5D3A58] transition-colors cursor-pointer"
+                          className="inline-flex items-center rounded-md border border-dashed border-[#5D3A58]/50 bg-[#F6EEF4] px-1.5 py-0.5 font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10.5px] font-medium text-[#5D3A58] hover:border-[#5D3A58] transition-colors cursor-pointer"
                         >
                           {ref}
                         </button>

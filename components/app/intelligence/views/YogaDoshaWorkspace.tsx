@@ -15,6 +15,11 @@ import {
   type LabConfigOverlayEntryClient,
 } from '../intelligenceTypes';
 import {
+  formatMechanismLabel,
+  formatTrustCeiling,
+  humanizeCopyText,
+} from '../humanizeIntelligence';
+import {
   asArr,
   asNum,
   asRec,
@@ -97,6 +102,7 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
   const activeDestId = destination?.id || 'qualified-yoga-inventory';
   const categoryId = destination?.categoryId || 'yogas';
   const isDoshaCategory = categoryId === 'doshas';
+  const lab = Boolean(isLabMode);
   const { getCachedSlice, loadSlice } = useIntelligence();
 
   const [qualFilter, setQualFilter] = useState<'all' | 'qualified' | 'conditional'>('all');
@@ -176,15 +182,15 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
     ) : null;
 
   const nonSubtractionBanner = (
-    <div className="rounded-2xl border border-[#DED6C8] bg-[#EBE5DA]/65 px-4 py-3 text-xs text-[#716B60] flex flex-wrap items-center justify-between gap-2">
-      <div>
+    <div className="rounded-2xl border border-[#DED6C8] bg-[#EBE5DA]/65 px-4 py-3 text-xs text-[#716B60] flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5">
+      <div className="min-w-0 flex-1 leading-relaxed">
         <strong className="font-semibold text-[#302E29]">
-          Strict Non-Subtraction Rule (I01):
+          {lab ? 'Strict Non-Subtraction Rule (I01):' : 'Independent Evaluation Rule:'}
         </strong>{' '}
-        Yogas and Doshas are evaluated independently using 3-valued logic (never subtracted or collapsed). Cancelled Doshas preserve original baseline severity alongside residual friction.
+        Yogas and Doshas are evaluated independently without cancelling one against the other. Mitigated Doshas still retain their baseline context alongside any balancing support.
       </div>
-      <span className="font-['JetBrains_Mono',monospace] text-[10.5px] text-[#302E29]">
-        compositeAuthorized: false
+      <span className="whitespace-nowrap shrink-0 font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[11px] font-semibold text-[#302E29]">
+        Independent Axes · Never Subtracted
       </span>
     </div>
   );
@@ -213,7 +219,10 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
         id: String(entry.modificationId || `pml-${rawTargetId}-${idx}`),
         entityRef: normalizeEntityRef(rawTargetId),
         entityLabel: rawTargetId.replace(/^(planet|house|config):/, ''),
-        mechanismLabel: String(entry.mechanism || entry.ruleId || humanize(entry.mechanismType || 'Modification Rule')),
+        mechanismLabel: formatMechanismLabel(
+          String(entry.mechanism || entry.ruleId || humanize(entry.mechanismType || 'Modification Rule')),
+          lab
+        ),
         mechanismType: mechType,
         originalCondition: {
           statusLabel: origState.status
@@ -222,27 +231,39 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
             ? entry.originalState
             : 'Baseline preserved',
           numericValue: typeof origState.numericValue === 'number' ? origState.numericValue : null,
-          summary: String(applied.summary || ''),
+          summary: humanizeCopyText(String(applied.summary || ''), lab),
         },
         reinforcementOrCancellation: {
           applied: mechType === 'I05_cancellation',
-          ruleLabel: String(entry.ruleId || entry.mechanism || 'I05 Rule'),
+          ruleLabel: formatMechanismLabel(
+            String(entry.ruleId || entry.mechanism || (lab ? 'I05 Rule' : 'Qualified Cancellation')),
+            lab
+          ),
           summary:
             mechType === 'I05_cancellation'
-              ? String(
-                  applied.summary ||
-                    (typeof entry.resultingState === 'string' ? entry.resultingState : '')
+              ? humanizeCopyText(
+                  String(
+                    applied.summary ||
+                      (typeof entry.resultingState === 'string' ? entry.resultingState : '')
+                  ),
+                  lab
                 )
               : undefined,
         },
         independentCompensation: {
           applied: mechType === 'I06_independent_compensation',
-          ruleLabel: String(entry.ruleId || entry.mechanism || 'I06 Compensation'),
+          ruleLabel: formatMechanismLabel(
+            String(entry.ruleId || entry.mechanism || (lab ? 'I06 Compensation' : 'Independent Benefic Support')),
+            lab
+          ),
           summary:
             mechType === 'I06_independent_compensation'
-              ? String(
-                  applied.summary ||
-                    (typeof entry.resultingState === 'string' ? entry.resultingState : '')
+              ? humanizeCopyText(
+                  String(
+                    applied.summary ||
+                      (typeof entry.resultingState === 'string' ? entry.resultingState : '')
+                  ),
+                  lab
                 )
               : undefined,
         },
@@ -260,7 +281,7 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
           numericValue: typeof resState.numericValue === 'number' ? resState.numericValue : null,
           summary:
             typeof entry.resultingState === 'string'
-              ? entry.resultingState
+              ? humanizeCopyText(entry.resultingState, lab)
               : `Resulting state: ${humanize(resState.status || residual.residualStatus)}`,
         },
       };
@@ -271,20 +292,24 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
         {quickNav}
         <div className="rounded-2xl border border-[#DED6C8] bg-[#EBE5DA]/65 px-4 py-3 text-xs text-[#716B60]">
           <strong className="font-semibold text-[#302E29]">
-            <JyotishTerm term="Neecha Bhanga">Neecha Bhanga</JyotishTerm> & I05/I06 Audit:
+            <JyotishTerm term="Neecha Bhanga">Neecha Bhanga</JyotishTerm>{' '}
+            {lab ? '& I05/I06 Audit:' : '& Mitigation Audit:'}
           </strong>{' '}
-          I05 Cancellation directly mitigates the source condition; I06 Independent Compensation adds separate benefic support without erasing baseline constraints.
+          {lab
+            ? 'I05 Cancellation directly mitigates the source condition; I06 Independent Compensation adds separate benefic support without erasing baseline constraints.'
+            : 'Classical cancellation directly softens the source condition; independent benefic support adds a separate buffer without erasing baseline constraints.'}
         </div>
 
         <ModificationLedgerView
           entries={entries}
+          isLabMode={lab}
           onInspectEntity={onInspectEntity}
           emptyMessage="No active debilitation cancellation, Yoga qualifier, or Dosha mitigation rules triggered on this chart."
         />
 
         {isDoshaCategory && doshas.length > 0 && (
           <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3 text-xs">
-            <h3 className="font-['Manrope',sans-serif] text-[16px] font-semibold text-[#302E29]">
+            <h3 className="ci-display text-[16px] font-semibold text-[#302E29]">
               Dosha Cancellation vs. Independent Compensation Summary ({doshas.length})
             </h3>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -303,22 +328,27 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
                     className="rounded-2xl border border-[#DED6C8] bg-[#F7F4EE] p-4 hover:border-[#A65349] cursor-pointer space-y-2.5"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-['Manrope',sans-serif] text-[15px] font-semibold text-[#302E29]">
+                      <span className="ci-display text-[15px] font-semibold text-[#302E29]">
                         {String(d.name)}
                       </span>
                       <ArrowUpRight className="h-3.5 w-3.5 text-[#A68B5E]" />
                     </div>
                     <DualChannelComparator
                       mode="potency_residual"
+                      isLabMode={lab}
                       originalValue={asNum(origCond.originalAfflictionPotencyRatio)}
                       originalStatusLabel={humanize(d.qualificationState)}
                       residualValue={asNum(resCond.residualAfflictionScalar)}
                       residualStatusLabel={humanize(d.residualStatus)}
                       originalSummary={
-                        d.originalConditionSummary ? String(d.originalConditionSummary) : undefined
+                        d.originalConditionSummary
+                          ? humanizeCopyText(String(d.originalConditionSummary), lab)
+                          : undefined
                       }
                       residualSummary={
-                        resCond.residualSummary ? String(resCond.residualSummary) : undefined
+                        resCond.residualSummary
+                          ? humanizeCopyText(String(resCond.residualSummary), lab)
+                          : undefined
                       }
                       mechanismType={mech}
                     />
@@ -370,7 +400,7 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
       supportCount: asArr(asRec(w.dualChannelsT).supportingChannelTS).length,
       constraintCount: asArr(asRec(w.dualChannelsT).constrainingChannelTC).length,
       rangeLabel: `${String(w.startUtc || '').slice(0, 10)} → ${String(w.endUtc || w.endUtcExclusive || '').slice(0, 10)}`,
-      summary: String(w.qualificationSummary || w.summary || ''),
+      summary: humanizeCopyText(String(w.qualificationSummary || w.summary || ''), lab),
     }));
 
     return (
@@ -381,6 +411,7 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
           referenceDateIso={String(data.referenceDateIso || '')}
           tracks={tracks}
           windows={markers}
+          isLabMode={lab}
           onSelectTrack={(tr) => tr.entityRef && onInspectEntity(tr.entityRef)}
         />
 
@@ -388,7 +419,7 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <CalendarClock className="h-4 w-4 text-[#A68B5E]" />
-              <h3 className="font-['Manrope',sans-serif] text-[17px] font-semibold text-[#302E29]">
+              <h3 className="ci-display text-[17px] font-semibold text-[#302E29]">
                 Active {isDoshaCategory ? 'Dosha' : 'Yoga'} Activation Windows ({listToShow.length})
               </h3>
             </div>
@@ -401,7 +432,7 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
             <div className="space-y-3">
               <p className="text-[#716B60]">
                 No direct Dasha-lord engagement matches triggered for {targetKind}s on{' '}
-                <span className="font-['JetBrains_Mono',monospace]">{String(data.referenceDateIso || 'today')}</span>. Active {targetKind}s below remain natally dormant unless engaged by upcoming Antardasha shifts:
+                <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif]">{String(data.referenceDateIso || 'today')}</span>. Active {targetKind}s below remain natally dormant unless engaged by upcoming Antardasha shifts:
               </p>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
                 {targetConfigs.map((cfg) => (
@@ -433,18 +464,20 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
                     className="rounded-2xl border border-[#DED6C8] bg-[#F7F4EE] p-4 hover:border-[#A68B5E] cursor-pointer space-y-2"
                   >
                     <div className="flex items-start justify-between gap-2">
-                      <p className="font-['Manrope',sans-serif] text-[15px] font-semibold text-[#302E29]">
+                      <p className="ci-display text-[15px] font-semibold text-[#302E29]">
                         {String(act.name || act.configurationEntityId)}
                       </p>
                       <span
-                        className={`font-['JetBrains_Mono',monospace] text-[10.5px] font-semibold capitalize ${
+                        className={`font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[10.5px] font-semibold capitalize ${
                           isDoshaCategory ? 'text-[#A65349]' : 'text-[#477D64]'
                         }`}
                       >
                         {humanize(state)}
                       </span>
                     </div>
-                    <p className="text-[#5C5449] leading-snug">{String(act.rationale || '')}</p>
+                    <p className="text-[#5C5449] leading-snug">
+                      {humanizeCopyText(String(act.rationale || ''), lab)}
+                    </p>
                     <div className="flex flex-wrap gap-2 text-[11px] text-[#716B60]">
                       {lords.length > 0 && <span>Dasha Lords: {lords.join(', ')}</span>}
                       {transits.length > 0 && <span>· Gochar: {transits.join(', ')}</span>}
@@ -470,11 +503,11 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <Layers className="h-4 w-4 text-[#A68B5E]" />
-              <h3 className="font-['Manrope',sans-serif] text-[17px] font-semibold text-[#302E29]">
+              <h3 className="ci-display text-[17px] font-semibold text-[#302E29]">
                 Shared Mechanism & Overlap Clusters ({clusters.length})
               </h3>
             </div>
-            <span className="font-['JetBrains_Mono',monospace] text-[10.5px] text-[#716B60]">
+            <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[10.5px] text-[#716B60]">
               Repeated-name inflation strictly blocked
             </span>
           </div>
@@ -500,8 +533,10 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
                     className="rounded-2xl border border-[#DED6C8] bg-[#F7F4EE] p-4 space-y-2"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-['JetBrains_Mono',monospace] text-[10.5px] uppercase text-[#A68B5E]">
-                        {String(cl.polarClass || 'yoga')} · {String(cl.sharedMechanismId || cl.clusterId)}
+                      <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[10.5px] uppercase text-[#A68B5E]">
+                        {lab
+                          ? `${String(cl.polarClass || 'yoga')} · ${String(cl.sharedMechanismId || cl.clusterId)}`
+                          : `${humanize(cl.polarClass || 'yoga')} · Group ${idx + 1}`}
                       </span>
                       {primaryId && (
                         <button
@@ -514,7 +549,7 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
                         </button>
                       )}
                     </div>
-                    <p className="font-['Manrope',sans-serif] text-[15px] font-semibold text-[#302E29]">
+                    <p className="ci-display text-[15px] font-semibold text-[#302E29]">
                       {memberNames.length > 0 ? memberNames.join(' · ') : memberIds.join(' · ')}
                     </p>
                     {shared.length > 0 && (
@@ -540,7 +575,7 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
 
         {coexistence.length > 0 && (
           <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3 text-xs">
-            <h3 className="font-['Manrope',sans-serif] text-[16px] font-semibold text-[#302E29]">
+            <h3 className="ci-display text-[16px] font-semibold text-[#302E29]">
               Yoga–Dosha Coexistence Interactions ({coexistence.length})
             </h3>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -556,7 +591,9 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
                     {asArr<string>(inter.mechanisms).map(humanize).join(' · ') ||
                       humanize(inter.channelBalanceStatus)}
                   </p>
-                  {inter.summary && <p className="text-[#5C5449]">{String(inter.summary)}</p>}
+                  {inter.summary && (
+                    <p className="text-[#5C5449]">{humanizeCopyText(String(inter.summary), lab)}</p>
+                  )}
                 </div>
               ))}
             </div>
@@ -625,12 +662,13 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
                       ✓ {humanize(selectedYoga.category)} · {humanize(selectedYoga.qualificationState)} ·{' '}
                       {humanize(selectedYoga.purityClass)}
                     </p>
-                    <h3 className="font-['Manrope',sans-serif] text-[22px] font-semibold text-[#302E29]">
+                    <h3 className="ci-display text-[22px] font-semibold text-[#302E29]">
                       {String(selectedYoga.name)}
                     </h3>
                     <p className="text-[#716B60] mt-0.5">
-                      Strict View: {humanize(selectedYoga.strictViewQualificationState)} · Trust Ceiling:{' '}
-                      {String(selectedYoga.dependabilityCeiling)} · Condition Coverage:{' '}
+                      {lab ? 'Strict View:' : 'Standing:'}{' '}
+                      {humanize(selectedYoga.strictViewQualificationState)} · Trust Ceiling:{' '}
+                      {formatTrustCeiling(String(selectedYoga.dependabilityCeiling || 'usable'), lab)} · Condition Coverage:{' '}
                       {selectedYoga.conditionCoverageRatio != null
                         ? `${Math.round(Number(selectedYoga.conditionCoverageRatio) * 100)}%`
                         : '—'}
@@ -648,15 +686,24 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
 
                 {!isParticipantsLens && (
                   <VectorAxisStrip
-                    title="7-Dimension Yoga Structural Vector (YS-D01..YS-D07)"
-                    subtitle="Canonical composite YSI remains null (compositeAuthorized: false)"
+                    title={
+                      lab
+                        ? '7-Dimension Yoga Structural Vector (YS-D01..YS-D07)'
+                        : '7-Dimension Yoga Structural Profile'
+                    }
+                    subtitle={
+                      lab
+                        ? '7 independent axes preserved · Canonical composite intentionally omitted'
+                        : '7 independent qualities preserved side-by-side without flattening into a single score'
+                    }
                     axes={yogaAxes}
+                    isLabMode={lab}
                     onSelectAxis={() => onInspectEntity(String(selectedYoga.entityRef))}
                   />
                 )}
 
                 <div className="space-y-2.5">
-                  <p className="font-['Manrope',sans-serif] text-[15px] font-semibold text-[#302E29]">
+                  <p className="ci-display text-[15px] font-semibold text-[#302E29]">
                     Participant Roles & Planetary Condition ({asArr(selectedYoga.participants).length})
                   </p>
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
@@ -674,7 +721,7 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
                             <span className="font-medium text-[#302E29]">
                               {String(part.subject || part.label || ref.replace(/^(planet|house):/, ''))}
                             </span>
-                            <span className="font-['JetBrains_Mono',monospace] text-[10.5px] capitalize text-[#A68B5E]">
+                            <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[10.5px] capitalize text-[#A68B5E]">
                               {humanize(part.role || part.participantRole || 'defining')}
                             </span>
                           </div>
@@ -694,13 +741,17 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
                     {selectedYoga.reinforcementSummary && (
                       <div className="rounded-2xl bg-[#477D64]/[0.06] p-3">
                         <p className="font-semibold text-[#477D64]">Reinforcement</p>
-                        <p className="text-[#5C5449] mt-0.5">{String(selectedYoga.reinforcementSummary)}</p>
+                        <p className="text-[#5C5449] mt-0.5">
+                          {humanizeCopyText(String(selectedYoga.reinforcementSummary), lab)}
+                        </p>
                       </div>
                     )}
                     {selectedYoga.residualSummary && (
                       <div className="rounded-2xl bg-[#F7F4EE] p-3">
                         <p className="font-semibold text-[#302E29]">Residual Qualification</p>
-                        <p className="text-[#5C5449] mt-0.5">{String(selectedYoga.residualSummary)}</p>
+                        <p className="text-[#5C5449] mt-0.5">
+                          {humanizeCopyText(String(selectedYoga.residualSummary), lab)}
+                        </p>
                       </div>
                     )}
                   </div>
@@ -740,7 +791,7 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
               tone: 'constraint',
             },
             {
-              label: 'I05 / I06 Mitigated',
+              label: lab ? 'I05 / I06 Mitigated' : 'Mitigated Conditions',
               value: String(
                 doshas.filter((d) => d.qualifiedCancellationApplied || d.hasIndependentCompensation).length
               ),
@@ -765,7 +816,9 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
                 ))}
               </div>
               <span className="text-[11px] text-[#716B60]">
-                Neutral amber (#A68B5E) & terracotta (#C47C6E/#A65349) mark severity — never green
+                {lab
+                  ? 'Neutral amber (#A68B5E) & terracotta (#C47C6E/#A65349) mark severity — never green'
+                  : 'Warm amber & terracotta mark severity and mitigation — kept visually distinct from Yoga strengths'}
               </span>
             </div>
           }
@@ -786,9 +839,11 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
                       <p className="text-[11px] uppercase tracking-wider text-[#A65349] font-medium">
-                        7-Dimension Dosha Severity & Integrity Profile (DS-D01..DS-D07)
+                        {lab
+                          ? '7-Dimension Dosha Severity & Integrity Profile (DS-D01..DS-D07)'
+                          : '7-Dimension Dosha Severity & Integrity Profile'}
                       </p>
-                      <h3 className="font-['Manrope',sans-serif] text-[18px] font-semibold text-[#302E29]">
+                      <h3 className="ci-display text-[18px] font-semibold text-[#302E29]">
                         {String(selectedDosha.name)}
                       </h3>
                     </div>
@@ -839,12 +894,14 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
                               <p className="font-semibold text-[#302E29]">
                                 {DS_DIM_LABELS[dimId] || dimId}
                               </p>
-                              <p className="font-['JetBrains_Mono',monospace] text-[10px] text-[#716B60]">
-                                {dimId}
-                              </p>
+                              {lab && (
+                                <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[10px] text-[#716B60]">
+                                  {dimId}
+                                </p>
+                              )}
                             </div>
                             <span
-                              className={`font-['JetBrains_Mono',monospace] tabular-nums text-[13px] font-semibold ${txtCls}`}
+                              className={`font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[13px] font-semibold ${txtCls}`}
                             >
                               {val !== null ? val.toFixed(2) : '∅'}
                             </span>
@@ -858,7 +915,8 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
                             )}
                           </div>
                           <p className="text-[10.5px] text-[#716B60] capitalize">
-                            {humanize(slot.measurementState)} · {String(slot.trustCeiling || 'usable')}
+                            {humanize(slot.measurementState)} ·{' '}
+                            {formatTrustCeiling(String(slot.trustCeiling || 'usable'), lab)}
                           </p>
                         </div>
                       );
@@ -891,30 +949,35 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
                       onClick={() => onInspectEntity(String(d.entityRef))}
                       className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 hover:border-[#A65349] transition-colors cursor-pointer space-y-3 text-xs"
                     >
-                      <div className="flex items-start justify-between gap-2">
-                        <div>
-                          <h4 className="font-['Manrope',sans-serif] text-[18px] font-semibold text-[#302E29]">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <h4 className="ci-display text-[17.5px] font-semibold text-[#302E29] leading-snug">
                             {String(d.name)}
                           </h4>
-                          <p className="text-[11px] text-[#716B60] capitalize">
+                          <p className="text-[11px] text-[#716B60] capitalize leading-snug">
                             − {humanize(d.qualificationState)} · Residual: {humanize(d.residualStatus)} ·{' '}
-                            Trust: {String(d.dependabilityCeiling || 'usable')}
+                            Trust: {formatTrustCeiling(String(d.dependabilityCeiling || 'usable'), lab)}
                           </p>
                         </div>
-                        <ArrowUpRight className="h-3.5 w-3.5 text-[#A68B5E] shrink-0" />
+                        <ArrowUpRight className="h-3.5 w-3.5 text-[#A68B5E] shrink-0 mt-1" />
                       </div>
 
                       <DualChannelComparator
                         mode="potency_residual"
+                        isLabMode={lab}
                         originalValue={origScalar}
                         originalStatusLabel={humanize(d.qualificationState)}
                         residualValue={resScalar}
                         residualStatusLabel={humanize(d.residualStatus)}
                         originalSummary={
-                          d.originalConditionSummary ? String(d.originalConditionSummary) : undefined
+                          d.originalConditionSummary
+                            ? humanizeCopyText(String(d.originalConditionSummary), lab)
+                            : undefined
                         }
                         residualSummary={
-                          resCond.residualSummary ? String(resCond.residualSummary) : undefined
+                          resCond.residualSummary
+                            ? humanizeCopyText(String(resCond.residualSummary), lab)
+                            : undefined
                         }
                         mechanismType={mech}
                       />
@@ -923,7 +986,7 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
                         <div className="rounded-xl bg-[#F7F4EE] px-3 py-2 text-[11px] text-[#716B60] space-y-0.5">
                           <p className="font-medium text-[#A65349]">Residual Watchpoints:</p>
                           {lims.slice(0, 2).map((l, idx) => (
-                            <p key={idx}>• {l}</p>
+                            <p key={idx}>• {humanizeCopyText(l, lab)}</p>
                           ))}
                         </div>
                       )}
@@ -953,7 +1016,7 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
         metadata={[
           { label: 'Yogas Evaluated', value: String(yogas.length), mono: true, tone: 'support' },
           {
-            label: 'Strict Qualified',
+            label: lab ? 'Strict Qualified' : 'Unconditionally Qualified',
             value: String(yogas.filter((y) => y.strictViewQualificationState === 'qualified').length),
             mono: true,
           },
@@ -1017,29 +1080,54 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
                 <div
                   key={String(y.configurationId)}
                   onClick={() => onInspectEntity(String(y.entityRef))}
-                  className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 hover:border-[#477D64]/65 transition-colors cursor-pointer space-y-3 text-xs"
+                  className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 hover:border-[#477D64]/65 transition-colors cursor-pointer flex flex-col justify-between gap-3 text-xs"
                 >
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <h4 className="font-['Manrope',sans-serif] text-[18px] font-semibold text-[#302E29]">
-                        {String(y.name)}
-                      </h4>
-                      <p className="text-[11px] text-[#716B60] capitalize">
-                        ✓ {humanize(y.category)} · {humanize(y.qualificationState)} ·{' '}
-                        {humanize(y.purityClass)}
-                      </p>
+                  <div className="space-y-3">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <h4 className="ci-display text-[17.5px] font-semibold text-[#302E29] leading-snug">
+                          {String(y.name)}
+                        </h4>
+                        <p className="text-[11px] text-[#716B60] capitalize leading-snug">
+                          ✓ {humanize(y.category)} · {humanize(y.qualificationState)} ·{' '}
+                          {humanize(y.purityClass)}
+                        </p>
+                      </div>
+                      <ArrowUpRight className="h-3.5 w-3.5 text-[#A68B5E] shrink-0 mt-1" />
                     </div>
-                    <ArrowUpRight className="h-3.5 w-3.5 text-[#A68B5E] shrink-0" />
-                  </div>
 
-                  {y.structuralSignificance && (
-                    <p className="text-[#5C5449] leading-snug">{String(y.structuralSignificance)}</p>
-                  )}
+                    {y.structuralSignificance && (
+                      <p className="text-[#5C5449] leading-relaxed">
+                        {humanizeCopyText(String(y.structuralSignificance), lab)}
+                      </p>
+                    )}
 
-                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-['JetBrains_Mono',monospace] tabular-nums text-[11px] text-[#716B60]">
-                    <span>Potency: {potPct !== null ? `${potPct}%` : '—'}</span>
-                    <span>Integrity: {intPct !== null ? `${intPct}%` : '—'}</span>
-                    <span>Strict: {humanize(y.strictViewQualificationState)}</span>
+                    <div className="grid grid-cols-3 gap-2 rounded-xl border border-[#DED6C8]/75 bg-[#F7F4EE]/75 px-3 py-2">
+                      <div className="min-w-0">
+                        <p className="text-[10px] font-medium uppercase tracking-wider text-[#716B60]">
+                          Potency
+                        </p>
+                        <p className="mt-0.5 font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[13px] font-semibold text-[#302E29]">
+                          {potPct !== null ? `${potPct}%` : '—'}
+                        </p>
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-[10px] font-medium uppercase tracking-wider text-[#716B60]">
+                          Integrity
+                        </p>
+                        <p className="mt-0.5 font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[13px] font-semibold text-[#302E29]">
+                          {intPct !== null ? `${intPct}%` : '—'}
+                        </p>
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-[10px] font-medium uppercase tracking-wider text-[#716B60]">
+                          {lab ? 'Strict Standing' : 'Standing'}
+                        </p>
+                        <p className="mt-0.5 font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[12.5px] font-semibold text-[#477D64] capitalize truncate">
+                          {humanize(y.strictViewQualificationState)}
+                        </p>
+                      </div>
+                    </div>
                   </div>
 
                   {parts.length > 0 && (
@@ -1052,7 +1140,7 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
                             e.stopPropagation();
                             onInspectEntity(participantEntityRef(p));
                           }}
-                          className="rounded-md border border-[#DED6C8] bg-[#F7F4EE] px-2 py-0.5 text-[10.5px] font-medium text-[#302E29] hover:border-[#A68B5E] cursor-pointer"
+                          className="rounded-md border border-[#DED6C8] bg-[#F7F4EE] px-2.5 py-0.5 text-[11px] font-medium text-[#302E29] hover:border-[#A68B5E] cursor-pointer"
                         >
                           {String(p.subject || p.label || participantEntityRef(p).replace(/^(planet|house):/, ''))}
                         </button>
@@ -1073,9 +1161,9 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
         )}
 
         {rejectedComparisons.length > 0 && (
-          <div className="rounded-2xl border border-[#DED6C8] bg-[#F7F4EE] p-4 flex items-start gap-2 text-xs text-[#716B60]">
+          <div className="rounded-2xl border border-[#DED6C8] bg-[#F7F4EE] p-4 flex items-start gap-2.5 text-xs text-[#716B60]">
             <ShieldAlert className="h-4 w-4 text-[#A68B5E] shrink-0 mt-0.5" />
-            <span>
+            <span className="min-w-0 flex-1 leading-relaxed">
               {rejectedComparisons.length} cross-scale Yoga/Dosha subtraction comparison blocked automatically to preserve non-subtraction integrity.
             </span>
           </div>

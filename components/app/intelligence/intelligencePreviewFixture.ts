@@ -30,7 +30,7 @@ export const PREVIEW_INTELLIGENCE_PROFILES: IntelligenceProfileMeta[] = PREVIEW_
 
 const PREVIEW_BRIDGE: BridgeProvenanceClient = {
   bridgeStatus: 'full_canonical',
-  provenanceSource: 'Preview Sample Chart (Static Epistemic Fixture)',
+  provenanceSource: 'Sample Birth Chart',
   upgradedStrengthLocally: true,
   canonicalStrengthStatus: 'verified_local',
   nodeConvention: 'mean',
@@ -38,7 +38,7 @@ const PREVIEW_BRIDGE: BridgeProvenanceClient = {
   houseFrameSupport: { wholeSign: true, sripati: true, placidusKp: true },
   missingInputs: [],
   caveats: [
-    'Preview Sample Chart: static read-only epistemic dossier. Sign in to evaluate saved birth charts.',
+    'Sample chart overview. Sign in to explore full insights on your own birth profile.',
   ],
   datasetReadiness: {
     minimumChartReady: true,
@@ -63,7 +63,7 @@ function makeEpistemic(
 ): EpistemicEnvelopeClient {
   return {
     epistemicCategory: 'a08_multidimensional_vector',
-    epistemicLabel: 'A08 Vector · Preview Sample Chart',
+    epistemicLabel: 'Chart Overview · Sample Profile',
     measurementState: 'measured',
     trustCeiling: 'usable',
     empiricalStatus: 'not_validated',
@@ -452,7 +452,7 @@ export function getPreviewSlice(
           ashtakavargaAndVimshopaka: { bavNatalSignBindus: 4, vimshopakaRatio: 0.65, highestVimshopakaScheme: 'Saptavargiya' },
           functionalOrientation: { role: '12th Lord', governedHouses: [12], isYogakaraka: false, isConditionalMaraka: false },
           phiDimensions: [
-            { dimensionId: 'PH-D01', dimensionKey: 'intrinsic_capacity', measurementState: 'measured', scalarValue: 0.64, displayValue: '0.98× BPHS', detailSummary: 'Shadbala 6.40R (Issue #5 boundary) · BAV 4/8', trustCeiling: 'provisional', indicatorCount: 3 },
+            { dimensionId: 'PH-D01', dimensionKey: 'intrinsic_capacity', measurementState: 'measured', scalarValue: 0.64, displayValue: '0.98× BPHS', detailSummary: 'Shadbala 6.40R (threshold boundary) · BAV 4/8', trustCeiling: 'provisional', indicatorCount: 3 },
             { dimensionId: 'PH-D02', dimensionKey: 'positional_integrity', measurementState: 'measured', scalarValue: 0.72, displayValue: 'Friendly · Gandanta', detailSummary: 'D1 Cancer H11 · 27°54′ Ashlesha Gandanta zone', trustCeiling: 'usable', indicatorCount: 3 },
             { dimensionId: 'PH-D03', dimensionKey: 'operating_condition', measurementState: 'measured', scalarValue: 0.58, displayValue: 'Direct · Mrita', detailSummary: 'Direct motion · Edge-degree Avastha', trustCeiling: 'usable', indicatorCount: 2 },
             { dimensionId: 'PH-D04', dimensionKey: 'dependency_integrity', measurementState: 'measured', scalarValue: 0.71, displayValue: '+2 / −1', detailSummary: 'Moon dispositor · Saturn 7th aspect', trustCeiling: 'usable', indicatorCount: 2 },
@@ -825,8 +825,8 @@ export function getPreviewSlice(
         subjectDependencies: [
           { entityRef: 'planet:Saturn', subject: 'Saturn', directDispositorSubject: 'Saturn', nakshatraLordSubject: 'Moon', sharedDirectDispositorPeers: [], chainPathSubjects: ['Saturn'], sccId: 'scc-saturn', sccMembers: ['Saturn'], hopsToTerminalBasin: 0, isSelfDisposited: true, isInCycle: false, isTerminalSinkMember: true, directDependentsCount: 0, totalUpstreamDependentCount: 0, inParivartana: false, parivartanaPartners: [], qualitativeSummary: 'Self-disposited Swakshetra basin in Capricorn (H5).', terminalBasinKind: 'self_disposited' },
           { entityRef: 'planet:Sun', subject: 'Sun', directDispositorSubject: 'Moon', nakshatraLordSubject: 'Mercury', sharedDirectDispositorPeers: ['Venus'], chainPathSubjects: ['Sun', 'Moon', 'Mercury'], sccId: 'scc-triad', sccMembers: ['Sun', 'Moon', 'Mercury'], hopsToTerminalBasin: 0, isSelfDisposited: false, isInCycle: true, isTerminalSinkMember: true, directDependentsCount: 1, totalUpstreamDependentCount: 3, inParivartana: false, parivartanaPartners: [], qualitativeSummary: 'Member of 3-planet Sun → Moon → Mercury cycle basin.', terminalBasinKind: 'closed_cycle' },
-          { entityRef: 'planet:Moon', subject: 'Moon', directDispositorSubject: 'Mercury', nakshatraLordSubject: 'Moon', sharedDirectDispositorPeers: ['Jupiter', 'Ketu'], chainPathSubjects: ['Moon', 'Mercury', 'Sun'], sccId: 'scc-triad', sccMembers: ['Sun', 'Moon', 'Mercury'], hopsToTerminalBasin: 0, isSelfDisposited: false, isInCycle: true, isTerminalSinkMember: true, directDependentsCount: 2, totalUpstreamDependentCount: 4, inParivartana: false, parivartanaPartners: [], qualitativeSummary: 'Anchored inside Sun–Moon–Mercury Tarjan SCC hub.', terminalBasinKind: 'closed_cycle' },
-          { entityRef: 'planet:Mercury', subject: 'Mercury', directDispositorSubject: 'Sun', nakshatraLordSubject: 'Ketu', sharedDirectDispositorPeers: [], chainPathSubjects: ['Mercury', 'Sun', 'Moon'], sccId: 'scc-triad', sccMembers: ['Sun', 'Moon', 'Mercury'], hopsToTerminalBasin: 0, isSelfDisposited: false, isInCycle: true, isTerminalSinkMember: true, directDependentsCount: 3, totalUpstreamDependentCount: 5, inParivartana: false, parivartanaPartners: [], qualitativeSummary: 'Lagnesh routing Jupiter, Moon, and Ketu into central SCC.', terminalBasinKind: 'closed_cycle' },
+          { entityRef: 'planet:Moon', subject: 'Moon', directDispositorSubject: 'Mercury', nakshatraLordSubject: 'Moon', sharedDirectDispositorPeers: ['Jupiter', 'Ketu'], chainPathSubjects: ['Moon', 'Mercury', 'Sun'], sccId: 'scc-triad', sccMembers: ['Sun', 'Moon', 'Mercury'], hopsToTerminalBasin: 0, isSelfDisposited: false, isInCycle: true, isTerminalSinkMember: true, directDependentsCount: 2, totalUpstreamDependentCount: 4, inParivartana: false, parivartanaPartners: [], qualitativeSummary: 'Anchored inside the Sun–Moon–Mercury mutual dispositor cycle.', terminalBasinKind: 'closed_cycle' },
+          { entityRef: 'planet:Mercury', subject: 'Mercury', directDispositorSubject: 'Sun', nakshatraLordSubject: 'Ketu', sharedDirectDispositorPeers: [], chainPathSubjects: ['Mercury', 'Sun', 'Moon'], sccId: 'scc-triad', sccMembers: ['Sun', 'Moon', 'Mercury'], hopsToTerminalBasin: 0, isSelfDisposited: false, isInCycle: true, isTerminalSinkMember: true, directDependentsCount: 3, totalUpstreamDependentCount: 5, inParivartana: false, parivartanaPartners: [], qualitativeSummary: 'Lagnesh routing Jupiter, Moon, and Ketu into the central dispositor cycle.', terminalBasinKind: 'closed_cycle' },
           { entityRef: 'planet:Jupiter', subject: 'Jupiter', directDispositorSubject: 'Mercury', nakshatraLordSubject: 'Moon', sharedDirectDispositorPeers: ['Moon', 'Ketu'], chainPathSubjects: ['Jupiter', 'Mercury', 'Sun', 'Moon'], sccId: 'scc-jup', sccMembers: ['Jupiter'], hopsToTerminalBasin: 1, isSelfDisposited: false, isInCycle: false, isTerminalSinkMember: false, directDependentsCount: 1, totalUpstreamDependentCount: 1, inParivartana: false, parivartanaPartners: [], qualitativeSummary: '1 hop via Lagnesh Mercury to central cycle basin.', terminalBasinKind: 'upstream_feeder' },
           { entityRef: 'planet:Venus', subject: 'Venus', directDispositorSubject: 'Moon', nakshatraLordSubject: 'Saturn', sharedDirectDispositorPeers: ['Sun'], chainPathSubjects: ['Venus', 'Moon', 'Mercury'], sccId: 'scc-ven', sccMembers: ['Venus'], hopsToTerminalBasin: 1, isSelfDisposited: false, isInCycle: false, isTerminalSinkMember: false, directDependentsCount: 1, totalUpstreamDependentCount: 1, inParivartana: false, parivartanaPartners: [], qualitativeSummary: '1 hop via Moon (sign) with Saturn stellar reinforcement.', terminalBasinKind: 'upstream_feeder' },
           { entityRef: 'planet:Mars', subject: 'Mars', directDispositorSubject: 'Venus', nakshatraLordSubject: 'Moon', sharedDirectDispositorPeers: [], chainPathSubjects: ['Mars', 'Venus', 'Moon'], sccId: 'scc-mars', sccMembers: ['Mars'], hopsToTerminalBasin: 2, isSelfDisposited: false, isInCycle: false, isTerminalSinkMember: false, directDependentsCount: 0, totalUpstreamDependentCount: 0, inParivartana: false, parivartanaPartners: [], qualitativeSummary: '2 hops through Venus → Moon into Lagnesh loop.', terminalBasinKind: 'upstream_feeder' },
@@ -842,7 +842,7 @@ export function getPreviewSlice(
         closedMultiPlanetCycles: [],
       },
       cyclicSafeguardsApplied: [
-        { cycleId: 'scc-triad', rule: 'Non-recursive PHI guard enforced across Sun–Moon–Mercury cycle' },
+        { cycleId: 'scc-triad', rule: 'Non-recursive loop safeguard enforced across Sun–Moon–Mercury cycle' },
       ],
     };
   } else if (sliceKey === 'structural') {
@@ -859,7 +859,7 @@ export function getPreviewSlice(
             { fromEntityId: 'planet:Mercury', toEntityId: 'planet:Sun' },
           ],
           externalInboundDependents: ['planet:Jupiter', 'planet:Venus', 'planet:Ketu'],
-          conditionSummary: 'Three-planet closed Tarjan basin anchoring Lagna and 10th/11th house pathways without runaway recursion.',
+          conditionSummary: 'Three-planet closed mutual dispositor cycle anchoring Lagna and 10th/11th house pathways without runaway recursion.',
         },
         {
           coreId: 'core-saturn-sink',
@@ -880,7 +880,7 @@ export function getPreviewSlice(
           isComplete: true,
           renormalized: false,
           topHubEntityIds: ['planet:Mercury', 'planet:Moon', 'planet:Saturn'],
-          limitation: 'Diagnostic proxy only; Herfindahl index measures concentration neutrally without ranking chart quality.',
+          limitation: 'Measures how dispositor authority is distributed neutrally across planets without ranking chart quality.',
           shares: [
             { entityId: 'planet:Mercury', label: 'Mercury', rawCount: 5, share: 0.31 },
             { entityId: 'planet:Moon', label: 'Moon', rawCount: 4, share: 0.25 },
@@ -949,7 +949,7 @@ export function getPreviewSlice(
           limitingNodeEntityId: 'planet:Mercury',
           executionStatus: 'completed',
           upstreamStrengths: ['Shadbala 7.45R (>1.0x BPHS)', 'KP Sub-Lord alignment'],
-          limitingFactor: 'Lagnesh and 10th lordshare the same single planetary conduit in H12.',
+          limitingFactor: 'Lagnesh and 10th lord share the same single planetary conduit in H12.',
           downstreamExposure: ['Career Execution (H10)', 'Lagna Direction (H1)'],
           applicableModifications: ['KP 11th cusp shift softens H12 isolation'],
           alternativePathways: ['Jupiter 1H Digbala aspect & Ketu 10H placement provide secondary routes'],
@@ -1010,7 +1010,7 @@ export function getPreviewSlice(
         { patternId: 'Reinforced', active: true, evidenceSummary: 'Jupiter D9 exaltation and Saturn D1 Swakshetra provide cross-divisional reinforcement.', primaryEntities: ['planet:Jupiter', 'planet:Saturn'], isDeterministicArchetypeOrPrediction: false },
         { patternId: 'Foundationally anchored', active: true, evidenceSummary: 'Benefic Moon and Digbala Jupiter anchor the 1st-house Lagna Kendra.', primaryEntities: ['planet:Moon', 'planet:Jupiter', 'house:1'], isDeterministicArchetypeOrPrediction: false },
         { patternId: 'Divisional-contrast', active: true, evidenceSummary: 'Jupiter contrasts D1 Enemy dignity with D9 Exaltation.', primaryEntities: ['planet:Jupiter'], isDeterministicArchetypeOrPrediction: false },
-        { patternId: 'Centralised', active: false, evidenceSummary: 'Herfindahl C = 0.24 shows distributed multi-hub governance rather than single-planet dominance.', primaryEntities: [], isDeterministicArchetypeOrPrediction: false },
+        { patternId: 'Centralised', active: false, evidenceSummary: 'Authority is distributed across multiple planetary hubs rather than concentrated in a single planet.', primaryEntities: [], isDeterministicArchetypeOrPrediction: false },
       ],
       houseInterconnectionSummary: {
         houseCount: 12,
@@ -1068,10 +1068,27 @@ export function getPreviewSlice(
           evidenceIds: ['ev-sun-01'],
         },
       ],
-      neechaBhangaAudit: null,
-      configurationIntegrityRecords: [],
-      cyclicDispositorSafeguards: [],
-      unresolvedRequirements: [],
+      neechaBhangaAudit: {
+        debilitatedSubjectsCount: 0,
+        summary: 'No classical debilitation triggered on D1; Jupiter D1 Virgo friction receives independent compensation via D9 Cancer exaltation and H1 Digbala.',
+        records: [],
+      },
+      configurationIntegrityRecords: [
+        { configurationId: 'gaja_kesari', integrityStatus: 'verified_without_dosha_subtraction' },
+      ],
+      cyclicDispositorSafeguards: [
+        {
+          mechanism: 'non_recursive_phi_guard',
+          summary: 'Sun (Leo) and Moon (Cancer) mutual exchange evaluated with a bounded cycle safeguard.',
+        },
+      ],
+      unresolvedRequirements: [
+        {
+          requirementId: 'UR-01',
+          subjectRef: 'planet:Sun',
+          note: 'Sun at 27°54′ Ashlesha lies within 2.1° of Gandanta boundary; verify birth-minute tolerance if exact ascendant/nakshatra sub-periods shift.',
+        },
+      ],
     };
   } else if (sliceKey === 'ascendant') {
     data = {
@@ -1145,7 +1162,7 @@ export function getPreviewSlice(
         lagneshOccupiesFirstHouseWholeSign: false,
         lagneshAspectsFirstHouseOrAscendant: 'indirect_via_moon_sun_cycle',
         directSupportMechanisms: ['Mercury Shadbala 7.45R (>1.0× BPHS)', 'KP 11th-cusp elevation'],
-        indirectSupportMechanisms: ['Sun–Moon–Mercury Tarjan SCC basin anchors Lagnesh'],
+        indirectSupportMechanisms: ['Sun–Moon–Mercury mutual dispositor cycle anchors Lagnesh'],
         qualifiedConstraints: ['Whole-Sign 12th house placement adds contemplative solitude'],
         alignmentPathways: [
           { pathwayId: 'pw-lagna-h10', targetFoundationalProperty: 'Lagna–Karma Bridge (H1 ↔ H10)', relationshipTypes: ['shared_lordship', 'kp_cuspal_alignment'] },
@@ -1365,9 +1382,9 @@ export function getPreviewSlice(
           },
           residualCondition: {
             residualAfflictionScalar: 0.37,
-            residualSummary: 'Jupiter aspects both H5 and H9 (I06 compensation), softening friction without erasing disciplined effort.',
+            residualSummary: 'Jupiter aspects both H5 and H9 (independent compensation), softening friction without erasing disciplined effort.',
           },
-          limitations: ['Preserved independently from Yogas (I01 non-subtraction).', 'Pacing friction peaks during Mars–Saturn sub-periods.'],
+          limitations: ['Preserved independently from Yogas without cancelling either signal.', 'Pacing friction peaks during Mars–Saturn sub-periods.'],
         },
         {
           entityRef: 'config:shani_surya_pratidrishti',
@@ -1403,7 +1420,7 @@ export function getPreviewSlice(
           },
           residualCondition: {
             residualAfflictionScalar: 0.31,
-            residualSummary: 'Venus co-occupancy in H11 and Jupiter 5th Drishti on H5 attenuate harshness (I05/I06).',
+            residualSummary: 'Venus co-occupancy in H11 and Jupiter 5th Drishti on H5 cushion harshness while preserving the underlying theme.',
           },
           limitations: ['Sun Ashlesha boundary (27°54′) keeps sensitivity under minor birth-time shifts.'],
         },
@@ -1445,18 +1462,34 @@ export function getPreviewSlice(
           {
             rejectionId: 'rej-i01-01',
             reasonCode: 'i01_non_subtraction_enforced',
-            message: 'Blocked arithmetic subtraction between Gajakesari Yoga and Saturn–Sun opposition axis.',
+            message: 'Gajakesari Yoga and the Saturn–Sun opposition axis are kept distinct rather than cancelling each other out.',
           },
         ],
       },
     };
   } else if (sliceKey === 'conflicts') {
     data = {
+      conflictFamiliesCatalog: [
+        { familyId: 'CF01', label: 'Aspect vs. Occupancy Polarity', axisCount: 2, description: 'Benefic and malefic influences intersecting the same house or planet.' },
+        { familyId: 'CF02', label: 'Lordship Dual-Role Tension', axisCount: 2, description: 'Functional benefic lordship paired with Dusthana or Maraka responsibility.' },
+        { familyId: 'CF03', label: 'House Frame Shift (D1 vs. Bhava / KP)', axisCount: 3, description: 'Occupant or cusp lordship shifts across Whole-Sign, Sripati, and Placidus.' },
+        { familyId: 'CF04', label: 'Intrinsic Dignity vs. Relational Support', axisCount: 2, description: 'Debilitated or enemy sign planet supported by benefic association or dispositor.' },
+        { familyId: 'CF05', label: 'Axis Polarity (180° Opposition)', axisCount: 2, description: 'Direct mutual or opposing Drishti between contrasting planetary natures.' },
+        { familyId: 'CF06', label: 'Avastha & Combustion Attenuation', axisCount: 2, description: 'Solar proximity, planetary war, or Sandhi edge affecting expression stability.' },
+        { familyId: 'CF07', label: 'Dispositor Loop vs. Terminal Sink', axisCount: 2, description: 'Mutual exchange or cycle routing energy differently from a single sink.' },
+        { familyId: 'CF08', label: 'Divisional Divergence (D1 vs. D9 / D10)', axisCount: 2, description: 'Constraint in outer Rashi contrasted with elevation in harmonic Vargas.' },
+        { familyId: 'CF09', label: 'Nodal Shadow Amplification', axisCount: 2, description: 'Rahu/Ketu conjunction altering classical sign-lord expression.' },
+        { familyId: 'CF10', label: 'Ashtakavarga vs. Bhavabala Divergence', axisCount: 2, description: 'House point tally (SAV) contrasting against Bhavabala Virupa strength.' },
+        { familyId: 'CF11', label: 'Yoga Coexistence vs. Dosha Boundary', axisCount: 2, description: 'Concurrent uplifting Yoga and structural constraint without arithmetic subtraction.' },
+        { familyId: 'CF12', label: 'KP Sub-Lord vs. Sign Lord Divergence', axisCount: 2, description: 'Micro-division sub-lord steering an alternate house theme from the Rashi lord.' },
+        { familyId: 'CF13', label: 'Ephemeris Convention Sensitivity', axisCount: 2, description: 'Mean vs. True node or threshold boundary changes near cusp edges.' },
+        { familyId: 'CF14', label: 'Temporal Clock Asynchronous Divergence', axisCount: 2, description: 'Supporting Dasha contrasted against taxing transit or alternate clock.' },
+      ],
       totalCirs: 3,
       cirRecords: [
         {
           cirId: 'CIR-01',
-          familyId: 'CF08_DIVISIONAL_DIVERGENCE',
+          familyId: 'CF08',
           relationshipClass: 'cross_varga_contrast',
           proposition: 'Jupiter D1 Enemy Sign vs. D9 Navamsa Exaltation',
           entitiesInvolved: ['planet:Jupiter', 'house:1'],
@@ -1468,7 +1501,7 @@ export function getPreviewSlice(
         },
         {
           cirId: 'CIR-02',
-          familyId: 'CF03_HOUSE_FRAME_SHIFT',
+          familyId: 'CF03',
           relationshipClass: 'frame_isolation',
           proposition: 'Lagnesh Mercury in D1 H12 vs. KP Placidus H11',
           entitiesInvolved: ['planet:Mercury', 'house:12', 'house:11'],
@@ -1480,7 +1513,7 @@ export function getPreviewSlice(
         },
         {
           cirId: 'CIR-03',
-          familyId: 'CF05_AXIS_POLARITY',
+          familyId: 'CF05',
           relationshipClass: 'opposition_tension',
           proposition: 'Saturn H5 Swakshetra vs. Sun–Venus H11 Association',
           entitiesInvolved: ['planet:Saturn', 'planet:Sun', 'planet:Venus'],
@@ -1530,6 +1563,102 @@ export function getPreviewSlice(
       activeNcsFingerprints: [
         { fingerprintId: 'NCS-D9-CONTRAST', label: 'D1–D9 Divergence Preserved' },
         { fingerprintId: 'NCS-FRAME-SHIFT', label: 'Whole-Sign / KP Cusp Shift' },
+      ],
+    };
+  } else if (sliceKey === 'deliverability') {
+    epistemic = makeEpistemic({
+      epistemicCategory: 'a08_multidimensional_vector',
+      epistemicLabel: 'Natal Deliverability · Sample Chart',
+    });
+    data = {
+      canonicalUniversalDeliverabilityScore: null,
+      compositeAuthorized: false,
+      independentFromTemporalDasha: true,
+      fingerprints: [
+        { fingerprintId: 'NDS-01', active: true, evidenceRefs: ['planet:Saturn', 'house:5'], summary: 'Swakshetra H5 Saturn anchors durable mastery & disciplined long-horizon execution.' },
+        { fingerprintId: 'NDS-02', active: true, evidenceRefs: ['planet:Jupiter', 'house:1', 'house:10'], summary: 'Strong 10th & 11th house advisory pathway readiness supported by Gajakesari Kendra union.' },
+        { fingerprintId: 'NDS-04', active: true, evidenceRefs: ['planet:Mercury', 'house:12', 'house:11'], summary: 'Lagnesh frame split (D1 H12 vs KP H11) channels leadership through research & indirect networks.' },
+      ],
+      prerequisiteLedger: {
+        ledgerId: 'k08-prereq-preview',
+        countsByRole: { primary_carrier: 9, dispositor: 5, karaka: 7, divisional_anchor: 4 },
+        countsByStatus: { met: 17, conditionally_met: 5, blocked: 0, unresolved: 1 },
+        hardBlockedTargetRefs: [],
+        conditionalUnlockableTargetRefs: ['house:4', 'house:12'],
+        unresolvedTargetRefs: ['planet:Sun'],
+        records: [
+          { id: 'PR-01', pathwayRef: 'pw-career-10', targetRef: 'domain:career', label: '10th Lord Mercury Uncombust + >1.0× Shadbala', componentRole: 'primary_carrier', qualificationStatus: 'met', limitationType: 'none', rationale: 'Mercury reaches 1.06× BPHS minimum with Digbala/KP H11 convergence.' },
+          { id: 'PR-02', pathwayRef: 'pw-wealth-02', targetRef: 'domain:wealth', label: '2nd Lord Venus in 11th Gains House', componentRole: 'primary_carrier', qualificationStatus: 'met', limitationType: 'none', rationale: 'Dhana–Labha link supports compounding returns despite Saturn 10th pacing.' },
+          { id: 'PR-03', pathwayRef: 'pw-res-04', targetRef: 'domain:residence', label: 'H4 Rahu Unconventional Base vs 4th Lord Digbala', componentRole: 'dispositor', qualificationStatus: 'conditionally_met', limitationType: 'soft_constraint', rationale: '4th Lord Jupiter in Lagna protects stability though Rahu introduces relocation shifts.' },
+          { id: 'PR-04', pathwayRef: 'pw-rel-07', targetRef: 'domain:relationships', label: '7th Lord Jupiter D9 Exaltation + Saturn 3rd Aspect', componentRole: 'divisional_anchor', qualificationStatus: 'conditionally_met', limitationType: 'soft_constraint', rationale: 'Strong inner D9 commitment paired with deliberate pacing and high standards.' },
+          { id: 'PR-05', pathwayRef: 'pw-sun-11', targetRef: 'planet:Sun', label: 'Sun 27°54′ Ashlesha Boundary Margin', componentRole: 'karaka', qualificationStatus: 'unresolved', limitationType: 'unresolved', rationale: 'Within 2.1° of Cancer–Leo junction; verify birth-minute sensitivity.' },
+        ],
+      },
+      bottlenecks: [
+        {
+          bottleneckId: 'BN-01',
+          targetFunctionRef: 'domain:relationships',
+          limitingComponentRef: 'planet:Jupiter',
+          limitingRole: 'house_lord',
+          mathMechanism: 'DM03',
+          qualificationBasis: 'D1 Virgo enemy sign dignity + Saturn 3rd aspect onto H7',
+          upstreamStrengthsPreserved: ['D9 Cancer Exaltation', 'H1 Digbala'],
+          residualConstraintNote: 'Partnership requires explicit boundary clarity and unhurried alignment.',
+          alternativePathwayRefs: ['pw-rel-d9-venus'],
+        },
+        {
+          bottleneckId: 'BN-02',
+          targetFunctionRef: 'domain:residence',
+          limitingComponentRef: 'planet:Rahu',
+          limitingRole: 'occupant',
+          mathMechanism: 'DM04',
+          qualificationBasis: 'Rahu occupancy in Sagittarius H4 alongside Mars 8th aspect',
+          upstreamStrengthsPreserved: ['4th Lord Jupiter in Lagna'],
+          residualConstraintNote: 'Home environment favors modular/international flexibility over static roots.',
+          alternativePathwayRefs: ['pw-res-jupiter'],
+        },
+      ],
+      potentialDeliverabilityMatrix: [
+        { entryId: 'pdm-sat', targetRef: 'planet:Saturn', label: 'Saturn · H5 Mastery & Craft', orientation: 'supportive', potentialTier: 'high', deliverabilityStatus: 'deliverable_with_support', quadrant: 'High Potential · Ready Delivery', categoricalGapNote: 'Swakshetra H5 aligns capacity directly with structural delivery.', prerequisiteBlockers: [], competingAxesPreserved: { supportingPathwaysCount: 5, constrainingPathwaysCount: 1, simultaneousCompetingForces: false } },
+        { entryId: 'pdm-jup', targetRef: 'planet:Jupiter', label: 'Jupiter · Wisdom & Advisory', orientation: 'supportive', potentialTier: 'high', deliverabilityStatus: 'deliverable_with_support', quadrant: 'High Potential · Ready Delivery', categoricalGapNote: 'Digbala & D9 Exaltation carry strong promise; D1 Virgo refines execution.', prerequisiteBlockers: [], competingAxesPreserved: { supportingPathwaysCount: 4, constrainingPathwaysCount: 2, simultaneousCompetingForces: true } },
+        { entryId: 'pdm-ven', targetRef: 'planet:Venus', label: 'Venus · Gains & Harmony', orientation: 'supportive', potentialTier: 'high', deliverabilityStatus: 'deliverable_with_effort', quadrant: 'High Potential · Deliberate Effort', categoricalGapNote: 'D9 Swakshetra anchors high promise; Saturn opposition sets steady pacing.', prerequisiteBlockers: ['Saturn H5 7th Drishti'], competingAxesPreserved: { supportingPathwaysCount: 3, constrainingPathwaysCount: 2, simultaneousCompetingForces: true } },
+        { entryId: 'pdm-mer', targetRef: 'planet:Mercury', label: 'Mercury · Lagnesh & Vocation', orientation: 'mixed', potentialTier: 'moderate', deliverabilityStatus: 'deliverable_with_effort', quadrant: 'Moderate Potential · Frame-Split', categoricalGapNote: 'D1 H12 vs KP H11 shifts outer visibility into strategic advisory.', prerequisiteBlockers: ['D1 H12 Placement'], competingAxesPreserved: { supportingPathwaysCount: 3, constrainingPathwaysCount: 2, simultaneousCompetingForces: true } },
+        { entryId: 'pdm-mar', targetRef: 'planet:Mars', label: 'Mars · 9th Dharma Drive', orientation: 'mixed', potentialTier: 'moderate', deliverabilityStatus: 'mixed_dual_channels', quadrant: 'Moderate Potential · Dual Channels', categoricalGapNote: 'Below-1.0 BPHS Virupa threshold requires channelled focus.', prerequisiteBlockers: ['0.94× BPHS Shadbala'], competingAxesPreserved: { supportingPathwaysCount: 2, constrainingPathwaysCount: 2, simultaneousCompetingForces: true } },
+      ],
+      pathwayOverlaps: [
+        { pathwayAId: 'pw-career-10', pathwayBId: 'pw-wealth-11', jaccardEvidenceOverlap: 0.42, sharedEvidenceIds: ['Mercury:H11/H12', 'Venus:H11'], sharedMandatoryDependencies: ['planet:Mercury'], alternativeKind: 'complementary', independentRedundancyContributed: true },
+        { pathwayAId: 'pw-edu-05', pathwayBId: 'pw-creativity-05', jaccardEvidenceOverlap: 0.58, sharedEvidenceIds: ['Saturn:H5', 'Jupiter:Drishti'], sharedMandatoryDependencies: ['planet:Saturn'], alternativeKind: 'equivalent', independentRedundancyContributed: false },
+      ],
+      dependencyConcentrations: [
+        { sharedDependencyRef: 'planet:Saturn', dependentPathwayIds: ['pw-edu-05', 'pw-career-10', 'pw-wealth-02'], dependentDomains: ['education', 'career', 'wealth'], concentrationShare: 0.34, conditionStatus: 'deliverable_with_support', replaceableByAlternative: false },
+        { sharedDependencyRef: 'planet:Jupiter', dependentPathwayIds: ['pw-lagna-01', 'pw-rel-07', 'pw-res-04'], dependentDomains: ['relationships', 'residence', 'spirituality'], concentrationShare: 0.29, conditionStatus: 'deliverable_with_effort', replaceableByAlternative: true },
+      ],
+      competingAxesPreserved: [
+        { entityId: 'domain:career', supportingPathways: ['Lagnesh + 10L Mercury uncombust', '518v H10 Bhavabala'], constrainingPathways: ['D1 H12 contemplative placement'], simultaneousCompetingForces: true },
+        { entityId: 'domain:relationships', supportingPathways: ['D9 Venus Swakshetra & Jupiter Exaltation'], constrainingPathways: ['Saturn 3rd Drishti onto H7'], simultaneousCompetingForces: true },
+      ],
+      residualLimitations: [
+        'Canonical universal deliverability scalar remains null; readiness is evaluated per pathway.',
+        'Sun Ashlesha (27°54′) boundary tolerance preserved as unresolved sensitivity watchpoint.',
+      ],
+      stressTestScenarios: [
+        { scenarioId: 'STS-01', label: 'Strict Birth-Time Boundary (±5m)', assumptionKind: 'frame_margin', affectedDomainStatuses: { career: 'invariant', wealth: 'invariant', relationships: 'invariant' }, affectedSubfunctionCount: 1, note: 'KP H11 Mercury sub-lord remains invariant; Sun Nakshatra pada verified stable.' },
+        { scenarioId: 'STS-02', label: 'Threshold Strictness (BPHS 1.05×)', assumptionKind: 'strength_floor', affectedDomainStatuses: { creativity: 'invariant', social_influence: 'deliverable_with_effort' }, affectedSubfunctionCount: 2, note: 'Mars 0.94× remains soft constraint; Mercury 1.06× passes strict floor cleanly.' },
+      ],
+      planetaryResponsibilities: [
+        { responsibilityId: 'pr-sat-h5', subject: 'Saturn', responsibilityKind: 'house_lord', targetFunctionRef: 'H5 · Intelligence & Speculation', governedHouseNumber: 5, methodology: 'vedic_parashari', orientation: 'supportive', deliverabilityStatus: 'deliverable_with_support', intrinsicCapacitySnapshot: { d1Sign: 'Capricorn', d1House: 5, d1DignityClass: 'Swakshetra', shadbalaBphsRatio: 1.24, trustCeiling: 'usable' }, dependencyProfile: { d1SignDispositor: 'Saturn', inTarjanSccCycle: false } },
+        { responsibilityId: 'pr-jup-h4-h7', subject: 'Jupiter', responsibilityKind: 'house_lord', targetFunctionRef: 'H4/H7 · Home & Partnership', governedHouseNumber: 7, methodology: 'cross_tradition', orientation: 'mixed', deliverabilityStatus: 'deliverable_with_effort', intrinsicCapacitySnapshot: { d1Sign: 'Virgo', d1House: 1, d1DignityClass: 'Enemy', shadbalaBphsRatio: 1.19, trustCeiling: 'usable' }, dependencyProfile: { d1SignDispositor: 'Mercury', inTarjanSccCycle: false } },
+        { responsibilityId: 'pr-mer-h1-h10', subject: 'Mercury', responsibilityKind: 'house_lord', targetFunctionRef: 'H1/H10 · Lagna & Vocation', governedHouseNumber: 10, methodology: 'cross_tradition', orientation: 'supportive', deliverabilityStatus: 'deliverable_with_effort', intrinsicCapacitySnapshot: { d1Sign: 'Leo', d1House: 12, d1DignityClass: 'Friendly', shadbalaBphsRatio: 1.06, trustCeiling: 'usable' }, dependencyProfile: { d1SignDispositor: 'Sun', inTarjanSccCycle: true } },
+        { responsibilityId: 'pr-ven-h2-h9', subject: 'Venus', responsibilityKind: 'house_lord', targetFunctionRef: 'H2/H9 · Wealth & Dharma', governedHouseNumber: 2, methodology: 'vedic_parashari', orientation: 'supportive', deliverabilityStatus: 'deliverable_with_support', intrinsicCapacitySnapshot: { d1Sign: 'Cancer', d1House: 11, d1DignityClass: 'Enemy', shadbalaBphsRatio: 1.09, trustCeiling: 'usable' }, dependencyProfile: { d1SignDispositor: 'Moon', inTarjanSccCycle: false } },
+        { responsibilityId: 'pr-moo-h11', subject: 'Moon', responsibilityKind: 'house_lord', targetFunctionRef: 'H11 · Gains & Mind', governedHouseNumber: 11, methodology: 'vedic_parashari', orientation: 'supportive', deliverabilityStatus: 'deliverable_with_support', intrinsicCapacitySnapshot: { d1Sign: 'Virgo', d1House: 1, d1DignityClass: 'Neutral', shadbalaBphsRatio: 1.12, trustCeiling: 'usable' }, dependencyProfile: { d1SignDispositor: 'Mercury', inTarjanSccCycle: true } },
+        { responsibilityId: 'pr-sun-h12', subject: 'Sun', responsibilityKind: 'house_lord', targetFunctionRef: 'H12 · Research & Autonomy', governedHouseNumber: 12, methodology: 'vedic_parashari', orientation: 'mixed', deliverabilityStatus: 'mixed_dual_channels', intrinsicCapacitySnapshot: { d1Sign: 'Cancer', d1House: 11, d1DignityClass: 'Friendly', shadbalaBphsRatio: 1.02, trustCeiling: 'provisional' }, dependencyProfile: { d1SignDispositor: 'Moon', inTarjanSccCycle: true } },
+        { responsibilityId: 'pr-mar-h3-h8', subject: 'Mars', responsibilityKind: 'house_lord', targetFunctionRef: 'H3/H8 · Initiative & Transitions', governedHouseNumber: 3, methodology: 'vedic_parashari', orientation: 'mixed', deliverabilityStatus: 'mixed_dual_channels', intrinsicCapacitySnapshot: { d1Sign: 'Taurus', d1House: 9, d1DignityClass: 'Neutral', shadbalaBphsRatio: 0.94, trustCeiling: 'usable' }, dependencyProfile: { d1SignDispositor: 'Venus', inTarjanSccCycle: false } },
+      ],
+      expressionPathways: [
+        { id: 'pw-career-10', targetFunctionRef: 'domain:career', propositionRef: '10th Lord Mercury via KP H11 & D10 Virgo', methodologyRef: 'Parashari + KP', architectureKind: 'hybrid', orientation: 'supportive', qualificationStatus: 'met', deliverabilityStatus: 'deliverable_with_support', participantRefs: ['planet:Mercury', 'house:10', 'house:11'], mandatoryComponentRefs: ['planet:Mercury'], optionalComponentRefs: ['planet:Jupiter'], alternativeComponentRefs: ['planet:Saturn'], sharedDependencyRefs: ['planet:Sun'] },
+        { id: 'pw-wealth-02', targetFunctionRef: 'domain:wealth', propositionRef: '2nd/9th Lord Venus in H11 + Moon Lagna Exchange', methodologyRef: 'Parashari Dhana', architectureKind: 'parallel', orientation: 'supportive', qualificationStatus: 'met', deliverabilityStatus: 'deliverable_with_effort', participantRefs: ['planet:Venus', 'planet:Moon', 'house:2', 'house:11'], mandatoryComponentRefs: ['planet:Venus'], optionalComponentRefs: ['planet:Jupiter'], alternativeComponentRefs: ['planet:Moon'], sharedDependencyRefs: ['planet:Saturn'] },
+        { id: 'pw-edu-05', targetFunctionRef: 'domain:education', propositionRef: 'Swakshetra H5 Saturn + Jupiter 5th Drishti', methodologyRef: 'Parashari Vidya', architectureKind: 'serial', orientation: 'supportive', qualificationStatus: 'met', deliverabilityStatus: 'deliverable_with_support', participantRefs: ['planet:Saturn', 'planet:Jupiter', 'house:5'], mandatoryComponentRefs: ['planet:Saturn'], optionalComponentRefs: ['planet:Mercury'], alternativeComponentRefs: [], sharedDependencyRefs: ['planet:Saturn'] },
+        { id: 'pw-rel-07', targetFunctionRef: 'domain:relationships', propositionRef: '7th Lord Jupiter D9 Exalted + Venus H11 (D9 Own)', methodologyRef: 'D1 + D9 Synthesis', architectureKind: 'hybrid', orientation: 'mixed', qualificationStatus: 'conditionally_met', deliverabilityStatus: 'mixed_dual_channels', participantRefs: ['planet:Jupiter', 'planet:Venus', 'house:7'], mandatoryComponentRefs: ['planet:Jupiter', 'planet:Venus'], optionalComponentRefs: [], alternativeComponentRefs: ['planet:Moon'], sharedDependencyRefs: ['planet:Saturn'] },
       ],
     };
   } else if (sliceKey === 'vargas') {
@@ -1766,32 +1895,83 @@ export function getPreviewSlice(
       ],
     };
   } else if (sliceKey === 'domains') {
+    const SUBFNS: Record<string, Array<Record<string, unknown>>> = {
+      career: [
+        { subfunctionId: 'car-1', label: 'Advisory & Strategic Leadership', primaryHouses: [10, 1, 11], deliverabilityStatus: 'deliverable_with_support', possibilitySupport: 'strongly_supported', supportChannelSummary: '518v H10 + Gajakesari Kendra backing', constraintChannelSummary: 'Behind-the-scenes D1 H12 cadence', disclaimers: [] },
+        { subfunctionId: 'car-2', label: 'Long-Term Craft Mastery', primaryHouses: [5, 10], deliverabilityStatus: 'deliverable_with_support', possibilitySupport: 'supported', supportChannelSummary: 'Swakshetra Saturn H5 discipline', constraintChannelSummary: 'Gradual compounding timeline', disclaimers: [] },
+      ],
+      wealth: [
+        { subfunctionId: 'wlth-1', label: 'Earned Income & Liquidity', primaryHouses: [2, 11], deliverabilityStatus: 'deliverable_with_support', possibilitySupport: 'supported', supportChannelSummary: '2nd Lord Venus in 11th + 31 SAV', constraintChannelSummary: 'Saturn opposition requires structured budgets', disclaimers: [] },
+        { subfunctionId: 'wlth-2', label: 'Reserve Compounding', primaryHouses: [2, 5, 9], deliverabilityStatus: 'deliverable_with_effort', possibilitySupport: 'conditionally_supported', supportChannelSummary: 'Jupiter 5th/9th Drishti stabilizes reserves', constraintChannelSummary: 'Avoid high-leverage 8th-house speculation', disclaimers: [] },
+      ],
+      relationships: [
+        { subfunctionId: 'rel-1', label: 'Long-Term Partnership Integrity', primaryHouses: [7, 1], deliverabilityStatus: 'mixed_dual_channels', possibilitySupport: 'conditionally_supported', supportChannelSummary: 'D9 Jupiter Exaltation & D9 Venus Swakshetra', constraintChannelSummary: 'Saturn 3rd Drishti sets deliberate commitment standards', disclaimers: [] },
+      ],
+      education: [
+        { subfunctionId: 'edu-1', label: 'Analytical Scholarship & Systems Thinking', primaryHouses: [4, 5, 9], deliverabilityStatus: 'deliverable_with_support', possibilitySupport: 'strongly_supported', supportChannelSummary: 'Saturn H5 Swakshetra (34 SAV) + Jupiter H1', constraintChannelSummary: 'Rahu H4 non-traditional study format', disclaimers: [] },
+      ],
+      family: [
+        { subfunctionId: 'fam-1', label: 'Lineage & Domestic Warmth', primaryHouses: [2, 4, 5], deliverabilityStatus: 'deliverable_with_effort', possibilitySupport: 'mixed', supportChannelSummary: '2L Venus H11 & 4L Jupiter Kendra', constraintChannelSummary: 'Rahu H4 independence dynamics', disclaimers: [] },
+      ],
+      creativity: [
+        { subfunctionId: 'cre-1', label: 'Authorship & Structured Output', primaryHouses: [5, 3], deliverabilityStatus: 'deliverable_with_support', possibilitySupport: 'strongly_supported', supportChannelSummary: '5L Saturn in H5 + Moon–Jupiter Lagna', constraintChannelSummary: 'High self-editing standards', disclaimers: [] },
+      ],
+      residence: [
+        { subfunctionId: 'res-1', label: 'Home Stability & Fixed Assets', primaryHouses: [4, 12], deliverabilityStatus: 'mixed_dual_channels', possibilitySupport: 'mixed', supportChannelSummary: '4L Jupiter H1 protection', constraintChannelSummary: 'Rahu in H4 + Mars 8th aspect triggers periodic relocation', disclaimers: [] },
+      ],
+      social_influence: [
+        { subfunctionId: 'soc-1', label: 'Network Reach & Institutional Trust', primaryHouses: [11, 10], deliverabilityStatus: 'deliverable_with_support', possibilitySupport: 'supported', supportChannelSummary: 'Sun–Venus in H11 (KP H11 Mercury)', constraintChannelSummary: 'Saturn H5 polarity favors substance over hype', disclaimers: [] },
+      ],
+      spirituality: [
+        { subfunctionId: 'spi-1', label: 'Contemplative Practice & Inner Clarity', primaryHouses: [9, 12, 1], deliverabilityStatus: 'deliverable_with_support', possibilitySupport: 'strongly_supported', supportChannelSummary: '1L Mercury H12 + Jupiter 9th aspect + Ketu H10 detachment', constraintChannelSummary: 'Balance solitude with worldly duties', disclaimers: [] },
+      ],
+    };
+
     data = {
       referenceDateIso: targetDateIso,
-      domains: (PREVIEW_OVERVIEW_DATA.domainPulse as Array<Record<string, unknown>>).map((d) => ({
-        entityRef: d.entityRef,
-        domainId: d.domainId,
-        title: d.label,
-        subtitle: 'Dual Support (D_S) and Constraint (D_C) channels preserved uncollapsed',
-        natalDeliverabilityStatus: d.natalDeliverabilityStatus,
-        structuralResilienceNote: 'Primary pathway supported by Lagna & D9 alignment.',
-        supportingArchitectureRefs: ['D1 Kendra foundation', 'D9 Navamsa exaltation link'],
-        constrainingArchitectureRefs: ['Saturn slow-maturation discipline'],
-        criticalDependencyRefs: [],
-        subfunctions: [],
-        temporalOverlay: {
-          dynamicTemporalQualification: d.dynamicTemporalQualification,
-          activeSupportSignals: ['Saturn–Jupiter period resonance'],
-          activeConstraintSignals: [],
-          activeTransitInteractions: ['Jupiter Gochar supportive'],
-          natalNonCreationEnforced: true,
-        },
-      })),
+      domains: (PREVIEW_OVERVIEW_DATA.domainPulse as Array<Record<string, unknown>>).map((d) => {
+        const id = String(d.domainId);
+        return {
+          entityRef: d.entityRef,
+          domainId: id,
+          title: d.label,
+          subtitle: 'Supporting and constraining influences preserved separately for balanced insight',
+          natalDeliverabilityStatus: d.natalDeliverabilityStatus,
+          structuralResilienceNote: 'Primary pathway supported by Lagna & D9 alignment.',
+          supportingArchitectureRefs: ['D1 Kendra foundation', 'D9 Navamsa exaltation link'],
+          constrainingArchitectureRefs:
+            id === 'relationships' || id === 'residence'
+              ? ['Saturn pacing Drishti', 'Rahu H4 dynamic shift']
+              : ['Saturn slow-maturation discipline'],
+          criticalDependencyRefs: id === 'career' ? ['planet:Mercury'] : ['planet:Jupiter'],
+          subfunctions: SUBFNS[id] || [],
+          temporalOverlay: {
+            dynamicTemporalQualification: d.dynamicTemporalQualification,
+            activeSupportSignals: ['Saturn–Jupiter period resonance'],
+            activeConstraintSignals: id === 'relationships' ? ['Saturn H7 Gochar focus'] : [],
+            activeTransitInteractions: ['Jupiter Gochar supportive'],
+            natalNonCreationEnforced: true,
+          },
+        };
+      }),
+      domainPlanetMatrix: [
+        { planet: 'Saturn', domain: 'education', orientationTag: 'S', responsibilityIds: ['pr-sat-h5'], deliverabilityStatus: 'deliverable_with_support' },
+        { planet: 'Saturn', domain: 'career', orientationTag: 'S', responsibilityIds: ['pr-sat-h5'], deliverabilityStatus: 'deliverable_with_support' },
+        { planet: 'Saturn', domain: 'relationships', orientationTag: 'C', responsibilityIds: ['pr-sat-h6'], deliverabilityStatus: 'mixed_dual_channels' },
+        { planet: 'Jupiter', domain: 'spirituality', orientationTag: 'S', responsibilityIds: ['pr-jup-h9'], deliverabilityStatus: 'deliverable_with_support' },
+        { planet: 'Jupiter', domain: 'relationships', orientationTag: 'M', responsibilityIds: ['pr-jup-h7'], deliverabilityStatus: 'deliverable_with_effort' },
+        { planet: 'Mercury', domain: 'career', orientationTag: 'S', responsibilityIds: ['pr-mer-h10'], deliverabilityStatus: 'deliverable_with_support' },
+        { planet: 'Venus', domain: 'wealth', orientationTag: 'S', responsibilityIds: ['pr-ven-h2'], deliverabilityStatus: 'deliverable_with_support' },
+        { planet: 'Venus', domain: 'relationships', orientationTag: 'S', responsibilityIds: ['pr-ven-h7'], deliverabilityStatus: 'deliverable_with_support' },
+        { planet: 'Moon', domain: 'family', orientationTag: 'M', responsibilityIds: ['pr-moo-h11'], deliverabilityStatus: 'deliverable_with_effort' },
+        { planet: 'Sun', domain: 'social_influence', orientationTag: 'M', responsibilityIds: ['pr-sun-h12'], deliverabilityStatus: 'mixed_dual_channels' },
+        { planet: 'Mars', domain: 'residence', orientationTag: 'C', responsibilityIds: ['pr-mar-h3'], deliverabilityStatus: 'mixed_dual_channels' },
+      ],
     };
   } else if (sliceKey === 'dependability') {
     epistemic = makeEpistemic({
       epistemicCategory: 'classical_calculation',
-      epistemicLabel: 'Data Dependability · Preview Sample Chart',
+      epistemicLabel: 'Chart Dependability · Sample Chart',
     });
     data = {
       bridgeProvenance: PREVIEW_BRIDGE,
@@ -1804,6 +1984,9 @@ export function getPreviewSlice(
       },
       birthDataIntegrityProfile: {
         summary: 'Ascendant (14°19′ Virgo) and Moon (18°24′ Virgo) sit comfortably mid-sign with ±10 min birth-time stability.',
+        ascendantMarginDeg: 14.32,
+        moonNakshatraMarginDeg: 5.07,
+        closestCuspEntity: 'planet:Sun (27°54′ Cancer)',
       },
       robustNatalCore: {
         findings: [
@@ -1818,21 +2001,105 @@ export function getPreviewSlice(
           { label: 'Sun 27°54′ Ashlesha', summary: 'Near Cancer/Leo Gandanta junction; verify birth-minute sensitivity.' },
         ],
       },
+      boundarySensitivityMap: {
+        scenarios: [
+          { id: 'BSM-01', label: 'Ascendant Virgo 14°19′', status: 'stable', marginNote: '14.3° from Leo/Libra sign edges (±55 min safe).' },
+          { id: 'BSM-02', label: 'Sun Ashlesha 27°54′', status: 'provisional', marginNote: '2.1° from Magha/Leo Gandanta edge.' },
+          { id: 'BSM-03', label: 'Mercury KP Cusp H11/H12', status: 'frame_sensitive', marginNote: 'Whole-Sign H12 vs KP Placidus H11 boundary.' },
+        ],
+      },
+      methodologicalStabilityExplorer: {
+        summary: 'Whole-Sign vs KP Placidus affects Mercury placement (H12 → H11); Mean vs True Node preserves Sagittarius–Gemini axis; Sun BPHS 6.5R vs Modern 5.0R alters ratio only.',
+        deltas: [
+          { dimension: 'House Frame', baseline: 'Whole-Sign (Mercury H12)', alternative: 'KP Placidus (Mercury H11)', stability: 'frame_specific' },
+          { dimension: 'Node Convention', baseline: 'Mean Node (H4/H10)', alternative: 'True Node (H4/H10)', stability: 'invariant' },
+          { dimension: 'Sun Shadbala Threshold', baseline: 'BPHS 6.5R (1.02×)', alternative: 'Modern 5.0R (1.33×)', stability: 'threshold_sensitive' },
+        ],
+      },
+      robustVsComprehensiveComparison: {
+        summary: '18 core findings hold consistently across both conservative and broader views; 2 sensitive items stem from Sun degree boundary and house cusp proximity.',
+        strictCount: 18,
+        comprehensiveCount: 20,
+      },
+      dependencyReliabilityTrace: [
+        { source: 'Local V2 Shadbala', status: 'verified_local', dependentSlices: ['planets', 'deliverability', 'domains'] },
+        { source: 'KP Placidus Cusps', status: 'verified_local', dependentSlices: ['houses', 'temporal'] },
+        { source: 'Sarvashtakavarga', status: 'verified_local', dependentSlices: ['houses', 'temporal'] },
+      ],
     };
   } else if (sliceKey === 'temporal') {
     epistemic = makeEpistemic({
       epistemicCategory: 'classical_calculation',
-      epistemicLabel: 'Multi-Clock Convergence · Preview Sample Chart',
+      epistemicLabel: 'Timing & Periods · Sample Chart',
     });
     data = {
       referenceDateIso: targetDateIso,
+      targetUtcIso: `${targetDateIso}T12:00:00.000Z`,
+      dashaYearConventionDays: 365.24219,
       natalImmutabilityVerified: true,
       activeStack: PREVIEW_OVERVIEW_DATA.activeDashaStack,
       activeIntervals: PREVIEW_OVERVIEW_DATA.activeIntervals,
+      clockRegistry: [
+        { clockId: 'vimshottari', label: 'Vimshottari Dasha', availability: 'active_computed', currentPhaseLabel: 'Saturn MD · Jupiter AD · Mercury PD', cadenceNote: '120-year Moon Nakshatra cycle (365.242d year)' },
+        { clockId: 'gochar', label: 'Gochar (Sky Transits)', availability: 'active_computed', currentPhaseLabel: 'Jupiter H10 · Saturn H7 · Rahu H6', cadenceNote: 'Sidereal Lahiri planetary positions vs natal Moon & Lagna' },
+        { clockId: 'kp_rp', label: 'KP Significator Alignment', availability: 'active_computed', currentPhaseLabel: 'Mercury / Jupiter / Saturn cuspal links', cadenceNote: 'Star-lord and sub-lord cross-activation' },
+        { clockId: 'chara', label: 'Jaimini Chara Dasha', availability: 'provisional_preview', currentPhaseLabel: 'Capricorn / Aquarius Rashi sequence', cadenceNote: 'Full sign-based Chara timing activates on saved profiles' },
+      ],
+      periodLordDossiers: [
+        {
+          hierarchyLevel: 'mahadasha',
+          lord: 'Saturn',
+          entityRef: 'planet:Saturn',
+          natalDeliverabilityStatus: 'deliverable_with_support',
+          governedHouses: [5, 6],
+          placedInHouse: 5,
+          activeSignifications: ['Long-term mastery (H5 Swakshetra)', 'Structured service (H6)'],
+          supportingChannels: ['1.24× BPHS Shadbala', 'Jupiter 5th Drishti'],
+          constrainingChannels: ['Retrograde deliberate tempo', '7th Drishti onto H11 Sun'],
+          temporalSummary: 'Macro 19-year chapter rewards methodical craft, systems, and steady compounding.',
+        },
+        {
+          hierarchyLevel: 'antardasha',
+          lord: 'Jupiter',
+          entityRef: 'planet:Jupiter',
+          natalDeliverabilityStatus: 'deliverable_with_support',
+          governedHouses: [4, 7],
+          placedInHouse: 1,
+          activeSignifications: ['Advisory credibility (H1 Digbala)', 'Partnership & foundation (H4/H7)'],
+          supportingChannels: ['Gajakesari Lagna union', 'D9 Cancer Exaltation'],
+          constrainingChannels: ['D1 Virgo enemy-sign analytical critique'],
+          temporalSummary: 'Sub-period highlights teaching, judgment, and expansion of Lagna Kendra promise.',
+        },
+        {
+          hierarchyLevel: 'pratyantardasha',
+          lord: 'Mercury',
+          entityRef: 'planet:Mercury',
+          natalDeliverabilityStatus: 'deliverable_with_effort',
+          governedHouses: [1, 10],
+          placedInHouse: 12,
+          activeSignifications: ['Identity & vocation (Lagnesh + 10L)', 'Research & synthesis (D1 H12 / KP H11)'],
+          supportingChannels: ['1.06× BPHS Shadbala', 'Uncombust separation'],
+          constrainingChannels: ['Sign/cusp split between contemplative solitude and group gains'],
+          temporalSummary: 'Fine-grained sprint favors structured writing, communication, and strategic planning.',
+        },
+      ],
+      coPeriodInteractions: [
+        { pairId: 'md-ad', lordA: 'Saturn', lordB: 'Jupiter', natalRelationship: 'Trikona–Kendra (H5 ↔ H1 mutual aspect)', interactionTone: 'supportive', summary: 'Jupiter aspects H5 Saturn directly, harmonizing ethical breadth with Saturnian rigor.' },
+        { pairId: 'ad-pd', lordA: 'Jupiter', lordB: 'Mercury', natalRelationship: 'H1 ↔ H12 (Dispositor–Sign Lord)', interactionTone: 'mixed', summary: 'Jupiter occupies Virgo (Mercury sign) while Mercury sits in Leo, blending big-picture synthesis with detail.' },
+      ],
       transitStates: [
-        { planet: 'Jupiter', sign: 'Gemini', houseFromLagna: 10, savBindus: 33, isRetrograde: true },
-        { planet: 'Saturn', sign: 'Pisces', houseFromLagna: 7, savBindus: 29, isRetrograde: false },
-        { planet: 'Rahu', sign: 'Aquarius', houseFromLagna: 6, savBindus: 31, isRetrograde: true },
+        { planet: 'Jupiter', sign: 'Gemini', natalWholeSignHouse: 10, houseFromLagna: 10, savBindus: 33, isRetrograde: true, nakshatra: 'Punarvasu', subLord: 'Saturn', dailyMotionDegPerDay: -0.09 },
+        { planet: 'Saturn', sign: 'Pisces', natalWholeSignHouse: 7, houseFromLagna: 7, savBindus: 29, isRetrograde: false, nakshatra: 'Purva Bhadrapada', subLord: 'Mercury', dailyMotionDegPerDay: 0.08 },
+        { planet: 'Rahu', sign: 'Aquarius', natalWholeSignHouse: 6, houseFromLagna: 6, savBindus: 31, isRetrograde: true, nakshatra: 'Purva Bhadrapada', subLord: 'Venus', dailyMotionDegPerDay: -0.05 },
+        { planet: 'Ketu', sign: 'Leo', natalWholeSignHouse: 12, houseFromLagna: 12, savBindus: 25, isRetrograde: true, nakshatra: 'Purva Phalguni', subLord: 'Sun', dailyMotionDegPerDay: -0.05 },
+      ],
+      transitInteractions: [
+        { interactionId: 'ti-jup-10', transitPlanet: 'Jupiter', natalTargetRef: 'house:10', aspectKind: 'H10 Occupancy + H10/H2/H4/H6 Drishti', orbDeg: 2.4, phase: 'applying', orientation: 'supportive', summary: 'Transit Jupiter in Gemini (33 SAV) reinforces 10th-house vocational standing.' },
+        { interactionId: 'ti-sat-07', transitPlanet: 'Saturn', natalTargetRef: 'planet:Jupiter', aspectKind: '7th Opposition from Pisces H7 to Virgo Lagna', orbDeg: 4.1, phase: 'applying', orientation: 'constraining', summary: 'Transit Saturn opposite natal Moon/Jupiter asks for realistic commitments in partnerships.' },
+      ],
+      transitPeriodAlignments: [
+        { alignmentId: 'tpa-01', periodLord: 'Jupiter', layer1Natal: 'H1 Digbala + D9 Exalted', layer2PeriodRole: 'Active Antardasha Lord', layer3TransitLocation: 'H10 Gemini (33 SAV)', layer4AspectEcho: 'Trine / Kendra resonance with H10', status: 'aligned_supportive' },
+        { alignmentId: 'tpa-02', periodLord: 'Saturn', layer1Natal: 'H5 Swakshetra (1.24×)', layer2PeriodRole: 'Active Mahadasha Lord', layer3TransitLocation: 'H7 Pisces (29 SAV)', layer4AspectEcho: 'Aspects Lagna & H4', status: 'structured_pacing' },
       ],
       configurationActivations: [
         {
@@ -1866,18 +2133,54 @@ export function getPreviewSlice(
           rationale: 'Saturn Mahadasha keeps structured pacing active; Jupiter AD buffers excess friction.',
         },
       ],
+      temporalConvergences: [
+        { convergenceId: 'tc-career', targetRef: 'domain:career', clocksAligned: ['Vimshottari AD/PD', 'Jupiter H10 Gochar', 'KP H11 Mercury'], jaccardSimilarity: 0.67, orientation: 'supportive', lineageIndependenceNote: 'Moon-based Vimshottari and Sidereal Jupiter transit originate from independent ephemeris tracks.' },
+        { convergenceId: 'tc-rel', targetRef: 'domain:relationships', clocksAligned: ['Jupiter H7L AD', 'Saturn H7 Gochar'], jaccardSimilarity: 0.5, orientation: 'mixed', lineageIndependenceNote: 'Dual-channel tension preserved: Jupiter AD promotes connection while Saturn transit enforces maturity.' },
+      ],
+      conflictReconciliationLedger: {
+        supportSignalsCount: 4,
+        constraintSignalsCount: 2,
+        reconciliationNote: 'Supporting signals (Jupiter AD + H10 Gochar) and constraining signals (Saturn H7 opposition) are both kept visible.',
+      },
       analyticalTemporalWindows: [
         {
           windowId: 'ATW-01',
-          windowLabel: 'Advisory Mandate Alignment (Core)',
-          startUtc: '2026-11-01',
+          windowLabel: 'Focused Career & Advisory Window',
+          kind: 'W_core',
+          startUtc: '2026-09-20',
           endUtc: '2027-01-28',
+          supportStrength: 0.78,
+          constraintStrength: 0.28,
           qualificationSummary: 'Saturn–Jupiter–Mercury period converges with Jupiter 10H Gochar (SAV 33).',
+        },
+        {
+          windowId: 'ATW-02',
+          windowLabel: 'Broader Saturn–Jupiter Period Envelope',
+          kind: 'W_envelope',
+          startUtc: '2025-11-04',
+          endUtc: '2028-05-17',
+          supportStrength: 0.66,
+          constraintStrength: 0.36,
+          qualificationSummary: 'Broader Jupiter Antardasha envelope balancing H1/H10 growth with H7 Saturn discipline.',
         },
       ],
       upcomingTransitions: [
         { hierarchyLevel: 'pratyantardasha', fromLord: 'Mercury', toLord: 'Ketu', transitionUtc: '2027-01-28' },
+        { hierarchyLevel: 'pratyantardasha', fromLord: 'Ketu', toLord: 'Venus', transitionUtc: '2027-03-20' },
+        { hierarchyLevel: 'antardasha', fromLord: 'Jupiter', toLord: 'Mercury', transitionUtc: '2028-05-17' },
       ],
+      persistenceProfiles: [
+        { theme: 'Career & Advisory Focus', persistenceKind: 'sustained_corridor', activeDaysRemaining: 140, note: 'Persists across Jupiter AD through May 2028.' },
+      ],
+      sensitivityReport: {
+        birthTimeBoundaryRisk: 'Low for Vimshottari MD/AD; ±2 min shifts affect Pratyantardasha edge by ~2 days.',
+        dashaYearConventionNote: 'Evaluated using 365.24219 tropical days/year (vs 360 Savana days).',
+      },
+      ephemerisCapabilities: {
+        mode: 'preview_static',
+        offlineFallbackAvailable: true,
+        capabilityDisclosureTags: ['preview_static_transits', 'deterministic_meeus_ready'],
+      },
     };
   }
 
@@ -1902,7 +2205,7 @@ export function getPreviewLineage(
     entityRef,
     target: {
       id: cleanName,
-      label: `${cleanName} (Preview Sample Chart)`,
+      label: `${cleanName} (Sample Chart)`,
       entityType: entityRef.startsWith('planet:')
         ? 'Planetary Lineage Sample'
         : entityRef.startsWith('house:')
@@ -1910,12 +2213,12 @@ export function getPreviewLineage(
         : entityRef.startsWith('domain:')
         ? 'Life Domain Deliverability'
         : 'Foundational Anchor',
-      subtitle: `Static read-only epistemic trace · ${houseFrame.replace('_', ' ')} frame`,
+      subtitle: `Sample chart overview · ${houseFrame.replace('_', ' ')} frame`,
     },
     epistemic: makeEpistemic(),
     metricDefinition: {
       summary:
-        'Multidimensional vector preserving supporting vs constraining pathways separately without collapsing into an unvalidated scalar composite.',
+        'Shows both supporting and constraining pathways separately so nuanced chart influences remain clear.',
       measurementState: 'measured',
       trustCeiling: 'usable',
       conventionBindings: [`Ayanamsa: Lahiri`, `House Frame: ${houseFrame}`],
@@ -1925,7 +2228,7 @@ export function getPreviewLineage(
         evidenceId: 'preview-ev-01',
         code: 'K01_POS_VERIFIED',
         label: 'D1 Sidereal Placement',
-        valueSummary: `${cleanName} placement verified in saved preview chart coordinates.`,
+        valueSummary: `${cleanName} placement verified in sidereal chart coordinates.`,
         sourceDataset: 'vedic_calculate',
         trust: 'usable',
       },
@@ -1944,7 +2247,7 @@ export function getPreviewLineage(
         { label: 'Dispositor Conduit', detail: 'Channelled cleanly through Lagna / 10th-lord network.' },
       ],
       constraining: [
-        { label: 'Boundary Sensitivity', detail: 'Mean vs True node & threshold boundary awareness (Issue #5 / OAR-02).' },
+        { label: 'Boundary Sensitivity', detail: 'Mean vs. True node and degree-threshold awareness near sign or house cusps.' },
       ],
     },
     modificationTrail: [
@@ -1957,17 +2260,17 @@ export function getPreviewLineage(
       },
     ],
     mathematicalScaleRules: {
-      scaleRange: 'Normalized [0, 1] per dimension vector (non-collapsed A08)',
+      scaleRange: 'Normalized [0, 1] per dimension',
       compositeAuthorized: false,
       compositeNote:
-        'Canonical composite indices remain strictly null until empirical calibration completes.',
+        'Each dimension is presented on its own terms without flattening distinct chart factors into a single score.',
       guardRules: [
-        'Support (D_S) and Constraint (D_C) channels are never subtracted.',
+        'Supporting and constraining channels are kept separate and never cancel each other out.',
         'Whole-Sign, Sripati, and KP Placidus frames remain isolated.',
       ],
     },
     dependabilityAndCaveats: {
-      issuesTriggered: ['Preview Sample Chart: sign in to run full K01–K09 diagnostics on saved profiles.'],
+      issuesTriggered: ['Sample Chart: sign in to explore full chart insights on your own birth profile.'],
       sensitivityNotes: ['Sun Shadbala threshold sensitivity tracked transparently where applicable.'],
       oarRefs: [],
     },

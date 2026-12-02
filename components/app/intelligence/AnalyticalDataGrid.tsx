@@ -297,7 +297,7 @@ function AnalyticalDataGrid<T>({
                     >
                       <span>{lens.label}</span>
                       {typeof lens.count === 'number' && (
-                        <span className="ml-1.5 font-['JetBrains_Mono',monospace] tabular-nums text-[10px] text-[#716B60]">
+                        <span className="ml-1.5 font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10px] text-[#716B60]">
                           {lens.count}
                         </span>
                       )}
@@ -317,7 +317,7 @@ function AnalyticalDataGrid<T>({
                 >
                   <Columns3 className="h-3.5 w-3.5 text-[#716B60]" />
                   <span>Columns</span>
-                  <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[10px] text-[#716B60]">
+                  <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10px] text-[#716B60]">
                     {visibleColumns.length}/{columns.length}
                   </span>
                 </button>
@@ -440,7 +440,7 @@ function AnalyticalDataGrid<T>({
                       <td
                         key={getRowKey(r, idx)}
                         className={`px-3 py-2 ${
-                          col.numeric ? "font-['JetBrains_Mono',monospace] tabular-nums" : ''
+                          col.numeric ? "font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums" : ''
                         }`}
                       >
                         {col.render(r)}
@@ -456,7 +456,7 @@ function AnalyticalDataGrid<T>({
 
       {sortedRows.length === 0 ? (
         <div className="px-5 py-8 text-center space-y-1">
-          <p className="font-['Manrope',sans-serif] text-xl font-semibold tracking-tight text-[#302E29]">
+          <p className="ci-display text-xl font-semibold tracking-tight text-[#302E29]">
             {emptyTitle}
           </p>
           <p className="text-xs text-[#716B60]">{emptyMessage}</p>
@@ -511,7 +511,7 @@ function AnalyticalDataGrid<T>({
                                 <ArrowDown className="h-3 w-3 text-[#A68B5E]" />
                               )}
                               {sortRules.length > 1 && (
-                                <span className="font-['JetBrains_Mono',monospace] text-[9px] text-[#A68B5E]">
+                                <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[9px] text-[#A68B5E]">
                                   {sortRuleIndex + 1}
                                 </span>
                               )}
@@ -590,7 +590,7 @@ function AnalyticalDataGrid<T>({
                         <td
                           key={col.key}
                           className={`h-[42px] px-3.5 py-2 align-middle ${alignClass} ${
-                            col.numeric ? "font-['JetBrains_Mono',monospace] tabular-nums" : ''
+                            col.numeric ? "font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums" : ''
                           } ${
                             isSticky
                               ? `sticky ${showSelection ? 'left-9' : 'left-0'} z-10 border-r border-[#DED6C8]/60 font-medium text-[#302E29] ${

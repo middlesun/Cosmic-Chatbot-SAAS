@@ -13,6 +13,11 @@ import {
 import VectorAxisStrip, { type VectorAxisItem } from './VectorAxisStrip';
 import { buildLabPlanetColumns } from './lab/LabComparisonColumn';
 import {
+  formatMechanismLabel,
+  formatTrustCeiling,
+  humanizeCopyText,
+} from './humanizeIntelligence';
+import {
   formatShortSign,
   type ChartIntelligenceHouseFrame,
   type ChartIntelligencePillarId,
@@ -48,8 +53,8 @@ const GRAHA_GLYPHS: Record<string, { symbol: string; sanskrit: string; tagline: 
   Jupiter: { symbol: '♃', sanskrit: 'Brihaspati', tagline: 'Wisdom, counsel & expansive coherence' },
   Venus: { symbol: '♀', sanskrit: 'Shukra', tagline: 'Harmony, value & relational reciprocity' },
   Saturn: { symbol: '♄', sanskrit: 'Shani', tagline: 'Endurance, structural discipline & long-arc mastery' },
-  Rahu: { symbol: '☊', sanskrit: 'Rahu (North Node)', tagline: 'Amplification node · 7D Nodal Condition model' },
-  Ketu: { symbol: '☋', sanskrit: 'Ketu (South Node)', tagline: 'Detachment node · 7D Nodal Condition model' },
+  Rahu: { symbol: '☊', sanskrit: 'Rahu (North Node)', tagline: 'Amplification node · Sign & Nakshatra-disposited axis' },
+  Ketu: { symbol: '☋', sanskrit: 'Ketu (South Node)', tagline: 'Detachment node · Sign & Nakshatra-disposited axis' },
 };
 
 const EXPLORER_SUBTABS = [
@@ -118,6 +123,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
   onInspectEntity,
   onNavigateView,
 }) => {
+  const lab = Boolean(isLabMode);
   const { getCachedSlice, loadSlice } = useIntelligence();
 
   const classical = useMemo(() => asArr(data.classicalPlanets), [data.classicalPlanets]);
@@ -265,7 +271,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
         raw: n,
         entityRef: String(n.entityRef),
         name: String(n.planet),
-        kind: 'Node (7D)' as const,
+        kind: lab ? ('Node (7D)' as const) : ('Node' as const),
         isNode: true,
         sign: formatShortSign(pos.sign),
         fullSign: String(pos.sign || '—'),
@@ -294,7 +300,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
         issue5Sensitive: false,
         bavBindus: null,
         vimshopakaPct: null,
-        role: 'Lunar Node (7D NCI)',
+        role: lab ? 'Lunar Node (7D NCI)' : 'Lunar Node',
         governedHouses: [] as number[],
         isYogakaraka: false,
         isConditionalMaraka: false,
@@ -316,7 +322,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
     });
 
     return { classical: cRows, nodes: nRows, all: [...cRows, ...nRows] };
-  }, [classical, nodes]);
+  }, [classical, lab, nodes]);
 
   type PlanetRow = (typeof normalizedRows.all)[number];
 
@@ -375,10 +381,12 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
         x: null,
         y: null,
         tone: 'structural',
-        unavailableReason: 'Lunar nodes use 7D NCI without Shadbala scalar',
+        unavailableReason: lab
+          ? 'Lunar nodes use 7D NCI without Shadbala scalar'
+          : 'Lunar nodes are evaluated by dispositor & axis rather than Shadbala',
       })),
     ],
-    [normalizedRows]
+    [lab, normalizedRows]
   );
 
   // Comparison Matrix columns driven by active Matrix Lens
@@ -394,7 +402,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
             <span className="mr-1.5 text-[#A68B5E]">{GRAHA_GLYPHS[r.name]?.symbol || '●'}</span>
             {r.name}
           </span>
-          <span className="font-['JetBrains_Mono',monospace] text-[10px] text-[#716B60]">
+          <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[10px] text-[#716B60]">
             {r.kind}
           </span>
         </div>
@@ -410,7 +418,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
         render: (r) => (
           <span>
             {r.sign}{' '}
-            <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[#716B60]">
+            <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[#716B60]">
               {r.dms}
             </span>
           </span>
@@ -479,7 +487,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
       },
       {
         key: 'ph_d01',
-        label: 'Capacity (D01)',
+        label: lab ? 'Capacity (D01)' : 'Capacity',
         columnGroup: 'phi',
         align: 'right',
         numeric: true,
@@ -495,14 +503,14 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
       },
       {
         key: 'ph_d03',
-        label: 'Operating (D03)',
+        label: lab ? 'Operating (D03)' : 'Operating',
         columnGroup: 'phi',
         align: 'right',
         numeric: true,
         sortValue: (r) => r.phiMap['PH-D03']?.val ?? null,
         render: (r) =>
           r.isNode ? (
-            <BlockedCellValue label="7D NCI" />
+            <BlockedCellValue label={lab ? '7D NCI' : 'Nodal Axis'} />
           ) : r.phiMap['PH-D03']?.val != null ? (
             `${Math.round(r.phiMap['PH-D03'].val * 100)}%`
           ) : (
@@ -515,13 +523,13 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
         columnGroup: 'phi',
         render: (r) =>
           r.supportingCount != null || r.constrainingCount != null ? (
-            <span className="font-['JetBrains_Mono',monospace] tabular-nums">
+            <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums">
               <span className="text-[#477D64]">+{r.supportingCount ?? 0}</span>
               {' / '}
               <span className="text-[#A65349]">−{r.constrainingCount ?? 0}</span>
             </span>
           ) : (
-            <span className="text-[#716B60]">7D Nodal Axis</span>
+            <span className="text-[#716B60]">{lab ? '7D Nodal Axis' : 'Nodal Axis'}</span>
           ),
       },
     ];
@@ -529,7 +537,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
     const authorityCols: AnalyticalGridColumn<PlanetRow>[] = [
       {
         key: 'pai_hub',
-        label: 'Dispositor Hub (PA-04)',
+        label: lab ? 'Dispositor Hub (PA-04)' : 'Dispositor Hub',
         columnGroup: 'authority',
         align: 'right',
         numeric: true,
@@ -539,7 +547,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
       },
       {
         key: 'pai_net',
-        label: 'Centrality (PA-08)',
+        label: lab ? 'Centrality (PA-08)' : 'Network Centrality',
         columnGroup: 'authority',
         align: 'right',
         numeric: true,
@@ -549,7 +557,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
       },
       {
         key: 'pai_asp',
-        label: 'Aspectual Reach (PA-07)',
+        label: lab ? 'Aspectual Reach (PA-07)' : 'Aspectual Reach',
         columnGroup: 'authority',
         align: 'right',
         numeric: true,
@@ -585,7 +593,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
           r.isNode ? (
             <span className="text-[#716B60]">None (Chaya)</span>
           ) : r.governedHouses.length > 0 ? (
-            <span className="font-['JetBrains_Mono',monospace] tabular-nums">
+            <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums">
               {r.governedHouses.map((h) => `H${h}`).join(', ')}
             </span>
           ) : (
@@ -603,7 +611,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
       },
       {
         key: 'cirs',
-        label: 'K07 Tensions',
+        label: lab ? 'K07 Tensions' : 'Competing Signals',
         columnGroup: 'deliverability',
         align: 'right',
         numeric: true,
@@ -643,7 +651,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
     }
 
     return cols;
-  }, [data.labOverlay, isLabMode, matrixLens, onInspectEntity]);
+  }, [data.labOverlay, isLabMode, lab, matrixLens, onInspectEntity]);
 
   // ── Destination Switcher Banner (keeps navigation smooth across the 9 planetary pages) ──
   const viewJumpStrip = (
@@ -667,8 +675,8 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
           );
         })}
       </div>
-      <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[11px] text-[#716B60] whitespace-nowrap">
-        Frame: {humanize(houseFrame)} · compositeAuthorized: false
+      <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[11px] text-[#716B60] whitespace-nowrap shrink-0">
+        Frame: {humanize(houseFrame)} · Independent Axes
       </span>
     </div>
   );
@@ -689,7 +697,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
       label: String(d.dimensionKey || d.dimensionId),
       value: typeof d.scalarValue === 'number' ? d.scalarValue : null,
       displayValue: typeof d.displayValue === 'string' ? d.displayValue : null,
-      detail: typeof d.detailSummary === 'string' ? d.detailSummary : undefined,
+      detail: typeof d.detailSummary === 'string' ? humanizeCopyText(d.detailSummary, lab) : undefined,
       state: (d.measurementState as VectorAxisItem['state']) || 'measured',
       trustCeiling: String(d.trustCeiling || 'usable'),
     }));
@@ -732,7 +740,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
         id: String(e.modificationId || `mod-${idx}`),
         entityRef: activeRow.entityRef,
         entityLabel: activeRow.name,
-        mechanismLabel: humanize(e.ruleId || e.mechanismType),
+        mechanismLabel: formatMechanismLabel(String(e.ruleId || e.mechanismType), lab),
         mechanismType:
           String(e.mechanismType).includes('compensation')
             ? 'I06_independent_compensation'
@@ -742,16 +750,22 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
         originalCondition: { statusLabel: String(e.originalState || 'Baseline') },
         reinforcementOrCancellation: {
           applied: !String(e.mechanismType).includes('compensation'),
-          ruleLabel: humanize(e.ruleId || 'Classical rule'),
-          summary: String(e.resultingState || ''),
+          ruleLabel: formatMechanismLabel(
+            String(e.ruleId || (lab ? 'Classical rule' : 'Qualified Cancellation')),
+            lab
+          ),
+          summary: humanizeCopyText(String(e.resultingState || ''), lab),
         },
         independentCompensation: {
           applied: String(e.mechanismType).includes('compensation'),
-          ruleLabel: humanize(e.ruleId || 'Independent support'),
-          summary: String(e.resultingState || ''),
+          ruleLabel: formatMechanismLabel(
+            String(e.ruleId || (lab ? 'Independent support' : 'Independent Benefic Support')),
+            lab
+          ),
+          summary: humanizeCopyText(String(e.resultingState || ''), lab),
         },
         residualState: {
-          statusLabel: String(e.resultingState || 'Preserved with qualifier'),
+          statusLabel: humanizeCopyText(String(e.resultingState || 'Preserved with qualifier'), lab),
         },
       }));
 
@@ -807,13 +821,15 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
               <p className="text-[11px] font-medium uppercase tracking-wider text-[#B8965A]">
                 {isSaturn
                   ? 'Flagship Planetary Dossier · Shani (Saturn)'
-                  : `${activeRow.isNode ? 'Lunar Node (7D NCI)' : 'Classical Graha'} · ${glyphInfo.sanskrit}`}
+                  : `${
+                      activeRow.isNode ? (lab ? 'Lunar Node (7D NCI)' : 'Lunar Node') : 'Classical Graha'
+                    } · ${glyphInfo.sanskrit}`}
               </p>
               <div className="flex items-baseline gap-3">
                 <span className="text-3xl sm:text-4xl text-[#B8965A]" aria-hidden="true">
                   {glyphInfo.symbol}
                 </span>
-                <h2 className="font-['Manrope',sans-serif] text-2xl sm:text-[32px] font-semibold tracking-tight text-[#F4EFE6]">
+                <h2 className="ci-display text-2xl sm:text-[32px] font-semibold tracking-tight text-[#F4EFE6]">
                   {activeRow.name} Intelligence
                 </h2>
               </div>
@@ -834,17 +850,17 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1">
             <div className="rounded-2xl border border-white/10 bg-[#1F2229]/75 px-3.5 py-2.5 backdrop-blur-sm">
               <p className="text-[10.5px] text-[#F4EFE6]/65">D1 Position</p>
-              <p className="mt-0.5 font-['Manrope',sans-serif] text-[15px] font-semibold text-[#F4EFE6]">
+              <p className="mt-0.5 ci-display text-[15px] font-semibold text-[#F4EFE6]">
                 {activeRow.fullSign} · H{activeRow.house ?? '—'}
               </p>
-              <p className="font-['JetBrains_Mono',monospace] tabular-nums text-[11px] text-[#B8965A]">
+              <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[11px] text-[#B8965A]">
                 {activeRow.dms}
               </p>
             </div>
 
             <div className="rounded-2xl border border-white/10 bg-[#1F2229]/75 px-3.5 py-2.5 backdrop-blur-sm">
               <p className="text-[10.5px] text-[#F4EFE6]/65">Nakshatra & Pada</p>
-              <p className="mt-0.5 font-['Manrope',sans-serif] text-[15px] font-semibold text-[#F4EFE6] truncate">
+              <p className="mt-0.5 ci-display text-[15px] font-semibold text-[#F4EFE6] truncate">
                 {activeRow.nakshatra}
                 {activeRow.pada != null ? ` P${activeRow.pada}` : ''}
               </p>
@@ -857,7 +873,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
               <p className="text-[10.5px] text-[#F4EFE6]/65">
                 {activeRow.isNode ? 'Strength Model' : 'Shadbala & BPHS'}
               </p>
-              <p className="mt-0.5 font-['JetBrains_Mono',monospace] tabular-nums text-[15px] font-semibold text-[#F4EFE6]">
+              <p className="mt-0.5 font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[15px] font-semibold text-[#F4EFE6]">
                 {activeRow.isNode
                   ? 'Node N/A'
                   : activeRow.shadbalaRupas != null
@@ -866,7 +882,9 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
               </p>
               <p className="text-[11px] text-[#B8965A]">
                 {activeRow.isNode
-                  ? '7D Nodal Condition'
+                  ? lab
+                    ? '7D Nodal Condition'
+                    : 'Nodal Condition Axis'
                   : activeRow.bphsRatio != null
                   ? `${activeRow.bphsRatio.toFixed(2)}× BPHS ${activeRow.passesBphsMin ? '✓' : '▲'}`
                   : 'Awaiting Rupas'}
@@ -875,10 +893,10 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
 
             <div className="rounded-2xl border border-white/10 bg-[#1F2229]/75 px-3.5 py-2.5 backdrop-blur-sm">
               <p className="text-[10.5px] text-[#F4EFE6]/65">Dignity & Channels</p>
-              <p className="mt-0.5 font-['Manrope',sans-serif] text-[15px] font-semibold text-[#F4EFE6] truncate">
+              <p className="mt-0.5 ci-display text-[15px] font-semibold text-[#F4EFE6] truncate">
                 {activeRow.dignity}
               </p>
-              <p className="font-['JetBrains_Mono',monospace] tabular-nums text-[11px] text-[#F4EFE6]/75">
+              <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[11px] text-[#F4EFE6]/75">
                 {activeRow.isNode
                   ? `Mean/True Isolated`
                   : `+${activeRow.supportingCount ?? 0} Support · −${activeRow.constrainingCount ?? 0} Strain`}
@@ -912,8 +930,8 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                 </span>
                 <span>{p.name}</span>
                 {p.isNode && (
-                  <span className="font-['JetBrains_Mono',monospace] text-[10px] opacity-75">
-                    7D
+                  <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[10px] opacity-75">
+                    {lab ? '7D' : 'Node'}
                   </span>
                 )}
               </button>
@@ -951,9 +969,18 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
           selectorStrip={selectorStrip}
           metadata={[
             { label: 'Active Graha', value: activeRow.name },
-            { label: 'Model', value: activeRow.isNode ? '7D NCI (Node)' : '5D PHI + 10D PAI' },
-            { label: 'Ceiling', value: humanize(activeRow.trustCeiling), mono: true },
-            { label: 'Composite Scalar', value: 'null (compositeAuthorized: false)', mono: true },
+            {
+              label: 'Model',
+              value: lab
+                ? activeRow.isNode
+                  ? '7D NCI (Node)'
+                  : '5D PHI + 10D PAI'
+                : activeRow.isNode
+                ? '7-Axis Nodal Profile'
+                : '5-Axis Health & 10-Axis Authority',
+            },
+            { label: 'Ceiling', value: formatTrustCeiling(activeRow.trustCeiling, lab), mono: true },
+            { label: 'Scoring Basis', value: 'Independent Vector Axes' },
           ]}
         >
           {/* Subtab 1: Overview */}
@@ -962,13 +989,13 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3">
                   <div className="flex items-center justify-between gap-2">
-                    <h3 className="font-['Manrope',sans-serif] text-[16px] font-semibold text-[#302E29]">
+                    <h3 className="ci-display text-[16px] font-semibold text-[#302E29]">
                       Functional Orientation & Placement
                     </h3>
                     {activeRow.isNode ? (
                       <AvailabilityStateBadge
                         state="provisional"
-                        label="7D Nodal Model"
+                        label={lab ? '7D Nodal Model' : 'Nodal Profile'}
                         compact
                       />
                     ) : (
@@ -984,7 +1011,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                     </div>
                     <div>
                       <dt className="text-[#716B60]">Governed Houses</dt>
-                      <dd className="mt-0.5 font-['JetBrains_Mono',monospace] tabular-nums font-medium text-[#302E29]">
+                      <dd className="mt-0.5 font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums font-medium text-[#302E29]">
                         {activeRow.isNode
                           ? 'Node N/A'
                           : activeRow.governedHouses.length > 0
@@ -1006,7 +1033,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                 </div>
 
                 <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3">
-                  <h3 className="font-['Manrope',sans-serif] text-[16px] font-semibold text-[#302E29]">
+                  <h3 className="ci-display text-[16px] font-semibold text-[#302E29]">
                     Dual Support vs. Constraint Balance
                   </h3>
                   {activeRow.isNode ? (
@@ -1019,7 +1046,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                         </strong>{' '}
                         and Nakshatra Lord <strong className="text-[#302E29]">{activeRow.nakshatraLord}</strong>.
                       </p>
-                      <p className="font-['JetBrains_Mono',monospace] text-[11px] text-[#302E29]">
+                      <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[11px] text-[#302E29]">
                         Convention: {String(activeRow.raw.nodeCalculationConvention || 'mean')} node
                       </p>
                     </div>
@@ -1027,18 +1054,19 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                     <div className="space-y-2.5 text-xs">
                       <div className="flex items-center justify-between rounded-xl bg-[#477D64]/[0.07] px-3 py-2">
                         <span className="font-medium text-[#477D64]">✓ Supporting Channels</span>
-                        <span className="font-['JetBrains_Mono',monospace] tabular-nums font-semibold text-[#477D64]">
+                        <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums font-semibold text-[#477D64]">
                           +{activeRow.supportingCount ?? 0}
                         </span>
                       </div>
                       <div className="flex items-center justify-between rounded-xl bg-[#A65349]/[0.07] px-3 py-2">
                         <span className="font-medium text-[#A65349]">▲ Constraining Channels</span>
-                        <span className="font-['JetBrains_Mono',monospace] tabular-nums font-semibold text-[#A65349]">
+                        <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums font-semibold text-[#A65349]">
                           −{activeRow.constrainingCount ?? 0}
                         </span>
                       </div>
                       <p className="text-[#716B60] capitalize">
-                        Mode: {activeRow.competingMode} · K07 CIRs linked: {activeRow.linkedCirs}
+                        Mode: {activeRow.competingMode} ·{' '}
+                        {lab ? 'K07 CIRs linked:' : 'Competing Signals:'} {activeRow.linkedCirs}
                       </p>
                     </div>
                   )}
@@ -1048,15 +1076,25 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
               <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-5">
                 {activeRow.isNode ? (
                   <VectorAxisStrip
-                    title={`${activeRow.name} — 7D Nodal Condition Intelligence (NCI)`}
+                    title={
+                      lab
+                        ? `${activeRow.name} — 7D Nodal Condition Intelligence (NCI)`
+                        : `${activeRow.name} — Nodal Condition Profile`
+                    }
                     subtitle="Nodes isolate dispositor, axis, conjunction, and D9 congruence without fabricating Shadbala"
                     axes={nciAxes}
+                    isLabMode={lab}
                     onSelectAxis={() => onInspectEntity(activeRow.entityRef)}
                   />
                 ) : (
                   <VectorAxisStrip
-                    title={`${activeRow.name} — 5D Planetary Health Vector (PHI)`}
+                    title={
+                      lab
+                        ? `${activeRow.name} — 5D Planetary Health Vector (PHI)`
+                        : `${activeRow.name} — Planetary Health Profile`
+                    }
                     axes={phiAxes}
+                    isLabMode={lab}
                     onSelectAxis={() => onInspectEntity(activeRow.entityRef)}
                   />
                 )}
@@ -1070,21 +1108,27 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
               <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-4">
                 {activeRow.isNode ? (
                   <VectorAxisStrip
-                    title="7D Nodal Condition Intelligence (NCI)"
+                    title={lab ? '7D Nodal Condition Intelligence (NCI)' : '7-Axis Nodal Condition Profile'}
                     axes={nciAxes}
+                    isLabMode={lab}
                     onSelectAxis={() => onInspectEntity(activeRow.entityRef)}
                   />
                 ) : (
                   <>
                     <VectorAxisStrip
-                      title="5-Dimension Planetary Health (PH-D01..PH-D05)"
+                      title={
+                        lab
+                          ? '5-Dimension Planetary Health (PH-D01..PH-D05)'
+                          : '5-Dimension Planetary Health Profile'
+                      }
                       axes={phiAxes}
+                      isLabMode={lab}
                       onSelectAxis={() => onInspectEntity(activeRow.entityRef)}
                     />
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 border-t border-[#DED6C8] pt-4 text-xs">
                       <div className="rounded-xl bg-[#F7F4EE] p-3">
                         <p className="text-[#716B60]">Shadbala vs BPHS Minimum</p>
-                        <p className="mt-1 font-['JetBrains_Mono',monospace] tabular-nums text-base font-semibold text-[#302E29]">
+                        <p className="mt-1 font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-base font-semibold text-[#302E29]">
                           {activeRow.shadbalaRupas != null ? `${activeRow.shadbalaRupas.toFixed(2)} R` : '—'}
                           <span className="ml-1.5 text-xs font-normal text-[#716B60]">
                             / {activeRow.bphsMinRupas != null ? `${activeRow.bphsMinRupas.toFixed(1)} R` : '—'}
@@ -1100,14 +1144,14 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                       </div>
                       <div className="rounded-xl bg-[#F7F4EE] p-3">
                         <p className="text-[#716B60]">Bhinnashtakavarga (BAV)</p>
-                        <p className="mt-1 font-['JetBrains_Mono',monospace] tabular-nums text-base font-semibold text-[#302E29]">
+                        <p className="mt-1 font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-base font-semibold text-[#302E29]">
                           {activeRow.bavBindus != null ? `${activeRow.bavBindus} / 8` : 'Unavailable'}
                         </p>
                         <p className="mt-0.5 text-[11px] text-[#716B60]">Natal sign bindu support</p>
                       </div>
                       <div className="rounded-xl bg-[#F7F4EE] p-3">
                         <p className="text-[#716B60]">Vimshopaka Bala</p>
-                        <p className="mt-1 font-['JetBrains_Mono',monospace] tabular-nums text-base font-semibold text-[#302E29]">
+                        <p className="mt-1 font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-base font-semibold text-[#302E29]">
                           {activeRow.vimshopakaPct != null ? `${activeRow.vimshopakaPct}%` : 'Unavailable'}
                         </p>
                         <p className="mt-0.5 text-[11px] text-[#716B60]">Harmonic divisional capacity</p>
@@ -1122,7 +1166,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
           {/* Subtab 3: Dignity & Operating */}
           {explorerTab === 'dignity' && (
             <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-4 text-xs">
-              <h3 className="font-['Manrope',sans-serif] text-[16px] font-semibold text-[#302E29]">
+              <h3 className="ci-display text-[16px] font-semibold text-[#302E29]">
                 Dignity, Motion & Operating Integrity
               </h3>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
@@ -1167,13 +1211,22 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
           {explorerTab === 'authority' && (
             <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-4">
               <VectorAxisStrip
-                title={`${activeRow.name} — 10D Planetary Authority & Influence (PAI)`}
-                subtitle="Separated from intrinsic health (PHI); measures structural reach across governance, dispositorship & network"
+                title={
+                  lab
+                    ? `${activeRow.name} — 10D Planetary Authority & Influence (PAI)`
+                    : `${activeRow.name} — Authority & Influence Profile`
+                }
+                subtitle={
+                  lab
+                    ? 'Separated from intrinsic health (PHI); measures structural reach across governance, dispositorship & network'
+                    : 'Evaluated separately from intrinsic health; measures structural reach across house lordship, dispositorship & network'
+                }
                 axes={paiAxes}
+                isLabMode={lab}
                 onSelectAxis={() => onInspectEntity(activeRow.entityRef)}
               />
               {activeRow.reachabilityShare != null && (
-                <p className="font-['JetBrains_Mono',monospace] tabular-nums text-xs text-[#716B60]">
+                <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-xs text-[#716B60]">
                   Structural reachability share: {Math.round(activeRow.reachabilityShare * 100)}%
                 </p>
               )}
@@ -1185,7 +1238,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
             <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h3 className="font-['Manrope',sans-serif] text-[16px] font-semibold text-[#302E29]">
+                  <h3 className="ci-display text-[16px] font-semibold text-[#302E29]">
                     12-House Structural Footprint for {activeRow.name}
                   </h3>
                   <p className="text-xs text-[#716B60]">
@@ -1226,7 +1279,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                       }`}
                     >
                       <div className="flex items-center justify-between">
-                        <span className="font-['JetBrains_Mono',monospace] tabular-nums text-xs font-semibold text-[#302E29]">
+                        <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-xs font-semibold text-[#302E29]">
                           H{h}
                         </span>
                         {active && <ArrowUpRight className="h-3 w-3 text-[#716B60]" />}
@@ -1271,7 +1324,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
           {explorerTab === 'responsibilities' && (
             <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3">
               <div className="flex items-center justify-between gap-2">
-                <h3 className="font-['Manrope',sans-serif] text-[16px] font-semibold text-[#302E29]">
+                <h3 className="ci-display text-[16px] font-semibold text-[#302E29]">
                   Functional Deliverability Responsibilities
                 </h3>
                 <button
@@ -1286,7 +1339,9 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                 <p className="text-xs text-[#716B60]">
                   {activeRow.isNode
                     ? 'Lunar nodes carry 0 direct house-lordship responsibilities (Chaya Graha model).'
-                    : 'No discrete K08 responsibility profiles projected for this planet yet.'}
+                    : lab
+                    ? 'No discrete K08 responsibility profiles projected for this planet yet.'
+                    : 'No discrete house-lordship responsibility profiles projected for this planet yet.'}
                 </p>
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -1317,7 +1372,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
           {explorerTab === 'dependencies' && (
             <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-4 text-xs">
               <div className="flex items-center justify-between gap-2">
-                <h3 className="font-['Manrope',sans-serif] text-[16px] font-semibold text-[#302E29]">
+                <h3 className="ci-display text-[16px] font-semibold text-[#302E29]">
                   Sign & Stellar Dispositor Dependencies
                 </h3>
                 <button
@@ -1345,18 +1400,20 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                     </div>
                     <div className="rounded-xl bg-[#F7F4EE] p-3">
                       <p className="text-[#716B60]">Hops to Terminal Basin</p>
-                      <p className="mt-1 font-['JetBrains_Mono',monospace] tabular-nums font-semibold text-[#302E29]">
+                      <p className="mt-1 font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums font-semibold text-[#302E29]">
                         {String(subjDep.hopsToTerminalBasin ?? 0)}
                       </p>
                     </div>
                     <div className="rounded-xl bg-[#F7F4EE] p-3">
                       <p className="text-[#716B60]">Upstream Dependents</p>
-                      <p className="mt-1 font-['JetBrains_Mono',monospace] tabular-nums font-semibold text-[#302E29]">
+                      <p className="mt-1 font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums font-semibold text-[#302E29]">
                         {String(subjDep.totalUpstreamDependentCount ?? 0)}
                       </p>
                     </div>
                   </div>
-                  <p className="text-[#716B60]">{String(subjDep.qualitativeSummary || '')}</p>
+                  <p className="text-[#716B60]">
+                    {humanizeCopyText(String(subjDep.qualitativeSummary || ''), lab)}
+                  </p>
                   {asArr<string>(subjDep.chainPathSubjects).length > 0 && (
                     <div className="flex flex-wrap items-center gap-1.5 pt-1">
                       <span className="text-[#716B60] mr-1">Chain:</span>
@@ -1388,8 +1445,13 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
             <div className="space-y-4">
               <ModificationLedgerView
                 entries={pmlEntries}
+                isLabMode={lab}
                 onInspectEntity={onInspectEntity}
-                emptyMessage={`No K05 mitigation, cancellation (I05), or compensation (I06) triggers recorded specifically for ${activeRow.name}.`}
+                emptyMessage={
+                  lab
+                    ? `No K05 mitigation, cancellation (I05), or compensation (I06) triggers recorded specifically for ${activeRow.name}.`
+                    : `No cancellation or mitigating support rules triggered specifically for ${activeRow.name}.`
+                }
               />
             </div>
           )}
@@ -1398,7 +1460,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
           {explorerTab === 'divisional' && (
             <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-4 text-xs">
               <div className="flex items-center justify-between gap-2">
-                <h3 className="font-['Manrope',sans-serif] text-[16px] font-semibold text-[#302E29]">
+                <h3 className="ci-display text-[16px] font-semibold text-[#302E29]">
                   Divisional Congruence ({activeRow.name})
                 </h3>
                 <button
@@ -1406,7 +1468,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                   onClick={() => onNavigateView('divisional', 'cross-divisional-comparison')}
                   className="text-xs font-medium text-[#A68B5E] hover:text-[#302E29] cursor-pointer"
                 >
-                  Open Full Divisional Lab →
+                  {lab ? 'Open Full Divisional Lab →' : 'Open Full Divisional View →'}
                 </button>
               </div>
               {vargaRow ? (
@@ -1428,7 +1490,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                   </div>
                   <div className="rounded-xl bg-[#F7F4EE] p-3">
                     <p className="text-[#716B60]">Vimshopaka Strength</p>
-                    <p className="mt-1 font-['JetBrains_Mono',monospace] tabular-nums font-semibold text-[#302E29]">
+                    <p className="mt-1 font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums font-semibold text-[#302E29]">
                       {vargaRow.vimshopakaRatio != null
                         ? `${Math.round(Number(vargaRow.vimshopakaRatio) * 100)}%`
                         : 'Unavailable'}
@@ -1449,7 +1511,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                     if (!hit) return null;
                     return (
                       <div key={String(div.division)} className="rounded-xl bg-[#F7F4EE] px-3 py-2">
-                        <span className="font-['JetBrains_Mono',monospace] font-semibold text-[#A68B5E]">
+                        <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] font-semibold text-[#A68B5E]">
                           {String(div.division)}
                         </span>{' '}
                         <span className="font-medium text-[#302E29]">{String(hit.sign)}</span>
@@ -1465,7 +1527,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
           {explorerTab === 'evidence' && (
             <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3 text-xs">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="font-['Manrope',sans-serif] text-[16px] font-semibold text-[#302E29]">
+                <h3 className="ci-display text-[16px] font-semibold text-[#302E29]">
                   Epistemic Trust & Boundary Audit
                 </h3>
                 <button
@@ -1481,16 +1543,17 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                 <div className="rounded-xl bg-[#F7F4EE] p-3.5 space-y-1">
                   <p className="font-semibold text-[#302E29]">Epistemic Rules Enforced</p>
                   <p className="text-[#716B60]">
-                    Canonical composite scalar remains <code>null</code> (
-                    <code>compositeAuthorized: false</code>). Missing inputs stay blocked rather
-                    than coerced to zero.
+                    Planetary dimensions remain uncollapsed without composite scoring. Missing inputs stay
+                    blocked rather than coerced to zero.
                   </p>
                 </div>
                 <div className="rounded-xl bg-[#F7F4EE] p-3.5 space-y-1">
                   <p className="font-semibold text-[#302E29]">Sensitivity & Boundary Watch</p>
                   <p className="text-[#716B60]">
                     {activeRow.issue5Sensitive
-                      ? '▲ Shadbala Issue #5 threshold boundary sensitive — modern vs classical Rupas pass/fail differs.'
+                      ? lab
+                        ? '▲ Shadbala Issue #5 threshold boundary sensitive — modern vs classical Rupas pass/fail differs.'
+                        : '▲ Borderline classical vs. modern strength threshold — both readings sit close to the minimum baseline.'
                       : activeRow.isGandanta
                       ? '▲ Gandanta junction degree — verify birth-time precision.'
                       : '✓ Condition stable across standard degree tolerance.'}
@@ -1524,7 +1587,11 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
           <ArchetypeMetadataStrip
             items={[
               { label: 'Classical Planets', value: `${normalizedRows.classical.length}`, mono: true },
-              { label: 'Lunar Nodes', value: `${normalizedRows.nodes.length} (7D NCI)`, mono: true },
+              {
+                label: 'Lunar Nodes',
+                value: lab ? `${normalizedRows.nodes.length} (7D NCI)` : `${normalizedRows.nodes.length}`,
+                mono: true,
+              },
               { label: 'BPHS Threshold Met', value: `${passingBphs}/${normalizedRows.classical.length}`, mono: true, tone: 'support' },
               { label: 'Retrograde', value: `${retroCount}`, mono: true },
               { label: 'Vargottama', value: `${vargottamaCount}`, mono: true },
@@ -1545,8 +1612,8 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                   }`}
                 >
                   <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <p className="font-['Manrope',sans-serif] text-[15px] font-semibold text-[#302E29]">
+                    <div className="min-w-0 flex-1">
+                      <p className="ci-display text-[15px] font-semibold text-[#302E29]">
                         <span className="mr-1.5 text-[#A68B5E]">{g?.symbol}</span>
                         {p.name}
                       </p>
@@ -1555,7 +1622,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                     <button
                       type="button"
                       onClick={() => openPlanetExplorer(p.name)}
-                      className="rounded-lg border border-[#DED6C8] bg-[#FDFBF7] px-2.5 py-1 text-[11px] font-medium text-[#302E29] hover:border-[#A68B5E] cursor-pointer"
+                      className="rounded-lg border border-[#DED6C8] bg-[#FDFBF7] px-2.5 py-1 text-[11px] font-medium text-[#302E29] hover:border-[#A68B5E] cursor-pointer whitespace-nowrap shrink-0"
                     >
                       Explore →
                     </button>
@@ -1570,7 +1637,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                     </div>
                     <div>
                       <span className="text-[#716B60] block">Shadbala</span>
-                      <span className="font-['JetBrains_Mono',monospace] tabular-nums font-medium text-[#302E29]">
+                      <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums font-medium text-[#302E29]">
                         {p.shadbalaRupas != null ? `${p.shadbalaRupas.toFixed(2)} R` : '—'}
                       </span>
                     </div>
@@ -1581,7 +1648,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                   </div>
 
                   <div className="flex items-center justify-between border-t border-[#DED6C8]/80 pt-2 text-[11px]">
-                    <span className="font-['JetBrains_Mono',monospace] tabular-nums">
+                    <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums">
                       <span className="text-[#477D64]">+{p.supportingCount ?? 0}</span>
                       {' / '}
                       <span className="text-[#A65349]">−{p.constrainingCount ?? 0}</span>
@@ -1604,13 +1671,18 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
         <section className="rounded-2xl border border-[#8D829F]/35 bg-[#FDFBF7] p-5 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h3 className="font-['Manrope',sans-serif] text-[17px] font-semibold text-[#302E29]">
-                Lunar Nodes — 7D Nodal Condition Axis (Isolated from Shadbala/BAV)
+              <h3 className="ci-display text-[17px] font-semibold text-[#302E29]">
+                {lab
+                  ? 'Lunar Nodes — 7D Nodal Condition Axis (Isolated from Shadbala/BAV)'
+                  : 'Lunar Nodes — Dispositor & Axis Condition'}
               </h3>
               <p className="text-xs text-[#716B60]">
-                {String(
-                  jointNodalAxis.qualitativeBalanceNote ||
-                    'Rahu & Ketu never receive fabricated Rupas or BAV bindus; evaluated strictly via dispositors and house axis.'
+                {humanizeCopyText(
+                  String(
+                    jointNodalAxis.qualitativeBalanceNote ||
+                      'Rahu & Ketu never receive fabricated Rupas or BAV bindus; evaluated strictly via dispositors and house axis.'
+                  ),
+                  lab
                 )}
               </p>
             </div>
@@ -1624,10 +1696,10 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                 className="rounded-xl border border-[#DED6C8] bg-[#F7F4EE] p-4 flex items-center justify-between gap-3"
               >
                 <div className="space-y-1 text-xs">
-                  <p className="font-['Manrope',sans-serif] text-[15px] font-semibold text-[#302E29]">
+                  <p className="ci-display text-[15px] font-semibold text-[#302E29]">
                     {GRAHA_GLYPHS[n.name]?.symbol} {n.name} · {n.fullSign} (H{n.house ?? '—'})
                   </p>
-                  <p className="font-['JetBrains_Mono',monospace] tabular-nums text-[#716B60]">
+                  <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[#716B60]">
                     {n.dms} · {n.nakshatra} · Star Lord: {n.nakshatraLord}
                   </p>
                   <p className="text-[#716B60]">{n.dignity}</p>
@@ -1637,7 +1709,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                   onClick={() => openPlanetExplorer(n.name)}
                   className="rounded-lg border border-[#DED6C8] bg-[#FDFBF7] px-3 py-1.5 text-xs font-medium text-[#302E29] hover:border-[#8D829F] cursor-pointer shrink-0"
                 >
-                  Inspect 7D →
+                  {lab ? 'Inspect 7D →' : 'Inspect →'}
                 </button>
               </div>
             ))}
@@ -1647,7 +1719,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
         {/* Active Watchpoints + Capacity vs Integrity Scatterplot */}
         {constrainedWatch.length > 0 && (
           <section className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-2.5 text-xs">
-            <h3 className="font-['Manrope',sans-serif] text-[16px] font-semibold text-[#302E29]">
+            <h3 className="ci-display text-[16px] font-semibold text-[#302E29]">
               Boundary & Constraint Watchpoints ({constrainedWatch.length})
             </h3>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
@@ -1664,8 +1736,16 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                       {[
                         p.isCombust ? 'Combust' : null,
                         p.passesBphsMin === false ? 'Below BPHS Min' : null,
-                        p.issue5Sensitive ? 'Issue #5 sensitive' : null,
-                        p.linkedCirs > 0 ? `${p.linkedCirs} K07 tension` : null,
+                        p.issue5Sensitive
+                          ? lab
+                            ? 'Issue #5 sensitive'
+                            : 'Borderline strength threshold'
+                          : null,
+                        p.linkedCirs > 0
+                          ? lab
+                            ? `${p.linkedCirs} K07 tension`
+                            : `${p.linkedCirs} competing signal${p.linkedCirs > 1 ? 's' : ''}`
+                          : null,
                       ]
                         .filter(Boolean)
                         .join(' · ')}
@@ -1680,12 +1760,37 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
 
         <CapacityIntegrityScatterplot
           title="Planetary Intrinsic Capacity vs. Integrity Map"
-          subtitle="Identifies strong-but-constrained Grahas directly without collapsing 5D PHI into a single score."
+          subtitle={
+            lab
+              ? 'Identifies strong-but-constrained Grahas directly without collapsing 5D PHI into a single score.'
+              : 'Shows strong-but-constrained planets clearly without collapsing distinct qualities into a single score.'
+          }
           onSelectEntity={onInspectEntity}
           axisPresets={[
-            { id: 'cap-vs-dep', label: 'Capacity vs. Dependency', xKey: 'PH-D01', yKey: 'PH-D04', xLabel: 'Intrinsic Capacity (PH-D01)', yLabel: 'Dependency Integrity (PH-D04)' },
-            { id: 'cap-vs-div', label: 'Capacity vs. Divisional', xKey: 'PH-D01', yKey: 'PH-D05', xLabel: 'Intrinsic Capacity (PH-D01)', yLabel: 'Divisional Support (PH-D05)' },
-            { id: 'pos-vs-cond', label: 'Position vs. Operating', xKey: 'PH-D02', yKey: 'PH-D03', xLabel: 'Positional Integrity (PH-D02)', yLabel: 'Operating Condition (PH-D03)' },
+            {
+              id: 'cap-vs-dep',
+              label: 'Capacity vs. Dependency',
+              xKey: 'PH-D01',
+              yKey: 'PH-D04',
+              xLabel: lab ? 'Intrinsic Capacity (PH-D01)' : 'Intrinsic Capacity',
+              yLabel: lab ? 'Dependency Integrity (PH-D04)' : 'Dependency Integrity',
+            },
+            {
+              id: 'cap-vs-div',
+              label: 'Capacity vs. Divisional',
+              xKey: 'PH-D01',
+              yKey: 'PH-D05',
+              xLabel: lab ? 'Intrinsic Capacity (PH-D01)' : 'Intrinsic Capacity',
+              yLabel: lab ? 'Divisional Support (PH-D05)' : 'Divisional Support',
+            },
+            {
+              id: 'pos-vs-cond',
+              label: 'Position vs. Operating',
+              xKey: 'PH-D02',
+              yKey: 'PH-D03',
+              xLabel: lab ? 'Positional Integrity (PH-D02)' : 'Positional Integrity',
+              yLabel: lab ? 'Operating Condition (PH-D03)' : 'Operating Condition',
+            },
           ]}
           points={scatterPoints}
         />
@@ -1714,14 +1819,14 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
             <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h2 className="font-['Manrope',sans-serif] text-[18px] font-semibold text-[#302E29]">
+                  <h2 className="ci-display text-[18px] font-semibold text-[#302E29]">
                     Shadbala, Ashtakavarga & Vimshopaka Capacity Comparison
                   </h2>
                   <p className="text-xs text-[#716B60]">
                     Classical 7 Grahas ranked against BPHS Rupa minimums; Lunar Nodes are isolated cleanly below.
                   </p>
                 </div>
-                <span className="text-[11px] font-['JetBrains_Mono',monospace] text-[#716B60]">
+                <span className="text-[11px] font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[#716B60]">
                   Uncollapsed Classical Scales
                 </span>
               </div>
@@ -1741,11 +1846,11 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                           <button
                             type="button"
                             onClick={() => openPlanetExplorer(p.name)}
-                            className="font-['Manrope',sans-serif] text-[14px] font-semibold text-[#302E29] hover:text-[#A68B5E] cursor-pointer"
+                            className="ci-display text-[14px] font-semibold text-[#302E29] hover:text-[#A68B5E] cursor-pointer"
                           >
                             {GRAHA_GLYPHS[p.name]?.symbol} {p.name}
                           </button>
-                          <div className="flex flex-wrap items-center gap-4 font-['JetBrains_Mono',monospace] tabular-nums">
+                          <div className="flex flex-wrap items-center gap-4 font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums">
                             <span>
                               Shadbala:{' '}
                               <strong className="text-[#302E29]">
@@ -1803,7 +1908,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                     onClick={() => openPlanetExplorer(n.name)}
                     className="rounded-lg border border-[#8D829F]/40 bg-[#F7F4EE] px-2.5 py-1 font-medium text-[#302E29] cursor-pointer"
                   >
-                    {n.name} (7D NCI) →
+                    {n.name} {lab ? '(7D NCI) →' : 'Profile →'}
                   </button>
                 ))}
               </div>
@@ -1816,8 +1921,10 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
           <div className="space-y-4">
             <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-4">
               <div>
-                <h2 className="font-['Manrope',sans-serif] text-[18px] font-semibold text-[#302E29]">
-                  10D Planetary Authority & Structural Influence (PAI)
+                <h2 className="ci-display text-[18px] font-semibold text-[#302E29]">
+                  {lab
+                    ? '10D Planetary Authority & Structural Influence (PAI)'
+                    : 'Planetary Authority & Structural Influence'}
                 </h2>
                 <p className="text-xs text-[#716B60]">
                   Authority vectors track dispositor hub weight, house governance, and network centrality independently from intrinsic planetary health.
@@ -1833,7 +1940,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                       <button
                         type="button"
                         onClick={() => openPlanetExplorer(p.name)}
-                        className="font-['Manrope',sans-serif] text-[15px] font-semibold text-[#302E29] hover:text-[#A68B5E] cursor-pointer"
+                        className="ci-display text-[15px] font-semibold text-[#302E29] hover:text-[#A68B5E] cursor-pointer"
                       >
                         {GRAHA_GLYPHS[p.name]?.symbol} {p.name}
                       </button>
@@ -1841,6 +1948,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                     </div>
                     <VectorAxisStrip
                       compact
+                      isLabMode={lab}
                       axes={p.paiVec.map((v) => ({
                         id: String(v.dimensionId),
                         label: PAI_HUMAN_LABELS[String(v.dimensionId)] || String(v.dimensionId),
@@ -1867,7 +1975,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
               >
                 <div className="flex items-center justify-between gap-2">
                   <div>
-                    <h3 className="font-['Manrope',sans-serif] text-[16px] font-semibold text-[#302E29]">
+                    <h3 className="ci-display text-[16px] font-semibold text-[#302E29]">
                       {GRAHA_GLYPHS[p.name]?.symbol} {p.name} · {p.fullSign} (H{p.house ?? '—'})
                     </h3>
                     <p className="text-[11px] text-[#716B60]">
@@ -1885,6 +1993,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                 </div>
                 <VectorAxisStrip
                   compact
+                  isLabMode={lab}
                   axes={p.phiDims.map((d) => ({
                     id: normalizeDimId(d.dimensionId),
                     label: String(d.dimensionKey || d.dimensionId),
@@ -1903,7 +2012,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
         {activeDestId === 'planetary-vulnerabilities' && (
           <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-4">
             <div>
-              <h2 className="font-['Manrope',sans-serif] text-[18px] font-semibold text-[#302E29]">
+              <h2 className="ci-display text-[18px] font-semibold text-[#302E29]">
                 Planetary Constraint & Affliction Exposure Ledger
               </h2>
               <p className="text-xs text-[#716B60]">
@@ -1915,12 +2024,20 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                 const flags = [
                   p.isCombust ? 'Combust (Solar Asta)' : null,
                   p.passesBphsMin === false ? 'Shadbala below BPHS minimum' : null,
-                  p.issue5Sensitive ? 'Issue #5 boundary flip sensitivity' : null,
+                  p.issue5Sensitive
+                    ? lab
+                      ? 'Issue #5 boundary flip sensitivity'
+                      : 'Borderline classical vs. modern strength threshold'
+                    : null,
                   p.isGandanta ? 'Gandanta junction degree' : null,
                   p.dignity.toLowerCase().includes('debilit') || p.dignity.toLowerCase().includes('enemy')
                     ? `Dignity strain (${p.dignity})`
                     : null,
-                  p.linkedCirs > 0 ? `${p.linkedCirs} K07 competing channel conflict(s)` : null,
+                  p.linkedCirs > 0
+                    ? lab
+                      ? `${p.linkedCirs} K07 competing channel conflict(s)`
+                      : `${p.linkedCirs} competing channel signal(s)`
+                    : null,
                 ].filter(Boolean);
 
                 return (
@@ -1938,7 +2055,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                       </p>
                     </div>
                     <div className="flex items-center gap-3">
-                      <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[#A65349]">
+                      <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[#A65349]">
                         −{p.constrainingCount ?? 0} strain channels
                       </span>
                       <button
@@ -1960,7 +2077,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
         {activeDestId === 'planetary-resilience' && (
           <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-4">
             <div>
-              <h2 className="font-['Manrope',sans-serif] text-[18px] font-semibold text-[#302E29]">
+              <h2 className="ci-display text-[18px] font-semibold text-[#302E29]">
                 Divisional Backing, Vargottama & Independent Support
               </h2>
               <p className="text-xs text-[#716B60]">
@@ -1976,10 +2093,10 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                     className="rounded-xl border border-[#DED6C8] bg-[#F7F4EE] p-4 space-y-2 text-xs"
                   >
                     <div className="flex items-center justify-between">
-                      <span className="font-['Manrope',sans-serif] text-[15px] font-semibold text-[#302E29]">
+                      <span className="ci-display text-[15px] font-semibold text-[#302E29]">
                         {GRAHA_GLYPHS[p.name]?.symbol} {p.name}
                       </span>
-                      <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[#477D64] font-semibold">
+                      <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[#477D64] font-semibold">
                         +{p.supportingCount ?? 0} supporting
                       </span>
                     </div>
@@ -1988,8 +2105,9 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                       {p.isVargottama ? ' · ✓ Vargottama alignment' : ''}
                     </p>
                     <div className="flex items-center justify-between pt-1">
-                      <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[#302E29]">
-                        PH-D05 Divisional: {divScore != null ? `${Math.round(divScore * 100)}%` : '—'}
+                      <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[#302E29]">
+                        {lab ? 'PH-D05 Divisional:' : 'Divisional Support:'}{' '}
+                        {divScore != null ? `${Math.round(divScore * 100)}%` : '—'}
                       </span>
                       <button
                         type="button"
@@ -2031,8 +2149,14 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
         metadata={[
           { label: 'Active Frame', value: humanize(houseFrame) },
           { label: 'Classical Planets', value: `${normalizedRows.classical.length}`, mono: true },
-          { label: 'Lunar Nodes', value: `${normalizedRows.nodes.length} (7D NCI Isolated)`, mono: true },
-          { label: 'Composite Scalars', value: 'null (compositeAuthorized: false)', mono: true },
+          {
+            label: 'Lunar Nodes',
+            value: lab
+              ? `${normalizedRows.nodes.length} (7D NCI Isolated)`
+              : `${normalizedRows.nodes.length} (Nodal Axis)`,
+            mono: true,
+          },
+          { label: 'Scoring Basis', value: 'Uncollapsed Vector Axes' },
         ]}
         controls={
           <div className="flex flex-wrap items-center gap-1.5">
@@ -2071,14 +2195,14 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
           lenses={[
             { id: 'all', label: 'All 9 Grahas', count: normalizedRows.all.length },
             { id: 'classical', label: 'Classical 7', count: normalizedRows.classical.length },
-            { id: 'nodes', label: 'Nodes (7D NCI)', count: normalizedRows.nodes.length },
+            { id: 'nodes', label: lab ? 'Nodes (7D NCI)' : 'Lunar Nodes', count: normalizedRows.nodes.length },
           ]}
           activeLens={grahaScope}
           onLensChange={(id) => setGrahaScope(id as 'all' | 'classical' | 'nodes')}
           columnGroupLabels={{
             classical: 'Classical',
             phi: 'Health & Capacity',
-            authority: 'Authority (PAI)',
+            authority: lab ? 'Authority (PAI)' : 'Authority',
             deliverability: 'Deliverability',
           }}
           caption="Select rows to compare multiple planets side-by-side, or click any row to open Lineage Inspector."
@@ -2088,8 +2212,8 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
           <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h3 className="font-['Manrope',sans-serif] text-[17px] font-semibold text-[#302E29]">
-                  {activeRow.name} — 5D Planetary Health Vector (PHI)
+                <h3 className="ci-display text-[17px] font-semibold text-[#302E29]">
+                  {activeRow.name} — {lab ? '5D Planetary Health Vector (PHI)' : '5-Axis Planetary Health Profile'}
                 </h3>
                 <p className="text-xs text-[#716B60]">
                   Select any planet or open its dedicated Planet Explorer dossier.
@@ -2120,12 +2244,13 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
               </div>
             </div>
             <VectorAxisStrip
+              isLabMode={lab}
               axes={activeRow.phiDims.map((d) => ({
                 id: normalizeDimId(d.dimensionId),
                 label: String(d.dimensionKey || d.dimensionId),
                 value: typeof d.scalarValue === 'number' ? d.scalarValue : null,
                 displayValue: typeof d.displayValue === 'string' ? d.displayValue : null,
-                detail: typeof d.detailSummary === 'string' ? d.detailSummary : undefined,
+                detail: typeof d.detailSummary === 'string' ? humanizeCopyText(d.detailSummary, lab) : undefined,
                 state: (d.measurementState as VectorAxisItem['state']) || 'measured',
                 trustCeiling: String(d.trustCeiling || 'usable'),
               }))}
@@ -2140,9 +2265,30 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
           subtitle="Spot strong-but-constrained planets (bottom-right) directly without composite collapsing."
           onSelectEntity={onInspectEntity}
           axisPresets={[
-            { id: 'cap-vs-dep', label: 'Capacity vs. Dependency', xKey: 'PH-D01', yKey: 'PH-D04', xLabel: 'Intrinsic Capacity (PH-D01)', yLabel: 'Dependency Integrity (PH-D04)' },
-            { id: 'cap-vs-div', label: 'Capacity vs. Divisional', xKey: 'PH-D01', yKey: 'PH-D05', xLabel: 'Intrinsic Capacity (PH-D01)', yLabel: 'Divisional Support (PH-D05)' },
-            { id: 'pos-vs-cond', label: 'Position vs. Operating', xKey: 'PH-D02', yKey: 'PH-D03', xLabel: 'Positional Integrity (PH-D02)', yLabel: 'Operating Condition (PH-D03)' },
+            {
+              id: 'cap-vs-dep',
+              label: 'Capacity vs. Dependency',
+              xKey: 'PH-D01',
+              yKey: 'PH-D04',
+              xLabel: lab ? 'Intrinsic Capacity (PH-D01)' : 'Intrinsic Capacity',
+              yLabel: lab ? 'Dependency Integrity (PH-D04)' : 'Dependency Integrity',
+            },
+            {
+              id: 'cap-vs-div',
+              label: 'Capacity vs. Divisional',
+              xKey: 'PH-D01',
+              yKey: 'PH-D05',
+              xLabel: lab ? 'Intrinsic Capacity (PH-D01)' : 'Intrinsic Capacity',
+              yLabel: lab ? 'Divisional Support (PH-D05)' : 'Divisional Support',
+            },
+            {
+              id: 'pos-vs-cond',
+              label: 'Position vs. Operating',
+              xKey: 'PH-D02',
+              yKey: 'PH-D03',
+              xLabel: lab ? 'Positional Integrity (PH-D02)' : 'Positional Integrity',
+              yLabel: lab ? 'Operating Condition (PH-D03)' : 'Operating Condition',
+            },
           ]}
           points={scatterPoints}
         />

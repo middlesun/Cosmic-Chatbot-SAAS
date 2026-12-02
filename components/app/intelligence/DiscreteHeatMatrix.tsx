@@ -88,7 +88,7 @@ const DiscreteHeatMatrix: React.FC<DiscreteHeatMatrixProps> = ({
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DED6C8] px-4 py-3 sm:px-5">
           <div>
             {title && (
-              <h4 className="font-['Manrope',sans-serif] text-[17px] font-semibold tracking-tight text-[#302E29]">
+              <h4 className="ci-display text-[17px] font-semibold tracking-tight text-[#302E29]">
                 {title}
               </h4>
             )}
@@ -134,7 +134,7 @@ const DiscreteHeatMatrix: React.FC<DiscreteHeatMatrixProps> = ({
             return (
               <div
                 key={col.key}
-                className={`px-1.5 py-2 text-center font-['JetBrains_Mono',monospace] text-[10px] font-semibold truncate transition-colors ${
+                className={`px-1.5 py-2 text-center font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[10px] font-semibold truncate transition-colors ${
                   colActive ? 'bg-[#E9DDC7] text-[#302E29]' : 'bg-[#F7F4EE] text-[#716B60]'
                 }`}
               >
@@ -196,7 +196,7 @@ const DiscreteHeatMatrix: React.FC<DiscreteHeatMatrixProps> = ({
                         onMouseEnter={() => setHovered({ rowKey: row.key, colKey: col.key })}
                         onMouseLeave={() => setHovered(null)}
                         onClick={() => onCellClick?.(cell)}
-                        className={`w-full min-h-[34px] px-1 py-1.5 text-center font-['JetBrains_Mono',monospace] tabular-nums text-[11px] font-medium transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-[#A68B5E] ${tone} ${
+                        className={`w-full min-h-[34px] px-1 py-1.5 text-center font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[11px] font-medium transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-[#A68B5E] ${tone} ${
                           isExactCell
                             ? 'ring-2 ring-inset ring-[#302E29]'
                             : isCrosshair

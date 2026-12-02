@@ -51,6 +51,11 @@ interface IntelligenceContextValue {
   openInspector: (entityRef: string) => void;
   closeInspector: () => void;
   runLabProviderDiff: () => Promise<LabProviderDiffReportClient | null>;
+  acquireTransits: () => Promise<{
+    ok: boolean;
+    ephemerisStatus?: string;
+    message?: string;
+  }>;
 }
 
 const IntelligenceContext = createContext<IntelligenceContextValue | undefined>(undefined);
@@ -445,6 +450,68 @@ export const IntelligenceProvider: React.FC<{
     return json as LabProviderDiffReportClient;
   }, [activeProfileId, canUseLabMode, getAccessToken, isPreviewMode, targetDate]);
 
+  const acquireTransits = useCallback(async (): Promise<{
+    ok: boolean;
+    ephemerisStatus?: string;
+    message?: string;
+  }> => {
+    if (!activeProfileId) {
+      return { ok: false, message: 'No active chart profile selected.' };
+    }
+    if (isPreviewMode) {
+      return {
+        ok: false,
+        ephemerisStatus: 'preview_static',
+        message: 'Preview mode uses deterministic static Gochar positions. Sign in to acquire live sky ephemeris transits.',
+      };
+    }
+    try {
+      const token = await getAccessToken();
+      if (!token) {
+        return { ok: false, message: 'Authentication token required to acquire sky transits.' };
+      }
+      const res = await fetch(`/api/intelligence/profiles/${activeProfileId}/transits/acquire`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          targetDateIso: targetDate,
+          labMode: isLabMode,
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        return {
+          ok: false,
+          message: json.error || `Unable to acquire transit ephemeris (${res.status}).`,
+        };
+      }
+      for (const key of Array.from(sliceCacheRef.current.keys())) {
+        if (
+          key.startsWith(`${activeProfileId}:temporal:`) ||
+          key.startsWith(`${activeProfileId}:domains:`)
+        ) {
+          sliceCacheRef.current.delete(key);
+        }
+      }
+      setCacheVersion((v) => v + 1);
+      await loadSlice('temporal', true);
+      const status = String(json.ephemerisStatus || 'offline_ephemeris_unavailable');
+      return {
+        ok: true,
+        ephemerisStatus: status,
+        message:
+          status === 'live_acquired'
+            ? `Live sky transits acquired and synchronized for ${targetDate}.`
+            : `Computed using deterministic offline Meeus/Swiss fallback ephemeris for ${targetDate}.`,
+      };
+    } catch {
+      return { ok: false, message: 'Network error acquiring sky transits.' };
+    }
+  }, [activeProfileId, getAccessToken, isLabMode, isPreviewMode, loadSlice, targetDate]);
+
   const combinedError = profilesError || summaryError || refreshError;
 
   const value = useMemo<IntelligenceContextValue>(
@@ -483,6 +550,7 @@ export const IntelligenceProvider: React.FC<{
       openInspector,
       closeInspector,
       runLabProviderDiff,
+      acquireTransits,
     }),
     [
       profiles,
@@ -516,6 +584,7 @@ export const IntelligenceProvider: React.FC<{
       openInspector,
       closeInspector,
       runLabProviderDiff,
+      acquireTransits,
     ]
   );
 

@@ -5,6 +5,7 @@ import {
   type EpistemicCategoryCode,
   type EpistemicEnvelopeClient,
 } from './intelligenceTypes';
+import { humanizeCopyText } from './humanizeIntelligence';
 
 interface EpistemicStyleSpec {
   glyph: string;
@@ -15,7 +16,8 @@ interface EpistemicStyleSpec {
   style?: React.CSSProperties;
 }
 
-const EPISTEMIC_SPECS: Record<EpistemicCategoryCode, EpistemicStyleSpec> = {
+function getEpistemicSpecs(isLabMode: boolean): Record<EpistemicCategoryCode, EpistemicStyleSpec> {
+  return {
   verified: {
     glyph: '✓',
     shortLabel: 'Verified',
@@ -34,56 +36,58 @@ const EPISTEMIC_SPECS: Record<EpistemicCategoryCode, EpistemicStyleSpec> = {
     containerClass:
       'border border-[#8B6926]/25 bg-[#F1ECE3] text-[#5C5449]',
   },
-  a08_vector: {
-    glyph: '◐',
-    shortLabel: 'A08 Vector',
-    fullLabel: 'A08 Non-Collapsed Vector',
-    description:
-      'Preserved as unaveraged multi-axis dimensions; never collapsed into a single composite score.',
-    containerClass:
-      'border border-[#B8965A]/40 bg-[#F7F0E2] text-[#7D5E22]',
-  },
-  experimental: {
-    glyph: 'EXP',
-    shortLabel: 'Experimental',
-    fullLabel: 'Experimental Spec (Quarantined)',
-    description:
-      'Unapproved experimental mathematical specification (`empiricalStatus: not_validated`). Admin sandbox only.',
-    containerClass:
-      'border border-dashed border-[#5D3A58]/50 bg-[#F6EEF4] text-[#5D3A58]',
-  },
-  approved: {
-    glyph: '✓',
-    shortLabel: 'Approved Spec',
-    fullLabel: 'Approved Model Specification',
-    description:
-      'Governed model with explicit provenance, non-collapse guards, and declared trust ceiling.',
-    containerClass:
-      'border border-[#2D6A4F]/30 bg-[#E8F0EC] text-[#2D6A4F]',
-  },
-  blocked: {
-    glyph: '∅',
-    shortLabel: 'Blocked',
-    fullLabel: 'Blocked / Missing Inputs',
-    description:
-      'Cannot be computed reliably because required chart inputs or frame prerequisites are missing.',
-    containerClass:
-      'border border-[#3D3830]/20 bg-[#EAE3D7] text-[#5C5449]',
-    style: {
-      backgroundImage:
-        'repeating-linear-gradient(-45deg, rgba(61,56,48,0.06) 0px, rgba(61,56,48,0.06) 4px, transparent 4px, transparent 8px)',
+    a08_vector: {
+      glyph: '◐',
+      shortLabel: isLabMode ? 'A08 Vector' : 'Multi-Axis',
+      fullLabel: isLabMode ? 'A08 Non-Collapsed Vector' : 'Multi-Axis Profile',
+      description:
+        'Preserved as unaveraged multi-axis dimensions; never collapsed into a single composite score.',
+      containerClass:
+        'border border-[#B8965A]/40 bg-[#F7F0E2] text-[#7D5E22]',
     },
-  },
-  provisional: {
-    glyph: '~',
-    shortLabel: 'Provisional',
-    fullLabel: 'Provisional / Sensitivity Caveat',
-    description:
-      'Usable with explicit sensitivity bounds (such as node convention, boundary proximity, or partial inputs).',
-    containerClass:
-      'border border-[#9A6B2F]/35 bg-[#F8F1E3] text-[#7A531E]',
-  },
-};
+    experimental: {
+      glyph: 'EXP',
+      shortLabel: 'Experimental',
+      fullLabel: isLabMode ? 'Experimental Spec (Quarantined)' : 'Experimental View',
+      description: isLabMode
+        ? 'Unapproved experimental mathematical specification (`empiricalStatus: not_validated`). Admin sandbox only.'
+        : 'Exploratory view kept separate from standard chart readings.',
+      containerClass:
+        'border border-dashed border-[#5D3A58]/50 bg-[#F6EEF4] text-[#5D3A58]',
+    },
+    approved: {
+      glyph: '✓',
+      shortLabel: 'Approved Spec',
+      fullLabel: 'Approved Chart Method',
+      description:
+        'Evaluated using transparent rules with independent axes preserved.',
+      containerClass:
+        'border border-[#2D6A4F]/30 bg-[#E8F0EC] text-[#2D6A4F]',
+    },
+    blocked: {
+      glyph: '∅',
+      shortLabel: 'Needs Inputs',
+      fullLabel: 'Missing Required Inputs',
+      description:
+        'Cannot be computed reliably because required birth chart details or frame prerequisites are missing.',
+      containerClass:
+        'border border-[#3D3830]/20 bg-[#EAE3D7] text-[#5C5449]',
+      style: {
+        backgroundImage:
+          'repeating-linear-gradient(-45deg, rgba(61,56,48,0.06) 0px, rgba(61,56,48,0.06) 4px, transparent 4px, transparent 8px)',
+      },
+    },
+    provisional: {
+      glyph: '~',
+      shortLabel: 'Provisional',
+      fullLabel: 'Provisional / Sensitivity Caveat',
+      description:
+        'Usable with explicit sensitivity notes (such as node convention, boundary proximity, or partial inputs).',
+      containerClass:
+        'border border-[#9A6B2F]/35 bg-[#F8F1E3] text-[#7A531E]',
+    },
+  };
+}
 
 export interface EpistemicBadgeInlineProps {
   category?: EpistemicCategoryCode;
@@ -91,6 +95,7 @@ export interface EpistemicBadgeInlineProps {
   labelOverride?: string;
   compact?: boolean;
   caveatNote?: string;
+  isLabMode?: boolean;
   className?: string;
 }
 
@@ -100,16 +105,18 @@ const EpistemicBadgeInline: React.FC<EpistemicBadgeInlineProps> = ({
   labelOverride,
   compact = false,
   caveatNote,
+  isLabMode = false,
   className = '',
 }) => {
   const [tapOpen, setTapOpen] = useState(false);
   const resolvedCategory = normalizeEpistemicCategory(envelope, category);
-  const spec = EPISTEMIC_SPECS[resolvedCategory];
+  const spec = getEpistemicSpecs(isLabMode)[resolvedCategory];
 
   const displayLabel = labelOverride || (compact ? spec.shortLabel : spec.fullLabel);
-  const caveatSummary =
+  const rawCaveat =
     caveatNote ||
     (envelope?.caveats && envelope.caveats.length > 0 ? envelope.caveats[0] : undefined);
+  const caveatSummary = rawCaveat ? humanizeCopyText(rawCaveat, isLabMode) : undefined;
   const tooltipText = caveatSummary
     ? `${spec.fullLabel} — ${spec.description} Note: ${caveatSummary}`
     : `${spec.fullLabel} — ${spec.description}`;
@@ -129,7 +136,7 @@ const EpistemicBadgeInline: React.FC<EpistemicBadgeInlineProps> = ({
         >
           <span
             aria-hidden="true"
-            className="font-['JetBrains_Mono',monospace] text-[10px] font-semibold tracking-tight shrink-0"
+            className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[10px] font-semibold tracking-tight shrink-0"
           >
             {spec.glyph}
           </span>

@@ -979,7 +979,7 @@ const FlagshipHomePage: React.FC = () => {
                       Explore multi-layer Vedic &amp; Western calculations live
                     </p>
                   </div>
-                  <p className="font-['JetBrains_Mono',monospace] tabular-nums text-xs text-[#6B6256]">
+                  <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-xs text-[#6B6256]">
                     D1 · D9 · D10 · Shadbala · KP · Jaimini · Transits
                   </p>
                 </div>

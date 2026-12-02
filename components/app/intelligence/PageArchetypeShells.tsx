@@ -22,7 +22,7 @@ export const ArchetypeMetadataStrip: React.FC<{
   if (items.length === 0) return null;
   return (
     <div
-      className={`flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-[#DED6C8] pb-3 text-[12px] text-[#716B60] ${className}`}
+      className={`flex flex-wrap items-center gap-x-3.5 gap-y-1.5 border-b border-[#DED6C8] pb-3 text-[12px] text-[#716B60] ${className}`}
     >
       {items.map((item, idx) => (
         <React.Fragment key={`${item.label}-${idx}`}>
@@ -31,10 +31,10 @@ export const ArchetypeMetadataStrip: React.FC<{
               ·
             </span>
           )}
-          <span className="inline-flex items-baseline gap-1.5">
+          <span className="inline-flex items-baseline gap-1.5 whitespace-nowrap">
             <span>{item.label}:</span>
             <span
-              className={`font-medium ${item.mono ? "font-['JetBrains_Mono',monospace] tabular-nums" : ''} ${
+              className={`font-medium ${item.mono ? "font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums" : ''} ${
                 TONE_CLS[item.tone || 'default']
               }`}
             >

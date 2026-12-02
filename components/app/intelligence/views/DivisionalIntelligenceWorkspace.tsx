@@ -5,6 +5,7 @@ import AvailabilityStateBadge from '../AvailabilityStateBadge';
 import DualChannelComparator from '../DualChannelComparator';
 import { useIntelligence } from '../IntelligenceContext';
 import { ComparativeMatrixArchetype } from '../PageArchetypeShells';
+import { humanizeCopyText } from '../humanizeIntelligence';
 import {
   formatShortSign,
   type ChartIntelligencePillarId,
@@ -51,7 +52,7 @@ export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWor
   onNavigateView,
 }) => {
   const activeDestId = destination?.id || 'divisional-overview';
-  const { getCachedSlice, loadSlice } = useIntelligence();
+  const { getCachedSlice, loadSlice, isLabMode } = useIntelligence();
   const [selectedScheme, setSelectedScheme] = useState<VimSchemeKey>('shodashavarga');
 
   const isConflictSlice = activeDestId === 'reinforcement-contradictions';
@@ -87,12 +88,12 @@ export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWor
   );
 
   const vargaNotice = (
-    <div className="rounded-2xl border border-[#DED6C8] bg-[#EBE5DA]/65 px-4 py-3 text-xs text-[#716B60] flex flex-wrap items-center justify-between gap-2">
-      <div>
+    <div className="rounded-2xl border border-[#DED6C8] bg-[#EBE5DA]/65 px-4 py-3 text-xs text-[#716B60] flex flex-wrap items-center justify-between gap-2.5">
+      <div className="min-w-0 flex-1 leading-relaxed">
         <strong className="font-semibold text-[#302E29]">Varga Isolation & Honest Missingness:</strong>{' '}
         Divisional charts refine specific life pillars without erasing D1 constraints. Missing Shodashvarga charts remain explicitly uncomputed rather than coerced to zero.
       </div>
-      <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[11px] text-[#302E29]">
+      <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[11px] font-medium text-[#302E29] whitespace-nowrap shrink-0">
         {returnedCount} / {SHODASHVARGA_CATALOG.length} charts available
       </span>
     </div>
@@ -166,7 +167,7 @@ export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWor
         const ratio = asNum(r.vimshopakaRatio);
         if (ratio === null) return <BlockedCellValue />;
         return (
-          <span className="font-['JetBrains_Mono',monospace] tabular-nums font-semibold text-[#302E29]">
+          <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums font-semibold text-[#302E29]">
             {Math.round(ratio * 100)}%
           </span>
         );
@@ -199,7 +200,7 @@ export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWor
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
           <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3">
-            <h3 className="font-['Manrope',sans-serif] text-[17px] font-semibold text-[#477D64]">
+            <h3 className="ci-display text-[17px] font-semibold text-[#477D64]">
               ✓ D9 Navamsa Reinforcement & Elevation ({elevations.length})
             </h3>
             {elevations.length === 0 ? (
@@ -213,7 +214,7 @@ export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWor
                     onClick={() => onInspectEntity(String(e.entityRef))}
                     className="w-full rounded-2xl bg-[#F7F4EE] px-3.5 py-2.5 text-left hover:bg-[#E9DDC7]/50 cursor-pointer flex items-center justify-between gap-2"
                   >
-                    <div>
+                    <div className="min-w-0 flex-1">
                       <p className="font-medium text-[#302E29]">
                         {String(e.planet)}: D1 {formatShortSign(e.d1Sign)} ({String(e.d1Dignity || 'Neutral')}) → D9{' '}
                         {formatShortSign(e.d9Sign)} ({String(e.d9Dignity || 'Neutral')})
@@ -230,7 +231,7 @@ export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWor
           </div>
 
           <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3">
-            <h3 className="font-['Manrope',sans-serif] text-[17px] font-semibold text-[#A65349]">
+            <h3 className="ci-display text-[17px] font-semibold text-[#A65349]">
               ◐ Cross-Divisional Divergences & Contrasts ({contrasts.length + divisionalCirs.length})
             </h3>
             {contrasts.length === 0 && divisionalCirs.length === 0 ? (
@@ -259,15 +260,18 @@ export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWor
                     key={String(cir.cirId)}
                     className="rounded-2xl bg-[#F7F4EE] p-3.5 space-y-2"
                   >
-                    <p className="font-medium text-[#302E29]">{String(cir.proposition)}</p>
+                    <p className="font-medium text-[#302E29]">
+                      {humanizeCopyText(cir.proposition, isLabMode)}
+                    </p>
                     <DualChannelComparator
                       mode="support_constraint"
+                      isLabMode={isLabMode}
                       supportLabel="D1 Natal Pole"
                       supportValue={1}
-                      supportSummary={String(cir.poleA || '—')}
+                      supportSummary={humanizeCopyText(cir.poleA || '—', isLabMode)}
                       constraintLabel="Divisional Pole"
                       constraintValue={1}
-                      constraintSummary={String(cir.poleB || '—')}
+                      constraintSummary={humanizeCopyText(cir.poleB || '—', isLabMode)}
                     />
                   </div>
                 ))}
@@ -288,11 +292,11 @@ export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWor
         {vargaNotice}
 
         <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3 text-xs">
-          <div className="flex items-center justify-between gap-2">
-            <h3 className="font-['Manrope',sans-serif] text-[17px] font-semibold text-[#302E29]">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="ci-display text-[17px] font-semibold text-[#302E29] min-w-0 flex-1">
               <JyotishTerm term="Vargottama">Vargottama</JyotishTerm> Planets ({vargottamaList.length})
             </h3>
-            <span className="text-[11px] text-[#716B60]">
+            <span className="text-[11px] text-[#716B60] shrink-0">
               Identical sign in D1 Rashi & D9 Navamsa
             </span>
           </div>
@@ -310,7 +314,7 @@ export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWor
                   onClick={() => onInspectEntity(String(v.entityRef))}
                   className="rounded-2xl border border-[#477D64]/35 bg-[#477D64]/[0.05] p-4 text-left hover:border-[#477D64] cursor-pointer space-y-1"
                 >
-                  <p className="font-['Manrope',sans-serif] text-[16px] font-semibold text-[#302E29]">
+                  <p className="ci-display text-[16px] font-semibold text-[#302E29]">
                     ✓ {GRAHA_SYMBOLS[String(v.planet)] || ''} {String(v.planet)}
                   </p>
                   <p className="text-[#477D64] font-medium">
@@ -347,8 +351,8 @@ export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWor
 
         <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-4 text-xs">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h3 className="font-['Manrope',sans-serif] text-[17px] font-semibold text-[#302E29]">
+            <div className="min-w-0 flex-1">
+              <h3 className="ci-display text-[17px] font-semibold text-[#302E29]">
                 <JyotishTerm term="Vimshopaka">Vimshopaka Bala</JyotishTerm> Multi-Scheme Breakdown
               </h3>
               <p className="text-[#716B60]">
@@ -400,11 +404,11 @@ export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWor
                     onClick={() => onInspectEntity(`planet:${planet}`)}
                     className="rounded-2xl bg-[#F7F4EE] p-3.5 text-left hover:bg-[#E9DDC7]/50 cursor-pointer space-y-1.5"
                   >
-                    <div className="flex items-center justify-between">
-                      <span className="font-semibold text-[#302E29]">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-[#302E29] min-w-0 flex-1 truncate">
                         {GRAHA_SYMBOLS[planet] || ''} {planet}
                       </span>
-                      <span className="font-['JetBrains_Mono',monospace] tabular-nums font-semibold text-[#A68B5E]">
+                      <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums font-semibold text-[#A68B5E] whitespace-nowrap shrink-0">
                         {total !== null ? `${total.toFixed(2)} / 20` : pct !== null ? `${pct}%` : '—'}
                       </span>
                     </div>
@@ -469,7 +473,7 @@ export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWor
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <Layers className="h-4 w-4 text-[#A68B5E]" />
-              <h3 className="font-['Manrope',sans-serif] text-[17px] font-semibold text-[#302E29]">
+              <h3 className="ci-display text-[17px] font-semibold text-[#302E29]">
                 Shodashvarga (D1–D60) Availability & Chart Snapshots
               </h3>
             </div>
@@ -485,8 +489,8 @@ export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWor
                     key={cat.code}
                     className="rounded-2xl border border-[#DED6C8] bg-[#EBE5DA]/45 p-3.5 space-y-2"
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-['JetBrains_Mono',monospace] font-semibold text-[#716B60]">
+                    <div className="flex items-start justify-between gap-2">
+                      <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums font-semibold text-[#716B60] min-w-0 flex-1 leading-snug">
                         {cat.code} · {cat.name}
                       </span>
                       <AvailabilityStateBadge state="missing_input" label="Not Returned" compact />
@@ -501,11 +505,11 @@ export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWor
                   key={cat.code}
                   className="rounded-2xl border border-[#DED6C8] bg-[#F7F4EE] p-3.5 space-y-2"
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-['JetBrains_Mono',monospace] font-semibold text-[#A68B5E]">
+                  <div className="flex items-start justify-between gap-2">
+                    <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums font-semibold text-[#A68B5E] min-w-0 flex-1 leading-snug">
                       {cat.code} · {cat.name}
                     </span>
-                    <span className="font-medium text-[#302E29]">
+                    <span className="font-medium text-[#302E29] whitespace-nowrap shrink-0">
                       Asc: {formatShortSign(liveDiv.ascendantSign)}
                     </span>
                   </div>

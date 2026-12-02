@@ -724,7 +724,7 @@ const AppDashboardHome: React.FC = () => {
                 <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-[#8B7355]">
                   Life Context Calibration · {summary.primaryProfile.short_name || summary.primaryProfile.name}
                 </p>
-                <span className="font-['JetBrains_Mono',monospace] tabular-nums text-xs font-medium text-[#3D3830]">
+                <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-xs font-medium text-[#3D3830]">
                   {summary.primaryProfile.life_context_completeness ?? 0}%
                 </span>
               </div>
@@ -811,7 +811,7 @@ const AppDashboardHome: React.FC = () => {
               <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-[#8B7355]">
                 Living Context &amp; Memory
               </p>
-              <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[11px] text-[#8B8275]">
+              <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[11px] text-[#8B8275]">
                 {(summary?.livingContextSummary?.signalCount ?? 0) > 0
                   ? `${summary?.livingContextSummary?.signalCount} saved`
                   : 'Optional'}

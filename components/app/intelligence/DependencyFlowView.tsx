@@ -9,6 +9,8 @@ import {
   ZoomOut,
 } from 'lucide-react';
 
+import { humanizeCopyText } from './humanizeIntelligence';
+
 export interface DependencyFlowNode {
   id: string;
   label: string;
@@ -41,6 +43,7 @@ export interface DependencyFlowViewProps {
   nodes: DependencyFlowNode[];
   edges?: DependencyFlowEdge[];
   cycles?: DependencyCycleHub[];
+  isLabMode?: boolean;
   onSelectEntity?: (entityRef: string) => void;
 }
 
@@ -56,6 +59,7 @@ const DependencyFlowView: React.FC<DependencyFlowViewProps> = ({
   nodes,
   edges,
   cycles = [],
+  isLabMode = false,
   onSelectEntity,
 }) => {
   const [focusedId, setFocusedId] = useState<string | null>(null);
@@ -300,7 +304,7 @@ const DependencyFlowView: React.FC<DependencyFlowViewProps> = ({
                 fontSize="10"
                 fontWeight={600}
                 fill="#716B60"
-                fontFamily="JetBrains Mono, monospace"
+                fontFamily="DM Sans, Plus Jakarta Sans, sans-serif"
               >
                 {tier === 0 ? 'BASIN / CORE' : `HOP ${tier}`}
               </text>
@@ -408,7 +412,7 @@ const DependencyFlowView: React.FC<DependencyFlowViewProps> = ({
                   fontSize="11"
                   fontWeight={600}
                   fill="#302E29"
-                  fontFamily="Inter, sans-serif"
+                  fontFamily="Plus Jakarta Sans, DM Sans, sans-serif"
                 >
                   {node.label.length > 12 ? `${node.label.slice(0, 11)}…` : node.label}
                 </text>
@@ -418,7 +422,7 @@ const DependencyFlowView: React.FC<DependencyFlowViewProps> = ({
                   textAnchor="middle"
                   fontSize="9"
                   fill={stroke}
-                  fontFamily="JetBrains Mono, monospace"
+                  fontFamily="DM Sans, Plus Jakarta Sans, sans-serif"
                 >
                   {node.isBottleneck
                     ? '▲ Bottleneck'
@@ -440,7 +444,7 @@ const DependencyFlowView: React.FC<DependencyFlowViewProps> = ({
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#DED6C8] bg-[#FDFBF7] px-3.5 py-2 text-xs">
           <span className="text-[#302E29]">
             <strong>{focusedNode.label}</strong>
-            {focusedNode.note ? ` — ${focusedNode.note}` : ''}
+            {focusedNode.note ? ` — ${humanizeCopyText(focusedNode.note, isLabMode)}` : ''}
           </span>
           <button
             type="button"
@@ -458,27 +462,27 @@ const DependencyFlowView: React.FC<DependencyFlowViewProps> = ({
     <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-4 sm:p-5 space-y-5">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <div>
-          <h3 className="font-['Manrope',sans-serif] text-[17px] font-semibold tracking-tight text-[#302E29]">
+          <h3 className="ci-display text-[17px] font-semibold tracking-tight text-[#302E29]">
             {title}
           </h3>
           <p className="text-xs text-[#716B60]">{subtitle}</p>
         </div>
         <div className="flex flex-wrap items-center gap-3 text-[11px] text-[#716B60]">
           <span className="inline-flex items-center gap-1 text-[#A65349]">
-            <span aria-hidden="true" className="font-['JetBrains_Mono',monospace]">
+            <span aria-hidden="true" className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif]">
               ▲
             </span>
             <span>Bottleneck</span>
           </span>
           <span className="inline-flex items-center gap-1 text-[#477D64]">
-            <span aria-hidden="true" className="font-['JetBrains_Mono',monospace]">
+            <span aria-hidden="true" className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif]">
               ✓
             </span>
             <span>Disjoint Backup</span>
           </span>
           <span className="inline-flex items-center gap-1 text-[#5C536B]">
             <RefreshCw className="h-3 w-3" />
-            <span>Tarjan Cycle Hub</span>
+            <span>{isLabMode ? 'Tarjan Cycle Hub' : 'Mutual Exchange Hub'}</span>
           </span>
         </div>
       </div>
@@ -486,7 +490,9 @@ const DependencyFlowView: React.FC<DependencyFlowViewProps> = ({
       {cycles.length > 0 && (
         <div className="space-y-2">
           <p className="text-[11px] uppercase tracking-wider text-[#716B60] font-semibold">
-            Tarjan Strongly Connected Cycle Basins ({cycles.length})
+            {isLabMode
+              ? `Tarjan Strongly Connected Cycle Basins (${cycles.length})`
+              : `Mutual Exchange Loops (${cycles.length})`}
           </p>
           <div className="flex flex-wrap gap-2">
             {cycles.map((c) => (
@@ -496,7 +502,7 @@ const DependencyFlowView: React.FC<DependencyFlowViewProps> = ({
               >
                 <RefreshCw className="h-3.5 w-3.5 text-[#8D829F] shrink-0" />
                 <span className="font-medium">{c.label}:</span>
-                <span className="font-['JetBrains_Mono',monospace] text-[11px] text-[#716B60]">
+                <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[11px] text-[#716B60]">
                   {c.members.join(' ⇄ ')}
                 </span>
               </div>
@@ -516,7 +522,7 @@ const DependencyFlowView: React.FC<DependencyFlowViewProps> = ({
               key={tier}
               className="rounded-2xl border border-[#DED6C8] bg-[#F7F4EE]/75 p-3.5 space-y-2.5"
             >
-              <p className="font-['JetBrains_Mono',monospace] text-[10px] uppercase tracking-wider text-[#716B60]">
+              <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[10px] uppercase tracking-wider text-[#716B60]">
                 {tier === 0
                   ? 'Tier 0 · Terminal Basin / Self-Disposited'
                   : `Tier ${tier} · ${tier}-Hop Pathway`}
@@ -545,7 +551,7 @@ const DependencyFlowView: React.FC<DependencyFlowViewProps> = ({
                           </>
                         )}
                       </span>
-                      <span className="inline-flex items-center gap-1 font-['JetBrains_Mono',monospace] text-[11px] shrink-0">
+                      <span className="inline-flex items-center gap-1 font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[11px] shrink-0">
                         {node.isBottleneck && (
                           <span title="Bottleneck dependency" className="text-[#A65349]">
                             ▲
@@ -560,7 +566,7 @@ const DependencyFlowView: React.FC<DependencyFlowViewProps> = ({
                     </div>
                     {node.note && (
                       <p className="mt-1 text-[11px] text-[#716B60] leading-snug line-clamp-2">
-                        {node.note}
+                        {humanizeCopyText(node.note, isLabMode)}
                       </p>
                     )}
                   </button>
@@ -581,7 +587,7 @@ const DependencyFlowView: React.FC<DependencyFlowViewProps> = ({
         >
           <div className="flex items-center justify-between gap-3 pb-3 border-b border-[#DED6C8]">
             <div>
-              <h3 className="font-['Manrope',sans-serif] text-lg font-semibold text-[#302E29]">
+              <h3 className="ci-display text-lg font-semibold text-[#302E29]">
                 {title}
               </h3>
               <p className="text-xs text-[#716B60]">{subtitle}</p>

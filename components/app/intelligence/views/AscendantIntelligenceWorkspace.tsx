@@ -7,6 +7,11 @@ import { LabAscendantOverlayStrip } from '../lab/LabComparisonColumn';
 import { EntityExplorerArchetype } from '../PageArchetypeShells';
 import VectorAxisStrip, { type VectorAxisItem } from '../VectorAxisStrip';
 import {
+  formatFingerprintBadge,
+  formatTrustCeiling,
+  humanizeCopyText,
+} from '../humanizeIntelligence';
+import {
   formatShortSign,
   type ChartIntelligenceHouseFrame,
   type ChartIntelligencePillarId,
@@ -161,10 +166,10 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
           <p className="text-[11px] uppercase tracking-wider text-[#B8965A] font-medium">
             <JyotishTerm term="Lagna">Lagna</JyotishTerm> Foundation · Structural Anchor (Not a Classical Planet)
           </p>
-          <h2 className="font-['Manrope',sans-serif] tracking-tight text-2xl sm:text-3xl font-semibold">
+          <h2 className="ci-display tracking-tight text-2xl sm:text-3xl font-semibold">
             {ascSign} Ascendant
           </h2>
-          <p className="font-['JetBrains_Mono',monospace] tabular-nums text-xs text-[#F4EFE6]/75">
+          <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-xs text-[#F4EFE6]/75">
             {ascDms} · {ascNakshatra} Pada {String(ascPada)} ·{' '}
             <JyotishTerm term="Lagnesh">Lagnesh</JyotishTerm>: {lagneshName}
           </p>
@@ -240,7 +245,14 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
         notes: [
           `KP Sub-Lord: ${ascSubLord}`,
           `1H SAV Bindus: ${h1Ashtakavarga.savBindus != null ? String(h1Ashtakavarga.savBindus) : '—'}`,
-          `Active FPs: ${activeFpIds.length > 0 ? activeFpIds.slice(0, 2).map(humanize).join(', ') : 'Balanced'}`,
+          `${isLabMode ? 'Active FPs' : 'Active Patterns'}: ${
+            activeFpIds.length > 0
+              ? activeFpIds
+                  .slice(0, 2)
+                  .map((id, idx) => formatFingerprintBadge(id, idx, Boolean(isLabMode)))
+                  .join(', ')
+              : 'Balanced'
+          }`,
         ],
       },
       {
@@ -283,7 +295,9 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
       <div className="space-y-5">
         {quickNav}
         <div className="rounded-2xl border border-[#DED6C8] bg-[#EBE5DA]/60 px-4 py-3 text-xs text-[#716B60]">
-          <strong className="font-semibold text-[#302E29]">Threefold Reference Isolation (AHL10):</strong>{' '}
+          <strong className="font-semibold text-[#302E29]">
+            {isLabMode ? 'Threefold Reference Isolation (AHL10):' : 'Threefold Reference Isolation:'}
+          </strong>{' '}
           Sudarshan / Chandra Lagna and Surya Lagna provide distinct interpretive lenses alongside Udaya Lagna and are never counted as three independent votes or merged into a single score.
         </div>
 
@@ -293,28 +307,29 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
               key={item.entityRef}
               type="button"
               onClick={() => onInspectEntity(item.entityRef)}
-              className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 text-left hover:border-[#A68B5E] transition-colors cursor-pointer space-y-3"
+              className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 text-left hover:border-[#A68B5E] transition-colors cursor-pointer flex flex-col justify-between gap-3"
             >
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <p className="text-[11px] uppercase tracking-wider text-[#A68B5E] font-medium">
-                    {item.title}
-                  </p>
-                  <p className="text-[11px] text-[#716B60] mt-0.5">{item.subtitle}</p>
+              <div className="space-y-3 w-full">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[11px] uppercase tracking-wider text-[#A68B5E] font-medium">
+                      {item.title}
+                    </p>
+                    <p className="text-[11px] text-[#716B60] mt-0.5">{item.subtitle}</p>
+                  </div>
+                  <ArrowUpRight className="h-3.5 w-3.5 text-[#A68B5E] shrink-0" />
                 </div>
-                <ArrowUpRight className="h-3.5 w-3.5 text-[#A68B5E] shrink-0" />
-              </div>
 
               <div className="border-y border-[#DED6C8]/70 py-3">
-                <p className="font-['Manrope',sans-serif] text-[24px] font-semibold text-[#302E29]">
+                <p className="ci-display text-[24px] font-semibold text-[#302E29]">
                   {formatShortSign(item.sign)} · {item.sign}
                 </p>
-                <p className="font-['JetBrains_Mono',monospace] tabular-nums text-xs text-[#716B60] mt-0.5">
+                <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-xs text-[#716B60] mt-0.5">
                   {item.dms} · {item.nakshatra} · {item.houseLabel}
                 </p>
               </div>
 
-              <div className="space-y-1 text-xs text-[#5C5449]">
+              <div className="space-y-1 text-xs text-[#5C5449] w-full">
                 <p>
                   <span className="text-[#716B60]">Sign Ruler:</span>{' '}
                   <strong className="text-[#302E29]">{item.lord}</strong>
@@ -325,13 +340,14 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
                   </p>
                 ))}
               </div>
+              </div>
             </button>
           ))}
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-2.5 text-xs">
-            <h3 className="font-['Manrope',sans-serif] text-[16px] font-semibold text-[#477D64]">
+            <h3 className="ci-display text-[16px] font-semibold text-[#477D64]">
               ✓ Cross-Reference Reinforcements
             </h3>
             {reinforcements.length === 0 && sharedMechs.length === 0 ? (
@@ -350,7 +366,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
           </div>
 
           <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-2.5 text-xs">
-            <h3 className="font-['Manrope',sans-serif] text-[16px] font-semibold text-[#7A5E21]">
+            <h3 className="ci-display text-[16px] font-semibold text-[#7A5E21]">
               ◐ Cross-Reference Contrasts
             </h3>
             {contrasts.length === 0 ? (
@@ -406,7 +422,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
               <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3 text-xs">
                 <div className="flex items-center justify-between gap-2">
-                  <h3 className="font-['Manrope',sans-serif] text-[17px] font-semibold text-[#302E29]">
+                  <h3 className="ci-display text-[17px] font-semibold text-[#302E29]">
                     Lagnesh Structural Placement & Capacity
                   </h3>
                   {lagneshName !== '—' && (
@@ -430,13 +446,13 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
                   </div>
                   <div className="rounded-2xl bg-[#F7F4EE] p-3">
                     <p className="text-[11px] text-[#716B60]">Whole-Sign / Bhava Chalit</p>
-                    <p className="font-['JetBrains_Mono',monospace] tabular-nums font-medium text-[#302E29] mt-0.5">
+                    <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums font-medium text-[#302E29] mt-0.5">
                       H{String(lagneshCtx.wholeSignHouse ?? '—')} / H{String(lagneshCtx.bhavaChalitHouse ?? '—')}
                     </p>
                   </div>
                   <div className="rounded-2xl bg-[#F7F4EE] p-3">
                     <p className="text-[11px] text-[#716B60]">Shadbala vs BPHS Min</p>
-                    <p className="font-['JetBrains_Mono',monospace] tabular-nums font-medium text-[#302E29] mt-0.5">
+                    <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums font-medium text-[#302E29] mt-0.5">
                       {totalRupas != null ? `${totalRupas.toFixed(2)}R` : ratio != null ? `${ratio.toFixed(2)}× BPHS` : '—'}
                       {surplus != null ? ` (${surplus >= 0 ? '+' : ''}${surplus.toFixed(2)}R)` : ''}
                     </p>
@@ -463,23 +479,26 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
               </div>
 
               <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3 text-xs">
-                <h3 className="font-['Manrope',sans-serif] text-[17px] font-semibold text-[#302E29]">
+                <h3 className="ci-display text-[17px] font-semibold text-[#302E29]">
                   Ascendant ↔ Lagnesh Alignment Pathways
                 </h3>
                 <DualChannelComparator
                   mode="support_constraint"
+                  isLabMode={Boolean(isLabMode)}
                   supportLabel="Direct & Indirect Alignment"
                   supportValue={directSupports.length + indirectSupports.length}
-                  supportSummary={
+                  supportSummary={humanizeCopyText(
                     [...directSupports, ...indirectSupports].slice(0, 2).join(' · ') ||
-                    'Baseline ruler link preserved'
-                  }
+                      'Baseline ruler link preserved',
+                    Boolean(isLabMode)
+                  )}
                   constraintLabel="Qualified Constraints"
                   constraintValue={qualifiedConstraints.length}
-                  constraintSummary={
+                  constraintSummary={humanizeCopyText(
                     qualifiedConstraints.slice(0, 2).join(' · ') ||
-                    'No structural alignment friction flagged'
-                  }
+                      'No structural alignment friction flagged',
+                    Boolean(isLabMode)
+                  )}
                   maxValue={Math.max(2, directSupports.length + indirectSupports.length, qualifiedConstraints.length)}
                 />
 
@@ -520,6 +539,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
               <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5">
                 <VectorAxisStrip
                   title={`${lagneshName} (Lagnesh) 5D Planetary Health Profile`}
+                  isLabMode={Boolean(isLabMode)}
                   axes={asArr(lagneshFull.phiDimensions).map((d) => ({
                     id: String(d.dimensionId),
                     label: String(d.dimensionKey || d.dimensionId),
@@ -527,7 +547,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
                     displayValue: typeof d.displayValue === 'string' ? d.displayValue : null,
                     state: (d.measurementState as VectorAxisItem['state']) || 'measured',
                     trustCeiling: String(d.trustCeiling || 'usable'),
-                    detail: String(d.detailSummary || ''),
+                    detail: humanizeCopyText(d.detailSummary || '', Boolean(isLabMode)),
                   }))}
                   onSelectAxis={() => onInspectEntity(`planet:${lagneshName}`)}
                 />
@@ -556,7 +576,9 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
         {quickNav}
 
         <div className="rounded-2xl border border-[#DED6C8] bg-[#EBE5DA]/60 px-4 py-3 text-xs text-[#716B60]">
-          <strong className="font-semibold text-[#302E29]">House 1 Deduplication Enforced (AHL08):</strong>{' '}
+          <strong className="font-semibold text-[#302E29]">
+            {isLabMode ? 'House 1 Deduplication Enforced (AHL08):' : 'House 1 Single-Count Principle:'}
+          </strong>{' '}
           House 1 acts simultaneously as a Kendra (Angle) and a Trikona (Trine) and is counted exactly once without double-crediting.
         </div>
 
@@ -578,17 +600,17 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
                 }`}
               >
                 <div className="flex items-center justify-between">
-                  <span className="font-['JetBrains_Mono',monospace] text-xs font-semibold text-[#A68B5E]">
+                  <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-xs font-semibold text-[#A68B5E]">
                     H{hNum}
                   </span>
                   <span className="text-[10px] text-[#716B60] capitalize">
                     {hNum === 1 ? 'Kendra+Trikona' : [4, 7, 10].includes(hNum) ? 'Kendra' : 'Trikona'}
                   </span>
                 </div>
-                <p className="font-['Manrope',sans-serif] text-[15px] font-semibold text-[#302E29]">
+                <p className="ci-display text-[15px] font-semibold text-[#302E29]">
                   Lord: {String(p.lord || '—')}
                 </p>
-                <p className="font-['JetBrains_Mono',monospace] tabular-nums text-[11px] text-[#716B60]">
+                <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[11px] text-[#716B60]">
                   {p.bhavabalaTotalVirupas != null ? `${Math.round(Number(p.bhavabalaTotalVirupas))}v` : '—'} ·{' '}
                   <span className="text-[#477D64]">+{supCount}</span> /{' '}
                   <span className="text-[#A65349]">−{conCount}</span>
@@ -602,11 +624,12 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
           <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-4 text-xs">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DED6C8] pb-3">
               <div>
-                <h3 className="font-['Manrope',sans-serif] text-[18px] font-semibold text-[#302E29]">
+                <h3 className="ci-display text-[18px] font-semibold text-[#302E29]">
                   House {String(activePillar.houseNumber)} Architectural Pillar · Lord {String(activePillar.lord || '—')}
                 </h3>
                 <p className="text-[#716B60] capitalize">
-                  {humanize(activePillar.classification)} · Trust Ceiling: {String(activePillar.dependabilityCeiling || 'usable')}
+                  {humanize(activePillar.classification)} · Trust Ceiling:{' '}
+                  {formatTrustCeiling(activePillar.dependabilityCeiling || 'usable', Boolean(isLabMode))}
                 </p>
               </div>
               <div className="flex items-center gap-2">
@@ -656,7 +679,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
           <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-2.5">
-            <h3 className="font-['Manrope',sans-serif] text-[16px] font-semibold text-[#302E29]">
+            <h3 className="ci-display text-[16px] font-semibold text-[#302E29]">
               Shared Kendra–Trikona Governance & Exchanges
             </h3>
             {sharedGov.length === 0 && exchanges.length === 0 ? (
@@ -673,7 +696,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
                     <span className="font-medium text-[#302E29]">
                       {GRAHA_SYMBOLS[String(sg.planet)] || ''} {String(sg.planet)}
                     </span>
-                    <span className="font-['JetBrains_Mono',monospace] text-[#A68B5E]">
+                    <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[#A68B5E]">
                       Houses {asArr<number>(sg.houses).map((n) => `H${n}`).join(' & ')}
                     </span>
                   </button>
@@ -688,7 +711,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
           </div>
 
           <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-2.5">
-            <h3 className="font-['Manrope',sans-serif] text-[16px] font-semibold text-[#302E29]">
+            <h3 className="ci-display text-[16px] font-semibold text-[#302E29]">
               Inter-Pillar Aspects & Network Summary
             </h3>
             {aspectRels.length > 0 ? (
@@ -750,7 +773,8 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
           <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3">
             <VectorAxisStrip
               title="Ascendant Health Index (AHI 8-Dimension Structural Vector)"
-              subtitle="Chart-structural coherence only (compositeAuthorized: false — zero medical or longevity claims)"
+              subtitle="Chart-structural coherence only — independent axes preserved, zero medical or longevity claims"
+              isLabMode={Boolean(isLabMode)}
               axes={ahiAxes}
               onSelectAxis={() => onInspectEntity('ascendant:Ascendant')}
             />
@@ -762,7 +786,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <Compass className="h-4 w-4 text-[#A68B5E]" />
-                  <h3 className="font-['Manrope',sans-serif] text-[16px] font-semibold text-[#302E29]">
+                  <h3 className="ci-display text-[16px] font-semibold text-[#302E29]">
                     Sign, Nakshatra & Pada Boundary Margins
                   </h3>
                 </div>
@@ -798,7 +822,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
                             {String(bd.ruleConvention || 'Sidereal division')}
                           </p>
                         </div>
-                        <div className="text-right font-['JetBrains_Mono',monospace] tabular-nums">
+                        <div className="text-right font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums">
                           <p className={sensitive ? 'text-[#A65349] font-semibold' : 'text-[#477D64] font-semibold'}>
                             {dist != null ? `${dist.toFixed(2)}° to cusp` : '—'}
                           </p>
@@ -818,7 +842,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <Layers className="h-4 w-4 text-[#A68B5E]" />
-                  <h3 className="font-['Manrope',sans-serif] text-[16px] font-semibold text-[#302E29]">
+                  <h3 className="ci-display text-[16px] font-semibold text-[#302E29]">
                     House 1 (Tanu Bhava) Structural Condition
                   </h3>
                 </div>
@@ -893,7 +917,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <ShieldCheck className="h-4 w-4 text-[#477D64]" />
-                  <h3 className="font-['Manrope',sans-serif] text-[16px] font-semibold text-[#302E29]">
+                  <h3 className="ci-display text-[16px] font-semibold text-[#302E29]">
                     Foundational Coherence Fingerprints ({activeFpIds.length} active)
                   </h3>
                 </div>
@@ -935,11 +959,13 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
                             >
                               {!isTrue ? '◐' : isConstrained ? '−' : '✓'} {String(fp.title || humanize(fp.propositionId))}
                             </span>
-                            <span className="font-['JetBrains_Mono',monospace] text-[10px] text-[#716B60]">
-                              {String(fp.dependabilityCeiling || 'usable')}
+                            <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[10px] text-[#716B60]">
+                              {formatTrustCeiling(fp.dependabilityCeiling || 'usable', Boolean(isLabMode))}
                             </span>
                           </div>
-                          <p className="text-[#716B60] leading-snug">{String(fp.propositionStatement || '')}</p>
+                          <p className="text-[#716B60] leading-snug">
+                            {humanizeCopyText(fp.propositionStatement || '', Boolean(isLabMode))}
+                          </p>
                         </div>
                       );
                     })}
