@@ -395,7 +395,7 @@ export const ExperimentalModelSandboxView: React.FC<{
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#3D3830]/10 pb-3">
           <div className="flex items-center gap-2">
             <SlidersHorizontal className="h-4 w-4 text-[#5D3A58]" />
-            <h3 className="font-['Cormorant_Garamond',serif] text-2xl font-medium text-[#3D3830]">
+            <h3 className="font-['Manrope',sans-serif] text-2xl font-medium text-[#3D3830]">
               Interactive Weight & Parameter Sensitivity Simulator
             </h3>
           </div>
@@ -597,7 +597,7 @@ export const ExperimentalModelSandboxView: React.FC<{
       {planetEvalList.length > 0 && (
         <section className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="font-['Cormorant_Garamond',serif] text-2xl font-medium text-[#3D3830]">
+            <h3 className="font-['Manrope',sans-serif] text-2xl font-medium text-[#3D3830]">
               Live Chart Planetary & Nodal Sandbox Evaluations
             </h3>
             <LabExpTag label="PHI + PAI + NCI" />
@@ -640,7 +640,7 @@ export const ExperimentalModelSandboxView: React.FC<{
       {houseRows.length > 0 && (
         <section className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="font-['Cormorant_Garamond',serif] text-2xl font-medium text-[#3D3830]">
+            <h3 className="font-['Manrope',sans-serif] text-2xl font-medium text-[#3D3830]">
               Live Chart House Strength Sandbox (HS_NON_OVERLAP_35_25_40 vs HS_COMB_6040)
             </h3>
             {evaluation?.houseParetoGroupIds?.[0] && (
@@ -664,7 +664,7 @@ export const ExperimentalModelSandboxView: React.FC<{
         <section className="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
           <div className="rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] p-5 space-y-3">
             <div className="flex items-center justify-between gap-2">
-              <h4 className="font-['Cormorant_Garamond',serif] text-xl font-medium text-[#3D3830]">
+              <h4 className="font-['Manrope',sans-serif] text-xl font-medium text-[#3D3830]">
                 YSI_GATED_HYB50 Evaluations ({evaluation.ysiByConfig.length})
               </h4>
               <LabExpTag label="YSI" />
@@ -692,7 +692,7 @@ export const ExperimentalModelSandboxView: React.FC<{
 
           <div className="rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] p-5 space-y-3">
             <div className="flex items-center justify-between gap-2">
-              <h4 className="font-['Cormorant_Garamond',serif] text-xl font-medium text-[#3D3830]">
+              <h4 className="font-['Manrope',sans-serif] text-xl font-medium text-[#3D3830]">
                 DSI_A06_BOUNDED Evaluations ({evaluation.dsiByConfig.length})
               </h4>
               <LabExpTag label="DSI" />
@@ -728,7 +728,7 @@ export const ExperimentalModelSandboxView: React.FC<{
       {zeroVsNullAudits.length > 0 && (
         <section className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="font-['Cormorant_Garamond',serif] text-2xl font-medium text-[#3D3830]">
+            <h3 className="font-['Manrope',sans-serif] text-2xl font-medium text-[#3D3830]">
               Zero-vs-Null Fail-Closed Contract Audits ({zeroVsNullAudits.length})
             </h3>
             <LabExpTag label="AUDIT SUITE" />
@@ -779,7 +779,7 @@ export const ExperimentalModelSandboxView: React.FC<{
       {/* 6. Full DEV08-A Experimental Register Table */}
       <section className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="font-['Cormorant_Garamond',serif] text-2xl font-medium text-[#3D3830]">
+          <h3 className="font-['Manrope',sans-serif] text-2xl font-medium text-[#3D3830]">
             DEV08-A Experimental Mathematical Model Register ({filteredModels.length})
           </h3>
           <div className="flex flex-wrap gap-1 rounded-xl bg-[#F1ECE3] p-1">

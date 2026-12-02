@@ -316,7 +316,7 @@ async function getOrLoadSnapshotRecord(
 async function resolveNatalAndTemporalBundle(
   rowOrMeta: RawProfileBridgeRow | (ChartIntelligenceProfileMeta & { user_id: string }),
   targetDateIso: string,
-  options?: { forceRefresh?: boolean }
+  options?: { forceRefresh?: boolean; preResolvedTransit?: DailyTransitVariant }
 ): Promise<{
   engine: ChartIntelligenceEngineResult;
   cacheMeta: ChartIntelligenceCacheMeta;
@@ -328,7 +328,9 @@ async function resolveNatalAndTemporalBundle(
       : getCachedNatalBundle(rowOrMeta.id, profileUpdatedAt, CHART_INTELLIGENCE_BUNDLE_VERSION);
 
     let natalCacheTier: 'memory_hit' | 'computed_fresh' = 'memory_hit';
-    const transitPromise = resolveDailyTransitVariant(targetDateIso);
+    const transitPromise = options?.preResolvedTransit
+      ? Promise.resolve(options.preResolvedTransit)
+      : resolveDailyTransitVariant(targetDateIso);
 
     if (!natalBundle) {
       let bridgeRow: RawProfileBridgeRow | null =
@@ -938,8 +940,12 @@ router.post('/profiles/:profileId/transits/acquire', requireAuth, async (req: Au
       return;
     }
 
-    const { variantKey, transitSnapshot } = await resolveDailyTransitVariant(targetDateIso);
-    const { engine, cacheMeta } = await resolveNatalAndTemporalBundle(row, targetDateIso, { forceRefresh: true });
+    const preResolvedTransit = await resolveDailyTransitVariant(targetDateIso);
+    const { variantKey } = preResolvedTransit;
+    const { engine, cacheMeta } = await resolveNatalAndTemporalBundle(row, targetDateIso, {
+      forceRefresh: true,
+      preResolvedTransit,
+    });
     const temporalSlice = projectChartIntelligenceSlice(engine, 'temporal', {
       houseFrame: 'whole_sign',
       laboratoryActive,

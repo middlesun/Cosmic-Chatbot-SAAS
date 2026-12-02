@@ -41,12 +41,14 @@ interface AppShellContextValue {
   openSupport: () => void;
   openBackup: () => void;
   openAccountSettings: () => void;
+  openMobileNav: () => void;
 }
 
 const AppShellContext = createContext<AppShellContextValue>({
   openSupport: () => {},
   openBackup: () => {},
   openAccountSettings: () => {},
+  openMobileNav: () => {},
 });
 
 export const useAppShell = () => useContext(AppShellContext);
@@ -56,6 +58,8 @@ const AppLayout: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const isChatRoute = location.pathname.startsWith('/app/chat');
+  const isIntelligenceRoute = location.pathname.startsWith('/app/intelligence');
+  const isFullBleedWorkspace = isChatRoute || isIntelligenceRoute;
 
   const [isSidebarLocked, setIsSidebarLocked] = useState<boolean>(() => {
     return localStorage.getItem(APP_SIDEBAR_LOCK_KEY) === 'true';
@@ -67,7 +71,7 @@ const AppLayout: React.FC = () => {
         return savedOpen === 'true';
       }
     }
-    return !isChatRoute;
+    return !isFullBleedWorkspace;
   });
   const [showMobileNavDrawer, setShowMobileNavDrawer] = useState(false);
 
@@ -76,20 +80,20 @@ const AppLayout: React.FC = () => {
   const [showAccountSettingsModal, setShowAccountSettingsModal] = useState(false);
   const mainScrollRef = useRef<HTMLDivElement | null>(null);
 
-  // Auto-collapse left app rail on Chat (Home) unless user locked their sidebar preference
+  // Auto-collapse left app rail on full-bleed workspaces (Chat & Chart Intelligence) unless locked
   useEffect(() => {
     if (!isSidebarLocked) {
-      setIsDesktopSidebarOpen(!isChatRoute);
+      setIsDesktopSidebarOpen(!isFullBleedWorkspace);
     }
     setShowMobileNavDrawer(false);
-  }, [isChatRoute, isSidebarLocked]);
+  }, [isFullBleedWorkspace, isSidebarLocked]);
 
-  // Reset right-pane scroll cleanly when switching non-chat pages
+  // Reset right-pane scroll cleanly when switching standard pages
   useEffect(() => {
-    if (!isChatRoute && mainScrollRef.current) {
+    if (!isFullBleedWorkspace && mainScrollRef.current) {
       mainScrollRef.current.scrollTop = 0;
     }
-  }, [location.pathname, isChatRoute]);
+  }, [location.pathname, isFullBleedWorkspace]);
 
   const handleToggleDesktopSidebar = () => {
     setIsDesktopSidebarOpen((prev) => {
@@ -149,11 +153,12 @@ const AppLayout: React.FC = () => {
         openSupport: () => setShowSupportModal(true),
         openBackup: () => setShowBackupModal(true),
         openAccountSettings: () => setShowAccountSettingsModal(true),
+        openMobileNav: () => setShowMobileNavDrawer(true),
       }}
     >
       <div
         className={`bg-[#FAF7F2] text-[#3D3830] font-['Plus_Jakarta_Sans',sans-serif] flex overflow-x-hidden ${
-          isChatRoute ? 'h-[100dvh] overflow-hidden' : 'min-h-screen md:h-[100dvh] md:overflow-hidden'
+          isFullBleedWorkspace ? 'h-[100dvh] overflow-hidden' : 'min-h-screen md:h-[100dvh] md:overflow-hidden'
         }`}
       >
         {/* DESKTOP LEFT HAMBURGER SIDEBAR NAVIGATION (Always fixed full-height on desktop) */}
@@ -404,11 +409,11 @@ const AppLayout: React.FC = () => {
         {/* MAIN VIEWPORT AREA */}
         <div
           className={`flex-1 min-w-0 flex flex-col ${
-            isChatRoute ? 'h-full overflow-hidden' : 'md:h-full md:overflow-hidden'
+            isFullBleedWorkspace ? 'h-full overflow-hidden' : 'md:h-full md:overflow-hidden'
           }`}
         >
-          {/* Mobile Compact Top Header (hidden on /app/chat where ChatSidebar hosts navigation) */}
-          {!isChatRoute && (
+          {/* Mobile Compact Top Header (hidden on full-bleed Chat & Chart Intelligence workspaces) */}
+          {!isFullBleedWorkspace && (
             <header className="md:hidden sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-[#3D3830]/10 bg-[#EAE3D7]/80 backdrop-blur-md px-4 py-3">
               <div className="flex items-center gap-2.5">
                 <button
@@ -654,7 +659,7 @@ const AppLayout: React.FC = () => {
             </div>
           )}
 
-          {isChatRoute ? (
+          {isFullBleedWorkspace ? (
             <main className="flex-1 min-h-0 w-full flex flex-col">
               <Outlet />
             </main>
@@ -703,7 +708,7 @@ const AppLayout: React.FC = () => {
           <SetPasswordModal mode={isPasswordRecovery ? 'recovery' : 'onboarding'} />
         )}
 
-        {!isChatRoute && <FloatingScrollControls scrollContainerRef={mainScrollRef} />}
+        {!isFullBleedWorkspace && <FloatingScrollControls scrollContainerRef={mainScrollRef} />}
         <PendingOnboardingHydrator />
       </div>
     </AppShellContext.Provider>

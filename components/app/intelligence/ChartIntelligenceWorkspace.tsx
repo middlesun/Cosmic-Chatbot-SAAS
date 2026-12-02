@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import AnalyticalSidebarNav from './AnalyticalSidebarNav';
 import ContextualAnalyticalInspector from './ContextualAnalyticalInspector';
@@ -6,18 +6,29 @@ import { IntelligenceProvider, useIntelligence } from './IntelligenceContext';
 import IntelligenceHeaderBar from './IntelligenceHeaderBar';
 import IntelligenceViewRenderer from './IntelligenceViewRenderer';
 import {
+  INTELLIGENCE_PILLARS,
   resolvePillarAndView,
+  type ChartIntelligenceCategoryId,
   type ChartIntelligencePillarId,
   type ChartIntelligenceViewId,
 } from './intelligenceTypes';
 
-const WorkspaceShellInner: React.FC = () => {
+const LAST_ROUTE_STORAGE_KEY = 'cc_ci_last_route_v1';
+
+interface WorkspaceShellInnerProps {
+  routeCategoryCandidate?: string;
+}
+
+const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
+  routeCategoryCandidate,
+}) => {
   const { pillar: pillarParam, view: viewParam } = useParams<{
     pillar?: string;
     view?: string;
     profileId?: string;
   }>();
   const navigate = useNavigate();
+  const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
 
   const {
     profiles,
@@ -49,11 +60,42 @@ const WorkspaceShellInner: React.FC = () => {
     closeInspector,
   } = useIntelligence();
 
+  // Resolve target category/view, restoring last destination when opening bare /app/intelligence
+  let effectivePillarParam = pillarParam || routeCategoryCandidate;
+  let effectiveViewParam = viewParam;
+  if (!effectivePillarParam && !effectiveViewParam) {
+    try {
+      const saved = localStorage.getItem(LAST_ROUTE_STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved) as { pillar?: string; view?: string };
+        if (parsed?.pillar && parsed?.view) {
+          effectivePillarParam = parsed.pillar;
+          effectiveViewParam = parsed.view;
+        }
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }
+
   const { pillar: activePillar, view: activeView } = resolvePillarAndView(
-    pillarParam,
-    viewParam,
+    effectivePillarParam,
+    effectiveViewParam,
     isLabMode
   );
+
+  // Persist last active destination (excluding Lab views when Lab mode is off)
+  useEffect(() => {
+    if (activePillar.adminOnly && !isLabMode) return;
+    try {
+      localStorage.setItem(
+        LAST_ROUTE_STORAGE_KEY,
+        JSON.stringify({ pillar: activePillar.id, view: activeView.id })
+      );
+    } catch {
+      // ignore storage errors
+    }
+  }, [activePillar.adminOnly, activePillar.id, activeView.id, isLabMode]);
 
   // Trigger slice fetch on view/profile/date/frame/lab change (overview is served by fetchSummary)
   useEffect(() => {
@@ -64,9 +106,18 @@ const WorkspaceShellInner: React.FC = () => {
 
   const handleNavigateView = useCallback(
     (nextPillar: ChartIntelligencePillarId, nextView: ChartIntelligenceViewId) => {
-      navigate(`/app/intelligence/${nextPillar}/${nextView}`);
+      const resolved = resolvePillarAndView(nextPillar, nextView, isLabMode);
+      navigate(`/app/intelligence/${resolved.pillar.id}/${resolved.view.id}`);
     },
-    [navigate]
+    [isLabMode, navigate]
+  );
+
+  const handleNavigateCategory = useCallback(
+    (nextCategory: ChartIntelligenceCategoryId, nextView: ChartIntelligenceViewId) => {
+      const resolved = resolvePillarAndView(nextCategory, nextView, isLabMode);
+      navigate(`/app/intelligence/${resolved.pillar.id}/${resolved.view.id}`);
+    },
+    [isLabMode, navigate]
   );
 
   const handleCrossNavigate = useCallback(
@@ -75,12 +126,13 @@ const WorkspaceShellInner: React.FC = () => {
       nextView: ChartIntelligenceViewId,
       entityRef?: string
     ) => {
-      navigate(`/app/intelligence/${nextPillar}/${nextView}`);
+      const resolved = resolvePillarAndView(nextPillar, nextView, isLabMode);
+      navigate(`/app/intelligence/${resolved.pillar.id}/${resolved.view.id}`);
       if (entityRef) {
         openInspector(entityRef);
       }
     },
-    [navigate, openInspector]
+    [isLabMode, navigate, openInspector]
   );
 
   const activeSlice = getCachedSlice(activeView.sliceKey);
@@ -120,51 +172,58 @@ const WorkspaceShellInner: React.FC = () => {
     void retrySlice(activeView.sliceKey);
   }, [activeView.sliceKey, profilesError, retryProfiles, retrySlice, retrySummary]);
 
+  const effectiveLabMode = Boolean(isLabMode && canUseLabMode && !isPreviewMode);
+
   return (
-    <div className="min-h-[calc(100dvh-4rem)] flex flex-col bg-[#FAF7F2] text-[#3D3830]">
+    <div className="ci-workspace h-full min-h-0 flex flex-col bg-[#F7F4EE] text-[#302E29] overflow-hidden">
       {isPreviewMode && (
-        <div className="border-b border-[#B8965A]/25 bg-[#F7F0E2] px-4 py-2 text-center text-xs text-[#7D5E22]">
+        <div className="shrink-0 border-b border-[#A68B5E]/25 bg-[#E9DDC7]/60 px-4 py-1.5 text-center text-xs text-[#716B60]">
           Preview Sample Chart (Static Epistemic Dossier) — Sign in to evaluate your own saved birth charts.
         </div>
       )}
 
-      <IntelligenceHeaderBar />
+      <IntelligenceHeaderBar onOpenMobileDrawer={() => setMobileDrawerOpen(true)} />
 
-      <div className="flex flex-1 flex-col md:flex-row min-w-0">
+      <div className="flex flex-1 min-h-0 min-w-0 overflow-hidden">
         <AnalyticalSidebarNav
           activePillarId={activePillar.id}
           activeViewId={activeView.id}
-          isLabMode={isLabMode}
-          onNavigate={handleNavigateView}
+          isLabMode={effectiveLabMode}
+          showMobileDrawer={mobileDrawerOpen}
+          onCloseMobileDrawer={() => setMobileDrawerOpen(false)}
+          onNavigate={handleNavigateCategory}
         />
 
-        <main className="flex-1 min-w-0 px-3.5 py-5 sm:px-6 lg:px-8">
-          <div className="mx-auto max-w-[1160px] space-y-5">
+        <main className="flex-1 min-w-0 h-full min-h-0 overflow-y-auto bg-[#F7F4EE] px-4 py-5 sm:px-7 sm:py-6">
+          <div className="mx-auto max-w-[1180px] space-y-5 pb-10">
             {/* Active View Heading */}
-            <div className="flex flex-wrap items-end justify-between gap-3">
+            <div className="flex flex-wrap items-end justify-between gap-3 border-b border-[#DED6C8]/80 pb-4">
               <div className="space-y-1">
-                <p className="text-[11px] font-medium uppercase tracking-wider text-[#8B8275]">
-                  {activePillar.label} · {activeView.label}
+                <p className="text-[12px] font-medium text-[#716B60]">
+                  {activePillar.label} / {activeView.label}
                 </p>
-                <h1 className="font-['Cormorant_Garamond',serif] text-2xl sm:text-3xl font-medium text-[#3D3830]">
+                <h1 className="ci-display text-[26px] sm:text-[30px] font-semibold tracking-tight text-[#302E29] leading-tight">
                   {activeView.title}
                 </h1>
-                <p className="text-xs text-[#5C5449]">{activeView.plainEnglish}</p>
+                <p className="text-[13px] text-[#716B60] leading-relaxed">
+                  {activeView.plainEnglish}
+                </p>
               </div>
-              {summary?.cache && (
-                <p className="font-['JetBrains_Mono',monospace] tabular-nums text-[11px] text-[#8B8275]">
+
+              {effectiveLabMode && summary?.cache && (
+                <p className="font-['JetBrains_Mono',monospace] tabular-nums text-[11px] text-[#716B60]">
                   {summary.cache.engineBundleVersion}
                 </p>
               )}
             </div>
 
             {bannerError && (
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#7A3E36]/25 bg-[#7A3E36]/[0.05] px-4 py-3 text-xs text-[#7A3E36]">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#A65349]/30 bg-[#A65349]/[0.06] px-4 py-3 text-xs text-[#A65349]">
                 <span>{bannerError}</span>
                 <button
                   type="button"
                   onClick={() => void retrySummary()}
-                  className="rounded-lg border border-[#7A3E36]/30 bg-[#FAF7F2] px-2.5 py-1 text-[11px] font-medium text-[#7A3E36] hover:bg-[#F1ECE3] transition-colors cursor-pointer"
+                  className="rounded-lg border border-[#A65349]/30 bg-[#FDFBF7] px-2.5 py-1 text-[11px] font-medium text-[#A65349] hover:bg-[#EBE5DA] transition-colors cursor-pointer"
                 >
                   Retry Summary
                 </button>
@@ -173,53 +232,54 @@ const WorkspaceShellInner: React.FC = () => {
 
             {isLoadingView ? (
               <div className="space-y-4">
-                <div className="h-40 w-full animate-pulse rounded-3xl bg-[#EAE3D7]/60" />
+                <div className="h-40 w-full animate-pulse rounded-3xl bg-[#EBE5DA]/80" />
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                  <div className="h-28 animate-pulse rounded-2xl bg-[#F1ECE3]" />
-                  <div className="h-28 animate-pulse rounded-2xl bg-[#F1ECE3]" />
-                  <div className="h-28 animate-pulse rounded-2xl bg-[#F1ECE3]" />
+                  <div className="h-28 animate-pulse rounded-2xl bg-[#EBE5DA]/60" />
+                  <div className="h-28 animate-pulse rounded-2xl bg-[#EBE5DA]/60" />
+                  <div className="h-28 animate-pulse rounded-2xl bg-[#EBE5DA]/60" />
                 </div>
               </div>
             ) : viewFatalError ? (
-              <div className="rounded-3xl border border-[#7A3E36]/25 bg-[#FDFBF7] p-6 space-y-3">
+              <div className="rounded-3xl border border-[#A65349]/25 bg-[#FDFBF7] p-6 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="space-y-1">
-                    <p className="text-[11px] font-medium uppercase tracking-wider text-[#7A3E36]">
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-[#A65349]">
                       Request Failed
                     </p>
-                    <h3 className="font-['Cormorant_Garamond',serif] text-2xl font-medium text-[#3D3830]">
+                    <h3 className="ci-display text-xl font-semibold text-[#302E29]">
                       Unable to Load Analytical Data
                     </h3>
                   </div>
                   <button
                     type="button"
                     onClick={handleRetryActiveView}
-                    className="rounded-xl bg-[#4A453D] px-4 py-2 text-xs font-medium text-[#FAF7F2] hover:bg-[#38342E] transition-colors cursor-pointer"
+                    className="rounded-xl bg-[#37342E] px-4 py-2 text-xs font-medium text-[#F7F4EE] hover:bg-[#302E29] transition-colors cursor-pointer"
                   >
                     Retry
                   </button>
                 </div>
-                <p className="text-xs text-[#5C5449]">{viewFatalError}</p>
+                <p className="text-xs text-[#716B60]">{viewFatalError}</p>
               </div>
             ) : !loadingProfiles && profiles.length === 0 ? (
-              <div className="rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] p-6 space-y-3">
-                <h3 className="font-['Cormorant_Garamond',serif] text-2xl font-medium text-[#3D3830]">
+              <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-6 space-y-3">
+                <h3 className="ci-display text-xl font-semibold text-[#302E29]">
                   No Saved Birth Profiles Available
                 </h3>
-                <p className="text-xs text-[#5C5449]">
+                <p className="text-xs text-[#716B60]">
                   Create or activate a birth profile in Profiles before opening Chart Intelligence.
                 </p>
                 <button
                   type="button"
                   onClick={() => navigate('/app/profiles')}
-                  className="rounded-xl bg-[#4A453D] px-4 py-2 text-xs font-medium text-[#FAF7F2] hover:bg-[#38342E] transition-colors cursor-pointer"
+                  className="rounded-xl bg-[#37342E] px-4 py-2 text-xs font-medium text-[#F7F4EE] hover:bg-[#302E29] transition-colors cursor-pointer"
                 >
                   Open Profiles
                 </button>
               </div>
             ) : (
               <IntelligenceViewRenderer
-                viewId={activeView.id}
+                viewId={activeView.rendererViewId}
+                destination={activeView}
                 sliceKey={activeView.sliceKey}
                 data={sliceData}
                 epistemic={activeSlice?.epistemic || null}
@@ -229,7 +289,7 @@ const WorkspaceShellInner: React.FC = () => {
                     : null
                 }
                 houseFrame={houseFrame}
-                isLabMode={Boolean(isLabMode && canUseLabMode && !isPreviewMode)}
+                isLabMode={effectiveLabMode}
                 onInspectEntity={openInspector}
                 onNavigateView={handleNavigateView}
               />
@@ -255,11 +315,18 @@ const WorkspaceShellInner: React.FC = () => {
 const ChartIntelligenceWorkspace: React.FC = () => {
   const { profileId } = useParams<{ profileId?: string }>();
   const [searchParams] = useSearchParams();
-  const initialProfileId = profileId || searchParams.get('profileId') || undefined;
+
+  // Distinguish /app/intelligence/:categorySlug from /app/intelligence/:profileId
+  const normalizedSegment = String(profileId || '').trim().toLowerCase();
+  const isCategorySlug = INTELLIGENCE_PILLARS.some((p) => p.id === normalizedSegment);
+
+  const initialProfileId =
+    (!isCategorySlug && profileId) || searchParams.get('profileId') || undefined;
+  const routeCategoryCandidate = isCategorySlug ? normalizedSegment : undefined;
 
   return (
     <IntelligenceProvider initialProfileId={initialProfileId}>
-      <WorkspaceShellInner />
+      <WorkspaceShellInner routeCategoryCandidate={routeCategoryCandidate} />
     </IntelligenceProvider>
   );
 };

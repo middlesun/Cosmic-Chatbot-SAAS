@@ -1,5 +1,5 @@
 import React from 'react';
-import { FlaskConical, RefreshCw } from 'lucide-react';
+import { FlaskConical, Menu, RefreshCw } from 'lucide-react';
 import CustomDatePicker from '../CustomDatePicker';
 import CustomSelect, { type CustomSelectOption } from '../CustomSelect';
 import Tooltip from '../Tooltip';
@@ -12,7 +12,13 @@ const HOUSE_FRAME_OPTIONS: CustomSelectOption[] = [
   { value: 'placidus', label: 'KP Placidus', hint: 'Krishnamurti cuspal Sub-Lord frame' },
 ];
 
-const IntelligenceHeaderBar: React.FC = () => {
+export interface IntelligenceHeaderBarProps {
+  onOpenMobileDrawer?: () => void;
+}
+
+const IntelligenceHeaderBar: React.FC<IntelligenceHeaderBarProps> = ({
+  onOpenMobileDrawer,
+}) => {
   const {
     profiles,
     activeProfileId,
@@ -45,21 +51,32 @@ const IntelligenceHeaderBar: React.FC = () => {
   const bridgeStatus = summary?.bridge?.bridgeStatus;
   const bridgeGlyph =
     bridgeStatus === 'full_canonical'
-      ? { glyph: '✓', text: 'Verified', cls: 'text-[#2D6A4F]' }
+      ? { glyph: '✓', text: 'Verified', cls: 'text-[#477D64]' }
       : bridgeStatus === 'partial_bridged'
-      ? { glyph: '◐', text: 'Bridged', cls: 'text-[#7D5E22]' }
+      ? { glyph: '◐', text: 'Bridged', cls: 'text-[#B99A53]' }
       : bridgeStatus === 'insufficient_inputs'
-      ? { glyph: '∅', text: 'Missing', cls: 'text-[#7A3E36]' }
-      : { glyph: '◆', text: 'Ready', cls: 'text-[#8B8275]' };
+      ? { glyph: '∅', text: 'Missing', cls: 'text-[#A65349]' }
+      : { glyph: '◆', text: 'Ready', cls: 'text-[#716B60]' };
 
   return (
     <header
       aria-label="Chart Intelligence Controls"
-      className="sticky top-0 z-20 border-b border-[#3D3830]/12 bg-[#EAE3D7]/80 backdrop-blur-md px-3 py-2 sm:px-5 sm:py-2.5"
+      className="sticky top-0 z-20 shrink-0 border-b border-[#DED6C8] bg-[#EBE5DA]/90 backdrop-blur-md px-3 py-2 sm:px-5 sm:py-2.5 text-[#302E29]"
     >
-      <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-2">
-        {/* Left group: Profile Switcher + Refresh */}
-        <div className="flex min-w-0 flex-1 items-center gap-1.5 sm:max-w-[300px]">
+      <div className="mx-auto flex max-w-[1480px] flex-wrap items-center justify-between gap-2">
+        {/* Left group: Mobile Drawer Trigger + Profile Switcher + Refresh */}
+        <div className="flex min-w-0 flex-1 items-center gap-1.5 sm:max-w-[340px]">
+          {onOpenMobileDrawer && (
+            <button
+              type="button"
+              onClick={onOpenMobileDrawer}
+              aria-label="Open analytical navigation drawer"
+              className="md:hidden inline-flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-xl border border-[#DED6C8] bg-[#FDFBF7] text-[#302E29] hover:border-[#A68B5E] transition-colors cursor-pointer"
+            >
+              <Menu className="h-4 w-4" />
+            </button>
+          )}
+
           <div className="min-w-0 flex-1">
             <CustomSelect
               value={activeProfileId}
@@ -73,7 +90,7 @@ const IntelligenceHeaderBar: React.FC = () => {
               ariaLabel="Select chart profile"
               surface="elevated"
               size="sm"
-              triggerClassName="min-h-[44px] sm:min-h-[38px]"
+              triggerClassName="min-h-[44px] sm:min-h-[38px] border-[#DED6C8] bg-[#FDFBF7] text-[#302E29]"
             />
           </div>
 
@@ -90,16 +107,16 @@ const IntelligenceHeaderBar: React.FC = () => {
               onClick={() => void refreshSnapshot()}
               disabled={refreshing || isPreviewMode || !activeProfileId}
               aria-label="Refresh chart intelligence snapshot"
-              className="inline-flex h-[44px] w-[44px] sm:h-[38px] sm:w-[38px] shrink-0 items-center justify-center rounded-xl border border-[#3D3830]/15 bg-[#FDFBF7] text-[#5C5449] hover:border-[#3D3830]/35 hover:text-[#3D3830] disabled:opacity-45 disabled:cursor-not-allowed transition-colors cursor-pointer"
+              className="inline-flex h-[44px] w-[44px] sm:h-[38px] sm:w-[38px] shrink-0 items-center justify-center rounded-xl border border-[#DED6C8] bg-[#FDFBF7] text-[#716B60] hover:border-[#A68B5E] hover:text-[#302E29] disabled:opacity-45 disabled:cursor-not-allowed transition-colors cursor-pointer"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
             </button>
           </Tooltip>
         </div>
 
-        {/* Center/Right group: Target Date, House Frame & Optional Admin Lab Switch */}
+        {/* Right group: Target Date, House Frame & Optional Admin Lab Switch */}
         <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 w-full sm:w-auto">
-          <div className="min-w-[148px] flex-1 sm:flex-none sm:w-[162px] [&_div[role='button']]:min-h-[44px] sm:[&_div[role='button']]:min-h-[38px] [&_div[role='button']]:py-1.5 [&_div[role='button']]:bg-[#FDFBF7] [&_div[role='button']]:text-xs">
+          <div className="min-w-[144px] flex-1 sm:flex-none sm:w-[162px] [&_div[role='button']]:min-h-[44px] sm:[&_div[role='button']]:min-h-[38px] [&_div[role='button']]:py-1.5 [&_div[role='button']]:bg-[#FDFBF7] [&_div[role='button']]:border-[#DED6C8] [&_div[role='button']]:text-[#302E29] [&_div[role='button']]:text-xs">
             <CustomDatePicker
               value={targetDate}
               onChange={(next) => {
@@ -112,7 +129,7 @@ const IntelligenceHeaderBar: React.FC = () => {
             />
           </div>
 
-          <div className="min-w-[148px] flex-1 sm:flex-none sm:w-[175px]">
+          <div className="min-w-[144px] flex-1 sm:flex-none sm:w-[178px]">
             <CustomSelect
               value={houseFrame}
               onChange={(val) => setHouseFrame(val as ChartIntelligenceHouseFrame)}
@@ -121,14 +138,14 @@ const IntelligenceHeaderBar: React.FC = () => {
               surface="elevated"
               size="sm"
               align="right"
-              triggerClassName="min-h-[44px] sm:min-h-[38px]"
+              triggerClassName="min-h-[44px] sm:min-h-[38px] border-[#DED6C8] bg-[#FDFBF7] text-[#302E29]"
             />
           </div>
 
           {/* Quiet bridge readiness indicator (desktop) */}
           <span
-            className={`hidden xl:inline-flex items-center gap-1 text-[11px] font-medium px-2 ${bridgeGlyph.cls}`}
-            title={summary?.bridge?.provenanceSource || 'Chart bridge status'}
+            className={`hidden xl:inline-flex items-center gap-1.5 text-[11px] font-medium px-2 ${bridgeGlyph.cls}`}
+            title={summary?.bridge?.provenanceSource || 'Chart data status'}
           >
             <span aria-hidden="true" className="font-['JetBrains_Mono',monospace]">
               {bridgeGlyph.glyph}
@@ -139,7 +156,7 @@ const IntelligenceHeaderBar: React.FC = () => {
           {/* Admin-Only Laboratory Mode Switch */}
           {canUseLabMode && (
             <Tooltip
-              content="Toggle Admin-Only Laboratory specs & Open Analytical Refinements (OAR-01..10)"
+              content="Toggle Admin-Only Laboratory specs & diagnostic probes"
               placement="bottom"
             >
               <button
@@ -155,7 +172,7 @@ const IntelligenceHeaderBar: React.FC = () => {
               >
                 <FlaskConical className="h-3.5 w-3.5 shrink-0" />
                 <span>Lab Mode</span>
-                <span className="font-['JetBrains_Mono',monospace] text-[10px] opacity-85">
+                <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[10px] opacity-85">
                   {isLabMode ? 'ON' : 'OFF'}
                 </span>
               </button>

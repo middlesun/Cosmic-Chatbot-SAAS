@@ -6,7 +6,7 @@ export interface ClockLaneTrack {
   activeLabel: string;
   startIso?: string;
   endIso?: string;
-  progressFraction?: number;
+  progressFraction?: number | null;
   supportTone?: 'support' | 'constraint' | 'neutral';
   entityRef?: string;
 }
@@ -43,7 +43,7 @@ const MultiClockSwimlane: React.FC<MultiClockSwimlaneProps> = ({
           <p className="text-[11px] uppercase tracking-wider text-[#B8965A] font-medium">
             Synchronized Timing Clocks · Target {referenceDateIso}
           </p>
-          <h3 className="font-['Cormorant_Garamond',serif] text-2xl font-medium">
+          <h3 className="font-['Manrope',sans-serif] text-xl font-semibold tracking-tight">
             Multi-Clock Convergence & Support/Constraint Ribbon
           </h3>
         </div>
@@ -70,7 +70,11 @@ const MultiClockSwimlane: React.FC<MultiClockSwimlaneProps> = ({
       {/* Synchronized Horizontal Clock Lanes */}
       <div className="space-y-2.5">
         {tracks.map((track) => {
-          const pct = Math.max(4, Math.min(100, Math.round((track.progressFraction ?? 0.5) * 100)));
+          const hasProgress =
+            typeof track.progressFraction === 'number' && Number.isFinite(track.progressFraction);
+          const pct = hasProgress
+            ? Math.max(4, Math.min(100, Math.round(Number(track.progressFraction) * 100)))
+            : null;
           const barColor =
             track.supportTone === 'support'
               ? 'bg-[#2D6A4F]'
@@ -95,15 +99,23 @@ const MultiClockSwimlane: React.FC<MultiClockSwimlaneProps> = ({
                   <span className="font-medium text-[#F4EFE6] truncate">{track.activeLabel}</span>
                 </div>
                 <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[11px] text-[#F4EFE6]/70 shrink-0">
-                  {track.startIso ? `${track.startIso.slice(0, 10)} → ${track.endIso?.slice(0, 10) || '—'}` : `${pct}%`}
+                  {track.startIso
+                    ? `${track.startIso.slice(0, 10)} → ${track.endIso?.slice(0, 10) || '—'}`
+                    : pct !== null
+                    ? `${pct}%`
+                    : '—'}
                 </span>
               </div>
 
               <div className="mt-2 relative h-2 w-full rounded-full bg-white/10 overflow-hidden">
-                <div
-                  className={`h-full rounded-full transition-all duration-300 ${barColor}`}
-                  style={{ width: `${pct}%` }}
-                />
+                {pct !== null ? (
+                  <div
+                    className={`h-full rounded-full transition-all duration-300 ${barColor}`}
+                    style={{ width: `${pct}%` }}
+                  />
+                ) : (
+                  <div className="h-full w-full border-t border-dashed border-white/25" />
+                )}
               </div>
             </button>
           );

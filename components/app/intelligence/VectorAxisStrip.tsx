@@ -1,5 +1,7 @@
 import React from 'react';
+import { ArrowUpRight } from 'lucide-react';
 import Tooltip from '../Tooltip';
+import AvailabilityStateBadge from './AvailabilityStateBadge';
 
 export interface VectorAxisItem {
   id: string;
@@ -10,6 +12,8 @@ export interface VectorAxisItem {
   state?: 'measured' | 'provisional' | 'missing' | 'not_applicable';
   trustCeiling?: string;
   detail?: string;
+  entityRef?: string;
+  polarity?: 'support' | 'constraint' | 'neutral' | 'structural';
 }
 
 export interface VectorAxisStripProps {
@@ -18,47 +22,71 @@ export interface VectorAxisStripProps {
   axes: VectorAxisItem[];
   onSelectAxis?: (axis: VectorAxisItem) => void;
   compact?: boolean;
+  segmented?: boolean;
 }
+
+const HUMAN_AXIS_NAMES: Record<string, string> = {
+  'PH-D01': 'Intrinsic Capacity',
+  'PH-D02': 'Positional Integrity',
+  'PH-D03': 'Operating Condition',
+  'PH-D04': 'Dependency Integrity',
+  'PH-D05': 'Divisional Support',
+  'AH-D01': 'Lagna Sign Purity',
+  'AH-D02': 'Lagnesh Condition',
+  'AH-D03': 'Angular Strength',
+  'AH-D04': 'Benefic Protection',
+  'AH-D05': 'Affliction Exposure',
+  'AH-D06': 'Nakshatra Stability',
+  'AH-D07': 'Navamsa Congruence',
+  'AH-D08': 'Boundary Margin',
+};
 
 function clamp01(val: number): number {
   if (!Number.isFinite(val)) return 0;
   return Math.max(0, Math.min(1, val));
 }
 
-function humanizeAxisLabel(raw: string): string {
+function resolveHumanAxisName(axis: VectorAxisItem): string {
+  const byId = HUMAN_AXIS_NAMES[axis.id];
+  if (byId) return byId;
+  const raw = axis.label || axis.id;
+  if (HUMAN_AXIS_NAMES[raw]) return HUMAN_AXIS_NAMES[raw];
   return raw.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
 const VectorAxisStrip: React.FC<VectorAxisStripProps> = ({
   title,
-  subtitle = 'Multidimensional axes preserved unaveraged (no composite collapse)',
+  subtitle = 'Unaveraged dimensions preserved independently (compositeAuthorized: false)',
   axes,
   onSelectAxis,
   compact = false,
+  segmented = true,
 }) => {
   if (axes.length === 0) {
     return (
-      <div className="rounded-2xl border border-[#3D3830]/12 bg-[#FAF7F2] px-4 py-3 text-xs text-[#8B8275]">
+      <div className="rounded-2xl border border-[#DED6C8] bg-[#F7F4EE] px-4 py-3 text-xs text-[#716B60]">
         No multidimensional vector axes available for this entity.
       </div>
     );
   }
 
   return (
-    <div className="space-y-2.5">
+    <div className="space-y-3">
       {(title || subtitle) && (
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           {title && (
-            <p className="text-xs font-medium text-[#3D3830]">{title}</p>
+            <p className="font-['Manrope',sans-serif] text-[15px] font-semibold text-[#302E29]">
+              {title}
+            </p>
           )}
           {subtitle && (
-            <p className="text-[11px] text-[#8B8275]">{subtitle}</p>
+            <p className="text-[11px] text-[#716B60]">{subtitle}</p>
           )}
         </div>
       )}
 
       <div
-        className={`grid gap-2 ${
+        className={`grid gap-2.5 ${
           compact
             ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-5'
             : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4'
@@ -79,31 +107,47 @@ const VectorAxisStrip: React.FC<VectorAxisStripProps> = ({
             String(axis.trustCeiling || '').toLowerCase() === 'provisional';
           const normalized = hasNumeric ? clamp01(Number(axis.value)) : 0;
           const pct = Math.round(normalized * 100);
+          const activeSegments = hasNumeric ? Math.max(1, Math.round(normalized * 5)) : 0;
 
           const barColor = isMissing
-            ? 'bg-[#8B8275]/40'
+            ? 'bg-[#C9C3B8]'
             : isEvaluatedNonScalar
             ? isProvisional
-              ? 'bg-[#B8965A]/70'
-              : 'bg-[#4A453D]/45'
+              ? 'bg-[#B99A53]'
+              : 'bg-[#8D829F]'
+            : axis.polarity === 'constraint'
+            ? normalized >= 0.65
+              ? 'bg-[#A65349]'
+              : 'bg-[#C47C6E]'
             : isProvisional
-            ? 'bg-[#B8965A]'
-            : normalized >= 0.65
-            ? 'bg-[#2D6A4F]'
-            : normalized < 0.4
-            ? 'bg-[#7A3E36]'
-            : 'bg-[#4A453D]';
+            ? 'bg-[#B99A53]'
+            : normalized >= 0.7
+            ? 'bg-[#477D64]'
+            : normalized >= 0.45
+            ? 'bg-[#82A58A]'
+            : 'bg-[#C47C6E]';
 
+          const valueColor = isMissing
+            ? 'text-[#716B60]'
+            : isProvisional
+            ? 'text-[#7A5E21]'
+            : normalized >= 0.7
+            ? 'text-[#477D64]'
+            : normalized < 0.4
+            ? 'text-[#A65349]'
+            : 'text-[#302E29]';
+
+          const humanName = resolveHumanAxisName(axis);
           const tip = axis.detail
-            ? `${axis.id}: ${axis.detail}`
-            : `${axis.id} · ${humanizeAxisLabel(axis.label)} (${
+            ? `${axis.id} · ${humanName}: ${axis.detail}`
+            : `${axis.id} · ${humanName} (${
                 isMissing
                   ? axis.state === 'not_applicable'
                     ? 'Not Applicable'
                     : 'Blocked / Missing'
                   : isEvaluatedNonScalar
                   ? axis.displayValue || 'Non-scalar A08 vector'
-                  : `${normalized.toFixed(2)} / 1.00`
+                  : `${normalized.toFixed(2)} / 1.00 (${pct}%)`
               })`;
 
           return (
@@ -115,63 +159,90 @@ const VectorAxisStrip: React.FC<VectorAxisStripProps> = ({
                   isMissing
                     ? {
                         backgroundImage:
-                          'repeating-linear-gradient(-45deg, rgba(61,56,48,0.05) 0px, rgba(61,56,48,0.05) 4px, transparent 4px, transparent 8px)',
+                          'repeating-linear-gradient(-45deg, rgba(48,46,41,0.04) 0px, rgba(48,46,41,0.04) 4px, transparent 4px, transparent 8px)',
                       }
                     : undefined
                 }
-                className={`w-full rounded-xl border p-2.5 text-left transition-colors ${
+                className={`group w-full rounded-2xl border p-3 text-left transition-colors ${
                   isMissing
-                    ? 'border-[#3D3830]/15 bg-[#EAE3D7]/60'
-                    : 'border-[#3D3830]/12 bg-[#FAF7F2] hover:border-[#3D3830]/30'
+                    ? 'border-[#C9C3B8] bg-[#EBE5DA]/55'
+                    : 'border-[#DED6C8] bg-[#F7F4EE]/75 hover:border-[#A68B5E] hover:bg-[#FDFBF7]'
                 } ${onSelectAxis ? 'cursor-pointer' : 'cursor-default'}`}
               >
-                <div className="flex items-center justify-between gap-2 text-[11px]">
-                  <span className="font-['JetBrains_Mono',monospace] font-medium text-[#8B7355] truncate">
-                    {axis.id}
-                  </span>
-                  <span className="font-['JetBrains_Mono',monospace] tabular-nums font-medium text-[#3D3830] shrink-0 max-w-[115px] truncate">
-                    {isMissing
-                      ? axis.state === 'not_applicable'
-                        ? '—'
-                        : '∅'
-                      : hasNumeric
-                      ? normalized.toFixed(2)
-                      : axis.displayValue || 'A08'}
-                  </span>
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="text-[12.5px] font-semibold text-[#302E29] leading-snug truncate">
+                      {humanName}
+                    </p>
+                    <p className="font-['JetBrains_Mono',monospace] text-[10px] text-[#716B60] truncate">
+                      {axis.id}
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-1 shrink-0">
+                    <span
+                      className={`font-['JetBrains_Mono',monospace] tabular-nums text-[13px] font-semibold ${valueColor} max-w-[110px] truncate`}
+                    >
+                      {isMissing
+                        ? axis.state === 'not_applicable'
+                          ? '—'
+                          : '∅'
+                        : hasNumeric
+                        ? normalized.toFixed(2)
+                        : axis.displayValue || 'A08'}
+                    </span>
+                    {onSelectAxis && (
+                      <ArrowUpRight className="h-3 w-3 text-[#A68B5E] opacity-55 group-hover:opacity-100" />
+                    )}
+                  </div>
                 </div>
 
-                <p className="mt-0.5 text-[11px] font-medium text-[#5C5449] truncate">
-                  {humanizeAxisLabel(axis.label)}
-                </p>
+                {/* Segmented + Proportional Bar Visualization */}
+                {segmented && hasNumeric ? (
+                  <div className="mt-2.5 grid grid-cols-5 gap-1" aria-hidden="true">
+                    {[1, 2, 3, 4, 5].map((step) => (
+                      <div
+                        key={step}
+                        className={`h-1.5 rounded-full transition-colors ${
+                          step <= activeSegments ? barColor : 'bg-[#DED6C8]/80'
+                        }`}
+                      />
+                    ))}
+                  </div>
+                ) : (
+                  <div className="mt-2.5 h-1.5 w-full rounded-full bg-[#DED6C8]/80 overflow-hidden">
+                    {hasNumeric && (
+                      <div
+                        className={`h-full rounded-full transition-all duration-300 ${barColor}`}
+                        style={{ width: `${Math.max(4, pct)}%` }}
+                      />
+                    )}
+                    {isEvaluatedNonScalar && (
+                      <div className={`h-full w-full rounded-full ${barColor}`} />
+                    )}
+                  </div>
+                )}
 
-                <div className="mt-2 h-1.5 w-full rounded-full bg-[#3D3830]/10 overflow-hidden">
-                  {hasNumeric && (
-                    <div
-                      className={`h-full rounded-full transition-all duration-300 ${barColor}`}
-                      style={{ width: `${Math.max(4, pct)}%` }}
+                <div className="mt-2 flex items-center justify-between gap-1.5 text-[10.5px]">
+                  {axis.state === 'not_applicable' ? (
+                    <AvailabilityStateBadge state="not_applicable" compact />
+                  ) : isMissing ? (
+                    <AvailabilityStateBadge state="missing_input" compact />
+                  ) : isProvisional ? (
+                    <AvailabilityStateBadge
+                      state="provisional"
+                      label={isEvaluatedNonScalar ? 'Provisional · A08' : 'Provisional'}
+                      compact
                     />
+                  ) : (
+                    <span className="inline-flex items-center gap-1 text-[#477D64] font-medium">
+                      <span className="font-['JetBrains_Mono',monospace]">✓</span>
+                      <span>{isEvaluatedNonScalar ? 'Vector · A08' : 'Measured'}</span>
+                    </span>
                   )}
-                  {isEvaluatedNonScalar && (
-                    <div className={`h-full w-full rounded-full ${barColor}`} />
-                  )}
-                </div>
 
-                <div className="mt-1 flex items-center justify-between text-[10px] text-[#8B8275]">
-                  <span>
-                    {axis.state === 'not_applicable'
-                      ? '— N/A'
-                      : isMissing
-                      ? '∅ Missing'
-                      : isEvaluatedNonScalar
-                      ? isProvisional
-                        ? '~ Provisional · A08'
-                        : '✓ Vector · A08'
-                      : isProvisional
-                      ? '~ Provisional'
-                      : '✓ Measured'}
-                  </span>
                   {axis.trustCeiling && (
-                    <span className="font-['JetBrains_Mono',monospace] truncate max-w-[90px]">
+                    <span className="font-['JetBrains_Mono',monospace] text-[10px] text-[#716B60] truncate max-w-[85px]">
                       {axis.trustCeiling}
                     </span>
                   )}

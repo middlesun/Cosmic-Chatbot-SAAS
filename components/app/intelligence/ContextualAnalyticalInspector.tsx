@@ -1,8 +1,18 @@
-import React, { useEffect, useRef } from 'react';
-import { ArrowUpRight, ShieldAlert, X } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  ArrowUpRight,
+  ChevronDown,
+  Maximize2,
+  Minimize2,
+  ShieldAlert,
+  X,
+} from 'lucide-react';
+import AvailabilityStateBadge, { AvailabilityStateBanner } from './AvailabilityStateBadge';
 import DualChannelComparator from './DualChannelComparator';
 import EpistemicBadgeInline from './EpistemicBadgeInline';
+import ModificationLedgerView, { type ModificationFlowEntry } from './ModificationLedgerView';
 import {
+  resolvePillarAndView,
   sliceKeyToRoute,
   type ChartIntelligencePillarId,
   type ChartIntelligenceSliceKey,
@@ -25,6 +35,48 @@ export interface ContextualAnalyticalInspectorProps {
   ) => void;
 }
 
+interface DisclosureSectionProps {
+  title: string;
+  count?: number;
+  defaultOpen?: boolean;
+  children: React.ReactNode;
+}
+
+const DisclosureSection: React.FC<DisclosureSectionProps> = ({
+  title,
+  count,
+  defaultOpen = true,
+  children,
+}) => {
+  const [open, setOpen] = useState(defaultOpen);
+
+  return (
+    <section className="rounded-2xl border border-[#DED6C8] bg-[#F7F4EE]/60 overflow-hidden">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((prev) => !prev)}
+        className="flex w-full items-center justify-between gap-2 bg-[#FDFBF7] px-3.5 py-2.5 text-left hover:bg-[#F7F4EE] transition-colors cursor-pointer"
+      >
+        <span className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-[#716B60]">
+          <span>{title}</span>
+          {typeof count === 'number' && (
+            <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[#302E29]">
+              ({count})
+            </span>
+          )}
+        </span>
+        <ChevronDown
+          className={`h-3.5 w-3.5 text-[#716B60] transition-transform duration-150 ${
+            open ? 'rotate-0' : '-rotate-90'
+          }`}
+        />
+      </button>
+      {open && <div className="border-t border-[#DED6C8]/80 p-3.5 space-y-2.5">{children}</div>}
+    </section>
+  );
+};
+
 const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps> = ({
   isOpen,
   loading,
@@ -36,9 +88,13 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
   onCrossNavigate,
 }) => {
   const touchStartYRef = useRef<number | null>(null);
+  const [mobileExpanded, setMobileExpanded] = useState(false);
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) {
+      setMobileExpanded(false);
+      return;
+    }
     const handleKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         onClose();
@@ -59,12 +115,55 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
     const endY = e.changedTouches[0]?.clientY ?? touchStartYRef.current;
     if (endY - touchStartYRef.current > 75) {
       onClose();
+    } else if (touchStartYRef.current - endY > 65) {
+      setMobileExpanded(true);
     }
     touchStartYRef.current = null;
   };
 
   const supCount = data?.supportingVsConstraining.supporting.length ?? 0;
   const conCount = data?.supportingVsConstraining.constraining.length ?? 0;
+
+  const modificationEntries: ModificationFlowEntry[] = (data?.modificationTrail || []).map(
+    (m, idx) => {
+      const ruleLower = String(m.ruleType || '').toLowerCase();
+      const mechType: ModificationFlowEntry['mechanismType'] = ruleLower.includes('i06')
+        ? 'I06_independent_compensation'
+        : ruleLower.includes('i05') || ruleLower.includes('cancel')
+        ? 'I05_cancellation'
+        : ruleLower.includes('atten')
+        ? 'attenuation'
+        : 'none';
+      return {
+        id: `${m.mechanismId}-${idx}`,
+        entityLabel: data?.target.label || activeRef || 'Entity',
+        mechanismLabel: m.mechanismId,
+        mechanismType: mechType,
+        originalCondition: {
+          statusLabel: m.preState,
+        },
+        reinforcementOrCancellation: {
+          applied: mechType === 'I05_cancellation',
+          ruleLabel: m.ruleType.replace(/_/g, ' '),
+          summary: mechType === 'I05_cancellation' ? m.description : undefined,
+        },
+        independentCompensation: {
+          applied: mechType === 'I06_independent_compensation',
+          ruleLabel: m.ruleType.replace(/_/g, ' '),
+          summary: mechType === 'I06_independent_compensation' ? m.description : undefined,
+        },
+        remainingConstraints: {
+          summary:
+            mechType === 'attenuation' || mechType === 'none'
+              ? m.description
+              : 'Residual state preserved alongside baseline tension.',
+        },
+        residualState: {
+          statusLabel: m.postState,
+        },
+      };
+    }
+  );
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end items-end md:items-stretch">
@@ -75,12 +174,16 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
         className="fixed inset-0 bg-[#1F2229]/30 backdrop-blur-[1px] transition-opacity"
       />
 
-      {/* Responsive Container: Mobile full-height bottom sheet / Desktop 360px right slide-over */}
+      {/* Responsive Container: Mobile bottom sheet / full-height panel · Desktop 420px right drawer */}
       <aside
         role="dialog"
         aria-modal="true"
         aria-label="Contextual Analytical Inspector"
-        className="relative z-10 flex w-full flex-col bg-[#FDFBF7] text-[#3D3830] shadow-2xl max-h-[90dvh] rounded-t-3xl border-t border-[#3D3830]/15 md:h-full md:max-h-full md:w-[360px] md:rounded-none md:border-t-0 md:border-l md:border-[#3D3830]/15"
+        className={`relative z-10 flex w-full flex-col bg-[#FDFBF7] text-[#302E29] shadow-2xl transition-all duration-200 ${
+          mobileExpanded
+            ? 'h-[100dvh] rounded-none'
+            : 'max-h-[90dvh] rounded-t-3xl border-t border-[#DED6C8]'
+        } md:h-full md:max-h-full md:w-[420px] md:rounded-none md:border-t-0 md:border-l md:border-[#DED6C8]`}
       >
         {/* Mobile swipe-down drag bar */}
         <div
@@ -88,114 +191,132 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
           onTouchEnd={handleTouchEnd}
           className="md:hidden flex justify-center pt-2.5 pb-1 cursor-grab"
         >
-          <span className="h-1 w-10 rounded-full bg-[#3D3830]/20" />
+          <span className="h-1 w-10 rounded-full bg-[#DED6C8]" />
         </div>
 
         {/* Inspector Header */}
-        <div className="flex items-start justify-between gap-3 border-b border-[#3D3830]/12 px-4 py-3.5 sm:px-5">
+        <div className="flex items-start justify-between gap-3 border-b border-[#DED6C8] px-4 py-3.5 sm:px-5">
           <div className="min-w-0 space-y-1">
-            <p className="font-['JetBrains_Mono',monospace] text-[10px] uppercase tracking-wider text-[#8B7355] truncate">
-              Contextual Inspector · {activeRef || 'Entity'}
+            <p className="font-['JetBrains_Mono',monospace] text-[10px] uppercase tracking-wider text-[#A68B5E] truncate">
+              Analytical Lineage · {activeRef || 'Entity'}
             </p>
-            <h2 className="font-['Cormorant_Garamond',serif] text-2xl font-medium text-[#3D3830] truncate">
+            <h2 className="font-['Manrope',sans-serif] text-xl font-semibold tracking-tight text-[#302E29] truncate">
               {data?.target.label || (loading ? 'Resolving Lineage...' : 'Analytical Trace')}
             </h2>
             {data?.target.subtitle && (
-              <p className="text-[11px] text-[#8B8275] leading-snug">{data.target.subtitle}</p>
+              <p className="text-[11.5px] text-[#716B60] leading-snug">{data.target.subtitle}</p>
             )}
           </div>
 
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close contextual analytical inspector"
-            className="inline-flex h-[44px] w-[44px] md:h-9 md:w-9 shrink-0 items-center justify-center rounded-xl border border-[#3D3830]/12 bg-[#FAF7F2] text-[#5C5449] hover:border-[#3D3830]/35 hover:text-[#3D3830] transition-colors cursor-pointer"
-          >
-            <X className="h-4 w-4" />
-          </button>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => setMobileExpanded((prev) => !prev)}
+              aria-label={mobileExpanded ? 'Collapse sheet height' : 'Expand full height'}
+              className="md:hidden inline-flex h-[44px] w-[44px] items-center justify-center rounded-xl border border-[#DED6C8] bg-[#F7F4EE] text-[#716B60] hover:text-[#302E29] cursor-pointer"
+            >
+              {mobileExpanded ? (
+                <Minimize2 className="h-4 w-4" />
+              ) : (
+                <Maximize2 className="h-4 w-4" />
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close contextual analytical inspector"
+              className="inline-flex h-[44px] w-[44px] md:h-9 md:w-9 items-center justify-center rounded-xl border border-[#DED6C8] bg-[#F7F4EE] text-[#716B60] hover:border-[#A68B5E] hover:text-[#302E29] transition-colors cursor-pointer"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
         </div>
 
-        {/* Scrollable 6-Section Lineage Body */}
-        <div className="flex-1 overflow-y-auto px-4 py-4 sm:px-5 space-y-5 text-xs">
+        {/* Scrollable Progressive-Disclosure Body */}
+        <div className="flex-1 overflow-y-auto px-4 py-4 sm:px-5 space-y-3.5 text-xs">
           {loading && (
             <div className="space-y-3 py-6">
-              <div className="h-4 w-2/3 animate-pulse rounded bg-[#EAE3D7]" />
-              <div className="h-20 w-full animate-pulse rounded-2xl bg-[#F1ECE3]" />
-              <div className="h-24 w-full animate-pulse rounded-2xl bg-[#F1ECE3]" />
+              <div className="h-4 w-2/3 animate-pulse rounded bg-[#EBE5DA]" />
+              <div className="h-20 w-full animate-pulse rounded-2xl bg-[#EBE5DA]/75" />
+              <div className="h-24 w-full animate-pulse rounded-2xl bg-[#EBE5DA]/75" />
             </div>
           )}
 
           {error && !loading && (
-            <div className="rounded-2xl border border-[#7A3E36]/25 bg-[#7A3E36]/[0.05] p-4 text-[#7A3E36]">
-              <p className="font-medium">Unable to inspect lineage</p>
-              <p className="mt-1 text-[#5C5449]">{error}</p>
-            </div>
+            <AvailabilityStateBanner
+              state="failed_retry"
+              title="Unable to Inspect Lineage"
+              message={error}
+              onRetry={activeRef ? () => onInspectEntity(activeRef) : undefined}
+              retryLabel="Retry Lineage"
+            />
           )}
 
           {data && !loading && (
             <>
-              {/* 1. Metric Definition & Epistemic Badge */}
-              <section className="space-y-2">
+              {/* 1. Plain-English Summary & Epistemic Standing */}
+              <DisclosureSection title="1 · Plain-English Summary & Significance" defaultOpen>
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[#8B8275]">
-                    1 · Metric Definition & Epistemics
-                  </h3>
+                  <EpistemicBadgeInline envelope={data.epistemic} />
+                  <span className="font-['JetBrains_Mono',monospace] text-[10px] text-[#716B60]">
+                    {data.metricDefinition.measurementState} · {data.metricDefinition.trustCeiling}
+                  </span>
                 </div>
-                <EpistemicBadgeInline envelope={data.epistemic} />
-                <div className="rounded-2xl border border-[#3D3830]/10 bg-[#FAF7F2] p-3.5 space-y-2">
-                  <p className="text-[#3D3830] leading-relaxed">{data.metricDefinition.summary}</p>
-                  <div className="flex flex-wrap gap-x-3 gap-y-1 font-['JetBrains_Mono',monospace] text-[10px] text-[#8B8275]">
-                    <span>State: {data.metricDefinition.measurementState}</span>
-                    <span>·</span>
-                    <span>Ceiling: {data.metricDefinition.trustCeiling}</span>
-                  </div>
-                  {data.metricDefinition.conventionBindings.length > 0 && (
-                    <p className="text-[11px] text-[#5C5449]">
-                      Bindings: {data.metricDefinition.conventionBindings.join(' · ')}
-                    </p>
-                  )}
-                </div>
-              </section>
+                <p className="text-[12.5px] text-[#302E29] leading-relaxed">
+                  {data.metricDefinition.summary}
+                </p>
+                {data.metricDefinition.conventionBindings.length > 0 && (
+                  <p className="text-[11px] text-[#716B60]">
+                    Conventions: {data.metricDefinition.conventionBindings.join(' · ')}
+                  </p>
+                )}
+              </DisclosureSection>
 
-              {/* 2. Contributing Observations & Provenance */}
-              <section className="space-y-2">
-                <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[#8B8275]">
-                  2 · Observations & Provenance ({data.evidenceObservations.length})
-                </h3>
+              {/* 2. Contributing Dimensions & Observations */}
+              <DisclosureSection
+                title="2 · Dimensions & Observations"
+                count={data.evidenceObservations.length}
+                defaultOpen
+              >
                 {data.evidenceObservations.length === 0 ? (
-                  <p className="text-[#8B8275]">No discrete observation records attached.</p>
+                  <AvailabilityStateBadge
+                    state="evaluated_absent"
+                    label="No discrete observations attached"
+                  />
                 ) : (
                   <div className="space-y-2">
                     {data.evidenceObservations.map((ev) => (
                       <div
                         key={ev.evidenceId}
-                        className="rounded-2xl border border-[#3D3830]/10 bg-[#FAF7F2] p-3 space-y-1"
+                        className="rounded-xl border border-[#DED6C8] bg-[#FDFBF7] p-3 space-y-1"
                       >
                         <div className="flex items-center justify-between gap-2">
-                          <span className="font-medium text-[#3D3830]">{ev.label}</span>
-                          <span className="font-['JetBrains_Mono',monospace] text-[10px] text-[#8B7355] shrink-0">
+                          <span className="font-semibold text-[#302E29]">{ev.label}</span>
+                          <span className="font-['JetBrains_Mono',monospace] text-[10px] text-[#A68B5E] shrink-0">
                             {ev.code}
                           </span>
                         </div>
-                        <p className="text-[#5C5449] leading-snug">{ev.valueSummary}</p>
-                        <p className="font-['JetBrains_Mono',monospace] text-[10px] text-[#8B8275]">
+                        <p className="text-[#302E29]/85 leading-snug">{ev.valueSummary}</p>
+                        <p className="font-['JetBrains_Mono',monospace] text-[10px] text-[#716B60]">
                           Source: {ev.sourceDataset} · {ev.trust}
                         </p>
                       </div>
                     ))}
                   </div>
                 )}
-              </section>
+              </DisclosureSection>
 
-              {/* 3. Supporting vs Constraining & Modification Trail (I05 vs I06) */}
-              <section className="space-y-2.5">
-                <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[#8B8275]">
-                  3 · Dual Channels & Modifications
-                </h3>
+              {/* 3. Supporting vs Constraining Evidence */}
+              <DisclosureSection
+                title="3 · Supporting vs. Constraining Evidence"
+                count={supCount + conCount}
+                defaultOpen
+              >
                 <DualChannelComparator
                   mode="support_constraint"
                   supportValue={supCount}
-                  supportLabel="Supporting Observations"
+                  supportLabel="Supporting Signals"
                   constraintValue={conCount}
                   constraintLabel="Constraining Factors"
                 />
@@ -205,10 +326,10 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
                     {data.supportingVsConstraining.supporting.map((s, idx) => (
                       <div
                         key={idx}
-                        className="rounded-xl border border-[#2D6A4F]/20 bg-[#2D6A4F]/[0.04] px-3 py-2"
+                        className="rounded-xl border border-[#477D64]/25 bg-[#477D64]/[0.05] px-3 py-2"
                       >
-                        <p className="font-medium text-[#2D6A4F]">✓ {s.label}</p>
-                        <p className="mt-0.5 text-[#5C5449]">{s.detail}</p>
+                        <p className="font-semibold text-[#477D64]">✓ {s.label}</p>
+                        <p className="mt-0.5 text-[#716B60]">{s.detail}</p>
                       </div>
                     ))}
                   </div>
@@ -219,81 +340,69 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
                     {data.supportingVsConstraining.constraining.map((c, idx) => (
                       <div
                         key={idx}
-                        className="rounded-xl border border-[#7A3E36]/20 bg-[#7A3E36]/[0.04] px-3 py-2"
+                        className="rounded-xl border border-[#C47C6E]/35 bg-[#C47C6E]/[0.06] px-3 py-2"
                       >
-                        <p className="font-medium text-[#7A3E36]">− {c.label}</p>
-                        <p className="mt-0.5 text-[#5C5449]">{c.detail}</p>
+                        <p className="font-semibold text-[#A65349]">− {c.label}</p>
+                        <p className="mt-0.5 text-[#716B60]">{c.detail}</p>
                       </div>
                     ))}
                   </div>
                 )}
+              </DisclosureSection>
 
-                {data.modificationTrail.length > 0 && (
-                  <div className="space-y-1.5 pt-1">
-                    {data.modificationTrail.map((m, idx) => (
-                      <div
-                        key={idx}
-                        className="rounded-xl border border-[#3D3830]/10 bg-[#FAF7F2] p-2.5 space-y-1"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-medium text-[#3D3830]">{m.mechanismId}</span>
-                          <span className="font-['JetBrains_Mono',monospace] text-[10px] text-[#8B7355]">
-                            {m.ruleType.replace(/_/g, ' ')}
-                          </span>
-                        </div>
-                        <p className="text-[#5C5449]">{m.description}</p>
-                        <p className="font-['JetBrains_Mono',monospace] text-[10px] text-[#8B8275]">
-                          {m.preState} → {m.postState}
-                        </p>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </section>
+              {/* 4. Modification Ledger */}
+              <DisclosureSection
+                title="4 · Modification & Residual Trail"
+                count={modificationEntries.length}
+                defaultOpen={modificationEntries.length > 0}
+              >
+                <ModificationLedgerView
+                  entries={modificationEntries}
+                  compact
+                  emptyMessage="No cancellation, attenuation, or independent compensation trails apply to this entity."
+                />
+              </DisclosureSection>
 
-              {/* 4. Mathematical & Scale Rules */}
-              <section className="space-y-2">
-                <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[#8B8275]">
-                  4 · Mathematical & Non-Collapse Rules
-                </h3>
-                <div className="rounded-2xl border border-[#3D3830]/10 bg-[#FAF7F2] p-3 space-y-1.5">
-                  <p className="font-['JetBrains_Mono',monospace] text-[11px] text-[#3D3830]">
+              {/* 5. Calculation Conventions & Limitations */}
+              <DisclosureSection
+                title="5 · Calculation Conventions & Limitations"
+                defaultOpen={
+                  data.dependabilityAndCaveats.issuesTriggered.length > 0 ||
+                  data.dependabilityAndCaveats.oarRefs.length > 0
+                }
+              >
+                <div className="rounded-xl border border-[#DED6C8] bg-[#FDFBF7] p-3 space-y-1.5">
+                  <p className="font-['JetBrains_Mono',monospace] text-[10.5px] text-[#302E29]">
                     Scale: {data.mathematicalScaleRules.scaleRange}
                   </p>
-                  <p className="text-[#5C5449]">
+                  <p className="text-[#716B60]">
                     Composite Authorized:{' '}
-                    <span className="font-['JetBrains_Mono',monospace] font-medium text-[#7A3E36]">
+                    <span className="font-['JetBrains_Mono',monospace] font-semibold text-[#A65349]">
                       false
                     </span>{' '}
                     — {data.mathematicalScaleRules.compositeNote}
                   </p>
                   {data.mathematicalScaleRules.guardRules.map((rule, i) => (
-                    <p key={i} className="text-[11px] text-[#8B8275]">
+                    <p key={i} className="text-[11px] text-[#716B60]">
                       • {rule}
                     </p>
                   ))}
                 </div>
-              </section>
 
-              {/* 5. Dependability Lineage & Caveats */}
-              <section className="space-y-2">
-                <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[#8B8275]">
-                  5 · Dependability Lineage & Caveats
-                </h3>
-                <div className="rounded-2xl border border-[#B8965A]/25 bg-[#F7F0E2]/60 p-3 space-y-1.5">
+                <div className="rounded-xl border border-[#B99A53]/30 bg-[#B99A53]/[0.07] p-3 space-y-1.5">
                   {data.dependabilityAndCaveats.issuesTriggered.length === 0 &&
                   data.dependabilityAndCaveats.sensitivityNotes.length === 0 ? (
-                    <p className="text-[#5C5449]">No dependency warnings triggered.</p>
+                    <p className="text-[#716B60]">No birth-data or boundary warnings triggered.</p>
                   ) : (
                     <>
                       {data.dependabilityAndCaveats.issuesTriggered.map((iss, i) => (
-                        <p key={`iss-${i}`} className="flex items-start gap-1.5 text-[#3D3830]">
-                          <ShieldAlert className="h-3.5 w-3.5 text-[#B8965A] shrink-0 mt-0.5" />
+                        <p key={`iss-${i}`} className="flex items-start gap-1.5 text-[#302E29]">
+                          <ShieldAlert className="h-3.5 w-3.5 text-[#B99A53] shrink-0 mt-0.5" />
                           <span>{iss}</span>
                         </p>
                       ))}
                       {data.dependabilityAndCaveats.sensitivityNotes.map((note, i) => (
-                        <p key={`sens-${i}`} className="text-[#5C5449]">
+                        <p key={`sens-${i}`} className="text-[#716B60]">
                           • {note}
                         </p>
                       ))}
@@ -301,15 +410,15 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
                   )}
                   {data.dependabilityAndCaveats.oarRefs.length > 0 && (
                     <div className="flex flex-wrap items-center gap-1.5 pt-1.5">
-                      <span className="font-['JetBrains_Mono',monospace] text-[10px] text-[#8B8275]">
-                        OAR Refs:
+                      <span className="font-['JetBrains_Mono',monospace] text-[10px] text-[#716B60]">
+                        Diagnostic Refs:
                       </span>
                       {data.dependabilityAndCaveats.oarRefs.map((ref) => (
                         <button
                           key={ref}
                           type="button"
                           onClick={() => onInspectEntity(ref.startsWith('oar:') ? ref : `oar:${ref}`)}
-                          className="inline-flex items-center rounded-md border border-dashed border-[#5D3A58]/50 bg-[#F6EEF4] px-1.5 py-0.5 font-['JetBrains_Mono',monospace] text-[10px] font-medium text-[#5D3A58] hover:border-[#5D3A58] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                          className="inline-flex items-center rounded-md border border-dashed border-[#5D3A58]/50 bg-[#F6EEF4] px-1.5 py-0.5 font-['JetBrains_Mono',monospace] text-[10px] font-medium text-[#5D3A58] hover:border-[#5D3A58] transition-colors cursor-pointer"
                         >
                           {ref}
                         </button>
@@ -317,46 +426,45 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
                     </div>
                   )}
                 </div>
-              </section>
+              </DisclosureSection>
 
-              {/* 6. Cross-Navigation Links */}
+              {/* 6. Cross-Navigation Links (Normalized to 16-Category Taxonomy) */}
               {data.crossLinks.length > 0 && (
-                <section className="space-y-2 pb-4">
-                  <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[#8B8275]">
-                    6 · Cross-Navigation
+                <section className="space-y-2 pt-1 pb-4">
+                  <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[#716B60]">
+                    6 · Related Analytical Destinations
                   </h3>
-                  <div className="flex flex-wrap gap-2">
+                  <div className="grid grid-cols-1 gap-2">
                     {data.crossLinks.map((link, idx) => {
-                      const fallbackRoute = sliceKeyToRoute(link.view as ChartIntelligenceSliceKey);
-                      const pillarId = (link.pillar || fallbackRoute.pillar) as ChartIntelligencePillarId;
-                      const viewId = (
-                        link.view === 'yogas_doshas'
-                          ? 'yogas-doshas'
-                          : link.view === 'overview'
-                          ? 'synthesis'
-                          : link.view === 'structural'
-                          ? 'criticality'
-                          : link.view === 'deliverability'
-                          ? 'pathways'
-                          : link.view === 'temporal'
-                          ? 'clocks'
-                          : link.view || fallbackRoute.view
-                      ) as ChartIntelligenceViewId;
+                      const fallbackRoute = sliceKeyToRoute(
+                        link.view as ChartIntelligenceSliceKey
+                      );
+                      const resolved = resolvePillarAndView(
+                        link.pillar || fallbackRoute.pillar,
+                        link.view || fallbackRoute.view
+                      );
 
                       return (
                         <button
                           key={idx}
                           type="button"
                           onClick={() => {
-                            onCrossNavigate(pillarId, viewId, link.entityRef);
+                            onCrossNavigate(resolved.pillar.id, resolved.view.id, link.entityRef);
                             if (link.entityRef) {
                               onInspectEntity(link.entityRef);
                             }
                           }}
-                          className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#3D3830]/15 bg-[#FAF7F2] px-3 py-1.5 text-xs font-medium text-[#3D3830] hover:border-[#4A453D] hover:bg-[#F1ECE3] transition-colors cursor-pointer"
+                          className="flex min-h-[42px] items-center justify-between gap-2 rounded-xl border border-[#DED6C8] bg-[#FDFBF7] px-3 py-2 text-left hover:border-[#A68B5E] hover:bg-[#E9DDC7]/35 transition-colors cursor-pointer"
                         >
-                          <span>{link.label}</span>
-                          <ArrowUpRight className="h-3.5 w-3.5 text-[#8B7355]" />
+                          <div className="min-w-0">
+                            <p className="text-xs font-semibold text-[#302E29] truncate">
+                              {link.label || resolved.view.label}
+                            </p>
+                            <p className="text-[10.5px] text-[#716B60] truncate">
+                              {resolved.pillar.label} / {resolved.view.label}
+                            </p>
+                          </div>
+                          <ArrowUpRight className="h-3.5 w-3.5 text-[#A68B5E] shrink-0" />
                         </button>
                       );
                     })}

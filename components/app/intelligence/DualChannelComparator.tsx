@@ -10,6 +10,7 @@ export interface DualChannelSupportConstraintProps {
   constraintValue: number; // 0..1 or count scale
   constraintSummary?: string;
   maxValue?: number;
+  prerequisites?: string[];
 }
 
 export interface DualChannelPotencyResidualProps {
@@ -24,6 +25,7 @@ export interface DualChannelPotencyResidualProps {
   residualStatusLabel?: string;
   residualSummary?: string;
   mechanismType: 'I05_cancellation' | 'I06_independent_compensation' | 'attenuation' | 'none';
+  prerequisites?: string[];
 }
 
 export type DualChannelComparatorProps =
@@ -42,65 +44,76 @@ const DualChannelComparator: React.FC<DualChannelComparatorProps> = (props) => {
     const conPct = pctWidth(props.constraintValue, maxVal);
 
     return (
-      <div className="rounded-2xl border border-[#3D3830]/12 bg-[#FAF7F2] p-3.5 space-y-2.5">
+      <div className="rounded-2xl border border-[#DED6C8] bg-[#F7F4EE]/80 p-3.5 space-y-3">
         {props.title && (
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-xs font-medium text-[#3D3830]">{props.title}</p>
-            <span className="text-[10px] font-['JetBrains_Mono',monospace] text-[#8B8275]">
-              Non-cancelling D_S / D_C
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs font-semibold text-[#302E29]">{props.title}</p>
+            <span className="text-[10px] font-['JetBrains_Mono',monospace] text-[#716B60]">
+              Independent D_S ≠ D_C
             </span>
           </div>
         )}
 
-        <div className="space-y-2">
-          <div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {/* Supporting Channel */}
+          <div className="rounded-xl border border-[#477D64]/25 bg-[#FDFBF7] p-2.5 space-y-1.5">
             <div className="flex items-center justify-between text-[11px]">
-              <span className="inline-flex items-center gap-1 font-medium text-[#2D6A4F]">
-                <span aria-hidden="true" className="font-['JetBrains_Mono',monospace] font-bold">+</span>
-                <span>{props.supportLabel || 'Supporting Channel (D_S)'}</span>
+              <span className="inline-flex items-center gap-1 font-semibold text-[#477D64]">
+                <span aria-hidden="true" className="font-['JetBrains_Mono',monospace]">
+                  +
+                </span>
+                <span>{props.supportLabel || 'Support (D_S)'}</span>
               </span>
-              <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[#2D6A4F]">
+              <span className="font-['JetBrains_Mono',monospace] tabular-nums font-semibold text-[#477D64]">
                 {Number.isInteger(props.supportValue)
                   ? props.supportValue
                   : props.supportValue.toFixed(2)}
               </span>
             </div>
-            <div className="mt-1 h-2 w-full rounded-full bg-[#2D6A4F]/10 overflow-hidden">
+            <div className="h-2 w-full rounded-full bg-[#477D64]/12 overflow-hidden">
               <div
-                className="h-full rounded-full bg-[#2D6A4F] transition-all duration-300"
+                className="h-full rounded-full bg-[#477D64] transition-all duration-300"
                 style={{ width: `${props.supportValue > 0 ? Math.max(6, supPct) : 0}%` }}
               />
             </div>
             {props.supportSummary && (
-              <p className="mt-1 text-[11px] text-[#5C5449] leading-snug">{props.supportSummary}</p>
+              <p className="text-[11px] text-[#716B60] leading-snug">{props.supportSummary}</p>
             )}
           </div>
 
-          <div>
+          {/* Constraining Channel */}
+          <div className="rounded-xl border border-[#C47C6E]/35 bg-[#FDFBF7] p-2.5 space-y-1.5">
             <div className="flex items-center justify-between text-[11px]">
-              <span className="inline-flex items-center gap-1 font-medium text-[#7A3E36]">
-                <span aria-hidden="true" className="font-['JetBrains_Mono',monospace] font-bold">−</span>
-                <span>{props.constraintLabel || 'Constraining Channel (D_C)'}</span>
+              <span className="inline-flex items-center gap-1 font-semibold text-[#A65349]">
+                <span aria-hidden="true" className="font-['JetBrains_Mono',monospace]">
+                  −
+                </span>
+                <span>{props.constraintLabel || 'Constraint (D_C)'}</span>
               </span>
-              <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[#7A3E36]">
+              <span className="font-['JetBrains_Mono',monospace] tabular-nums font-semibold text-[#A65349]">
                 {Number.isInteger(props.constraintValue)
                   ? props.constraintValue
                   : props.constraintValue.toFixed(2)}
               </span>
             </div>
-            <div className="mt-1 h-2 w-full rounded-full bg-[#7A3E36]/10 overflow-hidden">
+            <div className="h-2 w-full rounded-full bg-[#C47C6E]/15 overflow-hidden">
               <div
-                className="h-full rounded-full bg-[#7A3E36] transition-all duration-300"
+                className="h-full rounded-full bg-[#C47C6E] transition-all duration-300"
                 style={{ width: `${props.constraintValue > 0 ? Math.max(6, conPct) : 0}%` }}
               />
             </div>
             {props.constraintSummary && (
-              <p className="mt-1 text-[11px] text-[#5C5449] leading-snug">
-                {props.constraintSummary}
-              </p>
+              <p className="text-[11px] text-[#716B60] leading-snug">{props.constraintSummary}</p>
             )}
           </div>
         </div>
+
+        {props.prerequisites && props.prerequisites.length > 0 && (
+          <div className="border-t border-[#DED6C8] pt-2 text-[11px] text-[#716B60]">
+            <span className="font-medium text-[#302E29]">Prerequisites: </span>
+            <span>{props.prerequisites.join(' · ')}</span>
+          </div>
+        )}
       </div>
     );
   }
@@ -111,17 +124,33 @@ const DualChannelComparator: React.FC<DualChannelComparatorProps> = (props) => {
   const resPct = resHasNum ? pctWidth(Number(props.residualValue), 1) : 0;
   const mechanismTag =
     props.mechanismType === 'I05_cancellation'
-      ? { glyph: '✓', label: 'I05 Qualified Cancellation', tone: 'text-[#2D6A4F] bg-[#E8F0EC] border-[#2D6A4F]/25' }
+      ? {
+          glyph: '✓',
+          label: 'I05 Qualified Cancellation',
+          tone: 'text-[#477D64] bg-[#477D64]/10 border-[#477D64]/30',
+        }
       : props.mechanismType === 'I06_independent_compensation'
-      ? { glyph: '◐', label: 'I06 Independent Compensation', tone: 'text-[#7D5E22] bg-[#F7F0E2] border-[#B8965A]/35' }
+      ? {
+          glyph: '◐',
+          label: 'I06 Independent Compensation',
+          tone: 'text-[#7A5E21] bg-[#B99A53]/12 border-[#B99A53]/35',
+        }
       : props.mechanismType === 'attenuation'
-      ? { glyph: '~', label: 'Attenuation Applied', tone: 'text-[#5C5449] bg-[#F1ECE3] border-[#3D3830]/20' }
-      : { glyph: '◆', label: 'Baseline Unmodified', tone: 'text-[#5C5449] bg-[#F1ECE3] border-[#3D3830]/15' };
+      ? {
+          glyph: '~',
+          label: 'Attenuation Applied',
+          tone: 'text-[#718B9B] bg-[#718B9B]/10 border-[#718B9B]/30',
+        }
+      : {
+          glyph: '◆',
+          label: 'Baseline Unmodified',
+          tone: 'text-[#716B60] bg-[#EBE5DA]/70 border-[#DED6C8]',
+        };
 
   return (
-    <div className="rounded-2xl border border-[#3D3830]/12 bg-[#FAF7F2] p-3.5 space-y-2.5">
+    <div className="rounded-2xl border border-[#DED6C8] bg-[#F7F4EE]/80 p-3.5 space-y-2.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        {props.title && <p className="text-xs font-medium text-[#3D3830]">{props.title}</p>}
+        {props.title && <p className="text-xs font-semibold text-[#302E29]">{props.title}</p>}
         <span
           className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[10px] font-medium ${mechanismTag.tone}`}
         >
@@ -132,65 +161,72 @@ const DualChannelComparator: React.FC<DualChannelComparatorProps> = (props) => {
 
       <div className="space-y-2">
         <div>
-          <div className="flex items-center justify-between gap-2 text-[11px] text-[#5C5449]">
+          <div className="flex items-center justify-between gap-2 text-[11px] text-[#716B60]">
             <span>{props.originalLabel || 'Original Baseline Potency (Preserved)'}</span>
             <span className="font-['JetBrains_Mono',monospace] tabular-nums capitalize">
               {origHasNum ? `${Math.round(origPct)}%` : props.originalStatusLabel || 'Categorical'}
             </span>
           </div>
           {origHasNum ? (
-            <div className="mt-1 h-2.5 w-full rounded-full border border-dashed border-[#3D3830]/35 bg-transparent p-0.5">
+            <div className="mt-1 h-2.5 w-full rounded-full border border-dashed border-[#C47C6E]/60 bg-transparent p-0.5">
               <div
-                className="h-full rounded-full border border-[#3D3830]/45 bg-transparent"
+                className="h-full rounded-full border border-[#A65349]/55 bg-transparent"
                 style={{ width: `${Math.max(4, origPct)}%` }}
               />
             </div>
           ) : (
-            <div className="mt-1 h-2 w-full rounded-full border border-dashed border-[#3D3830]/25 bg-[#3D3830]/[0.03]" />
+            <div className="mt-1 h-2 w-full rounded-full border border-dashed border-[#C9C3B8] bg-[#302E29]/[0.03]" />
           )}
           {props.originalSummary && (
-            <p className="mt-1 text-[11px] text-[#8B8275]">{props.originalSummary}</p>
+            <p className="mt-1 text-[11px] text-[#716B60]">{props.originalSummary}</p>
           )}
         </div>
 
         <div>
-          <div className="flex items-center justify-between gap-2 text-[11px] text-[#3D3830] font-medium">
+          <div className="flex items-center justify-between gap-2 text-[11px] text-[#302E29] font-medium">
             <span>{props.residualLabel || 'Residual Condition'}</span>
             <span className="font-['JetBrains_Mono',monospace] tabular-nums capitalize">
               {resHasNum ? `${Math.round(resPct)}%` : props.residualStatusLabel || 'Categorical'}
             </span>
           </div>
           {resHasNum ? (
-            <div className="mt-1 h-2.5 w-full rounded-full bg-[#3D3830]/10 overflow-hidden">
+            <div className="mt-1 h-2.5 w-full rounded-full bg-[#DED6C8]/75 overflow-hidden">
               <div
                 className={`h-full rounded-full transition-all duration-300 ${
                   props.mechanismType === 'I05_cancellation'
-                    ? 'bg-[#2D6A4F]'
+                    ? 'bg-[#477D64]'
                     : props.mechanismType === 'I06_independent_compensation'
-                    ? 'bg-[#B8965A]'
-                    : 'bg-[#7A3E36]'
+                    ? 'bg-[#B99A53]'
+                    : 'bg-[#C47C6E]'
                 }`}
                 style={{ width: `${Math.max(4, resPct)}%` }}
               />
             </div>
           ) : (
-            <div className="mt-1 h-2 w-full rounded-full bg-[#3D3830]/10 overflow-hidden">
+            <div className="mt-1 h-2 w-full rounded-full bg-[#DED6C8]/75 overflow-hidden">
               <div
-                className={`h-full w-full opacity-45 ${
+                className={`h-full w-full opacity-55 ${
                   props.mechanismType === 'I05_cancellation'
-                    ? 'bg-[#2D6A4F]'
+                    ? 'bg-[#477D64]'
                     : props.mechanismType === 'I06_independent_compensation'
-                    ? 'bg-[#B8965A]'
-                    : 'bg-[#7A3E36]'
+                    ? 'bg-[#B99A53]'
+                    : 'bg-[#C47C6E]'
                 }`}
               />
             </div>
           )}
           {props.residualSummary && (
-            <p className="mt-1 text-[11px] text-[#5C5449]">{props.residualSummary}</p>
+            <p className="mt-1 text-[11px] text-[#716B60]">{props.residualSummary}</p>
           )}
         </div>
       </div>
+
+      {props.prerequisites && props.prerequisites.length > 0 && (
+        <div className="border-t border-[#DED6C8] pt-2 text-[11px] text-[#716B60]">
+          <span className="font-medium text-[#302E29]">Prerequisites: </span>
+          <span>{props.prerequisites.join(' · ')}</span>
+        </div>
+      )}
     </div>
   );
 };

@@ -289,6 +289,150 @@ function projectDependabilitySlice(engine: ChartIntelligenceEngineResult): Proje
   };
 }
 
+function buildRelationalSummary(engine: ChartIntelligenceEngineResult): Record<string, unknown> {
+  const { k01ToK07, compiledChart } = engine;
+  const k04 = k01ToK07?.k04Relational;
+  const edges = k04?.nig.edges ?? [];
+  const vedicPlanets = compiledChart?.layerBMaster.frames.vedicLahiri.data?.planets ?? [];
+  const kpPlanets = compiledChart?.layerBMaster.frames.kpPlacidus.data?.planets ?? [];
+
+  const panchadhaMaitriPairs = edges
+    .filter(
+      (e) =>
+        e.chartFrame === 'vedic_lahiri' &&
+        e.family === 'compatibility' &&
+        e.relationshipType === 'panchadha_maitri_compound'
+    )
+    .map((e) => ({
+      source: e.sourceEntityId.replace(/^(planet|ascendant):/, ''),
+      target: e.targetEntityId.replace(/^(planet|ascendant):/, ''),
+      compoundRelation: String(e.attributes?.compoundRelation ?? 'Neutral'),
+      compoundScore:
+        typeof e.attributes?.compoundScore === 'number' ? e.attributes.compoundScore : null,
+      naturalRelation: String(e.attributes?.naturalRelation ?? ''),
+      tatkalikaIsFriend:
+        typeof e.attributes?.tatkalikaIsFriend === 'boolean'
+          ? e.attributes.tatkalikaIsFriend
+          : null,
+      tatkalikaHouseFromSource:
+        typeof e.attributes?.tatkalikaHouseFromSource === 'number'
+          ? e.attributes.tatkalikaHouseFromSource
+          : null,
+    }));
+
+  const grahaDrishtiEdges = edges
+    .filter(
+      (e) =>
+        e.chartFrame === 'vedic_lahiri' &&
+        e.family === 'aspect' &&
+        (e.relationshipType === 'parashari_graha_drishti' ||
+          e.relationshipType === 'parashari_house_drishti')
+    )
+    .map((e) => ({
+      relationshipId: e.relationshipId,
+      relationshipType: e.relationshipType,
+      source: e.sourceEntityId.replace(/^(planet|ascendant):/, ''),
+      target: e.targetEntityId.replace(/^(planet|ascendant|house):/, ''),
+      targetEntityRef: e.targetEntityId,
+      targetKind: e.targetEntityId.startsWith('house:') ? ('house' as const) : ('planet' as const),
+      sourceHouse:
+        typeof e.attributes?.sourceHouse === 'number' ? e.attributes.sourceHouse : null,
+      targetHouse:
+        typeof e.attributes?.targetHouse === 'number' ? e.attributes.targetHouse : null,
+      drishtiType: String(e.attributes?.drishtiType ?? '7th_full'),
+    }));
+
+  const subjectFootprints = k04?.p08InfluenceFootprint?.subjectFootprints;
+  const allGrahas = [...Q02_CLASSICAL_PLANETS, ...Q02_LUNAR_NODES];
+  const planetHouseFootprintMatrix = allGrahas.map((planet) => {
+    const fp = subjectFootprints?.[planet];
+    const occupiedSet = new Set<number>();
+    const governedSet = new Set<number>();
+    const aspectedSet = new Set<number>();
+
+    const parseHouse = (entityRef: string): number | null => {
+      const m = entityRef.match(/^house:H?(\d+)$/i);
+      if (!m) return null;
+      const n = Number(m[1]);
+      return n >= 1 && n <= 12 ? n : null;
+    };
+
+    for (const l of fp?.directOccupancy ?? []) {
+      const h = parseHouse(l.targetEntityId);
+      if (h !== null) occupiedSet.add(h);
+    }
+    for (const l of fp?.governance ?? []) {
+      const h = parseHouse(l.targetEntityId);
+      if (h !== null) governedSet.add(h);
+    }
+    for (const l of fp?.aspects ?? []) {
+      if (l.directionRole === 'outgoing') {
+        const h = parseHouse(l.targetEntityId);
+        if (h !== null) aspectedSet.add(h);
+      }
+    }
+
+    const houses = Array.from({ length: 12 }, (_, idx) => {
+      const h = idx + 1;
+      const types: Array<'occupied' | 'governed' | 'aspected'> = [];
+      if (occupiedSet.has(h)) types.push('occupied');
+      if (governedSet.has(h)) types.push('governed');
+      if (aspectedSet.has(h)) types.push('aspected');
+      return {
+        houseNumber: h,
+        types,
+        intensityCount: types.length,
+      };
+    });
+
+    return {
+      planet,
+      entityRef: `planet:${planet}`,
+      occupiedHouses: Array.from(occupiedSet).sort((a, b) => a - b),
+      governedHouses: Array.from(governedSet).sort((a, b) => a - b),
+      aspectedHouses: Array.from(aspectedSet).sort((a, b) => a - b),
+      aspectedPlanets: (fp?.aspects ?? [])
+        .filter((l) => l.directionRole === 'outgoing' && l.targetEntityId.startsWith('planet:'))
+        .map((l) => l.targetEntityId.replace(/^planet:/, '')),
+      associatedPlanets: (fp?.directAssociation ?? []).map((l) =>
+        l.counterpartyEntityId.replace(/^planet:/, '')
+      ),
+      uniqueConnectedD1Count: fp?.semanticCountBreakdown.d1Lahiri.uniqueConnectedEntityCount ?? 0,
+      indirectReachabilityCount: fp?.qualifiedIndirectRelationships.records.length ?? 0,
+      houses,
+    };
+  });
+
+  const d1Profiles = k04?.dispositorAnalysis?.primaryD1Frame?.subjectProfiles ?? {};
+  const stellarDependencies = allGrahas.map((planet) => {
+    const vedicPos = vedicPlanets.find((p) => String(p.name) === planet);
+    const kpPos = kpPlanets.find((p) => String(p.name) === planet);
+    const prof = d1Profiles[planet];
+    return {
+      planet,
+      entityRef: `planet:${planet}`,
+      sign: vedicPos?.sign ?? null,
+      house: vedicPos?.house ?? null,
+      nakshatra: vedicPos?.nakshatra ?? null,
+      pada: vedicPos?.pada ?? null,
+      nakshatraLord:
+        vedicPos?.nakshatraLord ??
+        prof?.properties.redundancy.nakshatraLordEntityId?.replace(/^planet:/, '') ??
+        null,
+      signDispositor: prof?.directDispositorSubject ?? null,
+      kpStarLord: kpPos?.starLord ?? vedicPos?.nakshatraLord ?? null,
+      kpSubLord: kpPos?.subLord ?? null,
+    };
+  });
+
+  return {
+    panchadhaMaitriPairs,
+    grahaDrishtiEdges,
+    planetHouseFootprintMatrix,
+    stellarDependencies,
+  };
+}
+
 function projectPlanetsSlice(
   engine: ChartIntelligenceEngineResult,
   houseFrame: ChartIntelligenceHouseFrame,
@@ -429,6 +573,13 @@ function projectPlanetsSlice(
       : [];
 
     const k03Ori = k01ToK07?.k03Authority.functionalOrientationProfiles?.[planet] ?? null;
+    const p08Fp = k01ToK07?.k04Relational.p08InfluenceFootprint?.subjectFootprints[planet];
+    const parseFpHouse = (ref: string): number | null => {
+      const m = ref.match(/^house:H?(\d+)$/i);
+      if (!m) return null;
+      const n = Number(m[1]);
+      return n >= 1 && n <= 12 ? n : null;
+    };
 
     return {
       entityRef,
@@ -444,6 +595,8 @@ function projectPlanetsSlice(
         dms: extractDms(asRecord(vedicPos)),
         nakshatra: vedicPos?.nakshatra ?? null,
         pada: vedicPos?.pada ?? null,
+        nakshatraLord: vedicPos?.nakshatraLord ?? null,
+        kpSubLord: kpPos?.subLord ?? null,
         d1House: vedicPos?.house ?? q02Compact?.positionalAndDivisionalCompact.d1House ?? null,
         sripatiHouse: bhavaPos?.house ?? q02Compact?.positionalAndDivisionalCompact.bhavaChalitHouse ?? null,
         kpHouse: kpPos?.house ?? q02Compact?.positionalAndDivisionalCompact.kpHouse ?? null,
@@ -479,6 +632,29 @@ function projectPlanetsSlice(
         orientation: r.orientation,
         deliverabilityStatus: r.deliverabilityStatus,
       })),
+      houseFootprint: p08Fp
+        ? {
+            occupiedHouses: p08Fp.directOccupancy
+              .map((l) => parseFpHouse(l.targetEntityId))
+              .filter((h): h is number => h !== null),
+            governedHouses: p08Fp.governance
+              .map((l) => parseFpHouse(l.targetEntityId))
+              .filter((h): h is number => h !== null),
+            aspectedHouses: p08Fp.aspects
+              .filter((l) => l.directionRole === 'outgoing')
+              .map((l) => parseFpHouse(l.targetEntityId))
+              .filter((h): h is number => h !== null),
+            aspectedPlanets: p08Fp.aspects
+              .filter((l) => l.directionRole === 'outgoing' && l.targetEntityId.startsWith('planet:'))
+              .map((l) => l.targetEntityId.replace(/^planet:/, '')),
+            associatedPlanets: p08Fp.directAssociation.map((l) =>
+              l.counterpartyEntityId.replace(/^planet:/, '')
+            ),
+            configurationCount: p08Fp.counts.configurationParticipation,
+            uniqueConnectedD1Count: p08Fp.semanticCountBreakdown.d1Lahiri.uniqueConnectedEntityCount,
+            indirectReachabilityCount: p08Fp.counts.qualifiedIndirectRelationships,
+          }
+        : null,
       structuralCentrality: q04Forensic?.structuralCentrality ?? null,
       experimentalSandboxNotes: laboratoryActive
         ? q02Forensic?.contributionTraces ?? null
@@ -597,6 +773,7 @@ function projectPlanetsSlice(
         paiRankingsCount: q04?.expandedForensic.compatibleRankings?.length ?? 0,
       },
       canonicalStrengthSummary: canonicalStrength?.focused_consumption ?? null,
+      relationalSummary: buildRelationalSummary(engine),
       ...(labOverlayData ? { labOverlay: labOverlayData } : {}),
     },
   };
@@ -912,6 +1089,15 @@ function projectDispositorsSlice(engine: ChartIntelligenceEngineResult): Project
     entityRef: `planet:${sp.subject}`,
     subject: sp.subject,
     directDispositorSubject: sp.directDispositorSubject,
+    nakshatraLordSubject: sp.properties.redundancy.nakshatraLordEntityId
+      ? sp.properties.redundancy.nakshatraLordEntityId.replace(/^planet:/, '')
+      : null,
+    sharedDirectDispositorPeers: sp.properties.redundancy.sharedDirectDispositorPeers.map((id) =>
+      id.replace(/^planet:/, '')
+    ),
+    chainPathSubjects: sp.properties.depth.chainPathEntityIds.map((id) =>
+      id.replace(/^(planet|ascendant):/, '')
+    ),
     sccId: sp.sccId,
     sccMembers: sp.sccMembers,
     hopsToTerminalBasin: sp.properties.depth.hopsToTerminalBasin,
@@ -964,6 +1150,7 @@ function projectDispositorsSlice(engine: ChartIntelligenceEngineResult): Project
         : null,
       cyclicSafeguardsApplied:
         k01ToK07?.k05Interaction.dependencyTransmissionRecords.cyclicDispositorSafeguards ?? [],
+      relationalSummary: buildRelationalSummary(engine),
     },
   };
 }
@@ -993,6 +1180,7 @@ function projectStructuralSlice(engine: ChartIntelligenceEngineResult): Projecte
       bottlenecks: nss?.vulnerabilityProfile.bottlenecks ?? [],
       emergentPatterns: nss?.robustnessProfile.emergentPatterns ?? [],
       alternativePathways: nss?.resilienceProfile.redundancyPathways ?? [],
+      resilienceRecords: nss?.resilienceProfile.domainResilience ?? [],
       houseInterconnectionSummary: nss?.houseArchitecture
         ? {
             houseCount: Object.keys(nss.houseArchitecture.houseRecords ?? {}).length,
@@ -1135,6 +1323,7 @@ function projectYogasDoshasSlice(
       clusters: expanded?.clusters ?? [],
       coexistenceInteractions: norm?.coexistenceInteractions ?? [],
       dualViews: norm?.dualViews ?? null,
+      overlapExplorer: expanded?.backendProjections?.yd02_configuration_overlap_explorer?.payload ?? null,
       ...(laboratoryActive
         ? {
             labOverlay: {
@@ -1216,6 +1405,7 @@ function projectConflictsSlice(engine: ChartIntelligenceEngineResult): Projected
         (f) => f.active
       ),
       conflictClusters: k07?.conflictDependencyGraph?.clusters ?? [],
+      conflictResolutionMatrix: k07?.conflictResolutionMatrix ?? [],
     },
   };
 }

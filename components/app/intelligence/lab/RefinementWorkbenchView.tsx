@@ -112,7 +112,7 @@ export const RefinementWorkbenchView: React.FC<{
 
       {/* Filter Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h3 className="font-['Cormorant_Garamond',serif] text-2xl font-medium text-[#3D3830]">
+        <h3 className="font-['Manrope',sans-serif] text-2xl font-medium text-[#3D3830]">
           Open Analytical Refinements (OAR-01..OAR-10)
         </h3>
         <div className="flex flex-wrap gap-1 rounded-xl bg-[#F1ECE3] p-1 text-xs">
@@ -162,7 +162,7 @@ export const RefinementWorkbenchView: React.FC<{
                         {oar.affectedFamilies.join(' · ')}
                       </span>
                     </div>
-                    <h4 className="font-['Cormorant_Garamond',serif] text-xl font-medium text-[#3D3830]">
+                    <h4 className="font-['Manrope',sans-serif] text-xl font-medium text-[#3D3830]">
                       {oar.title}
                     </h4>
                   </div>
@@ -235,7 +235,7 @@ export const RefinementWorkbenchView: React.FC<{
           <div className="space-y-1">
             <div className="flex items-center gap-2">
               <GitCompareArrows className="h-4 w-4 text-[#5D3A58]" />
-              <h3 className="font-['Cormorant_Garamond',serif] text-2xl font-medium text-[#3D3830]">
+              <h3 className="font-['Manrope',sans-serif] text-2xl font-medium text-[#3D3830]">
                 Cross-Provider & Canonical Strength Reconciliation
               </h3>
             </div>

@@ -1,0 +1,1088 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { ArrowUpRight, CalendarClock, Layers, ShieldAlert } from 'lucide-react';
+import AvailabilityStateBadge from '../AvailabilityStateBadge';
+import DualChannelComparator from '../DualChannelComparator';
+import { useIntelligence } from '../IntelligenceContext';
+import { LabConfigOverlayBadge } from '../lab/LabComparisonColumn';
+import ModificationLedgerView, { type ModificationFlowEntry } from '../ModificationLedgerView';
+import MultiClockSwimlane, { type ClockLaneTrack, type TemporalWindowMarker } from '../MultiClockSwimlane';
+import { ConfigurationLedgerArchetype } from '../PageArchetypeShells';
+import VectorAxisStrip, { type VectorAxisItem } from '../VectorAxisStrip';
+import {
+  type ChartIntelligencePillarId,
+  type ChartIntelligenceViewId,
+  type IntelligenceViewDef,
+  type LabConfigOverlayEntryClient,
+} from '../intelligenceTypes';
+import {
+  asArr,
+  asNum,
+  asRec,
+  CategoryQuickTabs,
+  humanize,
+  JyotishTerm,
+  normalizeEntityRef,
+  type AnyRec,
+} from './sharedHelpers';
+
+export interface YogaDoshaWorkspaceProps {
+  destination?: IntelligenceViewDef;
+  viewId: string;
+  data: AnyRec;
+  isLabMode?: boolean;
+  onInspectEntity: (ref: string) => void;
+  onNavigateView: (pillar: ChartIntelligencePillarId, view: ChartIntelligenceViewId) => void;
+}
+
+const YOGA_TABS: Array<{
+  pillar: ChartIntelligencePillarId;
+  view: ChartIntelligenceViewId;
+  label: string;
+}> = [
+  { pillar: 'yogas', view: 'qualified-yoga-inventory', label: 'Qualified Inventory' },
+  { pillar: 'yogas', view: 'yoga-potency-integrity', label: 'Potency & Integrity' },
+  { pillar: 'yogas', view: 'yoga-participant-analysis', label: 'Participants' },
+  { pillar: 'yogas', view: 'shared-yoga-mechanisms', label: 'Shared Mechanisms' },
+  { pillar: 'yogas', view: 'yoga-modifications', label: 'Modifications' },
+  { pillar: 'yogas', view: 'yoga-activation', label: 'Activation Timing' },
+];
+
+const DOSHA_TABS: Array<{
+  pillar: ChartIntelligencePillarId;
+  view: ChartIntelligenceViewId;
+  label: string;
+}> = [
+  { pillar: 'doshas', view: 'dosha-inventory', label: 'Dosha Inventory' },
+  { pillar: 'doshas', view: 'dosha-severity-integrity', label: 'Severity & Integrity' },
+  { pillar: 'doshas', view: 'cancellation-mitigation', label: 'Cancellation & Mitigation' },
+  { pillar: 'doshas', view: 'residual-constraints', label: 'Residual Constraints' },
+  { pillar: 'doshas', view: 'dosha-activation', label: 'Activation Timing' },
+];
+
+const YS_DIM_LABELS: Record<string, string> = {
+  'YS-D01': 'Defining Purity',
+  'YS-D02': 'Participant Potency',
+  'YS-D03': 'Configuration Integrity',
+  'YS-D04': 'Dependency & D9 Support',
+  'YS-D05': 'Structural Significance',
+  'YS-D06': 'Reinforcement & Qualifiers',
+  'YS-D07': 'Residual Condition',
+};
+
+const DS_DIM_LABELS: Record<string, string> = {
+  'DS-D01': 'Afflicting Mechanism',
+  'DS-D02': 'Original Baseline Severity',
+  'DS-D03': 'Mechanism Persistence',
+  'DS-D04': 'Structural Exposure',
+  'DS-D05': 'Compounding Constraints',
+  'DS-D06': 'Mitigation / Cancellation',
+  'DS-D07': 'Residual Constraint State',
+};
+
+function participantEntityRef(p: AnyRec): string {
+  if (p.entityId) return normalizeEntityRef(p.entityId);
+  if (p.subject) return normalizeEntityRef(p.subject);
+  if (p.planet) return normalizeEntityRef(p.planet);
+  return 'ascendant:Ascendant';
+}
+
+export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
+  destination,
+  viewId,
+  data,
+  isLabMode,
+  onInspectEntity,
+  onNavigateView,
+}) => {
+  const activeDestId = destination?.id || 'qualified-yoga-inventory';
+  const categoryId = destination?.categoryId || 'yogas';
+  const isDoshaCategory = categoryId === 'doshas';
+  const { getCachedSlice, loadSlice } = useIntelligence();
+
+  const [qualFilter, setQualFilter] = useState<'all' | 'qualified' | 'conditional'>('all');
+  const [selectedConfigId, setSelectedConfigId] = useState<string>('');
+
+  const isModSlice =
+    viewId === 'modifications' ||
+    activeDestId === 'yoga-modifications' ||
+    activeDestId === 'cancellation-mitigation';
+  const isTemporalSlice =
+    activeDestId === 'yoga-activation' || activeDestId === 'dosha-activation';
+
+  useEffect(() => {
+    if ((isModSlice || isTemporalSlice) && !getCachedSlice('yogas_doshas')) {
+      void loadSlice('yogas_doshas');
+    }
+  }, [getCachedSlice, isModSlice, isTemporalSlice, loadSlice]);
+
+  const ydData =
+    isModSlice || isTemporalSlice ? asRec(getCachedSlice('yogas_doshas')?.data) : data;
+  const yogas = useMemo(() => asArr(ydData.yogas), [ydData.yogas]);
+  const doshas = useMemo(() => asArr(ydData.doshas), [ydData.doshas]);
+  const overlapExplorer = asRec(ydData.overlapExplorer);
+  const clusters = useMemo(
+    () =>
+      asArr(
+        asArr(overlapExplorer.clusters).length > 0 ? overlapExplorer.clusters : ydData.clusters
+      ),
+    [overlapExplorer.clusters, ydData.clusters]
+  );
+  const coexistence = useMemo(
+    () => asArr(ydData.coexistenceInteractions),
+    [ydData.coexistenceInteractions]
+  );
+  const rejectedComparisons = useMemo(
+    () => asArr(overlapExplorer.rejectedComparisons),
+    [overlapExplorer.rejectedComparisons]
+  );
+
+  const labCfgRec = isLabMode ? asRec(ydData.labOverlay) : null;
+  const configOverlays =
+    labCfgRec && labCfgRec.laboratoryActive === true
+      ? (asRec(labCfgRec.configs) as Record<string, LabConfigOverlayEntryClient>)
+      : null;
+
+  const filteredYogas = useMemo(() => {
+    return yogas.filter((y) => {
+      const q = String(y.qualificationState || '');
+      if (qualFilter === 'qualified') return q === 'qualified';
+      if (qualFilter === 'conditional') return q !== 'qualified';
+      return true;
+    });
+  }, [qualFilter, yogas]);
+
+  const filteredDoshas = useMemo(() => {
+    return doshas.filter((d) => {
+      const q = String(d.qualificationState || '');
+      if (qualFilter === 'qualified') return q === 'qualified';
+      if (qualFilter === 'conditional') return q !== 'qualified';
+      return true;
+    });
+  }, [doshas, qualFilter]);
+
+  const quickNav =
+    categoryId === 'yogas' ? (
+      <CategoryQuickTabs
+        items={YOGA_TABS}
+        activeViewId={activeDestId}
+        onNavigateView={onNavigateView}
+      />
+    ) : categoryId === 'doshas' ? (
+      <CategoryQuickTabs
+        items={DOSHA_TABS}
+        activeViewId={activeDestId}
+        onNavigateView={onNavigateView}
+      />
+    ) : null;
+
+  const nonSubtractionBanner = (
+    <div className="rounded-2xl border border-[#DED6C8] bg-[#EBE5DA]/65 px-4 py-3 text-xs text-[#716B60] flex flex-wrap items-center justify-between gap-2">
+      <div>
+        <strong className="font-semibold text-[#302E29]">
+          Strict Non-Subtraction Rule (I01):
+        </strong>{' '}
+        Yogas and Doshas are evaluated independently using 3-valued logic (never subtracted or collapsed). Cancelled Doshas preserve original baseline severity alongside residual friction.
+      </div>
+      <span className="font-['JetBrains_Mono',monospace] text-[10.5px] text-[#302E29]">
+        compositeAuthorized: false
+      </span>
+    </div>
+  );
+
+  // ── A. MODIFICATIONS / CANCELLATION & MITIGATION LEDGER ──────────────────────
+  if (isModSlice) {
+    const pml = asArr(data.pmlEntries);
+    const entries: ModificationFlowEntry[] = pml.map((entry, idx) => {
+      const target = asRec(entry.targetEntity);
+      const applied = asRec(entry.appliedModification);
+      const residual = asRec(entry.residualState);
+      const origState = asRec(entry.originalState);
+      const resState = asRec(entry.resultingState);
+
+      const mechRaw = String(entry.mechanism || entry.mechanismType || '').toLowerCase();
+      const ruleId = String(entry.ruleId || '');
+      const mechType: ModificationFlowEntry['mechanismType'] =
+        mechRaw.includes('i06') || mechRaw.includes('independent_compensation') || ruleId.startsWith('I06')
+          ? 'I06_independent_compensation'
+          : mechRaw.includes('i05') || mechRaw.includes('cancel') || mechRaw.includes('reinforc') || ruleId.startsWith('I05')
+          ? 'I05_cancellation'
+          : 'attenuation';
+
+      const rawTargetId = String(target.id || entry.targetEntityId || `Entity-${idx + 1}`);
+      return {
+        id: String(entry.modificationId || `pml-${rawTargetId}-${idx}`),
+        entityRef: normalizeEntityRef(rawTargetId),
+        entityLabel: rawTargetId.replace(/^(planet|house|config):/, ''),
+        mechanismLabel: String(entry.mechanism || entry.ruleId || humanize(entry.mechanismType || 'Modification Rule')),
+        mechanismType: mechType,
+        originalCondition: {
+          statusLabel: origState.status
+            ? humanize(origState.status)
+            : typeof entry.originalState === 'string'
+            ? entry.originalState
+            : 'Baseline preserved',
+          numericValue: typeof origState.numericValue === 'number' ? origState.numericValue : null,
+          summary: String(applied.summary || ''),
+        },
+        reinforcementOrCancellation: {
+          applied: mechType === 'I05_cancellation',
+          ruleLabel: String(entry.ruleId || entry.mechanism || 'I05 Rule'),
+          summary:
+            mechType === 'I05_cancellation'
+              ? String(
+                  applied.summary ||
+                    (typeof entry.resultingState === 'string' ? entry.resultingState : '')
+                )
+              : undefined,
+        },
+        independentCompensation: {
+          applied: mechType === 'I06_independent_compensation',
+          ruleLabel: String(entry.ruleId || entry.mechanism || 'I06 Compensation'),
+          summary:
+            mechType === 'I06_independent_compensation'
+              ? String(
+                  applied.summary ||
+                    (typeof entry.resultingState === 'string' ? entry.resultingState : '')
+                )
+              : undefined,
+        },
+        remainingConstraints: {
+          summary: residual.residualStatus
+            ? `Residual status: ${humanize(residual.residualStatus)}`
+            : 'Original condition retained transparently in audit trail',
+        },
+        residualState: {
+          statusLabel: residual.residualStatus
+            ? humanize(residual.residualStatus)
+            : typeof entry.resultingState === 'string'
+            ? humanize(entry.mechanismType || 'modified')
+            : 'Categorical',
+          numericValue: typeof resState.numericValue === 'number' ? resState.numericValue : null,
+          summary:
+            typeof entry.resultingState === 'string'
+              ? entry.resultingState
+              : `Resulting state: ${humanize(resState.status || residual.residualStatus)}`,
+        },
+      };
+    });
+
+    return (
+      <div className="space-y-5">
+        {quickNav}
+        <div className="rounded-2xl border border-[#DED6C8] bg-[#EBE5DA]/65 px-4 py-3 text-xs text-[#716B60]">
+          <strong className="font-semibold text-[#302E29]">
+            <JyotishTerm term="Neecha Bhanga">Neecha Bhanga</JyotishTerm> & I05/I06 Audit:
+          </strong>{' '}
+          I05 Cancellation directly mitigates the source condition; I06 Independent Compensation adds separate benefic support without erasing baseline constraints.
+        </div>
+
+        <ModificationLedgerView
+          entries={entries}
+          onInspectEntity={onInspectEntity}
+          emptyMessage="No active debilitation cancellation, Yoga qualifier, or Dosha mitigation rules triggered on this chart."
+        />
+
+        {isDoshaCategory && doshas.length > 0 && (
+          <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3 text-xs">
+            <h3 className="font-['Manrope',sans-serif] text-[16px] font-semibold text-[#302E29]">
+              Dosha Cancellation vs. Independent Compensation Summary ({doshas.length})
+            </h3>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {doshas.map((d) => {
+                const mech = d.qualifiedCancellationApplied
+                  ? 'I05_cancellation'
+                  : d.hasIndependentCompensation
+                  ? 'I06_independent_compensation'
+                  : 'none';
+                const origCond = asRec(d.originalCondition);
+                const resCond = asRec(d.residualCondition);
+                return (
+                  <div
+                    key={String(d.configurationId)}
+                    onClick={() => onInspectEntity(String(d.entityRef))}
+                    className="rounded-2xl border border-[#DED6C8] bg-[#F7F4EE] p-4 hover:border-[#A65349] cursor-pointer space-y-2.5"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-['Manrope',sans-serif] text-[15px] font-semibold text-[#302E29]">
+                        {String(d.name)}
+                      </span>
+                      <ArrowUpRight className="h-3.5 w-3.5 text-[#A68B5E]" />
+                    </div>
+                    <DualChannelComparator
+                      mode="potency_residual"
+                      originalValue={asNum(origCond.originalAfflictionPotencyRatio)}
+                      originalStatusLabel={humanize(d.qualificationState)}
+                      residualValue={asNum(resCond.residualAfflictionScalar)}
+                      residualStatusLabel={humanize(d.residualStatus)}
+                      originalSummary={
+                        d.originalConditionSummary ? String(d.originalConditionSummary) : undefined
+                      }
+                      residualSummary={
+                        resCond.residualSummary ? String(resCond.residualSummary) : undefined
+                      }
+                      mechanismType={mech}
+                    />
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // ── B. YOGA / DOSHA ACTIVATION TIMING ────────────────────────────────────────
+  if (isTemporalSlice) {
+    const intervals = asArr(data.activeIntervals);
+    const windows = asArr(data.analyticalTemporalWindows);
+    const configActs = asArr(data.configurationActivations);
+    const targetKind = isDoshaCategory ? 'dosha' : 'yoga';
+
+    const matchedActs = configActs.filter((ca) => {
+      const k = String(ca.configurationKind || '').toLowerCase();
+      return isDoshaCategory ? k.includes('dosha') : !k.includes('dosha');
+    });
+    const listToShow = matchedActs.length > 0 ? matchedActs : configActs;
+    const targetConfigs = isDoshaCategory ? doshas : yogas;
+
+    const tracks: ClockLaneTrack[] = intervals.map((iv, idx) => {
+      const rawProgress = iv.progressFractionAtTarget ?? iv.progressFraction;
+      return {
+        clockId: `vim-${idx}`,
+        clockName: `Vimshottari ${String(iv.hierarchyLevel || iv.level || '')}`,
+        activeLabel: String(iv.lord || '—'),
+        startIso: String(iv.startUtc || ''),
+        endIso: String(iv.endUtcExclusive || ''),
+        progressFraction:
+          typeof rawProgress === 'number' && Number.isFinite(rawProgress) ? rawProgress : null,
+        supportTone: isDoshaCategory ? 'neutral' : 'support',
+        entityRef: iv.lord ? `planet:${String(iv.lord)}` : undefined,
+      };
+    });
+
+    const markers: TemporalWindowMarker[] = windows.slice(0, 6).map((w, idx) => ({
+      id: String(w.windowId || `w-${idx}`),
+      label: String(w.windowLabel || w.targetRef || `Window ${idx + 1}`),
+      kind: 'W_core',
+      supportScore: asNum(w.supportStrength),
+      constraintScore: asNum(w.constraintStrength),
+      supportCount: asArr(asRec(w.dualChannelsT).supportingChannelTS).length,
+      constraintCount: asArr(asRec(w.dualChannelsT).constrainingChannelTC).length,
+      rangeLabel: `${String(w.startUtc || '').slice(0, 10)} → ${String(w.endUtc || w.endUtcExclusive || '').slice(0, 10)}`,
+      summary: String(w.qualificationSummary || w.summary || ''),
+    }));
+
+    return (
+      <div className="space-y-5">
+        {quickNav}
+
+        <MultiClockSwimlane
+          referenceDateIso={String(data.referenceDateIso || '')}
+          tracks={tracks}
+          windows={markers}
+          onSelectTrack={(tr) => tr.entityRef && onInspectEntity(tr.entityRef)}
+        />
+
+        <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <CalendarClock className="h-4 w-4 text-[#A68B5E]" />
+              <h3 className="font-['Manrope',sans-serif] text-[17px] font-semibold text-[#302E29]">
+                Active {isDoshaCategory ? 'Dosha' : 'Yoga'} Activation Windows ({listToShow.length})
+              </h3>
+            </div>
+            <span className="text-[11px] text-[#716B60]">
+              Ref date: {String(data.referenceDateIso || 'Today')} · {targetKind} engagement
+            </span>
+          </div>
+
+          {listToShow.length === 0 ? (
+            <div className="space-y-3">
+              <p className="text-[#716B60]">
+                No direct Dasha-lord engagement matches triggered for {targetKind}s on{' '}
+                <span className="font-['JetBrains_Mono',monospace]">{String(data.referenceDateIso || 'today')}</span>. Active {targetKind}s below remain natally dormant unless engaged by upcoming Antardasha shifts:
+              </p>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                {targetConfigs.map((cfg) => (
+                  <button
+                    key={String(cfg.configurationId)}
+                    type="button"
+                    onClick={() => onInspectEntity(String(cfg.entityRef))}
+                    className="rounded-2xl bg-[#F7F4EE] px-3.5 py-2.5 text-left hover:bg-[#E9DDC7]/50 cursor-pointer flex items-center justify-between"
+                  >
+                    <span className="font-medium text-[#302E29]">{String(cfg.name)}</span>
+                    <span className="text-[11px] text-[#716B60]">Dormant baseline</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {listToShow.map((act, idx) => {
+                const state = String(act.activationState || 'active');
+                const lords = asArr<string>(act.activatingPeriodLords);
+                const transits = asArr<string>(act.activatingTransitPlanets);
+                const ref = act.configurationEntityId
+                  ? normalizeEntityRef(act.configurationEntityId)
+                  : undefined;
+                return (
+                  <div
+                    key={String(act.carId || idx)}
+                    onClick={() => ref && onInspectEntity(ref)}
+                    className="rounded-2xl border border-[#DED6C8] bg-[#F7F4EE] p-4 hover:border-[#A68B5E] cursor-pointer space-y-2"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <p className="font-['Manrope',sans-serif] text-[15px] font-semibold text-[#302E29]">
+                        {String(act.name || act.configurationEntityId)}
+                      </p>
+                      <span
+                        className={`font-['JetBrains_Mono',monospace] text-[10.5px] font-semibold capitalize ${
+                          isDoshaCategory ? 'text-[#A65349]' : 'text-[#477D64]'
+                        }`}
+                      >
+                        {humanize(state)}
+                      </span>
+                    </div>
+                    <p className="text-[#5C5449] leading-snug">{String(act.rationale || '')}</p>
+                    <div className="flex flex-wrap gap-2 text-[11px] text-[#716B60]">
+                      {lords.length > 0 && <span>Dasha Lords: {lords.join(', ')}</span>}
+                      {transits.length > 0 && <span>· Gochar: {transits.join(', ')}</span>}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  // ── C. SHARED YOGA MECHANISMS (Overlap Clusters) ─────────────────────────────
+  if (activeDestId === 'shared-yoga-mechanisms') {
+    return (
+      <div className="space-y-5">
+        {quickNav}
+        {nonSubtractionBanner}
+
+        <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-4 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Layers className="h-4 w-4 text-[#A68B5E]" />
+              <h3 className="font-['Manrope',sans-serif] text-[17px] font-semibold text-[#302E29]">
+                Shared Mechanism & Overlap Clusters ({clusters.length})
+              </h3>
+            </div>
+            <span className="font-['JetBrains_Mono',monospace] text-[10.5px] text-[#716B60]">
+              Repeated-name inflation strictly blocked
+            </span>
+          </div>
+
+          {clusters.length === 0 ? (
+            <p className="text-[#716B60]">
+              Qualified configurations operate through distinct planetary groups without overlapping duplicate clusters.
+            </p>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {clusters.map((cl, idx) => {
+                const memberNames = asArr<string>(cl.memberNames);
+                const memberIds = asArr<string>(cl.memberConfigurationIds);
+                const shared = asArr<string>(cl.sharedCoreEntities);
+                const primaryId = cl.primaryRepresentativeId
+                  ? String(cl.primaryRepresentativeId)
+                  : memberIds[0]
+                  ? String(memberIds[0])
+                  : null;
+                return (
+                  <div
+                    key={String(cl.clusterId || idx)}
+                    className="rounded-2xl border border-[#DED6C8] bg-[#F7F4EE] p-4 space-y-2"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-['JetBrains_Mono',monospace] text-[10.5px] uppercase text-[#A68B5E]">
+                        {String(cl.polarClass || 'yoga')} · {String(cl.sharedMechanismId || cl.clusterId)}
+                      </span>
+                      {primaryId && (
+                        <button
+                          type="button"
+                          onClick={() => onInspectEntity(`config:${primaryId}`)}
+                          className="inline-flex items-center gap-1 font-medium text-[#302E29] hover:text-[#A68B5E] cursor-pointer"
+                        >
+                          <span>Inspect Representative</span>
+                          <ArrowUpRight className="h-3 w-3" />
+                        </button>
+                      )}
+                    </div>
+                    <p className="font-['Manrope',sans-serif] text-[15px] font-semibold text-[#302E29]">
+                      {memberNames.length > 0 ? memberNames.join(' · ') : memberIds.join(' · ')}
+                    </p>
+                    {shared.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5 pt-0.5">
+                        {shared.map((ent) => (
+                          <button
+                            key={ent}
+                            type="button"
+                            onClick={() => onInspectEntity(normalizeEntityRef(ent))}
+                            className="rounded-md border border-[#DED6C8] bg-[#FDFBF7] px-2 py-0.5 text-[10.5px] text-[#302E29] hover:border-[#A68B5E] cursor-pointer"
+                          >
+                            {ent.replace(/^(planet|house|config):/, '')}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {coexistence.length > 0 && (
+          <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3 text-xs">
+            <h3 className="font-['Manrope',sans-serif] text-[16px] font-semibold text-[#302E29]">
+              Yoga–Dosha Coexistence Interactions ({coexistence.length})
+            </h3>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {coexistence.map((inter, idx) => (
+                <div
+                  key={String(inter.interactionId || idx)}
+                  className="rounded-2xl bg-[#F7F4EE] p-3.5 space-y-1"
+                >
+                  <p className="font-medium text-[#302E29]">
+                    {String(inter.yogaName || 'Yoga')} ↔ {String(inter.doshaName || 'Dosha')}
+                  </p>
+                  <p className="text-[11px] text-[#716B60] capitalize">
+                    {asArr<string>(inter.mechanisms).map(humanize).join(' · ') ||
+                      humanize(inter.channelBalanceStatus)}
+                  </p>
+                  {inter.summary && <p className="text-[#5C5449]">{String(inter.summary)}</p>}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // ── D. YOGA POTENCY & INTEGRITY OR YOGA PARTICIPANT ANALYSIS ─────────────────
+  if (
+    activeDestId === 'yoga-potency-integrity' ||
+    activeDestId === 'yoga-participant-analysis'
+  ) {
+    const selectedYoga =
+      yogas.find((y) => String(y.configurationId) === selectedConfigId) || yogas[0] || null;
+    const isParticipantsLens = activeDestId === 'yoga-participant-analysis';
+
+    const yogaAxes: VectorAxisItem[] = asArr(selectedYoga?.vector).map((slot) => ({
+      id: String(slot.dimensionId),
+      label: YS_DIM_LABELS[String(slot.dimensionId)] || String(slot.dimensionId),
+      value: asNum(slot.scalarValue),
+      state: (slot.measurementState as VectorAxisItem['state']) || 'measured',
+      trustCeiling: String(slot.trustCeiling || 'usable'),
+      polarity: String(slot.dimensionId) === 'YS-D07' ? 'neutral' : 'support',
+      entityRef: selectedYoga ? String(selectedYoga.entityRef) : undefined,
+    }));
+
+    return (
+      <div className="space-y-5">
+        {quickNav}
+        {nonSubtractionBanner}
+
+        {yogas.length === 0 ? (
+          <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-8 text-center text-xs text-[#716B60]">
+            No qualified classical Yogas detected in this natal chart.
+          </div>
+        ) : (
+          <>
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+              {yogas.map((y) => {
+                const cid = String(y.configurationId);
+                const selected = selectedYoga && String(selectedYoga.configurationId) === cid;
+                return (
+                  <button
+                    key={cid}
+                    type="button"
+                    onClick={() => setSelectedConfigId(cid)}
+                    className={`whitespace-nowrap shrink-0 rounded-xl px-3 py-1.5 text-xs font-medium cursor-pointer transition-colors ${
+                      selected
+                        ? 'bg-[#37342E] text-[#F7F4EE]'
+                        : 'border border-[#DED6C8] bg-[#FDFBF7] text-[#716B60] hover:border-[#A68B5E]'
+                    }`}
+                  >
+                    {String(y.name)}
+                  </button>
+                );
+              })}
+            </div>
+
+            {selectedYoga && (
+              <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-5 text-xs">
+                <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#DED6C8] pb-3.5">
+                  <div>
+                    <p className="text-[11px] uppercase tracking-wider text-[#477D64] font-medium">
+                      ✓ {humanize(selectedYoga.category)} · {humanize(selectedYoga.qualificationState)} ·{' '}
+                      {humanize(selectedYoga.purityClass)}
+                    </p>
+                    <h3 className="font-['Manrope',sans-serif] text-[22px] font-semibold text-[#302E29]">
+                      {String(selectedYoga.name)}
+                    </h3>
+                    <p className="text-[#716B60] mt-0.5">
+                      Strict View: {humanize(selectedYoga.strictViewQualificationState)} · Trust Ceiling:{' '}
+                      {String(selectedYoga.dependabilityCeiling)} · Condition Coverage:{' '}
+                      {selectedYoga.conditionCoverageRatio != null
+                        ? `${Math.round(Number(selectedYoga.conditionCoverageRatio) * 100)}%`
+                        : '—'}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onInspectEntity(String(selectedYoga.entityRef))}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#DED6C8] bg-[#F7F4EE] px-3.5 py-2 font-medium text-[#302E29] hover:border-[#A68B5E] cursor-pointer"
+                  >
+                    <span>Inspect Lineage</span>
+                    <ArrowUpRight className="h-3.5 w-3.5 text-[#A68B5E]" />
+                  </button>
+                </div>
+
+                {!isParticipantsLens && (
+                  <VectorAxisStrip
+                    title="7-Dimension Yoga Structural Vector (YS-D01..YS-D07)"
+                    subtitle="Canonical composite YSI remains null (compositeAuthorized: false)"
+                    axes={yogaAxes}
+                    onSelectAxis={() => onInspectEntity(String(selectedYoga.entityRef))}
+                  />
+                )}
+
+                <div className="space-y-2.5">
+                  <p className="font-['Manrope',sans-serif] text-[15px] font-semibold text-[#302E29]">
+                    Participant Roles & Planetary Condition ({asArr(selectedYoga.participants).length})
+                  </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                    {asArr(selectedYoga.participants).map((part, idx) => {
+                      const ref = participantEntityRef(part);
+                      const health = asRec(part.healthSnapshot ?? asRec(part.q02HealthRef));
+                      return (
+                        <button
+                          key={idx}
+                          type="button"
+                          onClick={() => onInspectEntity(ref)}
+                          className="rounded-2xl border border-[#DED6C8] bg-[#F7F4EE] p-3.5 text-left hover:border-[#A68B5E] cursor-pointer space-y-1"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-medium text-[#302E29]">
+                              {String(part.subject || part.label || ref.replace(/^(planet|house):/, ''))}
+                            </span>
+                            <span className="font-['JetBrains_Mono',monospace] text-[10.5px] capitalize text-[#A68B5E]">
+                              {humanize(part.role || part.participantRole || 'defining')}
+                            </span>
+                          </div>
+                          {part.dignityOrPlacementNote || health.d1DignityClass ? (
+                            <p className="text-[11px] text-[#716B60]">
+                              {String(part.dignityOrPlacementNote || health.d1DignityClass)}
+                            </p>
+                          ) : null}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {(selectedYoga.reinforcementSummary || selectedYoga.residualSummary) && (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3 border-t border-[#DED6C8] pt-3">
+                    {selectedYoga.reinforcementSummary && (
+                      <div className="rounded-2xl bg-[#477D64]/[0.06] p-3">
+                        <p className="font-semibold text-[#477D64]">Reinforcement</p>
+                        <p className="text-[#5C5449] mt-0.5">{String(selectedYoga.reinforcementSummary)}</p>
+                      </div>
+                    )}
+                    {selectedYoga.residualSummary && (
+                      <div className="rounded-2xl bg-[#F7F4EE] p-3">
+                        <p className="font-semibold text-[#302E29]">Residual Qualification</p>
+                        <p className="text-[#5C5449] mt-0.5">{String(selectedYoga.residualSummary)}</p>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {configOverlays && (
+                  <LabConfigOverlayBadge
+                    entry={configOverlays[String(selectedYoga.entityRef)]}
+                    onInspectOar={onInspectEntity}
+                  />
+                )}
+              </div>
+            )}
+          </>
+        )}
+      </div>
+    );
+  }
+
+  // ── E. DOSHA INVENTORY, SEVERITY & INTEGRITY, RESIDUAL CONSTRAINTS ───────────
+  if (isDoshaCategory) {
+    const selectedDosha =
+      doshas.find((d) => String(d.configurationId) === selectedConfigId) || doshas[0] || null;
+    const isSeverityLens = activeDestId === 'dosha-severity-integrity';
+    const isResidualLens = activeDestId === 'residual-constraints';
+
+    return (
+      <div className="space-y-5">
+        {quickNav}
+        <ConfigurationLedgerArchetype
+          metadata={[
+            { label: 'Doshas Evaluated', value: String(doshas.length), mono: true },
+            {
+              label: 'Qualified',
+              value: String(doshas.filter((d) => d.qualificationState === 'qualified').length),
+              mono: true,
+              tone: 'constraint',
+            },
+            {
+              label: 'I05 / I06 Mitigated',
+              value: String(
+                doshas.filter((d) => d.qualifiedCancellationApplied || d.hasIndependentCompensation).length
+              ),
+              mono: true,
+              tone: 'mixed',
+            },
+          ]}
+          controls={
+            <div className="flex flex-wrap items-center justify-between gap-2 w-full">
+              <div className="flex items-center gap-1 bg-[#EBE5DA] p-1 rounded-xl">
+                {(['all', 'qualified', 'conditional'] as const).map((f) => (
+                  <button
+                    key={f}
+                    type="button"
+                    onClick={() => setQualFilter(f)}
+                    className={`rounded-lg px-2.5 py-1 text-[11px] font-medium capitalize cursor-pointer ${
+                      qualFilter === f ? 'bg-[#FDFBF7] text-[#302E29] shadow-xs' : 'text-[#716B60]'
+                    }`}
+                  >
+                    {f === 'all' ? 'All Doshas' : f}
+                  </button>
+                ))}
+              </div>
+              <span className="text-[11px] text-[#716B60]">
+                Neutral amber (#A68B5E) & terracotta (#C47C6E/#A65349) mark severity — never green
+              </span>
+            </div>
+          }
+        >
+          {nonSubtractionBanner}
+
+          {filteredDoshas.length === 0 ? (
+            <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-8 text-center space-y-2 text-xs">
+              <AvailabilityStateBadge state="evaluated_absent" label="No Matching Dosha Conditions" />
+              <p className="text-[#716B60]">
+                No Dosha conditions match the active filter on this chart.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {isSeverityLens && selectedDosha && (
+                <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-4 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <p className="text-[11px] uppercase tracking-wider text-[#A65349] font-medium">
+                        7-Dimension Dosha Severity & Integrity Profile (DS-D01..DS-D07)
+                      </p>
+                      <h3 className="font-['Manrope',sans-serif] text-[18px] font-semibold text-[#302E29]">
+                        {String(selectedDosha.name)}
+                      </h3>
+                    </div>
+                    <div className="flex flex-wrap gap-1">
+                      {doshas.map((d) => (
+                        <button
+                          key={String(d.configurationId)}
+                          type="button"
+                          onClick={() => setSelectedConfigId(String(d.configurationId))}
+                          className={`rounded-lg px-2.5 py-1 text-[11px] font-medium cursor-pointer ${
+                            String(selectedDosha.configurationId) === String(d.configurationId)
+                              ? 'bg-[#37342E] text-[#F7F4EE]'
+                              : 'border border-[#DED6C8] bg-[#F7F4EE] text-[#716B60]'
+                          }`}
+                        >
+                          {String(d.name)}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Custom Non-Green Dosha Dimension Cards */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                    {asArr(selectedDosha.vector).map((slot) => {
+                      const dimId = String(slot.dimensionId);
+                      const val = asNum(slot.scalarValue);
+                      const pct = val !== null ? Math.round(Math.max(0, Math.min(1, val)) * 100) : null;
+                      const isMitigationDim = dimId === 'DS-D06';
+                      const barCls = isMitigationDim
+                        ? 'bg-[#A68B5E]'
+                        : val !== null && val >= 0.65
+                        ? 'bg-[#A65349]'
+                        : 'bg-[#C47C6E]';
+                      const txtCls = isMitigationDim
+                        ? 'text-[#7A5E21]'
+                        : val !== null && val >= 0.65
+                        ? 'text-[#A65349]'
+                        : 'text-[#302E29]';
+
+                      return (
+                        <div
+                          key={dimId}
+                          onClick={() => onInspectEntity(String(selectedDosha.entityRef))}
+                          className="rounded-2xl border border-[#DED6C8] bg-[#F7F4EE]/75 p-3 hover:border-[#A65349] cursor-pointer space-y-2"
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div>
+                              <p className="font-semibold text-[#302E29]">
+                                {DS_DIM_LABELS[dimId] || dimId}
+                              </p>
+                              <p className="font-['JetBrains_Mono',monospace] text-[10px] text-[#716B60]">
+                                {dimId}
+                              </p>
+                            </div>
+                            <span
+                              className={`font-['JetBrains_Mono',monospace] tabular-nums text-[13px] font-semibold ${txtCls}`}
+                            >
+                              {val !== null ? val.toFixed(2) : '∅'}
+                            </span>
+                          </div>
+                          <div className="h-1.5 w-full rounded-full bg-[#DED6C8]/80 overflow-hidden">
+                            {pct !== null && (
+                              <div
+                                className={`h-full rounded-full ${barCls}`}
+                                style={{ width: `${Math.max(6, pct)}%` }}
+                              />
+                            )}
+                          </div>
+                          <p className="text-[10.5px] text-[#716B60] capitalize">
+                            {humanize(slot.measurementState)} · {String(slot.trustCeiling || 'usable')}
+                          </p>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {filteredDoshas.map((d) => {
+                  const mech = d.qualifiedCancellationApplied
+                    ? 'I05_cancellation'
+                    : d.hasIndependentCompensation
+                    ? 'I06_independent_compensation'
+                    : 'none';
+                  const vec = asArr(d.vector);
+                  const dsD02 = vec.find((v) => String(v.dimensionId) === 'DS-D02');
+                  const dsD07 = vec.find((v) => String(v.dimensionId) === 'DS-D07');
+                  const origCond = asRec(d.originalCondition);
+                  const resCond = asRec(d.residualCondition);
+                  const origScalar =
+                    asNum(dsD02?.scalarValue) ?? asNum(origCond.originalAfflictionPotencyRatio);
+                  const resScalar =
+                    asNum(dsD07?.scalarValue) ?? asNum(resCond.residualAfflictionScalar);
+                  const lims = asArr<string>(d.limitations);
+
+                  return (
+                    <div
+                      key={String(d.configurationId)}
+                      onClick={() => onInspectEntity(String(d.entityRef))}
+                      className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 hover:border-[#A65349] transition-colors cursor-pointer space-y-3 text-xs"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <h4 className="font-['Manrope',sans-serif] text-[18px] font-semibold text-[#302E29]">
+                            {String(d.name)}
+                          </h4>
+                          <p className="text-[11px] text-[#716B60] capitalize">
+                            − {humanize(d.qualificationState)} · Residual: {humanize(d.residualStatus)} ·{' '}
+                            Trust: {String(d.dependabilityCeiling || 'usable')}
+                          </p>
+                        </div>
+                        <ArrowUpRight className="h-3.5 w-3.5 text-[#A68B5E] shrink-0" />
+                      </div>
+
+                      <DualChannelComparator
+                        mode="potency_residual"
+                        originalValue={origScalar}
+                        originalStatusLabel={humanize(d.qualificationState)}
+                        residualValue={resScalar}
+                        residualStatusLabel={humanize(d.residualStatus)}
+                        originalSummary={
+                          d.originalConditionSummary ? String(d.originalConditionSummary) : undefined
+                        }
+                        residualSummary={
+                          resCond.residualSummary ? String(resCond.residualSummary) : undefined
+                        }
+                        mechanismType={mech}
+                      />
+
+                      {(isResidualLens || lims.length > 0) && lims.length > 0 && (
+                        <div className="rounded-xl bg-[#F7F4EE] px-3 py-2 text-[11px] text-[#716B60] space-y-0.5">
+                          <p className="font-medium text-[#A65349]">Residual Watchpoints:</p>
+                          {lims.slice(0, 2).map((l, idx) => (
+                            <p key={idx}>• {l}</p>
+                          ))}
+                        </div>
+                      )}
+
+                      {configOverlays && (
+                        <LabConfigOverlayBadge
+                          entry={configOverlays[String(d.entityRef)]}
+                          onInspectOar={onInspectEntity}
+                        />
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </ConfigurationLedgerArchetype>
+      </div>
+    );
+  }
+
+  // ── F. DEFAULT: QUALIFIED YOGA INVENTORY (plus dual Yoga/Dosha fallback) ─────
+  return (
+    <div className="space-y-5">
+      {quickNav}
+      <ConfigurationLedgerArchetype
+        metadata={[
+          { label: 'Yogas Evaluated', value: String(yogas.length), mono: true, tone: 'support' },
+          {
+            label: 'Strict Qualified',
+            value: String(yogas.filter((y) => y.strictViewQualificationState === 'qualified').length),
+            mono: true,
+          },
+          { label: 'Overlap Clusters', value: String(clusters.length), mono: true },
+          {
+            label: 'Doshas (Separate)',
+            value: String(doshas.length),
+            mono: true,
+            tone: 'constraint',
+          },
+        ]}
+        controls={
+          <div className="flex flex-wrap items-center justify-between gap-2 w-full">
+            <div className="flex items-center gap-1 bg-[#EBE5DA] p-1 rounded-xl">
+              {(['all', 'qualified', 'conditional'] as const).map((f) => (
+                <button
+                  key={f}
+                  type="button"
+                  onClick={() => setQualFilter(f)}
+                  className={`rounded-lg px-2.5 py-1 text-[11px] font-medium capitalize cursor-pointer ${
+                    qualFilter === f ? 'bg-[#FDFBF7] text-[#302E29] shadow-xs' : 'text-[#716B60]'
+                  }`}
+                >
+                  {f === 'all' ? 'All Yogas' : f}
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigateView('doshas', 'dosha-inventory')}
+              className="text-xs font-medium text-[#A65349] hover:text-[#302E29] cursor-pointer"
+            >
+              Inspect Independent Dosha Inventory ({doshas.length}) →
+            </button>
+          </div>
+        }
+      >
+        {nonSubtractionBanner}
+
+        {filteredYogas.length === 0 ? (
+          <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-8 text-center text-xs text-[#716B60]">
+            No Yoga combinations match the selected qualification filter.
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {filteredYogas.map((y) => {
+              const parts = asArr(y.participants);
+              const vec = asArr(y.vector);
+              const ysD02 = vec.find((v) => String(v.dimensionId) === 'YS-D02');
+              const ysD03 = vec.find((v) => String(v.dimensionId) === 'YS-D03');
+              const potPct =
+                asNum(ysD02?.scalarValue) != null
+                  ? Math.round(Number(ysD02?.scalarValue) * 100)
+                  : null;
+              const intPct =
+                asNum(ysD03?.scalarValue) != null
+                  ? Math.round(Number(ysD03?.scalarValue) * 100)
+                  : null;
+
+              return (
+                <div
+                  key={String(y.configurationId)}
+                  onClick={() => onInspectEntity(String(y.entityRef))}
+                  className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 hover:border-[#477D64]/65 transition-colors cursor-pointer space-y-3 text-xs"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <h4 className="font-['Manrope',sans-serif] text-[18px] font-semibold text-[#302E29]">
+                        {String(y.name)}
+                      </h4>
+                      <p className="text-[11px] text-[#716B60] capitalize">
+                        ✓ {humanize(y.category)} · {humanize(y.qualificationState)} ·{' '}
+                        {humanize(y.purityClass)}
+                      </p>
+                    </div>
+                    <ArrowUpRight className="h-3.5 w-3.5 text-[#A68B5E] shrink-0" />
+                  </div>
+
+                  {y.structuralSignificance && (
+                    <p className="text-[#5C5449] leading-snug">{String(y.structuralSignificance)}</p>
+                  )}
+
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-['JetBrains_Mono',monospace] tabular-nums text-[11px] text-[#716B60]">
+                    <span>Potency: {potPct !== null ? `${potPct}%` : '—'}</span>
+                    <span>Integrity: {intPct !== null ? `${intPct}%` : '—'}</span>
+                    <span>Strict: {humanize(y.strictViewQualificationState)}</span>
+                  </div>
+
+                  {parts.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5 pt-0.5">
+                      {parts.slice(0, 4).map((p, idx) => (
+                        <button
+                          key={idx}
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onInspectEntity(participantEntityRef(p));
+                          }}
+                          className="rounded-md border border-[#DED6C8] bg-[#F7F4EE] px-2 py-0.5 text-[10.5px] font-medium text-[#302E29] hover:border-[#A68B5E] cursor-pointer"
+                        >
+                          {String(p.subject || p.label || participantEntityRef(p).replace(/^(planet|house):/, ''))}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
+                  {configOverlays && (
+                    <LabConfigOverlayBadge
+                      entry={configOverlays[String(y.entityRef)]}
+                      onInspectOar={onInspectEntity}
+                    />
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {rejectedComparisons.length > 0 && (
+          <div className="rounded-2xl border border-[#DED6C8] bg-[#F7F4EE] p-4 flex items-start gap-2 text-xs text-[#716B60]">
+            <ShieldAlert className="h-4 w-4 text-[#A68B5E] shrink-0 mt-0.5" />
+            <span>
+              {rejectedComparisons.length} cross-scale Yoga/Dosha subtraction comparison blocked automatically to preserve non-subtraction integrity.
+            </span>
+          </div>
+        )}
+      </ConfigurationLedgerArchetype>
+    </div>
+  );
+};
+
+export default YogaDoshaWorkspace;

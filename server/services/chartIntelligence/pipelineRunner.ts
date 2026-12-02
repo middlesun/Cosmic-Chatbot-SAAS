@@ -40,7 +40,7 @@ import {
   type SavedProfileBridgeInput,
 } from './profileBridge';
 
-export const CHART_INTELLIGENCE_BUNDLE_VERSION = 'chart_intelligence.dev08b.1.0' as const;
+export const CHART_INTELLIGENCE_BUNDLE_VERSION = 'chart_intelligence.dev08b.1.1' as const;
 
 export interface ChartIntelligenceNatalBundle {
   engineBundleVersion: typeof CHART_INTELLIGENCE_BUNDLE_VERSION;
