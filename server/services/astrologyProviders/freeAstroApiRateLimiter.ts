@@ -60,7 +60,6 @@ interface IsolateLockEntry {
   heartbeatAtMs: number;
 }
 
-let isolateQueueTail: Promise<unknown> = Promise.resolve();
 let isolateNextAvailableMs = 0;
 const activeIsolateDiagnosticLocks = new Map<string, IsolateLockEntry>();
 let testClockOffsetMs = 0;
@@ -207,30 +206,26 @@ export async function coordinateFreeAstroApiSlot<T>(
       : DEFAULT_MIN_INTERVAL_MS;
   const callerTag = options?.callerTag || 'shared';
 
-  const run = isolateQueueTail.then(async () => {
-    const enterMs = Date.now();
-    const { slotAtMs, mode } = await reserveGlobalSupabaseSlot(minIntervalMs, callerTag);
-    const targetMs = Math.max(slotAtMs, isolateNextAvailableMs);
-    const waitMs = Math.max(0, targetMs - Date.now());
-    if (waitMs > 0) {
-      await sleep(waitMs);
-    }
-    const dispatchedAtMs = Date.now();
-    isolateNextAvailableMs = Math.max(isolateNextAvailableMs, dispatchedAtMs + minIntervalMs);
+  const enterMs = Date.now();
+  const { slotAtMs, mode } = await reserveGlobalSupabaseSlot(minIntervalMs, callerTag);
+  const now = Date.now();
+  const reservedAtMs = Math.max(now, slotAtMs, isolateNextAvailableMs);
+  isolateNextAvailableMs = reservedAtMs + minIntervalMs;
+  const waitMs = Math.max(0, reservedAtMs - now);
+  if (waitMs > 0) {
+    await sleep(waitMs);
+  }
+  const dispatchedAtMs = Date.now();
 
-    const result = await fn();
-    return {
-      result,
-      slot: {
-        waitedMs: Math.max(0, dispatchedAtMs - enterMs),
-        coordinationMode: mode,
-        dispatchedAtMs,
-      },
-    };
-  });
-
-  isolateQueueTail = run.catch(() => undefined);
-  return run;
+  const result = await fn();
+  return {
+    result,
+    slot: {
+      waitedMs: Math.max(0, dispatchedAtMs - enterMs),
+      coordinationMode: mode,
+      dispatchedAtMs,
+    },
+  };
 }
 
 /**

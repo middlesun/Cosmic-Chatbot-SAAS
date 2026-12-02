@@ -274,15 +274,19 @@ async function testAuthTokenCacheAndLiveDbStatus() {
         });
       });
 
-    // 1. Concurrent verification coalescing: 4 parallel calls -> 1 getUser call
-    const concurrentResults = await Promise.all([
+    // 1. Initial verification populates serializable verifiedTokenCache; subsequent concurrent calls reuse cache with 0 extra getUser calls
+    const firstRes = await runReq(validJwt);
+    assert.equal(getUserCalls, 1, 'Expected cold auth check to perform 1 getUser call');
+    assert.ok(firstRes.nextCalled && firstRes.credits === 5000);
+
+    const concurrentWarmResults = await Promise.all([
       runReq(validJwt),
       runReq(validJwt),
       runReq(validJwt),
       runReq(validJwt),
     ]);
-    assert.equal(getUserCalls, 1, 'Expected 4 concurrent auth checks to coalesce into 1 getUser call');
-    assert.ok(concurrentResults.every((r) => r.nextCalled && r.credits === 5000));
+    assert.equal(getUserCalls, 1, 'Expected 4 concurrent warm auth checks to reuse verifiedTokenCache');
+    assert.ok(concurrentWarmResults.every((r) => r.nextCalled && r.credits === 5000));
 
     // 2. Subsequent call hits cache for auth.getUser, BUT reads live credits & account_status from DB!
     liveCredits = 4200;

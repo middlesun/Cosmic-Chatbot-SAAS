@@ -77,7 +77,6 @@ const VERIFIED_TOKEN_EXP_BUFFER_MS = 5_000;
 const VERIFIED_TOKEN_CACHE_MAX = 512;
 
 const verifiedTokenCache = new Map<string, CachedVerifiedAuthUser>();
-const inFlightTokenVerifications = new Map<string, Promise<CachedVerifiedAuthUser | null>>();
 
 function hashTokenKey(token: string): string {
   return crypto.createHash('sha256').update(token).digest('hex');
@@ -111,7 +110,6 @@ export function invalidateVerifiedTokenCache(rawOrHashedToken?: string): void {
 
 export function clearVerifiedTokenCacheForTests(): void {
   verifiedTokenCache.clear();
-  inFlightTokenVerifications.clear();
 }
 
 async function verifyTokenCachedCoalesced(
@@ -141,47 +139,35 @@ async function verifyTokenCachedCoalesced(
     verifiedTokenCache.delete(tokenHash);
   }
 
-  const existingPromise = inFlightTokenVerifications.get(tokenHash);
-  if (existingPromise) {
-    return existingPromise;
+  const { data: authData, error: authError } = await supabaseAdmin.auth.getUser(token);
+  if (authError || !authData.user) {
+    return null;
   }
 
-  const verifyPromise = (async (): Promise<CachedVerifiedAuthUser | null> => {
-    const { data: authData, error: authError } = await supabaseAdmin.auth.getUser(token);
-    if (authError || !authData.user) {
-      return null;
-    }
+  const doneAt = Date.now();
+  const boundedTtl =
+    expMs !== null
+      ? Math.min(VERIFIED_TOKEN_MAX_TTL_MS, Math.max(0, expMs - doneAt - VERIFIED_TOKEN_EXP_BUFFER_MS))
+      : VERIFIED_TOKEN_FALLBACK_TTL_MS;
 
-    const doneAt = Date.now();
-    const boundedTtl =
-      expMs !== null
-        ? Math.min(VERIFIED_TOKEN_MAX_TTL_MS, Math.max(0, expMs - doneAt - VERIFIED_TOKEN_EXP_BUFFER_MS))
-        : VERIFIED_TOKEN_FALLBACK_TTL_MS;
+  const verified: CachedVerifiedAuthUser = {
+    id: authData.user.id,
+    email: authData.user.email || '',
+    user_metadata: (authData.user.user_metadata as Record<string, unknown>) || {},
+    expiresAt: doneAt + boundedTtl,
+  };
 
-    const verified: CachedVerifiedAuthUser = {
-      id: authData.user.id,
-      email: authData.user.email || '',
-      user_metadata: (authData.user.user_metadata as Record<string, unknown>) || {},
-      expiresAt: doneAt + boundedTtl,
-    };
-
-    if (boundedTtl > 0) {
-      if (verifiedTokenCache.size >= VERIFIED_TOKEN_CACHE_MAX) {
-        const oldestKey = verifiedTokenCache.keys().next().value;
-        if (oldestKey !== undefined) {
-          verifiedTokenCache.delete(oldestKey);
-        }
+  if (boundedTtl > 0) {
+    if (verifiedTokenCache.size >= VERIFIED_TOKEN_CACHE_MAX) {
+      const oldestKey = verifiedTokenCache.keys().next().value;
+      if (oldestKey !== undefined) {
+        verifiedTokenCache.delete(oldestKey);
       }
-      verifiedTokenCache.set(tokenHash, verified);
     }
+    verifiedTokenCache.set(tokenHash, verified);
+  }
 
-    return verified;
-  })().finally(() => {
-    inFlightTokenVerifications.delete(tokenHash);
-  });
-
-  inFlightTokenVerifications.set(tokenHash, verifyPromise);
-  return verifyPromise;
+  return verified;
 }
 
 export const requireAuth = async (

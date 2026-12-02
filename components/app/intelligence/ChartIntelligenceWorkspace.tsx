@@ -20,6 +20,7 @@ const WorkspaceShellInner: React.FC = () => {
   const navigate = useNavigate();
 
   const {
+    profiles,
     activeProfileId,
     targetDate,
     houseFrame,
@@ -30,9 +31,15 @@ const WorkspaceShellInner: React.FC = () => {
     loadingSummary,
     loadingSlice,
     error,
+    profilesError,
+    summaryError,
+    getSliceError,
     summary,
     getCachedSlice,
     loadSlice,
+    retryProfiles,
+    retrySummary,
+    retrySlice,
     activeInspectorRef,
     inspectorOpen,
     inspectorLoading,
@@ -79,14 +86,39 @@ const WorkspaceShellInner: React.FC = () => {
   const activeSlice = getCachedSlice(activeView.sliceKey);
   const hasMatchingOverview =
     activeView.sliceKey === 'overview' &&
-    summary?.overview &&
-    (!summary.profile?.id || summary.profile.id === activeProfileId);
+    Boolean(summary?.overview) &&
+    (!summary?.profile?.id || summary.profile.id === activeProfileId);
   const sliceData: Record<string, unknown> =
-    activeSlice?.data || (hasMatchingOverview ? summary.overview : {});
+    activeSlice?.data || (hasMatchingOverview && summary ? summary.overview : {});
 
   const isLoadingView =
     loadingProfiles ||
     (!activeSlice && (loadingSlice || (activeView.sliceKey === 'overview' && loadingSummary)));
+
+  const activeSliceError = getSliceError(activeView.sliceKey);
+  const viewFatalError =
+    profilesError ||
+    (activeView.sliceKey === 'overview'
+      ? !hasMatchingOverview
+        ? summaryError
+        : null
+      : !activeSlice
+      ? activeSliceError
+      : null);
+
+  const bannerError = !viewFatalError ? error : null;
+
+  const handleRetryActiveView = useCallback(() => {
+    if (profilesError) {
+      void retryProfiles();
+      return;
+    }
+    if (activeView.sliceKey === 'overview') {
+      void retrySummary();
+      return;
+    }
+    void retrySlice(activeView.sliceKey);
+  }, [activeView.sliceKey, profilesError, retryProfiles, retrySlice, retrySummary]);
 
   return (
     <div className="min-h-[calc(100dvh-4rem)] flex flex-col bg-[#FAF7F2] text-[#3D3830]">
@@ -126,9 +158,16 @@ const WorkspaceShellInner: React.FC = () => {
               )}
             </div>
 
-            {error && (
-              <div className="rounded-2xl border border-[#7A3E36]/25 bg-[#7A3E36]/[0.05] px-4 py-3 text-xs text-[#7A3E36]">
-                {error}
+            {bannerError && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#7A3E36]/25 bg-[#7A3E36]/[0.05] px-4 py-3 text-xs text-[#7A3E36]">
+                <span>{bannerError}</span>
+                <button
+                  type="button"
+                  onClick={() => void retrySummary()}
+                  className="rounded-lg border border-[#7A3E36]/30 bg-[#FAF7F2] px-2.5 py-1 text-[11px] font-medium text-[#7A3E36] hover:bg-[#F1ECE3] transition-colors cursor-pointer"
+                >
+                  Retry Summary
+                </button>
               </div>
             )}
 
@@ -141,13 +180,54 @@ const WorkspaceShellInner: React.FC = () => {
                   <div className="h-28 animate-pulse rounded-2xl bg-[#F1ECE3]" />
                 </div>
               </div>
+            ) : viewFatalError ? (
+              <div className="rounded-3xl border border-[#7A3E36]/25 bg-[#FDFBF7] p-6 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="space-y-1">
+                    <p className="text-[11px] font-medium uppercase tracking-wider text-[#7A3E36]">
+                      Request Failed
+                    </p>
+                    <h3 className="font-['Cormorant_Garamond',serif] text-2xl font-medium text-[#3D3830]">
+                      Unable to Load Analytical Data
+                    </h3>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleRetryActiveView}
+                    className="rounded-xl bg-[#4A453D] px-4 py-2 text-xs font-medium text-[#FAF7F2] hover:bg-[#38342E] transition-colors cursor-pointer"
+                  >
+                    Retry
+                  </button>
+                </div>
+                <p className="text-xs text-[#5C5449]">{viewFatalError}</p>
+              </div>
+            ) : !loadingProfiles && profiles.length === 0 ? (
+              <div className="rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] p-6 space-y-3">
+                <h3 className="font-['Cormorant_Garamond',serif] text-2xl font-medium text-[#3D3830]">
+                  No Saved Birth Profiles Available
+                </h3>
+                <p className="text-xs text-[#5C5449]">
+                  Create or activate a birth profile in Profiles before opening Chart Intelligence.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => navigate('/app/profiles')}
+                  className="rounded-xl bg-[#4A453D] px-4 py-2 text-xs font-medium text-[#FAF7F2] hover:bg-[#38342E] transition-colors cursor-pointer"
+                >
+                  Open Profiles
+                </button>
+              </div>
             ) : (
               <IntelligenceViewRenderer
                 viewId={activeView.id}
                 sliceKey={activeView.sliceKey}
                 data={sliceData}
                 epistemic={activeSlice?.epistemic || null}
-                bridge={summary?.bridge || null}
+                bridge={
+                  summary?.bridge && (!summary.profile?.id || summary.profile.id === activeProfileId)
+                    ? summary.bridge
+                    : null
+                }
                 houseFrame={houseFrame}
                 isLabMode={Boolean(isLabMode && canUseLabMode && !isPreviewMode)}
                 onInspectEntity={openInspector}

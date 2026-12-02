@@ -137,12 +137,6 @@ type DailyTransitVariant = {
 };
 
 const DAILY_TRANSIT_FETCH_TIMEOUT_MS = 3000;
-const inFlightTransitPromises = new Map<string, Promise<DailyTransitVariant>>();
-const inFlightSnapshotLoads = new Map<string, Promise<ChartIntelligenceSnapshotRecord | null>>();
-const inFlightEnginePromises = new Map<
-  string,
-  Promise<{ engine: ChartIntelligenceEngineResult; cacheMeta: ChartIntelligenceCacheMeta }>
->();
 
 async function fetchOwnedProfileMeta(
   profileId: string,
@@ -185,43 +179,33 @@ async function fetchOwnedProfileForBridge(
 }
 
 async function resolveDailyTransitVariant(targetDateIso: string): Promise<DailyTransitVariant> {
-  const existing = inFlightTransitPromises.get(targetDateIso);
-  if (existing) return existing;
-
-  const task = (async (): Promise<DailyTransitVariant> => {
-    const todayIso = new Date().toISOString().slice(0, 10);
-    if (targetDateIso === todayIso && isAstrologyApiConfigured()) {
-      let timerId: ReturnType<typeof setTimeout> | undefined;
-      try {
-        const daily = await Promise.race([
-          getOrFetchDailyTransits(),
-          new Promise<null>((resolve) => {
-            timerId = setTimeout(() => resolve(null), DAILY_TRANSIT_FETCH_TIMEOUT_MS);
-          }),
-        ]);
-        if (daily?.planets && daily.planets.length > 0) {
-          return {
-            variantKey: `daily_api_${daily.transitDate || todayIso}`,
-            transitSnapshot: buildDeterministicTransitSnapshotForDate(targetDateIso, daily.planets),
-          };
-        }
-      } catch {
-        // Non-fatal: fall through to deterministic local ephemeris
-      } finally {
-        if (timerId !== undefined) clearTimeout(timerId);
+  const todayIso = new Date().toISOString().slice(0, 10);
+  if (targetDateIso === todayIso && isAstrologyApiConfigured()) {
+    let timerId: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const daily = await Promise.race([
+        getOrFetchDailyTransits(),
+        new Promise<null>((resolve) => {
+          timerId = setTimeout(() => resolve(null), DAILY_TRANSIT_FETCH_TIMEOUT_MS);
+        }),
+      ]);
+      if (daily?.planets && daily.planets.length > 0) {
+        return {
+          variantKey: `daily_api_${daily.transitDate || todayIso}`,
+          transitSnapshot: buildDeterministicTransitSnapshotForDate(targetDateIso, daily.planets),
+        };
       }
+    } catch {
+      // Non-fatal: fall through to deterministic local ephemeris
+    } finally {
+      if (timerId !== undefined) clearTimeout(timerId);
     }
+  }
 
-    return {
-      variantKey: 'deterministic_local',
-      transitSnapshot: buildDeterministicTransitSnapshotForDate(targetDateIso),
-    };
-  })().finally(() => {
-    inFlightTransitPromises.delete(targetDateIso);
-  });
-
-  inFlightTransitPromises.set(targetDateIso, task);
-  return task;
+  return {
+    variantKey: 'deterministic_local',
+    transitSnapshot: buildDeterministicTransitSnapshotForDate(targetDateIso),
+  };
 }
 
 async function persistSnapshotToSupabase(
@@ -325,18 +309,7 @@ async function getOrLoadSnapshotRecord(
     return { record: memSnapshot, cacheTier: 'memory_hit' };
   }
 
-  const key = `${profileId}::${profileUpdatedAt || '0'}::${CHART_INTELLIGENCE_BUNDLE_VERSION}`;
-  const inFlight = inFlightSnapshotLoads.get(key);
-  if (inFlight) {
-    const record = await inFlight;
-    return { record, cacheTier: 'supabase_hit' };
-  }
-
-  const task = loadSnapshotFromSupabase(profileId, userId, profileUpdatedAt).finally(() => {
-    inFlightSnapshotLoads.delete(key);
-  });
-  inFlightSnapshotLoads.set(key, task);
-  const record = await task;
+  const record = await loadSnapshotFromSupabase(profileId, userId, profileUpdatedAt);
   return { record, cacheTier: 'supabase_hit' };
 }
 
@@ -349,14 +322,7 @@ async function resolveNatalAndTemporalBundle(
   cacheMeta: ChartIntelligenceCacheMeta;
 }> {
   const profileUpdatedAt = String(rowOrMeta.updated_at || '');
-  const flightKey = `${rowOrMeta.id}::${profileUpdatedAt || '0'}::${targetDateIso}`;
-
-  if (!options?.forceRefresh) {
-    const existingFlight = inFlightEnginePromises.get(flightKey);
-    if (existingFlight) return existingFlight;
-  }
-
-  const computePromise = (async () => {
+  {
     let natalBundle: ChartIntelligenceNatalBundle | null = options?.forceRefresh
       ? null
       : getCachedNatalBundle(rowOrMeta.id, profileUpdatedAt, CHART_INTELLIGENCE_BUNDLE_VERSION);
@@ -448,16 +414,7 @@ async function resolveNatalAndTemporalBundle(
         computedAtUtc: engine.computedAtUtc,
       },
     };
-  })().finally(() => {
-    if (!options?.forceRefresh) {
-      inFlightEnginePromises.delete(flightKey);
-    }
-  });
-
-  if (!options?.forceRefresh) {
-    inFlightEnginePromises.set(flightKey, computePromise);
   }
-  return computePromise;
 }
 
 function sendRateLimitedIfExceeded(req: AuthenticatedRequest, res: Response): boolean {

@@ -33,9 +33,15 @@ interface IntelligenceContextValue {
   loadingSlice: boolean;
   refreshing: boolean;
   error: string | null;
+  profilesError: string | null;
+  summaryError: string | null;
+  getSliceError: (sliceKey: ChartIntelligenceSliceKey) => string | null;
   summary: IntelligenceSummaryResponse | null;
   getCachedSlice: (sliceKey: ChartIntelligenceSliceKey) => IntelligenceSliceResponse | null;
-  loadSlice: (sliceKey: ChartIntelligenceSliceKey) => Promise<void>;
+  loadSlice: (sliceKey: ChartIntelligenceSliceKey, force?: boolean) => Promise<void>;
+  retryProfiles: () => Promise<void>;
+  retrySummary: () => Promise<void>;
+  retrySlice: (sliceKey: ChartIntelligenceSliceKey) => Promise<void>;
   refreshSnapshot: () => Promise<void>;
   activeInspectorRef: string | null;
   inspectorOpen: boolean;
@@ -70,7 +76,10 @@ export const IntelligenceProvider: React.FC<{
   const [loadingSummary, setLoadingSummary] = useState<boolean>(false);
   const [loadingSlice, setLoadingSlice] = useState<boolean>(false);
   const [refreshing, setRefreshing] = useState<boolean>(false);
-  const [error, setError] = useState<string | null>(null);
+  const [profilesError, setProfilesError] = useState<string | null>(null);
+  const [summaryError, setSummaryError] = useState<string | null>(null);
+  const [refreshError, setRefreshError] = useState<string | null>(null);
+  const [sliceErrors, setSliceErrors] = useState<Record<string, string | null>>({});
   const [summary, setSummary] = useState<IntelligenceSummaryResponse | null>(null);
 
   // Client-side Map cache keyed by `${profileId}:${sliceKey}:${targetDate}:${houseFrame}:${isLabMode}`
@@ -83,6 +92,17 @@ export const IntelligenceProvider: React.FC<{
   useEffect(() => {
     profilesRef.current = profiles;
   }, [profiles]);
+
+  // Clear stale summary when switching profiles so old chart data never bleeds into the new profile view
+  useEffect(() => {
+    setSummary((prev) => {
+      if (!activeProfileId) return null;
+      if (prev?.profile?.id && prev.profile.id !== activeProfileId) return null;
+      return prev;
+    });
+    setSummaryError(null);
+    setRefreshError(null);
+  }, [activeProfileId]);
 
   // Contextual Inspector state
   const [activeInspectorRef, setActiveInspectorRef] = useState<string | null>(null);
@@ -112,60 +132,54 @@ export const IntelligenceProvider: React.FC<{
   }, [initialProfileId, profiles]);
 
   // 1. Load Profile List
-  useEffect(() => {
-    let active = true;
-    const loadProfiles = async () => {
-      setLoadingProfiles(true);
-      if (isPreviewMode) {
-        if (!active) return;
-        setProfiles(PREVIEW_INTELLIGENCE_PROFILES);
-        setActiveProfileId((prev) =>
-          prev && PREVIEW_INTELLIGENCE_PROFILES.some((p) => p.id === prev)
-            ? prev
-            : PREVIEW_INTELLIGENCE_PROFILES[0]?.id || ''
-        );
-        setError(null);
+  const loadProfiles = useCallback(async () => {
+    setLoadingProfiles(true);
+    if (isPreviewMode) {
+      setProfiles(PREVIEW_INTELLIGENCE_PROFILES);
+      setActiveProfileId((prev) =>
+        prev && PREVIEW_INTELLIGENCE_PROFILES.some((p) => p.id === prev)
+          ? prev
+          : PREVIEW_INTELLIGENCE_PROFILES[0]?.id || ''
+      );
+      setProfilesError(null);
+      setLoadingProfiles(false);
+      return;
+    }
+
+    try {
+      const token = await getAccessToken();
+      if (!token) {
         setLoadingProfiles(false);
         return;
       }
-
-      try {
-        const token = await getAccessToken();
-        if (!token) {
-          if (active) setLoadingProfiles(false);
-          return;
-        }
-        const res = await fetch('/api/intelligence/profiles', {
-          headers: { Authorization: `Bearer ${token}` },
-        });
-        const json = await res.json().catch(() => ({}));
-        if (!active) return;
-        if (!res.ok) {
-          setError(json.error || 'Unable to load profiles for Chart Intelligence.');
-          setLoadingProfiles(false);
-          return;
-        }
-        const list = (json.profiles || []) as IntelligenceProfileMeta[];
-        setProfiles(list);
-        const preferred =
-          (initialProfileId && list.some((p) => p.id === initialProfileId) && initialProfileId) ||
-          json.defaultProfileId ||
-          list[0]?.id ||
-          '';
-        setActiveProfileId(preferred);
-        setError(null);
-      } catch {
-        if (active) setError('Network error loading Chart Intelligence profiles.');
-      } finally {
-        if (active) setLoadingProfiles(false);
+      const res = await fetch('/api/intelligence/profiles', {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setProfilesError(json.error || `Unable to load profiles for Chart Intelligence (${res.status}).`);
+        setLoadingProfiles(false);
+        return;
       }
-    };
-
-    void loadProfiles();
-    return () => {
-      active = false;
-    };
+      const list = (json.profiles || []) as IntelligenceProfileMeta[];
+      setProfiles(list);
+      const preferred =
+        (initialProfileId && list.some((p) => p.id === initialProfileId) && initialProfileId) ||
+        json.defaultProfileId ||
+        list[0]?.id ||
+        '';
+      setActiveProfileId(preferred);
+      setProfilesError(null);
+    } catch {
+      setProfilesError('Network error loading Chart Intelligence profiles.');
+    } finally {
+      setLoadingProfiles(false);
+    }
   }, [getAccessToken, initialProfileId, isPreviewMode]);
+
+  useEffect(() => {
+    void loadProfiles();
+  }, [loadProfiles]);
 
   // 2. Load Summary whenever profile / date / labMode changes
   const fetchSummary = useCallback(async () => {
@@ -174,7 +188,7 @@ export const IntelligenceProvider: React.FC<{
 
     if (isPreviewMode && currentProfile) {
       setSummary(getPreviewSummary(currentProfile, targetDate));
-      setError(null);
+      setSummaryError(null);
       return;
     }
 
@@ -184,6 +198,7 @@ export const IntelligenceProvider: React.FC<{
 
     const task = (async () => {
       setLoadingSummary(true);
+      setSummaryError(null);
       try {
         const token = await getAccessToken();
         if (!token) return;
@@ -196,13 +211,13 @@ export const IntelligenceProvider: React.FC<{
         );
         const json = await res.json().catch(() => ({}));
         if (!res.ok) {
-          setError(json.error || 'Unable to load analytical summary.');
+          setSummaryError(json.error || `Unable to load analytical summary (${res.status}).`);
         } else {
           setSummary(json as IntelligenceSummaryResponse);
-          setError(null);
+          setSummaryError(null);
         }
       } catch {
-        setError('Network error loading analytical summary.');
+        setSummaryError('Network error loading analytical summary.');
       } finally {
         setLoadingSummary(false);
       }
@@ -235,11 +250,24 @@ export const IntelligenceProvider: React.FC<{
     [activeProfileId, makeCacheKey, cacheVersion]
   );
 
+  const getSliceError = useCallback(
+    (sliceKey: ChartIntelligenceSliceKey): string | null => {
+      if (!activeProfileId) return null;
+      const key = makeCacheKey(sliceKey);
+      return sliceErrors[key] ?? null;
+    },
+    [activeProfileId, makeCacheKey, sliceErrors]
+  );
+
   const loadSlice = useCallback(
-    async (sliceKey: ChartIntelligenceSliceKey) => {
+    async (sliceKey: ChartIntelligenceSliceKey, force = false) => {
       if (!activeProfileId) return;
       const key = makeCacheKey(sliceKey);
-      if (sliceCacheRef.current.has(key)) return;
+      if (!force && sliceCacheRef.current.has(key)) return;
+      if (force) {
+        sliceCacheRef.current.delete(key);
+        setCacheVersion((v) => v + 1);
+      }
 
       const existingFlight = inFlightSliceRef.current.get(key);
       if (existingFlight) return existingFlight;
@@ -249,11 +277,13 @@ export const IntelligenceProvider: React.FC<{
         const previewSlice = getPreviewSlice(currentProfile, sliceKey, houseFrame, targetDate);
         sliceCacheRef.current.set(key, previewSlice);
         setCacheVersion((v) => v + 1);
+        setSliceErrors((prev) => ({ ...prev, [key]: null }));
         return;
       }
 
       const task = (async () => {
         setLoadingSlice(true);
+        setSliceErrors((prev) => ({ ...prev, [key]: null }));
         try {
           const token = await getAccessToken();
           if (!token) return;
@@ -266,14 +296,17 @@ export const IntelligenceProvider: React.FC<{
           );
           const json = await res.json().catch(() => ({}));
           if (!res.ok) {
-            setError(json.error || `Unable to load ${sliceKey} analytical slice.`);
+            setSliceErrors((prev) => ({
+              ...prev,
+              [key]: json.error || `Unable to load ${sliceKey} analytical slice (${res.status}).`,
+            }));
           } else {
             sliceCacheRef.current.set(key, json as IntelligenceSliceResponse);
             setCacheVersion((v) => v + 1);
-            setError(null);
+            setSliceErrors((prev) => ({ ...prev, [key]: null }));
           }
         } catch {
-          setError('Network error loading analytical view.');
+          setSliceErrors((prev) => ({ ...prev, [key]: 'Network error loading analytical view.' }));
         } finally {
           setLoadingSlice(false);
         }
@@ -285,6 +318,21 @@ export const IntelligenceProvider: React.FC<{
       return task;
     },
     [activeProfileId, getAccessToken, houseFrame, isLabMode, isPreviewMode, makeCacheKey, targetDate]
+  );
+
+  const retryProfiles = useCallback(async () => {
+    await loadProfiles();
+  }, [loadProfiles]);
+
+  const retrySummary = useCallback(async () => {
+    await fetchSummary();
+  }, [fetchSummary]);
+
+  const retrySlice = useCallback(
+    async (sliceKey: ChartIntelligenceSliceKey) => {
+      await loadSlice(sliceKey, true);
+    },
+    [loadSlice]
   );
 
   const refreshSnapshot = useCallback(async () => {
@@ -312,14 +360,16 @@ export const IntelligenceProvider: React.FC<{
             sliceCacheRef.current.delete(key);
           }
         }
+        setSliceErrors({});
         setCacheVersion((v) => v + 1);
         setSummary(json as IntelligenceSummaryResponse);
-        setError(null);
+        setSummaryError(null);
+        setRefreshError(null);
       } else {
-        setError(json.error || 'Failed to recompute Chart Intelligence snapshot.');
+        setRefreshError(json.error || 'Failed to recompute Chart Intelligence snapshot.');
       }
     } catch {
-      setError('Network error recomputing snapshot.');
+      setRefreshError('Network error recomputing snapshot.');
     } finally {
       setRefreshing(false);
     }
@@ -395,6 +445,8 @@ export const IntelligenceProvider: React.FC<{
     return json as LabProviderDiffReportClient;
   }, [activeProfileId, canUseLabMode, getAccessToken, isPreviewMode, targetDate]);
 
+  const combinedError = profilesError || summaryError || refreshError;
+
   const value = useMemo<IntelligenceContextValue>(
     () => ({
       profiles,
@@ -412,10 +464,16 @@ export const IntelligenceProvider: React.FC<{
       loadingSummary,
       loadingSlice,
       refreshing,
-      error,
+      error: combinedError,
+      profilesError,
+      summaryError,
+      getSliceError,
       summary,
       getCachedSlice,
       loadSlice,
+      retryProfiles,
+      retrySummary,
+      retrySlice,
       refreshSnapshot,
       activeInspectorRef,
       inspectorOpen,
@@ -439,10 +497,16 @@ export const IntelligenceProvider: React.FC<{
       loadingSummary,
       loadingSlice,
       refreshing,
-      error,
+      combinedError,
+      profilesError,
+      summaryError,
+      getSliceError,
       summary,
       getCachedSlice,
       loadSlice,
+      retryProfiles,
+      retrySummary,
+      retrySlice,
       refreshSnapshot,
       activeInspectorRef,
       inspectorOpen,

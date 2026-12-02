@@ -5,6 +5,8 @@ export interface VectorAxisItem {
   id: string;
   label: string;
   value: number | null;
+  displayValue?: string | null;
+  aggregationMethodId?: string;
   state?: 'measured' | 'provisional' | 'missing' | 'not_applicable';
   trustCeiling?: string;
   detail?: string;
@@ -63,19 +65,27 @@ const VectorAxisStrip: React.FC<VectorAxisStripProps> = ({
         }`}
       >
         {axes.map((axis) => {
-          const isMissing =
-            axis.state === 'missing' ||
-            axis.state === 'not_applicable' ||
-            axis.value === null ||
-            !Number.isFinite(axis.value);
+          const hasNumeric = axis.value !== null && Number.isFinite(axis.value);
+          const isExplicitUnavailable =
+            axis.state === 'missing' || axis.state === 'not_applicable';
+          const isEvaluatedNonScalar =
+            !hasNumeric &&
+            !isExplicitUnavailable &&
+            (Boolean(axis.displayValue) || axis.state === 'measured' || axis.state === 'provisional');
+          const isMissing = !hasNumeric && !isEvaluatedNonScalar;
+
           const isProvisional =
             axis.state === 'provisional' ||
             String(axis.trustCeiling || '').toLowerCase() === 'provisional';
-          const normalized = isMissing ? 0 : clamp01(Number(axis.value));
+          const normalized = hasNumeric ? clamp01(Number(axis.value)) : 0;
           const pct = Math.round(normalized * 100);
 
           const barColor = isMissing
             ? 'bg-[#8B8275]/40'
+            : isEvaluatedNonScalar
+            ? isProvisional
+              ? 'bg-[#B8965A]/70'
+              : 'bg-[#4A453D]/45'
             : isProvisional
             ? 'bg-[#B8965A]'
             : normalized >= 0.65
@@ -87,7 +97,13 @@ const VectorAxisStrip: React.FC<VectorAxisStripProps> = ({
           const tip = axis.detail
             ? `${axis.id}: ${axis.detail}`
             : `${axis.id} · ${humanizeAxisLabel(axis.label)} (${
-                isMissing ? 'Blocked / Missing' : `${normalized.toFixed(2)} / 1.00`
+                isMissing
+                  ? axis.state === 'not_applicable'
+                    ? 'Not Applicable'
+                    : 'Blocked / Missing'
+                  : isEvaluatedNonScalar
+                  ? axis.displayValue || 'Non-scalar A08 vector'
+                  : `${normalized.toFixed(2)} / 1.00`
               })`;
 
           return (
@@ -113,8 +129,14 @@ const VectorAxisStrip: React.FC<VectorAxisStripProps> = ({
                   <span className="font-['JetBrains_Mono',monospace] font-medium text-[#8B7355] truncate">
                     {axis.id}
                   </span>
-                  <span className="font-['JetBrains_Mono',monospace] tabular-nums font-medium text-[#3D3830] shrink-0">
-                    {isMissing ? '∅' : normalized.toFixed(2)}
+                  <span className="font-['JetBrains_Mono',monospace] tabular-nums font-medium text-[#3D3830] shrink-0 max-w-[115px] truncate">
+                    {isMissing
+                      ? axis.state === 'not_applicable'
+                        ? '—'
+                        : '∅'
+                      : hasNumeric
+                      ? normalized.toFixed(2)
+                      : axis.displayValue || 'A08'}
                   </span>
                 </div>
 
@@ -123,17 +145,30 @@ const VectorAxisStrip: React.FC<VectorAxisStripProps> = ({
                 </p>
 
                 <div className="mt-2 h-1.5 w-full rounded-full bg-[#3D3830]/10 overflow-hidden">
-                  {!isMissing && (
+                  {hasNumeric && (
                     <div
                       className={`h-full rounded-full transition-all duration-300 ${barColor}`}
                       style={{ width: `${Math.max(4, pct)}%` }}
                     />
                   )}
+                  {isEvaluatedNonScalar && (
+                    <div className={`h-full w-full rounded-full ${barColor}`} />
+                  )}
                 </div>
 
                 <div className="mt-1 flex items-center justify-between text-[10px] text-[#8B8275]">
                   <span>
-                    {isMissing ? '∅ Missing' : isProvisional ? '~ Provisional' : '✓ Measured'}
+                    {axis.state === 'not_applicable'
+                      ? '— N/A'
+                      : isMissing
+                      ? '∅ Missing'
+                      : isEvaluatedNonScalar
+                      ? isProvisional
+                        ? '~ Provisional · A08'
+                        : '✓ Vector · A08'
+                      : isProvisional
+                      ? '~ Provisional'
+                      : '✓ Measured'}
                   </span>
                   {axis.trustCeiling && (
                     <span className="font-['JetBrains_Mono',monospace] truncate max-w-[90px]">

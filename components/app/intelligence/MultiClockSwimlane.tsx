@@ -15,8 +15,10 @@ export interface TemporalWindowMarker {
   id: string;
   label: string;
   kind: 'W_core' | 'W_envelope';
-  supportScore: number; // 0..1
-  constraintScore: number; // 0..1
+  supportScore: number | null; // 0..1 when calibrated, else null
+  constraintScore: number | null; // 0..1 when calibrated, else null
+  supportCount?: number;
+  constraintCount?: number;
   rangeLabel: string;
   summary?: string;
 }
@@ -116,8 +118,22 @@ const MultiClockSwimlane: React.FC<MultiClockSwimlaneProps> = ({
           </p>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {windows.map((w) => {
-              const sPct = Math.max(8, Math.min(100, Math.round(w.supportScore * 100)));
-              const cPct = Math.max(8, Math.min(100, Math.round(w.constraintScore * 100)));
+              const hasSupScore = w.supportScore !== null && Number.isFinite(w.supportScore);
+              const hasConScore = w.constraintScore !== null && Number.isFinite(w.constraintScore);
+              const supCnt = typeof w.supportCount === 'number' ? w.supportCount : null;
+              const conCnt = typeof w.constraintCount === 'number' ? w.constraintCount : null;
+              const maxCnt = Math.max(1, supCnt ?? 0, conCnt ?? 0);
+
+              const sPct = hasSupScore
+                ? Math.max(8, Math.min(100, Math.round(Number(w.supportScore) * 100)))
+                : supCnt !== null && supCnt > 0
+                ? Math.max(12, Math.round((supCnt / maxCnt) * 100))
+                : 0;
+              const cPct = hasConScore
+                ? Math.max(8, Math.min(100, Math.round(Number(w.constraintScore) * 100)))
+                : conCnt !== null && conCnt > 0
+                ? Math.max(12, Math.round((conCnt / maxCnt) * 100))
+                : 0;
               const isCore = w.kind === 'W_core';
 
               return (
@@ -148,8 +164,8 @@ const MultiClockSwimlane: React.FC<MultiClockSwimlaneProps> = ({
                           style={{ width: `${sPct}%` }}
                         />
                       </div>
-                      <span className="w-9 text-right font-['JetBrains_Mono',monospace] tabular-nums text-[10px] text-[#F4EFE6]/75">
-                        {sPct}%
+                      <span className="w-12 text-right font-['JetBrains_Mono',monospace] tabular-nums text-[10px] text-[#F4EFE6]/75">
+                        {hasSupScore ? `${sPct}%` : supCnt !== null ? `${supCnt} sig` : '—'}
                       </span>
                     </div>
                     <div className="flex items-center gap-2">
@@ -162,8 +178,8 @@ const MultiClockSwimlane: React.FC<MultiClockSwimlaneProps> = ({
                           style={{ width: `${cPct}%` }}
                         />
                       </div>
-                      <span className="w-9 text-right font-['JetBrains_Mono',monospace] tabular-nums text-[10px] text-[#F4EFE6]/75">
-                        {cPct}%
+                      <span className="w-12 text-right font-['JetBrains_Mono',monospace] tabular-nums text-[10px] text-[#F4EFE6]/75">
+                        {hasConScore ? `${cPct}%` : conCnt !== null ? `${conCnt} sig` : '—'}
                       </span>
                     </div>
                   </div>

@@ -100,10 +100,15 @@ const SynthesisView: React.FC<{
             </h2>
           </div>
           <div className="text-right font-['JetBrains_Mono',monospace] tabular-nums text-[11px] text-[#F4EFE6]/75 space-y-0.5">
-            <p>Strength: {humanize(bridge?.canonicalStrengthStatus || 'verified_local')}</p>
+            <p>
+              Strength:{' '}
+              {bridge?.canonicalStrengthStatus ? humanize(bridge.canonicalStrengthStatus) : 'Pending'}
+            </p>
             <p>
               Dataset Readiness:{' '}
-              {Math.round(Number(bridge?.datasetReadiness?.completenessRatio ?? 1) * 100)}%
+              {bridge?.datasetReadiness?.completenessRatio != null
+                ? `${Math.round(Number(bridge.datasetReadiness.completenessRatio) * 100)}%`
+                : '—'}
             </p>
           </div>
         </div>
@@ -203,9 +208,11 @@ const SynthesisView: React.FC<{
         >
           <p className="text-[11px] uppercase tracking-wider text-[#8B8275]">Qualified Yogas</p>
           <p className="mt-1 font-['JetBrains_Mono',monospace] tabular-nums text-2xl font-medium text-[#2D6A4F]">
-            {String(counts.qualifiedYogasCount ?? 0)}
+            {counts.qualifiedYogasCount != null ? String(counts.qualifiedYogasCount) : '—'}
           </p>
-          <p className="mt-1 text-xs text-[#5C5449]">✓ Evaluated independently</p>
+          <p className="mt-1 text-xs text-[#5C5449]">
+            {counts.qualifiedYogasCount != null ? '✓ Evaluated independently' : 'Pending evaluation'}
+          </p>
         </button>
 
         <button
@@ -215,9 +222,11 @@ const SynthesisView: React.FC<{
         >
           <p className="text-[11px] uppercase tracking-wider text-[#8B8275]">Dosha Conditions</p>
           <p className="mt-1 font-['JetBrains_Mono',monospace] tabular-nums text-2xl font-medium text-[#7A3E36]">
-            {String(counts.qualifiedDoshasCount ?? 0)}
+            {counts.qualifiedDoshasCount != null ? String(counts.qualifiedDoshasCount) : '—'}
           </p>
-          <p className="mt-1 text-xs text-[#5C5449]">− Preserved unsubtracted</p>
+          <p className="mt-1 text-xs text-[#5C5449]">
+            {counts.qualifiedDoshasCount != null ? '− Preserved unsubtracted' : 'Pending evaluation'}
+          </p>
         </button>
 
         <button
@@ -430,8 +439,10 @@ const PlanetsView: React.FC<{
       render: (r) =>
         r.shadbalaRupas != null ? (
           `${r.shadbalaRupas.toFixed(2)} R`
-        ) : (
+        ) : r.kind === 'Node (7D)' ? (
           <BlockedCellValue label="Node N/A" />
+        ) : (
+          <BlockedCellValue label="Unavailable" />
         ),
     },
     {
@@ -473,6 +484,9 @@ const PlanetsView: React.FC<{
     id: String(d.dimensionId),
     label: String(d.dimensionKey || d.dimensionId),
     value: typeof d.scalarValue === 'number' ? d.scalarValue : null,
+    displayValue: typeof d.displayValue === 'string' ? d.displayValue : null,
+    aggregationMethodId: typeof d.aggregationMethodId === 'string' ? d.aggregationMethodId : undefined,
+    detail: typeof d.detailSummary === 'string' && d.detailSummary ? d.detailSummary : undefined,
     state: (d.measurementState as VectorAxisItem['state']) || 'measured',
     trustCeiling: String(d.trustCeiling || 'usable'),
   }));
@@ -567,6 +581,7 @@ const AscendantView: React.FC<{
     id: String(slot.dimensionId || slot.symbol),
     label: String(slot.symbol || slot.dimensionKey || slot.dimensionId),
     value: typeof slot.scalarValue === 'number' ? slot.scalarValue : null,
+    displayValue: typeof slot.displayValue === 'string' ? slot.displayValue : null,
     state: (slot.measurementState as VectorAxisItem['state']) || 'measured',
     trustCeiling: String(slot.trustCeiling || 'usable'),
   }));
@@ -887,26 +902,41 @@ const StructuralFlowView: React.FC<{
   const him = asRec(data.houseInterconnectionSummary);
 
   const flowNodes = [
-    ...cores.map((c, idx) => ({
-      id: `core-${idx}`,
-      label: String(c.planet || c.entityId || `Core ${idx + 1}`),
-      tier: 0,
-      entityRef: String(c.entityRef || `planet:${String(c.planet || 'Sun')}`),
-      hasDisjointBackup: true,
-      note: String(c.summary || 'Planetary structural authority core'),
-    })),
-    ...bottlenecks.map((b, idx) => ({
-      id: `bn-${idx}`,
-      label: String(b.entityId || b.label || `Node ${idx + 1}`),
-      tier: 1,
-      entityRef: String(b.entityRef || `planet:${String(b.entityId || 'Saturn')}`),
-      isBottleneck: true,
-      note: String(b.summary || b.reason || 'Single-point dependency bottleneck'),
-    })),
+    ...cores.map((c, idx) => {
+      const members = asArr<string>(c.memberEntities);
+      const label =
+        members.length > 0
+          ? members.map((m) => m.replace(/^planet:/, '')).join(' ↔ ')
+          : String(c.planet || c.coreId || c.entityId || `Core ${idx + 1}`);
+      const primaryRef = members[0] || String(c.entityRef || 'ascendant:Ascendant');
+      return {
+        id: String(c.coreId || `core-${idx}`),
+        label,
+        tier: 0,
+        entityRef: primaryRef.includes(':') ? primaryRef : `planet:${primaryRef}`,
+        hasDisjointBackup: true,
+        note: String(c.conditionSummary || c.summary || 'Collective planetary core'),
+      };
+    }),
+    ...bottlenecks.map((b, idx) => {
+      const targetId = String(b.targetEntityId || b.entityId || b.label || `Node ${idx + 1}`);
+      const cleanLabel = targetId.replace(/^(planet|house|config):/, '');
+      const ref = targetId.includes(':') ? targetId : `planet:${targetId}`;
+      return {
+        id: String(b.bottleneckId || `bn-${idx}`),
+        label: cleanLabel,
+        tier: 1,
+        entityRef: String(b.entityRef || ref),
+        isBottleneck: true,
+        note: String(b.limitingFactor || b.summary || b.reason || 'Single-point dependency bottleneck'),
+      };
+    }),
   ];
 
-  // Sample 12x12 HIM visualization from matrix rows if available, or house interconnection density
-  const himMatrixRaw = asArr(him.matrixRows || him.edges);
+  // Full 12x12 HIM visualization from himEdges (with legacy fallback keys)
+  const himMatrixRaw = asArr(
+    him.himEdges || him.himEdgesPreview || him.matrixRows || him.edges
+  );
   const houseHeaders = Array.from({ length: 12 }, (_, i) => ({
     key: `H${i + 1}`,
     label: `H${i + 1}`,
@@ -914,14 +944,27 @@ const StructuralFlowView: React.FC<{
   const himCells: HeatMatrixCell[] = [];
   if (himMatrixRaw.length > 0) {
     for (const edge of himMatrixRaw) {
-      const fromH = `H${String(edge.fromHouse ?? edge.sourceHouse ?? 1)}`;
-      const toH = `H${String(edge.toHouse ?? edge.targetHouse ?? 1)}`;
+      const fromNum = Number(edge.fromHouse ?? edge.sourceHouse ?? 1);
+      const toNum = Number(edge.toHouse ?? edge.targetHouse ?? 1);
+      const fromH = `H${fromNum}`;
+      const toH = `H${toNum}`;
+      const connTypes = asArr<string>(edge.connectionTypes);
+      const weight =
+        typeof edge.weight === 'number'
+          ? edge.weight
+          : typeof edge.strength === 'number'
+          ? edge.strength
+          : connTypes.length;
       himCells.push({
         rowKey: fromH,
         colKey: toH,
-        value: Number(edge.weight ?? edge.strength ?? 1),
+        value: weight,
         polarity: edge.polarity === 'constraint' ? 'constraint' : 'support',
-        entityRef: `house:${String(edge.fromHouse ?? 1)}`,
+        tooltip:
+          connTypes.length > 0
+            ? `${fromH} → ${toH}: ${connTypes.map((t) => t.replace(/_/g, ' ')).join(', ')}`
+            : `${fromH} → ${toH}: No direct link`,
+        entityRef: `house:${fromNum}`,
       });
     }
   }
@@ -1064,6 +1107,24 @@ const ConfigurationsView: React.FC<{
                 : d.hasIndependentCompensation
                 ? 'I06_independent_compensation'
                 : 'none';
+              const vec = asArr(d.vector);
+              const dsD02 = vec.find((v) => String(v.dimensionId) === 'DS-D02');
+              const dsD07 = vec.find((v) => String(v.dimensionId) === 'DS-D07');
+              const origCond = asRec(d.originalCondition);
+              const resCond = asRec(d.residualCondition);
+              const origScalar =
+                typeof dsD02?.scalarValue === 'number'
+                  ? dsD02.scalarValue
+                  : typeof origCond.originalAfflictionPotencyRatio === 'number'
+                  ? origCond.originalAfflictionPotencyRatio
+                  : null;
+              const resScalar =
+                typeof dsD07?.scalarValue === 'number'
+                  ? dsD07.scalarValue
+                  : typeof resCond.residualAfflictionScalar === 'number'
+                  ? resCond.residualAfflictionScalar
+                  : null;
+
               return (
                 <div
                   key={String(d.configurationId)}
@@ -1083,11 +1144,16 @@ const ConfigurationsView: React.FC<{
                   </div>
                   <DualChannelComparator
                     mode="potency_residual"
-                    originalValue={0.75}
-                    residualValue={
-                      mech === 'I05_cancellation' ? 0.25 : mech === 'I06_independent_compensation' ? 0.45 : 0.75
+                    originalValue={origScalar}
+                    originalStatusLabel={humanize(d.qualificationState)}
+                    residualValue={resScalar}
+                    residualStatusLabel={humanize(d.residualStatus)}
+                    originalSummary={
+                      d.originalConditionSummary ? String(d.originalConditionSummary) : undefined
                     }
-                    originalSummary={d.originalConditionSummary ? String(d.originalConditionSummary) : undefined}
+                    residualSummary={
+                      resCond.residualSummary ? String(resCond.residualSummary) : undefined
+                    }
                     mechanismType={mech}
                   />
                   {configOverlays && (
@@ -1125,6 +1191,8 @@ const ConfigurationsView: React.FC<{
               const target = asRec(entry.targetEntity);
               const applied = asRec(entry.appliedModification);
               const residual = asRec(entry.residualState);
+              const origState = asRec(entry.originalState);
+              const resState = asRec(entry.resultingState);
               const mechRaw = String(entry.mechanism || '').toLowerCase();
               const mechType = mechRaw.includes('i06')
                 ? 'I06_independent_compensation'
@@ -1145,8 +1213,18 @@ const ConfigurationsView: React.FC<{
                   </div>
                   <DualChannelComparator
                     mode="potency_residual"
-                    originalValue={0.8}
-                    residualValue={mechType === 'I05_cancellation' ? 0.3 : 0.5}
+                    originalValue={
+                      typeof origState.numericValue === 'number' ? origState.numericValue : null
+                    }
+                    originalStatusLabel={
+                      origState.status ? humanize(origState.status) : 'Baseline preserved'
+                    }
+                    residualValue={
+                      typeof resState.numericValue === 'number' ? resState.numericValue : null
+                    }
+                    residualStatusLabel={
+                      residual.residualStatus ? humanize(residual.residualStatus) : 'Categorical'
+                    }
                     originalSummary={String(applied.summary || '')}
                     residualSummary={`Residual status: ${humanize(residual.residualStatus)}`}
                     mechanismType={mechType}
@@ -1350,15 +1428,38 @@ const TemporalView: React.FC<{
     entityRef: iv.lord ? `planet:${String(iv.lord)}` : undefined,
   }));
 
-  const windowMarkers: TemporalWindowMarker[] = windows.map((w, idx) => ({
-    id: String(w.windowId || `w-${idx}`),
-    label: String(w.windowLabel || w.windowId || `Window ${idx + 1}`),
-    kind: idx % 2 === 0 ? 'W_core' : 'W_envelope',
-    supportScore: Number(w.supportStrength ?? 0.72),
-    constraintScore: Number(w.constraintStrength ?? 0.28),
-    rangeLabel: `${String(w.startUtc || '').slice(0, 10)} → ${String(w.endUtc || '').slice(0, 10)}`,
-    summary: String(w.qualificationSummary || w.summary || ''),
-  }));
+  const windowMarkers: TemporalWindowMarker[] = windows.map((w, idx) => {
+    const dualT = asRec(w.dualChannelsT);
+    const vecF = asRec(w.componentVectorF);
+    const supArr = asArr(dualT.supportingChannelTS);
+    const conArr = asArr(dualT.constrainingChannelTC);
+    const cat = String(w.category || '');
+    const isCoreKind =
+      w.kind === 'W_core' ||
+      cat.includes('ATW01') ||
+      cat.includes('ATW07') ||
+      (!cat && idx % 2 === 0);
+
+    return {
+      id: String(w.windowId || `w-${idx}`),
+      label: String(w.windowLabel || w.targetRef || w.domainOrScope || w.windowId || `Window ${idx + 1}`),
+      kind: isCoreKind ? 'W_core' : 'W_envelope',
+      supportScore: typeof w.supportStrength === 'number' ? w.supportStrength : null,
+      constraintScore: typeof w.constraintStrength === 'number' ? w.constraintStrength : null,
+      supportCount: supArr.length,
+      constraintCount: conArr.length,
+      rangeLabel: `${String(w.startUtc || '').slice(0, 10)} → ${String(
+        w.endUtcExclusive || w.endUtc || ''
+      ).slice(0, 10)}`,
+      summary: String(
+        w.qualificationSummary ||
+          vecF.activationScopeSummary ||
+          vecF.transitResonanceSummary ||
+          w.summary ||
+          ''
+      ),
+    };
+  });
 
   const transitColumns: AnalyticalGridColumn<AnyRec>[] = [
     {

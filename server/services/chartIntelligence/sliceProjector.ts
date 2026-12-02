@@ -26,7 +26,8 @@ import {
   type Q02LunarNode,
   type Q04PlanetarySubject,
 } from '../analyticalKernel';
-import { Q02_CLASSICAL_PLANETS, Q02_DIMENSION_IDS, Q02_LUNAR_NODES } from '../analyticalKernel/q02Types';
+import { Q02_CLASSICAL_PLANETS, Q02_LUNAR_NODES } from '../analyticalKernel/q02Types';
+import { formatDMS, normalizeDeg } from '../jyotishMath';
 import { wrapWithEpistemicEnvelope } from './accessPolicy';
 import {
   buildLabOverlaysForSlices,
@@ -60,6 +61,43 @@ const DOMAIN_LABELS: Readonly<Record<K08DomainId, { title: string; subtitle: str
 
 function safeArray<T>(val: readonly T[] | undefined | null): T[] {
   return Array.isArray(val) ? [...val] : [];
+}
+
+function asRecord(val: unknown): Record<string, unknown> | null {
+  return val && typeof val === 'object' && !Array.isArray(val)
+    ? (val as Record<string, unknown>)
+    : null;
+}
+
+function asFiniteNum(val: unknown): number | null {
+  if (val === null || val === undefined || val === '') return null;
+  const n = Number(val);
+  return Number.isFinite(n) ? n : null;
+}
+
+function extractDegreeInSign(rec: Record<string, unknown> | null): number | null {
+  if (!rec) return null;
+  const direct = asFiniteNum(rec.degreeInSign ?? rec.degree_in_sign);
+  if (direct !== null) {
+    const wrapped = ((direct % 30) + 30) % 30;
+    return Number(wrapped.toFixed(6));
+  }
+  const lon = asFiniteNum(rec.longitude ?? rec.fullDegree ?? rec.absolute_degree ?? rec.abs_pos);
+  if (lon !== null) {
+    return Number((normalizeDeg(lon) % 30).toFixed(6));
+  }
+  const deg = asFiniteNum(rec.degree ?? rec.normDegree);
+  if (deg !== null) {
+    return Number((((deg % 30) + 30) % 30).toFixed(6));
+  }
+  return null;
+}
+
+function extractDms(rec: Record<string, unknown> | null): string | null {
+  if (!rec) return null;
+  if (typeof rec.dms === 'string' && rec.dms.trim()) return rec.dms.trim();
+  const degInSign = extractDegreeInSign(rec);
+  return degInSign !== null ? formatDMS(degInSign) : null;
 }
 
 function getInsufficientSlice(
@@ -129,8 +167,8 @@ function projectOverviewSlice(engine: ChartIntelligenceEngineResult): ProjectedS
           ? {
               entityRef: 'ascendant:Ascendant',
               sign: asc.sign ?? q03?.focusedConsumption.ascendantSign ?? null,
-              degreeInSign: asc.degreeInSign ?? null,
-              dms: asc.dms ?? null,
+              degreeInSign: extractDegreeInSign(asc),
+              dms: extractDms(asc),
               nakshatra: asc.nakshatra ?? null,
               pada: asc.pada ?? null,
               lagnesh: q03?.focusedConsumption.lagneshPlanet ?? null,
@@ -141,7 +179,8 @@ function projectOverviewSlice(engine: ChartIntelligenceEngineResult): ProjectedS
               entityRef: 'planet:Sun',
               sign: sun.sign ?? null,
               house: sun.house ?? null,
-              degreeInSign: sun.degreeInSign ?? null,
+              degreeInSign: extractDegreeInSign(asRecord(sun)),
+              dms: extractDms(asRecord(sun)),
               nakshatra: sun.nakshatra ?? null,
               dignity: sun.dignity ?? null,
             }
@@ -151,7 +190,8 @@ function projectOverviewSlice(engine: ChartIntelligenceEngineResult): ProjectedS
               entityRef: 'planet:Moon',
               sign: moon.sign ?? null,
               house: moon.house ?? null,
-              degreeInSign: moon.degreeInSign ?? null,
+              degreeInSign: extractDegreeInSign(asRecord(moon)),
+              dms: extractDms(asRecord(moon)),
               nakshatra: moon.nakshatra ?? null,
               pada: moon.pada ?? null,
               dignity: moon.dignity ?? null,
@@ -278,23 +318,101 @@ function projectPlanetsSlice(
         ? (kpPos?.house ?? q02Compact?.positionalAndDivisionalCompact.kpHouse ?? vedicPos?.house ?? null)
         : (vedicPos?.house ?? q02Compact?.positionalAndDivisionalCompact.d1House ?? null);
 
-    const phiDimensions = q02Compact?.dimensionRecordsCompact.map((d) => ({
-      dimensionId: d.dimensionId,
-      dimensionKey: d.dimensionKey,
-      property: d.property,
-      measurementState: d.measurementState,
-      trustCeiling: d.trustCeiling,
-      indicatorCount: d.indicatorSummaries.length,
-      indicators: d.indicatorSummaries.map((ind) => ({
-        key: ind.indicatorKey,
-        property: ind.property,
-        scaleType: ind.scaleType,
-        unit: ind.unit,
-        measurementState: ind.measurementState,
-        rawValue: ind.rawValue,
-        normalizedValue: ind.normalizedValue,
-      })),
-    })) ?? [];
+    const phiDimensions =
+      q02Compact?.dimensionRecordsCompact.map((d) => {
+        const sb = q02Compact.shadbalaBphsVsModern;
+        const bv = q02Compact.bavAndVimshopaka;
+        const posC = q02Compact.positionalAndDivisionalCompact;
+        const opC = q02Compact.operatingCompact;
+        const modC = q02Compact.modificationsAndChannelsCompact;
+
+        let displayValue: string | null = null;
+        let detailSummary = '';
+
+        if (d.dimensionId === 'PH-D01') {
+          if (typeof sb.bphsUncappedRatio === 'number') {
+            displayValue = `${sb.bphsUncappedRatio.toFixed(2)}× BPHS`;
+          } else if (typeof sb.totalRupas === 'number') {
+            displayValue = `${sb.totalRupas.toFixed(2)} R`;
+          } else if (typeof bv.bavNatalSignBindus === 'number') {
+            displayValue = `${bv.bavNatalSignBindus}/8 BAV`;
+          }
+          detailSummary = [
+            sb.totalRupas != null ? `Shadbala ${sb.totalRupas.toFixed(2)}R (${sb.bphsUncappedRatio?.toFixed(2) ?? '—'}× BPHS)` : null,
+            bv.bavNatalSignBindus != null ? `BAV ${bv.bavNatalSignBindus}/8` : null,
+            bv.vimshopakaRatio != null ? `Vimshopaka ${Math.round(bv.vimshopakaRatio * 100)}%` : null,
+          ]
+            .filter(Boolean)
+            .join(' · ');
+        } else if (d.dimensionId === 'PH-D02') {
+          displayValue = posC.d1DignityLabel || (posC.d1Sign ? `${posC.d1Sign}` : null);
+          detailSummary = [
+            posC.d1Sign ? `D1 ${posC.d1Sign}` : null,
+            posC.d1House != null ? `H${posC.d1House}` : null,
+            posC.d1DignityLabel,
+            posC.isGandanta ? 'Gandanta' : null,
+          ]
+            .filter(Boolean)
+            .join(' · ');
+        } else if (d.dimensionId === 'PH-D03') {
+          displayValue = opC.isCombust
+            ? 'Combust'
+            : opC.isRetrograde
+            ? 'Retrograde'
+            : opC.baladiAvastha || 'Direct';
+          detailSummary = [
+            opC.combustionStatus.replace(/_/g, ' '),
+            opC.isRetrograde ? 'Retrograde' : 'Direct',
+            opC.baladiAvastha ? `Avastha: ${opC.baladiAvastha}` : null,
+          ]
+            .filter(Boolean)
+            .join(' · ');
+        } else if (d.dimensionId === 'PH-D04') {
+          displayValue = `+${modC.supportingCount} / −${modC.constrainingCount}`;
+          detailSummary = [
+            `Channels: +${modC.supportingCount} / −${modC.constrainingCount}`,
+            modC.competingMode.replace(/_/g, ' '),
+            modC.transitionsCount > 0 ? `${modC.transitionsCount} PML` : null,
+          ]
+            .filter(Boolean)
+            .join(' · ');
+        } else if (d.dimensionId === 'PH-D05') {
+          displayValue = posC.isVargottama
+            ? 'Vargottama'
+            : posC.d9DignityLabel || (posC.d9Sign ? `D9 ${posC.d9Sign}` : null);
+          detailSummary = [
+            posC.d9Sign ? `D9 ${posC.d9Sign}` : null,
+            posC.d9DignityLabel,
+            posC.divisionalClassification.replace(/_/g, ' '),
+          ]
+            .filter(Boolean)
+            .join(' · ');
+        }
+
+        return {
+          dimensionId: d.dimensionId,
+          dimensionKey: d.dimensionKey,
+          property: d.property,
+          measurementState: d.measurementState,
+          aggregationMethodId: d.aggregationMethodId,
+          scalarValue: d.scalarValue ?? null,
+          displayValue,
+          detailSummary,
+          trustCeiling: d.trustCeiling,
+          indicatorCount: d.indicatorSummaries.length,
+          indicators: d.indicatorSummaries.map((ind) => ({
+            key: ind.indicatorKey,
+            property: ind.property,
+            scaleType: ind.scaleType,
+            unit: ind.unit,
+            isCardinalized: ind.isCardinalized,
+            normalizationMethodId: ind.normalizationMethodId,
+            measurementState: ind.measurementState,
+            rawValue: ind.rawValue,
+            normalizedValue: ind.normalizedValue,
+          })),
+        };
+      }) ?? [];
 
     const paiVector = q04Vector
       ? Q04_DIMENSION_IDS.map((dimId) => {
@@ -322,8 +440,8 @@ function projectPlanetsSlice(
       trustCeiling: q02Compact?.trustCeiling ?? 'provisional',
       positions: {
         sign: vedicPos?.sign ?? q02Compact?.positionalAndDivisionalCompact.d1Sign ?? null,
-        degreeInSign: vedicPos?.degreeInSign ?? null,
-        dms: vedicPos?.dms ?? null,
+        degreeInSign: extractDegreeInSign(asRecord(vedicPos)),
+        dms: extractDms(asRecord(vedicPos)),
         nakshatra: vedicPos?.nakshatra ?? null,
         pada: vedicPos?.pada ?? null,
         d1House: vedicPos?.house ?? q02Compact?.positionalAndDivisionalCompact.d1House ?? null,
@@ -396,8 +514,8 @@ function projectPlanetsSlice(
       reliabilityCeiling: nciCompact?.reliabilityCeiling ?? 'provisional',
       positions: {
         sign: vedicPos?.sign ?? null,
-        degreeInSign: vedicPos?.degreeInSign ?? null,
-        dms: vedicPos?.dms ?? null,
+        degreeInSign: extractDegreeInSign(asRecord(vedicPos)),
+        dms: extractDms(asRecord(vedicPos)),
         nakshatra: vedicPos?.nakshatra ?? null,
         pada: vedicPos?.pada ?? null,
         d1House: vedicPos?.house ?? null,
@@ -498,11 +616,25 @@ function projectAscendantSlice(
     ? Q03_DIMENSION_IDS.map((dimId) => {
         const sym = Q03_DIMENSION_TO_VECTOR_SYMBOL[dimId];
         const slot = norm.dimensionVector[sym];
+        const lagnesh = q03?.focusedConsumption.lagneshPlanet ?? null;
+        let displayValue: string | null = null;
+        if (slot?.scalarValue == null && slot?.measurementState !== 'missing' && slot?.measurementState !== 'not_applicable') {
+          if (dimId === 'AH-D01') {
+            displayValue = String(asc?.sign ?? q03?.focusedConsumption.ascendantSign ?? 'Evaluated');
+          } else if (dimId === 'AH-D02') {
+            displayValue = lagnesh ? `Lagnesh ${lagnesh}` : 'Evaluated';
+          } else if (dimId === 'AH-D08') {
+            displayValue = norm?.dependability ? 'Audited' : 'Evaluated';
+          } else {
+            displayValue = 'A08 Vector';
+          }
+        }
         return {
           dimensionId: dimId,
           symbol: sym,
           measurementState: slot?.measurementState ?? 'missing',
           scalarValue: slot?.scalarValue ?? null,
+          displayValue,
           trustCeiling: slot?.trustCeiling ?? 'provisional',
         };
       })
@@ -530,8 +662,8 @@ function projectAscendantSlice(
         ? {
             sign: asc.sign ?? q03?.focusedConsumption.ascendantSign ?? null,
             longitudeDeg: asc.longitude ?? q03?.focusedConsumption.ascendantLongitudeDeg ?? null,
-            degreeInSign: asc.degreeInSign ?? null,
-            dms: asc.dms ?? null,
+            degreeInSign: extractDegreeInSign(asRecord(asc)),
+            dms: extractDms(asRecord(asc)),
             nakshatra: asc.nakshatra ?? null,
             nakshatraLord: asc.nakshatraLord ?? null,
             pada: asc.pada ?? null,
@@ -711,13 +843,21 @@ function projectVargasSlice(engine: ChartIntelligenceEngineResult): ProjectedSli
   const vimshopaka = compiledChart?.layerBMaster.localModules?.vimshopakaBala?.data ?? null;
 
   const divisions = Object.entries(chartsByDivision).map(([divKey, chart]) => {
-    const placements = Array.isArray((chart as Record<string, unknown>).placements)
-      ? ((chart as Record<string, unknown>).placements as Array<Record<string, unknown>>)
+    const chartRec = asRecord(chart) ?? {};
+    const rawList = Array.isArray(chartRec.placements)
+      ? chartRec.placements
+      : Array.isArray(chartRec.planets)
+      ? chartRec.planets
       : [];
+    const placements = (rawList as Array<Record<string, unknown>>).filter(
+      (pl) => String(pl?.name ?? pl?.planet ?? '').trim().toLowerCase() !== 'ascendant'
+    );
+    const ascRec = asRecord(chartRec.ascendant);
     return {
       division: divKey,
-      ascendantSign: (chart as Record<string, unknown>).ascendantSign ?? null,
-      ascendantSignIndex: (chart as Record<string, unknown>).ascendantSignIndex ?? null,
+      ascendantSign: chartRec.ascendantSign ?? ascRec?.sign ?? null,
+      ascendantSignIndex:
+        chartRec.ascendantSignIndex ?? ascRec?.sign_index ?? ascRec?.signIndex ?? null,
       placements,
     };
   });
@@ -852,18 +992,27 @@ function projectStructuralSlice(engine: ChartIntelligenceEngineResult): Projecte
       criticalityProfile: nss?.criticalityProfile ?? [],
       bottlenecks: nss?.vulnerabilityProfile.bottlenecks ?? [],
       emergentPatterns: nss?.robustnessProfile.emergentPatterns ?? [],
+      alternativePathways: nss?.resilienceProfile.redundancyPathways ?? [],
       houseInterconnectionSummary: nss?.houseArchitecture
         ? {
             houseCount: Object.keys(nss.houseArchitecture.houseRecords ?? {}).length,
             nonZeroHimEdgesCount:
               k01ToK07?.manifest.summaryCounts.k06HimNonZeroEdgesCount ?? 0,
-            himEdgesPreview: (nss.houseArchitecture.houseInterconnectionMatrix?.cells ?? []).slice(
-              0,
-              24
-            ),
+            himEdges: nss.houseArchitecture.houseInterconnectionMatrix?.cells ?? [],
+            topConnectedHouses:
+              nss.houseArchitecture.houseInterconnectionMatrix?.topConnectedHouses ?? [],
+            houseRecords: Object.values(nss.houseArchitecture.houseRecords ?? {}).map((hr) => ({
+              houseNumber: hr.houseNumber,
+              signName: hr.signName,
+              bhaveshaSubject: hr.bhaveshaSubject,
+              occupants: hr.occupants,
+              aspectingPlanets: hr.aspectingPlanets,
+              supportingPathwaysCount: hr.supportingPathways.length,
+              constrainingPathwaysCount: hr.constrainingPathways.length,
+            })),
           }
         : null,
-      structuralFindings: (k06?.findings ?? []).slice(0, 30),
+      structuralFindings: k06?.findings ?? [],
     },
   };
 }
@@ -1061,7 +1210,7 @@ function projectConflictsSlice(engine: ChartIntelligenceEngineResult): Projected
         unresolved: cir.reconciliationStatus === 'unresolved',
         reconciliationRefs: cir.reconciliationRefs,
       })),
-      reconciliationRecords: (k07?.reconciliationExecutionRecords ?? []).slice(0, 40),
+      reconciliationRecords: k07?.reconciliationExecutionRecords ?? [],
       fourAxisStatusDistribution: k07?.fourAxisStatusDistribution ?? null,
       activeNcsFingerprints: Object.values(k07?.natalConflictSignature?.fingerprints ?? {}).filter(
         (f) => f.active
@@ -1097,7 +1246,7 @@ function projectDeliverabilitySlice(engine: ChartIntelligenceEngineResult): Proj
       prerequisiteLedger: k08?.prerequisiteLedger ?? null,
       bottlenecks: k08?.bottlenecks ?? [],
       potentialDeliverabilityMatrix: k08?.potentialDeliverabilityMatrix ?? [],
-      pathwayOverlaps: (k08?.pathwayOverlaps ?? []).slice(0, 20),
+      pathwayOverlaps: k08?.pathwayOverlaps ?? [],
       dependencyConcentrations: k08?.dependencyConcentrations ?? [],
       competingAxesPreserved: nds?.competingAxesPreserved ?? [],
       residualLimitations: nds?.residualLimitations ?? [],
@@ -1204,7 +1353,7 @@ function projectTemporalSlice(engine: ChartIntelligenceEngineResult): ProjectedS
       configurationActivations: k09?.configurationActivations ?? [],
       dependencyActivations: k09?.dependencyActivations ?? [],
       transitStates: k09?.transitStates ?? [],
-      transitInteractions: (k09?.transitInteractions ?? []).slice(0, 36),
+      transitInteractions: k09?.transitInteractions ?? [],
       transitPeriodAlignments: k09?.transitPeriodAlignments ?? [],
       clockRegistry: k09?.clockRegistry ?? [],
       temporalConvergences: k09?.temporalConvergences ?? [],

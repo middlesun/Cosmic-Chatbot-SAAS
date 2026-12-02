@@ -16,10 +16,12 @@ export interface DualChannelPotencyResidualProps {
   mode: 'potency_residual';
   title?: string;
   originalLabel?: string;
-  originalValue: number; // 0..1
+  originalValue: number | null; // 0..1 or null if unquantified categorical baseline
+  originalStatusLabel?: string;
   originalSummary?: string;
   residualLabel?: string;
-  residualValue: number; // 0..1
+  residualValue: number | null; // 0..1 or null if unquantified categorical residual
+  residualStatusLabel?: string;
   residualSummary?: string;
   mechanismType: 'I05_cancellation' | 'I06_independent_compensation' | 'attenuation' | 'none';
 }
@@ -103,8 +105,10 @@ const DualChannelComparator: React.FC<DualChannelComparatorProps> = (props) => {
     );
   }
 
-  const origPct = pctWidth(props.originalValue, 1);
-  const resPct = pctWidth(props.residualValue, 1);
+  const origHasNum = props.originalValue !== null && Number.isFinite(props.originalValue);
+  const resHasNum = props.residualValue !== null && Number.isFinite(props.residualValue);
+  const origPct = origHasNum ? pctWidth(Number(props.originalValue), 1) : 0;
+  const resPct = resHasNum ? pctWidth(Number(props.residualValue), 1) : 0;
   const mechanismTag =
     props.mechanismType === 'I05_cancellation'
       ? { glyph: '✓', label: 'I05 Qualified Cancellation', tone: 'text-[#2D6A4F] bg-[#E8F0EC] border-[#2D6A4F]/25' }
@@ -128,42 +132,60 @@ const DualChannelComparator: React.FC<DualChannelComparatorProps> = (props) => {
 
       <div className="space-y-2">
         <div>
-          <div className="flex items-center justify-between text-[11px] text-[#5C5449]">
+          <div className="flex items-center justify-between gap-2 text-[11px] text-[#5C5449]">
             <span>{props.originalLabel || 'Original Baseline Potency (Preserved)'}</span>
-            <span className="font-['JetBrains_Mono',monospace] tabular-nums">
-              {Math.round(origPct)}%
+            <span className="font-['JetBrains_Mono',monospace] tabular-nums capitalize">
+              {origHasNum ? `${Math.round(origPct)}%` : props.originalStatusLabel || 'Categorical'}
             </span>
           </div>
-          <div className="mt-1 h-2.5 w-full rounded-full border border-dashed border-[#3D3830]/35 bg-transparent p-0.5">
-            <div
-              className="h-full rounded-full border border-[#3D3830]/45 bg-transparent"
-              style={{ width: `${Math.max(4, origPct)}%` }}
-            />
-          </div>
+          {origHasNum ? (
+            <div className="mt-1 h-2.5 w-full rounded-full border border-dashed border-[#3D3830]/35 bg-transparent p-0.5">
+              <div
+                className="h-full rounded-full border border-[#3D3830]/45 bg-transparent"
+                style={{ width: `${Math.max(4, origPct)}%` }}
+              />
+            </div>
+          ) : (
+            <div className="mt-1 h-2 w-full rounded-full border border-dashed border-[#3D3830]/25 bg-[#3D3830]/[0.03]" />
+          )}
           {props.originalSummary && (
             <p className="mt-1 text-[11px] text-[#8B8275]">{props.originalSummary}</p>
           )}
         </div>
 
         <div>
-          <div className="flex items-center justify-between text-[11px] text-[#3D3830] font-medium">
+          <div className="flex items-center justify-between gap-2 text-[11px] text-[#3D3830] font-medium">
             <span>{props.residualLabel || 'Residual Condition'}</span>
-            <span className="font-['JetBrains_Mono',monospace] tabular-nums">
-              {Math.round(resPct)}%
+            <span className="font-['JetBrains_Mono',monospace] tabular-nums capitalize">
+              {resHasNum ? `${Math.round(resPct)}%` : props.residualStatusLabel || 'Categorical'}
             </span>
           </div>
-          <div className="mt-1 h-2.5 w-full rounded-full bg-[#3D3830]/10 overflow-hidden">
-            <div
-              className={`h-full rounded-full transition-all duration-300 ${
-                props.mechanismType === 'I05_cancellation'
-                  ? 'bg-[#2D6A4F]'
-                  : props.mechanismType === 'I06_independent_compensation'
-                  ? 'bg-[#B8965A]'
-                  : 'bg-[#7A3E36]'
-              }`}
-              style={{ width: `${Math.max(4, resPct)}%` }}
-            />
-          </div>
+          {resHasNum ? (
+            <div className="mt-1 h-2.5 w-full rounded-full bg-[#3D3830]/10 overflow-hidden">
+              <div
+                className={`h-full rounded-full transition-all duration-300 ${
+                  props.mechanismType === 'I05_cancellation'
+                    ? 'bg-[#2D6A4F]'
+                    : props.mechanismType === 'I06_independent_compensation'
+                    ? 'bg-[#B8965A]'
+                    : 'bg-[#7A3E36]'
+                }`}
+                style={{ width: `${Math.max(4, resPct)}%` }}
+              />
+            </div>
+          ) : (
+            <div className="mt-1 h-2 w-full rounded-full bg-[#3D3830]/10 overflow-hidden">
+              <div
+                className={`h-full w-full opacity-45 ${
+                  props.mechanismType === 'I05_cancellation'
+                    ? 'bg-[#2D6A4F]'
+                    : props.mechanismType === 'I06_independent_compensation'
+                    ? 'bg-[#B8965A]'
+                    : 'bg-[#7A3E36]'
+                }`}
+              />
+            </div>
+          )}
           {props.residualSummary && (
             <p className="mt-1 text-[11px] text-[#5C5449]">{props.residualSummary}</p>
           )}

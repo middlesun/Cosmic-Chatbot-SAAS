@@ -51,6 +51,53 @@ function asObj(val: unknown): Record<string, unknown> | null {
     : null;
 }
 
+function asFiniteNumber(val: unknown): number | null {
+  if (val === null || val === undefined || val === '') return null;
+  const n = Number(val);
+  return Number.isFinite(n) ? n : null;
+}
+
+function resolveFiniteSignIndex(rec: Record<string, unknown> | null): number | null {
+  if (!rec) return null;
+  const direct = asFiniteNumber(rec.signIndex ?? rec.sign_index);
+  if (direct !== null && direct >= 0 && direct < 12) {
+    return Math.floor(direct);
+  }
+  const signName = String(rec.sign || '').trim().toLowerCase();
+  if (!signName) return null;
+  const idx = SIGNS.findIndex(
+    (s) => s.toLowerCase() === signName || s.slice(0, 3).toLowerCase() === signName.slice(0, 3)
+  );
+  return idx >= 0 ? idx : null;
+}
+
+function resolveFiniteLongitude(rec: Record<string, unknown> | null): number | null {
+  if (!rec) return null;
+  const directLon = asFiniteNumber(
+    rec.longitude ?? rec.fullDegree ?? rec.absolute_degree ?? rec.abs_pos
+  );
+  if (directLon !== null) {
+    return normalizeDeg(directLon);
+  }
+  const deg = asFiniteNumber(rec.degreeInSign ?? rec.degree_in_sign ?? rec.normDegree ?? rec.degree);
+  if (deg === null) return null;
+  const signIdx = resolveFiniteSignIndex(rec);
+  if (signIdx !== null && deg >= 0 && deg < 30) {
+    return normalizeDeg(signIdx * 30 + deg);
+  }
+  const rawFullDeg = asFiniteNumber(rec.degree ?? rec.normDegree);
+  if (rawFullDeg !== null && (rawFullDeg >= 30 || signIdx !== null)) {
+    return normalizeDeg(rawFullDeg);
+  }
+  return null;
+}
+
+function isAscendantEntry(rec: Record<string, unknown> | null): boolean {
+  if (!rec) return false;
+  const rawName = String(rec.name ?? rec.planet ?? '').trim().toLowerCase();
+  return rawName === 'ascendant' || rawName === 'lagna' || rawName === 'asc';
+}
+
 function normalizeBirthTimeHms(raw: string): string {
   const trimmed = String(raw || '').trim();
   const match = trimmed.match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?/);
@@ -91,16 +138,22 @@ function buildSynthesizedVedicCalculateCall(
   instant: CanonicalBirthInstant,
   nodeConvention: 'mean' | 'true'
 ): SanitizedProviderCallRecord {
+  const chartRec = chartJson as unknown as Record<string, unknown>;
   const rawPlanets = Array.isArray(chartJson.planets) ? chartJson.planets : [];
-  const ascPlanet = rawPlanets.find((p) => p.name === 'Ascendant');
-  const nonAscPlanets = rawPlanets.filter((p) => p.name !== 'Ascendant');
+  const ascPlanet = rawPlanets.find((p) => isAscendantEntry(asObj(p)));
+  const topLevelAsc = asObj(chartRec.ascendant);
+  const ascSourceObj = asObj(ascPlanet) || topLevelAsc;
+  const nonAscPlanets = rawPlanets.filter((p) => !isAscendantEntry(asObj(p)));
 
-  const ascLon = ascPlanet ? normalizeDeg(Number(ascPlanet.longitude)) : 0;
-  const ascSignIdx =
-    ascPlanet && typeof ascPlanet.signIndex === 'number'
-      ? ascPlanet.signIndex
-      : Math.floor(ascLon / 30) % 12;
-  const ascSign = ascPlanet?.sign || SIGNS[ascSignIdx] || 'Aries';
+  const ascLon =
+    resolveFiniteLongitude(ascSourceObj) ??
+    asFiniteNumber(chartRec.ascendantLongitude) ??
+    0;
+  const ascSignIdx = resolveFiniteSignIndex(ascSourceObj) ?? (Math.floor(ascLon / 30) % 12);
+  const ascSign =
+    (typeof ascSourceObj?.sign === 'string' && ascSourceObj.sign) ||
+    SIGNS[ascSignIdx] ||
+    'Aries';
   const ascNak = getNakshatraAndSubs(ascLon);
 
   const ascendantObj = {
@@ -108,41 +161,52 @@ function buildSynthesizedVedicCalculateCall(
     sign: ascSign,
     sign_index: ascSignIdx,
     degree: Number((ascLon % 30).toFixed(6)),
+    degree_in_sign: Number((ascLon % 30).toFixed(6)),
     absolute_degree: Number(ascLon.toFixed(6)),
     longitude: Number(ascLon.toFixed(6)),
-    nakshatra: ascPlanet?.nakshatra || ascNak.nakshatra,
-    nakshatra_lord: ascPlanet?.nakshatraLord || ascNak.nakshatraLord,
-    pada: ascPlanet?.pada || ascNak.pada,
+    nakshatra: (ascSourceObj?.nakshatra as string | undefined) || ascNak.nakshatra,
+    nakshatra_lord:
+      (ascSourceObj?.nakshatraLord as string | undefined) ||
+      (ascSourceObj?.nakshatra_lord as string | undefined) ||
+      ascNak.nakshatraLord,
+    pada: asFiniteNumber(ascSourceObj?.pada) ?? ascNak.pada,
   };
 
-  const mappedPlanets = nonAscPlanets.map((p) => {
-    const lon = normalizeDeg(Number(p.longitude));
-    const signIndex =
-      typeof p.signIndex === 'number' && p.signIndex >= 0 && p.signIndex < 12
-        ? p.signIndex
-        : Math.floor(lon / 30) % 12;
-    const sign = p.sign || SIGNS[signIndex] || 'Aries';
-    const nak = getNakshatraAndSubs(lon);
-    return {
-      name: p.name,
-      planet: p.name,
-      sign,
-      sign_index: signIndex,
-      degree: Number((lon % 30).toFixed(6)),
-      absolute_degree: Number(lon.toFixed(6)),
-      longitude: Number(lon.toFixed(6)),
-      house:
-        typeof p.house === 'number' && p.house >= 1 && p.house <= 12
-          ? p.house
-          : ((signIndex - ascSignIdx + 12) % 12) + 1,
-      is_retrograde: Boolean(p.isRetrograde),
-      retrograde: Boolean(p.isRetrograde),
-      nakshatra: p.nakshatra || nak.nakshatra,
-      nakshatra_lord: p.nakshatraLord || nak.nakshatraLord,
-      pada: p.pada || nak.pada,
-      dignity: p.dignity || undefined,
-    };
-  });
+  const mappedPlanets = nonAscPlanets
+    .map((p) => {
+      const pObj = asObj(p);
+      const lon = resolveFiniteLongitude(pObj);
+      if (lon === null) return null;
+      const signIndex = resolveFiniteSignIndex(pObj) ?? (Math.floor(lon / 30) % 12);
+      const sign = p.sign || SIGNS[signIndex] || 'Aries';
+      const nak = getNakshatraAndSubs(lon);
+      const houseNum = asFiniteNumber(pObj?.house);
+      const retroRaw = pObj?.isRetrograde ?? pObj?.is_retrograde ?? pObj?.retrograde;
+      return {
+        name: String(pObj?.name || pObj?.planet || ''),
+        planet: String(pObj?.name || pObj?.planet || ''),
+        sign,
+        sign_index: signIndex,
+        degree: Number((lon % 30).toFixed(6)),
+        degree_in_sign: Number((lon % 30).toFixed(6)),
+        absolute_degree: Number(lon.toFixed(6)),
+        longitude: Number(lon.toFixed(6)),
+        house:
+          houseNum !== null && houseNum >= 1 && houseNum <= 12
+            ? Math.floor(houseNum)
+            : ((signIndex - ascSignIdx + 12) % 12) + 1,
+        is_retrograde: Boolean(retroRaw),
+        retrograde: Boolean(retroRaw),
+        nakshatra: (pObj?.nakshatra as string | undefined) || nak.nakshatra,
+        nakshatra_lord:
+          (pObj?.nakshatraLord as string | undefined) ||
+          (pObj?.nakshatra_lord as string | undefined) ||
+          nak.nakshatraLord,
+        pada: asFiniteNumber(pObj?.pada) ?? nak.pada,
+        dignity: (pObj?.dignity as string | undefined) || undefined,
+      };
+    })
+    .filter((item): item is NonNullable<typeof item> => item !== null);
 
   const wholeSignHouses = Array.from({ length: 12 }, (_, idx) => {
     const sIdx = (ascSignIdx + idx) % 12;
@@ -158,22 +222,33 @@ function buildSynthesizedVedicCalculateCall(
   if (chartJson.vargas && typeof chartJson.vargas === 'object') {
     for (const [divKey, divVal] of Object.entries(chartJson.vargas)) {
       if (!divVal || typeof divVal !== 'object') continue;
+      const divRec = divVal as unknown as Record<string, unknown>;
+      const divAscObj = asObj(divRec.ascendant);
+      const divAscIdxRaw = asFiniteNumber(
+        divRec.ascendantSignIndex ?? divAscObj?.sign_index ?? divAscObj?.signIndex
+      );
       const divAscIdx =
-        typeof divVal.ascendantSignIndex === 'number' &&
-        divVal.ascendantSignIndex >= 0 &&
-        divVal.ascendantSignIndex < 12
-          ? divVal.ascendantSignIndex
-          : ascSignIdx;
-      const placements = Array.isArray(divVal.placements) ? divVal.placements : [];
+        divAscIdxRaw !== null && divAscIdxRaw >= 0 && divAscIdxRaw < 12
+          ? Math.floor(divAscIdxRaw)
+          : (resolveFiniteSignIndex(divAscObj) ?? ascSignIdx);
+      const placements = Array.isArray(divRec.placements)
+        ? divRec.placements
+        : Array.isArray(divRec.planets)
+        ? divRec.planets
+        : [];
       vargasMapped[divKey] = {
         ascendantSignIndex: divAscIdx,
         ascendant: { sign: SIGNS[divAscIdx] || ascSign, sign_index: divAscIdx },
-        planets: placements.map((pl) => ({
-          name: pl.name,
-          sign: pl.sign || SIGNS[pl.signIndex] || 'Aries',
-          signIndex: pl.signIndex,
-          house: pl.house,
-        })),
+        planets: placements.map((pl) => {
+          const plRec = asObj(pl);
+          const sIdx = resolveFiniteSignIndex(plRec) ?? 0;
+          return {
+            name: String(plRec?.name || plRec?.planet || ''),
+            sign: String(plRec?.sign || SIGNS[sIdx] || 'Aries'),
+            signIndex: sIdx,
+            house: asFiniteNumber(plRec?.house) ?? undefined,
+          };
+        }),
       };
     }
   }
@@ -323,29 +398,38 @@ function buildSynthesizedKpCall(
   if (cusps.length !== 12) return null;
 
   const rawPlanets = Array.isArray(chartJson.planets) ? chartJson.planets : [];
-  const ascPlanet = rawPlanets.find((p) => p.name === 'Ascendant');
-  const mappedCusps = cusps.map((c) => ({
-    house: c.house,
-    longitude: c.longitude,
-    degree: c.longitude,
-    sign: c.sign,
-    sign_lord: c.signLord,
-    star_lord: c.starLord,
-    sub_lord: c.subLord,
-  }));
+  const ascPlanet = rawPlanets.find((p) => isAscendantEntry(asObj(p)));
+  const ascPlanetRec = asObj(ascPlanet);
+  const mappedCusps = cusps.map((c) => {
+    const cRec = asObj(c);
+    const cLon = resolveFiniteLongitude(cRec) ?? Number(c.longitude ?? 0);
+    return {
+      house: c.house,
+      longitude: cLon,
+      degree: cLon,
+      sign: c.sign,
+      sign_lord: c.signLord,
+      star_lord: c.starLord,
+      sub_lord: c.subLord,
+    };
+  });
 
   const mappedPlanets = rawPlanets
-    .filter((p) => p.name !== 'Ascendant')
-    .map((p) => ({
-      name: p.name,
-      longitude: p.longitude,
-      degree: p.longitude,
-      sign: p.sign,
-      nakshatra: p.nakshatra,
-      star_lord: p.nakshatraLord,
-      sub_lord: p.subLord,
-      sub_sub_lord: p.subSubLord,
-    }));
+    .filter((p) => !isAscendantEntry(asObj(p)))
+    .map((p) => {
+      const pRec = asObj(p);
+      const pLon = resolveFiniteLongitude(pRec) ?? Number(p.longitude ?? 0);
+      return {
+        name: p.name,
+        longitude: pLon,
+        degree: pLon,
+        sign: p.sign,
+        nakshatra: p.nakshatra,
+        star_lord: p.nakshatraLord,
+        sub_lord: p.subLord,
+        sub_sub_lord: p.subSubLord,
+      };
+    });
 
   const planetSignificators = Array.isArray(chartJson.kp?.significators)
     ? chartJson.kp.significators.map((s) => ({
@@ -382,12 +466,12 @@ function buildSynthesizedKpCall(
         name: 'Krishnamurti (KP)',
         value_degrees: instant.astronomy.kpAyanamsaApproxDeg,
       },
-      ascendant: ascPlanet
+      ascendant: ascPlanetRec
         ? {
-            longitude: ascPlanet.longitude,
-            sign: ascPlanet.sign,
-            star_lord: ascPlanet.nakshatraLord,
-            sub_lord: ascPlanet.subLord,
+            longitude: resolveFiniteLongitude(ascPlanetRec) ?? Number(ascPlanet?.longitude ?? 0),
+            sign: ascPlanetRec.sign,
+            star_lord: ascPlanetRec.nakshatraLord ?? ascPlanetRec.nakshatra_lord,
+            sub_lord: ascPlanetRec.subLord ?? ascPlanetRec.sub_lord,
           }
         : null,
       planets: mappedPlanets,
@@ -420,13 +504,17 @@ export function bridgeSavedProfileToV2Chart(
   if (!String(profile.birth_time || '').trim()) missingInputs.push('birth_time');
   if (!Number.isFinite(lat) || !Number.isFinite(lng)) missingInputs.push('coordinates');
 
-  const chartObj = asObj(profile.chart_json) as unknown as CompiledChartData | null;
+  const rawChartRec = asObj(profile.chart_json);
+  const chartObj = rawChartRec as unknown as CompiledChartData | null;
   const planets = Array.isArray(chartObj?.planets) ? chartObj.planets : [];
-  const hasAscendant = planets.some(
-    (p) => p.name === 'Ascendant' && Number.isFinite(Number(p.longitude))
-  );
+  const ascPlanetFromArr = planets.find((p) => isAscendantEntry(asObj(p)));
+  const topLevelAscLon =
+    resolveFiniteLongitude(asObj(rawChartRec?.ascendant)) ??
+    asFiniteNumber(rawChartRec?.ascendantLongitude);
+  const hasAscendant =
+    resolveFiniteLongitude(asObj(ascPlanetFromArr)) !== null || topLevelAscLon !== null;
   const classicalAndNodesCount = planets.filter(
-    (p) => p.name !== 'Ascendant' && Number.isFinite(Number(p.longitude))
+    (p) => !isAscendantEntry(asObj(p)) && resolveFiniteLongitude(asObj(p)) !== null
   ).length;
 
   if (!chartObj) missingInputs.push('chart_json');

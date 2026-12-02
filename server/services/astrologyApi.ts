@@ -34,8 +34,7 @@ import { getBirthChartConversionConfig } from './platformSettings';
 const BASE_URL = 'https://json.freeastrologyapi.com';
 const RATE_LIMIT_INTERVAL_MS = Number(process.env.FREE_ASTROLOGY_RATE_MS) || 1100;
 
-let queueTail: Promise<unknown> = Promise.resolve();
-let lastRequestTime = 0;
+let nextAvailableSlotMs = 0;
 
 export function isAstrologyApiConfigured(): boolean {
   const active = getActiveAstrologyProviderSync();
@@ -43,18 +42,14 @@ export function isAstrologyApiConfigured(): boolean {
 }
 
 async function scheduleRateLimited<T>(fn: () => Promise<T>): Promise<T> {
-  const run = queueTail.then(async () => {
-    const now = Date.now();
-    const waitMs = Math.max(0, RATE_LIMIT_INTERVAL_MS - (now - lastRequestTime));
-    if (waitMs > 0) {
-      await new Promise((r) => setTimeout(r, waitMs));
-    }
-    lastRequestTime = Date.now();
-    return fn();
-  });
-
-  queueTail = run.catch(() => undefined);
-  return run;
+  const now = Date.now();
+  const reservedAtMs = Math.max(now, nextAvailableSlotMs);
+  nextAvailableSlotMs = reservedAtMs + RATE_LIMIT_INTERVAL_MS;
+  const waitMs = Math.max(0, reservedAtMs - now);
+  if (waitMs > 0) {
+    await new Promise((r) => setTimeout(r, waitMs));
+  }
+  return fn();
 }
 
 async function postAstrologyEndpoint<T = unknown>(
