@@ -1,4 +1,5 @@
 import { Router, type Response } from 'express';
+import { scheduleBackgroundTask } from '../lib/backgroundTask';
 import { getSupabaseAdmin } from '../lib/supabaseAdmin';
 import { logger } from '../lib/logger';
 import { requireAuth, type AuthenticatedRequest } from '../middleware/auth';
@@ -130,6 +131,41 @@ function resolveLaboratoryFlag(req: AuthenticatedRequest): boolean {
   return assertAdminLaboratoryAccess(req.appUser, requested);
 }
 
+type DailyTransitVariant = {
+  variantKey: string;
+  transitSnapshot: ReturnType<typeof buildDeterministicTransitSnapshotForDate>;
+};
+
+const DAILY_TRANSIT_FETCH_TIMEOUT_MS = 3000;
+const inFlightTransitPromises = new Map<string, Promise<DailyTransitVariant>>();
+const inFlightSnapshotLoads = new Map<string, Promise<ChartIntelligenceSnapshotRecord | null>>();
+const inFlightEnginePromises = new Map<
+  string,
+  Promise<{ engine: ChartIntelligenceEngineResult; cacheMeta: ChartIntelligenceCacheMeta }>
+>();
+
+async function fetchOwnedProfileMeta(
+  profileId: string,
+  userId: string
+): Promise<(ChartIntelligenceProfileMeta & { user_id: string }) | null> {
+  const supabaseAdmin = getSupabaseAdmin();
+  if (!supabaseAdmin) return null;
+
+  const { data, error } = await supabaseAdmin
+    .from('profiles')
+    .select(PROFILE_META_COLUMNS)
+    .eq('id', profileId)
+    .eq('user_id', userId)
+    .maybeSingle();
+
+  if (error || !data) return null;
+  const raw = data as unknown as RawProfileBridgeRow;
+  return {
+    ...toProfileMeta(raw),
+    user_id: raw.user_id,
+  };
+}
+
 async function fetchOwnedProfileForBridge(
   profileId: string,
   userId: string
@@ -148,29 +184,44 @@ async function fetchOwnedProfileForBridge(
   return data as unknown as RawProfileBridgeRow;
 }
 
-async function resolveDailyTransitVariant(targetDateIso: string): Promise<{
-  variantKey: string;
-  transitSnapshot: ReturnType<typeof buildDeterministicTransitSnapshotForDate>;
-}> {
-  const todayIso = new Date().toISOString().slice(0, 10);
-  if (targetDateIso === todayIso && isAstrologyApiConfigured()) {
-    try {
-      const daily = await getOrFetchDailyTransits();
-      if (daily?.planets && daily.planets.length > 0) {
-        return {
-          variantKey: `daily_api_${daily.transitDate || todayIso}`,
-          transitSnapshot: buildDeterministicTransitSnapshotForDate(targetDateIso, daily.planets),
-        };
-      }
-    } catch {
-      // Non-fatal: fall through to deterministic local ephemeris
-    }
-  }
+async function resolveDailyTransitVariant(targetDateIso: string): Promise<DailyTransitVariant> {
+  const existing = inFlightTransitPromises.get(targetDateIso);
+  if (existing) return existing;
 
-  return {
-    variantKey: 'deterministic_local',
-    transitSnapshot: buildDeterministicTransitSnapshotForDate(targetDateIso),
-  };
+  const task = (async (): Promise<DailyTransitVariant> => {
+    const todayIso = new Date().toISOString().slice(0, 10);
+    if (targetDateIso === todayIso && isAstrologyApiConfigured()) {
+      let timerId: ReturnType<typeof setTimeout> | undefined;
+      try {
+        const daily = await Promise.race([
+          getOrFetchDailyTransits(),
+          new Promise<null>((resolve) => {
+            timerId = setTimeout(() => resolve(null), DAILY_TRANSIT_FETCH_TIMEOUT_MS);
+          }),
+        ]);
+        if (daily?.planets && daily.planets.length > 0) {
+          return {
+            variantKey: `daily_api_${daily.transitDate || todayIso}`,
+            transitSnapshot: buildDeterministicTransitSnapshotForDate(targetDateIso, daily.planets),
+          };
+        }
+      } catch {
+        // Non-fatal: fall through to deterministic local ephemeris
+      } finally {
+        if (timerId !== undefined) clearTimeout(timerId);
+      }
+    }
+
+    return {
+      variantKey: 'deterministic_local',
+      transitSnapshot: buildDeterministicTransitSnapshotForDate(targetDateIso),
+    };
+  })().finally(() => {
+    inFlightTransitPromises.delete(targetDateIso);
+  });
+
+  inFlightTransitPromises.set(targetDateIso, task);
+  return task;
 }
 
 async function persistSnapshotToSupabase(
@@ -260,95 +311,153 @@ async function loadSnapshotFromSupabase(
   }
 }
 
+async function getOrLoadSnapshotRecord(
+  profileId: string,
+  userId: string,
+  profileUpdatedAt: string
+): Promise<{ record: ChartIntelligenceSnapshotRecord | null; cacheTier: 'memory_hit' | 'supabase_hit' }> {
+  const memSnapshot = getCachedSnapshotRecord(
+    profileId,
+    profileUpdatedAt,
+    CHART_INTELLIGENCE_BUNDLE_VERSION
+  );
+  if (memSnapshot) {
+    return { record: memSnapshot, cacheTier: 'memory_hit' };
+  }
+
+  const key = `${profileId}::${profileUpdatedAt || '0'}::${CHART_INTELLIGENCE_BUNDLE_VERSION}`;
+  const inFlight = inFlightSnapshotLoads.get(key);
+  if (inFlight) {
+    const record = await inFlight;
+    return { record, cacheTier: 'supabase_hit' };
+  }
+
+  const task = loadSnapshotFromSupabase(profileId, userId, profileUpdatedAt).finally(() => {
+    inFlightSnapshotLoads.delete(key);
+  });
+  inFlightSnapshotLoads.set(key, task);
+  const record = await task;
+  return { record, cacheTier: 'supabase_hit' };
+}
+
 async function resolveNatalAndTemporalBundle(
-  row: RawProfileBridgeRow,
+  rowOrMeta: RawProfileBridgeRow | (ChartIntelligenceProfileMeta & { user_id: string }),
   targetDateIso: string,
   options?: { forceRefresh?: boolean }
 ): Promise<{
   engine: ChartIntelligenceEngineResult;
   cacheMeta: ChartIntelligenceCacheMeta;
 }> {
-  const profileUpdatedAt = String(row.updated_at || '');
-  let natalBundle: ChartIntelligenceNatalBundle | null = options?.forceRefresh
-    ? null
-    : getCachedNatalBundle(row.id, profileUpdatedAt, CHART_INTELLIGENCE_BUNDLE_VERSION);
+  const profileUpdatedAt = String(rowOrMeta.updated_at || '');
+  const flightKey = `${rowOrMeta.id}::${profileUpdatedAt || '0'}::${targetDateIso}`;
 
-  let natalCacheTier: 'memory_hit' | 'computed_fresh' = 'memory_hit';
-  if (!natalBundle) {
-    natalBundle = runChartIntelligenceNatalPipeline(toSavedProfileBridgeInput(row));
-    setCachedNatalBundle(natalBundle);
-    natalCacheTier = 'computed_fresh';
+  if (!options?.forceRefresh) {
+    const existingFlight = inFlightEnginePromises.get(flightKey);
+    if (existingFlight) return existingFlight;
   }
 
-  const { variantKey, transitSnapshot } = await resolveDailyTransitVariant(targetDateIso);
-  const cachedTemporal = options?.forceRefresh
-    ? null
-    : getCachedTemporalResult(natalBundle.natalCacheIdentityHash, targetDateIso, variantKey);
+  const computePromise = (async () => {
+    let natalBundle: ChartIntelligenceNatalBundle | null = options?.forceRefresh
+      ? null
+      : getCachedNatalBundle(rowOrMeta.id, profileUpdatedAt, CHART_INTELLIGENCE_BUNDLE_VERSION);
 
-  if (cachedTemporal) {
-    return {
-      engine: cachedTemporal,
-      cacheMeta: {
-        engineBundleVersion: CHART_INTELLIGENCE_BUNDLE_VERSION,
-        natalCacheIdentityHash: cachedTemporal.natalCacheIdentityHash,
-        temporalCacheIdentityHash: cachedTemporal.temporalCacheIdentityHash,
-        cacheTier: natalCacheTier === 'memory_hit' ? 'memory_hit' : 'computed_fresh',
-        natalReusedFromCache: true,
-        computedAtUtc: cachedTemporal.computedAtUtc,
-      },
-    };
-  }
+    let natalCacheTier: 'memory_hit' | 'computed_fresh' = 'memory_hit';
+    const transitPromise = resolveDailyTransitVariant(targetDateIso);
 
-  const engine = runChartIntelligenceTemporalStage(natalBundle, {
-    targetDateIso,
-    transitSnapshot,
-  });
-  setCachedTemporalResult(engine, variantKey);
+    if (!natalBundle) {
+      let bridgeRow: RawProfileBridgeRow | null =
+        'chart_json' in rowOrMeta ? rowOrMeta : await fetchOwnedProfileForBridge(rowOrMeta.id, rowOrMeta.user_id);
+      if (!bridgeRow) {
+        bridgeRow = { ...rowOrMeta, chart_json: null };
+      }
+      natalBundle = runChartIntelligenceNatalPipeline(toSavedProfileBridgeInput(bridgeRow));
+      setCachedNatalBundle(natalBundle);
+      natalCacheTier = 'computed_fresh';
+    }
 
-  // Build and cache snapshot record if freshly computed
-  if (natalCacheTier === 'computed_fresh' || options?.forceRefresh) {
-    const overviewProjection = projectChartIntelligenceSlice(engine, 'overview', {
-      houseFrame: 'whole_sign',
-      laboratoryActive: false,
-    });
-    const natalSlicesRaw = buildAllNatalSlicesMap(engine);
-    const natalSlicesSerializable: Record<string, Record<string, unknown>> = {};
-    for (const [k, v] of Object.entries(natalSlicesRaw)) {
-      natalSlicesSerializable[k] = {
-        epistemic: v.epistemic,
-        data: v.data,
+    const { variantKey, transitSnapshot } = await transitPromise;
+    const cachedTemporal = options?.forceRefresh
+      ? null
+      : getCachedTemporalResult(natalBundle.natalCacheIdentityHash, targetDateIso, variantKey);
+
+    if (cachedTemporal) {
+      return {
+        engine: cachedTemporal,
+        cacheMeta: {
+          engineBundleVersion: CHART_INTELLIGENCE_BUNDLE_VERSION,
+          natalCacheIdentityHash: cachedTemporal.natalCacheIdentityHash,
+          temporalCacheIdentityHash: cachedTemporal.temporalCacheIdentityHash,
+          cacheTier: (natalCacheTier === 'memory_hit' ? 'memory_hit' : 'computed_fresh') as
+            | 'memory_hit'
+            | 'computed_fresh',
+          natalReusedFromCache: true,
+          computedAtUtc: cachedTemporal.computedAtUtc,
+        },
       };
     }
-    const lineageIndex = buildLineageIndex(engine);
 
-    const snapshotRecord: ChartIntelligenceSnapshotRecord = {
-      profileId: row.id,
-      userId: row.user_id,
-      natalCacheIdentityHash: engine.natalCacheIdentityHash,
-      engineBundleVersion: CHART_INTELLIGENCE_BUNDLE_VERSION,
-      bridgeStatus: engine.bridge.bridgeReport.bridgeStatus,
-      bridgeReport: engine.bridge.bridgeReport,
-      summaryProjection: overviewProjection.data,
-      natalSlices: natalSlicesSerializable,
-      lineageIndex,
-      updatedAtUtc: new Date().toISOString(),
+    const engine = runChartIntelligenceTemporalStage(natalBundle, {
+      targetDateIso,
+      transitSnapshot,
+    });
+    setCachedTemporalResult(engine, variantKey);
+
+    // Build and cache snapshot record if freshly computed
+    if (natalCacheTier === 'computed_fresh' || options?.forceRefresh) {
+      const overviewProjection = projectChartIntelligenceSlice(engine, 'overview', {
+        houseFrame: 'whole_sign',
+        laboratoryActive: false,
+      });
+      const natalSlicesRaw = buildAllNatalSlicesMap(engine);
+      const natalSlicesSerializable: Record<string, Record<string, unknown>> = {};
+      for (const [k, v] of Object.entries(natalSlicesRaw)) {
+        natalSlicesSerializable[k] = {
+          epistemic: v.epistemic,
+          data: v.data,
+        };
+      }
+      const lineageIndex = buildLineageIndex(engine);
+
+      const snapshotRecord: ChartIntelligenceSnapshotRecord = {
+        profileId: rowOrMeta.id,
+        userId: rowOrMeta.user_id,
+        natalCacheIdentityHash: engine.natalCacheIdentityHash,
+        engineBundleVersion: CHART_INTELLIGENCE_BUNDLE_VERSION,
+        bridgeStatus: engine.bridge.bridgeReport.bridgeStatus,
+        bridgeReport: engine.bridge.bridgeReport,
+        summaryProjection: overviewProjection.data,
+        natalSlices: natalSlicesSerializable,
+        lineageIndex,
+        updatedAtUtc: new Date().toISOString(),
+      };
+
+      setCachedSnapshotRecord(profileUpdatedAt, snapshotRecord);
+      scheduleBackgroundTask(() =>
+        persistSnapshotToSupabase(rowOrMeta.user_id, profileUpdatedAt, snapshotRecord)
+      );
+    }
+
+    return {
+      engine,
+      cacheMeta: {
+        engineBundleVersion: CHART_INTELLIGENCE_BUNDLE_VERSION,
+        natalCacheIdentityHash: engine.natalCacheIdentityHash,
+        temporalCacheIdentityHash: engine.temporalCacheIdentityHash,
+        cacheTier: 'computed_fresh' as const,
+        natalReusedFromCache: engine.natalReusedFromCache,
+        computedAtUtc: engine.computedAtUtc,
+      },
     };
+  })().finally(() => {
+    if (!options?.forceRefresh) {
+      inFlightEnginePromises.delete(flightKey);
+    }
+  });
 
-    setCachedSnapshotRecord(profileUpdatedAt, snapshotRecord);
-    void persistSnapshotToSupabase(row.user_id, profileUpdatedAt, snapshotRecord);
+  if (!options?.forceRefresh) {
+    inFlightEnginePromises.set(flightKey, computePromise);
   }
-
-  return {
-    engine,
-    cacheMeta: {
-      engineBundleVersion: CHART_INTELLIGENCE_BUNDLE_VERSION,
-      natalCacheIdentityHash: engine.natalCacheIdentityHash,
-      temporalCacheIdentityHash: engine.temporalCacheIdentityHash,
-      cacheTier: 'computed_fresh',
-      natalReusedFromCache: engine.natalReusedFromCache,
-      computedAtUtc: engine.computedAtUtc,
-    },
-  };
+  return computePromise;
 }
 
 function sendRateLimitedIfExceeded(req: AuthenticatedRequest, res: Response): boolean {
@@ -419,68 +528,45 @@ router.get('/profiles/:profileId/summary', requireAuth, async (req: Authenticate
   );
 
   try {
-    const row = await fetchOwnedProfileForBridge(paramStr(req.params.profileId), req.appUser.id);
-    if (!row) {
+    const profileMeta = await fetchOwnedProfileMeta(paramStr(req.params.profileId), req.appUser.id);
+    if (!profileMeta) {
       res.status(404).json({ error: 'Profile not found' });
       return;
     }
 
-    const profileMeta = toProfileMeta(row);
-    const profileUpdatedAt = String(row.updated_at || '');
+    const profileUpdatedAt = String(profileMeta.updated_at || '');
     const todayIso = new Date().toISOString().slice(0, 10);
 
-    // Check fast snapshot cache (only when inspecting today's default date or memory hit)
+    // Check fast snapshot cache when inspecting today's default date
     if (targetDateIso === todayIso) {
-      const memSnapshot = getCachedSnapshotRecord(
-        row.id,
-        profileUpdatedAt,
-        CHART_INTELLIGENCE_BUNDLE_VERSION
+      const { record: snapshot, cacheTier } = await getOrLoadSnapshotRecord(
+        profileMeta.id,
+        req.appUser.id,
+        profileUpdatedAt
       );
-      if (memSnapshot) {
+      if (snapshot) {
         const payload: ChartIntelligenceSummaryResponse = {
           profile: profileMeta,
           access,
           laboratoryActive,
-          bridge: memSnapshot.bridgeReport,
+          bridge: snapshot.bridgeReport,
           cache: {
-            engineBundleVersion: memSnapshot.engineBundleVersion,
-            natalCacheIdentityHash: memSnapshot.natalCacheIdentityHash,
+            engineBundleVersion: snapshot.engineBundleVersion,
+            natalCacheIdentityHash: snapshot.natalCacheIdentityHash,
             temporalCacheIdentityHash: 'snapshot_overview',
-            cacheTier: 'memory_hit',
+            cacheTier,
             natalReusedFromCache: true,
-            computedAtUtc: memSnapshot.updatedAtUtc,
+            computedAtUtc: snapshot.updatedAtUtc,
           },
           canonicalComposites: DEFAULT_CANONICAL_COMPOSITES,
-          overview: memSnapshot.summaryProjection,
-        };
-        res.json(payload);
-        return;
-      }
-
-      const dbSnapshot = await loadSnapshotFromSupabase(row.id, req.appUser.id, profileUpdatedAt);
-      if (dbSnapshot) {
-        const payload: ChartIntelligenceSummaryResponse = {
-          profile: profileMeta,
-          access,
-          laboratoryActive,
-          bridge: dbSnapshot.bridgeReport,
-          cache: {
-            engineBundleVersion: dbSnapshot.engineBundleVersion,
-            natalCacheIdentityHash: dbSnapshot.natalCacheIdentityHash,
-            temporalCacheIdentityHash: 'snapshot_overview',
-            cacheTier: 'supabase_hit',
-            natalReusedFromCache: true,
-            computedAtUtc: dbSnapshot.updatedAtUtc,
-          },
-          canonicalComposites: DEFAULT_CANONICAL_COMPOSITES,
-          overview: dbSnapshot.summaryProjection,
+          overview: snapshot.summaryProjection,
         };
         res.json(payload);
         return;
       }
     }
 
-    const { engine, cacheMeta } = await resolveNatalAndTemporalBundle(row, targetDateIso);
+    const { engine, cacheMeta } = await resolveNatalAndTemporalBundle(profileMeta, targetDateIso);
     const overviewSlice = projectChartIntelligenceSlice(engine, 'overview', {
       houseFrame: 'whole_sign',
       laboratoryActive,
@@ -497,6 +583,7 @@ router.get('/profiles/:profileId/summary', requireAuth, async (req: Authenticate
     };
     res.json(payload);
   } catch (err) {
+    logger.error('[intelligence] Summary route error', { error: err });
     res.status(500).json({
       error: err instanceof Error ? err.message : 'Failed to compute Chart Intelligence summary',
     });
@@ -534,20 +621,70 @@ router.get(
     const laboratoryActive = resolveLaboratoryFlag(req);
 
     try {
-      const row = await fetchOwnedProfileForBridge(paramStr(req.params.profileId), req.appUser.id);
-      if (!row) {
+      const profileMeta = await fetchOwnedProfileMeta(paramStr(req.params.profileId), req.appUser.id);
+      if (!profileMeta) {
         res.status(404).json({ error: 'Profile not found' });
         return;
       }
 
-      const { engine, cacheMeta } = await resolveNatalAndTemporalBundle(row, targetDateIso);
+      const todayIso = new Date().toISOString().slice(0, 10);
+      const isTemporalSlice = sliceKey === 'domains' || sliceKey === 'temporal';
+      const isLabModifiedSlice =
+        laboratoryActive &&
+        (sliceKey === 'planets' ||
+          sliceKey === 'ascendant' ||
+          sliceKey === 'houses' ||
+          sliceKey === 'yogas_doshas');
+      const isFrameDependentSlice =
+        houseFrame !== 'whole_sign' && (sliceKey === 'planets' || sliceKey === 'houses');
+      const isStaleOverviewDate = sliceKey === 'overview' && targetDateIso !== todayIso;
+
+      const canServeFromSnapshot =
+        !isAdminOnlySlice(sliceKey) &&
+        !isTemporalSlice &&
+        !isLabModifiedSlice &&
+        !isFrameDependentSlice &&
+        !isStaleOverviewDate;
+
+      if (canServeFromSnapshot) {
+        const { record: snapshot, cacheTier } = await getOrLoadSnapshotRecord(
+          profileMeta.id,
+          req.appUser.id,
+          profileMeta.updated_at
+        );
+        const cachedSlice = snapshot?.natalSlices?.[sliceKey] as
+          | { epistemic?: Record<string, unknown>; data?: Record<string, unknown> }
+          | undefined;
+        if (snapshot && cachedSlice?.data && cachedSlice?.epistemic) {
+          res.json({
+            profileId: profileMeta.id,
+            sliceKey,
+            targetDateIso,
+            houseFrame,
+            laboratoryActive,
+            epistemic: cachedSlice.epistemic,
+            cache: {
+              engineBundleVersion: snapshot.engineBundleVersion,
+              natalCacheIdentityHash: snapshot.natalCacheIdentityHash,
+              temporalCacheIdentityHash: 'snapshot_natal',
+              cacheTier,
+              natalReusedFromCache: true,
+              computedAtUtc: snapshot.updatedAtUtc,
+            },
+            data: cachedSlice.data,
+          });
+          return;
+        }
+      }
+
+      const { engine, cacheMeta } = await resolveNatalAndTemporalBundle(profileMeta, targetDateIso);
       const projected = projectChartIntelligenceSlice(engine, sliceKey, {
         houseFrame,
         laboratoryActive,
       });
 
       res.json({
-        profileId: row.id,
+        profileId: profileMeta.id,
         sliceKey,
         targetDateIso,
         houseFrame,
@@ -557,6 +694,7 @@ router.get(
         data: projected.data,
       });
     } catch (err) {
+      logger.error('[intelligence] Slice route error', { sliceKey, error: err });
       res.status(500).json({
         error: err instanceof Error ? err.message : 'Failed to project Chart Intelligence slice',
       });
@@ -591,13 +729,34 @@ router.get('/profiles/:profileId/lineage', requireAuth, async (req: Authenticate
   const laboratoryActive = resolveLaboratoryFlag(req);
 
   try {
-    const row = await fetchOwnedProfileForBridge(paramStr(req.params.profileId), req.appUser.id);
-    if (!row) {
+    const profileMeta = await fetchOwnedProfileMeta(paramStr(req.params.profileId), req.appUser.id);
+    if (!profileMeta) {
       res.status(404).json({ error: 'Profile not found' });
       return;
     }
 
-    const { engine } = await resolveNatalAndTemporalBundle(row, targetDateIso);
+    if (!laboratoryActive && !entityRef.startsWith('oar:')) {
+      const { record: snapshot } = await getOrLoadSnapshotRecord(
+        profileMeta.id,
+        req.appUser.id,
+        profileMeta.updated_at
+      );
+      if (snapshot?.lineageIndex) {
+        const fastLineage = resolveLineageEntity(snapshot.lineageIndex, entityRef, {
+          laboratoryActive: false,
+        });
+        if (fastLineage) {
+          res.json({
+            profileId: profileMeta.id,
+            laboratoryActive: false,
+            lineage: fastLineage,
+          });
+          return;
+        }
+      }
+    }
+
+    const { engine } = await resolveNatalAndTemporalBundle(profileMeta, targetDateIso);
     const index = buildLineageIndex(engine, { laboratoryActive });
     const lineage = resolveLineageEntity(index, entityRef, { laboratoryActive });
 
@@ -607,11 +766,12 @@ router.get('/profiles/:profileId/lineage', requireAuth, async (req: Authenticate
     }
 
     res.json({
-      profileId: row.id,
+      profileId: profileMeta.id,
       laboratoryActive,
       lineage,
     });
   } catch (err) {
+    logger.error('[intelligence] Lineage route error', { error: err });
     res.status(500).json({
       error: err instanceof Error ? err.message : 'Failed to inspect entity lineage',
     });

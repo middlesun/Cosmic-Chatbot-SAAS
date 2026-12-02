@@ -197,6 +197,69 @@ export function toN06CompatibleScale(scale: Q01ScaleContract): Q01ScaleContract 
   return scale;
 }
 
+interface Q04SubjectEvidenceIndex {
+  natalLen: number;
+  cearLen: number;
+  ac6Ids: Set<string>;
+  natalById: Map<string, CanonicalEvidenceObject>;
+  bySubjectToken: Map<string, CanonicalEvidenceObject[]>;
+}
+
+const q04BundleSubjectCache = new WeakMap<AnalyticalKernelK01ToK07Bundle, Q04SubjectEvidenceIndex>();
+
+function getQ04SubjectEvidenceIndex(
+  k01ToK07Bundle: AnalyticalKernelK01ToK07Bundle
+): Q04SubjectEvidenceIndex {
+  const natalList = k01ToK07Bundle.k01Repository.natalEvidence;
+  const cearList = k01ToK07Bundle.k03Authority.cearRecords;
+  const existing = q04BundleSubjectCache.get(k01ToK07Bundle);
+  if (existing && existing.natalLen === natalList.length && existing.cearLen === cearList.length) {
+    return existing;
+  }
+
+  const ac6Ids = new Set<string>();
+  for (const c of cearList) {
+    if (c.authorityClassification === 'AC6') {
+      ac6Ids.add(c.evidenceId);
+    }
+  }
+
+  const natalById = new Map<string, CanonicalEvidenceObject>();
+  const bySubjectToken = new Map<string, CanonicalEvidenceObject[]>();
+
+  const appendToToken = (token: string | undefined, ev: CanonicalEvidenceObject, seenForEv: Set<string>) => {
+    if (!token || seenForEv.has(token)) return;
+    seenForEv.add(token);
+    let arr = bySubjectToken.get(token);
+    if (!arr) {
+      arr = [];
+      bySubjectToken.set(token, arr);
+    }
+    arr.push(ev);
+  };
+
+  for (const ev of natalList) {
+    natalById.set(ev.evidenceId, ev);
+    const seenForEv = new Set<string>();
+    appendToToken(ev.subject.id, ev, seenForEv);
+    appendToToken(ev.subject.name, ev, seenForEv);
+    for (const rel of ev.relatedEntities) {
+      appendToToken(rel.id, ev, seenForEv);
+      appendToToken(rel.name, ev, seenForEv);
+    }
+  }
+
+  const created: Q04SubjectEvidenceIndex = {
+    natalLen: natalList.length,
+    cearLen: cearList.length,
+    ac6Ids,
+    natalById,
+    bySubjectToken,
+  };
+  q04BundleSubjectCache.set(k01ToK07Bundle, created);
+  return created;
+}
+
 export function collectSubjectNatalEvidenceIds(
   k01ToK07Bundle: AnalyticalKernelK01ToK07Bundle,
   subject: Q04PlanetarySubject,
@@ -204,55 +267,42 @@ export function collectSubjectNatalEvidenceIds(
   allowedFrames: readonly string[] = ['vedic_lahiri']
 ): string[] {
   const frameSet = new Set(allowedFrames);
-  const ac6Ids = new Set(
-    k01ToK07Bundle.k03Authority.cearRecords
-      .filter((c) => c.authorityClassification === 'AC6')
-      .map((c) => c.evidenceId)
-  );
-  const natalById = new Map<string, CanonicalEvidenceObject>();
-  for (const ev of k01ToK07Bundle.k01Repository.natalEvidence) {
-    natalById.set(ev.evidenceId, ev);
-  }
+  const idx = getQ04SubjectEvidenceIndex(k01ToK07Bundle);
+  const subjectEvents = idx.bySubjectToken.get(subject) ?? [];
 
   const isClean = (ev: CanonicalEvidenceObject): boolean =>
     ev.temporalScope === 'natal_invariant' &&
     ev.family !== 'temporal' &&
     frameSet.has(ev.frame) &&
-    !ac6Ids.has(ev.evidenceId) &&
+    !idx.ac6Ids.has(ev.evidenceId) &&
     ev.verification.propagatedTrust !== 'blocked';
 
-  const matchedClean = k01ToK07Bundle.k01Repository.natalEvidence
-    .filter(
-      (ev) =>
-        isClean(ev) &&
-        (ev.subject.id === subject ||
-          ev.subject.name === subject ||
-          ev.relatedEntities.some((r) => r.id === subject || r.name === subject))
-    )
-    .map((ev) => ev.evidenceId);
+  const matchedClean: string[] = [];
+  for (const ev of subjectEvents) {
+    if (isClean(ev)) matchedClean.push(ev.evidenceId);
+  }
 
-  const extraClean = extraIds.filter((id) => {
-    const ev = natalById.get(id);
-    return ev ? isClean(ev) : false;
-  });
+  const extraClean: string[] = [];
+  for (const id of extraIds) {
+    const ev = idx.natalById.get(id);
+    if (ev && isClean(ev)) extraClean.push(id);
+  }
 
   const combined = dedupeStrings([...extraClean, ...matchedClean]);
   if (combined.length > 0) return combined;
 
   // Fallback: preserve matched natal_invariant evidence in allowedFrames if all existing evidence is blocked/AC6
-  return dedupeStrings(
-    k01ToK07Bundle.k01Repository.natalEvidence
-      .filter(
-        (ev) =>
-          ev.temporalScope === 'natal_invariant' &&
-          ev.family !== 'temporal' &&
-          frameSet.has(ev.frame) &&
-          (ev.subject.id === subject ||
-            ev.subject.name === subject ||
-            ev.relatedEntities.some((r) => r.id === subject || r.name === subject))
-      )
-      .map((ev) => ev.evidenceId)
-  );
+  const fallback: string[] = [];
+  for (const ev of subjectEvents) {
+    if (
+      ev.temporalScope === 'natal_invariant' &&
+      ev.family !== 'temporal' &&
+      frameSet.has(ev.frame)
+    ) {
+      fallback.push(ev.evidenceId);
+    }
+  }
+  return dedupeStrings(fallback);
 }
 
 export function evaluateSimpleQ04Gate(params: {

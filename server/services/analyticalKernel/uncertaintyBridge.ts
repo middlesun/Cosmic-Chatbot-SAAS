@@ -7,8 +7,33 @@
  * zero provider substitution, and overlap independence validation.
  */
 
-import type { AnalyticalEvidenceRepository, PropagatedTrustLevel } from './types';
+import type {
+  AnalyticalEvidenceRepository,
+  CanonicalEvidenceObject,
+  PropagatedTrustLevel,
+} from './types';
 import type { UncertaintyPropagationSummary } from './package05Types';
+
+const repoEvidenceMapCache = new WeakMap<
+  AnalyticalEvidenceRepository,
+  { len: number; map: Map<string, CanonicalEvidenceObject> }
+>();
+
+function getRepoNatalEvidenceMap(
+  repo: AnalyticalEvidenceRepository
+): Map<string, CanonicalEvidenceObject> {
+  const len = repo.natalEvidence.length;
+  const cached = repoEvidenceMapCache.get(repo);
+  if (cached && cached.len === len) {
+    return cached.map;
+  }
+  const map = new Map<string, CanonicalEvidenceObject>();
+  for (const ev of repo.natalEvidence) {
+    map.set(ev.evidenceId, ev);
+  }
+  repoEvidenceMapCache.set(repo, { len, map });
+  return map;
+}
 
 export function evaluateSelectiveUncertainty(
   evidenceIds: string[],
@@ -19,7 +44,7 @@ export function evaluateSelectiveUncertainty(
   const inheritedLimitations: string[] = [];
   let worstTrust: PropagatedTrustLevel = 'usable';
 
-  const evidenceMap = new Map(repo.natalEvidence.map((ev) => [ev.evidenceId, ev]));
+  const evidenceMap = getRepoNatalEvidenceMap(repo);
 
   for (const id of evidenceIds) {
     const ev = evidenceMap.get(id);

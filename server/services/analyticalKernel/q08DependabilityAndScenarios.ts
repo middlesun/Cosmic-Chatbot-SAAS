@@ -328,15 +328,55 @@ function computeUpstreamHash(params: {
   q05q06Output?: Q05Q06CombinedPackageResult | null;
   q07Output?: Q07ComparativeAndCompositeOutput | null;
 }): string {
-  const seen = new WeakSet<object>();
-  const json = JSON.stringify(params, function (_k, val) {
-    if (typeof val === 'object' && val !== null) {
-      if (seen.has(val)) return '[Circular]';
-      seen.add(val);
-    }
-    return val;
-  });
-  return sha256Hex(json ?? 'null');
+  const { k01ToK07Bundle, q02Output, q01Output, q03Output, q04Output, q05q06Output, q07Output } = params;
+  const repo = k01ToK07Bundle.k01Repository;
+  const parts: string[] = [
+    k01ToK07Bundle.sourceInputFingerprint,
+    repo.sourceChart.inputFingerprint,
+    repo.sourceChart.canonicalBirthInstant.utc.iso,
+    String(repo.natalEvidence.length),
+    String(repo.temporalEvidence.length),
+    String(repo.lineageGraph.edges.length),
+    String(repo.lineageGraph.overlapRelations.length),
+    String(k01ToK07Bundle.k03Authority.cearRecords.length),
+    String(k01ToK07Bundle.k04Relational.nig.edges.length),
+    String(k01ToK07Bundle.k05Interaction.pml.entries.length),
+    String(k01ToK07Bundle.k06Structural.findings.length),
+    String(k01ToK07Bundle.k07Conflict.cirRecords.length),
+    q01Output?.sourceInputFingerprint ?? 'none',
+    q02Output.sourceInputFingerprint,
+    String(q02Output.canonicalCompositePhi),
+    String(q02Output.canonicalCompositeNci),
+  ];
+
+  for (const planet of Q02_CLASSICAL_PLANETS) {
+    const p = q02Output.expandedForensic.planetaryHealthProfiles[planet];
+    parts.push(
+      `${planet}:${p.phD02PositionalIntegrity?.coordinateFrames?.wholeSignD1?.longitudeDeg ?? 'null'}:${p.phD01IntrinsicCapacity?.shadbala?.primaryUncappedRatio?.totalRupas ?? 'null'}:${p.dependabilityDualView?.strict?.overallDependabilityCeiling ?? 'null'}`
+    );
+  }
+  for (const node of Q02_LUNAR_NODES) {
+    const n = q02Output.expandedForensic.nodalConditionProfiles[node];
+    parts.push(
+      `${node}:${n.metadata.reliabilityCeiling}:${n.evidenceAndQ01Audits.sourceEvidenceIds.length}`
+    );
+  }
+
+  parts.push(
+    q03Output?.normalizedCanonical?.chartVersion ?? 'none',
+    String(q03Output?.canonicalCompositeAhi ?? null),
+    q04Output?.normalizedCanonical?.chartVersion ?? 'none',
+    String(q04Output?.canonicalCompositePai ?? null),
+    q05q06Output?.sourceInputFingerprint ?? 'none',
+    String(q05q06Output?.canonicalCompositeYsi ?? null),
+    String(q05q06Output?.canonicalCompositeDsi ?? null),
+    String(q05q06Output?.foundation.configurations.length ?? 0),
+    q07Output?.sourceInputFingerprint ?? 'none',
+    String(q07Output?.canonicalCompositeHouse ?? null),
+    String(q07Output?.sharedComparativeFoundation?.envelopes.length ?? 0)
+  );
+
+  return sha256Hex(parts.join('|'));
 }
 
 function extractD1SubjectLongitudeMap(

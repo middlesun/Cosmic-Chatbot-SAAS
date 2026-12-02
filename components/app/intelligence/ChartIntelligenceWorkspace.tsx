@@ -48,9 +48,10 @@ const WorkspaceShellInner: React.FC = () => {
     isLabMode
   );
 
-  // Trigger slice fetch on view/profile/date/frame/lab change
+  // Trigger slice fetch on view/profile/date/frame/lab change (overview is served by fetchSummary)
   useEffect(() => {
     if (!activeProfileId) return;
+    if (activeView.sliceKey === 'overview') return;
     void loadSlice(activeView.sliceKey);
   }, [activeProfileId, activeView.sliceKey, loadSlice, targetDate, houseFrame, isLabMode]);
 
@@ -76,8 +77,12 @@ const WorkspaceShellInner: React.FC = () => {
   );
 
   const activeSlice = getCachedSlice(activeView.sliceKey);
+  const hasMatchingOverview =
+    activeView.sliceKey === 'overview' &&
+    summary?.overview &&
+    (!summary.profile?.id || summary.profile.id === activeProfileId);
   const sliceData: Record<string, unknown> =
-    activeSlice?.data || (activeView.sliceKey === 'overview' && summary?.overview ? summary.overview : {});
+    activeSlice?.data || (hasMatchingOverview ? summary.overview : {});
 
   const isLoadingView =
     loadingProfiles ||

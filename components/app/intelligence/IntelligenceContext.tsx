@@ -76,6 +76,13 @@ export const IntelligenceProvider: React.FC<{
   // Client-side Map cache keyed by `${profileId}:${sliceKey}:${targetDate}:${houseFrame}:${isLabMode}`
   const sliceCacheRef = useRef<Map<string, IntelligenceSliceResponse>>(new Map());
   const [cacheVersion, setCacheVersion] = useState<number>(0);
+  const profilesRef = useRef<IntelligenceProfileMeta[]>([]);
+  const inFlightSummaryRef = useRef<Map<string, Promise<void>>>(new Map());
+  const inFlightSliceRef = useRef<Map<string, Promise<void>>>(new Map());
+
+  useEffect(() => {
+    profilesRef.current = profiles;
+  }, [profiles]);
 
   // Contextual Inspector state
   const [activeInspectorRef, setActiveInspectorRef] = useState<string | null>(null);
@@ -163,7 +170,7 @@ export const IntelligenceProvider: React.FC<{
   // 2. Load Summary whenever profile / date / labMode changes
   const fetchSummary = useCallback(async () => {
     if (!activeProfileId) return;
-    const currentProfile = profiles.find((p) => p.id === activeProfileId);
+    const currentProfile = profilesRef.current.find((p) => p.id === activeProfileId);
 
     if (isPreviewMode && currentProfile) {
       setSummary(getPreviewSummary(currentProfile, targetDate));
@@ -171,30 +178,41 @@ export const IntelligenceProvider: React.FC<{
       return;
     }
 
-    setLoadingSummary(true);
-    try {
-      const token = await getAccessToken();
-      if (!token) return;
-      const labQuery = isLabMode ? '&labMode=true' : '';
-      const res = await fetch(
-        `/api/intelligence/profiles/${activeProfileId}/summary?targetDateIso=${encodeURIComponent(
-          targetDate
-        )}${labQuery}`,
-        { headers: { Authorization: `Bearer ${token}` } }
-      );
-      const json = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        setError(json.error || 'Unable to load analytical summary.');
-      } else {
-        setSummary(json as IntelligenceSummaryResponse);
-        setError(null);
+    const summaryKey = `${activeProfileId}:${targetDate}:${isLabMode}`;
+    const existingFlight = inFlightSummaryRef.current.get(summaryKey);
+    if (existingFlight) return existingFlight;
+
+    const task = (async () => {
+      setLoadingSummary(true);
+      try {
+        const token = await getAccessToken();
+        if (!token) return;
+        const labQuery = isLabMode ? '&labMode=true' : '';
+        const res = await fetch(
+          `/api/intelligence/profiles/${activeProfileId}/summary?targetDateIso=${encodeURIComponent(
+            targetDate
+          )}${labQuery}`,
+          { headers: { Authorization: `Bearer ${token}` } }
+        );
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          setError(json.error || 'Unable to load analytical summary.');
+        } else {
+          setSummary(json as IntelligenceSummaryResponse);
+          setError(null);
+        }
+      } catch {
+        setError('Network error loading analytical summary.');
+      } finally {
+        setLoadingSummary(false);
       }
-    } catch {
-      setError('Network error loading analytical summary.');
-    } finally {
-      setLoadingSummary(false);
-    }
-  }, [activeProfileId, getAccessToken, isLabMode, isPreviewMode, profiles, targetDate]);
+    })().finally(() => {
+      inFlightSummaryRef.current.delete(summaryKey);
+    });
+
+    inFlightSummaryRef.current.set(summaryKey, task);
+    return task;
+  }, [activeProfileId, getAccessToken, isLabMode, isPreviewMode, targetDate]);
 
   useEffect(() => {
     void fetchSummary();
@@ -223,7 +241,10 @@ export const IntelligenceProvider: React.FC<{
       const key = makeCacheKey(sliceKey);
       if (sliceCacheRef.current.has(key)) return;
 
-      const currentProfile = profiles.find((p) => p.id === activeProfileId);
+      const existingFlight = inFlightSliceRef.current.get(key);
+      if (existingFlight) return existingFlight;
+
+      const currentProfile = profilesRef.current.find((p) => p.id === activeProfileId);
       if (isPreviewMode && currentProfile) {
         const previewSlice = getPreviewSlice(currentProfile, sliceKey, houseFrame, targetDate);
         sliceCacheRef.current.set(key, previewSlice);
@@ -231,41 +252,39 @@ export const IntelligenceProvider: React.FC<{
         return;
       }
 
-      setLoadingSlice(true);
-      try {
-        const token = await getAccessToken();
-        if (!token) return;
-        const labQuery = isLabMode ? '&labMode=true' : '';
-        const res = await fetch(
-          `/api/intelligence/profiles/${activeProfileId}/slice/${sliceKey}?houseFrame=${encodeURIComponent(
-            houseFrame
-          )}&targetDateIso=${encodeURIComponent(targetDate)}${labQuery}`,
-          { headers: { Authorization: `Bearer ${token}` } }
-        );
-        const json = await res.json().catch(() => ({}));
-        if (!res.ok) {
-          setError(json.error || `Unable to load ${sliceKey} analytical slice.`);
-        } else {
-          sliceCacheRef.current.set(key, json as IntelligenceSliceResponse);
-          setCacheVersion((v) => v + 1);
-          setError(null);
+      const task = (async () => {
+        setLoadingSlice(true);
+        try {
+          const token = await getAccessToken();
+          if (!token) return;
+          const labQuery = isLabMode ? '&labMode=true' : '';
+          const res = await fetch(
+            `/api/intelligence/profiles/${activeProfileId}/slice/${sliceKey}?houseFrame=${encodeURIComponent(
+              houseFrame
+            )}&targetDateIso=${encodeURIComponent(targetDate)}${labQuery}`,
+            { headers: { Authorization: `Bearer ${token}` } }
+          );
+          const json = await res.json().catch(() => ({}));
+          if (!res.ok) {
+            setError(json.error || `Unable to load ${sliceKey} analytical slice.`);
+          } else {
+            sliceCacheRef.current.set(key, json as IntelligenceSliceResponse);
+            setCacheVersion((v) => v + 1);
+            setError(null);
+          }
+        } catch {
+          setError('Network error loading analytical view.');
+        } finally {
+          setLoadingSlice(false);
         }
-      } catch {
-        setError('Network error loading analytical view.');
-      } finally {
-        setLoadingSlice(false);
-      }
+      })().finally(() => {
+        inFlightSliceRef.current.delete(key);
+      });
+
+      inFlightSliceRef.current.set(key, task);
+      return task;
     },
-    [
-      activeProfileId,
-      getAccessToken,
-      houseFrame,
-      isLabMode,
-      isPreviewMode,
-      makeCacheKey,
-      profiles,
-      targetDate,
-    ]
+    [activeProfileId, getAccessToken, houseFrame, isLabMode, isPreviewMode, makeCacheKey, targetDate]
   );
 
   const refreshSnapshot = useCallback(async () => {
@@ -285,6 +304,7 @@ export const IntelligenceProvider: React.FC<{
           labMode: isLabMode,
         }),
       });
+      const json = await res.json().catch(() => ({}));
       if (res.ok) {
         // Clear cached slices for this profile
         for (const key of Array.from(sliceCacheRef.current.keys())) {
@@ -293,9 +313,9 @@ export const IntelligenceProvider: React.FC<{
           }
         }
         setCacheVersion((v) => v + 1);
-        await fetchSummary();
+        setSummary(json as IntelligenceSummaryResponse);
+        setError(null);
       } else {
-        const json = await res.json().catch(() => ({}));
         setError(json.error || 'Failed to recompute Chart Intelligence snapshot.');
       }
     } catch {
@@ -303,7 +323,7 @@ export const IntelligenceProvider: React.FC<{
     } finally {
       setRefreshing(false);
     }
-  }, [activeProfileId, fetchSummary, getAccessToken, isLabMode, isPreviewMode, targetDate]);
+  }, [activeProfileId, getAccessToken, isLabMode, isPreviewMode, targetDate]);
 
   const openInspector = useCallback(
     async (entityRef: string) => {

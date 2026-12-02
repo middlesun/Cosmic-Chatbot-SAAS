@@ -117,6 +117,138 @@ function worstTrust(a: PropagatedTrustLevel, b: PropagatedTrustLevel): Propagate
   return 'usable';
 }
 
+interface K01RepoCache {
+  natalLen: number;
+  temporalLen: number;
+  overlapLen: number;
+  allEvidenceMap: Map<string, CanonicalEvidenceObject>;
+  natalEvidenceIdSet: Set<string>;
+  relationByPair: Map<string, AnalyticalEvidenceRepository['lineageGraph']['overlapRelations'][number]>;
+  pairIdCache: Map<string, string>;
+}
+
+const k01RepoCacheMap = new WeakMap<AnalyticalEvidenceRepository, K01RepoCache>();
+
+function getK01RepoCache(k01Repo: AnalyticalEvidenceRepository): K01RepoCache {
+  const natalLen = k01Repo.natalEvidence.length;
+  const temporalLen = k01Repo.temporalEvidence.length;
+  const overlapLen = k01Repo.lineageGraph.overlapRelations.length;
+  const existing = k01RepoCacheMap.get(k01Repo);
+  if (
+    existing &&
+    existing.natalLen === natalLen &&
+    existing.temporalLen === temporalLen &&
+    existing.overlapLen === overlapLen
+  ) {
+    return existing;
+  }
+
+  const allEvidenceMap = new Map<string, CanonicalEvidenceObject>();
+  const natalEvidenceIdSet = new Set<string>();
+  for (const ev of k01Repo.natalEvidence) {
+    allEvidenceMap.set(ev.evidenceId, ev);
+    natalEvidenceIdSet.add(ev.evidenceId);
+  }
+  for (const ev of k01Repo.temporalEvidence) {
+    allEvidenceMap.set(ev.evidenceId, ev);
+  }
+
+  const relationByPair = new Map<
+    string,
+    AnalyticalEvidenceRepository['lineageGraph']['overlapRelations'][number]
+  >();
+  for (const rel of k01Repo.lineageGraph.overlapRelations) {
+    const [a, b] =
+      rel.evidenceIdA < rel.evidenceIdB
+        ? [rel.evidenceIdA, rel.evidenceIdB]
+        : [rel.evidenceIdB, rel.evidenceIdA];
+    relationByPair.set(`${a}::${b}`, rel);
+  }
+
+  const created: K01RepoCache = {
+    natalLen,
+    temporalLen,
+    overlapLen,
+    allEvidenceMap,
+    natalEvidenceIdSet,
+    relationByPair,
+    pairIdCache: existing ? existing.pairIdCache : new Map<string, string>(),
+  };
+  k01RepoCacheMap.set(k01Repo, created);
+  return created;
+}
+
+interface K03AuthorityCache {
+  len: number;
+  ac6Set: Set<string>;
+  ac5Set: Set<string>;
+}
+
+const k03AuthorityCacheMap = new WeakMap<AnalyticalKernelK03AuthorityResult, K03AuthorityCache>();
+
+function getK03AuthoritySets(k03Authority: AnalyticalKernelK03AuthorityResult): K03AuthorityCache {
+  const len = k03Authority.cearRecords.length;
+  const existing = k03AuthorityCacheMap.get(k03Authority);
+  if (existing && existing.len === len) {
+    return existing;
+  }
+  const ac6Set = new Set<string>();
+  const ac5Set = new Set<string>();
+  for (const cear of k03Authority.cearRecords) {
+    if (cear.authorityClassification === 'AC6') {
+      ac6Set.add(cear.evidenceId);
+    } else if (cear.authorityClassification === 'AC5') {
+      ac5Set.add(cear.evidenceId);
+    }
+  }
+  const created: K03AuthorityCache = { len, ac6Set, ac5Set };
+  k03AuthorityCacheMap.set(k03Authority, created);
+  return created;
+}
+
+type K05QualEval = AnalyticalKernelK05InteractionResult['qualificationRecords']['evaluations'][number];
+interface K05InteractionCache {
+  len: number;
+  byId: Map<string, K05QualEval[]>;
+  byName: Map<string, K05QualEval[]>;
+}
+
+const k05InteractionCacheMap = new WeakMap<AnalyticalKernelK05InteractionResult, K05InteractionCache>();
+
+function getK05InteractionCache(k05Interaction: AnalyticalKernelK05InteractionResult): K05InteractionCache {
+  const evals = k05Interaction.qualificationRecords.evaluations;
+  const len = evals.length;
+  const existing = k05InteractionCacheMap.get(k05Interaction);
+  if (existing && existing.len === len) {
+    return existing;
+  }
+  const byId = new Map<string, K05QualEval[]>();
+  const byName = new Map<string, K05QualEval[]>();
+  for (const q of evals) {
+    const id = q.targetEntity.id;
+    if (id) {
+      let arr = byId.get(id);
+      if (!arr) {
+        arr = [];
+        byId.set(id, arr);
+      }
+      arr.push(q);
+    }
+    const name = q.targetEntity.name;
+    if (name) {
+      let arr = byName.get(name);
+      if (!arr) {
+        arr = [];
+        byName.set(name, arr);
+      }
+      arr.push(q);
+    }
+  }
+  const created: K05InteractionCache = { len, byId, byName };
+  k05InteractionCacheMap.set(k05Interaction, created);
+  return created;
+}
+
 function makeViolation(params: Omit<Q01GovernanceViolation, 'violationId'>): Q01GovernanceViolation {
   return {
     violationId: buildQ01DeterministicRecordId('qviol', [
@@ -150,9 +282,8 @@ export function evaluateQ01EligibilityGates(
   const taintFlags = new Set<string>();
   const excludedEvidenceSet = new Set<string>();
 
-  const allEvidenceMap = new Map<string, CanonicalEvidenceObject>();
-  for (const ev of k01Repo.natalEvidence) allEvidenceMap.set(ev.evidenceId, ev);
-  for (const ev of k01Repo.temporalEvidence) allEvidenceMap.set(ev.evidenceId, ev);
+  const repoCache = getK01RepoCache(k01Repo);
+  const allEvidenceMap = repoCache.allEvidenceMap;
 
   const candidateEvidences = candidate.evidenceIds
     .map((id) => allEvidenceMap.get(id))
@@ -342,12 +473,13 @@ export function evaluateQ01EligibilityGates(
     const ac6Ids: string[] = [];
     const ac5Ids: string[] = [];
     if (k03Authority) {
-      for (const cear of k03Authority.cearRecords) {
-        if (!candidate.evidenceIds.includes(cear.evidenceId)) continue;
-        if (cear.authorityClassification === 'AC6' && !ac6Ids.includes(cear.evidenceId)) {
-          ac6Ids.push(cear.evidenceId);
-        } else if (cear.authorityClassification === 'AC5' && !ac5Ids.includes(cear.evidenceId)) {
-          ac5Ids.push(cear.evidenceId);
+      const { ac6Set, ac5Set } = getK03AuthoritySets(k03Authority);
+      for (const id of candidate.evidenceIds) {
+        if (ac6Set.has(id) && !ac6Ids.includes(id)) {
+          ac6Ids.push(id);
+        }
+        if (ac5Set.has(id) && !ac5Ids.includes(id)) {
+          ac5Ids.push(id);
         }
       }
     }
@@ -720,11 +852,16 @@ export function evaluateQ01EligibilityGates(
   let g08Result: Q01GateCheckResult;
   let i01ResultState: ThreeValuedLogicValue | null = null;
   if (k05Interaction) {
-    const matchingEvals = k05Interaction.qualificationRecords.evaluations.filter((q) => {
-      const sameEntity =
-        q.targetEntity.id === candidate.entityRef.id ||
-        q.targetEntity.name === candidate.subjectName;
-      if (!sameEntity) return false;
+    const k05Cache = getK05InteractionCache(k05Interaction);
+    const idHits = k05Cache.byId.get(candidate.entityRef.id) ?? [];
+    const nameHits = k05Cache.byName.get(candidate.subjectName) ?? [];
+    const combinedHits =
+      idHits.length === 0
+        ? nameHits
+        : nameHits.length === 0
+        ? idHits
+        : Array.from(new Set([...idHits, ...nameHits]));
+    const matchingEvals = combinedHits.filter((q) => {
       const mappedProp = INTERACTION_TARGET_TO_Q01_PROPERTY[q.targetProperty];
       return mappedProp === candidate.targetProperty || q.targetProperty === 'conditional_applicability';
     });
@@ -1134,35 +1271,33 @@ export function evaluateQ01EvidenceIndependence(
   const { k01Repo, evidenceIds, entityId, indexId, dimensionId } = params;
   const uniqueIds = Array.from(new Set(evidenceIds));
 
-  const allEvidenceMap = new Map<string, CanonicalEvidenceObject>();
-  for (const ev of k01Repo.natalEvidence) allEvidenceMap.set(ev.evidenceId, ev);
-  for (const ev of k01Repo.temporalEvidence) allEvidenceMap.set(ev.evidenceId, ev);
+  const repoCache = getK01RepoCache(k01Repo);
+  const allEvidenceMap = repoCache.allEvidenceMap;
 
   const items = uniqueIds
     .map((id) => allEvidenceMap.get(id))
     .filter((ev): ev is CanonicalEvidenceObject => Boolean(ev));
 
-  // Combine repository overlap relations with direct subset analysis from lineage.ts
-  const subsetRelations = analyzeEvidenceOverlaps(items, k01Repo.lineageGraph.edges);
-  const relationByPair = new Map<
-    string,
-    (typeof subsetRelations)[number]
-  >();
+  let relationByPair = repoCache.relationByPair;
+  const canReusePrecomputedOverlaps =
+    repoCache.overlapLen > 0 &&
+    items.every((item) => repoCache.natalEvidenceIdSet.has(item.evidenceId));
 
-  for (const rel of k01Repo.lineageGraph.overlapRelations) {
-    const [a, b] =
-      rel.evidenceIdA < rel.evidenceIdB
-        ? [rel.evidenceIdA, rel.evidenceIdB]
-        : [rel.evidenceIdB, rel.evidenceIdA];
-    relationByPair.set(`${a}::${b}`, rel);
-  }
-  for (const rel of subsetRelations) {
-    const [a, b] =
-      rel.evidenceIdA < rel.evidenceIdB
-        ? [rel.evidenceIdA, rel.evidenceIdB]
-        : [rel.evidenceIdB, rel.evidenceIdA];
-    if (!relationByPair.has(`${a}::${b}`)) {
-      relationByPair.set(`${a}::${b}`, rel);
+  if (!canReusePrecomputedOverlaps) {
+    const subsetRelations = analyzeEvidenceOverlaps(items, k01Repo.lineageGraph.edges);
+    if (subsetRelations.length > 0) {
+      const merged = new Map(relationByPair);
+      for (const rel of subsetRelations) {
+        const [a, b] =
+          rel.evidenceIdA < rel.evidenceIdB
+            ? [rel.evidenceIdA, rel.evidenceIdB]
+            : [rel.evidenceIdB, rel.evidenceIdA];
+        const key = `${a}::${b}`;
+        if (!merged.has(key)) {
+          merged.set(key, rel);
+        }
+      }
+      relationByPair = merged;
     }
   }
 
@@ -1187,9 +1322,11 @@ export function evaluateQ01EvidenceIndependence(
     partialAdj.get(idB)!.add(idA);
   };
 
+  const pairIdCache = repoCache.pairIdCache;
+
   for (let i = 0; i < items.length; i += 1) {
+    const itemA = items[i];
     for (let j = i + 1; j < items.length; j += 1) {
-      const itemA = items[i];
       const itemB = items[j];
       const [idA, idB] =
         itemA.evidenceId < itemB.evidenceId
@@ -1241,8 +1378,13 @@ export function evaluateQ01EvidenceIndependence(
       }
 
       countsByClass[indClass] += 1;
+      let pairId = pairIdCache.get(pairKey);
+      if (!pairId) {
+        pairId = `qpair_${sha256Hex(pairKey).slice(0, 20)}`;
+        pairIdCache.set(pairKey, pairId);
+      }
       pairClassifications.push({
-        pairId: `qpair_${sha256Hex(pairKey).slice(0, 20)}`,
+        pairId,
         evidenceIdA: idA,
         evidenceIdB: idB,
         independenceClass: indClass,
