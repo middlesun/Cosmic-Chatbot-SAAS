@@ -62,7 +62,7 @@ const DEFAULT_LAYER_OPTIONS: HeatMatrixLayerOption[] = [
 
 const BADGE_STYLE: Record<NonNullable<HeatMatrixBadge['tone']>, string> = {
   support: 'bg-[#477D64] text-[#FAF7F2]',
-  structural: 'bg-[#1F2229] text-[#F4EFE6]',
+  structural: 'bg-[#41372E] text-[#F4EFE6]',
   neutral: 'bg-[#B8965A] text-[#FAF7F2]',
   constraint: 'bg-[#A65349] text-[#FAF7F2]',
 };
@@ -210,7 +210,7 @@ const DiscreteHeatMatrix: React.FC<DiscreteHeatMatrixProps> = ({
                       onClick={() => handleLayerSelect(opt.id)}
                       className={`min-h-[32px] rounded-lg px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer ${
                         isActive
-                          ? 'bg-[#1F2229] text-[#F4EFE6]'
+                          ? 'bg-[#41372E] text-[#F4EFE6]'
                           : 'text-[#716B60] hover:text-[#302E29]'
                       }`}
                     >
@@ -281,7 +281,7 @@ const DiscreteHeatMatrix: React.FC<DiscreteHeatMatrixProps> = ({
                 onClick={() => setMobileViewMode('focus')}
                 className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 min-h-[36px] text-[11px] font-medium cursor-pointer ${
                   mobileViewMode === 'focus'
-                    ? 'bg-[#1F2229] text-[#F4EFE6]'
+                    ? 'bg-[#41372E] text-[#F4EFE6]'
                     : 'text-[#716B60]'
                 }`}
               >
@@ -293,7 +293,7 @@ const DiscreteHeatMatrix: React.FC<DiscreteHeatMatrixProps> = ({
                 onClick={() => setMobileViewMode('grid')}
                 className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 min-h-[36px] text-[11px] font-medium cursor-pointer ${
                   mobileViewMode === 'grid'
-                    ? 'bg-[#1F2229] text-[#F4EFE6]'
+                    ? 'bg-[#41372E] text-[#F4EFE6]'
                     : 'text-[#716B60]'
                 }`}
               >
@@ -315,7 +315,7 @@ const DiscreteHeatMatrix: React.FC<DiscreteHeatMatrixProps> = ({
                       onClick={() => setMobileRowKey(row.key)}
                       className={`shrink-0 min-h-[44px] rounded-xl border px-3 py-1.5 text-xs font-medium cursor-pointer transition-colors ${
                         isFocused
-                          ? 'bg-[#1F2229] border-[#1F2229] text-[#F4EFE6]'
+                          ? 'bg-[#41372E] border-[#41372E] text-[#F4EFE6]'
                           : 'bg-[#FAF7F2] border-[#DED6C8] text-[#302E29]'
                       }`}
                     >
@@ -513,7 +513,7 @@ const DiscreteHeatMatrix: React.FC<DiscreteHeatMatrixProps> = ({
                         onClick={() => handleCellActivate(cell)}
                         className={`w-full min-h-[38px] px-1 py-1 text-center font-['JetBrains_Mono',monospace] tabular-nums text-[11px] font-medium transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] flex items-center justify-center gap-0.5 flex-wrap ${tone} ${
                           isSelected
-                            ? 'ring-2 ring-inset ring-[#1F2229] bg-[#EBE5DA]/60'
+                            ? 'ring-2 ring-inset ring-[#41372E] bg-[#EBE5DA]/60'
                             : isExactCell
                             ? 'ring-2 ring-inset ring-[#B8965A]'
                             : isCrosshair

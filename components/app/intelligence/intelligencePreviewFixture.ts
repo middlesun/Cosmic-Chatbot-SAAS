@@ -74,86 +74,108 @@ function makeEpistemic(
   };
 }
 
-const PREVIEW_FOOTPRINT_RAW: Array<{
+function buildPreviewFootprintRaw(houseFrame: ChartIntelligenceHouseFrame): Array<{
   planet: string;
   occupied: number[];
   governed: number[];
   aspected: number[];
-}> = [
-  { planet: 'Sun', occupied: [11], governed: [12], aspected: [5] },
-  { planet: 'Moon', occupied: [1], governed: [11], aspected: [7] },
-  { planet: 'Mars', occupied: [9], governed: [3, 8], aspected: [12, 3, 4] },
-  { planet: 'Mercury', occupied: [12], governed: [1, 10], aspected: [6] },
-  { planet: 'Jupiter', occupied: [1], governed: [4, 7], aspected: [5, 7, 9] },
-  { planet: 'Venus', occupied: [11], governed: [2, 9], aspected: [5] },
-  { planet: 'Saturn', occupied: [5], governed: [5, 6], aspected: [7, 11, 2] },
-  { planet: 'Rahu', occupied: [4], governed: [], aspected: [8, 10, 12] },
-  { planet: 'Ketu', occupied: [10], governed: [], aspected: [2, 4, 6] },
-];
+}> {
+  const mercuryHouse = houseFrame === 'placidus' ? 11 : 12;
+  const mercuryAspected = houseFrame === 'placidus' ? 5 : 6;
+  return [
+    { planet: 'Sun', occupied: [11], governed: [12], aspected: [5] },
+    { planet: 'Moon', occupied: [1], governed: [11], aspected: [7] },
+    { planet: 'Mars', occupied: [9], governed: [3, 8], aspected: [12, 3, 4] },
+    { planet: 'Mercury', occupied: [mercuryHouse], governed: [1, 10], aspected: [mercuryAspected] },
+    { planet: 'Jupiter', occupied: [1], governed: [4, 7], aspected: [5, 7, 9] },
+    { planet: 'Venus', occupied: [11], governed: [2, 9], aspected: [5] },
+    { planet: 'Saturn', occupied: [5], governed: [5, 6], aspected: [7, 11, 2] },
+    { planet: 'Rahu', occupied: [4], governed: [], aspected: [8, 10, 12] },
+    { planet: 'Ketu', occupied: [10], governed: [], aspected: [2, 4, 6] },
+  ];
+}
 
-const PREVIEW_FOOTPRINT_MATRIX = PREVIEW_FOOTPRINT_RAW.map((item) => ({
-  planet: item.planet,
-  entityRef: `planet:${item.planet}`,
-  occupiedHouses: item.occupied,
-  governedHouses: item.governed,
-  aspectedHouses: item.aspected,
-  aspectedPlanets: item.planet === 'Jupiter' ? ['Saturn'] : item.planet === 'Saturn' ? ['Sun', 'Venus'] : [],
-  associatedPlanets: item.planet === 'Jupiter' ? ['Moon'] : item.planet === 'Sun' ? ['Venus'] : [],
-  uniqueConnectedD1Count: item.occupied.length + item.governed.length + item.aspected.length,
-  indirectReachabilityCount: 4,
-  houses: Array.from({ length: 12 }, (_, idx) => {
-    const h = idx + 1;
-    const types: Array<'occupied' | 'governed' | 'aspected'> = [];
-    if (item.occupied.includes(h)) types.push('occupied');
-    if (item.governed.includes(h)) types.push('governed');
-    if (item.aspected.includes(h)) types.push('aspected');
-    return { houseNumber: h, types, intensityCount: types.length };
-  }),
-}));
+function buildPreviewFootprintMatrix(houseFrame: ChartIntelligenceHouseFrame) {
+  return buildPreviewFootprintRaw(houseFrame).map((item) => ({
+    planet: item.planet,
+    entityRef: `planet:${item.planet}`,
+    occupiedHouses: item.occupied,
+    governedHouses: item.governed,
+    aspectedHouses: item.aspected,
+    aspectedPlanets: item.planet === 'Jupiter' ? ['Saturn'] : item.planet === 'Saturn' ? ['Sun', 'Venus'] : [],
+    associatedPlanets: item.planet === 'Jupiter' ? ['Moon'] : item.planet === 'Sun' ? ['Venus'] : [],
+    uniqueConnectedD1Count: item.occupied.length + item.governed.length + item.aspected.length,
+    indirectReachabilityCount: 4,
+    houses: Array.from({ length: 12 }, (_, idx) => {
+      const h = idx + 1;
+      const types: Array<'occupied' | 'governed' | 'aspected'> = [];
+      if (item.occupied.includes(h)) types.push('occupied');
+      if (item.governed.includes(h)) types.push('governed');
+      if (item.aspected.includes(h)) types.push('aspected');
+      return { houseNumber: h, types, intensityCount: types.length };
+    }),
+  }));
+}
 
-const PREVIEW_CHART_STRUCTURE_PROFILE: Record<string, unknown> = {
-  compositeAuthorized: false,
-  lagnaElement: 'earth',
-  lagnaModality: 'dual',
-  elements: {
-    fire: { count: 2, planets: ['Mercury', 'Rahu'] },
-    earth: { count: 4, planets: ['Moon', 'Mars', 'Jupiter', 'Saturn'] },
-    air: { count: 1, planets: ['Ketu'] },
-    water: { count: 2, planets: ['Sun', 'Venus'] },
-  },
-  modalities: {
-    movable: { count: 3, planets: ['Sun', 'Venus', 'Saturn'] },
-    fixed: { count: 2, planets: ['Mars', 'Mercury'] },
-    dual: { count: 4, planets: ['Moon', 'Jupiter', 'Rahu', 'Ketu'] },
-  },
-  angularity: {
-    kendra: { houses: [1, 4, 7, 10], count: 4, planets: ['Moon', 'Jupiter', 'Rahu', 'Ketu'] },
-    panapara: { houses: [2, 5, 8, 11], count: 3, planets: ['Sun', 'Venus', 'Saturn'] },
-    apoklima: { houses: [3, 6, 9, 12], count: 2, planets: ['Mars', 'Mercury'] },
-  },
-  hemispheres: {
-    easternH10ToH3: { count: 6, planets: ['Ketu', 'Sun', 'Venus', 'Mercury', 'Moon', 'Jupiter'] },
-    westernH4ToH9: { count: 3, planets: ['Rahu', 'Saturn', 'Mars'] },
-    lowerHorizonH1ToH6: { count: 4, planets: ['Moon', 'Jupiter', 'Rahu', 'Saturn'] },
-    upperHorizonH7ToH12: { count: 5, planets: ['Mars', 'Ketu', 'Sun', 'Venus', 'Mercury'] },
-  },
-  sect: {
-    chartSect: 'diurnal',
-    sunHouse: 11,
-    diurnalPlanets: ['Sun', 'Jupiter', 'Saturn'],
-    nocturnalPlanets: ['Moon', 'Venus', 'Mars'],
-  },
-  robustnessMultiFactor: {
-    robustCoreCounts: { robustFindingsCount: 18, provisionalFindingsCount: 2 },
-    emergentPatternsCount: 4,
-    structuralBalanceProfilesCount: 3,
-    redundancyPathwaysCount: 2,
-    sensitivityChangesCount: 1,
-  },
-};
+function buildPreviewChartStructureProfile(
+  houseFrame: ChartIntelligenceHouseFrame
+): Record<string, unknown> {
+  const isPlacidus = houseFrame === 'placidus';
+  return {
+    compositeAuthorized: false,
+    houseFrame,
+    lagnaElement: 'earth',
+    lagnaModality: 'dual',
+    elements: {
+      fire: { count: 2, planets: ['Mercury', 'Rahu'] },
+      earth: { count: 4, planets: ['Moon', 'Mars', 'Jupiter', 'Saturn'] },
+      air: { count: 1, planets: ['Ketu'] },
+      water: { count: 2, planets: ['Sun', 'Venus'] },
+    },
+    modalities: {
+      movable: { count: 3, planets: ['Sun', 'Venus', 'Saturn'] },
+      fixed: { count: 2, planets: ['Mars', 'Mercury'] },
+      dual: { count: 4, planets: ['Moon', 'Jupiter', 'Rahu', 'Ketu'] },
+    },
+    angularity: isPlacidus
+      ? {
+          kendra: { houses: [1, 4, 7, 10], count: 4, planets: ['Moon', 'Jupiter', 'Rahu', 'Ketu'] },
+          panapara: { houses: [2, 5, 8, 11], count: 4, planets: ['Sun', 'Venus', 'Saturn', 'Mercury'] },
+          apoklima: { houses: [3, 6, 9, 12], count: 1, planets: ['Mars'] },
+        }
+      : {
+          kendra: { houses: [1, 4, 7, 10], count: 4, planets: ['Moon', 'Jupiter', 'Rahu', 'Ketu'] },
+          panapara: { houses: [2, 5, 8, 11], count: 3, planets: ['Sun', 'Venus', 'Saturn'] },
+          apoklima: { houses: [3, 6, 9, 12], count: 2, planets: ['Mars', 'Mercury'] },
+        },
+    hemispheres: {
+      easternH10ToH3: { count: 6, planets: ['Ketu', 'Sun', 'Venus', 'Mercury', 'Moon', 'Jupiter'] },
+      westernH4ToH9: { count: 3, planets: ['Rahu', 'Saturn', 'Mars'] },
+      lowerHorizonH1ToH6: { count: 4, planets: ['Moon', 'Jupiter', 'Rahu', 'Saturn'] },
+      upperHorizonH7ToH12: { count: 5, planets: ['Mars', 'Ketu', 'Sun', 'Venus', 'Mercury'] },
+    },
+    sect: {
+      chartSect: 'diurnal',
+      sunHouse: 11,
+      diurnalPlanets: ['Sun', 'Jupiter', 'Saturn'],
+      nocturnalPlanets: ['Moon', 'Venus', 'Mars'],
+    },
+    robustnessMultiFactor: {
+      robustCoreCounts: { robustFindingsCount: 18, provisionalFindingsCount: 2 },
+      emergentPatternsCount: 4,
+      structuralBalanceProfilesCount: 3,
+      redundancyPathwaysCount: 2,
+      sensitivityChangesCount: 1,
+    },
+  };
+}
 
-const PREVIEW_OVERVIEW_DATA: Record<string, unknown> = {
-  anchors: {
+function buildPreviewOverviewData(
+  houseFrame: ChartIntelligenceHouseFrame = 'whole_sign'
+): Record<string, unknown> {
+  return {
+    houseFrame,
+    anchors: {
     ascendant: {
       entityRef: 'ascendant:Ascendant',
       sign: 'Virgo',
@@ -186,10 +208,10 @@ const PREVIEW_OVERVIEW_DATA: Record<string, unknown> = {
   houseFrameSupport: { wholeSign: true, sripati: true, placidusKp: true },
   kpAvailable: true,
   robustCoreCounts: { robustFindingsCount: 18, provisionalFindingsCount: 2 },
-  configurationCounts: { qualifiedYogasCount: 4, qualifiedDoshasCount: 1 },
+  configurationCounts: { qualifiedYogasCount: 2, qualifiedDoshasCount: 2 },
   qualifiedYogasPreview: [
-    { configurationId: 'budha_aditya', name: 'Budhaditya Yoga', qualificationState: 'qualified' },
     { configurationId: 'gaja_kesari', name: 'Gajakesari Yoga', qualificationState: 'qualified' },
+    { configurationId: 'parashari_trikona_dharma', name: 'Trikona–Kendra Drishti Sambandha', qualificationState: 'qualified' },
   ],
   doshaHighlightsPreview: [
     {
@@ -306,7 +328,7 @@ const PREVIEW_OVERVIEW_DATA: Record<string, unknown> = {
     { entityRef: 'planet:Jupiter', planet: 'Jupiter', totalRupas: 7.82, bphsMinRupas: 6.5, bphsUncappedRatio: 1.2, meetsMinimum: true, sign: 'Virgo', house: 1, dignity: 'Enemy', isRetrograde: false, isCombust: false },
     { entityRef: 'planet:Moon', planet: 'Moon', totalRupas: 7.12, bphsMinRupas: 6.0, bphsUncappedRatio: 1.19, meetsMinimum: true, sign: 'Virgo', house: 1, dignity: 'Neutral', isRetrograde: false, isCombust: false },
     { entityRef: 'planet:Mars', planet: 'Mars', totalRupas: 5.62, bphsMinRupas: 5.0, bphsUncappedRatio: 1.12, meetsMinimum: true, sign: 'Taurus', house: 9, dignity: 'Neutral', isRetrograde: false, isCombust: false },
-    { entityRef: 'planet:Mercury', planet: 'Mercury', totalRupas: 7.45, bphsMinRupas: 7.0, bphsUncappedRatio: 1.06, meetsMinimum: true, sign: 'Leo', house: 12, dignity: 'Friendly', isRetrograde: false, isCombust: false },
+    { entityRef: 'planet:Mercury', planet: 'Mercury', totalRupas: 7.45, bphsMinRupas: 7.0, bphsUncappedRatio: 1.06, meetsMinimum: true, sign: 'Leo', house: houseFrame === 'placidus' ? 11 : 12, dignity: 'Friendly', isRetrograde: false, isCombust: false },
     { entityRef: 'planet:Sun', planet: 'Sun', totalRupas: 6.4, bphsMinRupas: 6.5, bphsUncappedRatio: 0.98, meetsMinimum: false, sign: 'Cancer', house: 11, dignity: 'Friendly', isRetrograde: false, isCombust: false },
   ],
   shadowNodesExcluded: ['Rahu', 'Ketu'],
@@ -320,22 +342,22 @@ const PREVIEW_OVERVIEW_DATA: Record<string, unknown> = {
   houseExtremes: {
     savByHouse: [
       { houseNumber: 1, entityRef: 'house:1', sign: 'Virgo', lord: 'Mercury', savBindus: 32, bhavabalaVirupas: 492 },
-      { houseNumber: 2, entityRef: 'house:2', sign: 'Libra', lord: 'Venus', savBindus: 28, bhavabalaVirupas: 438 },
+      { houseNumber: 2, entityRef: 'house:2', sign: 'Libra', lord: 'Venus', savBindus: 30, bhavabalaVirupas: 428 },
       { houseNumber: 3, entityRef: 'house:3', sign: 'Scorpio', lord: 'Mars', savBindus: 27, bhavabalaVirupas: 412 },
-      { houseNumber: 4, entityRef: 'house:4', sign: 'Sagittarius', lord: 'Jupiter', savBindus: 29, bhavabalaVirupas: 455 },
-      { houseNumber: 5, entityRef: 'house:5', sign: 'Capricorn', lord: 'Saturn', savBindus: 31, bhavabalaVirupas: 486 },
-      { houseNumber: 6, entityRef: 'house:6', sign: 'Aquarius', lord: 'Saturn', savBindus: 26, bhavabalaVirupas: 410 },
-      { houseNumber: 7, entityRef: 'house:7', sign: 'Pisces', lord: 'Jupiter', savBindus: 25, bhavabalaVirupas: 422 },
-      { houseNumber: 8, entityRef: 'house:8', sign: 'Aries', lord: 'Mars', savBindus: 22, bhavabalaVirupas: 372 },
-      { houseNumber: 9, entityRef: 'house:9', sign: 'Taurus', lord: 'Venus', savBindus: 30, bhavabalaVirupas: 468 },
-      { houseNumber: 10, entityRef: 'house:10', sign: 'Gemini', lord: 'Mercury', savBindus: 34, bhavabalaVirupas: 510 },
-      { houseNumber: 11, entityRef: 'house:11', sign: 'Cancer', lord: 'Moon', savBindus: 35, bhavabalaVirupas: 525 },
-      { houseNumber: 12, entityRef: 'house:12', sign: 'Leo', lord: 'Sun', savBindus: 18, bhavabalaVirupas: 356 },
+      { houseNumber: 4, entityRef: 'house:4', sign: 'Sagittarius', lord: 'Jupiter', savBindus: 25, bhavabalaVirupas: 438 },
+      { houseNumber: 5, entityRef: 'house:5', sign: 'Capricorn', lord: 'Saturn', savBindus: 34, bhavabalaVirupas: 544 },
+      { houseNumber: 6, entityRef: 'house:6', sign: 'Aquarius', lord: 'Saturn', savBindus: 24, bhavabalaVirupas: 396 },
+      { houseNumber: 7, entityRef: 'house:7', sign: 'Pisces', lord: 'Jupiter', savBindus: 28, bhavabalaVirupas: 462 },
+      { houseNumber: 8, entityRef: 'house:8', sign: 'Aries', lord: 'Mars', savBindus: 22, bhavabalaVirupas: 374 },
+      { houseNumber: 9, entityRef: 'house:9', sign: 'Taurus', lord: 'Venus', savBindus: 30, bhavabalaVirupas: 470 },
+      { houseNumber: 10, entityRef: 'house:10', sign: 'Gemini', lord: 'Mercury', savBindus: 33, bhavabalaVirupas: 518 },
+      { houseNumber: 11, entityRef: 'house:11', sign: 'Cancer', lord: 'Moon', savBindus: 31, bhavabalaVirupas: 446 },
+      { houseNumber: 12, entityRef: 'house:12', sign: 'Leo', lord: 'Sun', savBindus: 21, bhavabalaVirupas: 408 },
     ],
-    strongestSavHouse: { houseNumber: 11, entityRef: 'house:11', sign: 'Cancer', lord: 'Moon', savBindus: 35, bhavabalaVirupas: 525 },
-    weakestSavHouse: { houseNumber: 12, entityRef: 'house:12', sign: 'Leo', lord: 'Sun', savBindus: 18, bhavabalaVirupas: 356 },
+    strongestSavHouse: { houseNumber: 5, entityRef: 'house:5', sign: 'Capricorn', lord: 'Saturn', savBindus: 34, bhavabalaVirupas: 544 },
+    weakestSavHouse: { houseNumber: 12, entityRef: 'house:12', sign: 'Leo', lord: 'Sun', savBindus: 21, bhavabalaVirupas: 408 },
   },
-  planetHouseFootprintMatrix: PREVIEW_FOOTPRINT_MATRIX,
+  planetHouseFootprintMatrix: buildPreviewFootprintMatrix(houseFrame),
   d1VsD9Contrasts: [
     { entityRef: 'planet:Sun', planet: 'Sun', d1Sign: 'Cancer', d1Dignity: 'Friendly', d9Sign: 'Pisces', d9Dignity: 'Friendly', isVargottama: false, divisionalClassification: 'consistent_support' },
     { entityRef: 'planet:Moon', planet: 'Moon', d1Sign: 'Virgo', d1Dignity: 'Neutral', d9Sign: 'Gemini', d9Dignity: 'Friendly', isVargottama: false, divisionalClassification: 'reinforcing_navamsa' },
@@ -377,7 +399,7 @@ const PREVIEW_OVERVIEW_DATA: Record<string, unknown> = {
       id: 'disc-sav-h12',
       kind: 'house_sav_contrast',
       entityRef: 'house:12',
-      title: 'House 11 Peak (35 SAV) vs. House 12 Watchpoint (18 SAV)',
+      title: 'House 5 Peak (34 SAV) vs. House 12 Watchpoint (21 SAV)',
       detail: 'Widest Sarvashtakavarga spread across the 12 houses (Sun governs H12; Lagnesh Mercury occupies D1 H12).',
       targetCategoryId: 'houses',
       targetViewId: 'house-overview',
@@ -392,12 +414,16 @@ const PREVIEW_OVERVIEW_DATA: Record<string, unknown> = {
       targetViewId: 'cancellation-mitigation',
     },
   ],
-  chartStructureProfile: PREVIEW_CHART_STRUCTURE_PROFILE,
-};
+  chartStructureProfile: buildPreviewChartStructureProfile(houseFrame),
+  };
+}
+
+const PREVIEW_OVERVIEW_DATA = buildPreviewOverviewData('whole_sign');
 
 export function getPreviewSummary(
   profile: IntelligenceProfileMeta,
-  targetDateIso: string
+  targetDateIso: string,
+  houseFrame: ChartIntelligenceHouseFrame = 'whole_sign'
 ): IntelligenceSummaryResponse {
   return {
     profile,
@@ -411,7 +437,7 @@ export function getPreviewSummary(
     bridge: PREVIEW_BRIDGE,
     cache: makeCacheMeta(targetDateIso),
     canonicalComposites: { compositeAuthorized: false },
-    overview: PREVIEW_OVERVIEW_DATA,
+    overview: buildPreviewOverviewData(houseFrame),
   };
 }
 
@@ -421,7 +447,7 @@ export function getPreviewSlice(
   houseFrame: ChartIntelligenceHouseFrame,
   targetDateIso: string
 ): IntelligenceSliceResponse {
-  let data: Record<string, unknown> = PREVIEW_OVERVIEW_DATA;
+  let data: Record<string, unknown> = buildPreviewOverviewData(houseFrame);
   let epistemic = makeEpistemic();
 
   const previewRelationalSummary = {
@@ -454,14 +480,14 @@ export function getPreviewSlice(
       { relationshipId: 'dr-jup-sat', relationshipType: 'parashari_graha_drishti', source: 'Jupiter', target: 'Saturn', targetEntityRef: 'planet:Saturn', targetKind: 'planet', sourceHouse: 1, targetHouse: 5, drishtiType: '5th_special' },
       { relationshipId: 'dr-mars-4', relationshipType: 'parashari_house_drishti', source: 'Mars', target: 'H12', targetEntityRef: 'house:12', targetKind: 'house', sourceHouse: 9, targetHouse: 12, drishtiType: '4th_special' },
       { relationshipId: 'dr-mars-8', relationshipType: 'parashari_house_drishti', source: 'Mars', target: 'H4', targetEntityRef: 'house:4', targetKind: 'house', sourceHouse: 9, targetHouse: 4, drishtiType: '8th_special' },
-      { relationshipId: 'dr-merc-7', relationshipType: 'parashari_house_drishti', source: 'Mercury', target: 'H6', targetEntityRef: 'house:6', targetKind: 'house', sourceHouse: 12, targetHouse: 6, drishtiType: '7th_full' },
+      { relationshipId: 'dr-merc-7', relationshipType: 'parashari_house_drishti', source: 'Mercury', target: houseFrame === 'placidus' ? 'H5' : 'H6', targetEntityRef: houseFrame === 'placidus' ? 'house:5' : 'house:6', targetKind: 'house', sourceHouse: houseFrame === 'placidus' ? 11 : 12, targetHouse: houseFrame === 'placidus' ? 5 : 6, drishtiType: '7th_full' },
     ],
-    planetHouseFootprintMatrix: PREVIEW_FOOTPRINT_MATRIX,
+    planetHouseFootprintMatrix: buildPreviewFootprintMatrix(houseFrame),
     stellarDependencies: [
       { planet: 'Sun', entityRef: 'planet:Sun', sign: 'Cancer', house: 11, nakshatra: 'Ashlesha', pada: 4, nakshatraLord: 'Mercury', signDispositor: 'Moon', kpStarLord: 'Mercury', kpSubLord: 'Saturn' },
       { planet: 'Moon', entityRef: 'planet:Moon', sign: 'Virgo', house: 1, nakshatra: 'Hasta', pada: 3, nakshatraLord: 'Moon', signDispositor: 'Mercury', kpStarLord: 'Moon', kpSubLord: 'Jupiter' },
       { planet: 'Mars', entityRef: 'planet:Mars', sign: 'Taurus', house: 9, nakshatra: 'Rohini', pada: 2, nakshatraLord: 'Moon', signDispositor: 'Venus', kpStarLord: 'Moon', kpSubLord: 'Saturn' },
-      { planet: 'Mercury', entityRef: 'planet:Mercury', sign: 'Leo', house: 12, nakshatra: 'Magha', pada: 4, nakshatraLord: 'Ketu', signDispositor: 'Sun', kpStarLord: 'Ketu', kpSubLord: 'Mercury' },
+      { planet: 'Mercury', entityRef: 'planet:Mercury', sign: 'Leo', house: houseFrame === 'placidus' ? 11 : 12, nakshatra: 'Magha', pada: 4, nakshatraLord: 'Ketu', signDispositor: 'Sun', kpStarLord: 'Ketu', kpSubLord: 'Mercury' },
       { planet: 'Jupiter', entityRef: 'planet:Jupiter', sign: 'Virgo', house: 1, nakshatra: 'Hasta', pada: 4, nakshatraLord: 'Moon', signDispositor: 'Mercury', kpStarLord: 'Moon', kpSubLord: 'Saturn' },
       { planet: 'Venus', entityRef: 'planet:Venus', sign: 'Cancer', house: 11, nakshatra: 'Pushya', pada: 3, nakshatraLord: 'Saturn', signDispositor: 'Moon', kpStarLord: 'Saturn', kpSubLord: 'Venus' },
       { planet: 'Saturn', entityRef: 'planet:Saturn', sign: 'Capricorn', house: 5, nakshatra: 'Shravana', pada: 2, nakshatraLord: 'Moon', signDispositor: 'Saturn', kpStarLord: 'Moon', kpSubLord: 'Mercury' },
@@ -775,14 +801,14 @@ export function getPreviewSlice(
           functionalOrientation: { role: 'Lagnesh & 10th Lord', governedHouses: [1, 10], isYogakaraka: false, isConditionalMaraka: false },
           phiDimensions: [
             { dimensionId: 'PH-D01', dimensionKey: 'intrinsic_capacity', measurementState: 'measured', scalarValue: 0.79, displayValue: '1.06× BPHS', detailSummary: 'Shadbala 7.45R · BAV 5/8 · Vimshopaka 69%', trustCeiling: 'usable', indicatorCount: 3 },
-            { dimensionId: 'PH-D02', dimensionKey: 'positional_integrity', measurementState: 'measured', scalarValue: 0.66, displayValue: 'Friendly · H12', detailSummary: 'D1 Leo · Apoklima H12 (KP H11 shift)', trustCeiling: 'usable', indicatorCount: 3 },
+            { dimensionId: 'PH-D02', dimensionKey: 'positional_integrity', measurementState: 'measured', scalarValue: 0.66, displayValue: houseFrame === 'placidus' ? 'Friendly · KP H11' : 'Friendly · H12', detailSummary: houseFrame === 'placidus' ? 'D1 Leo · KP H11 cusp shift (D1 H12)' : 'D1 Leo · Apoklima H12 (KP H11 shift)', trustCeiling: 'usable', indicatorCount: 3 },
             { dimensionId: 'PH-D03', dimensionKey: 'operating_condition', measurementState: 'measured', scalarValue: 0.74, displayValue: 'Direct · Yuva', detailSummary: 'Clear of solar combustion', trustCeiling: 'usable', indicatorCount: 2 },
-            { dimensionId: 'PH-D04', dimensionKey: 'dependency_integrity', measurementState: 'measured', scalarValue: 0.81, displayValue: '+3 / −1', detailSummary: 'Anchored through Sun-Moon Parivartana loop', trustCeiling: 'usable', indicatorCount: 2 },
+            { dimensionId: 'PH-D04', dimensionKey: 'dependency_integrity', measurementState: 'measured', scalarValue: 0.81, displayValue: '+3 / −1', detailSummary: 'Anchored inside Sun → Moon → Mercury cycle', trustCeiling: 'usable', indicatorCount: 2 },
             { dimensionId: 'PH-D05', dimensionKey: 'divisional_condition', measurementState: 'measured', scalarValue: 0.69, displayValue: 'D9 Cancer', detailSummary: 'D9 Neutral Moon sign', trustCeiling: 'usable', indicatorCount: 2 },
           ],
           paiVector: makePai([0.79, 0.66, 0.89, 0.77, 0.92, 0.74, 0.62, 0.85, 0.88, 0.69]),
           competingInfluences: { supportingCount: 3, constrainingCount: 1, competingMode: 'support_with_effort', transitionsCount: 0 },
-          houseFootprint: { occupiedHouses: [12], governedHouses: [1, 10], aspectedHouses: [6], aspectedPlanets: [], associatedPlanets: [], configurationCount: 2, uniqueConnectedD1Count: 6, indirectReachabilityCount: 4 },
+          houseFootprint: { occupiedHouses: [houseFrame === 'placidus' ? 11 : 12], governedHouses: [1, 10], aspectedHouses: [houseFrame === 'placidus' ? 5 : 6], aspectedPlanets: [], associatedPlanets: [], configurationCount: 2, uniqueConnectedD1Count: 6, indirectReachabilityCount: 4 },
           k07LinkedCirsCount: 0,
           deliverabilityResponsibilitiesCount: 3,
           deliverabilityResponsibilities: [
@@ -1002,7 +1028,7 @@ export function getPreviewSlice(
         singleFinalDispositorEntityId: null,
         multipleTerminalBasinsDetected: true,
         selfDispositedEntities: ['planet:Saturn'],
-        mutualDispositorPairs: [['Sun', 'Moon']],
+        mutualDispositorPairs: [],
         closedMultiPlanetCycles: [['Sun', 'Moon', 'Mercury']],
         terminalBasins: [
           { basinId: 'basin-saturn', members: ['planet:Saturn'], kind: 'self_disposited_sink' },
@@ -1011,7 +1037,7 @@ export function getPreviewSlice(
         subjectDependencies: [
           { entityRef: 'planet:Saturn', subject: 'Saturn', directDispositorSubject: 'Saturn', nakshatraLordSubject: 'Moon', sharedDirectDispositorPeers: [], chainPathSubjects: ['Saturn'], sccId: 'scc-saturn', sccMembers: ['Saturn'], hopsToTerminalBasin: 0, isSelfDisposited: true, isInCycle: false, isTerminalSinkMember: true, directDependentsCount: 0, totalUpstreamDependentCount: 0, inParivartana: false, parivartanaPartners: [], qualitativeSummary: 'Self-disposited Swakshetra basin in Capricorn (H5).', terminalBasinKind: 'self_disposited' },
           { entityRef: 'planet:Sun', subject: 'Sun', directDispositorSubject: 'Moon', nakshatraLordSubject: 'Mercury', sharedDirectDispositorPeers: ['Venus'], chainPathSubjects: ['Sun', 'Moon', 'Mercury'], sccId: 'scc-triad', sccMembers: ['Sun', 'Moon', 'Mercury'], hopsToTerminalBasin: 0, isSelfDisposited: false, isInCycle: true, isTerminalSinkMember: true, directDependentsCount: 1, totalUpstreamDependentCount: 3, inParivartana: false, parivartanaPartners: [], qualitativeSummary: 'Member of 3-planet Sun → Moon → Mercury cycle basin.', terminalBasinKind: 'closed_cycle' },
-          { entityRef: 'planet:Moon', subject: 'Moon', directDispositorSubject: 'Mercury', nakshatraLordSubject: 'Moon', sharedDirectDispositorPeers: ['Jupiter', 'Ketu'], chainPathSubjects: ['Moon', 'Mercury', 'Sun'], sccId: 'scc-triad', sccMembers: ['Sun', 'Moon', 'Mercury'], hopsToTerminalBasin: 0, isSelfDisposited: false, isInCycle: true, isTerminalSinkMember: true, directDependentsCount: 2, totalUpstreamDependentCount: 4, inParivartana: false, parivartanaPartners: [], qualitativeSummary: 'Anchored inside the Sun–Moon–Mercury mutual dispositor cycle.', terminalBasinKind: 'closed_cycle' },
+          { entityRef: 'planet:Moon', subject: 'Moon', directDispositorSubject: 'Mercury', nakshatraLordSubject: 'Moon', sharedDirectDispositorPeers: ['Jupiter', 'Ketu'], chainPathSubjects: ['Moon', 'Mercury', 'Sun'], sccId: 'scc-triad', sccMembers: ['Sun', 'Moon', 'Mercury'], hopsToTerminalBasin: 0, isSelfDisposited: false, isInCycle: true, isTerminalSinkMember: true, directDependentsCount: 2, totalUpstreamDependentCount: 4, inParivartana: false, parivartanaPartners: [], qualitativeSummary: 'Anchored inside the Sun → Moon → Mercury 3-planet dispositor cycle.', terminalBasinKind: 'closed_cycle' },
           { entityRef: 'planet:Mercury', subject: 'Mercury', directDispositorSubject: 'Sun', nakshatraLordSubject: 'Ketu', sharedDirectDispositorPeers: [], chainPathSubjects: ['Mercury', 'Sun', 'Moon'], sccId: 'scc-triad', sccMembers: ['Sun', 'Moon', 'Mercury'], hopsToTerminalBasin: 0, isSelfDisposited: false, isInCycle: true, isTerminalSinkMember: true, directDependentsCount: 3, totalUpstreamDependentCount: 5, inParivartana: false, parivartanaPartners: [], qualitativeSummary: 'Lagnesh routing Jupiter, Moon, and Ketu into the central dispositor cycle.', terminalBasinKind: 'closed_cycle' },
           { entityRef: 'planet:Jupiter', subject: 'Jupiter', directDispositorSubject: 'Mercury', nakshatraLordSubject: 'Moon', sharedDirectDispositorPeers: ['Moon', 'Ketu'], chainPathSubjects: ['Jupiter', 'Mercury', 'Sun', 'Moon'], sccId: 'scc-jup', sccMembers: ['Jupiter'], hopsToTerminalBasin: 1, isSelfDisposited: false, isInCycle: false, isTerminalSinkMember: false, directDependentsCount: 1, totalUpstreamDependentCount: 1, inParivartana: false, parivartanaPartners: [], qualitativeSummary: '1 hop via Lagnesh Mercury to central cycle basin.', terminalBasinKind: 'upstream_feeder' },
           { entityRef: 'planet:Venus', subject: 'Venus', directDispositorSubject: 'Moon', nakshatraLordSubject: 'Saturn', sharedDirectDispositorPeers: ['Sun'], chainPathSubjects: ['Venus', 'Moon', 'Mercury'], sccId: 'scc-ven', sccMembers: ['Venus'], hopsToTerminalBasin: 1, isSelfDisposited: false, isInCycle: false, isTerminalSinkMember: false, directDependentsCount: 1, totalUpstreamDependentCount: 1, inParivartana: false, parivartanaPartners: [], qualitativeSummary: '1 hop via Moon (sign) with Saturn stellar reinforcement.', terminalBasinKind: 'upstream_feeder' },
@@ -1033,6 +1059,7 @@ export function getPreviewSlice(
     };
   } else if (sliceKey === 'structural') {
     data = {
+      houseFrame,
       collectivePlanetaryCores: [
         {
           coreId: 'core-scc-triad',
@@ -1050,10 +1077,10 @@ export function getPreviewSlice(
         {
           coreId: 'core-saturn-sink',
           sccId: 'scc-saturn',
-          coreType: 'mutual_exchange',
+          coreType: 'self_disposited_sink',
           memberEntities: ['planet:Saturn'],
           internalCycleEdges: [],
-          externalInboundDependents: ['planet:Venus'],
+          externalInboundDependents: [],
           conditionSummary: 'Independent self-disposited Capricorn core holding 5th/6th house stability.',
         },
       ],
@@ -1222,7 +1249,7 @@ export function getPreviewSlice(
         houseRecords: [],
       },
       structuralFindings: [],
-      chartStructureProfile: PREVIEW_CHART_STRUCTURE_PROFILE,
+      chartStructureProfile: buildPreviewChartStructureProfile(houseFrame),
     };
   } else if (sliceKey === 'modifications') {
     data = {
@@ -1266,7 +1293,7 @@ export function getPreviewSlice(
       cyclicDispositorSafeguards: [
         {
           mechanism: 'non_recursive_phi_guard',
-          summary: 'Sun (Leo) and Moon (Cancer) mutual exchange evaluated with a bounded cycle safeguard.',
+          summary: 'Sun → Moon → Mercury 3-planet cycle evaluated with a bounded non-recursive safeguard.',
         },
       ],
       unresolvedRequirements: [
@@ -1279,6 +1306,7 @@ export function getPreviewSlice(
     };
   } else if (sliceKey === 'ascendant') {
     data = {
+      houseFrame,
       entityRef: 'ascendant:Ascendant',
       canonicalCompositeAhi: null,
       compositeAuthorized: false,
@@ -1320,6 +1348,7 @@ export function getPreviewSlice(
           dignityLabel: 'Friendly',
           wholeSignHouse: 12,
           bhavaChalitHouse: 12,
+          kpPlacidusHouse: 11,
           dispositor: 'Sun',
           otherGovernedHouses: [10],
         },
@@ -1438,7 +1467,7 @@ export function getPreviewSlice(
       canonicalCompositeYsi: null,
       canonicalCompositeDsi: null,
       compositeAuthorized: false,
-      coverageSummary: { qualifiedYogasCount: 4, qualifiedDoshasCount: 2 },
+      coverageSummary: { qualifiedYogasCount: 2, qualifiedDoshasCount: 2 },
       yogas: [
         {
           entityRef: 'config:gaja_kesari',
@@ -1477,17 +1506,17 @@ export function getPreviewSlice(
           name: 'Budhaditya & Dhana Bridge',
           category: 'intellectual_and_dhana_yoga',
           chartFrame: 'vedic_lahiri',
-          qualificationState: 'conditional',
-          strictViewQualificationState: 'conditional',
-          purityClass: 'contextual_exchange',
-          conditionCoverageRatio: 0.74,
+          qualificationState: 'not_qualified',
+          strictViewQualificationState: 'not_qualified',
+          purityClass: 'excluded_across_sign_cusp',
+          conditionCoverageRatio: 0.5,
           dependabilityCeiling: 'usable',
           affectedByProvisionalEvidence: false,
           canonicalCompositeYsi: null,
           compositeAuthorized: false,
           participants: [
             { subject: 'Mercury', role: 'lagnesh_tenth_lord', dignityOrPlacementNote: 'Leo H12 (KP H11)' },
-            { subject: 'Sun', role: 'twelfth_lord_in_h11', dignityOrPlacementNote: 'Cancer H11 · 15.8° separation' },
+            { subject: 'Sun', role: 'twelfth_lord_in_h11', dignityOrPlacementNote: 'Cancer H11 · 14.2° separation (cross-sign)' },
           ],
           vector: [
             { dimensionId: 'YS-D01', measurementState: 'measured', scalarValue: 0.74, trustCeiling: 'usable' },
@@ -1498,7 +1527,7 @@ export function getPreviewSlice(
             { dimensionId: 'YS-D06', measurementState: 'measured', scalarValue: 0.68, trustCeiling: 'usable' },
             { dimensionId: 'YS-D07', measurementState: 'measured', scalarValue: 0.72, trustCeiling: 'usable' },
           ],
-          structuralSignificance: 'Sun–Mercury cycle links 1st/10th house strategy with 11th-house network synthesis.',
+          structuralSignificance: 'Separated across the Cancer–Leo sign cusp (14.2°); excluded from classical D1 Budhaditya qualification while Sun–Mercury dispositor link persists.',
           reinforcementSummary: 'Mercury remains uncombust and passes 1.06× BPHS Shadbala minimum.',
           residualSummary: 'Separated across H11/H12 sign boundary in D1; unified in H11 under KP Placidus.',
         },
@@ -1518,7 +1547,7 @@ export function getPreviewSlice(
           compositeAuthorized: false,
           participants: [
             { subject: 'Jupiter', role: 'kendra_lord_in_h1', dignityOrPlacementNote: '5th & 9th Drishti onto H5/H9' },
-            { subject: 'Saturn', role: 'fifth_lord_swakshetra', dignityOrPlacementNote: 'Capricorn H5 · 1.24× BPHS' },
+            { subject: 'Saturn', role: 'fifth_lord_swakshetra', dignityOrPlacementNote: 'Capricorn H5 · 1.73× BPHS' },
           ],
           vector: [
             { dimensionId: 'YS-D01', measurementState: 'measured', scalarValue: 0.85, trustCeiling: 'usable' },
@@ -1616,7 +1645,7 @@ export function getPreviewSlice(
           canonicalCompositeDsi: null,
           compositeAuthorized: false,
           participants: [
-            { subject: 'Saturn', role: 'seventh_aspect_source', dignityOrPlacementNote: 'Capricorn H5 · 1.24× BPHS' },
+            { subject: 'Saturn', role: 'seventh_aspect_source', dignityOrPlacementNote: 'Capricorn H5 · 1.73× BPHS' },
             { subject: 'Sun', role: 'twelfth_lord_in_h11', dignityOrPlacementNote: 'Cancer H11 · 27°54′' },
           ],
           originalConditionSummary: 'Direct 180° axis between Swakshetra Saturn and Sun in Cancer creates duty-vs-autonomy tension.',
@@ -1734,7 +1763,7 @@ export function getPreviewSlice(
           relationshipClass: 'opposition_tension',
           proposition: 'Saturn H5 Swakshetra vs. Sun–Venus H11 Association',
           entitiesInvolved: ['planet:Saturn', 'planet:Sun', 'planet:Venus'],
-          poleA: 'Saturn 1.24× BPHS Swakshetra anchors structured 5th-house mastery.',
+          poleA: 'Saturn 1.73× BPHS Swakshetra anchors structured 5th-house mastery.',
           poleB: '7th Drishti onto Sun & Venus creates cautious pacing around collective leadership.',
           materialSignificance: 'Moderate · Balanced via Venus H11 benefic buffer',
           unresolved: false,
@@ -1864,7 +1893,7 @@ export function getPreviewSlice(
         { entryId: 'pdm-jup', targetRef: 'planet:Jupiter', label: 'Jupiter · Wisdom & Advisory', orientation: 'supportive', potentialTier: 'high', deliverabilityStatus: 'deliverable_with_support', quadrant: 'High Potential · Ready Delivery', categoricalGapNote: 'Digbala & D9 Exaltation carry strong promise; D1 Virgo refines execution.', prerequisiteBlockers: [], competingAxesPreserved: { supportingPathwaysCount: 4, constrainingPathwaysCount: 2, simultaneousCompetingForces: true } },
         { entryId: 'pdm-ven', targetRef: 'planet:Venus', label: 'Venus · Gains & Harmony', orientation: 'supportive', potentialTier: 'high', deliverabilityStatus: 'deliverable_with_effort', quadrant: 'High Potential · Deliberate Effort', categoricalGapNote: 'D9 Swakshetra anchors high promise; Saturn opposition sets steady pacing.', prerequisiteBlockers: ['Saturn H5 7th Drishti'], competingAxesPreserved: { supportingPathwaysCount: 3, constrainingPathwaysCount: 2, simultaneousCompetingForces: true } },
         { entryId: 'pdm-mer', targetRef: 'planet:Mercury', label: 'Mercury · Lagnesh & Vocation', orientation: 'mixed', potentialTier: 'moderate', deliverabilityStatus: 'deliverable_with_effort', quadrant: 'Moderate Potential · Frame-Split', categoricalGapNote: 'D1 H12 vs KP H11 shifts outer visibility into strategic advisory.', prerequisiteBlockers: ['D1 H12 Placement'], competingAxesPreserved: { supportingPathwaysCount: 3, constrainingPathwaysCount: 2, simultaneousCompetingForces: true } },
-        { entryId: 'pdm-mar', targetRef: 'planet:Mars', label: 'Mars · 9th Dharma Drive', orientation: 'mixed', potentialTier: 'moderate', deliverabilityStatus: 'mixed_dual_channels', quadrant: 'Moderate Potential · Dual Channels', categoricalGapNote: 'Below-1.0 BPHS Virupa threshold requires channelled focus.', prerequisiteBlockers: ['0.94× BPHS Shadbala'], competingAxesPreserved: { supportingPathwaysCount: 2, constrainingPathwaysCount: 2, simultaneousCompetingForces: true } },
+        { entryId: 'pdm-mar', targetRef: 'planet:Mars', label: 'Mars · 9th Dharma Drive', orientation: 'mixed', potentialTier: 'moderate', deliverabilityStatus: 'mixed_dual_channels', quadrant: 'Moderate Potential · Dual Channels', categoricalGapNote: 'D1 Neutral + 8th-lord friction requires channelled focus.', prerequisiteBlockers: ['8th Lord Transition Axis'], competingAxesPreserved: { supportingPathwaysCount: 2, constrainingPathwaysCount: 2, simultaneousCompetingForces: true } },
       ],
       pathwayOverlaps: [
         { pathwayAId: 'pw-career-10', pathwayBId: 'pw-wealth-11', jaccardEvidenceOverlap: 0.42, sharedEvidenceIds: ['Mercury:H11/H12', 'Venus:H11'], sharedMandatoryDependencies: ['planet:Mercury'], alternativeKind: 'complementary', independentRedundancyContributed: true },
@@ -1884,16 +1913,16 @@ export function getPreviewSlice(
       ],
       stressTestScenarios: [
         { scenarioId: 'STS-01', label: 'Strict Birth-Time Boundary (±5m)', assumptionKind: 'frame_margin', affectedDomainStatuses: { career: 'invariant', wealth: 'invariant', relationships: 'invariant' }, affectedSubfunctionCount: 1, note: 'KP H11 Mercury sub-lord remains invariant; Sun Nakshatra pada verified stable.' },
-        { scenarioId: 'STS-02', label: 'Threshold Strictness (BPHS 1.05×)', assumptionKind: 'strength_floor', affectedDomainStatuses: { creativity: 'invariant', social_influence: 'deliverable_with_effort' }, affectedSubfunctionCount: 2, note: 'Mars 0.94× remains soft constraint; Mercury 1.06× passes strict floor cleanly.' },
+        { scenarioId: 'STS-02', label: 'Threshold Strictness (BPHS 1.05×)', assumptionKind: 'strength_floor', affectedDomainStatuses: { creativity: 'invariant', social_influence: 'deliverable_with_effort' }, affectedSubfunctionCount: 2, note: 'Saturn 1.73× and Mars 1.12× hold well above 1.05×; Mercury 1.06× passes strict floor cleanly.' },
       ],
       planetaryResponsibilities: [
-        { responsibilityId: 'pr-sat-h5', subject: 'Saturn', responsibilityKind: 'house_lord', targetFunctionRef: 'H5 · Intelligence & Speculation', governedHouseNumber: 5, methodology: 'vedic_parashari', orientation: 'supportive', deliverabilityStatus: 'deliverable_with_support', intrinsicCapacitySnapshot: { d1Sign: 'Capricorn', d1House: 5, d1DignityClass: 'Swakshetra', shadbalaBphsRatio: 1.24, trustCeiling: 'usable' }, authorityContextSnapshot: { functionalRole: 'neutral_or_mixed_trikona_upachaya', isYogakaraka: false, isConditionalMaraka: false, governedHouses: [5, 6] }, dependencyProfile: { d1SignDispositor: 'Saturn', inTarjanSccCycle: false } },
-        { responsibilityId: 'pr-jup-h4-h7', subject: 'Jupiter', responsibilityKind: 'house_lord', targetFunctionRef: 'H4/H7 · Home & Partnership', governedHouseNumber: 7, methodology: 'cross_tradition', orientation: 'mixed', deliverabilityStatus: 'deliverable_with_effort', intrinsicCapacitySnapshot: { d1Sign: 'Virgo', d1House: 1, d1DignityClass: 'Enemy', shadbalaBphsRatio: 1.19, trustCeiling: 'usable' }, authorityContextSnapshot: { functionalRole: 'kendradhipati_conditional_maraka', isYogakaraka: false, isConditionalMaraka: true, governedHouses: [4, 7] }, dependencyProfile: { d1SignDispositor: 'Mercury', inTarjanSccCycle: false } },
+        { responsibilityId: 'pr-sat-h5', subject: 'Saturn', responsibilityKind: 'house_lord', targetFunctionRef: 'H5 · Intelligence & Speculation', governedHouseNumber: 5, methodology: 'vedic_parashari', orientation: 'supportive', deliverabilityStatus: 'deliverable_with_support', intrinsicCapacitySnapshot: { d1Sign: 'Capricorn', d1House: 5, d1DignityClass: 'Swakshetra', shadbalaBphsRatio: 1.73, trustCeiling: 'usable' }, authorityContextSnapshot: { functionalRole: 'neutral_or_mixed_trikona_upachaya', isYogakaraka: false, isConditionalMaraka: false, governedHouses: [5, 6] }, dependencyProfile: { d1SignDispositor: 'Saturn', inTarjanSccCycle: false } },
+        { responsibilityId: 'pr-jup-h4-h7', subject: 'Jupiter', responsibilityKind: 'house_lord', targetFunctionRef: 'H4/H7 · Home & Partnership', governedHouseNumber: 7, methodology: 'cross_tradition', orientation: 'mixed', deliverabilityStatus: 'deliverable_with_effort', intrinsicCapacitySnapshot: { d1Sign: 'Virgo', d1House: 1, d1DignityClass: 'Enemy', shadbalaBphsRatio: 1.2, trustCeiling: 'usable' }, authorityContextSnapshot: { functionalRole: 'kendradhipati_conditional_maraka', isYogakaraka: false, isConditionalMaraka: true, governedHouses: [4, 7] }, dependencyProfile: { d1SignDispositor: 'Mercury', inTarjanSccCycle: false } },
         { responsibilityId: 'pr-mer-h1-h10', subject: 'Mercury', responsibilityKind: 'house_lord', targetFunctionRef: 'H1/H10 · Lagna & Vocation', governedHouseNumber: 10, methodology: 'cross_tradition', orientation: 'supportive', deliverabilityStatus: 'deliverable_with_effort', intrinsicCapacitySnapshot: { d1Sign: 'Leo', d1House: 12, d1DignityClass: 'Friendly', shadbalaBphsRatio: 1.06, trustCeiling: 'usable' }, authorityContextSnapshot: { functionalRole: 'functional_benefic', isYogakaraka: false, isConditionalMaraka: false, governedHouses: [1, 10] }, dependencyProfile: { d1SignDispositor: 'Sun', inTarjanSccCycle: true } },
-        { responsibilityId: 'pr-ven-h2-h9', subject: 'Venus', responsibilityKind: 'house_lord', targetFunctionRef: 'H2/H9 · Wealth & Dharma', governedHouseNumber: 2, methodology: 'vedic_parashari', orientation: 'supportive', deliverabilityStatus: 'deliverable_with_support', intrinsicCapacitySnapshot: { d1Sign: 'Cancer', d1House: 11, d1DignityClass: 'Enemy', shadbalaBphsRatio: 1.09, trustCeiling: 'usable' }, authorityContextSnapshot: { functionalRole: 'functional_benefic_conditional_maraka', isYogakaraka: false, isConditionalMaraka: true, governedHouses: [2, 9] }, dependencyProfile: { d1SignDispositor: 'Moon', inTarjanSccCycle: false } },
-        { responsibilityId: 'pr-moo-h11', subject: 'Moon', responsibilityKind: 'house_lord', targetFunctionRef: 'H11 · Gains & Mind', governedHouseNumber: 11, methodology: 'vedic_parashari', orientation: 'supportive', deliverabilityStatus: 'deliverable_with_support', intrinsicCapacitySnapshot: { d1Sign: 'Virgo', d1House: 1, d1DignityClass: 'Neutral', shadbalaBphsRatio: 1.12, trustCeiling: 'usable' }, authorityContextSnapshot: { functionalRole: 'functional_malefic_upachaya', isYogakaraka: false, isConditionalMaraka: false, governedHouses: [11] }, dependencyProfile: { d1SignDispositor: 'Mercury', inTarjanSccCycle: true } },
-        { responsibilityId: 'pr-sun-h12', subject: 'Sun', responsibilityKind: 'house_lord', targetFunctionRef: 'H12 · Research & Autonomy', governedHouseNumber: 12, methodology: 'vedic_parashari', orientation: 'mixed', deliverabilityStatus: 'mixed_dual_channels', intrinsicCapacitySnapshot: { d1Sign: 'Cancer', d1House: 11, d1DignityClass: 'Friendly', shadbalaBphsRatio: 1.02, trustCeiling: 'provisional' }, authorityContextSnapshot: { functionalRole: 'neutral_12th_lord', isYogakaraka: false, isConditionalMaraka: false, governedHouses: [12] }, dependencyProfile: { d1SignDispositor: 'Moon', inTarjanSccCycle: true } },
-        { responsibilityId: 'pr-mar-h3-h8', subject: 'Mars', responsibilityKind: 'house_lord', targetFunctionRef: 'H3/H8 · Initiative & Transitions', governedHouseNumber: 3, methodology: 'vedic_parashari', orientation: 'mixed', deliverabilityStatus: 'mixed_dual_channels', intrinsicCapacitySnapshot: { d1Sign: 'Taurus', d1House: 9, d1DignityClass: 'Neutral', shadbalaBphsRatio: 0.94, trustCeiling: 'usable' }, authorityContextSnapshot: { functionalRole: 'functional_malefic', isYogakaraka: false, isConditionalMaraka: false, governedHouses: [3, 8] }, dependencyProfile: { d1SignDispositor: 'Venus', inTarjanSccCycle: false } },
+        { responsibilityId: 'pr-ven-h2-h9', subject: 'Venus', responsibilityKind: 'house_lord', targetFunctionRef: 'H2/H9 · Wealth & Dharma', governedHouseNumber: 2, methodology: 'vedic_parashari', orientation: 'supportive', deliverabilityStatus: 'deliverable_with_support', intrinsicCapacitySnapshot: { d1Sign: 'Cancer', d1House: 11, d1DignityClass: 'Enemy', shadbalaBphsRatio: 1.26, trustCeiling: 'usable' }, authorityContextSnapshot: { functionalRole: 'functional_benefic_conditional_maraka', isYogakaraka: false, isConditionalMaraka: true, governedHouses: [2, 9] }, dependencyProfile: { d1SignDispositor: 'Moon', inTarjanSccCycle: false } },
+        { responsibilityId: 'pr-moo-h11', subject: 'Moon', responsibilityKind: 'house_lord', targetFunctionRef: 'H11 · Gains & Mind', governedHouseNumber: 11, methodology: 'vedic_parashari', orientation: 'supportive', deliverabilityStatus: 'deliverable_with_support', intrinsicCapacitySnapshot: { d1Sign: 'Virgo', d1House: 1, d1DignityClass: 'Neutral', shadbalaBphsRatio: 1.19, trustCeiling: 'usable' }, authorityContextSnapshot: { functionalRole: 'functional_malefic_upachaya', isYogakaraka: false, isConditionalMaraka: false, governedHouses: [11] }, dependencyProfile: { d1SignDispositor: 'Mercury', inTarjanSccCycle: true } },
+        { responsibilityId: 'pr-sun-h12', subject: 'Sun', responsibilityKind: 'house_lord', targetFunctionRef: 'H12 · Research & Autonomy', governedHouseNumber: 12, methodology: 'vedic_parashari', orientation: 'mixed', deliverabilityStatus: 'mixed_dual_channels', intrinsicCapacitySnapshot: { d1Sign: 'Cancer', d1House: 11, d1DignityClass: 'Friendly', shadbalaBphsRatio: 0.98, trustCeiling: 'provisional' }, authorityContextSnapshot: { functionalRole: 'neutral_12th_lord', isYogakaraka: false, isConditionalMaraka: false, governedHouses: [12] }, dependencyProfile: { d1SignDispositor: 'Moon', inTarjanSccCycle: true } },
+        { responsibilityId: 'pr-mar-h3-h8', subject: 'Mars', responsibilityKind: 'house_lord', targetFunctionRef: 'H3/H8 · Initiative & Transitions', governedHouseNumber: 3, methodology: 'vedic_parashari', orientation: 'mixed', deliverabilityStatus: 'mixed_dual_channels', intrinsicCapacitySnapshot: { d1Sign: 'Taurus', d1House: 9, d1DignityClass: 'Neutral', shadbalaBphsRatio: 1.12, trustCeiling: 'usable' }, authorityContextSnapshot: { functionalRole: 'functional_malefic', isYogakaraka: false, isConditionalMaraka: false, governedHouses: [3, 8] }, dependencyProfile: { d1SignDispositor: 'Venus', inTarjanSccCycle: false } },
         { responsibilityId: 'pr-rah-h4', subject: 'Rahu', responsibilityKind: 'natural_karaka', targetFunctionRef: 'H4 · Unconventional Home & Expansion', governedHouseNumber: null, methodology: 'vedic_parashari', orientation: 'mixed', deliverabilityStatus: 'mixed_dual_channels', intrinsicCapacitySnapshot: { d1Sign: 'Sagittarius', d1House: 4, d1DignityClass: 'Nodal Axis', shadbalaBphsRatio: null, trustCeiling: 'provisional' }, authorityContextSnapshot: { functionalRole: 'neutral_nodal_amplifier', isYogakaraka: false, isConditionalMaraka: false, governedHouses: [] }, dependencyProfile: { d1SignDispositor: 'Jupiter', inTarjanSccCycle: false } },
         { responsibilityId: 'pr-ket-h10', subject: 'Ketu', responsibilityKind: 'natural_karaka', targetFunctionRef: 'H10 · Research & Detached Mastery', governedHouseNumber: null, methodology: 'vedic_parashari', orientation: 'mixed', deliverabilityStatus: 'mixed_dual_channels', intrinsicCapacitySnapshot: { d1Sign: 'Gemini', d1House: 10, d1DignityClass: 'Nodal Axis', shadbalaBphsRatio: null, trustCeiling: 'provisional' }, authorityContextSnapshot: { functionalRole: 'neutral_nodal_detachment', isYogakaraka: false, isConditionalMaraka: false, governedHouses: [] }, dependencyProfile: { d1SignDispositor: 'Mercury', inTarjanSccCycle: false } },
       ],
@@ -1905,21 +1934,71 @@ export function getPreviewSlice(
       ],
     };
   } else if (sliceKey === 'vargas') {
+    const pushkaraByPlanet: Record<
+      string,
+      {
+        d1Sign: string;
+        degreeInSign: number;
+        d9Sign: string;
+        navamshaPada: number;
+        isPushkaraNavamsha: boolean;
+        pushkaraPada: number | null;
+      }
+    > = {
+      Saturn: { d1Sign: 'Capricorn', degreeInSign: 14.7, d9Sign: 'Taurus', navamshaPada: 5, isPushkaraNavamsha: true, pushkaraPada: 5 },
+      Jupiter: { d1Sign: 'Virgo', degreeInSign: 21.6, d9Sign: 'Cancer', navamshaPada: 7, isPushkaraNavamsha: false, pushkaraPada: null },
+      Venus: { d1Sign: 'Cancer', degreeInSign: 11.4, d9Sign: 'Libra', navamshaPada: 4, isPushkaraNavamsha: false, pushkaraPada: null },
+      Mercury: { d1Sign: 'Leo', degreeInSign: 12.1, d9Sign: 'Cancer', navamshaPada: 4, isPushkaraNavamsha: false, pushkaraPada: null },
+      Moon: { d1Sign: 'Virgo', degreeInSign: 18.4, d9Sign: 'Gemini', navamshaPada: 6, isPushkaraNavamsha: false, pushkaraPada: null },
+      Sun: { d1Sign: 'Cancer', degreeInSign: 27.9, d9Sign: 'Pisces', navamshaPada: 9, isPushkaraNavamsha: false, pushkaraPada: null },
+      Mars: { d1Sign: 'Taurus', degreeInSign: 9.25, d9Sign: 'Pisces', navamshaPada: 3, isPushkaraNavamsha: true, pushkaraPada: 3 },
+      Rahu: { d1Sign: 'Sagittarius', degreeInSign: 4.3, d9Sign: 'Taurus', navamshaPada: 2, isPushkaraNavamsha: false, pushkaraPada: null },
+      Ketu: { d1Sign: 'Gemini', degreeInSign: 4.3, d9Sign: 'Scorpio', navamshaPada: 2, isPushkaraNavamsha: false, pushkaraPada: null },
+    };
     data = {
       supportedCount: 3,
       divisionsReturned: ['D1', 'D9', 'D10'],
+      pushkaraByPlanet,
       d1VsD9Comparisons: [
-        { entityRef: 'planet:Saturn', planet: 'Saturn', d1Sign: 'Capricorn', d1Dignity: 'Swakshetra', d9Sign: 'Taurus', d9Dignity: 'Friendly', isVargottama: false, divisionalClassification: 'reinforced_stability', vimshopakaRatio: 0.78 },
-        { entityRef: 'planet:Jupiter', planet: 'Jupiter', d1Sign: 'Virgo', d1Dignity: 'Enemy', d9Sign: 'Cancer', d9Dignity: 'Exalted', isVargottama: false, divisionalClassification: 'divisional_elevation', vimshopakaRatio: 0.83 },
-        { entityRef: 'planet:Venus', planet: 'Venus', d1Sign: 'Cancer', d1Dignity: 'Enemy', d9Sign: 'Libra', d9Dignity: 'Swakshetra', isVargottama: false, divisionalClassification: 'divisional_elevation', vimshopakaRatio: 0.76 },
-        { entityRef: 'planet:Mercury', planet: 'Mercury', d1Sign: 'Leo', d1Dignity: 'Friendly', d9Sign: 'Cancer', d9Dignity: 'Neutral', isVargottama: false, divisionalClassification: 'moderate_congruence', vimshopakaRatio: 0.69 },
-        { entityRef: 'planet:Moon', planet: 'Moon', d1Sign: 'Virgo', d1Dignity: 'Neutral', d9Sign: 'Gemini', d9Dignity: 'Friendly', isVargottama: false, divisionalClassification: 'supportive_shift', vimshopakaRatio: 0.72 },
-        { entityRef: 'planet:Sun', planet: 'Sun', d1Sign: 'Cancer', d1Dignity: 'Friendly', d9Sign: 'Pisces', d9Dignity: 'Friendly', isVargottama: false, divisionalClassification: 'congruent_friendly', vimshopakaRatio: 0.65 },
-        { entityRef: 'planet:Mars', planet: 'Mars', d1Sign: 'Taurus', d1Dignity: 'Neutral', d9Sign: 'Pisces', d9Dignity: 'Friendly', isVargottama: false, divisionalClassification: 'supportive_shift', vimshopakaRatio: 0.61 },
+        { entityRef: 'planet:Saturn', planet: 'Saturn', d1Sign: 'Capricorn', d1Dignity: 'Swakshetra', d9Sign: 'Taurus', d9Dignity: 'Friendly', isVargottama: false, navamshaPada: 5, isPushkaraNavamsha: true, pushkaraPada: 5, divisionalClassification: 'reinforced_stability', vimshopakaRatio: 0.78 },
+        { entityRef: 'planet:Jupiter', planet: 'Jupiter', d1Sign: 'Virgo', d1Dignity: 'Enemy', d9Sign: 'Cancer', d9Dignity: 'Exalted', isVargottama: false, navamshaPada: 7, isPushkaraNavamsha: false, pushkaraPada: null, divisionalClassification: 'divisional_elevation', vimshopakaRatio: 0.83 },
+        { entityRef: 'planet:Venus', planet: 'Venus', d1Sign: 'Cancer', d1Dignity: 'Enemy', d9Sign: 'Libra', d9Dignity: 'Swakshetra', isVargottama: false, navamshaPada: 4, isPushkaraNavamsha: false, pushkaraPada: null, divisionalClassification: 'divisional_elevation', vimshopakaRatio: 0.76 },
+        { entityRef: 'planet:Mercury', planet: 'Mercury', d1Sign: 'Leo', d1Dignity: 'Friendly', d9Sign: 'Cancer', d9Dignity: 'Neutral', isVargottama: false, navamshaPada: 4, isPushkaraNavamsha: false, pushkaraPada: null, divisionalClassification: 'moderate_congruence', vimshopakaRatio: 0.69 },
+        { entityRef: 'planet:Moon', planet: 'Moon', d1Sign: 'Virgo', d1Dignity: 'Neutral', d9Sign: 'Gemini', d9Dignity: 'Friendly', isVargottama: false, navamshaPada: 6, isPushkaraNavamsha: false, pushkaraPada: null, divisionalClassification: 'supportive_shift', vimshopakaRatio: 0.72 },
+        { entityRef: 'planet:Sun', planet: 'Sun', d1Sign: 'Cancer', d1Dignity: 'Friendly', d9Sign: 'Pisces', d9Dignity: 'Friendly', isVargottama: false, navamshaPada: 9, isPushkaraNavamsha: false, pushkaraPada: null, divisionalClassification: 'congruent_friendly', vimshopakaRatio: 0.65 },
+        { entityRef: 'planet:Mars', planet: 'Mars', d1Sign: 'Taurus', d1Dignity: 'Neutral', d9Sign: 'Pisces', d9Dignity: 'Friendly', isVargottama: false, navamshaPada: 3, isPushkaraNavamsha: true, pushkaraPada: 3, divisionalClassification: 'supportive_shift', vimshopakaRatio: 0.61 },
       ],
       divisions: [
-        { division: 'D1', ascendantSign: 'Virgo', placements: [{ name: 'Saturn', sign: 'Capricorn' }, { name: 'Jupiter', sign: 'Virgo' }, { name: 'Mercury', sign: 'Leo' }, { name: 'Moon', sign: 'Virgo' }, { name: 'Sun', sign: 'Cancer' }, { name: 'Venus', sign: 'Cancer' }, { name: 'Mars', sign: 'Taurus' }, { name: 'Rahu', sign: 'Sagittarius' }, { name: 'Ketu', sign: 'Gemini' }] },
-        { division: 'D9', ascendantSign: 'Taurus', placements: [{ name: 'Saturn', sign: 'Taurus' }, { name: 'Jupiter', sign: 'Cancer' }, { name: 'Mercury', sign: 'Cancer' }, { name: 'Venus', sign: 'Libra' }, { name: 'Moon', sign: 'Gemini' }, { name: 'Sun', sign: 'Pisces' }, { name: 'Mars', sign: 'Pisces' }, { name: 'Rahu', sign: 'Taurus' }, { name: 'Ketu', sign: 'Scorpio' }] },
+        {
+          division: 'D1',
+          ascendantSign: 'Virgo',
+          placements: [
+            { name: 'Saturn', sign: 'Capricorn', navamshaPada: 5, isPushkaraNavamsha: true, pushkaraPada: 5 },
+            { name: 'Jupiter', sign: 'Virgo', navamshaPada: 7, isPushkaraNavamsha: false, pushkaraPada: null },
+            { name: 'Mercury', sign: 'Leo', navamshaPada: 4, isPushkaraNavamsha: false, pushkaraPada: null },
+            { name: 'Moon', sign: 'Virgo', navamshaPada: 6, isPushkaraNavamsha: false, pushkaraPada: null },
+            { name: 'Sun', sign: 'Cancer', navamshaPada: 9, isPushkaraNavamsha: false, pushkaraPada: null },
+            { name: 'Venus', sign: 'Cancer', navamshaPada: 4, isPushkaraNavamsha: false, pushkaraPada: null },
+            { name: 'Mars', sign: 'Taurus', navamshaPada: 3, isPushkaraNavamsha: true, pushkaraPada: 3 },
+            { name: 'Rahu', sign: 'Sagittarius', navamshaPada: 2, isPushkaraNavamsha: false, pushkaraPada: null },
+            { name: 'Ketu', sign: 'Gemini', navamshaPada: 2, isPushkaraNavamsha: false, pushkaraPada: null },
+          ],
+        },
+        {
+          division: 'D9',
+          ascendantSign: 'Taurus',
+          placements: [
+            { name: 'Saturn', sign: 'Taurus', navamshaPada: 5, isPushkaraNavamsha: true, pushkaraPada: 5 },
+            { name: 'Jupiter', sign: 'Cancer', navamshaPada: 7, isPushkaraNavamsha: false, pushkaraPada: null },
+            { name: 'Mercury', sign: 'Cancer', navamshaPada: 4, isPushkaraNavamsha: false, pushkaraPada: null },
+            { name: 'Venus', sign: 'Libra', navamshaPada: 4, isPushkaraNavamsha: false, pushkaraPada: null },
+            { name: 'Moon', sign: 'Gemini', navamshaPada: 6, isPushkaraNavamsha: false, pushkaraPada: null },
+            { name: 'Sun', sign: 'Pisces', navamshaPada: 9, isPushkaraNavamsha: false, pushkaraPada: null },
+            { name: 'Mars', sign: 'Pisces', navamshaPada: 3, isPushkaraNavamsha: true, pushkaraPada: 3 },
+            { name: 'Rahu', sign: 'Taurus', navamshaPada: 2, isPushkaraNavamsha: false, pushkaraPada: null },
+            { name: 'Ketu', sign: 'Scorpio', navamshaPada: 2, isPushkaraNavamsha: false, pushkaraPada: null },
+          ],
+        },
         { division: 'D10', ascendantSign: 'Capricorn', placements: [{ name: 'Saturn', sign: 'Aquarius' }, { name: 'Mercury', sign: 'Virgo' }, { name: 'Jupiter', sign: 'Sagittarius' }, { name: 'Sun', sign: 'Scorpio' }, { name: 'Moon', sign: 'Capricorn' }, { name: 'Venus', sign: 'Pisces' }, { name: 'Mars', sign: 'Aries' }, { name: 'Rahu', sign: 'Aquarius' }, { name: 'Ketu', sign: 'Leo' }] },
       ],
       vimshopakaSummary: {
@@ -2002,11 +2081,11 @@ export function getPreviewSlice(
         {
           houseNumber: 2, entityRef: 'house:2', wholeSignName: 'Libra', activeFrameSign: 'Libra',
           bhaveshaSubject: 'Venus', bhaveshaPlacedInHouse: 11,
-          bhavabalaVirupas: 428, bhavabalaRupas: 7.1, savBindus: 29,
+          bhavabalaVirupas: 428, bhavabalaRupas: 7.1, savBindus: 30,
           wholeSignOccupants: [], activeOccupants: [], shiftedFromWholeSign: [],
           deliverabilityStatus: 'deliverable_with_support', orientation: 'supportive_dhana',
           cuspDetails: { kpSubLord: 'Venus', kpStarLord: 'Jupiter', kpSign: 'Libra', kpLongitudeDeg: 194.15, sripatiMidpointDeg: 194.15 },
-          dimensions: { bhavabalaVirupas: 428, bhavabalaRupas: 7.1, savBindus: 29 },
+          dimensions: { bhavabalaVirupas: 428, bhavabalaRupas: 7.1, savBindus: 30 },
           supportingChannels: ['2nd Lord Venus in 11th Gains House', 'Saturn 10th Drishti discipline'],
           constrainingChannels: [], residualConstraints: ['Gradual compounding resource curve'],
           connectedHouseNumbers: [5, 9, 11],
@@ -2124,28 +2203,28 @@ export function getPreviewSlice(
         {
           houseNumber: 12, entityRef: 'house:12', wholeSignName: 'Leo', activeFrameSign: 'Leo',
           bhaveshaSubject: 'Sun', bhaveshaPlacedInHouse: 11,
-          bhavabalaVirupas: 408, bhavabalaRupas: 6.8, savBindus: 25,
+          bhavabalaVirupas: 408, bhavabalaRupas: 6.8, savBindus: 21,
           wholeSignOccupants: ['Mercury'],
           activeOccupants: houseFrame === 'placidus' ? [] : ['Mercury'],
           shiftedFromWholeSign: houseFrame === 'placidus' ? ['Mercury'] : [],
           deliverabilityStatus: 'mixed_dual_channels', orientation: 'research_and_solitude',
           cuspDetails: { kpSubLord: 'Sun', kpStarLord: 'Ketu', kpSign: 'Leo', kpLongitudeDeg: 135.2, sripatiMidpointDeg: 135.2 },
-          dimensions: { bhavabalaVirupas: 408, bhavabalaRupas: 6.8, savBindus: 25 },
+          dimensions: { bhavabalaVirupas: 408, bhavabalaRupas: 6.8, savBindus: 21 },
           supportingChannels: ['12th Lord Sun in 11th Gains', 'Mercury shifts to H11 in KP frame'],
           constrainingChannels: ['Mars 4th Drishti onto H12'], residualConstraints: ['Guard against over-extension in solitary projects'],
           connectedHouseNumbers: [1, 6, 9, 10, 11],
         },
       ].map((h) => {
         const lordRatios: Record<string, number> = {
-          Sun: 1.02,
-          Moon: 1.12,
-          Mars: 0.94,
+          Sun: 0.98,
+          Moon: 1.19,
+          Mars: 1.12,
           Mercury: 1.06,
-          Jupiter: 1.19,
-          Venus: 1.09,
-          Saturn: 1.24,
+          Jupiter: 1.2,
+          Venus: 1.26,
+          Saturn: 1.73,
         };
-        const aspectingPlanets = PREVIEW_FOOTPRINT_RAW
+        const aspectingPlanets = buildPreviewFootprintRaw(houseFrame)
           .filter((fp) => fp.aspected.includes(h.houseNumber))
           .map((fp) => fp.planet);
         return {
@@ -2270,7 +2349,7 @@ export function getPreviewSlice(
             nodeConvention: 'Mean Node',
             houseSystem: 'Whole-Sign (isolated with Sripati & KP Placidus)',
           },
-          originalLocalTime: '1991-08-14 09:30 Asia/Kolkata',
+          originalLocalTime: '1992-08-14 09:15 Asia/Kolkata',
           diagnosticNotes: [
             'Lagna sits 14.32° inside Virgo—resistant to ±30 min sign shifts.',
             'Sun at 27°54′ Cancer lies 2.10° before the Cancer/Leo Gandanta edge.',
@@ -2302,7 +2381,7 @@ export function getPreviewSlice(
               title: 'Saturn Swakshetra in Capricorn (H5)',
               domain: 'education',
               subjectEntityId: 'planet:Saturn',
-              statement: '1.24× BPHS Shadbala and H5 placement hold across Whole-Sign, Sripati, and KP.',
+              statement: '1.73× BPHS Shadbala and H5 placement hold across Whole-Sign, Sripati, and KP.',
               bucket: 'bucketA_robust_core',
               dependabilityClass: 'robust_core',
               conditions: [],
@@ -2342,7 +2421,7 @@ export function getPreviewSlice(
               statement: 'Lies 2.10° from Cancer/Leo Gandanta junction and shows 6.5R vs 5.0R Sun threshold divergence.',
               bucket: 'bucketC_sensitive',
               dependabilityClass: 'boundary_sensitive',
-              conditions: ['Sun Shadbala 1.02× BPHS (6.5R) vs 1.33× Modern (5.0R)'],
+              conditions: ['Sun Shadbala 0.98× BPHS (6.5R min) vs 1.28× Modern (5.0R min)'],
               sensitivityReasons: ['gandanta_margin', 'threshold_divergence'],
             },
           ],
@@ -2371,8 +2450,8 @@ export function getPreviewSlice(
       boundarySensitivityMap: {
         boundarySensitivityMap: {
           countsByClassification: {
-            positive_margin_within_scope: 7,
-            boundary_exposed: 2,
+            positive_margin_within_scope: 8,
+            boundary_exposed: 1,
             unbounded_unknown_uncertainty: 0,
           },
           entries: [
@@ -2393,14 +2472,14 @@ export function getPreviewSlice(
               subject: 'Mercury',
               entityId: 'planet:Mercury',
               boundaryDomain: 'KP Placidus H11/H12 Cusp',
-              currentValue: 'Leo 15°05′ (D1 H12 / KP H11)',
-              currentLongitudeDeg: 135.08,
-              nearestBoundaryDeg: 136.5,
+              currentValue: 'Leo 12°06′ (D1 H12 / KP H11)',
+              currentLongitudeDeg: 132.1,
+              nearestBoundaryDeg: 135.2,
               boundaryLabel: 'KP 12th Bhava Cusp',
-              circularDistanceDeg: 1.42,
+              circularDistanceDeg: 3.1,
               uncertaintyBoundDeg: 1.25,
-              boundaryMarginDeg: 0.17,
-              classification: 'boundary_exposed',
+              boundaryMarginDeg: 1.85,
+              classification: 'positive_margin_within_scope',
             },
             {
               subject: 'Ascendant',
@@ -2542,7 +2621,7 @@ export function getPreviewSlice(
       },
       methodologicalStabilityExplorer: {
         methodologicalVsComputational: {
-          summary: 'Whole-Sign vs KP Placidus affects Mercury placement (H12 → H11); Mean vs True Node preserves Sagittarius–Gemini axis; Sun BPHS 6.5R vs Modern 5.0R alters ratio only.',
+          summary: 'Whole-Sign vs KP Placidus affects Mercury placement (H12 → H11); Mean vs True Node preserves Sagittarius–Gemini axis; Sun BPHS 6.5R vs Modern 5.0R shifts threshold qualification.',
           records: [
             {
               topic: 'House System (Whole-Sign vs. Sripati vs. KP Placidus)',
@@ -2564,8 +2643,8 @@ export function getPreviewSlice(
               topic: 'Sun Shadbala Threshold (6.5R BPHS vs. 5.0R Modern, QS03)',
               category: 'methodological',
               affectedEntities: ['planet:Sun'],
-              observedVariants: 'BPHS ratio 1.02× vs. Modern ratio 1.33× (both pass required threshold)',
-              flipsClassificationOrThreshold: false,
+              observedVariants: 'BPHS ratio 0.98× (below 6.5R floor) vs. Modern ratio 1.28× (above 5.0R floor)',
+              flipsClassificationOrThreshold: true,
               caveatPreserved: 'Both ratios are displayed cleanly side by side without collapsing.',
             },
           ],
@@ -2585,7 +2664,7 @@ export function getPreviewSlice(
       dependencyReliabilityTrace: {
         dependencyReliability: [
           { targetId: 'planet:Jupiter', targetName: 'Jupiter (H1 Lagna)', targetKind: 'planet', logicStructure: 'dispositor_plus_d9', outcomeDependabilityClass: 'robust_core', preservedByRobustAlternative: true, rationale: 'H1 Digbala & D9 Exaltation hold cleanly across frames.' },
-          { targetId: 'planet:Saturn', targetName: 'Saturn (H5 Swakshetra)', targetKind: 'planet', logicStructure: 'self_sign_anchor', outcomeDependabilityClass: 'robust_core', preservedByRobustAlternative: true, rationale: '1.24× BPHS Shadbala & Capricorn governance stay invariant.' },
+          { targetId: 'planet:Saturn', targetName: 'Saturn (H5 Swakshetra)', targetKind: 'planet', logicStructure: 'self_sign_anchor', outcomeDependabilityClass: 'robust_core', preservedByRobustAlternative: true, rationale: '1.73× BPHS Shadbala & Capricorn governance stay invariant.' },
           { targetId: 'planet:Mercury', targetName: 'Mercury (Lagnesh)', targetKind: 'planet', logicStructure: 'cusp_frame_dependent', outcomeDependabilityClass: 'frame_conditional', preservedByRobustAlternative: true, rationale: 'Shifts H12 (Whole-Sign) → H11 (KP Placidus); strong dignity preserved.' },
         ],
       },
@@ -2763,9 +2842,9 @@ export function getPreviewSlice(
       ],
       transitStates: [
         { planet: 'Jupiter', sign: 'Gemini', natalWholeSignHouse: 10, houseFromLagna: 10, savBindusInOccupiedSign: 33, retrograde: true, nakshatra: 'Punarvasu', kpSubLord: 'Saturn', speedDegPerDay: -0.09, condition: 'Supportive (33 SAV)', measurementSource: 'deterministic_sample' },
-        { planet: 'Saturn', sign: 'Pisces', natalWholeSignHouse: 7, houseFromLagna: 7, savBindusInOccupiedSign: 29, retrograde: false, nakshatra: 'Purva Bhadrapada', kpSubLord: 'Mercury', speedDegPerDay: 0.08, condition: 'Structured (29 SAV)', measurementSource: 'deterministic_sample' },
-        { planet: 'Rahu', sign: 'Aquarius', natalWholeSignHouse: 6, houseFromLagna: 6, savBindusInOccupiedSign: 31, retrograde: true, nakshatra: 'Purva Bhadrapada', kpSubLord: 'Venus', speedDegPerDay: -0.05, condition: 'Active (31 SAV)', measurementSource: 'deterministic_sample' },
-        { planet: 'Ketu', sign: 'Leo', natalWholeSignHouse: 12, houseFromLagna: 12, savBindusInOccupiedSign: 25, retrograde: true, nakshatra: 'Purva Phalguni', kpSubLord: 'Sun', speedDegPerDay: -0.05, condition: 'Reflective (25 SAV)', measurementSource: 'deterministic_sample' },
+        { planet: 'Saturn', sign: 'Pisces', natalWholeSignHouse: 7, houseFromLagna: 7, savBindusInOccupiedSign: 28, retrograde: false, nakshatra: 'Purva Bhadrapada', kpSubLord: 'Mercury', speedDegPerDay: 0.08, condition: 'Structured (28 SAV)', measurementSource: 'deterministic_sample' },
+        { planet: 'Rahu', sign: 'Aquarius', natalWholeSignHouse: 6, houseFromLagna: 6, savBindusInOccupiedSign: 24, retrograde: true, nakshatra: 'Purva Bhadrapada', kpSubLord: 'Venus', speedDegPerDay: -0.05, condition: 'Active (24 SAV)', measurementSource: 'deterministic_sample' },
+        { planet: 'Ketu', sign: 'Leo', natalWholeSignHouse: 12, houseFromLagna: 12, savBindusInOccupiedSign: 21, retrograde: true, nakshatra: 'Purva Phalguni', kpSubLord: 'Sun', speedDegPerDay: -0.05, condition: 'Reflective (21 SAV)', measurementSource: 'deterministic_sample' },
       ],
       transitInteractions: [
         { interactionId: 'ti-jup-10', transitingPlanet: 'Jupiter', natalTargetRef: 'house:10', interactionCode: 'transit_house_occupancy', orbOffsetDeg: 2.4, phaseDirection: 'applying', orientation: 'supportive', proximityKernels: { linearProximity: 0.84 } },
@@ -2773,7 +2852,7 @@ export function getPreviewSlice(
       ],
       transitPeriodAlignments: [
         { alignmentId: 'tpa-01', transitingPlanet: 'Jupiter', alignmentTier: 'multi_layer_aligned', alignmentLayers: { layer1DashaLordSelfTransit: true, layer2SharedTargetConvergence: true, layer3ThemeOrDomainResonance: true, layer4StructuralCorridor: true }, sharedTargetRefs: ['house:10', 'planet:Jupiter', 'domain:career'], note: 'Antardasha lord Jupiter transiting H10 Gemini (33 SAV) reinforces vocational standing.' },
-        { alignmentId: 'tpa-02', transitingPlanet: 'Saturn', alignmentTier: 'single_layer_anchored', alignmentLayers: { layer1DashaLordSelfTransit: true, layer2SharedTargetConvergence: false, layer3ThemeOrDomainResonance: true, layer4StructuralCorridor: false }, sharedTargetRefs: ['house:7', 'planet:Saturn', 'domain:relationships'], note: 'Mahadasha lord Saturn transiting H7 Pisces (29 SAV) structures partnership pacing.' },
+        { alignmentId: 'tpa-02', transitingPlanet: 'Saturn', alignmentTier: 'single_layer_anchored', alignmentLayers: { layer1DashaLordSelfTransit: true, layer2SharedTargetConvergence: false, layer3ThemeOrDomainResonance: true, layer4StructuralCorridor: false }, sharedTargetRefs: ['house:7', 'planet:Saturn', 'domain:relationships'], note: 'Mahadasha lord Saturn transiting H7 Pisces (28 SAV) structures partnership pacing.' },
       ],
       configurationActivations: [
         {

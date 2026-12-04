@@ -21,6 +21,10 @@ import MultiaxisRadarChart, {
   type RadarEntitySeries,
 } from './MultiaxisRadarChart';
 import {
+  NCI_DIMENSION_LABELS as NCI_LABELS,
+  PHI_DIMENSION_LABELS as PHI_LABELS,
+} from './canonicalAxes';
+import {
   capitalizeSentence,
   formatConventionBinding,
   formatEntityRefHeading,
@@ -91,24 +95,6 @@ function cleanEntityShortName(ref: string | null, fallbackLabel?: string): strin
   }
   return fallbackLabel || 'Entity';
 }
-
-const PHI_LABELS: Record<string, string> = {
-  'PH-D01': 'Intrinsic Capacity',
-  'PH-D02': 'Positional Integrity',
-  'PH-D03': 'Operating Condition',
-  'PH-D04': 'Dependency Integrity',
-  'PH-D05': 'Divisional Support',
-};
-
-const NCI_LABELS: Record<string, string> = {
-  'NC-D01': 'Sign Dispositor',
-  'NC-D02': 'Stellar Dispositor',
-  'NC-D03': 'House Axis',
-  'NC-D04': 'Conjunctions',
-  'NC-D05': 'Aspects',
-  'NC-D06': 'Boundary Margin',
-  'NC-D07': 'D9 Congruence',
-};
 
 interface DisclosureSectionProps {
   indexLabel: string;
@@ -718,7 +704,7 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
       <div
         aria-hidden="true"
         onClick={onClose}
-        className="fixed inset-0 bg-[#1F2229]/35 backdrop-blur-[1px] transition-opacity"
+        className="fixed inset-0 bg-[#41372E]/35 backdrop-blur-[1px] transition-opacity"
       />
 
       {/* Responsive Container: Mobile swipeable bottom sheet / full-height · Desktop 420px Foundry drawer */}
@@ -736,13 +722,13 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
         <div
           onTouchStart={handleTouchStart}
           onTouchEnd={handleTouchEnd}
-          className="md:hidden flex justify-center bg-[#1F2229] pt-2.5 pb-1 rounded-t-3xl cursor-grab"
+          className="md:hidden flex justify-center bg-[#41372E] pt-2.5 pb-1 rounded-t-3xl cursor-grab"
         >
           <span className="h-1 w-10 rounded-full bg-[#F4EFE6]/30" />
         </div>
 
         {/* Observatory Charcoal Header (Level 1 Anchor) */}
-        <div className="flex items-start justify-between gap-3 bg-gradient-to-br from-[#1F2229] to-[#292D36] px-4 py-3.5 sm:px-5 text-[#F4EFE6]">
+        <div className="flex items-start justify-between gap-3 bg-gradient-to-br from-[#41372E] to-[#4E4237] px-4 py-3.5 sm:px-5 text-[#F4EFE6]">
           <div className="min-w-0 flex-1 space-y-1">
             <p className="font-['JetBrains_Mono',monospace] text-[10px] font-semibold uppercase tracking-wider text-[#B8965A] truncate">
               {formatEntityRefHeading(activeRef, isLabMode)}
@@ -1129,7 +1115,7 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
                             key={`gov-${h}`}
                             type="button"
                             onClick={() => onInspectEntity(`house:${h}`)}
-                            className="rounded-md bg-[#1F2229] px-2 py-1 font-['JetBrains_Mono',monospace] text-[10.5px] font-semibold text-[#F4EFE6] cursor-pointer"
+                            className="rounded-md bg-[#41372E] px-2 py-1 font-['JetBrains_Mono',monospace] text-[10.5px] font-semibold text-[#F4EFE6] cursor-pointer"
                           >
                             G · H{h}
                           </button>
@@ -1489,7 +1475,7 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
                 onClick={() => toggleComparedEntity(activeRef)}
                 className={`min-h-[44px] flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors ${
                   isPinned
-                    ? 'border-[#1F2229] bg-[#1F2229] text-[#F4EFE6] cursor-pointer'
+                    ? 'border-[#41372E] bg-[#41372E] text-[#F4EFE6] cursor-pointer'
                     : pinDisabled
                     ? 'border-[#DED6C8] text-[#8B8275]/60 cursor-not-allowed'
                     : 'border-[#DED6C8] bg-[#FAF7F2] text-[#302E29] hover:border-[#B8965A] cursor-pointer'

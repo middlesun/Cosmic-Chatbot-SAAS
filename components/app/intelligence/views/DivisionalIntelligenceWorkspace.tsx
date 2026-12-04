@@ -139,7 +139,7 @@ export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWor
   onNavigateView,
 }) => {
   const activeDestId = destination?.id || 'cross-divisional-comparison';
-  const { activeProfileId, getCachedSlice, loadSlice, isLabMode } = useIntelligence();
+  const { activeProfileId, getCachedSlice, loadSlice, isLabMode, houseFrame } = useIntelligence();
   const [selectedScheme, setSelectedScheme] = useState<VimSchemeKey>('shodashavarga');
   const [shiftFilter, setShiftFilter] = useState<MatrixShiftFilter>('all');
 
@@ -168,6 +168,7 @@ export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWor
 
   const comparisons = useMemo(() => asArr(vargasData.d1VsD9Comparisons), [vargasData.d1VsD9Comparisons]);
   const divisions = useMemo(() => asArr(vargasData.divisions), [vargasData.divisions]);
+  const pushkaraByPlanet = useMemo(() => asRec(vargasData.pushkaraByPlanet), [vargasData.pushkaraByPlanet]);
   const vimSummary = asRec(vargasData.vimshopakaSummary);
   const vimSchemes = asRec(vimSummary.schemes);
 
@@ -234,18 +235,31 @@ export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWor
         signByDivision[col.code] = pl?.sign ? String(pl.sign) : null;
       }
 
+      const pushkaraProjected = asRec(pushkaraByPlanet[planet]);
       const d1Sign =
         (comp?.d1Sign ? String(comp.d1Sign) : null) ??
         signByDivision.D1 ??
+        (pushkaraProjected.d1Sign ? String(pushkaraProjected.d1Sign) : null) ??
         (pos.sign ? String(pos.sign) : null);
-      const degInSign = asNum(pos.degreeInSign);
-      const pushkara = computePushkaraNavamsha(d1Sign, degInSign);
+      const degInSign = asNum(pos.degreeInSign) ?? asNum(pushkaraProjected.degreeInSign);
+      const pushkaraFallback = computePushkaraNavamsha(d1Sign, degInSign);
+      const isPushkaraNavamsha =
+        typeof comp?.isPushkaraNavamsha === 'boolean'
+          ? comp.isPushkaraNavamsha
+          : typeof pushkaraProjected.isPushkaraNavamsha === 'boolean'
+          ? pushkaraProjected.isPushkaraNavamsha
+          : pushkaraFallback.isPushkara;
+      const pushkaraPada =
+        asNum(comp?.pushkaraPada) ??
+        asNum(pushkaraProjected.pushkaraPada) ??
+        pushkaraFallback.pada;
 
       const d9Sign =
         (comp?.d9Sign ? String(comp.d9Sign) : null) ??
         signByDivision.D9 ??
+        (pushkaraProjected.d9Sign ? String(pushkaraProjected.d9Sign) : null) ??
         (pos.d9Sign ? String(pos.d9Sign) : null) ??
-        pushkara.d9SignFallback;
+        pushkaraFallback.d9SignFallback;
 
       if (!signByDivision.D1 && d1Sign) signByDivision.D1 = d1Sign;
       if (!signByDivision.D9 && d9Sign) signByDivision.D9 = d9Sign;
@@ -298,15 +312,15 @@ export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWor
         d9Dignity: d9Dig,
         d10Sign,
         isVargottama,
-        isPushkaraNavamsha: pushkara.isPushkara,
-        pushkaraPada: pushkara.pada,
+        isPushkaraNavamsha,
+        pushkaraPada,
         shiftKind,
         divisionalClassification: clsRaw,
         vimshopakaRatio: vimRatio,
         signByDivision,
       };
     });
-  }, [comparisons, divisionsByCode, matrixDivisionColumns, planetsData.classicalPlanets, planetsData.lunarNodes]);
+  }, [comparisons, divisionsByCode, matrixDivisionColumns, planetsData.classicalPlanets, planetsData.lunarNodes, pushkaraByPlanet]);
 
   const filteredRows = useMemo(() => {
     return unifiedRows.filter((r) => {
@@ -408,7 +422,13 @@ export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWor
 
   // Level-1 Charcoal Observatory Anchor Strip
   const observatoryHeader = (
-    <section className="rounded-3xl bg-gradient-to-br from-[#1F2229] to-[#292D36] p-5 sm:p-6 text-[#F4EFE6]">
+    <div className="space-y-3">
+      {houseFrame !== 'whole_sign' && (
+        <div className="rounded-2xl border border-[#DED6C8] bg-[#F1ECE3]/70 px-4 py-2.5 text-xs text-[#5C5449]">
+          <strong className="text-[#3D3830]">Sign-Frame Canonical:</strong> Divisional charts (D1–D60), Vargottama alignment, and Pushkara Navamsha zones follow sidereal Rashi longitudes and remain invariant under {humanize(houseFrame)} house cusps.
+        </div>
+      )}
+      <section className="rounded-3xl bg-gradient-to-br from-[#41372E] to-[#4E4237] p-5 sm:p-6 text-[#F4EFE6]">
       <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#F4EFE6]/10 pb-4">
         <div className="space-y-1 min-w-0 flex-1">
           <p className="font-['JetBrains_Mono',monospace] text-[11px] uppercase tracking-wider text-[#B8965A]">
@@ -433,7 +453,7 @@ export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWor
           ].map((stat) => (
             <div
               key={stat.label}
-              className="rounded-2xl border border-[#F4EFE6]/12 bg-[#1F2229]/60 px-3 py-2.5 text-left"
+              className="rounded-2xl border border-[#F4EFE6]/12 bg-[#41372E]/60 px-3 py-2.5 text-left"
             >
               <p className="text-[10px] uppercase tracking-wider text-[#F4EFE6]/60 whitespace-nowrap">
                 {stat.label}
@@ -466,7 +486,7 @@ export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWor
                 onClick={() => setShiftFilter(f.id)}
                 className={`min-h-[40px] rounded-xl px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
                   active
-                    ? 'bg-[#B8965A] text-[#1F2229] font-semibold'
+                    ? 'bg-[#B8965A] text-[#41372E] font-semibold'
                     : 'border border-[#F4EFE6]/15 bg-[#F4EFE6]/5 text-[#F4EFE6]/80 hover:bg-[#F4EFE6]/12'
                 }`}
               >
@@ -480,6 +500,7 @@ export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWor
         </span>
       </div>
     </section>
+    </div>
   );
 
   // Neutral D1 vs D9/D10 Divergence Strip + CF05 Conflict Ledger
@@ -901,7 +922,7 @@ export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWor
                   onClick={() => setSelectedScheme(sc)}
                   className={`min-h-[36px] rounded-lg px-2.5 py-1 text-[11px] font-medium capitalize cursor-pointer ${
                     selectedScheme === sc
-                      ? 'bg-[#1F2229] text-[#F4EFE6] shadow-xs'
+                      ? 'bg-[#41372E] text-[#F4EFE6] shadow-xs'
                       : 'text-[#716B60] hover:text-[#302E29]'
                   }`}
                 >

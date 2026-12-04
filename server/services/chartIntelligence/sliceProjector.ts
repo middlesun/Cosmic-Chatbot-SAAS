@@ -151,7 +151,66 @@ function classifySignModality(sign: unknown): 'movable' | 'fixed' | 'dual' | nul
   return null;
 }
 
-function buildChartStructureProfile(engine: ChartIntelligenceEngineResult): Record<string, unknown> {
+const PUSHKARA_PADAS_BY_ELEMENT: Record<'fire' | 'earth' | 'air' | 'water', readonly number[]> = {
+  fire: [7, 9],
+  earth: [3, 5],
+  air: [6, 8],
+  water: [1, 3],
+};
+
+function computePushkaraNavamshaForSignDeg(
+  signName: unknown,
+  degreeInSign: number | null
+): { navamshaPada: number | null; isPushkaraNavamsha: boolean; pushkaraPada: number | null } {
+  const el = classifySignElement(signName);
+  if (!el || degreeInSign === null || !Number.isFinite(degreeInSign)) {
+    return { navamshaPada: null, isPushkaraNavamsha: false, pushkaraPada: null };
+  }
+  const wrapped = ((degreeInSign % 30) + 30) % 30;
+  const pada = Math.min(9, Math.max(1, Math.floor(wrapped / (30 / 9)) + 1));
+  const isPushkaraNavamsha = PUSHKARA_PADAS_BY_ELEMENT[el].includes(pada);
+  return {
+    navamshaPada: pada,
+    isPushkaraNavamsha,
+    pushkaraPada: isPushkaraNavamsha ? pada : null,
+  };
+}
+
+function getFramePlanetsForHouseFrame(
+  engine: ChartIntelligenceEngineResult,
+  houseFrame: ChartIntelligenceHouseFrame
+) {
+  const frames = engine.compiledChart?.layerBMaster.frames;
+  const vedicPlanets = frames?.vedicLahiri.data?.planets ?? [];
+  if (houseFrame === 'sripati') {
+    return frames?.bhavaChalit.data?.planets ?? vedicPlanets;
+  }
+  if (houseFrame === 'placidus') {
+    return frames?.kpPlacidus.data?.planets ?? vedicPlanets;
+  }
+  return vedicPlanets;
+}
+
+function resolvePlanetHouseInFrame(
+  planetName: string,
+  engine: ChartIntelligenceEngineResult,
+  houseFrame: ChartIntelligenceHouseFrame,
+  fallbackHouse: number | null = null
+): number | null {
+  const framePlanets = getFramePlanetsForHouseFrame(engine, houseFrame);
+  const match = framePlanets.find((p) => String(p.name) === planetName);
+  const h = asFiniteNum(match?.house);
+  if (h !== null && h >= 1 && h <= 12) return h;
+  const vedicPlanets = engine.compiledChart?.layerBMaster.frames.vedicLahiri.data?.planets ?? [];
+  const vMatch = vedicPlanets.find((p) => String(p.name) === planetName);
+  const vh = asFiniteNum(vMatch?.house);
+  return vh !== null && vh >= 1 && vh <= 12 ? vh : fallbackHouse;
+}
+
+function buildChartStructureProfile(
+  engine: ChartIntelligenceEngineResult,
+  houseFrame: ChartIntelligenceHouseFrame = 'whole_sign'
+): Record<string, unknown> {
   const { compiledChart, k01ToK07, q07q08 } = engine;
   const vedic = compiledChart?.layerBMaster.frames.vedicLahiri.data;
   const vedicPlanets = vedic?.planets ?? [];
@@ -191,7 +250,7 @@ function buildChartStructureProfile(engine: ChartIntelligenceEngineResult): Reco
     const mod = classifySignModality(pl.sign);
     if (mod) modalityBuckets[mod].push(name);
 
-    const h = asFiniteNum(pl.house);
+    const h = resolvePlanetHouseInFrame(name, engine, houseFrame, asFiniteNum(pl.house));
     if (h !== null && h >= 1 && h <= 12) {
       if (name === 'Sun') sunHouse = h;
       if (h === 1 || h === 4 || h === 7 || h === 10) {
@@ -221,6 +280,7 @@ function buildChartStructureProfile(engine: ChartIntelligenceEngineResult): Reco
 
   return {
     compositeAuthorized: false,
+    houseFrame,
     lagnaElement: asc ? classifySignElement(asc.sign) : null,
     lagnaModality: asc ? classifySignModality(asc.sign) : null,
     elements: {
@@ -261,7 +321,10 @@ function buildChartStructureProfile(engine: ChartIntelligenceEngineResult): Reco
   };
 }
 
-function projectOverviewSlice(engine: ChartIntelligenceEngineResult): ProjectedSlicePayload {
+function projectOverviewSlice(
+  engine: ChartIntelligenceEngineResult,
+  houseFrame: ChartIntelligenceHouseFrame = 'whole_sign'
+): ProjectedSlicePayload {
   const { bridge, compiledChart, k01ToK07, q02, q03, q05q06, q07q08, k08, k09 } = engine;
   const vedic = compiledChart?.layerBMaster.frames.vedicLahiri.data;
   const kp = compiledChart?.layerBMaster.frames.kpPlacidus.data;
@@ -282,7 +345,7 @@ function projectOverviewSlice(engine: ChartIntelligenceEngineResult): ProjectedS
   const qualifiedYogas = (q05q06?.focusedConsumption.qualifiedYogaHighlights ?? []).slice(0, 6);
   const doshaHighlights = (q05q06?.focusedConsumption.doshaConditionHighlights ?? []).slice(0, 6);
 
-  const relational = buildRelationalSummary(engine);
+  const relational = buildRelationalSummary(engine, houseFrame);
   const vedicPlanets = vedic?.planets ?? [];
   const lagneshPlanet = q03?.focusedConsumption.lagneshPlanet ?? null;
 
@@ -292,6 +355,12 @@ function projectOverviewSlice(engine: ChartIntelligenceEngineResult): ProjectedS
     const sb = compact?.shadbalaBphsVsModern;
     const op = compact?.operatingCompact;
     const pos = compact?.positionalAndDivisionalCompact;
+    const activePlanetHouse = resolvePlanetHouseInFrame(
+      planet,
+      engine,
+      houseFrame,
+      pos?.d1House ?? asFiniteNum(vedicPos?.house) ?? null
+    );
     const ratio =
       typeof sb?.bphsUncappedRatio === 'number'
         ? Number(sb.bphsUncappedRatio.toFixed(2))
@@ -306,7 +375,7 @@ function projectOverviewSlice(engine: ChartIntelligenceEngineResult): ProjectedS
       bphsUncappedRatio: ratio,
       meetsMinimum: ratio !== null ? ratio >= 1 : null,
       sign: pos?.d1Sign ?? vedicPos?.sign ?? null,
-      house: pos?.d1House ?? vedicPos?.house ?? null,
+      house: activePlanetHouse,
       dignity: pos?.d1DignityLabel ?? vedicPos?.dignity ?? null,
       isRetrograde: Boolean(op?.isRetrograde),
       isCombust: Boolean(op?.isCombust),
@@ -465,10 +534,12 @@ function projectOverviewSlice(engine: ChartIntelligenceEngineResult): ProjectedS
     epistemic: wrapWithEpistemicEnvelope(
       {
         isMultidimensionalVector: true,
-        hasMethodologicalCaveat: bridge.bridgeReport.bridgeStatus !== 'full_canonical',
+        hasMethodologicalCaveat:
+          houseFrame !== 'whole_sign' || bridge.bridgeReport.bridgeStatus !== 'full_canonical',
       },
       {
         conventionTags: [
+          `houseFrame:${houseFrame}`,
           `ayanamsa:${bridge.bridgeReport.ayanamsa}`,
           `node:${bridge.bridgeReport.nodeConvention}`,
           `strength:${bridge.bridgeReport.canonicalStrengthStatus}`,
@@ -477,6 +548,7 @@ function projectOverviewSlice(engine: ChartIntelligenceEngineResult): ProjectedS
       }
     ),
     data: {
+      houseFrame,
       anchors: {
         ascendant: asc
           ? {
@@ -493,7 +565,7 @@ function projectOverviewSlice(engine: ChartIntelligenceEngineResult): ProjectedS
           ? {
               entityRef: 'planet:Sun',
               sign: sun.sign ?? null,
-              house: sun.house ?? null,
+              house: resolvePlanetHouseInFrame('Sun', engine, houseFrame, asFiniteNum(sun.house)),
               degreeInSign: extractDegreeInSign(asRecord(sun)),
               dms: extractDms(asRecord(sun)),
               nakshatra: sun.nakshatra ?? null,
@@ -504,7 +576,7 @@ function projectOverviewSlice(engine: ChartIntelligenceEngineResult): ProjectedS
           ? {
               entityRef: 'planet:Moon',
               sign: moon.sign ?? null,
-              house: moon.house ?? null,
+              house: resolvePlanetHouseInFrame('Moon', engine, houseFrame, asFiniteNum(moon.house)),
               degreeInSign: extractDegreeInSign(asRecord(moon)),
               dms: extractDms(asRecord(moon)),
               nakshatra: moon.nakshatra ?? null,
@@ -557,7 +629,7 @@ function projectOverviewSlice(engine: ChartIntelligenceEngineResult): ProjectedS
       planetHouseFootprintMatrix: relational.planetHouseFootprintMatrix,
       d1VsD9Contrasts,
       rankedDiscoveries: rankedDiscoveries.slice(0, 5),
-      chartStructureProfile: buildChartStructureProfile(engine),
+      chartStructureProfile: buildChartStructureProfile(engine, houseFrame),
     },
   };
 }
@@ -616,7 +688,10 @@ function projectDependabilitySlice(engine: ChartIntelligenceEngineResult): Proje
   };
 }
 
-function buildRelationalSummary(engine: ChartIntelligenceEngineResult): Record<string, unknown> {
+function buildRelationalSummary(
+  engine: ChartIntelligenceEngineResult,
+  houseFrame: ChartIntelligenceHouseFrame = 'whole_sign'
+): Record<string, unknown> {
   const { k01ToK07, compiledChart } = engine;
   const k04 = k01ToK07?.k04Relational;
   const edges = k04?.nig.edges ?? [];
@@ -684,9 +759,17 @@ function buildRelationalSummary(engine: ChartIntelligenceEngineResult): Record<s
       return n >= 1 && n <= 12 ? n : null;
     };
 
-    for (const l of fp?.directOccupancy ?? []) {
-      const h = parseHouse(l.targetEntityId);
-      if (h !== null) occupiedSet.add(h);
+    const frameOccupiedHouse =
+      houseFrame !== 'whole_sign'
+        ? resolvePlanetHouseInFrame(planet, engine, houseFrame, null)
+        : null;
+    if (frameOccupiedHouse !== null) {
+      occupiedSet.add(frameOccupiedHouse);
+    } else {
+      for (const l of fp?.directOccupancy ?? []) {
+        const h = parseHouse(l.targetEntityId);
+        if (h !== null) occupiedSet.add(h);
+      }
     }
     for (const l of fp?.governance ?? []) {
       const h = parseHouse(l.targetEntityId);
@@ -739,7 +822,7 @@ function buildRelationalSummary(engine: ChartIntelligenceEngineResult): Record<s
       planet,
       entityRef: `planet:${planet}`,
       sign: vedicPos?.sign ?? null,
-      house: vedicPos?.house ?? null,
+      house: resolvePlanetHouseInFrame(planet, engine, houseFrame, asFiniteNum(vedicPos?.house)),
       nakshatra: vedicPos?.nakshatra ?? null,
       pada: vedicPos?.pada ?? null,
       nakshatraLord:
@@ -753,6 +836,7 @@ function buildRelationalSummary(engine: ChartIntelligenceEngineResult): Record<s
   });
 
   return {
+    houseFrame,
     panchadhaMaitriPairs,
     grahaDrishtiEdges,
     planetHouseFootprintMatrix,
@@ -817,9 +901,10 @@ function projectPlanetsSlice(
             .join(' · ');
         } else if (d.dimensionId === 'PH-D02') {
           displayValue = posC.d1DignityLabel || (posC.d1Sign ? `${posC.d1Sign}` : null);
+          const displayedHouse = activeHouse ?? posC.d1House;
           detailSummary = [
             posC.d1Sign ? `D1 ${posC.d1Sign}` : null,
-            posC.d1House != null ? `H${posC.d1House}` : null,
+            displayedHouse != null ? `H${displayedHouse}` : null,
             posC.d1DignityLabel,
             posC.isGandanta ? 'Gandanta' : null,
           ]
@@ -1124,7 +1209,7 @@ function projectPlanetsSlice(
         paiRankingsCount: q04?.expandedForensic.compatibleRankings?.length ?? 0,
       },
       canonicalStrengthSummary: canonicalStrength?.focused_consumption ?? null,
-      relationalSummary: buildRelationalSummary(engine),
+      relationalSummary: buildRelationalSummary(engine, houseFrame),
       ...(labOverlayData ? { labOverlay: labOverlayData } : {}),
     },
   };
@@ -1132,6 +1217,7 @@ function projectPlanetsSlice(
 
 function projectAscendantSlice(
   engine: ChartIntelligenceEngineResult,
+  houseFrame: ChartIntelligenceHouseFrame,
   laboratoryActive: boolean
 ): ProjectedSlicePayload {
   const { q03, compiledChart } = engine;
@@ -1175,7 +1261,11 @@ function projectAscendantSlice(
         hasMethodologicalCaveat: true,
       },
       {
-        conventionTags: ['ascendant_not_planet', `ayanamsa:${engine.bridge.bridgeReport.ayanamsa}`],
+        conventionTags: [
+          'ascendant_not_planet',
+          `houseFrame:${houseFrame}`,
+          `ayanamsa:${engine.bridge.bridgeReport.ayanamsa}`,
+        ],
         caveats: [
           'Ascendant (Lagna) is a foundational structural point—not a classical planet (zero Shadbala/combustion/retrogression).',
           'Ascendant Health Index (AHI) measures chart-structural coherence only and makes zero medical, psychological, or longevity claims.',
@@ -1183,6 +1273,7 @@ function projectAscendantSlice(
       }
     ),
     data: {
+      houseFrame,
       entityRef: 'ascendant:Ascendant',
       canonicalCompositeAhi: null,
       compositeAuthorized: false,
@@ -1294,7 +1385,15 @@ function projectHousesSlice(
       entityRef,
       wholeSignName: k08House?.wholeSignName ?? (vedicHouse?.sign ? String(vedicHouse.sign) : null),
       bhaveshaSubject,
-      bhaveshaPlacedInHouse: k08House?.framesPreserved.wholeSignLordPlacedInHouse ?? null,
+      bhaveshaPlacedInHouse: bhaveshaSubject
+        ? resolvePlanetHouseInFrame(
+            bhaveshaSubject,
+            engine,
+            houseFrame,
+            k08House?.framesPreserved.wholeSignLordPlacedInHouse ?? null
+          )
+        : null,
+      bhaveshaWholeSignHouse: k08House?.framesPreserved.wholeSignLordPlacedInHouse ?? null,
       bhaveshaCapacityRatio: lordQ02Compact?.shadbalaBphsVsModern.bphsUncappedRatio ?? null,
       bhaveshaTotalRupas: lordQ02Compact?.shadbalaBphsVsModern.totalRupas ?? null,
       activeFrame: houseFrame,
@@ -1377,9 +1476,41 @@ function projectHousesSlice(
 
 function projectVargasSlice(engine: ChartIntelligenceEngineResult): ProjectedSlicePayload {
   const { compiledChart, q02 } = engine;
+  const vedicPlanets = compiledChart?.layerBMaster.frames.vedicLahiri.data?.planets ?? [];
   const vargas = compiledChart?.layerBMaster.frames.vedicLahiri.data?.vargas ?? null;
   const chartsByDivision = vargas?.chartsByDivision ?? {};
   const vimshopaka = compiledChart?.layerBMaster.localModules?.vimshopakaBala?.data ?? null;
+
+  const pushkaraByPlanet: Record<
+    string,
+    {
+      d1Sign: string | null;
+      degreeInSign: number | null;
+      d9Sign: string | null;
+      navamshaPada: number | null;
+      isPushkaraNavamsha: boolean;
+      pushkaraPada: number | null;
+    }
+  > = {};
+
+  for (const graha of [...Q02_CLASSICAL_PLANETS, ...Q02_LUNAR_NODES]) {
+    const vedicPos = vedicPlanets.find((p) => String(p.name) === graha) ?? null;
+    const compact =
+      graha !== 'Rahu' && graha !== 'Ketu'
+        ? q02?.normalizedCanonical.classicalPlanetsCompact[graha]
+        : null;
+    const d1Sign = (vedicPos?.sign ? String(vedicPos.sign) : null) ?? compact?.positionalAndDivisionalCompact.d1Sign ?? null;
+    const degInSign = extractDegreeInSign(asRecord(vedicPos));
+    const pk = computePushkaraNavamshaForSignDeg(d1Sign, degInSign);
+    pushkaraByPlanet[graha] = {
+      d1Sign,
+      degreeInSign: degInSign,
+      d9Sign: compact?.positionalAndDivisionalCompact.d9Sign ?? null,
+      navamshaPada: pk.navamshaPada,
+      isPushkaraNavamsha: pk.isPushkaraNavamsha,
+      pushkaraPada: pk.pushkaraPada,
+    };
+  }
 
   const divisions = Object.entries(chartsByDivision).map(([divKey, chart]) => {
     const chartRec = asRecord(chart) ?? {};
@@ -1388,9 +1519,25 @@ function projectVargasSlice(engine: ChartIntelligenceEngineResult): ProjectedSli
       : Array.isArray(chartRec.planets)
       ? chartRec.planets
       : [];
-    const placements = (rawList as Array<Record<string, unknown>>).filter(
-      (pl) => String(pl?.name ?? pl?.planet ?? '').trim().toLowerCase() !== 'ascendant'
-    );
+    const upperDiv = divKey.toUpperCase();
+    const placements = (rawList as Array<Record<string, unknown>>)
+      .filter((pl) => String(pl?.name ?? pl?.planet ?? '').trim().toLowerCase() !== 'ascendant')
+      .map((pl) => {
+        const name = String(pl?.name ?? pl?.planet ?? '').trim();
+        const pk = pushkaraByPlanet[name];
+        if (upperDiv === 'D9' && pk && !pk.d9Sign && pl?.sign) {
+          pk.d9Sign = String(pl.sign);
+        }
+        if ((upperDiv === 'D1' || upperDiv === 'D9') && pk) {
+          return {
+            ...pl,
+            navamshaPada: pk.navamshaPada,
+            isPushkaraNavamsha: pk.isPushkaraNavamsha,
+            pushkaraPada: pk.pushkaraPada,
+          };
+        }
+        return pl;
+      });
     const ascRec = asRecord(chartRec.ascendant);
     return {
       division: divKey,
@@ -1403,14 +1550,18 @@ function projectVargasSlice(engine: ChartIntelligenceEngineResult): ProjectedSli
 
   const d1VsD9Comparisons = Q02_CLASSICAL_PLANETS.map((planet) => {
     const compact = q02?.normalizedCanonical.classicalPlanetsCompact[planet];
+    const pk = pushkaraByPlanet[planet];
     return {
       entityRef: `planet:${planet}`,
       planet,
-      d1Sign: compact?.positionalAndDivisionalCompact.d1Sign ?? null,
+      d1Sign: compact?.positionalAndDivisionalCompact.d1Sign ?? pk?.d1Sign ?? null,
       d1Dignity: compact?.positionalAndDivisionalCompact.d1DignityLabel ?? null,
-      d9Sign: compact?.positionalAndDivisionalCompact.d9Sign ?? null,
+      d9Sign: compact?.positionalAndDivisionalCompact.d9Sign ?? pk?.d9Sign ?? null,
       d9Dignity: compact?.positionalAndDivisionalCompact.d9DignityLabel ?? null,
       isVargottama: compact?.positionalAndDivisionalCompact.isVargottama ?? null,
+      navamshaPada: pk?.navamshaPada ?? null,
+      isPushkaraNavamsha: pk?.isPushkaraNavamsha ?? false,
+      pushkaraPada: pk?.pushkaraPada ?? null,
       divisionalClassification:
         compact?.positionalAndDivisionalCompact.divisionalClassification ?? 'unavailable',
       vimshopakaRatio: compact?.bavAndVimshopaka.vimshopakaRatio ?? null,
@@ -1436,6 +1587,7 @@ function projectVargasSlice(engine: ChartIntelligenceEngineResult): ProjectedSli
       divisionsReturned: vargas?.divisionsReturned ?? Object.keys(chartsByDivision),
       divisions,
       d1VsD9Comparisons,
+      pushkaraByPlanet,
       vimshopakaSummary: vimshopaka,
     },
   };
@@ -1517,25 +1669,30 @@ function projectDispositorsSlice(engine: ChartIntelligenceEngineResult): Project
   };
 }
 
-function projectStructuralSlice(engine: ChartIntelligenceEngineResult): ProjectedSlicePayload {
+function projectStructuralSlice(
+  engine: ChartIntelligenceEngineResult,
+  houseFrame: ChartIntelligenceHouseFrame = 'whole_sign'
+): ProjectedSlicePayload {
   const { k01ToK07 } = engine;
   const k06 = k01ToK07?.k06Structural;
   const nss = k06?.natalStructuralSignature;
+  const framePlanets = getFramePlanetsForHouseFrame(engine, houseFrame);
 
   return {
     epistemic: wrapWithEpistemicEnvelope(
       {
         isMultidimensionalVector: true,
-        hasMethodologicalCaveat: false,
+        hasMethodologicalCaveat: houseFrame !== 'whole_sign',
       },
       {
-        conventionTags: ['k06_nss', '16_structural_dimensions'],
+        conventionTags: ['k06_nss', '16_structural_dimensions', `houseFrame:${houseFrame}`],
         caveats: [
           'Structural dominance, concentration (Herfindahl C = sum p_i^2), and bottlenecks describe chart topology without predictive bias.',
         ],
       }
     ),
     data: {
+      houseFrame,
       collectivePlanetaryCores: nss?.dependencyArchitecture.collectivePlanetaryCores ?? [],
       authorityConcentration: nss?.authorityDistribution ?? null,
       criticalityProfile: nss?.criticalityProfile ?? [],
@@ -1555,7 +1712,16 @@ function projectStructuralSlice(engine: ChartIntelligenceEngineResult): Projecte
               houseNumber: hr.houseNumber,
               signName: hr.signName,
               bhaveshaSubject: hr.bhaveshaSubject,
-              occupants: hr.occupants,
+              occupants:
+                houseFrame === 'whole_sign'
+                  ? hr.occupants
+                  : framePlanets
+                      .filter(
+                        (p) =>
+                          Number(p.house) === hr.houseNumber &&
+                          String(p.name) !== 'Ascendant'
+                      )
+                      .map((p) => String(p.name)),
               aspectingPlanets: hr.aspectingPlanets,
               supportingPathwaysCount: hr.supportingPathways.length,
               constrainingPathwaysCount: hr.constrainingPathways.length,
@@ -1563,7 +1729,7 @@ function projectStructuralSlice(engine: ChartIntelligenceEngineResult): Projecte
           }
         : null,
       structuralFindings: k06?.findings ?? [],
-      chartStructureProfile: buildChartStructureProfile(engine),
+      chartStructureProfile: buildChartStructureProfile(engine, houseFrame),
     },
   };
 }
@@ -2092,13 +2258,13 @@ export function projectChartIntelligenceSlice(
 
   switch (sliceKey) {
     case 'overview':
-      return projectOverviewSlice(engine);
+      return projectOverviewSlice(engine, houseFrame);
     case 'dependability':
       return projectDependabilitySlice(engine);
     case 'planets':
       return projectPlanetsSlice(engine, houseFrame, laboratoryActive);
     case 'ascendant':
-      return projectAscendantSlice(engine, laboratoryActive);
+      return projectAscendantSlice(engine, houseFrame, laboratoryActive);
     case 'houses':
       return projectHousesSlice(engine, houseFrame, laboratoryActive);
     case 'vargas':
@@ -2106,7 +2272,7 @@ export function projectChartIntelligenceSlice(
     case 'dispositors':
       return projectDispositorsSlice(engine);
     case 'structural':
-      return projectStructuralSlice(engine);
+      return projectStructuralSlice(engine, houseFrame);
     case 'yogas_doshas':
       return projectYogasDoshasSlice(engine, laboratoryActive);
     case 'modifications':

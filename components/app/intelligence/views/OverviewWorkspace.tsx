@@ -672,7 +672,7 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
       <div className="space-y-5">
         {quickNav}
 
-        <section className="rounded-3xl bg-gradient-to-br from-[#1F2229] to-[#292D36] p-5 sm:p-6 text-[#F4EFE6] space-y-4">
+        <section className="rounded-3xl bg-gradient-to-br from-[#41372E] to-[#4E4237] p-5 sm:p-6 text-[#F4EFE6] space-y-4">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="space-y-1">
               <p className="text-[11px] uppercase tracking-wider text-[#B8965A]">
@@ -965,8 +965,8 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
     <div className="space-y-5">
       {quickNav}
 
-      {/* ══ BAND 1: OBSERVATORY NIGHT ANCHOR (#1F2229 → #292D36) ══ */}
-      <section className="rounded-3xl bg-gradient-to-br from-[#1F2229] to-[#292D36] p-4 sm:p-6 text-[#F4EFE6] space-y-4 border border-[#302E29]/25">
+      {/* ══ BAND 1: OBSERVATORY NIGHT ANCHOR (#41372E → #4E4237) ══ */}
+      <section className="rounded-3xl bg-gradient-to-br from-[#41372E] to-[#4E4237] p-4 sm:p-6 text-[#F4EFE6] space-y-4 border border-[#302E29]/25">
         {/* Top Ascendant Identity Row */}
         <div className="flex flex-wrap items-start justify-between gap-3 border-b border-white/10 pb-3.5">
           <button
@@ -1004,7 +1004,7 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
             <button
               type="button"
               onClick={() => onNavigateView('ascendant', 'ascendant-profile')}
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-white/15 bg-[#1F2229]/70 px-3 py-2 text-xs font-medium text-[#F4EFE6] hover:border-[#B8965A] transition-colors cursor-pointer whitespace-nowrap"
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-white/15 bg-[#41372E]/70 px-3 py-2 text-xs font-medium text-[#F4EFE6] hover:border-[#B8965A] transition-colors cursor-pointer whitespace-nowrap"
             >
               <span>Ascendant &amp; Lagnesh</span>
               <ArrowUpRight className="h-3.5 w-3.5 text-[#B8965A]" />
@@ -1018,7 +1018,7 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
           <button
             type="button"
             onClick={() => onInspectEntity('planet:Sun')}
-            className="min-h-[44px] rounded-2xl border border-white/10 bg-[#1F2229]/75 px-4 py-3 text-left hover:border-[#B8965A]/60 transition-colors cursor-pointer space-y-1"
+            className="min-h-[44px] rounded-2xl border border-white/10 bg-[#41372E]/75 px-4 py-3 text-left hover:border-[#B8965A]/60 transition-colors cursor-pointer space-y-1"
           >
             <div className="flex items-center justify-between gap-2">
               <span className="text-[11px] font-semibold uppercase tracking-wider text-[#B8965A]">
@@ -1043,7 +1043,7 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
           <button
             type="button"
             onClick={() => onInspectEntity('planet:Moon')}
-            className="min-h-[44px] rounded-2xl border border-white/10 bg-[#1F2229]/75 px-4 py-3 text-left hover:border-[#B8965A]/60 transition-colors cursor-pointer space-y-1"
+            className="min-h-[44px] rounded-2xl border border-white/10 bg-[#41372E]/75 px-4 py-3 text-left hover:border-[#B8965A]/60 transition-colors cursor-pointer space-y-1"
           >
             <div className="flex items-center justify-between gap-2">
               <span className="text-[11px] font-semibold uppercase tracking-wider text-[#B8965A]">
@@ -1066,7 +1066,7 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
           </button>
 
           {/* Tile 3: Active Mahadasha / Antardasha Snapshot */}
-          <div className="rounded-2xl border border-white/10 bg-[#1F2229]/75 px-4 py-3 flex flex-col justify-between gap-1.5">
+          <div className="rounded-2xl border border-white/10 bg-[#41372E]/75 px-4 py-3 flex flex-col justify-between gap-1.5">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[11px] font-semibold uppercase tracking-wider text-[#B8965A]">
                 <JyotishTerm term="Mahadasha">Active Dasha Stack</JyotishTerm>
@@ -1119,7 +1119,7 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
         </div>
 
         {/* 4 Dense Clickable KPI Strips */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-white/10 rounded-2xl border border-white/10 bg-[#1F2229]/60 overflow-hidden">
+        <div className="grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-white/10 rounded-2xl border border-white/10 bg-[#41372E]/60 overflow-hidden">
           <button
             type="button"
             onClick={() => onNavigateView('yogas', 'qualified-yoga-inventory')}
@@ -1365,10 +1365,10 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
                 </div>
               </div>
               <p className="font-['JetBrains_Mono',monospace] tabular-nums text-[10.5px] text-[#716B60]">
-                East {asNum(hemispheresRec.easternH10ToH3) ?? 0} / West{' '}
-                {asNum(hemispheresRec.westernH4ToH9) ?? 0} · Upper{' '}
-                {asNum(hemispheresRec.upperHorizonH7ToH12) ?? 0} / Lower{' '}
-                {asNum(hemispheresRec.lowerHorizonH1ToH6) ?? 0}
+                East {asNum(asRec(hemispheresRec.easternH10ToH3).count) ?? asNum(hemispheresRec.easternH10ToH3) ?? 0} / West{' '}
+                {asNum(asRec(hemispheresRec.westernH4ToH9).count) ?? asNum(hemispheresRec.westernH4ToH9) ?? 0} · Upper{' '}
+                {asNum(asRec(hemispheresRec.upperHorizonH7ToH12).count) ?? asNum(hemispheresRec.upperHorizonH7ToH12) ?? 0} / Lower{' '}
+                {asNum(asRec(hemispheresRec.lowerHorizonH1ToH6).count) ?? asNum(hemispheresRec.lowerHorizonH1ToH6) ?? 0}
               </p>
             </button>
 
@@ -1504,7 +1504,7 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
                     <button
                       type="button"
                       onClick={() => onNavigateView(targetCat, targetView)}
-                      className="min-h-[36px] inline-flex items-center gap-1 rounded-lg bg-[#1F2229] px-2.5 py-1.5 text-[11px] font-medium text-[#F4EFE6] hover:bg-[#302E29] cursor-pointer whitespace-nowrap"
+                      className="min-h-[36px] inline-flex items-center gap-1 rounded-lg bg-[#41372E] px-2.5 py-1.5 text-[11px] font-medium text-[#F4EFE6] hover:bg-[#302E29] cursor-pointer whitespace-nowrap"
                     >
                       <span>Open View</span>
                       <ArrowUpRight className="h-3 w-3 text-[#B8965A]" />

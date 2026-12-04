@@ -50,11 +50,11 @@ const SERIES_STYLES: Record<
   }
 > = {
   charcoal: {
-    stroke: '#1F2229',
+    stroke: '#41372E',
     fill: '#477D64',
     fillOpacity: 0.13,
-    dotFill: '#1F2229',
-    swatchCls: 'bg-[#1F2229]',
+    dotFill: '#41372E',
+    swatchCls: 'bg-[#41372E]',
     valueCls: 'text-[#302E29]',
   },
   support: {

@@ -21,6 +21,13 @@ import MultiaxisRadarChart, {
   type RadarEntitySeries,
 } from '../MultiaxisRadarChart';
 import {
+  NCI_DIMENSION_LABELS,
+  normalizeCanonicalAxisId,
+  PAI_DIMENSION_LABELS,
+  PHI_DIMENSION_LABELS,
+  resolveCanonicalAxisLabel,
+} from '../canonicalAxes';
+import {
   formatConflictFamilyLabel,
   formatTrustCeiling,
   humanizeCopyText,
@@ -77,27 +84,6 @@ const BOOKMARK_STORAGE_KEY = 'cosmic_council_ci_session_bookmarks_v1';
 
 const PLANET_NAMES = ['Sun', 'Moon', 'Mars', 'Mercury', 'Jupiter', 'Venus', 'Saturn', 'Rahu', 'Ketu'] as const;
 const HOUSE_NUMBERS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] as const;
-
-const PHI_DIM_LABELS: Record<string, string> = {
-  'PH-D01': 'Dignity',
-  'PH-D02': 'Shadbala',
-  'PH-D03': 'Combustion / War',
-  'PH-D04': 'D9 Alignment',
-  'PH-D05': 'Structural Balance',
-};
-
-const PAI_DIM_LABELS: Record<string, string> = {
-  'PA-D01': 'Lagna Role',
-  'PA-D02': 'Kendra / Trikona',
-  'PA-D03': 'House Rulership',
-  'PA-D04': 'Karaka Authority',
-  'PA-D05': 'Yogakaraka',
-  'PA-D06': 'Dispositor Weight',
-  'PA-D07': 'Aspects Cast',
-  'PA-D08': 'Nodal Link',
-  'PA-D09': 'Dasha Potential',
-  'PA-D10': 'Domain Reach',
-};
 
 export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspaceProps> = ({
   destination,
@@ -443,14 +429,14 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
                 : asArr(pLeft.phiDimensions);
               if (rawAxes.length < 3) return null;
 
+              const axisDict = bothNodes ? NCI_DIMENSION_LABELS : PHI_DIMENSION_LABELS;
               const axes: RadarAxisDef[] = rawAxes.map((d) => {
-                const id = String(d.dimensionId);
+                const id = normalizeCanonicalAxisId(String(d.dimensionId));
+                const canonicalLabel = axisDict[id] || resolveCanonicalAxisLabel(id, String(d.dimensionKey || id));
                 return {
                   id,
-                  label: isLabMode
-                    ? `${id} · ${String(d.dimensionKey || PHI_DIM_LABELS[id] || id)}`
-                    : PHI_DIM_LABELS[id] || String(d.dimensionKey || id),
-                  shortLabel: (PHI_DIM_LABELS[id] || String(d.dimensionKey || id)).split(' ')[0],
+                  label: isLabMode ? `${id} · ${canonicalLabel}` : canonicalLabel,
+                  shortLabel: canonicalLabel.split(' ')[0],
                 };
               });
 
@@ -506,7 +492,8 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
               const pos = asRec(pl?.positions);
               const ori = asRec(pl?.functionalOrientation);
               const shad = asRec(pl?.shadbala);
-              const phi = asArr(pl?.phiDimensions);
+              const isNodeCard = pl?.kind === 'lunar_node';
+              const phi = isNodeCard ? asArr(pl?.dimensions) : asArr(pl?.phiDimensions);
               const pai = asArr(pl?.paiVector);
               const resps = findResps(name);
 
@@ -583,14 +570,21 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
                   {phi.length > 0 && (
                     <div className="space-y-1.5">
                       <p className="font-semibold text-[#302E29]">
-                        {isLabMode ? 'PHI Vector Dimensions' : 'Planetary Health Dimensions'}
+                        {isNodeCard
+                          ? isLabMode
+                            ? 'NCI Vector Dimensions'
+                            : 'Nodal Condition Dimensions'
+                          : isLabMode
+                          ? 'PHI Vector Dimensions'
+                          : 'Planetary Health Dimensions'}
                       </p>
                       <div className="flex flex-wrap gap-1.5 font-['JetBrains_Mono',monospace] tabular-nums text-[10.5px]">
                         {phi.map((d) => {
-                          const dimId = String(d.dimensionId);
+                          const dimId = normalizeCanonicalAxisId(String(d.dimensionId));
                           const dimLabel = isLabMode
                             ? dimId
-                            : PHI_DIM_LABELS[dimId] || humanize(d.dimensionKey || dimId);
+                            : (isNodeCard ? NCI_DIMENSION_LABELS[dimId] : PHI_DIMENSION_LABELS[dimId]) ||
+                              resolveCanonicalAxisLabel(dimId, String(d.dimensionKey || dimId));
                           return (
                             <span
                               key={dimId}
@@ -614,7 +608,7 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
                           const dimId = String(d.dimensionId);
                           const dimLabel = isLabMode
                             ? dimId
-                            : PAI_DIM_LABELS[dimId] || humanize(d.dimensionKey || dimId);
+                            : PAI_DIMENSION_LABELS[dimId] || resolveCanonicalAxisLabel(dimId, String(d.dimensionKey || dimId));
                           return (
                             <span
                               key={dimId}

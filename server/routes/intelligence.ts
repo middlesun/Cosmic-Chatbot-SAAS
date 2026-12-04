@@ -482,6 +482,7 @@ router.get('/profiles/:profileId/summary', requireAuth, async (req: Authenticate
 
   const access = resolveChartIntelligenceAccess(req.appUser);
   const laboratoryActive = resolveLaboratoryFlag(req);
+  const houseFrame = parseHouseFrame(req.query?.houseFrame);
   const targetDateIso = normalizeTargetDateIso(
     typeof req.query?.targetDateIso === 'string' ? req.query.targetDateIso : undefined
   );
@@ -496,8 +497,8 @@ router.get('/profiles/:profileId/summary', requireAuth, async (req: Authenticate
     const profileUpdatedAt = String(profileMeta.updated_at || '');
     const todayIso = new Date().toISOString().slice(0, 10);
 
-    // Check fast snapshot cache when inspecting today's default date
-    if (targetDateIso === todayIso) {
+    // Check fast snapshot cache when inspecting today's default date and Whole-Sign frame
+    if (targetDateIso === todayIso && houseFrame === 'whole_sign') {
       const { record: snapshot, cacheTier } = await getOrLoadSnapshotRecord(
         profileMeta.id,
         req.appUser.id,
@@ -527,7 +528,7 @@ router.get('/profiles/:profileId/summary', requireAuth, async (req: Authenticate
 
     const { engine, cacheMeta } = await resolveNatalAndTemporalBundle(profileMeta, targetDateIso);
     const overviewSlice = projectChartIntelligenceSlice(engine, 'overview', {
-      houseFrame: 'whole_sign',
+      houseFrame,
       laboratoryActive,
     });
 
@@ -595,7 +596,12 @@ router.get(
           sliceKey === 'houses' ||
           sliceKey === 'yogas_doshas');
       const isFrameDependentSlice =
-        houseFrame !== 'whole_sign' && (sliceKey === 'planets' || sliceKey === 'houses');
+        houseFrame !== 'whole_sign' &&
+        (sliceKey === 'overview' ||
+          sliceKey === 'planets' ||
+          sliceKey === 'ascendant' ||
+          sliceKey === 'houses' ||
+          sliceKey === 'structural');
       const isStaleOverviewDate = sliceKey === 'overview' && targetDateIso !== todayIso;
 
       const canServeFromSnapshot =

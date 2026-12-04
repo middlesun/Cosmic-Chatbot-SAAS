@@ -232,18 +232,18 @@ export const IntelligenceProvider: React.FC<{
     void loadProfiles();
   }, [loadProfiles]);
 
-  // 2. Load Summary whenever profile / date / labMode changes
+  // 2. Load Summary whenever profile / date / houseFrame / labMode changes
   const fetchSummary = useCallback(async () => {
     if (!activeProfileId) return;
     const currentProfile = profilesRef.current.find((p) => p.id === activeProfileId);
 
     if (isPreviewMode && currentProfile) {
-      setSummary(getPreviewSummary(currentProfile, targetDate));
+      setSummary(getPreviewSummary(currentProfile, targetDate, houseFrame));
       setSummaryError(null);
       return;
     }
 
-    const summaryKey = `${activeProfileId}:${targetDate}:${isLabMode}`;
+    const summaryKey = `${activeProfileId}:${targetDate}:${houseFrame}:${isLabMode}`;
     const existingFlight = inFlightSummaryRef.current.get(summaryKey);
     if (existingFlight) return existingFlight;
 
@@ -257,7 +257,7 @@ export const IntelligenceProvider: React.FC<{
         const res = await fetch(
           `/api/intelligence/profiles/${activeProfileId}/summary?targetDateIso=${encodeURIComponent(
             targetDate
-          )}${labQuery}`,
+          )}&houseFrame=${encodeURIComponent(houseFrame)}${labQuery}`,
           { headers: { Authorization: `Bearer ${token}` } }
         );
         const json = await res.json().catch(() => ({}));
@@ -278,7 +278,7 @@ export const IntelligenceProvider: React.FC<{
 
     inFlightSummaryRef.current.set(summaryKey, task);
     return task;
-  }, [activeProfileId, getAccessToken, isLabMode, isPreviewMode, targetDate]);
+  }, [activeProfileId, getAccessToken, houseFrame, isLabMode, isPreviewMode, targetDate]);
 
   useEffect(() => {
     void fetchSummary();

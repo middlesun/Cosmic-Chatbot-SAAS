@@ -227,7 +227,7 @@ const CapacityIntegrityScatterplot: React.FC<CapacityIntegrityScatterplotProps> 
                   onClick={() => setActivePresetId(preset.id)}
                   className={`min-h-[34px] rounded-lg px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer ${
                     active
-                      ? 'bg-[#1F2229] text-[#F4EFE6]'
+                      ? 'bg-[#41372E] text-[#F4EFE6]'
                       : 'text-[#716B60] hover:text-[#302E29]'
                   }`}
                 >
@@ -256,7 +256,7 @@ const CapacityIntegrityScatterplot: React.FC<CapacityIntegrityScatterplotProps> 
           </span>
           {pinnedInPlotCount > 0 && (
             <span className="inline-flex items-center gap-1.5 font-medium text-[#302E29]">
-              <span className="inline-block h-2.5 w-2.5 rounded-full border-2 border-[#1F2229] bg-[#B8965A]" />
+              <span className="inline-block h-2.5 w-2.5 rounded-full border-2 border-[#41372E] bg-[#B8965A]" />
               <span>Pinned to Compare ({pinnedInPlotCount})</span>
             </span>
           )}
@@ -493,7 +493,7 @@ const CapacityIntegrityScatterplot: React.FC<CapacityIntegrityScatterplotProps> 
                         cy={cy}
                         r={9.5}
                         fill="none"
-                        stroke="#1F2229"
+                        stroke="#41372E"
                         strokeWidth={1.5}
                       />
                     </>
@@ -512,7 +512,7 @@ const CapacityIntegrityScatterplot: React.FC<CapacityIntegrityScatterplotProps> 
                     cy={cy}
                     r={isHover || isPinned ? 7.5 : 6}
                     fill={spec.fill}
-                    stroke={isPinned ? '#1F2229' : '#FDFBF7'}
+                    stroke={isPinned ? '#41372E' : '#FDFBF7'}
                     strokeWidth={1.75}
                   />
                   <text
@@ -521,7 +521,7 @@ const CapacityIntegrityScatterplot: React.FC<CapacityIntegrityScatterplotProps> 
                     textAnchor="middle"
                     fontSize={isHover || isPinned ? '11' : '10'}
                     fontWeight={isHover || isPinned ? 700 : 600}
-                    fill={isPinned ? '#1F2229' : '#302E29'}
+                    fill={isPinned ? '#41372E' : '#302E29'}
                     fontFamily="Plus Jakarta Sans, sans-serif"
                   >
                     {pt.shortLabel || pt.label}

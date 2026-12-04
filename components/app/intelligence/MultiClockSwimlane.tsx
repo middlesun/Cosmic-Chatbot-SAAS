@@ -54,7 +54,7 @@ const MultiClockSwimlane: React.FC<MultiClockSwimlaneProps> = ({
   const futureClocks = clockRegistry.filter((c) => !c.available);
 
   return (
-    <div className="rounded-3xl bg-gradient-to-br from-[#1F2229] to-[#292D36] p-5 sm:p-6 text-[#F4EFE6] space-y-5">
+    <div className="rounded-3xl bg-gradient-to-br from-[#41372E] to-[#4E4237] p-5 sm:p-6 text-[#F4EFE6] space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <p className="font-['JetBrains_Mono',monospace] tabular-nums text-[11px] uppercase tracking-wider text-[#B8965A] font-medium">

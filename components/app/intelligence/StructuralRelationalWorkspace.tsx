@@ -18,6 +18,7 @@ import { useIntelligence } from './IntelligenceContext';
 import { RelationalTopologyArchetype } from './PageArchetypeShells';
 import { humanizeCopyText } from './humanizeIntelligence';
 import VectorAxisStrip, { type VectorAxisItem } from './VectorAxisStrip';
+import { PAI_DIMENSION_LABELS as PAI_DIM_LABELS } from './canonicalAxes';
 import {
   formatShortSign,
   JYOTISH_TERM_GLOSSARY,
@@ -153,19 +154,6 @@ const CONCENTRATION_SCOPE_TITLES: Record<string, { title: string; subtitle: stri
   },
 };
 
-const PAI_DIM_LABELS: Record<string, string> = {
-  'PA-D01': 'Intrinsic Health',
-  'PA-D02': 'Positional Authority',
-  'PA-D03': 'Functional Role',
-  'PA-D04': 'Dispositional Hub',
-  'PA-D05': 'House Governance',
-  'PA-D06': 'Configuration Load',
-  'PA-D07': 'Aspectual Reach',
-  'PA-D08': 'Network Centrality',
-  'PA-D09': 'Domain Responsibility',
-  'PA-D10': 'Divisional Continuity',
-};
-
 type PlanetPairInteraction = {
   source: string;
   target: string;
@@ -193,7 +181,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
   onInspectEntity,
   onNavigateView,
 }) => {
-  const { getCachedSlice, loadSlice, isLabMode } = useIntelligence();
+  const { getCachedSlice, loadSlice, isLabMode, houseFrame } = useIntelligence();
 
   useEffect(() => {
     void loadSlice('structural');
@@ -337,7 +325,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
               onClick={() => onNavigateView(targetPillar, v.id)}
               className={`min-h-[38px] rounded-xl px-3 py-1.5 text-[12px] font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                 active
-                  ? 'bg-[#1F2229] text-[#F4EFE6]'
+                  ? 'bg-[#41372E] text-[#F4EFE6]'
                   : 'border border-[#DED6C8] bg-[#FDFBF7] text-[#5C5449] hover:border-[#B8965A] hover:text-[#302E29]'
               }`}
             >
@@ -605,7 +593,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
         {quickNavBar}
 
         {/* Level-1 Observatory Charcoal Concentration & Multi-Factor Cohesion Anchor */}
-        <section className="rounded-2xl bg-gradient-to-br from-[#1F2229] to-[#292D36] text-[#F4EFE6] p-5 sm:p-6 space-y-4">
+        <section className="rounded-2xl bg-gradient-to-br from-[#41372E] to-[#4E4237] text-[#F4EFE6] p-5 sm:p-6 space-y-4">
           <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#F4EFE6]/12 pb-4">
             <div className="space-y-1">
               <p className="font-['JetBrains_Mono',monospace] text-[10.5px] uppercase tracking-[0.14em] text-[#B8965A]">
@@ -853,7 +841,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
                                   </div>
                                   <div className="h-2 w-full rounded-full bg-[#EBE5DA] overflow-hidden">
                                     <div
-                                      className="h-full rounded-full bg-[#1F2229] group-hover:bg-[#B8965A] transition-colors"
+                                      className="h-full rounded-full bg-[#41372E] group-hover:bg-[#B8965A] transition-colors"
                                       style={{ width: `${Math.min(100, Math.max(4, pct))}%` }}
                                     />
                                   </div>
@@ -1331,7 +1319,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
         {quickNavBar}
 
         {/* Level-1 Observatory Strip */}
-        <section className="rounded-2xl bg-gradient-to-br from-[#1F2229] to-[#292D36] text-[#F4EFE6] p-5 grid grid-cols-2 sm:grid-cols-4 gap-4">
+        <section className="rounded-2xl bg-gradient-to-br from-[#41372E] to-[#4E4237] text-[#F4EFE6] p-5 grid grid-cols-2 sm:grid-cols-4 gap-4">
           <div className="space-y-1">
             <p className="font-['JetBrains_Mono',monospace] text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
               Bottlenecks (▲)
@@ -1930,7 +1918,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
                 onClick={() => setPlanetMatrixScope(opt.id)}
                 className={`min-h-[38px] rounded-xl px-3 py-1 font-medium cursor-pointer ${
                   planetMatrixScope === opt.id
-                    ? 'bg-[#1F2229] text-[#F4EFE6]'
+                    ? 'bg-[#41372E] text-[#F4EFE6]'
                     : 'border border-[#DED6C8] bg-[#FDFBF7] text-[#5C5449] hover:border-[#B8965A]'
                 }`}
               >
@@ -1977,7 +1965,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
 
         {/* Selected Pair Multi-Channel Detail Strip */}
         {selectedPlanetPair && selectedInter && (
-          <div className="rounded-2xl bg-[#1F2229] text-[#F4EFE6] p-4 sm:p-5 space-y-3 text-xs">
+          <div className="rounded-2xl bg-[#41372E] text-[#F4EFE6] p-4 sm:p-5 space-y-3 text-xs">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#F4EFE6]/12 pb-3">
               <div>
                 <p className="font-['JetBrains_Mono',monospace] text-[10px] uppercase tracking-wider text-[#B8965A]">
@@ -1998,7 +1986,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
                 <button
                   type="button"
                   onClick={() => onInspectEntity(`planet:${selectedPlanetPair.target}`)}
-                  className="min-h-[38px] rounded-lg bg-[#B8965A] px-3 py-1 font-semibold text-[#1F2229] hover:bg-[#C9A86B] cursor-pointer"
+                  className="min-h-[38px] rounded-lg bg-[#B8965A] px-3 py-1 font-semibold text-[#41372E] hover:bg-[#C9A86B] cursor-pointer"
                 >
                   Inspect {selectedPlanetPair.target} ↗
                 </button>
@@ -2105,7 +2093,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
                   onClick={() => setAspectFilter(f.id)}
                   className={`min-h-[36px] rounded-xl px-3 py-1 font-medium cursor-pointer ${
                     aspectFilter === f.id
-                      ? 'bg-[#1F2229] text-[#F4EFE6]'
+                      ? 'bg-[#41372E] text-[#F4EFE6]'
                       : 'border border-[#DED6C8] bg-[#FDFBF7] text-[#5C5449] hover:text-[#302E29]'
                   }`}
                 >
@@ -2361,7 +2349,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
                 onClick={() => setDispositorFrame(fr)}
                 className={`min-h-[38px] rounded-xl px-3 py-1 font-medium cursor-pointer ${
                   dispositorFrame === fr
-                    ? 'bg-[#1F2229] text-[#F4EFE6]'
+                    ? 'bg-[#41372E] text-[#F4EFE6]'
                     : 'border border-[#DED6C8] bg-[#FDFBF7] text-[#5C5449] hover:border-[#B8965A]'
                 }`}
               >
@@ -2396,9 +2384,17 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
           </div>
         </div>
 
+        {houseFrame !== 'whole_sign' && (
+          <div className="rounded-2xl border border-[#DED6C8] bg-[#F1ECE3]/70 px-4 py-2.5 text-xs text-[#5C5449] flex flex-wrap items-center justify-between gap-2">
+            <span>
+              <strong className="text-[#3D3830]">Sign-Frame Canonical:</strong> Sign dispositor chains and Nakshatra/Stellar lords follow sidereal Rashi longitudes and do not change under {humanize(houseFrame)} house cusps.
+            </span>
+          </div>
+        )}
+
         <RelationalTopologyArchetype
           summaryStrip={
-            <section className="rounded-2xl bg-gradient-to-br from-[#1F2229] to-[#292D36] text-[#F4EFE6] p-5 grid grid-cols-2 lg:grid-cols-4 gap-4">
+            <section className="rounded-2xl bg-gradient-to-br from-[#41372E] to-[#4E4237] text-[#F4EFE6] p-5 grid grid-cols-2 lg:grid-cols-4 gap-4">
               <div className="space-y-1">
                 <p className="font-['JetBrains_Mono',monospace] text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
                   Final <JyotishTerm term="Dispositor">Dispositor</JyotishTerm> Basin
@@ -2624,7 +2620,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
 
       {/* 12×12 Directional House Interconnection Matrix (HIM) */}
       <div className="space-y-4">
-        <section className="rounded-2xl bg-gradient-to-br from-[#1F2229] to-[#292D36] text-[#F4EFE6] p-5 grid grid-cols-1 sm:grid-cols-3 gap-4 items-center">
+        <section className="rounded-2xl bg-gradient-to-br from-[#41372E] to-[#4E4237] text-[#F4EFE6] p-5 grid grid-cols-1 sm:grid-cols-3 gap-4 items-center">
           <div className="space-y-1">
             <p className="font-['JetBrains_Mono',monospace] text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
               {isLabMode ? 'Non-Zero HIM Links' : 'Active House Connections'}

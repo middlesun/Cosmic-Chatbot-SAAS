@@ -327,7 +327,7 @@ export const LifeDomainsWorkspace: React.FC<LifeDomainsWorkspaceProps> = ({
     return (
       <section className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] overflow-hidden space-y-5 pb-5">
         {/* Level-1 Charcoal Observatory Tearsheet Header */}
-        <div className="bg-gradient-to-br from-[#1F2229] to-[#292D36] p-5 sm:p-6 text-[#F4EFE6] space-y-3">
+        <div className="bg-gradient-to-br from-[#41372E] to-[#4E4237] p-5 sm:p-6 text-[#F4EFE6] space-y-3">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="space-y-1 min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
@@ -528,7 +528,7 @@ export const LifeDomainsWorkspace: React.FC<LifeDomainsWorkspaceProps> = ({
 
           {/* Temporal Activation Pulse & Analytical Trace */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
-            <div className="rounded-2xl bg-gradient-to-br from-[#1F2229] to-[#292D36] p-4 text-[#F4EFE6] space-y-2.5">
+            <div className="rounded-2xl bg-gradient-to-br from-[#41372E] to-[#4E4237] p-4 text-[#F4EFE6] space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[10.5px] font-semibold uppercase tracking-wider text-[#B8965A] min-w-0 flex-1">
                   Temporal Activation Pulse · {String(data.referenceDateIso || '')}
@@ -609,7 +609,7 @@ export const LifeDomainsWorkspace: React.FC<LifeDomainsWorkspaceProps> = ({
       />
 
       {/* Level-1 Charcoal Observatory Anchor Header */}
-      <section className="rounded-3xl border border-[#292D36] bg-gradient-to-br from-[#1F2229] to-[#292D36] p-4 sm:p-5 text-[#F4EFE6] space-y-3">
+      <section className="rounded-3xl border border-[#4E4237] bg-gradient-to-br from-[#41372E] to-[#4E4237] p-4 sm:p-5 text-[#F4EFE6] space-y-3">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="space-y-1 min-w-0 flex-1">
             <p className="font-['JetBrains_Mono',monospace] text-[10.5px] uppercase tracking-wider text-[#B8965A]">
@@ -670,7 +670,7 @@ export const LifeDomainsWorkspace: React.FC<LifeDomainsWorkspaceProps> = ({
                 onClick={() => handleSelectDomain(isSelected ? null : dId)}
                 className={`min-h-[36px] sm:min-h-[32px] rounded-xl px-3 py-1 text-xs font-medium transition-colors cursor-pointer ${
                   isSelected
-                    ? 'bg-[#1F2229] text-[#F4EFE6]'
+                    ? 'bg-[#41372E] text-[#F4EFE6]'
                     : 'border border-[#DED6C8] bg-[#FAF7F2] text-[#5C5449] hover:border-[#B8965A] hover:text-[#302E29]'
                 }`}
               >
@@ -923,7 +923,7 @@ export const LifeDomainsWorkspace: React.FC<LifeDomainsWorkspaceProps> = ({
                   key={id}
                   className={`rounded-2xl border p-4 sm:p-5 transition-colors flex flex-col justify-between gap-3 ${
                     isFocused
-                      ? 'border-[#1F2229] bg-[#EBE5DA]/55'
+                      ? 'border-[#41372E] bg-[#EBE5DA]/55'
                       : 'border-[#DED6C8] bg-[#FDFBF7] hover:border-[#B8965A]/70'
                   }`}
                 >
@@ -995,7 +995,7 @@ export const LifeDomainsWorkspace: React.FC<LifeDomainsWorkspaceProps> = ({
                       onClick={() => handleSelectDomain(isFocused ? null : id)}
                       className={`min-h-[34px] rounded-lg px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer shrink-0 ${
                         isFocused
-                          ? 'bg-[#1F2229] text-[#F4EFE6]'
+                          ? 'bg-[#41372E] text-[#F4EFE6]'
                           : 'border border-[#DED6C8] bg-[#FAF7F2] text-[#302E29] hover:border-[#B8965A]'
                       }`}
                     >
@@ -1030,7 +1030,7 @@ export const LifeDomainsWorkspace: React.FC<LifeDomainsWorkspaceProps> = ({
                 <button
                   type="button"
                   onClick={() => handleSelectDomain('residence')}
-                  className="min-h-[36px] rounded-lg bg-[#1F2229] px-3 py-1.5 text-[11px] font-medium text-[#F4EFE6] hover:bg-[#292D36] cursor-pointer"
+                  className="min-h-[36px] rounded-lg bg-[#41372E] px-3 py-1.5 text-[11px] font-medium text-[#F4EFE6] hover:bg-[#4E4237] cursor-pointer"
                 >
                   Open Residence &amp; Travel Tearsheet
                 </button>
@@ -1063,7 +1063,7 @@ export const LifeDomainsWorkspace: React.FC<LifeDomainsWorkspaceProps> = ({
                 <button
                   type="button"
                   onClick={() => onNavigateView('ascendant', 'ascendant-health')}
-                  className="min-h-[36px] rounded-lg bg-[#1F2229] px-3 py-1.5 text-[11px] font-medium text-[#F4EFE6] hover:bg-[#292D36] cursor-pointer"
+                  className="min-h-[36px] rounded-lg bg-[#41372E] px-3 py-1.5 text-[11px] font-medium text-[#F4EFE6] hover:bg-[#4E4237] cursor-pointer"
                 >
                   Open Ascendant Health Lens
                 </button>

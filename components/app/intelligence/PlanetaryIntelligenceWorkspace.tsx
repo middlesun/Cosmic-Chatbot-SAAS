@@ -20,6 +20,10 @@ import RankedBenchmarkStrip, {
   type RankedExcludedItem,
 } from './RankedBenchmarkStrip';
 import VectorAxisStrip, { type VectorAxisItem } from './VectorAxisStrip';
+import {
+  NCI_DIMENSION_LABELS as NCI_HUMAN_LABELS,
+  PAI_DIMENSION_LABELS as PAI_HUMAN_LABELS,
+} from './canonicalAxes';
 import { buildLabPlanetColumns } from './lab/LabComparisonColumn';
 import {
   formatMechanismLabel,
@@ -79,29 +83,6 @@ const EXPLORER_SUBTABS = [
 ] as const;
 
 type ExplorerSubtabId = (typeof EXPLORER_SUBTABS)[number]['id'];
-
-const PAI_HUMAN_LABELS: Record<string, string> = {
-  'PA-D01': 'Intrinsic Health',
-  'PA-D02': 'Positional Authority',
-  'PA-D03': 'Functional Role',
-  'PA-D04': 'Dispositional Hub',
-  'PA-D05': 'House Governance',
-  'PA-D06': 'Configuration Load',
-  'PA-D07': 'Aspectual Reach',
-  'PA-D08': 'Network Centrality',
-  'PA-D09': 'Domain Responsibility',
-  'PA-D10': 'Divisional Continuity',
-};
-
-const NCI_HUMAN_LABELS: Record<string, string> = {
-  'NC-D01': 'Sign Dispositor Backing',
-  'NC-D02': 'Stellar Dispositor Backing',
-  'NC-D03': 'House Axis Grounding',
-  'NC-D04': 'Conjunction Exposure',
-  'NC-D05': 'Aspectual Modulation',
-  'NC-D06': 'Nodal Boundary Margin',
-  'NC-D07': 'D9 Nodal Congruence',
-};
 
 const QUICK_PLANET_VIEWS: Array<{ id: ChartIntelligenceViewId; label: string }> = [
   { id: 'planetary-comparison-matrix', label: 'Comparison & Health' },
@@ -1151,7 +1132,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                   key={p.name}
                   className={`flex items-center rounded-xl border transition-colors shrink-0 ${
                     active
-                      ? 'border-[#1F2229] bg-[#1F2229] text-[#F4EFE6]'
+                      ? 'border-[#41372E] bg-[#41372E] text-[#F4EFE6]'
                       : isPinned
                       ? 'border-[#B8965A] bg-[#EBE5DA]/90 text-[#302E29]'
                       : 'border-[#DED6C8] bg-[#FAF7F2] text-[#302E29] hover:border-[#B8965A]'
@@ -1218,7 +1199,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
         {/* ══ 2. TOP COMPARATIVE QUADRANT: ACTIVE OBSERVATORY IDENTITY + CAPACITY-INTEGRITY SCATTER ══ */}
         <section className="grid grid-cols-1 xl:grid-cols-[minmax(320px,0.92fr)_1.08fr] gap-4 items-stretch">
           {/* Left: Compact Observatory Night Banner for Active Planet */}
-          <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#1F2229] to-[#292D36] text-[#F4EFE6] border border-[#302E29]/25 p-5 flex flex-col justify-between gap-4">
+          <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#41372E] to-[#4E4237] text-[#F4EFE6] border border-[#302E29]/25 p-5 flex flex-col justify-between gap-4">
             {isSaturn && !saturnImgFailed ? (
               <>
                 <img
@@ -1230,7 +1211,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                 />
                 <div
                   aria-hidden="true"
-                  className="absolute inset-0 bg-gradient-to-r from-[#1F2229] via-[#1F2229]/90 to-[#292D36]/40 pointer-events-none"
+                  className="absolute inset-0 bg-gradient-to-r from-[#41372E] via-[#41372E]/90 to-[#4E4237]/40 pointer-events-none"
                 />
               </>
             ) : (
@@ -1274,7 +1255,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                 <button
                   type="button"
                   onClick={() => onInspectEntity(activeRow.entityRef)}
-                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#B8965A]/55 bg-[#1F2229]/80 px-3 py-2 text-xs font-medium text-[#F4EFE6] hover:border-[#B8965A] cursor-pointer shrink-0 whitespace-nowrap"
+                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#B8965A]/55 bg-[#41372E]/80 px-3 py-2 text-xs font-medium text-[#F4EFE6] hover:border-[#B8965A] cursor-pointer shrink-0 whitespace-nowrap"
                 >
                   <span>Inspect</span>
                   <ArrowUpRight className="h-3.5 w-3.5 text-[#B8965A]" />
@@ -1282,7 +1263,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
               </div>
 
               <div className="grid grid-cols-2 gap-2.5 pt-1">
-                <div className="rounded-xl border border-white/10 bg-[#1F2229]/75 px-3 py-2">
+                <div className="rounded-xl border border-white/10 bg-[#41372E]/75 px-3 py-2">
                   <p className="text-[10px] text-[#F4EFE6]/60">D1 Position</p>
                   <p className="ci-display text-[15px] font-semibold text-[#F4EFE6]">
                     {activeRow.fullSign} · H{activeRow.house ?? '—'}
@@ -1292,7 +1273,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                   </p>
                 </div>
 
-                <div className="rounded-xl border border-white/10 bg-[#1F2229]/75 px-3 py-2">
+                <div className="rounded-xl border border-white/10 bg-[#41372E]/75 px-3 py-2">
                   <p className="text-[10px] text-[#F4EFE6]/60">
                     {activeRow.isNode ? 'Nodal Model' : 'Shadbala vs BPHS'}
                   </p>
@@ -1312,7 +1293,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                   </p>
                 </div>
 
-                <div className="rounded-xl border border-white/10 bg-[#1F2229]/75 px-3 py-2">
+                <div className="rounded-xl border border-white/10 bg-[#41372E]/75 px-3 py-2">
                   <p className="text-[10px] text-[#F4EFE6]/60">Nakshatra &amp; Pada</p>
                   <p className="text-[13px] font-semibold text-[#F4EFE6] truncate">
                     {activeRow.nakshatra}
@@ -1323,7 +1304,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                   </p>
                 </div>
 
-                <div className="rounded-xl border border-white/10 bg-[#1F2229]/75 px-3 py-2">
+                <div className="rounded-xl border border-white/10 bg-[#41372E]/75 px-3 py-2">
                   <p className="text-[10px] text-[#F4EFE6]/60">Dignity &amp; D9</p>
                   <p className="text-[13px] font-semibold text-[#F4EFE6] truncate">
                     {activeRow.dignity}
@@ -1438,7 +1419,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                         }}
                         className={`min-h-[28px] rounded-md px-2 py-0.5 text-[11px] font-medium cursor-pointer ${
                           activeOverlayRows.length === 0
-                            ? 'bg-[#1F2229] text-[#F4EFE6]'
+                            ? 'bg-[#41372E] text-[#F4EFE6]'
                             : 'bg-[#EBE5DA] text-[#716B60] hover:text-[#302E29]'
                         }`}
                       >
@@ -1626,7 +1607,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                     onClick={() => setExplorerTab(t.id)}
                     className={`min-h-[36px] rounded-lg px-3 py-1.5 text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                       active
-                        ? 'bg-[#1F2229] text-[#F4EFE6]'
+                        ? 'bg-[#41372E] text-[#F4EFE6]'
                         : 'bg-[#EBE5DA]/75 text-[#5C5449] hover:text-[#302E29]'
                     }`}
                   >
@@ -2257,7 +2238,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                     onClick={() => setSelectedPlanet(p.name)}
                     className={`min-h-[34px] rounded-lg px-2.5 py-1 text-xs font-medium cursor-pointer ${
                       p.name === activeRow.name
-                        ? 'bg-[#1F2229] text-[#F4EFE6]'
+                        ? 'bg-[#41372E] text-[#F4EFE6]'
                         : 'bg-[#EBE5DA] text-[#716B60] hover:text-[#302E29]'
                     }`}
                   >
@@ -2276,7 +2257,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                       onClick={() => toggleComparedEntity(activeRow.entityRef)}
                       className={`min-h-[34px] inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-medium ${
                         isPinned
-                          ? 'border-[#1F2229] bg-[#1F2229] text-[#F4EFE6] cursor-pointer'
+                          ? 'border-[#41372E] bg-[#41372E] text-[#F4EFE6] cursor-pointer'
                           : disablePin
                           ? 'border-[#DED6C8] text-[#8B8275]/50 cursor-not-allowed'
                           : 'border-[#DED6C8] bg-[#F7F4EE] text-[#302E29] hover:border-[#B8965A] cursor-pointer'
@@ -2350,7 +2331,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                           }}
                           className={`min-h-[28px] rounded-md px-2 py-0.5 text-[11px] font-medium cursor-pointer ${
                             activeOverlayRows.length === 0
-                              ? 'bg-[#1F2229] text-[#F4EFE6]'
+                              ? 'bg-[#41372E] text-[#F4EFE6]'
                               : 'bg-[#EBE5DA] text-[#716B60] hover:text-[#302E29]'
                           }`}
                         >

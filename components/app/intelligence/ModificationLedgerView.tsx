@@ -316,7 +316,7 @@ const ModificationLedgerView: React.FC<ModificationLedgerViewProps> = ({
               <div
                 className={`rounded-xl border p-3.5 flex flex-col gap-1.5 ${
                   isObservatoryResidual
-                    ? 'border-[#292D36] bg-[#1F2229] text-[#F4EFE6]'
+                    ? 'border-[#4E4237] bg-[#41372E] text-[#F4EFE6]'
                     : `bg-[#FDFBF7] ${mechTone.border}`
                 }`}
               >

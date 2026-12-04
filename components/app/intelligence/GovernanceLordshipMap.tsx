@@ -224,7 +224,7 @@ const GovernanceLordshipMap: React.FC<GovernanceLordshipMapProps> = ({
                 (hoveredHouse !== null && hoveredHouse !== hNum);
 
               const stroke = hub.isLagnesh
-                ? '#1F2229'
+                ? '#41372E'
                 : hub.isYogakaraka
                 ? '#477D64'
                 : isDusthana
@@ -261,14 +261,14 @@ const GovernanceLordshipMap: React.FC<GovernanceLordshipMapProps> = ({
               (hoveredHouse !== null && !hub.governedHouses.includes(hoveredHouse));
 
             const boxStroke = hub.isLagnesh
-              ? '#1F2229'
+              ? '#41372E'
               : hub.isYogakaraka
               ? '#477D64'
               : active
               ? '#B8965A'
               : '#DED6C8';
             const boxFill = hub.isLagnesh
-              ? '#1F2229'
+              ? '#41372E'
               : active
               ? '#EBE5DA'
               : '#FDFBF7';
@@ -439,7 +439,7 @@ const GovernanceLordshipMap: React.FC<GovernanceLordshipMapProps> = ({
       <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#716B60]">
         <div className="flex flex-wrap items-center gap-3">
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2 w-4 rounded-sm bg-[#1F2229]" />
+            <span className="h-2 w-4 rounded-sm bg-[#41372E]" />
             <span>Lagnesh</span>
           </span>
           <span className="inline-flex items-center gap-1.5">

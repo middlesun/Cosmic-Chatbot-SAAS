@@ -354,19 +354,13 @@ const AnalyticalSidebarNav: React.FC<AnalyticalSidebarNavProps> = ({
                                 isActive
                                   ? isLabCategory
                                     ? 'bg-[#5D3A58] font-semibold text-[#FAF7F2]'
-                                    : 'bg-[#1F2229] font-semibold text-[#F4EFE6]'
+                                    : 'bg-[#41372E] font-semibold text-[#F4EFE6]'
                                   : isLabCategory
                                   ? 'font-medium text-[#5D3A58]/85 hover:bg-[#F6EEF4]'
                                   : 'font-medium text-[#5C5449] hover:bg-[#E2D9C9]/70 hover:text-[#302E29]'
                               }`}
                             >
-                              {isActive && !isLabCategory && (
-                                <span
-                                  aria-hidden="true"
-                                  className="absolute left-0.5 top-1.5 bottom-1.5 w-[2.5px] rounded-full bg-[#B8965A]"
-                                />
-                              )}
-                              <span className={`truncate ${isActive && !isLabCategory ? 'pl-1.5' : 'pl-0.5'}`}>
+                              <span className="truncate pl-0.5">
                                 {view.label}
                               </span>
                             </button>
@@ -392,7 +386,7 @@ const AnalyticalSidebarNav: React.FC<AnalyticalSidebarNavProps> = ({
           <div
             aria-hidden="true"
             onClick={onCloseMobileDrawer}
-            className="fixed inset-0 bg-[#1F2229]/35 backdrop-blur-[1px]"
+            className="fixed inset-0 bg-[#41372E]/35 backdrop-blur-[1px]"
           />
 
           <aside

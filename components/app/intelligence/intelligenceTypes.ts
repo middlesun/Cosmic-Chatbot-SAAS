@@ -738,7 +738,7 @@ export const INTELLIGENCE_PILLARS: readonly IntelligencePillarDef[] = [
         label: 'Period-Lord Deliverability & Windows',
         title: 'Period-Lord Natal Backing & Activation Windows',
         plainEnglish: 'Natal strength and deliverability backing of active Dasha lords plus core/envelope windows',
-        sliceKey: 'deliverability',
+        sliceKey: 'temporal',
         rendererViewId: 'pathways',
         archetype: 'entity_explorer',
         presetLens: 'period_lords',

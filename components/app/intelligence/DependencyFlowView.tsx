@@ -280,7 +280,7 @@ const DependencyFlowView: React.FC<DependencyFlowViewProps> = ({
   };
 
   const chainSummaryBar = focusedNode ? (
-    <div className="border-t border-[#DED6C8] bg-[#1F2229] text-[#F4EFE6] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+    <div className="border-t border-[#DED6C8] bg-[#41372E] text-[#F4EFE6] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
       <div className="min-w-0 flex-1 space-y-1">
         <div className="flex flex-wrap items-center gap-1.5 font-['JetBrains_Mono',monospace] text-[11px]">
           <span className="text-[#B8965A] uppercase tracking-wider">Chain Trace</span>
@@ -314,7 +314,7 @@ const DependencyFlowView: React.FC<DependencyFlowViewProps> = ({
           <button
             type="button"
             onClick={() => onSelectEntity(focusedNode.entityRef)}
-            className="min-h-[34px] rounded-lg bg-[#B8965A] px-3 py-1 text-[11px] font-semibold text-[#1F2229] hover:bg-[#C9A86B] cursor-pointer"
+            className="min-h-[34px] rounded-lg bg-[#B8965A] px-3 py-1 text-[11px] font-semibold text-[#41372E] hover:bg-[#C9A86B] cursor-pointer"
           >
             Inspect Lineage ↗
           </button>
@@ -494,7 +494,7 @@ const DependencyFlowView: React.FC<DependencyFlowViewProps> = ({
               ? '#477D64'
               : '#B8965A';
             const fill = isFocused
-              ? '#1F2229'
+              ? '#41372E'
               : isUpstream || isDownstream
               ? '#EFE7D8'
               : '#FDFBF7';
@@ -595,7 +595,7 @@ const DependencyFlowView: React.FC<DependencyFlowViewProps> = ({
                   onClick={() => handleNodeActivate(node)}
                   className={`min-h-[48px] rounded-xl border px-3.5 py-2.5 text-left transition-colors cursor-pointer ${
                     isFocused
-                      ? 'border-[#1F2229] bg-[#1F2229] text-[#F4EFE6]'
+                      ? 'border-[#41372E] bg-[#41372E] text-[#F4EFE6]'
                       : isUpstream || isDownstream
                       ? 'border-[#B8965A] bg-[#EFE7D8]/70 text-[#302E29]'
                       : node.isBottleneck
@@ -732,7 +732,7 @@ const DependencyFlowView: React.FC<DependencyFlowViewProps> = ({
               onClick={() => setMobileMode('chain')}
               className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-medium cursor-pointer ${
                 mobileMode === 'chain'
-                  ? 'bg-[#1F2229] text-[#F4EFE6]'
+                  ? 'bg-[#41372E] text-[#F4EFE6]'
                   : 'text-[#5C5449]'
               }`}
             >
@@ -744,7 +744,7 @@ const DependencyFlowView: React.FC<DependencyFlowViewProps> = ({
               onClick={() => setMobileMode('graph')}
               className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-medium cursor-pointer ${
                 mobileMode === 'graph'
-                  ? 'bg-[#1F2229] text-[#F4EFE6]'
+                  ? 'bg-[#41372E] text-[#F4EFE6]'
                   : 'text-[#5C5449]'
               }`}
             >

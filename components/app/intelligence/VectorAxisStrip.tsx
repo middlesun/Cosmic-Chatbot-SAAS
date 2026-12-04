@@ -2,6 +2,11 @@ import React from 'react';
 import { ArrowUpRight } from 'lucide-react';
 import Tooltip from '../Tooltip';
 import AvailabilityStateBadge from './AvailabilityStateBadge';
+import {
+  ALL_CANONICAL_AXIS_LABELS,
+  normalizeCanonicalAxisId,
+  resolveCanonicalAxisLabel,
+} from './canonicalAxes';
 import { formatTrustCeiling, humanizeCopyText } from './humanizeIntelligence';
 
 export interface VectorAxisItem {
@@ -27,33 +32,18 @@ export interface VectorAxisStripProps {
   isLabMode?: boolean;
 }
 
-const HUMAN_AXIS_NAMES: Record<string, string> = {
-  'PH-D01': 'Intrinsic Capacity',
-  'PH-D02': 'Positional Integrity',
-  'PH-D03': 'Operating Condition',
-  'PH-D04': 'Dependency Integrity',
-  'PH-D05': 'Divisional Support',
-  'AH-D01': 'Lagna Sign Purity',
-  'AH-D02': 'Lagnesh Condition',
-  'AH-D03': 'Angular Strength',
-  'AH-D04': 'Benefic Protection',
-  'AH-D05': 'Affliction Exposure',
-  'AH-D06': 'Nakshatra Stability',
-  'AH-D07': 'Navamsa Congruence',
-  'AH-D08': 'Boundary Margin',
-};
-
 function clamp01(val: number): number {
   if (!Number.isFinite(val)) return 0;
   return Math.max(0, Math.min(1, val));
 }
 
 function resolveHumanAxisName(axis: VectorAxisItem): string {
-  const byId = HUMAN_AXIS_NAMES[axis.id];
+  const normId = normalizeCanonicalAxisId(axis.id);
+  const byId = ALL_CANONICAL_AXIS_LABELS[normId];
   if (byId) return byId;
   const raw = axis.label || axis.id;
-  if (HUMAN_AXIS_NAMES[raw]) return HUMAN_AXIS_NAMES[raw];
-  return raw.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+  if (ALL_CANONICAL_AXIS_LABELS[raw]) return ALL_CANONICAL_AXIS_LABELS[raw];
+  return resolveCanonicalAxisLabel(normId, raw);
 }
 
 const VectorAxisStrip: React.FC<VectorAxisStripProps> = ({

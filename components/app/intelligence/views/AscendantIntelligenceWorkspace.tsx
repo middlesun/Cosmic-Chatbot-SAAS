@@ -14,6 +14,7 @@ import MultiaxisRadarChart, {
 } from '../MultiaxisRadarChart';
 import { EntityExplorerArchetype } from '../PageArchetypeShells';
 import VectorAxisStrip, { type VectorAxisItem } from '../VectorAxisStrip';
+import { AHI_AXIS_META } from '../canonicalAxes';
 import {
   formatFingerprintBadge,
   formatTrustCeiling,
@@ -56,60 +57,6 @@ const ASCENDANT_TABS: Array<{
   { pillar: 'ascendant', view: 'ascendant-health', label: 'Ascendant Health (8D AHI)' },
   { pillar: 'ascendant', view: 'kendra-trikona-architecture', label: 'Kendra & Trikona' },
 ];
-
-const AHI_AXIS_META: Record<
-  string,
-  { label: string; shortLabel: string; polarity: 'support' | 'constraint'; desc: string }
-> = {
-  'AH-D01': {
-    label: 'Lagna Sign Purity',
-    shortLabel: 'Sign Purity',
-    polarity: 'support',
-    desc: 'Rising sign integrity and environmental framing of House 1.',
-  },
-  'AH-D02': {
-    label: 'Lagnesh Condition',
-    shortLabel: 'Lagnesh',
-    polarity: 'support',
-    desc: 'Ascendant lord capacity, dignity, and operational readiness.',
-  },
-  'AH-D03': {
-    label: 'Angular Strength',
-    shortLabel: 'Angular',
-    polarity: 'support',
-    desc: 'First-house Bhavabala, Sarvashtakavarga bindus, and Kendra anchor.',
-  },
-  'AH-D04': {
-    label: 'Benefic Protection',
-    shortLabel: 'Protection',
-    polarity: 'support',
-    desc: 'Natural benefic occupancy, Drishti, and directional support on Lagna.',
-  },
-  'AH-D05': {
-    label: 'Affliction Exposure',
-    shortLabel: 'Affliction',
-    polarity: 'constraint',
-    desc: 'Direct malefic pressure, nodal contact, or dusthana friction (constraint polarity — elevated values appear in terracotta).',
-  },
-  'AH-D06': {
-    label: 'Nakshatra Stability',
-    shortLabel: 'Nakshatra',
-    polarity: 'support',
-    desc: 'Rising Nakshatra ruler backing and lunar-stellar alignment.',
-  },
-  'AH-D07': {
-    label: 'Navamsa Congruence',
-    shortLabel: 'Navamsa',
-    polarity: 'support',
-    desc: 'Harmonic D9 alignment corroborating D1 Lagna and Lagnesh.',
-  },
-  'AH-D08': {
-    label: 'Boundary Margin',
-    shortLabel: 'Boundary',
-    polarity: 'support',
-    desc: 'Angular distance of the rising degree from sign, nakshatra, and Sandhi cusps.',
-  },
-};
 
 export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorkspaceProps> = ({
   destination,
@@ -511,7 +458,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
   );
 
   const heroBanner = (
-    <section className="rounded-3xl bg-gradient-to-br from-[#1F2229] to-[#292D36] p-5 sm:p-6 text-[#F4EFE6] space-y-4">
+    <section className="rounded-3xl bg-gradient-to-br from-[#41372E] to-[#4E4237] p-5 sm:p-6 text-[#F4EFE6] space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="space-y-1">
           <p className="text-[11px] uppercase tracking-wider text-[#B8965A] font-medium">
@@ -948,7 +895,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
                 onClick={() => setSelectedPillarHouse(hNum)}
                 className={`rounded-2xl border p-3.5 text-left transition-colors cursor-pointer space-y-1.5 ${
                   selected
-                    ? 'border-[#1F2229] bg-[#1F2229] text-[#F4EFE6]'
+                    ? 'border-[#41372E] bg-[#41372E] text-[#F4EFE6]'
                     : 'border-[#DED6C8] bg-[#FDFBF7] hover:border-[#A68B5E]'
                 }`}
               >
@@ -1124,7 +1071,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
         {quickNav}
 
         {/* Level 1 Dark Health Telemetry Anchor */}
-        <section className="rounded-3xl bg-gradient-to-br from-[#1F2229] to-[#292D36] p-5 sm:p-6 text-[#F4EFE6] space-y-4">
+        <section className="rounded-3xl bg-gradient-to-br from-[#41372E] to-[#4E4237] p-5 sm:p-6 text-[#F4EFE6] space-y-4">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="space-y-1">
               <p className="font-['JetBrains_Mono',monospace] text-[10.5px] uppercase tracking-wider text-[#B8965A]">
@@ -1833,7 +1780,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
             <button
               type="button"
               onClick={() => onNavigateView('ascendant', 'ascendant-health')}
-              className="min-h-[38px] whitespace-nowrap shrink-0 rounded-xl bg-[#1F2229] px-3.5 py-1.5 font-medium text-[#F4EFE6] hover:bg-[#292D36] cursor-pointer"
+              className="min-h-[38px] whitespace-nowrap shrink-0 rounded-xl bg-[#41372E] px-3.5 py-1.5 font-medium text-[#F4EFE6] hover:bg-[#4E4237] cursor-pointer"
             >
               Open 8D Ascendant Health →
             </button>

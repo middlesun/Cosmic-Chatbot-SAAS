@@ -54,7 +54,7 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
   onNavigateView,
 }) => {
   const activeDestId = destination?.id || 'sign-occupancy-governance';
-  const { getCachedSlice, loadSlice } = useIntelligence();
+  const { getCachedSlice, loadSlice, houseFrame } = useIntelligence();
 
   const isBoundaryView = activeDestId === 'degree-boundary-analysis';
 
@@ -648,7 +648,7 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
         {quickNav}
 
         {moonRow && (
-          <section className="rounded-3xl bg-gradient-to-br from-[#1F2229] to-[#292D36] p-5 sm:p-6 text-[#F4EFE6] flex flex-wrap items-center justify-between gap-4">
+          <section className="rounded-3xl bg-gradient-to-br from-[#41372E] to-[#4E4237] p-5 sm:p-6 text-[#F4EFE6] flex flex-wrap items-center justify-between gap-4">
             <div className="space-y-1 min-w-0 flex-1">
               <p className="text-[11px] uppercase tracking-wider text-[#B8965A]">
                 <JyotishTerm term="Nakshatra">Janma Nakshatra</JyotishTerm> · Lunar Mansion &amp; Vimshottari Starting Clock
@@ -849,6 +849,12 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
   return (
     <div className="space-y-5">
       {quickNav}
+
+      {houseFrame !== 'whole_sign' && (
+        <div className="rounded-2xl border border-[#DED6C8] bg-[#F1ECE3]/70 px-4 py-2.5 text-xs text-[#5C5449]">
+          <strong className="text-[#3D3830]">Sign-Frame Canonical:</strong> Sidereal Rashis, planetary degrees, Nakshatra padas, and 12-sign lords remain Rashi-canonical, while house placements (H1–H12) and hemisphere counts reflect the active {humanize(houseFrame)} frame.
+        </div>
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
         <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3">

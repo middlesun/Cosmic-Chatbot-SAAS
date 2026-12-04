@@ -223,7 +223,7 @@ const RankedBenchmarkStrip: React.FC<RankedBenchmarkStripProps> = ({
                         }
                         className={`min-h-[40px] min-w-[40px] sm:min-h-[32px] sm:min-w-[32px] inline-flex items-center justify-center rounded-lg border transition-colors cursor-pointer ${
                           isPinned
-                            ? 'bg-[#1F2229] border-[#1F2229] text-[#F4EFE6]'
+                            ? 'bg-[#41372E] border-[#41372E] text-[#F4EFE6]'
                             : 'bg-transparent border-[#DED6C8] text-[#716B60] hover:border-[#B8965A] hover:text-[#302E29]'
                         }`}
                       >

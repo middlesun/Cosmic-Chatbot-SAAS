@@ -184,9 +184,9 @@ const Tooltip: React.FC<TooltipProps> = ({
               zIndex: 320,
               visibility: pos ? 'visible' : 'hidden',
             }}
-            className={`pointer-events-none select-none ${maxWidthClassName} rounded-xl border border-[#B8965A]/35 bg-[#1F2229]/95 backdrop-blur-sm px-3 py-1.5 ${
+            className={`pointer-events-none select-none ${maxWidthClassName} rounded-xl border border-[#B8965A]/35 bg-[#41372E]/95 backdrop-blur-sm px-3 py-1.5 ${
               align === 'left' ? 'text-left' : 'text-center'
-            } font-['Plus_Jakarta_Sans',sans-serif] text-[11.5px] font-normal leading-relaxed text-[#F4EFE6] shadow-[0_14px_32px_-8px_rgba(31,34,41,0.48)] ${
+            } font-['Plus_Jakarta_Sans',sans-serif] text-[11.5px] font-normal leading-relaxed text-[#F4EFE6] shadow-[0_14px_32px_-8px_rgba(65,55,46,0.48)] ${
               pos?.resolvedPlacement === 'bottom'
                 ? 'animate-cc-dropdown-down'
                 : 'animate-cc-dropdown-up'
@@ -197,7 +197,7 @@ const Tooltip: React.FC<TooltipProps> = ({
               <span
                 aria-hidden="true"
                 style={arrowStyle}
-                className={`absolute h-2 w-2 rotate-45 bg-[#1F2229] border-[#B8965A]/35 ${arrowClasses}`}
+                className={`absolute h-2 w-2 rotate-45 bg-[#41372E] border-[#B8965A]/35 ${arrowClasses}`}
               />
             )}
           </div>,

@@ -772,7 +772,7 @@ export const FunctionalIntelligenceWorkspace: React.FC<
     roleBucketCounts.yoga_karaka + roleBucketCounts.functional_benefic;
 
   const observatoryHeader = (
-    <section className="rounded-3xl border border-[#292D36] bg-gradient-to-br from-[#1F2229] to-[#292D36] p-4 sm:p-5 text-[#F4EFE6] space-y-3">
+    <section className="rounded-3xl border border-[#4E4237] bg-gradient-to-br from-[#41372E] to-[#4E4237] p-4 sm:p-5 text-[#F4EFE6] space-y-3">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-1 min-w-0 flex-1">
           <p className="font-['JetBrains_Mono',monospace] text-[10.5px] uppercase tracking-wider text-[#B8965A]">
@@ -1020,7 +1020,7 @@ export const FunctionalIntelligenceWorkspace: React.FC<
                   key={bucketKey}
                   className={`rounded-2xl border p-3.5 transition-colors space-y-2 ${
                     isActive
-                      ? 'border-[#1F2229] bg-[#EBE5DA]/65'
+                      ? 'border-[#41372E] bg-[#EBE5DA]/65'
                       : 'border-[#DED6C8] bg-[#FDFBF7]'
                   }`}
                 >
@@ -1085,7 +1085,7 @@ export const FunctionalIntelligenceWorkspace: React.FC<
                     onClick={() => setPlanetFilter(pl)}
                     className={`min-h-[36px] sm:min-h-[30px] rounded-lg px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer ${
                       planetFilter === pl
-                        ? 'bg-[#1F2229] text-[#F4EFE6]'
+                        ? 'bg-[#41372E] text-[#F4EFE6]'
                         : 'border border-[#DED6C8] bg-[#FAF7F2] text-[#716B60] hover:text-[#302E29]'
                     }`}
                   >
@@ -1508,7 +1508,7 @@ export const FunctionalIntelligenceWorkspace: React.FC<
                 onClick={() => setPrereqFilter(f.id)}
                 className={`min-h-[36px] sm:min-h-[30px] rounded-lg px-3 py-1 font-medium transition-colors cursor-pointer ${
                   prereqFilter === f.id
-                    ? 'bg-[#1F2229] text-[#F4EFE6]'
+                    ? 'bg-[#41372E] text-[#F4EFE6]'
                     : 'border border-[#DED6C8] bg-[#FAF7F2] text-[#716B60] hover:text-[#302E29]'
                 }`}
               >

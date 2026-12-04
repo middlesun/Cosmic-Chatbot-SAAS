@@ -382,7 +382,7 @@ export const HouseIntelligenceWorkspace: React.FC<HouseIntelligenceWorkspaceProp
                 onClick={() => setHouseFrame(opt.id)}
                 className={`min-h-[36px] rounded-lg px-2.5 py-1 text-[11.5px] font-medium whitespace-nowrap transition-colors cursor-pointer ${
                   active
-                    ? 'bg-[#1F2229] text-[#F4EFE6]'
+                    ? 'bg-[#41372E] text-[#F4EFE6]'
                     : 'text-[#5C5449] hover:text-[#302E29]'
                 }`}
               >
@@ -575,7 +575,7 @@ export const HouseIntelligenceWorkspace: React.FC<HouseIntelligenceWorkspaceProp
         className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] overflow-hidden"
       >
         {/* Level 1 Dark Tearsheet Header */}
-        <div className="bg-gradient-to-br from-[#1F2229] to-[#292D36] p-5 sm:p-6 text-[#F4EFE6] space-y-4">
+        <div className="bg-gradient-to-br from-[#41372E] to-[#4E4237] p-5 sm:p-6 text-[#F4EFE6] space-y-4">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="space-y-1">
               <p className="font-['JetBrains_Mono',monospace] text-[10.5px] uppercase tracking-wider text-[#B8965A]">
@@ -665,7 +665,7 @@ export const HouseIntelligenceWorkspace: React.FC<HouseIntelligenceWorkspaceProp
                     onClick={() => handleSelectHouse(hn)}
                     className={`min-h-[36px] min-w-[38px] whitespace-nowrap shrink-0 rounded-lg px-2.5 py-1 font-['JetBrains_Mono',monospace] tabular-nums text-[11px] font-semibold cursor-pointer transition-colors ${
                       selected
-                        ? 'bg-[#1F2229] text-[#F4EFE6]'
+                        ? 'bg-[#41372E] text-[#F4EFE6]'
                         : 'border border-[#DED6C8] bg-[#FAF7F2] text-[#716B60] hover:border-[#B8965A] hover:text-[#302E29]'
                     }`}
                   >
@@ -902,7 +902,7 @@ export const HouseIntelligenceWorkspace: React.FC<HouseIntelligenceWorkspaceProp
               onClick={() => setShiftedBodiesOnly((p) => !p)}
               className={`min-h-[36px] rounded-xl px-3 py-1.5 text-[11.5px] font-medium cursor-pointer transition-colors ${
                 shiftedBodiesOnly
-                  ? 'bg-[#1F2229] text-[#F4EFE6]'
+                  ? 'bg-[#41372E] text-[#F4EFE6]'
                   : 'border border-[#DED6C8] bg-[#FAF7F2] text-[#5C5449] hover:border-[#B8965A]'
               }`}
             >
@@ -969,7 +969,7 @@ export const HouseIntelligenceWorkspace: React.FC<HouseIntelligenceWorkspaceProp
                         }}
                         className={`rounded-md px-2 py-0.5 font-semibold cursor-pointer ${
                           houseFrame === 'whole_sign'
-                            ? 'bg-[#1F2229] text-[#F4EFE6]'
+                            ? 'bg-[#41372E] text-[#F4EFE6]'
                             : 'bg-[#EBE5DA] text-[#302E29]'
                         }`}
                       >
@@ -985,7 +985,7 @@ export const HouseIntelligenceWorkspace: React.FC<HouseIntelligenceWorkspaceProp
                         }}
                         className={`rounded-md px-2 py-0.5 font-semibold cursor-pointer ${
                           houseFrame === 'sripati'
-                            ? 'bg-[#1F2229] text-[#F4EFE6]'
+                            ? 'bg-[#41372E] text-[#F4EFE6]'
                             : row.shiftsSripati
                             ? 'bg-[#B8965A]/25 text-[#7A5E21]'
                             : 'bg-[#EBE5DA] text-[#302E29]'
@@ -1003,7 +1003,7 @@ export const HouseIntelligenceWorkspace: React.FC<HouseIntelligenceWorkspaceProp
                         }}
                         className={`rounded-md px-2 py-0.5 font-semibold cursor-pointer ${
                           houseFrame === 'placidus'
-                            ? 'bg-[#1F2229] text-[#F4EFE6]'
+                            ? 'bg-[#41372E] text-[#F4EFE6]'
                             : row.shiftsKp
                             ? 'bg-[#B8965A]/25 text-[#7A5E21]'
                             : 'bg-[#EBE5DA] text-[#302E29]'
@@ -1172,7 +1172,7 @@ export const HouseIntelligenceWorkspace: React.FC<HouseIntelligenceWorkspaceProp
                 onClick={() => setOverviewViewMode(mode.id)}
                 className={`min-h-[36px] rounded-xl px-3 py-1.5 font-medium cursor-pointer transition-colors ${
                   overviewViewMode === mode.id
-                    ? 'bg-[#1F2229] text-[#F4EFE6]'
+                    ? 'bg-[#41372E] text-[#F4EFE6]'
                     : 'border border-[#DED6C8] bg-[#FAF7F2] text-[#5C5449] hover:border-[#A68B5E]'
                 }`}
               >
@@ -1372,7 +1372,7 @@ export const HouseIntelligenceWorkspace: React.FC<HouseIntelligenceWorkspaceProp
                   onClick={() => handleSelectHouse(hn)}
                   className={`min-h-[40px] whitespace-nowrap shrink-0 rounded-xl px-3.5 py-1.5 font-['JetBrains_Mono',monospace] tabular-nums text-xs font-medium cursor-pointer transition-colors ${
                     selected
-                      ? 'bg-[#1F2229] text-[#F4EFE6]'
+                      ? 'bg-[#41372E] text-[#F4EFE6]'
                       : 'border border-[#DED6C8] bg-[#FDFBF7] text-[#716B60] hover:border-[#A68B5E] hover:text-[#302E29]'
                   }`}
                 >

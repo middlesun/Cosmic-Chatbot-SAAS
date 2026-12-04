@@ -399,7 +399,7 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
   };
 
   // Helper to convert canonical Doshas directly into ModificationLedgerView entries
-  // Preserving 01 Original Condition -> I05 Cancellation / I06 Independent Support -> 05 Reconciled Residual (#1F2229)
+  // Preserving 01 Original Condition -> I05 Cancellation / I06 Independent Support -> 05 Reconciled Residual (#41372E)
   const buildDoshaLedgerEntries = (list: AnyRec[]): ModificationFlowEntry[] => {
     const unresolvedReqs = asArr(modData.unresolvedRequirements);
     const cirRecords = asArr(conflictsData.cirRecords).filter((c) => Boolean(c.unresolved));
@@ -596,7 +596,7 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
         {quickNav}
 
         {/* Level-1 Observatory Header */}
-        <section className="rounded-2xl bg-gradient-to-br from-[#1F2229] to-[#292D36] text-[#F4EFE6] p-5 flex flex-wrap items-center justify-between gap-4">
+        <section className="rounded-2xl bg-gradient-to-br from-[#41372E] to-[#4E4237] text-[#F4EFE6] p-5 flex flex-wrap items-center justify-between gap-4">
           <div className="space-y-1 max-w-2xl">
             <p className="font-['JetBrains_Mono',monospace] text-[10.5px] uppercase tracking-[0.14em] text-[#B8965A]">
               {lab ? 'Neecha Bhanga & I05 / I06 Audit' : 'Mitigation & Residual Condition Audit'}
@@ -619,7 +619,7 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
             <button
               type="button"
               onClick={() => onNavigateView('timing', 'period-lord-deliverability')}
-              className="min-h-[40px] rounded-xl bg-[#B8965A] px-3.5 py-1.5 text-xs font-semibold text-[#1F2229] hover:bg-[#C9A86B] cursor-pointer"
+              className="min-h-[40px] rounded-xl bg-[#B8965A] px-3.5 py-1.5 text-xs font-semibold text-[#41372E] hover:bg-[#C9A86B] cursor-pointer"
             >
               Period-Lord Activation →
             </button>
@@ -1022,7 +1022,7 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
         {quickNav}
 
         {/* Level-1 Charcoal Observatory Dosha Residual Summary Band */}
-        <section className="rounded-2xl bg-gradient-to-br from-[#1F2229] to-[#292D36] text-[#F4EFE6] p-5 sm:p-6 space-y-4">
+        <section className="rounded-2xl bg-gradient-to-br from-[#41372E] to-[#4E4237] text-[#F4EFE6] p-5 sm:p-6 space-y-4">
           <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#F4EFE6]/12 pb-4">
             <div className="space-y-1">
               <p className="font-['JetBrains_Mono',monospace] text-[10.5px] uppercase tracking-[0.14em] text-[#B8965A]">
@@ -1049,7 +1049,7 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
               <button
                 type="button"
                 onClick={() => onNavigateView('evidence', 'conflict-reconciliation')}
-                className="min-h-[40px] inline-flex items-center gap-1.5 rounded-xl bg-[#B8965A] px-3.5 py-1.5 text-xs font-semibold text-[#1F2229] hover:bg-[#C9A86B] cursor-pointer"
+                className="min-h-[40px] inline-flex items-center gap-1.5 rounded-xl bg-[#B8965A] px-3.5 py-1.5 text-xs font-semibold text-[#41372E] hover:bg-[#C9A86B] cursor-pointer"
               >
                 <span>Unresolved Conditions ({totalUnresolvedCount})</span>
                 <ArrowUpRight className="h-3.5 w-3.5" />
@@ -1125,7 +1125,7 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
                 onClick={() => setQualFilter(f.id)}
                 className={`min-h-[38px] rounded-lg px-3 py-1 text-xs font-medium cursor-pointer transition-colors ${
                   qualFilter === f.id
-                    ? 'bg-[#1F2229] text-[#F4EFE6]'
+                    ? 'bg-[#41372E] text-[#F4EFE6]'
                     : 'text-[#5C5449] hover:text-[#302E29]'
                 }`}
               >
@@ -1326,7 +1326,7 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
       {quickNav}
 
       {/* Level-1 Charcoal Observatory Yoga Summary Header */}
-      <section className="rounded-2xl bg-gradient-to-br from-[#1F2229] to-[#292D36] text-[#F4EFE6] p-5 sm:p-6 space-y-4">
+      <section className="rounded-2xl bg-gradient-to-br from-[#41372E] to-[#4E4237] text-[#F4EFE6] p-5 sm:p-6 space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#F4EFE6]/12 pb-4">
           <div className="space-y-1">
             <p className="font-['JetBrains_Mono',monospace] text-[10.5px] uppercase tracking-[0.14em] text-[#B8965A]">
@@ -1416,7 +1416,7 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
               onClick={() => setQualFilter(f.id)}
               className={`min-h-[38px] rounded-lg px-3 py-1 text-xs font-medium cursor-pointer transition-colors ${
                 qualFilter === f.id
-                  ? 'bg-[#1F2229] text-[#F4EFE6]'
+                  ? 'bg-[#41372E] text-[#F4EFE6]'
                   : 'text-[#5C5449] hover:text-[#302E29]'
               }`}
             >
