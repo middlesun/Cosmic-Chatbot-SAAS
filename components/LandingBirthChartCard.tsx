@@ -260,7 +260,7 @@ const LandingBirthChartCard: React.FC<LandingBirthChartCardProps> = ({
             shape="circle"
           />
           <div className="min-w-0 flex-1">
-            <p className="font-serif text-lg font-semibold text-[#3D3830] leading-tight truncate">
+            <p className="font-cc-display text-lg font-semibold tracking-[-0.015em] text-[#3D3830] leading-tight truncate">
               Chat with {companion.name}
             </p>
             <p className="text-xs text-[#8B8275] truncate">
@@ -282,7 +282,7 @@ const LandingBirthChartCard: React.FC<LandingBirthChartCardProps> = ({
               <Check className="h-3.5 w-3.5" />
               <span>Birth details saved</span>
             </div>
-            <h2 className="font-serif text-2xl sm:text-[28px] font-medium text-[#3D3830] leading-tight">
+            <h2 className="font-cc-display text-2xl sm:text-[26px] font-semibold tracking-[-0.018em] text-[#3D3830] leading-tight">
               {companion
                 ? `Sign in with Gmail to meet ${companion.name}`
                 : 'Continue with Gmail to unlock your chart'}
@@ -363,7 +363,7 @@ const LandingBirthChartCard: React.FC<LandingBirthChartCardProps> = ({
       ) : (
         <form onSubmit={handleFormSubmit} className="space-y-4">
           <div className="space-y-1">
-            <h2 className="font-serif text-2xl sm:text-[27px] font-medium text-[#3D3830] leading-tight">
+            <h2 className="font-cc-display text-2xl sm:text-[26px] font-semibold tracking-[-0.018em] text-[#3D3830] leading-tight">
               {companion
                 ? `Enter birth details to chat with ${companion.name}`
                 : 'Enter your birth details'}

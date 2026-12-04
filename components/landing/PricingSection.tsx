@@ -180,7 +180,7 @@ export const PricingSection: React.FC = () => {
                 Pricing
               </span>
               <h2
-                className="font-['Cormorant_Garamond',serif] text-[clamp(2rem,4.2vw,3.35rem)] font-medium leading-[1.08] tracking-tight text-[#3D3830]"
+                className="font-cc-display text-[clamp(2rem,4.2vw,3.35rem)] font-semibold leading-[1.08] tracking-[-0.022em] text-[#3D3830]"
                 style={{ textWrap: 'balance' }}
               >
                 Simple plans &amp; Credit Points
@@ -217,7 +217,7 @@ export const PricingSection: React.FC = () => {
         <div className="space-y-6">
           <EditorialReveal>
             <div className="space-y-1">
-              <h3 className="font-['Cormorant_Garamond',serif] text-2xl sm:text-3xl font-medium text-[#3D3830]">
+              <h3 className="font-cc-display text-2xl sm:text-3xl font-semibold tracking-[-0.02em] text-[#3D3830]">
                 Membership Plans
               </h3>
               <p className="text-xs sm:text-sm text-[#5C5449]">
@@ -256,7 +256,7 @@ export const PricingSection: React.FC = () => {
                       </div>
 
                       <div>
-                        <h4 className="font-['Cormorant_Garamond',serif] text-2xl font-medium text-[#3D3830]">
+                        <h4 className="font-cc-display text-2xl font-semibold tracking-[-0.015em] text-[#3D3830]">
                           {tier.name}
                         </h4>
                         <p className="mt-2 font-['DM_Sans',sans-serif] tabular-nums text-2xl font-medium text-[#3D3830]">
@@ -308,7 +308,7 @@ export const PricingSection: React.FC = () => {
         <div className="space-y-6 pt-4 border-t border-[#3D3830]/10">
           <EditorialReveal>
             <div className="space-y-1">
-              <h3 className="font-['Cormorant_Garamond',serif] text-2xl sm:text-3xl font-medium text-[#3D3830]">
+              <h3 className="font-cc-display text-2xl sm:text-3xl font-semibold tracking-[-0.02em] text-[#3D3830]">
                 Top Up Credit Points
               </h3>
               <p className="text-xs sm:text-sm text-[#5C5449]">

@@ -25,7 +25,7 @@ const ComingSoonPage: React.FC<ComingSoonPageProps> = ({ onUnlock }) => {
   return (
     <div className="min-h-[100dvh] bg-[#FAF7F2] text-[#3D3830] flex flex-col justify-between px-4 sm:px-6 py-8 font-['Plus_Jakarta_Sans',sans-serif]">
       <header className="mx-auto w-full max-w-5xl flex items-center justify-between">
-        <span className="font-['Cormorant_Garamond',serif] text-2xl font-medium tracking-tight text-[#3D3830] whitespace-nowrap">
+        <span className="font-cc-display text-xl font-semibold tracking-[-0.02em] text-[#3D3830] whitespace-nowrap">
           Cosmic Council
         </span>
       </header>
@@ -38,7 +38,7 @@ const ComingSoonPage: React.FC<ComingSoonPageProps> = ({ onUnlock }) => {
 
           <div className="space-y-2">
             <p className="text-xs font-medium text-[#8B8275]">Private Preview</p>
-            <h1 className="font-['Cormorant_Garamond',serif] text-4xl sm:text-5xl font-medium text-[#3D3830] tracking-tight leading-tight">
+            <h1 className="font-cc-display text-4xl sm:text-5xl font-semibold text-[#3D3830] tracking-[-0.022em] leading-tight">
               Coming Soon
             </h1>
             <p className="text-sm text-[#5C5449] leading-relaxed">

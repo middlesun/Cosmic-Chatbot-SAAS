@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import {
   AlertCircle,
   ArrowDown,
@@ -1198,6 +1198,8 @@ const TAROT_REVERSED_THIRD_CARD_MEANING =
   'Ace of Wands (Reversed) · You already feel ready for something new, even if timing or confidence feels a little hesitant right now. Try one quiet step first instead of forcing a huge change.';
 
 const NewLandingPage: React.FC<NewLandingPageProps> = () => {
+  const location = useLocation();
+  const isHome22Route = location.pathname === '/home22';
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [openNavDropdown, setOpenNavDropdown] = useState<'products' | 'compare' | null>(null);
   const [mobileProductsOpen, setMobileProductsOpen] = useState(false);
@@ -1385,9 +1387,27 @@ const NewLandingPage: React.FC<NewLandingPageProps> = () => {
                 setOpenNavDropdown(null);
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               }}
-              className="text-sm font-medium text-[#3D3830] transition-colors duration-200 whitespace-nowrap shrink-0 py-1 border-b border-[#3D3830]/60"
+              className={`text-sm font-medium transition-colors duration-200 whitespace-nowrap shrink-0 py-1 border-b ${
+                !isHome22Route
+                  ? 'text-[#3D3830] border-[#3D3830]/60'
+                  : 'text-[#5C5449] hover:text-[#3D3830] border-transparent hover:border-[#3D3830]/40'
+              }`}
             >
               Home
+            </Link>
+            <Link
+              to="/home22"
+              onClick={() => {
+                setOpenNavDropdown(null);
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              className={`text-sm font-medium transition-colors duration-200 whitespace-nowrap shrink-0 py-1 border-b ${
+                isHome22Route
+                  ? 'text-[#3D3830] border-[#3D3830]/60'
+                  : 'text-[#5C5449] hover:text-[#3D3830] border-transparent hover:border-[#3D3830]/40'
+              }`}
+            >
+              Home22
             </Link>
             <button
               type="button"
@@ -1585,6 +1605,16 @@ const NewLandingPage: React.FC<NewLandingPageProps> = () => {
                 className="text-left font-medium text-[#3D3830] py-1.5"
               >
                 Home
+              </Link>
+              <Link
+                to="/home22"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+                className="text-left font-medium text-[#3D3830] py-1.5"
+              >
+                Home22
               </Link>
               <button
                 type="button"

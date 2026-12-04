@@ -13,7 +13,16 @@ import type { SanityArticleItem } from './lib/sanity';
 import AppRoutes from './components/app/AppRoutes';
 import FlagshipHomePage from './components/landing/FlagshipHomePage';
 import HomeLandingPage from './components/landing/HomeLandingPage';
-import NewLandingPage from './components/NewLandingPage';
+import Home22CopyLandingPage from './components/Home22CopyLandingPage';
+import TypographyWorkspacePage from './components/TypographyWorkspacePage';
+import {
+  applyDisplayFontToDocument,
+  DEFAULT_DISPLAY_PRESET_ID,
+  DISPLAY_FONT_STORAGE_KEY,
+} from './lib/typographyPresets';
+// Archived landing pages (disabled routes, preserved in components/archive/* for revival):
+// import Home22Archived from './components/archive/Home22Archived';
+// import Home23Archived from './components/archive/Home23Archived';
 import BlogPage from './components/BlogPage';
 import ComingSoonPage from './components/ComingSoonPage';
 import PrivacyPage from './components/PrivacyPage';
@@ -63,6 +72,15 @@ const App: React.FC = () => {
   const [sanityPosts, setSanityPosts] = useState<SanityArticleItem[]>([]);
   const [sanityLoaded, setSanityLoaded] = useState(false);
   const blogFetchedRef = React.useRef(false);
+
+  useEffect(() => {
+    try {
+      const savedPreset = localStorage.getItem(DISPLAY_FONT_STORAGE_KEY);
+      applyDisplayFontToDocument(savedPreset || DEFAULT_DISPLAY_PRESET_ID);
+    } catch {
+      applyDisplayFontToDocument(DEFAULT_DISPLAY_PRESET_ID);
+    }
+  }, []);
 
   useEffect(() => {
     if (!siteUnlocked) return;
@@ -121,6 +139,10 @@ const App: React.FC = () => {
       const target = hasError ? '/app/login' : '/app/home';
       return <Navigate to={`${target}${location.search}${location.hash}`} replace />;
     }
+  }
+
+  if (location.pathname === '/font-lab' || location.pathname === '/typography-workspace') {
+    return <TypographyWorkspacePage />;
   }
 
   if (!siteUnlocked) {
@@ -190,7 +212,7 @@ const App: React.FC = () => {
         element={
           <>
             {homeMetaTags}
-            <NewLandingPage
+            <Home22CopyLandingPage
               currency={currency}
               setCurrency={setCurrency}
               favorites={favorites}
@@ -213,6 +235,13 @@ const App: React.FC = () => {
           </>
         }
       />
+      <Route path="/font-lab" element={<TypographyWorkspacePage />} />
+      <Route path="/typography-workspace" element={<Navigate to="/font-lab" replace />} />
+      {/* Archived & Disabled: Home22 and Home23 redirect cleanly to / (see components/archive/README.md to revive) */}
+      <Route path="/home23" element={<Navigate to="/" replace />} />
+      <Route path="/home-23" element={<Navigate to="/" replace />} />
+      <Route path="/home22" element={<Navigate to="/" replace />} />
+      <Route path="/home-22" element={<Navigate to="/" replace />} />
       <Route path="/home-3" element={<Navigate to="/" replace />} />
       <Route path="/home-2" element={<Navigate to="/archive/home-2" replace />} />
       <Route
