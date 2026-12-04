@@ -908,6 +908,18 @@ function projectPlanetsSlice(
       return n >= 1 && n <= 12 ? n : null;
     };
 
+    const sbRecon =
+      compiledChart?.layerBMaster.shadbalaReconciliation?.data?.perPlanet?.find(
+        (r) => String(r.planet) === planet
+      ) ?? null;
+    const sbSrc = sbRecon?.provider ?? sbRecon?.legacyLocal ?? null;
+    const sbCheshta =
+      sbSrc && 'cheshtaBala' in sbSrc
+        ? sbSrc.cheshtaBala
+        : sbSrc && 'chestaBala' in sbSrc
+        ? sbSrc.chestaBala
+        : null;
+
     return {
       entityRef,
       planet,
@@ -936,6 +948,18 @@ function projectPlanetsSlice(
       },
       operating: q02Compact?.operatingCompact ?? null,
       shadbala: q02Compact?.shadbalaBphsVsModern ?? null,
+      shadbalaSixFold: sbSrc
+        ? {
+            sthanaBala: sbSrc.sthanaBala ?? null,
+            digBala: sbSrc.digBala ?? null,
+            kalaBala: sbSrc.kalaBala ?? null,
+            cheshtaBala: sbCheshta,
+            naisargikaBala: sbSrc.naisargikaBala ?? null,
+            drikBala: sbSrc.drikBala ?? null,
+            totalVirupas: sbSrc.totalVirupas ?? null,
+            source: sbRecon?.provider ? 'provider' : 'local',
+          }
+        : null,
       ashtakavargaAndVimshopaka: q02Compact?.bavAndVimshopaka ?? null,
       functionalOrientation: k03Ori
         ? {
@@ -1210,12 +1234,14 @@ function projectHousesSlice(
   houseFrame: ChartIntelligenceHouseFrame,
   laboratoryActive: boolean
 ): ProjectedSlicePayload {
-  const { compiledChart, k08, q07q08 } = engine;
+  const { compiledChart, k08, q07q08, q02, k01ToK07 } = engine;
   const vedic = compiledChart?.layerBMaster.frames.vedicLahiri.data;
   const bhava = compiledChart?.layerBMaster.frames.bhavaChalit.data;
   const kp = compiledChart?.layerBMaster.frames.kpPlacidus.data;
   const bhavabalaHouseStrengths =
     compiledChart?.layerBMaster.canonicalStrength?.focused_consumption?.houseStrengths ?? null;
+  const k06HouseRecords =
+    k01ToK07?.k06Structural?.natalStructuralSignature?.houseArchitecture?.houseRecords ?? null;
 
   const vedicPlanets = vedic?.planets ?? [];
   const bhavaPlanets = bhava?.planets ?? [];
@@ -1228,6 +1254,7 @@ function projectHousesSlice(
     const entityRef = `house:${houseNumber}`;
     const k08House = k08?.houseDeliverabilityProfiles[houseNumber];
     const q07HouseSummary = q07q08?.normalizedCanonical.houseSummaryByNumber[houseNumber];
+    const k06HouseRecord = k06HouseRecords?.[houseNumber];
     const vedicHouse = (vedic?.houses ?? []).find((h) => Number(h.house ?? h.houseNumber) === houseNumber);
     const kpCusp = (kp?.cusps ?? []).find((c) => Number(c.house ?? c.houseNumber) === houseNumber);
     const bhavaHouse = (bhava?.houses ?? []).find((h) => Number(h.house ?? h.houseNumber) === houseNumber);
@@ -1257,12 +1284,19 @@ function projectHousesSlice(
       .filter((p) => String(p.name) !== 'Ascendant')
       .map((p) => String(p.name));
 
+    const bhaveshaSubject = k08House?.bhaveshaSubject ?? q07HouseSummary?.lordPlanet ?? null;
+    const lordQ02Compact = bhaveshaSubject
+      ? q02?.normalizedCanonical.classicalPlanetsCompact[bhaveshaSubject as Q02ClassicalPlanet] ?? null
+      : null;
+
     return {
       houseNumber,
       entityRef,
       wholeSignName: k08House?.wholeSignName ?? (vedicHouse?.sign ? String(vedicHouse.sign) : null),
-      bhaveshaSubject: k08House?.bhaveshaSubject ?? q07HouseSummary?.lordPlanet ?? null,
+      bhaveshaSubject,
       bhaveshaPlacedInHouse: k08House?.framesPreserved.wholeSignLordPlacedInHouse ?? null,
+      bhaveshaCapacityRatio: lordQ02Compact?.shadbalaBphsVsModern.bphsUncappedRatio ?? null,
+      bhaveshaTotalRupas: lordQ02Compact?.shadbalaBphsVsModern.totalRupas ?? null,
       activeFrame: houseFrame,
       activeFrameSign:
         houseFrame === 'placidus'
@@ -1286,6 +1320,7 @@ function projectHousesSlice(
       savBindus,
       wholeSignOccupants,
       activeOccupants,
+      aspectingPlanets: k06HouseRecord?.aspectingPlanets ?? [],
       shiftedFromWholeSign:
         houseFrame === 'sripati'
           ? k08House?.framesPreserved.sripatiShiftedOccupants ?? []

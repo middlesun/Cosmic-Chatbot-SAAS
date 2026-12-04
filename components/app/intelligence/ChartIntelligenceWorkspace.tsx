@@ -194,24 +194,24 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
           onNavigate={handleNavigateCategory}
         />
 
-        <main className="flex-1 min-w-0 h-full min-h-0 overflow-y-auto bg-[#F7F4EE] px-4 py-5 sm:px-7 sm:py-6">
-          <div className="mx-auto max-w-[1180px] space-y-5 pb-10">
-            {/* Active View Heading */}
-            <div className="flex flex-wrap items-end justify-between gap-3 border-b border-[#DED6C8]/80 pb-4">
-              <div className="min-w-0 flex-1 space-y-1.5">
-                <p className="text-[12px] font-medium text-[#716B60]">
+        <main className="flex-1 min-w-0 h-full min-h-0 overflow-y-auto bg-[#F7F4EE] px-3.5 py-3.5 sm:px-6 sm:py-4">
+          <div className="mx-auto max-w-[1200px] space-y-4 pb-8">
+            {/* Compact Active View Heading */}
+            <div className="flex flex-wrap items-end justify-between gap-2.5 border-b border-[#DED6C8]/80 pb-2.5">
+              <div className="min-w-0 flex-1 space-y-0.5">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#716B60]">
                   {activePillar.label} / {activeView.label}
                 </p>
-                <h1 className="ci-display text-[26px] sm:text-[30px] font-semibold tracking-tight text-[#302E29] leading-tight [text-wrap:balance]">
+                <h1 className="ci-display text-[22px] sm:text-[26px] font-semibold tracking-tight text-[#302E29] leading-tight [text-wrap:balance]">
                   {activeView.title}
                 </h1>
-                <p className="text-[13px] text-[#716B60] leading-relaxed max-w-3xl">
+                <p className="text-[12.5px] text-[#5C5449] leading-snug max-w-3xl">
                   {activeView.plainEnglish}
                 </p>
               </div>
 
               {effectiveLabMode && summary?.cache && (
-                <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[11px] font-medium text-[#716B60] shrink-0">
+                <p className="font-['JetBrains_Mono',monospace] tabular-nums text-[10.5px] font-medium text-[#716B60] shrink-0">
                   {summary.cache.engineBundleVersion}
                 </p>
               )}

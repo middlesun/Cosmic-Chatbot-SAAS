@@ -8,6 +8,11 @@ export interface ModificationFlowEntry {
   entityLabel: string;
   mechanismLabel: string;
   mechanismType: 'I05_cancellation' | 'I06_independent_compensation' | 'attenuation' | 'none';
+  residualTone?: 'default' | 'observatory';
+  evidenceCount?: number;
+  unresolvedCount?: number;
+  onInspectEvidence?: () => void;
+  onInspectUnresolved?: () => void;
   originalCondition: {
     statusLabel: string;
     numericValue?: number | null;
@@ -66,7 +71,7 @@ const ModificationLedgerView: React.FC<ModificationLedgerViewProps> = ({
         : 'Independent Benefic Support',
     },
     { num: '04', label: 'Remaining Constraints' },
-    { num: '05', label: 'Residual State' },
+    { num: '05', label: 'Reconciled Residual' },
   ] as const;
   if (entries.length === 0) {
     return (
@@ -94,39 +99,74 @@ const ModificationLedgerView: React.FC<ModificationLedgerViewProps> = ({
         const step3Applied =
           entry.independentCompensation?.applied ??
           entry.mechanismType === 'I06_independent_compensation';
+        const isObservatoryResidual = entry.residualTone === 'observatory';
 
         return (
           <div
             key={entry.id}
-            className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-4 sm:p-5 space-y-3.5"
+            className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-4 sm:p-5 space-y-3.5"
           >
             {/* Header Row */}
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DED6C8]/80 pb-3">
               <div className="min-w-0 flex-1 space-y-0.5">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="ci-display text-[15px] font-semibold text-[#302E29]">
+                  <span className="ci-display text-[16px] font-semibold text-[#302E29]">
                     {entry.entityLabel}
                   </span>
                   <span className="text-[#DED6C8]">·</span>
                   <span
                     className={`inline-flex items-center gap-1.5 text-xs font-medium ${mechTone.cls}`}
                   >
-                    <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif]">{mechTone.glyph}</span>
+                    <span className="font-['JetBrains_Mono',monospace]">{mechTone.glyph}</span>
                     <span>{entry.mechanismLabel}</span>
                   </span>
                 </div>
               </div>
 
-              {entry.entityRef && onInspectEntity && (
-                <button
-                  type="button"
-                  onClick={() => onInspectEntity(entry.entityRef!)}
-                  className="inline-flex min-h-[32px] shrink-0 items-center gap-1 rounded-lg border border-[#DED6C8] bg-[#F7F4EE] px-2.5 py-1 text-[11px] font-medium text-[#302E29] hover:border-[#A68B5E] transition-colors cursor-pointer"
-                >
-                  <span>Inspect Lineage</span>
-                  <ArrowUpRight className="h-3 w-3 text-[#A68B5E]" />
-                </button>
-              )}
+              <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                {entry.onInspectEvidence && (
+                  <button
+                    type="button"
+                    onClick={entry.onInspectEvidence}
+                    className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-[#DED6C8] bg-[#FAF7F2] px-2.5 py-1 text-[11px] font-medium text-[#302E29] hover:border-[#B8965A] transition-colors cursor-pointer"
+                  >
+                    <span>
+                      Evidence
+                      {typeof entry.evidenceCount === 'number'
+                        ? ` (${entry.evidenceCount})`
+                        : ''}
+                    </span>
+                    <ArrowUpRight className="h-3 w-3 text-[#B8965A]" />
+                  </button>
+                )}
+
+                {entry.onInspectUnresolved && (
+                  <button
+                    type="button"
+                    onClick={entry.onInspectUnresolved}
+                    className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-[#C47C6E]/45 bg-[#FDFBF7] px-2.5 py-1 text-[11px] font-medium text-[#A65349] hover:border-[#A65349] transition-colors cursor-pointer"
+                  >
+                    <span>
+                      Unresolved Conditions
+                      {typeof entry.unresolvedCount === 'number'
+                        ? ` (${entry.unresolvedCount})`
+                        : ''}
+                    </span>
+                    <ArrowUpRight className="h-3 w-3 text-[#A65349]" />
+                  </button>
+                )}
+
+                {entry.entityRef && onInspectEntity && (
+                  <button
+                    type="button"
+                    onClick={() => onInspectEntity(entry.entityRef!)}
+                    className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-[#DED6C8] bg-[#F7F4EE] px-2.5 py-1 text-[11px] font-medium text-[#302E29] hover:border-[#B8965A] transition-colors cursor-pointer"
+                  >
+                    <span>Inspect Lineage</span>
+                    <ArrowUpRight className="h-3 w-3 text-[#B8965A]" />
+                  </button>
+                )}
+              </div>
             </div>
 
             {/* 5-Stage Modification Stepper */}
@@ -138,9 +178,9 @@ const ModificationLedgerView: React.FC<ModificationLedgerViewProps> = ({
               }`}
             >
               {/* 01 Original Condition */}
-              <div className="rounded-2xl border border-dashed border-[#C47C6E]/45 bg-[#F7F4EE] p-3.5 flex flex-col gap-1.5">
+              <div className="rounded-xl border border-dashed border-[#C47C6E]/55 bg-[#F7F4EE] p-3.5 flex flex-col gap-1.5">
                 <div className="flex items-center justify-between gap-1 text-[10.5px] font-semibold uppercase tracking-wider text-[#716B60]">
-                  <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[#A65349]">
+                  <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[#A65349]">
                     {stepLabels[0].num}
                   </span>
                   {!compact && <ArrowRight className="hidden lg:block h-3 w-3 text-[#C9C3B8]" />}
@@ -148,14 +188,14 @@ const ModificationLedgerView: React.FC<ModificationLedgerViewProps> = ({
                 <p className="text-[12px] font-semibold text-[#302E29] leading-snug">
                   {stepLabels[0].label}
                 </p>
-                <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[11.5px] font-medium text-[#A65349] capitalize">
+                <p className="font-['JetBrains_Mono',monospace] tabular-nums text-[11.5px] font-medium text-[#A65349] capitalize">
                   {entry.originalCondition.numericValue != null
                     ? `${Math.round(entry.originalCondition.numericValue * 100)}% · `
                     : ''}
                   {entry.originalCondition.statusLabel}
                 </p>
                 {entry.originalCondition.summary && (
-                  <p className="text-[11px] text-[#716B60] leading-relaxed">
+                  <p className="text-[11px] text-[#5C5449] leading-relaxed">
                     {entry.originalCondition.summary}
                   </p>
                 )}
@@ -163,15 +203,15 @@ const ModificationLedgerView: React.FC<ModificationLedgerViewProps> = ({
 
               {/* 02 Reinforcement / Cancellation */}
               <div
-                className={`rounded-2xl border p-3.5 flex flex-col gap-1.5 ${
+                className={`rounded-xl border p-3.5 flex flex-col gap-1.5 ${
                   step2Applied
-                    ? 'border-[#477D64]/40 bg-[#477D64]/[0.05]'
+                    ? 'border-[#477D64]/45 bg-[#477D64]/[0.05]'
                     : 'border-[#DED6C8] bg-[#F7F4EE]/60'
                 }`}
               >
                 <div className="flex items-center justify-between gap-1 text-[10.5px] font-semibold uppercase tracking-wider text-[#716B60]">
                   <span
-                    className={`font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums ${
+                    className={`font-['JetBrains_Mono',monospace] tabular-nums ${
                       step2Applied ? 'text-[#477D64]' : 'text-[#716B60]'
                     }`}
                   >
@@ -190,7 +230,7 @@ const ModificationLedgerView: React.FC<ModificationLedgerViewProps> = ({
                         (isLabMode ? 'I05 Cancellation Active' : 'Qualified Cancellation Active')}
                     </p>
                     {entry.reinforcementOrCancellation?.summary && (
-                      <p className="text-[11px] text-[#716B60] leading-relaxed">
+                      <p className="text-[11px] text-[#5C5449] leading-relaxed">
                         {entry.reinforcementOrCancellation.summary}
                       </p>
                     )}
@@ -207,7 +247,7 @@ const ModificationLedgerView: React.FC<ModificationLedgerViewProps> = ({
 
               {/* 03 Independent Compensation */}
               <div
-                className={`rounded-2xl border p-3.5 flex flex-col gap-1.5 ${
+                className={`rounded-xl border p-3.5 flex flex-col gap-1.5 ${
                   step3Applied
                     ? 'border-[#B99A53]/45 bg-[#B99A53]/[0.08]'
                     : 'border-[#DED6C8] bg-[#F7F4EE]/60'
@@ -215,7 +255,7 @@ const ModificationLedgerView: React.FC<ModificationLedgerViewProps> = ({
               >
                 <div className="flex items-center justify-between gap-1 text-[10.5px] font-semibold uppercase tracking-wider text-[#716B60]">
                   <span
-                    className={`font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums ${
+                    className={`font-['JetBrains_Mono',monospace] tabular-nums ${
                       step3Applied ? 'text-[#B99A53]' : 'text-[#716B60]'
                     }`}
                   >
@@ -232,7 +272,7 @@ const ModificationLedgerView: React.FC<ModificationLedgerViewProps> = ({
                       ◐ {entry.independentCompensation?.ruleLabel || 'Separate Benefic Backing'}
                     </p>
                     {entry.independentCompensation?.summary && (
-                      <p className="text-[11px] text-[#716B60] leading-relaxed">
+                      <p className="text-[11px] text-[#5C5449] leading-relaxed">
                         {entry.independentCompensation.summary}
                       </p>
                     )}
@@ -248,9 +288,9 @@ const ModificationLedgerView: React.FC<ModificationLedgerViewProps> = ({
               </div>
 
               {/* 04 Remaining Constraints */}
-              <div className="rounded-2xl border border-[#DED6C8] bg-[#F7F4EE] p-3.5 flex flex-col gap-1.5">
+              <div className="rounded-xl border border-[#DED6C8] bg-[#F7F4EE] p-3.5 flex flex-col gap-1.5">
                 <div className="flex items-center justify-between gap-1 text-[10.5px] font-semibold uppercase tracking-wider text-[#716B60]">
-                  <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[#C47C6E]">
+                  <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[#C47C6E]">
                     {stepLabels[3].num}
                   </span>
                   {!compact && <ArrowRight className="hidden lg:block h-3 w-3 text-[#C9C3B8]" />}
@@ -258,7 +298,7 @@ const ModificationLedgerView: React.FC<ModificationLedgerViewProps> = ({
                 <p className="text-[12px] font-semibold text-[#302E29] leading-snug">
                   {stepLabels[3].label}
                 </p>
-                <p className="text-[11px] text-[#716B60] leading-relaxed">
+                <p className="text-[11px] text-[#5C5449] leading-relaxed">
                   {entry.remainingConstraints?.summary || 'Watchpoints preserved alongside mitigation'}
                 </p>
                 {entry.remainingConstraints?.items && entry.remainingConstraints.items.length > 0 && (
@@ -272,18 +312,34 @@ const ModificationLedgerView: React.FC<ModificationLedgerViewProps> = ({
                 )}
               </div>
 
-              {/* 05 Residual State */}
-              <div className={`rounded-2xl border p-3.5 flex flex-col gap-1.5 bg-[#FDFBF7] ${mechTone.border}`}>
-                <div className="flex items-center justify-between gap-1 text-[10.5px] font-semibold uppercase tracking-wider text-[#716B60]">
-                  <span className={`font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums ${mechTone.cls}`}>
+              {/* 05 Reconciled Residual State */}
+              <div
+                className={`rounded-xl border p-3.5 flex flex-col gap-1.5 ${
+                  isObservatoryResidual
+                    ? 'border-[#292D36] bg-[#1F2229] text-[#F4EFE6]'
+                    : `bg-[#FDFBF7] ${mechTone.border}`
+                }`}
+              >
+                <div className="flex items-center justify-between gap-1 text-[10.5px] font-semibold uppercase tracking-wider">
+                  <span
+                    className={`font-['JetBrains_Mono',monospace] tabular-nums ${
+                      isObservatoryResidual ? 'text-[#B8965A]' : mechTone.cls
+                    }`}
+                  >
                     {stepLabels[4].num}
                   </span>
                 </div>
-                <p className="text-[12px] font-semibold text-[#302E29] leading-snug">
+                <p
+                  className={`text-[12px] font-semibold leading-snug ${
+                    isObservatoryResidual ? 'text-[#F4EFE6]' : 'text-[#302E29]'
+                  }`}
+                >
                   {stepLabels[4].label}
                 </p>
                 <p
-                  className={`font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[11.5px] font-semibold capitalize ${mechTone.cls}`}
+                  className={`font-['JetBrains_Mono',monospace] tabular-nums text-[11.5px] font-semibold capitalize ${
+                    isObservatoryResidual ? 'text-[#B8965A]' : mechTone.cls
+                  }`}
                 >
                   {entry.residualState.numericValue != null
                     ? `${Math.round(entry.residualState.numericValue * 100)}% · `
@@ -291,7 +347,11 @@ const ModificationLedgerView: React.FC<ModificationLedgerViewProps> = ({
                   {entry.residualState.statusLabel}
                 </p>
                 {entry.residualState.summary && (
-                  <p className="text-[11px] text-[#716B60] leading-relaxed">
+                  <p
+                    className={`text-[11px] leading-relaxed ${
+                      isObservatoryResidual ? 'text-[#F4EFE6]/80' : 'text-[#5C5449]'
+                    }`}
+                  >
                     {entry.residualState.summary}
                   </p>
                 )}

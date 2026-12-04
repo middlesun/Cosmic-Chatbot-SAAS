@@ -661,3 +661,7 @@ export const useIntelligence = (): IntelligenceContextValue => {
   }
   return ctx;
 };
+
+export const useOptionalIntelligence = (): IntelligenceContextValue | null => {
+  return useContext(IntelligenceContext);
+};

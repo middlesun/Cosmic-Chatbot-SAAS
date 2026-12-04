@@ -57,20 +57,20 @@ const EVIDENCE_TABS: Array<{
 ];
 
 const FALLBACK_CF_FAMILIES: Array<{ id: string; label: string }> = [
-  { id: 'CF01', label: 'Dignity vs Lordship Condition' },
-  { id: 'CF02', label: 'Intrinsic Strength vs Operating Stress' },
-  { id: 'CF03', label: 'Yoga vs Coexisting Dosha' },
-  { id: 'CF04', label: 'Placement Support vs Aspect Affliction' },
-  { id: 'CF05', label: 'Whole-Sign vs Cusp-Shifted Placement' },
-  { id: 'CF06', label: 'D1 Foundation vs Divisional Support' },
-  { id: 'CF07', label: 'Planet Health vs Temporal Authority' },
-  { id: 'CF08', label: 'House Lord vs House Occupant Tension' },
-  { id: 'CF09', label: 'Dispositor Basin vs Nodal Override' },
-  { id: 'CF10', label: 'Direct vs Alternative Expression Pathway' },
-  { id: 'CF11', label: 'Strict vs Comprehensive Evidence Threshold' },
-  { id: 'CF12', label: 'Provisional Rule vs Measured Data' },
-  { id: 'CF13', label: 'Mean vs True Node Boundary Divergence' },
-  { id: 'CF14', label: 'Natal Deliverability vs Temporal Trigger' },
+  { id: 'CF01', label: 'Dimensional Contrast' },
+  { id: 'CF02', label: 'Positional Dignity vs Quantitative Strength' },
+  { id: 'CF03', label: 'Intrinsic vs Relational Environment' },
+  { id: 'CF04', label: 'Authority Role vs Operating Condition' },
+  { id: 'CF05', label: 'Cross-Divisional (D1 vs D9 / D10)' },
+  { id: 'CF06', label: 'Configuration vs Participant State' },
+  { id: 'CF07', label: 'Supporting Yoga vs Constraining Dosha' },
+  { id: 'CF08', label: 'Modification & Mitigation' },
+  { id: 'CF09', label: 'Dispositor & Dependency Basin' },
+  { id: 'CF10', label: 'Functional & Domain Orientation' },
+  { id: 'CF11', label: 'Methodological System Contrast' },
+  { id: 'CF12', label: 'Natal Potential vs Temporal Timing' },
+  { id: 'CF13', label: 'Computational & Input Boundary' },
+  { id: 'CF14', label: 'Contextual & Historical Separation' },
 ];
 
 function mapPmlEntries(rawEntries: AnyRec[], isLabMode = false): ModificationFlowEntry[] {

@@ -1,12 +1,15 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowUpRight, Layers } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowUpRight, Compass, Layers, Sparkles } from 'lucide-react';
 import AnalyticalDataGrid, { BlockedCellValue, type AnalyticalGridColumn } from '../AnalyticalDataGrid';
 import CapacityIntegrityScatterplot, { type ScatterPoint } from '../CapacityIntegrityScatterplot';
 import DiscreteHeatMatrix, { type HeatMatrixCell } from '../DiscreteHeatMatrix';
 import DualChannelComparator from '../DualChannelComparator';
 import { useIntelligence } from '../IntelligenceContext';
 import { buildLabHouseColumns } from '../lab/LabComparisonColumn';
+import ModificationLedgerView, { type ModificationFlowEntry } from '../ModificationLedgerView';
 import { ComparativeMatrixArchetype, EntityExplorerArchetype } from '../PageArchetypeShells';
+import RankedBenchmarkStrip, { type RankedBenchmarkItem } from '../RankedBenchmarkStrip';
+import { humanizeCopyText } from '../humanizeIntelligence';
 import {
   formatShortSign,
   type ChartIntelligenceHouseFrame,
@@ -45,6 +48,16 @@ const HOUSE_TABS: Array<{
   { pillar: 'houses', view: 'house-by-house-explorer', label: 'House Explorer' },
 ];
 
+const FRAME_OPTIONS: Array<{
+  id: ChartIntelligenceHouseFrame;
+  label: string;
+  shortLabel: string;
+}> = [
+  { id: 'whole_sign', label: 'Whole-Sign (Rashi)', shortLabel: 'Whole-Sign' },
+  { id: 'sripati', label: 'Sripati (Bhava Chalit)', shortLabel: 'Sripati' },
+  { id: 'placidus', label: 'KP Placidus Cusps', shortLabel: 'KP Placidus' },
+];
+
 const HOUSE_MEANINGS: Record<number, { sanskrit: string; theme: string }> = {
   1: { sanskrit: 'Tanu Bhava', theme: 'Self, Body & Vital Direction' },
   2: { sanskrit: 'Dhana Bhava', theme: 'Resources, Speech & Lineage' },
@@ -60,6 +73,17 @@ const HOUSE_MEANINGS: Record<number, { sanskrit: string; theme: string }> = {
   12: { sanskrit: 'Vyaya Bhava', theme: 'Solitude, Release & Distant Horizons' },
 };
 
+function formatRuleMechanismLabel(ruleId: string, isLab: boolean): string {
+  if (isLab) return humanize(ruleId);
+  const upper = ruleId.toUpperCase();
+  if (upper.includes('RETROGRADE')) return 'Retrograde Intensity';
+  if (upper.includes('EXALTATION') || upper.includes('D9')) return 'Navamsa Harmonic Support';
+  if (upper.includes('GANDANTA') || upper.includes('SANDHI')) return 'Boundary Margin Watch';
+  if (upper.includes('NEECHA')) return 'Debilitation Cancellation';
+  if (upper.includes('COMBUST')) return 'Solar Proximity Attenuation';
+  return humanize(ruleId);
+}
+
 export const HouseIntelligenceWorkspace: React.FC<HouseIntelligenceWorkspaceProps> = ({
   destination,
   data,
@@ -70,8 +94,30 @@ export const HouseIntelligenceWorkspace: React.FC<HouseIntelligenceWorkspaceProp
 }) => {
   const activeDestId = destination?.id || 'house-overview';
   const houses = useMemo(() => asArr(data.houses), [data.houses]);
-  const { focusedHouse, setFocusedHouse } = useIntelligence();
+  const {
+    focusedHouse,
+    setFocusedHouse,
+    setHouseFrame,
+    comparedEntities,
+    toggleComparedEntity,
+    getCachedSlice,
+    loadSlice,
+  } = useIntelligence();
 
+  // Hydrate companion slices for House Lord Capacity, Planet Frame-Shifts, Aspect Load, Modifications & Domains
+  useEffect(() => {
+    if (!getCachedSlice('planets')) void loadSlice('planets');
+    if (!getCachedSlice('modifications')) void loadSlice('modifications');
+    if (!getCachedSlice('domains')) void loadSlice('domains');
+    if (!getCachedSlice('structural')) void loadSlice('structural');
+  }, [getCachedSlice, loadSlice]);
+
+  const planetsSlice = asRec(getCachedSlice('planets')?.data);
+  const modificationsSlice = asRec(getCachedSlice('modifications')?.data);
+  const domainsSlice = asRec(getCachedSlice('domains')?.data);
+  const structuralSlice = asRec(getCachedSlice('structural')?.data);
+
+  const tearsheetRef = useRef<HTMLElement | null>(null);
   const [selectedHouseNum, setSelectedHouseNum] = useState<number>(() => focusedHouse ?? 1);
   useEffect(() => {
     if (focusedHouse != null && focusedHouse >= 1 && focusedHouse <= 12) {
@@ -79,22 +125,126 @@ export const HouseIntelligenceWorkspace: React.FC<HouseIntelligenceWorkspaceProp
     }
   }, [focusedHouse]);
 
-  const handleSelectHouse = (hn: number) => {
+  const handleSelectHouse = (hn: number, scrollIntoView = false) => {
     setSelectedHouseNum(hn);
     setFocusedHouse(hn);
+    if (scrollIntoView && tearsheetRef.current) {
+      tearsheetRef.current.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
   };
 
-  const [explorerTab, setExplorerTab] = useState<'placements' | 'strength' | 'channels' | 'cusp'>(
-    'placements'
+  const [explorerTab, setExplorerTab] = useState<'channels' | 'modifications' | 'domains' | 'cusp'>(
+    'channels'
+  );
+  const [overviewViewMode, setOverviewViewMode] = useState<'benchmark' | 'frameshift' | 'scatter'>(
+    'benchmark'
   );
   const [frameShiftOnly, setFrameShiftOnly] = useState<boolean>(false);
   const [watchpointsOnly, setWatchpointsOnly] = useState<boolean>(false);
+  const [shiftedBodiesOnly, setShiftedBodiesOnly] = useState<boolean>(false);
 
   const labHouseRec = isLabMode ? asRec(data.labOverlay) : null;
   const houseOverlays =
     labHouseRec && labHouseRec.laboratoryActive === true
       ? (asRec(labHouseRec.houses) as Record<string | number, LabHouseOverlayEntryClient>)
       : null;
+
+  // Map planetary capacity & positions from planets slice
+  const allBodies = useMemo(
+    () => [...asArr(planetsSlice.classicalPlanets), ...asArr(planetsSlice.lunarNodes)],
+    [planetsSlice.classicalPlanets, planetsSlice.lunarNodes]
+  );
+
+  const planetByName = useMemo(() => {
+    const map = new Map<string, AnyRec>();
+    for (const p of allBodies) {
+      if (p.planet) map.set(String(p.planet), p);
+    }
+    return map;
+  }, [allBodies]);
+
+  // Aspecting planets per house: prefer direct house.aspectingPlanets, fallback to planets.houseFootprint & structural.houseRecords
+  const aspectLoadByHouse = useMemo(() => {
+    const map = new Map<number, string[]>();
+    for (let hn = 1; hn <= 12; hn++) map.set(hn, []);
+
+    // Fallback from structural houseRecords
+    const houseInterSummary = asRec(structuralSlice.houseInterconnectionSummary);
+    for (const hr of asArr(houseInterSummary.houseRecords)) {
+      const hn = asNum(hr.houseNumber);
+      if (hn !== null && hn >= 1 && hn <= 12) {
+        const list = asArr<string>(hr.aspectingPlanets);
+        if (list.length > 0) map.set(hn, list);
+      }
+    }
+
+    // Fallback from planets houseFootprint.aspectedHouses
+    for (const p of allBodies) {
+      const pName = String(p.planet || '');
+      const fp = asRec(p.houseFootprint);
+      for (const ah of asArr<number>(fp.aspectedHouses)) {
+        const current = map.get(ah) || [];
+        if (pName && !current.includes(pName)) {
+          current.push(pName);
+          map.set(ah, current);
+        }
+      }
+    }
+
+    // Direct house.aspectingPlanets takes precedence if populated
+    for (const h of houses) {
+      const hn = Number(h.houseNumber);
+      const direct = asArr<string>(h.aspectingPlanets);
+      if (direct.length > 0) {
+        map.set(hn, direct);
+      }
+    }
+    return map;
+  }, [allBodies, houses, structuralSlice.houseInterconnectionSummary]);
+
+  const getLordCapacityRatio = (h: AnyRec): number | null => {
+    const direct = asNum(h.bhaveshaCapacityRatio);
+    if (direct !== null) return direct;
+    const lord = String(h.bhaveshaSubject || '');
+    const p = planetByName.get(lord);
+    return asNum(asRec(p?.shadbala).bphsUncappedRatio);
+  };
+
+  // Planet-by-planet multi-frame comparison rows (Whole-Sign vs. Sripati vs. KP Placidus)
+  const planetFrameShiftRows = useMemo(() => {
+    return allBodies.map((p) => {
+      const name = String(p.planet || '');
+      const pos = asRec(p.positions);
+      const d1 = asNum(pos.d1House);
+      const sripati = asNum(pos.sripatiHouse);
+      const kp = asNum(pos.kpHouse);
+      const deg = asNum(pos.degreeInSign);
+      const edgeDist = deg !== null ? Math.min(deg, Math.max(0, 30 - deg)) : null;
+      const shiftsSripati = d1 !== null && sripati !== null && sripati !== d1;
+      const shiftsKp = d1 !== null && kp !== null && kp !== d1;
+      const anyShift = shiftsSripati || shiftsKp;
+      return {
+        planet: name,
+        entityRef: `planet:${name}`,
+        sign: String(pos.sign || '—'),
+        dms: String(pos.dms || '—'),
+        degreeInSign: deg,
+        edgeDist,
+        d1House: d1,
+        sripatiHouse: sripati,
+        kpHouse: kp,
+        shiftsSripati,
+        shiftsKp,
+        anyShift,
+        kpSubLord: String(pos.kpSubLord || '—'),
+      };
+    });
+  }, [allBodies]);
+
+  const shiftedBodiesCount = useMemo(
+    () => planetFrameShiftRows.filter((r) => r.anyShift).length,
+    [planetFrameShiftRows]
+  );
 
   const filteredHouses = useMemo(() => {
     return houses.filter((h) => {
@@ -114,6 +264,99 @@ export const HouseIntelligenceWorkspace: React.FC<HouseIntelligenceWorkspaceProp
     [houses]
   );
 
+  // Active house data + filtered Modifications + Functional Domains
+  const activeHouse =
+    houses.find((h) => Number(h.houseNumber) === selectedHouseNum) || houses[0] || null;
+  const activeHNum = activeHouse ? Number(activeHouse.houseNumber) : 1;
+  const activeCusp = asRec(activeHouse?.cuspDetails);
+  const activeDims = asRec(activeHouse?.dimensions);
+  const activeAspecting = aspectLoadByHouse.get(activeHNum) || [];
+  const activeLordRatio = activeHouse ? getLordCapacityRatio(activeHouse) : null;
+
+  const activeHouseModifications: ModificationFlowEntry[] = useMemo(() => {
+    if (!activeHouse) return [];
+    const raw = asArr(modificationsSlice.pmlEntries);
+    const lord = String(activeHouse.bhaveshaSubject || '').toLowerCase();
+    const occupants = asArr<string>(activeHouse.activeOccupants).map((o) => o.toLowerCase());
+    const targetHouseRef = `house:${activeHNum}`;
+
+    return raw
+      .filter((e) => {
+        const target = String(e.targetEntityId || '').toLowerCase();
+        if (target === targetHouseRef) return true;
+        if (lord && target === `planet:${lord}`) return true;
+        if (occupants.some((o) => target === `planet:${o}`)) return true;
+        return false;
+      })
+      .map((e, idx) => {
+        const rawTarget = String(e.targetEntityId || targetHouseRef);
+        const cleanLabel = rawTarget.replace(/^(planet|house):/i, '');
+        const mechRaw = String(e.mechanismType || '');
+        return {
+          id: String(e.modificationId || `h-mod-${idx}`),
+          entityRef: rawTarget,
+          entityLabel: cleanLabel,
+          mechanismLabel: formatRuleMechanismLabel(String(e.ruleId || mechRaw), Boolean(isLabMode)),
+          mechanismType: mechRaw.includes('compensation')
+            ? 'I06_independent_compensation'
+            : mechRaw.includes('attenuat')
+            ? 'attenuation'
+            : mechRaw.includes('cancel') || mechRaw.includes('reinforce')
+            ? 'I05_cancellation'
+            : 'none',
+          originalCondition: {
+            statusLabel: String(e.originalState || 'Baseline condition'),
+          },
+          reinforcementOrCancellation: {
+            applied: mechRaw.includes('reinforce') || mechRaw.includes('cancel'),
+            ruleLabel: formatRuleMechanismLabel(String(e.ruleId || ''), Boolean(isLabMode)),
+            summary: mechRaw.includes('reinforce') ? String(e.resultingState || '') : undefined,
+          },
+          independentCompensation: {
+            applied: mechRaw.includes('compensation'),
+            ruleLabel: 'Independent Benefic / D9 Channel',
+            summary: mechRaw.includes('compensation') ? String(e.resultingState || '') : undefined,
+          },
+          residualState: {
+            statusLabel: String(e.resultingState || 'Evaluated'),
+          },
+        };
+      });
+  }, [activeHNum, activeHouse, isLabMode, modificationsSlice.pmlEntries]);
+
+  const activeHouseDomains = useMemo(() => {
+    const domainsList = asArr(domainsSlice.domains);
+    const matches: Array<{
+      domainId: string;
+      domainTitle: string;
+      subfunctionLabel: string;
+      deliverabilityStatus: string;
+      supportSummary: string;
+      constraintSummary: string;
+      primaryHouses: number[];
+    }> = [];
+
+    for (const d of domainsList) {
+      const domainId = String(d.domainId || '');
+      const domainTitle = String(d.title || humanize(domainId));
+      for (const sf of asArr(d.subfunctions)) {
+        const primaryHouses = asArr<number>(sf.primaryHouses);
+        if (primaryHouses.includes(activeHNum)) {
+          matches.push({
+            domainId,
+            domainTitle,
+            subfunctionLabel: String(sf.label || domainTitle),
+            deliverabilityStatus: String(sf.deliverabilityStatus || d.natalDeliverabilityStatus || 'evaluated'),
+            supportSummary: String(sf.supportChannelSummary || 'Baseline structural pathway'),
+            constraintSummary: String(sf.constraintChannelSummary || 'No acute friction noted'),
+            primaryHouses,
+          });
+        }
+      }
+    }
+    return matches;
+  }, [activeHNum, domainsSlice.domains]);
+
   const quickNav = (
     <CategoryQuickTabs
       items={HOUSE_TABS}
@@ -122,24 +365,51 @@ export const HouseIntelligenceWorkspace: React.FC<HouseIntelligenceWorkspaceProp
     />
   );
 
-  const frameNotice = (
-    <div className="rounded-2xl border border-[#DED6C8] bg-[#EBE5DA]/65 px-4 py-3 text-xs text-[#716B60] flex flex-wrap items-center justify-between gap-2">
-      <div className="min-w-0 flex-1">
-        <strong className="font-semibold text-[#302E29]">Frame Separation Enforced:</strong>{' '}
-        Active frame is <strong className="text-[#302E29] capitalize">{humanize(houseFrame)}</strong>.{' '}
-        <JyotishTerm term="Bhavabala">Bhavabala</JyotishTerm>,{' '}
-        <JyotishTerm term="Sarvashtakavarga">SAV</JyotishTerm>, and{' '}
-        <JyotishTerm term="KP Sub-Lord">KP Sub-Lord</JyotishTerm> cusps remain strictly isolated without cross-frame averaging.
-      </div>
-      {shiftedHouseCount > 0 && (
-        <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[11px] font-medium text-[#7A5E21] whitespace-nowrap shrink-0">
-          {shiftedHouseCount} house{shiftedHouseCount > 1 ? 's' : ''} shifted vs Whole-Sign
+  // Interactive Frame Switcher Bar (Whole-Sign vs Sripati vs KP Placidus)
+  const frameBar = (
+    <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="font-['JetBrains_Mono',monospace] text-[10px] uppercase tracking-wider text-[#716B60] font-semibold">
+          House Frame
         </span>
-      )}
+        <div className="flex items-center gap-1 rounded-xl bg-[#EBE5DA] p-1">
+          {FRAME_OPTIONS.map((opt) => {
+            const active = houseFrame === opt.id;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => setHouseFrame(opt.id)}
+                className={`min-h-[36px] rounded-lg px-2.5 py-1 text-[11.5px] font-medium whitespace-nowrap transition-colors cursor-pointer ${
+                  active
+                    ? 'bg-[#1F2229] text-[#F4EFE6]'
+                    : 'text-[#5C5449] hover:text-[#302E29]'
+                }`}
+              >
+                <span className="sm:hidden">{opt.shortLabel}</span>
+                <span className="hidden sm:inline">{opt.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-3 text-[11px] text-[#716B60]">
+        <span>
+          <JyotishTerm term="Bhavabala">Bhavabala</JyotishTerm> &amp;{' '}
+          <JyotishTerm term="Sarvashtakavarga">SAV</JyotishTerm> remain frame-isolated
+        </span>
+        {(shiftedHouseCount > 0 || shiftedBodiesCount > 0) && (
+          <span className="font-['JetBrains_Mono',monospace] tabular-nums font-semibold text-[#7A5E21]">
+            {Math.max(shiftedHouseCount, shiftedBodiesCount)} frame shift
+            {Math.max(shiftedHouseCount, shiftedBodiesCount) > 1 ? 's' : ''} detected
+          </span>
+        )}
+      </div>
     </div>
   );
 
-  // Common AnalyticalDataGrid columns
+  // Common 12-House AnalyticalDataGrid columns (SAV, Bhavabala, Lord + Capacity, Occupants, Aspect Load)
   const matrixColumns: AnalyticalGridColumn<AnyRec>[] = [
     {
       key: 'houseNumber',
@@ -148,48 +418,23 @@ export const HouseIntelligenceWorkspace: React.FC<HouseIntelligenceWorkspaceProp
       sortValue: (h) => Number(h.houseNumber),
       render: (h) => {
         const hn = Number(h.houseNumber);
+        const isFocused = hn === activeHNum;
         return (
-          <div className="flex flex-col">
-            <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums font-semibold text-[#A68B5E]">
-              H{hn} · {formatShortSign(h.activeFrameSign || h.wholeSignName)}
-            </span>
-            <span className="text-[10.5px] text-[#716B60]">
-              {HOUSE_MEANINGS[hn]?.sanskrit || ''}
-            </span>
+          <div className="flex items-center gap-2">
+            <span
+              className={`h-2 w-2 rounded-full shrink-0 ${
+                isFocused ? 'bg-[#B8965A]' : 'bg-transparent'
+              }`}
+            />
+            <div className="flex flex-col">
+              <span className="font-['JetBrains_Mono',monospace] tabular-nums font-semibold text-[#302E29]">
+                H{hn} · {formatShortSign(h.activeFrameSign || h.wholeSignName)}
+              </span>
+              <span className="text-[10.5px] text-[#716B60]">
+                {HOUSE_MEANINGS[hn]?.sanskrit || ''}
+              </span>
+            </div>
           </div>
-        );
-      },
-    },
-    {
-      key: 'bhavesha',
-      label: 'Bhavesha (Lord)',
-      sortValue: (h) => String(h.bhaveshaSubject || ''),
-      render: (h) => (
-        <span>
-          {GRAHA_SYMBOLS[String(h.bhaveshaSubject)] || ''} {String(h.bhaveshaSubject || '—')}
-          {h.bhaveshaPlacedInHouse != null ? (
-            <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[11px] text-[#716B60]">
-              {' '}
-              → H{String(h.bhaveshaPlacedInHouse)}
-            </span>
-          ) : null}
-        </span>
-      ),
-    },
-    {
-      key: 'bhavabala',
-      label: 'Bhavabala',
-      align: 'right',
-      numeric: true,
-      sortValue: (h) => asNum(h.bhavabalaVirupas),
-      render: (h) => {
-        const v = asNum(h.bhavabalaVirupas);
-        const r = asNum(h.bhavabalaRupas);
-        if (v === null) return <BlockedCellValue />;
-        return (
-          <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums">
-            {Math.round(v)}v{r !== null ? ` (${r.toFixed(1)}R)` : ''}
-          </span>
         );
       },
     },
@@ -203,32 +448,73 @@ export const HouseIntelligenceWorkspace: React.FC<HouseIntelligenceWorkspaceProp
         const sav = asNum(h.savBindus);
         if (sav === null) return <BlockedCellValue />;
         const cls =
-          sav >= 30 ? 'text-[#477D64]' : sav < 25 ? 'text-[#A65349]' : 'text-[#302E29]';
+          sav >= 28 ? 'text-[#477D64]' : sav < 25 ? 'text-[#A65349]' : 'text-[#7A5E21]';
         return (
-          <span className={`font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums font-semibold ${cls}`}>
+          <span className={`font-['JetBrains_Mono',monospace] tabular-nums font-semibold ${cls}`}>
             {sav} pt
           </span>
         );
       },
     },
     {
-      key: 'kpSubLord',
-      label: 'KP Sub-Lord',
-      sortValue: (h) => String(asRec(h.cuspDetails).kpSubLord || ''),
-      render: (h) => String(asRec(h.cuspDetails).kpSubLord || '—'),
+      key: 'bhavabala',
+      label: 'Bhavabala',
+      align: 'right',
+      numeric: true,
+      sortValue: (h) => asNum(h.bhavabalaVirupas),
+      render: (h) => {
+        const v = asNum(h.bhavabalaVirupas);
+        const r = asNum(h.bhavabalaRupas);
+        if (v === null) return <BlockedCellValue />;
+        return (
+          <span className="font-['JetBrains_Mono',monospace] tabular-nums">
+            {Math.round(v)}v{r !== null ? ` (${r.toFixed(1)}R)` : ''}
+          </span>
+        );
+      },
+    },
+    {
+      key: 'bhavesha',
+      label: 'House Lord & Capacity',
+      sortValue: (h) => getLordCapacityRatio(h) ?? -1,
+      render: (h) => {
+        const lord = String(h.bhaveshaSubject || '—');
+        const ratio = getLordCapacityRatio(h);
+        return (
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="font-medium text-[#302E29]">
+              {GRAHA_SYMBOLS[lord] || ''} {lord}
+            </span>
+            {h.bhaveshaPlacedInHouse != null && (
+              <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[10.5px] text-[#716B60]">
+                → H{String(h.bhaveshaPlacedInHouse)}
+              </span>
+            )}
+            {ratio !== null && (
+              <span
+                className={`font-['JetBrains_Mono',monospace] tabular-nums text-[10.5px] font-semibold ${
+                  ratio >= 1.0 ? 'text-[#477D64]' : 'text-[#A65349]'
+                }`}
+              >
+                {ratio.toFixed(2)}×
+              </span>
+            )}
+          </div>
+        );
+      },
     },
     {
       key: 'occupants',
-      label: 'Occupants & Frame Shifts',
+      label: 'Occupants',
       render: (h) => {
         const occ = asArr<string>(h.activeOccupants);
         const shifted = asArr<string>(h.shiftedFromWholeSign);
         return (
           <span>
-            {occ.length > 0 ? occ.join(', ') : 'Empty'}
+            {occ.length > 0 ? occ.join(', ') : <span className="text-[#716B60]">Empty</span>}
             {shifted.length > 0 ? (
-              <span className="ml-1.5 text-[11px] text-[#7A5E21]">
-                (Shifted: {shifted.join(', ')})
+              <span className="ml-1.5 text-[10.5px] font-semibold text-[#7A5E21]">
+                (Shift: {shifted.join(', ')})
               </span>
             ) : null}
           </span>
@@ -236,23 +522,33 @@ export const HouseIntelligenceWorkspace: React.FC<HouseIntelligenceWorkspaceProp
       },
     },
     {
-      key: 'deliverability',
-      label: 'Deliverability',
-      sortValue: (h) => String(h.deliverabilityStatus || ''),
+      key: 'aspectLoad',
+      label: 'Aspect Load',
+      sortValue: (h) => (aspectLoadByHouse.get(Number(h.houseNumber)) || []).length,
       render: (h) => {
-        const st = String(h.deliverabilityStatus || 'indeterminate');
-        const sup = st.includes('support');
-        const mix = st.includes('effort') || st.includes('mixed');
-        return (
-          <span
-            className={`capitalize font-medium ${
-              sup ? 'text-[#477D64]' : mix ? 'text-[#7A5E21]' : 'text-[#716B60]'
-            }`}
-          >
-            {sup ? '✓' : mix ? '◐' : '·'} {humanize(st)}
+        const hn = Number(h.houseNumber);
+        const asps = aspectLoadByHouse.get(hn) || [];
+        return asps.length > 0 ? (
+          <span className="text-[11px] text-[#5C5449]">
+            <strong className="font-['JetBrains_Mono',monospace] tabular-nums text-[#302E29]">
+              {asps.length}
+            </strong>{' '}
+            ({asps.join(', ')})
           </span>
+        ) : (
+          <span className="text-[#716B60]">None</span>
         );
       },
+    },
+    {
+      key: 'kpSubLord',
+      label: 'KP Sub-Lord',
+      sortValue: (h) => String(asRec(h.cuspDetails).kpSubLord || ''),
+      render: (h) => (
+        <span className="font-medium text-[#5C5449]">
+          {String(asRec(h.cuspDetails).kpSubLord || '—')}
+        </span>
+      ),
     },
   ];
 
@@ -265,38 +561,537 @@ export const HouseIntelligenceWorkspace: React.FC<HouseIntelligenceWorkspaceProp
     );
   }
 
-  // ── 1. HOUSE OVERVIEW, COMPARISON MATRIX, STRENGTH & WATCHPOINTS ─────────────
+  // Reusable Focused House Tearsheet component (Dark Header + Support/Constraint + ModificationLedgerView + Functional Domains)
+  const renderFocusedHouseTearsheet = () => {
+    if (!activeHouse) return null;
+    const sups = asArr<string>(activeHouse.supportingChannels);
+    const cons = asArr<string>(activeHouse.constrainingChannels);
+    const residuals = asArr<string>(activeHouse.residualConstraints);
+    const allCons = [...cons, ...residuals];
+
+    return (
+      <section
+        ref={tearsheetRef}
+        className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] overflow-hidden"
+      >
+        {/* Level 1 Dark Tearsheet Header */}
+        <div className="bg-gradient-to-br from-[#1F2229] to-[#292D36] p-5 sm:p-6 text-[#F4EFE6] space-y-4">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="space-y-1">
+              <p className="font-['JetBrains_Mono',monospace] text-[10.5px] uppercase tracking-wider text-[#B8965A]">
+                Focused House Tearsheet · H{activeHNum} · {HOUSE_MEANINGS[activeHNum]?.sanskrit} ·{' '}
+                {humanize(houseFrame)} Frame
+              </p>
+              <h3 className="ci-display text-2xl sm:text-3xl font-semibold">
+                House {activeHNum} · {formatShortSign(activeHouse.activeFrameSign || activeHouse.wholeSignName)} —{' '}
+                {HOUSE_MEANINGS[activeHNum]?.theme}
+              </h3>
+              <p className="text-xs text-[#F4EFE6]/75">
+                Bhavesha:{' '}
+                <button
+                  type="button"
+                  onClick={() =>
+                    activeHouse.bhaveshaSubject &&
+                    onInspectEntity(`planet:${String(activeHouse.bhaveshaSubject)}`)
+                  }
+                  className="font-semibold text-[#B8965A] hover:underline cursor-pointer"
+                >
+                  {String(activeHouse.bhaveshaSubject || '—')}
+                </button>{' '}
+                (in H{String(activeHouse.bhaveshaPlacedInHouse ?? '—')}
+                {activeLordRatio !== null ? ` · ${activeLordRatio.toFixed(2)}× BPHS` : ''}) · KP Sub-Lord:{' '}
+                {String(activeCusp.kpSubLord || '—')}
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => onInspectEntity(`house:${activeHNum}`)}
+                className="min-h-[40px] whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 rounded-xl border border-[#B8965A]/50 bg-[#B8965A]/15 px-3.5 py-2 text-xs font-medium text-[#F4EFE6] hover:bg-[#B8965A]/25 cursor-pointer"
+              >
+                <span>Inspect H{activeHNum} Lineage</span>
+                <ArrowUpRight className="h-3.5 w-3.5 text-[#B8965A]" />
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs border-t border-white/10 pt-4">
+            <div>
+              <p className="text-[#F4EFE6]/60">SAV Bindus (vs 28)</p>
+              <p
+                className={`font-['JetBrains_Mono',monospace] tabular-nums text-lg font-semibold ${
+                  asNum(activeHouse.savBindus) !== null && Number(activeHouse.savBindus) >= 28
+                    ? 'text-[#82A58A]'
+                    : 'text-[#E39A8E]'
+                }`}
+              >
+                {activeHouse.savBindus != null ? `${String(activeHouse.savBindus)} pt` : '—'}
+              </p>
+            </div>
+            <div>
+              <p className="text-[#F4EFE6]/60">Bhavabala Strength</p>
+              <p className="font-['JetBrains_Mono',monospace] tabular-nums text-lg font-semibold">
+                {activeHouse.bhavabalaVirupas != null
+                  ? `${Math.round(Number(activeHouse.bhavabalaVirupas))} v`
+                  : '—'}
+              </p>
+            </div>
+            <div>
+              <p className="text-[#F4EFE6]/60">Active Occupants</p>
+              <p className="font-medium text-sm mt-0.5">
+                {asArr<string>(activeHouse.activeOccupants).join(', ') || 'Empty'}
+              </p>
+            </div>
+            <div>
+              <p className="text-[#F4EFE6]/60">Aspect Load ({activeAspecting.length})</p>
+              <p className="font-medium text-sm mt-0.5">
+                {activeAspecting.length > 0 ? activeAspecting.join(', ') : 'None'}
+              </p>
+            </div>
+          </div>
+        </div>
+
+        {/* House Quick-Switch Strip + Tearsheet Sub-Tabs */}
+        <div className="p-4 sm:p-5 space-y-5 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#DED6C8] pb-3.5">
+            <div className="flex items-center gap-1 overflow-x-auto pb-0.5 max-w-full">
+              {Array.from({ length: 12 }, (_, i) => i + 1).map((hn) => {
+                const selected = hn === activeHNum;
+                return (
+                  <button
+                    key={hn}
+                    type="button"
+                    onClick={() => handleSelectHouse(hn)}
+                    className={`min-h-[36px] min-w-[38px] whitespace-nowrap shrink-0 rounded-lg px-2.5 py-1 font-['JetBrains_Mono',monospace] tabular-nums text-[11px] font-semibold cursor-pointer transition-colors ${
+                      selected
+                        ? 'bg-[#1F2229] text-[#F4EFE6]'
+                        : 'border border-[#DED6C8] bg-[#FAF7F2] text-[#716B60] hover:border-[#B8965A] hover:text-[#302E29]'
+                    }`}
+                  >
+                    H{hn}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="flex items-center gap-1 rounded-xl bg-[#EBE5DA] p-1 overflow-x-auto max-w-full">
+              {(
+                [
+                  { id: 'channels', label: 'Support & Constraints' },
+                  { id: 'modifications', label: `Modifications (${activeHouseModifications.length})` },
+                  { id: 'domains', label: `Functional Domains (${activeHouseDomains.length})` },
+                  { id: 'cusp', label: 'Cusps & Frame Split' },
+                ] as const
+              ).map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setExplorerTab(t.id)}
+                  className={`min-h-[34px] whitespace-nowrap shrink-0 rounded-lg px-2.5 py-1 text-[11.5px] font-medium cursor-pointer transition-colors ${
+                    explorerTab === t.id
+                      ? 'bg-[#FDFBF7] text-[#302E29] shadow-xs'
+                      : 'text-[#5C5449] hover:text-[#302E29]'
+                  }`}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {explorerTab === 'channels' && (
+            <div className="space-y-4">
+              <DualChannelComparator
+                mode="support_constraint"
+                isLabMode={Boolean(isLabMode)}
+                supportLabel={`H${activeHNum} Supporting Channels`}
+                supportValue={sups.length}
+                supportSummary={
+                  sups.slice(0, 3).join(' · ') || 'Baseline structural support'
+                }
+                constraintLabel={`H${activeHNum} Constraining & Residual Channels`}
+                constraintValue={allCons.length}
+                constraintSummary={
+                  allCons.slice(0, 3).join(' · ') || 'No active structural constraints'
+                }
+                maxValue={Math.max(3, sups.length, allCons.length)}
+              />
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
+                <div className="rounded-2xl border border-[#DED6C8] bg-[#FAF7F2] p-3.5 space-y-1.5">
+                  <p className="font-semibold text-[#477D64]">✓ Supporting Evidence</p>
+                  {sups.length === 0 ? (
+                    <p className="text-[#716B60]">Baseline neutrality preserved.</p>
+                  ) : (
+                    sups.map((s, i) => (
+                      <p key={i} className="text-[#302E29]">
+                        • {humanizeCopyText(s, Boolean(isLabMode))}
+                      </p>
+                    ))
+                  )}
+                </div>
+                <div className="rounded-2xl border border-[#DED6C8] bg-[#FAF7F2] p-3.5 space-y-1.5">
+                  <p className="font-semibold text-[#A65349]">− Constraining &amp; Residual Factors</p>
+                  {allCons.length === 0 ? (
+                    <p className="text-[#716B60]">No adverse constraint mechanisms flagged.</p>
+                  ) : (
+                    allCons.map((c, i) => (
+                      <p key={i} className="text-[#302E29]">
+                        • {humanizeCopyText(c, Boolean(isLabMode))}
+                      </p>
+                    ))
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {explorerTab === 'modifications' && (
+            <ModificationLedgerView
+              entries={activeHouseModifications}
+              isLabMode={Boolean(isLabMode)}
+              onInspectEntity={onInspectEntity}
+              emptyMessage={`No cancellation, attenuation, or independent compensation rules triggered on House ${activeHNum}, its lord (${String(
+                activeHouse.bhaveshaSubject || '—'
+              )}), or occupants.`}
+            />
+          )}
+
+          {explorerTab === 'domains' && (
+            <div className="space-y-3">
+              {activeHouseDomains.length === 0 ? (
+                <div className="rounded-2xl border border-[#DED6C8] bg-[#FAF7F2] p-4 text-[#716B60]">
+                  House {activeHNum} contributes primarily via lordship and structural connections; view the full Life Domain Deliverability Matrix to explore cross-house synthesis.
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {activeHouseDomains.map((dom, idx) => (
+                    <div
+                      key={`${dom.domainId}-${idx}`}
+                      className="rounded-2xl border border-[#DED6C8] bg-[#FAF7F2] p-4 space-y-2"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <p className="text-[10.5px] uppercase tracking-wider font-semibold text-[#A68B5E]">
+                            {dom.domainTitle} · Houses {dom.primaryHouses.map((n) => `H${n}`).join(', ')}
+                          </p>
+                          <p className="ci-display text-[16px] font-semibold text-[#302E29]">
+                            {dom.subfunctionLabel}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => onInspectEntity(`domain:${dom.domainId}`)}
+                          className="shrink-0 text-[11px] font-medium text-[#A68B5E] hover:text-[#302E29] cursor-pointer"
+                        >
+                          Inspect ↗
+                        </button>
+                      </div>
+                      <p className="text-[11px] text-[#477D64]">✓ {dom.supportSummary}</p>
+                      <p className="text-[11px] text-[#716B60]">◐ {dom.constraintSummary}</p>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => onNavigateView('domains', 'life-domain-overview')}
+                  className="inline-flex items-center gap-1 text-xs font-medium text-[#A68B5E] hover:text-[#302E29] cursor-pointer"
+                >
+                  <span>Open Full Life Domains Workspace</span>
+                  <ArrowUpRight className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </div>
+          )}
+
+          {explorerTab === 'cusp' && (
+            <div className="space-y-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                <div className="rounded-2xl bg-[#FAF7F2] border border-[#DED6C8] p-3">
+                  <p className="text-[#716B60]">Whole-Sign Occupants</p>
+                  <p className="font-medium text-[#302E29] mt-0.5">
+                    {asArr<string>(activeHouse.wholeSignOccupants).join(', ') || 'Empty'}
+                  </p>
+                </div>
+                <div className="rounded-2xl bg-[#FAF7F2] border border-[#DED6C8] p-3">
+                  <p className="text-[#716B60]">{humanize(houseFrame)} Occupants</p>
+                  <p className="font-medium text-[#302E29] mt-0.5">
+                    {asArr<string>(activeHouse.activeOccupants).join(', ') || 'Empty'}
+                  </p>
+                  {asArr<string>(activeHouse.shiftedFromWholeSign).length > 0 && (
+                    <p className="text-[#7A5E21] text-[11px] mt-0.5">
+                      Shifted: {asArr<string>(activeHouse.shiftedFromWholeSign).join(', ')}
+                    </p>
+                  )}
+                </div>
+                <div className="rounded-2xl bg-[#FAF7F2] border border-[#DED6C8] p-3">
+                  <p className="text-[#716B60]">KP Placidus Cusp</p>
+                  <p className="font-['JetBrains_Mono',monospace] tabular-nums font-medium text-[#302E29] mt-0.5">
+                    {activeCusp.kpLongitudeDeg != null
+                      ? `${Number(activeCusp.kpLongitudeDeg).toFixed(2)}° (${formatShortSign(activeCusp.kpSign)})`
+                      : '—'}
+                  </p>
+                  <p className="text-[11px] text-[#716B60] mt-0.5">
+                    Star: {String(activeCusp.kpStarLord || '—')} · Sub: {String(activeCusp.kpSubLord || '—')}
+                  </p>
+                </div>
+                <div className="rounded-2xl bg-[#FAF7F2] border border-[#DED6C8] p-3">
+                  <p className="text-[#716B60]">Sripati Midpoint</p>
+                  <p className="font-['JetBrains_Mono',monospace] tabular-nums font-medium text-[#302E29] mt-0.5">
+                    {activeCusp.sripatiMidpointDeg != null
+                      ? `${Number(activeCusp.sripatiMidpointDeg).toFixed(2)}°`
+                      : '—'}
+                  </p>
+                  <p className="text-[11px] text-[#716B60] mt-0.5">
+                    Lord Condition: {humanize(activeDims.lordHealthSummary || activeHouse.orientation)}
+                  </p>
+                </div>
+              </div>
+
+              {asArr<number>(activeHouse.connectedHouseNumbers).length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <Layers className="h-3.5 w-3.5 text-[#A68B5E]" />
+                  <span className="text-[#716B60] mr-1">Connected Houses:</span>
+                  {asArr<number>(activeHouse.connectedHouseNumbers).map((ch) => (
+                    <button
+                      key={ch}
+                      type="button"
+                      onClick={() => handleSelectHouse(ch)}
+                      className="rounded-lg border border-[#DED6C8] bg-[#FAF7F2] px-2.5 py-1 font-['JetBrains_Mono',monospace] tabular-nums text-[11px] font-medium text-[#302E29] hover:border-[#A68B5E] cursor-pointer"
+                    >
+                      H{ch}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      </section>
+    );
+  };
+
+  // Reusable Rashi vs Bhava Chalit Frame-Shift Explorer
+  const renderFrameShiftExplorer = () => {
+    const visibleBodies = shiftedBodiesOnly
+      ? planetFrameShiftRows.filter((r) => r.anyShift)
+      : planetFrameShiftRows;
+
+    return (
+      <section className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-4 sm:p-5 space-y-4 text-xs">
+        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#DED6C8] pb-3">
+          <div className="space-y-0.5">
+            <div className="flex items-center gap-2">
+              <Compass className="h-4 w-4 text-[#B8965A]" />
+              <h3 className="ci-display text-[18px] font-semibold text-[#302E29]">
+                Rashi vs. Bhava Chalit Frame-Shift Explorer
+              </h3>
+            </div>
+            <p className="text-[11.5px] text-[#716B60]">
+              Compares Whole-Sign (Rashi D1), Sripati Bhava Chalit, and KP Placidus side-by-side to isolate every planet crossing a cuspal boundary
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setShiftedBodiesOnly((p) => !p)}
+              className={`min-h-[36px] rounded-xl px-3 py-1.5 text-[11.5px] font-medium cursor-pointer transition-colors ${
+                shiftedBodiesOnly
+                  ? 'bg-[#1F2229] text-[#F4EFE6]'
+                  : 'border border-[#DED6C8] bg-[#FAF7F2] text-[#5C5449] hover:border-[#B8965A]'
+              }`}
+            >
+              {shiftedBodiesOnly
+                ? `Showing Shifted Only (${shiftedBodiesCount})`
+                : `Isolate Shifted Planets (${shiftedBodiesCount})`}
+            </button>
+          </div>
+        </div>
+
+        {/* Planetary Frame-Shift Comparison Table (scrollable at 375px) */}
+        <div className="overflow-x-auto -mx-1 px-1">
+          <table className="w-full min-w-[600px] border-collapse text-left">
+            <thead>
+              <tr className="border-b border-[#DED6C8] text-[10.5px] uppercase tracking-wider text-[#716B60]">
+                <th className="py-2 pr-3 font-semibold">Planet</th>
+                <th className="py-2 px-3 font-semibold">Sidereal Sign &amp; DMS</th>
+                <th className="py-2 px-3 font-semibold text-right">Cusp Margin</th>
+                <th className="py-2 px-3 font-semibold text-center">Whole-Sign (D1)</th>
+                <th className="py-2 px-3 font-semibold text-center">Sripati Chalit</th>
+                <th className="py-2 px-3 font-semibold text-center">KP Placidus</th>
+                <th className="py-2 pl-3 font-semibold">Shift Delta</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#DED6C8]/75">
+              {visibleBodies.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="py-5 text-center text-[#716B60]">
+                    {allBodies.length === 0
+                      ? 'Loading planetary frame positions...'
+                      : 'All nine planets remain in the same house across Whole-Sign, Sripati, and KP Placidus frames.'}
+                  </td>
+                </tr>
+              ) : (
+                visibleBodies.map((row) => (
+                  <tr
+                    key={row.planet}
+                    onClick={() => onInspectEntity(row.entityRef)}
+                    className={`cursor-pointer transition-colors ${
+                      row.anyShift ? 'bg-[#B8965A]/[0.06] hover:bg-[#B8965A]/12' : 'hover:bg-[#FAF7F2]'
+                    }`}
+                  >
+                    <td className="py-2.5 pr-3 font-semibold text-[#302E29]">
+                      {GRAHA_SYMBOLS[row.planet] || ''} {row.planet}
+                    </td>
+                    <td className="py-2.5 px-3 font-['JetBrains_Mono',monospace] tabular-nums text-[#5C5449]">
+                      {formatShortSign(row.sign)} · {row.dms}
+                    </td>
+                    <td className="py-2.5 px-3 text-right font-['JetBrains_Mono',monospace] tabular-nums">
+                      {row.edgeDist !== null ? (
+                        <span className={row.edgeDist < 2.5 ? 'text-[#A65349] font-semibold' : 'text-[#716B60]'}>
+                          {row.edgeDist.toFixed(1)}°
+                        </span>
+                      ) : (
+                        '—'
+                      )}
+                    </td>
+                    <td className="py-2.5 px-3 text-center font-['JetBrains_Mono',monospace] tabular-nums">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (row.d1House) handleSelectHouse(row.d1House, true);
+                        }}
+                        className={`rounded-md px-2 py-0.5 font-semibold cursor-pointer ${
+                          houseFrame === 'whole_sign'
+                            ? 'bg-[#1F2229] text-[#F4EFE6]'
+                            : 'bg-[#EBE5DA] text-[#302E29]'
+                        }`}
+                      >
+                        H{row.d1House ?? '—'}
+                      </button>
+                    </td>
+                    <td className="py-2.5 px-3 text-center font-['JetBrains_Mono',monospace] tabular-nums">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (row.sripatiHouse) handleSelectHouse(row.sripatiHouse, true);
+                        }}
+                        className={`rounded-md px-2 py-0.5 font-semibold cursor-pointer ${
+                          houseFrame === 'sripati'
+                            ? 'bg-[#1F2229] text-[#F4EFE6]'
+                            : row.shiftsSripati
+                            ? 'bg-[#B8965A]/25 text-[#7A5E21]'
+                            : 'bg-[#EBE5DA] text-[#302E29]'
+                        }`}
+                      >
+                        H{row.sripatiHouse ?? '—'}
+                      </button>
+                    </td>
+                    <td className="py-2.5 px-3 text-center font-['JetBrains_Mono',monospace] tabular-nums">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (row.kpHouse) handleSelectHouse(row.kpHouse, true);
+                        }}
+                        className={`rounded-md px-2 py-0.5 font-semibold cursor-pointer ${
+                          houseFrame === 'placidus'
+                            ? 'bg-[#1F2229] text-[#F4EFE6]'
+                            : row.shiftsKp
+                            ? 'bg-[#B8965A]/25 text-[#7A5E21]'
+                            : 'bg-[#EBE5DA] text-[#302E29]'
+                        }`}
+                      >
+                        H{row.kpHouse ?? '—'}
+                      </button>
+                    </td>
+                    <td className="py-2.5 pl-3">
+                      {row.anyShift ? (
+                        <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[11px] font-semibold text-[#7A5E21]">
+                          H{row.d1House} →{' '}
+                          {[
+                            row.shiftsSripati ? `Sripati H${row.sripatiHouse}` : null,
+                            row.shiftsKp ? `KP H${row.kpHouse}` : null,
+                          ]
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </span>
+                      ) : (
+                        <span className="text-[11px] text-[#477D64]">Frame-invariant</span>
+                      )}
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    );
+  };
+
+  // ── 1. HOUSE OVERVIEW (Comparative Benchmark + SAV Strip + House Tearsheet + Frame-Shift Explorer) ─
   if (activeDestId === 'house-overview') {
+    const savRanked = [...houses].sort(
+      (a, b) => (asNum(b.savBindus) ?? -1) - (asNum(a.savBindus) ?? -1)
+    );
+    const rankedItems: RankedBenchmarkItem[] = savRanked.map((h) => {
+      const hn = Number(h.houseNumber);
+      const sav = asNum(h.savBindus) ?? 0;
+      const bb = asNum(h.bhavabalaVirupas);
+      const lord = String(h.bhaveshaSubject || '—');
+      const lordRatio = getLordCapacityRatio(h);
+      const sups = asArr<string>(h.supportingChannels).length;
+      const cons = asArr<string>(h.constrainingChannels).length;
+      return {
+        id: `h-${hn}`,
+        entityRef: `house:${hn}`,
+        label: `H${hn} · ${formatShortSign(h.activeFrameSign || h.wholeSignName)}`,
+        subtitle: `${HOUSE_MEANINGS[hn]?.theme || `House ${hn}`} · Lord ${lord}${
+          lordRatio !== null ? ` (${lordRatio.toFixed(2)}×)` : ''
+        }`,
+        value: sav,
+        formattedValue: `${sav} B`,
+        secondaryMetric: bb !== null ? `${Math.round(bb)} v` : undefined,
+        polarity:
+          sav >= 28 && sups >= cons
+            ? 'support'
+            : sav < 25 || cons > sups
+            ? 'constraint'
+            : 'mixed',
+      };
+    });
+
     const heatCols = [
-      { key: 'bhavabala', label: 'Bhavabala' },
       { key: 'sav', label: 'SAV / 40' },
+      { key: 'bhavabala', label: 'Bhavabala' },
       { key: 'sup', label: '+Support' },
       { key: 'con', label: '−Constraint' },
-      { key: 'shifts', label: 'Shifts' },
+      { key: 'aspects', label: 'Aspects' },
     ];
     const heatRows = houses.map((h) => ({
       key: String(h.houseNumber),
       label: `H${String(h.houseNumber)} · ${formatShortSign(h.activeFrameSign || h.wholeSignName)}`,
     }));
     const heatCells: HeatMatrixCell[] = houses.flatMap((h) => {
-      const hn = String(h.houseNumber);
-      const ref = `house:${hn}`;
+      const hn = Number(h.houseNumber);
+      const hnStr = String(hn);
+      const ref = `house:${hnStr}`;
       const bb = asNum(h.bhavabalaVirupas);
       const sav = asNum(h.savBindus);
       const sup = asArr(h.supportingChannels).length;
       const con = asArr(h.constrainingChannels).length;
-      const shf = asArr(h.shiftedFromWholeSign).length;
+      const aspCnt = (aspectLoadByHouse.get(hn) || []).length;
       return [
         {
-          rowKey: hn,
-          colKey: 'bhavabala',
-          value: bb !== null ? Math.min(1, bb / 600) : null,
-          displayValue: bb !== null ? `${Math.round(bb)}` : undefined,
-          polarity: 'support' as const,
-          entityRef: ref,
-        },
-        {
-          rowKey: hn,
+          rowKey: hnStr,
           colKey: 'sav',
           value: sav !== null ? Math.min(1, sav / 40) : null,
           displayValue: sav !== null ? `${sav}` : undefined,
@@ -304,7 +1099,15 @@ export const HouseIntelligenceWorkspace: React.FC<HouseIntelligenceWorkspaceProp
           entityRef: ref,
         },
         {
-          rowKey: hn,
+          rowKey: hnStr,
+          colKey: 'bhavabala',
+          value: bb !== null ? Math.min(1, bb / 600) : null,
+          displayValue: bb !== null ? `${Math.round(bb)}` : undefined,
+          polarity: 'support' as const,
+          entityRef: ref,
+        },
+        {
+          rowKey: hnStr,
           colKey: 'sup',
           value: Math.min(1, sup / 4),
           displayValue: `${sup}`,
@@ -312,7 +1115,7 @@ export const HouseIntelligenceWorkspace: React.FC<HouseIntelligenceWorkspaceProp
           entityRef: ref,
         },
         {
-          rowKey: hn,
+          rowKey: hnStr,
           colKey: 'con',
           value: Math.min(1, con / 4),
           displayValue: `${con}`,
@@ -320,10 +1123,10 @@ export const HouseIntelligenceWorkspace: React.FC<HouseIntelligenceWorkspaceProp
           entityRef: ref,
         },
         {
-          rowKey: hn,
-          colKey: 'shifts',
-          value: Math.min(1, shf / 2),
-          displayValue: shf > 0 ? `${shf}` : '0',
+          rowKey: hnStr,
+          colKey: 'aspects',
+          value: Math.min(1, aspCnt / 4),
+          displayValue: `${aspCnt}`,
           polarity: 'neutral' as const,
           entityRef: ref,
         },
@@ -351,310 +1154,162 @@ export const HouseIntelligenceWorkspace: React.FC<HouseIntelligenceWorkspaceProp
     return (
       <div className="space-y-5">
         {quickNav}
-        {frameNotice}
+        {frameBar}
 
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] px-4 py-2.5 text-xs">
+        {/* Comparative Sub-Lens & Filters */}
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] px-3.5 py-2.5 text-xs">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {(
+              [
+                { id: 'benchmark', label: '12-House Matrix & SAV' },
+                { id: 'frameshift', label: `Frame-Shift Explorer (${shiftedBodiesCount})` },
+                { id: 'scatter', label: 'SAV vs Bhavabala & Heat' },
+              ] as const
+            ).map((mode) => (
+              <button
+                key={mode.id}
+                type="button"
+                onClick={() => setOverviewViewMode(mode.id)}
+                className={`min-h-[36px] rounded-xl px-3 py-1.5 font-medium cursor-pointer transition-colors ${
+                  overviewViewMode === mode.id
+                    ? 'bg-[#1F2229] text-[#F4EFE6]'
+                    : 'border border-[#DED6C8] bg-[#FAF7F2] text-[#5C5449] hover:border-[#A68B5E]'
+                }`}
+              >
+                {mode.label}
+              </button>
+            ))}
+          </div>
+
           <div className="flex flex-wrap items-center gap-2">
             {shiftedHouseCount > 0 && (
               <button
                 type="button"
                 onClick={() => setFrameShiftOnly((p) => !p)}
-                className={`rounded-xl px-3 py-1.5 font-medium cursor-pointer ${
+                className={`min-h-[36px] rounded-xl px-3 py-1.5 font-medium cursor-pointer ${
                   frameShiftOnly
-                    ? 'bg-[#37342E] text-[#F7F4EE]'
-                    : 'border border-[#DED6C8] bg-[#F7F4EE] text-[#5C5449] hover:border-[#A68B5E]'
+                    ? 'bg-[#7A5E21] text-[#FAF7F2]'
+                    : 'border border-[#DED6C8] bg-[#FAF7F2] text-[#5C5449] hover:border-[#A68B5E]'
                 }`}
               >
-                {frameShiftOnly ? 'Showing Frame-Shifted Houses' : `Frame-Shifted (${shiftedHouseCount})`}
+                {frameShiftOnly ? 'Shifted Houses Only' : `Frame-Shifted (${shiftedHouseCount})`}
               </button>
             )}
             <button
               type="button"
               onClick={() => setWatchpointsOnly((p) => !p)}
-              className={`rounded-xl px-3 py-1.5 font-medium cursor-pointer ${
+              className={`min-h-[36px] rounded-xl px-3 py-1.5 font-medium cursor-pointer ${
                 watchpointsOnly
                   ? 'bg-[#A65349] text-[#FAF7F2]'
-                  : 'border border-[#DED6C8] bg-[#F7F4EE] text-[#5C5449] hover:border-[#A68B5E]'
+                  : 'border border-[#DED6C8] bg-[#FAF7F2] text-[#5C5449] hover:border-[#A68B5E]'
               }`}
             >
-              {watchpointsOnly ? 'Showing Dusthana / Watchpoints' : 'Filter Watchpoints & Dusthana'}
+              {watchpointsOnly ? 'Watchpoints Only' : 'Dusthana & Watchpoints'}
             </button>
           </div>
-          <button
-            type="button"
-            onClick={() => onNavigateView('relational', 'influence-footprints')}
-            className="text-xs font-medium text-[#A68B5E] hover:text-[#302E29] cursor-pointer"
-          >
-            Inspect 12×12 House Matrix →
-          </button>
         </div>
 
-        <DiscreteHeatMatrix
-          title="Twelve Bhavas — Capacity, SAV Bindus & Dual-Channel Balance"
-          subtitle="Click any Bhava cell to inspect cuspal Sub-Lord, Bhavesha, and frame-isolated occupants"
-          rowHeaders={heatRows}
-          colHeaders={heatCols}
-          cells={heatCells}
-          maxValue={1}
-          cornerLabel="Bhava"
-          onCellClick={(cell) => cell.entityRef && onInspectEntity(cell.entityRef)}
-        />
-
-        <AnalyticalDataGrid
-          rows={filteredHouses}
-          columns={matrixColumns}
-          getRowKey={(h) => String(h.houseNumber)}
-          onRowClick={(h) => onInspectEntity(`house:${String(h.houseNumber)}`)}
-          caption="Sortable 12-House Matrix — Click any Bhava row to open full cuspal, Ashtakavarga, and Bhavesha lineage."
-        />
-
-        <CapacityIntegrityScatterplot
-          title="Twelve Houses: SAV Bindu Density vs. Bhavabala Strength"
-          subtitle="Two independent strength scales plotted side-by-side without averaging into a single score"
-          points={scatterPoints}
-          xLabel="Sarvashtakavarga Bindus (Normalized / 42)"
-          yLabel="Bhavabala Virupas (Normalized / 620)"
-          xThreshold={0.62}
-          yThreshold={0.65}
-          onSelectEntity={onInspectEntity}
-        />
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-          {filteredHouses.map((h) => {
-            const hn = Number(h.houseNumber);
-            const occ = asArr<string>(h.activeOccupants);
-            return (
-              <div
-                key={hn}
-                onClick={() => {
-                  handleSelectHouse(hn);
-                  onInspectEntity(`house:${hn}`);
-                }}
-                className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-4 hover:border-[#A68B5E] transition-colors cursor-pointer space-y-2 text-xs"
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0 flex-1">
-                    <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[11px] font-semibold text-[#A68B5E]">
-                      House {hn} · {formatShortSign(h.activeFrameSign || h.wholeSignName)}
-                    </p>
-                    <p className="ci-display text-[15px] font-semibold text-[#302E29]">
-                      {HOUSE_MEANINGS[hn]?.theme || `House ${hn}`}
-                    </p>
-                  </div>
-                  <ArrowUpRight className="h-3.5 w-3.5 text-[#A68B5E] shrink-0" />
-                </div>
-                <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-[#716B60] font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums">
-                  <span>Lord: {String(h.bhaveshaSubject || '—')} (H{String(h.bhaveshaPlacedInHouse ?? '—')})</span>
-                  <span>SAV: {h.savBindus != null ? String(h.savBindus) : '—'}</span>
-                </div>
-                <p className="text-[11px] text-[#5C5449]">
-                  Occupants: {occ.length > 0 ? occ.join(', ') : 'Empty'}
-                </p>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-    );
-  }
-
-  // ── 2. HOUSE COMPARISON MATRIX ───────────────────────────────────────────────
-  if (activeDestId === 'house-comparison-matrix') {
-    return (
-      <div className="space-y-5">
-        {quickNav}
-        <ComparativeMatrixArchetype
-          metadata={[
-            { label: 'Houses', value: String(houses.length), mono: true },
-            { label: 'Active Frame', value: humanize(houseFrame) },
-            {
-              label: 'Frame Shifts',
-              value: String(shiftedHouseCount),
-              mono: true,
-              tone: shiftedHouseCount > 0 ? 'mixed' : 'support',
-            },
-          ]}
-          controls={
-            shiftedHouseCount > 0 ? (
-              <button
-                type="button"
-                onClick={() => setFrameShiftOnly((p) => !p)}
-                className={`rounded-xl px-3 py-1.5 text-xs font-medium cursor-pointer ${
-                  frameShiftOnly
-                    ? 'bg-[#37342E] text-[#F7F4EE]'
-                    : 'border border-[#DED6C8] bg-[#FDFBF7] text-[#716B60] hover:border-[#A68B5E]'
-                }`}
-              >
-                {frameShiftOnly ? 'Showing Frame-Shifted Houses Only' : 'Filter Frame-Shifted Houses'}
-              </button>
-            ) : undefined
-          }
-        >
-          {frameNotice}
-          <AnalyticalDataGrid
-            rows={filteredHouses}
-            columns={matrixColumns}
-            getRowKey={(h) => String(h.houseNumber)}
-            onRowClick={(h) => onInspectEntity(`house:${String(h.houseNumber)}`)}
-            caption="Click any Bhava row to open full cuspal, Ashtakavarga, and Bhavesha lineage."
-          />
-        </ComparativeMatrixArchetype>
-      </div>
-    );
-  }
-
-  // ── 3. HOUSE STRENGTH PROFILES ───────────────────────────────────────────────
-  if (activeDestId === 'house-strength-profiles') {
-    const ranked = [...houses].sort(
-      (a, b) => (asNum(b.bhavabalaVirupas) ?? -1) - (asNum(a.bhavabalaVirupas) ?? -1)
-    );
-    const scatterPoints: ScatterPoint[] = houses.map((h) => {
-      const hn = Number(h.houseNumber);
-      const bb = asNum(h.bhavabalaVirupas);
-      const sav = asNum(h.savBindus);
-      const sup = asArr(h.supportingChannels).length;
-      const con = asArr(h.constrainingChannels).length;
-      return {
-        id: `h-${hn}`,
-        label: `House ${hn} (${formatShortSign(h.wholeSignName)})`,
-        shortLabel: `H${hn}`,
-        entityRef: `house:${hn}`,
-        x: sav !== null ? Math.min(1, sav / 42) : null,
-        y: bb !== null ? Math.min(1, bb / 620) : null,
-        tone: sup > con ? 'support' : con > sup ? 'constraint' : 'mixed',
-        categoryLabel: HOUSE_MEANINGS[hn]?.sanskrit,
-      };
-    });
-
-    return (
-      <div className="space-y-5">
-        {quickNav}
-        {frameNotice}
-
-        <CapacityIntegrityScatterplot
-          title="Twelve Houses: SAV Bindu Density vs. Bhavabala Strength"
-          subtitle="Two independent strength scales plotted side-by-side without averaging into a single score"
-          points={scatterPoints}
-          xLabel="Sarvashtakavarga Bindus (Normalized / 42)"
-          yLabel="Bhavabala Virupas (Normalized / 620)"
-          xThreshold={0.62}
-          yThreshold={0.65}
-          onSelectEntity={onInspectEntity}
-        />
-
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
-          {ranked.map((h, idx) => {
-            const hn = Number(h.houseNumber);
-            const bb = asNum(h.bhavabalaVirupas);
-            const sav = asNum(h.savBindus);
-            const sups = asArr<string>(h.supportingChannels);
-            return (
-              <div
-                key={hn}
-                onClick={() => onInspectEntity(`house:${hn}`)}
-                className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-4 hover:border-[#477D64]/60 cursor-pointer space-y-2 text-xs"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums font-semibold text-[#477D64] min-w-0">
-                    #{idx + 1} · H{hn} {formatShortSign(h.activeFrameSign || h.wholeSignName)}
-                  </span>
-                  <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[#302E29] font-semibold whitespace-nowrap shrink-0">
-                    {bb !== null ? `${Math.round(bb)}v` : '—'} · {sav !== null ? `${sav} pt` : '—'}
-                  </span>
-                </div>
-                <p className="font-medium text-[#302E29]">{HOUSE_MEANINGS[hn]?.theme}</p>
-                <p className="text-[11px] text-[#716B60]">
-                  {sups.length > 0 ? sups.slice(0, 2).join(' · ') : `Lord ${String(h.bhaveshaSubject || '—')} anchors this Bhava`}
-                </p>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-    );
-  }
-
-  // ── 4. HOUSE VULNERABILITY PROFILES ──────────────────────────────────────────
-  if (activeDestId === 'house-vulnerability-profiles') {
-    const ordered = [...houses].sort((a, b) => {
-      const aScore = asArr(a.constrainingChannels).length + asArr(a.residualConstraints).length;
-      const bScore = asArr(b.constrainingChannels).length + asArr(b.residualConstraints).length;
-      return bScore - aScore || ([6, 8, 12].includes(Number(b.houseNumber)) ? 1 : 0) - ([6, 8, 12].includes(Number(a.houseNumber)) ? 1 : 0);
-    });
-
-    return (
-      <div className="space-y-5">
-        {quickNav}
-        <div className="rounded-2xl border border-[#DED6C8] bg-[#EBE5DA]/60 px-4 py-3 text-xs text-[#716B60]">
-          <strong className="font-semibold text-[#302E29]">Constraint Watchpoints Preserved Independently:</strong>{' '}
-          Dusthana exposure (Houses 6, 8, 12) and low-bindu channels remain visible alongside supporting structures without alarmist framing.
-        </div>
-
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          {ordered.map((h) => {
-            const hn = Number(h.houseNumber);
-            const isDusthana = [6, 8, 12].includes(hn);
-            const sups = asArr<string>(h.supportingChannels);
-            const cons = asArr<string>(h.constrainingChannels);
-            const residuals = asArr<string>(h.residualConstraints);
-            return (
-              <div
-                key={hn}
-                onClick={() => onInspectEntity(`house:${hn}`)}
-                className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-4 sm:p-5 hover:border-[#C47C6E] cursor-pointer space-y-3 text-xs"
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0 flex-1">
-                    <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[11px] font-semibold text-[#A65349]">
-                      House {hn} · {formatShortSign(h.wholeSignName)}
-                      {isDusthana ? ' · Trik / Dusthana' : ''}
-                    </p>
-                    <h3 className="ci-display text-[16px] font-semibold text-[#302E29]">
-                      {HOUSE_MEANINGS[hn]?.theme}
-                    </h3>
-                  </div>
-                  <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[11px] text-[#716B60] whitespace-nowrap shrink-0">
-                    SAV: {h.savBindus != null ? String(h.savBindus) : '—'}
-                  </span>
-                </div>
-
-                <DualChannelComparator
-                  mode="support_constraint"
-                  isLabMode={Boolean(isLabMode)}
-                  supportValue={sups.length}
-                  supportSummary={sups.slice(0, 2).join(' · ') || 'Baseline support'}
-                  constraintValue={cons.length + residuals.length}
-                  constraintSummary={
-                    [...cons, ...residuals].slice(0, 2).join(' · ') || 'No active structural pressure'
+        {/* Band 1: 12-House Comparative SAV Benchmark Strip + Sortable Analytical Matrix */}
+        {overviewViewMode === 'benchmark' && (
+          <>
+            <section className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-4 sm:p-5">
+              <RankedBenchmarkStrip
+                title="Twelve Houses Ranked by Sarvashtakavarga (SAV Bindus)"
+                subtitle="28 Bindus marks balanced natal house capacity; click any house to load its interactive Tearsheet below."
+                items={rankedItems}
+                threshold={{ value: 28, label: '28 Bindus SAV' }}
+                maxScale={44}
+                comparedEntityRefs={comparedEntities}
+                onToggleCompare={toggleComparedEntity}
+                onInspectEntity={(ref) => {
+                  const hn = Number(ref.replace('house:', ''));
+                  if (Number.isFinite(hn) && hn >= 1 && hn <= 12) {
+                    handleSelectHouse(hn, true);
                   }
-                  maxValue={Math.max(3, sups.length, cons.length + residuals.length)}
-                />
-              </div>
-            );
-          })}
-        </div>
+                }}
+              />
+            </section>
+
+            <AnalyticalDataGrid
+              rows={filteredHouses}
+              columns={matrixColumns}
+              getRowKey={(h) => String(h.houseNumber)}
+              onRowClick={(h) => handleSelectHouse(Number(h.houseNumber), true)}
+              caption="12-House Comparative Matrix — Click any Bhava row to update the interactive House Tearsheet below."
+            />
+          </>
+        )}
+
+        {overviewViewMode === 'frameshift' && renderFrameShiftExplorer()}
+
+        {overviewViewMode === 'scatter' && (
+          <div className="space-y-5">
+            <CapacityIntegrityScatterplot
+              title="Twelve Houses: SAV Bindu Density vs. Bhavabala Strength"
+              subtitle="Two independent strength scales plotted side-by-side without averaging into a single score"
+              points={scatterPoints}
+              comparedEntityRefs={comparedEntities}
+              xLabel="Sarvashtakavarga Bindus (Normalized / 42)"
+              yLabel="Bhavabala Virupas (Normalized / 620)"
+              xThreshold={0.62}
+              yThreshold={0.65}
+              onSelectEntity={(ref) => {
+                const hn = Number(ref.replace('house:', ''));
+                if (Number.isFinite(hn) && hn >= 1 && hn <= 12) {
+                  handleSelectHouse(hn, true);
+                } else {
+                  onInspectEntity(ref);
+                }
+              }}
+            />
+
+            <DiscreteHeatMatrix
+              title="Twelve Bhavas — SAV Bindus, Bhavabala, Channels & Aspect Load"
+              subtitle="Click any Bhava cell to load that house into the interactive Tearsheet"
+              rowHeaders={heatRows}
+              colHeaders={heatCols}
+              cells={heatCells}
+              maxValue={1}
+              cornerLabel="Bhava"
+              onCellClick={(cell) => {
+                const hn = Number(String(cell.rowKey));
+                if (Number.isFinite(hn) && hn >= 1 && hn <= 12) {
+                  handleSelectHouse(hn, true);
+                }
+              }}
+            />
+          </div>
+        )}
+
+        {/* Interactive Focused House Tearsheet (always visible & synced with clicked house) */}
+        {renderFocusedHouseTearsheet()}
+
+        {/* Always-accessible Rashi vs. Bhava Chalit Frame-Shift Explorer */}
+        {overviewViewMode !== 'frameshift' && renderFrameShiftExplorer()}
       </div>
     );
   }
 
-  // ── 6. HOUSE LORD ANALYSIS ───────────────────────────────────────────────────
+  // ── 2. HOUSE LORD ANALYSIS ───────────────────────────────────────────────────
   if (activeDestId === 'house-lord-analysis') {
     const lordCols: AnalyticalGridColumn<AnyRec>[] = [
       matrixColumns[0],
-      matrixColumns[1],
+      matrixColumns[3],
       {
         key: 'lordPlacement',
         label: 'Bhavesha Placed In',
         sortValue: (h) => Number(h.bhaveshaPlacedInHouse ?? 0),
         render: (h) =>
           h.bhaveshaPlacedInHouse != null ? (
-            <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[#302E29]">
+            <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[#302E29]">
               H{String(h.bhaveshaPlacedInHouse)} ({HOUSE_MEANINGS[Number(h.bhaveshaPlacedInHouse)]?.sanskrit || ''})
             </span>
           ) : (
             <BlockedCellValue />
           ),
       },
+      matrixColumns[1],
+      matrixColumns[5],
       {
         key: 'connected',
         label: 'Connected Houses',
@@ -663,38 +1318,48 @@ export const HouseIntelligenceWorkspace: React.FC<HouseIntelligenceWorkspaceProp
           return conns.length > 0 ? conns.map((n) => `H${n}`).join(', ') : '—';
         },
       },
-      matrixColumns[6],
     ];
 
     return (
       <div className="space-y-5">
         {quickNav}
-        {frameNotice}
-        <AnalyticalDataGrid
-          rows={houses}
-          columns={lordCols}
-          getRowKey={(h) => String(h.houseNumber)}
-          onRowClick={(h) =>
-            h.bhaveshaSubject
-              ? onInspectEntity(`planet:${String(h.bhaveshaSubject)}`)
-              : onInspectEntity(`house:${String(h.houseNumber)}`)
-          }
-          caption="Click any row to inspect that house lord's full planetary capacity and functional responsibilities."
-        />
+        {frameBar}
+        <ComparativeMatrixArchetype
+          metadata={[
+            { label: 'Houses', value: String(houses.length), mono: true },
+            { label: 'Active Frame', value: humanize(houseFrame) },
+            {
+              label: 'Frame Shifts',
+              value: String(Math.max(shiftedHouseCount, shiftedBodiesCount)),
+              mono: true,
+              tone: shiftedBodiesCount > 0 ? 'mixed' : 'support',
+            },
+          ]}
+        >
+          <AnalyticalDataGrid
+            rows={houses}
+            columns={lordCols}
+            getRowKey={(h) => String(h.houseNumber)}
+            onRowClick={(h) => {
+              handleSelectHouse(Number(h.houseNumber));
+              if (h.bhaveshaSubject) {
+                onInspectEntity(`planet:${String(h.bhaveshaSubject)}`);
+              } else {
+                onInspectEntity(`house:${String(h.houseNumber)}`);
+              }
+            }}
+            caption="Click any row to inspect that house lord's full planetary capacity and functional responsibilities."
+          />
+        </ComparativeMatrixArchetype>
       </div>
     );
   }
 
-  // ── 7. HOUSE-BY-HOUSE EXPLORER ───────────────────────────────────────────────
-  const activeHouse =
-    houses.find((h) => Number(h.houseNumber) === selectedHouseNum) || houses[0] || null;
-  const activeHNum = activeHouse ? Number(activeHouse.houseNumber) : 1;
-  const activeCusp = asRec(activeHouse?.cuspDetails);
-  const activeDims = asRec(activeHouse?.dimensions);
-
+  // ── 3. HOUSE-BY-HOUSE EXPLORER ───────────────────────────────────────────────
   return (
     <div className="space-y-5">
       {quickNav}
+      {frameBar}
       <EntityExplorerArchetype
         selectorStrip={
           <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
@@ -705,10 +1370,10 @@ export const HouseIntelligenceWorkspace: React.FC<HouseIntelligenceWorkspaceProp
                   key={hn}
                   type="button"
                   onClick={() => handleSelectHouse(hn)}
-                  className={`whitespace-nowrap shrink-0 rounded-xl px-3 py-1.5 font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-xs font-medium cursor-pointer transition-colors ${
+                  className={`min-h-[40px] whitespace-nowrap shrink-0 rounded-xl px-3.5 py-1.5 font-['JetBrains_Mono',monospace] tabular-nums text-xs font-medium cursor-pointer transition-colors ${
                     selected
-                      ? 'bg-[#37342E] text-[#F7F4EE]'
-                      : 'border border-[#DED6C8] bg-[#F7F4EE] text-[#716B60] hover:border-[#A68B5E] hover:text-[#302E29]'
+                      ? 'bg-[#1F2229] text-[#F4EFE6]'
+                      : 'border border-[#DED6C8] bg-[#FDFBF7] text-[#716B60] hover:border-[#A68B5E] hover:text-[#302E29]'
                   }`}
                 >
                   H{hn}
@@ -717,217 +1382,24 @@ export const HouseIntelligenceWorkspace: React.FC<HouseIntelligenceWorkspaceProp
             })}
           </div>
         }
-        hero={
-          activeHouse ? (
-            <section className="rounded-3xl bg-gradient-to-br from-[#1F2229] to-[#292D36] p-5 sm:p-6 text-[#F4EFE6] space-y-4">
-              <div className="flex flex-wrap items-start justify-between gap-4">
-                <div className="space-y-1">
-                  <p className="text-[11px] uppercase tracking-wider text-[#B8965A]">
-                    House {activeHNum} · {HOUSE_MEANINGS[activeHNum]?.sanskrit} · {humanize(houseFrame)} Frame
-                  </p>
-                  <h2 className="ci-display text-2xl sm:text-3xl font-semibold">
-                    {formatShortSign(activeHouse.activeFrameSign || activeHouse.wholeSignName)} ·{' '}
-                    {HOUSE_MEANINGS[activeHNum]?.theme}
-                  </h2>
-                  <p className="text-xs text-[#F4EFE6]/75">
-                    Bhavesha: {String(activeHouse.bhaveshaSubject || '—')} (placed in H
-                    {String(activeHouse.bhaveshaPlacedInHouse ?? '—')}) · KP Sub-Lord:{' '}
-                    {String(activeCusp.kpSubLord || '—')}
-                  </p>
-                </div>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => onInspectEntity(`house:${activeHNum}`)}
-                    className="whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 rounded-xl border border-[#B8965A]/50 bg-[#B8965A]/15 px-3.5 py-2 text-xs font-medium text-[#F4EFE6] hover:bg-[#B8965A]/25 cursor-pointer"
-                  >
-                    <span>Inspect H{activeHNum} Lineage</span>
-                    <ArrowUpRight className="h-3.5 w-3.5 text-[#B8965A]" />
-                  </button>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs border-t border-white/10 pt-4">
-                <div>
-                  <p className="text-[#F4EFE6]/60">Bhavabala</p>
-                  <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-lg font-semibold">
-                    {activeHouse.bhavabalaVirupas != null
-                      ? `${Math.round(Number(activeHouse.bhavabalaVirupas))} v`
-                      : '—'}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-[#F4EFE6]/60">SAV Bindus</p>
-                  <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-lg font-semibold text-[#82A58A]">
-                    {activeHouse.savBindus != null ? `${String(activeHouse.savBindus)} pt` : '—'}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-[#F4EFE6]/60">Active Occupants</p>
-                  <p className="font-medium text-sm mt-0.5">
-                    {asArr<string>(activeHouse.activeOccupants).join(', ') || 'Empty'}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-[#F4EFE6]/60">Deliverability</p>
-                  <p className="font-medium text-sm mt-0.5 capitalize">
-                    {humanize(activeHouse.deliverabilityStatus)}
-                  </p>
-                </div>
-              </div>
-            </section>
-          ) : undefined
-        }
       >
-        {activeHouse && (
-          <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-4 text-xs">
-            <div className="flex flex-wrap items-center gap-1 bg-[#EBE5DA] p-1 rounded-xl w-fit">
-              {(
-                [
-                  { id: 'placements', label: 'Placements & Frame Shifts' },
-                  { id: 'strength', label: 'Strength & Bindus' },
-                  { id: 'channels', label: 'Support vs. Constraints' },
-                  { id: 'cusp', label: 'KP Cusp & Connections' },
-                ] as const
-              ).map((t) => (
-                <button
-                  key={t.id}
-                  type="button"
-                  onClick={() => setExplorerTab(t.id)}
-                  className={`rounded-lg px-3 py-1.5 text-xs font-medium cursor-pointer transition-colors ${
-                    explorerTab === t.id
-                      ? 'bg-[#FDFBF7] text-[#302E29] shadow-xs'
-                      : 'text-[#716B60] hover:text-[#302E29]'
-                  }`}
-                >
-                  {t.label}
-                </button>
-              ))}
-            </div>
-
-            {explorerTab === 'placements' && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="rounded-2xl bg-[#F7F4EE] p-3.5 space-y-1">
-                  <p className="text-[#716B60]">Whole-Sign Occupants ({String(activeHouse.wholeSignName || '—')})</p>
-                  <p className="font-medium text-[#302E29]">
-                    {asArr<string>(activeHouse.wholeSignOccupants).join(', ') || 'Empty'}
-                  </p>
-                </div>
-                <div className="rounded-2xl bg-[#F7F4EE] p-3.5 space-y-1">
-                  <p className="text-[#716B60]">{humanize(houseFrame)} Frame Occupants</p>
-                  <p className="font-medium text-[#302E29]">
-                    {asArr<string>(activeHouse.activeOccupants).join(', ') || 'Empty'}
-                  </p>
-                  {asArr<string>(activeHouse.shiftedFromWholeSign).length > 0 && (
-                    <p className="text-[#7A5E21]">
-                      Shifted from Whole-Sign: {asArr<string>(activeHouse.shiftedFromWholeSign).join(', ')}
-                    </p>
-                  )}
-                </div>
-              </div>
-            )}
-
-            {explorerTab === 'strength' && (
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                <div className="rounded-2xl bg-[#F7F4EE] p-3">
-                  <p className="text-[#716B60]">Bhavabala Virupas</p>
-                  <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-base font-semibold text-[#302E29]">
-                    {activeHouse.bhavabalaVirupas != null ? Math.round(Number(activeHouse.bhavabalaVirupas)) : '—'}
-                  </p>
-                </div>
-                <div className="rounded-2xl bg-[#F7F4EE] p-3">
-                  <p className="text-[#716B60]">Bhavabala Rupas</p>
-                  <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-base font-semibold text-[#302E29]">
-                    {activeHouse.bhavabalaRupas != null ? Number(activeHouse.bhavabalaRupas).toFixed(2) : '—'}
-                  </p>
-                </div>
-                <div className="rounded-2xl bg-[#F7F4EE] p-3">
-                  <p className="text-[#716B60]">SAV Bindus</p>
-                  <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-base font-semibold text-[#477D64]">
-                    {activeHouse.savBindus != null ? `${String(activeHouse.savBindus)} / 56` : '—'}
-                  </p>
-                </div>
-                <div className="rounded-2xl bg-[#F7F4EE] p-3">
-                  <p className="text-[#716B60]">Lord Condition Rank</p>
-                  <p className="font-medium text-[#302E29] capitalize">
-                    {humanize(activeDims.lordHealthSummary || activeHouse.orientation)}
-                  </p>
-                </div>
-              </div>
-            )}
-
-            {explorerTab === 'channels' && (
-              <DualChannelComparator
-                mode="support_constraint"
-                isLabMode={Boolean(isLabMode)}
-                supportValue={asArr(activeHouse.supportingChannels).length}
-                supportSummary={
-                  asArr<string>(activeHouse.supportingChannels).slice(0, 3).join(' · ') ||
-                  'Baseline support'
-                }
-                constraintValue={
-                  asArr(activeHouse.constrainingChannels).length +
-                  asArr(activeHouse.residualConstraints).length
-                }
-                constraintSummary={
-                  [
-                    ...asArr<string>(activeHouse.constrainingChannels),
-                    ...asArr<string>(activeHouse.residualConstraints),
-                  ]
-                    .slice(0, 3)
-                    .join(' · ') || 'No active structural constraints'
-                }
-                maxValue={4}
-              />
-            )}
-
-            {explorerTab === 'cusp' && (
-              <div className="space-y-3">
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div className="rounded-2xl bg-[#F7F4EE] p-3">
-                    <p className="text-[#716B60]">KP Cusp Longitude</p>
-                    <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums font-medium text-[#302E29]">
-                      {activeCusp.kpLongitudeDeg != null
-                        ? `${Number(activeCusp.kpLongitudeDeg).toFixed(2)}° (${String(activeCusp.kpSign || '—')})`
-                        : '—'}
-                    </p>
-                  </div>
-                  <div className="rounded-2xl bg-[#F7F4EE] p-3">
-                    <p className="text-[#716B60]">KP Star Lord / Sub-Lord</p>
-                    <p className="font-medium text-[#302E29]">
-                      {String(activeCusp.kpStarLord || '—')} · {String(activeCusp.kpSubLord || '—')}
-                    </p>
-                  </div>
-                  <div className="rounded-2xl bg-[#F7F4EE] p-3">
-                    <p className="text-[#716B60]">Sripati Midpoint</p>
-                    <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums font-medium text-[#302E29]">
-                      {activeCusp.sripatiMidpointDeg != null
-                        ? `${Number(activeCusp.sripatiMidpointDeg).toFixed(2)}°`
-                        : '—'}
-                    </p>
-                  </div>
-                </div>
-
-                {asArr<number>(activeHouse.connectedHouseNumbers).length > 0 && (
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <Layers className="h-3.5 w-3.5 text-[#A68B5E]" />
-                    <span className="text-[#716B60] mr-1">Connected Houses:</span>
-                    {asArr<number>(activeHouse.connectedHouseNumbers).map((ch) => (
-                      <button
-                        key={ch}
-                        type="button"
-                        onClick={() => handleSelectHouse(ch)}
-                        className="rounded-lg border border-[#DED6C8] bg-[#F7F4EE] px-2.5 py-1 font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[11px] font-medium text-[#302E29] hover:border-[#A68B5E] cursor-pointer"
-                      >
-                        H{ch}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
+        <div className="space-y-5">
+          {renderFocusedHouseTearsheet()}
+          {renderFrameShiftExplorer()}
+          <div className="flex items-center justify-between gap-2 rounded-2xl border border-[#DED6C8] bg-[#EBE5DA]/55 px-4 py-3 text-xs text-[#5C5449]">
+            <span className="inline-flex items-center gap-1.5">
+              <Sparkles className="h-3.5 w-3.5 text-[#B8965A]" />
+              Compare all 12 houses side-by-side by SAV, Bhavabala, Lord Capacity, and Aspect Load.
+            </span>
+            <button
+              type="button"
+              onClick={() => onNavigateView('houses', 'house-overview')}
+              className="font-medium text-[#302E29] hover:text-[#B8965A] cursor-pointer whitespace-nowrap"
+            >
+              Open 12-House Matrix →
+            </button>
           </div>
-        )}
+        </div>
       </EntityExplorerArchetype>
     </div>
   );

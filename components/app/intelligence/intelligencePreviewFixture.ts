@@ -528,6 +528,16 @@ export function getPreviewSlice(
             passesBphsMin: true,
             issue5FlipsPassFail: false,
           },
+          shadbalaSixFold: {
+            sthanaBala: 188.4,
+            digBala: 48.2,
+            kalaBala: 126.0,
+            cheshtaBala: 54.8,
+            naisargikaBala: 8.6,
+            drikBala: 92.4,
+            totalVirupas: 518.4,
+            source: 'preview',
+          },
           ashtakavargaAndVimshopaka: {
             bavNatalSignBindus: 6,
             vimshopakaRatio: 0.78,
@@ -592,6 +602,16 @@ export function getPreviewSlice(
             passesBphsMin: false,
             issue5FlipsPassFail: true,
           },
+          shadbalaSixFold: {
+            sthanaBala: 124.0,
+            digBala: 46.5,
+            kalaBala: 92.5,
+            cheshtaBala: 42.0,
+            naisargikaBala: 60.0,
+            drikBala: 19.0,
+            totalVirupas: 384.0,
+            source: 'preview',
+          },
           ashtakavargaAndVimshopaka: { bavNatalSignBindus: 4, vimshopakaRatio: 0.65, highestVimshopakaScheme: 'Saptavargiya' },
           functionalOrientation: { role: '12th Lord', governedHouses: [12], isYogakaraka: false, isConditionalMaraka: false },
           phiDimensions: [
@@ -639,6 +659,7 @@ export function getPreviewSlice(
           },
           operating: { isRetrograde: false, isCombust: false, combustionStatus: 'clear_of_solar_orb', baladiAvastha: 'Yuva', angularStrengthClass: 'Kendra' },
           shadbala: { totalRupas: 7.12, bphsMinRupas: 6.0, bphsUncappedRatio: 1.19, passesBphsMin: true, issue5FlipsPassFail: false },
+          shadbalaSixFold: { sthanaBala: 148.2, digBala: 44.0, kalaBala: 112.0, cheshtaBala: 38.6, naisargikaBala: 51.4, drikBala: 33.0, totalVirupas: 427.2, source: 'preview' },
           ashtakavargaAndVimshopaka: { bavNatalSignBindus: 5, vimshopakaRatio: 0.72, highestVimshopakaScheme: 'Dashavargiya' },
           functionalOrientation: { role: '11th Lord in Lagna', governedHouses: [11], isYogakaraka: false, isConditionalMaraka: false },
           phiDimensions: [
@@ -686,6 +707,7 @@ export function getPreviewSlice(
           },
           operating: { isRetrograde: false, isCombust: false, combustionStatus: 'clear_of_solar_orb', baladiAvastha: 'Kumara', angularStrengthClass: 'Trikona' },
           shadbala: { totalRupas: 5.62, bphsMinRupas: 5.0, bphsUncappedRatio: 1.12, passesBphsMin: true, issue5FlipsPassFail: false },
+          shadbalaSixFold: { sthanaBala: 118.0, digBala: 49.2, kalaBala: 74.0, cheshtaBala: 46.0, naisargikaBala: 17.1, drikBala: 32.9, totalVirupas: 337.2, source: 'preview' },
           ashtakavargaAndVimshopaka: { bavNatalSignBindus: 4, vimshopakaRatio: 0.61, highestVimshopakaScheme: 'Shadvarga' },
           functionalOrientation: { role: '3rd & 8th Lord in 9th', governedHouses: [3, 8], isYogakaraka: false, isConditionalMaraka: false },
           phiDimensions: [
@@ -738,6 +760,16 @@ export function getPreviewSlice(
             bphsUncappedRatio: 1.06,
             passesBphsMin: true,
             issue5FlipsPassFail: false,
+          },
+          shadbalaSixFold: {
+            sthanaBala: 152.0,
+            digBala: 44.5,
+            kalaBala: 110.0,
+            cheshtaBala: 49.5,
+            naisargikaBala: 25.7,
+            drikBala: 65.3,
+            totalVirupas: 447.0,
+            source: 'preview',
           },
           ashtakavargaAndVimshopaka: { bavNatalSignBindus: 5, vimshopakaRatio: 0.69, highestVimshopakaScheme: 'Shodashvarga' },
           functionalOrientation: { role: 'Lagnesh & 10th Lord', governedHouses: [1, 10], isYogakaraka: false, isConditionalMaraka: false },
@@ -793,6 +825,16 @@ export function getPreviewSlice(
             passesBphsMin: true,
             issue5FlipsPassFail: false,
           },
+          shadbalaSixFold: {
+            sthanaBala: 156.0,
+            digBala: 58.5,
+            kalaBala: 104.0,
+            cheshtaBala: 44.7,
+            naisargikaBala: 34.3,
+            drikBala: 71.7,
+            totalVirupas: 469.2,
+            source: 'preview',
+          },
           ashtakavargaAndVimshopaka: { bavNatalSignBindus: 6, vimshopakaRatio: 0.83, highestVimshopakaScheme: 'Shodashvarga' },
           functionalOrientation: { role: '4th & 7th Lord (Kendradhipati)', governedHouses: [4, 7], isYogakaraka: false, isConditionalMaraka: true },
           phiDimensions: [
@@ -841,6 +883,7 @@ export function getPreviewSlice(
           },
           operating: { isRetrograde: false, isCombust: false, combustionStatus: 'clear_of_solar_orb', baladiAvastha: 'Yuva', angularStrengthClass: 'Panapara' },
           shadbala: { totalRupas: 6.94, bphsMinRupas: 5.5, bphsUncappedRatio: 1.26, passesBphsMin: true, issue5FlipsPassFail: false },
+          shadbalaSixFold: { sthanaBala: 138.0, digBala: 36.4, kalaBala: 98.0, cheshtaBala: 41.0, naisargikaBala: 42.9, drikBala: 60.1, totalVirupas: 416.4, source: 'preview' },
           ashtakavargaAndVimshopaka: { bavNatalSignBindus: 5, vimshopakaRatio: 0.76, highestVimshopakaScheme: 'Shodashvarga' },
           functionalOrientation: { role: '2nd & 9th Lord (Trikona Benefic)', governedHouses: [2, 9], isYogakaraka: false, isConditionalMaraka: true },
           phiDimensions: [
@@ -1251,14 +1294,14 @@ export function getPreviewSlice(
       },
       lagneshPlanet: 'Mercury',
       ahiVector: [
-        { dimensionId: 'AH-D01', symbol: 'Rising Sign Coherence', measurementState: 'measured', scalarValue: 0.78, displayValue: 'Virgo', trustCeiling: 'usable' },
-        { dimensionId: 'AH-D02', symbol: 'Lagnesh Backing', measurementState: 'measured', scalarValue: 0.74, displayValue: 'Mercury 1.06×', trustCeiling: 'usable' },
-        { dimensionId: 'AH-D03', symbol: '1H Bhava Capacity', measurementState: 'measured', scalarValue: 0.82, displayValue: '492v · 32 SAV', trustCeiling: 'usable' },
-        { dimensionId: 'AH-D04', symbol: '1H Benefic Anchors', measurementState: 'measured', scalarValue: 0.86, displayValue: 'Moon + Jupiter', trustCeiling: 'usable' },
-        { dimensionId: 'AH-D05', symbol: 'Kendra Architecture', measurementState: 'measured', scalarValue: 0.75, displayValue: '4 Kendras Active', trustCeiling: 'usable' },
-        { dimensionId: 'AH-D06', symbol: 'Trikona Flow', measurementState: 'measured', scalarValue: 0.79, displayValue: 'Saturn + Venus', trustCeiling: 'usable' },
-        { dimensionId: 'AH-D07', symbol: 'Boundary Margin', measurementState: 'measured', scalarValue: 0.88, displayValue: '14.3° Mid-Sign', trustCeiling: 'usable' },
-        { dimensionId: 'AH-D08', symbol: 'Dependability Ceiling', measurementState: 'measured', scalarValue: 0.91, displayValue: 'Audited', trustCeiling: 'usable' },
+        { dimensionId: 'AH-D01', symbol: 'Lagna Sign Purity', measurementState: 'measured', scalarValue: 0.78, displayValue: 'Virgo', trustCeiling: 'usable' },
+        { dimensionId: 'AH-D02', symbol: 'Lagnesh Condition', measurementState: 'measured', scalarValue: 0.74, displayValue: 'Mercury 1.06×', trustCeiling: 'usable' },
+        { dimensionId: 'AH-D03', symbol: 'Angular Strength', measurementState: 'measured', scalarValue: 0.82, displayValue: '492v · 32 SAV', trustCeiling: 'usable' },
+        { dimensionId: 'AH-D04', symbol: 'Benefic Protection', measurementState: 'measured', scalarValue: 0.86, displayValue: 'Moon + Jupiter', trustCeiling: 'usable' },
+        { dimensionId: 'AH-D05', symbol: 'Affliction Exposure', measurementState: 'measured', scalarValue: 0.24, displayValue: 'Low Malefic Load', trustCeiling: 'usable' },
+        { dimensionId: 'AH-D06', symbol: 'Nakshatra Stability', measurementState: 'measured', scalarValue: 0.79, displayValue: 'Hasta Pada 2', trustCeiling: 'usable' },
+        { dimensionId: 'AH-D07', symbol: 'Navamsa Congruence', measurementState: 'measured', scalarValue: 0.76, displayValue: 'D9 Taurus', trustCeiling: 'usable' },
+        { dimensionId: 'AH-D08', symbol: 'Boundary Margin', measurementState: 'measured', scalarValue: 0.88, displayValue: '14.3° Mid-Sign', trustCeiling: 'usable' },
       ],
       positionalCondition: {
         boundaryDistances: [
@@ -1490,6 +1533,36 @@ export function getPreviewSlice(
           reinforcementSummary: 'Saturn is self-disposited in Capricorn and strong in D9 Taurus.',
           residualSummary: 'Saturn cadence favors compounding multi-year execution over quick leaps.',
         },
+        {
+          entityRef: 'config:hamsa_mahapurusha_d1',
+          configurationId: 'hamsa_mahapurusha_d1',
+          name: 'Hamsa Mahapurusha Yoga (D1 Negated)',
+          category: 'pancha_mahapurusha_yoga',
+          chartFrame: 'vedic_lahiri',
+          qualificationState: 'not_qualified',
+          strictViewQualificationState: 'not_qualified',
+          purityClass: 'excluded_by_sign_dignity',
+          conditionCoverageRatio: 0.5,
+          dependabilityCeiling: 'usable',
+          affectedByProvisionalEvidence: false,
+          canonicalCompositeYsi: null,
+          compositeAuthorized: false,
+          participants: [
+            { subject: 'Jupiter', role: 'defining', dignityOrPlacementNote: 'Virgo H1 (Kendra met, Own/Exalted sign not met in D1)' },
+          ],
+          vector: [
+            { dimensionId: 'YS-D01', measurementState: 'measured', scalarValue: 0.25, trustCeiling: 'usable' },
+            { dimensionId: 'YS-D02', measurementState: 'measured', scalarValue: 0.72, trustCeiling: 'usable' },
+            { dimensionId: 'YS-D03', measurementState: 'measured', scalarValue: 0.3, trustCeiling: 'usable' },
+            { dimensionId: 'YS-D04', measurementState: 'measured', scalarValue: 0.85, trustCeiling: 'usable' },
+            { dimensionId: 'YS-D05', measurementState: 'measured', scalarValue: 0.35, trustCeiling: 'usable' },
+            { dimensionId: 'YS-D06', measurementState: 'measured', scalarValue: 0.6, trustCeiling: 'usable' },
+            { dimensionId: 'YS-D07', measurementState: 'measured', scalarValue: 0.28, trustCeiling: 'usable' },
+          ],
+          structuralSignificance: 'Jupiter occupies Kendra H1 in D1 Virgo (Enemy sign), failing the Mahapurusha own/exalted sign condition despite D9 Cancer exaltation.',
+          reinforcementSummary: 'D9 Cancer exaltation and H1 Digbala operate through Gajakesari rather than D1 Mahapurusha.',
+          residualSummary: 'Excluded in D1 Rashi strict evaluation; preserved transparently to prevent false positive inflation.',
+        },
       ],
       doshas: [
         {
@@ -1618,22 +1691,22 @@ export function getPreviewSlice(
         { familyId: 'CF02', label: 'Lordship Dual-Role Tension', axisCount: 2, description: 'Functional benefic lordship paired with Dusthana or Maraka responsibility.' },
         { familyId: 'CF03', label: 'House Frame Shift (D1 vs. Bhava / KP)', axisCount: 3, description: 'Occupant or cusp lordship shifts across Whole-Sign, Sripati, and Placidus.' },
         { familyId: 'CF04', label: 'Intrinsic Dignity vs. Relational Support', axisCount: 2, description: 'Debilitated or enemy sign planet supported by benefic association or dispositor.' },
-        { familyId: 'CF05', label: 'Axis Polarity (180° Opposition)', axisCount: 2, description: 'Direct mutual or opposing Drishti between contrasting planetary natures.' },
-        { familyId: 'CF06', label: 'Avastha & Combustion Attenuation', axisCount: 2, description: 'Solar proximity, planetary war, or Sandhi edge affecting expression stability.' },
-        { familyId: 'CF07', label: 'Dispositor Loop vs. Terminal Sink', axisCount: 2, description: 'Mutual exchange or cycle routing energy differently from a single sink.' },
-        { familyId: 'CF08', label: 'Divisional Divergence (D1 vs. D9 / D10)', axisCount: 2, description: 'Constraint in outer Rashi contrasted with elevation in harmonic Vargas.' },
-        { familyId: 'CF09', label: 'Nodal Shadow Amplification', axisCount: 2, description: 'Rahu/Ketu conjunction altering classical sign-lord expression.' },
-        { familyId: 'CF10', label: 'Ashtakavarga vs. Bhavabala Divergence', axisCount: 2, description: 'House point tally (SAV) contrasting against Bhavabala Virupa strength.' },
-        { familyId: 'CF11', label: 'Yoga Coexistence vs. Dosha Boundary', axisCount: 2, description: 'Concurrent uplifting Yoga and structural constraint without arithmetic subtraction.' },
-        { familyId: 'CF12', label: 'KP Sub-Lord vs. Sign Lord Divergence', axisCount: 2, description: 'Micro-division sub-lord steering an alternate house theme from the Rashi lord.' },
-        { familyId: 'CF13', label: 'Ephemeris Convention Sensitivity', axisCount: 2, description: 'Mean vs. True node or threshold boundary changes near cusp edges.' },
-        { familyId: 'CF14', label: 'Temporal Clock Asynchronous Divergence', axisCount: 2, description: 'Supporting Dasha contrasted against taxing transit or alternate clock.' },
+        { familyId: 'CF05', label: 'Cross-Divisional (D1 vs. D9 / D10)', axisCount: 2, description: 'D1 and divisional frames (D9, D10, etc.) show differing conditions without automatic D9 cancellation.' },
+        { familyId: 'CF06', label: 'Configuration–Participant Polarity', axisCount: 2, description: 'Qualified Yoga or active Dosha coexists with constrained participant(s).' },
+        { familyId: 'CF07', label: 'Configuration–Configuration Coexistence', axisCount: 2, description: 'Supporting Yoga and constraining Dosha affect a shared planet or house without cancelling each other.' },
+        { familyId: 'CF08', label: 'Modification & Mitigation', axisCount: 2, description: 'Cancellation or compensation preserves original constraints alongside residual state.' },
+        { familyId: 'CF09', label: 'Dispositor & Dependency Basin', axisCount: 2, description: 'Sign dispositor, Nakshatra lord, or collective cycle basin exhibit differing conditions.' },
+        { familyId: 'CF10', label: 'Functional & Domain Divergence', axisCount: 2, description: 'Natural significations, functional lordships, or life-domain orientations diverge across domains.' },
+        { familyId: 'CF11', label: 'Methodological Contrast', axisCount: 2, description: 'Parashari, KP, Jaimini, and Ashtakavarga frames diverge without premature hierarchy overrides.' },
+        { familyId: 'CF12', label: 'Natal–Temporal Separation', axisCount: 2, description: 'Permanent natal readiness separated cleanly from active Dasha/Gochar modulation.' },
+        { familyId: 'CF13', label: 'Computational & Input Boundary', axisCount: 2, description: 'Mean vs. True node or threshold boundary changes near cusp edges.' },
+        { familyId: 'CF14', label: 'Historical & Contextual Separation', axisCount: 2, description: 'Natal chart architecture separated cleanly from external life-context factors.' },
       ],
       totalCirs: 3,
       cirRecords: [
         {
           cirId: 'CIR-01',
-          familyId: 'CF08',
+          familyId: 'CF05',
           relationshipClass: 'cross_varga_contrast',
           proposition: 'Jupiter D1 Enemy Sign vs. D9 Navamsa Exaltation',
           entitiesInvolved: ['planet:Jupiter', 'house:1'],
@@ -1645,7 +1718,7 @@ export function getPreviewSlice(
         },
         {
           cirId: 'CIR-02',
-          familyId: 'CF03',
+          familyId: 'CF11',
           relationshipClass: 'frame_isolation',
           proposition: 'Lagnesh Mercury in D1 H12 vs. KP Placidus H11',
           entitiesInvolved: ['planet:Mercury', 'house:12', 'house:11'],
@@ -1657,7 +1730,7 @@ export function getPreviewSlice(
         },
         {
           cirId: 'CIR-03',
-          familyId: 'CF05',
+          familyId: 'CF01',
           relationshipClass: 'opposition_tension',
           proposition: 'Saturn H5 Swakshetra vs. Sun–Venus H11 Association',
           entitiesInvolved: ['planet:Saturn', 'planet:Sun', 'planet:Venus'],
@@ -1790,13 +1863,15 @@ export function getPreviewSlice(
         { scenarioId: 'STS-02', label: 'Threshold Strictness (BPHS 1.05×)', assumptionKind: 'strength_floor', affectedDomainStatuses: { creativity: 'invariant', social_influence: 'deliverable_with_effort' }, affectedSubfunctionCount: 2, note: 'Mars 0.94× remains soft constraint; Mercury 1.06× passes strict floor cleanly.' },
       ],
       planetaryResponsibilities: [
-        { responsibilityId: 'pr-sat-h5', subject: 'Saturn', responsibilityKind: 'house_lord', targetFunctionRef: 'H5 · Intelligence & Speculation', governedHouseNumber: 5, methodology: 'vedic_parashari', orientation: 'supportive', deliverabilityStatus: 'deliverable_with_support', intrinsicCapacitySnapshot: { d1Sign: 'Capricorn', d1House: 5, d1DignityClass: 'Swakshetra', shadbalaBphsRatio: 1.24, trustCeiling: 'usable' }, dependencyProfile: { d1SignDispositor: 'Saturn', inTarjanSccCycle: false } },
-        { responsibilityId: 'pr-jup-h4-h7', subject: 'Jupiter', responsibilityKind: 'house_lord', targetFunctionRef: 'H4/H7 · Home & Partnership', governedHouseNumber: 7, methodology: 'cross_tradition', orientation: 'mixed', deliverabilityStatus: 'deliverable_with_effort', intrinsicCapacitySnapshot: { d1Sign: 'Virgo', d1House: 1, d1DignityClass: 'Enemy', shadbalaBphsRatio: 1.19, trustCeiling: 'usable' }, dependencyProfile: { d1SignDispositor: 'Mercury', inTarjanSccCycle: false } },
-        { responsibilityId: 'pr-mer-h1-h10', subject: 'Mercury', responsibilityKind: 'house_lord', targetFunctionRef: 'H1/H10 · Lagna & Vocation', governedHouseNumber: 10, methodology: 'cross_tradition', orientation: 'supportive', deliverabilityStatus: 'deliverable_with_effort', intrinsicCapacitySnapshot: { d1Sign: 'Leo', d1House: 12, d1DignityClass: 'Friendly', shadbalaBphsRatio: 1.06, trustCeiling: 'usable' }, dependencyProfile: { d1SignDispositor: 'Sun', inTarjanSccCycle: true } },
-        { responsibilityId: 'pr-ven-h2-h9', subject: 'Venus', responsibilityKind: 'house_lord', targetFunctionRef: 'H2/H9 · Wealth & Dharma', governedHouseNumber: 2, methodology: 'vedic_parashari', orientation: 'supportive', deliverabilityStatus: 'deliverable_with_support', intrinsicCapacitySnapshot: { d1Sign: 'Cancer', d1House: 11, d1DignityClass: 'Enemy', shadbalaBphsRatio: 1.09, trustCeiling: 'usable' }, dependencyProfile: { d1SignDispositor: 'Moon', inTarjanSccCycle: false } },
-        { responsibilityId: 'pr-moo-h11', subject: 'Moon', responsibilityKind: 'house_lord', targetFunctionRef: 'H11 · Gains & Mind', governedHouseNumber: 11, methodology: 'vedic_parashari', orientation: 'supportive', deliverabilityStatus: 'deliverable_with_support', intrinsicCapacitySnapshot: { d1Sign: 'Virgo', d1House: 1, d1DignityClass: 'Neutral', shadbalaBphsRatio: 1.12, trustCeiling: 'usable' }, dependencyProfile: { d1SignDispositor: 'Mercury', inTarjanSccCycle: true } },
-        { responsibilityId: 'pr-sun-h12', subject: 'Sun', responsibilityKind: 'house_lord', targetFunctionRef: 'H12 · Research & Autonomy', governedHouseNumber: 12, methodology: 'vedic_parashari', orientation: 'mixed', deliverabilityStatus: 'mixed_dual_channels', intrinsicCapacitySnapshot: { d1Sign: 'Cancer', d1House: 11, d1DignityClass: 'Friendly', shadbalaBphsRatio: 1.02, trustCeiling: 'provisional' }, dependencyProfile: { d1SignDispositor: 'Moon', inTarjanSccCycle: true } },
-        { responsibilityId: 'pr-mar-h3-h8', subject: 'Mars', responsibilityKind: 'house_lord', targetFunctionRef: 'H3/H8 · Initiative & Transitions', governedHouseNumber: 3, methodology: 'vedic_parashari', orientation: 'mixed', deliverabilityStatus: 'mixed_dual_channels', intrinsicCapacitySnapshot: { d1Sign: 'Taurus', d1House: 9, d1DignityClass: 'Neutral', shadbalaBphsRatio: 0.94, trustCeiling: 'usable' }, dependencyProfile: { d1SignDispositor: 'Venus', inTarjanSccCycle: false } },
+        { responsibilityId: 'pr-sat-h5', subject: 'Saturn', responsibilityKind: 'house_lord', targetFunctionRef: 'H5 · Intelligence & Speculation', governedHouseNumber: 5, methodology: 'vedic_parashari', orientation: 'supportive', deliverabilityStatus: 'deliverable_with_support', intrinsicCapacitySnapshot: { d1Sign: 'Capricorn', d1House: 5, d1DignityClass: 'Swakshetra', shadbalaBphsRatio: 1.24, trustCeiling: 'usable' }, authorityContextSnapshot: { functionalRole: 'neutral_or_mixed_trikona_upachaya', isYogakaraka: false, isConditionalMaraka: false, governedHouses: [5, 6] }, dependencyProfile: { d1SignDispositor: 'Saturn', inTarjanSccCycle: false } },
+        { responsibilityId: 'pr-jup-h4-h7', subject: 'Jupiter', responsibilityKind: 'house_lord', targetFunctionRef: 'H4/H7 · Home & Partnership', governedHouseNumber: 7, methodology: 'cross_tradition', orientation: 'mixed', deliverabilityStatus: 'deliverable_with_effort', intrinsicCapacitySnapshot: { d1Sign: 'Virgo', d1House: 1, d1DignityClass: 'Enemy', shadbalaBphsRatio: 1.19, trustCeiling: 'usable' }, authorityContextSnapshot: { functionalRole: 'kendradhipati_conditional_maraka', isYogakaraka: false, isConditionalMaraka: true, governedHouses: [4, 7] }, dependencyProfile: { d1SignDispositor: 'Mercury', inTarjanSccCycle: false } },
+        { responsibilityId: 'pr-mer-h1-h10', subject: 'Mercury', responsibilityKind: 'house_lord', targetFunctionRef: 'H1/H10 · Lagna & Vocation', governedHouseNumber: 10, methodology: 'cross_tradition', orientation: 'supportive', deliverabilityStatus: 'deliverable_with_effort', intrinsicCapacitySnapshot: { d1Sign: 'Leo', d1House: 12, d1DignityClass: 'Friendly', shadbalaBphsRatio: 1.06, trustCeiling: 'usable' }, authorityContextSnapshot: { functionalRole: 'functional_benefic', isYogakaraka: false, isConditionalMaraka: false, governedHouses: [1, 10] }, dependencyProfile: { d1SignDispositor: 'Sun', inTarjanSccCycle: true } },
+        { responsibilityId: 'pr-ven-h2-h9', subject: 'Venus', responsibilityKind: 'house_lord', targetFunctionRef: 'H2/H9 · Wealth & Dharma', governedHouseNumber: 2, methodology: 'vedic_parashari', orientation: 'supportive', deliverabilityStatus: 'deliverable_with_support', intrinsicCapacitySnapshot: { d1Sign: 'Cancer', d1House: 11, d1DignityClass: 'Enemy', shadbalaBphsRatio: 1.09, trustCeiling: 'usable' }, authorityContextSnapshot: { functionalRole: 'functional_benefic_conditional_maraka', isYogakaraka: false, isConditionalMaraka: true, governedHouses: [2, 9] }, dependencyProfile: { d1SignDispositor: 'Moon', inTarjanSccCycle: false } },
+        { responsibilityId: 'pr-moo-h11', subject: 'Moon', responsibilityKind: 'house_lord', targetFunctionRef: 'H11 · Gains & Mind', governedHouseNumber: 11, methodology: 'vedic_parashari', orientation: 'supportive', deliverabilityStatus: 'deliverable_with_support', intrinsicCapacitySnapshot: { d1Sign: 'Virgo', d1House: 1, d1DignityClass: 'Neutral', shadbalaBphsRatio: 1.12, trustCeiling: 'usable' }, authorityContextSnapshot: { functionalRole: 'functional_malefic_upachaya', isYogakaraka: false, isConditionalMaraka: false, governedHouses: [11] }, dependencyProfile: { d1SignDispositor: 'Mercury', inTarjanSccCycle: true } },
+        { responsibilityId: 'pr-sun-h12', subject: 'Sun', responsibilityKind: 'house_lord', targetFunctionRef: 'H12 · Research & Autonomy', governedHouseNumber: 12, methodology: 'vedic_parashari', orientation: 'mixed', deliverabilityStatus: 'mixed_dual_channels', intrinsicCapacitySnapshot: { d1Sign: 'Cancer', d1House: 11, d1DignityClass: 'Friendly', shadbalaBphsRatio: 1.02, trustCeiling: 'provisional' }, authorityContextSnapshot: { functionalRole: 'neutral_12th_lord', isYogakaraka: false, isConditionalMaraka: false, governedHouses: [12] }, dependencyProfile: { d1SignDispositor: 'Moon', inTarjanSccCycle: true } },
+        { responsibilityId: 'pr-mar-h3-h8', subject: 'Mars', responsibilityKind: 'house_lord', targetFunctionRef: 'H3/H8 · Initiative & Transitions', governedHouseNumber: 3, methodology: 'vedic_parashari', orientation: 'mixed', deliverabilityStatus: 'mixed_dual_channels', intrinsicCapacitySnapshot: { d1Sign: 'Taurus', d1House: 9, d1DignityClass: 'Neutral', shadbalaBphsRatio: 0.94, trustCeiling: 'usable' }, authorityContextSnapshot: { functionalRole: 'functional_malefic', isYogakaraka: false, isConditionalMaraka: false, governedHouses: [3, 8] }, dependencyProfile: { d1SignDispositor: 'Venus', inTarjanSccCycle: false } },
+        { responsibilityId: 'pr-rah-h4', subject: 'Rahu', responsibilityKind: 'natural_karaka', targetFunctionRef: 'H4 · Unconventional Home & Expansion', governedHouseNumber: null, methodology: 'vedic_parashari', orientation: 'mixed', deliverabilityStatus: 'mixed_dual_channels', intrinsicCapacitySnapshot: { d1Sign: 'Sagittarius', d1House: 4, d1DignityClass: 'Nodal Axis', shadbalaBphsRatio: null, trustCeiling: 'provisional' }, authorityContextSnapshot: { functionalRole: 'neutral_nodal_amplifier', isYogakaraka: false, isConditionalMaraka: false, governedHouses: [] }, dependencyProfile: { d1SignDispositor: 'Jupiter', inTarjanSccCycle: false } },
+        { responsibilityId: 'pr-ket-h10', subject: 'Ketu', responsibilityKind: 'natural_karaka', targetFunctionRef: 'H10 · Research & Detached Mastery', governedHouseNumber: null, methodology: 'vedic_parashari', orientation: 'mixed', deliverabilityStatus: 'mixed_dual_channels', intrinsicCapacitySnapshot: { d1Sign: 'Gemini', d1House: 10, d1DignityClass: 'Nodal Axis', shadbalaBphsRatio: null, trustCeiling: 'provisional' }, authorityContextSnapshot: { functionalRole: 'neutral_nodal_detachment', isYogakaraka: false, isConditionalMaraka: false, governedHouses: [] }, dependencyProfile: { d1SignDispositor: 'Mercury', inTarjanSccCycle: false } },
       ],
       expressionPathways: [
         { id: 'pw-career-10', targetFunctionRef: 'domain:career', propositionRef: '10th Lord Mercury via KP H11 & D10 Virgo', methodologyRef: 'Parashari + KP', architectureKind: 'hybrid', orientation: 'supportive', qualificationStatus: 'met', deliverabilityStatus: 'deliverable_with_support', participantRefs: ['planet:Mercury', 'house:10', 'house:11'], mandatoryComponentRefs: ['planet:Mercury'], optionalComponentRefs: ['planet:Jupiter'], alternativeComponentRefs: ['planet:Saturn'], sharedDependencyRefs: ['planet:Sun'] },
@@ -1819,9 +1894,9 @@ export function getPreviewSlice(
         { entityRef: 'planet:Mars', planet: 'Mars', d1Sign: 'Taurus', d1Dignity: 'Neutral', d9Sign: 'Pisces', d9Dignity: 'Friendly', isVargottama: false, divisionalClassification: 'supportive_shift', vimshopakaRatio: 0.61 },
       ],
       divisions: [
-        { division: 'D1', ascendantSign: 'Virgo', placements: [{ name: 'Saturn', sign: 'Capricorn' }, { name: 'Jupiter', sign: 'Virgo' }, { name: 'Mercury', sign: 'Leo' }, { name: 'Moon', sign: 'Virgo' }, { name: 'Sun', sign: 'Cancer' }, { name: 'Venus', sign: 'Cancer' }, { name: 'Mars', sign: 'Taurus' }] },
-        { division: 'D9', ascendantSign: 'Taurus', placements: [{ name: 'Saturn', sign: 'Taurus' }, { name: 'Jupiter', sign: 'Cancer' }, { name: 'Mercury', sign: 'Cancer' }, { name: 'Venus', sign: 'Libra' }, { name: 'Moon', sign: 'Gemini' }, { name: 'Sun', sign: 'Pisces' }, { name: 'Mars', sign: 'Pisces' }] },
-        { division: 'D10', ascendantSign: 'Capricorn', placements: [{ name: 'Saturn', sign: 'Aquarius' }, { name: 'Mercury', sign: 'Virgo' }, { name: 'Jupiter', sign: 'Sagittarius' }, { name: 'Sun', sign: 'Scorpio' }, { name: 'Moon', sign: 'Capricorn' }, { name: 'Venus', sign: 'Pisces' }, { name: 'Mars', sign: 'Aries' }] },
+        { division: 'D1', ascendantSign: 'Virgo', placements: [{ name: 'Saturn', sign: 'Capricorn' }, { name: 'Jupiter', sign: 'Virgo' }, { name: 'Mercury', sign: 'Leo' }, { name: 'Moon', sign: 'Virgo' }, { name: 'Sun', sign: 'Cancer' }, { name: 'Venus', sign: 'Cancer' }, { name: 'Mars', sign: 'Taurus' }, { name: 'Rahu', sign: 'Sagittarius' }, { name: 'Ketu', sign: 'Gemini' }] },
+        { division: 'D9', ascendantSign: 'Taurus', placements: [{ name: 'Saturn', sign: 'Taurus' }, { name: 'Jupiter', sign: 'Cancer' }, { name: 'Mercury', sign: 'Cancer' }, { name: 'Venus', sign: 'Libra' }, { name: 'Moon', sign: 'Gemini' }, { name: 'Sun', sign: 'Pisces' }, { name: 'Mars', sign: 'Pisces' }, { name: 'Rahu', sign: 'Taurus' }, { name: 'Ketu', sign: 'Scorpio' }] },
+        { division: 'D10', ascendantSign: 'Capricorn', placements: [{ name: 'Saturn', sign: 'Aquarius' }, { name: 'Mercury', sign: 'Virgo' }, { name: 'Jupiter', sign: 'Sagittarius' }, { name: 'Sun', sign: 'Scorpio' }, { name: 'Moon', sign: 'Capricorn' }, { name: 'Venus', sign: 'Pisces' }, { name: 'Mars', sign: 'Aries' }, { name: 'Rahu', sign: 'Aquarius' }, { name: 'Ketu', sign: 'Leo' }] },
       ],
       vimshopakaSummary: {
         schemes: {
@@ -2036,7 +2111,25 @@ export function getPreviewSlice(
           constrainingChannels: ['Mars 4th Drishti onto H12'], residualConstraints: ['Guard against over-extension in solitary projects'],
           connectedHouseNumbers: [1, 6, 9, 10, 11],
         },
-      ],
+      ].map((h) => {
+        const lordRatios: Record<string, number> = {
+          Sun: 1.02,
+          Moon: 1.12,
+          Mars: 0.94,
+          Mercury: 1.06,
+          Jupiter: 1.19,
+          Venus: 1.09,
+          Saturn: 1.24,
+        };
+        const aspectingPlanets = PREVIEW_FOOTPRINT_RAW
+          .filter((fp) => fp.aspected.includes(h.houseNumber))
+          .map((fp) => fp.planet);
+        return {
+          ...h,
+          aspectingPlanets,
+          bhaveshaCapacityRatio: lordRatios[h.bhaveshaSubject] ?? null,
+        };
+      }),
     };
   } else if (sliceKey === 'domains') {
     const SUBFNS: Record<string, Array<Record<string, unknown>>> = {
@@ -2058,16 +2151,20 @@ export function getPreviewSlice(
         { subfunctionId: 'fam-1', label: 'Lineage & Domestic Warmth', primaryHouses: [2, 4, 5], deliverabilityStatus: 'deliverable_with_effort', possibilitySupport: 'mixed', supportChannelSummary: '2L Venus H11 & 4L Jupiter Kendra', constraintChannelSummary: 'Rahu H4 independence dynamics', disclaimers: [] },
       ],
       creativity: [
-        { subfunctionId: 'cre-1', label: 'Authorship & Structured Output', primaryHouses: [5, 3], deliverabilityStatus: 'deliverable_with_support', possibilitySupport: 'strongly_supported', supportChannelSummary: '5L Saturn in H5 + Moon–Jupiter Lagna', constraintChannelSummary: 'High self-editing standards', disclaimers: [] },
+        { subfunctionId: 'cre-1', label: 'Authorship & Structured Output', primaryHouses: [5, 3, 1], deliverabilityStatus: 'deliverable_with_support', possibilitySupport: 'strongly_supported', supportChannelSummary: '5L Saturn in H5 + Moon–Jupiter Lagna', constraintChannelSummary: 'High self-editing standards', disclaimers: [] },
+        { subfunctionId: 'cre-2', label: 'Creative Expression & Innovation', primaryHouses: [5, 11, 8], deliverabilityStatus: 'deliverable_with_support', possibilitySupport: 'supported', supportChannelSummary: 'Venus H11 artistic affinity + Rahu unconventional spark', constraintChannelSummary: 'Iterative refinement required before release', disclaimers: [] },
       ],
       residence: [
-        { subfunctionId: 'res-1', label: 'Home Stability & Fixed Assets', primaryHouses: [4, 12], deliverabilityStatus: 'mixed_dual_channels', possibilitySupport: 'mixed', supportChannelSummary: '4L Jupiter H1 protection', constraintChannelSummary: 'Rahu in H4 + Mars 8th aspect triggers periodic relocation', disclaimers: [] },
+        { subfunctionId: 'res-1', label: 'Home Stability & Fixed Assets', primaryHouses: [4, 2, 11], deliverabilityStatus: 'mixed_dual_channels', possibilitySupport: 'mixed', supportChannelSummary: '4L Jupiter H1 protection', constraintChannelSummary: 'Rahu in H4 + Mars 8th aspect triggers periodic shifts', disclaimers: [] },
+        { subfunctionId: 'res-2', label: 'Travel, Foreign Links & Relocation', primaryHouses: [4, 12, 9], deliverabilityStatus: 'deliverable_with_effort', possibilitySupport: 'conditionally_supported', supportChannelSummary: '9L Venus H11 + 1L Mercury H12 cross-border reach', constraintChannelSummary: 'Rahu H4 favors flexible or modular relocation anchors', disclaimers: [] },
       ],
       social_influence: [
-        { subfunctionId: 'soc-1', label: 'Network Reach & Institutional Trust', primaryHouses: [11, 10], deliverabilityStatus: 'deliverable_with_support', possibilitySupport: 'supported', supportChannelSummary: 'Sun–Venus in H11 (KP H11 Mercury)', constraintChannelSummary: 'Saturn H5 polarity favors substance over hype', disclaimers: [] },
+        { subfunctionId: 'soc-1', label: 'Network Reach & Institutional Trust', primaryHouses: [11, 10, 1], deliverabilityStatus: 'deliverable_with_support', possibilitySupport: 'supported', supportChannelSummary: 'Sun–Venus in H11 (KP H11 Mercury)', constraintChannelSummary: 'Saturn H5 polarity favors substance over hype', disclaimers: [] },
+        { subfunctionId: 'soc-2', label: 'Public Standing & Recognition', primaryHouses: [10, 9, 11], deliverabilityStatus: 'deliverable_with_support', possibilitySupport: 'supported', supportChannelSummary: '518v H10 + 9L/2L Venus in Gains house', constraintChannelSummary: 'Ketu H10 favors quiet authority over visibility chasing', disclaimers: [] },
       ],
       spirituality: [
         { subfunctionId: 'spi-1', label: 'Contemplative Practice & Inner Clarity', primaryHouses: [9, 12, 1], deliverabilityStatus: 'deliverable_with_support', possibilitySupport: 'strongly_supported', supportChannelSummary: '1L Mercury H12 + Jupiter 9th aspect + Ketu H10 detachment', constraintChannelSummary: 'Balance solitude with worldly duties', disclaimers: [] },
+        { subfunctionId: 'spi-2', label: 'Dharma, Purpose & Personal Growth', primaryHouses: [9, 5, 1], deliverabilityStatus: 'deliverable_with_support', possibilitySupport: 'strongly_supported', supportChannelSummary: 'D9 Jupiter Exaltation + Saturn H5 philosophical rigor', constraintChannelSummary: 'Mars H9 invites patient philosophical synthesis', disclaimers: [] },
       ],
     };
 

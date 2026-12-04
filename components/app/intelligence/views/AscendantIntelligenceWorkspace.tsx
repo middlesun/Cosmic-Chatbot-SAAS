@@ -1,9 +1,17 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowUpRight, Compass, Layers, ShieldAlert, ShieldCheck } from 'lucide-react';
 import AvailabilityStateBadge from '../AvailabilityStateBadge';
+import DependencyFlowView, {
+  type DependencyFlowEdge,
+  type DependencyFlowNode,
+} from '../DependencyFlowView';
 import DualChannelComparator from '../DualChannelComparator';
 import { useIntelligence } from '../IntelligenceContext';
 import { LabAscendantOverlayStrip } from '../lab/LabComparisonColumn';
+import MultiaxisRadarChart, {
+  type RadarAxisDef,
+  type RadarEntitySeries,
+} from '../MultiaxisRadarChart';
 import { EntityExplorerArchetype } from '../PageArchetypeShells';
 import VectorAxisStrip, { type VectorAxisItem } from '../VectorAxisStrip';
 import {
@@ -45,9 +53,63 @@ const ASCENDANT_TABS: Array<{
   label: string;
 }> = [
   { pillar: 'ascendant', view: 'ascendant-profile', label: 'Ascendant & Lagnesh' },
-  { pillar: 'ascendant', view: 'ascendant-health', label: 'Ascendant Health' },
+  { pillar: 'ascendant', view: 'ascendant-health', label: 'Ascendant Health (8D AHI)' },
   { pillar: 'ascendant', view: 'kendra-trikona-architecture', label: 'Kendra & Trikona' },
 ];
+
+const AHI_AXIS_META: Record<
+  string,
+  { label: string; shortLabel: string; polarity: 'support' | 'constraint'; desc: string }
+> = {
+  'AH-D01': {
+    label: 'Lagna Sign Purity',
+    shortLabel: 'Sign Purity',
+    polarity: 'support',
+    desc: 'Rising sign integrity and environmental framing of House 1.',
+  },
+  'AH-D02': {
+    label: 'Lagnesh Condition',
+    shortLabel: 'Lagnesh',
+    polarity: 'support',
+    desc: 'Ascendant lord capacity, dignity, and operational readiness.',
+  },
+  'AH-D03': {
+    label: 'Angular Strength',
+    shortLabel: 'Angular',
+    polarity: 'support',
+    desc: 'First-house Bhavabala, Sarvashtakavarga bindus, and Kendra anchor.',
+  },
+  'AH-D04': {
+    label: 'Benefic Protection',
+    shortLabel: 'Protection',
+    polarity: 'support',
+    desc: 'Natural benefic occupancy, Drishti, and directional support on Lagna.',
+  },
+  'AH-D05': {
+    label: 'Affliction Exposure',
+    shortLabel: 'Affliction',
+    polarity: 'constraint',
+    desc: 'Direct malefic pressure, nodal contact, or dusthana friction (constraint polarity — elevated values appear in terracotta).',
+  },
+  'AH-D06': {
+    label: 'Nakshatra Stability',
+    shortLabel: 'Nakshatra',
+    polarity: 'support',
+    desc: 'Rising Nakshatra ruler backing and lunar-stellar alignment.',
+  },
+  'AH-D07': {
+    label: 'Navamsa Congruence',
+    shortLabel: 'Navamsa',
+    polarity: 'support',
+    desc: 'Harmonic D9 alignment corroborating D1 Lagna and Lagnesh.',
+  },
+  'AH-D08': {
+    label: 'Boundary Margin',
+    shortLabel: 'Boundary',
+    polarity: 'support',
+    desc: 'Angular distance of the rising degree from sign, nakshatra, and Sandhi cusps.',
+  },
+};
 
 export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorkspaceProps> = ({
   destination,
@@ -60,14 +122,18 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
   const activeDestId = destination?.id || 'ascendant-profile';
   const { getCachedSlice, loadSlice } = useIntelligence();
   const [selectedPillarHouse, setSelectedPillarHouse] = useState<number>(1);
+  const [selectedAhiAxisId, setSelectedAhiAxisId] = useState<string>('AH-D01');
 
   const needsAscSlice = activeDestId === 'sun-moon-ascendant-comparison';
   const needsPlanetsSlice =
     activeDestId === 'ascendant-profile' ||
+    activeDestId === 'ascendant-health' ||
     activeDestId === 'lagnesh-analysis' ||
     activeDestId === 'sun-moon-ascendant-comparison';
   const needsOverviewSlice =
     activeDestId === 'ascendant-profile' || activeDestId === 'sun-moon-ascendant-comparison';
+  const needsStructuralSlice =
+    activeDestId === 'ascendant-profile' || activeDestId === 'kendra-trikona-architecture';
 
   useEffect(() => {
     if (needsAscSlice && !getCachedSlice('ascendant')) {
@@ -79,13 +145,29 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
     if (needsOverviewSlice && !getCachedSlice('overview')) {
       void loadSlice('overview');
     }
-  }, [getCachedSlice, loadSlice, needsAscSlice, needsOverviewSlice, needsPlanetsSlice]);
+    if (needsStructuralSlice && !getCachedSlice('structural')) {
+      void loadSlice('structural');
+    }
+  }, [
+    getCachedSlice,
+    loadSlice,
+    needsAscSlice,
+    needsOverviewSlice,
+    needsPlanetsSlice,
+    needsStructuralSlice,
+  ]);
 
   const cachedAsc = needsAscSlice ? getCachedSlice('ascendant') : null;
   const ascData = needsAscSlice ? asRec(cachedAsc?.data) : data;
   const planetsData = asRec(getCachedSlice('planets')?.data);
   const classicalPlanets = asArr(planetsData.classicalPlanets);
+  const lunarNodes = asArr(planetsData.lunarNodes);
+  const allChartBodies = useMemo(
+    () => [...classicalPlanets, ...lunarNodes],
+    [classicalPlanets, lunarNodes]
+  );
   const overviewData = asRec(getCachedSlice('overview')?.data);
+  const structuralData = asRec(getCachedSlice('structural')?.data);
 
   // Extract Ascendant slice fields cleanly
   const ascRec = asRec(ascData.ascendant);
@@ -109,15 +191,25 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
   );
 
   const ahiVectorRaw = asArr(ascData.ahiVector);
-  const ahiAxes: VectorAxisItem[] = ahiVectorRaw.map((slot) => ({
-    id: String(slot.dimensionId || slot.symbol),
-    label: String(slot.symbol || slot.dimensionKey || slot.dimensionId),
-    value: typeof slot.scalarValue === 'number' ? slot.scalarValue : null,
-    displayValue: typeof slot.displayValue === 'string' ? slot.displayValue : null,
-    state: (slot.measurementState as VectorAxisItem['state']) || 'measured',
-    trustCeiling: String(slot.trustCeiling || 'usable'),
-    entityRef: 'ascendant:Ascendant',
-  }));
+  const ahiAxes: VectorAxisItem[] = useMemo(
+    () =>
+      ahiVectorRaw.map((slot) => {
+        const dimId = String(slot.dimensionId || slot.symbol);
+        const meta = AHI_AXIS_META[dimId];
+        return {
+          id: dimId,
+          label: meta?.label || String(slot.symbol || slot.dimensionKey || dimId),
+          value: typeof slot.scalarValue === 'number' ? slot.scalarValue : null,
+          displayValue: typeof slot.displayValue === 'string' ? slot.displayValue : null,
+          state: (slot.measurementState as VectorAxisItem['state']) || 'measured',
+          trustCeiling: String(slot.trustCeiling || 'usable'),
+          polarity: meta?.polarity || 'support',
+          detail: meta?.desc,
+          entityRef: 'ascendant:Ascendant',
+        };
+      }),
+    [ahiVectorRaw]
+  );
 
   const posCondition = asRec(ascData.positionalCondition);
   const boundaryDistances = asArr(posCondition.boundaryDistances);
@@ -159,6 +251,79 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
   const labAsc = isLabMode ? asRec(ascData.labOverlay) : null;
   const signMeta = getSignMeta(ascSign);
 
+  // Derive Angularity, Hemisphere & Sect structure from structural slice (or fallback from planets)
+  const structureSummary = useMemo(() => {
+    const sp = asRec(structuralData.chartStructureProfile);
+    const ang = asRec(sp.angularity);
+    const hemi = asRec(sp.hemispheres);
+    const sect = asRec(sp.sect);
+
+    const hasProjected = Object.keys(ang).length > 0 && Object.keys(hemi).length > 0;
+    if (hasProjected) {
+      const k = asRec(ang.kendra);
+      const p = asRec(ang.panapara);
+      const a = asRec(ang.apoklima);
+      const e = asRec(hemi.easternH10ToH3);
+      const w = asRec(hemi.westernH4ToH9);
+      const lo = asRec(hemi.lowerHorizonH1ToH6);
+      const up = asRec(hemi.upperHorizonH7ToH12);
+      return {
+        kendra: { count: Number(k.count ?? 0), planets: asArr<string>(k.planets) },
+        panapara: { count: Number(p.count ?? 0), planets: asArr<string>(p.planets) },
+        apoklima: { count: Number(a.count ?? 0), planets: asArr<string>(a.planets) },
+        eastern: { count: Number(e.count ?? 0), planets: asArr<string>(e.planets) },
+        western: { count: Number(w.count ?? 0), planets: asArr<string>(w.planets) },
+        lower: { count: Number(lo.count ?? 0), planets: asArr<string>(lo.planets) },
+        upper: { count: Number(up.count ?? 0), planets: asArr<string>(up.planets) },
+        chartSect: String(sect.chartSect || 'indeterminate'),
+        sunHouse: asNum(sect.sunHouse),
+        diurnalPlanets: asArr<string>(sect.diurnalPlanets),
+        nocturnalPlanets: asArr<string>(sect.nocturnalPlanets),
+      };
+    }
+
+    const kendraPlanets: string[] = [];
+    const panaparaPlanets: string[] = [];
+    const apoklimaPlanets: string[] = [];
+    const easternPlanets: string[] = [];
+    const westernPlanets: string[] = [];
+    const lowerPlanets: string[] = [];
+    const upperPlanets: string[] = [];
+    let sunH: number | null = null;
+
+    for (const pl of allChartBodies) {
+      const name = String(pl.planet || '');
+      const pos = asRec(pl.positions);
+      const h = asNum(pos.d1House ?? pos.activeFrameHouse);
+      if (!name || h === null) continue;
+      if (name === 'Sun') sunH = h;
+      if ([1, 4, 7, 10].includes(h)) kendraPlanets.push(name);
+      else if ([2, 5, 8, 11].includes(h)) panaparaPlanets.push(name);
+      else apoklimaPlanets.push(name);
+
+      if (h >= 10 || h <= 3) easternPlanets.push(name);
+      else westernPlanets.push(name);
+
+      if (h >= 1 && h <= 6) lowerPlanets.push(name);
+      else upperPlanets.push(name);
+    }
+
+    return {
+      kendra: { count: kendraPlanets.length, planets: kendraPlanets },
+      panapara: { count: panaparaPlanets.length, planets: panaparaPlanets },
+      apoklima: { count: apoklimaPlanets.length, planets: apoklimaPlanets },
+      eastern: { count: easternPlanets.length, planets: easternPlanets },
+      western: { count: westernPlanets.length, planets: westernPlanets },
+      lower: { count: lowerPlanets.length, planets: lowerPlanets },
+      upper: { count: upperPlanets.length, planets: upperPlanets },
+      chartSect:
+        sunH === null ? 'indeterminate' : sunH >= 7 && sunH <= 12 ? 'diurnal' : 'nocturnal',
+      sunHouse: sunH,
+      diurnalPlanets: ['Sun', 'Jupiter', 'Saturn'],
+      nocturnalPlanets: ['Moon', 'Venus', 'Mars'],
+    };
+  }, [allChartBodies, structuralData.chartStructureProfile]);
+
   const quickNav = (
     <CategoryQuickTabs
       items={ASCENDANT_TABS}
@@ -177,9 +342,11 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
           <h2 className="ci-display tracking-tight text-2xl sm:text-3xl font-semibold">
             {ascSign} Ascendant
           </h2>
-          <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-xs text-[#F4EFE6]/75">
+          <p className="font-['JetBrains_Mono',monospace] tabular-nums text-xs text-[#F4EFE6]/75">
             {ascDms} · {ascNakshatra} Pada {String(ascPada)} ·{' '}
-            <JyotishTerm term="Lagnesh">Lagnesh</JyotishTerm>: {lagneshName}
+            <span className="font-sans">
+              <JyotishTerm term="Lagnesh">Lagnesh</JyotishTerm>: {lagneshName}
+            </span>
           </p>
         </div>
 
@@ -188,7 +355,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
             <button
               type="button"
               onClick={() => onInspectEntity(`planet:${lagneshName}`)}
-              className="whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3.5 py-2 text-xs font-medium text-[#F4EFE6] hover:border-[#B8965A]/55 cursor-pointer"
+              className="whitespace-nowrap shrink-0 min-h-[40px] inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3.5 py-2 text-xs font-medium text-[#F4EFE6] hover:border-[#B8965A]/55 cursor-pointer"
             >
               <span>Inspect {lagneshName}</span>
               <ArrowUpRight className="h-3.5 w-3.5 text-[#B8965A]" />
@@ -197,7 +364,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
           <button
             type="button"
             onClick={() => onInspectEntity('ascendant:Ascendant')}
-            className="whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 rounded-xl border border-[#B8965A]/50 bg-[#B8965A]/15 px-3.5 py-2 text-xs font-medium text-[#F4EFE6] hover:bg-[#B8965A]/25 cursor-pointer"
+            className="whitespace-nowrap shrink-0 min-h-[40px] inline-flex items-center gap-1.5 rounded-xl border border-[#B8965A]/50 bg-[#B8965A]/15 px-3.5 py-2 text-xs font-medium text-[#F4EFE6] hover:bg-[#B8965A]/25 cursor-pointer"
           >
             <span>Inspect Lagna Lineage</span>
             <ArrowUpRight className="h-3.5 w-3.5 text-[#B8965A]" />
@@ -207,8 +374,8 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
 
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs border-t border-white/10 pt-4">
         <div>
-          <p className="text-[#F4EFE6]/60">Element & Modality</p>
-          <p className="font-medium text-[#F4EFE6] mt-0.5">
+          <p className="text-[#F4EFE6]/60">Element &amp; Modality</p>
+          <p className="font-medium text-[#F4EFE6] mt-0.5 capitalize">
             {signMeta ? `${signMeta.element} · ${signMeta.modality}` : '—'}
           </p>
         </div>
@@ -328,26 +495,26 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
                   <ArrowUpRight className="h-3.5 w-3.5 text-[#A68B5E] shrink-0" />
                 </div>
 
-              <div className="border-y border-[#DED6C8]/70 py-3">
-                <p className="ci-display text-[24px] font-semibold text-[#302E29]">
-                  {formatShortSign(item.sign)} · {item.sign}
-                </p>
-                <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-xs text-[#716B60] mt-0.5">
-                  {item.dms} · {item.nakshatra} · {item.houseLabel}
-                </p>
-              </div>
-
-              <div className="space-y-1 text-xs text-[#5C5449] w-full">
-                <p>
-                  <span className="text-[#716B60]">Sign Ruler:</span>{' '}
-                  <strong className="text-[#302E29]">{item.lord}</strong>
-                </p>
-                {item.notes.map((n, i) => (
-                  <p key={i} className="text-[11.5px] text-[#716B60]">
-                    • {n}
+                <div className="border-y border-[#DED6C8]/70 py-3">
+                  <p className="ci-display text-[24px] font-semibold text-[#302E29]">
+                    {formatShortSign(item.sign)} · {item.sign}
                   </p>
-                ))}
-              </div>
+                  <p className="font-['JetBrains_Mono',monospace] tabular-nums text-xs text-[#716B60] mt-0.5">
+                    {item.dms} · {item.nakshatra} · {item.houseLabel}
+                  </p>
+                </div>
+
+                <div className="space-y-1 text-xs text-[#5C5449] w-full">
+                  <p>
+                    <span className="text-[#716B60]">Sign Ruler:</span>{' '}
+                    <strong className="text-[#302E29]">{item.lord}</strong>
+                  </p>
+                  {item.notes.map((n, i) => (
+                    <p key={i} className="text-[11.5px] text-[#716B60]">
+                      • {n}
+                    </p>
+                  ))}
+                </div>
               </div>
             </button>
           ))}
@@ -431,7 +598,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
               <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3 text-xs">
                 <div className="flex items-center justify-between gap-2">
                   <h3 className="ci-display text-[17px] font-semibold text-[#302E29]">
-                    Lagnesh Structural Placement & Capacity
+                    Lagnesh Structural Placement &amp; Capacity
                   </h3>
                   {lagneshName !== '—' && (
                     <button
@@ -446,7 +613,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
 
                 <div className="grid grid-cols-2 gap-3">
                   <div className="rounded-2xl bg-[#F7F4EE] p-3">
-                    <p className="text-[11px] text-[#716B60]">Sign & Dignity</p>
+                    <p className="text-[11px] text-[#716B60]">Sign &amp; Dignity</p>
                     <p className="font-medium text-[#302E29] mt-0.5">
                       {String(lagneshCtx.sign || asRec(lagneshFull?.positions).sign || '—')} ·{' '}
                       {String(lagneshCtx.dignityLabel || asRec(lagneshFull?.positions).d1Dignity || 'Baseline')}
@@ -454,19 +621,19 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
                   </div>
                   <div className="rounded-2xl bg-[#F7F4EE] p-3">
                     <p className="text-[11px] text-[#716B60]">Whole-Sign / Bhava Chalit</p>
-                    <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums font-medium text-[#302E29] mt-0.5">
+                    <p className="font-['JetBrains_Mono',monospace] tabular-nums font-medium text-[#302E29] mt-0.5">
                       H{String(lagneshCtx.wholeSignHouse ?? '—')} / H{String(lagneshCtx.bhavaChalitHouse ?? '—')}
                     </p>
                   </div>
                   <div className="rounded-2xl bg-[#F7F4EE] p-3">
                     <p className="text-[11px] text-[#716B60]">Shadbala vs BPHS Min</p>
-                    <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums font-medium text-[#302E29] mt-0.5">
+                    <p className="font-['JetBrains_Mono',monospace] tabular-nums font-medium text-[#302E29] mt-0.5">
                       {totalRupas != null ? `${totalRupas.toFixed(2)}R` : ratio != null ? `${ratio.toFixed(2)}× BPHS` : '—'}
                       {surplus != null ? ` (${surplus >= 0 ? '+' : ''}${surplus.toFixed(2)}R)` : ''}
                     </p>
                   </div>
                   <div className="rounded-2xl bg-[#F7F4EE] p-3">
-                    <p className="text-[11px] text-[#716B60]">Dispositor & Dual Lordship</p>
+                    <p className="text-[11px] text-[#716B60]">Dispositor &amp; Dual Lordship</p>
                     <p className="font-medium text-[#302E29] mt-0.5">
                       {String(lagneshCtx.dispositor || '—')}
                       {otherHouses.length > 0 ? ` · Also rules H${otherHouses.join(', H')}` : ''}
@@ -603,25 +770,25 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
                 onClick={() => setSelectedPillarHouse(hNum)}
                 className={`rounded-2xl border p-3.5 text-left transition-colors cursor-pointer space-y-1.5 ${
                   selected
-                    ? 'border-[#A68B5E] bg-[#E9DDC7]/45'
+                    ? 'border-[#1F2229] bg-[#1F2229] text-[#F4EFE6]'
                     : 'border-[#DED6C8] bg-[#FDFBF7] hover:border-[#A68B5E]'
                 }`}
               >
                 <div className="flex items-center justify-between">
-                  <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-xs font-semibold text-[#A68B5E]">
+                  <span className="font-['JetBrains_Mono',monospace] text-xs font-semibold text-[#B8965A]">
                     H{hNum}
                   </span>
-                  <span className="text-[10px] text-[#716B60] capitalize">
+                  <span className={`text-[10px] ${selected ? 'text-[#F4EFE6]/70' : 'text-[#716B60]'}`}>
                     {hNum === 1 ? 'Kendra+Trikona' : [4, 7, 10].includes(hNum) ? 'Kendra' : 'Trikona'}
                   </span>
                 </div>
-                <p className="ci-display text-[15px] font-semibold text-[#302E29]">
+                <p className={`ci-display text-[15px] font-semibold ${selected ? 'text-[#F4EFE6]' : 'text-[#302E29]'}`}>
                   Lord: {String(p.lord || '—')}
                 </p>
-                <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[11px] text-[#716B60]">
+                <p className={`font-['JetBrains_Mono',monospace] tabular-nums text-[11px] ${selected ? 'text-[#F4EFE6]/80' : 'text-[#716B60]'}`}>
                   {p.bhavabalaTotalVirupas != null ? `${Math.round(Number(p.bhavabalaTotalVirupas))}v` : '—'} ·{' '}
-                  <span className="text-[#477D64]">+{supCount}</span> /{' '}
-                  <span className="text-[#A65349]">−{conCount}</span>
+                  <span className={selected ? 'text-[#82A58A]' : 'text-[#477D64]'}>+{supCount}</span> /{' '}
+                  <span className={selected ? 'text-[#E39A8E]' : 'text-[#A65349]'}>−{conCount}</span>
                 </p>
               </button>
             );
@@ -688,7 +855,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
           <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-2.5">
             <h3 className="ci-display text-[16px] font-semibold text-[#302E29]">
-              Shared Kendra–Trikona Governance & Exchanges
+              Shared Kendra–Trikona Governance &amp; Exchanges
             </h3>
             {sharedGov.length === 0 && exchanges.length === 0 ? (
               <p className="text-[#716B60]">Angles and trines are governed across separate planets.</p>
@@ -704,7 +871,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
                     <span className="font-medium text-[#302E29]">
                       {GRAHA_SYMBOLS[String(sg.planet)] || ''} {String(sg.planet)}
                     </span>
-                    <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[#A68B5E]">
+                    <span className="font-['JetBrains_Mono',monospace] text-[#A68B5E]">
                       Houses {asArr<number>(sg.houses).map((n) => `H${n}`).join(' & ')}
                     </span>
                   </button>
@@ -720,7 +887,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
 
           <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-2.5">
             <h3 className="ci-display text-[16px] font-semibold text-[#302E29]">
-              Inter-Pillar Aspects & Network Summary
+              Inter-Pillar Aspects &amp; Network Summary
             </h3>
             {aspectRels.length > 0 ? (
               <ul className="space-y-1.5 text-[#5C5449]">
@@ -741,8 +908,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
     );
   }
 
-  // ── 1 & 3. ASCENDANT PROFILE & ASCENDANT HEALTH (8D AHI Vector + Lagnesh + Triad) ──
-  const isHealthView = activeDestId === 'ascendant-health';
+  // Shared Triad + Lagnesh calculations
   const lagneshFull = classicalPlanets.find((p) => String(p.planet) === lagneshName);
   const lagneshSb = asRec(lagneshFull?.shadbala);
   const lagneshRatio = asNum(q02LagneshRef.capacityUncappedRatio ?? lagneshSb.bphsUncappedRatio);
@@ -758,6 +924,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
   const refFrameworkComp = asRec(ascData.referenceFrameworks);
   const moonRef = asRec(ascData.moonReferenceFoundation);
   const sunRef = asRec(ascData.sunReferenceFoundation);
+
   const triadItems = [
     {
       title: 'Udaya Lagna (Ascendant)',
@@ -793,6 +960,543 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
   const triadReinforcements = asArr<string>(refFrameworkComp.crossReferenceReinforcements);
   const triadContrasts = asArr<string>(refFrameworkComp.crossReferenceContrasts);
 
+  // Build Lagna-Lagnesh-Moon-Sun Kendra/Trikona Structural Network for DependencyFlowView
+  const structuralNetwork = useMemo(() => {
+    const nodes: DependencyFlowNode[] = [];
+    const edges: DependencyFlowEdge[] = [];
+
+    nodes.push({
+      id: 'lagna',
+      label: `${ascSign} Lagna`,
+      tier: 0,
+      entityRef: 'ascendant:Ascendant',
+      hasDisjointBackup: h1Occupants.length > 0,
+      note: `H1 · ${ascDms} · KP Sub ${ascSubLord}`,
+    });
+
+    const addedTier1 = new Set<string>();
+    const pushTier1Planet = (name: string, roleLabel: string, houseValue: unknown, ratioValue: number | null) => {
+      if (!name || name === '—') return;
+      const nodeId = `pl-${name}`;
+      if (addedTier1.has(nodeId)) {
+        const existing = nodes.find((n) => n.id === nodeId);
+        if (existing) existing.note = `${existing.note || ''} · ${roleLabel}`.trim();
+        return;
+      }
+      addedTier1.add(nodeId);
+      const isLagnesh = name === lagneshName;
+      nodes.push({
+        id: nodeId,
+        label: `${name}`,
+        tier: 1,
+        entityRef: `planet:${name}`,
+        isBottleneck: isLagnesh && lagneshOtherHouses.length > 0,
+        hasDisjointBackup: ratioValue !== null && ratioValue >= 1.0,
+        note: `${roleLabel} · H${String(houseValue ?? '—')}${ratioValue !== null ? ` · ${ratioValue.toFixed(2)}×` : ''}`,
+      });
+      edges.push({
+        fromId: 'lagna',
+        toId: nodeId,
+        kind: isLagnesh ? 'primary' : 'backup',
+        label: isLagnesh ? 'Lagnesh' : roleLabel,
+      });
+    };
+
+    pushTier1Planet(
+      lagneshName,
+      'Lagnesh',
+      lagneshCtx.wholeSignHouse ?? asRec(lagneshFull?.positions).d1House,
+      lagneshRatio
+    );
+    pushTier1Planet(
+      'Moon',
+      'Chandra',
+      moonAnchor.house ?? asRec(moonProfile?.positions).d1House,
+      asNum(asRec(moonProfile?.shadbala).bphsUncappedRatio)
+    );
+    pushTier1Planet(
+      'Sun',
+      'Surya',
+      sunAnchor.house ?? asRec(sunProfile?.positions).d1House,
+      asNum(asRec(sunProfile?.shadbala).bphsUncappedRatio)
+    );
+
+    const pillarHubs = [
+      ...kendraHouses.filter((h) => Number(h.houseNumber) !== 1),
+      ...trikonaHouses.filter((h) => Number(h.houseNumber) !== 1),
+    ].sort((a, b) => Number(a.houseNumber) - Number(b.houseNumber));
+
+    for (const pillar of pillarHubs) {
+      const hNum = Number(pillar.houseNumber);
+      const lord = String(pillar.lord || '');
+      const hubId = `h-${hNum}`;
+      const isKendra = [4, 7, 10].includes(hNum);
+      const supCnt = asArr(pillar.supportingMechanisms).length;
+      const conCnt = asArr(pillar.constrainingMechanisms).length;
+
+      nodes.push({
+        id: hubId,
+        label: `H${hNum} (${isKendra ? 'Kendra' : 'Trikona'})`,
+        tier: 2,
+        entityRef: `house:${hNum}`,
+        isTerminal: true,
+        hasDisjointBackup: supCnt > conCnt,
+        isBottleneck: conCnt > supCnt,
+        note: `Lord ${lord || '—'} · ${
+          pillar.bhavabalaTotalVirupas != null ? `${Math.round(Number(pillar.bhavabalaTotalVirupas))}v` : '—'
+        } (+${supCnt}/−${conCnt})`,
+      });
+
+      const lordNodeId = `pl-${lord}`;
+      if (addedTier1.has(lordNodeId)) {
+        edges.push({
+          fromId: lordNodeId,
+          toId: hubId,
+          kind: lord === lagneshName ? 'primary' : 'backup',
+          label: 'Lordship',
+        });
+      } else {
+        edges.push({
+          fromId: 'lagna',
+          toId: hubId,
+          kind: supCnt >= conCnt ? 'backup' : 'bottleneck',
+          label: isKendra ? 'Angle' : 'Trine',
+        });
+      }
+    }
+
+    return { nodes, edges };
+  }, [
+    ascDms,
+    ascSign,
+    ascSubLord,
+    h1Occupants.length,
+    kendraHouses,
+    lagneshCtx.wholeSignHouse,
+    lagneshFull?.positions,
+    lagneshName,
+    lagneshOtherHouses.length,
+    lagneshRatio,
+    moonAnchor.house,
+    moonProfile?.positions,
+    moonProfile?.shadbala,
+    sunAnchor.house,
+    sunProfile?.positions,
+    sunProfile?.shadbala,
+    trikonaHouses,
+  ]);
+
+  // ── 3. ASCENDANT HEALTH & VULNERABILITY (Dedicated 8D AHI Workspace) ──────────
+  const isHealthView = activeDestId === 'ascendant-health';
+
+  if (isHealthView) {
+    const ahiRadarAxes: RadarAxisDef[] = ahiAxes.map((ax) => ({
+      id: ax.id,
+      label: ax.label,
+      shortLabel: AHI_AXIS_META[ax.id]?.shortLabel || ax.label.split(' ')[0],
+      description: ax.detail,
+      polarity: ax.polarity,
+    }));
+    const ahiValues: Record<string, number | null> = {};
+    const ahiFormatted: Record<string, string | null> = {};
+    for (const ax of ahiAxes) {
+      ahiValues[ax.id] = ax.value;
+      ahiFormatted[ax.id] = ax.displayValue ?? null;
+    }
+    const ahiSeries: RadarEntitySeries = {
+      id: 'ascendant:Ascendant',
+      entityRef: 'ascendant:Ascendant',
+      label: `${ascSign} Lagna`,
+      subtitle: `H1 · ${ascDms}`,
+      values: ahiValues,
+      formattedValues: ahiFormatted,
+      tone: 'charcoal',
+    };
+
+    const exposureAxis = ahiAxes.find((a) => a.id === 'AH-D05');
+    const protectionScore = directSupports.length + indirectSupports.length + h1Occupants.length;
+    const exposureScore =
+      qualifiedConstraints.length +
+      (exposureAxis && exposureAxis.value !== null && exposureAxis.value >= 0.55 ? 1 : 0);
+
+    return (
+      <div className="space-y-5">
+        {quickNav}
+
+        {/* Level 1 Dark Health Telemetry Anchor */}
+        <section className="rounded-3xl bg-gradient-to-br from-[#1F2229] to-[#292D36] p-5 sm:p-6 text-[#F4EFE6] space-y-4">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="space-y-1">
+              <p className="font-['JetBrains_Mono',monospace] text-[10.5px] uppercase tracking-wider text-[#B8965A]">
+                8D Ascendant Health Index (AHI) · Non-Collapsed Resilience Vector
+              </p>
+              <h2 className="ci-display tracking-tight text-2xl sm:text-3xl font-semibold">
+                {ascSign} Lagna — Health &amp; Vulnerability Audit
+              </h2>
+              <p className="text-xs text-[#F4EFE6]/75">
+                Structural coherence across 8 independent dimensions ·{' '}
+                <span className="text-[#E39A8E]">AH-D05 Affliction Exposure</span> preserved in constraint polarity
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {lagneshName !== '—' && (
+                <button
+                  type="button"
+                  onClick={() => onInspectEntity(`planet:${lagneshName}`)}
+                  className="min-h-[40px] whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3.5 py-2 text-xs font-medium text-[#F4EFE6] hover:border-[#B8965A]/55 cursor-pointer"
+                >
+                  <span>Inspect Lagnesh ({lagneshName})</span>
+                  <ArrowUpRight className="h-3.5 w-3.5 text-[#B8965A]" />
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => onInspectEntity('house:1')}
+                className="min-h-[40px] whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 rounded-xl border border-[#B8965A]/50 bg-[#B8965A]/15 px-3.5 py-2 text-xs font-medium text-[#F4EFE6] hover:bg-[#B8965A]/25 cursor-pointer"
+              >
+                <span>Inspect House 1</span>
+                <ArrowUpRight className="h-3.5 w-3.5 text-[#B8965A]" />
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs border-t border-white/10 pt-4">
+            <div>
+              <p className="text-[#F4EFE6]/60">1H Bhavabala</p>
+              <p className="font-['JetBrains_Mono',monospace] tabular-nums text-base font-semibold mt-0.5">
+                {h1Bhavabala.totalVirupas != null ? `${Math.round(Number(h1Bhavabala.totalVirupas))} v` : '—'}
+              </p>
+            </div>
+            <div>
+              <p className="text-[#F4EFE6]/60">1H SAV Bindus</p>
+              <p className="font-['JetBrains_Mono',monospace] tabular-nums text-base font-semibold text-[#82A58A] mt-0.5">
+                {h1Ashtakavarga.savBindus != null ? `${String(h1Ashtakavarga.savBindus)} pt` : '—'}
+              </p>
+            </div>
+            <div>
+              <p className="text-[#F4EFE6]/60">Affliction Exposure (AH-D05)</p>
+              <p
+                className={`font-['JetBrains_Mono',monospace] tabular-nums text-base font-semibold mt-0.5 ${
+                  exposureAxis?.value != null && exposureAxis.value >= 0.55
+                    ? 'text-[#E39A8E]'
+                    : 'text-[#82A58A]'
+                }`}
+              >
+                {exposureAxis?.value != null ? exposureAxis.value.toFixed(2) : exposureAxis?.displayValue || '—'}
+              </p>
+            </div>
+            <div>
+              <p className="text-[#F4EFE6]/60">Structure View</p>
+              <button
+                type="button"
+                onClick={() => onNavigateView('ascendant', 'ascendant-profile')}
+                className="text-xs font-medium text-[#B8965A] hover:underline mt-1 cursor-pointer"
+              >
+                Open Ascendant Profile →
+              </button>
+            </div>
+          </div>
+        </section>
+
+        {/* Centered 8-Axis Radar + Non-Truncated 8-Axis Readout Strip */}
+        <section className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-4 sm:p-6 space-y-5">
+          <MultiaxisRadarChart
+            dimensionTag="8D AHI"
+            title="Ascendant Health Index — 8D Structural Radar"
+            subtitle="All 8 dimensions preserved independently without composite averaging; AH-D05 tracks malefic affliction exposure"
+            axes={ahiRadarAxes}
+            series={[ahiSeries]}
+            selectedAxisId={selectedAhiAxisId}
+            onSelectAxis={(id) => setSelectedAhiAxisId(id)}
+            onInspectEntity={onInspectEntity}
+          />
+
+          <VectorAxisStrip
+            title={isLabMode ? 'AHI Vector Telemetry (A08 Uncollapsed)' : '8-Axis Resilience & Exposure Strip'}
+            subtitle="AH-D05 (Affliction Exposure) uses constraint polarity — low load is calmer, elevated load flags terracotta friction"
+            isLabMode={Boolean(isLabMode)}
+            axes={ahiAxes}
+            onSelectAxis={(ax) => {
+              setSelectedAhiAxisId(ax.id);
+              onInspectEntity(ax.id === 'AH-D02' && lagneshName !== '—' ? `planet:${lagneshName}` : 'ascendant:Ascendant');
+            }}
+          />
+        </section>
+
+        {/* Protection vs. Exposure Comparator + Clickable Lagnesh / H1 Links */}
+        <section className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-4 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DED6C8] pb-3">
+            <div>
+              <h3 className="ci-display text-[18px] font-semibold text-[#302E29]">
+                Protection vs. Exposure Channel Balance
+              </h3>
+              <p className="text-[11.5px] text-[#716B60]">
+                Benefic backing and Lagnesh support kept cleanly separate from constraint exposure without arithmetic cancellation
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {lagneshName !== '—' && (
+                <button
+                  type="button"
+                  onClick={() => onInspectEntity(`planet:${lagneshName}`)}
+                  className="min-h-[36px] inline-flex items-center gap-1 rounded-xl border border-[#DED6C8] bg-[#FAF7F2] px-3 py-1.5 font-medium text-[#302E29] hover:border-[#B8965A] cursor-pointer"
+                >
+                  <span>Lagnesh: {lagneshName}</span>
+                  <ArrowUpRight className="h-3 w-3 text-[#B8965A]" />
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => onInspectEntity('ascendant:Ascendant')}
+                className="min-h-[36px] inline-flex items-center gap-1 rounded-xl border border-[#DED6C8] bg-[#FAF7F2] px-3 py-1.5 font-medium text-[#302E29] hover:border-[#B8965A] cursor-pointer"
+              >
+                <span>Inspect Lagna Lineage</span>
+                <ArrowUpRight className="h-3 w-3 text-[#B8965A]" />
+              </button>
+            </div>
+          </div>
+
+          <DualChannelComparator
+            mode="support_constraint"
+            isLabMode={Boolean(isLabMode)}
+            supportLabel="Benefic & Lagnesh Protection"
+            supportValue={protectionScore}
+            supportSummary={humanizeCopyText(
+              [
+                ...directSupports,
+                ...indirectSupports,
+                ...h1Occupants.map((o) => `${String(o.planet)} in H1`),
+              ]
+                .slice(0, 3)
+                .join(' · ') || 'Baseline benefic framing active',
+              Boolean(isLabMode)
+            )}
+            constraintLabel="Affliction & Constraint Exposure"
+            constraintValue={exposureScore}
+            constraintSummary={humanizeCopyText(
+              [
+                ...qualifiedConstraints,
+                exposureAxis?.displayValue ? `AH-D05: ${exposureAxis.displayValue}` : '',
+              ]
+                .filter(Boolean)
+                .slice(0, 3)
+                .join(' · ') || 'Low direct malefic exposure',
+              Boolean(isLabMode)
+            )}
+            maxValue={Math.max(3, protectionScore, exposureScore)}
+          />
+        </section>
+
+        {/* Boundary Margins & H1 Structural Condition */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3 text-xs">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Compass className="h-4 w-4 text-[#A68B5E]" />
+                <h3 className="ci-display text-[16px] font-semibold text-[#302E29]">
+                  Sign, Nakshatra &amp; Pada Boundary Margins
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => onNavigateView('signs-nakshatras', 'degree-boundary-analysis')}
+                className="text-xs font-medium text-[#A68B5E] hover:text-[#302E29] cursor-pointer"
+              >
+                Full Boundary Audit →
+              </button>
+            </div>
+
+            {boundaryDistances.length === 0 ? (
+              <p className="text-[#716B60]">Ascendant degree sits comfortably clear of junction boundaries.</p>
+            ) : (
+              <div className="divide-y divide-[#DED6C8] border-t border-b border-[#DED6C8]">
+                {boundaryDistances.map((bd, idx) => {
+                  const margin = asNum(bd.boundaryMarginDeg);
+                  const dist = asNum(bd.nearestBoundaryDistanceDeg);
+                  const sensitive =
+                    String(bd.stabilityAssessment || '').includes('exposure') ||
+                    (dist !== null && dist < 1.5);
+                  return (
+                    <div
+                      key={idx}
+                      className="py-2.5 flex flex-wrap items-center justify-between gap-2"
+                    >
+                      <div>
+                        <p className="font-medium text-[#302E29] capitalize">
+                          {humanize(bd.boundaryKind)}
+                        </p>
+                        <p className="text-[11px] text-[#716B60]">
+                          {String(bd.ruleConvention || 'Sidereal division')}
+                        </p>
+                      </div>
+                      <div className="text-right font-['JetBrains_Mono',monospace] tabular-nums">
+                        <p className={sensitive ? 'text-[#A65349] font-semibold' : 'text-[#477D64] font-semibold'}>
+                          {dist != null ? `${dist.toFixed(2)}° to cusp` : '—'}
+                        </p>
+                        <p className="text-[10.5px] text-[#716B60]">
+                          {margin != null ? `Margin: ${margin.toFixed(2)}°` : humanize(bd.stabilityAssessment)}
+                        </p>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3 text-xs">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Layers className="h-4 w-4 text-[#A68B5E]" />
+                <h3 className="ci-display text-[16px] font-semibold text-[#302E29]">
+                  House 1 (Tanu Bhava) Frame &amp; Aspect Load
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => onInspectEntity('house:1')}
+                className="text-xs font-medium text-[#A68B5E] hover:text-[#302E29] cursor-pointer"
+              >
+                Inspect H1 →
+              </button>
+            </div>
+
+            <div className="grid grid-cols-3 gap-2">
+              <div className="rounded-xl bg-[#F7F4EE] p-2.5">
+                <p className="text-[10.5px] text-[#716B60]">Whole-Sign H1</p>
+                <p className="font-medium text-[#302E29] mt-0.5">
+                  {asArr<string>(h1FrameSep.wholeSignOccupants).join(', ') || 'Empty'}
+                </p>
+              </div>
+              <div className="rounded-xl bg-[#F7F4EE] p-2.5">
+                <p className="text-[10.5px] text-[#716B60]">Sripati H1</p>
+                <p className="font-medium text-[#302E29] mt-0.5">
+                  {asArr<string>(h1FrameSep.bhavaChalitOccupants).join(', ') || 'Empty'}
+                </p>
+              </div>
+              <div className="rounded-xl bg-[#F7F4EE] p-2.5">
+                <p className="text-[10.5px] text-[#716B60]">KP Placidus H1</p>
+                <p className="font-medium text-[#302E29] mt-0.5">
+                  {asArr<string>(h1FrameSep.kpPlacidusOccupants).join(', ') || 'Empty'}
+                </p>
+              </div>
+            </div>
+
+            <div className="space-y-1.5 pt-1">
+              <p className="text-[11px] font-medium text-[#716B60]">
+                1H Occupants ({h1Occupants.length}) &amp; Aspects ({h1Aspects.length})
+              </p>
+              {h1Occupants.length === 0 && h1Aspects.length === 0 ? (
+                <p className="text-[#716B60]">No planets occupying or directly aspecting House 1.</p>
+              ) : (
+                <div className="flex flex-wrap gap-1.5">
+                  {h1Occupants.map((occ, idx) => (
+                    <button
+                      key={`occ-${idx}`}
+                      type="button"
+                      onClick={() => onInspectEntity(`planet:${String(occ.planet)}`)}
+                      className="inline-flex items-center gap-1 rounded-lg border border-[#DED6C8] bg-[#F7F4EE] px-2.5 py-1 font-medium text-[#302E29] hover:border-[#A68B5E] cursor-pointer"
+                    >
+                      <span>Occupant: {String(occ.planet)}</span>
+                      <ArrowUpRight className="h-3 w-3 text-[#A68B5E]" />
+                    </button>
+                  ))}
+                  {h1Aspects.map((asp, idx) => (
+                    <button
+                      key={`asp-${idx}`}
+                      type="button"
+                      onClick={() => onInspectEntity(`planet:${String(asp.sourcePlanet)}`)}
+                      className="inline-flex items-center gap-1 rounded-lg border border-[#DED6C8] bg-[#FDFBF7] px-2.5 py-1 text-[#716B60] hover:border-[#A68B5E] hover:text-[#302E29] cursor-pointer"
+                    >
+                      <span>Drishti: {String(asp.sourcePlanet)} ({humanize(asp.aspectType)})</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* Foundational Coherence Fingerprints & Non-Medical Boundary */}
+        <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <ShieldCheck className="h-4 w-4 text-[#477D64]" />
+              <h3 className="ci-display text-[16px] font-semibold text-[#302E29]">
+                Foundational Coherence Fingerprints ({activeFpIds.length} active)
+              </h3>
+            </div>
+            <AvailabilityStateBadge
+              state="provisional"
+              label="Non-Medical Structural Assessment"
+              compact
+            />
+          </div>
+
+          {fpEntries.length === 0 ? (
+            <p className="text-[#716B60]">
+              {activeFpIds.length > 0
+                ? activeFpIds.map(humanize).join(' · ')
+                : 'No adverse foundational fragility fingerprints triggered.'}
+            </p>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+              {fpEntries
+                .filter((fp) => fp.qualificationState === 'true' || fp.qualificationState === 'indeterminate')
+                .slice(0, 6)
+                .map((fp, idx) => {
+                  const isTrue = fp.qualificationState === 'true';
+                  const isConstrained =
+                    String(fp.propositionId || '').includes('constrain') ||
+                    String(fp.propositionId || '').includes('vulnerab');
+                  return (
+                    <div
+                      key={String(fp.classificationId || idx)}
+                      className="rounded-2xl bg-[#F7F4EE] p-3.5 space-y-1"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span
+                          className={`font-semibold ${
+                            !isTrue
+                              ? 'text-[#7A5E21]'
+                              : isConstrained
+                              ? 'text-[#A65349]'
+                              : 'text-[#477D64]'
+                          }`}
+                        >
+                          {!isTrue ? '◐' : isConstrained ? '−' : '✓'} {String(fp.title || humanize(fp.propositionId))}
+                        </span>
+                        <span className="font-['JetBrains_Mono',monospace] text-[10px] text-[#716B60]">
+                          {formatTrustCeiling(fp.dependabilityCeiling || 'usable', Boolean(isLabMode))}
+                        </span>
+                      </div>
+                      <p className="text-[#716B60] leading-snug">
+                        {humanizeCopyText(fp.propositionStatement || '', Boolean(isLabMode))}
+                      </p>
+                    </div>
+                  );
+                })}
+            </div>
+          )}
+
+          <p className="flex items-start gap-1.5 border-t border-[#DED6C8] pt-2.5 text-[11px] text-[#716B60]">
+            <ShieldAlert className="h-3.5 w-3.5 text-[#A68B5E] shrink-0 mt-0.5" />
+            <span>
+              Ascendant Health (AHI) evaluates astrological foundational resilience and makes zero medical, psychological, or longevity predictions.
+            </span>
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  // ── 1. ASCENDANT STRUCTURAL PROFILE (Default View — Zero 8D AHI duplication) ─
+  const totalChartBodies = Math.max(
+    1,
+    structureSummary.kendra.count + structureSummary.panapara.count + structureSummary.apoklima.count
+  );
+
   return (
     <div className="space-y-5">
       {quickNav}
@@ -826,392 +1530,314 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
             />
           )}
 
-          {/* Lagnesh Placement, Alignment & 5D PHI (prominent on Ascendant & Lagnesh Profile) */}
-          {!isHealthView && (
-            <div className="space-y-4">
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3 text-xs">
-                  <div className="flex items-center justify-between gap-2">
-                    <h3 className="ci-display text-[17px] font-semibold text-[#302E29]">
-                      Lagnesh Placement &amp; Capacity ({lagneshName})
-                    </h3>
-                    {lagneshName !== '—' && (
-                      <button
-                        type="button"
-                        onClick={() => onInspectEntity(`planet:${lagneshName}`)}
-                        className="text-xs font-medium text-[#A68B5E] hover:text-[#302E29] cursor-pointer"
-                      >
-                        Inspect {lagneshName} →
-                      </button>
-                    )}
-                  </div>
-                  <div className="grid grid-cols-2 gap-3">
-                    <div className="rounded-2xl bg-[#F7F4EE] p-3">
-                      <p className="text-[11px] text-[#716B60]">Sign &amp; Dignity</p>
-                      <p className="font-medium text-[#302E29] mt-0.5">
-                        {String(lagneshCtx.sign || asRec(lagneshFull?.positions).sign || '—')} ·{' '}
-                        {String(lagneshCtx.dignityLabel || asRec(lagneshFull?.positions).d1Dignity || 'Baseline')}
-                      </p>
-                    </div>
-                    <div className="rounded-2xl bg-[#F7F4EE] p-3">
-                      <p className="text-[11px] text-[#716B60]">Whole-Sign / Bhava Chalit</p>
-                      <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums font-medium text-[#302E29] mt-0.5">
-                        H{String(lagneshCtx.wholeSignHouse ?? '—')} / H{String(lagneshCtx.bhavaChalitHouse ?? '—')}
-                      </p>
-                    </div>
-                    <div className="rounded-2xl bg-[#F7F4EE] p-3">
-                      <p className="text-[11px] text-[#716B60]">Shadbala vs BPHS Min</p>
-                      <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums font-medium text-[#302E29] mt-0.5">
-                        {lagneshTotalRupas != null
-                          ? `${lagneshTotalRupas.toFixed(2)}R`
-                          : lagneshRatio != null
-                          ? `${lagneshRatio.toFixed(2)}× BPHS`
-                          : '—'}
-                        {lagneshSurplus != null ? ` (${lagneshSurplus >= 0 ? '+' : ''}${lagneshSurplus.toFixed(2)}R)` : ''}
-                      </p>
-                    </div>
-                    <div className="rounded-2xl bg-[#F7F4EE] p-3">
-                      <p className="text-[11px] text-[#716B60]">Dispositor &amp; Lordship</p>
-                      <p className="font-medium text-[#302E29] mt-0.5">
-                        {String(lagneshCtx.dispositor || '—')}
-                        {lagneshOtherHouses.length > 0 ? ` · H${lagneshOtherHouses.join(', H')}` : ''}
-                      </p>
-                    </div>
-                  </div>
-                  {lagneshClasses.length > 0 && (
-                    <div className="flex flex-wrap gap-2 pt-1 text-[11px] text-[#302E29]">
-                      {lagneshClasses.slice(0, 3).map((cl, idx) => (
-                        <span key={idx} className="rounded-lg bg-[#F7F4EE] px-2.5 py-1 capitalize">
-                          ◆ {humanize(cl)}
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                </div>
+          {/* Lagna–Lagnesh–Moon–Sun Kendra/Trikona Structural Network */}
+          <DependencyFlowView
+            title="Lagna–Lagnesh–Moon–Sun Kendra & Trikona Structural Network"
+            subtitle="Interactive architectural topology linking your Horizon Anchor, Lagnesh, Solar/Lunar anchors, and Angular/Trinal pillars"
+            nodes={structuralNetwork.nodes}
+            edges={structuralNetwork.edges}
+            isLabMode={Boolean(isLabMode)}
+            onSelectEntity={onInspectEntity}
+          />
 
-                <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3 text-xs">
-                  <h3 className="ci-display text-[17px] font-semibold text-[#302E29]">
-                    Ascendant ↔ Lagnesh Alignment Pathways
-                  </h3>
-                  <DualChannelComparator
-                    mode="support_constraint"
-                    isLabMode={Boolean(isLabMode)}
-                    supportLabel="Direct & Indirect Alignment"
-                    supportValue={directSupports.length + indirectSupports.length}
-                    supportSummary={humanizeCopyText(
-                      [...directSupports, ...indirectSupports].slice(0, 2).join(' · ') ||
-                        'Baseline ruler link preserved',
-                      Boolean(isLabMode)
-                    )}
-                    constraintLabel="Qualified Constraints"
-                    constraintValue={qualifiedConstraints.length}
-                    constraintSummary={humanizeCopyText(
-                      qualifiedConstraints.slice(0, 2).join(' · ') ||
-                        'No structural alignment friction flagged',
-                      Boolean(isLabMode)
-                    )}
-                    maxValue={Math.max(2, directSupports.length + indirectSupports.length, qualifiedConstraints.length)}
-                  />
-                  {alignmentPathways.length > 0 && (
-                    <div className="space-y-1.5 pt-1">
-                      {alignmentPathways.slice(0, 3).map((pw, idx) => (
-                        <div key={idx} className="rounded-xl bg-[#F7F4EE] px-3 py-2">
-                          <span className="font-medium text-[#302E29]">
-                            {String(pw.targetFoundationalProperty || pw.pathwayId)}
-                          </span>
-                          <span className="text-[#716B60]">
-                            {' '}
-                            · {asArr<string>(pw.relationshipTypes).map(humanize).join(', ')}
-                          </span>
+          {/* Chart Structure: Angularity, Hemisphere & Planetary Sect Balance */}
+          <section className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-4 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DED6C8] pb-3">
+              <div>
+                <h3 className="ci-display text-[18px] font-semibold text-[#302E29]">
+                  Angularity, Hemisphere &amp; Planetary Sect Balance
+                </h3>
+                <p className="text-[11.5px] text-[#716B60]">
+                  Whole-chart structural distribution across Kendra/Panapara/Apoklima houses, horizon quadrants, and diurnal/nocturnal polarity
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => onNavigateView('signs-nakshatras', 'signs-overview')}
+                className="text-xs font-medium text-[#A68B5E] hover:text-[#302E29] cursor-pointer"
+              >
+                Elements &amp; Modalities →
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              {/* Angular / Succedent / Cadent */}
+              <div className="rounded-2xl border border-[#DED6C8] bg-[#FAF7F2] p-4 space-y-3">
+                <p className="text-[11px] uppercase tracking-wider text-[#A68B5E] font-semibold">
+                  Angular / Succedent / Cadent
+                </p>
+                {[
+                  { label: 'Kendra (1, 4, 7, 10)', sub: 'Action & Foundation', ...structureSummary.kendra, cls: 'bg-[#477D64]' },
+                  { label: 'Panapara (2, 5, 8, 11)', sub: 'Resources & Continuity', ...structureSummary.panapara, cls: 'bg-[#B8965A]' },
+                  { label: 'Apoklima (3, 6, 9, 12)', sub: 'Adaptation & Reach', ...structureSummary.apoklima, cls: 'bg-[#5C6E7C]' },
+                ].map((bucket) => {
+                  const pct = Math.round((bucket.count / totalChartBodies) * 100);
+                  return (
+                    <div key={bucket.label} className="space-y-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-medium text-[#302E29]">{bucket.label}</span>
+                        <span className="font-['JetBrains_Mono',monospace] tabular-nums font-semibold text-[#302E29]">
+                          {bucket.count}
+                        </span>
+                      </div>
+                      <div className="h-1.5 w-full rounded-full bg-[#EBE5DA] overflow-hidden">
+                        <div className={`h-full rounded-full ${bucket.cls}`} style={{ width: `${Math.max(6, pct)}%` }} />
+                      </div>
+                      {bucket.planets.length > 0 && (
+                        <div className="flex flex-wrap gap-1 pt-0.5">
+                          {bucket.planets.map((pl) => (
+                            <button
+                              key={pl}
+                              type="button"
+                              onClick={() => onInspectEntity(`planet:${pl}`)}
+                              className="rounded-md border border-[#DED6C8] bg-[#FDFBF7] px-1.5 py-0.5 text-[10.5px] text-[#5C5449] hover:border-[#A68B5E] hover:text-[#302E29] cursor-pointer"
+                            >
+                              {pl}
+                            </button>
+                          ))}
                         </div>
-                      ))}
+                      )}
                     </div>
-                  )}
+                  );
+                })}
+              </div>
+
+              {/* Hemisphere Balance */}
+              <div className="rounded-2xl border border-[#DED6C8] bg-[#FAF7F2] p-4 space-y-3">
+                <p className="text-[11px] uppercase tracking-wider text-[#A68B5E] font-semibold">
+                  Hemisphere Balance (E/W &amp; N/S)
+                </p>
+                <div className="space-y-2.5">
+                  <div className="rounded-xl border border-[#DED6C8] bg-[#FDFBF7] p-3 space-y-1.5">
+                    <div className="flex items-center justify-between font-medium text-[#302E29]">
+                      <span>Eastern (H10–H3) vs Western (H4–H9)</span>
+                      <span className="font-['JetBrains_Mono',monospace] tabular-nums">
+                        {structureSummary.eastern.count} : {structureSummary.western.count}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-[#716B60]">
+                      Self-directed agency ({structureSummary.eastern.planets.join(', ') || 'None'}) vs relational reciprocity ({structureSummary.western.planets.join(', ') || 'None'}).
+                    </p>
+                  </div>
+
+                  <div className="rounded-xl border border-[#DED6C8] bg-[#FDFBF7] p-3 space-y-1.5">
+                    <div className="flex items-center justify-between font-medium text-[#302E29]">
+                      <span>Lower (H1–H6) vs Upper (H7–H12)</span>
+                      <span className="font-['JetBrains_Mono',monospace] tabular-nums">
+                        {structureSummary.lower.count} : {structureSummary.upper.count}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-[#716B60]">
+                      Subjective / personal sphere ({structureSummary.lower.planets.join(', ') || 'None'}) vs objective / public sphere ({structureSummary.upper.planets.join(', ') || 'None'}).
+                    </p>
+                  </div>
                 </div>
               </div>
 
-              {lagneshFull && asArr(lagneshFull.phiDimensions).length > 0 && (
-                <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5">
-                  <VectorAxisStrip
-                    title={`${lagneshName} (Lagnesh) 5D Planetary Health Profile`}
-                    isLabMode={Boolean(isLabMode)}
-                    axes={asArr(lagneshFull.phiDimensions).map((d) => ({
-                      id: String(d.dimensionId),
-                      label: String(d.dimensionKey || d.dimensionId),
-                      value: asNum(d.scalarValue),
-                      displayValue: typeof d.displayValue === 'string' ? d.displayValue : null,
-                      state: (d.measurementState as VectorAxisItem['state']) || 'measured',
-                      trustCeiling: String(d.trustCeiling || 'usable'),
-                      detail: humanizeCopyText(d.detailSummary || '', Boolean(isLabMode)),
-                    }))}
-                    onSelectAxis={() => onInspectEntity(`planet:${lagneshName}`)}
-                  />
-                </div>
-              )}
-
-              {/* Sun-Moon-Ascendant Threefold Reference Triad */}
-              <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3 text-xs">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="ci-display text-[17px] font-semibold text-[#302E29]">
-                    Udaya · Chandra · Surya Reference Triad
-                  </h3>
-                  <span className="text-[11px] text-[#716B60]">
-                    Distinct reference frames preserved without vote averaging
+              {/* Planetary Sect Balance */}
+              <div className="rounded-2xl border border-[#DED6C8] bg-[#FAF7F2] p-4 space-y-3">
+                <p className="text-[11px] uppercase tracking-wider text-[#A68B5E] font-semibold">
+                  Planetary Sect Balance
+                </p>
+                <div className="flex items-baseline justify-between gap-2 border-b border-[#DED6C8] pb-2">
+                  <span className="ci-display text-[20px] font-semibold text-[#302E29] capitalize">
+                    {humanize(structureSummary.chartSect)} Chart
+                  </span>
+                  <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[11px] text-[#716B60]">
+                    Sun in H{structureSummary.sunHouse ?? '—'}
                   </span>
                 </div>
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                  {triadItems.map((item) => (
-                    <button
-                      key={item.entityRef}
-                      type="button"
-                      onClick={() => onInspectEntity(item.entityRef)}
-                      className="rounded-2xl border border-[#DED6C8] bg-[#F7F4EE] p-4 text-left hover:border-[#A68B5E] transition-colors cursor-pointer space-y-1"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-[10.5px] uppercase tracking-wider text-[#A68B5E] font-semibold">
-                          {item.title}
-                        </span>
-                        <ArrowUpRight className="h-3.5 w-3.5 text-[#A68B5E] shrink-0" />
-                      </div>
-                      <p className="ci-display text-[20px] font-semibold text-[#302E29]">
-                        {formatShortSign(item.sign)} · {item.sign}
-                      </p>
-                      <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[11px] text-[#716B60]">
-                        {item.dms} · {item.nakshatra} · {item.houseLabel}
-                      </p>
-                      <p className="text-[11px] text-[#5C5449]">Ruler: {item.lord}</p>
-                    </button>
+                <div className="space-y-2 text-[11px]">
+                  <div>
+                    <p className="font-medium text-[#302E29]">
+                      Diurnal Camp ({structureSummary.diurnalPlanets.join(', ')})
+                    </p>
+                    <p className="text-[#716B60]">
+                      {structureSummary.chartSect === 'diurnal'
+                        ? 'In-sect planetary team (above horizon Sun).'
+                        : 'Cross-sect diurnal planets bring deliberate visibility.'}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="font-medium text-[#302E29]">
+                      Nocturnal Camp ({structureSummary.nocturnalPlanets.join(', ')})
+                    </p>
+                    <p className="text-[#716B60]">
+                      {structureSummary.chartSect === 'nocturnal'
+                        ? 'In-sect planetary team (below horizon Sun).'
+                        : 'Cross-sect nocturnal planets moderate solar expression.'}
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          {/* Lagnesh Placement & Alignment */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="ci-display text-[17px] font-semibold text-[#302E29]">
+                  Lagnesh Placement &amp; Capacity ({lagneshName})
+                </h3>
+                {lagneshName !== '—' && (
+                  <button
+                    type="button"
+                    onClick={() => onInspectEntity(`planet:${lagneshName}`)}
+                    className="text-xs font-medium text-[#A68B5E] hover:text-[#302E29] cursor-pointer"
+                  >
+                    Inspect {lagneshName} →
+                  </button>
+                )}
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="rounded-2xl bg-[#F7F4EE] p-3">
+                  <p className="text-[11px] text-[#716B60]">Sign &amp; Dignity</p>
+                  <p className="font-medium text-[#302E29] mt-0.5">
+                    {String(lagneshCtx.sign || asRec(lagneshFull?.positions).sign || '—')} ·{' '}
+                    {String(lagneshCtx.dignityLabel || asRec(lagneshFull?.positions).d1Dignity || 'Baseline')}
+                  </p>
+                </div>
+                <div className="rounded-2xl bg-[#F7F4EE] p-3">
+                  <p className="text-[11px] text-[#716B60]">Whole-Sign / Bhava Chalit</p>
+                  <p className="font-['JetBrains_Mono',monospace] tabular-nums font-medium text-[#302E29] mt-0.5">
+                    H{String(lagneshCtx.wholeSignHouse ?? '—')} / H{String(lagneshCtx.bhavaChalitHouse ?? '—')}
+                  </p>
+                </div>
+                <div className="rounded-2xl bg-[#F7F4EE] p-3">
+                  <p className="text-[11px] text-[#716B60]">Shadbala vs BPHS Min</p>
+                  <p className="font-['JetBrains_Mono',monospace] tabular-nums font-medium text-[#302E29] mt-0.5">
+                    {lagneshTotalRupas != null
+                      ? `${lagneshTotalRupas.toFixed(2)}R`
+                      : lagneshRatio != null
+                      ? `${lagneshRatio.toFixed(2)}× BPHS`
+                      : '—'}
+                    {lagneshSurplus != null ? ` (${lagneshSurplus >= 0 ? '+' : ''}${lagneshSurplus.toFixed(2)}R)` : ''}
+                  </p>
+                </div>
+                <div className="rounded-2xl bg-[#F7F4EE] p-3">
+                  <p className="text-[11px] text-[#716B60]">Dispositor &amp; Lordship</p>
+                  <p className="font-medium text-[#302E29] mt-0.5">
+                    {String(lagneshCtx.dispositor || '—')}
+                    {lagneshOtherHouses.length > 0 ? ` · H${lagneshOtherHouses.join(', H')}` : ''}
+                  </p>
+                </div>
+              </div>
+              {lagneshClasses.length > 0 && (
+                <div className="flex flex-wrap gap-2 pt-1 text-[11px] text-[#302E29]">
+                  {lagneshClasses.slice(0, 3).map((cl, idx) => (
+                    <span key={idx} className="rounded-lg bg-[#F7F4EE] px-2.5 py-1 capitalize">
+                      ◆ {humanize(cl)}
+                    </span>
                   ))}
                 </div>
-                {(triadReinforcements.length > 0 || triadContrasts.length > 0) && (
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
-                    {triadReinforcements.length > 0 && (
-                      <div className="rounded-2xl bg-[#477D64]/[0.06] p-3 text-[11.5px] text-[#2D6A4F]">
-                        ✓ {triadReinforcements[0]}
-                      </div>
-                    )}
-                    {triadContrasts.length > 0 && (
-                      <div className="rounded-2xl bg-[#EBE5DA]/70 p-3 text-[11.5px] text-[#5C5449]">
-                        ◐ {triadContrasts[0]}
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
-
-          {/* 8-Dimensional AHI Vector */}
-          <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3">
-            <VectorAxisStrip
-              title="Ascendant Health Index (AHI 8-Dimension Structural Vector)"
-              subtitle="Chart-structural coherence only — independent axes preserved, zero medical or longevity claims"
-              isLabMode={Boolean(isLabMode)}
-              axes={ahiAxes}
-              onSelectAxis={() => onInspectEntity('ascendant:Ascendant')}
-            />
-          </div>
-
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            {/* Boundary Distances & Sensitivity */}
-            <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3 text-xs">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <Compass className="h-4 w-4 text-[#A68B5E]" />
-                  <h3 className="ci-display text-[16px] font-semibold text-[#302E29]">
-                    Sign, Nakshatra & Pada Boundary Margins
-                  </h3>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => onNavigateView('signs-nakshatras', 'degree-boundary-analysis')}
-                  className="text-xs font-medium text-[#A68B5E] hover:text-[#302E29] cursor-pointer"
-                >
-                  Full Boundary Audit →
-                </button>
-              </div>
-
-              {boundaryDistances.length === 0 ? (
-                <p className="text-[#716B60]">Ascendant degree sits comfortably clear of junction boundaries.</p>
-              ) : (
-                <div className="space-y-2">
-                  {boundaryDistances.map((bd, idx) => {
-                    const margin = asNum(bd.boundaryMarginDeg);
-                    const dist = asNum(bd.nearestBoundaryDistanceDeg);
-                    const sensitive =
-                      String(bd.stabilityAssessment || '').includes('exposure') ||
-                      (dist !== null && dist < 1.5);
-                    return (
-                      <div
-                        key={idx}
-                        className="rounded-2xl bg-[#F7F4EE] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2"
-                      >
-                        <div>
-                          <p className="font-medium text-[#302E29] capitalize">
-                            {humanize(bd.boundaryKind)}
-                          </p>
-                          <p className="text-[11px] text-[#716B60]">
-                            {String(bd.ruleConvention || 'Sidereal division')}
-                          </p>
-                        </div>
-                        <div className="text-right font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums">
-                          <p className={sensitive ? 'text-[#A65349] font-semibold' : 'text-[#477D64] font-semibold'}>
-                            {dist != null ? `${dist.toFixed(2)}° to cusp` : '—'}
-                          </p>
-                          <p className="text-[10.5px] text-[#716B60]">
-                            {margin != null ? `Margin: ${margin.toFixed(2)}°` : humanize(bd.stabilityAssessment)}
-                          </p>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
               )}
             </div>
 
-            {/* First House (Tanu Bhava) Frame Isolation & Occupants */}
             <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3 text-xs">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <Layers className="h-4 w-4 text-[#A68B5E]" />
-                  <h3 className="ci-display text-[16px] font-semibold text-[#302E29]">
-                    House 1 (Tanu Bhava) Structural Condition
-                  </h3>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => onInspectEntity('house:1')}
-                  className="text-xs font-medium text-[#A68B5E] hover:text-[#302E29] cursor-pointer"
-                >
-                  Inspect H1 →
-                </button>
-              </div>
-
-              <div className="grid grid-cols-3 gap-2">
-                <div className="rounded-xl bg-[#F7F4EE] p-2.5">
-                  <p className="text-[10.5px] text-[#716B60]">Whole-Sign H1</p>
-                  <p className="font-medium text-[#302E29] mt-0.5">
-                    {asArr<string>(h1FrameSep.wholeSignOccupants).join(', ') || 'Empty'}
-                  </p>
-                </div>
-                <div className="rounded-xl bg-[#F7F4EE] p-2.5">
-                  <p className="text-[10.5px] text-[#716B60]">Sripati H1</p>
-                  <p className="font-medium text-[#302E29] mt-0.5">
-                    {asArr<string>(h1FrameSep.bhavaChalitOccupants).join(', ') || 'Empty'}
-                  </p>
-                </div>
-                <div className="rounded-xl bg-[#F7F4EE] p-2.5">
-                  <p className="text-[10.5px] text-[#716B60]">KP Placidus H1</p>
-                  <p className="font-medium text-[#302E29] mt-0.5">
-                    {asArr<string>(h1FrameSep.kpPlacidusOccupants).join(', ') || 'Empty'}
-                  </p>
-                </div>
-              </div>
-
-              <div className="space-y-1.5 pt-1">
-                <p className="text-[11px] font-medium text-[#716B60]">
-                  1H Occupants ({h1Occupants.length}) & Aspects ({h1Aspects.length})
-                </p>
-                {h1Occupants.length === 0 && h1Aspects.length === 0 ? (
-                  <p className="text-[#716B60]">No planets occupying or directly aspecting House 1.</p>
-                ) : (
-                  <div className="flex flex-wrap gap-1.5">
-                    {h1Occupants.map((occ, idx) => (
-                      <button
-                        key={`occ-${idx}`}
-                        type="button"
-                        onClick={() => onInspectEntity(`planet:${String(occ.planet)}`)}
-                        className="inline-flex items-center gap-1 rounded-lg border border-[#DED6C8] bg-[#F7F4EE] px-2.5 py-1 font-medium text-[#302E29] hover:border-[#A68B5E] cursor-pointer"
-                      >
-                        <span>Occupant: {String(occ.planet)}</span>
-                        <ArrowUpRight className="h-3 w-3 text-[#A68B5E]" />
-                      </button>
-                    ))}
-                    {h1Aspects.map((asp, idx) => (
-                      <button
-                        key={`asp-${idx}`}
-                        type="button"
-                        onClick={() => onInspectEntity(`planet:${String(asp.sourcePlanet)}`)}
-                        className="inline-flex items-center gap-1 rounded-lg border border-[#DED6C8] bg-[#FDFBF7] px-2.5 py-1 text-[#716B60] hover:border-[#A68B5E] hover:text-[#302E29] cursor-pointer"
-                      >
-                        <span>Drishti: {String(asp.sourcePlanet)} ({humanize(asp.aspectType)})</span>
-                      </button>
-                    ))}
-                  </div>
+              <h3 className="ci-display text-[17px] font-semibold text-[#302E29]">
+                Ascendant ↔ Lagnesh Alignment Pathways
+              </h3>
+              <DualChannelComparator
+                mode="support_constraint"
+                isLabMode={Boolean(isLabMode)}
+                supportLabel="Direct & Indirect Alignment"
+                supportValue={directSupports.length + indirectSupports.length}
+                supportSummary={humanizeCopyText(
+                  [...directSupports, ...indirectSupports].slice(0, 2).join(' · ') ||
+                    'Baseline ruler link preserved',
+                  Boolean(isLabMode)
                 )}
-              </div>
+                constraintLabel="Qualified Constraints"
+                constraintValue={qualifiedConstraints.length}
+                constraintSummary={humanizeCopyText(
+                  qualifiedConstraints.slice(0, 2).join(' · ') ||
+                    'No structural alignment friction flagged',
+                  Boolean(isLabMode)
+                )}
+                maxValue={Math.max(2, directSupports.length + indirectSupports.length, qualifiedConstraints.length)}
+              />
+              {alignmentPathways.length > 0 && (
+                <div className="space-y-1.5 pt-1">
+                  {alignmentPathways.slice(0, 3).map((pw, idx) => (
+                    <div key={idx} className="rounded-xl bg-[#F7F4EE] px-3 py-2">
+                      <span className="font-medium text-[#302E29]">
+                        {String(pw.targetFoundationalProperty || pw.pathwayId)}
+                      </span>
+                      <span className="text-[#716B60]">
+                        {' '}
+                        · {asArr<string>(pw.relationshipTypes).map(humanize).join(', ')}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
 
-          {/* Foundational Fingerprints (especially prominent on Ascendant Health) */}
-          {(isHealthView || fpEntries.length > 0 || activeFpIds.length > 0) && (
-            <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3 text-xs">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <ShieldCheck className="h-4 w-4 text-[#477D64]" />
-                  <h3 className="ci-display text-[16px] font-semibold text-[#302E29]">
-                    Foundational Coherence Fingerprints ({activeFpIds.length} active)
-                  </h3>
-                </div>
-                <AvailabilityStateBadge
-                  state="provisional"
-                  label="Non-Medical Structural Assessment"
-                  compact
-                />
-              </div>
-
-              {fpEntries.length === 0 ? (
-                <p className="text-[#716B60]">
-                  {activeFpIds.length > 0
-                    ? activeFpIds.map(humanize).join(' · ')
-                    : 'No adverse foundational fragility fingerprints triggered.'}
-                </p>
-              ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-                  {fpEntries
-                    .filter((fp) => fp.qualificationState === 'true' || fp.qualificationState === 'indeterminate')
-                    .slice(0, 6)
-                    .map((fp, idx) => {
-                      const isTrue = fp.qualificationState === 'true';
-                      const isConstrained = String(fp.propositionId || '').includes('constrain') || String(fp.propositionId || '').includes('vulnerab');
-                      return (
-                        <div
-                          key={String(fp.classificationId || idx)}
-                          className="rounded-2xl bg-[#F7F4EE] p-3.5 space-y-1"
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <span
-                              className={`font-semibold ${
-                                !isTrue
-                                  ? 'text-[#7A5E21]'
-                                  : isConstrained
-                                  ? 'text-[#A65349]'
-                                  : 'text-[#477D64]'
-                              }`}
-                            >
-                              {!isTrue ? '◐' : isConstrained ? '−' : '✓'} {String(fp.title || humanize(fp.propositionId))}
-                            </span>
-                            <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[10px] text-[#716B60]">
-                              {formatTrustCeiling(fp.dependabilityCeiling || 'usable', Boolean(isLabMode))}
-                            </span>
-                          </div>
-                          <p className="text-[#716B60] leading-snug">
-                            {humanizeCopyText(fp.propositionStatement || '', Boolean(isLabMode))}
-                          </p>
-                        </div>
-                      );
-                    })}
-                </div>
-              )}
-
-              <p className="flex items-start gap-1.5 border-t border-[#DED6C8] pt-2.5 text-[11px] text-[#716B60]">
-                <ShieldAlert className="h-3.5 w-3.5 text-[#A68B5E] shrink-0 mt-0.5" />
-                <span>
-                  Ascendant Health (AHI) evaluates astrological foundational resilience and makes zero medical, psychological, or longevity predictions.
-                </span>
-              </p>
+          {/* Sun-Moon-Ascendant Threefold Reference Triad */}
+          <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="ci-display text-[17px] font-semibold text-[#302E29]">
+                Udaya · Chandra · Surya Reference Triad
+              </h3>
+              <span className="text-[11px] text-[#716B60]">
+                Distinct reference frames preserved without vote averaging
+              </span>
             </div>
-          )}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              {triadItems.map((item) => (
+                <button
+                  key={item.entityRef}
+                  type="button"
+                  onClick={() => onInspectEntity(item.entityRef)}
+                  className="rounded-2xl border border-[#DED6C8] bg-[#F7F4EE] p-4 text-left hover:border-[#A68B5E] transition-colors cursor-pointer space-y-1"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[10.5px] uppercase tracking-wider text-[#A68B5E] font-semibold">
+                      {item.title}
+                    </span>
+                    <ArrowUpRight className="h-3.5 w-3.5 text-[#A68B5E] shrink-0" />
+                  </div>
+                  <p className="ci-display text-[20px] font-semibold text-[#302E29]">
+                    {formatShortSign(item.sign)} · {item.sign}
+                  </p>
+                  <p className="font-['JetBrains_Mono',monospace] tabular-nums text-[11px] text-[#716B60]">
+                    {item.dms} · {item.nakshatra} · {item.houseLabel}
+                  </p>
+                  <p className="text-[11px] text-[#5C5449]">Ruler: {item.lord}</p>
+                </button>
+              ))}
+            </div>
+            {(triadReinforcements.length > 0 || triadContrasts.length > 0) && (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
+                {triadReinforcements.length > 0 && (
+                  <div className="rounded-2xl bg-[#477D64]/[0.06] p-3 text-[11.5px] text-[#2D6A4F]">
+                    ✓ {triadReinforcements[0]}
+                  </div>
+                )}
+                {triadContrasts.length > 0 && (
+                  <div className="rounded-2xl bg-[#EBE5DA]/70 p-3 text-[11.5px] text-[#5C5449]">
+                    ◐ {triadContrasts[0]}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* Direct Cross-Link to Dedicated 8D Health Workspace */}
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#DED6C8] bg-[#EBE5DA]/55 px-4 py-3 text-xs">
+            <span className="text-[#5C5449]">
+              Looking for the 8-dimensional <strong className="text-[#302E29]">Ascendant Health Index (AHI)</strong> radar, affliction exposure audit, and boundary sensitivity?
+            </span>
+            <button
+              type="button"
+              onClick={() => onNavigateView('ascendant', 'ascendant-health')}
+              className="min-h-[38px] whitespace-nowrap shrink-0 rounded-xl bg-[#1F2229] px-3.5 py-1.5 font-medium text-[#F4EFE6] hover:bg-[#292D36] cursor-pointer"
+            >
+              Open 8D Ascendant Health →
+            </button>
+          </div>
         </div>
       </EntityExplorerArchetype>
     </div>

@@ -2,6 +2,11 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowUpRight, Layers, ShieldAlert } from 'lucide-react';
 import AnalyticalDataGrid, { BlockedCellValue, type AnalyticalGridColumn } from '../AnalyticalDataGrid';
 import AvailabilityStateBadge from '../AvailabilityStateBadge';
+import DiscreteHeatMatrix, {
+  type HeatMatrixBadge,
+  type HeatMatrixBadgeLegendItem,
+  type HeatMatrixCell,
+} from '../DiscreteHeatMatrix';
 import DualChannelComparator from '../DualChannelComparator';
 import { useIntelligence } from '../IntelligenceContext';
 import { ComparativeMatrixArchetype } from '../PageArchetypeShells';
@@ -17,10 +22,13 @@ import {
   asNum,
   asRec,
   CategoryQuickTabs,
+  getSignMeta,
   GRAHA_SYMBOLS,
   humanize,
   JyotishTerm,
+  normalizeEntityRef,
   SHODASHVARGA_CATALOG,
+  ZODIAC_SIGNS,
   type AnyRec,
 } from './sharedHelpers';
 
@@ -36,11 +44,93 @@ const DIVISIONAL_TABS: Array<{
   view: ChartIntelligenceViewId;
   label: string;
 }> = [
-  { pillar: 'divisional', view: 'cross-divisional-comparison', label: 'Divisional Charts & Vimshopaka' },
-  { pillar: 'divisional', view: 'reinforcement-contradictions', label: 'Vargottama & Contrasts' },
+  { pillar: 'divisional', view: 'cross-divisional-comparison', label: 'D1 × D9 × D10 & Varga Matrix' },
+  { pillar: 'divisional', view: 'reinforcement-contradictions', label: 'Vargottama, Pushkara & CF05 Contrasts' },
 ];
 
 type VimSchemeKey = 'shadvarga' | 'saptavargiya' | 'dashavargiya' | 'shodashavarga';
+type MatrixShiftFilter = 'all' | 'vargottama' | 'pushkara' | 'elevation' | 'erosion';
+
+const ALL_NINE_GRAHAS = [
+  'Sun',
+  'Moon',
+  'Mars',
+  'Mercury',
+  'Jupiter',
+  'Venus',
+  'Saturn',
+  'Rahu',
+  'Ketu',
+] as const;
+
+const VARGA_BADGE_LEGEND: HeatMatrixBadgeLegendItem[] = [
+  { code: 'Vg', label: 'Vargottama (D1 = D9 Sign)', tone: 'support' },
+  { code: 'Pk', label: 'Pushkara Navamsha', tone: 'neutral' },
+  { code: '↗', label: 'D1 → D9 Elevation', tone: 'support' },
+  { code: '↘', label: 'D1 → D9 Erosion', tone: 'constraint' },
+];
+
+const PUSHKARA_PADAS_BY_ELEMENT: Record<'Fire' | 'Earth' | 'Air' | 'Water', readonly number[]> = {
+  Fire: [7, 9],
+  Earth: [3, 5],
+  Air: [6, 8],
+  Water: [1, 3],
+};
+
+function computePushkaraNavamsha(
+  signName: unknown,
+  degreeInSign: number | null
+): { isPushkara: boolean; pada: number | null; d9SignFallback: string | null } {
+  const meta = getSignMeta(signName);
+  if (!meta || degreeInSign === null || !Number.isFinite(degreeInSign)) {
+    return { isPushkara: false, pada: null, d9SignFallback: null };
+  }
+  const wrapped = ((degreeInSign % 30) + 30) % 30;
+  const pada = Math.min(9, Math.max(1, Math.floor(wrapped / (30 / 9)) + 1));
+  const isPushkara = PUSHKARA_PADAS_BY_ELEMENT[meta.element].includes(pada);
+  const startSignIndex =
+    meta.element === 'Fire'
+      ? 0
+      : meta.element === 'Earth'
+      ? 9
+      : meta.element === 'Air'
+      ? 6
+      : 3;
+  const d9SignFallback = ZODIAC_SIGNS[(startSignIndex + (pada - 1)) % 12]?.name || null;
+  return { isPushkara, pada, d9SignFallback };
+}
+
+function dignityRank(dignityRaw: unknown): number | null {
+  const d = String(dignityRaw || '').toLowerCase();
+  if (!d || d === '—' || d.includes('nodal') || d.includes('unavailable')) return null;
+  if (d.includes('exalt')) return 6;
+  if (d.includes('mool')) return 5;
+  if (d.includes('swakshetra') || d.includes('own')) return 4;
+  if (d.includes('great friend') || d.includes('adhi mitra')) return 3.5;
+  if (d.includes('friend')) return 3;
+  if (d.includes('neutral') || d.includes('sama')) return 2;
+  if (d.includes('enemy') || d.includes('shatru')) return 1;
+  if (d.includes('debilit')) return 0;
+  return null;
+}
+
+interface UnifiedVargaRow {
+  planet: string;
+  entityRef: string;
+  isNode: boolean;
+  d1Sign: string | null;
+  d1Dignity: string;
+  d9Sign: string | null;
+  d9Dignity: string;
+  d10Sign: string | null;
+  isVargottama: boolean;
+  isPushkaraNavamsha: boolean;
+  pushkaraPada: number | null;
+  shiftKind: 'elevation' | 'erosion' | 'congruent' | 'nodal';
+  divisionalClassification: string;
+  vimshopakaRatio: number | null;
+  signByDivision: Record<string, string | null>;
+}
 
 export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWorkspaceProps> = ({
   destination,
@@ -48,19 +138,34 @@ export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWor
   onInspectEntity,
   onNavigateView,
 }) => {
-  const activeDestId = destination?.id || 'divisional-overview';
-  const { getCachedSlice, loadSlice, isLabMode } = useIntelligence();
+  const activeDestId = destination?.id || 'cross-divisional-comparison';
+  const { activeProfileId, getCachedSlice, loadSlice, isLabMode } = useIntelligence();
   const [selectedScheme, setSelectedScheme] = useState<VimSchemeKey>('shodashavarga');
+  const [shiftFilter, setShiftFilter] = useState<MatrixShiftFilter>('all');
 
   const isConflictSlice = activeDestId === 'reinforcement-contradictions';
 
+  const cachedVargas = getCachedSlice('vargas');
+  const cachedConflicts = getCachedSlice('conflicts');
+  const cachedPlanets = getCachedSlice('planets');
+
   useEffect(() => {
-    if (isConflictSlice && !getCachedSlice('vargas')) {
+    if (!activeProfileId) return;
+    if (isConflictSlice && !cachedVargas) {
       void loadSlice('vargas');
     }
-  }, [getCachedSlice, isConflictSlice, loadSlice]);
+    if (!isConflictSlice && !cachedConflicts) {
+      void loadSlice('conflicts');
+    }
+    if (!cachedPlanets) {
+      void loadSlice('planets');
+    }
+  }, [activeProfileId, cachedConflicts, cachedPlanets, cachedVargas, isConflictSlice, loadSlice]);
 
-  const vargasData = isConflictSlice ? asRec(getCachedSlice('vargas')?.data) : data;
+  const vargasData = isConflictSlice ? asRec(cachedVargas?.data) : data;
+  const conflictsData = isConflictSlice ? data : asRec(cachedConflicts?.data);
+  const planetsData = asRec(cachedPlanets?.data);
+
   const comparisons = useMemo(() => asArr(vargasData.d1VsD9Comparisons), [vargasData.d1VsD9Comparisons]);
   const divisions = useMemo(() => asArr(vargasData.divisions), [vargasData.divisions]);
   const vimSummary = asRec(vargasData.vimshopakaSummary);
@@ -74,7 +179,224 @@ export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWor
     return map;
   }, [divisions]);
 
+  // Available division columns ordered canonically (D1, D9, D10 first, then remaining loaded Vargas)
+  const matrixDivisionColumns = useMemo(() => {
+    const preferred = ['D1', 'D9', 'D10'];
+    const loadedCodes = new Set<string>(['D1', 'D9', 'D10']);
+    for (const cat of SHODASHVARGA_CATALOG) {
+      if (divisionsByCode.has(cat.code)) loadedCodes.add(cat.code);
+    }
+    for (const key of divisionsByCode.keys()) {
+      loadedCodes.add(key);
+    }
+    const ordered = Array.from(loadedCodes).sort((a, b) => {
+      const pa = preferred.indexOf(a);
+      const pb = preferred.indexOf(b);
+      if (pa >= 0 && pb >= 0) return pa - pb;
+      if (pa >= 0) return -1;
+      if (pb >= 0) return 1;
+      const ca = SHODASHVARGA_CATALOG.findIndex((c) => c.code === a);
+      const cb = SHODASHVARGA_CATALOG.findIndex((c) => c.code === b);
+      if (ca >= 0 && cb >= 0) return ca - cb;
+      if (ca >= 0) return -1;
+      if (cb >= 0) return 1;
+      return a.localeCompare(b);
+    });
+    return ordered.map((code) => ({
+      code,
+      label: code === 'D1' ? 'D1 Rashi' : code === 'D9' ? 'D9 Navamsa' : code === 'D10' ? 'D10 Dashamsa' : code,
+    }));
+  }, [divisionsByCode]);
+
+  // Build unified 9-planet rows combining d1VsD9Comparisons + divisions + planets slice (degrees & lunar nodes)
+  const unifiedRows: UnifiedVargaRow[] = useMemo(() => {
+    const compByPlanet = new Map<string, AnyRec>();
+    for (const c of comparisons) {
+      if (c.planet) compByPlanet.set(String(c.planet), c);
+    }
+    const planetSliceByPlanet = new Map<string, AnyRec>();
+    for (const p of [...asArr(planetsData.classicalPlanets), ...asArr(planetsData.lunarNodes)]) {
+      if (p.planet) planetSliceByPlanet.set(String(p.planet), p);
+    }
+
+    return ALL_NINE_GRAHAS.map((planet) => {
+      const comp = compByPlanet.get(planet);
+      const pRec = planetSliceByPlanet.get(planet);
+      const pos = asRec(pRec?.positions);
+      const isNode = planet === 'Rahu' || planet === 'Ketu';
+
+      const signByDivision: Record<string, string | null> = {};
+      for (const col of matrixDivisionColumns) {
+        const divRec = divisionsByCode.get(col.code);
+        const pl = asArr(divRec?.placements).find(
+          (item) => String(item.name || item.planet || '').toLowerCase() === planet.toLowerCase()
+        );
+        signByDivision[col.code] = pl?.sign ? String(pl.sign) : null;
+      }
+
+      const d1Sign =
+        (comp?.d1Sign ? String(comp.d1Sign) : null) ??
+        signByDivision.D1 ??
+        (pos.sign ? String(pos.sign) : null);
+      const degInSign = asNum(pos.degreeInSign);
+      const pushkara = computePushkaraNavamsha(d1Sign, degInSign);
+
+      const d9Sign =
+        (comp?.d9Sign ? String(comp.d9Sign) : null) ??
+        signByDivision.D9 ??
+        (pos.d9Sign ? String(pos.d9Sign) : null) ??
+        pushkara.d9SignFallback;
+
+      if (!signByDivision.D1 && d1Sign) signByDivision.D1 = d1Sign;
+      if (!signByDivision.D9 && d9Sign) signByDivision.D9 = d9Sign;
+
+      const d10Sign = signByDivision.D10 ?? null;
+      const isVargottama =
+        typeof comp?.isVargottama === 'boolean'
+          ? comp.isVargottama
+          : Boolean(d1Sign && d9Sign && d1Sign.toLowerCase() === d9Sign.toLowerCase());
+
+      const d1Dig = String(comp?.d1Dignity || pos.d1Dignity || (isNode ? 'Shadow Node' : 'Neutral'));
+      const d9Dig = String(comp?.d9Dignity || pos.d9Dignity || (isNode ? 'Shadow Node' : 'Neutral'));
+      const clsRaw = String(comp?.divisionalClassification || (isNode ? 'nodal_harmonic_axis' : 'congruent'));
+      const clsLower = clsRaw.toLowerCase();
+
+      const r1 = dignityRank(d1Dig);
+      const r9 = dignityRank(d9Dig);
+      let shiftKind: UnifiedVargaRow['shiftKind'] = isNode ? 'nodal' : 'congruent';
+      if (!isNode) {
+        if (
+          clsLower.includes('constraint') ||
+          clsLower.includes('contradict') ||
+          clsLower.includes('diverg') ||
+          clsLower.includes('erosion') ||
+          clsLower.includes('deteriorat') ||
+          (r1 !== null && r9 !== null && r9 < r1)
+        ) {
+          shiftKind = 'erosion';
+        } else if (
+          clsLower.includes('elevat') ||
+          clsLower.includes('reinforc') ||
+          clsLower.includes('support') ||
+          (r1 !== null && r9 !== null && r9 > r1)
+        ) {
+          shiftKind = 'elevation';
+        }
+      }
+
+      const vimRatio = isNode
+        ? null
+        : asNum(comp?.vimshopakaRatio) ?? asNum(asRec(pRec?.ashtakavargaAndVimshopaka).vimshopakaRatio);
+
+      return {
+        planet,
+        entityRef: String(comp?.entityRef || `planet:${planet}`),
+        isNode,
+        d1Sign,
+        d1Dignity: d1Dig,
+        d9Sign,
+        d9Dignity: d9Dig,
+        d10Sign,
+        isVargottama,
+        isPushkaraNavamsha: pushkara.isPushkara,
+        pushkaraPada: pushkara.pada,
+        shiftKind,
+        divisionalClassification: clsRaw,
+        vimshopakaRatio: vimRatio,
+        signByDivision,
+      };
+    });
+  }, [comparisons, divisionsByCode, matrixDivisionColumns, planetsData.classicalPlanets, planetsData.lunarNodes]);
+
+  const filteredRows = useMemo(() => {
+    return unifiedRows.filter((r) => {
+      if (shiftFilter === 'vargottama') return r.isVargottama;
+      if (shiftFilter === 'pushkara') return r.isPushkaraNavamsha;
+      if (shiftFilter === 'elevation') return r.shiftKind === 'elevation';
+      if (shiftFilter === 'erosion') return r.shiftKind === 'erosion';
+      return true;
+    });
+  }, [shiftFilter, unifiedRows]);
+
+  // Strict CF05 Cross-Divisional conflict filtering per K07_CONFLICT_FAMILY_CATALOG
+  const cf05Cirs = useMemo(() => {
+    const cirs = asArr(conflictsData.cirRecords);
+    return cirs.filter((c) => String(c.familyId || '').trim().toLowerCase() === 'cf05');
+  }, [conflictsData.cirRecords]);
+
+  const vargottamaList = useMemo(() => unifiedRows.filter((r) => r.isVargottama), [unifiedRows]);
+  const pushkaraList = useMemo(() => unifiedRows.filter((r) => r.isPushkaraNavamsha), [unifiedRows]);
+  const elevationList = useMemo(() => unifiedRows.filter((r) => r.shiftKind === 'elevation'), [unifiedRows]);
+  const erosionList = useMemo(() => unifiedRows.filter((r) => r.shiftKind === 'erosion'), [unifiedRows]);
+
   const returnedCount = asNum(vargasData.supportedCount) ?? divisions.length;
+
+  // Build 9-Planet × Divisional DiscreteHeatMatrix
+  const vargaHeatMatrix = useMemo(() => {
+    const rows = (filteredRows.length > 0 ? filteredRows : unifiedRows).map((r) => ({
+      key: r.planet,
+      label: `${GRAHA_SYMBOLS[r.planet] || ''} ${r.planet}`.trim(),
+    }));
+    const cols = matrixDivisionColumns.map((c) => ({ key: c.code, label: c.code }));
+    const cells: HeatMatrixCell[] = [];
+
+    for (const r of filteredRows.length > 0 ? filteredRows : unifiedRows) {
+      for (const c of matrixDivisionColumns) {
+        const sign = r.signByDivision[c.code] ?? null;
+        const badges: HeatMatrixBadge[] = [];
+
+        if (c.code === 'D9') {
+          if (r.isVargottama) {
+            badges.push({ code: 'Vg', label: 'Vargottama', tone: 'support' });
+          }
+          if (r.isPushkaraNavamsha) {
+            badges.push({ code: 'Pk', label: 'Pushkara Navamsha', tone: 'neutral' });
+          }
+          if (r.shiftKind === 'elevation') {
+            badges.push({ code: '↗', label: 'D1→D9 Elevation', tone: 'support' });
+          } else if (r.shiftKind === 'erosion') {
+            badges.push({ code: '↘', label: 'D1→D9 Erosion', tone: 'constraint' });
+          }
+        } else if (c.code === 'D1' && r.isPushkaraNavamsha) {
+          badges.push({ code: 'Pk', label: 'Pushkara Navamsha Degree', tone: 'neutral' });
+        }
+
+        const polarity: HeatMatrixCell['polarity'] =
+          c.code === 'D9'
+            ? r.isVargottama || r.shiftKind === 'elevation'
+              ? 'support'
+              : r.shiftKind === 'erosion'
+              ? 'constraint'
+              : 'structural'
+            : c.code === 'D10'
+            ? 'structural'
+            : 'neutral';
+
+        const val = sign
+          ? c.code === 'D9' && (r.isVargottama || r.shiftKind === 'elevation' || r.shiftKind === 'erosion')
+            ? 0.9
+            : 0.45
+          : null;
+
+        cells.push({
+          rowKey: r.planet,
+          colKey: c.code,
+          value: val,
+          displayValue: sign ? formatShortSign(sign) : '—',
+          badges: badges.length > 0 ? badges : undefined,
+          polarity,
+          entityRef: r.entityRef,
+          tooltip: `${r.planet} in ${c.label}: ${sign || 'Unavailable'}${
+            c.code === 'D1' ? ` (${r.d1Dignity})` : c.code === 'D9' ? ` (${r.d9Dignity})` : ''
+          }${r.isVargottama ? ' · Vargottama' : ''}${
+            r.isPushkaraNavamsha ? ` · Pushkara Navamsha (Pada ${r.pushkaraPada})` : ''
+          }`,
+        });
+      }
+    }
+
+    return { rows, cols, cells };
+  }, [filteredRows, matrixDivisionColumns, unifiedRows]);
 
   const quickNav = (
     <CategoryQuickTabs
@@ -84,72 +406,305 @@ export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWor
     />
   );
 
-  const vargaNotice = (
-    <div className="rounded-2xl border border-[#DED6C8] bg-[#EBE5DA]/65 px-4 py-3 text-xs text-[#716B60] flex flex-wrap items-center justify-between gap-2.5">
-      <div className="min-w-0 flex-1 leading-relaxed">
-        <strong className="font-semibold text-[#302E29]">Varga Isolation & Honest Missingness:</strong>{' '}
-        Divisional charts refine specific life pillars without erasing D1 constraints. Missing Shodashvarga charts remain explicitly uncomputed rather than coerced to zero.
+  // Level-1 Charcoal Observatory Anchor Strip
+  const observatoryHeader = (
+    <section className="rounded-3xl bg-gradient-to-br from-[#1F2229] to-[#292D36] p-5 sm:p-6 text-[#F4EFE6]">
+      <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#F4EFE6]/10 pb-4">
+        <div className="space-y-1 min-w-0 flex-1">
+          <p className="font-['JetBrains_Mono',monospace] text-[11px] uppercase tracking-wider text-[#B8965A]">
+            {isLabMode ? 'Cross-Divisional Varga Matrix · Zero Equal-Weight Voting' : 'Divisional Harmonics · D1 × D9 × D10'}
+          </p>
+          <h2 className="ci-display text-2xl font-semibold tracking-tight text-[#F4EFE6]">
+            Natal Promise vs. Navamsa &amp; Dashamsa Resilience
+          </h2>
+          <p className="text-xs text-[#F4EFE6]/75 max-w-2xl leading-relaxed">
+            Divisional frames refine inner commitment (D9) and public execution (D10) independently. D9 strength illuminates resilience without erasing D1 constraints.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-3 sm:grid-cols-6 gap-2.5 shrink-0 w-full lg:w-auto">
+          {[
+            { label: 'Vargas', val: `${returnedCount}/16`, tone: 'text-[#F4EFE6]' },
+            { label: 'Vargottama', val: String(vargottamaList.length), tone: 'text-[#82A58A]' },
+            { label: 'Pushkara', val: String(pushkaraList.length), tone: 'text-[#B8965A]' },
+            { label: 'D9 Elevation', val: String(elevationList.length), tone: 'text-[#82A58A]' },
+            { label: 'D9 Erosion', val: String(erosionList.length), tone: 'text-[#E5988B]' },
+            { label: 'CF05 Alerts', val: String(cf05Cirs.length), tone: 'text-[#B8965A]' },
+          ].map((stat) => (
+            <div
+              key={stat.label}
+              className="rounded-2xl border border-[#F4EFE6]/12 bg-[#1F2229]/60 px-3 py-2.5 text-left"
+            >
+              <p className="text-[10px] uppercase tracking-wider text-[#F4EFE6]/60 whitespace-nowrap">
+                {stat.label}
+              </p>
+              <p className={`mt-0.5 font-['JetBrains_Mono',monospace] tabular-nums text-lg font-semibold ${stat.tone}`}>
+                {stat.val}
+              </p>
+            </div>
+          ))}
+        </div>
       </div>
-      <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[11px] font-medium text-[#302E29] whitespace-nowrap shrink-0">
-        {returnedCount} / {SHODASHVARGA_CATALOG.length} charts available
-      </span>
+
+      {/* Filter Strip inside Observatory Anchor */}
+      <div className="pt-4 flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter planets by divisional shift">
+          {(
+            [
+              { id: 'all', label: `All 9 Grahas (${unifiedRows.length})` },
+              { id: 'vargottama', label: `Vargottama (${vargottamaList.length})` },
+              { id: 'pushkara', label: `Pushkara Navamsha (${pushkaraList.length})` },
+              { id: 'elevation', label: `D1→D9 Elevation (${elevationList.length})` },
+              { id: 'erosion', label: `D1→D9 Erosion (${erosionList.length})` },
+            ] as const
+          ).map((f) => {
+            const active = shiftFilter === f.id;
+            return (
+              <button
+                key={f.id}
+                type="button"
+                onClick={() => setShiftFilter(f.id)}
+                className={`min-h-[40px] rounded-xl px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                  active
+                    ? 'bg-[#B8965A] text-[#1F2229] font-semibold'
+                    : 'border border-[#F4EFE6]/15 bg-[#F4EFE6]/5 text-[#F4EFE6]/80 hover:bg-[#F4EFE6]/12'
+                }`}
+              >
+                {f.label}
+              </button>
+            );
+          })}
+        </div>
+        <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[11px] text-[#F4EFE6]/65">
+          Click any planet cell or row to open Foundry lineage
+        </span>
+      </div>
+    </section>
+  );
+
+  // Neutral D1 vs D9/D10 Divergence Strip + CF05 Conflict Ledger
+  const divergenceAndCf05Section = (
+    <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+      {/* Neutral Pole Contrast Strip */}
+      <section className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3.5 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DED6C8] pb-3">
+          <div className="min-w-0 flex-1">
+            <h3 className="ci-display text-[18px] font-semibold text-[#302E29]">
+              D1 vs. D9 / D10 Neutral Pole Contrast
+            </h3>
+            <p className="text-[11.5px] text-[#716B60]">
+              Outer natal standing (D1) compared neutrally against Navamsa (D9) and Dashamsa (D10) expression
+            </p>
+          </div>
+          <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[11px] text-[#716B60] shrink-0">
+            {elevationList.length + erosionList.length + vargottamaList.length} shifts flagged
+          </span>
+        </div>
+
+        <div className="space-y-3">
+          {unifiedRows
+            .filter((r) => !r.isNode && (r.shiftKind !== 'congruent' || r.isVargottama || r.isPushkaraNavamsha))
+            .slice(0, 5)
+            .map((r) => (
+              <div key={r.planet} className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={() => onInspectEntity(r.entityRef)}
+                    className="inline-flex items-center gap-1.5 font-semibold text-[#302E29] hover:text-[#B8965A] cursor-pointer"
+                  >
+                    <span>
+                      {GRAHA_SYMBOLS[r.planet] || ''} {r.planet}
+                    </span>
+                    <ArrowUpRight className="h-3 w-3 text-[#B8965A]" />
+                  </button>
+                  <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[11px] text-[#716B60]">
+                    {r.isVargottama
+                      ? 'Vargottama'
+                      : r.shiftKind === 'elevation'
+                      ? 'D1 → D9 Elevation'
+                      : r.shiftKind === 'erosion'
+                      ? 'D1 → D9 Erosion'
+                      : 'Divisional Alignment'}
+                    {r.isPushkaraNavamsha ? ' · Pushkara' : ''}
+                  </span>
+                </div>
+
+                <DualChannelComparator
+                  mode="pole_contrast"
+                  isLabMode={isLabMode}
+                  poleALabel="D1 Rashi (Natal Pole)"
+                  poleAValue={r.d1Sign ? `${formatShortSign(r.d1Sign)}` : '—'}
+                  poleASummary={`${r.d1Sign || '—'} · ${r.d1Dignity}`}
+                  poleBLabel="D9 / D10 Divisional Pole"
+                  poleBValue={`${r.d9Sign ? formatShortSign(r.d9Sign) : '—'} / ${r.d10Sign ? formatShortSign(r.d10Sign) : '—'}`}
+                  poleBSummary={`D9 ${r.d9Sign || '—'} (${r.d9Dignity})${r.d10Sign ? ` · D10 ${r.d10Sign}` : ''}`}
+                />
+              </div>
+            ))}
+        </div>
+      </section>
+
+      {/* CF05 Cross-Divisional Conflict Ledger */}
+      <section className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3.5 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DED6C8] pb-3">
+          <div className="min-w-0 flex-1">
+            <h3 className="ci-display text-[18px] font-semibold text-[#302E29]">
+              CF05 Cross-Divisional Conflict Ledger
+            </h3>
+            <p className="text-[11.5px] text-[#716B60]">
+              Canonical <code className="font-['JetBrains_Mono',monospace] text-[#302E29]">CF05</code> contrast records between D1 Rashi and D9/D10 frames
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => onNavigateView('evidence', 'conflict-reconciliation')}
+            className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-[#DED6C8] bg-[#F7F4EE] px-2.5 py-1 text-[11px] font-medium text-[#302E29] hover:border-[#B8965A] cursor-pointer shrink-0"
+          >
+            <span>All Conflicts</span>
+            <ArrowUpRight className="h-3 w-3 text-[#B8965A]" />
+          </button>
+        </div>
+
+        {cf05Cirs.length === 0 ? (
+          <div className="rounded-2xl border border-[#DED6C8] bg-[#F7F4EE]/70 p-4 space-y-1.5 text-[#5C5449]">
+            <p className="font-medium text-[#302E29]">
+              No active CF05 cross-divisional contradictions flagged
+            </p>
+            <p className="leading-relaxed">
+              Planets align cohesively between D1 Rashi and Navamsa/Dashamsa frames without competing cross-divisional dignity reversals.
+            </p>
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {cf05Cirs.map((cir, idx) => {
+              const entities = asArr<string>(cir.entitiesInvolved);
+              return (
+                <div
+                  key={String(cir.cirId || idx)}
+                  className="rounded-2xl border border-[#DED6C8] bg-[#F7F4EE]/60 p-4 space-y-2.5"
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="min-w-0 flex-1 space-y-0.5">
+                      <span className="font-['JetBrains_Mono',monospace] text-[10.5px] font-semibold text-[#B8965A]">
+                        {String(cir.familyId || 'CF05')} · {cir.unresolved ? 'Preserved Contrast' : 'Contextualized'}
+                      </span>
+                      <p className="font-semibold text-[#302E29] text-sm">
+                        {humanizeCopyText(cir.proposition, isLabMode)}
+                      </p>
+                    </div>
+                    {entities[0] && (
+                      <button
+                        type="button"
+                        onClick={() => onInspectEntity(normalizeEntityRef(entities[0]))}
+                        className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-[#DED6C8] bg-[#FDFBF7] px-2.5 py-1 text-[11px] font-medium text-[#302E29] hover:border-[#B8965A] cursor-pointer shrink-0"
+                      >
+                        <span>Inspect</span>
+                        <ArrowUpRight className="h-3 w-3 text-[#B8965A]" />
+                      </button>
+                    )}
+                  </div>
+
+                  <DualChannelComparator
+                    mode="pole_contrast"
+                    isLabMode={isLabMode}
+                    poleALabel="D1 Natal Pole"
+                    poleASummary={humanizeCopyText(cir.poleA || '—', isLabMode)}
+                    poleBLabel="Divisional Pole (D9 / D10)"
+                    poleBSummary={humanizeCopyText(cir.poleB || '—', isLabMode)}
+                    classificationLabel={
+                      cir.materialSignificance
+                        ? humanizeCopyText(String(cir.materialSignificance), isLabMode)
+                        : 'Cross-Divisional'
+                    }
+                  />
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
     </div>
   );
 
-  const d1D9Columns: AnalyticalGridColumn<AnyRec>[] = [
+  const d1D9Columns: AnalyticalGridColumn<UnifiedVargaRow>[] = [
     {
       key: 'planet',
       label: 'Planet',
       sticky: true,
-      sortValue: (r) => String(r.planet),
+      sortValue: (r) => r.planet,
       render: (r) => (
-        <span className="font-medium text-[#302E29]">
-          {GRAHA_SYMBOLS[String(r.planet)] || ''} {String(r.planet)}
-          {Boolean(r.isVargottama) && (
-            <span className="ml-1.5 text-[11px] font-semibold text-[#477D64]">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="font-semibold text-[#302E29]">
+            {GRAHA_SYMBOLS[r.planet] || ''} {r.planet}
+          </span>
+          {r.isVargottama && (
+            <span className="font-['JetBrains_Mono',monospace] text-[10.5px] font-semibold text-[#477D64]">
               ✓ Vargottama
             </span>
           )}
-        </span>
+          {r.isPushkaraNavamsha && (
+            <span className="font-['JetBrains_Mono',monospace] text-[10.5px] font-semibold text-[#B8965A]">
+              ✦ Pushkara
+            </span>
+          )}
+        </div>
       ),
     },
     {
       key: 'd1',
       label: 'D1 Rashi (Natal)',
-      render: (r) => `${formatShortSign(r.d1Sign)} · ${String(r.d1Dignity || 'Neutral')}`,
+      sortValue: (r) => r.d1Sign || '',
+      render: (r) => (
+        <span className="text-[#302E29]">
+          {formatShortSign(r.d1Sign)} · <span className="text-[#716B60]">{r.d1Dignity}</span>
+        </span>
+      ),
     },
     {
       key: 'd9',
       label: 'D9 Navamsa (Inner)',
-      render: (r) => `${formatShortSign(r.d9Sign)} · ${String(r.d9Dignity || 'Neutral')}`,
+      sortValue: (r) => r.d9Sign || '',
+      render: (r) => (
+        <span className="text-[#302E29]">
+          {formatShortSign(r.d9Sign)} · <span className="text-[#716B60]">{r.d9Dignity}</span>
+        </span>
+      ),
     },
     {
       key: 'd10',
       label: 'D10 Dashamsa',
-      render: (r) => {
-        const d10 = divisionsByCode.get('D10');
-        if (!d10) return <BlockedCellValue label="Missing D10" />;
-        const pl = asArr(d10.placements).find(
-          (p) => String(p.name || p.planet) === String(r.planet)
-        );
-        return pl ? formatShortSign(pl.sign) : '—';
-      },
+      sortValue: (r) => r.d10Sign || '',
+      render: (r) =>
+        r.d10Sign ? (
+          <span className="text-[#302E29]">{formatShortSign(r.d10Sign)}</span>
+        ) : (
+          <BlockedCellValue label="Missing D10" />
+        ),
     },
     {
-      key: 'class',
-      label: 'Congruence',
-      sortValue: (r) => String(r.divisionalClassification || ''),
+      key: 'shift',
+      label: 'Harmonic Trajectory',
+      sortValue: (r) => r.shiftKind,
       render: (r) => {
-        const cls = String(r.divisionalClassification || 'unavailable');
-        const isSup = cls.includes('reinforc') || cls.includes('elevat') || cls.includes('support');
-        const isCon = cls.includes('constraint') || cls.includes('contradict');
+        if (r.isNode) {
+          return <span className="text-[#716B60]">Nodal Harmonic Axis</span>;
+        }
         return (
           <span
             className={`capitalize font-medium ${
-              isSup ? 'text-[#477D64]' : isCon ? 'text-[#A65349]' : 'text-[#716B60]'
+              r.shiftKind === 'elevation'
+                ? 'text-[#477D64]'
+                : r.shiftKind === 'erosion'
+                ? 'text-[#A65349]'
+                : 'text-[#716B60]'
             }`}
           >
-            {humanize(cls)}
+            {r.shiftKind === 'elevation'
+              ? '↗ D1→D9 Elevation'
+              : r.shiftKind === 'erosion'
+              ? '↘ D1→D9 Erosion'
+              : humanize(r.divisionalClassification)}
           </span>
         );
       },
@@ -159,320 +714,119 @@ export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWor
       label: 'Vimshopaka',
       align: 'right',
       numeric: true,
-      sortValue: (r) => asNum(r.vimshopakaRatio),
+      sortValue: (r) => r.vimshopakaRatio,
       render: (r) => {
-        const ratio = asNum(r.vimshopakaRatio);
-        if (ratio === null) return <BlockedCellValue />;
+        if (r.isNode) {
+          return (
+            <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[11px] text-[#716B60]">
+              N/A (Node)
+            </span>
+          );
+        }
+        if (r.vimshopakaRatio === null) return <BlockedCellValue />;
         return (
-          <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums font-semibold text-[#302E29]">
-            {Math.round(ratio * 100)}%
+          <span className="font-['JetBrains_Mono',monospace] tabular-nums font-semibold text-[#302E29]">
+            {Math.round(r.vimshopakaRatio * 100)}%
           </span>
         );
       },
     },
   ];
 
-  // ── 4. REINFORCEMENT & CONTRADICTIONS ────────────────────────────────────────
+  // ── REINFORCEMENT, VARGOTTAMA, PUSHKARA & CF05 CONTRASTS VIEW ─────────────────
   if (isConflictSlice) {
-    const cirs = asArr(data.cirRecords);
-    const divisionalCirs = cirs.filter((c) => {
-      const fam = String(c.familyId || '').toLowerCase();
-      const prop = String(c.proposition || '').toLowerCase();
-      return fam.includes('cf08') || fam.includes('divis') || prop.includes('d9') || prop.includes('divisional');
-    });
-
-    const elevations = comparisons.filter((c) => {
-      const cls = String(c.divisionalClassification || '').toLowerCase();
-      return cls.includes('elevat') || cls.includes('reinforc') || cls.includes('support') || Boolean(c.isVargottama);
-    });
-    const contrasts = comparisons.filter((c) => {
-      const cls = String(c.divisionalClassification || '').toLowerCase();
-      return cls.includes('constraint') || cls.includes('diverg') || cls.includes('contradict');
-    });
-
-    const vargottamaList = comparisons.filter((c) => Boolean(c.isVargottama));
-
     return (
       <div className="space-y-5">
         {quickNav}
-        {vargaNotice}
+        {observatoryHeader}
 
-        <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3 text-xs">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="ci-display text-[17px] font-semibold text-[#302E29] min-w-0 flex-1">
-              <JyotishTerm term="Vargottama">Vargottama</JyotishTerm> Planets ({vargottamaList.length})
-            </h3>
-            <span className="text-[11px] text-[#716B60] shrink-0">
-              Identical sign in D1 Rashi &amp; D9 Navamsa
-            </span>
-          </div>
-          {vargottamaList.length === 0 ? (
-            <p className="text-[#716B60]">
-              No Vargottama planets present in this chart (planets occupy distinct signs between D1 and D9).
-            </p>
-          ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-              {vargottamaList.map((v) => (
-                <button
-                  key={String(v.planet)}
-                  type="button"
-                  onClick={() => onInspectEntity(String(v.entityRef))}
-                  className="rounded-2xl border border-[#477D64]/35 bg-[#477D64]/[0.05] p-4 text-left hover:border-[#477D64] cursor-pointer space-y-1"
-                >
-                  <p className="ci-display text-[16px] font-semibold text-[#302E29]">
-                    ✓ {GRAHA_SYMBOLS[String(v.planet)] || ''} {String(v.planet)}
-                  </p>
-                  <p className="text-[#477D64] font-medium">
-                    Vargottama in {String(v.d1Sign)} ({String(v.d1Dignity || 'Neutral')})
-                  </p>
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-
+        {/* Vargottama & Pushkara Navamsha Highlights */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-          <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3">
-            <h3 className="ci-display text-[17px] font-semibold text-[#477D64]">
-              ✓ D9 Navamsa Reinforcement &amp; Elevation ({elevations.length})
-            </h3>
-            {elevations.length === 0 ? (
-              <p className="text-[#716B60]">No major D1 → D9 elevation shifts highlighted.</p>
-            ) : (
-              <div className="space-y-2">
-                {elevations.map((e) => (
-                  <button
-                    key={String(e.planet)}
-                    type="button"
-                    onClick={() => onInspectEntity(String(e.entityRef))}
-                    className="w-full rounded-2xl bg-[#F7F4EE] px-3.5 py-2.5 text-left hover:bg-[#E9DDC7]/50 cursor-pointer flex items-center justify-between gap-2"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <p className="font-medium text-[#302E29]">
-                        {String(e.planet)}: D1 {formatShortSign(e.d1Sign)} ({String(e.d1Dignity || 'Neutral')}) → D9{' '}
-                        {formatShortSign(e.d9Sign)} ({String(e.d9Dignity || 'Neutral')})
-                      </p>
-                      <p className="text-[11px] text-[#716B60] capitalize">
-                        {humanize(e.divisionalClassification)}
-                      </p>
-                    </div>
-                    <ArrowUpRight className="h-3.5 w-3.5 text-[#A68B5E] shrink-0" />
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-
-          <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3">
-            <h3 className="ci-display text-[17px] font-semibold text-[#A65349]">
-              ◐ Cross-Divisional Divergences & Contrasts ({contrasts.length + divisionalCirs.length})
-            </h3>
-            {contrasts.length === 0 && divisionalCirs.length === 0 ? (
-              <p className="text-[#716B60]">
-                No direct D1 vs D9 dignity contradictions flagged on this chart.
-              </p>
-            ) : (
-              <div className="space-y-2">
-                {contrasts.map((c) => (
-                  <button
-                    key={String(c.planet)}
-                    type="button"
-                    onClick={() => onInspectEntity(String(c.entityRef))}
-                    className="w-full rounded-2xl bg-[#F7F4EE] px-3.5 py-2.5 text-left hover:bg-[#E9DDC7]/50 cursor-pointer"
-                  >
-                    <p className="font-medium text-[#302E29]">
-                      {String(c.planet)}: D1 {formatShortSign(c.d1Sign)} vs D9 {formatShortSign(c.d9Sign)}
-                    </p>
-                    <p className="text-[11px] text-[#A65349] capitalize">
-                      {humanize(c.divisionalClassification)}
-                    </p>
-                  </button>
-                ))}
-                {divisionalCirs.map((cir) => (
-                  <div
-                    key={String(cir.cirId)}
-                    className="rounded-2xl bg-[#F7F4EE] p-3.5 space-y-2"
-                  >
-                    <p className="font-medium text-[#302E29]">
-                      {humanizeCopyText(cir.proposition, isLabMode)}
-                    </p>
-                    <DualChannelComparator
-                      mode="support_constraint"
-                      isLabMode={isLabMode}
-                      supportLabel="D1 Natal Pole"
-                      supportValue={1}
-                      supportSummary={humanizeCopyText(cir.poleA || '—', isLabMode)}
-                      constraintLabel="Divisional Pole"
-                      constraintValue={1}
-                      constraintSummary={humanizeCopyText(cir.poleB || '—', isLabMode)}
-                    />
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  // ── 5. VARGOTTAMA & DIGNITY ──────────────────────────────────────────────────
-  if (activeDestId === 'vargottama-dignity') {
-    const vargottamaList = comparisons.filter((c) => Boolean(c.isVargottama));
-    return (
-      <div className="space-y-5">
-        {quickNav}
-        {vargaNotice}
-
-        <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3 text-xs">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="ci-display text-[17px] font-semibold text-[#302E29] min-w-0 flex-1">
-              <JyotishTerm term="Vargottama">Vargottama</JyotishTerm> Planets ({vargottamaList.length})
-            </h3>
-            <span className="text-[11px] text-[#716B60] shrink-0">
-              Identical sign in D1 Rashi & D9 Navamsa
-            </span>
-          </div>
-
-          {vargottamaList.length === 0 ? (
-            <p className="text-[#716B60]">
-              No Vargottama planets present in this chart (planets occupy distinct signs between D1 and D9).
-            </p>
-          ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-              {vargottamaList.map((v) => (
-                <button
-                  key={String(v.planet)}
-                  type="button"
-                  onClick={() => onInspectEntity(String(v.entityRef))}
-                  className="rounded-2xl border border-[#477D64]/35 bg-[#477D64]/[0.05] p-4 text-left hover:border-[#477D64] cursor-pointer space-y-1"
-                >
-                  <p className="ci-display text-[16px] font-semibold text-[#302E29]">
-                    ✓ {GRAHA_SYMBOLS[String(v.planet)] || ''} {String(v.planet)}
-                  </p>
-                  <p className="text-[#477D64] font-medium">
-                    Vargottama in {String(v.d1Sign)} ({String(v.d1Dignity || 'Neutral')})
-                  </p>
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-
-        <AnalyticalDataGrid
-          rows={comparisons}
-          columns={d1D9Columns}
-          getRowKey={(r) => String(r.planet)}
-          onRowClick={(r) => onInspectEntity(String(r.entityRef))}
-          caption="Full D1, D9, and D10 harmonic dignity trajectory across classical Grahas."
-        />
-      </div>
-    );
-  }
-
-  // ── 2. PLANETARY DIVISIONAL PROFILES (Vimshopaka Schemes + D1/D9/D10) ───────
-  if (activeDestId === 'planetary-divisional-profiles') {
-    const activeSchemeRec = asRec(vimSchemes[selectedScheme]);
-    const scoresByPlanet = asRec(activeSchemeRec.scoresByPlanet);
-    const missingDivs = asArr<string>(activeSchemeRec.missingDivisions);
-    const hasSchemeData = Object.keys(scoresByPlanet).length > 0;
-
-    return (
-      <div className="space-y-5">
-        {quickNav}
-        {vargaNotice}
-
-        <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-4 text-xs">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="min-w-0 flex-1">
+          <section className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DED6C8] pb-2.5">
               <h3 className="ci-display text-[17px] font-semibold text-[#302E29]">
-                <JyotishTerm term="Vimshopaka">Vimshopaka Bala</JyotishTerm> Multi-Scheme Breakdown
+                <JyotishTerm term="Vargottama">Vargottama</JyotishTerm> Planets ({vargottamaList.length})
               </h3>
+              <span className="text-[11px] text-[#716B60]">Same sign in D1 Rashi &amp; D9 Navamsa</span>
+            </div>
+            {vargottamaList.length === 0 ? (
               <p className="text-[#716B60]">
-                Weighted harmonic dignity across classical Parashari division groupings (scale / 20.0)
+                No Vargottama planets in this chart (planets occupy distinct signs between D1 and D9).
               </p>
-            </div>
-            <div className="flex flex-wrap items-center gap-1 bg-[#EBE5DA] p-1 rounded-xl">
-              {(['shadvarga', 'saptavargiya', 'dashavargiya', 'shodashavarga'] as const).map((sc) => (
-                <button
-                  key={sc}
-                  type="button"
-                  onClick={() => setSelectedScheme(sc)}
-                  className={`rounded-lg px-2.5 py-1 text-[11px] font-medium capitalize cursor-pointer ${
-                    selectedScheme === sc
-                      ? 'bg-[#FDFBF7] text-[#302E29] shadow-xs'
-                      : 'text-[#716B60]'
-                  }`}
-                >
-                  {sc}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {!hasSchemeData ? (
-            <div className="rounded-2xl bg-[#F7F4EE] p-4 flex flex-wrap items-center justify-between gap-2">
-              <AvailabilityStateBadge
-                state="missing_input"
-                label={`${humanize(selectedScheme)} Divisions Missing`}
-                compact
-              />
-              <span className="text-[#716B60]">
-                {missingDivs.length > 0
-                  ? `Requires missing charts: ${missingDivs.join(', ')}`
-                  : 'Summary ratios shown in the matrix below.'}
-              </span>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-              {Object.entries(scoresByPlanet).map(([planet, rawScore]) => {
-                const sc = asRec(rawScore);
-                const total = asNum(sc.totalPoints ?? sc.score ?? rawScore);
-                const ratio = asNum(sc.ratio) ?? (total !== null ? total / 20 : null);
-                const pct = ratio !== null ? Math.round(ratio * 100) : null;
-                return (
+            ) : (
+              <div className="divide-y divide-[#DED6C8]">
+                {vargottamaList.map((v) => (
                   <button
-                    key={planet}
+                    key={v.planet}
                     type="button"
-                    onClick={() => onInspectEntity(`planet:${planet}`)}
-                    className="rounded-2xl bg-[#F7F4EE] p-3.5 text-left hover:bg-[#E9DDC7]/50 cursor-pointer space-y-1.5"
+                    onClick={() => onInspectEntity(v.entityRef)}
+                    className="w-full min-h-[48px] py-2.5 text-left hover:bg-[#F7F4EE] px-2 rounded-xl cursor-pointer flex items-center justify-between gap-2"
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-semibold text-[#302E29] min-w-0 flex-1 truncate">
-                        {GRAHA_SYMBOLS[planet] || ''} {planet}
-                      </span>
-                      <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums font-semibold text-[#A68B5E] whitespace-nowrap shrink-0">
-                        {total !== null ? `${total.toFixed(2)} / 20` : pct !== null ? `${pct}%` : '—'}
-                      </span>
+                    <div>
+                      <p className="font-semibold text-[#302E29]">
+                        ✓ {GRAHA_SYMBOLS[v.planet] || ''} {v.planet}
+                      </p>
+                      <p className="text-[11px] text-[#477D64]">
+                        Vargottama in {v.d1Sign} ({v.d1Dignity})
+                      </p>
                     </div>
-                    <div className="h-1.5 w-full rounded-full bg-[#DED6C8] overflow-hidden">
-                      {pct !== null && (
-                        <div
-                          className={`h-full rounded-full ${
-                            pct >= 70 ? 'bg-[#477D64]' : pct >= 50 ? 'bg-[#B99A53]' : 'bg-[#C47C6E]'
-                          }`}
-                          style={{ width: `${Math.max(5, pct)}%` }}
-                        />
-                      )}
-                    </div>
+                    <ArrowUpRight className="h-3.5 w-3.5 text-[#B8965A] shrink-0" />
                   </button>
-                );
-              })}
+                ))}
+              </div>
+            )}
+          </section>
+
+          <section className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DED6C8] pb-2.5">
+              <h3 className="ci-display text-[17px] font-semibold text-[#302E29]">
+                Pushkara Navamsha Anchors ({pushkaraList.length})
+              </h3>
+              <span className="text-[11px] text-[#716B60]">Nourishing D9 harmonic degrees</span>
             </div>
-          )}
+            {pushkaraList.length === 0 ? (
+              <p className="text-[#716B60]">
+                No planets currently reside inside classical Pushkara Navamsha degree arcs.
+              </p>
+            ) : (
+              <div className="divide-y divide-[#DED6C8]">
+                {pushkaraList.map((p) => (
+                  <button
+                    key={p.planet}
+                    type="button"
+                    onClick={() => onInspectEntity(p.entityRef)}
+                    className="w-full min-h-[48px] py-2.5 text-left hover:bg-[#F7F4EE] px-2 rounded-xl cursor-pointer flex items-center justify-between gap-2"
+                  >
+                    <div>
+                      <p className="font-semibold text-[#302E29]">
+                        ✦ {GRAHA_SYMBOLS[p.planet] || ''} {p.planet}
+                      </p>
+                      <p className="text-[11px] text-[#B8965A]">
+                        D1 {p.d1Sign} → D9 {p.d9Sign} (Navamsha Pada {p.pushkaraPada})
+                      </p>
+                    </div>
+                    <ArrowUpRight className="h-3.5 w-3.5 text-[#B8965A] shrink-0" />
+                  </button>
+                ))}
+              </div>
+            )}
+          </section>
         </div>
 
+        {divergenceAndCf05Section}
+
         <AnalyticalDataGrid
-          rows={comparisons}
+          rows={filteredRows}
           columns={d1D9Columns}
-          getRowKey={(r) => String(r.planet)}
-          onRowClick={(r) => onInspectEntity(String(r.entityRef))}
+          getRowKey={(r) => r.planet}
+          onRowClick={(r) => onInspectEntity(r.entityRef)}
+          caption="All 9 Grahas across D1 Rashi, D9 Navamsa, and D10 Dashamsa — Click any row to inspect."
         />
       </div>
     );
   }
 
-  // ── 1. CROSS-DIVISIONAL COMPARISON & VIMSHOPAKA BALA ─────────────────────────
+  // ── PRIMARY CROSS-DIVISIONAL MATRIX & VIMSHOPAKA VIEW ────────────────────────
   const activeSchemeRec = asRec(vimSchemes[selectedScheme]);
   const scoresByPlanet = asRec(activeSchemeRec.scoresByPlanet);
   const missingDivs = asArr<string>(activeSchemeRec.missingDivisions);
@@ -481,40 +835,62 @@ export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWor
   return (
     <div className="space-y-5">
       {quickNav}
+      {observatoryHeader}
+
       <ComparativeMatrixArchetype
         metadata={[
           { label: 'Divisions Loaded', value: `${returnedCount} / 16`, mono: true },
           {
-            label: 'D9 Navamsa',
-            value: divisionsByCode.has('D9') ? 'Active' : 'Missing',
-            tone: divisionsByCode.has('D9') ? 'support' : 'constraint',
+            label: 'D9 & D10',
+            value:
+              divisionsByCode.has('D9') && divisionsByCode.has('D10')
+                ? 'Active'
+                : divisionsByCode.has('D9')
+                ? 'D9 Active'
+                : 'Partial',
+            tone: divisionsByCode.has('D9') ? 'support' : 'mixed',
           },
           {
-            label: 'Vargottama',
-            value: String(comparisons.filter((c) => Boolean(c.isVargottama)).length),
+            label: 'CF05 Contrasts',
+            value: String(cf05Cirs.length),
             mono: true,
+            tone: cf05Cirs.length > 0 ? 'mixed' : 'support',
           },
         ]}
       >
-        {vargaNotice}
+        {/* 9-Planet × Divisional DiscreteHeatMatrix */}
+        <DiscreteHeatMatrix
+          title="9-Planet × Divisional Matrix (D1 | D9 | D10 & Available Vargas)"
+          subtitle="Tracks Vargottama (Vg), Pushkara Navamsha (Pk), D1→D9 Elevation (↗), and D1→D9 Erosion (↘) without Varga averaging."
+          cornerLabel="Graha"
+          rowHeaders={vargaHeatMatrix.rows}
+          colHeaders={vargaHeatMatrix.cols}
+          cells={vargaHeatMatrix.cells}
+          maxValue={1}
+          badgeLegend={VARGA_BADGE_LEGEND}
+          enableLayerFilter={false}
+          onCellClick={(cell) => cell.entityRef && onInspectEntity(cell.entityRef)}
+        />
+
+        {divergenceAndCf05Section}
 
         <AnalyticalDataGrid
-          rows={comparisons}
+          rows={filteredRows}
           columns={d1D9Columns}
-          getRowKey={(r) => String(r.planet)}
-          onRowClick={(r) => onInspectEntity(String(r.entityRef))}
-          caption="Rashi (D1), Navamsa (D9) & Dashamsa (D10) Congruence — Click any planet to inspect its full harmonic dignity."
+          getRowKey={(r) => r.planet}
+          onRowClick={(r) => onInspectEntity(r.entityRef)}
+          caption="9-Planet Divisional Congruence Table (D1, D9 & D10) — Click any planet to inspect its full harmonic dignity."
         />
 
         {/* Vimshopaka Bala Multi-Scheme Breakdown */}
-        <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-4 text-xs">
+        <section className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-4 text-xs">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="min-w-0 flex-1">
               <h3 className="ci-display text-[17px] font-semibold text-[#302E29]">
                 <JyotishTerm term="Vimshopaka">Vimshopaka Bala</JyotishTerm> Multi-Scheme Breakdown
               </h3>
               <p className="text-[#716B60]">
-                Weighted harmonic dignity across classical Parashari division groupings (scale / 20.0)
+                Weighted harmonic dignity across classical Parashari division groupings (scale / 20.0 · Shadow Nodes excluded)
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-1 bg-[#EBE5DA] p-1 rounded-xl">
@@ -523,10 +899,10 @@ export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWor
                   key={sc}
                   type="button"
                   onClick={() => setSelectedScheme(sc)}
-                  className={`rounded-lg px-2.5 py-1 text-[11px] font-medium capitalize cursor-pointer ${
+                  className={`min-h-[36px] rounded-lg px-2.5 py-1 text-[11px] font-medium capitalize cursor-pointer ${
                     selectedScheme === sc
-                      ? 'bg-[#FDFBF7] text-[#302E29] shadow-xs'
-                      : 'text-[#716B60]'
+                      ? 'bg-[#1F2229] text-[#F4EFE6] shadow-xs'
+                      : 'text-[#716B60] hover:text-[#302E29]'
                   }`}
                 >
                   {sc}
@@ -549,7 +925,7 @@ export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWor
               </span>
             </div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <div className="divide-y divide-[#DED6C8] border-t border-[#DED6C8]">
               {Object.entries(scoresByPlanet).map(([planet, rawScore]) => {
                 const sc = asRec(rawScore);
                 const total = asNum(sc.totalPoints ?? sc.score ?? rawScore);
@@ -560,42 +936,43 @@ export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWor
                     key={planet}
                     type="button"
                     onClick={() => onInspectEntity(`planet:${planet}`)}
-                    className="rounded-2xl bg-[#F7F4EE] p-3.5 text-left hover:bg-[#E9DDC7]/50 cursor-pointer space-y-1.5"
+                    className="w-full min-h-[48px] py-3 px-2 text-left hover:bg-[#F7F4EE] cursor-pointer flex items-center justify-between gap-4"
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-semibold text-[#302E29] min-w-0 flex-1 truncate">
-                        {GRAHA_SYMBOLS[planet] || ''} {planet}
-                      </span>
-                      <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums font-semibold text-[#A68B5E] whitespace-nowrap shrink-0">
-                        {total !== null ? `${total.toFixed(2)} / 20` : pct !== null ? `${pct}%` : '—'}
-                      </span>
-                    </div>
-                    <div className="h-1.5 w-full rounded-full bg-[#DED6C8] overflow-hidden">
+                    <span className="font-semibold text-[#302E29] min-w-[110px]">
+                      {GRAHA_SYMBOLS[planet] || ''} {planet}
+                    </span>
+                    <div className="flex-1 h-2 rounded-full bg-[#EBE5DA] overflow-hidden max-w-md">
                       {pct !== null && (
                         <div
                           className={`h-full rounded-full ${
-                            pct >= 70 ? 'bg-[#477D64]' : pct >= 50 ? 'bg-[#B99A53]' : 'bg-[#C47C6E]'
+                            pct >= 70 ? 'bg-[#477D64]' : pct >= 50 ? 'bg-[#B8965A]' : 'bg-[#A65349]'
                           }`}
                           style={{ width: `${Math.max(5, pct)}%` }}
                         />
                       )}
                     </div>
+                    <span className="font-['JetBrains_Mono',monospace] tabular-nums font-semibold text-[#302E29] whitespace-nowrap shrink-0">
+                      {total !== null ? `${total.toFixed(2)} / 20` : pct !== null ? `${pct}%` : '—'}
+                    </span>
                   </button>
                 );
               })}
             </div>
           )}
-        </div>
+        </section>
 
         {/* Complete 16-Shodashvarga Catalog with Honest Missingness */}
-        <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3 text-xs">
-          <div className="flex items-center justify-between gap-2">
+        <section className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3 text-xs">
+          <div className="flex items-center justify-between gap-2 border-b border-[#DED6C8] pb-2.5">
             <div className="flex items-center gap-2">
-              <Layers className="h-4 w-4 text-[#A68B5E]" />
+              <Layers className="h-4 w-4 text-[#B8965A]" />
               <h3 className="ci-display text-[17px] font-semibold text-[#302E29]">
-                Shodashvarga (D1–D60) Availability & Chart Snapshots
+                Shodashvarga (D1–D60) Availability &amp; Chart Snapshots
               </h3>
             </div>
+            <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[11px] text-[#716B60]">
+              {returnedCount} / {SHODASHVARGA_CATALOG.length} active
+            </span>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
@@ -606,13 +983,13 @@ export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWor
                 return (
                   <div
                     key={cat.code}
-                    className="rounded-2xl border border-[#DED6C8] bg-[#EBE5DA]/45 p-3.5 space-y-2"
+                    className="rounded-2xl border border-[#DED6C8] bg-[#EBE5DA]/45 p-3.5 space-y-1.5"
                   >
                     <div className="flex items-start justify-between gap-2">
-                      <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums font-semibold text-[#716B60] min-w-0 flex-1 leading-snug">
+                      <span className="font-['JetBrains_Mono',monospace] tabular-nums font-semibold text-[#716B60] min-w-0 flex-1 leading-snug">
                         {cat.code} · {cat.name}
                       </span>
-                      <AvailabilityStateBadge state="missing_input" label="Not Returned" compact />
+                      <AvailabilityStateBadge state="missing_input" label="Uncomputed" compact />
                     </div>
                     <p className="text-[11px] text-[#716B60]">{cat.domain}</p>
                   </div>
@@ -622,10 +999,10 @@ export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWor
               return (
                 <div
                   key={cat.code}
-                  className="rounded-2xl border border-[#DED6C8] bg-[#F7F4EE] p-3.5 space-y-2"
+                  className="rounded-2xl border border-[#DED6C8] bg-[#F7F4EE] p-3.5 space-y-1.5"
                 >
                   <div className="flex items-start justify-between gap-2">
-                    <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums font-semibold text-[#A68B5E] min-w-0 flex-1 leading-snug">
+                    <span className="font-['JetBrains_Mono',monospace] tabular-nums font-semibold text-[#B8965A] min-w-0 flex-1 leading-snug">
                       {cat.code} · {cat.name}
                     </span>
                     <span className="font-medium text-[#302E29] whitespace-nowrap shrink-0">
@@ -646,13 +1023,13 @@ export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWor
 
           {returnedCount < 16 && (
             <p className="flex items-start gap-1.5 border-t border-[#DED6C8] pt-2.5 text-[11px] text-[#716B60]">
-              <ShieldAlert className="h-3.5 w-3.5 text-[#A68B5E] shrink-0 mt-0.5" />
+              <ShieldAlert className="h-3.5 w-3.5 text-[#B8965A] shrink-0 mt-0.5" />
               <span>
                 Higher harmonic divisions not supplied by the ephemeris provider remain flagged as uncomputed rather than synthesized or approximated.
               </span>
             </p>
           )}
-        </div>
+        </section>
       </ComparativeMatrixArchetype>
     </div>
   );

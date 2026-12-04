@@ -1,16 +1,25 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   ArrowUpRight,
   ChevronDown,
   Maximize2,
+  MessageSquare,
   Minimize2,
+  Pin,
   ShieldAlert,
+  Sparkles,
   X,
 } from 'lucide-react';
 import AvailabilityStateBadge, { AvailabilityStateBanner } from './AvailabilityStateBadge';
 import DualChannelComparator from './DualChannelComparator';
 import EpistemicBadgeInline from './EpistemicBadgeInline';
+import { useOptionalIntelligence } from './IntelligenceContext';
 import ModificationLedgerView, { type ModificationFlowEntry } from './ModificationLedgerView';
+import MultiaxisRadarChart, {
+  type RadarAxisDef,
+  type RadarEntitySeries,
+} from './MultiaxisRadarChart';
 import {
   capitalizeSentence,
   formatConventionBinding,
@@ -23,6 +32,7 @@ import {
   humanizeCopyText,
 } from './humanizeIntelligence';
 import {
+  formatShortSign,
   resolvePillarAndView,
   sliceKeyToRoute,
   type ChartIntelligencePillarId,
@@ -47,44 +57,123 @@ export interface ContextualAnalyticalInspectorProps {
   ) => void;
 }
 
+type AnyRec = Record<string, unknown>;
+
+function asRec(val: unknown): AnyRec {
+  return val && typeof val === 'object' && !Array.isArray(val) ? (val as AnyRec) : {};
+}
+
+function asArr<T = AnyRec>(val: unknown): T[] {
+  return Array.isArray(val) ? (val as T[]) : [];
+}
+
+function asNum(val: unknown): number | null {
+  return typeof val === 'number' && Number.isFinite(val) ? val : null;
+}
+
+function humanize(raw: unknown): string {
+  return String(raw || '—').replace(/_/g, ' ');
+}
+
+function cleanEntityShortName(ref: string | null, fallbackLabel?: string): string {
+  if (ref) {
+    if (ref.startsWith('house:')) return `House ${ref.replace('house:', '')}`;
+    if (ref.startsWith('planet:')) return ref.replace('planet:', '');
+    if (ref.startsWith('ascendant:')) return 'Ascendant';
+    if (ref.startsWith('domain:')) {
+      const slug = ref.replace('domain:', '').replace(/_/g, ' ');
+      return slug.charAt(0).toUpperCase() + slug.slice(1);
+    }
+    if (ref.startsWith('config:')) {
+      const slug = ref.replace('config:', '').replace(/_/g, ' ');
+      return slug.charAt(0).toUpperCase() + slug.slice(1);
+    }
+  }
+  return fallbackLabel || 'Entity';
+}
+
+const PHI_LABELS: Record<string, string> = {
+  'PH-D01': 'Intrinsic Capacity',
+  'PH-D02': 'Positional Integrity',
+  'PH-D03': 'Operating Condition',
+  'PH-D04': 'Dependency Integrity',
+  'PH-D05': 'Divisional Support',
+};
+
+const NCI_LABELS: Record<string, string> = {
+  'NC-D01': 'Sign Dispositor',
+  'NC-D02': 'Stellar Dispositor',
+  'NC-D03': 'House Axis',
+  'NC-D04': 'Conjunctions',
+  'NC-D05': 'Aspects',
+  'NC-D06': 'Boundary Margin',
+  'NC-D07': 'D9 Congruence',
+};
+
 interface DisclosureSectionProps {
+  indexLabel: string;
   title: string;
   count?: number;
+  summaryHint?: string;
   defaultOpen?: boolean;
+  quiet?: boolean;
   children: React.ReactNode;
 }
 
 const DisclosureSection: React.FC<DisclosureSectionProps> = ({
+  indexLabel,
   title,
   count,
-  defaultOpen = true,
+  summaryHint,
+  defaultOpen = false,
+  quiet = false,
   children,
 }) => {
   const [open, setOpen] = useState(defaultOpen);
 
   return (
-    <section className="rounded-2xl border border-[#DED6C8] bg-[#F7F4EE]/60 overflow-hidden">
+    <section className="border-b border-[#DED6C8]">
       <button
         type="button"
         aria-expanded={open}
         onClick={() => setOpen((prev) => !prev)}
-        className="flex w-full items-center justify-between gap-2 bg-[#FDFBF7] px-3.5 py-2.5 text-left hover:bg-[#F7F4EE] transition-colors cursor-pointer"
+        className={`flex min-h-[44px] w-full items-center justify-between gap-2 py-2.5 text-left transition-colors cursor-pointer ${
+          quiet ? 'hover:bg-[#F7F4EE]/60' : 'hover:bg-[#F7F4EE]'
+        }`}
       >
-        <span className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-[#716B60]">
-          <span>{title}</span>
+        <div className="min-w-0 flex-1 flex items-center gap-2">
+          <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[10px] font-semibold text-[#B8965A] shrink-0">
+            {indexLabel}
+          </span>
+          <span
+            className={`text-[12px] uppercase tracking-wider truncate ${
+              quiet
+                ? 'font-medium text-[#716B60]'
+                : 'font-semibold text-[#302E29]'
+            }`}
+          >
+            {title}
+          </span>
           {typeof count === 'number' && (
-            <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[#302E29]">
-              ({count})
+            <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[10.5px] text-[#716B60] shrink-0">
+              [{count}]
             </span>
           )}
-        </span>
-        <ChevronDown
-          className={`h-3.5 w-3.5 text-[#716B60] transition-transform duration-150 ${
-            open ? 'rotate-0' : '-rotate-90'
-          }`}
-        />
+        </div>
+        <div className="flex items-center gap-2 shrink-0">
+          {!open && summaryHint && (
+            <span className="hidden sm:inline max-w-[130px] truncate text-[10.5px] text-[#716B60]">
+              {summaryHint}
+            </span>
+          )}
+          <ChevronDown
+            className={`h-3.5 w-3.5 text-[#716B60] transition-transform duration-150 ${
+              open ? 'rotate-0' : '-rotate-90'
+            }`}
+          />
+        </div>
       </button>
-      {open && <div className="border-t border-[#DED6C8]/80 p-3.5 space-y-2.5">{children}</div>}
+      {open && <div className="pb-3.5 pt-1 space-y-2.5">{children}</div>}
     </section>
   );
 };
@@ -100,8 +189,24 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
   onInspectEntity,
   onCrossNavigate,
 }) => {
+  const navigate = useNavigate();
+  const intel = useOptionalIntelligence();
   const touchStartYRef = useRef<number | null>(null);
   const [mobileExpanded, setMobileExpanded] = useState(false);
+  const [showPreviewLoginBanner, setShowPreviewLoginBanner] = useState(false);
+
+  const activeProfileId = intel?.activeProfileId || '';
+  const isPreviewMode = intel?.isPreviewMode ?? false;
+  const houseFrame = intel?.houseFrame || 'whole_sign';
+  const comparedEntities = intel?.comparedEntities || [];
+  const toggleComparedEntity = intel?.toggleComparedEntity;
+  const getCachedSlice = intel?.getCachedSlice;
+  const loadSlice = intel?.loadSlice;
+  const summary = intel?.summary;
+
+  useEffect(() => {
+    setShowPreviewLoginBanner(false);
+  }, [activeRef, isOpen]);
 
   useEffect(() => {
     if (!isOpen) {
@@ -116,6 +221,390 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
   }, [isOpen, onClose]);
+
+  // Silently hydrate key slices so all 8 Tier-2 Foundry sections reflect rich chart data
+  useEffect(() => {
+    if (!isOpen || !activeRef || !loadSlice) return;
+    const needed: ChartIntelligenceSliceKey[] = [
+      'planets',
+      'houses',
+      'dispositors',
+      'vargas',
+      'yogas_doshas',
+      'temporal',
+      'domains',
+    ];
+    if (activeRef.startsWith('ascendant:')) {
+      needed.push('ascendant');
+    }
+    needed.forEach((key) => {
+      if (!getCachedSlice?.(key)) {
+        void loadSlice(key);
+      }
+    });
+  }, [isOpen, activeRef, loadSlice, getCachedSlice]);
+
+  // Read cached slices safely
+  const planetsSlice = getCachedSlice?.('planets')?.data as AnyRec | undefined;
+  const housesSlice = getCachedSlice?.('houses')?.data as AnyRec | undefined;
+  const ascSlice = getCachedSlice?.('ascendant')?.data as AnyRec | undefined;
+  const dispSlice = getCachedSlice?.('dispositors')?.data as AnyRec | undefined;
+  const vargasSlice = getCachedSlice?.('vargas')?.data as AnyRec | undefined;
+  const yogasSlice = getCachedSlice?.('yogas_doshas')?.data as AnyRec | undefined;
+  const temporalSlice = getCachedSlice?.('temporal')?.data as AnyRec | undefined;
+  const domainsSlice = getCachedSlice?.('domains')?.data as AnyRec | undefined;
+  const overviewData = asRec(summary?.overview);
+
+  // Hydrate structured telemetry for Tier 1 + Tier 2
+  const hydrated = useMemo(() => {
+    const ref = activeRef || '';
+    const isPlanet = ref.startsWith('planet:');
+    const isHouse = ref.startsWith('house:');
+    const isAsc = ref.startsWith('ascendant:');
+    const isDomain = ref.startsWith('domain:');
+    const isConfig = ref.startsWith('config:');
+
+    const planetName = isPlanet ? ref.replace('planet:', '') : null;
+    const houseNum = isHouse ? Number(ref.replace('house:', '')) : null;
+    const domainSlug = isDomain ? ref.replace('domain:', '') : null;
+    const configSlug = isConfig ? ref.replace('config:', '') : null;
+
+    const classicalList = asArr(planetsSlice?.classicalPlanets);
+    const nodeList = asArr(planetsSlice?.lunarNodes);
+    const allPlanets = [...classicalList, ...nodeList];
+    const planetRec = planetName
+      ? allPlanets.find(
+          (p) =>
+            String(p.planet).toLowerCase() === planetName.toLowerCase() ||
+            String(p.entityRef) === ref
+        ) || null
+      : null;
+    const isNode = planetRec?.kind === 'lunar_node' || planetName === 'Rahu' || planetName === 'Ketu';
+
+    const housesList = asArr(housesSlice?.houses);
+    const houseRec =
+      houseNum != null
+        ? housesList.find((h) => Number(h.houseNumber) === houseNum) || null
+        : null;
+
+    const domainList = asArr(domainsSlice?.domains);
+    const domainRec = domainSlug
+      ? domainList.find(
+          (d) =>
+            String(d.domainId).toLowerCase() === domainSlug.toLowerCase() ||
+            String(d.entityRef) === ref
+        ) || null
+      : null;
+
+    const yogasList = asArr(yogasSlice?.yogas);
+    const doshasList = asArr(yogasSlice?.doshas);
+    const configRec = configSlug
+      ? [...yogasList, ...doshasList].find(
+          (c) =>
+            String(c.configurationId).toLowerCase() === configSlug.toLowerCase() ||
+            String(c.entityRef) === ref
+        ) || null
+      : null;
+
+    // 1. Tier 1: 2x2 Telemetry Snapshot
+    let signDegree = '—';
+    let houseVal = '—';
+    let funcResp = '—';
+    let primaryScalar = '—';
+    let primaryScalarNote: string | null = null;
+
+    if (planetRec) {
+      const pos = asRec(planetRec.positions);
+      const sb = asRec(planetRec.shadbala);
+      const ori = asRec(planetRec.functionalOrientation);
+      const gov = asArr<number>(ori.governedHouses);
+      const signStr = String(pos.sign || '—');
+      const dmsStr = String(pos.dms || '');
+      signDegree = dmsStr ? `${formatShortSign(signStr)} · ${dmsStr}` : signStr;
+
+      const activeH = pos.activeFrameHouse ?? pos.d1House;
+      houseVal = activeH != null ? `House ${String(activeH)}` : '—';
+      if (pos.nakshatra) {
+        houseVal += ` · ${String(pos.nakshatra)}`;
+      }
+
+      if (isNode) {
+        funcResp = 'Lunar Shadow Node (No Lordship)';
+        primaryScalar = 'N/A (Shadow Node)';
+        primaryScalarNote = '7D Nodal Condition Axis';
+      } else {
+        const roleTxt = ori.role ? humanize(ori.role) : 'Evaluated';
+        funcResp =
+          gov.length > 0 ? `${roleTxt} · H${gov.join(', H')}` : roleTxt;
+        const ratio = asNum(sb.bphsUncappedRatio ?? sb.bphsRatio);
+        const rupas = asNum(sb.totalRupas);
+        primaryScalar =
+          ratio != null
+            ? `${ratio.toFixed(2)}× BPHS`
+            : rupas != null
+            ? `${rupas.toFixed(2)} R`
+            : 'Unavailable';
+        primaryScalarNote =
+          rupas != null ? `${rupas.toFixed(2)} Rupas` : String(pos.d1Dignity || '');
+      }
+    } else if (houseRec) {
+      const cusp = asRec(houseRec.cuspDetails);
+      const deg = asNum(cusp.kpLongitudeDeg ?? cusp.sripatiMidpointDeg);
+      const signName = String(houseRec.activeFrameSign || houseRec.wholeSignName || '—');
+      signDegree =
+        deg != null ? `${formatShortSign(signName)} · ${(deg % 30).toFixed(1)}°` : signName;
+      houseVal = `House ${String(houseRec.houseNumber)} (${humanize(houseFrame)})`;
+      funcResp = `Bhavesha: ${String(houseRec.bhaveshaSubject || '—')} → H${String(
+        houseRec.bhaveshaPlacedInHouse ?? '—'
+      )}`;
+      const sav = asNum(houseRec.savBindus);
+      const bb = asNum(houseRec.bhavabalaVirupas);
+      primaryScalar = sav != null ? `${sav} Bindus SAV` : '—';
+      primaryScalarNote = bb != null ? `${Math.round(bb)} Virupas Bhavabala` : null;
+    } else if (isAsc) {
+      const anchors = asRec(overviewData.foundationalAnchors);
+      const ascA = asRec(anchors.ascendant);
+      const ascRoot = asRec(ascSlice?.ascendant || ascSlice);
+      const signStr = String(ascA.sign || ascRoot.sign || '—');
+      const dmsStr = String(ascA.dms || ascRoot.dms || '');
+      signDegree = dmsStr ? `${signStr} · ${dmsStr}` : signStr;
+      houseVal = 'House 1 (Tanu Bhava)';
+      const lagnesh = String(ascA.lord || ascRoot.lagnesh || '—');
+      funcResp = `Lagnesh: ${lagnesh}`;
+      const h1 = housesList.find((h) => Number(h.houseNumber) === 1);
+      const sav = asNum(h1?.savBindus);
+      primaryScalar = sav != null ? `${sav} Bindus SAV` : '8D AHI Profile';
+      primaryScalarNote = ascA.nakshatra ? String(ascA.nakshatra) : null;
+    } else if (domainRec) {
+      signDegree = 'Life Domain';
+      const subfns = asArr(domainRec.subfunctions);
+      const hNums = Array.from(
+        new Set(subfns.flatMap((sf) => asArr<number>(sf.primaryHouses)))
+      );
+      houseVal = hNums.length > 0 ? hNums.map((h) => `H${h}`).join(', ') : 'Multi-House';
+      const depRefs = asArr<string>(domainRec.criticalDependencyRefs);
+      funcResp =
+        depRefs.length > 0
+          ? depRefs.map((r) => cleanEntityShortName(r)).join(', ')
+          : 'Pathway Driven';
+      primaryScalar = humanize(domainRec.natalDeliverabilityStatus || 'Evaluated');
+      primaryScalarNote = `${subfns.length} sub-function${subfns.length === 1 ? '' : 's'}`;
+    } else if (configRec) {
+      signDegree = humanize(configRec.category || 'Configuration');
+      const parts = asArr(configRec.participants);
+      houseVal =
+        parts.length > 0
+          ? parts.map((p) => String(p.subject || '')).filter(Boolean).join(' · ')
+          : 'Chart Pattern';
+      funcResp = humanize(configRec.purityClass || 'Qualified');
+      primaryScalar = humanize(configRec.qualificationState || 'Qualified');
+      primaryScalarNote =
+        typeof configRec.conditionCoverageRatio === 'number'
+          ? `${Math.round(configRec.conditionCoverageRatio * 100)}% condition coverage`
+          : null;
+    } else {
+      signDegree = data?.target.entityType || 'Analytical Target';
+      houseVal = humanize(houseFrame);
+      funcResp = formatTrustCeiling(data?.metricDefinition.trustCeiling || 'usable', isLabMode);
+      primaryScalar = formatMeasurementState(
+        data?.metricDefinition.measurementState || 'measured',
+        isLabMode
+      );
+    }
+
+    // 2. Radar breakdown (5D PHI / 7D NCI / 8D AHI)
+    let radarConfig: {
+      dimensionTag: string;
+      axes: RadarAxisDef[];
+      series: RadarEntitySeries;
+    } | null = null;
+
+    if (planetRec) {
+      if (isNode) {
+        const nciDims = asArr(planetRec.dimensions);
+        if (nciDims.length >= 3) {
+          const axes: RadarAxisDef[] = nciDims.map((d) => {
+            const id = String(d.dimensionId);
+            return {
+              id,
+              label: NCI_LABELS[id] || String(d.dimensionKey || id),
+              shortLabel: (NCI_LABELS[id] || id).split(' ')[0],
+            };
+          });
+          const values: Record<string, number | null> = {};
+          for (const d of nciDims) {
+            values[String(d.dimensionId)] = asNum(d.scalarValue);
+          }
+          radarConfig = {
+            dimensionTag: '7D NCI',
+            axes,
+            series: {
+              id: ref,
+              entityRef: ref,
+              label: planetName || 'Node',
+              values,
+              tone: 'charcoal',
+            },
+          };
+        }
+      } else {
+        const phiDims = asArr(planetRec.phiDimensions);
+        if (phiDims.length >= 3) {
+          const axes: RadarAxisDef[] = phiDims.map((d) => {
+            const rawId = String(d.dimensionId || '');
+            const id = rawId.startsWith('PHI-D') ? rawId.replace('PHI-D', 'PH-D') : rawId;
+            return {
+              id,
+              label: isLabMode ? `${id} · ${PHI_LABELS[id] || id}` : PHI_LABELS[id] || id,
+              shortLabel: (PHI_LABELS[id] || id).split(' ')[0],
+              description:
+                typeof d.detailSummary === 'string'
+                  ? humanizeCopyText(d.detailSummary, isLabMode)
+                  : undefined,
+            };
+          });
+          const values: Record<string, number | null> = {};
+          const formattedValues: Record<string, string | null> = {};
+          for (const d of phiDims) {
+            const rawId = String(d.dimensionId || '');
+            const id = rawId.startsWith('PHI-D') ? rawId.replace('PHI-D', 'PH-D') : rawId;
+            values[id] = asNum(d.scalarValue);
+            formattedValues[id] =
+              typeof d.displayValue === 'string' && d.displayValue ? d.displayValue : null;
+          }
+          radarConfig = {
+            dimensionTag: '5D PHI',
+            axes,
+            series: {
+              id: ref,
+              entityRef: ref,
+              label: planetName || 'Planet',
+              values,
+              formattedValues,
+              tone: 'support',
+            },
+          };
+        }
+      }
+    } else if (isAsc && ascSlice) {
+      const ahi = asArr(asRec(ascSlice.ahiProfile || ascSlice).dimensions || ascSlice.ahiDimensions);
+      if (ahi.length >= 3) {
+        const axes: RadarAxisDef[] = ahi.map((d) => {
+          const id = String(d.dimensionId || d.id || '');
+          const lbl = String(d.label || d.dimensionKey || id);
+          return {
+            id,
+            label: lbl,
+            shortLabel: lbl.split(' ')[0],
+          };
+        });
+        const values: Record<string, number | null> = {};
+        for (const d of ahi) {
+          const id = String(d.dimensionId || d.id || '');
+          values[id] = asNum(d.scalarValue ?? d.value);
+        }
+        radarConfig = {
+          dimensionTag: '8D AHI',
+          axes,
+          series: {
+            id: ref,
+            entityRef: ref,
+            label: 'Ascendant',
+            values,
+            tone: 'charcoal',
+          },
+        };
+      }
+    }
+
+    // 3. Dispositor & Dependency Chain
+    const dispD1 = asRec(dispSlice?.d1Dispositor);
+    const subjDeps = asArr(dispD1.subjectDependencies);
+    const depEntry = planetName
+      ? subjDeps.find((s) => String(s.subject).toLowerCase() === planetName.toLowerCase()) || null
+      : null;
+
+    // 4. Cross-Divisional Condition (D1 vs D9)
+    const d1VsD9List = asArr(vargasSlice?.d1VsD9Comparisons);
+    const vargaEntry = planetName
+      ? d1VsD9List.find((v) => String(v.planet).toLowerCase() === planetName.toLowerCase()) || null
+      : null;
+
+    // 5. House & Life Domain Influence
+    const footprint = asRec(planetRec?.houseFootprint);
+    const responsibilities = asArr(planetRec?.deliverabilityResponsibilities);
+    const domainMatrix = asArr(domainsSlice?.domainPlanetMatrix).filter(
+      (m) => planetName && String(m.planet).toLowerCase() === planetName.toLowerCase()
+    );
+
+    // 6. Yoga & Dosha Participation
+    const matchedYogas = yogasList.filter((y) => {
+      if (isConfig && String(y.entityRef) === ref) return true;
+      const parts = asArr(y.participants);
+      return planetName
+        ? parts.some((p) => String(p.subject).toLowerCase() === planetName.toLowerCase())
+        : false;
+    });
+    const matchedDoshas = doshasList.filter((d) => {
+      if (isConfig && String(d.entityRef) === ref) return true;
+      const parts = asArr(d.participants);
+      return planetName
+        ? parts.some((p) => String(p.subject).toLowerCase() === planetName.toLowerCase())
+        : false;
+    });
+
+    // 7. Temporal Snapshot
+    const dashaRoot = asRec(temporalSlice?.dashaHierarchy || overviewData.temporalSnapshot);
+    const activeDasha = asRec(dashaRoot.currentPeriods || dashaRoot);
+    const cars = asArr(temporalSlice?.configurationActivationRecords).filter((c) => {
+      if (!planetName) return true;
+      const lords = asArr<string>(c.activatingPeriodLords).join(' ').toLowerCase();
+      const trs = asArr<string>(c.activatingTransitPlanets).join(' ').toLowerCase();
+      const rat = String(c.rationale || '').toLowerCase();
+      return (
+        lords.includes(planetName.toLowerCase()) ||
+        trs.includes(planetName.toLowerCase()) ||
+        rat.includes(planetName.toLowerCase())
+      );
+    });
+
+    return {
+      isNode,
+      planetRec,
+      houseRec,
+      domainRec,
+      configRec,
+      signDegree,
+      houseVal,
+      funcResp,
+      primaryScalar,
+      primaryScalarNote,
+      radarConfig,
+      depEntry,
+      vargaEntry,
+      footprint,
+      responsibilities,
+      domainMatrix,
+      matchedYogas,
+      matchedDoshas,
+      activeDasha,
+      cars,
+    };
+  }, [
+    activeRef,
+    ascSlice,
+    data,
+    dispSlice,
+    domainsSlice,
+    houseFrame,
+    housesSlice,
+    isLabMode,
+    overviewData,
+    planetsSlice,
+    temporalSlice,
+    vargasSlice,
+    yogasSlice,
+  ]);
 
   if (!isOpen) return null;
 
@@ -134,8 +623,18 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
     touchStartYRef.current = null;
   };
 
-  const supCount = data?.supportingVsConstraining.supporting.length ?? 0;
-  const conCount = data?.supportingVsConstraining.constraining.length ?? 0;
+  const shortName = cleanEntityShortName(activeRef, data?.target.label);
+  const isPinned = Boolean(activeRef && comparedEntities.includes(activeRef));
+  const pinDisabled = !isPinned && comparedEntities.length >= 3;
+
+  const supList = data?.supportingVsConstraining.supporting || [];
+  const conList = data?.supportingVsConstraining.constraining || [];
+
+  // Merge slice-level channels cleanly if lineage payload is concise
+  const sliceSup = asArr<string>(hydrated.houseRec?.supportingChannels);
+  const sliceCon = asArr<string>(hydrated.houseRec?.constrainingChannels);
+  const totalSup = supList.length + (supList.length === 0 ? sliceSup.length : 0);
+  const totalCon = conList.length + (conList.length === 0 ? sliceCon.length : 0);
 
   const modificationEntries: ModificationFlowEntry[] = (data?.modificationTrail || []).map(
     (m, idx) => {
@@ -188,21 +687,46 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
     }
   );
 
+  const handleAskAstrologer = () => {
+    if (isPreviewMode) {
+      setShowPreviewLoginBanner(true);
+      return;
+    }
+    const promptParts = [
+      `Walk me through ${shortName}`,
+      hydrated.signDegree !== '—' ? `(${hydrated.signDegree}, ${hydrated.houseVal})` : '',
+      hydrated.primaryScalar !== '—' ? `with ${hydrated.primaryScalar}` : '',
+      'in my birth chart — what are its key strengths, tensions, and practical guidance right now?',
+    ]
+      .filter(Boolean)
+      .join(' ');
+    const query = new URLSearchParams({
+      pillar: 'council',
+      new: '1',
+      prompt: promptParts,
+    });
+    if (activeProfileId) {
+      query.set('profileId', activeProfileId);
+    }
+    onClose();
+    navigate(`/app/chat?${query.toString()}`);
+  };
+
   return (
     <div className="fixed inset-0 z-50 flex justify-end items-end md:items-stretch">
       {/* Subtle scrim */}
       <div
         aria-hidden="true"
         onClick={onClose}
-        className="fixed inset-0 bg-[#1F2229]/30 backdrop-blur-[1px] transition-opacity"
+        className="fixed inset-0 bg-[#1F2229]/35 backdrop-blur-[1px] transition-opacity"
       />
 
-      {/* Responsive Container: Mobile bottom sheet / full-height panel · Desktop 420px right drawer */}
+      {/* Responsive Container: Mobile swipeable bottom sheet / full-height · Desktop 420px Foundry drawer */}
       <aside
         role="dialog"
         aria-modal="true"
-        aria-label="Contextual Analytical Inspector"
-        className={`relative z-10 flex w-full flex-col bg-[#FDFBF7] text-[#302E29] shadow-2xl transition-all duration-200 ${
+        aria-label="Foundry Contextual Analytical Inspector"
+        className={`relative z-10 flex w-full flex-col bg-[#FAF7F2] text-[#302E29] shadow-2xl transition-all duration-200 ${
           mobileExpanded
             ? 'h-[100dvh] rounded-none'
             : 'max-h-[90dvh] rounded-t-3xl border-t border-[#DED6C8]'
@@ -212,22 +736,22 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
         <div
           onTouchStart={handleTouchStart}
           onTouchEnd={handleTouchEnd}
-          className="md:hidden flex justify-center pt-2.5 pb-1 cursor-grab"
+          className="md:hidden flex justify-center bg-[#1F2229] pt-2.5 pb-1 rounded-t-3xl cursor-grab"
         >
-          <span className="h-1 w-10 rounded-full bg-[#DED6C8]" />
+          <span className="h-1 w-10 rounded-full bg-[#F4EFE6]/30" />
         </div>
 
-        {/* Inspector Header */}
-        <div className="flex items-start justify-between gap-3 border-b border-[#DED6C8] px-4 py-3.5 sm:px-5">
+        {/* Observatory Charcoal Header (Level 1 Anchor) */}
+        <div className="flex items-start justify-between gap-3 bg-gradient-to-br from-[#1F2229] to-[#292D36] px-4 py-3.5 sm:px-5 text-[#F4EFE6]">
           <div className="min-w-0 flex-1 space-y-1">
-            <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[10.5px] font-semibold uppercase tracking-wider text-[#A68B5E] truncate">
+            <p className="font-['JetBrains_Mono',monospace] text-[10px] font-semibold uppercase tracking-wider text-[#B8965A] truncate">
               {formatEntityRefHeading(activeRef, isLabMode)}
             </p>
-            <h2 className="ci-display text-xl font-semibold tracking-tight text-[#302E29] leading-snug">
-              {data?.target.label || (loading ? 'Loading Insights...' : 'Chart Insights')}
+            <h2 className="ci-display text-xl font-semibold tracking-tight text-[#F4EFE6] leading-snug">
+              {data?.target.label || (loading ? 'Loading Telemetry...' : shortName)}
             </h2>
             {data?.target.subtitle && (
-              <p className="text-[11.5px] text-[#716B60] leading-relaxed">
+              <p className="text-[11px] text-[#F4EFE6]/75 leading-relaxed">
                 {humanizeCopyText(data.target.subtitle, isLabMode)}
               </p>
             )}
@@ -238,7 +762,7 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
               type="button"
               onClick={() => setMobileExpanded((prev) => !prev)}
               aria-label={mobileExpanded ? 'Collapse sheet height' : 'Expand full height'}
-              className="md:hidden inline-flex h-[44px] w-[44px] items-center justify-center rounded-xl border border-[#DED6C8] bg-[#F7F4EE] text-[#716B60] hover:text-[#302E29] cursor-pointer"
+              className="md:hidden inline-flex h-[44px] w-[44px] items-center justify-center rounded-xl border border-white/15 bg-white/5 text-[#F4EFE6]/80 hover:text-[#F4EFE6] cursor-pointer"
             >
               {mobileExpanded ? (
                 <Minimize2 className="h-4 w-4" />
@@ -251,272 +775,742 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
               type="button"
               onClick={onClose}
               aria-label="Close contextual analytical inspector"
-              className="inline-flex h-[44px] w-[44px] md:h-9 md:w-9 items-center justify-center rounded-xl border border-[#DED6C8] bg-[#F7F4EE] text-[#716B60] hover:border-[#A68B5E] hover:text-[#302E29] transition-colors cursor-pointer"
+              className="inline-flex h-[44px] w-[44px] md:h-9 md:w-9 items-center justify-center rounded-xl border border-white/15 bg-white/5 text-[#F4EFE6]/80 hover:border-[#B8965A] hover:text-[#F4EFE6] transition-colors cursor-pointer"
             >
               <X className="h-4 w-4" />
             </button>
           </div>
         </div>
 
-        {/* Scrollable Progressive-Disclosure Body */}
-        <div className="flex-1 overflow-y-auto px-4 py-4 sm:px-5 space-y-3.5 text-xs">
+        {/* TIER 1: 2×2 Telemetry Snapshot */}
+        <div className="grid grid-cols-2 border-b border-[#DED6C8] bg-[#FDFBF7] shrink-0">
+          <div className="border-r border-b border-[#DED6C8] px-3.5 py-2.5">
+            <span className="block text-[10px] font-semibold uppercase tracking-wider text-[#716B60]">
+              Sign &amp; Degree
+            </span>
+            <span className="mt-0.5 block font-['JetBrains_Mono',monospace] tabular-nums text-[12px] font-semibold text-[#302E29] truncate">
+              {hydrated.signDegree}
+            </span>
+          </div>
+          <div className="border-b border-[#DED6C8] px-3.5 py-2.5">
+            <span className="block text-[10px] font-semibold uppercase tracking-wider text-[#716B60]">
+              House
+            </span>
+            <span className="mt-0.5 block font-['JetBrains_Mono',monospace] tabular-nums text-[12px] font-semibold text-[#302E29] truncate">
+              {hydrated.houseVal}
+            </span>
+          </div>
+          <div className="border-r border-[#DED6C8] px-3.5 py-2.5">
+            <span className="block text-[10px] font-semibold uppercase tracking-wider text-[#716B60]">
+              Functional Role
+            </span>
+            <span className="mt-0.5 block text-[12px] font-semibold text-[#302E29] capitalize truncate">
+              {hydrated.funcResp}
+            </span>
+          </div>
+          <div className="px-3.5 py-2.5">
+            <span className="block text-[10px] font-semibold uppercase tracking-wider text-[#716B60]">
+              Primary Scalar
+            </span>
+            <span
+              className={`mt-0.5 block font-['JetBrains_Mono',monospace] tabular-nums text-[12px] font-semibold truncate ${
+                hydrated.primaryScalar.includes('N/A') ? 'text-[#8B8275]' : 'text-[#302E29]'
+              }`}
+            >
+              {hydrated.primaryScalar}
+            </span>
+            {hydrated.primaryScalarNote && (
+              <span className="block text-[10px] text-[#716B60] truncate">
+                {hydrated.primaryScalarNote}
+              </span>
+            )}
+          </div>
+        </div>
+
+        {/* Scrollable TIER 2: 8 Progressive-Disclosure Sections */}
+        <div className="flex-1 overflow-y-auto px-4 py-3 sm:px-5 text-xs">
           {loading && (
             <div className="space-y-3 py-6">
               <div className="h-4 w-2/3 animate-pulse rounded bg-[#EBE5DA]" />
-              <div className="h-20 w-full animate-pulse rounded-2xl bg-[#EBE5DA]/75" />
-              <div className="h-24 w-full animate-pulse rounded-2xl bg-[#EBE5DA]/75" />
+              <div className="h-24 w-full animate-pulse rounded-xl bg-[#EBE5DA]/75" />
+              <div className="h-20 w-full animate-pulse rounded-xl bg-[#EBE5DA]/75" />
             </div>
           )}
 
           {error && !loading && (
-            <AvailabilityStateBanner
-              state="failed_retry"
-              title="Unable to Inspect Lineage"
-              message={error}
-              onRetry={activeRef ? () => onInspectEntity(activeRef) : undefined}
-              retryLabel="Retry Lineage"
-            />
+            <div className="py-3">
+              <AvailabilityStateBanner
+                state="failed_retry"
+                title="Unable to Inspect Lineage"
+                message={error}
+                onRetry={activeRef ? () => onInspectEntity(activeRef) : undefined}
+                retryLabel="Retry Lineage"
+              />
+            </div>
           )}
 
-          {data && !loading && (
+          {!loading && (data || hydrated.planetRec || hydrated.houseRec) && (
             <>
-              {/* 1. Plain-English Summary & Epistemic Standing */}
-              <DisclosureSection title="1 · Plain-English Summary & Significance" defaultOpen>
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <EpistemicBadgeInline envelope={data.epistemic} isLabMode={isLabMode} />
-                  <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[10.5px] font-medium text-[#716B60]">
-                    {formatMeasurementState(data.metricDefinition.measurementState, isLabMode)} ·{' '}
-                    {formatTrustCeiling(data.metricDefinition.trustCeiling, isLabMode)}
-                  </span>
-                </div>
-                <p className="text-[12.5px] text-[#302E29] leading-relaxed">
-                  {humanizeCopyText(data.metricDefinition.summary, isLabMode)}
-                </p>
-                {data.metricDefinition.conventionBindings.length > 0 && (
-                  <p className="text-[11px] text-[#716B60]">
-                    Conventions:{' '}
-                    {data.metricDefinition.conventionBindings
-                      .map((b) => formatConventionBinding(b, isLabMode))
-                      .join(' · ')}
+              {/* 1. Health / Axis Breakdown */}
+              <DisclosureSection
+                indexLabel="01"
+                title="Health / Axis Breakdown"
+                summaryHint={hydrated.radarConfig?.dimensionTag || 'Vector'}
+                defaultOpen
+              >
+                {data && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 pb-1">
+                    <EpistemicBadgeInline envelope={data.epistemic} isLabMode={isLabMode} />
+                    <span className="font-['JetBrains_Mono',monospace] text-[10px] text-[#716B60]">
+                      {formatMeasurementState(data.metricDefinition.measurementState, isLabMode)} ·{' '}
+                      {formatTrustCeiling(data.metricDefinition.trustCeiling, isLabMode)}
+                    </span>
+                  </div>
+                )}
+
+                {hydrated.radarConfig ? (
+                  <MultiaxisRadarChart
+                    compact
+                    dimensionTag={hydrated.radarConfig.dimensionTag}
+                    axes={hydrated.radarConfig.axes}
+                    series={[hydrated.radarConfig.series]}
+                  />
+                ) : hydrated.houseRec ? (
+                  <div className="grid grid-cols-2 divide-x divide-[#DED6C8] border-t border-b border-[#DED6C8] py-2">
+                    <div className="pr-3">
+                      <span className="text-[10.5px] text-[#716B60]">SAV Bindus</span>
+                      <p className="font-['JetBrains_Mono',monospace] tabular-nums text-sm font-semibold text-[#302E29]">
+                        {String(hydrated.houseRec.savBindus ?? '—')} / 28 ref
+                      </p>
+                    </div>
+                    <div className="pl-3">
+                      <span className="text-[10.5px] text-[#716B60]">Bhavabala</span>
+                      <p className="font-['JetBrains_Mono',monospace] tabular-nums text-sm font-semibold text-[#302E29]">
+                        {hydrated.houseRec.bhavabalaVirupas != null
+                          ? `${Math.round(Number(hydrated.houseRec.bhavabalaVirupas))} v`
+                          : '—'}
+                      </p>
+                    </div>
+                  </div>
+                ) : null}
+
+                {data?.metricDefinition.summary && (
+                  <p className="text-[11.5px] leading-relaxed text-[#5C5449]">
+                    {humanizeCopyText(data.metricDefinition.summary, isLabMode)}
                   </p>
                 )}
               </DisclosureSection>
 
-              {/* 2. Contributing Dimensions & Observations */}
+              {/* 2. Supporting vs. Constraining */}
               <DisclosureSection
-                title="2 · Dimensions & Observations"
-                count={data.evidenceObservations.length}
-                defaultOpen
-              >
-                {data.evidenceObservations.length === 0 ? (
-                  <AvailabilityStateBadge
-                    state="evaluated_absent"
-                    label="No discrete observations attached"
-                  />
-                ) : (
-                  <div className="space-y-2">
-                    {data.evidenceObservations.map((ev) => {
-                      const codeLabel = formatEvidenceCode(ev.code, isLabMode);
-                      return (
-                        <div
-                          key={ev.evidenceId}
-                          className="rounded-xl border border-[#DED6C8] bg-[#FDFBF7] p-3 space-y-1"
-                        >
-                          <div className="flex items-start justify-between gap-2">
-                            <span className="min-w-0 flex-1 font-semibold text-[#302E29] leading-snug">
-                              {ev.label}
-                            </span>
-                            {codeLabel && (
-                              <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10.5px] font-semibold text-[#A68B5E] shrink-0">
-                                {codeLabel}
-                              </span>
-                            )}
-                          </div>
-                          <p className="text-[#302E29]/85 leading-relaxed">
-                            {capitalizeSentence(humanizeCopyText(ev.valueSummary, isLabMode))}
-                          </p>
-                          <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[10.5px] text-[#716B60]">
-                            Source: {formatSourceDataset(ev.sourceDataset, isLabMode)} ·{' '}
-                            {formatTrustCeiling(ev.trust, isLabMode)}
-                          </p>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </DisclosureSection>
-
-              {/* 3. Supporting vs Constraining Evidence */}
-              <DisclosureSection
-                title="3 · Supporting vs. Constraining Evidence"
-                count={supCount + conCount}
+                indexLabel="02"
+                title="Supporting vs. Constraining"
+                count={totalSup + totalCon}
+                summaryHint={`+${totalSup} / −${totalCon}`}
                 defaultOpen
               >
                 <DualChannelComparator
                   mode="support_constraint"
-                  supportValue={supCount}
+                  supportValue={totalSup}
                   supportLabel="Supporting Signals"
-                  constraintValue={conCount}
+                  constraintValue={totalCon}
                   constraintLabel="Constraining Factors"
                   isLabMode={isLabMode}
                 />
 
-                {supCount > 0 && (
-                  <div className="space-y-1.5">
-                    {data.supportingVsConstraining.supporting.map((s, idx) => (
-                      <div
-                        key={idx}
-                        className="rounded-xl border border-[#477D64]/25 bg-[#477D64]/[0.05] px-3 py-2"
-                      >
+                {(supList.length > 0 || sliceSup.length > 0) && (
+                  <div className="divide-y divide-[#DED6C8]/80 border-t border-[#DED6C8]">
+                    {supList.map((s, idx) => (
+                      <div key={`sup-${idx}`} className="py-2">
                         <p className="font-semibold text-[#477D64]">✓ {s.label}</p>
-                        <p className="mt-0.5 text-[#716B60]">{humanizeCopyText(s.detail, isLabMode)}</p>
+                        <p className="mt-0.5 text-[#5C5449]">
+                          {humanizeCopyText(s.detail, isLabMode)}
+                        </p>
                       </div>
                     ))}
+                    {supList.length === 0 &&
+                      sliceSup.map((txt, idx) => (
+                        <div key={`sl-sup-${idx}`} className="py-1.5 text-[#477D64]">
+                          ✓ {humanizeCopyText(txt, isLabMode)}
+                        </div>
+                      ))}
                   </div>
                 )}
 
-                {conCount > 0 && (
-                  <div className="space-y-1.5">
-                    {data.supportingVsConstraining.constraining.map((c, idx) => (
-                      <div
-                        key={idx}
-                        className="rounded-xl border border-[#C47C6E]/35 bg-[#C47C6E]/[0.06] px-3 py-2"
-                      >
+                {(conList.length > 0 || sliceCon.length > 0) && (
+                  <div className="divide-y divide-[#DED6C8]/80 border-t border-[#DED6C8]">
+                    {conList.map((c, idx) => (
+                      <div key={`con-${idx}`} className="py-2">
                         <p className="font-semibold text-[#A65349]">− {c.label}</p>
-                        <p className="mt-0.5 text-[#716B60]">{humanizeCopyText(c.detail, isLabMode)}</p>
+                        <p className="mt-0.5 text-[#5C5449]">
+                          {humanizeCopyText(c.detail, isLabMode)}
+                        </p>
                       </div>
                     ))}
+                    {conList.length === 0 &&
+                      sliceCon.map((txt, idx) => (
+                        <div key={`sl-con-${idx}`} className="py-1.5 text-[#A65349]">
+                          − {humanizeCopyText(txt, isLabMode)}
+                        </div>
+                      ))}
                   </div>
                 )}
               </DisclosureSection>
 
-              {/* 4. Modification Ledger */}
+              {/* 3. Dispositor & Dependency Chain */}
               <DisclosureSection
-                title="4 · Modification & Residual Trail"
-                count={modificationEntries.length}
-                defaultOpen={modificationEntries.length > 0}
-              >
-                <ModificationLedgerView
-                  entries={modificationEntries}
-                  compact
-                  isLabMode={isLabMode}
-                  emptyMessage="No cancellation, attenuation, or independent compensation trails apply to this element."
-                />
-              </DisclosureSection>
-
-              {/* 5. Calculation Conventions & Limitations */}
-              <DisclosureSection
-                title="5 · Calculation Conventions & Limitations"
-                defaultOpen={
-                  data.dependabilityAndCaveats.issuesTriggered.length > 0 ||
-                  (isLabMode && data.dependabilityAndCaveats.oarRefs.length > 0)
+                indexLabel="03"
+                title="Dispositor & Dependency Chain"
+                summaryHint={
+                  hydrated.depEntry
+                    ? String(hydrated.depEntry.directDispositorSubject || 'Basin')
+                    : undefined
                 }
               >
-                <div className="rounded-xl border border-[#DED6C8] bg-[#FDFBF7] p-3 space-y-1.5">
-                  <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[11px] font-semibold text-[#302E29]">
-                    {isLabMode
-                      ? `Scale: ${data.mathematicalScaleRules.scaleRange}`
-                      : 'How Factors Are Measured'}
-                  </p>
-                  <p className="text-[#716B60] leading-relaxed">
-                    <span className="font-semibold text-[#302E29]">Independent Factors Preserved:</span>{' '}
-                    {isLabMode
-                      ? data.mathematicalScaleRules.compositeNote
-                      : 'Each astrological factor is kept on its own axis rather than blended into a single generic score.'}
-                  </p>
-                  {data.mathematicalScaleRules.guardRules.map((rule, i) => (
-                    <p key={i} className="text-[11px] text-[#716B60] leading-relaxed">
-                      • {humanizeCopyText(rule, isLabMode)}
-                    </p>
-                  ))}
-                </div>
+                {hydrated.depEntry ? (
+                  <div className="space-y-2.5">
+                    <div className="grid grid-cols-2 gap-2 border-b border-[#DED6C8] pb-2">
+                      <div>
+                        <span className="text-[10.5px] text-[#716B60]">Sign Dispositor</span>
+                        <p className="font-semibold text-[#302E29]">
+                          {String(hydrated.depEntry.directDispositorSubject || '—')}
+                        </p>
+                      </div>
+                      <div>
+                        <span className="text-[10.5px] text-[#716B60]">Star Lord (Nakshatra)</span>
+                        <p className="font-semibold text-[#302E29]">
+                          {String(hydrated.depEntry.nakshatraLordSubject || '—')}
+                        </p>
+                      </div>
+                    </div>
 
-                <div className="rounded-xl border border-[#B99A53]/30 bg-[#B99A53]/[0.07] p-3 space-y-1.5">
-                  {data.dependabilityAndCaveats.issuesTriggered.length === 0 &&
-                  data.dependabilityAndCaveats.sensitivityNotes.length === 0 ? (
-                    <p className="text-[#716B60]">No birth-data or boundary warnings triggered.</p>
+                    {asArr<string>(hydrated.depEntry.chainPathSubjects).length > 0 && (
+                      <div className="space-y-1">
+                        <span className="text-[10.5px] text-[#716B60]">
+                          Dependency Routing Chain
+                        </span>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {asArr<string>(hydrated.depEntry.chainPathSubjects).map(
+                            (step, idx, arr) => (
+                              <React.Fragment key={`${step}-${idx}`}>
+                                <button
+                                  type="button"
+                                  onClick={() => onInspectEntity(`planet:${step}`)}
+                                  className="min-h-[28px] rounded-md border border-[#DED6C8] bg-[#FDFBF7] px-2 py-0.5 font-medium text-[#302E29] hover:border-[#B8965A] cursor-pointer"
+                                >
+                                  {step}
+                                </button>
+                                {idx < arr.length - 1 && (
+                                  <span className="text-[#8B8275]">→</span>
+                                )}
+                              </React.Fragment>
+                            )
+                          )}
+                        </div>
+                      </div>
+                    )}
+
+                    {hydrated.depEntry.qualitativeSummary && (
+                      <p className="text-[11px] text-[#5C5449]">
+                        {String(hydrated.depEntry.qualitativeSummary)}
+                      </p>
+                    )}
+                  </div>
+                ) : hydrated.houseRec ? (
+                  <div className="space-y-1.5">
+                    <p className="text-[#5C5449]">
+                      Primary Bhavesha (House Ruler):{' '}
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onInspectEntity(
+                            `planet:${String(hydrated.houseRec?.bhaveshaSubject)}`
+                          )
+                        }
+                        className="font-semibold text-[#302E29] underline decoration-[#B8965A] underline-offset-4 cursor-pointer"
+                      >
+                        {String(hydrated.houseRec.bhaveshaSubject || '—')}
+                      </button>{' '}
+                      placed in H{String(hydrated.houseRec.bhaveshaPlacedInHouse ?? '—')}.
+                    </p>
+                    {asRec(hydrated.houseRec.cuspDetails).kpSubLord && (
+                      <p className="text-[11px] text-[#716B60]">
+                        KP Cuspal Sub-Lord:{' '}
+                        <strong className="text-[#302E29]">
+                          {String(asRec(hydrated.houseRec.cuspDetails).kpSubLord)}
+                        </strong>
+                      </p>
+                    )}
+                  </div>
+                ) : (
+                  <p className="text-[#716B60]">
+                    Open any planet or house to trace its full sign-lord and Nakshatra dependency chain.
+                  </p>
+                )}
+              </DisclosureSection>
+
+              {/* 4. Cross-Divisional Condition */}
+              <DisclosureSection
+                indexLabel="04"
+                title="Cross-Divisional Condition"
+                summaryHint={
+                  hydrated.vargaEntry
+                    ? `D9 ${String(hydrated.vargaEntry.d9Sign || '')}`
+                    : undefined
+                }
+              >
+                {hydrated.vargaEntry ? (
+                  <div className="space-y-2">
+                    <div className="grid grid-cols-2 divide-x divide-[#DED6C8] border-b border-[#DED6C8] pb-2">
+                      <div className="pr-3">
+                        <span className="text-[10.5px] text-[#716B60]">D1 Rashi Dignity</span>
+                        <p className="font-semibold text-[#302E29]">
+                          {String(hydrated.vargaEntry.d1Sign || '—')} ·{' '}
+                          {humanize(hydrated.vargaEntry.d1Dignity)}
+                        </p>
+                      </div>
+                      <div className="pl-3">
+                        <span className="text-[10.5px] text-[#716B60]">D9 Navamsa</span>
+                        <p className="font-semibold text-[#302E29]">
+                          {String(hydrated.vargaEntry.d9Sign || '—')} ·{' '}
+                          {humanize(hydrated.vargaEntry.d9Dignity)}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#5C5449]">
+                      <span className="capitalize">
+                        Classification: {humanize(hydrated.vargaEntry.divisionalClassification)}
+                      </span>
+                      {typeof hydrated.vargaEntry.vimshopakaRatio === 'number' && (
+                        <span className="font-['JetBrains_Mono',monospace] tabular-nums font-semibold text-[#302E29]">
+                          Vimshopaka {Math.round(hydrated.vargaEntry.vimshopakaRatio * 100)}%
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                ) : hydrated.isNode ? (
+                  <p className="text-[#716B60]">
+                    Lunar Nodes track D9 Navamsa congruence via Axis D9 rather than classical Varga dignity scores.
+                  </p>
+                ) : (
+                  <p className="text-[#716B60]">
+                    D1 vs. D9 Navamsa harmonic cross-comparison applies directly to individual Grahas.
+                  </p>
+                )}
+              </DisclosureSection>
+
+              {/* 5. House & Life Domain Influence */}
+              <DisclosureSection
+                indexLabel="05"
+                title="House & Life Domain Influence"
+                count={
+                  hydrated.responsibilities.length + hydrated.domainMatrix.length || undefined
+                }
+              >
+                {hydrated.planetRec ? (
+                  <div className="space-y-2.5">
+                    {asArr<number>(hydrated.footprint.occupiedHouses).length +
+                      asArr<number>(hydrated.footprint.governedHouses).length +
+                      asArr<number>(hydrated.footprint.aspectedHouses).length >
+                      0 && (
+                      <div className="flex flex-wrap gap-1.5">
+                        {asArr<number>(hydrated.footprint.occupiedHouses).map((h) => (
+                          <button
+                            key={`occ-${h}`}
+                            type="button"
+                            onClick={() => onInspectEntity(`house:${h}`)}
+                            className="rounded-md bg-[#477D64]/15 px-2 py-1 font-['JetBrains_Mono',monospace] text-[10.5px] font-semibold text-[#2F5946] cursor-pointer"
+                          >
+                            O · H{h}
+                          </button>
+                        ))}
+                        {asArr<number>(hydrated.footprint.governedHouses).map((h) => (
+                          <button
+                            key={`gov-${h}`}
+                            type="button"
+                            onClick={() => onInspectEntity(`house:${h}`)}
+                            className="rounded-md bg-[#1F2229] px-2 py-1 font-['JetBrains_Mono',monospace] text-[10.5px] font-semibold text-[#F4EFE6] cursor-pointer"
+                          >
+                            G · H{h}
+                          </button>
+                        ))}
+                        {asArr<number>(hydrated.footprint.aspectedHouses).map((h) => (
+                          <button
+                            key={`asp-${h}`}
+                            type="button"
+                            onClick={() => onInspectEntity(`house:${h}`)}
+                            className="rounded-md bg-[#B8965A]/20 px-2 py-1 font-['JetBrains_Mono',monospace] text-[10.5px] font-semibold text-[#8B6B35] cursor-pointer"
+                          >
+                            A · H{h}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+
+                    {hydrated.domainMatrix.length > 0 && (
+                      <div className="divide-y divide-[#DED6C8]/70 border-t border-[#DED6C8]">
+                        {hydrated.domainMatrix.map((dm, idx) => (
+                          <button
+                            key={idx}
+                            type="button"
+                            onClick={() =>
+                              onInspectEntity(`domain:${String(dm.domain)}`)
+                            }
+                            className="w-full py-1.5 flex items-center justify-between gap-2 text-left hover:text-[#B8965A] cursor-pointer"
+                          >
+                            <span className="font-medium capitalize text-[#302E29]">
+                              {humanize(dm.domain)}
+                            </span>
+                            <span className="font-['JetBrains_Mono',monospace] text-[10.5px] text-[#716B60] capitalize">
+                              {humanize(dm.deliverabilityStatus)}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+
+                    {hydrated.responsibilities.length > 0 && (
+                      <div className="space-y-1 text-[11px] text-[#5C5449]">
+                        {hydrated.responsibilities.slice(0, 4).map((r, i) => (
+                          <p key={i} className="capitalize">
+                            • {humanize(r.responsibilityKind)} →{' '}
+                            {String(r.targetFunctionRef || '').replace(/^domain:/, '')}
+                          </p>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                ) : hydrated.houseRec ? (
+                  <div className="space-y-2">
+                    <p className="text-[#5C5449]">
+                      Active Occupants:{' '}
+                      <strong className="text-[#302E29]">
+                        {asArr<string>(hydrated.houseRec.activeOccupants).join(', ') ||
+                          'Empty'}
+                      </strong>
+                    </p>
+                    {asArr<number>(hydrated.houseRec.connectedHouseNumbers).length > 0 && (
+                      <div className="flex flex-wrap gap-1.5">
+                        {asArr<number>(hydrated.houseRec.connectedHouseNumbers).map((hn) => (
+                          <button
+                            key={hn}
+                            type="button"
+                            onClick={() => onInspectEntity(`house:${hn}`)}
+                            className="rounded-md border border-[#DED6C8] bg-[#FDFBF7] px-2 py-0.5 font-['JetBrains_Mono',monospace] text-[10.5px] text-[#302E29] hover:border-[#B8965A] cursor-pointer"
+                          >
+                            H{hn}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                ) : hydrated.domainRec ? (
+                  <div className="divide-y divide-[#DED6C8]/70">
+                    {asArr(hydrated.domainRec.subfunctions).map((sf, i) => (
+                      <div key={i} className="py-1.5">
+                        <p className="font-medium text-[#302E29]">{String(sf.label)}</p>
+                        <p className="text-[11px] text-[#716B60]">
+                          {String(sf.supportChannelSummary || '')}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-[#716B60]">No direct house/domain mappings logged.</p>
+                )}
+              </DisclosureSection>
+
+              {/* 6. Yoga & Dosha Participation */}
+              <DisclosureSection
+                indexLabel="06"
+                title="Yoga & Dosha Participation"
+                count={hydrated.matchedYogas.length + hydrated.matchedDoshas.length}
+              >
+                {hydrated.matchedYogas.length === 0 &&
+                hydrated.matchedDoshas.length === 0 ? (
+                  <p className="text-[#716B60]">
+                    No named Yoga or Dosha configurations directly centered on this entity.
+                  </p>
+                ) : (
+                  <div className="divide-y divide-[#DED6C8]/80">
+                    {hydrated.matchedYogas.map((y, idx) => (
+                      <button
+                        key={`y-${idx}`}
+                        type="button"
+                        onClick={() =>
+                          y.entityRef && onInspectEntity(String(y.entityRef))
+                        }
+                        className="w-full py-2 text-left hover:bg-[#F7F4EE] cursor-pointer space-y-0.5"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-semibold text-[#477D64]">
+                            ✦ {String(y.name)}
+                          </span>
+                          <span className="font-['JetBrains_Mono',monospace] text-[10px] uppercase text-[#716B60]">
+                            {humanize(y.qualificationState)}
+                          </span>
+                        </div>
+                        {y.structuralSignificance && (
+                          <p className="text-[11px] text-[#5C5449]">
+                            {String(y.structuralSignificance)}
+                          </p>
+                        )}
+                      </button>
+                    ))}
+                    {hydrated.matchedDoshas.map((d, idx) => (
+                      <button
+                        key={`d-${idx}`}
+                        type="button"
+                        onClick={() =>
+                          d.entityRef && onInspectEntity(String(d.entityRef))
+                        }
+                        className="w-full py-2 text-left hover:bg-[#F7F4EE] cursor-pointer space-y-0.5"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-semibold text-[#A65349]">
+                            ◐ {String(d.name)}
+                          </span>
+                          <span className="font-['JetBrains_Mono',monospace] text-[10px] uppercase text-[#716B60]">
+                            {humanize(d.residualStatus || d.qualificationState)}
+                          </span>
+                        </div>
+                        {d.originalConditionSummary && (
+                          <p className="text-[11px] text-[#5C5449]">
+                            {String(d.originalConditionSummary)}
+                          </p>
+                        )}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </DisclosureSection>
+
+              {/* 7. Temporal Snapshot */}
+              <DisclosureSection
+                indexLabel="07"
+                title="Temporal Snapshot"
+                summaryHint={
+                  hydrated.activeDasha.mahadashaLord
+                    ? `${String(hydrated.activeDasha.mahadashaLord)} MD`
+                    : undefined
+                }
+              >
+                <div className="space-y-2">
+                  {hydrated.activeDasha.mahadashaLord && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DED6C8] pb-2">
+                      <span className="text-[#716B60]">Active Vimshottari Window</span>
+                      <span className="font-['JetBrains_Mono',monospace] text-[11px] font-semibold text-[#302E29]">
+                        {String(hydrated.activeDasha.mahadashaLord)} MD ·{' '}
+                        {String(hydrated.activeDasha.antardashaLord || '—')} AD
+                        {hydrated.activeDasha.pratyantardashaLord
+                          ? ` · ${String(hydrated.activeDasha.pratyantardashaLord)} PD`
+                          : ''}
+                      </span>
+                    </div>
+                  )}
+
+                  {hydrated.cars.length > 0 ? (
+                    <div className="divide-y divide-[#DED6C8]/70">
+                      {hydrated.cars.slice(0, 3).map((car, idx) => (
+                        <div key={idx} className="py-1.5 space-y-0.5">
+                          <p className="font-semibold text-[#302E29]">
+                            {String(car.name)}
+                          </p>
+                          <p className="text-[11px] text-[#5C5449]">
+                            {String(car.rationale || '')}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
                   ) : (
-                    <>
+                    <p className="text-[#716B60]">
+                      No direct temporal period or transit activation override noted for this entity today.
+                    </p>
+                  )}
+                </div>
+              </DisclosureSection>
+
+              {/* 8. Evidence & Calculation Trace (Level 4 Quiet Provenance) */}
+              <DisclosureSection
+                indexLabel="08"
+                title="Evidence & Calculation Trace"
+                count={(data?.evidenceObservations.length || 0) + modificationEntries.length}
+                defaultOpen={Boolean(
+                  data &&
+                    (data.dependabilityAndCaveats.issuesTriggered.length > 0 ||
+                      (isLabMode && data.dependabilityAndCaveats.oarRefs.length > 0))
+                )}
+                quiet
+              >
+                <div className="space-y-3">
+                  {modificationEntries.length > 0 && (
+                    <ModificationLedgerView
+                      entries={modificationEntries}
+                      compact
+                      isLabMode={isLabMode}
+                    />
+                  )}
+
+                  {data && data.evidenceObservations.length > 0 && (
+                    <div className="divide-y divide-[#DED6C8] border-t border-b border-[#DED6C8]">
+                      {data.evidenceObservations.map((ev) => {
+                        const codeLabel = formatEvidenceCode(ev.code, isLabMode);
+                        return (
+                          <div key={ev.evidenceId} className="py-2 space-y-0.5">
+                            <div className="flex items-start justify-between gap-2">
+                              <span className="font-semibold text-[#302E29]">
+                                {ev.label}
+                              </span>
+                              {codeLabel && (
+                                <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[10px] text-[#8B8275]">
+                                  {codeLabel}
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-[11px] text-[#5C5449]">
+                              {capitalizeSentence(humanizeCopyText(ev.valueSummary, isLabMode))}
+                            </p>
+                            <p className="font-['JetBrains_Mono',monospace] text-[10px] text-[#8B8275]">
+                              {formatSourceDataset(ev.sourceDataset, isLabMode)} ·{' '}
+                              {formatTrustCeiling(ev.trust, isLabMode)}
+                            </p>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {data && (
+                    <div className="space-y-1.5 text-[11px] text-[#716B60]">
+                      <p>
+                        <strong className="text-[#302E29]">Independent Axes (A08):</strong>{' '}
+                        {isLabMode
+                          ? data.mathematicalScaleRules.compositeNote
+                          : 'Each astrological factor stays on its own axis rather than blended into a generic average.'}
+                      </p>
+                      {data.metricDefinition.conventionBindings.length > 0 && (
+                        <p>
+                          Conventions:{' '}
+                          {data.metricDefinition.conventionBindings
+                            .map((b) => formatConventionBinding(b, isLabMode))
+                            .join(' · ')}
+                        </p>
+                      )}
                       {data.dependabilityAndCaveats.issuesTriggered.map((iss, i) => (
                         <p key={`iss-${i}`} className="flex items-start gap-1.5 text-[#302E29]">
-                          <ShieldAlert className="h-3.5 w-3.5 text-[#B99A53] shrink-0 mt-0.5" />
-                          <span className="min-w-0 flex-1 leading-relaxed">
-                            {humanizeCopyText(iss, isLabMode)}
-                          </span>
+                          <ShieldAlert className="h-3.5 w-3.5 text-[#B8965A] shrink-0 mt-0.5" />
+                          <span>{humanizeCopyText(iss, isLabMode)}</span>
                         </p>
                       ))}
-                      {data.dependabilityAndCaveats.sensitivityNotes.map((note, i) => (
-                        <p key={`sens-${i}`} className="text-[#716B60] leading-relaxed">
-                          • {humanizeCopyText(note, isLabMode)}
-                        </p>
-                      ))}
-                    </>
+                    </div>
                   )}
-                  {isLabMode && data.dependabilityAndCaveats.oarRefs.length > 0 && (
-                    <div className="flex flex-wrap items-center gap-1.5 pt-1.5">
-                      <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[10.5px] font-medium text-[#716B60]">
-                        Diagnostic Refs:
+
+                  {data && data.crossLinks.length > 0 && (
+                    <div className="space-y-1.5 pt-1">
+                      <span className="block text-[10px] font-semibold uppercase tracking-wider text-[#716B60]">
+                        Related Workspaces
                       </span>
-                      {data.dependabilityAndCaveats.oarRefs.map((ref) => (
-                        <button
-                          key={ref}
-                          type="button"
-                          onClick={() => onInspectEntity(ref.startsWith('oar:') ? ref : `oar:${ref}`)}
-                          className="inline-flex items-center rounded-md border border-dashed border-[#5D3A58]/50 bg-[#F6EEF4] px-1.5 py-0.5 font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10.5px] font-medium text-[#5D3A58] hover:border-[#5D3A58] transition-colors cursor-pointer"
-                        >
-                          {ref}
-                        </button>
-                      ))}
+                      <div className="divide-y divide-[#DED6C8] border-t border-[#DED6C8]">
+                        {data.crossLinks.map((link, idx) => {
+                          const fallbackRoute = sliceKeyToRoute(
+                            link.view as ChartIntelligenceSliceKey
+                          );
+                          const resolved = resolvePillarAndView(
+                            link.pillar || fallbackRoute.pillar,
+                            link.view || fallbackRoute.view
+                          );
+                          return (
+                            <button
+                              key={idx}
+                              type="button"
+                              onClick={() => {
+                                onCrossNavigate(
+                                  resolved.pillar.id,
+                                  resolved.view.id,
+                                  link.entityRef
+                                );
+                                if (link.entityRef) onInspectEntity(link.entityRef);
+                              }}
+                              className="flex min-h-[40px] w-full items-center justify-between gap-2 py-1.5 text-left hover:text-[#B8965A] cursor-pointer"
+                            >
+                              <span className="text-[11.5px] font-medium text-[#302E29] truncate">
+                                {link.label || resolved.view.label}
+                              </span>
+                              <ArrowUpRight className="h-3.5 w-3.5 text-[#B8965A] shrink-0" />
+                            </button>
+                          );
+                        })}
+                      </div>
                     </div>
                   )}
                 </div>
               </DisclosureSection>
-
-              {/* 6. Cross-Navigation Links (Normalized to 16-Category Taxonomy) */}
-              {data.crossLinks.length > 0 && (
-                <section className="space-y-2 pt-1 pb-4">
-                  <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[#716B60]">
-                    6 · Related Analytical Destinations
-                  </h3>
-                  <div className="grid grid-cols-1 gap-2">
-                    {data.crossLinks.map((link, idx) => {
-                      const fallbackRoute = sliceKeyToRoute(
-                        link.view as ChartIntelligenceSliceKey
-                      );
-                      const resolved = resolvePillarAndView(
-                        link.pillar || fallbackRoute.pillar,
-                        link.view || fallbackRoute.view
-                      );
-
-                      return (
-                        <button
-                          key={idx}
-                          type="button"
-                          onClick={() => {
-                            onCrossNavigate(resolved.pillar.id, resolved.view.id, link.entityRef);
-                            if (link.entityRef) {
-                              onInspectEntity(link.entityRef);
-                            }
-                          }}
-                          className="flex min-h-[42px] items-center justify-between gap-2 rounded-xl border border-[#DED6C8] bg-[#FDFBF7] px-3 py-2 text-left hover:border-[#A68B5E] hover:bg-[#E9DDC7]/35 transition-colors cursor-pointer"
-                        >
-                          <div className="min-w-0">
-                            <p className="text-xs font-semibold text-[#302E29] truncate">
-                              {link.label || resolved.view.label}
-                            </p>
-                            <p className="text-[10.5px] text-[#716B60] truncate">
-                              {resolved.pillar.label} / {resolved.view.label}
-                            </p>
-                          </div>
-                          <ArrowUpRight className="h-3.5 w-3.5 text-[#A68B5E] shrink-0" />
-                        </button>
-                      );
-                    })}
-                  </div>
-                </section>
-              )}
             </>
           )}
+        </div>
+
+        {/* TIER 3: Sticky Foundry Footer Action Bar */}
+        <div className="border-t border-[#DED6C8] bg-[#FDFBF7] px-4 py-3 sm:px-5 space-y-2.5 shrink-0">
+          {showPreviewLoginBanner && (
+            <div className="rounded-xl border border-[#B8965A]/50 bg-[#EBE5DA]/75 px-3 py-2.5 text-xs space-y-2">
+              <div className="flex items-start justify-between gap-2">
+                <p className="text-[#302E29] leading-snug">
+                  This is a preview — login to ask the Vedic Astrologer about{' '}
+                  <strong>{shortName}</strong> on your chart.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setShowPreviewLoginBanner(false)}
+                  aria-label="Dismiss preview notice"
+                  className="text-[#716B60] hover:text-[#302E29] cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  navigate('/app/login');
+                }}
+                className="w-full min-h-[40px] inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#4A453D] hover:bg-[#38342E] text-[#FAF7F2] font-medium transition-colors cursor-pointer"
+              >
+                <Sparkles className="w-3.5 h-3.5 text-[#B8965A]" />
+                <span>Login to Start Chatting</span>
+              </button>
+            </div>
+          )}
+
+          <div className="flex items-center gap-2.5">
+            {activeRef && toggleComparedEntity && (
+              <button
+                type="button"
+                disabled={pinDisabled}
+                onClick={() => toggleComparedEntity(activeRef)}
+                className={`min-h-[44px] flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors ${
+                  isPinned
+                    ? 'border-[#1F2229] bg-[#1F2229] text-[#F4EFE6] cursor-pointer'
+                    : pinDisabled
+                    ? 'border-[#DED6C8] text-[#8B8275]/60 cursor-not-allowed'
+                    : 'border-[#DED6C8] bg-[#FAF7F2] text-[#302E29] hover:border-[#B8965A] cursor-pointer'
+                }`}
+              >
+                <Pin className="h-3.5 w-3.5" />
+                <span className="truncate">
+                  {isPinned ? `Pinned (${comparedEntities.length}/3)` : `Compare ${shortName}`}
+                </span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={handleAskAstrologer}
+              className="min-h-[44px] flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#4A453D] hover:bg-[#38342E] px-3.5 py-2 text-xs font-semibold text-[#FAF7F2] transition-colors cursor-pointer"
+            >
+              <MessageSquare className="h-3.5 w-3.5 text-[#B8965A]" />
+              <span>Ask Astrologer</span>
+            </button>
+          </div>
         </div>
       </aside>
     </div>

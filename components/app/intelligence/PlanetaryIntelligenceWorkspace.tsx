@@ -1,20 +1,27 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowUpRight, Pin } from 'lucide-react';
+import { ArrowUpRight, ChevronDown, ChevronUp, Pin } from 'lucide-react';
 import AnalyticalDataGrid, { BlockedCellValue, type AnalyticalGridColumn } from './AnalyticalDataGrid';
 import AvailabilityStateBadge from './AvailabilityStateBadge';
 import CapacityIntegrityScatterplot, { type ScatterPoint } from './CapacityIntegrityScatterplot';
+import DualChannelComparator from './DualChannelComparator';
 import { useIntelligence } from './IntelligenceContext';
 import ModificationLedgerView, { type ModificationFlowEntry } from './ModificationLedgerView';
+import MultiaxisRadarChart, {
+  type RadarAxisDef,
+  type RadarEntitySeries,
+} from './MultiaxisRadarChart';
 import {
   ArchetypeMetadataStrip,
   ComparativeMatrixArchetype,
-  EntityExplorerArchetype,
 } from './PageArchetypeShells';
+import RankedBenchmarkStrip, {
+  type RankedBenchmarkItem,
+  type RankedExcludedItem,
+} from './RankedBenchmarkStrip';
 import VectorAxisStrip, { type VectorAxisItem } from './VectorAxisStrip';
 import { buildLabPlanetColumns } from './lab/LabComparisonColumn';
 import {
   formatMechanismLabel,
-  formatTrustCeiling,
   humanizeCopyText,
 } from './humanizeIntelligence';
 import {
@@ -129,9 +136,13 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
 
   const activeDestId = destination?.id || 'planetary-comparison-matrix';
 
-  // Default Planet Explorer to Saturn (Phase 3 Saturn Flagship Benchmark)
+  // Default Planet Explorer to Saturn (Phase 3 Flagship Benchmark)
   const [selectedPlanet, setSelectedPlanet] = useState<string>('Saturn');
-  const [explorerTab, setExplorerTab] = useState<ExplorerSubtabId>('overview');
+  const [overlayPlanets, setOverlayPlanets] = useState<string[]>([]);
+  const [overlayCleared, setOverlayCleared] = useState<boolean>(false);
+  const [selectedPhiAxisId, setSelectedPhiAxisId] = useState<string | null>(null);
+  const [showSixFoldAndLedger, setShowSixFoldAndLedger] = useState<boolean>(true);
+  const [explorerTab, setExplorerTab] = useState<ExplorerSubtabId>('dignity');
   const [matrixLens, setMatrixLens] = useState<
     'multidimensional' | 'authority' | 'deliverability' | 'classical'
   >('multidimensional');
@@ -153,13 +164,13 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
     }
   }, [allPlanetNames, selectedPlanet]);
 
-  // Lazy-load auxiliary slices only when Explorer tabs inspect them
+  // Auto-load auxiliary slices when entering Planet-by-Planet Explorer so Primary Dependency & Modifications populate immediately
   useEffect(() => {
     if (activeDestId !== 'planet-by-planet-explorer') return;
-    if (explorerTab === 'dependencies') void loadSlice('dispositors');
-    if (explorerTab === 'modifications') void loadSlice('modifications');
-    if (explorerTab === 'divisional') void loadSlice('vargas');
-  }, [activeDestId, explorerTab, loadSlice]);
+    void loadSlice('dispositors');
+    void loadSlice('modifications');
+    void loadSlice('vargas');
+  }, [activeDestId, loadSlice]);
 
   const dispositorsSlice = getCachedSlice('dispositors')?.data ?? null;
   const modificationsSlice = getCachedSlice('modifications')?.data ?? null;
@@ -232,6 +243,10 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
         bphsRatio: typeof sb.bphsUncappedRatio === 'number' ? Number(sb.bphsUncappedRatio) : null,
         passesBphsMin: typeof sb.passesBphsMin === 'boolean' ? sb.passesBphsMin : null,
         issue5Sensitive: Boolean(sb.issue5FlipsPassFail),
+        shadbalaSixFold:
+          p.shadbalaSixFold && typeof p.shadbalaSixFold === 'object'
+            ? (p.shadbalaSixFold as AnyRec)
+            : null,
         bavBindus: typeof bv.bavNatalSignBindus === 'number' ? Number(bv.bavNatalSignBindus) : null,
         vimshopakaPct:
           typeof bv.vimshopakaRatio === 'number' ? Math.round(Number(bv.vimshopakaRatio) * 100) : null,
@@ -294,6 +309,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
         bphsRatio: null,
         passesBphsMin: null,
         issue5Sensitive: false,
+        shadbalaSixFold: null as AnyRec | null,
         bavBindus: null,
         vimshopakaPct: null,
         role: lab ? 'Lunar Node (7D NCI)' : 'Lunar Node',
@@ -331,9 +347,98 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
   const activeRow =
     normalizedRows.all.find((r) => r.name === selectedPlanet) || normalizedRows.all[0];
 
+  const buildGrahaRadar = (
+    row: PlanetRow,
+    tone: 'charcoal' | 'support' | 'bronze' | 'slate' = 'charcoal'
+  ): { dimensionTag: string; axes: RadarAxisDef[]; series: RadarEntitySeries } => {
+    if (row.isNode) {
+      const axes: RadarAxisDef[] = row.nciDims.map((d) => {
+        const id = String(d.dimensionId);
+        return {
+          id,
+          label: NCI_HUMAN_LABELS[id] || String(d.dimensionKey || id),
+          shortLabel: (NCI_HUMAN_LABELS[id] || id).split(' ')[0],
+          description:
+            typeof d.detailSummary === 'string'
+              ? humanizeCopyText(d.detailSummary, lab)
+              : undefined,
+        };
+      });
+      const values: Record<string, number | null> = {};
+      for (const d of row.nciDims) {
+        values[String(d.dimensionId)] =
+          typeof d.scalarValue === 'number' && Number.isFinite(d.scalarValue)
+            ? Number(d.scalarValue)
+            : null;
+      }
+      return {
+        dimensionTag: '7D NCI',
+        axes,
+        series: {
+          id: row.entityRef,
+          entityRef: row.entityRef,
+          label: row.name,
+          subtitle: `${row.sign} · H${row.house ?? '—'}`,
+          values,
+          tone,
+        },
+      };
+    }
+
+    const PHI_PLAIN: Record<string, string> = {
+      'PH-D01': 'Intrinsic Capacity',
+      'PH-D02': 'Positional Integrity',
+      'PH-D03': 'Operating Condition',
+      'PH-D04': 'Dependency Integrity',
+      'PH-D05': 'Divisional Support',
+    };
+    const axes: RadarAxisDef[] = row.phiDims.map((d) => {
+      const id = normalizeDimId(d.dimensionId);
+      const label = lab
+        ? `${id} · ${String(d.dimensionKey || PHI_PLAIN[id] || id)}`
+        : PHI_PLAIN[id] || String(d.dimensionKey || id);
+      return {
+        id,
+        label,
+        shortLabel: (PHI_PLAIN[id] || String(d.dimensionKey || id)).split(' ')[0],
+        description:
+          typeof d.detailSummary === 'string'
+            ? humanizeCopyText(d.detailSummary, lab)
+            : undefined,
+      };
+    });
+    const values: Record<string, number | null> = {};
+    const formattedValues: Record<string, string | null> = {};
+    for (const d of row.phiDims) {
+      const id = normalizeDimId(d.dimensionId);
+      values[id] =
+        typeof d.scalarValue === 'number' && Number.isFinite(d.scalarValue)
+          ? Number(d.scalarValue)
+          : null;
+      formattedValues[id] =
+        typeof d.displayValue === 'string' && d.displayValue
+          ? d.displayValue
+          : null;
+    }
+    return {
+      dimensionTag: '5D PHI',
+      axes,
+      series: {
+        id: row.entityRef,
+        entityRef: row.entityRef,
+        label: row.name,
+        subtitle: `${row.sign} · H${row.house ?? '—'}`,
+        values,
+        formattedValues,
+        tone,
+      },
+    };
+  };
+
   const openPlanetExplorer = (planetName: string) => {
     setSelectedPlanet(planetName);
-    setExplorerTab('overview');
+    setSelectedPhiAxisId(null);
+    setExplorerTab('dignity');
     onNavigateView('planets', 'planet-by-planet-explorer');
   };
 
@@ -678,7 +783,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
   );
 
   // ═════════════════════════════════════════════════════════════════════════════
-  // VIEW A: PLANET-BY-PLANET EXPLORER (Saturn Flagship Benchmark + 10 Sub-Tabs)
+  // VIEW A: PLANET-BY-PLANET EXPLORER (Koyfin-Style Comparative Tearsheet + Explorer)
   // ═════════════════════════════════════════════════════════════════════════════
   if (activeDestId === 'planet-by-planet-explorer' && activeRow) {
     const isSaturn = activeRow.name === 'Saturn';
@@ -721,14 +826,26 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
     const activeFpRow = fpMatrix.find((r) => String(r.planet) === activeRow.name);
     const activeFpRec = asRec(activeRow.raw.houseFootprint);
 
-    // Dependencies slice matching active planet
+    // Dependencies slice matching active planet + lookup map for 9-planet table
     const dispD1 = asRec(dispositorsSlice?.d1Dispositor);
-    const subjDep = asArr(dispD1.subjectDependencies).find(
-      (s) => String(s.subject) === activeRow.name
-    );
+    const subjectDepsList = asArr(dispD1.subjectDependencies);
+    const subjDep = subjectDepsList.find((s) => String(s.subject) === activeRow.name);
+    const depByPlanet = new Map<string, AnyRec>();
+    for (const s of subjectDepsList) {
+      if (s.subject) depByPlanet.set(String(s.subject), s);
+    }
 
-    // Modifications slice filtered to active planet
-    const pmlEntries: ModificationFlowEntry[] = asArr(modificationsSlice?.pmlEntries)
+    // Modifications slice filtered to active planet + counts per planet
+    const allPmlRaw = asArr(modificationsSlice?.pmlEntries);
+    const pmlCountByPlanet = new Map<string, number>();
+    for (const row of normalizedRows.all) {
+      const cnt = allPmlRaw.filter((e) =>
+        String(e.targetEntityId || '').toLowerCase().includes(row.name.toLowerCase())
+      ).length;
+      pmlCountByPlanet.set(row.name, cnt);
+    }
+
+    const pmlEntries: ModificationFlowEntry[] = allPmlRaw
       .filter((e) =>
         String(e.targetEntityId || '').toLowerCase().includes(activeRow.name.toLowerCase())
       )
@@ -737,12 +854,11 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
         entityRef: activeRow.entityRef,
         entityLabel: activeRow.name,
         mechanismLabel: formatMechanismLabel(String(e.ruleId || e.mechanismType), lab),
-        mechanismType:
-          String(e.mechanismType).includes('compensation')
-            ? 'I06_independent_compensation'
-            : String(e.mechanismType).includes('attenuat')
-            ? 'attenuation'
-            : 'I05_cancellation',
+        mechanismType: String(e.mechanismType).includes('compensation')
+          ? 'I06_independent_compensation'
+          : String(e.mechanismType).includes('attenuat')
+          ? 'attenuation'
+          : 'I05_cancellation',
         originalCondition: { statusLabel: String(e.originalState || 'Baseline') },
         reinforcementOrCancellation: {
           applied: !String(e.mechanismType).includes('compensation'),
@@ -761,7 +877,10 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
           summary: humanizeCopyText(String(e.resultingState || ''), lab),
         },
         residualState: {
-          statusLabel: humanizeCopyText(String(e.resultingState || 'Preserved with qualifier'), lab),
+          statusLabel: humanizeCopyText(
+            String(e.resultingState || 'Preserved with qualifier'),
+            lab
+          ),
         },
       }));
 
@@ -771,826 +890,1029 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
     );
     const divisionsList = asArr(vargasSlice?.divisions);
 
-    // Hero Header Banner: Bespoke Saturn Cosmic Artwork vs Clean Astronomical Dark Orb for other 8
-    const heroBanner = (
-      <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#1F2229] to-[#292D36] text-[#F4EFE6] border border-[#302E29]/20">
-        {isSaturn && !saturnImgFailed ? (
-          <>
-            <img
-              src="/assets/intelligence/saturn-banner.jpg"
-              alt="Saturn cosmic observatory banner with aged brass ring lighting"
-              referrerPolicy="no-referrer"
-              onError={() => setSaturnImgFailed(true)}
-              className="absolute inset-0 h-full w-full object-cover object-right opacity-90 pointer-events-none select-none"
-            />
-            <div
-              aria-hidden="true"
-              className="absolute inset-0 bg-gradient-to-r from-[#1F2229] via-[#1F2229]/88 to-[#292D36]/30 pointer-events-none"
-            />
-          </>
-        ) : (
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute right-6 top-1/2 -translate-y-1/2 opacity-20 hidden sm:block"
-          >
-            <svg width="210" height="210" viewBox="0 0 210 210" fill="none">
-              <circle cx="105" cy="105" r="92" stroke="#B8965A" strokeWidth="0.8" strokeDasharray="3 5" />
-              <circle cx="105" cy="105" r="64" stroke="#F4EFE6" strokeWidth="0.7" strokeOpacity="0.5" />
-              <circle cx="105" cy="105" r="34" stroke="#B8965A" strokeWidth="1.2" />
-              <text
-                x="105"
-                y="117"
-                textAnchor="middle"
-                fontSize="38"
-                fill="#B8965A"
-                fontFamily="serif"
-              >
-                {glyphInfo.symbol}
-              </text>
-            </svg>
-          </div>
-        )}
-
-        <div className="relative z-10 p-5 sm:p-7 space-y-5">
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div className="max-w-xl space-y-1.5">
-              <p className="text-[11px] font-medium uppercase tracking-wider text-[#B8965A]">
-                {isSaturn
-                  ? 'Flagship Planetary Dossier · Shani (Saturn)'
-                  : `${
-                      activeRow.isNode ? (lab ? 'Lunar Node (7D NCI)' : 'Lunar Node') : 'Classical Graha'
-                    } · ${glyphInfo.sanskrit}`}
-              </p>
-              <div className="flex items-baseline gap-3">
-                <span className="text-3xl sm:text-4xl text-[#B8965A]" aria-hidden="true">
-                  {glyphInfo.symbol}
-                </span>
-                <h2 className="ci-display text-2xl sm:text-[32px] font-semibold tracking-tight text-[#F4EFE6]">
-                  {activeRow.name} Intelligence
-                </h2>
-              </div>
-              <p className="text-[13px] text-[#F4EFE6]/80 leading-relaxed">{glyphInfo.tagline}</p>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
-              {(() => {
-                const isPinned = comparedEntities.includes(activeRow.entityRef);
-                const disabled = !isPinned && comparedEntities.length >= 3;
-                return (
-                  <button
-                    type="button"
-                    disabled={disabled}
-                    onClick={() => toggleComparedEntity(activeRow.entityRef)}
-                    className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-medium transition-colors whitespace-nowrap ${
-                      isPinned
-                        ? 'border-[#B8965A] bg-[#B8965A]/20 text-[#F4EFE6] cursor-pointer'
-                        : disabled
-                        ? 'border-white/10 bg-[#1F2229]/40 text-[#F4EFE6]/40 cursor-not-allowed'
-                        : 'border-white/20 bg-[#1F2229]/60 text-[#F4EFE6]/90 hover:border-[#B8965A] cursor-pointer'
-                    }`}
-                  >
-                    <Pin className="h-3.5 w-3.5 text-[#B8965A]" />
-                    <span>{isPinned ? 'Pinned to Compare' : 'Pin to Compare'}</span>
-                  </button>
-                );
-              })()}
-              {comparedEntities.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => onNavigateView('workspace', 'compare-entities')}
-                  className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-[#B8965A]/45 bg-[#1F2229]/70 px-3 py-2 text-xs font-medium text-[#B8965A] hover:border-[#B8965A] cursor-pointer whitespace-nowrap"
-                >
-                  Compare ({comparedEntities.length}/3) →
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => onInspectEntity(activeRow.entityRef)}
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#B8965A]/45 bg-[#1F2229]/70 px-3.5 py-2 text-xs font-medium text-[#F4EFE6] hover:border-[#B8965A] hover:bg-[#1F2229] transition-colors cursor-pointer shrink-0 whitespace-nowrap"
-              >
-                <span>Inspect Full Lineage</span>
-                <ArrowUpRight className="h-3.5 w-3.5 text-[#B8965A]" />
-              </button>
-            </div>
-          </div>
-
-          {/* Key At-A-Glance Metrics Row */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1">
-            <div className="rounded-2xl border border-white/10 bg-[#1F2229]/75 px-3.5 py-2.5 backdrop-blur-sm">
-              <p className="text-[10.5px] text-[#F4EFE6]/65">D1 Position</p>
-              <p className="mt-0.5 ci-display text-[15px] font-semibold text-[#F4EFE6]">
-                {activeRow.fullSign} · H{activeRow.house ?? '—'}
-              </p>
-              <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[11px] text-[#B8965A]">
-                {activeRow.dms}
-              </p>
-            </div>
-
-            <div className="rounded-2xl border border-white/10 bg-[#1F2229]/75 px-3.5 py-2.5 backdrop-blur-sm">
-              <p className="text-[10.5px] text-[#F4EFE6]/65">Nakshatra & Pada</p>
-              <p className="mt-0.5 ci-display text-[15px] font-semibold text-[#F4EFE6] truncate">
-                {activeRow.nakshatra}
-                {activeRow.pada != null ? ` P${activeRow.pada}` : ''}
-              </p>
-              <p className="text-[11px] text-[#F4EFE6]/70 truncate">
-                Star Lord: {activeRow.nakshatraLord}
-              </p>
-            </div>
-
-            <div className="rounded-2xl border border-white/10 bg-[#1F2229]/75 px-3.5 py-2.5 backdrop-blur-sm">
-              <p className="text-[10.5px] text-[#F4EFE6]/65">
-                {activeRow.isNode ? 'Strength Model' : 'Shadbala & BPHS'}
-              </p>
-              <p className="mt-0.5 font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[15px] font-semibold text-[#F4EFE6]">
-                {activeRow.isNode
-                  ? 'Node N/A'
-                  : activeRow.shadbalaRupas != null
-                  ? `${activeRow.shadbalaRupas.toFixed(2)} R`
-                  : 'Unavailable'}
-              </p>
-              <p className="text-[11px] text-[#B8965A]">
-                {activeRow.isNode
-                  ? lab
-                    ? '7D Nodal Condition'
-                    : 'Nodal Condition Axis'
-                  : activeRow.bphsRatio != null
-                  ? `${activeRow.bphsRatio.toFixed(2)}× BPHS ${activeRow.passesBphsMin ? '✓' : '▲'}`
-                  : 'Awaiting Rupas'}
-              </p>
-            </div>
-
-            <div className="rounded-2xl border border-white/10 bg-[#1F2229]/75 px-3.5 py-2.5 backdrop-blur-sm">
-              <p className="text-[10.5px] text-[#F4EFE6]/65">Dignity & Channels</p>
-              <p className="mt-0.5 ci-display text-[15px] font-semibold text-[#F4EFE6] truncate">
-                {activeRow.dignity}
-              </p>
-              <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[11px] text-[#F4EFE6]/75">
-                {activeRow.isNode
-                  ? `Mean/True Isolated`
-                  : `+${activeRow.supportingCount ?? 0} Support · −${activeRow.constrainingCount ?? 0} Strain`}
-              </p>
-            </div>
-          </div>
-        </div>
-      </section>
+    // Build 1 + optional 2nd/3rd radar overlay series
+    const primaryRadar = buildGrahaRadar(activeRow, 'charcoal');
+    const compatibleOverlayCandidates = normalizedRows.all.filter(
+      (p) => p.name !== activeRow.name && p.isNode === activeRow.isNode
     );
+    const pinnedCompatibleRows = compatibleOverlayCandidates.filter((p) =>
+      comparedEntities.includes(p.entityRef)
+    );
+    const manualOverlayRows = overlayPlanets
+      .map((name) => compatibleOverlayCandidates.find((p) => p.name === name))
+      .filter((r): r is PlanetRow => Boolean(r));
+    const activeOverlayRows = (
+      manualOverlayRows.length > 0
+        ? manualOverlayRows
+        : overlayCleared
+        ? []
+        : pinnedCompatibleRows
+    ).slice(0, 2);
 
-    // 9-Graha Selector Strip + 10 Investigative Sub-Tabs
-    const selectorStrip = (
-      <div className="space-y-3">
-        <div className="flex flex-wrap items-center gap-1.5">
-          {normalizedRows.all.map((p) => {
-            const active = p.name === activeRow.name;
-            const g = GRAHA_GLYPHS[p.name];
-            return (
+    const radarSeries: RadarEntitySeries[] = [
+      primaryRadar.series,
+      ...activeOverlayRows.map(
+        (ov, idx) => buildGrahaRadar(ov, idx === 0 ? 'bronze' : 'slate').series
+      ),
+    ];
+
+    const toggleOverlayCandidate = (name: string) => {
+      setOverlayCleared(false);
+      setOverlayPlanets((prev) => {
+        if (prev.includes(name)) {
+          const next = prev.filter((n) => n !== name);
+          if (next.length === 0) setOverlayCleared(true);
+          return next;
+        }
+        return [...prev, name].slice(-2);
+      });
+    };
+
+    const dignityDotCls = (row: PlanetRow) => {
+      if (row.isNode) return 'bg-[#5C6E7C]';
+      const d = row.dignity.toLowerCase();
+      if (d.includes('exalt') || d.includes('own') || d.includes('swakshetra') || d.includes('moola') || d.includes('friend')) {
+        return 'bg-[#477D64]';
+      }
+      if (d.includes('debilit') || d.includes('enemy') || row.isGandanta || row.isCombust) {
+        return 'bg-[#A65349]';
+      }
+      return 'bg-[#B8965A]';
+    };
+
+    // 6-fold Shadbala sub-components
+    const sixFold = activeRow.shadbalaSixFold;
+    const sixFoldRows = sixFold
+      ? [
+          { key: 'sthana', label: 'Sthana (Positional)', val: typeof sixFold.sthanaBala === 'number' ? sixFold.sthanaBala : null, max: 240 },
+          { key: 'dig', label: 'Dig (Directional)', val: typeof sixFold.digBala === 'number' ? sixFold.digBala : null, max: 60 },
+          { key: 'kala', label: 'Kala (Temporal)', val: typeof sixFold.kalaBala === 'number' ? sixFold.kalaBala : null, max: 180 },
+          { key: 'cheshta', label: 'Cheshta (Motional)', val: typeof sixFold.cheshtaBala === 'number' ? sixFold.cheshtaBala : null, max: 60 },
+          { key: 'naisargika', label: 'Naisargika (Natural)', val: typeof sixFold.naisargikaBala === 'number' ? sixFold.naisargikaBala : null, max: 60 },
+          { key: 'drik', label: 'Drik (Aspectual)', val: typeof sixFold.drikBala === 'number' ? sixFold.drikBala : null, max: 100 },
+        ]
+      : [];
+
+    // Bottom Comparative 9-Planet Matrix Columns (synced with tearsheet & inspector)
+    const explorerTableColumns: AnalyticalGridColumn<PlanetRow>[] = [
+      {
+        key: 'name',
+        label: 'Graha',
+        sticky: true,
+        sortValue: (r) => r.name,
+        render: (r) => {
+          const isPinned = comparedEntities.includes(r.entityRef);
+          const isCurrent = r.name === activeRow.name;
+          return (
+            <div className="flex items-center justify-between gap-2 min-w-[140px]">
+              <span className={`font-semibold ${isCurrent ? 'text-[#B8965A]' : 'text-[#302E29]'}`}>
+                <span className="mr-1.5 text-[#A68B5E]">{GRAHA_GLYPHS[r.name]?.symbol || '●'}</span>
+                {r.name}
+              </span>
               <button
-                key={p.name}
                 type="button"
-                onClick={() => setSelectedPlanet(p.name)}
-                className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-                  active
-                    ? 'bg-[#37342E] text-[#F7F4EE]'
-                    : 'bg-[#EBE5DA]/80 text-[#302E29] hover:bg-[#E9DDC7]'
+                onClick={(e) => {
+                  e.stopPropagation();
+                  toggleComparedEntity(r.entityRef);
+                }}
+                aria-label={isPinned ? `Unpin ${r.name}` : `Pin ${r.name} to compare`}
+                className={`inline-flex h-6 w-6 items-center justify-center rounded-md border transition-colors cursor-pointer ${
+                  isPinned
+                    ? 'border-[#B8965A] bg-[#B8965A]/20 text-[#302E29]'
+                    : 'border-[#DED6C8] text-[#716B60] hover:border-[#B8965A]'
                 }`}
               >
-                <span aria-hidden="true" className={active ? 'text-[#B8965A]' : 'text-[#A68B5E]'}>
-                  {g?.symbol || '●'}
+                <Pin className="h-3 w-3" />
+              </button>
+            </div>
+          );
+        },
+      },
+      {
+        key: 'sign',
+        label: 'Sign & Deg',
+        sortValue: (r) => r.fullSign,
+        render: (r) => (
+          <span>
+            {r.sign}{' '}
+            <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[11px] text-[#716B60]">
+              {r.dms}
+            </span>
+          </span>
+        ),
+      },
+      {
+        key: 'house',
+        label: 'House',
+        align: 'right',
+        numeric: true,
+        sortValue: (r) => (r.house != null ? Number(r.house) : null),
+        render: (r) => (
+          <span className="font-['JetBrains_Mono',monospace] tabular-nums">
+            {r.house != null ? `H${r.house}` : '—'}
+          </span>
+        ),
+      },
+      {
+        key: 'lordship',
+        label: 'Lordship / Role',
+        sortValue: (r) => r.role,
+        render: (r) => (
+          <span className="text-[11.5px] capitalize text-[#5C5449]">
+            {r.isNode
+              ? 'Chaya Node'
+              : r.governedHouses.length > 0
+              ? `H${r.governedHouses.join(', H')} · ${r.role}`
+              : r.role}
+          </span>
+        ),
+      },
+      {
+        key: 'dignity',
+        label: 'D1 / D9 Dignity',
+        sortValue: (r) => r.dignity,
+        render: (r) => (
+          <span className="text-[11.5px]">
+            {r.dignity}
+            {r.d9Sign !== '—' ? ` · D9 ${r.d9Sign}` : ''}
+            {r.isVargottama ? ' · Vargottama' : ''}
+          </span>
+        ),
+      },
+      {
+        key: 'shadbalaRatio',
+        label: 'Shadbala (×)',
+        align: 'right',
+        numeric: true,
+        sortValue: (r) => r.bphsRatio,
+        render: (r) =>
+          r.isNode ? (
+            <BlockedCellValue label="Node N/A" />
+          ) : r.bphsRatio != null ? (
+            <span
+              className={`font-['JetBrains_Mono',monospace] tabular-nums font-semibold ${
+                r.bphsRatio >= 1 ? 'text-[#477D64]' : 'text-[#A65349]'
+              }`}
+            >
+              {r.bphsRatio.toFixed(2)}×
+            </span>
+          ) : (
+            <BlockedCellValue label="N/A" />
+          ),
+      },
+      {
+        key: 'dependency',
+        label: 'Primary Dependency',
+        sortValue: (r) => {
+          const dep = depByPlanet.get(r.name);
+          return dep ? String(dep.directDispositorSubject || '') : '';
+        },
+        render: (r) => {
+          const dep = depByPlanet.get(r.name);
+          if (!dep) {
+            return <span className="text-[11px] text-[#716B60]">{r.nakshatraLord} star</span>;
+          }
+          const direct = String(dep.directDispositorSubject || 'Self');
+          const hops = Number(dep.hopsToTerminalBasin ?? 0);
+          return (
+            <span className="text-[11.5px] text-[#5C5449]">
+              Via <strong className="text-[#302E29]">{direct}</strong>
+              {hops > 0 ? ` (${hops}h)` : dep.isInCycle ? ' (Cycle)' : ' (Sink)'}
+            </span>
+          );
+        },
+      },
+      {
+        key: 'conditions',
+        label: 'Active Conditions',
+        render: (r) => {
+          const pmlCnt = pmlCountByPlanet.get(r.name) ?? 0;
+          const tags = [
+            r.isRetrograde && !r.isNode ? 'Vakri' : null,
+            r.isCombust ? 'Combust' : null,
+            r.isGandanta ? 'Gandanta' : null,
+            pmlCnt > 0 ? `${pmlCnt} PML` : null,
+            r.linkedCirs > 0 ? `${r.linkedCirs} CIR` : null,
+          ].filter(Boolean);
+          return (
+            <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[11px] text-[#716B60]">
+              {!r.isNode && (
+                <span className="mr-1.5">
+                  <span className="text-[#477D64]">+{r.supportingCount ?? 0}</span>/
+                  <span className="text-[#A65349]">−{r.constrainingCount ?? 0}</span>
                 </span>
-                <span>{p.name}</span>
-                {p.isNode && (
-                  <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[10px] opacity-75">
-                    {lab ? '7D' : 'Node'}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
+              )}
+              {tags.length > 0 ? tags.join(' · ') : r.isNode ? 'Nodal Axis' : 'Clear'}
+            </span>
+          );
+        },
+      },
+    ];
 
-        <div className="flex items-center gap-1 overflow-x-auto border-t border-[#DED6C8] pt-2.5 pb-0.5">
-          {EXPLORER_SUBTABS.map((t) => {
-            const active = t.id === explorerTab;
-            return (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => setExplorerTab(t.id)}
-                className={`rounded-lg px-2.5 py-1.5 text-[12px] font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-                  active
-                    ? 'bg-[#E9DDC7] text-[#302E29] font-semibold'
-                    : 'text-[#716B60] hover:bg-[#EBE5DA]/60 hover:text-[#302E29]'
-                }`}
-              >
-                {t.label}
-              </button>
-            );
-          })}
-        </div>
-      </div>
+    const explorerSubtabsSecondary = EXPLORER_SUBTABS.filter(
+      (t) => t.id !== 'overview' && t.id !== 'health' && t.id !== 'modifications'
     );
 
     return (
       <div className="space-y-5">
         {viewJumpStrip}
-        <EntityExplorerArchetype
-          hero={heroBanner}
-          selectorStrip={selectorStrip}
-          metadata={[
-            { label: 'Active Graha', value: activeRow.name },
-            {
-              label: 'Model',
-              value: lab
-                ? activeRow.isNode
-                  ? '7D NCI (Node)'
-                  : '5D PHI + 10D PAI'
-                : activeRow.isNode
-                ? '7-Axis Nodal Profile'
-                : '5-Axis Health & 10-Axis Authority',
-            },
-            { label: 'Ceiling', value: formatTrustCeiling(activeRow.trustCeiling, lab), mono: true },
-            { label: 'Scoring Basis', value: 'Independent Vector Axes' },
-          ]}
-        >
-          {/* Subtab 1: Overview */}
-          {explorerTab === 'overview' && (
-            <div className="space-y-4">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <h3 className="ci-display text-[16px] font-semibold text-[#302E29]">
-                      Functional Orientation & Placement
-                    </h3>
-                    {activeRow.isNode ? (
-                      <AvailabilityStateBadge
-                        state="provisional"
-                        label={lab ? '7D Nodal Model' : 'Nodal Profile'}
-                        compact
-                      />
-                    ) : (
-                      <span className="inline-flex items-center gap-1 rounded-md border border-[#477D64]/30 bg-[#477D64]/10 px-2 py-0.5 text-[11px] font-medium text-[#477D64] shrink-0">
-                        ✓ Classical Measured
-                      </span>
-                    )}
-                  </div>
-                  <dl className="grid grid-cols-2 gap-3 text-xs">
-                    <div>
-                      <dt className="text-[#716B60]">Functional Role</dt>
-                      <dd className="mt-0.5 font-medium text-[#302E29] capitalize">{activeRow.role}</dd>
-                    </div>
-                    <div>
-                      <dt className="text-[#716B60]">Governed Houses</dt>
-                      <dd className="mt-0.5 font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums font-medium text-[#302E29]">
-                        {activeRow.isNode
+
+        {/* ══ 1. TOP COMPARATIVE RAIL: 9-GRAHA SELECTOR WITH DIGNITY DOT, SHADBALA RATIO & PIN ══ */}
+        <section className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-3 sm:p-3.5 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="text-[10.5px] font-bold uppercase tracking-wider text-[#302E29]">
+                9-Graha Comparative Selector Rail
+              </p>
+              <p className="text-[11px] text-[#716B60]">
+                Select any planet to inspect its tearsheet · Pin up to 3 to overlay &amp; compare ({comparedEntities.length}/3 pinned)
+              </p>
+            </div>
+            {comparedEntities.length > 0 && (
+              <button
+                type="button"
+                onClick={() => onNavigateView('workspace', 'compare-entities')}
+                className="min-h-[36px] rounded-lg border border-[#B8965A]/50 bg-[#FAF7F2] px-2.5 py-1 text-[11px] font-semibold text-[#302E29] hover:border-[#302E29] cursor-pointer"
+              >
+                Open Compare ({comparedEntities.length}/3) →
+              </button>
+            )}
+          </div>
+
+          <div className="flex items-stretch gap-1.5 overflow-x-auto pb-1">
+            {normalizedRows.all.map((p) => {
+              const active = p.name === activeRow.name;
+              const isPinned = comparedEntities.includes(p.entityRef);
+              const disablePin = !isPinned && comparedEntities.length >= 3;
+              const g = GRAHA_GLYPHS[p.name];
+              return (
+                <div
+                  key={p.name}
+                  className={`flex items-center rounded-xl border transition-colors shrink-0 ${
+                    active
+                      ? 'border-[#1F2229] bg-[#1F2229] text-[#F4EFE6]'
+                      : isPinned
+                      ? 'border-[#B8965A] bg-[#EBE5DA]/90 text-[#302E29]'
+                      : 'border-[#DED6C8] bg-[#FAF7F2] text-[#302E29] hover:border-[#B8965A]'
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedPlanet(p.name);
+                      setSelectedPhiAxisId(null);
+                    }}
+                    className="flex min-h-[44px] items-center gap-2 px-3 py-1.5 text-left cursor-pointer"
+                  >
+                    <span className={`h-2 w-2 rounded-full shrink-0 ${dignityDotCls(p)}`} />
+                    <span className={`text-base ${active ? 'text-[#B8965A]' : 'text-[#A68B5E]'}`}>
+                      {g?.symbol || '●'}
+                    </span>
+                    <div className="leading-tight">
+                      <span className="block text-xs font-semibold whitespace-nowrap">{p.name}</span>
+                      <span
+                        className={`block font-['JetBrains_Mono',monospace] tabular-nums text-[10px] ${
+                          active ? 'text-[#F4EFE6]/75' : 'text-[#716B60]'
+                        }`}
+                      >
+                        {p.isNode
                           ? 'Node N/A'
-                          : activeRow.governedHouses.length > 0
-                          ? activeRow.governedHouses.map((h) => `H${h}`).join(', ')
-                          : 'None'}
-                      </dd>
+                          : p.bphsRatio != null
+                          ? `${p.bphsRatio.toFixed(2)}×`
+                          : `H${p.house ?? '—'}`}
+                      </span>
                     </div>
-                    <div>
-                      <dt className="text-[#716B60]">KP Sub-Lord</dt>
-                      <dd className="mt-0.5 font-medium text-[#302E29]">{activeRow.kpSubLord}</dd>
-                    </div>
-                    <div>
-                      <dt className="text-[#716B60]">D9 Navamsa Sign</dt>
-                      <dd className="mt-0.5 font-medium text-[#302E29]">
-                        {activeRow.d9Sign} ({activeRow.d9Dignity})
-                      </dd>
-                    </div>
-                  </dl>
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={disablePin}
+                    onClick={() => toggleComparedEntity(p.entityRef)}
+                    title={isPinned ? `Unpin ${p.name}` : `Pin ${p.name} to compare`}
+                    aria-label={isPinned ? `Unpin ${p.name}` : `Pin ${p.name} to compare`}
+                    className={`min-h-[44px] min-w-[34px] flex items-center justify-center border-l px-1.5 transition-colors ${
+                      active ? 'border-white/10' : 'border-[#DED6C8]'
+                    } ${
+                      isPinned
+                        ? 'text-[#B8965A] cursor-pointer'
+                        : disablePin
+                        ? 'opacity-30 cursor-not-allowed'
+                        : active
+                        ? 'text-[#F4EFE6]/60 hover:text-[#B8965A] cursor-pointer'
+                        : 'text-[#716B60] hover:text-[#302E29] cursor-pointer'
+                    }`}
+                  >
+                    <Pin className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* ══ 2. TOP COMPARATIVE QUADRANT: ACTIVE OBSERVATORY IDENTITY + CAPACITY-INTEGRITY SCATTER ══ */}
+        <section className="grid grid-cols-1 xl:grid-cols-[minmax(320px,0.92fr)_1.08fr] gap-4 items-stretch">
+          {/* Left: Compact Observatory Night Banner for Active Planet */}
+          <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#1F2229] to-[#292D36] text-[#F4EFE6] border border-[#302E29]/25 p-5 flex flex-col justify-between gap-4">
+            {isSaturn && !saturnImgFailed ? (
+              <>
+                <img
+                  src="/assets/intelligence/saturn-banner.jpg"
+                  alt="Saturn cosmic observatory banner with aged brass ring lighting"
+                  referrerPolicy="no-referrer"
+                  onError={() => setSaturnImgFailed(true)}
+                  className="absolute inset-0 h-full w-full object-cover object-right opacity-85 pointer-events-none select-none"
+                />
+                <div
+                  aria-hidden="true"
+                  className="absolute inset-0 bg-gradient-to-r from-[#1F2229] via-[#1F2229]/90 to-[#292D36]/40 pointer-events-none"
+                />
+              </>
+            ) : (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 opacity-15"
+              >
+                <svg width="160" height="160" viewBox="0 0 160 160" fill="none">
+                  <circle cx="80" cy="80" r="70" stroke="#B8965A" strokeWidth="0.9" strokeDasharray="3 4" />
+                  <circle cx="80" cy="80" r="46" stroke="#F4EFE6" strokeWidth="0.7" />
+                  <text x="80" y="92" textAnchor="middle" fontSize="34" fill="#B8965A" fontFamily="serif">
+                    {glyphInfo.symbol}
+                  </text>
+                </svg>
+              </div>
+            )}
+
+            <div className="relative z-10 space-y-3">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <p className="text-[10.5px] font-semibold uppercase tracking-wider text-[#B8965A]">
+                    {activeRow.isNode
+                      ? lab
+                        ? 'Lunar Node (7D NCI) · Isolated Model'
+                        : 'Lunar Node · Axis Model'
+                      : `Classical Graha · ${glyphInfo.sanskrit}`}
+                  </p>
+                  <div className="mt-0.5 flex items-baseline gap-2.5">
+                    <span className="text-3xl text-[#B8965A]" aria-hidden="true">
+                      {glyphInfo.symbol}
+                    </span>
+                    <h2 className="ci-display text-2xl sm:text-[28px] font-semibold tracking-tight text-[#F4EFE6]">
+                      {activeRow.name}
+                    </h2>
+                  </div>
+                  <p className="mt-1 text-xs text-[#F4EFE6]/75 leading-relaxed">
+                    {glyphInfo.tagline}
+                  </p>
                 </div>
 
-                <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3">
-                  <h3 className="ci-display text-[16px] font-semibold text-[#302E29]">
-                    Dual Support vs. Constraint Balance
-                  </h3>
-                  {activeRow.isNode ? (
-                    <div className="space-y-2 text-xs text-[#716B60]">
-                      <p>
-                        Lunar Nodes operate without house lordships or Shadbala/Ashtakavarga counts.
-                        Their condition routes through Sign Lord{' '}
-                        <strong className="text-[#302E29]">
-                          {String(asRec(asRec(activeRow.raw.dispositorSummary).signDispositor).d1SignLord || '—')}
-                        </strong>{' '}
-                        and Nakshatra Lord <strong className="text-[#302E29]">{activeRow.nakshatraLord}</strong>.
-                      </p>
-                      <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[11px] text-[#302E29]">
-                        Convention: {String(activeRow.raw.nodeCalculationConvention || 'mean')} node
-                      </p>
-                    </div>
-                  ) : (
-                    <div className="space-y-2.5 text-xs">
-                      <div className="flex items-center justify-between rounded-xl bg-[#477D64]/[0.07] px-3 py-2">
-                        <span className="font-medium text-[#477D64]">✓ Supporting Channels</span>
-                        <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums font-semibold text-[#477D64]">
-                          +{activeRow.supportingCount ?? 0}
-                        </span>
-                      </div>
-                      <div className="flex items-center justify-between rounded-xl bg-[#A65349]/[0.07] px-3 py-2">
-                        <span className="font-medium text-[#A65349]">▲ Constraining Channels</span>
-                        <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums font-semibold text-[#A65349]">
-                          −{activeRow.constrainingCount ?? 0}
-                        </span>
-                      </div>
-                      <p className="text-[#716B60] capitalize">
-                        Mode: {activeRow.competingMode} ·{' '}
-                        {lab ? 'K07 CIRs linked:' : 'Competing Signals:'} {activeRow.linkedCirs}
-                      </p>
-                    </div>
-                  )}
-                </div>
+                <button
+                  type="button"
+                  onClick={() => onInspectEntity(activeRow.entityRef)}
+                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#B8965A]/55 bg-[#1F2229]/80 px-3 py-2 text-xs font-medium text-[#F4EFE6] hover:border-[#B8965A] cursor-pointer shrink-0 whitespace-nowrap"
+                >
+                  <span>Inspect</span>
+                  <ArrowUpRight className="h-3.5 w-3.5 text-[#B8965A]" />
+                </button>
               </div>
 
-              <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-5">
-                {activeRow.isNode ? (
-                  <VectorAxisStrip
-                    title={
-                      lab
-                        ? `${activeRow.name} — 7D Nodal Condition Intelligence (NCI)`
-                        : `${activeRow.name} — Nodal Condition Profile`
-                    }
-                    subtitle="Nodes isolate dispositor, axis, conjunction, and D9 congruence without fabricating Shadbala"
-                    axes={nciAxes}
-                    isLabMode={lab}
-                    onSelectAxis={() => onInspectEntity(activeRow.entityRef)}
-                  />
-                ) : (
-                  <VectorAxisStrip
-                    title={
-                      lab
-                        ? `${activeRow.name} — 5D Planetary Health Vector (PHI)`
-                        : `${activeRow.name} — Planetary Health Profile`
-                    }
-                    axes={phiAxes}
-                    isLabMode={lab}
-                    onSelectAxis={() => onInspectEntity(activeRow.entityRef)}
-                  />
-                )}
+              <div className="grid grid-cols-2 gap-2.5 pt-1">
+                <div className="rounded-xl border border-white/10 bg-[#1F2229]/75 px-3 py-2">
+                  <p className="text-[10px] text-[#F4EFE6]/60">D1 Position</p>
+                  <p className="ci-display text-[15px] font-semibold text-[#F4EFE6]">
+                    {activeRow.fullSign} · H{activeRow.house ?? '—'}
+                  </p>
+                  <p className="font-['JetBrains_Mono',monospace] tabular-nums text-[10.5px] text-[#B8965A]">
+                    {activeRow.dms} · KP {activeRow.kpSubLord}
+                  </p>
+                </div>
+
+                <div className="rounded-xl border border-white/10 bg-[#1F2229]/75 px-3 py-2">
+                  <p className="text-[10px] text-[#F4EFE6]/60">
+                    {activeRow.isNode ? 'Nodal Model' : 'Shadbala vs BPHS'}
+                  </p>
+                  <p className="font-['JetBrains_Mono',monospace] tabular-nums text-[15px] font-semibold text-[#F4EFE6]">
+                    {activeRow.isNode
+                      ? 'Node N/A'
+                      : activeRow.shadbalaRupas != null
+                      ? `${activeRow.shadbalaRupas.toFixed(2)} R`
+                      : 'Unavailable'}
+                  </p>
+                  <p className="font-['JetBrains_Mono',monospace] tabular-nums text-[10.5px] text-[#B8965A]">
+                    {activeRow.isNode
+                      ? `${String(activeRow.raw.nodeCalculationConvention || 'mean')} node`
+                      : activeRow.bphsRatio != null
+                      ? `${activeRow.bphsRatio.toFixed(2)}× (${activeRow.bphsMinRupas?.toFixed(1) ?? '—'}R min)`
+                      : 'Awaiting Rupas'}
+                  </p>
+                </div>
+
+                <div className="rounded-xl border border-white/10 bg-[#1F2229]/75 px-3 py-2">
+                  <p className="text-[10px] text-[#F4EFE6]/60">Nakshatra &amp; Pada</p>
+                  <p className="text-[13px] font-semibold text-[#F4EFE6] truncate">
+                    {activeRow.nakshatra}
+                    {activeRow.pada != null ? ` P${activeRow.pada}` : ''}
+                  </p>
+                  <p className="text-[10.5px] text-[#F4EFE6]/70 truncate">
+                    Star Lord: {activeRow.nakshatraLord}
+                  </p>
+                </div>
+
+                <div className="rounded-xl border border-white/10 bg-[#1F2229]/75 px-3 py-2">
+                  <p className="text-[10px] text-[#F4EFE6]/60">Dignity &amp; D9</p>
+                  <p className="text-[13px] font-semibold text-[#F4EFE6] truncate">
+                    {activeRow.dignity}
+                  </p>
+                  <p className="text-[10.5px] text-[#F4EFE6]/70 truncate">
+                    D9 {activeRow.d9Sign} ({activeRow.d9Dignity})
+                  </p>
+                </div>
               </div>
             </div>
-          )}
 
-          {/* Subtab 2: Health & Capacity */}
-          {explorerTab === 'health' && (
+            <div className="relative z-10 flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-2.5 text-[11px] text-[#F4EFE6]/70">
+              <span>Role: {activeRow.role}</span>
+              <span className="font-['JetBrains_Mono',monospace] tabular-nums">
+                {activeRow.isNode
+                  ? 'Rahu/Ketu isolated from PHI'
+                  : `+${activeRow.supportingCount ?? 0} Support · −${activeRow.constrainingCount ?? 0} Strain`}
+              </span>
+            </div>
+          </div>
+
+          {/* Right: Multi-Planet Comparative Quadrant (Scatterplot) */}
+          <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-4 sm:p-5 flex flex-col justify-between">
+            <CapacityIntegrityScatterplot
+              title="Comparative Graha Quadrant (All 9 Grahas)"
+              subtitle="Click any plotted planet to load its tearsheet · Pinned planets stay ringed · Nodes stay in N/A tray"
+              points={scatterPoints}
+              comparedEntityRefs={Array.from(new Set([...comparedEntities, activeRow.entityRef]))}
+              axisPresets={[
+                {
+                  id: 'cap_dep',
+                  label: 'Capacity vs Integrity',
+                  xKey: 'PH-D01',
+                  yKey: 'PH-D04',
+                  xLabel: 'Intrinsic Capacity',
+                  yLabel: 'Dependency Integrity',
+                  xThreshold: 0.5,
+                  yThreshold: 0.5,
+                },
+                {
+                  id: 'pos_op',
+                  label: 'Positional vs Operating',
+                  xKey: 'PH-D02',
+                  yKey: 'PH-D03',
+                  xLabel: 'Positional Integrity',
+                  yLabel: 'Operating Condition',
+                  xThreshold: 0.5,
+                  yThreshold: 0.5,
+                },
+                {
+                  id: 'cap_div',
+                  label: 'Capacity vs D9 Division',
+                  xKey: 'PH-D01',
+                  yKey: 'PH-D05',
+                  xLabel: 'Intrinsic Capacity',
+                  yLabel: 'Divisional Support (D9)',
+                  xThreshold: 0.5,
+                  yThreshold: 0.5,
+                },
+              ]}
+              onSelectEntity={(ref) => {
+                if (ref.startsWith('planet:')) {
+                  const pName = ref.replace(/^planet:/, '');
+                  if (allPlanetNames.includes(pName)) {
+                    setSelectedPlanet(pName);
+                    setSelectedPhiAxisId(null);
+                  }
+                }
+                onInspectEntity(ref);
+              }}
+            />
+          </div>
+        </section>
+
+        {/* ══ 3. CENTER ANALYTICAL TEARSHEET: 5D/7D RADAR + AXIS READOUT + DUAL CHANNELS + 6-FOLD + MODIFICATIONS ══ */}
+        <section className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-4 sm:p-6 space-y-5">
+          <div className="grid grid-cols-1 lg:grid-cols-[minmax(320px,1.02fr)_1fr] gap-6 items-start">
+            {/* Left: 5D PHI / 7D NCI Radar with 1st + Optional 2nd/3rd Compare Overlay */}
+            <div className="space-y-2">
+              <MultiaxisRadarChart
+                dimensionTag={primaryRadar.dimensionTag}
+                title={
+                  activeRow.isNode
+                    ? lab
+                      ? `${activeRow.name} — 7D Nodal Condition (NCI)`
+                      : `${activeRow.name} — Nodal Condition Radar`
+                    : lab
+                    ? `${activeRow.name} — 5D Planetary Health (PHI)`
+                    : `${activeRow.name} — 5-Axis Health Radar`
+                }
+                subtitle={
+                  activeOverlayRows.length > 0
+                    ? `Comparing ${activeRow.name} vs ${activeOverlayRows
+                        .map((o) => o.name)
+                        .join(' & ')} · Zero composite averaging`
+                    : 'Click any vertex or axis row to highlight its underlying evidence'
+                }
+                axes={primaryRadar.axes}
+                series={radarSeries}
+                selectedAxisId={selectedPhiAxisId}
+                onSelectAxis={setSelectedPhiAxisId}
+                onInspectEntity={onInspectEntity}
+                headerAction={
+                  compatibleOverlayCandidates.length > 0 ? (
+                    <div className="flex flex-wrap items-center gap-1">
+                      <span className="text-[10.5px] text-[#716B60] mr-0.5">Overlay (max +2):</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setOverlayPlanets([]);
+                          setOverlayCleared(true);
+                        }}
+                        className={`min-h-[28px] rounded-md px-2 py-0.5 text-[11px] font-medium cursor-pointer ${
+                          activeOverlayRows.length === 0
+                            ? 'bg-[#1F2229] text-[#F4EFE6]'
+                            : 'bg-[#EBE5DA] text-[#716B60] hover:text-[#302E29]'
+                        }`}
+                      >
+                        Solo
+                      </button>
+                      {compatibleOverlayCandidates.slice(0, 6).map((cand) => {
+                        const isOverlaid = activeOverlayRows.some((o) => o.name === cand.name);
+                        return (
+                          <button
+                            key={cand.name}
+                            type="button"
+                            onClick={() => toggleOverlayCandidate(cand.name)}
+                            className={`min-h-[28px] rounded-md px-2 py-0.5 text-[11px] font-medium cursor-pointer ${
+                              isOverlaid
+                                ? 'bg-[#B8965A] text-[#FAF7F2]'
+                                : 'bg-[#EBE5DA] text-[#716B60] hover:text-[#302E29]'
+                            }`}
+                          >
+                            {cand.name.slice(0, 3)}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ) : undefined
+                }
+              />
+            </div>
+
+            {/* Right: Aligned 5-Axis Readout + Dual Supporting/Constraining Strip + Collapsible 6-Fold & Modification Ledger */}
             <div className="space-y-4">
-              <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-4">
-                {activeRow.isNode ? (
-                  <VectorAxisStrip
-                    title={lab ? '7D Nodal Condition Intelligence (NCI)' : '7-Axis Nodal Condition Profile'}
-                    axes={nciAxes}
-                    isLabMode={lab}
-                    onSelectAxis={() => onInspectEntity(activeRow.entityRef)}
-                  />
-                ) : (
-                  <>
-                    <VectorAxisStrip
-                      title={
-                        lab
-                          ? '5-Dimension Planetary Health (PH-D01..PH-D05)'
-                          : '5-Dimension Planetary Health Profile'
-                      }
-                      axes={phiAxes}
-                      isLabMode={lab}
-                      onSelectAxis={() => onInspectEntity(activeRow.entityRef)}
-                    />
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 border-t border-[#DED6C8] pt-4 text-xs">
-                      <div className="rounded-xl bg-[#F7F4EE] p-3">
-                        <p className="text-[#716B60]">Shadbala vs BPHS Minimum</p>
-                        <p className="mt-1 font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-base font-semibold text-[#302E29]">
-                          {activeRow.shadbalaRupas != null ? `${activeRow.shadbalaRupas.toFixed(2)} R` : '—'}
-                          <span className="ml-1.5 text-xs font-normal text-[#716B60]">
-                            / {activeRow.bphsMinRupas != null ? `${activeRow.bphsMinRupas.toFixed(1)} R` : '—'}
+              {activeRow.isNode ? (
+                <VectorAxisStrip
+                  title={lab ? '7D NCI Axis Grounding' : 'Nodal Condition Dimensions'}
+                  axes={nciAxes}
+                  isLabMode={lab}
+                  compact
+                  onSelectAxis={(ax) => setSelectedPhiAxisId(ax.id)}
+                />
+              ) : (
+                <VectorAxisStrip
+                  title={lab ? '5D PHI Dimensional Breakdown' : '5-Axis Health Breakdown'}
+                  axes={phiAxes}
+                  isLabMode={lab}
+                  compact
+                  onSelectAxis={(ax) => setSelectedPhiAxisId(ax.id)}
+                />
+              )}
+
+              {activeRow.isNode ? (
+                <div className="rounded-2xl border border-[#DED6C8] bg-[#F7F4EE]/80 p-3.5 text-xs space-y-1.5">
+                  <p className="font-semibold text-[#302E29]">
+                    Nodal Dispositor &amp; Axis Isolation (No Composite / No Shadbala 0)
+                  </p>
+                  <p className="text-[#5C5449]">
+                    {activeRow.name} routes through Sign Lord{' '}
+                    <strong className="text-[#302E29]">
+                      {String(asRec(asRec(activeRow.raw.dispositorSummary).signDispositor).d1SignLord || '—')}
+                    </strong>{' '}
+                    and Star Lord <strong className="text-[#302E29]">{activeRow.nakshatraLord}</strong>.
+                    Shadow nodes are excluded from Shadbala/BAV scoring to preserve epistemic fidelity.
+                  </p>
+                </div>
+              ) : (
+                <DualChannelComparator
+                  mode="support_constraint"
+                  title="Supporting vs. Constraining Channels (Preserved Unsubtracted)"
+                  supportValue={activeRow.supportingCount ?? 0}
+                  constraintValue={activeRow.constrainingCount ?? 0}
+                  supportSummary={`BAV ${activeRow.bavBindus ?? '—'}/8 · Vimshopaka ${
+                    activeRow.vimshopakaPct != null ? `${activeRow.vimshopakaPct}%` : '—'
+                  } · Mode: ${activeRow.competingMode}`}
+                  constraintSummary={`${activeRow.linkedCirs} active CIR signal(s) · ${
+                    activeRow.isGandanta ? 'Gandanta degree watch' : activeRow.isCombust ? 'Solar combustion active' : 'Zero solar combustion'
+                  }`}
+                  isLabMode={lab}
+                />
+              )}
+
+              {/* Collapsible Shadbala 6-Fold Sub-Components & Modification Ledger */}
+              <div className="rounded-2xl border border-[#DED6C8] bg-[#FAF7F2] overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => setShowSixFoldAndLedger((v) => !v)}
+                  className="w-full min-h-[44px] px-4 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-[#EBE5DA]/50 transition-colors cursor-pointer"
+                >
+                  <div>
+                    <span className="text-xs font-semibold text-[#302E29]">
+                      {activeRow.isNode
+                        ? `Nodal Modification Ledger (${pmlEntries.length})`
+                        : `Shadbala 6-Fold Virupas & Modification Ledger (${pmlEntries.length})`}
+                    </span>
+                    <span className="block text-[10.5px] text-[#716B60]">
+                      {activeRow.isNode
+                        ? 'PML cancellations, compensations & sensitivity audit'
+                        : 'Sthana · Dig · Kala · Cheshta · Naisargika · Drik + Original → Residual'}
+                    </span>
+                  </div>
+                  {showSixFoldAndLedger ? (
+                    <ChevronUp className="h-4 w-4 text-[#716B60] shrink-0" />
+                  ) : (
+                    <ChevronDown className="h-4 w-4 text-[#716B60] shrink-0" />
+                  )}
+                </button>
+
+                {showSixFoldAndLedger && (
+                  <div className="border-t border-[#DED6C8] p-4 space-y-4 bg-[#FDFBF7]">
+                    {!activeRow.isNode && (
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between text-[11px]">
+                          <span className="font-semibold uppercase tracking-wider text-[#716B60]">
+                            Shadbala 6-Fold Breakdown (Virupas)
                           </span>
-                        </p>
-                        <p className="mt-0.5 text-[11px] text-[#716B60]">
-                          {activeRow.passesBphsMin === true
-                            ? '✓ Meets classical BPHS threshold'
-                            : activeRow.passesBphsMin === false
-                            ? '▲ Below classical BPHS threshold'
-                            : 'Threshold unavailable'}
-                        </p>
+                          <span className="font-['JetBrains_Mono',monospace] tabular-nums font-semibold text-[#302E29]">
+                            {sixFold && typeof sixFold.totalVirupas === 'number'
+                              ? `${Number(sixFold.totalVirupas).toFixed(1)} Virupas (${
+                                  activeRow.shadbalaRupas?.toFixed(2) ?? '—'
+                                } R)`
+                              : activeRow.shadbalaRupas != null
+                              ? `${activeRow.shadbalaRupas.toFixed(2)} Rupas`
+                              : 'Unavailable'}
+                          </span>
+                        </div>
+
+                        {sixFoldRows.length > 0 ? (
+                          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                            {sixFoldRows.map((sf) => {
+                              const pct =
+                                sf.val != null && sf.max > 0
+                                  ? Math.max(4, Math.min(100, Math.round((sf.val / sf.max) * 100)))
+                                  : 0;
+                              return (
+                                <div
+                                  key={sf.key}
+                                  className="rounded-xl border border-[#DED6C8] bg-[#FAF7F2] px-2.5 py-2 space-y-1"
+                                >
+                                  <div className="flex items-center justify-between gap-1 text-[10.5px]">
+                                    <span className="text-[#5C5449] truncate">{sf.label}</span>
+                                    <span className="font-['JetBrains_Mono',monospace] tabular-nums font-semibold text-[#302E29]">
+                                      {sf.val != null ? sf.val.toFixed(1) : '—'}
+                                    </span>
+                                  </div>
+                                  <div className="h-1 w-full rounded-full bg-[#EBE5DA] overflow-hidden">
+                                    <div
+                                      className="h-full rounded-full bg-[#B8965A]"
+                                      style={{ width: `${pct}%` }}
+                                    />
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        ) : (
+                          <p className="text-[11px] text-[#716B60]">
+                            6-fold sub-component Virupas unavailable for this calculation record.
+                          </p>
+                        )}
                       </div>
-                      <div className="rounded-xl bg-[#F7F4EE] p-3">
-                        <p className="text-[#716B60]">Bhinnashtakavarga (BAV)</p>
-                        <p className="mt-1 font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-base font-semibold text-[#302E29]">
-                          {activeRow.bavBindus != null ? `${activeRow.bavBindus} / 8` : 'Unavailable'}
-                        </p>
-                        <p className="mt-0.5 text-[11px] text-[#716B60]">Natal sign bindu support</p>
-                      </div>
-                      <div className="rounded-xl bg-[#F7F4EE] p-3">
-                        <p className="text-[#716B60]">Vimshopaka Bala</p>
-                        <p className="mt-1 font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-base font-semibold text-[#302E29]">
-                          {activeRow.vimshopakaPct != null ? `${activeRow.vimshopakaPct}%` : 'Unavailable'}
-                        </p>
-                        <p className="mt-0.5 text-[11px] text-[#716B60]">Harmonic divisional capacity</p>
-                      </div>
-                    </div>
-                  </>
+                    )}
+
+                    <ModificationLedgerView
+                      entries={pmlEntries}
+                      isLabMode={lab}
+                      onInspectEntity={onInspectEntity}
+                      emptyMessage={
+                        lab
+                          ? `No K05 mitigation, I05 cancellation, or I06 compensation rules triggered specifically for ${activeRow.name}.`
+                          : `No cancellation or mitigating support rules triggered specifically for ${activeRow.name}.`
+                      }
+                    />
+                  </div>
                 )}
               </div>
             </div>
-          )}
+          </div>
 
-          {/* Subtab 3: Dignity & Operating */}
-          {explorerTab === 'dignity' && (
-            <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-4 text-xs">
-              <h3 className="ci-display text-[16px] font-semibold text-[#302E29]">
-                Dignity, Motion & Operating Integrity
-              </h3>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                <div className="rounded-xl bg-[#F7F4EE] p-3.5">
+          {/* Progressive Forensic Tabs for Deep Planetary Dimensions */}
+          <div className="border-t border-[#DED6C8] pt-4 space-y-3">
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+              {explorerSubtabsSecondary.map((t) => {
+                const active = t.id === explorerTab;
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => setExplorerTab(t.id)}
+                    className={`min-h-[36px] rounded-lg px-3 py-1.5 text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                      active
+                        ? 'bg-[#1F2229] text-[#F4EFE6]'
+                        : 'bg-[#EBE5DA]/75 text-[#5C5449] hover:text-[#302E29]'
+                    }`}
+                  >
+                    {t.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            {explorerTab === 'dignity' && (
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+                <div className="rounded-xl border border-[#DED6C8] bg-[#FAF7F2] p-3">
                   <p className="text-[#716B60]">D1 Dignity</p>
-                  <p className="mt-1 font-semibold text-[#302E29] text-sm">{activeRow.dignity}</p>
+                  <p className="mt-0.5 font-semibold text-[#302E29]">{activeRow.dignity}</p>
                 </div>
-                <div className="rounded-xl bg-[#F7F4EE] p-3.5">
+                <div className="rounded-xl border border-[#DED6C8] bg-[#FAF7F2] p-3">
                   <p className="text-[#716B60]">Motion State</p>
-                  <p className="mt-1 font-semibold text-[#302E29] text-sm">
+                  <p className="mt-0.5 font-semibold text-[#302E29]">
                     {activeRow.isRetrograde ? 'Retrograde (Vakri)' : 'Direct Motion'}
                   </p>
                 </div>
-                <div className="rounded-xl bg-[#F7F4EE] p-3.5">
-                  <p className="text-[#716B60]">Solar Combustion (Asta)</p>
-                  <p className="mt-1 font-semibold text-[#302E29] text-sm">
+                <div className="rounded-xl border border-[#DED6C8] bg-[#FAF7F2] p-3">
+                  <p className="text-[#716B60]">Solar Combustion</p>
+                  <p className="mt-0.5 font-semibold text-[#302E29]">
                     {activeRow.isNode
                       ? 'Node N/A'
                       : activeRow.isCombust
-                      ? '▲ Combust'
-                      : '✓ Clear of Combustion'}
+                      ? '▲ Combust (Asta)'
+                      : '✓ Clear of Sun'}
                   </p>
                 </div>
-                <div className="rounded-xl bg-[#F7F4EE] p-3.5">
-                  <p className="text-[#716B60]">Baladi Avastha & Flags</p>
-                  <p className="mt-1 font-semibold text-[#302E29] text-sm">
+                <div className="rounded-xl border border-[#DED6C8] bg-[#FAF7F2] p-3">
+                  <p className="text-[#716B60]">Avastha &amp; Flags</p>
+                  <p className="mt-0.5 font-semibold text-[#302E29]">
                     {activeRow.baladiAvastha}
                     {activeRow.isVargottama ? ' · Vargottama' : ''}
                     {activeRow.isGandanta ? ' · Gandanta' : ''}
                   </p>
                 </div>
               </div>
-              <div className="border-t border-[#DED6C8] pt-3 text-[#716B60]">
-                Cross-frame house placements: Whole-Sign H{String(asRec(activeRow.raw.positions).d1House ?? '—')} ·
-                Sripati H{String(asRec(activeRow.raw.positions).sripatiHouse ?? '—')} · KP Placidus H
-                {String(asRec(activeRow.raw.positions).kpHouse ?? '—')}
+            )}
+
+            {explorerTab === 'authority' && (
+              <div className="space-y-2">
+                <VectorAxisStrip
+                  title={
+                    lab
+                      ? `${activeRow.name} — 10D Planetary Authority & Influence (PAI)`
+                      : `${activeRow.name} — Structural Authority & Reach`
+                  }
+                  axes={paiAxes}
+                  isLabMode={lab}
+                  compact
+                  onSelectAxis={() => onInspectEntity(activeRow.entityRef)}
+                />
               </div>
-            </div>
-          )}
+            )}
 
-          {/* Subtab 4: Structural Authority */}
-          {explorerTab === 'authority' && (
-            <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-4">
-              <VectorAxisStrip
-                title={
-                  lab
-                    ? `${activeRow.name} — 10D Planetary Authority & Influence (PAI)`
-                    : `${activeRow.name} — Authority & Influence Profile`
-                }
-                subtitle={
-                  lab
-                    ? 'Separated from intrinsic health (PHI); measures structural reach across governance, dispositorship & network'
-                    : 'Evaluated separately from intrinsic health; measures structural reach across house lordship, dispositorship & network'
-                }
-                axes={paiAxes}
-                isLabMode={lab}
-                onSelectAxis={() => onInspectEntity(activeRow.entityRef)}
-              />
-              {activeRow.reachabilityShare != null && (
-                <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-xs text-[#716B60]">
-                  Structural reachability share: {Math.round(activeRow.reachabilityShare * 100)}%
-                </p>
-              )}
-            </div>
-          )}
-
-          {/* Subtab 5: House Footprint */}
-          {explorerTab === 'footprint' && (
-            <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h3 className="ci-display text-[16px] font-semibold text-[#302E29]">
-                    12-House Structural Footprint for {activeRow.name}
-                  </h3>
-                  <p className="text-xs text-[#716B60]">
-                    Separates direct occupancy, house governance (Bhavesha), and Parashari Graha Drishti. Click any house to inspect.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => onNavigateView('relational', 'influence-footprints')}
-                  className="text-xs font-medium text-[#A68B5E] hover:text-[#302E29] cursor-pointer"
-                >
-                  Open Full 9×12 Matrix →
-                </button>
-              </div>
-
-              <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-2.5">
-                {Array.from({ length: 12 }, (_, idx) => {
-                  const h = idx + 1;
-                  const cell = asArr(activeFpRow?.houses).find((c) => Number(c.houseNumber) === h);
-                  const types = asArr<string>(cell?.types);
-                  const occ =
-                    types.includes('occupied') || asArr<number>(activeFpRec.occupiedHouses).includes(h);
-                  const gov =
-                    types.includes('governed') || asArr<number>(activeFpRec.governedHouses).includes(h);
-                  const asp =
-                    types.includes('aspected') || asArr<number>(activeFpRec.aspectedHouses).includes(h);
-                  const active = occ || gov || asp;
-
-                  return (
-                    <button
-                      key={h}
-                      type="button"
-                      onClick={() => onInspectEntity(`house:${h}`)}
-                      className={`rounded-xl border p-3 text-left transition-colors cursor-pointer ${
-                        active
-                          ? 'border-[#8D829F]/45 bg-[#EBE5DA]/60 hover:border-[#302E29]'
-                          : 'border-[#DED6C8] bg-[#F7F4EE]/60 text-[#716B60] hover:border-[#DED6C8]'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between">
-                        <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-xs font-semibold text-[#302E29]">
+            {explorerTab === 'footprint' && (
+              <div className="space-y-3">
+                <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+                  {Array.from({ length: 12 }, (_, idx) => {
+                    const h = idx + 1;
+                    const cell = asArr(activeFpRow?.houses).find((c) => Number(c.houseNumber) === h);
+                    const types = asArr<string>(cell?.types);
+                    const occ =
+                      types.includes('occupied') || asArr<number>(activeFpRec.occupiedHouses).includes(h);
+                    const gov =
+                      types.includes('governed') || asArr<number>(activeFpRec.governedHouses).includes(h);
+                    const asp =
+                      types.includes('aspected') || asArr<number>(activeFpRec.aspectedHouses).includes(h);
+                    const active = occ || gov || asp;
+                    return (
+                      <button
+                        key={h}
+                        type="button"
+                        onClick={() => onInspectEntity(`house:${h}`)}
+                        className={`rounded-xl border p-2.5 text-left cursor-pointer ${
+                          active
+                            ? 'border-[#B8965A]/60 bg-[#EBE5DA]/65'
+                            : 'border-[#DED6C8] bg-[#FAF7F2]/60 text-[#716B60]'
+                        }`}
+                      >
+                        <span className="font-['JetBrains_Mono',monospace] tabular-nums text-xs font-bold text-[#302E29]">
                           H{h}
                         </span>
-                        {active && <ArrowUpRight className="h-3 w-3 text-[#716B60]" />}
-                      </div>
-                      <p className="mt-1.5 text-[11px] leading-snug text-[#716B60]">
-                        {active
-                          ? [
-                              occ ? 'Occupied' : null,
-                              gov ? 'Governed' : null,
-                              asp ? 'Aspected' : null,
-                            ]
-                              .filter(Boolean)
-                              .join(' · ')
-                          : 'No direct link'}
-                      </p>
-                    </button>
-                  );
-                })}
-              </div>
-
-              {(asArr(activeFpRec.aspectedPlanets).length > 0 ||
-                asArr(activeFpRec.associatedPlanets).length > 0) && (
-                <div className="border-t border-[#DED6C8] pt-3 text-xs text-[#716B60] flex flex-wrap gap-x-6 gap-y-1">
-                  <span>
-                    Aspected planets:{' '}
-                    <strong className="text-[#302E29]">
-                      {asArr<string>(activeFpRec.aspectedPlanets).join(', ') || 'None'}
-                    </strong>
-                  </span>
-                  <span>
-                    Conjunct companions:{' '}
-                    <strong className="text-[#302E29]">
-                      {asArr<string>(activeFpRec.associatedPlanets).join(', ') || 'Alone'}
-                    </strong>
-                  </span>
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* Subtab 6: Responsibilities */}
-          {explorerTab === 'responsibilities' && (
-            <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <h3 className="ci-display text-[16px] font-semibold text-[#302E29]">
-                  Functional Deliverability Responsibilities
-                </h3>
-                <button
-                  type="button"
-                  onClick={() => onNavigateView('functional', 'responsibility-matrix')}
-                  className="text-xs font-medium text-[#A68B5E] hover:text-[#302E29] cursor-pointer"
-                >
-                  Open All Responsibilities →
-                </button>
-              </div>
-              {activeRow.responsibilities.length === 0 ? (
-                <p className="text-xs text-[#716B60]">
-                  {activeRow.isNode
-                    ? 'Lunar nodes carry 0 direct house-lordship responsibilities (Chaya Graha model).'
-                    : lab
-                    ? 'No discrete K08 responsibility profiles projected for this planet yet.'
-                    : 'No discrete house-lordship responsibility profiles projected for this planet yet.'}
-                </p>
-              ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  {activeRow.responsibilities.map((r, idx) => (
-                    <button
-                      key={String(r.responsibilityId || idx)}
-                      type="button"
-                      onClick={() => onInspectEntity(String(r.targetFunctionRef || activeRow.entityRef))}
-                      className="rounded-xl border border-[#DED6C8] bg-[#F7F4EE] p-3.5 text-left hover:border-[#A68B5E] transition-colors cursor-pointer space-y-1"
-                    >
-                      <div className="flex items-center justify-between gap-2 text-xs">
-                        <span className="font-semibold text-[#302E29] capitalize">
-                          {humanize(r.kind)} → {String(r.targetFunctionRef)}
+                        <span className="block text-[10.5px] text-[#5C5449]">
+                          {active
+                            ? [occ ? 'Occ' : null, gov ? 'Gov' : null, asp ? 'Asp' : null]
+                                .filter(Boolean)
+                                .join(' · ')
+                            : '—'}
                         </span>
-                        <ArrowUpRight className="h-3.5 w-3.5 text-[#716B60]" />
-                      </div>
-                      <p className="text-[11px] text-[#716B60] capitalize">
-                        Orientation: {humanize(r.orientation)} · Status: {humanize(r.deliverabilityStatus)}
-                      </p>
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* Subtab 7: Dependencies */}
-          {explorerTab === 'dependencies' && (
-            <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-4 text-xs">
-              <div className="flex items-center justify-between gap-2">
-                <h3 className="ci-display text-[16px] font-semibold text-[#302E29]">
-                  Sign & Stellar Dispositor Dependencies
-                </h3>
-                <button
-                  type="button"
-                  onClick={() => onNavigateView('relational', 'dispositor-networks')}
-                  className="text-xs font-medium text-[#A68B5E] hover:text-[#302E29] cursor-pointer"
-                >
-                  Open Dispositor Network →
-                </button>
-              </div>
-              {subjDep ? (
-                <div className="space-y-3">
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                    <div className="rounded-xl bg-[#F7F4EE] p-3">
-                      <p className="text-[#716B60]">Direct Sign Dispositor</p>
-                      <p className="mt-1 font-semibold text-[#302E29]">
-                        {String(subjDep.directDispositorSubject || 'Self')}
-                      </p>
-                    </div>
-                    <div className="rounded-xl bg-[#F7F4EE] p-3">
-                      <p className="text-[#716B60]">Stellar (Nakshatra) Lord</p>
-                      <p className="mt-1 font-semibold text-[#302E29]">
-                        {String(subjDep.nakshatraLordSubject || activeRow.nakshatraLord)}
-                      </p>
-                    </div>
-                    <div className="rounded-xl bg-[#F7F4EE] p-3">
-                      <p className="text-[#716B60]">Hops to Terminal Basin</p>
-                      <p className="mt-1 font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums font-semibold text-[#302E29]">
-                        {String(subjDep.hopsToTerminalBasin ?? 0)}
-                      </p>
-                    </div>
-                    <div className="rounded-xl bg-[#F7F4EE] p-3">
-                      <p className="text-[#716B60]">Upstream Dependents</p>
-                      <p className="mt-1 font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums font-semibold text-[#302E29]">
-                        {String(subjDep.totalUpstreamDependentCount ?? 0)}
-                      </p>
-                    </div>
-                  </div>
-                  <p className="text-[#716B60]">
-                    {humanizeCopyText(String(subjDep.qualitativeSummary || ''), lab)}
-                  </p>
-                  {asArr<string>(subjDep.chainPathSubjects).length > 0 && (
-                    <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                      <span className="text-[#716B60] mr-1">Chain:</span>
-                      {asArr<string>(subjDep.chainPathSubjects).map((nodeName, idx) => (
-                        <React.Fragment key={`${nodeName}-${idx}`}>
-                          {idx > 0 && <span className="text-[#A68B5E]">→</span>}
-                          <button
-                            type="button"
-                            onClick={() => openPlanetExplorer(nodeName)}
-                            className="rounded-lg border border-[#DED6C8] bg-[#F7F4EE] px-2 py-0.5 font-medium text-[#302E29] hover:border-[#A68B5E] cursor-pointer"
-                          >
-                            {nodeName}
-                          </button>
-                        </React.Fragment>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              ) : (
-                <p className="text-[#716B60]">
-                  Loading dispositor topology for {activeRow.name}…
-                </p>
-              )}
-            </div>
-          )}
-
-          {/* Subtab 8: Modifications */}
-          {explorerTab === 'modifications' && (
-            <div className="space-y-4">
-              <ModificationLedgerView
-                entries={pmlEntries}
-                isLabMode={lab}
-                onInspectEntity={onInspectEntity}
-                emptyMessage={
-                  lab
-                    ? `No K05 mitigation, cancellation (I05), or compensation (I06) triggers recorded specifically for ${activeRow.name}.`
-                    : `No cancellation or mitigating support rules triggered specifically for ${activeRow.name}.`
-                }
-              />
-            </div>
-          )}
-
-          {/* Subtab 9: Divisional */}
-          {explorerTab === 'divisional' && (
-            <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-4 text-xs">
-              <div className="flex items-center justify-between gap-2">
-                <h3 className="ci-display text-[16px] font-semibold text-[#302E29]">
-                  Divisional Congruence ({activeRow.name})
-                </h3>
-                <button
-                  type="button"
-                  onClick={() => onNavigateView('divisional', 'cross-divisional-comparison')}
-                  className="text-xs font-medium text-[#A68B5E] hover:text-[#302E29] cursor-pointer"
-                >
-                  {lab ? 'Open Full Divisional Lab →' : 'Open Full Divisional View →'}
-                </button>
-              </div>
-              {vargaRow ? (
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div className="rounded-xl bg-[#F7F4EE] p-3">
-                    <p className="text-[#716B60]">D1 Rashi vs D9 Navamsa</p>
-                    <p className="mt-1 font-semibold text-[#302E29]">
-                      {String(vargaRow.d1Sign)} → {String(vargaRow.d9Sign)}
-                    </p>
-                    <p className="mt-0.5 text-[#716B60]">
-                      {String(vargaRow.d1Dignity)} → {String(vargaRow.d9Dignity)}
-                    </p>
-                  </div>
-                  <div className="rounded-xl bg-[#F7F4EE] p-3">
-                    <p className="text-[#716B60]">Classification</p>
-                    <p className="mt-1 font-semibold text-[#302E29] capitalize">
-                      {humanize(vargaRow.divisionalClassification)}
-                    </p>
-                  </div>
-                  <div className="rounded-xl bg-[#F7F4EE] p-3">
-                    <p className="text-[#716B60]">Vimshopaka Strength</p>
-                    <p className="mt-1 font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums font-semibold text-[#302E29]">
-                      {vargaRow.vimshopakaRatio != null
-                        ? `${Math.round(Number(vargaRow.vimshopakaRatio) * 100)}%`
-                        : 'Unavailable'}
-                    </p>
-                  </div>
-                </div>
-              ) : (
-                <p className="text-[#716B60]">
-                  D1 {activeRow.fullSign} · D9 {activeRow.d9Sign} ({activeRow.d9Dignity})
-                </p>
-              )}
-              {divisionsList.length > 0 && (
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-2">
-                  {divisionsList.slice(0, 8).map((div) => {
-                    const hit = asArr(div.placements).find(
-                      (pl) => String(pl.name) === activeRow.name
-                    );
-                    if (!hit) return null;
-                    return (
-                      <div key={String(div.division)} className="rounded-xl bg-[#F7F4EE] px-3 py-2">
-                        <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] font-semibold text-[#A68B5E]">
-                          {String(div.division)}
-                        </span>{' '}
-                        <span className="font-medium text-[#302E29]">{String(hit.sign)}</span>
-                      </div>
+                      </button>
                     );
                   })}
                 </div>
-              )}
-            </div>
-          )}
-
-          {/* Subtab 10: Evidence */}
-          {explorerTab === 'evidence' && (
-            <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3 text-xs">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="ci-display text-[16px] font-semibold text-[#302E29]">
-                  Epistemic Trust & Boundary Audit
-                </h3>
-                <button
-                  type="button"
-                  onClick={() => onInspectEntity(activeRow.entityRef)}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#37342E] px-3 py-1.5 text-xs font-medium text-[#F7F4EE] hover:bg-[#302E29] cursor-pointer"
-                >
-                  <span>Open Inspector Drawer</span>
-                  <ArrowUpRight className="h-3.5 w-3.5" />
-                </button>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="rounded-xl bg-[#F7F4EE] p-3.5 space-y-1">
+            )}
+
+            {explorerTab === 'responsibilities' && (
+              <div>
+                {activeRow.responsibilities.length === 0 ? (
+                  <p className="text-xs text-[#716B60]">
+                    {activeRow.isNode
+                      ? 'Lunar nodes carry 0 direct house-lordship responsibilities (Chaya Graha model).'
+                      : 'No discrete house-lordship responsibility profiles projected for this planet.'}
+                  </p>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                    {activeRow.responsibilities.map((r, idx) => (
+                      <button
+                        key={String(r.responsibilityId || idx)}
+                        type="button"
+                        onClick={() => onInspectEntity(String(r.targetFunctionRef || activeRow.entityRef))}
+                        className="rounded-xl border border-[#DED6C8] bg-[#FAF7F2] p-3 text-left hover:border-[#B8965A] cursor-pointer text-xs"
+                      >
+                        <div className="flex items-center justify-between gap-2 font-semibold text-[#302E29] capitalize">
+                          <span>
+                            {humanize(r.kind)} → {String(r.targetFunctionRef)}
+                          </span>
+                          <ArrowUpRight className="h-3.5 w-3.5 text-[#716B60]" />
+                        </div>
+                        <p className="mt-0.5 text-[11px] text-[#716B60] capitalize">
+                          Orientation: {humanize(r.orientation)} · {humanize(r.deliverabilityStatus)}
+                        </p>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {explorerTab === 'dependencies' && (
+              <div className="text-xs space-y-2">
+                {subjDep ? (
+                  <>
+                    <div className="flex flex-wrap items-center gap-3">
+                      <span>
+                        Direct Sign Lord:{' '}
+                        <strong className="text-[#302E29]">
+                          {String(subjDep.directDispositorSubject || 'Self')}
+                        </strong>
+                      </span>
+                      <span>
+                        Star Lord:{' '}
+                        <strong className="text-[#302E29]">
+                          {String(subjDep.nakshatraLordSubject || activeRow.nakshatraLord)}
+                        </strong>
+                      </span>
+                      <span className="font-['JetBrains_Mono',monospace] tabular-nums">
+                        Hops to Basin: {String(subjDep.hopsToTerminalBasin ?? 0)}
+                      </span>
+                    </div>
+                    {asArr<string>(subjDep.chainPathSubjects).length > 0 && (
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-[#716B60]">Chain:</span>
+                        {asArr<string>(subjDep.chainPathSubjects).map((nodeName, idx) => (
+                          <React.Fragment key={`${nodeName}-${idx}`}>
+                            {idx > 0 && <span className="text-[#A68B5E]">→</span>}
+                            <button
+                              type="button"
+                              onClick={() => setSelectedPlanet(nodeName)}
+                              className="rounded-md border border-[#DED6C8] bg-[#FAF7F2] px-2 py-0.5 font-medium text-[#302E29] hover:border-[#B8965A] cursor-pointer"
+                            >
+                              {nodeName}
+                            </button>
+                          </React.Fragment>
+                        ))}
+                      </div>
+                    )}
+                    <p className="text-[#5C5449]">
+                      {humanizeCopyText(String(subjDep.qualitativeSummary || ''), lab)}
+                    </p>
+                  </>
+                ) : (
+                  <p className="text-[#716B60]">Loading dispositor topology for {activeRow.name}…</p>
+                )}
+              </div>
+            )}
+
+            {explorerTab === 'divisional' && (
+              <div className="text-xs space-y-2.5">
+                {vargaRow ? (
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div className="rounded-xl border border-[#DED6C8] bg-[#FAF7F2] p-3">
+                      <p className="text-[#716B60]">D1 → D9 Shift</p>
+                      <p className="font-semibold text-[#302E29]">
+                        {String(vargaRow.d1Sign)} → {String(vargaRow.d9Sign)}
+                      </p>
+                      <p className="text-[#716B60]">
+                        {String(vargaRow.d1Dignity)} → {String(vargaRow.d9Dignity)}
+                      </p>
+                    </div>
+                    <div className="rounded-xl border border-[#DED6C8] bg-[#FAF7F2] p-3">
+                      <p className="text-[#716B60]">Classification</p>
+                      <p className="font-semibold text-[#302E29] capitalize">
+                        {humanize(vargaRow.divisionalClassification)}
+                      </p>
+                    </div>
+                    <div className="rounded-xl border border-[#DED6C8] bg-[#FAF7F2] p-3">
+                      <p className="text-[#716B60]">Vimshopaka Strength</p>
+                      <p className="font-['JetBrains_Mono',monospace] tabular-nums font-semibold text-[#302E29]">
+                        {vargaRow.vimshopakaRatio != null
+                          ? `${Math.round(Number(vargaRow.vimshopakaRatio) * 100)}%`
+                          : 'Unavailable'}
+                      </p>
+                    </div>
+                  </div>
+                ) : (
+                  <p className="text-[#716B60]">
+                    D1 {activeRow.fullSign} · D9 {activeRow.d9Sign} ({activeRow.d9Dignity})
+                  </p>
+                )}
+                {divisionsList.length > 0 && (
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    {divisionsList.slice(0, 8).map((div) => {
+                      const hit = asArr(div.placements).find(
+                        (pl) => String(pl.name) === activeRow.name
+                      );
+                      if (!hit) return null;
+                      return (
+                        <div
+                          key={String(div.division)}
+                          className="rounded-xl border border-[#DED6C8] bg-[#FAF7F2] px-3 py-2"
+                        >
+                          <span className="font-['JetBrains_Mono',monospace] font-semibold text-[#A68B5E]">
+                            {String(div.division)}
+                          </span>{' '}
+                          <span className="font-medium text-[#302E29]">{String(hit.sign)}</span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {explorerTab === 'evidence' && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                <div className="rounded-xl border border-[#DED6C8] bg-[#FAF7F2] p-3.5 space-y-1">
                   <p className="font-semibold text-[#302E29]">Epistemic Rules Enforced</p>
                   <p className="text-[#716B60]">
-                    Planetary dimensions remain uncollapsed without composite scoring. Missing inputs stay
-                    blocked rather than coerced to zero.
+                    Independent dimensions remain uncollapsed without composite averages. Shadow nodes retain explicit N/A isolation.
                   </p>
                 </div>
-                <div className="rounded-xl bg-[#F7F4EE] p-3.5 space-y-1">
-                  <p className="font-semibold text-[#302E29]">Sensitivity & Boundary Watch</p>
+                <div className="rounded-xl border border-[#DED6C8] bg-[#FAF7F2] p-3.5 space-y-1">
+                  <p className="font-semibold text-[#302E29]">Sensitivity &amp; Boundary Watch</p>
                   <p className="text-[#716B60]">
                     {activeRow.issue5Sensitive
-                      ? lab
-                        ? '▲ Shadbala Issue #5 threshold boundary sensitive — modern vs classical Rupas pass/fail differs.'
-                        : '▲ Borderline classical vs. modern strength threshold — both readings sit close to the minimum baseline.'
+                      ? '▲ Borderline classical vs modern Shadbala threshold — verify degree/rupas ratio.'
                       : activeRow.isGandanta
-                      ? '▲ Gandanta junction degree — verify birth-time precision.'
+                      ? '▲ Gandanta junction degree — check exact birth-minute tolerance.'
                       : '✓ Condition stable across standard degree tolerance.'}
                   </p>
                 </div>
               </div>
+            )}
+          </div>
+        </section>
+
+        {/* ══ 4. BOTTOM COMPARATIVE MATRIX (9-PLANET SORTABLE TABLE SYNCED WITH INSPECTOR) ══ */}
+        <section className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-4 sm:p-5 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="ci-display text-[18px] font-semibold tracking-tight text-[#302E29]">
+                9-Graha Comparative Reference Matrix
+              </h3>
+              <p className="text-[11.5px] text-[#716B60]">
+                Click any row to load that planet&apos;s tearsheet and open full epistemic lineage in the Inspector
+              </p>
             </div>
-          )}
-        </EntityExplorerArchetype>
+            <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[11px] text-[#716B60]">
+              Active: {activeRow.name}
+            </span>
+          </div>
+
+          <AnalyticalDataGrid
+            rows={normalizedRows.all}
+            columns={explorerTableColumns}
+            getRowKey={(r) => r.entityRef}
+            defaultSortKey="shadbalaRatio"
+            defaultSortDir="desc"
+            enableColumnSelector
+            onRowClick={(r) => {
+              setSelectedPlanet(r.name);
+              setSelectedPhiAxisId(null);
+              onInspectEntity(r.entityRef);
+            }}
+          />
+        </section>
       </div>
     );
   }
@@ -1918,40 +2240,27 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
           caption="Click any row to open Lineage Inspector, or select a planet below to inspect its 5D Health Profile and pin to Compare."
         />
 
-        {/* Selected Planet 5D Health Profile (PHI) or 7D Nodal Condition (NCI) */}
+        {/* Selected Planet 5D PHI / 7D NCI Radar + Overlay Comparison */}
         {activeRow && (
-          <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3">
+          <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-4 sm:p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h3 className="ci-display text-[17px] font-semibold text-[#302E29]">
-                  {activeRow.name} —{' '}
-                  {activeRow.isNode
-                    ? lab
-                      ? '7D Nodal Condition Intelligence (NCI)'
-                      : 'Nodal Condition Profile'
-                    : lab
-                    ? '5D Planetary Health Vector (PHI)'
-                    : '5-Axis Planetary Health Profile'}
-                </h3>
-                <p className="text-xs text-[#716B60]">
-                  Select any Graha to inspect its uncollapsed axes, pin to Compare, or open its full dossier.
-                </p>
-              </div>
               <div className="flex flex-wrap items-center gap-1.5">
                 {normalizedRows.all.map((p) => (
                   <button
                     key={p.name}
                     type="button"
                     onClick={() => setSelectedPlanet(p.name)}
-                    className={`rounded-lg px-2.5 py-1 text-xs font-medium cursor-pointer ${
+                    className={`min-h-[34px] rounded-lg px-2.5 py-1 text-xs font-medium cursor-pointer ${
                       p.name === activeRow.name
-                        ? 'bg-[#37342E] text-[#F7F4EE]'
+                        ? 'bg-[#1F2229] text-[#F4EFE6]'
                         : 'bg-[#EBE5DA] text-[#716B60] hover:text-[#302E29]'
                     }`}
                   >
                     {p.name}
                   </button>
                 ))}
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
                 {(() => {
                   const isPinned = comparedEntities.includes(activeRow.entityRef);
                   const disablePin = !isPinned && comparedEntities.length >= 3;
@@ -1960,12 +2269,12 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                       type="button"
                       disabled={disablePin}
                       onClick={() => toggleComparedEntity(activeRow.entityRef)}
-                      className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-medium ${
+                      className={`min-h-[34px] inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-medium ${
                         isPinned
-                          ? 'border-[#A68B5E] bg-[#E9DDC7] text-[#302E29] cursor-pointer'
+                          ? 'border-[#1F2229] bg-[#1F2229] text-[#F4EFE6] cursor-pointer'
                           : disablePin
                           ? 'border-[#DED6C8] text-[#8B8275]/50 cursor-not-allowed'
-                          : 'border-[#DED6C8] bg-[#F7F4EE] text-[#302E29] hover:border-[#A68B5E] cursor-pointer'
+                          : 'border-[#DED6C8] bg-[#F7F4EE] text-[#302E29] hover:border-[#B8965A] cursor-pointer'
                       }`}
                     >
                       <Pin className="h-3 w-3" />
@@ -1976,179 +2285,168 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                 <button
                   type="button"
                   onClick={() => openPlanetExplorer(activeRow.name)}
-                  className="rounded-lg border border-[#A68B5E] px-2.5 py-1 text-xs font-medium text-[#302E29] hover:bg-[#E9DDC7] cursor-pointer"
+                  className="min-h-[34px] rounded-lg border border-[#B8965A] px-2.5 py-1 text-xs font-medium text-[#302E29] hover:bg-[#E9DDC7] cursor-pointer"
                 >
                   Open {activeRow.name} Explorer →
                 </button>
               </div>
             </div>
-            {activeRow.isNode ? (
-              <VectorAxisStrip
-                isLabMode={lab}
-                axes={activeRow.nciDims.map((d) => ({
-                  id: String(d.dimensionId),
-                  label: NCI_HUMAN_LABELS[String(d.dimensionId)] || String(d.dimensionKey || d.dimensionId),
-                  value: typeof d.scalarValue === 'number' ? d.scalarValue : null,
-                  state: (d.measurementState as VectorAxisItem['state']) || 'measured',
-                  trustCeiling: String(d.trustCeiling || 'provisional'),
-                  polarity: 'structural',
-                }))}
-                compact
-                onSelectAxis={() => onInspectEntity(activeRow.entityRef)}
-              />
-            ) : (
-              <VectorAxisStrip
-                isLabMode={lab}
-                axes={activeRow.phiDims.map((d) => ({
-                  id: normalizeDimId(d.dimensionId),
-                  label: String(d.dimensionKey || d.dimensionId),
-                  value: typeof d.scalarValue === 'number' ? d.scalarValue : null,
-                  displayValue: typeof d.displayValue === 'string' ? d.displayValue : null,
-                  detail: typeof d.detailSummary === 'string' ? humanizeCopyText(d.detailSummary, lab) : undefined,
-                  state: (d.measurementState as VectorAxisItem['state']) || 'measured',
-                  trustCeiling: String(d.trustCeiling || 'usable'),
-                }))}
-                compact
-                onSelectAxis={() => onInspectEntity(activeRow.entityRef)}
-              />
-            )}
+
+            {(() => {
+              const primaryRadar = buildGrahaRadar(activeRow, 'charcoal');
+              const compatibleOverlayCandidates = normalizedRows.all.filter(
+                (p) => p.name !== activeRow.name && p.isNode === activeRow.isNode
+              );
+              const pinnedCompatRows = compatibleOverlayCandidates.filter((p) =>
+                comparedEntities.includes(p.entityRef)
+              );
+              const manualOverlayRows = overlayPlanets
+                .map((name) => compatibleOverlayCandidates.find((p) => p.name === name))
+                .filter((r): r is PlanetRow => Boolean(r));
+              const activeOverlayRows = (
+                manualOverlayRows.length > 0
+                  ? manualOverlayRows
+                  : overlayCleared
+                  ? []
+                  : pinnedCompatRows
+              ).slice(0, 2);
+              const radarSeries: RadarEntitySeries[] = [
+                primaryRadar.series,
+                ...activeOverlayRows.map(
+                  (ov, idx) => buildGrahaRadar(ov, idx === 0 ? 'bronze' : 'slate').series
+                ),
+              ];
+
+              return (
+                <MultiaxisRadarChart
+                  dimensionTag={primaryRadar.dimensionTag}
+                  title={`${activeRow.name} — ${
+                    activeRow.isNode
+                      ? lab
+                        ? '7D Nodal Condition Intelligence (NCI)'
+                        : 'Nodal Condition Radar'
+                      : lab
+                      ? '5D Planetary Health Vector (PHI)'
+                      : '5-Axis Planetary Health Radar'
+                  }`}
+                  subtitle="Select any Graha above or overlay up to two entities to contrast independent dimensional axes."
+                  axes={primaryRadar.axes}
+                  series={radarSeries}
+                  onInspectEntity={onInspectEntity}
+                  headerAction={
+                    compatibleOverlayCandidates.length > 0 ? (
+                      <div className="flex flex-wrap items-center gap-1">
+                        <span className="text-[10.5px] text-[#716B60] mr-1">Overlay:</span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setOverlayPlanets([]);
+                            setOverlayCleared(true);
+                          }}
+                          className={`min-h-[28px] rounded-md px-2 py-0.5 text-[11px] font-medium cursor-pointer ${
+                            activeOverlayRows.length === 0
+                              ? 'bg-[#1F2229] text-[#F4EFE6]'
+                              : 'bg-[#EBE5DA] text-[#716B60] hover:text-[#302E29]'
+                          }`}
+                        >
+                          Solo
+                        </button>
+                        {compatibleOverlayCandidates.slice(0, 4).map((cand) => {
+                          const isOverlaid = activeOverlayRows.some((o) => o.name === cand.name);
+                          return (
+                            <button
+                              key={cand.name}
+                              type="button"
+                              onClick={() => {
+                                setOverlayCleared(false);
+                                setOverlayPlanets((prev) => {
+                                  if (prev.includes(cand.name)) {
+                                    const next = prev.filter((n) => n !== cand.name);
+                                    if (next.length === 0) setOverlayCleared(true);
+                                    return next;
+                                  }
+                                  return [...prev, cand.name].slice(-2);
+                                });
+                              }}
+                              className={`min-h-[28px] rounded-md px-2 py-0.5 text-[11px] font-medium cursor-pointer ${
+                                isOverlaid
+                                  ? 'bg-[#B8965A] text-[#FAF7F2]'
+                                  : 'bg-[#EBE5DA] text-[#716B60] hover:text-[#302E29]'
+                              }`}
+                            >
+                              {cand.name}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    ) : undefined
+                  }
+                />
+              );
+            })()}
           </div>
         )}
 
-        {/* Shadbala, BAV & Vimshopaka Capacity Rankings + Rahu/Ketu Isolation */}
-        <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h3 className="ci-display text-[17px] font-semibold text-[#302E29]">
-                Shadbala, Ashtakavarga &amp; Vimshopaka Capacity Rankings
-              </h3>
-              <p className="text-xs text-[#716B60]">
-                Classical 7 Grahas ranked against BPHS Rupa minimums; Lunar Nodes are isolated cleanly below.
-              </p>
-            </div>
-            <span className="text-[11px] font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[#716B60]">
-              Uncollapsed Classical Scales
-            </span>
-          </div>
+        {/* Shadbala, BAV & Vimshopaka Capacity Rankings + Rahu/Ketu Shadow Node Tray */}
+        {(() => {
+          const rankedItems: RankedBenchmarkItem[] = [...normalizedRows.classical]
+            .sort((a, b) => (b.bphsRatio ?? 0) - (a.bphsRatio ?? 0))
+            .map((p) => {
+              const ratio =
+                p.bphsRatio ??
+                (p.shadbalaRupas && p.bphsMinRupas
+                  ? p.shadbalaRupas / p.bphsMinRupas
+                  : 0);
+              return {
+                id: p.name,
+                entityRef: p.entityRef,
+                label: `${GRAHA_GLYPHS[p.name]?.symbol || ''} ${p.name}`.trim(),
+                subtitle: `${p.sign} · H${p.house ?? '—'} · ${p.dignity} · BAV ${
+                  p.bavBindus != null ? `${p.bavBindus}/8` : '—'
+                } · Vim ${p.vimshopakaPct != null ? `${p.vimshopakaPct}%` : '—'}`,
+                value: ratio,
+                formattedValue: ratio > 0 ? `${ratio.toFixed(2)}×` : 'N/A',
+                secondaryMetric:
+                  p.shadbalaRupas != null ? `${p.shadbalaRupas.toFixed(2)} R` : undefined,
+                polarity:
+                  p.passesBphsMin === true
+                    ? 'support'
+                    : p.passesBphsMin === false
+                    ? 'constraint'
+                    : ratio >= 1
+                    ? 'support'
+                    : 'mixed',
+              };
+            });
 
-          <div className="space-y-2.5">
-            {[...normalizedRows.classical]
-              .sort((a, b) => (b.bphsRatio ?? 0) - (a.bphsRatio ?? 0))
-              .map((p) => {
-                const ratio =
-                  p.bphsRatio ?? (p.shadbalaRupas && p.bphsMinRupas ? p.shadbalaRupas / p.bphsMinRupas : null);
-                const pct = ratio != null ? Math.min(100, Math.round((ratio / 2) * 100)) : 0;
-                return (
-                  <div
-                    key={p.name}
-                    className="rounded-xl border border-[#DED6C8] bg-[#F7F4EE] p-3.5 space-y-2"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                      <button
-                        type="button"
-                        onClick={() => openPlanetExplorer(p.name)}
-                        className="ci-display text-[14px] font-semibold text-[#302E29] hover:text-[#A68B5E] cursor-pointer"
-                      >
-                        {GRAHA_GLYPHS[p.name]?.symbol} {p.name}
-                      </button>
-                      <div className="flex flex-wrap items-center gap-4 font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums">
-                        <span>
-                          Shadbala:{' '}
-                          <strong className="text-[#302E29]">
-                            {p.shadbalaRupas != null ? `${p.shadbalaRupas.toFixed(2)} R` : '—'}
-                          </strong>
-                        </span>
-                        <span>
-                          BAV:{' '}
-                          <strong className="text-[#302E29]">
-                            {p.bavBindus != null ? `${p.bavBindus}/8` : '—'}
-                          </strong>
-                        </span>
-                        <span>
-                          Vimshopaka:{' '}
-                          <strong className="text-[#302E29]">
-                            {p.vimshopakaPct != null ? `${p.vimshopakaPct}%` : '—'}
-                          </strong>
-                        </span>
-                        <span
-                          className={
-                            p.passesBphsMin === true
-                              ? 'text-[#477D64] font-semibold'
-                              : p.passesBphsMin === false
-                              ? 'text-[#A65349] font-semibold'
-                              : 'text-[#716B60]'
-                          }
-                        >
-                          {ratio != null ? `${ratio.toFixed(2)}× BPHS` : 'N/A'}
-                        </span>
-                      </div>
-                    </div>
-                    <div className="h-2 w-full rounded-full bg-[#DED6C8]/70 overflow-hidden">
-                      <div
-                        className={`h-full rounded-full ${
-                          p.passesBphsMin === false ? 'bg-[#C47C6E]' : 'bg-[#477D64]'
-                        }`}
-                        style={{ width: `${pct}%` }}
-                      />
-                    </div>
-                  </div>
-                );
-              })}
-          </div>
-        </div>
+          const excludedNodesTray: RankedExcludedItem[] = normalizedRows.nodes.map((n) => ({
+            id: n.name,
+            entityRef: n.entityRef,
+            label: `${GRAHA_GLYPHS[n.name]?.symbol || ''} ${n.name}`.trim(),
+            reason: `${n.fullSign} (H${n.house ?? '—'}) · ${n.nakshatra} · ${n.dignity} — 7D Nodal Condition only`,
+          }));
 
-        {/* Nodal Axis Isolation Panel */}
-        <section className="rounded-2xl border border-[#8D829F]/35 bg-[#FDFBF7] p-5 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h3 className="ci-display text-[17px] font-semibold text-[#302E29]">
-                {lab
-                  ? 'Lunar Nodes — 7D Nodal Condition Axis (Isolated from Shadbala/BAV)'
-                  : 'Lunar Nodes — Dispositor & Axis Condition'}
-              </h3>
-              <p className="text-xs text-[#716B60]">
-                {humanizeCopyText(
-                  String(
-                    jointNodalAxis.qualitativeBalanceNote ||
-                      'Rahu & Ketu never receive fabricated Rupas or BAV bindus; evaluated strictly via dispositors and house axis.'
-                  ),
-                  lab
-                )}
-              </p>
-            </div>
-            <AvailabilityStateBadge state="not_applicable" label="Node N/A for Shadbala" compact />
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-            {normalizedRows.nodes.map((n) => (
-              <div
-                key={n.name}
-                className="rounded-xl border border-[#DED6C8] bg-[#F7F4EE] p-4 flex items-center justify-between gap-3"
-              >
-                <div className="space-y-1 text-xs">
-                  <p className="ci-display text-[15px] font-semibold text-[#302E29]">
-                    {GRAHA_GLYPHS[n.name]?.symbol} {n.name} · {n.fullSign} (H{n.house ?? '—'})
-                  </p>
-                  <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[#716B60]">
-                    {n.dms} · {n.nakshatra} · Star Lord: {n.nakshatraLord}
-                  </p>
-                  <p className="text-[#716B60]">{n.dignity}</p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => openPlanetExplorer(n.name)}
-                  className="rounded-lg border border-[#DED6C8] bg-[#FDFBF7] px-3 py-1.5 text-xs font-medium text-[#302E29] hover:border-[#8D829F] cursor-pointer shrink-0"
-                >
-                  {lab ? 'Inspect 7D →' : 'Inspect →'}
-                </button>
-              </div>
-            ))}
-          </div>
-        </section>
+          return (
+            <section className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-4 sm:p-5">
+              <RankedBenchmarkStrip
+                title="Shadbala, Ashtakavarga & Vimshopaka Capacity Rankings"
+                subtitle="Classical 7 Grahas ranked against 1.00× BPHS Rupa minimum; Lunar Nodes isolated cleanly below."
+                items={rankedItems}
+                threshold={{ value: 1.0, label: '1.00× BPHS Min' }}
+                excludedItems={excludedNodesTray}
+                excludedLabel="Not Applicable (Shadow Node)"
+                comparedEntityRefs={comparedEntities}
+                onToggleCompare={toggleComparedEntity}
+                onInspectEntity={onInspectEntity}
+              />
+            </section>
+          );
+        })()}
 
         <CapacityIntegrityScatterplot
           title="Planetary Intrinsic Capacity vs. Integrity Map"
           subtitle="Spot strong-but-constrained planets (bottom-right) directly without composite collapsing."
+          comparedEntityRefs={comparedEntities}
           onSelectEntity={onInspectEntity}
           axisPresets={[
             {

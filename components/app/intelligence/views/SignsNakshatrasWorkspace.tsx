@@ -601,43 +601,74 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
         const ang = asRec(sp.angularity);
         const hemi = asRec(sp.hemispheres);
         const sect = asRec(sp.sect);
+        const kendraRec = asRec(ang.kendra);
+        const panaparaRec = asRec(ang.panapara);
+        const apoklimaRec = asRec(ang.apoklima);
+        const eastRec = asRec(hemi.easternH10ToH3);
+        const westRec = asRec(hemi.westernH4ToH9);
+        const lowerRec = asRec(hemi.lowerHorizonH1ToH6);
+        const upperRec = asRec(hemi.upperHorizonH7ToH12);
+        const kendraCount = Number(kendraRec.count ?? ang.kendraCount ?? 0);
+        const panaparaCount = Number(panaparaRec.count ?? ang.panapharaCount ?? 0);
+        const apoklimaCount = Number(apoklimaRec.count ?? ang.apoklimaCount ?? 0);
+        const eastCount = Number(eastRec.count ?? hemi.easternCount ?? 0);
+        const westCount = Number(westRec.count ?? hemi.westernCount ?? 0);
+        const lowerCount = Number(lowerRec.count ?? hemi.northernCount ?? 0);
+        const upperCount = Number(upperRec.count ?? hemi.southernCount ?? 0);
+        const diurnalPlanets = asArr<string>(sect.diurnalPlanets);
+        const nocturnalPlanets = asArr<string>(sect.nocturnalPlanets);
         return (
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
-            <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-2">
-              <p className="text-[11px] uppercase tracking-wider text-[#A68B5E] font-semibold">
-                Angular Emphasis
-              </p>
-              <div className="space-y-1.5 font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums">
+            <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[11px] uppercase tracking-wider text-[#A68B5E] font-semibold">
+                  Angular Emphasis
+                </p>
+                <button
+                  type="button"
+                  onClick={() => onNavigateView('ascendant', 'ascendant-profile')}
+                  className="text-[11px] font-medium text-[#A68B5E] hover:text-[#302E29] cursor-pointer"
+                >
+                  Ascendant Profile →
+                </button>
+              </div>
+              <div className="space-y-1.5 font-['JetBrains_Mono',monospace] tabular-nums">
                 <p className="flex justify-between">
-                  <span className="text-[#716B60]">Kendra (1,4,7,10):</span>
-                  <strong className="text-[#302E29]">{String(ang.kendraCount ?? 0)}</strong>
+                  <span className="font-sans text-[#716B60]">Kendra (1,4,7,10):</span>
+                  <strong className="text-[#302E29]">
+                    {kendraCount} {asArr<string>(kendraRec.planets).length > 0 ? `(${asArr<string>(kendraRec.planets).join(', ')})` : ''}
+                  </strong>
                 </p>
                 <p className="flex justify-between">
-                  <span className="text-[#716B60]">Panaphara (2,5,8,11):</span>
-                  <strong className="text-[#302E29]">{String(ang.panapharaCount ?? 0)}</strong>
+                  <span className="font-sans text-[#716B60]">Panapara (2,5,8,11):</span>
+                  <strong className="text-[#302E29]">
+                    {panaparaCount} {asArr<string>(panaparaRec.planets).length > 0 ? `(${asArr<string>(panaparaRec.planets).join(', ')})` : ''}
+                  </strong>
                 </p>
                 <p className="flex justify-between">
-                  <span className="text-[#716B60]">Apoklima (3,6,9,12):</span>
-                  <strong className="text-[#302E29]">{String(ang.apoklimaCount ?? 0)}</strong>
+                  <span className="font-sans text-[#716B60]">Apoklima (3,6,9,12):</span>
+                  <strong className="text-[#302E29]">
+                    {apoklimaCount} {asArr<string>(apoklimaRec.planets).length > 0 ? `(${asArr<string>(apoklimaRec.planets).join(', ')})` : ''}
+                  </strong>
                 </p>
               </div>
             </div>
 
-            <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-2">
+            <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-2.5">
               <p className="text-[11px] uppercase tracking-wider text-[#A68B5E] font-semibold">
                 Hemisphere Distribution
               </p>
-              <div className="space-y-1.5 font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums">
+              <div className="space-y-1.5 font-['JetBrains_Mono',monospace] tabular-nums">
                 <p className="flex justify-between">
-                  <span className="text-[#716B60]">Eastern / Western:</span>
+                  <span className="font-sans text-[#716B60]">Eastern (H10–H3) / Western (H4–H9):</span>
                   <strong className="text-[#302E29]">
-                    {String(hemi.easternCount ?? 0)} / {String(hemi.westernCount ?? 0)}
+                    {eastCount} / {westCount}
                   </strong>
                 </p>
                 <p className="flex justify-between">
-                  <span className="text-[#716B60]">Northern / Southern:</span>
+                  <span className="font-sans text-[#716B60]">Lower (H1–H6) / Upper (H7–H12):</span>
                   <strong className="text-[#302E29]">
-                    {String(hemi.northernCount ?? 0)} / {String(hemi.southernCount ?? 0)}
+                    {lowerCount} / {upperCount}
                   </strong>
                 </p>
               </div>
@@ -651,7 +682,9 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
                 {humanize(sect.chartSect || 'evaluated')}
               </p>
               <p className="text-[#716B60]">
-                Sun in House {String(sect.sunHouse ?? '—')} · {String(sect.summary || 'Day/night chart polarity evaluated.')}
+                Sun in House {String(sect.sunHouse ?? '—')} · Diurnal:{' '}
+                {diurnalPlanets.length > 0 ? diurnalPlanets.join(', ') : 'Sun, Jupiter, Saturn'} · Nocturnal:{' '}
+                {nocturnalPlanets.length > 0 ? nocturnalPlanets.join(', ') : 'Moon, Venus, Mars'}
               </p>
             </div>
           </div>

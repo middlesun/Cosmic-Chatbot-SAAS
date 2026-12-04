@@ -16,6 +16,10 @@ import AnalyticalDataGrid, { type AnalyticalGridColumn } from '../AnalyticalData
 import AvailabilityStateBadge, { AvailabilityStateBanner } from '../AvailabilityStateBadge';
 import DualChannelComparator from '../DualChannelComparator';
 import { useIntelligence } from '../IntelligenceContext';
+import MultiaxisRadarChart, {
+  type RadarAxisDef,
+  type RadarEntitySeries,
+} from '../MultiaxisRadarChart';
 import {
   formatConflictFamilyLabel,
   formatTrustCeiling,
@@ -425,7 +429,75 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
         </div>
 
         {compareKind === 'planets' ? (
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
+          <div className="space-y-4">
+            {pLeft && pRight && (() => {
+              const bothNodes = pLeft.kind === 'lunar_node' && pRight.kind === 'lunar_node';
+              const bothClassical = pLeft.kind !== 'lunar_node' && pRight.kind !== 'lunar_node';
+              if (!bothNodes && !bothClassical) return null;
+
+              const rawAxes = bothNodes
+                ? asArr(pLeft.dimensions)
+                : asArr(pLeft.phiDimensions);
+              if (rawAxes.length < 3) return null;
+
+              const axes: RadarAxisDef[] = rawAxes.map((d) => {
+                const id = String(d.dimensionId);
+                return {
+                  id,
+                  label: isLabMode
+                    ? `${id} · ${String(d.dimensionKey || PHI_DIM_LABELS[id] || id)}`
+                    : PHI_DIM_LABELS[id] || String(d.dimensionKey || id),
+                  shortLabel: (PHI_DIM_LABELS[id] || String(d.dimensionKey || id)).split(' ')[0],
+                };
+              });
+
+              const toSeries = (
+                pl: AnyRec,
+                tone: 'charcoal' | 'bronze'
+              ): RadarEntitySeries => {
+                const dims = bothNodes ? asArr(pl.dimensions) : asArr(pl.phiDimensions);
+                const values: Record<string, number | null> = {};
+                const formattedValues: Record<string, string | null> = {};
+                for (const d of dims) {
+                  const id = String(d.dimensionId);
+                  values[id] =
+                    typeof d.scalarValue === 'number' && Number.isFinite(d.scalarValue)
+                      ? Number(d.scalarValue)
+                      : null;
+                  formattedValues[id] =
+                    typeof d.displayValue === 'string' && d.displayValue
+                      ? d.displayValue
+                      : null;
+                }
+                const pos = asRec(pl.positions);
+                return {
+                  id: String(pl.entityRef || pl.planet),
+                  entityRef: String(pl.entityRef || `planet:${String(pl.planet)}`),
+                  label: String(pl.planet),
+                  subtitle: `${formatShortSign(pos.sign)} · H${String(
+                    pos.activeFrameHouse ?? pos.d1House ?? '—'
+                  )}`,
+                  values,
+                  formattedValues,
+                  tone,
+                };
+              };
+
+              return (
+                <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-4 sm:p-5">
+                  <MultiaxisRadarChart
+                    dimensionTag={bothNodes ? '7D NCI Overlay' : '5D PHI Overlay'}
+                    title={`${String(pLeft.planet)} vs. ${String(pRight.planet)} — Overlaid Axis Comparison`}
+                    subtitle="Direct geometric contrast across independent dimensions (no composite averages)"
+                    axes={axes}
+                    series={[toSeries(pLeft, 'charcoal'), toSeries(pRight, 'bronze')]}
+                    onInspectEntity={onInspectEntity}
+                  />
+                </div>
+              );
+            })()}
+
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
             {[pLeft, pRight].map((pl, slotIdx) => {
               const name = pl ? String(pl.planet) : slotIdx === 0 ? leftPlanet : rightPlanet;
               const pos = asRec(pl?.positions);
@@ -570,6 +642,7 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
                 </div>
               );
             })}
+            </div>
           </div>
         ) : (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">

@@ -30,9 +30,24 @@ export interface DualChannelPotencyResidualProps {
   isLabMode?: boolean;
 }
 
+export interface DualChannelPoleContrastProps {
+  mode: 'pole_contrast';
+  title?: string;
+  poleALabel?: string;
+  poleAValue?: string;
+  poleASummary?: string;
+  poleBLabel?: string;
+  poleBValue?: string;
+  poleBSummary?: string;
+  classificationLabel?: string;
+  prerequisites?: string[];
+  isLabMode?: boolean;
+}
+
 export type DualChannelComparatorProps =
   | DualChannelSupportConstraintProps
-  | DualChannelPotencyResidualProps;
+  | DualChannelPotencyResidualProps
+  | DualChannelPoleContrastProps;
 
 function pctWidth(val: number, maxVal = 1): number {
   if (!Number.isFinite(val) || maxVal <= 0) return 0;
@@ -40,6 +55,62 @@ function pctWidth(val: number, maxVal = 1): number {
 }
 
 const DualChannelComparator: React.FC<DualChannelComparatorProps> = (props) => {
+  if (props.mode === 'pole_contrast') {
+    return (
+      <div className="rounded-2xl border border-[#DED6C8] bg-[#F7F4EE]/85 p-3.5 space-y-2.5">
+        {(props.title || props.classificationLabel) && (
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            {props.title && <p className="text-xs font-semibold text-[#302E29]">{props.title}</p>}
+            <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[10.5px] font-medium text-[#716B60]">
+              {props.classificationLabel || (props.isLabMode ? 'Frame-Isolated Contrast' : 'Neutral Pole Contrast')}
+            </span>
+          </div>
+        )}
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div className="rounded-xl border border-[#DED6C8] bg-[#FDFBF7] p-2.5 space-y-1">
+            <div className="flex items-center justify-between gap-2 text-[11px]">
+              <span className="font-semibold text-[#302E29]">
+                {props.poleALabel || 'D1 Rashi Pole'}
+              </span>
+              {props.poleAValue && (
+                <span className="font-['JetBrains_Mono',monospace] tabular-nums font-semibold text-[#B8965A]">
+                  {props.poleAValue}
+                </span>
+              )}
+            </div>
+            {props.poleASummary && (
+              <p className="text-[11px] text-[#5C5449] leading-snug">{props.poleASummary}</p>
+            )}
+          </div>
+
+          <div className="rounded-xl border border-[#DED6C8] bg-[#FDFBF7] p-2.5 space-y-1">
+            <div className="flex items-center justify-between gap-2 text-[11px]">
+              <span className="font-semibold text-[#302E29]">
+                {props.poleBLabel || 'D9 / D10 Divisional Pole'}
+              </span>
+              {props.poleBValue && (
+                <span className="font-['JetBrains_Mono',monospace] tabular-nums font-semibold text-[#5C5449]">
+                  {props.poleBValue}
+                </span>
+              )}
+            </div>
+            {props.poleBSummary && (
+              <p className="text-[11px] text-[#5C5449] leading-snug">{props.poleBSummary}</p>
+            )}
+          </div>
+        </div>
+
+        {props.prerequisites && props.prerequisites.length > 0 && (
+          <div className="border-t border-[#DED6C8] pt-2 text-[11px] text-[#716B60]">
+            <span className="font-medium text-[#302E29]">Context: </span>
+            <span>{props.prerequisites.join(' · ')}</span>
+          </div>
+        )}
+      </div>
+    );
+  }
+
   if (props.mode === 'support_constraint') {
     const maxVal = props.maxValue ?? Math.max(1, props.supportValue, props.constraintValue);
     const supPct = pctWidth(props.supportValue, maxVal);
@@ -50,7 +121,7 @@ const DualChannelComparator: React.FC<DualChannelComparatorProps> = (props) => {
         {props.title && (
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-xs font-semibold text-[#302E29]">{props.title}</p>
-            <span className="text-[10px] font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[#716B60]">
+            <span className="text-[10px] font-['JetBrains_Mono',monospace] tabular-nums text-[#716B60]">
               {props.isLabMode ? 'Independent D_S ≠ D_C' : 'Separate channels (not netted)'}
             </span>
           </div>
@@ -61,12 +132,12 @@ const DualChannelComparator: React.FC<DualChannelComparatorProps> = (props) => {
           <div className="rounded-xl border border-[#477D64]/25 bg-[#FDFBF7] p-2.5 space-y-1.5">
             <div className="flex items-center justify-between text-[11px]">
               <span className="inline-flex items-center gap-1 font-semibold text-[#477D64]">
-                <span aria-hidden="true" className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif]">
+                <span aria-hidden="true" className="font-['JetBrains_Mono',monospace]">
                   +
                 </span>
                 <span>{props.supportLabel || (props.isLabMode ? 'Support (D_S)' : 'Supporting Factors')}</span>
               </span>
-              <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums font-semibold text-[#477D64]">
+              <span className="font-['JetBrains_Mono',monospace] tabular-nums font-semibold text-[#477D64]">
                 {Number.isInteger(props.supportValue)
                   ? props.supportValue
                   : props.supportValue.toFixed(2)}
@@ -87,12 +158,12 @@ const DualChannelComparator: React.FC<DualChannelComparatorProps> = (props) => {
           <div className="rounded-xl border border-[#C47C6E]/35 bg-[#FDFBF7] p-2.5 space-y-1.5">
             <div className="flex items-center justify-between text-[11px]">
               <span className="inline-flex items-center gap-1 font-semibold text-[#A65349]">
-                <span aria-hidden="true" className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif]">
+                <span aria-hidden="true" className="font-['JetBrains_Mono',monospace]">
                   −
                 </span>
                 <span>{props.constraintLabel || (props.isLabMode ? 'Constraint (D_C)' : 'Constraining Factors')}</span>
               </span>
-              <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums font-semibold text-[#A65349]">
+              <span className="font-['JetBrains_Mono',monospace] tabular-nums font-semibold text-[#A65349]">
                 {Number.isInteger(props.constraintValue)
                   ? props.constraintValue
                   : props.constraintValue.toFixed(2)}

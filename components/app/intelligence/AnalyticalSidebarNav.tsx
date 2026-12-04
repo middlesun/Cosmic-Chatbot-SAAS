@@ -282,15 +282,15 @@ const AnalyticalSidebarNav: React.FC<AnalyticalSidebarNavProps> = ({
                   onClick={() => toggleCategory(pillar.id)}
                   aria-expanded={isExpanded}
                   className={`group flex w-full items-center justify-between gap-2 rounded-xl px-2.5 ${
-                    isMobileContext ? 'min-h-[44px]' : 'py-2'
+                    isMobileContext ? 'min-h-[44px]' : 'py-1.5'
                   } text-left transition-colors cursor-pointer ${
                     isActiveCategory
                       ? isLabCategory
-                        ? 'text-[#5D3A58] bg-[#F6EEF4]/75'
-                        : 'text-[#302E29] bg-[#E2D9C9]/55'
+                        ? 'text-[#5D3A58] bg-[#F6EEF4]/85'
+                        : 'text-[#302E29] bg-[#E5D8C1]/65'
                       : isLabCategory
                       ? 'text-[#5D3A58] hover:bg-[#F6EEF4]/50'
-                      : 'text-[#302E29] hover:bg-[#E2D9C9]/45'
+                      : 'text-[#302E29] hover:bg-[#E2D9C9]/55'
                   }`}
                 >
                   <span className="flex min-w-0 items-center gap-2">
@@ -299,17 +299,17 @@ const AnalyticalSidebarNav: React.FC<AnalyticalSidebarNavProps> = ({
                         isLabCategory
                           ? 'text-[#5D3A58]'
                           : isActiveCategory
-                          ? 'text-[#A68B5E]'
+                          ? 'text-[#B8965A]'
                           : 'text-[#716B60] group-hover:text-[#302E29]'
                       }`}
                     />
-                    <span className="truncate text-[12px] font-semibold tracking-[-0.01em]">
+                    <span className="truncate text-[12.5px] font-bold tracking-[-0.01em] text-[#302E29]">
                       {pillar.label}
                     </span>
                   </span>
 
                   <span className="flex shrink-0 items-center gap-1.5">
-                    <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[11px] font-medium text-[#716B60]">
+                    <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[10.5px] font-medium text-[#716B60]">
                       {views.length}
                     </span>
                     <ChevronDown
@@ -348,23 +348,25 @@ const AnalyticalSidebarNav: React.FC<AnalyticalSidebarNavProps> = ({
                             title={view.plainEnglish}
                             className={`relative flex w-full items-center justify-between gap-2 rounded-lg px-2.5 ${
                               isMobileContext ? 'min-h-[44px]' : 'py-1.5'
-                            } text-left text-[12.5px] leading-snug transition-colors duration-150 cursor-pointer ${
+                            } text-left text-[13px] leading-snug transition-colors duration-150 cursor-pointer ${
                               isActive
                                 ? isLabCategory
-                                  ? 'bg-[#5D3A58] font-medium text-[#FAF7F2]'
-                                  : 'bg-[#E9DDC7] font-medium text-[#302E29]'
+                                  ? 'bg-[#5D3A58] font-semibold text-[#FAF7F2]'
+                                  : 'bg-[#1F2229] font-semibold text-[#F4EFE6]'
                                 : isLabCategory
-                                ? 'text-[#5D3A58]/85 hover:bg-[#F6EEF4]'
-                                : 'text-[#524D44] hover:bg-[#E2D9C9]/60 hover:text-[#302E29]'
+                                ? 'font-medium text-[#5D3A58]/85 hover:bg-[#F6EEF4]'
+                                : 'font-medium text-[#5C5449] hover:bg-[#E2D9C9]/70 hover:text-[#302E29]'
                             }`}
                           >
                             {isActive && !isLabCategory && (
                               <span
                                 aria-hidden="true"
-                                className="absolute left-0 top-1.5 bottom-1.5 w-[2.5px] rounded-full bg-[#A68B5E]"
+                                className="absolute left-0.5 top-1.5 bottom-1.5 w-[2.5px] rounded-full bg-[#B8965A]"
                               />
                             )}
-                            <span className="truncate pl-0.5">{view.label}</span>
+                            <span className={`truncate ${isActive && !isLabCategory ? 'pl-1.5' : 'pl-0.5'}`}>
+                              {view.label}
+                            </span>
                           </button>
                         );
                       })}

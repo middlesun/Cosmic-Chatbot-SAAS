@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import AvailabilityStateBadge from './AvailabilityStateBadge';
+import { useOptionalIntelligence } from './IntelligenceContext';
 
 export interface ScatterPoint {
   id: string;
@@ -34,6 +35,7 @@ export interface CapacityIntegrityScatterplotProps {
   xThreshold?: number;
   yThreshold?: number;
   axisPresets?: ScatterAxisPreset[];
+  comparedEntityRefs?: string[];
   onSelectEntity?: (entityRef: string) => void;
 }
 
@@ -48,10 +50,10 @@ const TONE_SPEC: Record<
     textCls: 'text-[#477D64]',
   },
   mixed: {
-    fill: '#B99A53',
+    fill: '#B8965A',
     stroke: '#8B7034',
     glyph: '◐',
-    textCls: 'text-[#7A5E21]',
+    textCls: 'text-[#8B6B35]',
   },
   constraint: {
     fill: '#C47C6E',
@@ -77,6 +79,32 @@ function clamp01(val: number): number {
   return Math.max(0, Math.min(1, val));
 }
 
+function isPresetMathematicallyValid(
+  preset: ScatterAxisPreset,
+  points: ScatterPoint[]
+): boolean {
+  const xs: number[] = [];
+  const ys: number[] = [];
+  for (const p of points) {
+    const rx = p.metricsByKey?.[preset.xKey] ?? null;
+    const ry = p.metricsByKey?.[preset.yKey] ?? null;
+    if (
+      typeof rx === 'number' &&
+      Number.isFinite(rx) &&
+      typeof ry === 'number' &&
+      Number.isFinite(ry)
+    ) {
+      xs.push(clamp01(rx));
+      ys.push(clamp01(ry));
+    }
+  }
+  if (xs.length < 2) return false;
+  const xSpan = Math.max(...xs) - Math.min(...xs);
+  const ySpan = Math.max(...ys) - Math.min(...ys);
+  // Exclude collapsed zero-variance metrics so tabs never show degenerate flat lines
+  return xSpan > 1e-4 && ySpan > 1e-4;
+}
+
 const CapacityIntegrityScatterplot: React.FC<CapacityIntegrityScatterplotProps> = ({
   title = 'Capacity vs. Integrity Quadrant Map',
   subtitle = 'Two independent axes plotted side by side — strong-but-constrained planets appear bottom-right.',
@@ -86,15 +114,41 @@ const CapacityIntegrityScatterplot: React.FC<CapacityIntegrityScatterplotProps> 
   xThreshold = 0.5,
   yThreshold = 0.5,
   axisPresets,
+  comparedEntityRefs: comparedProp,
   onSelectEntity,
 }) => {
-  const [activePresetId, setActivePresetId] = useState<string>(axisPresets?.[0]?.id || '');
+  const intelCtx = useOptionalIntelligence();
+  const comparedEntities = useMemo(
+    () => comparedProp ?? intelCtx?.comparedEntities ?? [],
+    [comparedProp, intelCtx?.comparedEntities]
+  );
+
+  // Filter axis presets strictly to non-collapsed mathematical pairs
+  const validPresets = useMemo(() => {
+    if (!axisPresets || axisPresets.length === 0) return [];
+    const filtered = axisPresets.filter((preset) =>
+      isPresetMathematicallyValid(preset, points)
+    );
+    // Keep at least a pair if all collapsed so fallback notice renders cleanly
+    return filtered;
+  }, [axisPresets, points]);
+
+  const hiddenCollapsedCount =
+    (axisPresets?.length || 0) - validPresets.length;
+
+  const [activePresetId, setActivePresetId] = useState<string>(
+    validPresets[0]?.id || axisPresets?.[0]?.id || ''
+  );
   const [hoveredId, setHoveredId] = useState<string | null>(null);
 
-  const activePreset = useMemo(
-    () => axisPresets?.find((p) => p.id === activePresetId) || axisPresets?.[0],
-    [activePresetId, axisPresets]
-  );
+  const activePreset = useMemo(() => {
+    if (validPresets.length > 0) {
+      return (
+        validPresets.find((p) => p.id === activePresetId) || validPresets[0]
+      );
+    }
+    return undefined;
+  }, [activePresetId, validPresets]);
 
   const effXLabel = activePreset?.xLabel || xLabel;
   const effYLabel = activePreset?.yLabel || yLabel;
@@ -106,8 +160,12 @@ const CapacityIntegrityScatterplot: React.FC<CapacityIntegrityScatterplotProps> 
     const excluded: ScatterPoint[] = [];
 
     for (const p of points) {
-      const rawX = activePreset ? p.metricsByKey?.[activePreset.xKey] ?? null : p.x;
-      const rawY = activePreset ? p.metricsByKey?.[activePreset.yKey] ?? null : p.y;
+      const rawX = activePreset
+        ? p.metricsByKey?.[activePreset.xKey] ?? null
+        : p.x;
+      const rawY = activePreset
+        ? p.metricsByKey?.[activePreset.yKey] ?? null
+        : p.y;
       if (
         typeof rawX === 'number' &&
         Number.isFinite(rawX) &&
@@ -138,9 +196,12 @@ const CapacityIntegrityScatterplot: React.FC<CapacityIntegrityScatterplotProps> 
   const ty = toSvgY(effYThreshold);
 
   const hoveredPoint = plotted.find((p) => p.id === hoveredId) || null;
+  const pinnedInPlotCount = plotted.filter((p) =>
+    comparedEntities.includes(p.entityRef)
+  ).length;
 
   return (
-    <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-4 sm:p-5 space-y-4">
+    <div className="border-t border-b border-[#DED6C8] bg-[#FDFBF7] py-4 space-y-3">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-0.5">
           <h3 className="ci-display text-[17px] font-semibold tracking-tight text-[#302E29]">
@@ -149,13 +210,13 @@ const CapacityIntegrityScatterplot: React.FC<CapacityIntegrityScatterplotProps> 
           <p className="text-xs text-[#716B60]">{subtitle}</p>
         </div>
 
-        {axisPresets && axisPresets.length > 1 && (
+        {validPresets.length > 1 && (
           <div
             role="tablist"
             aria-label="Scatterplot axis pair"
-            className="inline-flex flex-wrap items-center gap-1 rounded-xl bg-[#EBE5DA]/80 p-1"
+            className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-[#DED6C8] bg-[#F7F4EE] p-1"
           >
-            {axisPresets.map((preset) => {
+            {validPresets.map((preset) => {
               const active = preset.id === activePreset?.id;
               return (
                 <button
@@ -164,9 +225,9 @@ const CapacityIntegrityScatterplot: React.FC<CapacityIntegrityScatterplotProps> 
                   role="tab"
                   aria-selected={active}
                   onClick={() => setActivePresetId(preset.id)}
-                  className={`rounded-lg px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer ${
+                  className={`min-h-[34px] rounded-lg px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer ${
                     active
-                      ? 'bg-[#FDFBF7] text-[#302E29] shadow-xs'
+                      ? 'bg-[#1F2229] text-[#F4EFE6]'
                       : 'text-[#716B60] hover:text-[#302E29]'
                   }`}
                 >
@@ -179,30 +240,47 @@ const CapacityIntegrityScatterplot: React.FC<CapacityIntegrityScatterplotProps> 
       </div>
 
       {/* Legend strip */}
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-[#716B60]">
-        <span className="inline-flex items-center gap-1 text-[#477D64]">
-          <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif]">✓</span> Strong Support
-        </span>
-        <span className="inline-flex items-center gap-1 text-[#7A5E21]">
-          <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif]">◐</span> Mixed / Conditional
-        </span>
-        <span className="inline-flex items-center gap-1 text-[#A65349]">
-          <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif]">▲</span> Constraint / Pressure
-        </span>
-        <span className="inline-flex items-center gap-1 text-[#5C536B]">
-          <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif]">◆</span> Structural Focus
-        </span>
+      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#716B60]">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+          <span className="inline-flex items-center gap-1 text-[#477D64]">
+            <span>✓</span> Strong Support
+          </span>
+          <span className="inline-flex items-center gap-1 text-[#8B6B35]">
+            <span>◐</span> Mixed / Conditional
+          </span>
+          <span className="inline-flex items-center gap-1 text-[#A65349]">
+            <span>▲</span> Constraint / Pressure
+          </span>
+          <span className="inline-flex items-center gap-1 text-[#5C536B]">
+            <span>◆</span> Structural Focus
+          </span>
+          {pinnedInPlotCount > 0 && (
+            <span className="inline-flex items-center gap-1.5 font-medium text-[#302E29]">
+              <span className="inline-block h-2.5 w-2.5 rounded-full border-2 border-[#1F2229] bg-[#B8965A]" />
+              <span>Pinned to Compare ({pinnedInPlotCount})</span>
+            </span>
+          )}
+        </div>
+        {hiddenCollapsedCount > 0 && (
+          <span className="font-['JetBrains_Mono',monospace] text-[10px] text-[#8B8275]">
+            {hiddenCollapsedCount} flat/collapsed axis preset
+            {hiddenCollapsedCount > 1 ? 's' : ''} hidden
+          </span>
+        )}
       </div>
 
       {plotted.length === 0 ? (
-        <div className="rounded-2xl border border-[#DED6C8] bg-[#F7F4EE] p-6 text-center space-y-2">
-          <AvailabilityStateBadge state="missing_input" label="Insufficient Eligible Numeric Axes" />
+        <div className="rounded-xl border border-[#DED6C8] bg-[#F7F4EE] p-5 text-center space-y-2">
+          <AvailabilityStateBadge
+            state="missing_input"
+            label="Insufficient Eligible Numeric Axes"
+          />
           <p className="text-xs text-[#716B60]">
-            No entities hold two eligible numeric dimensions simultaneously for this axis pair.
+            No entities hold two eligible non-collapsed numeric dimensions simultaneously for this axis pair.
           </p>
         </div>
       ) : (
-        <div className="relative rounded-2xl border border-[#DED6C8] bg-[#F7F4EE]/75 p-2 overflow-hidden">
+        <div className="relative rounded-2xl border border-[#DED6C8] bg-[#FAF7F2] p-2 overflow-hidden">
           <svg
             viewBox={`0 0 ${width} ${height}`}
             role="img"
@@ -223,7 +301,7 @@ const CapacityIntegrityScatterplot: React.FC<CapacityIntegrityScatterplotProps> 
               y={ty}
               width={padL + plotW - tx}
               height={padT + plotH - ty}
-              fill="#B99A53"
+              fill="#B8965A"
               fillOpacity={0.07}
             />
             <rect
@@ -277,7 +355,7 @@ const CapacityIntegrityScatterplot: React.FC<CapacityIntegrityScatterplotProps> 
               textAnchor="end"
               fontSize="9.5"
               fill="#477D64"
-              fontFamily="Plus Jakarta Sans, DM Sans, sans-serif"
+              fontFamily="Plus Jakarta Sans, sans-serif"
               fontWeight={600}
             >
               High Capacity · High Integrity
@@ -287,8 +365,8 @@ const CapacityIntegrityScatterplot: React.FC<CapacityIntegrityScatterplotProps> 
               y={padT + plotH - 8}
               textAnchor="end"
               fontSize="9.5"
-              fill="#7A5E21"
-              fontFamily="Plus Jakarta Sans, DM Sans, sans-serif"
+              fill="#8B6B35"
+              fontFamily="Plus Jakarta Sans, sans-serif"
               fontWeight={600}
             >
               Powerful · Constrained Delivery
@@ -298,8 +376,8 @@ const CapacityIntegrityScatterplot: React.FC<CapacityIntegrityScatterplotProps> 
               y={padT + 14}
               textAnchor="start"
               fontSize="9.5"
-              fill="#718B9B"
-              fontFamily="Plus Jakarta Sans, DM Sans, sans-serif"
+              fill="#5C6E7C"
+              fontFamily="Plus Jakarta Sans, sans-serif"
             >
               Modest Capacity · Protected
             </text>
@@ -309,7 +387,7 @@ const CapacityIntegrityScatterplot: React.FC<CapacityIntegrityScatterplotProps> 
               textAnchor="start"
               fontSize="9.5"
               fill="#A65349"
-              fontFamily="Plus Jakarta Sans, DM Sans, sans-serif"
+              fontFamily="Plus Jakarta Sans, sans-serif"
             >
               Low Capacity · Fragile
             </text>
@@ -323,7 +401,7 @@ const CapacityIntegrityScatterplot: React.FC<CapacityIntegrityScatterplotProps> 
                   textAnchor="middle"
                   fontSize="9.5"
                   fill="#716B60"
-                  fontFamily="DM Sans, Plus Jakarta Sans, sans-serif"
+                  fontFamily="JetBrains Mono, monospace"
                 >
                   {t.toFixed(2)}
                 </text>
@@ -333,7 +411,7 @@ const CapacityIntegrityScatterplot: React.FC<CapacityIntegrityScatterplotProps> 
                   textAnchor="end"
                   fontSize="9.5"
                   fill="#716B60"
-                  fontFamily="DM Sans, Plus Jakarta Sans, sans-serif"
+                  fontFamily="JetBrains Mono, monospace"
                 >
                   {t.toFixed(2)}
                 </text>
@@ -347,7 +425,7 @@ const CapacityIntegrityScatterplot: React.FC<CapacityIntegrityScatterplotProps> 
               textAnchor="middle"
               fontSize="11"
               fill="#302E29"
-              fontFamily="Plus Jakarta Sans, DM Sans, sans-serif"
+              fontFamily="Plus Jakarta Sans, sans-serif"
               fontWeight={600}
             >
               {effXLabel} →
@@ -358,7 +436,7 @@ const CapacityIntegrityScatterplot: React.FC<CapacityIntegrityScatterplotProps> 
               textAnchor="middle"
               fontSize="11"
               fill="#302E29"
-              fontFamily="Plus Jakarta Sans, DM Sans, sans-serif"
+              fontFamily="Plus Jakarta Sans, sans-serif"
               fontWeight={600}
               transform={`rotate(-90 14 ${padT + plotH / 2})`}
             >
@@ -371,16 +449,18 @@ const CapacityIntegrityScatterplot: React.FC<CapacityIntegrityScatterplotProps> 
               const cy = toSvgY(pt.py);
               const spec = TONE_SPEC[pt.tone || 'neutral'];
               const isHover = hoveredId === pt.id;
-              // Stagger label slightly to minimize overlaps
+              const isPinned = comparedEntities.includes(pt.entityRef);
               const labelAbove = cy > padT + 26 && idx % 2 === 0;
-              const labelY = labelAbove ? cy - 11 : cy + 17;
+              const labelY = labelAbove ? cy - (isPinned ? 14 : 11) : cy + (isPinned ? 20 : 17);
 
               return (
                 <g
                   key={pt.id}
                   tabIndex={onSelectEntity ? 0 : undefined}
                   role={onSelectEntity ? 'button' : undefined}
-                  aria-label={`${pt.label}: ${effXLabel} ${pt.px.toFixed(2)}, ${effYLabel} ${pt.py.toFixed(2)}`}
+                  aria-label={`${pt.label}${isPinned ? ' (Pinned)' : ''}: ${effXLabel} ${pt.px.toFixed(
+                    2
+                  )}, ${effYLabel} ${pt.py.toFixed(2)}`}
                   onMouseEnter={() => setHoveredId(pt.id)}
                   onMouseLeave={() => setHoveredId(null)}
                   onFocus={() => setHoveredId(pt.id)}
@@ -394,11 +474,35 @@ const CapacityIntegrityScatterplot: React.FC<CapacityIntegrityScatterplotProps> 
                   }}
                   className={onSelectEntity ? 'cursor-pointer focus:outline-none' : ''}
                 >
+                  {/* Generous invisible hit area for mobile taps */}
+                  <circle cx={cx} cy={cy} r={18} fill="transparent" />
+
+                  {isPinned && (
+                    <>
+                      <circle
+                        cx={cx}
+                        cy={cy}
+                        r={12}
+                        fill="none"
+                        stroke="#B8965A"
+                        strokeWidth={1.75}
+                        strokeDasharray="3 2"
+                      />
+                      <circle
+                        cx={cx}
+                        cy={cy}
+                        r={9.5}
+                        fill="none"
+                        stroke="#1F2229"
+                        strokeWidth={1.5}
+                      />
+                    </>
+                  )}
                   {isHover && (
                     <circle
                       cx={cx}
                       cy={cy}
-                      r={13}
+                      r={14}
                       fill={spec.fill}
                       fillOpacity={0.18}
                     />
@@ -406,21 +510,22 @@ const CapacityIntegrityScatterplot: React.FC<CapacityIntegrityScatterplotProps> 
                   <circle
                     cx={cx}
                     cy={cy}
-                    r={isHover ? 7.5 : 6}
+                    r={isHover || isPinned ? 7.5 : 6}
                     fill={spec.fill}
-                    stroke="#FDFBF7"
+                    stroke={isPinned ? '#1F2229' : '#FDFBF7'}
                     strokeWidth={1.75}
                   />
                   <text
                     x={cx}
                     y={labelY}
                     textAnchor="middle"
-                    fontSize={isHover ? '11' : '10'}
-                    fontWeight={isHover ? 700 : 600}
-                    fill="#302E29"
-                    fontFamily="Plus Jakarta Sans, DM Sans, sans-serif"
+                    fontSize={isHover || isPinned ? '11' : '10'}
+                    fontWeight={isHover || isPinned ? 700 : 600}
+                    fill={isPinned ? '#1F2229' : '#302E29'}
+                    fontFamily="Plus Jakarta Sans, sans-serif"
                   >
                     {pt.shortLabel || pt.label}
+                    {isPinned ? ' ★' : ''}
                   </text>
                 </g>
               );
@@ -433,15 +538,17 @@ const CapacityIntegrityScatterplot: React.FC<CapacityIntegrityScatterplotProps> 
               <>
                 <span className="font-medium text-[#302E29]">
                   {hoveredPoint.label}
+                  {comparedEntities.includes(hoveredPoint.entityRef) ? ' · Pinned' : ''}
                   {hoveredPoint.categoryLabel ? ` · ${hoveredPoint.categoryLabel}` : ''}
                 </span>
-                <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[#302E29]">
+                <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[#302E29]">
                   {effXLabel}: {hoveredPoint.px.toFixed(2)} · {effYLabel}: {hoveredPoint.py.toFixed(2)}
                 </span>
               </>
             ) : (
               <span>
-                Showing {plotted.length} plotted {plotted.length === 1 ? 'entity' : 'entities'} · Hover or tap any point to inspect lineage
+                Showing {plotted.length} plotted {plotted.length === 1 ? 'entity' : 'entities'}
+                {pinnedInPlotCount > 0 ? ` (${pinnedInPlotCount} pinned)` : ''} · Hover or tap any point to inspect lineage
               </span>
             )}
           </div>
@@ -450,7 +557,7 @@ const CapacityIntegrityScatterplot: React.FC<CapacityIntegrityScatterplotProps> 
 
       {/* Explicit Unplotted Strip (Zero missing-to-zero coercion) */}
       {unplotted.length > 0 && (
-        <div className="rounded-2xl border border-[#DED6C8] bg-[#F7F4EE]/70 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+        <div className="rounded-xl border border-[#DED6C8] bg-[#F7F4EE]/80 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
           <div className="flex flex-wrap items-center gap-2">
             <AvailabilityStateBadge state="not_applicable" label="Excluded from Plot" compact />
             <span className="text-[#716B60]">
@@ -464,7 +571,7 @@ const CapacityIntegrityScatterplot: React.FC<CapacityIntegrityScatterplotProps> 
                   key={u.id}
                   type="button"
                   onClick={() => onSelectEntity(u.entityRef)}
-                  className="rounded-md border border-[#DED6C8] bg-[#FDFBF7] px-2 py-0.5 text-[10.5px] font-medium text-[#302E29] hover:border-[#A68B5E] cursor-pointer"
+                  className="min-h-[32px] rounded-md border border-[#DED6C8] bg-[#FDFBF7] px-2.5 py-1 text-[10.5px] font-medium text-[#302E29] hover:border-[#B8965A] cursor-pointer"
                 >
                   {u.shortLabel || u.label}
                 </button>

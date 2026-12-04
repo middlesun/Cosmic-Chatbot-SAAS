@@ -29,20 +29,20 @@ const SOURCE_DATASET_LABELS: Record<string, string> = {
 };
 
 const CONFLICT_FAMILY_LABELS: Record<string, string> = {
-  CF01: 'Dignity vs. Lordship Condition',
-  CF02: 'Intrinsic Strength vs. Operating Stress',
-  CF03: 'Yoga vs. Coexisting Dosha',
-  CF04: 'Placement Support vs. Aspect Tension',
-  CF05: 'Whole-Sign vs. Cusp-Shifted Placement',
-  CF06: 'Birth Chart vs. Divisional Support',
-  CF07: 'Natal Condition vs. Period Role',
-  CF08: 'House Lord vs. House Occupant Tension',
-  CF09: 'Dispositor Basin vs. Nodal Influence',
-  CF10: 'Direct vs. Alternative Pathway',
-  CF11: 'Strict vs. Comprehensive Evidence Threshold',
-  CF12: 'Provisional Rule vs. Measured Data',
-  CF13: 'Mean vs. True Node Boundary',
-  CF14: 'Natal Readiness vs. Current Timing',
+  CF01: 'Dimensional Contrast',
+  CF02: 'Positional Dignity vs. Shadbala',
+  CF03: 'Intrinsic vs. Relational Environment',
+  CF04: 'Authority Role vs. Operating Condition',
+  CF05: 'Cross-Divisional (D1 vs. D9 / D10)',
+  CF06: 'Yoga / Dosha vs. Participant State',
+  CF07: 'Supporting Yoga vs. Constraining Dosha',
+  CF08: 'Modification & Mitigation',
+  CF09: 'Dispositor Basin & Stellar Dependency',
+  CF10: 'Functional Lordship vs. Domain Role',
+  CF11: 'Cross-System Methodological Contrast',
+  CF12: 'Natal Readiness vs. Current Timing',
+  CF13: 'Computational & Input Boundary',
+  CF14: 'Contextual & Historical Separation',
 };
 
 export function titleCaseWords(raw: string): string {

@@ -125,9 +125,11 @@ const VectorAxisStrip: React.FC<VectorAxisStripProps> = ({
               ? 'bg-[#B99A53]'
               : 'bg-[#8D829F]'
             : axis.polarity === 'constraint'
-            ? normalized >= 0.65
+            ? normalized >= 0.55
               ? 'bg-[#A65349]'
-              : 'bg-[#C47C6E]'
+              : normalized >= 0.35
+              ? 'bg-[#C47C6E]'
+              : 'bg-[#477D64]'
             : isProvisional
             ? 'bg-[#B99A53]'
             : normalized >= 0.7
@@ -140,6 +142,12 @@ const VectorAxisStrip: React.FC<VectorAxisStripProps> = ({
             ? 'text-[#716B60]'
             : isProvisional
             ? 'text-[#7A5E21]'
+            : axis.polarity === 'constraint'
+            ? normalized >= 0.55
+              ? 'text-[#A65349]'
+              : normalized < 0.35
+              ? 'text-[#477D64]'
+              : 'text-[#7A5E21]'
             : normalized >= 0.7
             ? 'text-[#477D64]'
             : normalized < 0.4
@@ -175,27 +183,33 @@ const VectorAxisStrip: React.FC<VectorAxisStripProps> = ({
                       }
                     : undefined
                 }
-                className={`group w-full rounded-2xl border p-3 text-left transition-colors ${
+                className={`group w-full min-h-[44px] rounded-2xl border p-3 text-left transition-colors ${
                   isMissing
                     ? 'border-[#C9C3B8] bg-[#EBE5DA]/55'
+                    : axis.polarity === 'constraint' && normalized >= 0.55
+                    ? 'border-[#A65349]/40 bg-[#A65349]/[0.04] hover:border-[#A65349]'
                     : 'border-[#DED6C8] bg-[#F7F4EE]/75 hover:border-[#A68B5E] hover:bg-[#FDFBF7]'
                 } ${onSelectAxis ? 'cursor-pointer' : 'cursor-default'}`}
               >
                 <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <p className="text-[12.5px] font-semibold text-[#302E29] leading-snug truncate">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[12px] font-semibold text-[#302E29] leading-snug break-words">
                       {humanName}
                     </p>
-                    {isLabMode && (
-                      <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[10px] text-[#716B60] truncate">
-                        {axis.id}
+                    {(isLabMode || axis.polarity === 'constraint') && (
+                      <p className="font-['JetBrains_Mono',monospace] text-[9.5px] text-[#716B60] mt-0.5">
+                        {isLabMode ? axis.id : ''}
+                        {isLabMode && axis.polarity === 'constraint' ? ' · ' : ''}
+                        {axis.polarity === 'constraint' ? (
+                          <span className="text-[#A65349]">Constraint Load</span>
+                        ) : null}
                       </p>
                     )}
                   </div>
 
                   <div className="flex items-center gap-1 shrink-0">
                     <span
-                      className={`font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[13px] font-semibold ${valueColor} max-w-[110px] truncate`}
+                      className={`font-['JetBrains_Mono',monospace] tabular-nums text-[12.5px] font-semibold ${valueColor} text-right leading-tight`}
                     >
                       {isMissing
                         ? axis.state === 'not_applicable'
@@ -206,7 +220,7 @@ const VectorAxisStrip: React.FC<VectorAxisStripProps> = ({
                         : axis.displayValue || (isLabMode ? 'A08' : 'Evaluated')}
                     </span>
                     {onSelectAxis && (
-                      <ArrowUpRight className="h-3 w-3 text-[#A68B5E] opacity-55 group-hover:opacity-100" />
+                      <ArrowUpRight className="h-3 w-3 text-[#A68B5E] opacity-55 group-hover:opacity-100 shrink-0" />
                     )}
                   </div>
                 </div>
