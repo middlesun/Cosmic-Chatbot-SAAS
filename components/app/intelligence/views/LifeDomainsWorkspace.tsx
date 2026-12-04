@@ -331,7 +331,7 @@ export const LifeDomainsWorkspace: React.FC<LifeDomainsWorkspaceProps> = ({
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="space-y-1 min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-                <span className="font-['JetBrains_Mono',monospace] text-[10.5px] uppercase tracking-wider text-[#B8965A]">
+                <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10.5px] uppercase tracking-wider text-[#B8965A]">
                   {isLabMode ? 'K08 Domain Tearsheet' : 'Life Domain Tearsheet'} · {humanize(id)}
                 </span>
                 <span className="text-[11px] font-medium text-[#82A58A]">
@@ -371,10 +371,10 @@ export const LifeDomainsWorkspace: React.FC<LifeDomainsWorkspaceProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-[#F4EFE6]/12 text-[11px]">
-            <span className="font-['JetBrains_Mono',monospace] tabular-nums rounded-lg border border-[#F4EFE6]/15 bg-[#FAF7F2]/[0.06] px-2.5 py-1 text-[#F4EFE6]">
+            <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums rounded-lg border border-[#F4EFE6]/15 bg-[#FAF7F2]/[0.06] px-2.5 py-1 text-[#F4EFE6]">
               Natal: {humanize(dom.natalDeliverabilityStatus)}
             </span>
-            <span className="font-['JetBrains_Mono',monospace] tabular-nums rounded-lg border border-[#F4EFE6]/15 bg-[#FAF7F2]/[0.06] px-2.5 py-1 text-[#B8965A]">
+            <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums rounded-lg border border-[#F4EFE6]/15 bg-[#FAF7F2]/[0.06] px-2.5 py-1 text-[#B8965A]">
               Snapshot: {humanize(temp.dynamicTemporalQualification)}
             </span>
             {primaryHouses.length > 0 && (
@@ -385,7 +385,7 @@ export const LifeDomainsWorkspace: React.FC<LifeDomainsWorkspaceProps> = ({
                     key={h}
                     type="button"
                     onClick={() => onInspectEntity(`house:${h}`)}
-                    className="min-h-[30px] rounded-md border border-[#F4EFE6]/20 bg-[#FAF7F2]/[0.08] px-2 py-0.5 font-['JetBrains_Mono',monospace] tabular-nums text-[10.5px] font-medium text-[#F4EFE6] hover:border-[#B8965A] cursor-pointer"
+                    className="min-h-[30px] rounded-md border border-[#F4EFE6]/20 bg-[#FAF7F2]/[0.08] px-2 py-0.5 font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[10.5px] font-medium text-[#F4EFE6] hover:border-[#B8965A] cursor-pointer"
                   >
                     H{h}
                   </button>
@@ -424,7 +424,7 @@ export const LifeDomainsWorkspace: React.FC<LifeDomainsWorkspaceProps> = ({
               <h3 className="ci-display text-[17px] font-semibold text-[#302E29]">
                 Domain Subfunction Breakdown
               </h3>
-              <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[11px] text-[#716B60]">
+              <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[11px] text-[#716B60]">
                 {subfns.length} {subfns.length === 1 ? 'Subfunction' : 'Subfunctions'}
               </span>
             </div>
@@ -456,7 +456,7 @@ export const LifeDomainsWorkspace: React.FC<LifeDomainsWorkspaceProps> = ({
                                 key={h}
                                 type="button"
                                 onClick={() => onInspectEntity(`house:${h}`)}
-                                className="min-h-[28px] rounded-md border border-[#DED6C8] bg-[#FAF7F2] px-2 py-0.5 font-['JetBrains_Mono',monospace] tabular-nums text-[10px] font-medium text-[#302E29] hover:border-[#B8965A] cursor-pointer"
+                                className="min-h-[28px] rounded-md border border-[#DED6C8] bg-[#FAF7F2] px-2 py-0.5 font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[10px] font-medium text-[#302E29] hover:border-[#B8965A] cursor-pointer"
                               >
                                 H{h}
                               </button>
@@ -490,7 +490,7 @@ export const LifeDomainsWorkspace: React.FC<LifeDomainsWorkspaceProps> = ({
           {/* Architecture & Critical Carriers Hairline Ledger */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
             <div className="rounded-2xl border border-[#DED6C8] bg-[#FAF7F2] p-4 space-y-2">
-              <p className="font-['JetBrains_Mono',monospace] text-[10.5px] uppercase tracking-wider text-[#477D64]">
+              <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10.5px] uppercase tracking-wider text-[#477D64]">
                 Supporting Architecture ({sup.length})
               </p>
               <ul className="space-y-1 text-[#302E29]">
@@ -508,7 +508,7 @@ export const LifeDomainsWorkspace: React.FC<LifeDomainsWorkspaceProps> = ({
             </div>
 
             <div className="rounded-2xl border border-[#DED6C8] bg-[#FAF7F2] p-4 space-y-2">
-              <p className="font-['JetBrains_Mono',monospace] text-[10.5px] uppercase tracking-wider text-[#A65349]">
+              <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10.5px] uppercase tracking-wider text-[#A65349]">
                 Constraining Pressures ({con.length})
               </p>
               <ul className="space-y-1 text-[#302E29]">
@@ -530,7 +530,7 @@ export const LifeDomainsWorkspace: React.FC<LifeDomainsWorkspaceProps> = ({
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
             <div className="rounded-2xl bg-gradient-to-br from-[#41372E] to-[#4E4237] p-4 text-[#F4EFE6] space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[10.5px] font-semibold uppercase tracking-wider text-[#B8965A] min-w-0 flex-1">
+                <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[10.5px] font-semibold uppercase tracking-wider text-[#B8965A] min-w-0 flex-1">
                   Temporal Activation Pulse · {String(data.referenceDateIso || '')}
                 </span>
                 <span className="text-[11px] capitalize text-[#F4EFE6]/80 whitespace-nowrap shrink-0">
@@ -612,7 +612,7 @@ export const LifeDomainsWorkspace: React.FC<LifeDomainsWorkspaceProps> = ({
       <section className="rounded-3xl border border-[#4E4237] bg-gradient-to-br from-[#41372E] to-[#4E4237] p-4 sm:p-5 text-[#F4EFE6] space-y-3">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="space-y-1 min-w-0 flex-1">
-            <p className="font-['JetBrains_Mono',monospace] text-[10.5px] uppercase tracking-wider text-[#B8965A]">
+            <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10.5px] uppercase tracking-wider text-[#B8965A]">
               {isLabMode
                 ? 'K08 Canonical Life Domains Matrix'
                 : 'Life Domains · Supporting vs. Constraining'}
@@ -626,7 +626,7 @@ export const LifeDomainsWorkspace: React.FC<LifeDomainsWorkspaceProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <span className="font-['JetBrains_Mono',monospace] tabular-nums rounded-xl border border-[#F4EFE6]/15 bg-[#FAF7F2]/[0.06] px-3 py-1.5 text-xs text-[#F4EFE6]">
+            <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums rounded-xl border border-[#F4EFE6]/15 bg-[#FAF7F2]/[0.06] px-3 py-1.5 text-xs text-[#F4EFE6]">
               {orderedDomains.length} / 9 K08 Domains
             </span>
             <button
@@ -726,7 +726,7 @@ export const LifeDomainsWorkspace: React.FC<LifeDomainsWorkspaceProps> = ({
                       {hRec ? humanize(hRec.deliverabilityStatus) : 'Loading house indicator…'}
                     </p>
                     {hRec?.savBindus != null && (
-                      <p className="font-['JetBrains_Mono',monospace] tabular-nums text-[11px] text-[#477D64]">
+                      <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[11px] text-[#477D64]">
                         SAV: {String(hRec.savBindus)} pt · {String(hRec.bhavabalaVirupas ?? '—')}v
                       </p>
                     )}
@@ -765,7 +765,7 @@ export const LifeDomainsWorkspace: React.FC<LifeDomainsWorkspaceProps> = ({
                       'Loading solar baseline…'
                   )}
                 </p>
-                <p className="font-['JetBrains_Mono',monospace] tabular-nums text-[11px] text-[#716B60]">
+                <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[11px] text-[#716B60]">
                   BPHS Ratio:{' '}
                   {asNum(asRec(sunRecord?.shadbala || sunRecord?.strength).bphsUncappedRatio ?? asRec(sunRecord?.strength).shadbalaBphsRatio)?.toFixed(2) ?? '—'}
                   ×
@@ -930,7 +930,7 @@ export const LifeDomainsWorkspace: React.FC<LifeDomainsWorkspaceProps> = ({
                   <div className="space-y-2.5">
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0 flex-1">
-                        <p className="font-['JetBrains_Mono',monospace] text-[10px] uppercase tracking-wider text-[#8B6B35]">
+                        <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10px] uppercase tracking-wider text-[#8B6B35]">
                           {humanize(id)} · {subCount} {subCount === 1 ? 'Subfn' : 'Subfns'}
                         </p>
                         <h4 className="ci-display text-lg font-semibold tracking-tight text-[#302E29] leading-snug">
@@ -958,13 +958,13 @@ export const LifeDomainsWorkspace: React.FC<LifeDomainsWorkspaceProps> = ({
                             key={h}
                             type="button"
                             onClick={() => onInspectEntity(`house:${h}`)}
-                            className="min-h-[26px] rounded-md border border-[#DED6C8] bg-[#FAF7F2] px-1.5 py-0.5 font-['JetBrains_Mono',monospace] tabular-nums text-[10px] font-medium text-[#302E29] hover:border-[#B8965A] cursor-pointer"
+                            className="min-h-[26px] rounded-md border border-[#DED6C8] bg-[#FAF7F2] px-1.5 py-0.5 font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[10px] font-medium text-[#302E29] hover:border-[#B8965A] cursor-pointer"
                           >
                             H{h}
                           </button>
                         ))}
                       </div>
-                      <span className="font-['JetBrains_Mono',monospace] text-[10px] capitalize text-[#5C5449]">
+                      <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10px] capitalize text-[#5C5449]">
                         {humanize(dom.natalDeliverabilityStatus)}
                       </span>
                     </div>
@@ -1016,7 +1016,7 @@ export const LifeDomainsWorkspace: React.FC<LifeDomainsWorkspaceProps> = ({
                     <Plane className="h-4 w-4 text-[#B8965A]" />
                     <span>Travel, Foreign Links &amp; Relocation (H4 · H12 · H9)</span>
                   </span>
-                  <span className="font-['JetBrains_Mono',monospace] text-[10.5px] text-[#8B6B35]">
+                  <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10.5px] text-[#8B6B35]">
                     residence subfunction
                   </span>
                 </div>
@@ -1051,7 +1051,7 @@ export const LifeDomainsWorkspace: React.FC<LifeDomainsWorkspaceProps> = ({
                     <HeartPulse className="h-4 w-4 text-[#477D64]" />
                     <span>Constitutional Vitality Cross-Link (Non-Diagnostic)</span>
                   </span>
-                  <span className="font-['JetBrains_Mono',monospace] text-[10.5px] text-[#477D64]">
+                  <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10.5px] text-[#477D64]">
                     H1 · H6 · H8 · Sun
                   </span>
                 </div>

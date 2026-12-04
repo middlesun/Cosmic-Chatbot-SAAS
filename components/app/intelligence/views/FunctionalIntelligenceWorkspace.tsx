@@ -775,7 +775,7 @@ export const FunctionalIntelligenceWorkspace: React.FC<
     <section className="rounded-3xl border border-[#4E4237] bg-gradient-to-br from-[#41372E] to-[#4E4237] p-4 sm:p-5 text-[#F4EFE6] space-y-3">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-1 min-w-0 flex-1">
-          <p className="font-['JetBrains_Mono',monospace] text-[10.5px] uppercase tracking-wider text-[#B8965A]">
+          <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10.5px] uppercase tracking-wider text-[#B8965A]">
             {isLabMode
               ? 'K08 Natal Functional Roles & Deliverability Observatory'
               : 'Functional Roles & Pathway Deliverability'}
@@ -793,19 +793,19 @@ export const FunctionalIntelligenceWorkspace: React.FC<
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 w-full lg:w-auto shrink-0">
           <div className="rounded-xl border border-[#F4EFE6]/12 bg-[#FAF7F2]/[0.05] px-3 py-2">
             <p className="text-[10px] uppercase tracking-wider text-[#F4EFE6]/60">9 Grahas</p>
-            <p className="font-['JetBrains_Mono',monospace] tabular-nums text-sm font-semibold text-[#F4EFE6]">
+            <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-sm font-semibold text-[#F4EFE6]">
               {unifiedNineGrahaRows.length} Mapped
             </p>
           </div>
           <div className="rounded-xl border border-[#F4EFE6]/12 bg-[#FAF7F2]/[0.05] px-3 py-2">
             <p className="text-[10px] uppercase tracking-wider text-[#F4EFE6]/60">Func. Support</p>
-            <p className="font-['JetBrains_Mono',monospace] tabular-nums text-sm font-semibold text-[#82A58A]">
+            <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-sm font-semibold text-[#82A58A]">
               {beneficOrYogakarakaCount} Grahas
             </p>
           </div>
           <div className="rounded-xl border border-[#F4EFE6]/12 bg-[#FAF7F2]/[0.05] px-3 py-2">
             <p className="text-[10px] uppercase tracking-wider text-[#F4EFE6]/60">Pathways</p>
-            <p className="font-['JetBrains_Mono',monospace] tabular-nums text-sm font-semibold text-[#B8965A]">
+            <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-sm font-semibold text-[#B8965A]">
               {expressionPathways.length} Active
             </p>
           </div>
@@ -813,7 +813,7 @@ export const FunctionalIntelligenceWorkspace: React.FC<
             <p className="text-[10px] uppercase tracking-wider text-[#F4EFE6]/60">
               {bottlenecks.length > 0 ? 'Bottlenecks' : 'Alt Backups'}
             </p>
-            <p className="font-['JetBrains_Mono',monospace] tabular-nums text-sm font-semibold text-[#E5988B]">
+            <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-sm font-semibold text-[#E5988B]">
               {bottlenecks.length} · {independentRedundantCount} Backup
             </p>
           </div>
@@ -912,7 +912,7 @@ export const FunctionalIntelligenceWorkspace: React.FC<
         sortValue: (r) => r.governedHouses[0] ?? 99,
         render: (r) => (
           <div className="space-y-0.5">
-            <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[11px] font-medium text-[#302E29]">
+            <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[11px] font-medium text-[#302E29]">
               {r.governedHouses.length > 0
                 ? r.governedHouses.map((h) => `H${h}`).join(' · ')
                 : r.isNode
@@ -933,7 +933,7 @@ export const FunctionalIntelligenceWorkspace: React.FC<
         sortValue: (r) => r.shadbalaBphsRatio ?? -1,
         render: (r) => (
           <div className="text-right space-y-0.5">
-            <p className="font-['JetBrains_Mono',monospace] tabular-nums text-[11px] font-medium text-[#302E29]">
+            <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[11px] font-medium text-[#302E29]">
               {r.shadbalaBphsRatio !== null ? `${r.shadbalaBphsRatio.toFixed(2)}× BPHS` : 'N/A (Node)'}
             </p>
             <p className="text-[10.5px] text-[#716B60]">
@@ -952,7 +952,7 @@ export const FunctionalIntelligenceWorkspace: React.FC<
               Disp: <span className="font-medium">{r.dispositor}</span>
               {r.inCycle ? (isLabMode ? ' (SCC)' : ' (Cycle)') : ''}
             </p>
-            <p className="font-['JetBrains_Mono',monospace] text-[10.5px] text-[#716B60]">
+            <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10.5px] text-[#716B60]">
               KP Sub: {r.kpSubLord}
             </p>
           </div>
@@ -1031,7 +1031,7 @@ export const FunctionalIntelligenceWorkspace: React.FC<
                   >
                     <span className="text-xs font-semibold text-[#302E29]">{meta.label}</span>
                     <span
-                      className={`font-['JetBrains_Mono',monospace] tabular-nums text-xs font-semibold ${
+                      className={`font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-xs font-semibold ${
                         meta.tone === 'support'
                           ? 'text-[#477D64]'
                           : meta.tone === 'constraint'
@@ -1055,7 +1055,7 @@ export const FunctionalIntelligenceWorkspace: React.FC<
                         >
                           <span>{m.planet}</span>
                           {m.governedHouses.length > 0 && (
-                            <span className="font-['JetBrains_Mono',monospace] text-[10px] text-[#716B60]">
+                            <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10px] text-[#716B60]">
                               H{m.governedHouses.join('/')}
                             </span>
                           )}
@@ -1190,7 +1190,7 @@ export const FunctionalIntelligenceWorkspace: React.FC<
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div>
-                          <p className="font-['JetBrains_Mono',monospace] text-[10px] uppercase tracking-wider text-[#B8965A]">
+                          <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10px] uppercase tracking-wider text-[#B8965A]">
                             {String(entry.quadrant || humanize(entry.potentialTier))}
                           </p>
                           <h3 className="ci-display text-lg font-semibold text-[#302E29]">
@@ -1252,7 +1252,7 @@ export const FunctionalIntelligenceWorkspace: React.FC<
                       className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
                     >
                       <div className="space-y-0.5 min-w-0 flex-1">
-                        <span className="font-['JetBrains_Mono',monospace] text-[10.5px] font-semibold text-[#477D64]">
+                        <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10.5px] font-semibold text-[#477D64]">
                           {formatFingerprintBadge(
                             fp.fingerprintId ? String(fp.fingerprintId) : undefined,
                             idx,
@@ -1301,26 +1301,26 @@ export const FunctionalIntelligenceWorkspace: React.FC<
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-3.5 flex flex-col justify-between">
               <p className="text-[11px] uppercase tracking-wider text-[#716B60]">Expression Pathways</p>
-              <p className="mt-1 font-['JetBrains_Mono',monospace] tabular-nums text-2xl font-bold text-[#302E29]">
+              <p className="mt-1 font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-2xl font-bold text-[#302E29]">
                 {expressionPathways.length}
               </p>
             </div>
             <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-3.5 flex flex-col justify-between">
               <p className="text-[11px] uppercase tracking-wider text-[#716B60]">Independent Backups</p>
-              <p className="mt-1 font-['JetBrains_Mono',monospace] tabular-nums text-2xl font-bold text-[#477D64]">
+              <p className="mt-1 font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-2xl font-bold text-[#477D64]">
                 {independentRedundantCount}
                 <span className="text-xs font-normal text-[#716B60]"> / {pathwayOverlaps.length}</span>
               </p>
             </div>
             <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-3.5 flex flex-col justify-between">
               <p className="text-[11px] uppercase tracking-wider text-[#716B60]">Shared Bottlenecks</p>
-              <p className="mt-1 font-['JetBrains_Mono',monospace] tabular-nums text-2xl font-bold text-[#A65349]">
+              <p className="mt-1 font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-2xl font-bold text-[#A65349]">
                 {bottlenecks.length}
               </p>
             </div>
             <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-3.5 flex flex-col justify-between">
               <p className="text-[11px] uppercase tracking-wider text-[#716B60]">Shared Dependencies</p>
-              <p className="mt-1 font-['JetBrains_Mono',monospace] tabular-nums text-2xl font-bold text-[#8B6B35]">
+              <p className="mt-1 font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-2xl font-bold text-[#8B6B35]">
                 {dependencyConcentrations.length}
               </p>
             </div>
@@ -1389,7 +1389,7 @@ export const FunctionalIntelligenceWorkspace: React.FC<
                             <span className="font-semibold text-[#302E29] min-w-0 truncate">
                               {cleanRef(dc.sharedDependencyRef)}
                             </span>
-                            <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[11px] text-[#302E29] whitespace-nowrap shrink-0">
+                            <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[11px] text-[#302E29] whitespace-nowrap shrink-0">
                               {share !== null ? `${Math.round(share * 100)}% share` : '—'} ·{' '}
                               <span
                                 className={
@@ -1431,12 +1431,12 @@ export const FunctionalIntelligenceWorkspace: React.FC<
                       return (
                         <div key={i} className="py-3 space-y-1">
                           <div className="flex flex-wrap items-center justify-between gap-2">
-                            <span className="font-['JetBrains_Mono',monospace] text-[11px] font-semibold text-[#302E29] min-w-0">
+                            <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[11px] font-semibold text-[#302E29] min-w-0">
                               {isLabMode
                                 ? `${String(ov.pathwayAId)} ↔ ${String(ov.pathwayBId)}`
                                 : `${cleanRef(ov.pathwayAId)} ↔ ${cleanRef(ov.pathwayBId)}`}
                             </span>
-                            <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[11px] text-[#8B6B35] whitespace-nowrap shrink-0">
+                            <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[11px] text-[#8B6B35] whitespace-nowrap shrink-0">
                               {isLabMode
                                 ? `Jaccard: ${jacc !== null ? jacc.toFixed(2) : '—'}`
                                 : `Overlap: ${jacc !== null ? `${Math.round(jacc * 100)}%` : '—'}`}
@@ -1524,7 +1524,7 @@ export const FunctionalIntelligenceWorkspace: React.FC<
             <h3 className="ci-display text-[18px] font-semibold text-[#302E29]">
               Deliverability Prerequisite Ledger
             </h3>
-            <span className="font-['JetBrains_Mono',monospace] text-[10.5px] text-[#716B60]">
+            <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10.5px] text-[#716B60]">
               {isLabMode
                 ? 'Temporal gating deferred to K09'
                 : 'Timing evaluated separately in Timing Intelligence'}
@@ -1557,7 +1557,7 @@ export const FunctionalIntelligenceWorkspace: React.FC<
                           label={humanize(st)}
                           compact
                         />
-                        <span className="font-['JetBrains_Mono',monospace] text-[10.5px] text-[#716B60]">
+                        <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10.5px] text-[#716B60]">
                           {humanize(rec.componentRole)} · {cleanRef(rec.targetRef)}
                         </span>
                       </div>
@@ -1604,7 +1604,7 @@ export const FunctionalIntelligenceWorkspace: React.FC<
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div>
-                        <p className="font-['JetBrains_Mono',monospace] text-[10.5px] text-[#A65349]">
+                        <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10.5px] text-[#A65349]">
                           {isLabMode
                             ? `${String(bn.bottleneckId)} · ${String(bn.mathMechanism || 'DM03')} · ${cleanRef(bn.targetFunctionRef)}`
                             : cleanRef(bn.targetFunctionRef)}

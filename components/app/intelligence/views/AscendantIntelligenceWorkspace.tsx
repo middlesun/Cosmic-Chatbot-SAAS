@@ -467,7 +467,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
           <h2 className="ci-display tracking-tight text-2xl sm:text-3xl font-semibold">
             {ascSign} Ascendant
           </h2>
-          <p className="font-['JetBrains_Mono',monospace] tabular-nums text-xs text-[#F4EFE6]/75">
+          <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-xs text-[#F4EFE6]/75">
             {ascDms} · {ascNakshatra} Pada {String(ascPada)} ·{' '}
             <span className="font-sans">
               <JyotishTerm term="Lagnesh">Lagnesh</JyotishTerm>: {lagneshName}
@@ -624,7 +624,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
                   <p className="ci-display text-[24px] font-semibold text-[#302E29]">
                     {formatShortSign(item.sign)} · {item.sign}
                   </p>
-                  <p className="font-['JetBrains_Mono',monospace] tabular-nums text-xs text-[#716B60] mt-0.5">
+                  <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-xs text-[#716B60] mt-0.5">
                     {item.dms} · {item.nakshatra} · {item.houseLabel}
                   </p>
                 </div>
@@ -746,13 +746,13 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
                   </div>
                   <div className="rounded-2xl bg-[#F7F4EE] p-3">
                     <p className="text-[11px] text-[#716B60]">Whole-Sign / Bhava Chalit</p>
-                    <p className="font-['JetBrains_Mono',monospace] tabular-nums font-medium text-[#302E29] mt-0.5">
+                    <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums font-medium text-[#302E29] mt-0.5">
                       H{String(lagneshCtx.wholeSignHouse ?? '—')} / H{String(lagneshCtx.bhavaChalitHouse ?? '—')}
                     </p>
                   </div>
                   <div className="rounded-2xl bg-[#F7F4EE] p-3">
                     <p className="text-[11px] text-[#716B60]">Shadbala vs BPHS Min</p>
-                    <p className="font-['JetBrains_Mono',monospace] tabular-nums font-medium text-[#302E29] mt-0.5">
+                    <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums font-medium text-[#302E29] mt-0.5">
                       {totalRupas != null ? `${totalRupas.toFixed(2)}R` : ratio != null ? `${ratio.toFixed(2)}× BPHS` : '—'}
                       {surplus != null ? ` (${surplus >= 0 ? '+' : ''}${surplus.toFixed(2)}R)` : ''}
                     </p>
@@ -900,7 +900,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
                 }`}
               >
                 <div className="flex items-center justify-between">
-                  <span className="font-['JetBrains_Mono',monospace] text-xs font-semibold text-[#B8965A]">
+                  <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-xs font-semibold text-[#B8965A]">
                     H{hNum}
                   </span>
                   <span className={`text-[10px] ${selected ? 'text-[#F4EFE6]/70' : 'text-[#716B60]'}`}>
@@ -910,7 +910,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
                 <p className={`ci-display text-[15px] font-semibold ${selected ? 'text-[#F4EFE6]' : 'text-[#302E29]'}`}>
                   Lord: {String(p.lord || '—')}
                 </p>
-                <p className={`font-['JetBrains_Mono',monospace] tabular-nums text-[11px] ${selected ? 'text-[#F4EFE6]/80' : 'text-[#716B60]'}`}>
+                <p className={`font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[11px] ${selected ? 'text-[#F4EFE6]/80' : 'text-[#716B60]'}`}>
                   {p.bhavabalaTotalVirupas != null ? `${Math.round(Number(p.bhavabalaTotalVirupas))}v` : '—'} ·{' '}
                   <span className={selected ? 'text-[#82A58A]' : 'text-[#477D64]'}>+{supCount}</span> /{' '}
                   <span className={selected ? 'text-[#E39A8E]' : 'text-[#A65349]'}>−{conCount}</span>
@@ -996,7 +996,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
                     <span className="font-medium text-[#302E29]">
                       {GRAHA_SYMBOLS[String(sg.planet)] || ''} {String(sg.planet)}
                     </span>
-                    <span className="font-['JetBrains_Mono',monospace] text-[#A68B5E]">
+                    <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[#A68B5E]">
                       Houses {asArr<number>(sg.houses).map((n) => `H${n}`).join(' & ')}
                     </span>
                   </button>
@@ -1074,7 +1074,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
         <section className="rounded-3xl bg-gradient-to-br from-[#41372E] to-[#4E4237] p-5 sm:p-6 text-[#F4EFE6] space-y-4">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="space-y-1">
-              <p className="font-['JetBrains_Mono',monospace] text-[10.5px] uppercase tracking-wider text-[#B8965A]">
+              <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10.5px] uppercase tracking-wider text-[#B8965A]">
                 8D Ascendant Health Index (AHI) · Non-Collapsed Resilience Vector
               </p>
               <h2 className="ci-display tracking-tight text-2xl sm:text-3xl font-semibold">
@@ -1111,20 +1111,20 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs border-t border-white/10 pt-4">
             <div>
               <p className="text-[#F4EFE6]/60">1H Bhavabala</p>
-              <p className="font-['JetBrains_Mono',monospace] tabular-nums text-base font-semibold mt-0.5">
+              <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-base font-semibold mt-0.5">
                 {h1Bhavabala.totalVirupas != null ? `${Math.round(Number(h1Bhavabala.totalVirupas))} v` : '—'}
               </p>
             </div>
             <div>
               <p className="text-[#F4EFE6]/60">1H SAV Bindus</p>
-              <p className="font-['JetBrains_Mono',monospace] tabular-nums text-base font-semibold text-[#82A58A] mt-0.5">
+              <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-base font-semibold text-[#82A58A] mt-0.5">
                 {h1Ashtakavarga.savBindus != null ? `${String(h1Ashtakavarga.savBindus)} pt` : '—'}
               </p>
             </div>
             <div>
               <p className="text-[#F4EFE6]/60">Affliction Exposure (AH-D05)</p>
               <p
-                className={`font-['JetBrains_Mono',monospace] tabular-nums text-base font-semibold mt-0.5 ${
+                className={`font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-base font-semibold mt-0.5 ${
                   exposureAxis?.value != null && exposureAxis.value >= 0.55
                     ? 'text-[#E39A8E]'
                     : 'text-[#82A58A]'
@@ -1277,7 +1277,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
                           {String(bd.ruleConvention || 'Sidereal division')}
                         </p>
                       </div>
-                      <div className="text-right font-['JetBrains_Mono',monospace] tabular-nums">
+                      <div className="text-right font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums">
                         <p className={sensitive ? 'text-[#A65349] font-semibold' : 'text-[#477D64] font-semibold'}>
                           {dist != null ? `${dist.toFixed(2)}° to cusp` : '—'}
                         </p>
@@ -1414,7 +1414,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
                         >
                           {!isTrue ? '◐' : isConstrained ? '−' : '✓'} {String(fp.title || humanize(fp.propositionId))}
                         </span>
-                        <span className="font-['JetBrains_Mono',monospace] text-[10px] text-[#716B60]">
+                        <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10px] text-[#716B60]">
                           {formatTrustCeiling(fp.dependabilityCeiling || 'usable', Boolean(isLabMode))}
                         </span>
                       </div>
@@ -1523,7 +1523,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
                     <div key={bucket.label} className="space-y-1">
                       <div className="flex items-center justify-between gap-2">
                         <span className="font-medium text-[#302E29]">{bucket.label}</span>
-                        <span className="font-['JetBrains_Mono',monospace] tabular-nums font-semibold text-[#302E29]">
+                        <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums font-semibold text-[#302E29]">
                           {bucket.count}
                         </span>
                       </div>
@@ -1558,7 +1558,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
                   <div className="rounded-xl border border-[#DED6C8] bg-[#FDFBF7] p-3 space-y-1.5">
                     <div className="flex items-center justify-between font-medium text-[#302E29]">
                       <span>Eastern (H10–H3) vs Western (H4–H9)</span>
-                      <span className="font-['JetBrains_Mono',monospace] tabular-nums">
+                      <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums">
                         {structureSummary.eastern.count} : {structureSummary.western.count}
                       </span>
                     </div>
@@ -1570,7 +1570,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
                   <div className="rounded-xl border border-[#DED6C8] bg-[#FDFBF7] p-3 space-y-1.5">
                     <div className="flex items-center justify-between font-medium text-[#302E29]">
                       <span>Lower (H1–H6) vs Upper (H7–H12)</span>
-                      <span className="font-['JetBrains_Mono',monospace] tabular-nums">
+                      <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums">
                         {structureSummary.lower.count} : {structureSummary.upper.count}
                       </span>
                     </div>
@@ -1590,7 +1590,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
                   <span className="ci-display text-[20px] font-semibold text-[#302E29] capitalize">
                     {humanize(structureSummary.chartSect)} Chart
                   </span>
-                  <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[11px] text-[#716B60]">
+                  <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[11px] text-[#716B60]">
                     Sun in H{structureSummary.sunHouse ?? '—'}
                   </span>
                 </div>
@@ -1647,13 +1647,13 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
                 </div>
                 <div className="rounded-2xl bg-[#F7F4EE] p-3">
                   <p className="text-[11px] text-[#716B60]">Whole-Sign / Bhava Chalit</p>
-                  <p className="font-['JetBrains_Mono',monospace] tabular-nums font-medium text-[#302E29] mt-0.5">
+                  <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums font-medium text-[#302E29] mt-0.5">
                     H{String(lagneshCtx.wholeSignHouse ?? '—')} / H{String(lagneshCtx.bhavaChalitHouse ?? '—')}
                   </p>
                 </div>
                 <div className="rounded-2xl bg-[#F7F4EE] p-3">
                   <p className="text-[11px] text-[#716B60]">Shadbala vs BPHS Min</p>
-                  <p className="font-['JetBrains_Mono',monospace] tabular-nums font-medium text-[#302E29] mt-0.5">
+                  <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums font-medium text-[#302E29] mt-0.5">
                     {lagneshTotalRupas != null
                       ? `${lagneshTotalRupas.toFixed(2)}R`
                       : lagneshRatio != null
@@ -1749,7 +1749,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
                   <p className="ci-display text-[20px] font-semibold text-[#302E29]">
                     {formatShortSign(item.sign)} · {item.sign}
                   </p>
-                  <p className="font-['JetBrains_Mono',monospace] tabular-nums text-[11px] text-[#716B60]">
+                  <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[11px] text-[#716B60]">
                     {item.dms} · {item.nakshatra} · {item.houseLabel}
                   </p>
                   <p className="text-[11px] text-[#5C5449]">Ruler: {item.lord}</p>

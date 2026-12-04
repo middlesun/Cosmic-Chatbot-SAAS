@@ -187,7 +187,7 @@ const VectorAxisStrip: React.FC<VectorAxisStripProps> = ({
                       {humanName}
                     </p>
                     {(isLabMode || axis.polarity === 'constraint') && (
-                      <p className="font-['JetBrains_Mono',monospace] text-[9.5px] text-[#716B60] mt-0.5">
+                      <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[9.5px] text-[#716B60] mt-0.5">
                         {isLabMode ? axis.id : ''}
                         {isLabMode && axis.polarity === 'constraint' ? ' · ' : ''}
                         {axis.polarity === 'constraint' ? (
@@ -199,7 +199,7 @@ const VectorAxisStrip: React.FC<VectorAxisStripProps> = ({
 
                   <div className="flex items-center gap-1 shrink-0">
                     <span
-                      className={`font-['JetBrains_Mono',monospace] tabular-nums text-[12.5px] font-semibold ${valueColor} text-right leading-tight`}
+                      className={`font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[12.5px] font-semibold ${valueColor} text-right leading-tight`}
                     >
                       {isMissing
                         ? axis.state === 'not_applicable'

@@ -282,7 +282,7 @@ const DependencyFlowView: React.FC<DependencyFlowViewProps> = ({
   const chainSummaryBar = focusedNode ? (
     <div className="border-t border-[#DED6C8] bg-[#41372E] text-[#F4EFE6] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
       <div className="min-w-0 flex-1 space-y-1">
-        <div className="flex flex-wrap items-center gap-1.5 font-['JetBrains_Mono',monospace] text-[11px]">
+        <div className="flex flex-wrap items-center gap-1.5 font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[11px]">
           <span className="text-[#B8965A] uppercase tracking-wider">Chain Trace</span>
           <span className="text-[#F4EFE6]/50">·</span>
           <span className="text-[#F4EFE6]/80 tabular-nums">
@@ -421,7 +421,7 @@ const DependencyFlowView: React.FC<DependencyFlowViewProps> = ({
                 fontSize="10"
                 fontWeight={600}
                 fill="#716B60"
-                fontFamily="JetBrains Mono, monospace"
+                fontFamily="Plus Jakarta Sans, sans-serif"
               >
                 {tier === 0 ? 'BASIN / CORE' : `HOP ${tier}`}
               </text>
@@ -546,7 +546,7 @@ const DependencyFlowView: React.FC<DependencyFlowViewProps> = ({
                   textAnchor="middle"
                   fontSize="9"
                   fill={subTextFill}
-                  fontFamily="JetBrains Mono, monospace"
+                  fontFamily="Plus Jakarta Sans, sans-serif"
                 >
                   {isUpstream
                     ? '↑ Feeder'
@@ -577,7 +577,7 @@ const DependencyFlowView: React.FC<DependencyFlowViewProps> = ({
     <div className="divide-y divide-[#DED6C8] border-t border-b border-[#DED6C8]">
       {groupedByTier.map(([tier, tierNodes]) => (
         <div key={tier} className="py-3 space-y-2">
-          <p className="font-['JetBrains_Mono',monospace] text-[10.5px] uppercase tracking-wider text-[#716B60]">
+          <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10.5px] uppercase tracking-wider text-[#716B60]">
             {tier === 0
               ? 'Tier 0 · Terminal Basin / Core Anchor'
               : `Tier ${tier} · ${tier}-Hop Pathway`}
@@ -623,7 +623,7 @@ const DependencyFlowView: React.FC<DependencyFlowViewProps> = ({
                         </>
                       )}
                     </span>
-                    <span className="font-['JetBrains_Mono',monospace] text-[10.5px] shrink-0">
+                    <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10.5px] shrink-0">
                       {isFocused
                         ? 'FOCUSED'
                         : isUpstream
@@ -698,7 +698,7 @@ const DependencyFlowView: React.FC<DependencyFlowViewProps> = ({
 
       {cycles.length > 0 && (
         <div className="space-y-1.5">
-          <p className="font-['JetBrains_Mono',monospace] text-[10.5px] uppercase tracking-wider text-[#716B60]">
+          <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10.5px] uppercase tracking-wider text-[#716B60]">
             {isLabMode
               ? `Tarjan Strongly Connected Cycle Basins (${cycles.length})`
               : `Mutual Exchange Loops (${cycles.length})`}
@@ -711,7 +711,7 @@ const DependencyFlowView: React.FC<DependencyFlowViewProps> = ({
               >
                 <RefreshCw className="h-3.5 w-3.5 text-[#8D829F] shrink-0" />
                 <span className="font-medium">{c.label}:</span>
-                <span className="font-['JetBrains_Mono',monospace] text-[11px] text-[#716B60]">
+                <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[11px] text-[#716B60]">
                   {c.members.join(' ⇄ ')}
                 </span>
               </div>
@@ -723,7 +723,7 @@ const DependencyFlowView: React.FC<DependencyFlowViewProps> = ({
       {/* < 640px Mobile Segmented View Switcher: Crisp Chain List vs Topology Graph */}
       {nodes.length > 0 && (
         <div className="sm:hidden flex items-center justify-between gap-2 pt-1">
-          <span className="font-['JetBrains_Mono',monospace] text-[10px] uppercase tracking-wider text-[#716B60]">
+          <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10px] uppercase tracking-wider text-[#716B60]">
             View Mode
           </span>
           <div className="inline-flex rounded-xl border border-[#DED6C8] bg-[#EBE5DA] p-0.5">

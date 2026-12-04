@@ -262,7 +262,7 @@ const CapacityIntegrityScatterplot: React.FC<CapacityIntegrityScatterplotProps> 
           )}
         </div>
         {hiddenCollapsedCount > 0 && (
-          <span className="font-['JetBrains_Mono',monospace] text-[10px] text-[#8B8275]">
+          <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10px] text-[#8B8275]">
             {hiddenCollapsedCount} flat/collapsed axis preset
             {hiddenCollapsedCount > 1 ? 's' : ''} hidden
           </span>
@@ -351,9 +351,9 @@ const CapacityIntegrityScatterplot: React.FC<CapacityIntegrityScatterplotProps> 
             {/* Quadrant corner guidance labels */}
             <text
               x={padL + plotW - 8}
-              y={padT + 14}
+              y={padT + 16}
               textAnchor="end"
-              fontSize="9.5"
+              fontSize="11.5"
               fill="#477D64"
               fontFamily="Plus Jakarta Sans, sans-serif"
               fontWeight={600}
@@ -362,9 +362,9 @@ const CapacityIntegrityScatterplot: React.FC<CapacityIntegrityScatterplotProps> 
             </text>
             <text
               x={padL + plotW - 8}
-              y={padT + plotH - 8}
+              y={padT + plotH - 10}
               textAnchor="end"
-              fontSize="9.5"
+              fontSize="11.5"
               fill="#8B6B35"
               fontFamily="Plus Jakarta Sans, sans-serif"
               fontWeight={600}
@@ -373,21 +373,23 @@ const CapacityIntegrityScatterplot: React.FC<CapacityIntegrityScatterplotProps> 
             </text>
             <text
               x={padL + 8}
-              y={padT + 14}
+              y={padT + 16}
               textAnchor="start"
-              fontSize="9.5"
+              fontSize="11.5"
               fill="#5C6E7C"
               fontFamily="Plus Jakarta Sans, sans-serif"
+              fontWeight={600}
             >
               Modest Capacity · Protected
             </text>
             <text
               x={padL + 8}
-              y={padT + plotH - 8}
+              y={padT + plotH - 10}
               textAnchor="start"
-              fontSize="9.5"
+              fontSize="11.5"
               fill="#A65349"
               fontFamily="Plus Jakarta Sans, sans-serif"
+              fontWeight={600}
             >
               Low Capacity · Fragile
             </text>
@@ -397,21 +399,23 @@ const CapacityIntegrityScatterplot: React.FC<CapacityIntegrityScatterplotProps> 
               <g key={`lbl-${t}`}>
                 <text
                   x={toSvgX(t)}
-                  y={padT + plotH + 15}
+                  y={padT + plotH + 18}
                   textAnchor="middle"
-                  fontSize="9.5"
-                  fill="#716B60"
-                  fontFamily="JetBrains Mono, monospace"
+                  fontSize="12"
+                  fontWeight={600}
+                  fill="#5C5449"
+                  fontFamily="Plus Jakarta Sans, sans-serif"
                 >
                   {t.toFixed(2)}
                 </text>
                 <text
-                  x={padL - 8}
-                  y={toSvgY(t) + 3}
+                  x={padL - 10}
+                  y={toSvgY(t) + 4}
                   textAnchor="end"
-                  fontSize="9.5"
-                  fill="#716B60"
-                  fontFamily="JetBrains Mono, monospace"
+                  fontSize="12"
+                  fontWeight={600}
+                  fill="#5C5449"
+                  fontFamily="Plus Jakarta Sans, sans-serif"
                 >
                   {t.toFixed(2)}
                 </text>
@@ -421,24 +425,24 @@ const CapacityIntegrityScatterplot: React.FC<CapacityIntegrityScatterplotProps> 
             {/* Axis Titles */}
             <text
               x={padL + plotW / 2}
-              y={height - 8}
+              y={height - 6}
               textAnchor="middle"
-              fontSize="11"
+              fontSize="12.5"
               fill="#302E29"
               fontFamily="Plus Jakarta Sans, sans-serif"
-              fontWeight={600}
+              fontWeight={700}
             >
               {effXLabel} →
             </text>
             <text
-              x={14}
+              x={16}
               y={padT + plotH / 2}
               textAnchor="middle"
-              fontSize="11"
+              fontSize="12.5"
               fill="#302E29"
               fontFamily="Plus Jakarta Sans, sans-serif"
-              fontWeight={600}
-              transform={`rotate(-90 14 ${padT + plotH / 2})`}
+              fontWeight={700}
+              transform={`rotate(-90 16 ${padT + plotH / 2})`}
             >
               {effYLabel} →
             </text>
@@ -450,8 +454,8 @@ const CapacityIntegrityScatterplot: React.FC<CapacityIntegrityScatterplotProps> 
               const spec = TONE_SPEC[pt.tone || 'neutral'];
               const isHover = hoveredId === pt.id;
               const isPinned = comparedEntities.includes(pt.entityRef);
-              const labelAbove = cy > padT + 26 && idx % 2 === 0;
-              const labelY = labelAbove ? cy - (isPinned ? 14 : 11) : cy + (isPinned ? 20 : 17);
+              const labelAbove = cy > padT + 30 && idx % 2 === 0;
+              const labelY = labelAbove ? cy - (isPinned ? 16 : 13) : cy + (isPinned ? 24 : 20);
 
               return (
                 <g
@@ -475,26 +479,26 @@ const CapacityIntegrityScatterplot: React.FC<CapacityIntegrityScatterplotProps> 
                   className={onSelectEntity ? 'cursor-pointer focus:outline-none' : ''}
                 >
                   {/* Generous invisible hit area for mobile taps */}
-                  <circle cx={cx} cy={cy} r={18} fill="transparent" />
+                  <circle cx={cx} cy={cy} r={22} fill="transparent" />
 
                   {isPinned && (
                     <>
                       <circle
                         cx={cx}
                         cy={cy}
-                        r={12}
+                        r={15}
                         fill="none"
                         stroke="#B8965A"
-                        strokeWidth={1.75}
+                        strokeWidth={2}
                         strokeDasharray="3 2"
                       />
                       <circle
                         cx={cx}
                         cy={cy}
-                        r={9.5}
+                        r={12}
                         fill="none"
                         stroke="#41372E"
-                        strokeWidth={1.5}
+                        strokeWidth={1.75}
                       />
                     </>
                   )}
@@ -502,25 +506,25 @@ const CapacityIntegrityScatterplot: React.FC<CapacityIntegrityScatterplotProps> 
                     <circle
                       cx={cx}
                       cy={cy}
-                      r={14}
+                      r={16}
                       fill={spec.fill}
-                      fillOpacity={0.18}
+                      fillOpacity={0.22}
                     />
                   )}
                   <circle
                     cx={cx}
                     cy={cy}
-                    r={isHover || isPinned ? 7.5 : 6}
+                    r={isHover || isPinned ? 10.5 : 8.5}
                     fill={spec.fill}
-                    stroke={isPinned ? '#41372E' : '#FDFBF7'}
-                    strokeWidth={1.75}
+                    stroke="#FDFBF7"
+                    strokeWidth={2.5}
                   />
                   <text
                     x={cx}
                     y={labelY}
                     textAnchor="middle"
-                    fontSize={isHover || isPinned ? '11' : '10'}
-                    fontWeight={isHover || isPinned ? 700 : 600}
+                    fontSize={isHover || isPinned ? '12.5' : '12'}
+                    fontWeight={700}
                     fill={isPinned ? '#41372E' : '#302E29'}
                     fontFamily="Plus Jakarta Sans, sans-serif"
                   >
@@ -541,7 +545,7 @@ const CapacityIntegrityScatterplot: React.FC<CapacityIntegrityScatterplotProps> 
                   {comparedEntities.includes(hoveredPoint.entityRef) ? ' · Pinned' : ''}
                   {hoveredPoint.categoryLabel ? ` · ${hoveredPoint.categoryLabel}` : ''}
                 </span>
-                <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[#302E29]">
+                <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[#302E29]">
                   {effXLabel}: {hoveredPoint.px.toFixed(2)} · {effYLabel}: {hoveredPoint.py.toFixed(2)}
                 </span>
               </>

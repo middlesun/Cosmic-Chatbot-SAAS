@@ -286,7 +286,7 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
         </strong>{' '}
         Yogas and Doshas are evaluated independently using 3-valued logic without cancelling one against the other.
       </div>
-      <span className="whitespace-nowrap shrink-0 font-['JetBrains_Mono',monospace] text-[10.5px] font-semibold text-[#302E29]">
+      <span className="whitespace-nowrap shrink-0 font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10.5px] font-semibold text-[#302E29]">
         Independent Axes · Never Subtracted
       </span>
     </div>
@@ -524,7 +524,7 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
       <div className="rounded-2xl border border-[#C47C6E]/60 bg-[#FDFBF7] p-4 sm:p-5 space-y-3 text-xs">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DED6C8] pb-2.5">
           <div>
-            <p className="font-['JetBrains_Mono',monospace] text-[10px] uppercase tracking-wider text-[#A65349]">
+            <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10px] uppercase tracking-wider text-[#A65349]">
               Unresolved Conditions &amp; Epistemic Caveats
             </p>
             <h4 className="ci-display text-[17px] font-semibold text-[#302E29]">
@@ -598,7 +598,7 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
         {/* Level-1 Observatory Header */}
         <section className="rounded-2xl bg-gradient-to-br from-[#41372E] to-[#4E4237] text-[#F4EFE6] p-5 flex flex-wrap items-center justify-between gap-4">
           <div className="space-y-1 max-w-2xl">
-            <p className="font-['JetBrains_Mono',monospace] text-[10.5px] uppercase tracking-[0.14em] text-[#B8965A]">
+            <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10.5px] uppercase tracking-[0.14em] text-[#B8965A]">
               {lab ? 'Neecha Bhanga & I05 / I06 Audit' : 'Mitigation & Residual Condition Audit'}
             </p>
             <h2 className="ci-display text-[21px] font-semibold text-[#F4EFE6]">
@@ -718,7 +718,7 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
                 Active {isDoshaCategory ? 'Dosha' : 'Yoga'} Activation Windows ({listToShow.length})
               </h3>
             </div>
-            <span className="font-['JetBrains_Mono',monospace] text-[11px] text-[#716B60]">
+            <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[11px] text-[#716B60]">
               Ref date: {String(data.referenceDateIso || 'Today')} · {targetKind} engagement
             </span>
           </div>
@@ -727,7 +727,7 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
             <div className="space-y-3">
               <p className="text-[#716B60]">
                 No direct Dasha-lord engagement matches triggered for {targetKind}s on{' '}
-                <span className="font-['JetBrains_Mono',monospace]">
+                <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums">
                   {String(data.referenceDateIso || 'today')}
                 </span>
                 . Active {targetKind}s below remain natally dormant until engaged by upcoming Antardasha shifts:
@@ -741,7 +741,7 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
                     className="w-full min-h-[44px] px-2 py-2.5 text-left hover:bg-[#FAF7F2] cursor-pointer flex items-center justify-between"
                   >
                     <span className="font-medium text-[#302E29]">{String(cfg.name)}</span>
-                    <span className="font-['JetBrains_Mono',monospace] text-[11px] text-[#716B60]">
+                    <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[11px] text-[#716B60]">
                       Dormant baseline ↗
                     </span>
                   </button>
@@ -768,7 +768,7 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
                         {String(act.name || act.configurationEntityId)}
                       </p>
                       <span
-                        className={`font-['JetBrains_Mono',monospace] text-[10.5px] font-semibold capitalize ${
+                        className={`font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10.5px] font-semibold capitalize ${
                           isDoshaCategory ? 'text-[#A65349]' : 'text-[#477D64]'
                         }`}
                       >
@@ -778,7 +778,7 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
                     <p className="text-[#5C5449] leading-snug">
                       {humanizeCopyText(String(act.rationale || ''), lab)}
                     </p>
-                    <div className="flex flex-wrap gap-2 font-['JetBrains_Mono',monospace] text-[11px] text-[#716B60]">
+                    <div className="flex flex-wrap gap-2 font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[11px] text-[#716B60]">
                       {lords.length > 0 && <span>Dasha Lords: {lords.join(', ')}</span>}
                       {transits.length > 0 && <span>· Gochar: {transits.join(', ')}</span>}
                     </div>
@@ -923,7 +923,7 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
                     className="py-3.5 first:pt-1 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                   >
                     <div className="space-y-1 min-w-0 flex-1">
-                      <span className="font-['JetBrains_Mono',monospace] text-[10.5px] uppercase text-[#B8965A]">
+                      <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10.5px] uppercase text-[#B8965A]">
                         {lab
                           ? `${String(cl.polarClass || 'yoga')} · ${String(
                               cl.sharedMechanismId || cl.clusterId
@@ -978,7 +978,7 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
                     <p className="font-semibold text-[#302E29]">
                       {String(inter.yogaName || 'Yoga')} ↔ {String(inter.doshaName || 'Dosha')}
                     </p>
-                    <span className="font-['JetBrains_Mono',monospace] text-[10.5px] text-[#716B60] capitalize">
+                    <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10.5px] text-[#716B60] capitalize">
                       {asArr<string>(inter.mechanisms).map(humanize).join(' · ') ||
                         humanize(inter.channelBalanceStatus)}
                     </span>
@@ -1025,7 +1025,7 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
         <section className="rounded-2xl bg-gradient-to-br from-[#41372E] to-[#4E4237] text-[#F4EFE6] p-5 sm:p-6 space-y-4">
           <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#F4EFE6]/12 pb-4">
             <div className="space-y-1">
-              <p className="font-['JetBrains_Mono',monospace] text-[10.5px] uppercase tracking-[0.14em] text-[#B8965A]">
+              <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10.5px] uppercase tracking-[0.14em] text-[#B8965A]">
                 {lab
                   ? 'Three-Valued Dosha Ledger · Pre-Modification Baseline Preserved'
                   : 'Dosha Severity, Mitigation & Reconciled Residuals'}
@@ -1059,31 +1059,31 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
 
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
             <div className="space-y-1">
-              <p className="font-['JetBrains_Mono',monospace] text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
+              <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
                 Doshas Evaluated
               </p>
-              <p className="font-['JetBrains_Mono',monospace] tabular-nums text-[22px] font-semibold text-[#F4EFE6]">
+              <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[22px] font-semibold text-[#F4EFE6]">
                 {doshas.length}
               </p>
             </div>
             <div className="space-y-1">
-              <p className="font-['JetBrains_Mono',monospace] text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
+              <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
                 Baseline Qualified
               </p>
-              <p className="font-['JetBrains_Mono',monospace] tabular-nums text-[22px] font-semibold text-[#E28A7E]">
+              <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[22px] font-semibold text-[#E28A7E]">
                 {qualifiedDoshaCount}
               </p>
             </div>
             <div className="space-y-1">
-              <p className="font-['JetBrains_Mono',monospace] text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
+              <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
                 {lab ? 'I05 / I06 Mitigated' : 'Mitigated'}
               </p>
-              <p className="font-['JetBrains_Mono',monospace] tabular-nums text-[22px] font-semibold text-[#B8965A]">
+              <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[22px] font-semibold text-[#B8965A]">
                 {mitigatedCount}
               </p>
             </div>
             <div className="space-y-1">
-              <p className="font-['JetBrains_Mono',monospace] text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
+              <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
                 Non-Subtraction Rule
               </p>
               <p className="text-xs font-medium text-[#F4EFE6]/85 pt-1">
@@ -1222,7 +1222,7 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
         const b = classifyQualification(r);
         return (
           <span
-            className={`font-['JetBrains_Mono',monospace] text-[11px] font-semibold ${
+            className={`font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[11px] font-semibold ${
               b === 'qualified'
                 ? 'text-[#477D64]'
                 : b === 'negated'
@@ -1246,7 +1246,7 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
       numeric: true,
       sortValue: (r) => Number(r.conditionCoverageRatio ?? 0),
       render: (r) => (
-        <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[#302E29]">
+        <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[#302E29]">
           {r.conditionCoverageRatio != null
             ? `${Math.round(Number(r.conditionCoverageRatio) * 100)}%`
             : '—'}
@@ -1266,7 +1266,7 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
         const v = asArr(r.vector).find((slot) => String(slot.dimensionId) === 'YS-D02');
         const n = asNum(v?.scalarValue);
         return (
-          <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[#302E29]">
+          <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[#302E29]">
             {n != null ? `${Math.round(n * 100)}%` : '—'}
           </span>
         );
@@ -1294,7 +1294,7 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
                 >
                   <span className="font-medium">{name}</span>
                   {cap && cap.ratio !== null && (
-                    <span className="ml-0.5 font-['JetBrains_Mono',monospace] text-[10px] text-[#716B60] tabular-nums">
+                    <span className="ml-0.5 font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10px] text-[#716B60] tabular-nums">
                       ({cap.ratio.toFixed(2)}×)
                     </span>
                   )}
@@ -1311,7 +1311,7 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
       render: (r) => {
         const cl = clusterByConfigId.get(String(r.configurationId));
         return cl ? (
-          <span className="font-['JetBrains_Mono',monospace] text-[11px] text-[#B8965A]">
+          <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[11px] text-[#B8965A]">
             {cl.clusterLabel}
           </span>
         ) : (
@@ -1329,7 +1329,7 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
       <section className="rounded-2xl bg-gradient-to-br from-[#41372E] to-[#4E4237] text-[#F4EFE6] p-5 sm:p-6 space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#F4EFE6]/12 pb-4">
           <div className="space-y-1">
-            <p className="font-['JetBrains_Mono',monospace] text-[10.5px] uppercase tracking-[0.14em] text-[#B8965A]">
+            <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10.5px] uppercase tracking-[0.14em] text-[#B8965A]">
               {lab
                 ? 'Three-Valued Yoga Qualification · Shared Cluster Audit'
                 : 'Yoga Qualification, Potency & Shared Participants'}
@@ -1351,42 +1351,42 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
 
         <div className="grid grid-cols-2 sm:grid-cols-5 gap-4">
           <div className="space-y-1">
-            <p className="font-['JetBrains_Mono',monospace] text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
+            <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
               Evaluated
             </p>
-            <p className="font-['JetBrains_Mono',monospace] tabular-nums text-[22px] font-semibold text-[#F4EFE6]">
+            <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[22px] font-semibold text-[#F4EFE6]">
               {yogas.length}
             </p>
           </div>
           <div className="space-y-1">
-            <p className="font-['JetBrains_Mono',monospace] text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
+            <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
               Fully Qualified
             </p>
-            <p className="font-['JetBrains_Mono',monospace] tabular-nums text-[22px] font-semibold text-[#82A58A]">
+            <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[22px] font-semibold text-[#82A58A]">
               {qualifiedCount}
             </p>
           </div>
           <div className="space-y-1">
-            <p className="font-['JetBrains_Mono',monospace] text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
+            <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
               Conditional
             </p>
-            <p className="font-['JetBrains_Mono',monospace] tabular-nums text-[22px] font-semibold text-[#B8965A]">
+            <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[22px] font-semibold text-[#B8965A]">
               {conditionalCount}
             </p>
           </div>
           <div className="space-y-1">
-            <p className="font-['JetBrains_Mono',monospace] text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
+            <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
               Negated
             </p>
-            <p className="font-['JetBrains_Mono',monospace] tabular-nums text-[22px] font-semibold text-[#E28A7E]">
+            <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[22px] font-semibold text-[#E28A7E]">
               {negatedCount}
             </p>
           </div>
           <div className="space-y-1 col-span-2 sm:col-span-1">
-            <p className="font-['JetBrains_Mono',monospace] text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
+            <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
               Overlap Clusters
             </p>
-            <p className="font-['JetBrains_Mono',monospace] tabular-nums text-[22px] font-semibold text-[#F4EFE6]">
+            <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[22px] font-semibold text-[#F4EFE6]">
               {clusters.length}
             </p>
           </div>
@@ -1425,7 +1425,7 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
           ))}
         </div>
 
-        <span className="font-['JetBrains_Mono',monospace] text-[10.5px] text-[#716B60]">
+        <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10.5px] text-[#716B60]">
           Click any row to inspect 7D vector &amp; lineage proof
         </span>
       </div>
@@ -1455,7 +1455,7 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
           <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#DED6C8] pb-3.5">
             <div>
               <p
-                className={`font-['JetBrains_Mono',monospace] text-[11px] uppercase tracking-wider font-semibold ${
+                className={`font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[11px] uppercase tracking-wider font-semibold ${
                   classifyQualification(selectedYoga) === 'negated'
                     ? 'text-[#A65349]'
                     : classifyQualification(selectedYoga) === 'conditional'
@@ -1515,7 +1515,7 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
                 >
                   <div className="flex items-center gap-2">
                     <span className="font-semibold text-[#302E29]">{pName}</span>
-                    <span className="font-['JetBrains_Mono',monospace] text-[10.5px] capitalize text-[#B8965A]">
+                    <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10.5px] capitalize text-[#B8965A]">
                       {humanize(part.role || part.participantRole || 'defining')}
                     </span>
                   </div>
@@ -1526,7 +1526,7 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
                       </span>
                     )}
                     {cap && cap.ratio !== null && (
-                      <span className="font-['JetBrains_Mono',monospace] font-semibold text-[#302E29] tabular-nums">
+                      <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums font-semibold text-[#302E29] tabular-nums">
                         {cap.ratio.toFixed(2)}× BPHS
                       </span>
                     )}

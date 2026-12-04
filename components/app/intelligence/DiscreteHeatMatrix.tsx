@@ -272,7 +272,7 @@ const DiscreteHeatMatrix: React.FC<DiscreteHeatMatrixProps> = ({
       {rowHeaders.length > 0 && (
         <div className="sm:hidden space-y-2.5 px-1">
           <div className="flex items-center justify-between gap-2">
-            <span className="font-['JetBrains_Mono',monospace] text-[10px] uppercase tracking-wider text-[#716B60]">
+            <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10px] uppercase tracking-wider text-[#716B60]">
               Mobile View
             </span>
             <div className="inline-flex rounded-lg border border-[#DED6C8] bg-[#F7F4EE] p-0.5">
@@ -367,7 +367,7 @@ const DiscreteHeatMatrix: React.FC<DiscreteHeatMatrixProps> = ({
                             visibleBadges.map((b, idx) => (
                               <span
                                 key={`${b.code}-${idx}`}
-                                className={`inline-flex h-6 min-w-[24px] items-center justify-center rounded px-1.5 font-['JetBrains_Mono',monospace] text-[11px] font-bold ${
+                                className={`inline-flex h-6 min-w-[24px] items-center justify-center rounded px-1.5 font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[11px] font-bold ${
                                   BADGE_STYLE[b.tone || 'neutral']
                                 }`}
                               >
@@ -375,13 +375,13 @@ const DiscreteHeatMatrix: React.FC<DiscreteHeatMatrixProps> = ({
                               </span>
                             ))
                           ) : (
-                            <span className="font-['JetBrains_Mono',monospace] text-xs text-[#8B8275]">
+                            <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-xs text-[#8B8275]">
                               ·
                             </span>
                           )
                         ) : (
                           <span
-                            className={`inline-flex min-w-[38px] items-center justify-center rounded px-2 py-0.5 font-['JetBrains_Mono',monospace] tabular-nums text-[11px] font-semibold ${stepStyle(
+                            className={`inline-flex min-w-[38px] items-center justify-center rounded px-2 py-0.5 font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[11px] font-semibold ${stepStyle(
                               cell.value,
                               maxValue,
                               cell.polarity || 'neutral'
@@ -431,7 +431,7 @@ const DiscreteHeatMatrix: React.FC<DiscreteHeatMatrixProps> = ({
             return (
               <div
                 key={col.key}
-                className={`px-1.5 py-2 text-center font-['JetBrains_Mono',monospace] text-[10px] font-semibold truncate transition-colors ${
+                className={`px-1.5 py-2 text-center font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10px] font-semibold truncate transition-colors ${
                   colActive ? 'bg-[#E9DDC7] text-[#302E29]' : 'bg-[#F7F4EE] text-[#716B60]'
                 }`}
               >
@@ -511,7 +511,7 @@ const DiscreteHeatMatrix: React.FC<DiscreteHeatMatrixProps> = ({
                         onMouseEnter={() => setHovered({ rowKey: row.key, colKey: col.key })}
                         onMouseLeave={() => setHovered(null)}
                         onClick={() => handleCellActivate(cell)}
-                        className={`w-full min-h-[38px] px-1 py-1 text-center font-['JetBrains_Mono',monospace] tabular-nums text-[11px] font-medium transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] flex items-center justify-center gap-0.5 flex-wrap ${tone} ${
+                        className={`w-full min-h-[38px] px-1 py-1 text-center font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[11px] font-medium transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] flex items-center justify-center gap-0.5 flex-wrap ${tone} ${
                           isSelected
                             ? 'ring-2 ring-inset ring-[#41372E] bg-[#EBE5DA]/60'
                             : isExactCell

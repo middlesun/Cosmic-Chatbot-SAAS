@@ -1,11 +1,15 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import AnalyticalSidebarNav from './AnalyticalSidebarNav';
 import ContextualAnalyticalInspector from './ContextualAnalyticalInspector';
 import { IntelligenceProvider, useIntelligence } from './IntelligenceContext';
 import IntelligenceHeaderBar from './IntelligenceHeaderBar';
 import IntelligenceViewRenderer from './IntelligenceViewRenderer';
+import DiscoveryHighlightsStrip from './DiscoveryHighlightsStrip';
+import WorkstationCanvas from './WorkstationCanvas';
+import type { PanelInstanceConfig } from './PanelShellCard';
+import { computeAnalyticalDiscoveries } from './discoveryEngine';
 import {
+  ALL_INTELLIGENCE_VIEWS,
   INTELLIGENCE_PILLARS,
   resolvePillarAndView,
   type ChartIntelligenceCategoryId,
@@ -58,6 +62,8 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
     inspectorData,
     openInspector,
     closeInspector,
+    fontSizeMode,
+    isWorkstationMode,
   } = useIntelligence();
 
   // Resolve target category/view, restoring last destination when opening bare /app/intelligence
@@ -172,50 +178,109 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
     void retrySlice(activeView.sliceKey);
   }, [activeView.sliceKey, profilesError, retryProfiles, retrySlice, retrySummary]);
 
+  const discoveries = useMemo(
+    () => computeAnalyticalDiscoveries(summary, getCachedSlice),
+    [summary, getCachedSlice]
+  );
+
   const effectiveLabMode = Boolean(isLabMode && canUseLabMode && !isPreviewMode);
 
+  const renderPanelContent = (panel: PanelInstanceConfig) => {
+    const sliceKey =
+      panel.panelTypeId === 'house-matrix'
+        ? 'houses'
+        : panel.panelTypeId === 'divisional-comparison'
+        ? 'vargas'
+        : panel.panelTypeId === 'life-domains'
+        ? 'domains'
+        : panel.panelTypeId === 'timing-intelligence'
+        ? 'temporal'
+        : panel.panelTypeId === 'conflict-reconciliation'
+        ? 'conflicts'
+        : panel.panelTypeId === 'structural-cores'
+        ? 'structural'
+        : 'planets';
+
+    const panelSlice = getCachedSlice(sliceKey as any);
+    const panelData = panelSlice?.data || sliceData;
+
+    return (
+      <IntelligenceViewRenderer
+        viewId={
+          panel.panelTypeId === 'house-matrix'
+            ? 'houses'
+            : panel.panelTypeId === 'divisional-comparison'
+            ? 'vargas'
+            : panel.panelTypeId === 'life-domains'
+            ? 'domains'
+            : panel.panelTypeId === 'timing-intelligence'
+            ? 'verification'
+            : panel.panelTypeId === 'conflict-reconciliation'
+            ? 'conflicts'
+            : panel.panelTypeId === 'structural-cores'
+            ? 'criticality'
+            : 'planets'
+        }
+        sliceKey={sliceKey as any}
+        data={panelData}
+        epistemic={panelSlice?.epistemic || activeSlice?.epistemic || null}
+        bridge={summary?.bridge || null}
+        houseFrame={houseFrame}
+        isLabMode={effectiveLabMode}
+        onInspectEntity={openInspector}
+        onNavigateView={handleNavigateView}
+      />
+    );
+  };
+
   return (
-    <div className="ci-workspace h-full min-h-0 flex flex-col bg-[#F7F4EE] text-[#302E29] overflow-hidden">
+    <div className={`ci-workspace ci-font-size-${fontSizeMode} h-full min-h-0 flex flex-col bg-[#F7F4EE] text-[#302E29] overflow-hidden`}>
       {isPreviewMode && (
         <div className="shrink-0 border-b border-[#A68B5E]/25 bg-[#E9DDC7]/60 px-4 py-1.5 text-center text-xs text-[#716B60]">
           Preview Sample Chart — Sign in to explore your own saved birth charts.
         </div>
       )}
 
-      <IntelligenceHeaderBar onOpenMobileDrawer={() => setMobileDrawerOpen(true)} />
+      <IntelligenceHeaderBar
+        activePillarId={activePillar.id}
+        activeViewId={activeView.id}
+        onNavigate={handleNavigateCategory}
+      />
 
-      <div className="flex flex-1 min-h-0 min-w-0 overflow-hidden">
-        <AnalyticalSidebarNav
-          activePillarId={activePillar.id}
-          activeViewId={activeView.id}
-          isLabMode={effectiveLabMode}
-          showMobileDrawer={mobileDrawerOpen}
-          onCloseMobileDrawer={() => setMobileDrawerOpen(false)}
-          onNavigate={handleNavigateCategory}
-        />
-
-        <main className="flex-1 min-w-0 h-full min-h-0 overflow-y-auto bg-[#F7F4EE] px-3.5 py-3.5 sm:px-6 sm:py-4">
-          <div className="mx-auto max-w-[1200px] space-y-4 pb-8">
-            {/* Compact Active View Heading */}
-            <div className="flex flex-wrap items-end justify-between gap-2.5 border-b border-[#DED6C8]/80 pb-2.5">
-              <div className="min-w-0 flex-1 space-y-0.5">
-                <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#716B60]">
-                  {activePillar.label} / {activeView.label}
-                </p>
-                <h1 className="ci-display text-[22px] sm:text-[26px] font-semibold tracking-tight text-[#302E29] leading-tight [text-wrap:balance]">
-                  {activeView.title}
-                </h1>
-                <p className="text-[12.5px] text-[#5C5449] leading-snug max-w-3xl">
-                  {activeView.plainEnglish}
-                </p>
-              </div>
-
-              {effectiveLabMode && summary?.cache && (
-                <p className="font-['JetBrains_Mono',monospace] tabular-nums text-[10.5px] font-medium text-[#716B60] shrink-0">
-                  {summary.cache.engineBundleVersion}
-                </p>
-              )}
+      <main className="flex-1 min-w-0 h-full min-h-0 overflow-y-auto bg-[#F7F4EE] px-3.5 py-3.5 sm:px-6 sm:py-4">
+        <div className="mx-auto max-w-[1360px] space-y-4 pb-8">
+          {/* Compact Active View Heading */}
+          <div className="flex flex-wrap items-end justify-between gap-2.5 border-b border-[#DED6C8]/80 pb-2.5">
+            <div className="min-w-0 flex-1 space-y-0.5">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#716B60]">
+                {activePillar.label} / {activeView.label}
+              </p>
+              <h1 className="ci-display text-[22px] sm:text-[26px] font-semibold tracking-tight text-[#302E29] leading-tight [text-wrap:balance]">
+                {activeView.title}
+              </h1>
+              <p className="text-[12.5px] text-[#5C5449] leading-snug max-w-3xl">
+                {activeView.plainEnglish}
+              </p>
             </div>
+
+            {effectiveLabMode && summary?.cache && (
+              <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10.5px] font-medium text-[#716B60] shrink-0">
+                {summary.cache.engineBundleVersion}
+              </p>
+            )}
+          </div>
+
+          {/* Deterministic Analytical Discovery Layer */}
+          <DiscoveryHighlightsStrip
+            discoveries={discoveries}
+            onNavigateView={(viewId) => {
+              const targetView = ALL_INTELLIGENCE_VIEWS.find((v) => v.id === viewId);
+              if (targetView) {
+                handleNavigateCategory(targetView.categoryId, targetView.id);
+              }
+            }}
+            onInspectEntity={openInspector}
+          />
 
             {bannerError && (
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#A65349]/30 bg-[#A65349]/[0.06] px-4 py-3 text-xs text-[#A65349]">
@@ -276,6 +341,8 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
                   Open Profiles
                 </button>
               </div>
+            ) : isWorkstationMode ? (
+              <WorkstationCanvas renderPanelContent={renderPanelContent} />
             ) : (
               <IntelligenceViewRenderer
                 viewId={activeView.rendererViewId}
@@ -296,7 +363,6 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
             )}
           </div>
         </main>
-      </div>
 
       <ContextualAnalyticalInspector
         isOpen={inspectorOpen}

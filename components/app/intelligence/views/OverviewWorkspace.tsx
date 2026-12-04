@@ -981,7 +981,7 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
               <h2 className="ci-display tracking-tight text-2xl sm:text-[30px] font-semibold text-[#F4EFE6] group-hover:text-[#B8965A] transition-colors">
                 {formatShortSign(asc.sign)} Lagna
               </h2>
-              <span className="font-['JetBrains_Mono',monospace] tabular-nums text-xs text-[#F4EFE6]/80">
+              <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-xs text-[#F4EFE6]/80">
                 {String(asc.dms || '—')}
               </span>
               <span className="text-xs text-[#F4EFE6]/75">
@@ -1030,7 +1030,7 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
               <span className="ci-display text-xl font-semibold text-[#F4EFE6]">
                 {formatShortSign(sun.sign)}
               </span>
-              <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[11px] text-[#F4EFE6]/75">
+              <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[11px] text-[#F4EFE6]/75">
                 H{String(sun.house ?? '—')} · {String(sun.dms || '—')}
               </span>
             </div>
@@ -1055,7 +1055,7 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
               <span className="ci-display text-xl font-semibold text-[#F4EFE6]">
                 {formatShortSign(moon.sign)}
               </span>
-              <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[11px] text-[#F4EFE6]/75">
+              <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[11px] text-[#F4EFE6]/75">
                 H{String(moon.house ?? '—')} · {String(moon.dms || '—')}
               </span>
             </div>
@@ -1104,7 +1104,7 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
                       }}
                     />
                   </div>
-                  <p className="font-['JetBrains_Mono',monospace] tabular-nums text-[10px] text-[#F4EFE6]/65">
+                  <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[10px] text-[#F4EFE6]/65">
                     MD {Math.round(primaryDasha.progressFraction * 100)}% elapsed
                     {secondaryDasha?.progressFraction != null
                       ? ` · AD ${Math.round(secondaryDasha.progressFraction * 100)}%`
@@ -1129,7 +1129,7 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
               <p className="text-[10px] uppercase tracking-wider text-[#F4EFE6]/60">
                 Qualified Yogas
               </p>
-              <p className="font-['JetBrains_Mono',monospace] tabular-nums text-lg font-bold text-[#82A58A]">
+              <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-lg font-bold text-[#82A58A]">
                 {counts.qualifiedYogasCount != null ? String(counts.qualifiedYogasCount) : '—'}
               </p>
             </div>
@@ -1145,7 +1145,7 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
               <p className="text-[10px] uppercase tracking-wider text-[#F4EFE6]/60">
                 Dosha / Friction
               </p>
-              <p className="font-['JetBrains_Mono',monospace] tabular-nums text-lg font-bold text-[#C47C6E]">
+              <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-lg font-bold text-[#C47C6E]">
                 {counts.qualifiedDoshasCount != null ? String(counts.qualifiedDoshasCount) : '—'}
               </p>
             </div>
@@ -1161,7 +1161,7 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
               <p className="text-[10px] uppercase tracking-wider text-[#F4EFE6]/60 truncate">
                 Peak SAV · Robust
               </p>
-              <p className="font-['JetBrains_Mono',monospace] tabular-nums text-lg font-bold text-[#F4EFE6] truncate">
+              <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-lg font-bold text-[#F4EFE6] truncate">
                 {strongestSavHouse.houseNumber != null
                   ? `H${String(strongestSavHouse.houseNumber)} · ${String(strongestSavHouse.savBindus ?? '—')}p`
                   : `${String(robustCounts.robustFindingsCount ?? '—')} Core`}
@@ -1179,7 +1179,7 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
               <p className="text-[10px] uppercase tracking-wider text-[#F4EFE6]/60 truncate">
                 Top Capacity Graha
               </p>
-              <p className="font-['JetBrains_Mono',monospace] tabular-nums text-lg font-bold text-[#B8965A] truncate">
+              <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-lg font-bold text-[#B8965A] truncate">
                 {topCapacityItem
                   ? `${topCapacityItem.label} ${topCapacityItem.formattedValue}`
                   : 'Explore →'}
@@ -1250,7 +1250,7 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
                   className="pr-3 text-left hover:text-[#477D64] cursor-pointer"
                 >
                   <span className="block text-[#716B60]">Peak SAV House</span>
-                  <span className="font-['JetBrains_Mono',monospace] tabular-nums font-semibold text-[#477D64]">
+                  <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums font-semibold text-[#477D64]">
                     H{String(strongestSavHouse.houseNumber)} ·{' '}
                     {String(strongestSavHouse.savBindus ?? '—')} pt
                   </span>
@@ -1265,7 +1265,7 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
                   className="pl-3 text-left hover:text-[#A65349] cursor-pointer"
                 >
                   <span className="block text-[#716B60]">Lowest SAV House</span>
-                  <span className="font-['JetBrains_Mono',monospace] tabular-nums font-semibold text-[#A65349]">
+                  <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums font-semibold text-[#A65349]">
                     H{String(weakestSavHouse.houseNumber)} ·{' '}
                     {String(weakestSavHouse.savBindus ?? '—')} pt
                   </span>
@@ -1321,14 +1321,14 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
                   return (
                     <div key={el} className="border-t border-[#DED6C8] pt-1">
                       <span className="block capitalize text-[10px] text-[#716B60]">{el}</span>
-                      <span className="font-['JetBrains_Mono',monospace] tabular-nums font-bold text-[#302E29]">
+                      <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums font-bold text-[#302E29]">
                         {count}
                       </span>
                     </div>
                   );
                 })}
               </div>
-              <p className="font-['JetBrains_Mono',monospace] tabular-nums text-[10.5px] text-[#716B60]">
+              <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[10.5px] text-[#716B60]">
                 Movable {asNum(asRec(modalitiesRec.movable).count) ?? 0} · Fixed{' '}
                 {asNum(asRec(modalitiesRec.fixed).count) ?? 0} · Dual{' '}
                 {asNum(asRec(modalitiesRec.dual).count) ?? 0}
@@ -1364,7 +1364,7 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
                   </strong>
                 </div>
               </div>
-              <p className="font-['JetBrains_Mono',monospace] tabular-nums text-[10.5px] text-[#716B60]">
+              <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[10.5px] text-[#716B60]">
                 East {asNum(asRec(hemispheresRec.easternH10ToH3).count) ?? asNum(hemispheresRec.easternH10ToH3) ?? 0} / West{' '}
                 {asNum(asRec(hemispheresRec.westernH4ToH9).count) ?? asNum(hemispheresRec.westernH4ToH9) ?? 0} · Upper{' '}
                 {asNum(asRec(hemispheresRec.upperHorizonH7ToH12).count) ?? asNum(hemispheresRec.upperHorizonH7ToH12) ?? 0} / Lower{' '}
@@ -1388,7 +1388,7 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
               </div>
               <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-xs">
                 <span>
-                  <strong className="font-['JetBrains_Mono',monospace] tabular-nums text-[#477D64]">
+                  <strong className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[#477D64]">
                     {String(
                       robustMultiCounts.robustFindingsCount ??
                         robustCounts.robustFindingsCount ??
@@ -1398,13 +1398,13 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
                   <span className="text-[11px] text-[#716B60]">robust signals</span>
                 </span>
                 <span>
-                  <strong className="font-['JetBrains_Mono',monospace] tabular-nums text-[#302E29]">
+                  <strong className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[#302E29]">
                     {String(multiFactorRobust.redundancyPathwaysCount ?? 0)}
                   </strong>{' '}
                   <span className="text-[11px] text-[#716B60]">redundancy pathways</span>
                 </span>
               </div>
-              <p className="font-['JetBrains_Mono',monospace] tabular-nums text-[10.5px] text-[#716B60]">
+              <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[10.5px] text-[#716B60]">
                 Emergent {String(multiFactorRobust.emergentPatternsCount ?? 0)} · Sensitivity shifts{' '}
                 {String(multiFactorRobust.sensitivityChangesCount ?? 0)}
               </p>
@@ -1471,7 +1471,7 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
                     className="min-w-0 flex-1 text-left group cursor-pointer space-y-0.5"
                   >
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[10.5px] font-bold text-[#B8965A]">
+                      <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[10.5px] font-bold text-[#B8965A]">
                         #0{idx + 1}
                       </span>
                       <span

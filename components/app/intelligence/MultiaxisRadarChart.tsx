@@ -260,7 +260,7 @@ const MultiaxisRadarChart: React.FC<MultiaxisRadarChartProps> = ({
           <div className="space-y-0.5 min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               {dimensionTag && (
-                <span className="font-['JetBrains_Mono',monospace] text-[10px] font-semibold uppercase tracking-wider text-[#B8965A]">
+                <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10px] font-semibold uppercase tracking-wider text-[#B8965A]">
                   {dimensionTag}
                 </span>
               )}
@@ -304,7 +304,7 @@ const MultiaxisRadarChart: React.FC<MultiaxisRadarChartProps> = ({
               </div>
             ))}
           </div>
-          <span className="font-['JetBrains_Mono',monospace] text-[10px] text-[#716B60]">
+          <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10px] text-[#716B60]">
             Independent axes · No composite avg
           </span>
         </div>
@@ -356,7 +356,7 @@ const MultiaxisRadarChart: React.FC<MultiaxisRadarChartProps> = ({
                   y={cy - maxR * rNorm + 3}
                   fontSize="8.5"
                   fill="#8B8275"
-                  fontFamily="JetBrains Mono, monospace"
+                  fontFamily="Plus Jakarta Sans, sans-serif"
                 >
                   {rNorm.toFixed(1)}
                 </text>
@@ -556,7 +556,7 @@ const MultiaxisRadarChart: React.FC<MultiaxisRadarChartProps> = ({
                         {ax.label}
                       </span>
                       {isConstraint && (
-                        <span className="font-['JetBrains_Mono',monospace] text-[9.5px] uppercase tracking-wider text-[#A65349]">
+                        <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[9.5px] uppercase tracking-wider text-[#A65349]">
                           Exposure
                         </span>
                       )}
@@ -594,7 +594,7 @@ const MultiaxisRadarChart: React.FC<MultiaxisRadarChartProps> = ({
                             </span>
                           )}
                           <span
-                            className={`font-['JetBrains_Mono',monospace] tabular-nums text-[12.5px] font-semibold ${valueColorCls}`}
+                            className={`font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[12.5px] font-semibold ${valueColorCls}`}
                           >
                             {formatted}
                           </span>

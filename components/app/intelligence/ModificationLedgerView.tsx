@@ -117,7 +117,7 @@ const ModificationLedgerView: React.FC<ModificationLedgerViewProps> = ({
                   <span
                     className={`inline-flex items-center gap-1.5 text-xs font-medium ${mechTone.cls}`}
                   >
-                    <span className="font-['JetBrains_Mono',monospace]">{mechTone.glyph}</span>
+                    <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums">{mechTone.glyph}</span>
                     <span>{entry.mechanismLabel}</span>
                   </span>
                 </div>
@@ -180,7 +180,7 @@ const ModificationLedgerView: React.FC<ModificationLedgerViewProps> = ({
               {/* 01 Original Condition */}
               <div className="rounded-xl border border-dashed border-[#C47C6E]/55 bg-[#F7F4EE] p-3.5 flex flex-col gap-1.5">
                 <div className="flex items-center justify-between gap-1 text-[10.5px] font-semibold uppercase tracking-wider text-[#716B60]">
-                  <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[#A65349]">
+                  <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[#A65349]">
                     {stepLabels[0].num}
                   </span>
                   {!compact && <ArrowRight className="hidden lg:block h-3 w-3 text-[#C9C3B8]" />}
@@ -188,7 +188,7 @@ const ModificationLedgerView: React.FC<ModificationLedgerViewProps> = ({
                 <p className="text-[12px] font-semibold text-[#302E29] leading-snug">
                   {stepLabels[0].label}
                 </p>
-                <p className="font-['JetBrains_Mono',monospace] tabular-nums text-[11.5px] font-medium text-[#A65349] capitalize">
+                <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[11.5px] font-medium text-[#A65349] capitalize">
                   {entry.originalCondition.numericValue != null
                     ? `${Math.round(entry.originalCondition.numericValue * 100)}% · `
                     : ''}
@@ -211,7 +211,7 @@ const ModificationLedgerView: React.FC<ModificationLedgerViewProps> = ({
               >
                 <div className="flex items-center justify-between gap-1 text-[10.5px] font-semibold uppercase tracking-wider text-[#716B60]">
                   <span
-                    className={`font-['JetBrains_Mono',monospace] tabular-nums ${
+                    className={`font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums ${
                       step2Applied ? 'text-[#477D64]' : 'text-[#716B60]'
                     }`}
                   >
@@ -255,7 +255,7 @@ const ModificationLedgerView: React.FC<ModificationLedgerViewProps> = ({
               >
                 <div className="flex items-center justify-between gap-1 text-[10.5px] font-semibold uppercase tracking-wider text-[#716B60]">
                   <span
-                    className={`font-['JetBrains_Mono',monospace] tabular-nums ${
+                    className={`font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums ${
                       step3Applied ? 'text-[#B99A53]' : 'text-[#716B60]'
                     }`}
                   >
@@ -290,7 +290,7 @@ const ModificationLedgerView: React.FC<ModificationLedgerViewProps> = ({
               {/* 04 Remaining Constraints */}
               <div className="rounded-xl border border-[#DED6C8] bg-[#F7F4EE] p-3.5 flex flex-col gap-1.5">
                 <div className="flex items-center justify-between gap-1 text-[10.5px] font-semibold uppercase tracking-wider text-[#716B60]">
-                  <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[#C47C6E]">
+                  <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[#C47C6E]">
                     {stepLabels[3].num}
                   </span>
                   {!compact && <ArrowRight className="hidden lg:block h-3 w-3 text-[#C9C3B8]" />}
@@ -322,7 +322,7 @@ const ModificationLedgerView: React.FC<ModificationLedgerViewProps> = ({
               >
                 <div className="flex items-center justify-between gap-1 text-[10.5px] font-semibold uppercase tracking-wider">
                   <span
-                    className={`font-['JetBrains_Mono',monospace] tabular-nums ${
+                    className={`font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums ${
                       isObservatoryResidual ? 'text-[#B8965A]' : mechTone.cls
                     }`}
                   >
@@ -337,7 +337,7 @@ const ModificationLedgerView: React.FC<ModificationLedgerViewProps> = ({
                   {stepLabels[4].label}
                 </p>
                 <p
-                  className={`font-['JetBrains_Mono',monospace] tabular-nums text-[11.5px] font-semibold capitalize ${
+                  className={`font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[11.5px] font-semibold capitalize ${
                     isObservatoryResidual ? 'text-[#B8965A]' : mechTone.cls
                   }`}
                 >

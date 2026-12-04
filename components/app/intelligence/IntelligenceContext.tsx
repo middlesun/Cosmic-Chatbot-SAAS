@@ -66,6 +66,10 @@ interface IntelligenceContextValue {
   setFocusedDomain: (domainId: string | null) => void;
   timeHorizonPreset: 'current' | '1y' | '5y' | 'full_md';
   setTimeHorizonPreset: (preset: 'current' | '1y' | '5y' | 'full_md') => void;
+  fontSizeMode: 'small' | 'medium' | 'large';
+  setFontSize: (mode: 'small' | 'medium' | 'large') => void;
+  isWorkstationMode: boolean;
+  setIsWorkstationMode: (val: boolean) => void;
 }
 
 const IntelligenceContext = createContext<IntelligenceContextValue | undefined>(undefined);
@@ -113,6 +117,37 @@ export const IntelligenceProvider: React.FC<{
   const [focusedHouse, setFocusedHouse] = useState<number | null>(null);
   const [focusedDomain, setFocusedDomain] = useState<string | null>(null);
   const [timeHorizonPreset, setTimeHorizonPreset] = useState<'current' | '1y' | '5y' | 'full_md'>('current');
+  const [fontSizeMode, setFontSizeModeState] = useState<'small' | 'medium' | 'large'>(() => {
+    if (typeof window === 'undefined') return 'small';
+    try {
+      const saved = localStorage.getItem('cc_ci_font_size');
+      if (saved === 'small' || saved === 'medium' || saved === 'large') return saved;
+    } catch {}
+    return 'small';
+  });
+
+  const setFontSize = useCallback((mode: 'small' | 'medium' | 'large') => {
+    setFontSizeModeState(mode);
+    try {
+      localStorage.setItem('cc_ci_font_size', mode);
+    } catch {}
+  }, []);
+
+  const [isWorkstationMode, setIsWorkstationMode] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    try {
+      return localStorage.getItem('cc_ci_workstation_mode') === 'true';
+    } catch {
+      return false;
+    }
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('cc_ci_workstation_mode', String(isWorkstationMode));
+    } catch {}
+  }, [isWorkstationMode]);
+
   const prevProfileIdRef = useRef<string>(activeProfileId);
 
   const setComparedEntities = useCallback((refs: string[]) => {
@@ -607,6 +642,10 @@ export const IntelligenceProvider: React.FC<{
       setFocusedDomain,
       timeHorizonPreset,
       setTimeHorizonPreset,
+      fontSizeMode,
+      setFontSize,
+      isWorkstationMode,
+      setIsWorkstationMode,
     }),
     [
       profiles,
@@ -648,6 +687,10 @@ export const IntelligenceProvider: React.FC<{
       focusedHouse,
       focusedDomain,
       timeHorizonPreset,
+      fontSizeMode,
+      setFontSize,
+      isWorkstationMode,
+      setIsWorkstationMode,
     ]
   );
 

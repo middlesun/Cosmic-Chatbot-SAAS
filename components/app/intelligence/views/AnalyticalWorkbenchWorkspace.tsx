@@ -221,7 +221,7 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
         render: (p) => {
           const pos = asRec(p.positions);
           return (
-            <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[11px] text-[#302E29]">
+            <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[11px] text-[#302E29]">
               H{String(pos.d1House ?? '—')} / H{String(pos.sripatiHouse ?? '—')} / H{String(pos.kpHouse ?? '—')}
             </span>
           );
@@ -548,7 +548,7 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
                     </div>
                     <div className="rounded-2xl bg-[#F7F4EE] p-3">
                       <p className="text-[10.5px] text-[#716B60]">Shadbala (BPHS Ratio)</p>
-                      <p className="font-['JetBrains_Mono',monospace] tabular-nums font-semibold text-[#302E29] mt-0.5">
+                      <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums font-semibold text-[#302E29] mt-0.5">
                         {(shad.bphsUncappedRatio ?? shad.bphsRatio) != null
                           ? `${Number(shad.bphsUncappedRatio ?? shad.bphsRatio).toFixed(2)}×`
                           : pl?.kind === 'lunar_node'
@@ -560,7 +560,7 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
                     </div>
                     <div className="rounded-2xl bg-[#F7F4EE] p-3">
                       <p className="text-[10.5px] text-[#716B60]">Trust / Links</p>
-                      <p className="font-['JetBrains_Mono',monospace] tabular-nums font-medium text-[#302E29] mt-0.5">
+                      <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums font-medium text-[#302E29] mt-0.5">
                         {formatTrustCeiling(pl?.trustCeiling || pl?.reliabilityCeiling || 'usable', isLabMode)} ·{' '}
                         {String(pl?.k07LinkedCirsCount ?? 0)} {isLabMode ? 'CIRs' : 'contrasts'}
                       </p>
@@ -578,7 +578,7 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
                           ? 'PHI Vector Dimensions'
                           : 'Planetary Health Dimensions'}
                       </p>
-                      <div className="flex flex-wrap gap-1.5 font-['JetBrains_Mono',monospace] tabular-nums text-[10.5px]">
+                      <div className="flex flex-wrap gap-1.5 font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[10.5px]">
                         {phi.map((d) => {
                           const dimId = normalizeCanonicalAxisId(String(d.dimensionId));
                           const dimLabel = isLabMode
@@ -603,7 +603,7 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
                       <p className="font-semibold text-[#302E29]">
                         {isLabMode ? 'Authority (PAI) Snapshot' : 'Functional Authority Snapshot'}
                       </p>
-                      <div className="flex flex-wrap gap-1.5 font-['JetBrains_Mono',monospace] tabular-nums text-[10.5px]">
+                      <div className="flex flex-wrap gap-1.5 font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[10.5px]">
                         {pai.slice(0, 5).map((d) => {
                           const dimId = String(d.dimensionId);
                           const dimLabel = isLabMode
@@ -677,13 +677,13 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
                   <div className="grid grid-cols-3 gap-2">
                     <div className="rounded-2xl bg-[#F7F4EE] p-3">
                       <p className="text-[10.5px] text-[#716B60]">SAV Bindus</p>
-                      <p className="font-['JetBrains_Mono',monospace] tabular-nums font-semibold text-[#302E29] mt-0.5">
+                      <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums font-semibold text-[#302E29] mt-0.5">
                         {hs?.savBindus != null ? `${String(hs.savBindus)} pt` : '—'}
                       </p>
                     </div>
                     <div className="rounded-2xl bg-[#F7F4EE] p-3">
                       <p className="text-[10.5px] text-[#716B60]">Bhavabala</p>
-                      <p className="font-['JetBrains_Mono',monospace] tabular-nums font-semibold text-[#302E29] mt-0.5">
+                      <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums font-semibold text-[#302E29] mt-0.5">
                         {hs?.bhavabalaRupas != null ? `${Number(hs.bhavabalaRupas).toFixed(2)} R` : '—'}
                       </p>
                     </div>
@@ -927,7 +927,7 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
                 >
                   <div className="min-w-0">
                     <p className="font-semibold text-[#302E29] truncate">{bm.label}</p>
-                    <p className="font-['JetBrains_Mono',monospace] tabular-nums text-[10.5px] text-[#716B60]">
+                    <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[10.5px] text-[#716B60]">
                       {humanize(bm.houseFrame)} · {bm.targetDate} · saved {bm.createdAtIso}
                     </p>
                   </div>
@@ -1064,7 +1064,7 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
                   <SlidersHorizontal className="h-3.5 w-3.5 text-[#A68B5E]" />
                   <p className="font-semibold text-[#302E29]">House Frame Overlay Switcher</p>
                 </div>
-                <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[10.5px] text-[#716B60]">
+                <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[10.5px] text-[#716B60]">
                   {shiftedPlanetCount === 0
                     ? 'All 9 invariant'
                     : `${shiftedPlanetCount} shifted · ${9 - shiftedPlanetCount} invariant`}
@@ -1105,7 +1105,7 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
                 <p className="font-semibold text-[#302E29]">
                   {isLabMode ? 'Yoga Qualification Policy (QS06)' : 'Strict vs. Comprehensive Yoga Filter'}
                 </p>
-                <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[10.5px] text-[#716B60]">
+                <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[10.5px] text-[#716B60]">
                   {strictYogas.length}/{yogas.length} unconditional
                 </span>
               </div>
@@ -1193,16 +1193,16 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
                         <td className="py-2 pr-3 font-medium text-[#302E29] whitespace-nowrap">
                           {GRAHA_SYMBOLS[row.planet] || ''} {row.planet}
                         </td>
-                        <td className="py-2 px-2 font-['JetBrains_Mono',monospace] tabular-nums text-[#5C5449] whitespace-nowrap">
+                        <td className="py-2 px-2 font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[#5C5449] whitespace-nowrap">
                           {row.sign} {row.dms}
                         </td>
-                        <td className={`py-2 px-2 font-['JetBrains_Mono',monospace] tabular-nums ${houseFrame === 'whole_sign' ? 'font-semibold text-[#302E29]' : 'text-[#5C5449]'}`}>
+                        <td className={`py-2 px-2 font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums ${houseFrame === 'whole_sign' ? 'font-semibold text-[#302E29]' : 'text-[#5C5449]'}`}>
                           {row.d1H !== null ? `H${row.d1H}` : '—'}
                         </td>
-                        <td className={`py-2 px-2 font-['JetBrains_Mono',monospace] tabular-nums ${houseFrame === 'sripati' ? 'font-semibold text-[#302E29]' : row.srH !== row.d1H ? 'font-semibold text-[#8C6226]' : 'text-[#5C5449]'}`}>
+                        <td className={`py-2 px-2 font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums ${houseFrame === 'sripati' ? 'font-semibold text-[#302E29]' : row.srH !== row.d1H ? 'font-semibold text-[#8C6226]' : 'text-[#5C5449]'}`}>
                           {row.srH !== null ? `H${row.srH}` : '—'}
                         </td>
-                        <td className={`py-2 px-2 font-['JetBrains_Mono',monospace] tabular-nums ${houseFrame === 'placidus' ? 'font-semibold text-[#302E29]' : row.kpH !== row.d1H ? 'font-semibold text-[#8C6226]' : 'text-[#5C5449]'}`}>
+                        <td className={`py-2 px-2 font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums ${houseFrame === 'placidus' ? 'font-semibold text-[#302E29]' : row.kpH !== row.d1H ? 'font-semibold text-[#8C6226]' : 'text-[#5C5449]'}`}>
                           {row.kpH !== null ? `H${row.kpH}` : '—'}
                         </td>
                         <td className="py-2 pl-2">
@@ -1311,7 +1311,7 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
                       <span className="font-semibold text-[#302E29]">
                         {isLabMode ? 'QS02: Mean vs. True Node Convention' : 'Mean vs. True Lunar Node Check'}
                       </span>
-                      <span className={`font-['JetBrains_Mono',monospace] tabular-nums text-[10.5px] font-semibold ${sameSign && sameNak ? 'text-[#2D6A4F]' : 'text-[#8C6226]'}`}>
+                      <span className={`font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[10.5px] font-semibold ${sameSign && sameNak ? 'text-[#2D6A4F]' : 'text-[#8C6226]'}`}>
                         {mvt.deltaDeg != null ? `Δ ${Number(mvt.deltaDeg).toFixed(2)}°` : 'Checked'}
                       </span>
                     </div>
@@ -1333,7 +1333,7 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
                     <span className="font-semibold text-[#302E29]">
                       {isLabMode ? 'QS03 / Issue #5: Sun Shadbala 6.5R vs. 5.0R' : 'Sun Strength Threshold Parity (6.5R vs. 5.0R)'}
                     </span>
-                    <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[10.5px] font-semibold text-[#302E29]">
+                    <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[10.5px] font-semibold text-[#302E29]">
                       {sunShad.totalRupas != null ? `${Number(sunShad.totalRupas).toFixed(2)} R` : 'Evaluated'}
                     </span>
                   </div>
@@ -1380,7 +1380,7 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
                         </p>
                       </div>
                       <span
-                        className={`font-['JetBrains_Mono',monospace] tabular-nums text-[10.5px] font-semibold whitespace-nowrap shrink-0 ${
+                        className={`font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[10.5px] font-semibold whitespace-nowrap shrink-0 ${
                           totalChanges === 0 ? 'text-[#2D6A4F]' : 'text-[#8C6226]'
                         }`}
                       >
@@ -1388,7 +1388,7 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
                       </span>
                     </div>
 
-                    <div className="flex flex-wrap gap-x-3 gap-y-1 font-['JetBrains_Mono',monospace] tabular-nums text-[10.5px] text-[#5C5449]">
+                    <div className="flex flex-wrap gap-x-3 gap-y-1 font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[10.5px] text-[#5C5449]">
                       <span>Signs: {signCnt}</span>
                       <span>Houses: {houseCnt}</span>
                       <span>Nakshatra/Pada: {nakCnt}</span>
@@ -1473,7 +1473,7 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
                     <span className="font-semibold text-[#302E29]">
                       Cusp Margin: {cleanRef(be.subject || be.label || `Anchor ${idx + 1}`)}
                     </span>
-                    <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[10.5px] text-[#A68B5E]">
+                    <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[10.5px] text-[#A68B5E]">
                       {be.marginToSignBoundaryDeg != null
                         ? `${Number(be.marginToSignBoundaryDeg).toFixed(2)}° sign`
                         : be.marginDeg != null
@@ -1640,7 +1640,7 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
               >
                 <div className="min-w-0">
                   <p className="font-semibold text-[#302E29] truncate">{bm.label}</p>
-                  <p className="font-['JetBrains_Mono',monospace] tabular-nums text-[10.5px] text-[#716B60]">
+                  <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[10.5px] text-[#716B60]">
                     {humanize(bm.houseFrame)} · {bm.targetDate} · saved {bm.createdAtIso}
                   </p>
                 </div>

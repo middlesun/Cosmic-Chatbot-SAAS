@@ -487,7 +487,7 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
                           : 'border-[#DED6C8] bg-[#FAF7F2] text-[#8B8275]'
                       }`}
                     >
-                      <div className="flex items-center justify-between gap-1 font-['JetBrains_Mono',monospace] tabular-nums text-[10.5px]">
+                      <div className="flex items-center justify-between gap-1 font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[10.5px]">
                         <span>{isLabMode ? fam.id : `Theme ${famIdx + 1}`}</span>
                         <span className={active ? 'text-[#B8965A]' : count > 0 ? 'text-[#A68B5E] font-semibold' : ''}>
                           {count}
@@ -910,7 +910,7 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
             </div>
             <div className="rounded-2xl bg-[#F7F4EE] p-3.5 space-y-1">
               <p className="text-[11px] text-[#716B60]">Birth-Time Precision Window</p>
-              <p className="font-['JetBrains_Mono',monospace] tabular-nums font-semibold text-[#302E29]">
+              <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums font-semibold text-[#302E29]">
                 {timeInterval.known
                   ? `${String(timeInterval.minusMinutes ?? -5)}m / +${String(
                       timeInterval.plusMinutes ?? 5
@@ -931,7 +931,7 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
             </div>
             <div className="rounded-2xl bg-[#F7F4EE] p-3.5 space-y-1">
               <p className="text-[11px] text-[#716B60]">Coordinate Scope</p>
-              <p className="font-['JetBrains_Mono',monospace] tabular-nums font-semibold text-[#302E29]">
+              <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums font-semibold text-[#302E29]">
                 {locUncertainty.radiusKm !== undefined && locUncertainty.radiusKm !== null
                   ? `~${String(locUncertainty.radiusKm)} km radius`
                   : humanize(locUncertainty.status || 'resolved')}
@@ -951,7 +951,7 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
             <div className="flex flex-wrap items-center gap-4 border-t border-[#DED6C8] pt-3 text-[#716B60]">
               <span className="font-medium text-[#302E29]">Dataset Status:</span>
               {Object.entries(countsByStatus).map(([k, v]) => (
-                <span key={k} className="font-['JetBrains_Mono',monospace] tabular-nums">
+                <span key={k} className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums">
                   {humanize(k)}: <strong className="text-[#302E29]">{String(v)}</strong>
                 </span>
               ))}
@@ -1003,7 +1003,7 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
                           {sc.currentValue ? ` · ${String(sc.currentValue)}` : ''}
                         </span>
                         <span
-                          className={`font-['JetBrains_Mono',monospace] tabular-nums text-[11px] font-semibold shrink-0 ${
+                          className={`font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[11px] font-semibold shrink-0 ${
                             isExposed ? 'text-[#7A3E36]' : 'text-[#2D6A4F]'
                           }`}
                         >
@@ -1095,7 +1095,7 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
                 </h3>
               </div>
               {robustDisplayCount !== null && (
-                <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[11px] font-semibold text-[#2D6A4F]">
+                <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[11px] font-semibold text-[#2D6A4F]">
                   {robustDisplayCount} invariant
                 </span>
               )}
@@ -1148,7 +1148,7 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
                     : 'Conditional & Boundary-Sensitive Signals'}
                 </h3>
               </div>
-              <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[11px] font-semibold text-[#8B6B2E]">
+              <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[11px] font-semibold text-[#8B6B2E]">
                 {conditionalDisplayCount} flagged
               </span>
             </div>
@@ -1184,7 +1184,7 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
                     className="rounded-xl bg-[#F7F4EE] px-3 py-2 flex items-center justify-between gap-2 text-[#5C5449]"
                   >
                     <span className="capitalize min-w-0 flex-1">{humanize(k)}</span>
-                    <span className="font-['JetBrains_Mono',monospace] tabular-nums font-semibold text-[#8B6B2E] whitespace-nowrap shrink-0">
+                    <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums font-semibold text-[#8B6B2E] whitespace-nowrap shrink-0">
                       {String(v)} delta
                     </span>
                   </li>
@@ -1309,7 +1309,7 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
                           )}
                         </p>
                         <span
-                          className={`font-['JetBrains_Mono',monospace] tabular-nums text-[10.5px] font-semibold shrink-0 ${
+                          className={`font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[10.5px] font-semibold shrink-0 ${
                             totalChanges === 0 ? 'text-[#2D6A4F]' : 'text-[#8B6B2E]'
                           }`}
                         >

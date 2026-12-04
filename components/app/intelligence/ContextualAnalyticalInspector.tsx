@@ -128,7 +128,7 @@ const DisclosureSection: React.FC<DisclosureSectionProps> = ({
         }`}
       >
         <div className="min-w-0 flex-1 flex items-center gap-2">
-          <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[10px] font-semibold text-[#B8965A] shrink-0">
+          <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[10px] font-semibold text-[#B8965A] shrink-0">
             {indexLabel}
           </span>
           <span
@@ -141,7 +141,7 @@ const DisclosureSection: React.FC<DisclosureSectionProps> = ({
             {title}
           </span>
           {typeof count === 'number' && (
-            <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[10.5px] text-[#716B60] shrink-0">
+            <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[10.5px] text-[#716B60] shrink-0">
               [{count}]
             </span>
           )}
@@ -730,7 +730,7 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
         {/* Observatory Charcoal Header (Level 1 Anchor) */}
         <div className="flex items-start justify-between gap-3 bg-gradient-to-br from-[#41372E] to-[#4E4237] px-4 py-3.5 sm:px-5 text-[#F4EFE6]">
           <div className="min-w-0 flex-1 space-y-1">
-            <p className="font-['JetBrains_Mono',monospace] text-[10px] font-semibold uppercase tracking-wider text-[#B8965A] truncate">
+            <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10px] font-semibold uppercase tracking-wider text-[#B8965A] truncate">
               {formatEntityRefHeading(activeRef, isLabMode)}
             </p>
             <h2 className="ci-display text-xl font-semibold tracking-tight text-[#F4EFE6] leading-snug">
@@ -774,7 +774,7 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
             <span className="block text-[10px] font-semibold uppercase tracking-wider text-[#716B60]">
               Sign &amp; Degree
             </span>
-            <span className="mt-0.5 block font-['JetBrains_Mono',monospace] tabular-nums text-[12px] font-semibold text-[#302E29] truncate">
+            <span className="mt-0.5 block font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[12px] font-semibold text-[#302E29] truncate">
               {hydrated.signDegree}
             </span>
           </div>
@@ -782,7 +782,7 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
             <span className="block text-[10px] font-semibold uppercase tracking-wider text-[#716B60]">
               House
             </span>
-            <span className="mt-0.5 block font-['JetBrains_Mono',monospace] tabular-nums text-[12px] font-semibold text-[#302E29] truncate">
+            <span className="mt-0.5 block font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[12px] font-semibold text-[#302E29] truncate">
               {hydrated.houseVal}
             </span>
           </div>
@@ -799,7 +799,7 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
               Primary Scalar
             </span>
             <span
-              className={`mt-0.5 block font-['JetBrains_Mono',monospace] tabular-nums text-[12px] font-semibold truncate ${
+              className={`mt-0.5 block font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[12px] font-semibold truncate ${
                 hydrated.primaryScalar.includes('N/A') ? 'text-[#8B8275]' : 'text-[#302E29]'
               }`}
             >
@@ -847,7 +847,7 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
                 {data && (
                   <div className="flex flex-wrap items-center justify-between gap-2 pb-1">
                     <EpistemicBadgeInline envelope={data.epistemic} isLabMode={isLabMode} />
-                    <span className="font-['JetBrains_Mono',monospace] text-[10px] text-[#716B60]">
+                    <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10px] text-[#716B60]">
                       {formatMeasurementState(data.metricDefinition.measurementState, isLabMode)} ·{' '}
                       {formatTrustCeiling(data.metricDefinition.trustCeiling, isLabMode)}
                     </span>
@@ -865,13 +865,13 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
                   <div className="grid grid-cols-2 divide-x divide-[#DED6C8] border-t border-b border-[#DED6C8] py-2">
                     <div className="pr-3">
                       <span className="text-[10.5px] text-[#716B60]">SAV Bindus</span>
-                      <p className="font-['JetBrains_Mono',monospace] tabular-nums text-sm font-semibold text-[#302E29]">
+                      <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-sm font-semibold text-[#302E29]">
                         {String(hydrated.houseRec.savBindus ?? '—')} / 28 ref
                       </p>
                     </div>
                     <div className="pl-3">
                       <span className="text-[10.5px] text-[#716B60]">Bhavabala</span>
-                      <p className="font-['JetBrains_Mono',monospace] tabular-nums text-sm font-semibold text-[#302E29]">
+                      <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-sm font-semibold text-[#302E29]">
                         {hydrated.houseRec.bhavabalaVirupas != null
                           ? `${Math.round(Number(hydrated.houseRec.bhavabalaVirupas))} v`
                           : '—'}
@@ -1068,7 +1068,7 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
                         Classification: {humanize(hydrated.vargaEntry.divisionalClassification)}
                       </span>
                       {typeof hydrated.vargaEntry.vimshopakaRatio === 'number' && (
-                        <span className="font-['JetBrains_Mono',monospace] tabular-nums font-semibold text-[#302E29]">
+                        <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums font-semibold text-[#302E29]">
                           Vimshopaka {Math.round(hydrated.vargaEntry.vimshopakaRatio * 100)}%
                         </span>
                       )}
@@ -1105,7 +1105,7 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
                             key={`occ-${h}`}
                             type="button"
                             onClick={() => onInspectEntity(`house:${h}`)}
-                            className="rounded-md bg-[#477D64]/15 px-2 py-1 font-['JetBrains_Mono',monospace] text-[10.5px] font-semibold text-[#2F5946] cursor-pointer"
+                            className="rounded-md bg-[#477D64]/15 px-2 py-1 font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10.5px] font-semibold text-[#2F5946] cursor-pointer"
                           >
                             O · H{h}
                           </button>
@@ -1115,7 +1115,7 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
                             key={`gov-${h}`}
                             type="button"
                             onClick={() => onInspectEntity(`house:${h}`)}
-                            className="rounded-md bg-[#41372E] px-2 py-1 font-['JetBrains_Mono',monospace] text-[10.5px] font-semibold text-[#F4EFE6] cursor-pointer"
+                            className="rounded-md bg-[#41372E] px-2 py-1 font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10.5px] font-semibold text-[#F4EFE6] cursor-pointer"
                           >
                             G · H{h}
                           </button>
@@ -1125,7 +1125,7 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
                             key={`asp-${h}`}
                             type="button"
                             onClick={() => onInspectEntity(`house:${h}`)}
-                            className="rounded-md bg-[#B8965A]/20 px-2 py-1 font-['JetBrains_Mono',monospace] text-[10.5px] font-semibold text-[#8B6B35] cursor-pointer"
+                            className="rounded-md bg-[#B8965A]/20 px-2 py-1 font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10.5px] font-semibold text-[#8B6B35] cursor-pointer"
                           >
                             A · H{h}
                           </button>
@@ -1147,7 +1147,7 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
                             <span className="font-medium capitalize text-[#302E29]">
                               {humanize(dm.domain)}
                             </span>
-                            <span className="font-['JetBrains_Mono',monospace] text-[10.5px] text-[#716B60] capitalize">
+                            <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10.5px] text-[#716B60] capitalize">
                               {humanize(dm.deliverabilityStatus)}
                             </span>
                           </button>
@@ -1182,7 +1182,7 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
                             key={hn}
                             type="button"
                             onClick={() => onInspectEntity(`house:${hn}`)}
-                            className="rounded-md border border-[#DED6C8] bg-[#FDFBF7] px-2 py-0.5 font-['JetBrains_Mono',monospace] text-[10.5px] text-[#302E29] hover:border-[#B8965A] cursor-pointer"
+                            className="rounded-md border border-[#DED6C8] bg-[#FDFBF7] px-2 py-0.5 font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10.5px] text-[#302E29] hover:border-[#B8965A] cursor-pointer"
                           >
                             H{hn}
                           </button>
@@ -1232,7 +1232,7 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
                           <span className="font-semibold text-[#477D64]">
                             ✦ {String(y.name)}
                           </span>
-                          <span className="font-['JetBrains_Mono',monospace] text-[10px] uppercase text-[#716B60]">
+                          <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10px] uppercase text-[#716B60]">
                             {humanize(y.qualificationState)}
                           </span>
                         </div>
@@ -1256,7 +1256,7 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
                           <span className="font-semibold text-[#A65349]">
                             ◐ {String(d.name)}
                           </span>
-                          <span className="font-['JetBrains_Mono',monospace] text-[10px] uppercase text-[#716B60]">
+                          <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10px] uppercase text-[#716B60]">
                             {humanize(d.residualStatus || d.qualificationState)}
                           </span>
                         </div>
@@ -1285,7 +1285,7 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
                   {hydrated.activeDasha.mahadashaLord && (
                     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DED6C8] pb-2">
                       <span className="text-[#716B60]">Active Vimshottari Window</span>
-                      <span className="font-['JetBrains_Mono',monospace] text-[11px] font-semibold text-[#302E29]">
+                      <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[11px] font-semibold text-[#302E29]">
                         {String(hydrated.activeDasha.mahadashaLord)} MD ·{' '}
                         {String(hydrated.activeDasha.antardashaLord || '—')} AD
                         {hydrated.activeDasha.pratyantardashaLord
@@ -1348,7 +1348,7 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
                                 {ev.label}
                               </span>
                               {codeLabel && (
-                                <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[10px] text-[#8B8275]">
+                                <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[10px] text-[#8B8275]">
                                   {codeLabel}
                                 </span>
                               )}
@@ -1356,7 +1356,7 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
                             <p className="text-[11px] text-[#5C5449]">
                               {capitalizeSentence(humanizeCopyText(ev.valueSummary, isLabMode))}
                             </p>
-                            <p className="font-['JetBrains_Mono',monospace] text-[10px] text-[#8B8275]">
+                            <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10px] text-[#8B8275]">
                               {formatSourceDataset(ev.sourceDataset, isLabMode)} ·{' '}
                               {formatTrustCeiling(ev.trust, isLabMode)}
                             </p>

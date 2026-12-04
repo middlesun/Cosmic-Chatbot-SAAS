@@ -431,7 +431,7 @@ export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWor
       <section className="rounded-3xl bg-gradient-to-br from-[#41372E] to-[#4E4237] p-5 sm:p-6 text-[#F4EFE6]">
       <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#F4EFE6]/10 pb-4">
         <div className="space-y-1 min-w-0 flex-1">
-          <p className="font-['JetBrains_Mono',monospace] text-[11px] uppercase tracking-wider text-[#B8965A]">
+          <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[11px] uppercase tracking-wider text-[#B8965A]">
             {isLabMode ? 'Cross-Divisional Varga Matrix · Zero Equal-Weight Voting' : 'Divisional Harmonics · D1 × D9 × D10'}
           </p>
           <h2 className="ci-display text-2xl font-semibold tracking-tight text-[#F4EFE6]">
@@ -458,7 +458,7 @@ export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWor
               <p className="text-[10px] uppercase tracking-wider text-[#F4EFE6]/60 whitespace-nowrap">
                 {stat.label}
               </p>
-              <p className={`mt-0.5 font-['JetBrains_Mono',monospace] tabular-nums text-lg font-semibold ${stat.tone}`}>
+              <p className={`mt-0.5 font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-lg font-semibold ${stat.tone}`}>
                 {stat.val}
               </p>
             </div>
@@ -495,7 +495,7 @@ export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWor
             );
           })}
         </div>
-        <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[11px] text-[#F4EFE6]/65">
+        <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[11px] text-[#F4EFE6]/65">
           Click any planet cell or row to open Foundry lineage
         </span>
       </div>
@@ -517,7 +517,7 @@ export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWor
               Outer natal standing (D1) compared neutrally against Navamsa (D9) and Dashamsa (D10) expression
             </p>
           </div>
-          <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[11px] text-[#716B60] shrink-0">
+          <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[11px] text-[#716B60] shrink-0">
             {elevationList.length + erosionList.length + vargottamaList.length} shifts flagged
           </span>
         </div>
@@ -539,7 +539,7 @@ export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWor
                     </span>
                     <ArrowUpRight className="h-3 w-3 text-[#B8965A]" />
                   </button>
-                  <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[11px] text-[#716B60]">
+                  <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[11px] text-[#716B60]">
                     {r.isVargottama
                       ? 'Vargottama'
                       : r.shiftKind === 'elevation'
@@ -574,7 +574,7 @@ export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWor
               CF05 Cross-Divisional Conflict Ledger
             </h3>
             <p className="text-[11.5px] text-[#716B60]">
-              Canonical <code className="font-['JetBrains_Mono',monospace] text-[#302E29]">CF05</code> contrast records between D1 Rashi and D9/D10 frames
+              Canonical <code className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[#302E29]">CF05</code> contrast records between D1 Rashi and D9/D10 frames
             </p>
           </div>
           <button
@@ -607,7 +607,7 @@ export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWor
                 >
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div className="min-w-0 flex-1 space-y-0.5">
-                      <span className="font-['JetBrains_Mono',monospace] text-[10.5px] font-semibold text-[#B8965A]">
+                      <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10.5px] font-semibold text-[#B8965A]">
                         {String(cir.familyId || 'CF05')} · {cir.unresolved ? 'Preserved Contrast' : 'Contextualized'}
                       </span>
                       <p className="font-semibold text-[#302E29] text-sm">
@@ -660,12 +660,12 @@ export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWor
             {GRAHA_SYMBOLS[r.planet] || ''} {r.planet}
           </span>
           {r.isVargottama && (
-            <span className="font-['JetBrains_Mono',monospace] text-[10.5px] font-semibold text-[#477D64]">
+            <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10.5px] font-semibold text-[#477D64]">
               ✓ Vargottama
             </span>
           )}
           {r.isPushkaraNavamsha && (
-            <span className="font-['JetBrains_Mono',monospace] text-[10.5px] font-semibold text-[#B8965A]">
+            <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10.5px] font-semibold text-[#B8965A]">
               ✦ Pushkara
             </span>
           )}
@@ -739,14 +739,14 @@ export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWor
       render: (r) => {
         if (r.isNode) {
           return (
-            <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[11px] text-[#716B60]">
+            <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[11px] text-[#716B60]">
               N/A (Node)
             </span>
           );
         }
         if (r.vimshopakaRatio === null) return <BlockedCellValue />;
         return (
-          <span className="font-['JetBrains_Mono',monospace] tabular-nums font-semibold text-[#302E29]">
+          <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums font-semibold text-[#302E29]">
             {Math.round(r.vimshopakaRatio * 100)}%
           </span>
         );
@@ -972,7 +972,7 @@ export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWor
                         />
                       )}
                     </div>
-                    <span className="font-['JetBrains_Mono',monospace] tabular-nums font-semibold text-[#302E29] whitespace-nowrap shrink-0">
+                    <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums font-semibold text-[#302E29] whitespace-nowrap shrink-0">
                       {total !== null ? `${total.toFixed(2)} / 20` : pct !== null ? `${pct}%` : '—'}
                     </span>
                   </button>
@@ -991,7 +991,7 @@ export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWor
                 Shodashvarga (D1–D60) Availability &amp; Chart Snapshots
               </h3>
             </div>
-            <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[11px] text-[#716B60]">
+            <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[11px] text-[#716B60]">
               {returnedCount} / {SHODASHVARGA_CATALOG.length} active
             </span>
           </div>
@@ -1007,7 +1007,7 @@ export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWor
                     className="rounded-2xl border border-[#DED6C8] bg-[#EBE5DA]/45 p-3.5 space-y-1.5"
                   >
                     <div className="flex items-start justify-between gap-2">
-                      <span className="font-['JetBrains_Mono',monospace] tabular-nums font-semibold text-[#716B60] min-w-0 flex-1 leading-snug">
+                      <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums font-semibold text-[#716B60] min-w-0 flex-1 leading-snug">
                         {cat.code} · {cat.name}
                       </span>
                       <AvailabilityStateBadge state="missing_input" label="Uncomputed" compact />
@@ -1023,7 +1023,7 @@ export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWor
                   className="rounded-2xl border border-[#DED6C8] bg-[#F7F4EE] p-3.5 space-y-1.5"
                 >
                   <div className="flex items-start justify-between gap-2">
-                    <span className="font-['JetBrains_Mono',monospace] tabular-nums font-semibold text-[#B8965A] min-w-0 flex-1 leading-snug">
+                    <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums font-semibold text-[#B8965A] min-w-0 flex-1 leading-snug">
                       {cat.code} · {cat.name}
                     </span>
                     <span className="font-medium text-[#302E29] whitespace-nowrap shrink-0">

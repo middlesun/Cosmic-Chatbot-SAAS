@@ -977,7 +977,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
         render: (r) => (
           <span>
             {r.sign}{' '}
-            <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[11px] text-[#716B60]">
+            <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[11px] text-[#716B60]">
               {r.dms}
             </span>
           </span>
@@ -990,7 +990,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
         numeric: true,
         sortValue: (r) => (r.house != null ? Number(r.house) : null),
         render: (r) => (
-          <span className="font-['JetBrains_Mono',monospace] tabular-nums">
+          <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums">
             {r.house != null ? `H${r.house}` : '—'}
           </span>
         ),
@@ -1032,7 +1032,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
             <BlockedCellValue label="Node N/A" />
           ) : r.bphsRatio != null ? (
             <span
-              className={`font-['JetBrains_Mono',monospace] tabular-nums font-semibold ${
+              className={`font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums font-semibold ${
                 r.bphsRatio >= 1 ? 'text-[#477D64]' : 'text-[#A65349]'
               }`}
             >
@@ -1077,7 +1077,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
             r.linkedCirs > 0 ? `${r.linkedCirs} CIR` : null,
           ].filter(Boolean);
           return (
-            <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[11px] text-[#716B60]">
+            <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[11px] text-[#716B60]">
               {!r.isNode && (
                 <span className="mr-1.5">
                   <span className="text-[#477D64]">+{r.supportingCount ?? 0}</span>/
@@ -1153,7 +1153,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                     <div className="leading-tight">
                       <span className="block text-xs font-semibold whitespace-nowrap">{p.name}</span>
                       <span
-                        className={`block font-['JetBrains_Mono',monospace] tabular-nums text-[10px] ${
+                        className={`block font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[10px] ${
                           active ? 'text-[#F4EFE6]/75' : 'text-[#716B60]'
                         }`}
                       >
@@ -1268,7 +1268,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                   <p className="ci-display text-[15px] font-semibold text-[#F4EFE6]">
                     {activeRow.fullSign} · H{activeRow.house ?? '—'}
                   </p>
-                  <p className="font-['JetBrains_Mono',monospace] tabular-nums text-[10.5px] text-[#B8965A]">
+                  <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[10.5px] text-[#B8965A]">
                     {activeRow.dms} · KP {activeRow.kpSubLord}
                   </p>
                 </div>
@@ -1277,14 +1277,14 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                   <p className="text-[10px] text-[#F4EFE6]/60">
                     {activeRow.isNode ? 'Nodal Model' : 'Shadbala vs BPHS'}
                   </p>
-                  <p className="font-['JetBrains_Mono',monospace] tabular-nums text-[15px] font-semibold text-[#F4EFE6]">
+                  <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[15px] font-semibold text-[#F4EFE6]">
                     {activeRow.isNode
                       ? 'Node N/A'
                       : activeRow.shadbalaRupas != null
                       ? `${activeRow.shadbalaRupas.toFixed(2)} R`
                       : 'Unavailable'}
                   </p>
-                  <p className="font-['JetBrains_Mono',monospace] tabular-nums text-[10.5px] text-[#B8965A]">
+                  <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[10.5px] text-[#B8965A]">
                     {activeRow.isNode
                       ? `${String(activeRow.raw.nodeCalculationConvention || 'mean')} node`
                       : activeRow.bphsRatio != null
@@ -1318,7 +1318,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
 
             <div className="relative z-10 flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-2.5 text-[11px] text-[#F4EFE6]/70">
               <span>Role: {activeRow.role}</span>
-              <span className="font-['JetBrains_Mono',monospace] tabular-nums">
+              <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums">
                 {activeRow.isNode
                   ? 'Rahu/Ketu isolated from PHI'
                   : `+${activeRow.supportingCount ?? 0} Support · −${activeRow.constrainingCount ?? 0} Strain`}
@@ -1532,7 +1532,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                           <span className="font-semibold uppercase tracking-wider text-[#716B60]">
                             Shadbala 6-Fold Breakdown (Virupas)
                           </span>
-                          <span className="font-['JetBrains_Mono',monospace] tabular-nums font-semibold text-[#302E29]">
+                          <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums font-semibold text-[#302E29]">
                             {sixFold && typeof sixFold.totalVirupas === 'number'
                               ? `${Number(sixFold.totalVirupas).toFixed(1)} Virupas (${
                                   activeRow.shadbalaRupas?.toFixed(2) ?? '—'
@@ -1557,7 +1557,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                                 >
                                   <div className="flex items-center justify-between gap-1 text-[10.5px]">
                                     <span className="text-[#5C5449] truncate">{sf.label}</span>
-                                    <span className="font-['JetBrains_Mono',monospace] tabular-nums font-semibold text-[#302E29]">
+                                    <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums font-semibold text-[#302E29]">
                                       {sf.val != null ? sf.val.toFixed(1) : '—'}
                                     </span>
                                   </div>
@@ -1691,7 +1691,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                             : 'border-[#DED6C8] bg-[#FAF7F2]/60 text-[#716B60]'
                         }`}
                       >
-                        <span className="font-['JetBrains_Mono',monospace] tabular-nums text-xs font-bold text-[#302E29]">
+                        <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-xs font-bold text-[#302E29]">
                           H{h}
                         </span>
                         <span className="block text-[10.5px] text-[#5C5449]">
@@ -1758,7 +1758,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                           {String(subjDep.nakshatraLordSubject || activeRow.nakshatraLord)}
                         </strong>
                       </span>
-                      <span className="font-['JetBrains_Mono',monospace] tabular-nums">
+                      <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums">
                         Hops to Basin: {String(subjDep.hopsToTerminalBasin ?? 0)}
                       </span>
                     </div>
@@ -1810,7 +1810,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                     </div>
                     <div className="rounded-xl border border-[#DED6C8] bg-[#FAF7F2] p-3">
                       <p className="text-[#716B60]">Vimshopaka Strength</p>
-                      <p className="font-['JetBrains_Mono',monospace] tabular-nums font-semibold text-[#302E29]">
+                      <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums font-semibold text-[#302E29]">
                         {vargaRow.vimshopakaRatio != null
                           ? `${Math.round(Number(vargaRow.vimshopakaRatio) * 100)}%`
                           : 'Unavailable'}
@@ -1834,7 +1834,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                           key={String(div.division)}
                           className="rounded-xl border border-[#DED6C8] bg-[#FAF7F2] px-3 py-2"
                         >
-                          <span className="font-['JetBrains_Mono',monospace] font-semibold text-[#A68B5E]">
+                          <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums font-semibold text-[#A68B5E]">
                             {String(div.division)}
                           </span>{' '}
                           <span className="font-medium text-[#302E29]">{String(hit.sign)}</span>
@@ -1880,7 +1880,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                 Click any row to load that planet&apos;s tearsheet and open full epistemic lineage in the Inspector
               </p>
             </div>
-            <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[11px] text-[#716B60]">
+            <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[11px] text-[#716B60]">
               Active: {activeRow.name}
             </span>
           </div>

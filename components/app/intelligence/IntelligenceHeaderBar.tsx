@@ -1,10 +1,11 @@
-import React from 'react';
-import { FlaskConical, Menu, RefreshCw } from 'lucide-react';
+import React, { useState } from 'react';
+import { FlaskConical, RefreshCw, LayoutGrid } from 'lucide-react';
 import CustomDatePicker from '../CustomDatePicker';
 import CustomSelect, { type CustomSelectOption } from '../CustomSelect';
 import Tooltip from '../Tooltip';
 import { useIntelligence } from './IntelligenceContext';
-import type { ChartIntelligenceHouseFrame } from './intelligenceTypes';
+import TopAnalyticalNavMenu from './TopAnalyticalNavMenu';
+import type { ChartIntelligenceCategoryId, ChartIntelligenceHouseFrame, ChartIntelligenceViewId } from './intelligenceTypes';
 
 const HOUSE_FRAME_OPTIONS: CustomSelectOption[] = [
   { value: 'whole_sign', label: 'Whole-Sign (Rashi)', hint: 'Classical BPHS 12-sign frame' },
@@ -13,11 +14,15 @@ const HOUSE_FRAME_OPTIONS: CustomSelectOption[] = [
 ];
 
 export interface IntelligenceHeaderBarProps {
-  onOpenMobileDrawer?: () => void;
+  activePillarId: ChartIntelligenceCategoryId;
+  activeViewId: ChartIntelligenceViewId;
+  onNavigate: (pillarId: ChartIntelligenceCategoryId, viewId: ChartIntelligenceViewId) => void;
 }
 
 const IntelligenceHeaderBar: React.FC<IntelligenceHeaderBarProps> = ({
-  onOpenMobileDrawer,
+  activePillarId,
+  activeViewId,
+  onNavigate,
 }) => {
   const {
     profiles,
@@ -35,7 +40,13 @@ const IntelligenceHeaderBar: React.FC<IntelligenceHeaderBarProps> = ({
     refreshing,
     summary,
     refreshSnapshot,
+    fontSizeMode,
+    setFontSize,
+    isWorkstationMode,
+    setIsWorkstationMode,
   } = useIntelligence();
+
+  const [fontDropdownOpen, setFontDropdownOpen] = useState(false);
 
   const profileOptions: CustomSelectOption[] = profiles.map((p) => {
     const shortLabel = p.short_name?.trim() || p.name;
@@ -64,20 +75,16 @@ const IntelligenceHeaderBar: React.FC<IntelligenceHeaderBarProps> = ({
       className="sticky top-0 z-20 shrink-0 border-b border-[#DED6C8] bg-[#EBE5DA]/90 backdrop-blur-md px-3 py-2 sm:px-5 sm:py-2.5 text-[#302E29]"
     >
       <div className="mx-auto flex max-w-[1480px] flex-wrap items-center justify-between gap-2">
-        {/* Left group: Mobile Drawer Trigger + Profile Switcher + Refresh */}
-        <div className="flex min-w-0 flex-1 items-center gap-1.5 sm:max-w-[340px]">
-          {onOpenMobileDrawer && (
-            <button
-              type="button"
-              onClick={onOpenMobileDrawer}
-              aria-label="Open analytical navigation drawer"
-              className="md:hidden inline-flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-xl border border-[#DED6C8] bg-[#FDFBF7] text-[#302E29] hover:border-[#A68B5E] transition-colors cursor-pointer"
-            >
-              <Menu className="h-4 w-4" />
-            </button>
-          )}
+        {/* Left group: Top Nav Menu + Profile Switcher + Refresh */}
+        <div className="flex min-w-0 flex-1 items-center gap-2">
+          <TopAnalyticalNavMenu
+            activePillarId={activePillarId}
+            activeViewId={activeViewId}
+            isLabMode={isLabMode}
+            onNavigate={onNavigate}
+          />
 
-          <div className="min-w-0 flex-1">
+          <div className="min-w-0 max-w-[200px] sm:max-w-[240px] flex-1">
             <CustomSelect
               value={activeProfileId}
               onChange={setActiveProfileId}
@@ -154,6 +161,60 @@ const IntelligenceHeaderBar: React.FC<IntelligenceHeaderBarProps> = ({
               </span>
               <span>{bridgeGlyph.text}</span>
             </span>
+          </Tooltip>
+
+          {/* Font Size Dropdown ("TT") */}
+          <div className="relative">
+            <Tooltip content="Change workspace font size" placement="bottom">
+              <button
+                type="button"
+                onClick={() => setFontDropdownOpen(!fontDropdownOpen)}
+                aria-label="Change font size"
+                className="inline-flex h-[44px] sm:h-[38px] px-3 items-center gap-1.5 rounded-xl border border-[#DED6C8] bg-[#FDFBF7] text-[#302E29] text-xs font-bold hover:border-[#A68B5E] transition-colors cursor-pointer"
+              >
+                <span className="font-['Plus_Jakarta_Sans',sans-serif] text-sm font-extrabold tracking-tight">TT</span>
+                <span className="text-[10px] text-[#716B60] uppercase">({fontSizeMode})</span>
+              </button>
+            </Tooltip>
+            {fontDropdownOpen && (
+              <div className="absolute right-0 mt-1.5 w-40 rounded-xl border border-[#DED6C8] bg-[#FDFBF7] shadow-xl py-1 z-35">
+                {(['small', 'medium', 'large'] as const).map((mode) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    onClick={() => {
+                      setFontSize(mode);
+                      setFontDropdownOpen(false);
+                    }}
+                    className={`w-full px-3 py-2 text-left text-xs flex items-center justify-between hover:bg-[#EBE5DA]/65 cursor-pointer ${
+                      fontSizeMode === mode ? 'font-bold text-[#302E29] bg-[#EBE5DA]/40' : 'text-[#5C5449]'
+                    }`}
+                  >
+                    <span className="capitalize">{mode}</span>
+                    {fontSizeMode === mode && <span className="text-[#B8965A]">✓</span>}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Workstation Canvas Mode Toggle */}
+          <Tooltip content="Toggle Multi-Panel Workstation Canvas mode" placement="bottom">
+            <button
+              type="button"
+              onClick={() => setIsWorkstationMode(!isWorkstationMode)}
+              className={`inline-flex min-h-[44px] sm:min-h-[38px] items-center gap-1.5 rounded-xl border px-3 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                isWorkstationMode
+                  ? 'border-[#41372E] bg-[#41372E] text-[#F4EFE6]'
+                  : 'border-[#DED6C8] bg-[#FDFBF7] text-[#302E29] hover:border-[#A68B5E]'
+              }`}
+            >
+              <LayoutGrid className="h-3.5 w-3.5 shrink-0" />
+              <span>Workstation</span>
+              <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10px] opacity-85">
+                {isWorkstationMode ? 'ON' : 'OFF'}
+              </span>
+            </button>
           </Tooltip>
 
           {/* Admin-Only Laboratory Mode Switch */}

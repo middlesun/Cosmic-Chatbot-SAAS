@@ -34,7 +34,7 @@ export const ArchetypeMetadataStrip: React.FC<{
           <span className="inline-flex items-baseline gap-1.5 whitespace-nowrap">
             <span>{item.label}:</span>
             <span
-              className={`font-semibold ${item.mono ? "font-['JetBrains_Mono',monospace] tabular-nums" : ''} ${
+              className={`font-semibold ${item.mono ? "font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums" : ''} ${
                 TONE_CLS[item.tone || 'default']
               }`}
             >

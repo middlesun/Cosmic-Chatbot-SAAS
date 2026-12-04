@@ -227,11 +227,11 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
               Current-Snapshot Bridge &amp; Vector Discipline (K09-L02 / L18):
             </strong>{' '}
             Evaluates current snapshot vector{' '}
-            <code className="font-['JetBrains_Mono',monospace] tabular-nums font-medium text-[#302E29]">
+            <code className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums font-medium text-[#302E29]">
               F(t) = (P, D, A(t), R(t), C(t), U(t))
             </code>{' '}
             without altering natal capacity or multiplying{' '}
-            <code className="font-['JetBrains_Mono',monospace] font-medium">P × D × A</code>.
+            <code className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums font-medium">P × D × A</code>.
           </>
         ) : (
           <>
@@ -280,7 +280,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
   const configurationActivationSection = (
     <div className="space-y-4">
       <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
-        <div className="flex flex-wrap items-center gap-3 font-['JetBrains_Mono',monospace] tabular-nums text-[11px] text-[#716B60]">
+        <div className="flex flex-wrap items-center gap-3 font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[11px] text-[#716B60]">
           <span className="font-['Plus_Jakarta_Sans',sans-serif] font-semibold text-[#302E29]">
             Configuration Activation ({configActivations.length})
           </span>
@@ -572,7 +572,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                 <div key={idx} className="rounded-2xl bg-[#F7F4EE] p-3.5 space-y-1">
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-semibold text-[#302E29]">{heading}</span>
-                    <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[10.5px] text-[#A68B5E]">
+                    <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[10.5px] text-[#A68B5E]">
                       {days != null ? `${String(days)}d · ` : ''}{humanize(pp.persistenceKind)}
                     </span>
                   </div>
@@ -624,7 +624,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
             {isLabMode ? 'independent K08 natal responsibility dossiers' : 'independent natal responsibility profiles'}{' '}
             and live Gochar/SAV sky position.
           </span>
-          <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[11px] font-medium text-[#302E29] whitespace-nowrap shrink-0">
+          <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[11px] font-medium text-[#302E29] whitespace-nowrap shrink-0">
             Stack: {String(activeStack.mahadasha || '—')} / {String(activeStack.antardasha || '—')} /{' '}
             {String(activeStack.pratyantardasha || '—')}
           </span>
@@ -694,10 +694,10 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                             <>
                               Transiting <strong>{formatShortSign(skyMatch.sign)}</strong>
                               {skyHouse != null && (
-                                <span className="font-['JetBrains_Mono',monospace] tabular-nums"> · Natal H{String(skyHouse)}</span>
+                                <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums"> · Natal H{String(skyHouse)}</span>
                               )}
                               {skySav != null && (
-                                <span className="font-['JetBrains_Mono',monospace] tabular-nums"> · {String(skySav)} SAV pt</span>
+                                <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums"> · {String(skySav)} SAV pt</span>
                               )}
                               {skyRetro != null && (
                                 <span className="text-[#716B60]"> · {skyRetro ? 'Retrograde' : 'Direct'}</span>
@@ -894,7 +894,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
       label: 'Sign & Deg',
       render: (t) =>
         t.sign ? (
-          <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[#302E29]">
+          <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[#302E29]">
             {formatShortSign(t.sign)}
             {t.degreeInSign != null
               ? ` ${Number(t.degreeInSign).toFixed(1)}°`
@@ -915,7 +915,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
       render: (t) => {
         const h = t.natalWholeSignHouse ?? t.houseFromLagna;
         return h != null ? (
-          <span className="font-['JetBrains_Mono',monospace] tabular-nums">H{String(h)}</span>
+          <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums">H{String(h)}</span>
         ) : (
           <BlockedCellValue label="Off-Line" />
         );
@@ -933,7 +933,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
       render: (t) => {
         const s = t.savBindusInOccupiedSign ?? t.savBindus;
         return s != null ? (
-          <span className="font-['JetBrains_Mono',monospace] tabular-nums">{String(s)} pt</span>
+          <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums">{String(s)} pt</span>
         ) : (
           <BlockedCellValue label="Offline" />
         );
@@ -1113,7 +1113,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                           </p>
                         )}
                       </div>
-                      <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[#8B8275] shrink-0">
+                      <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[#8B8275] shrink-0">
                         {String(t.transitionUtc || '').slice(0, 10)}
                       </span>
                     </div>
@@ -1137,7 +1137,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                 </div>
                 <p className="text-[#5C5449] max-w-2xl leading-relaxed">
                   By default, Chart Intelligence guarantees zero unexpected API calls by computing deterministic Sun &amp; Moon coordinates offline. Trigger a live snapshot fetch when you need full outer-planet degree/orb alignments (Saturn, Jupiter, Mars, Rahu/Ketu) for{' '}
-                  <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[#302E29]">{referenceDateIso}</span>.
+                  <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[#302E29]">{referenceDateIso}</span>.
                 </p>
               </div>
               <button
@@ -1253,7 +1253,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                           <span className="font-semibold text-[#302E29]">
                             Tr. {String(ti.transitingPlanet)} → Natal {cleanRef(ti.natalTargetRef)}
                           </span>
-                          <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[10.5px] text-[#A68B5E]">
+                          <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[10.5px] text-[#A68B5E]">
                             orb {ti.orbOffsetDeg != null ? `${Number(ti.orbOffsetDeg).toFixed(1)}°` : '—'} ·{' '}
                             {humanize(ti.phaseDirection)}
                           </span>
@@ -1300,7 +1300,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                           </span>
                           <AvailabilityStateBadge state="evaluated_absent" label="Active Snapshot" compact />
                         </div>
-                        <p className="font-['JetBrains_Mono',monospace] tabular-nums text-[10.5px] text-[#716B60]">
+                        <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[10.5px] text-[#716B60]">
                           {humanize(clk.tradition)} · root: {humanize(clk.lineageRootFamily)}
                           {clk.yearLengthConventionDays ? ` · ${Number(clk.yearLengthConventionDays).toFixed(2)}d` : ''}
                         </p>
@@ -1350,7 +1350,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                             <span className="font-semibold text-[#302E29] capitalize">
                               {humanize(conv.clockA)} ↔ {humanize(conv.clockB)}
                             </span>
-                            <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[#2D6A4F] font-semibold">
+                            <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[#2D6A4F] font-semibold">
                               {isLabMode ? 'Jaccard' : 'Overlap'} {jPct}% ({String(conv.intersectionCount ?? 0)}/{String(conv.unionCount ?? 0)})
                             </span>
                           </div>
