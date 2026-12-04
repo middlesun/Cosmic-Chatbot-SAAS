@@ -7,7 +7,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import AnalyticalDataGrid, { type AnalyticalGridColumn } from '../AnalyticalDataGrid';
-import AvailabilityStateBadge, { AvailabilityStateBanner } from '../AvailabilityStateBadge';
+import AvailabilityStateBadge from '../AvailabilityStateBadge';
 import CapacityIntegrityScatterplot, { type ScatterPoint } from '../CapacityIntegrityScatterplot';
 import DependencyFlowView, {
   type DependencyFlowEdge,
@@ -53,10 +53,8 @@ const FUNCTIONAL_TABS: Array<{
   view: ChartIntelligenceViewId;
   label: string;
 }> = [
-  { pillar: 'functional', view: 'responsibility-matrix', label: 'Responsibility Matrix' },
-  { pillar: 'functional', view: 'potential-vs-deliverability', label: 'Potential vs. Deliverability' },
-  { pillar: 'functional', view: 'functional-expression-pathways', label: 'Expression Pathways' },
-  { pillar: 'functional', view: 'prerequisites-limitations', label: 'Prerequisites & Limitations' },
+  { pillar: 'functional', view: 'responsibility-matrix', label: 'Roles & Potential vs Delivery' },
+  { pillar: 'functional', view: 'functional-expression-pathways', label: 'Pathways & Prerequisites' },
 ];
 
 const PLANET_FILTER_ORDER = [
@@ -111,7 +109,11 @@ export const FunctionalIntelligenceWorkspace: React.FC<
   const planetsSlice = getCachedSlice('planets');
   useEffect(() => {
     if (!activeProfileId) return;
-    if (activeViewId === 'responsibility-matrix' && !planetsSlice) {
+    if (
+      (activeViewId === 'responsibility-matrix' ||
+        activeViewId === 'potential-vs-deliverability') &&
+      !planetsSlice
+    ) {
       void loadSlice('planets');
     }
   }, [activeProfileId, activeViewId, loadSlice, planetsSlice]);
@@ -301,11 +303,45 @@ export const FunctionalIntelligenceWorkspace: React.FC<
     </div>
   );
 
-  // ── 1. RESPONSIBILITY MATRIX ────────────────────────────────────────────────
-  if (activeViewId === 'responsibility-matrix') {
+  // ── 1. RESPONSIBILITY MATRIX & POTENTIAL VS DELIVERABILITY ──────────────────
+  if (
+    activeViewId === 'responsibility-matrix' ||
+    activeViewId === 'potential-vs-deliverability'
+  ) {
     const distinctStatuses = Array.from(
       new Set(responsibilityRows.map((r) => r.deliverabilityStatus))
     );
+
+    const scatterPoints: ScatterPoint[] = pdMatrix.map((entry, idx) => {
+      const potentialTier = String(entry.potentialTier || 'indeterminate');
+      const status = String(entry.deliverabilityStatus || 'indeterminate');
+      const toneRaw = statusTone(status);
+      const tone: ScatterPoint['tone'] =
+        toneRaw === 'support'
+          ? 'support'
+          : toneRaw === 'mixed'
+          ? 'mixed'
+          : toneRaw === 'constraint'
+          ? 'constraint'
+          : 'neutral';
+      const x = potentialToAxis(potentialTier);
+      const y = deliverabilityToAxis(status);
+
+      return {
+        id: String(entry.entryId || `pdm-${idx}`),
+        label: String(entry.label || cleanRef(entry.targetRef)),
+        shortLabel: cleanRef(entry.targetRef).slice(0, 4),
+        entityRef: normalizeEntityRef(entry.targetRef),
+        x,
+        y,
+        tone,
+        categoryLabel: `${humanize(potentialTier)} potential → ${humanize(status)}`,
+        unavailableReason:
+          x === null || y === null
+            ? 'Potential or deliverability remains categorical/indeterminate.'
+            : undefined,
+      };
+    });
 
     const columns: AnalyticalGridColumn<(typeof responsibilityRows)[number]>[] = [
       {
@@ -466,6 +502,79 @@ export const FunctionalIntelligenceWorkspace: React.FC<
             emptyMessage="Adjust the planet filter above or refresh the chart analytical bundle."
           />
 
+          {pdMatrix.length > 0 && (
+            <div className="space-y-4">
+              <CapacityIntegrityScatterplot
+                title="Natal Promise (Potential Tier) vs. Structural Delivery Readiness"
+                subtitle="Categorical quadrant mapping: strong natal promise with structural blockers sits lower-right rather than being inflated into an optimistic score."
+                points={scatterPoints}
+                xLabel="Innate Potential Tier (Categorical Mapping)"
+                yLabel="Structural Delivery Readiness"
+                xThreshold={0.5}
+                yThreshold={0.5}
+                onSelectEntity={onInspectEntity}
+              />
+
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                {pdMatrix.map((entry, idx) => {
+                  const axes = asRec(entry.competingAxesPreserved);
+                  const blockers = asArr<string>(entry.prerequisiteBlockers);
+                  const ref = normalizeEntityRef(entry.targetRef);
+                  return (
+                    <div
+                      key={String(entry.entryId || idx)}
+                      className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[10.5px] uppercase tracking-wider text-[#A68B5E]">
+                            {String(entry.quadrant || humanize(entry.potentialTier))}
+                          </p>
+                          <h3 className="ci-display text-lg font-semibold text-[#302E29]">
+                            {String(entry.label || cleanRef(entry.targetRef))}
+                          </h3>
+                          <p className="text-xs text-[#716B60] capitalize">
+                            Potential: {humanize(entry.potentialTier)} · Delivery:{' '}
+                            {humanize(entry.deliverabilityStatus)}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => onInspectEntity(ref)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-[#DED6C8] bg-[#F7F4EE] px-2.5 py-1 text-[11px] font-medium text-[#302E29] hover:border-[#A68B5E] cursor-pointer shrink-0"
+                        >
+                          <span>Lineage</span>
+                          <ArrowUpRight className="h-3 w-3 text-[#A68B5E]" />
+                        </button>
+                      </div>
+
+                      {entry.categoricalGapNote && (
+                        <p className="text-xs text-[#5C5449] leading-relaxed">
+                          {humanizeCopyText(String(entry.categoricalGapNote), isLabMode)}
+                        </p>
+                      )}
+
+                      <DualChannelComparator
+                        mode="support_constraint"
+                        isLabMode={isLabMode}
+                        supportLabel="Supporting Pathways"
+                        supportValue={Number(axes.supportingPathwaysCount ?? 0)}
+                        constraintLabel="Constraining Pathways"
+                        constraintValue={Number(axes.constrainingPathwaysCount ?? 0)}
+                        maxValue={Math.max(
+                          3,
+                          Number(axes.supportingPathwaysCount ?? 0),
+                          Number(axes.constrainingPathwaysCount ?? 0)
+                        )}
+                        prerequisites={blockers}
+                      />
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           {fingerprints.length > 0 && (
             <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3">
               <h3 className="ci-display text-[17px] font-semibold text-[#302E29]">
@@ -512,127 +621,14 @@ export const FunctionalIntelligenceWorkspace: React.FC<
     );
   }
 
-  // ── 2. POTENTIAL VS DELIVERABILITY ──────────────────────────────────────────
-  if (activeViewId === 'potential-vs-deliverability') {
-    const scatterPoints: ScatterPoint[] = pdMatrix.map((entry, idx) => {
-      const potentialTier = String(entry.potentialTier || 'indeterminate');
-      const status = String(entry.deliverabilityStatus || 'indeterminate');
-      const toneRaw = statusTone(status);
-      const tone: ScatterPoint['tone'] =
-        toneRaw === 'support'
-          ? 'support'
-          : toneRaw === 'mixed'
-          ? 'mixed'
-          : toneRaw === 'constraint'
-          ? 'constraint'
-          : 'neutral';
-      const x = potentialToAxis(potentialTier);
-      const y = deliverabilityToAxis(status);
+  // ── 2. FUNCTIONAL EXPRESSION PATHWAYS, PREREQUISITES & LIMITATIONS ──────────
+  const countsByStatus = asRec(prerequisiteLedger.countsByStatus);
+  const prereqRecords = asArr(prerequisiteLedger.records);
+  const filteredPrereqs = prereqRecords.filter(
+    (rec) => prereqFilter === 'all' || String(rec.qualificationStatus) === prereqFilter
+  );
 
-      return {
-        id: String(entry.entryId || `pdm-${idx}`),
-        label: String(entry.label || cleanRef(entry.targetRef)),
-        shortLabel: cleanRef(entry.targetRef).slice(0, 4),
-        entityRef: normalizeEntityRef(entry.targetRef),
-        x,
-        y,
-        tone,
-        categoryLabel: `${humanize(potentialTier)} potential → ${humanize(status)}`,
-        unavailableReason:
-          x === null || y === null
-            ? 'Potential or deliverability remains categorical/indeterminate.'
-            : undefined,
-      };
-    });
-
-    return (
-      <div className="space-y-5">
-        {quickNav}
-        {epistemicBanner}
-
-        <CapacityIntegrityScatterplot
-          title="Natal Promise (Potential Tier) vs. Structural Delivery Readiness"
-          subtitle="Categorical quadrant mapping: strong natal promise with structural blockers sits lower-right rather than being inflated into an optimistic score."
-          points={scatterPoints}
-          xLabel="Innate Potential Tier (Categorical Mapping)"
-          yLabel="Structural Delivery Readiness"
-          xThreshold={0.5}
-          yThreshold={0.5}
-          onSelectEntity={onInspectEntity}
-        />
-
-        {pdMatrix.length === 0 ? (
-          <AvailabilityStateBanner
-            state="evaluated_absent"
-            title="No Potential vs. Deliverability Gap Matrix Entries"
-            message="No structured potential-to-deliverability comparisons were projected for this profile."
-          />
-        ) : (
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            {pdMatrix.map((entry, idx) => {
-              const axes = asRec(entry.competingAxesPreserved);
-              const blockers = asArr<string>(entry.prerequisiteBlockers);
-              const ref = normalizeEntityRef(entry.targetRef);
-              return (
-                <div
-                  key={String(entry.entryId || idx)}
-                  className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3"
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[10.5px] uppercase tracking-wider text-[#A68B5E]">
-                        {String(entry.quadrant || humanize(entry.potentialTier))}
-                      </p>
-                      <h3 className="ci-display text-lg font-semibold text-[#302E29]">
-                        {String(entry.label || cleanRef(entry.targetRef))}
-                      </h3>
-                      <p className="text-xs text-[#716B60] capitalize">
-                        Potential: {humanize(entry.potentialTier)} · Delivery:{' '}
-                        {humanize(entry.deliverabilityStatus)}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => onInspectEntity(ref)}
-                      className="inline-flex items-center gap-1 rounded-lg border border-[#DED6C8] bg-[#F7F4EE] px-2.5 py-1 text-[11px] font-medium text-[#302E29] hover:border-[#A68B5E] cursor-pointer shrink-0"
-                    >
-                      <span>Lineage</span>
-                      <ArrowUpRight className="h-3 w-3 text-[#A68B5E]" />
-                    </button>
-                  </div>
-
-                  {entry.categoricalGapNote && (
-                    <p className="text-xs text-[#5C5449] leading-relaxed">
-                      {humanizeCopyText(String(entry.categoricalGapNote), isLabMode)}
-                    </p>
-                  )}
-
-                  <DualChannelComparator
-                    mode="support_constraint"
-                    isLabMode={isLabMode}
-                    supportLabel="Supporting Pathways"
-                    supportValue={Number(axes.supportingPathwaysCount ?? 0)}
-                    constraintLabel="Constraining Pathways"
-                    constraintValue={Number(axes.constrainingPathwaysCount ?? 0)}
-                    maxValue={Math.max(
-                      3,
-                      Number(axes.supportingPathwaysCount ?? 0),
-                      Number(axes.constrainingPathwaysCount ?? 0)
-                    )}
-                    prerequisites={blockers}
-                  />
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
-    );
-  }
-
-  // ── 3. FUNCTIONAL EXPRESSION PATHWAYS ───────────────────────────────────────
-  if (activeViewId === 'functional-expression-pathways') {
-    const flowNodes: DependencyFlowNode[] = [];
+  const flowNodes: DependencyFlowNode[] = [];
     const flowEdges: DependencyFlowEdge[] = [];
     const seenNodeIds = new Set<string>();
 
@@ -933,72 +929,58 @@ export const FunctionalIntelligenceWorkspace: React.FC<
             </div>
           }
         />
-      </div>
-    );
-  }
 
-  // ── 4. PREREQUISITES & LIMITATIONS ──────────────────────────────────────────
-  const countsByStatus = asRec(prerequisiteLedger.countsByStatus);
-  const prereqRecords = asArr(prerequisiteLedger.records);
-  const filteredPrereqs = prereqRecords.filter(
-    (rec) => prereqFilter === 'all' || String(rec.qualificationStatus) === prereqFilter
-  );
-
-  return (
-    <div className="space-y-5">
-      {quickNav}
-      {epistemicBanner}
-
-      <EvidenceAuditArchetype
-        metadata={[
-          { label: 'Met', value: String(countsByStatus.met ?? 0), mono: true, tone: 'support' },
-          {
-            label: 'Conditionally Met',
-            value: String(countsByStatus.conditionally_met ?? 0),
-            mono: true,
-            tone: 'mixed',
-          },
-          {
-            label: 'Blocked',
-            value: String(countsByStatus.blocked ?? 0),
-            mono: true,
-            tone: 'constraint',
-          },
-          {
-            label: 'Unresolved',
-            value: String(countsByStatus.unresolved ?? 0),
-            mono: true,
-            tone: 'mixed',
-          },
-          { label: 'Bottlenecks', value: String(bottlenecks.length), mono: true },
-        ]}
-        controls={
-          <div className="flex flex-wrap items-center gap-1.5 text-xs">
-            {(
-              [
-                { id: 'all', label: `All (${prereqRecords.length})` },
-                { id: 'met', label: 'Met' },
-                { id: 'conditionally_met', label: 'Conditional' },
-                { id: 'blocked', label: 'Blocked' },
-                { id: 'unresolved', label: 'Unresolved' },
-              ] as const
-            ).map((f) => (
-              <button
-                key={f.id}
-                type="button"
-                onClick={() => setPrereqFilter(f.id)}
-                className={`rounded-xl px-3 py-1 font-medium transition-colors cursor-pointer ${
-                  prereqFilter === f.id
-                    ? 'bg-[#37342E] text-[#F7F4EE]'
-                    : 'border border-[#DED6C8] bg-[#FAF7F2] text-[#716B60] hover:text-[#302E29]'
-                }`}
-              >
-                {f.label}
-              </button>
-            ))}
-          </div>
-        }
-      >
+        {/* Prerequisites, Bottlenecks & Limitations */}
+        <EvidenceAuditArchetype
+          metadata={[
+            { label: 'Met', value: String(countsByStatus.met ?? 0), mono: true, tone: 'support' },
+            {
+              label: 'Conditionally Met',
+              value: String(countsByStatus.conditionally_met ?? 0),
+              mono: true,
+              tone: 'mixed',
+            },
+            {
+              label: 'Blocked',
+              value: String(countsByStatus.blocked ?? 0),
+              mono: true,
+              tone: 'constraint',
+            },
+            {
+              label: 'Unresolved',
+              value: String(countsByStatus.unresolved ?? 0),
+              mono: true,
+              tone: 'mixed',
+            },
+            { label: 'Bottlenecks', value: String(bottlenecks.length), mono: true },
+          ]}
+          controls={
+            <div className="flex flex-wrap items-center gap-1.5 text-xs">
+              {(
+                [
+                  { id: 'all', label: `All (${prereqRecords.length})` },
+                  { id: 'met', label: 'Met' },
+                  { id: 'conditionally_met', label: 'Conditional' },
+                  { id: 'blocked', label: 'Blocked' },
+                  { id: 'unresolved', label: 'Unresolved' },
+                ] as const
+              ).map((f) => (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => setPrereqFilter(f.id)}
+                  className={`rounded-xl px-3 py-1 font-medium transition-colors cursor-pointer ${
+                    prereqFilter === f.id
+                      ? 'bg-[#37342E] text-[#F7F4EE]'
+                      : 'border border-[#DED6C8] bg-[#FAF7F2] text-[#716B60] hover:text-[#302E29]'
+                  }`}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+          }
+        >
         {/* Prerequisite Ledger */}
         <section className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3 text-xs">
           <div className="flex items-center justify-between gap-2">

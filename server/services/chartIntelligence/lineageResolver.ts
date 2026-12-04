@@ -176,13 +176,13 @@ export function buildLineageIndex(
         oarRefs: ['OAR-01', 'OAR-02', 'OAR-03'],
       },
       crossLinks: [
-        { label: 'Planets Matrix', pillar: 'Planets', view: 'planets', entityRef },
-        { label: 'Dispositor Chain', pillar: 'Dispositors', view: 'dispositors', entityRef },
+        { label: 'Planets Matrix', pillar: 'planets', view: 'planetary-comparison-matrix', entityRef },
+        { label: 'Dispositor Chain', pillar: 'relational', view: 'dispositor-networks', entityRef },
         ...(k08Resps.length > 0
-          ? [{ label: 'Natal Deliverability', pillar: 'Deliverability', view: 'deliverability', entityRef }]
+          ? [{ label: 'Natal Deliverability', pillar: 'functional', view: 'functional-expression-pathways', entityRef }]
           : []),
         ...(q04Prof
-          ? [{ label: 'Authority Profile (10D)', pillar: 'Planets', view: 'planets', entityRef }]
+          ? [{ label: 'Authority Vectors', pillar: 'planets', view: 'authority-influence-rankings', entityRef }]
           : []),
       ],
     };
@@ -260,8 +260,8 @@ export function buildLineageIndex(
         oarRefs: ['OAR-04'],
       },
       crossLinks: [
-        { label: 'Planets Matrix', pillar: 'Planets', view: 'planets', entityRef },
-        { label: 'Dispositor Graph', pillar: 'Dispositors', view: 'dispositors', entityRef },
+        { label: 'Planets Matrix', pillar: 'planets', view: 'planetary-comparison-matrix', entityRef },
+        { label: 'Dispositor Graph', pillar: 'relational', view: 'dispositor-networks', entityRef },
       ],
     };
   }
@@ -316,8 +316,8 @@ export function buildLineageIndex(
       oarRefs: ['OAR-05'],
     },
     crossLinks: [
-      { label: 'Ascendant Foundation', pillar: 'Ascendant', view: 'ascendant', entityRef: 'ascendant:Ascendant' },
-      { label: 'House 1 Structural Profile', pillar: 'Houses', view: 'houses', entityRef: 'house:1' },
+      { label: 'Ascendant Foundation', pillar: 'ascendant', view: 'ascendant-profile', entityRef: 'ascendant:Ascendant' },
+      { label: 'House 1 Structural Profile', pillar: 'houses', view: 'house-overview', entityRef: 'house:1' },
     ],
   };
 
@@ -363,13 +363,13 @@ export function buildLineageIndex(
         oarRefs: ['OAR-08', 'OAR-09'],
       },
       crossLinks: [
-        { label: 'Houses Workbench', pillar: 'Houses', view: 'houses', entityRef },
+        { label: 'Houses Matrix', pillar: 'houses', view: 'house-overview', entityRef },
         ...(k08House?.bhaveshaSubject
           ? [
               {
                 label: `Bhavesha (${k08House.bhaveshaSubject})`,
-                pillar: 'Planets',
-                view: 'planets',
+                pillar: 'planets',
+                view: 'planet-by-planet-explorer',
                 entityRef: `planet:${k08House.bhaveshaSubject}`,
               },
             ]
@@ -433,7 +433,14 @@ export function buildLineageIndex(
         sensitivityNotes: [],
         oarRefs: ['OAR-06', 'OAR-07'],
       },
-      crossLinks: [{ label: 'Yogas & Doshas', pillar: 'Yogas & Doshas', view: 'yogas_doshas', entityRef }],
+      crossLinks: [
+        {
+          label: cfg.polarClass === 'yoga' ? 'Yoga Intelligence' : 'Dosha Intelligence',
+          pillar: cfg.polarClass === 'yoga' ? 'yogas' : 'doshas',
+          view: cfg.polarClass === 'yoga' ? 'qualified-yoga-inventory' : 'dosha-inventory',
+          entityRef,
+        },
+      ],
     };
   }
 
@@ -477,8 +484,8 @@ export function buildLineageIndex(
         oarRefs: ['OAR-10'],
       },
       crossLinks: [
-        { label: 'Life Domains', pillar: 'Domains', view: 'domains', entityRef },
-        { label: 'Timing & Windows', pillar: 'Temporal', view: 'temporal', entityRef },
+        { label: 'Life Domains', pillar: 'domains', view: 'life-domain-overview', entityRef },
+        { label: 'Current Period & Transits', pillar: 'timing', view: 'current-period-overview', entityRef },
       ],
     };
   }
@@ -526,7 +533,7 @@ export function buildLineageIndex(
           guardRules: ['Zero scalar consolidation'],
         },
         dependabilityAndCaveats: { issuesTriggered: [], sensitivityNotes: [], oarRefs: ['OAR-08'] },
-        crossLinks: [{ label: 'Houses Topology', pillar: 'Houses', view: 'houses', entityRef: `house:${i}` }],
+        crossLinks: [{ label: '9×12 & 12×12 Matrices', pillar: 'relational', view: 'influence-footprints', entityRef: `house:${i}` }],
       };
     }
   }
@@ -562,7 +569,7 @@ export function buildLineageIndex(
         guardRules: ['Zero Varga averaging'],
       },
       dependabilityAndCaveats: { issuesTriggered: [], sensitivityNotes: [], oarRefs: ['OAR-04'] },
-      crossLinks: [{ label: 'Divisional Congruence', pillar: 'Entities', view: 'vargas', entityRef: vRef }],
+      crossLinks: [{ label: 'Divisional Comparison', pillar: 'divisional', view: 'cross-divisional-comparison', entityRef: vRef }],
     };
   }
 
@@ -597,7 +604,7 @@ export function buildLineageIndex(
         guardRules: ['Fail closed on missing input'],
       },
       dependabilityAndCaveats: { issuesTriggered: [`Issue #${issueNum} taint isolation active`], sensitivityNotes: [], oarRefs: ['OAR-02'] },
-      crossLinks: [{ label: 'Data Dependability', pillar: 'Overview', view: 'dependability', entityRef: issueRef }],
+      crossLinks: [{ label: 'Data Dependability', pillar: 'evidence', view: 'birth-data-dependability', entityRef: issueRef }],
     };
   }
 
@@ -635,7 +642,7 @@ export function buildLineageIndex(
         guardRules: ['Zero recursive PHI multiplication'],
       },
       dependabilityAndCaveats: { issuesTriggered: [], sensitivityNotes: [], oarRefs: ['OAR-03'] },
-      crossLinks: [{ label: 'Dispositor Chains', pillar: 'Structural', view: 'dispositors', entityRef: sccRef }],
+      crossLinks: [{ label: 'Dispositor Chains', pillar: 'relational', view: 'dispositor-networks', entityRef: sccRef }],
     };
   }
 
@@ -674,7 +681,7 @@ export function buildLineageIndex(
         guardRules: ['Edmonds-Karp Disjoint Backup isolation'],
       },
       dependabilityAndCaveats: { issuesTriggered: [], sensitivityNotes: [], oarRefs: ['OAR-08'] },
-      crossLinks: [{ label: 'Criticality & Backups', pillar: 'Structural', view: 'criticality', entityRef: bnRef }],
+      crossLinks: [{ label: 'Criticality & Backups', pillar: 'structural', view: 'criticality-bottlenecks', entityRef: bnRef }],
     };
   }
 
@@ -709,7 +716,7 @@ export function buildLineageIndex(
         guardRules: ['Zero Dasha override of natal absence'],
       },
       dependabilityAndCaveats: { issuesTriggered: [], sensitivityNotes: [], oarRefs: ['OAR-10'] },
-      crossLinks: [{ label: 'Expression Pathways', pillar: 'Deliverability', view: 'pathways', entityRef: pathRef }],
+      crossLinks: [{ label: 'Expression Pathways', pillar: 'functional', view: 'functional-expression-pathways', entityRef: pathRef }],
     };
   }
 
@@ -755,7 +762,7 @@ export function buildLineageIndex(
         guardRules: ['Prevent Yoga inflation'],
       },
       dependabilityAndCaveats: { issuesTriggered: [], sensitivityNotes: [], oarRefs: ['OAR-06'] },
-      crossLinks: [{ label: 'Yoga & Dosha Registry', pillar: 'Configurations', view: 'yogas-doshas', entityRef: clRef }],
+      crossLinks: [{ label: 'Shared Yoga Mechanisms', pillar: 'yogas', view: 'shared-yoga-mechanisms', entityRef: clRef }],
     };
   }
 
@@ -796,7 +803,7 @@ export function buildLineageIndex(
         guardRules: ['Non-destructive modification ledger'],
       },
       dependabilityAndCaveats: { issuesTriggered: [], sensitivityNotes: [], oarRefs: ['OAR-07'] },
-      crossLinks: [{ label: 'Modification Ledger', pillar: 'Configurations', view: 'modifications', entityRef: modRef }],
+      crossLinks: [{ label: 'Cancellation & Mitigation', pillar: 'doshas', view: 'cancellation-mitigation', entityRef: modRef }],
     };
   }
 
@@ -831,7 +838,7 @@ export function buildLineageIndex(
         guardRules: ['Never average multi-system contradictions'],
       },
       dependabilityAndCaveats: { issuesTriggered: [cir.reconciliationStatus], sensitivityNotes: [], oarRefs: ['OAR-09'] },
-      crossLinks: [{ label: 'Conflict Explorer', pillar: 'Configurations', view: 'conflicts', entityRef: confRef }],
+      crossLinks: [{ label: 'Conflict Explorer', pillar: 'evidence', view: 'conflict-reconciliation', entityRef: confRef }],
     };
   }
 
@@ -932,17 +939,19 @@ export function buildLineageIndex(
           ...probe.affectedEntityRefs.slice(0, 3).map((ref) => ({
             label: `Inspect ${ref}`,
             pillar: ref.startsWith('house:')
-              ? 'entities'
-              : ref.startsWith('config:')
-              ? 'configurations'
-              : 'entities',
-            view: ref.startsWith('house:')
               ? 'houses'
               : ref.startsWith('config:')
-              ? 'yogas-doshas'
+              ? 'yogas'
               : ref.startsWith('ascendant:')
               ? 'ascendant'
               : 'planets',
+            view: ref.startsWith('house:')
+              ? 'house-overview'
+              : ref.startsWith('config:')
+              ? 'qualified-yoga-inventory'
+              : ref.startsWith('ascendant:')
+              ? 'ascendant-profile'
+              : 'planetary-comparison-matrix',
             entityRef: ref,
           })),
         ],

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowUpRight } from 'lucide-react';
+import { ArrowUpRight, Pin } from 'lucide-react';
 import AnalyticalDataGrid, { BlockedCellValue, type AnalyticalGridColumn } from './AnalyticalDataGrid';
 import AvailabilityStateBadge from './AvailabilityStateBadge';
 import CapacityIntegrityScatterplot, { type ScatterPoint } from './CapacityIntegrityScatterplot';
@@ -96,14 +96,10 @@ const NCI_HUMAN_LABELS: Record<string, string> = {
 };
 
 const QUICK_PLANET_VIEWS: Array<{ id: ChartIntelligenceViewId; label: string }> = [
-  { id: 'planetary-overview', label: 'Overview' },
-  { id: 'planetary-comparison-matrix', label: 'Comparison Matrix' },
-  { id: 'planetary-health-profiles', label: 'Health Profiles' },
-  { id: 'strength-capacity-rankings', label: 'Strength Rankings' },
-  { id: 'authority-influence-rankings', label: 'Authority Rankings' },
-  { id: 'planetary-vulnerabilities', label: 'Vulnerabilities' },
-  { id: 'planetary-resilience', label: 'Resilience' },
+  { id: 'planetary-comparison-matrix', label: 'Comparison & Health' },
   { id: 'planet-by-planet-explorer', label: 'Planet Explorer' },
+  { id: 'authority-influence-rankings', label: 'Authority & Influence' },
+  { id: 'planetary-vulnerabilities', label: 'Vulnerabilities & Resilience' },
 ];
 
 export interface PlanetaryIntelligenceWorkspaceProps {
@@ -124,14 +120,14 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
   onNavigateView,
 }) => {
   const lab = Boolean(isLabMode);
-  const { getCachedSlice, loadSlice } = useIntelligence();
+  const { getCachedSlice, loadSlice, comparedEntities, toggleComparedEntity } = useIntelligence();
 
   const classical = useMemo(() => asArr(data.classicalPlanets), [data.classicalPlanets]);
   const nodes = useMemo(() => asArr(data.lunarNodes), [data.lunarNodes]);
   const jointNodalAxis = useMemo(() => asRec(data.jointNodalAxisSummary), [data.jointNodalAxisSummary]);
   const relSummary = useMemo(() => asRec(data.relationalSummary), [data.relationalSummary]);
 
-  const activeDestId = destination?.id || 'planetary-overview';
+  const activeDestId = destination?.id || 'planetary-comparison-matrix';
 
   // Default Planet Explorer to Saturn (Phase 3 Saturn Flagship Benchmark)
   const [selectedPlanet, setSelectedPlanet] = useState<string>('Saturn');
@@ -836,14 +832,46 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
               <p className="text-[13px] text-[#F4EFE6]/80 leading-relaxed">{glyphInfo.tagline}</p>
             </div>
 
-            <button
-              type="button"
-              onClick={() => onInspectEntity(activeRow.entityRef)}
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#B8965A]/45 bg-[#1F2229]/70 px-3.5 py-2 text-xs font-medium text-[#F4EFE6] hover:border-[#B8965A] hover:bg-[#1F2229] transition-colors cursor-pointer shrink-0 whitespace-nowrap"
-            >
-              <span>Inspect Full Lineage</span>
-              <ArrowUpRight className="h-3.5 w-3.5 text-[#B8965A]" />
-            </button>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {(() => {
+                const isPinned = comparedEntities.includes(activeRow.entityRef);
+                const disabled = !isPinned && comparedEntities.length >= 3;
+                return (
+                  <button
+                    type="button"
+                    disabled={disabled}
+                    onClick={() => toggleComparedEntity(activeRow.entityRef)}
+                    className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-medium transition-colors whitespace-nowrap ${
+                      isPinned
+                        ? 'border-[#B8965A] bg-[#B8965A]/20 text-[#F4EFE6] cursor-pointer'
+                        : disabled
+                        ? 'border-white/10 bg-[#1F2229]/40 text-[#F4EFE6]/40 cursor-not-allowed'
+                        : 'border-white/20 bg-[#1F2229]/60 text-[#F4EFE6]/90 hover:border-[#B8965A] cursor-pointer'
+                    }`}
+                  >
+                    <Pin className="h-3.5 w-3.5 text-[#B8965A]" />
+                    <span>{isPinned ? 'Pinned to Compare' : 'Pin to Compare'}</span>
+                  </button>
+                );
+              })()}
+              {comparedEntities.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => onNavigateView('workspace', 'compare-entities')}
+                  className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-[#B8965A]/45 bg-[#1F2229]/70 px-3 py-2 text-xs font-medium text-[#B8965A] hover:border-[#B8965A] cursor-pointer whitespace-nowrap"
+                >
+                  Compare ({comparedEntities.length}/3) →
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => onInspectEntity(activeRow.entityRef)}
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#B8965A]/45 bg-[#1F2229]/70 px-3.5 py-2 text-xs font-medium text-[#F4EFE6] hover:border-[#B8965A] hover:bg-[#1F2229] transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+              >
+                <span>Inspect Full Lineage</span>
+                <ArrowUpRight className="h-3.5 w-3.5 text-[#B8965A]" />
+              </button>
+            </div>
           </div>
 
           {/* Key At-A-Glance Metrics Row */}
@@ -1329,7 +1357,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                 </h3>
                 <button
                   type="button"
-                  onClick={() => onNavigateView('planets', 'functional-deliverability')}
+                  onClick={() => onNavigateView('functional', 'responsibility-matrix')}
                   className="text-xs font-medium text-[#A68B5E] hover:text-[#302E29] cursor-pointer"
                 >
                   Open All Responsibilities →
@@ -1568,104 +1596,506 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
   }
 
   // ═════════════════════════════════════════════════════════════════════════════
-  // VIEW B: PLANETARY OVERVIEW
+  // VIEW B: AUTHORITY & INFLUENCE RANKINGS OR VULNERABILITIES & RESILIENCE
   // ═════════════════════════════════════════════════════════════════════════════
-  if (activeDestId === 'planetary-overview') {
-    const passingBphs = normalizedRows.classical.filter((r) => r.passesBphsMin === true).length;
-    const retroCount = normalizedRows.classical.filter((r) => r.isRetrograde).length;
-    const vargottamaCount = normalizedRows.classical.filter((r) => r.isVargottama).length;
-    const constrainedWatch = normalizedRows.classical.filter(
-      (r) => r.isCombust || r.passesBphsMin === false || r.linkedCirs > 0
-    );
+  if (
+    activeDestId === 'authority-influence-rankings' ||
+    activeDestId === 'planetary-vulnerabilities' ||
+    activeDestId === 'planetary-resilience'
+  ) {
+    const isAuthority = activeDestId === 'authority-influence-rankings';
 
     return (
       <div className="space-y-5">
         {viewJumpStrip}
 
-        {/* Saturn Flagship Spotlight Card + Overview KPI Strip */}
-        <section className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-4">
-          <ArchetypeMetadataStrip
-            items={[
-              { label: 'Classical Planets', value: `${normalizedRows.classical.length}`, mono: true },
-              {
-                label: 'Lunar Nodes',
-                value: lab ? `${normalizedRows.nodes.length} (7D NCI)` : `${normalizedRows.nodes.length}`,
-                mono: true,
-              },
-              { label: 'BPHS Threshold Met', value: `${passingBphs}/${normalizedRows.classical.length}`, mono: true, tone: 'support' },
-              { label: 'Retrograde', value: `${retroCount}`, mono: true },
-              { label: 'Vargottama', value: `${vargottamaCount}`, mono: true },
-            ]}
-          />
+        {/* Authority & Influence Rankings (10D PAI) */}
+        {isAuthority ? (
+          <div className="space-y-4">
+            <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-4">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <h2 className="ci-display text-[18px] font-semibold text-[#302E29]">
+                    {lab
+                      ? '10D Planetary Authority & Structural Influence (PAI)'
+                      : 'Planetary Authority & Structural Influence'}
+                  </h2>
+                  <p className="text-xs text-[#716B60]">
+                    Authority vectors track dispositor hub weight, house governance, and network centrality independently from intrinsic planetary health.
+                  </p>
+                </div>
+                {comparedEntities.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => onNavigateView('workspace', 'compare-entities')}
+                    className="rounded-xl border border-[#A68B5E]/50 bg-[#F7F4EE] px-3 py-1.5 text-xs font-medium text-[#302E29] hover:border-[#302E29] cursor-pointer"
+                  >
+                    Compare Pinned ({comparedEntities.length}/3) →
+                  </button>
+                )}
+              </div>
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                {normalizedRows.all.map((p) => {
+                  const isPinned = comparedEntities.includes(p.entityRef);
+                  const disablePin = !isPinned && comparedEntities.length >= 3;
+                  return (
+                    <div
+                      key={p.name}
+                      className="rounded-xl border border-[#DED6C8] bg-[#F7F4EE] p-4 space-y-2.5"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <button
+                          type="button"
+                          onClick={() => openPlanetExplorer(p.name)}
+                          className="ci-display text-[15px] font-semibold text-[#302E29] hover:text-[#A68B5E] cursor-pointer"
+                        >
+                          {GRAHA_GLYPHS[p.name]?.symbol} {p.name}
+                        </button>
+                        <div className="flex items-center gap-2">
+                          <span className="text-[11px] text-[#716B60] capitalize">{p.role}</span>
+                          <button
+                            type="button"
+                            disabled={disablePin}
+                            onClick={() => toggleComparedEntity(p.entityRef)}
+                            className={`inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-[10.5px] font-medium ${
+                              isPinned
+                                ? 'border-[#A68B5E] bg-[#E9DDC7] text-[#302E29] cursor-pointer'
+                                : disablePin
+                                ? 'border-[#DED6C8] text-[#8B8275]/50 cursor-not-allowed'
+                                : 'border-[#DED6C8] bg-[#FDFBF7] text-[#716B60] hover:text-[#302E29] cursor-pointer'
+                            }`}
+                          >
+                            <Pin className="h-2.5 w-2.5" />
+                            <span>{isPinned ? 'Pinned' : 'Pin'}</span>
+                          </button>
+                        </div>
+                      </div>
+                      <VectorAxisStrip
+                        compact
+                        isLabMode={lab}
+                        axes={p.paiVec.map((v) => ({
+                          id: String(v.dimensionId),
+                          label: PAI_HUMAN_LABELS[String(v.dimensionId)] || String(v.dimensionId),
+                          value: typeof v.scalarValue === 'number' ? v.scalarValue : null,
+                          state: (v.measurementState as VectorAxisItem['state']) || 'measured',
+                          polarity: 'structural',
+                        }))}
+                        onSelectAxis={() => onInspectEntity(p.entityRef)}
+                      />
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        ) : (
+          /* Consolidated Vulnerabilities & Resilience */
+          <div className="space-y-5">
+            <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-4">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <h2 className="ci-display text-[18px] font-semibold text-[#302E29]">
+                    Planetary Constraint & Affliction Exposure Ledger
+                  </h2>
+                  <p className="text-xs text-[#716B60]">
+                    Vulnerabilities remain transparently documented alongside D9 resilience without cancelling them out.
+                  </p>
+                </div>
+                {comparedEntities.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => onNavigateView('workspace', 'compare-entities')}
+                    className="rounded-xl border border-[#A68B5E]/50 bg-[#F7F4EE] px-3 py-1.5 text-xs font-medium text-[#302E29] hover:border-[#302E29] cursor-pointer"
+                  >
+                    Compare Pinned ({comparedEntities.length}/3) →
+                  </button>
+                )}
+              </div>
+              <div className="space-y-2.5">
+                {normalizedRows.classical.map((p) => {
+                  const flags = [
+                    p.isCombust ? 'Combust (Solar Asta)' : null,
+                    p.passesBphsMin === false ? 'Shadbala below BPHS minimum' : null,
+                    p.issue5Sensitive
+                      ? lab
+                        ? 'Issue #5 boundary flip sensitivity'
+                        : 'Borderline classical vs. modern strength threshold'
+                      : null,
+                    p.isGandanta ? 'Gandanta junction degree' : null,
+                    p.dignity.toLowerCase().includes('debilit') || p.dignity.toLowerCase().includes('enemy')
+                      ? `Dignity strain (${p.dignity})`
+                      : null,
+                    p.linkedCirs > 0
+                      ? lab
+                        ? `${p.linkedCirs} K07 competing channel conflict(s)`
+                        : `${p.linkedCirs} competing channel signal(s)`
+                      : null,
+                  ].filter(Boolean);
+                  const isPinned = comparedEntities.includes(p.entityRef);
+                  const disablePin = !isPinned && comparedEntities.length >= 3;
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-            {normalizedRows.classical.map((p) => {
-              const g = GRAHA_GLYPHS[p.name];
-              const isSaturnCard = p.name === 'Saturn';
-              return (
-                <div
-                  key={p.name}
-                  className={`rounded-2xl border p-4 transition-colors space-y-3 ${
-                    isSaturnCard
-                      ? 'border-[#A68B5E]/55 bg-[#F7F4EE]'
-                      : 'border-[#DED6C8] bg-[#FDFBF7]'
+                  return (
+                    <div
+                      key={p.name}
+                      className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#DED6C8] bg-[#F7F4EE] px-4 py-3 text-xs"
+                    >
+                      <div className="space-y-0.5">
+                        <p className="font-semibold text-[#302E29]">
+                          <span className="mr-1.5 text-[#A68B5E]">{GRAHA_GLYPHS[p.name]?.symbol}</span>
+                          {p.name} ({p.sign} · H{p.house ?? '—'})
+                        </p>
+                        <p className="text-[#716B60]">
+                          {flags.length > 0 ? `▲ ${flags.join(' · ')}` : '✓ No structural constraint flags detected'}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2.5">
+                        <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[#A65349]">
+                          −{p.constrainingCount ?? 0} strain
+                        </span>
+                        <button
+                          type="button"
+                          disabled={disablePin}
+                          onClick={() => toggleComparedEntity(p.entityRef)}
+                          className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium ${
+                            isPinned
+                              ? 'border-[#A68B5E] bg-[#E9DDC7] text-[#302E29] cursor-pointer'
+                              : disablePin
+                              ? 'border-[#DED6C8] text-[#8B8275]/50 cursor-not-allowed'
+                              : 'border-[#DED6C8] bg-[#FDFBF7] text-[#716B60] hover:text-[#302E29] cursor-pointer'
+                          }`}
+                        >
+                          <Pin className="h-3 w-3" />
+                          <span>{isPinned ? 'Pinned' : 'Pin'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => openPlanetExplorer(p.name)}
+                          className="rounded-lg border border-[#DED6C8] bg-[#FDFBF7] px-2.5 py-1 font-medium text-[#302E29] cursor-pointer"
+                        >
+                          Inspect →
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-4">
+              <div>
+                <h2 className="ci-display text-[18px] font-semibold text-[#302E29]">
+                  Divisional Backing, Vargottama &amp; Independent Support
+                </h2>
+                <p className="text-xs text-[#716B60]">
+                  Highlights planets supported by D9 Navamsa elevation, Own Sign anchors, or benefic protection.
+                </p>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                {normalizedRows.classical.map((p) => {
+                  const divScore = p.phiMap['PH-D05']?.val;
+                  return (
+                    <div
+                      key={p.name}
+                      className="rounded-xl border border-[#DED6C8] bg-[#F7F4EE] p-4 space-y-2 text-xs"
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="ci-display text-[15px] font-semibold text-[#302E29]">
+                          {GRAHA_GLYPHS[p.name]?.symbol} {p.name}
+                        </span>
+                        <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[#477D64] font-semibold">
+                          +{p.supportingCount ?? 0} supporting
+                        </span>
+                      </div>
+                      <p className="text-[#716B60]">
+                        D1 {p.dignity} → D9 {p.d9Sign} ({p.d9Dignity})
+                        {p.isVargottama ? ' · ✓ Vargottama alignment' : ''}
+                      </p>
+                      <div className="flex items-center justify-between pt-1">
+                        <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[#302E29]">
+                          {lab ? 'PH-D05 Divisional:' : 'Divisional Support:'}{' '}
+                          {divScore != null ? `${Math.round(divScore * 100)}%` : '—'}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => openPlanetExplorer(p.name)}
+                          className="text-[#A68B5E] font-medium hover:text-[#302E29] cursor-pointer"
+                        >
+                          Details →
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // ═════════════════════════════════════════════════════════════════════════════
+  // VIEW C: UNIFIED PLANETARY COMPARISON, STRENGTH & HEALTH MATRIX (Default)
+  // ═════════════════════════════════════════════════════════════════════════════
+  const passingBphs = normalizedRows.classical.filter((r) => r.passesBphsMin === true).length;
+  const retroCount = normalizedRows.classical.filter((r) => r.isRetrograde).length;
+  const vargottamaCount = normalizedRows.classical.filter((r) => r.isVargottama).length;
+
+  return (
+    <div className="space-y-5">
+      {viewJumpStrip}
+
+      <ComparativeMatrixArchetype
+        metadata={[
+          { label: 'Active Frame', value: humanize(houseFrame) },
+          { label: 'Classical Planets', value: `${normalizedRows.classical.length}`, mono: true },
+          { label: 'BPHS Threshold Met', value: `${passingBphs}/${normalizedRows.classical.length}`, mono: true, tone: 'support' },
+          { label: 'Retrograde / Vargottama', value: `${retroCount} / ${vargottamaCount}`, mono: true },
+          {
+            label: 'Lunar Nodes',
+            value: lab ? `${normalizedRows.nodes.length} (7D NCI)` : `${normalizedRows.nodes.length} (Nodal Axis)`,
+            mono: true,
+          },
+        ]}
+        controls={
+          <div className="flex flex-wrap items-center justify-between gap-2 w-full">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(
+                [
+                  { id: 'multidimensional', label: 'Multidimensional Condition' },
+                  { id: 'authority', label: 'Authority & Influence' },
+                  { id: 'deliverability', label: 'Functional Deliverability' },
+                  { id: 'classical', label: 'Classical Placements & Dignities' },
+                ] as const
+              ).map((l) => (
+                <button
+                  key={l.id}
+                  type="button"
+                  onClick={() => setMatrixLens(l.id)}
+                  className={`rounded-lg px-3 py-1.5 text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                    matrixLens === l.id
+                      ? 'bg-[#37342E] text-[#F7F4EE]'
+                      : 'bg-[#EBE5DA]/80 text-[#716B60] hover:text-[#302E29]'
                   }`}
                 >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0 flex-1">
-                      <p className="ci-display text-[15px] font-semibold text-[#302E29]">
-                        <span className="mr-1.5 text-[#A68B5E]">{g?.symbol}</span>
-                        {p.name}
-                      </p>
-                      <p className="text-[11px] text-[#716B60] capitalize">{p.role}</p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => openPlanetExplorer(p.name)}
-                      className="rounded-lg border border-[#DED6C8] bg-[#FDFBF7] px-2.5 py-1 text-[11px] font-medium text-[#302E29] hover:border-[#A68B5E] cursor-pointer whitespace-nowrap shrink-0"
-                    >
-                      Explore →
-                    </button>
-                  </div>
-
-                  <div className="grid grid-cols-3 gap-2 text-[11px]">
-                    <div>
-                      <span className="text-[#716B60] block">Sign · House</span>
-                      <span className="font-medium text-[#302E29]">
-                        {p.sign} · H{p.house ?? '—'}
-                      </span>
-                    </div>
-                    <div>
-                      <span className="text-[#716B60] block">Shadbala</span>
-                      <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums font-medium text-[#302E29]">
-                        {p.shadbalaRupas != null ? `${p.shadbalaRupas.toFixed(2)} R` : '—'}
-                      </span>
-                    </div>
-                    <div>
-                      <span className="text-[#716B60] block">D1 Dignity</span>
-                      <span className="font-medium text-[#302E29] truncate block">{p.dignity}</span>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center justify-between border-t border-[#DED6C8]/80 pt-2 text-[11px]">
-                    <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums">
-                      <span className="text-[#477D64]">+{p.supportingCount ?? 0}</span>
-                      {' / '}
-                      <span className="text-[#A65349]">−{p.constrainingCount ?? 0}</span>
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => onInspectEntity(p.entityRef)}
-                      className="text-[#716B60] hover:text-[#302E29] cursor-pointer"
-                    >
-                      Lineage ↗
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
+                  {l.label}
+                </button>
+              ))}
+            </div>
+            {comparedEntities.length > 0 && (
+              <button
+                type="button"
+                onClick={() => onNavigateView('workspace', 'compare-entities')}
+                className="rounded-lg border border-[#A68B5E]/50 bg-[#F7F4EE] px-2.5 py-1.5 text-xs font-medium text-[#302E29] hover:border-[#302E29] cursor-pointer whitespace-nowrap"
+              >
+                Compare Pinned ({comparedEntities.length}/3) →
+              </button>
+            )}
           </div>
-        </section>
+        }
+      >
+        <AnalyticalDataGrid
+          rows={scopedRows}
+          columns={comparisonColumns}
+          getRowKey={(r) => r.entityRef}
+          onRowClick={(r) => {
+            setSelectedPlanet(r.name);
+            onInspectEntity(r.entityRef);
+          }}
+          lenses={[
+            { id: 'all', label: 'All 9 Grahas', count: normalizedRows.all.length },
+            { id: 'classical', label: 'Classical 7', count: normalizedRows.classical.length },
+            { id: 'nodes', label: lab ? 'Nodes (7D NCI)' : 'Lunar Nodes', count: normalizedRows.nodes.length },
+          ]}
+          activeLens={grahaScope}
+          onLensChange={(id) => setGrahaScope(id as 'all' | 'classical' | 'nodes')}
+          columnGroupLabels={{
+            classical: 'Classical',
+            phi: 'Health & Capacity',
+            authority: lab ? 'Authority (PAI)' : 'Authority',
+            deliverability: 'Deliverability',
+          }}
+          caption="Click any row to open Lineage Inspector, or select a planet below to inspect its 5D Health Profile and pin to Compare."
+        />
+
+        {/* Selected Planet 5D Health Profile (PHI) or 7D Nodal Condition (NCI) */}
+        {activeRow && (
+          <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="ci-display text-[17px] font-semibold text-[#302E29]">
+                  {activeRow.name} —{' '}
+                  {activeRow.isNode
+                    ? lab
+                      ? '7D Nodal Condition Intelligence (NCI)'
+                      : 'Nodal Condition Profile'
+                    : lab
+                    ? '5D Planetary Health Vector (PHI)'
+                    : '5-Axis Planetary Health Profile'}
+                </h3>
+                <p className="text-xs text-[#716B60]">
+                  Select any Graha to inspect its uncollapsed axes, pin to Compare, or open its full dossier.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {normalizedRows.all.map((p) => (
+                  <button
+                    key={p.name}
+                    type="button"
+                    onClick={() => setSelectedPlanet(p.name)}
+                    className={`rounded-lg px-2.5 py-1 text-xs font-medium cursor-pointer ${
+                      p.name === activeRow.name
+                        ? 'bg-[#37342E] text-[#F7F4EE]'
+                        : 'bg-[#EBE5DA] text-[#716B60] hover:text-[#302E29]'
+                    }`}
+                  >
+                    {p.name}
+                  </button>
+                ))}
+                {(() => {
+                  const isPinned = comparedEntities.includes(activeRow.entityRef);
+                  const disablePin = !isPinned && comparedEntities.length >= 3;
+                  return (
+                    <button
+                      type="button"
+                      disabled={disablePin}
+                      onClick={() => toggleComparedEntity(activeRow.entityRef)}
+                      className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-medium ${
+                        isPinned
+                          ? 'border-[#A68B5E] bg-[#E9DDC7] text-[#302E29] cursor-pointer'
+                          : disablePin
+                          ? 'border-[#DED6C8] text-[#8B8275]/50 cursor-not-allowed'
+                          : 'border-[#DED6C8] bg-[#F7F4EE] text-[#302E29] hover:border-[#A68B5E] cursor-pointer'
+                      }`}
+                    >
+                      <Pin className="h-3 w-3" />
+                      <span>{isPinned ? 'Pinned' : 'Pin'}</span>
+                    </button>
+                  );
+                })()}
+                <button
+                  type="button"
+                  onClick={() => openPlanetExplorer(activeRow.name)}
+                  className="rounded-lg border border-[#A68B5E] px-2.5 py-1 text-xs font-medium text-[#302E29] hover:bg-[#E9DDC7] cursor-pointer"
+                >
+                  Open {activeRow.name} Explorer →
+                </button>
+              </div>
+            </div>
+            {activeRow.isNode ? (
+              <VectorAxisStrip
+                isLabMode={lab}
+                axes={activeRow.nciDims.map((d) => ({
+                  id: String(d.dimensionId),
+                  label: NCI_HUMAN_LABELS[String(d.dimensionId)] || String(d.dimensionKey || d.dimensionId),
+                  value: typeof d.scalarValue === 'number' ? d.scalarValue : null,
+                  state: (d.measurementState as VectorAxisItem['state']) || 'measured',
+                  trustCeiling: String(d.trustCeiling || 'provisional'),
+                  polarity: 'structural',
+                }))}
+                compact
+                onSelectAxis={() => onInspectEntity(activeRow.entityRef)}
+              />
+            ) : (
+              <VectorAxisStrip
+                isLabMode={lab}
+                axes={activeRow.phiDims.map((d) => ({
+                  id: normalizeDimId(d.dimensionId),
+                  label: String(d.dimensionKey || d.dimensionId),
+                  value: typeof d.scalarValue === 'number' ? d.scalarValue : null,
+                  displayValue: typeof d.displayValue === 'string' ? d.displayValue : null,
+                  detail: typeof d.detailSummary === 'string' ? humanizeCopyText(d.detailSummary, lab) : undefined,
+                  state: (d.measurementState as VectorAxisItem['state']) || 'measured',
+                  trustCeiling: String(d.trustCeiling || 'usable'),
+                }))}
+                compact
+                onSelectAxis={() => onInspectEntity(activeRow.entityRef)}
+              />
+            )}
+          </div>
+        )}
+
+        {/* Shadbala, BAV & Vimshopaka Capacity Rankings + Rahu/Ketu Isolation */}
+        <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="ci-display text-[17px] font-semibold text-[#302E29]">
+                Shadbala, Ashtakavarga &amp; Vimshopaka Capacity Rankings
+              </h3>
+              <p className="text-xs text-[#716B60]">
+                Classical 7 Grahas ranked against BPHS Rupa minimums; Lunar Nodes are isolated cleanly below.
+              </p>
+            </div>
+            <span className="text-[11px] font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[#716B60]">
+              Uncollapsed Classical Scales
+            </span>
+          </div>
+
+          <div className="space-y-2.5">
+            {[...normalizedRows.classical]
+              .sort((a, b) => (b.bphsRatio ?? 0) - (a.bphsRatio ?? 0))
+              .map((p) => {
+                const ratio =
+                  p.bphsRatio ?? (p.shadbalaRupas && p.bphsMinRupas ? p.shadbalaRupas / p.bphsMinRupas : null);
+                const pct = ratio != null ? Math.min(100, Math.round((ratio / 2) * 100)) : 0;
+                return (
+                  <div
+                    key={p.name}
+                    className="rounded-xl border border-[#DED6C8] bg-[#F7F4EE] p-3.5 space-y-2"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <button
+                        type="button"
+                        onClick={() => openPlanetExplorer(p.name)}
+                        className="ci-display text-[14px] font-semibold text-[#302E29] hover:text-[#A68B5E] cursor-pointer"
+                      >
+                        {GRAHA_GLYPHS[p.name]?.symbol} {p.name}
+                      </button>
+                      <div className="flex flex-wrap items-center gap-4 font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums">
+                        <span>
+                          Shadbala:{' '}
+                          <strong className="text-[#302E29]">
+                            {p.shadbalaRupas != null ? `${p.shadbalaRupas.toFixed(2)} R` : '—'}
+                          </strong>
+                        </span>
+                        <span>
+                          BAV:{' '}
+                          <strong className="text-[#302E29]">
+                            {p.bavBindus != null ? `${p.bavBindus}/8` : '—'}
+                          </strong>
+                        </span>
+                        <span>
+                          Vimshopaka:{' '}
+                          <strong className="text-[#302E29]">
+                            {p.vimshopakaPct != null ? `${p.vimshopakaPct}%` : '—'}
+                          </strong>
+                        </span>
+                        <span
+                          className={
+                            p.passesBphsMin === true
+                              ? 'text-[#477D64] font-semibold'
+                              : p.passesBphsMin === false
+                              ? 'text-[#A65349] font-semibold'
+                              : 'text-[#716B60]'
+                          }
+                        >
+                          {ratio != null ? `${ratio.toFixed(2)}× BPHS` : 'N/A'}
+                        </span>
+                      </div>
+                    </div>
+                    <div className="h-2 w-full rounded-full bg-[#DED6C8]/70 overflow-hidden">
+                      <div
+                        className={`h-full rounded-full ${
+                          p.passesBphsMin === false ? 'bg-[#C47C6E]' : 'bg-[#477D64]'
+                        }`}
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+          </div>
+        </div>
 
         {/* Nodal Axis Isolation Panel */}
         <section className="rounded-2xl border border-[#8D829F]/35 bg-[#FDFBF7] p-5 space-y-3">
@@ -1715,550 +2145,6 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
             ))}
           </div>
         </section>
-
-        {/* Active Watchpoints + Capacity vs Integrity Scatterplot */}
-        {constrainedWatch.length > 0 && (
-          <section className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-2.5 text-xs">
-            <h3 className="ci-display text-[16px] font-semibold text-[#302E29]">
-              Boundary & Constraint Watchpoints ({constrainedWatch.length})
-            </h3>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-              {constrainedWatch.map((p) => (
-                <button
-                  key={p.name}
-                  type="button"
-                  onClick={() => openPlanetExplorer(p.name)}
-                  className="flex items-center justify-between rounded-xl border border-[#DED6C8] bg-[#F7F4EE] px-3.5 py-2.5 text-left hover:border-[#A65349]/50 cursor-pointer"
-                >
-                  <span>
-                    <strong className="text-[#302E29]">{p.name}</strong>{' '}
-                    <span className="text-[#716B60]">
-                      {[
-                        p.isCombust ? 'Combust' : null,
-                        p.passesBphsMin === false ? 'Below BPHS Min' : null,
-                        p.issue5Sensitive
-                          ? lab
-                            ? 'Issue #5 sensitive'
-                            : 'Borderline strength threshold'
-                          : null,
-                        p.linkedCirs > 0
-                          ? lab
-                            ? `${p.linkedCirs} K07 tension`
-                            : `${p.linkedCirs} competing signal${p.linkedCirs > 1 ? 's' : ''}`
-                          : null,
-                      ]
-                        .filter(Boolean)
-                        .join(' · ')}
-                    </span>
-                  </span>
-                  <ArrowUpRight className="h-3.5 w-3.5 text-[#716B60]" />
-                </button>
-              ))}
-            </div>
-          </section>
-        )}
-
-        <CapacityIntegrityScatterplot
-          title="Planetary Intrinsic Capacity vs. Integrity Map"
-          subtitle={
-            lab
-              ? 'Identifies strong-but-constrained Grahas directly without collapsing 5D PHI into a single score.'
-              : 'Shows strong-but-constrained planets clearly without collapsing distinct qualities into a single score.'
-          }
-          onSelectEntity={onInspectEntity}
-          axisPresets={[
-            {
-              id: 'cap-vs-dep',
-              label: 'Capacity vs. Dependency',
-              xKey: 'PH-D01',
-              yKey: 'PH-D04',
-              xLabel: lab ? 'Intrinsic Capacity (PH-D01)' : 'Intrinsic Capacity',
-              yLabel: lab ? 'Dependency Integrity (PH-D04)' : 'Dependency Integrity',
-            },
-            {
-              id: 'cap-vs-div',
-              label: 'Capacity vs. Divisional',
-              xKey: 'PH-D01',
-              yKey: 'PH-D05',
-              xLabel: lab ? 'Intrinsic Capacity (PH-D01)' : 'Intrinsic Capacity',
-              yLabel: lab ? 'Divisional Support (PH-D05)' : 'Divisional Support',
-            },
-            {
-              id: 'pos-vs-cond',
-              label: 'Position vs. Operating',
-              xKey: 'PH-D02',
-              yKey: 'PH-D03',
-              xLabel: lab ? 'Positional Integrity (PH-D02)' : 'Positional Integrity',
-              yLabel: lab ? 'Operating Condition (PH-D03)' : 'Operating Condition',
-            },
-          ]}
-          points={scatterPoints}
-        />
-      </div>
-    );
-  }
-
-  // ═════════════════════════════════════════════════════════════════════════════
-  // VIEW C: DEDICATED RANKINGS / HEALTH / VULNERABILITIES / RESILIENCE / DELIVERABILITY
-  // ═════════════════════════════════════════════════════════════════════════════
-  if (
-    activeDestId === 'strength-capacity-rankings' ||
-    activeDestId === 'authority-influence-rankings' ||
-    activeDestId === 'planetary-health-profiles' ||
-    activeDestId === 'planetary-vulnerabilities' ||
-    activeDestId === 'planetary-resilience' ||
-    activeDestId === 'functional-deliverability'
-  ) {
-    return (
-      <div className="space-y-5">
-        {viewJumpStrip}
-
-        {/* 1. Strength & Capacity Rankings */}
-        {activeDestId === 'strength-capacity-rankings' && (
-          <div className="space-y-4">
-            <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h2 className="ci-display text-[18px] font-semibold text-[#302E29]">
-                    Shadbala, Ashtakavarga & Vimshopaka Capacity Comparison
-                  </h2>
-                  <p className="text-xs text-[#716B60]">
-                    Classical 7 Grahas ranked against BPHS Rupa minimums; Lunar Nodes are isolated cleanly below.
-                  </p>
-                </div>
-                <span className="text-[11px] font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[#716B60]">
-                  Uncollapsed Classical Scales
-                </span>
-              </div>
-
-              <div className="space-y-2.5">
-                {[...normalizedRows.classical]
-                  .sort((a, b) => (b.bphsRatio ?? 0) - (a.bphsRatio ?? 0))
-                  .map((p) => {
-                    const ratio = p.bphsRatio ?? (p.shadbalaRupas && p.bphsMinRupas ? p.shadbalaRupas / p.bphsMinRupas : null);
-                    const pct = ratio != null ? Math.min(100, Math.round((ratio / 2) * 100)) : 0;
-                    return (
-                      <div
-                        key={p.name}
-                        className="rounded-xl border border-[#DED6C8] bg-[#F7F4EE] p-3.5 space-y-2"
-                      >
-                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                          <button
-                            type="button"
-                            onClick={() => openPlanetExplorer(p.name)}
-                            className="ci-display text-[14px] font-semibold text-[#302E29] hover:text-[#A68B5E] cursor-pointer"
-                          >
-                            {GRAHA_GLYPHS[p.name]?.symbol} {p.name}
-                          </button>
-                          <div className="flex flex-wrap items-center gap-4 font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums">
-                            <span>
-                              Shadbala:{' '}
-                              <strong className="text-[#302E29]">
-                                {p.shadbalaRupas != null ? `${p.shadbalaRupas.toFixed(2)} R` : '—'}
-                              </strong>
-                            </span>
-                            <span>
-                              BAV:{' '}
-                              <strong className="text-[#302E29]">
-                                {p.bavBindus != null ? `${p.bavBindus}/8` : '—'}
-                              </strong>
-                            </span>
-                            <span>
-                              Vimshopaka:{' '}
-                              <strong className="text-[#302E29]">
-                                {p.vimshopakaPct != null ? `${p.vimshopakaPct}%` : '—'}
-                              </strong>
-                            </span>
-                            <span
-                              className={
-                                p.passesBphsMin === true
-                                  ? 'text-[#477D64] font-semibold'
-                                  : p.passesBphsMin === false
-                                  ? 'text-[#A65349] font-semibold'
-                                  : 'text-[#716B60]'
-                              }
-                            >
-                              {ratio != null ? `${ratio.toFixed(2)}× BPHS` : 'N/A'}
-                            </span>
-                          </div>
-                        </div>
-                        <div className="h-2 w-full rounded-full bg-[#DED6C8]/70 overflow-hidden">
-                          <div
-                            className={`h-full rounded-full ${
-                              p.passesBphsMin === false ? 'bg-[#C47C6E]' : 'bg-[#477D64]'
-                            }`}
-                            style={{ width: `${pct}%` }}
-                          />
-                        </div>
-                      </div>
-                    );
-                  })}
-              </div>
-            </div>
-
-            <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
-              <span>
-                <strong className="text-[#302E29]">Rahu & Ketu Isolation:</strong> Classical Shadbala & Ashtakavarga bindus do not exist for shadow nodes (`Node N/A`).
-              </span>
-              <div className="flex gap-2">
-                {normalizedRows.nodes.map((n) => (
-                  <button
-                    key={n.name}
-                    type="button"
-                    onClick={() => openPlanetExplorer(n.name)}
-                    className="rounded-lg border border-[#8D829F]/40 bg-[#F7F4EE] px-2.5 py-1 font-medium text-[#302E29] cursor-pointer"
-                  >
-                    {n.name} {lab ? '(7D NCI) →' : 'Profile →'}
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* 2. Authority & Influence Rankings (10D PAI) */}
-        {activeDestId === 'authority-influence-rankings' && (
-          <div className="space-y-4">
-            <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-4">
-              <div>
-                <h2 className="ci-display text-[18px] font-semibold text-[#302E29]">
-                  {lab
-                    ? '10D Planetary Authority & Structural Influence (PAI)'
-                    : 'Planetary Authority & Structural Influence'}
-                </h2>
-                <p className="text-xs text-[#716B60]">
-                  Authority vectors track dispositor hub weight, house governance, and network centrality independently from intrinsic planetary health.
-                </p>
-              </div>
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                {normalizedRows.all.map((p) => (
-                  <div
-                    key={p.name}
-                    className="rounded-xl border border-[#DED6C8] bg-[#F7F4EE] p-4 space-y-2.5"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <button
-                        type="button"
-                        onClick={() => openPlanetExplorer(p.name)}
-                        className="ci-display text-[15px] font-semibold text-[#302E29] hover:text-[#A68B5E] cursor-pointer"
-                      >
-                        {GRAHA_GLYPHS[p.name]?.symbol} {p.name}
-                      </button>
-                      <span className="text-[11px] text-[#716B60] capitalize">{p.role}</span>
-                    </div>
-                    <VectorAxisStrip
-                      compact
-                      isLabMode={lab}
-                      axes={p.paiVec.map((v) => ({
-                        id: String(v.dimensionId),
-                        label: PAI_HUMAN_LABELS[String(v.dimensionId)] || String(v.dimensionId),
-                        value: typeof v.scalarValue === 'number' ? v.scalarValue : null,
-                        state: (v.measurementState as VectorAxisItem['state']) || 'measured',
-                        polarity: 'structural',
-                      }))}
-                      onSelectAxis={() => onInspectEntity(p.entityRef)}
-                    />
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* 3. Planetary Health Profiles */}
-        {activeDestId === 'planetary-health-profiles' && (
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            {normalizedRows.classical.map((p) => (
-              <div
-                key={p.name}
-                className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <div>
-                    <h3 className="ci-display text-[16px] font-semibold text-[#302E29]">
-                      {GRAHA_GLYPHS[p.name]?.symbol} {p.name} · {p.fullSign} (H{p.house ?? '—'})
-                    </h3>
-                    <p className="text-[11px] text-[#716B60]">
-                      {p.dignity} · {p.isRetrograde ? 'Retrograde' : 'Direct'} ·{' '}
-                      {p.isCombust ? 'Combust' : 'Uncombust'} · {p.baladiAvastha}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => openPlanetExplorer(p.name)}
-                    className="rounded-lg border border-[#DED6C8] bg-[#F7F4EE] px-2.5 py-1 text-xs font-medium text-[#302E29] hover:border-[#A68B5E] cursor-pointer"
-                  >
-                    Explorer →
-                  </button>
-                </div>
-                <VectorAxisStrip
-                  compact
-                  isLabMode={lab}
-                  axes={p.phiDims.map((d) => ({
-                    id: normalizeDimId(d.dimensionId),
-                    label: String(d.dimensionKey || d.dimensionId),
-                    value: typeof d.scalarValue === 'number' ? d.scalarValue : null,
-                    displayValue: typeof d.displayValue === 'string' ? d.displayValue : null,
-                    state: (d.measurementState as VectorAxisItem['state']) || 'measured',
-                  }))}
-                  onSelectAxis={() => onInspectEntity(p.entityRef)}
-                />
-              </div>
-            ))}
-          </div>
-        )}
-
-        {/* 4. Planetary Vulnerabilities */}
-        {activeDestId === 'planetary-vulnerabilities' && (
-          <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-4">
-            <div>
-              <h2 className="ci-display text-[18px] font-semibold text-[#302E29]">
-                Planetary Constraint & Affliction Exposure Ledger
-              </h2>
-              <p className="text-xs text-[#716B60]">
-                Vulnerabilities remain transparently documented alongside strengths without cancelling them out.
-              </p>
-            </div>
-            <div className="space-y-2.5">
-              {normalizedRows.classical.map((p) => {
-                const flags = [
-                  p.isCombust ? 'Combust (Solar Asta)' : null,
-                  p.passesBphsMin === false ? 'Shadbala below BPHS minimum' : null,
-                  p.issue5Sensitive
-                    ? lab
-                      ? 'Issue #5 boundary flip sensitivity'
-                      : 'Borderline classical vs. modern strength threshold'
-                    : null,
-                  p.isGandanta ? 'Gandanta junction degree' : null,
-                  p.dignity.toLowerCase().includes('debilit') || p.dignity.toLowerCase().includes('enemy')
-                    ? `Dignity strain (${p.dignity})`
-                    : null,
-                  p.linkedCirs > 0
-                    ? lab
-                      ? `${p.linkedCirs} K07 competing channel conflict(s)`
-                      : `${p.linkedCirs} competing channel signal(s)`
-                    : null,
-                ].filter(Boolean);
-
-                return (
-                  <div
-                    key={p.name}
-                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#DED6C8] bg-[#F7F4EE] px-4 py-3 text-xs"
-                  >
-                    <div className="space-y-0.5">
-                      <p className="font-semibold text-[#302E29]">
-                        <span className="mr-1.5 text-[#A68B5E]">{GRAHA_GLYPHS[p.name]?.symbol}</span>
-                        {p.name} ({p.sign} · H{p.house ?? '—'})
-                      </p>
-                      <p className="text-[#716B60]">
-                        {flags.length > 0 ? `▲ ${flags.join(' · ')}` : '✓ No structural constraint flags detected'}
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-3">
-                      <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[#A65349]">
-                        −{p.constrainingCount ?? 0} strain channels
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => openPlanetExplorer(p.name)}
-                        className="rounded-lg border border-[#DED6C8] bg-[#FDFBF7] px-2.5 py-1 font-medium text-[#302E29] cursor-pointer"
-                      >
-                        Inspect →
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        )}
-
-        {/* 5. Planetary Resilience */}
-        {activeDestId === 'planetary-resilience' && (
-          <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-4">
-            <div>
-              <h2 className="ci-display text-[18px] font-semibold text-[#302E29]">
-                Divisional Backing, Vargottama & Independent Support
-              </h2>
-              <p className="text-xs text-[#716B60]">
-                Highlights planets supported by D9 Navamsa elevation, Own Sign anchors, or benefic protection.
-              </p>
-            </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-              {normalizedRows.classical.map((p) => {
-                const divScore = p.phiMap['PH-D05']?.val;
-                return (
-                  <div
-                    key={p.name}
-                    className="rounded-xl border border-[#DED6C8] bg-[#F7F4EE] p-4 space-y-2 text-xs"
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="ci-display text-[15px] font-semibold text-[#302E29]">
-                        {GRAHA_GLYPHS[p.name]?.symbol} {p.name}
-                      </span>
-                      <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[#477D64] font-semibold">
-                        +{p.supportingCount ?? 0} supporting
-                      </span>
-                    </div>
-                    <p className="text-[#716B60]">
-                      D1 {p.dignity} → D9 {p.d9Sign} ({p.d9Dignity})
-                      {p.isVargottama ? ' · ✓ Vargottama alignment' : ''}
-                    </p>
-                    <div className="flex items-center justify-between pt-1">
-                      <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[#302E29]">
-                        {lab ? 'PH-D05 Divisional:' : 'Divisional Support:'}{' '}
-                        {divScore != null ? `${Math.round(divScore * 100)}%` : '—'}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => openPlanetExplorer(p.name)}
-                        className="text-[#A68B5E] font-medium hover:text-[#302E29] cursor-pointer"
-                      >
-                        Details →
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        )}
-
-        {/* 6. Functional Deliverability */}
-        {activeDestId === 'functional-deliverability' && (
-          <AnalyticalDataGrid
-            rows={normalizedRows.all}
-            columns={comparisonColumns}
-            getRowKey={(r) => r.entityRef}
-            onRowClick={(r) => openPlanetExplorer(r.name)}
-            caption="Functional governance responsibilities per planet. Click any planet to inspect its full deliverable pathways."
-          />
-        )}
-      </div>
-    );
-  }
-
-  // ═════════════════════════════════════════════════════════════════════════════
-  // VIEW D: PLANETARY COMPARISON MATRIX (Default + Matrix Lens Switcher)
-  // ═════════════════════════════════════════════════════════════════════════════
-  return (
-    <div className="space-y-5">
-      {viewJumpStrip}
-
-      <ComparativeMatrixArchetype
-        metadata={[
-          { label: 'Active Frame', value: humanize(houseFrame) },
-          { label: 'Classical Planets', value: `${normalizedRows.classical.length}`, mono: true },
-          {
-            label: 'Lunar Nodes',
-            value: lab
-              ? `${normalizedRows.nodes.length} (7D NCI Isolated)`
-              : `${normalizedRows.nodes.length} (Nodal Axis)`,
-            mono: true,
-          },
-          { label: 'Scoring Basis', value: 'Uncollapsed Vector Axes' },
-        ]}
-        controls={
-          <div className="flex flex-wrap items-center gap-1.5">
-            {(
-              [
-                { id: 'multidimensional', label: 'Multidimensional Condition' },
-                { id: 'authority', label: 'Authority & Influence' },
-                { id: 'deliverability', label: 'Functional Deliverability' },
-                { id: 'classical', label: 'Classical Placements & Dignities' },
-              ] as const
-            ).map((l) => (
-              <button
-                key={l.id}
-                type="button"
-                onClick={() => setMatrixLens(l.id)}
-                className={`rounded-lg px-3 py-1.5 text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-                  matrixLens === l.id
-                    ? 'bg-[#37342E] text-[#F7F4EE]'
-                    : 'bg-[#EBE5DA]/80 text-[#716B60] hover:text-[#302E29]'
-                }`}
-              >
-                {l.label}
-              </button>
-            ))}
-          </div>
-        }
-      >
-        <AnalyticalDataGrid
-          rows={scopedRows}
-          columns={comparisonColumns}
-          getRowKey={(r) => r.entityRef}
-          onRowClick={(r) => {
-            setSelectedPlanet(r.name);
-            onInspectEntity(r.entityRef);
-          }}
-          lenses={[
-            { id: 'all', label: 'All 9 Grahas', count: normalizedRows.all.length },
-            { id: 'classical', label: 'Classical 7', count: normalizedRows.classical.length },
-            { id: 'nodes', label: lab ? 'Nodes (7D NCI)' : 'Lunar Nodes', count: normalizedRows.nodes.length },
-          ]}
-          activeLens={grahaScope}
-          onLensChange={(id) => setGrahaScope(id as 'all' | 'classical' | 'nodes')}
-          columnGroupLabels={{
-            classical: 'Classical',
-            phi: 'Health & Capacity',
-            authority: lab ? 'Authority (PAI)' : 'Authority',
-            deliverability: 'Deliverability',
-          }}
-          caption="Select rows to compare multiple planets side-by-side, or click any row to open Lineage Inspector."
-        />
-
-        {activeRow && !activeRow.isNode && (
-          <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h3 className="ci-display text-[17px] font-semibold text-[#302E29]">
-                  {activeRow.name} — {lab ? '5D Planetary Health Vector (PHI)' : '5-Axis Planetary Health Profile'}
-                </h3>
-                <p className="text-xs text-[#716B60]">
-                  Select any planet or open its dedicated Planet Explorer dossier.
-                </p>
-              </div>
-              <div className="flex flex-wrap items-center gap-1.5">
-                {normalizedRows.classical.map((p) => (
-                  <button
-                    key={p.name}
-                    type="button"
-                    onClick={() => setSelectedPlanet(p.name)}
-                    className={`rounded-lg px-2.5 py-1 text-xs font-medium cursor-pointer ${
-                      p.name === activeRow.name
-                        ? 'bg-[#37342E] text-[#F7F4EE]'
-                        : 'bg-[#EBE5DA] text-[#716B60] hover:text-[#302E29]'
-                    }`}
-                  >
-                    {p.name}
-                  </button>
-                ))}
-                <button
-                  type="button"
-                  onClick={() => openPlanetExplorer(activeRow.name)}
-                  className="rounded-lg border border-[#A68B5E] px-2.5 py-1 text-xs font-medium text-[#302E29] hover:bg-[#E9DDC7] cursor-pointer"
-                >
-                  Open {activeRow.name} Explorer →
-                </button>
-              </div>
-            </div>
-            <VectorAxisStrip
-              isLabMode={lab}
-              axes={activeRow.phiDims.map((d) => ({
-                id: normalizeDimId(d.dimensionId),
-                label: String(d.dimensionKey || d.dimensionId),
-                value: typeof d.scalarValue === 'number' ? d.scalarValue : null,
-                displayValue: typeof d.displayValue === 'string' ? d.displayValue : null,
-                detail: typeof d.detailSummary === 'string' ? humanizeCopyText(d.detailSummary, lab) : undefined,
-                state: (d.measurementState as VectorAxisItem['state']) || 'measured',
-                trustCeiling: String(d.trustCeiling || 'usable'),
-              }))}
-              compact
-              onSelectAxis={() => onInspectEntity(activeRow.entityRef)}
-            />
-          </div>
-        )}
 
         <CapacityIntegrityScatterplot
           title="Planetary Intrinsic Capacity vs. Integrity Map"

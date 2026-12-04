@@ -36,11 +36,8 @@ const DIVISIONAL_TABS: Array<{
   view: ChartIntelligenceViewId;
   label: string;
 }> = [
-  { pillar: 'divisional', view: 'divisional-overview', label: 'Overview' },
-  { pillar: 'divisional', view: 'planetary-divisional-profiles', label: 'Planetary Profiles' },
-  { pillar: 'divisional', view: 'cross-divisional-comparison', label: 'D1 vs D9' },
-  { pillar: 'divisional', view: 'reinforcement-contradictions', label: 'Contrasts' },
-  { pillar: 'divisional', view: 'vargottama-dignity', label: 'Vargottama & Dignity' },
+  { pillar: 'divisional', view: 'cross-divisional-comparison', label: 'Divisional Charts & Vimshopaka' },
+  { pillar: 'divisional', view: 'reinforcement-contradictions', label: 'Vargottama & Contrasts' },
 ];
 
 type VimSchemeKey = 'shadvarga' | 'saptavargiya' | 'dashavargiya' | 'shodashavarga';
@@ -193,15 +190,51 @@ export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWor
       return cls.includes('constraint') || cls.includes('diverg') || cls.includes('contradict');
     });
 
+    const vargottamaList = comparisons.filter((c) => Boolean(c.isVargottama));
+
     return (
       <div className="space-y-5">
         {quickNav}
         {vargaNotice}
 
+        <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="ci-display text-[17px] font-semibold text-[#302E29] min-w-0 flex-1">
+              <JyotishTerm term="Vargottama">Vargottama</JyotishTerm> Planets ({vargottamaList.length})
+            </h3>
+            <span className="text-[11px] text-[#716B60] shrink-0">
+              Identical sign in D1 Rashi &amp; D9 Navamsa
+            </span>
+          </div>
+          {vargottamaList.length === 0 ? (
+            <p className="text-[#716B60]">
+              No Vargottama planets present in this chart (planets occupy distinct signs between D1 and D9).
+            </p>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              {vargottamaList.map((v) => (
+                <button
+                  key={String(v.planet)}
+                  type="button"
+                  onClick={() => onInspectEntity(String(v.entityRef))}
+                  className="rounded-2xl border border-[#477D64]/35 bg-[#477D64]/[0.05] p-4 text-left hover:border-[#477D64] cursor-pointer space-y-1"
+                >
+                  <p className="ci-display text-[16px] font-semibold text-[#302E29]">
+                    ✓ {GRAHA_SYMBOLS[String(v.planet)] || ''} {String(v.planet)}
+                  </p>
+                  <p className="text-[#477D64] font-medium">
+                    Vargottama in {String(v.d1Sign)} ({String(v.d1Dignity || 'Neutral')})
+                  </p>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
           <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3">
             <h3 className="ci-display text-[17px] font-semibold text-[#477D64]">
-              ✓ D9 Navamsa Reinforcement & Elevation ({elevations.length})
+              ✓ D9 Navamsa Reinforcement &amp; Elevation ({elevations.length})
             </h3>
             {elevations.length === 0 ? (
               <p className="text-[#716B60]">No major D1 → D9 elevation shifts highlighted.</p>
@@ -439,7 +472,12 @@ export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWor
     );
   }
 
-  // ── 1 & 3. DIVISIONAL OVERVIEW & CROSS-DIVISIONAL COMPARISON ─────────────────
+  // ── 1. CROSS-DIVISIONAL COMPARISON & VIMSHOPAKA BALA ─────────────────────────
+  const activeSchemeRec = asRec(vimSchemes[selectedScheme]);
+  const scoresByPlanet = asRec(activeSchemeRec.scoresByPlanet);
+  const missingDivs = asArr<string>(activeSchemeRec.missingDivisions);
+  const hasSchemeData = Object.keys(scoresByPlanet).length > 0;
+
   return (
     <div className="space-y-5">
       {quickNav}
@@ -465,8 +503,89 @@ export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWor
           columns={d1D9Columns}
           getRowKey={(r) => String(r.planet)}
           onRowClick={(r) => onInspectEntity(String(r.entityRef))}
-          caption="Rashi (D1) vs Navamsa (D9) Divisional Congruence — Click any planet to inspect its full harmonic dignity."
+          caption="Rashi (D1), Navamsa (D9) & Dashamsa (D10) Congruence — Click any planet to inspect its full harmonic dignity."
         />
+
+        {/* Vimshopaka Bala Multi-Scheme Breakdown */}
+        <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-4 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="min-w-0 flex-1">
+              <h3 className="ci-display text-[17px] font-semibold text-[#302E29]">
+                <JyotishTerm term="Vimshopaka">Vimshopaka Bala</JyotishTerm> Multi-Scheme Breakdown
+              </h3>
+              <p className="text-[#716B60]">
+                Weighted harmonic dignity across classical Parashari division groupings (scale / 20.0)
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-1 bg-[#EBE5DA] p-1 rounded-xl">
+              {(['shadvarga', 'saptavargiya', 'dashavargiya', 'shodashavarga'] as const).map((sc) => (
+                <button
+                  key={sc}
+                  type="button"
+                  onClick={() => setSelectedScheme(sc)}
+                  className={`rounded-lg px-2.5 py-1 text-[11px] font-medium capitalize cursor-pointer ${
+                    selectedScheme === sc
+                      ? 'bg-[#FDFBF7] text-[#302E29] shadow-xs'
+                      : 'text-[#716B60]'
+                  }`}
+                >
+                  {sc}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {!hasSchemeData ? (
+            <div className="rounded-2xl bg-[#F7F4EE] p-4 flex flex-wrap items-center justify-between gap-2">
+              <AvailabilityStateBadge
+                state="missing_input"
+                label={`${humanize(selectedScheme)} Divisions Missing`}
+                compact
+              />
+              <span className="text-[#716B60]">
+                {missingDivs.length > 0
+                  ? `Requires missing charts: ${missingDivs.join(', ')}`
+                  : 'Summary ratios shown in the matrix above.'}
+              </span>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              {Object.entries(scoresByPlanet).map(([planet, rawScore]) => {
+                const sc = asRec(rawScore);
+                const total = asNum(sc.totalPoints ?? sc.score ?? rawScore);
+                const ratio = asNum(sc.ratio) ?? (total !== null ? total / 20 : null);
+                const pct = ratio !== null ? Math.round(ratio * 100) : null;
+                return (
+                  <button
+                    key={planet}
+                    type="button"
+                    onClick={() => onInspectEntity(`planet:${planet}`)}
+                    className="rounded-2xl bg-[#F7F4EE] p-3.5 text-left hover:bg-[#E9DDC7]/50 cursor-pointer space-y-1.5"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-[#302E29] min-w-0 flex-1 truncate">
+                        {GRAHA_SYMBOLS[planet] || ''} {planet}
+                      </span>
+                      <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums font-semibold text-[#A68B5E] whitespace-nowrap shrink-0">
+                        {total !== null ? `${total.toFixed(2)} / 20` : pct !== null ? `${pct}%` : '—'}
+                      </span>
+                    </div>
+                    <div className="h-1.5 w-full rounded-full bg-[#DED6C8] overflow-hidden">
+                      {pct !== null && (
+                        <div
+                          className={`h-full rounded-full ${
+                            pct >= 70 ? 'bg-[#477D64]' : pct >= 50 ? 'bg-[#B99A53]' : 'bg-[#C47C6E]'
+                          }`}
+                          style={{ width: `${Math.max(5, pct)}%` }}
+                        />
+                      )}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
 
         {/* Complete 16-Shodashvarga Catalog with Honest Missingness */}
         <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3 text-xs">

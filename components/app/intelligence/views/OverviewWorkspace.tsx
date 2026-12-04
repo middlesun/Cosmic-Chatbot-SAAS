@@ -44,9 +44,9 @@ const OVERVIEW_TABS: Array<{
   label: string;
 }> = [
   { pillar: 'overview', view: 'chart-intelligence-overview', label: 'Overview' },
-  { pillar: 'overview', view: 'natal-structural-signature', label: 'Structural Signature' },
-  { pillar: 'overview', view: 'chart-highlights-contrasts', label: 'Highlights & Contrasts' },
-  { pillar: 'overview', view: 'data-coverage-reliability', label: 'Coverage & Reliability' },
+  { pillar: 'structural', view: 'dominant-planetary-cores', label: 'Structural Signature' },
+  { pillar: 'evidence', view: 'conflict-reconciliation', label: 'Highlights & Contrasts' },
+  { pillar: 'evidence', view: 'birth-data-dependability', label: 'Coverage & Reliability' },
 ];
 
 export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
@@ -739,7 +739,7 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
               </h3>
               <button
                 type="button"
-                onClick={() => onNavigateView('overview', 'data-coverage-reliability')}
+                onClick={() => onNavigateView('evidence', 'birth-data-dependability')}
                 className="text-xs font-medium text-[#A68B5E] hover:text-[#302E29] cursor-pointer"
               >
                 Coverage Audit →
@@ -870,10 +870,10 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
             </div>
             <button
               type="button"
-              onClick={() => onNavigateView('timing', 'multi-clock-comparison')}
+              onClick={() => onNavigateView('timing', 'current-period-overview')}
               className="text-xs font-medium text-[#B8965A] hover:text-[#F4EFE6] transition-colors cursor-pointer"
             >
-              Open Multi-Clock Timeline →
+              Open Current Period &amp; Gochar →
             </button>
           </div>
           {tracks.length > 0 && (
@@ -931,7 +931,7 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
 
         <button
           type="button"
-          onClick={() => onNavigateView('overview', 'data-coverage-reliability')}
+          onClick={() => onNavigateView('evidence', 'birth-data-dependability')}
           className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-4 text-left hover:border-[#A68B5E] transition-colors cursor-pointer flex flex-col justify-between"
         >
           <p className="text-[11px] uppercase tracking-wider text-[#716B60]">Robust Core Signals</p>
@@ -969,7 +969,7 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
             </div>
             <button
               type="button"
-              onClick={() => onNavigateView('overview', 'chart-highlights-contrasts')}
+              onClick={() => onNavigateView('evidence', 'conflict-reconciliation')}
               className="text-xs font-medium text-[#A68B5E] hover:text-[#302E29] cursor-pointer"
             >
               Inspect Full Contrast Ledger →
@@ -1051,6 +1051,213 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
           </div>
         </section>
       )}
+
+      {/* Enriched Showcase Parity: Capacity Rankings, Governance Hubs, Discoveries & D1/D9 Contrasts */}
+      {(() => {
+        const shadbalaRankings = asArr(data.shadbalaRankings);
+        const excludedNodes = asArr<string>(data.shadowNodesExcluded);
+        const governanceHubs = asArr(data.structuralGovernanceHubs);
+        const houseExtremes = asRec(data.houseExtremes);
+        const d1VsD9Contrasts = asArr(data.d1VsD9Contrasts);
+        const rankedDiscoveries = asArr(data.rankedDiscoveries);
+        const structProfile = asRec(data.chartStructureProfile);
+
+        if (
+          shadbalaRankings.length === 0 &&
+          governanceHubs.length === 0 &&
+          rankedDiscoveries.length === 0 &&
+          d1VsD9Contrasts.length === 0
+        ) {
+          return null;
+        }
+
+        const highestSav = asRec(houseExtremes.highestSav);
+        const lowestSav = asRec(houseExtremes.lowestSav);
+
+        return (
+          <div className="space-y-4">
+            {(shadbalaRankings.length > 0 || governanceHubs.length > 0) && (
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                {shadbalaRankings.length > 0 && (
+                  <section className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <h3 className="ci-display text-[17px] font-semibold text-[#302E29]">
+                          Planetary Capacity Rankings
+                        </h3>
+                        <p className="text-[11px] text-[#716B60]">
+                          Shadbala relative to classical BPHS minimum · Capacity ≠ outcome
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => onNavigateView('planets', 'planetary-comparison-matrix')}
+                        className="text-xs font-medium text-[#A68B5E] hover:text-[#302E29] cursor-pointer shrink-0"
+                      >
+                        Full Matrix →
+                      </button>
+                    </div>
+                    <div className="space-y-2 text-xs">
+                      {shadbalaRankings.map((row) => {
+                        const planet = String(row.planet || 'Planet');
+                        const ratio = asNum(row.bphsRatio) ?? 0;
+                        const pct = Math.min(100, Math.round((ratio / 2.0) * 100));
+                        return (
+                          <button
+                            key={planet}
+                            type="button"
+                            onClick={() => onInspectEntity(`planet:${planet}`)}
+                            className="w-full text-left space-y-1 hover:bg-[#F7F4EE] rounded-lg px-2 py-1 transition-colors cursor-pointer"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-medium text-[#302E29]">
+                                {planet}
+                                {row.d1Dignity ? (
+                                  <span className="ml-1.5 text-[11px] text-[#716B60] capitalize">
+                                    · {humanize(row.d1Dignity)}
+                                  </span>
+                                ) : null}
+                              </span>
+                              <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums font-semibold text-[#302E29]">
+                                {ratio.toFixed(2)}×
+                              </span>
+                            </div>
+                            <div className="h-1.5 w-full rounded-full bg-[#EBE5DA] overflow-hidden">
+                              <div
+                                className={`h-full rounded-full ${
+                                  ratio >= 1 ? 'bg-[#477D64]' : 'bg-[#A65349]'
+                                }`}
+                                style={{ width: `${Math.max(8, pct)}%` }}
+                              />
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                    {excludedNodes.length > 0 && (
+                      <p className="text-[11px] text-[#716B60] border-t border-[#DED6C8] pt-2">
+                        Shadow nodes ({excludedNodes.join(', ')}) are evaluated on their own 7D nodal axis and never fabricated in Shadbala.
+                      </p>
+                    )}
+                  </section>
+                )}
+
+                <section className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <h3 className="ci-display text-[17px] font-semibold text-[#302E29]">
+                        Structural Governance Hubs &amp; SAV Extremes
+                      </h3>
+                      <p className="text-[11px] text-[#716B60]">
+                        Dual-house lordship bridges &amp; Ashtakavarga concentration
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onNavigateView('structural', 'dominant-planetary-cores')}
+                      className="text-xs font-medium text-[#A68B5E] hover:text-[#302E29] cursor-pointer shrink-0"
+                    >
+                      Chart Structure →
+                    </button>
+                  </div>
+                  <div className="space-y-2 text-xs">
+                    {governanceHubs.slice(0, 4).map((hub, idx) => {
+                      const planet = String(hub.planet || 'Planet');
+                      const houses = asArr<number>(hub.ruledHouses);
+                      return (
+                        <button
+                          key={`${planet}-${idx}`}
+                          type="button"
+                          onClick={() => onInspectEntity(`planet:${planet}`)}
+                          className="w-full rounded-xl bg-[#F7F4EE] px-3 py-2 flex items-center justify-between gap-2 text-left hover:border-[#A68B5E] border border-transparent cursor-pointer"
+                        >
+                          <span className="font-semibold text-[#302E29]">{planet}</span>
+                          <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[11px] text-[#716B60]">
+                            Governs {houses.map((h) => `H${h}`).join(' + ')}
+                            {hub.placedInHouse ? ` · Placed H${String(hub.placedInHouse)}` : ''}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {(highestSav.houseNumber != null || lowestSav.houseNumber != null || Object.keys(structProfile).length > 0) && (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1 text-[11px]">
+                      {highestSav.houseNumber != null && (
+                        <button
+                          type="button"
+                          onClick={() => onInspectEntity(`house:${String(highestSav.houseNumber)}`)}
+                          className="rounded-xl border border-[#DED6C8] bg-[#FAF7F2] px-3 py-2 text-left hover:border-[#A68B5E] cursor-pointer"
+                        >
+                          <span className="text-[#716B60] block">Peak SAV House</span>
+                          <span className="font-semibold text-[#477D64]">
+                            H{String(highestSav.houseNumber)} · {String(highestSav.savBindus ?? '—')} pt
+                          </span>
+                        </button>
+                      )}
+                      {lowestSav.houseNumber != null && (
+                        <button
+                          type="button"
+                          onClick={() => onInspectEntity(`house:${String(lowestSav.houseNumber)}`)}
+                          className="rounded-xl border border-[#DED6C8] bg-[#FAF7F2] px-3 py-2 text-left hover:border-[#A68B5E] cursor-pointer"
+                        >
+                          <span className="text-[#716B60] block">Lowest SAV House</span>
+                          <span className="font-semibold text-[#A65349]">
+                            H{String(lowestSav.houseNumber)} · {String(lowestSav.savBindus ?? '—')} pt
+                          </span>
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </section>
+              </div>
+            )}
+
+            {(rankedDiscoveries.length > 0 || d1VsD9Contrasts.length > 0) && (
+              <section className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="ci-display text-[17px] font-semibold text-[#302E29]">
+                    Key Analytical Discoveries &amp; D1/D9 Contrasts
+                  </h3>
+                  {d1VsD9Contrasts.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => onNavigateView('divisional', 'reinforcement-contradictions')}
+                      className="text-xs font-medium text-[#A68B5E] hover:text-[#302E29] cursor-pointer"
+                    >
+                      Inspect D1 vs D9 Contrasts ({d1VsD9Contrasts.length}) →
+                    </button>
+                  )}
+                </div>
+                {rankedDiscoveries.length > 0 && (
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                    {rankedDiscoveries.slice(0, 5).map((disc, idx) => {
+                      const ref = String(disc.entityRef || 'ascendant:Ascendant');
+                      return (
+                        <button
+                          key={String(disc.discoveryId || idx)}
+                          type="button"
+                          onClick={() => onInspectEntity(ref)}
+                          className="rounded-2xl border border-[#DED6C8] bg-[#F7F4EE] p-3.5 text-left hover:border-[#A68B5E] cursor-pointer space-y-1"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-semibold text-[#302E29]">
+                              {String(disc.title || 'Chart Signal')}
+                            </span>
+                            <ArrowUpRight className="h-3.5 w-3.5 text-[#A68B5E] shrink-0" />
+                          </div>
+                          <p className="text-[11px] text-[#5C5449] leading-snug">
+                            {humanizeCopyText(String(disc.summary || ''), effectiveLabMode)}
+                          </p>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+            )}
+          </div>
+        );
+      })()}
 
       {/* 9 Life Domains Pulse Grid */}
       <section className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-4">

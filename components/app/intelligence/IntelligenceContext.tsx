@@ -56,6 +56,16 @@ interface IntelligenceContextValue {
     ephemerisStatus?: string;
     message?: string;
   }>;
+  comparedEntities: string[];
+  setComparedEntities: (refs: string[]) => void;
+  toggleComparedEntity: (entityRef: string) => void;
+  clearComparedEntities: () => void;
+  focusedHouse: number | null;
+  setFocusedHouse: (houseNumber: number | null) => void;
+  focusedDomain: string | null;
+  setFocusedDomain: (domainId: string | null) => void;
+  timeHorizonPreset: 'current' | '1y' | '5y' | 'full_md';
+  setTimeHorizonPreset: (preset: 'current' | '1y' | '5y' | 'full_md') => void;
 }
 
 const IntelligenceContext = createContext<IntelligenceContextValue | undefined>(undefined);
@@ -98,7 +108,37 @@ export const IntelligenceProvider: React.FC<{
     profilesRef.current = profiles;
   }, [profiles]);
 
-  // Clear stale summary when switching profiles so old chart data never bleeds into the new profile view
+  // Shared comparative & focal state preserved across workspace switches
+  const [comparedEntities, setComparedEntitiesState] = useState<string[]>([]);
+  const [focusedHouse, setFocusedHouse] = useState<number | null>(null);
+  const [focusedDomain, setFocusedDomain] = useState<string | null>(null);
+  const [timeHorizonPreset, setTimeHorizonPreset] = useState<'current' | '1y' | '5y' | 'full_md'>('current');
+  const prevProfileIdRef = useRef<string>(activeProfileId);
+
+  const setComparedEntities = useCallback((refs: string[]) => {
+    const clean = Array.from(new Set(refs.map((r) => r.trim()).filter(Boolean))).slice(0, 3);
+    setComparedEntitiesState(clean);
+  }, []);
+
+  const toggleComparedEntity = useCallback((entityRef: string) => {
+    const clean = entityRef.trim();
+    if (!clean) return;
+    setComparedEntitiesState((prev) => {
+      if (prev.includes(clean)) {
+        return prev.filter((item) => item !== clean);
+      }
+      if (prev.length >= 3) {
+        return [...prev.slice(1), clean];
+      }
+      return [...prev, clean];
+    });
+  }, []);
+
+  const clearComparedEntities = useCallback(() => {
+    setComparedEntitiesState([]);
+  }, []);
+
+  // Clear stale summary and comparative focus when switching to a different profile
   useEffect(() => {
     setSummary((prev) => {
       if (!activeProfileId) return null;
@@ -107,6 +147,12 @@ export const IntelligenceProvider: React.FC<{
     });
     setSummaryError(null);
     setRefreshError(null);
+    if (prevProfileIdRef.current !== activeProfileId) {
+      prevProfileIdRef.current = activeProfileId;
+      setComparedEntitiesState([]);
+      setFocusedHouse(null);
+      setFocusedDomain(null);
+    }
   }, [activeProfileId]);
 
   // Contextual Inspector state
@@ -551,6 +597,16 @@ export const IntelligenceProvider: React.FC<{
       closeInspector,
       runLabProviderDiff,
       acquireTransits,
+      comparedEntities,
+      setComparedEntities,
+      toggleComparedEntity,
+      clearComparedEntities,
+      focusedHouse,
+      setFocusedHouse,
+      focusedDomain,
+      setFocusedDomain,
+      timeHorizonPreset,
+      setTimeHorizonPreset,
     }),
     [
       profiles,
@@ -585,6 +641,13 @@ export const IntelligenceProvider: React.FC<{
       closeInspector,
       runLabProviderDiff,
       acquireTransits,
+      comparedEntities,
+      setComparedEntities,
+      toggleComparedEntity,
+      clearComparedEntities,
+      focusedHouse,
+      focusedDomain,
+      timeHorizonPreset,
     ]
   );
 

@@ -41,9 +41,11 @@ const DOMAIN_TABS: Array<{
   { pillar: 'domains', view: 'relationship-matrix', label: 'Relationships' },
   { pillar: 'domains', view: 'family-children', label: 'Family' },
   { pillar: 'domains', view: 'education-knowledge', label: 'Education' },
-  { pillar: 'domains', view: 'health-vitality', label: 'Health & Vitality' },
+  { pillar: 'domains', view: 'creativity-expression', label: 'Creativity' },
   { pillar: 'domains', view: 'property-assets', label: 'Property & Assets' },
+  { pillar: 'domains', view: 'social-influence', label: 'Social & Networks' },
   { pillar: 'domains', view: 'spirituality-transformation', label: 'Spirituality' },
+  { pillar: 'domains', view: 'health-vitality', label: 'Health & Vitality' },
 ];
 
 const LENS_TO_DOMAIN_ID: Readonly<Record<string, string>> = {
@@ -66,7 +68,14 @@ export const LifeDomainsWorkspace: React.FC<LifeDomainsWorkspaceProps> = ({
   onInspectEntity,
   onNavigateView,
 }) => {
-  const { activeProfileId, getCachedSlice, loadSlice, isLabMode } = useIntelligence();
+  const {
+    activeProfileId,
+    getCachedSlice,
+    loadSlice,
+    isLabMode,
+    focusedDomain: ctxFocusedDomain,
+    setFocusedDomain,
+  } = useIntelligence();
   const activeViewId = destination?.id || 'life-domain-overview';
   const presetLens = String(destination?.presetLens || '').toLowerCase();
 
@@ -76,21 +85,31 @@ export const LifeDomainsWorkspace: React.FC<LifeDomainsWorkspaceProps> = ({
     [data.domainPlanetMatrix]
   );
 
-  // Local override when user clicks 'creativity' or 'social_influence' from All 9 Domains ribbon
+  // Sync selectedDomainId with explicit presetLens or shared IntelligenceContext focusedDomain
   const [selectedDomainId, setSelectedDomainId] = useState<string | null>(() => {
-    if (!presetLens || presetLens === 'health') return null;
-    return LENS_TO_DOMAIN_ID[presetLens] || null;
+    if (presetLens && presetLens !== 'health') {
+      return LENS_TO_DOMAIN_ID[presetLens] || null;
+    }
+    return ctxFocusedDomain || null;
   });
 
   useEffect(() => {
-    if (!presetLens) {
+    if (presetLens === 'health') {
       setSelectedDomainId(null);
-    } else if (presetLens === 'health') {
-      setSelectedDomainId(null);
-    } else {
-      setSelectedDomainId(LENS_TO_DOMAIN_ID[presetLens] || null);
+      setFocusedDomain(null);
+    } else if (presetLens && LENS_TO_DOMAIN_ID[presetLens]) {
+      const mapped = LENS_TO_DOMAIN_ID[presetLens];
+      setSelectedDomainId(mapped);
+      setFocusedDomain(mapped);
+    } else if (!presetLens) {
+      setSelectedDomainId(ctxFocusedDomain);
     }
-  }, [presetLens, activeViewId]);
+  }, [presetLens, activeViewId, ctxFocusedDomain, setFocusedDomain]);
+
+  const handleSelectDomain = (nextId: string | null) => {
+    setSelectedDomainId(nextId);
+    setFocusedDomain(nextId);
+  };
 
   // For composite/sub-domain lenses (health-vitality -> H1/H6/H8 + Sun; property-assets -> H4/D4), load houses/planets/vargas silently
   const housesSlice = getCachedSlice('houses');
@@ -420,7 +439,7 @@ export const LifeDomainsWorkspace: React.FC<LifeDomainsWorkspaceProps> = ({
           {selectedDomainId && (
             <button
               type="button"
-              onClick={() => setSelectedDomainId(null)}
+              onClick={() => handleSelectDomain(null)}
               className="text-[#A68B5E] hover:text-[#302E29] font-medium cursor-pointer"
             >
               Show All 9 Domains Overview
@@ -435,7 +454,7 @@ export const LifeDomainsWorkspace: React.FC<LifeDomainsWorkspaceProps> = ({
               <button
                 key={dId}
                 type="button"
-                onClick={() => setSelectedDomainId(isSelected ? null : dId)}
+                onClick={() => handleSelectDomain(isSelected ? null : dId)}
                 className={`rounded-xl px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
                   isSelected
                     ? 'bg-[#37342E] text-[#F7F4EE]'
@@ -593,7 +612,7 @@ export const LifeDomainsWorkspace: React.FC<LifeDomainsWorkspaceProps> = ({
                     </span>
                     <button
                       type="button"
-                      onClick={() => setSelectedDomainId('wealth')}
+                      onClick={() => handleSelectDomain('wealth')}
                       className="text-[#A68B5E] hover:text-[#302E29] font-medium cursor-pointer"
                     >
                       Focus Wealth Workspace →
@@ -689,7 +708,7 @@ export const LifeDomainsWorkspace: React.FC<LifeDomainsWorkspaceProps> = ({
                     <div className="flex items-center gap-1.5 shrink-0">
                       <button
                         type="button"
-                        onClick={() => setSelectedDomainId(id)}
+                        onClick={() => handleSelectDomain(id)}
                         className="rounded-lg border border-[#DED6C8] bg-[#F7F4EE] px-2.5 py-1 text-[11px] font-medium text-[#302E29] hover:border-[#A68B5E] cursor-pointer"
                       >
                         {isFocused ? 'Focused' : 'Focus'}

@@ -44,11 +44,9 @@ const ASCENDANT_TABS: Array<{
   view: ChartIntelligenceViewId;
   label: string;
 }> = [
-  { pillar: 'ascendant', view: 'ascendant-profile', label: 'Ascendant Profile' },
-  { pillar: 'ascendant', view: 'lagnesh-analysis', label: 'Lagnesh Analysis' },
+  { pillar: 'ascendant', view: 'ascendant-profile', label: 'Ascendant & Lagnesh' },
   { pillar: 'ascendant', view: 'ascendant-health', label: 'Ascendant Health' },
   { pillar: 'ascendant', view: 'kendra-trikona-architecture', label: 'Kendra & Trikona' },
-  { pillar: 'ascendant', view: 'sun-moon-ascendant-comparison', label: 'Sun–Moon–Ascendant' },
 ];
 
 export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorkspaceProps> = ({
@@ -65,7 +63,11 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
 
   const needsAscSlice = activeDestId === 'sun-moon-ascendant-comparison';
   const needsPlanetsSlice =
-    activeDestId === 'lagnesh-analysis' || activeDestId === 'sun-moon-ascendant-comparison';
+    activeDestId === 'ascendant-profile' ||
+    activeDestId === 'lagnesh-analysis' ||
+    activeDestId === 'sun-moon-ascendant-comparison';
+  const needsOverviewSlice =
+    activeDestId === 'ascendant-profile' || activeDestId === 'sun-moon-ascendant-comparison';
 
   useEffect(() => {
     if (needsAscSlice && !getCachedSlice('ascendant')) {
@@ -74,16 +76,22 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
     if (needsPlanetsSlice && !getCachedSlice('planets')) {
       void loadSlice('planets');
     }
-  }, [getCachedSlice, loadSlice, needsAscSlice, needsPlanetsSlice]);
+    if (needsOverviewSlice && !getCachedSlice('overview')) {
+      void loadSlice('overview');
+    }
+  }, [getCachedSlice, loadSlice, needsAscSlice, needsOverviewSlice, needsPlanetsSlice]);
 
   const cachedAsc = needsAscSlice ? getCachedSlice('ascendant') : null;
   const ascData = needsAscSlice ? asRec(cachedAsc?.data) : data;
   const planetsData = asRec(getCachedSlice('planets')?.data);
   const classicalPlanets = asArr(planetsData.classicalPlanets);
+  const overviewData = asRec(getCachedSlice('overview')?.data);
 
   // Extract Ascendant slice fields cleanly
   const ascRec = asRec(ascData.ascendant);
-  const overviewAnchors = asRec(data.anchors);
+  const overviewAnchors = asRec(
+    Object.keys(asRec(data.anchors)).length > 0 ? data.anchors : overviewData.anchors
+  );
   const ascSign = String(
     ascRec.sign || asRec(overviewAnchors.ascendant).sign || '—'
   );
@@ -733,8 +741,57 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
     );
   }
 
-  // ── 1 & 3. ASCENDANT PROFILE & ASCENDANT HEALTH (8D AHI Vector + 1H + Boundaries) ──
+  // ── 1 & 3. ASCENDANT PROFILE & ASCENDANT HEALTH (8D AHI Vector + Lagnesh + Triad) ──
   const isHealthView = activeDestId === 'ascendant-health';
+  const lagneshFull = classicalPlanets.find((p) => String(p.planet) === lagneshName);
+  const lagneshSb = asRec(lagneshFull?.shadbala);
+  const lagneshRatio = asNum(q02LagneshRef.capacityUncappedRatio ?? lagneshSb.bphsUncappedRatio);
+  const lagneshTotalRupas = asNum(lagneshSb.totalRupas);
+  const lagneshSurplus = asNum(q02LagneshRef.surplusOrDeficitRupas);
+  const lagneshOtherHouses = asArr<number>(lagneshCtx.otherGovernedHouses);
+
+  const sunAnchor = asRec(overviewAnchors.sun);
+  const moonAnchor = asRec(overviewAnchors.moon);
+  const ascAnchor = asRec(overviewAnchors.ascendant);
+  const sunProfile = classicalPlanets.find((p) => String(p.planet) === 'Sun');
+  const moonProfile = classicalPlanets.find((p) => String(p.planet) === 'Moon');
+  const refFrameworkComp = asRec(ascData.referenceFrameworks);
+  const moonRef = asRec(ascData.moonReferenceFoundation);
+  const sunRef = asRec(ascData.sunReferenceFoundation);
+  const triadItems = [
+    {
+      title: 'Udaya Lagna (Ascendant)',
+      subtitle: 'Life Vessel & Horizon Anchor',
+      sign: String(ascAnchor.sign || ascSign),
+      dms: String(ascAnchor.dms || ascDms),
+      nakshatra: String(ascAnchor.nakshatra || ascNakshatra),
+      lord: lagneshName,
+      houseLabel: 'House 1 Reference',
+      entityRef: 'ascendant:Ascendant',
+    },
+    {
+      title: 'Chandra Lagna (Moon)',
+      subtitle: 'Mind & Dasha Anchor',
+      sign: String(moonAnchor.sign || moonRef.moonSign || asRec(moonProfile?.positions).sign || '—'),
+      dms: String(moonAnchor.dms || asRec(moonProfile?.positions).dms || '—'),
+      nakshatra: String(moonAnchor.nakshatra || asRec(moonProfile?.positions).nakshatra || '—'),
+      lord: String(moonRef.moonSignLord || getSignMeta(moonAnchor.sign)?.lord || '—'),
+      houseLabel: `D1 H${String(moonAnchor.house ?? asRec(moonProfile?.positions).d1House ?? '—')}`,
+      entityRef: 'planet:Moon',
+    },
+    {
+      title: 'Surya Lagna (Sun)',
+      subtitle: 'Vitality & Dharma Frame',
+      sign: String(sunAnchor.sign || sunRef.sunSign || asRec(sunProfile?.positions).sign || '—'),
+      dms: String(sunAnchor.dms || asRec(sunProfile?.positions).dms || '—'),
+      nakshatra: String(sunAnchor.nakshatra || asRec(sunProfile?.positions).nakshatra || '—'),
+      lord: String(sunRef.sunSignLord || getSignMeta(sunAnchor.sign)?.lord || '—'),
+      houseLabel: `D1 H${String(sunAnchor.house ?? asRec(sunProfile?.positions).d1House ?? '—')}`,
+      entityRef: 'planet:Sun',
+    },
+  ];
+  const triadReinforcements = asArr<string>(refFrameworkComp.crossReferenceReinforcements);
+  const triadContrasts = asArr<string>(refFrameworkComp.crossReferenceContrasts);
 
   return (
     <div className="space-y-5">
@@ -767,6 +824,181 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
               blockedReason={typeof labAsc.blockedReason === 'string' ? labAsc.blockedReason : null}
               onInspectOar={onInspectEntity}
             />
+          )}
+
+          {/* Lagnesh Placement, Alignment & 5D PHI (prominent on Ascendant & Lagnesh Profile) */}
+          {!isHealthView && (
+            <div className="space-y-4">
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3 text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="ci-display text-[17px] font-semibold text-[#302E29]">
+                      Lagnesh Placement &amp; Capacity ({lagneshName})
+                    </h3>
+                    {lagneshName !== '—' && (
+                      <button
+                        type="button"
+                        onClick={() => onInspectEntity(`planet:${lagneshName}`)}
+                        className="text-xs font-medium text-[#A68B5E] hover:text-[#302E29] cursor-pointer"
+                      >
+                        Inspect {lagneshName} →
+                      </button>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="rounded-2xl bg-[#F7F4EE] p-3">
+                      <p className="text-[11px] text-[#716B60]">Sign &amp; Dignity</p>
+                      <p className="font-medium text-[#302E29] mt-0.5">
+                        {String(lagneshCtx.sign || asRec(lagneshFull?.positions).sign || '—')} ·{' '}
+                        {String(lagneshCtx.dignityLabel || asRec(lagneshFull?.positions).d1Dignity || 'Baseline')}
+                      </p>
+                    </div>
+                    <div className="rounded-2xl bg-[#F7F4EE] p-3">
+                      <p className="text-[11px] text-[#716B60]">Whole-Sign / Bhava Chalit</p>
+                      <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums font-medium text-[#302E29] mt-0.5">
+                        H{String(lagneshCtx.wholeSignHouse ?? '—')} / H{String(lagneshCtx.bhavaChalitHouse ?? '—')}
+                      </p>
+                    </div>
+                    <div className="rounded-2xl bg-[#F7F4EE] p-3">
+                      <p className="text-[11px] text-[#716B60]">Shadbala vs BPHS Min</p>
+                      <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums font-medium text-[#302E29] mt-0.5">
+                        {lagneshTotalRupas != null
+                          ? `${lagneshTotalRupas.toFixed(2)}R`
+                          : lagneshRatio != null
+                          ? `${lagneshRatio.toFixed(2)}× BPHS`
+                          : '—'}
+                        {lagneshSurplus != null ? ` (${lagneshSurplus >= 0 ? '+' : ''}${lagneshSurplus.toFixed(2)}R)` : ''}
+                      </p>
+                    </div>
+                    <div className="rounded-2xl bg-[#F7F4EE] p-3">
+                      <p className="text-[11px] text-[#716B60]">Dispositor &amp; Lordship</p>
+                      <p className="font-medium text-[#302E29] mt-0.5">
+                        {String(lagneshCtx.dispositor || '—')}
+                        {lagneshOtherHouses.length > 0 ? ` · H${lagneshOtherHouses.join(', H')}` : ''}
+                      </p>
+                    </div>
+                  </div>
+                  {lagneshClasses.length > 0 && (
+                    <div className="flex flex-wrap gap-2 pt-1 text-[11px] text-[#302E29]">
+                      {lagneshClasses.slice(0, 3).map((cl, idx) => (
+                        <span key={idx} className="rounded-lg bg-[#F7F4EE] px-2.5 py-1 capitalize">
+                          ◆ {humanize(cl)}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3 text-xs">
+                  <h3 className="ci-display text-[17px] font-semibold text-[#302E29]">
+                    Ascendant ↔ Lagnesh Alignment Pathways
+                  </h3>
+                  <DualChannelComparator
+                    mode="support_constraint"
+                    isLabMode={Boolean(isLabMode)}
+                    supportLabel="Direct & Indirect Alignment"
+                    supportValue={directSupports.length + indirectSupports.length}
+                    supportSummary={humanizeCopyText(
+                      [...directSupports, ...indirectSupports].slice(0, 2).join(' · ') ||
+                        'Baseline ruler link preserved',
+                      Boolean(isLabMode)
+                    )}
+                    constraintLabel="Qualified Constraints"
+                    constraintValue={qualifiedConstraints.length}
+                    constraintSummary={humanizeCopyText(
+                      qualifiedConstraints.slice(0, 2).join(' · ') ||
+                        'No structural alignment friction flagged',
+                      Boolean(isLabMode)
+                    )}
+                    maxValue={Math.max(2, directSupports.length + indirectSupports.length, qualifiedConstraints.length)}
+                  />
+                  {alignmentPathways.length > 0 && (
+                    <div className="space-y-1.5 pt-1">
+                      {alignmentPathways.slice(0, 3).map((pw, idx) => (
+                        <div key={idx} className="rounded-xl bg-[#F7F4EE] px-3 py-2">
+                          <span className="font-medium text-[#302E29]">
+                            {String(pw.targetFoundationalProperty || pw.pathwayId)}
+                          </span>
+                          <span className="text-[#716B60]">
+                            {' '}
+                            · {asArr<string>(pw.relationshipTypes).map(humanize).join(', ')}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {lagneshFull && asArr(lagneshFull.phiDimensions).length > 0 && (
+                <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5">
+                  <VectorAxisStrip
+                    title={`${lagneshName} (Lagnesh) 5D Planetary Health Profile`}
+                    isLabMode={Boolean(isLabMode)}
+                    axes={asArr(lagneshFull.phiDimensions).map((d) => ({
+                      id: String(d.dimensionId),
+                      label: String(d.dimensionKey || d.dimensionId),
+                      value: asNum(d.scalarValue),
+                      displayValue: typeof d.displayValue === 'string' ? d.displayValue : null,
+                      state: (d.measurementState as VectorAxisItem['state']) || 'measured',
+                      trustCeiling: String(d.trustCeiling || 'usable'),
+                      detail: humanizeCopyText(d.detailSummary || '', Boolean(isLabMode)),
+                    }))}
+                    onSelectAxis={() => onInspectEntity(`planet:${lagneshName}`)}
+                  />
+                </div>
+              )}
+
+              {/* Sun-Moon-Ascendant Threefold Reference Triad */}
+              <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="ci-display text-[17px] font-semibold text-[#302E29]">
+                    Udaya · Chandra · Surya Reference Triad
+                  </h3>
+                  <span className="text-[11px] text-[#716B60]">
+                    Distinct reference frames preserved without vote averaging
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                  {triadItems.map((item) => (
+                    <button
+                      key={item.entityRef}
+                      type="button"
+                      onClick={() => onInspectEntity(item.entityRef)}
+                      className="rounded-2xl border border-[#DED6C8] bg-[#F7F4EE] p-4 text-left hover:border-[#A68B5E] transition-colors cursor-pointer space-y-1"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[10.5px] uppercase tracking-wider text-[#A68B5E] font-semibold">
+                          {item.title}
+                        </span>
+                        <ArrowUpRight className="h-3.5 w-3.5 text-[#A68B5E] shrink-0" />
+                      </div>
+                      <p className="ci-display text-[20px] font-semibold text-[#302E29]">
+                        {formatShortSign(item.sign)} · {item.sign}
+                      </p>
+                      <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[11px] text-[#716B60]">
+                        {item.dms} · {item.nakshatra} · {item.houseLabel}
+                      </p>
+                      <p className="text-[11px] text-[#5C5449]">Ruler: {item.lord}</p>
+                    </button>
+                  ))}
+                </div>
+                {(triadReinforcements.length > 0 || triadContrasts.length > 0) && (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
+                    {triadReinforcements.length > 0 && (
+                      <div className="rounded-2xl bg-[#477D64]/[0.06] p-3 text-[11.5px] text-[#2D6A4F]">
+                        ✓ {triadReinforcements[0]}
+                      </div>
+                    )}
+                    {triadContrasts.length > 0 && (
+                      <div className="rounded-2xl bg-[#EBE5DA]/70 p-3 text-[11.5px] text-[#5C5449]">
+                        ◐ {triadContrasts[0]}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
           )}
 
           {/* 8-Dimensional AHI Vector */}

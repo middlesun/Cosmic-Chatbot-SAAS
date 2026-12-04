@@ -117,7 +117,7 @@ const VEDIC_RING_GLYPHS = [
   '\u2653\uFE0E',
 ] as const;
 
-function renderShowcaseIcon(icon: ShowcaseIconKey, className = 'h-4 w-4') {
+export function renderShowcaseIcon(icon: ShowcaseIconKey, className = 'h-4 w-4') {
   switch (icon) {
     case 'activity':
       return <Activity className={className} aria-hidden="true" />;
@@ -267,6 +267,8 @@ const PlatformShowcaseSection: React.FC<PlatformShowcaseSectionProps> = ({
   const activeItem = PLATFORM_SHOWCASE_ITEMS[activeIndex] || PLATFORM_SHOWCASE_ITEMS[0];
   const customBannerSrc = SHOWCASE_BANNER_OVERRIDES[activeItem.id];
   const activeBannerSrc = customBannerSrc || observatoryBannerImg;
+  const isCompactTopBanner =
+    activeItem.layout === 'capability_grid' || activeItem.layout === 'temporal_split';
 
   const resetShowcasePosition = () => {
     if (typeof window === 'undefined') return;
@@ -362,45 +364,67 @@ const PlatformShowcaseSection: React.FC<PlatformShowcaseSectionProps> = ({
             </nav>
           </div>
 
-          {/* Left Column (19% Desktop): Compact Sticky Vertical Navigation Menu */}
+          {/* Left Column (19% Desktop): Grouped Sticky Vertical Navigation Menu */}
           <aside className="hidden lg:block lg:sticky lg:top-24">
             <nav
               aria-label="Platform capabilities navigation"
-              className="rounded-2xl border border-[#3D3830]/10 bg-[#F5F0E6]/75 p-1.5 divide-y divide-[#3D3830]/[0.06]"
+              className="rounded-2xl border border-[#3D3830]/10 bg-[#FDFBF7] p-2 space-y-2 shadow-[0_12px_32px_-24px_rgba(61,56,48,0.22)]"
             >
-              {PLATFORM_SHOWCASE_ITEMS.map((item) => {
-                const isSelected = item.id === activeItem.id;
-                return (
-                  <div key={item.id} className="py-0.5 first:pt-0 last:pb-0">
-                    <button
-                      type="button"
-                      aria-current={isSelected ? 'page' : undefined}
-                      onClick={() => handleSelectItem(item.id)}
-                      className={`w-full flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-[13px] font-bold leading-snug transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] ${
-                        isSelected
-                          ? 'bg-[#1F2229] text-[#F4EFE6]'
-                          : 'text-[#3D3830] hover:bg-[#EAE3D7]/80 hover:text-[#1F2229]'
-                      }`}
-                    >
-                      <span className="flex items-center gap-2.5 min-w-0">
-                        {renderShowcaseIcon(
-                          item.menuIcon,
-                          `h-3.5 w-3.5 shrink-0 ${
-                            isSelected ? 'text-[#B8965A]' : 'text-[#8B7355]'
-                          }`
+              {PLATFORM_SHOWCASE_ITEMS.reduce<
+                Array<{ group: string; items: typeof PLATFORM_SHOWCASE_ITEMS }>
+              >((acc, item) => {
+                const groupLabel = item.menuGroup || 'PLATFORM';
+                const last = acc[acc.length - 1];
+                if (last && last.group === groupLabel) {
+                  last.items.push(item);
+                } else {
+                  acc.push({ group: groupLabel, items: [item] });
+                }
+                return acc;
+              }, []).map((section, sectionIdx) => (
+                <div
+                  key={section.group}
+                  className={
+                    sectionIdx > 0 ? 'pt-2 border-t border-[#3D3830]/10 space-y-0.5' : 'space-y-0.5'
+                  }
+                >
+                  <p className="px-3 pt-1 pb-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#8B8275]">
+                    {section.group}
+                  </p>
+                  {section.items.map((item) => {
+                    const isSelected = item.id === activeItem.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        aria-current={isSelected ? 'page' : undefined}
+                        onClick={() => handleSelectItem(item.id)}
+                        className={`w-full flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-[13px] font-bold leading-snug transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] ${
+                          isSelected
+                            ? 'bg-[#1F2229] text-[#F4EFE6]'
+                            : 'text-[#3D3830] hover:bg-[#EAE3D7]/80 hover:text-[#1F2229]'
+                        }`}
+                      >
+                        <span className="flex items-center gap-2.5 min-w-0">
+                          {renderShowcaseIcon(
+                            item.menuIcon,
+                            `h-3.5 w-3.5 shrink-0 ${
+                              isSelected ? 'text-[#B8965A]' : 'text-[#8B7355]'
+                            }`
+                          )}
+                          <span className="truncate">{item.menuLabel}</span>
+                        </span>
+                        {isSelected && (
+                          <ChevronRight
+                            aria-hidden="true"
+                            className="h-3.5 w-3.5 text-[#B8965A] shrink-0"
+                          />
                         )}
-                        <span className="truncate">{item.menuLabel}</span>
-                      </span>
-                      {isSelected && (
-                        <ChevronRight
-                          aria-hidden="true"
-                          className="h-3.5 w-3.5 text-[#B8965A] shrink-0"
-                        />
-                      )}
-                    </button>
-                  </div>
-                );
-              })}
+                      </button>
+                    );
+                  })}
+                </div>
+              ))}
             </nav>
           </aside>
 
@@ -414,219 +438,243 @@ const PlatformShowcaseSection: React.FC<PlatformShowcaseSectionProps> = ({
             >
               {/* Slide Top Atmospheric Hero Banner */}
               <div
-                className={`relative overflow-hidden border-b border-[#3D3830]/10 ${
-                  customBannerSrc
-                    ? 'bg-[#FDFBF7]'
-                    : 'bg-gradient-to-r from-[#FDFBF7] via-[#F7F1E7] to-[#EADEC9]'
-                }`}
-              >
-                {/* Celestial Hero Wallpaper Artwork */}
-                {!bannerLoadError && (
-                  <div
-                    aria-hidden="true"
-                    className={`pointer-events-none absolute inset-y-0 right-0 overflow-hidden ${
+                    className={`relative overflow-hidden border-b border-[#3D3830]/10 ${
                       customBannerSrc
-                        ? 'inset-0 w-full'
-                        : 'w-full md:w-[74%] lg:w-[68%]'
+                        ? 'bg-[#FDFBF7]'
+                        : 'bg-gradient-to-r from-[#FDFBF7] via-[#F7F1E7] to-[#EADEC9]'
                     }`}
                   >
-                    <img
-                      src={activeBannerSrc}
-                      alt=""
-                      referrerPolicy="no-referrer"
-                      onError={() => setBannerLoadError(true)}
-                      className={`h-full w-full object-cover object-right ${
-                        customBannerSrc
-                          ? 'opacity-90 sm:opacity-100'
-                          : 'opacity-85 sm:opacity-95'
-                      }`}
-                    />
-                    <div
-                      className={`absolute inset-0 bg-gradient-to-r ${
-                        customBannerSrc
-                          ? 'from-[#FDFBF7] via-[#FDFBF7]/92 sm:via-[#FDFBF7]/75 md:via-[#FDFBF7]/35 to-transparent'
-                          : 'from-[#FDFBF7] via-[#FDFBF7]/90 sm:via-[#FDFBF7]/65 to-transparent'
-                      }`}
-                    />
-                    <div className="absolute inset-0 bg-gradient-to-t from-[#FDFBF7]/55 via-transparent to-transparent sm:hidden" />
-                  </div>
-                )}
-
-                {/* Subtle Astronomical Coordinate Dial Accent (default banner only) */}
-                {!customBannerSrc && (
-                  <svg
-                    aria-hidden="true"
-                    viewBox="0 0 420 260"
-                    fill="none"
-                    className="pointer-events-none absolute right-4 sm:right-10 top-1/2 -translate-y-1/2 h-[200px] sm:h-[240px] w-auto opacity-45"
-                  >
-                    <circle
-                      cx="220"
-                      cy="130"
-                      r="116"
-                      stroke="#B8965A"
-                      strokeOpacity="0.45"
-                      strokeWidth="1"
-                    />
-                    <circle
-                      cx="220"
-                      cy="130"
-                      r="92"
-                      stroke="#F4EFE6"
-                      strokeOpacity="0.45"
-                      strokeWidth="0.9"
-                      strokeDasharray="3 5"
-                    />
-                    {VEDIC_RING_GLYPHS.map((glyph, idx) => {
-                      const rad = ((idx * 30 - 90) * Math.PI) / 180;
-                      const gx = 220 + Math.cos(rad) * 104;
-                      const gy = 130 + Math.sin(rad) * 104;
-                      return (
-                        <text
-                          key={`dial-${idx}`}
-                          x={gx}
-                          y={gy}
-                          textAnchor="middle"
-                          dominantBaseline="central"
-                          fill="#F4EFE6"
-                          fillOpacity="0.65"
-                          fontSize="10"
-                          className="font-mono"
-                        >
-                          {glyph}
-                        </text>
-                      );
-                    })}
-                  </svg>
-                )}
-
-                {/* Left Foreground Typography & Actions */}
-                <div
-                  className={`relative z-10 px-6 py-7 sm:px-8 sm:py-8 lg:px-10 lg:py-9 space-y-3 ${
-                    customBannerSrc ? 'max-w-xl lg:max-w-[54%]' : 'max-w-2xl'
-                  }`}
-                >
-                  <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#8B7355]">
-                    {activeItem.eyebrow}
-                  </p>
-
-                  <h3
-                    className="font-cc-display text-2xl sm:text-3xl lg:text-[32px] font-semibold tracking-[-0.022em] leading-[1.12] text-[#3D3830]"
-                    style={{ textWrap: 'balance' }}
-                  >
-                    {activeItem.headline}
-                  </h3>
-
-                  <p className="text-sm sm:text-[15px] leading-[1.65] text-[#5C5449]">
-                    {activeItem.subtitle}
-                  </p>
-                </div>
-              </div>
-
-              {/* Slide Body Area */}
-              <div className="p-6 sm:p-8 lg:p-10">
-                {/* Layout A: Overview 2-Column Interactive Dimension Cards */}
-                {activeItem.layout === 'overview_grid' && activeItem.overviewCards && (
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
-                    {activeItem.overviewCards.map((card) => (
-                      <button
-                        key={card.title}
-                        type="button"
-                        onClick={() => handleSelectItem(card.targetItemId)}
-                        className="group text-left rounded-2xl border border-[#3D3830]/10 bg-[#FAF7F2] p-5 sm:p-6 flex flex-col justify-between gap-4 transition-all duration-200 hover:border-[#B8965A]/55 hover:bg-[#F5EFE4] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A]"
+                    {/* Celestial Hero Wallpaper Artwork */}
+                    {!bannerLoadError && (
+                      <div
+                        aria-hidden="true"
+                        className={`pointer-events-none absolute inset-y-0 right-0 overflow-hidden ${
+                          customBannerSrc
+                            ? 'inset-0 w-full'
+                            : 'w-full md:w-[74%] lg:w-[68%]'
+                        }`}
                       >
-                        <div className="space-y-3">
-                          <div className="flex items-center justify-between gap-3">
-                            <div className="flex items-center gap-3 min-w-0">
-                              <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#EAE3D7]/85 border border-[#3D3830]/10 text-[#7A6245] transition-colors group-hover:bg-[#1F2229] group-hover:text-[#F4EFE6]">
-                                {renderShowcaseIcon(card.icon, 'h-[18px] w-[18px]')}
-                              </span>
-                              <h4 className="font-cc-display text-lg font-bold tracking-[-0.015em] text-[#1F2229] truncate">
-                                {card.title}
-                              </h4>
-                            </div>
-                            <ArrowRight
-                              className="h-4 w-4 text-[#8B8275] shrink-0 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:text-[#3D3830]"
-                              aria-hidden="true"
-                            />
-                          </div>
-
-                          <p className="text-xs sm:text-[13.5px] leading-relaxed text-[#5C5449]">
-                            {card.description}
-                          </p>
-                        </div>
-
-                        <div className="pt-3 border-t border-[#3D3830]/8 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] font-medium text-[#7A6245]">
-                          <span>{card.keywords[0]}</span>
-                          <span aria-hidden="true" className="text-[#8B8275]/60">
-                            ·
-                          </span>
-                          <span>{card.keywords[1]}</span>
-                          <span aria-hidden="true" className="text-[#8B8275]/60">
-                            ·
-                          </span>
-                          <span>{card.keywords[2]}</span>
-                        </div>
-                      </button>
-                    ))}
-                  </div>
-                )}
-
-                {/* Layout B: 2-Column Premium Capability Cards */}
-                {activeItem.layout === 'capability_grid' && activeItem.capabilities && (
-                  <div className="space-y-5">
-                    {activeItem.sectionHeading && (
-                      <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#8B7355]">
-                        {activeItem.sectionHeading}
-                      </p>
+                        <img
+                          src={activeBannerSrc}
+                          alt=""
+                          referrerPolicy="no-referrer"
+                          onError={() => setBannerLoadError(true)}
+                          className={`h-full w-full object-cover object-right ${
+                            customBannerSrc
+                              ? 'opacity-90 sm:opacity-100'
+                              : 'opacity-85 sm:opacity-95'
+                          }`}
+                        />
+                        <div
+                          className={`absolute inset-0 bg-gradient-to-r ${
+                            customBannerSrc
+                              ? 'from-[#FDFBF7] via-[#FDFBF7]/92 sm:via-[#FDFBF7]/75 md:via-[#FDFBF7]/35 to-transparent'
+                              : 'from-[#FDFBF7] via-[#FDFBF7]/90 sm:via-[#FDFBF7]/65 to-transparent'
+                          }`}
+                        />
+                        <div className="absolute inset-0 bg-gradient-to-t from-[#FDFBF7]/55 via-transparent to-transparent sm:hidden" />
+                      </div>
                     )}
 
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
-                      {activeItem.capabilities.map((item) => (
-                        <div
-                          key={item.title}
-                          className="rounded-2xl border border-[#3D3830]/10 bg-[#FAF7F2] p-5 sm:p-6 flex flex-col gap-3.5 transition-colors duration-200 hover:border-[#B8965A]/50 hover:bg-[#F5EFE4]/75"
-                        >
-                          <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#EAE3D7]/85 border border-[#3D3830]/10 text-[#7A6245]">
-                            {renderShowcaseIcon(item.icon, 'h-[18px] w-[18px]')}
-                          </span>
-                          <div className="space-y-1.5">
-                            <h4 className="font-cc-display text-[17px] font-bold tracking-[-0.015em] text-[#1F2229] leading-snug">
-                              {item.title}
-                            </h4>
-                            <p className="text-xs sm:text-[13.5px] leading-relaxed text-[#5C5449]">
-                              {item.description}
-                            </p>
-                          </div>
-                        </div>
-                      ))}
+                    {/* Subtle Astronomical Coordinate Dial Accent (default banner only) */}
+                    {!customBannerSrc && (
+                      <svg
+                        aria-hidden="true"
+                        viewBox="0 0 420 260"
+                        fill="none"
+                        className="pointer-events-none absolute right-4 sm:right-10 top-1/2 -translate-y-1/2 h-[200px] sm:h-[240px] w-auto opacity-45"
+                      >
+                        <circle
+                          cx="220"
+                          cy="130"
+                          r="116"
+                          stroke="#B8965A"
+                          strokeOpacity="0.45"
+                          strokeWidth="1"
+                        />
+                        <circle
+                          cx="220"
+                          cy="130"
+                          r="92"
+                          stroke="#F4EFE6"
+                          strokeOpacity="0.45"
+                          strokeWidth="0.9"
+                          strokeDasharray="3 5"
+                        />
+                        {VEDIC_RING_GLYPHS.map((glyph, idx) => {
+                          const rad = ((idx * 30 - 90) * Math.PI) / 180;
+                          const gx = 220 + Math.cos(rad) * 104;
+                          const gy = 130 + Math.sin(rad) * 104;
+                          return (
+                            <text
+                              key={`dial-${idx}`}
+                              x={gx}
+                              y={gy}
+                              textAnchor="middle"
+                              dominantBaseline="central"
+                              fill="#F4EFE6"
+                              fillOpacity="0.65"
+                              fontSize="10"
+                              className="font-mono"
+                            >
+                              {glyph}
+                            </text>
+                          );
+                        })}
+                      </svg>
+                    )}
+
+                    {/* Left Foreground Typography & Actions */}
+                    <div
+                      className={`relative z-10 ${
+                        isCompactTopBanner
+                          ? 'px-6 py-4 sm:px-7 sm:py-5 lg:px-8 lg:py-5 space-y-1.5'
+                          : 'px-6 py-7 sm:px-8 sm:py-8 lg:px-10 lg:py-9 space-y-3'
+                      } ${
+                        customBannerSrc
+                          ? isCompactTopBanner
+                            ? 'max-w-2xl lg:max-w-[60%]'
+                            : 'max-w-xl lg:max-w-[54%]'
+                          : 'max-w-2xl'
+                      }`}
+                    >
+                      <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#8B7355]">
+                        {activeItem.eyebrow}
+                      </p>
+
+                      <h3
+                        className={`font-cc-display font-semibold tracking-[-0.022em] leading-[1.12] text-[#3D3830] ${
+                          isCompactTopBanner
+                            ? 'text-xl sm:text-2xl lg:text-[27px]'
+                            : 'text-2xl sm:text-3xl lg:text-[32px]'
+                        }`}
+                        style={{ textWrap: 'balance' }}
+                      >
+                        {activeItem.headline}
+                      </h3>
+
+                      <p
+                        className={`text-[#5C5449] ${
+                          isCompactTopBanner
+                            ? 'text-[13px] sm:text-[13.5px] leading-[1.48]'
+                            : 'text-sm sm:text-[15px] leading-[1.65]'
+                        }`}
+                      >
+                        {activeItem.subtitle}
+                      </p>
                     </div>
                   </div>
-                )}
 
-                {/* Layout C: Planetary Activation 2-Column Cards + Temporal Chart */}
+                  {/* Slide Body Area */}
+                  <div
+                    className={
+                      isCompactTopBanner
+                        ? 'p-5 sm:p-6 lg:p-7'
+                        : 'p-6 sm:p-8 lg:p-10'
+                    }
+                  >
+                    {/* Layout A: Overview 2-Column Interactive Dimension Cards */}
+                    {activeItem.layout === 'overview_grid' && activeItem.overviewCards && (
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
+                        {activeItem.overviewCards.map((card) => (
+                          <button
+                            key={card.title}
+                            type="button"
+                            onClick={() => handleSelectItem(card.targetItemId)}
+                            className="group text-left rounded-2xl border border-[#3D3830]/10 bg-[#FAF7F2] p-5 sm:p-6 flex flex-col justify-between gap-4 transition-all duration-200 hover:border-[#B8965A]/55 hover:bg-[#F5EFE4] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A]"
+                          >
+                            <div className="space-y-3">
+                              <div className="flex items-center justify-between gap-3">
+                                <div className="flex items-center gap-3 min-w-0">
+                                  <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#EAE3D7]/85 border border-[#3D3830]/10 text-[#7A6245] transition-colors group-hover:bg-[#1F2229] group-hover:text-[#F4EFE6]">
+                                    {renderShowcaseIcon(card.icon, 'h-[18px] w-[18px]')}
+                                  </span>
+                                  <h4 className="font-cc-display text-lg font-bold tracking-[-0.015em] text-[#1F2229] truncate">
+                                    {card.title}
+                                  </h4>
+                                </div>
+                                <ArrowRight
+                                  className="h-4 w-4 text-[#8B8275] shrink-0 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:text-[#3D3830]"
+                                  aria-hidden="true"
+                                />
+                              </div>
+
+                              <p className="text-xs sm:text-[13.5px] leading-relaxed text-[#5C5449]">
+                                {card.description}
+                              </p>
+                            </div>
+
+                            <div className="pt-3 border-t border-[#3D3830]/8 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] font-medium text-[#7A6245]">
+                              <span>{card.keywords[0]}</span>
+                              <span aria-hidden="true" className="text-[#8B8275]/60">
+                                ·
+                              </span>
+                              <span>{card.keywords[1]}</span>
+                              <span aria-hidden="true" className="text-[#8B8275]/60">
+                                ·
+                              </span>
+                              <span>{card.keywords[2]}</span>
+                            </div>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+
+                    {/* Layout B: Capability Cards (Horizontal Spec Tiles) */}
+                    {activeItem.layout === 'capability_grid' && activeItem.capabilities && (
+                      <div className="space-y-3.5">
+                        {activeItem.sectionHeading && (
+                          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#8B7355]">
+                            {activeItem.sectionHeading}
+                          </p>
+                        )}
+
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                          {activeItem.capabilities.map((item) => (
+                            <div
+                              key={item.title}
+                              className="rounded-2xl border border-[#3D3830]/10 bg-[#FAF7F2] px-4 py-3 flex items-start gap-3 transition-colors duration-200 hover:border-[#B8965A]/50 hover:bg-[#F5EFE4]/75"
+                            >
+                              <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#EAE3D7]/85 border border-[#3D3830]/10 text-[#7A6245] mt-0.5">
+                                {renderShowcaseIcon(item.icon, 'h-4 w-4')}
+                              </span>
+                              <div className="min-w-0">
+                                <h4 className="font-cc-display text-[14.5px] font-bold tracking-[-0.015em] text-[#1F2229] leading-snug">
+                                  {item.title}
+                                </h4>
+                                <p className="text-[12px] leading-[1.45] text-[#5C5449] mt-0.5">
+                                  {item.description}
+                                </p>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                {/* Layout C: Planetary Activation Horizontal Spec Tiles + Temporal Chart */}
                 {activeItem.layout === 'temporal_split' && activeItem.capabilities && (
-                  <div className="space-y-6">
+                  <div className="space-y-4">
                     {activeItem.sectionHeading && (
                       <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#8B7355]">
                         {activeItem.sectionHeading}
                       </p>
                     )}
 
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                       {activeItem.capabilities.map((item) => (
                         <div
                           key={item.title}
-                          className="rounded-2xl border border-[#3D3830]/10 bg-[#FAF7F2] p-5 sm:p-6 flex flex-col gap-3.5 transition-colors duration-200 hover:border-[#B8965A]/50 hover:bg-[#F5EFE4]/75"
+                          className="rounded-2xl border border-[#3D3830]/10 bg-[#FAF7F2] px-4 py-3 flex items-start gap-3 transition-colors duration-200 hover:border-[#B8965A]/50 hover:bg-[#F5EFE4]/75"
                         >
-                          <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#EAE3D7]/85 border border-[#3D3830]/10 text-[#7A6245]">
-                            {renderShowcaseIcon(item.icon, 'h-[18px] w-[18px]')}
+                          <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#EAE3D7]/85 border border-[#3D3830]/10 text-[#7A6245] mt-0.5">
+                            {renderShowcaseIcon(item.icon, 'h-4 w-4')}
                           </span>
-                          <div className="space-y-1.5">
-                            <h4 className="font-cc-display text-[17px] font-bold tracking-[-0.015em] text-[#1F2229] leading-snug">
+                          <div className="min-w-0">
+                            <h4 className="font-cc-display text-[14.5px] font-bold tracking-[-0.015em] text-[#1F2229] leading-snug">
                               {item.title}
                             </h4>
-                            <p className="text-xs sm:text-[13.5px] leading-relaxed text-[#5C5449]">
+                            <p className="text-[12px] leading-[1.45] text-[#5C5449] mt-0.5">
                               {item.description}
                             </p>
                           </div>

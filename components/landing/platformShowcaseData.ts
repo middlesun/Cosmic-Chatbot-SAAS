@@ -121,8 +121,16 @@ export type ShowcaseItemLayout =
   | 'daily_guidance_apps'
   | 'chat_demos';
 
+export type ShowcaseMenuGroup =
+  | 'FOUNDATIONAL INTELLIGENCE'
+  | 'ADVANCED ANALYSIS'
+  | 'TEMPORAL INTELLIGENCE'
+  | 'PERSONALISED EXPERIENCE'
+  | 'WHO CAN USE';
+
 export interface ShowcaseMenuItem {
   id: string;
+  menuGroup?: ShowcaseMenuGroup;
   menuLabel: string;
   menuIcon: ShowcaseIconKey;
   layout: ShowcaseItemLayout;
@@ -157,6 +165,7 @@ export interface ShowcaseMenuItem {
 export const PLATFORM_SHOWCASE_ITEMS: ShowcaseMenuItem[] = [
   {
     id: 'overview',
+    menuGroup: 'FOUNDATIONAL INTELLIGENCE',
     menuLabel: 'Overview',
     menuIcon: 'grid',
     layout: 'overview_grid',
@@ -296,7 +305,103 @@ export const PLATFORM_SHOWCASE_ITEMS: ShowcaseMenuItem[] = [
     ],
   },
   {
+    id: 'chart_structure',
+    menuGroup: 'FOUNDATIONAL INTELLIGENCE',
+    menuLabel: 'Chart Structure',
+    menuIcon: 'orbit',
+    layout: 'capability_grid',
+    eyebrow: 'CHART STRUCTURE & FOUNDATIONS',
+    headline: 'Analyse Your Chart Structure',
+    subtitle:
+      'Examine the overall structural balance, critical support, vulnerabilities and chart robustness. Understand how the core framework of your chart shapes its unique expression.',
+    primaryCta: {
+      label: 'Explore Chart Structure',
+      to: '/app/intelligence?preview=1',
+    },
+    secondaryCta: {
+      label: 'See It in Action',
+      scrollToId: 'observatory-showcase',
+    },
+    sectionHeading: 'COMPREHENSIVE STRUCTURE ANALYSIS',
+    capabilitiesColumns: 4,
+    capabilities: [
+      {
+        title: 'Structural Balance Analysis',
+        description:
+          'Assess the distribution of planets across signs, houses and elements to evaluate overall chart equilibrium.',
+        icon: 'scale',
+      },
+      {
+        title: 'Chart Strength Assessment',
+        description:
+          'Measure core and supportive planetary strength using essential dignities, aspects and house placement.',
+        icon: 'bar_chart',
+      },
+      {
+        title: 'Angular Emphasis Analysis',
+        description:
+          "Evaluate the influence of angular houses (1st, 4th, 7th, 10th) on your chart's structure and life direction.",
+        icon: 'compass',
+      },
+      {
+        title: 'Elemental & Modality Profile',
+        description:
+          'Understand the balance of elements (fire, earth, air, water) and modalities (cardinal, fixed, mutable) in your chart.',
+        icon: 'flame',
+      },
+      {
+        title: 'House Distribution Analysis',
+        description:
+          'Assess planetary concentration across houses, identify key focal areas and potential imbalances.',
+        icon: 'home',
+      },
+      {
+        title: 'Aspect Framework Analysis',
+        description:
+          'Map major aspect patterns, configurations and their structural impact on chart dynamics and integration.',
+        icon: 'zap',
+      },
+      {
+        title: 'Planetary Sect & Hemisphere',
+        description:
+          'Analyse day/night sect and planetary distribution across hemispheres (eastern/western, northern/southern).',
+        icon: 'sun',
+      },
+      {
+        title: 'Dominant Planet Analysis',
+        description:
+          'Identify chart rulers, dominant planets and key dispositor chains that shape overall chart expression.',
+        icon: 'orbit',
+      },
+      {
+        title: 'Configuration Patterns',
+        description:
+          'Detect and analyse major chart patterns (e.g. T-Squares, Grand Trines, Yods) and their functional significance.',
+        icon: 'grid',
+      },
+      {
+        title: 'Chart Cohesion & Integration',
+        description:
+          "Evaluate how well the chart's components work together, highlighting areas of natural flow and structural friction.",
+        icon: 'user_check',
+      },
+      {
+        title: 'Support & Challenge Dynamics',
+        description:
+          'Identify structural sources of strength, resilience and potential pressure points within the chart.',
+        icon: 'shield_check',
+      },
+      {
+        title: 'Overall Robustness Index',
+        description:
+          'A holistic assessment of chart stability, adaptability and capacity to handle change and external influences.',
+        icon: 'gauge',
+      },
+    ],
+  },
+  {
     id: 'chart_potential',
+    menuGroup: 'FOUNDATIONAL INTELLIGENCE',
     menuLabel: 'Chart Potential',
     menuIcon: 'bar_chart',
     layout: 'capability_grid',
@@ -391,6 +496,7 @@ export const PLATFORM_SHOWCASE_ITEMS: ShowcaseMenuItem[] = [
   },
   {
     id: 'planetary_interactions',
+    menuGroup: 'FOUNDATIONAL INTELLIGENCE',
     menuLabel: 'Planetary Interactions',
     menuIcon: 'git_branch',
     layout: 'capability_grid',
@@ -490,195 +596,182 @@ export const PLATFORM_SHOWCASE_ITEMS: ShowcaseMenuItem[] = [
     ],
   },
   {
-    id: 'chart_structure',
-    menuLabel: 'Chart Structure',
-    menuIcon: 'orbit',
+    id: 'analytical_exploration',
+    menuGroup: 'ADVANCED ANALYSIS',
+    menuLabel: 'Analytical Exploration',
+    menuIcon: 'layers',
     layout: 'capability_grid',
-    eyebrow: 'CHART STRUCTURE & FOUNDATIONS',
-    headline: 'Analyse Your Chart Structure',
+    eyebrow: 'ANALYTICAL EXPLORATION & CHART INVESTIGATION',
+    headline: 'Investigate Every Layer of Your Birth Chart',
     subtitle:
-      'Examine the overall structural balance, critical support, vulnerabilities and chart robustness. Understand how the core framework of your chart shapes its unique expression.',
-    primaryCta: {
-      label: 'Explore Chart Structure',
-      to: '/app/intelligence?preview=1',
-    },
-    secondaryCta: {
-      label: 'See It in Action',
-      scrollToId: 'observatory-showcase',
-    },
-    sectionHeading: 'COMPREHENSIVE STRUCTURE ANALYSIS',
-    capabilitiesColumns: 4,
+      'Go beyond ready-made interpretations and explore your chart like a researcher. CosmicCouncil provides a powerful analytical workspace with interactive tools, multiple views and structured investigation capabilities for deeper, more nuanced understanding.',
+    sectionHeading: 'A POWERFUL WORKSPACE FOR DEEPER ASTROLOGICAL ANALYSIS',
+    capabilitiesColumns: 2,
     capabilities: [
       {
-        title: 'Structural Balance Analysis',
+        title: 'Interactive Chart Analytics',
         description:
-          'Assess the distribution of planets across signs, houses and elements to evaluate overall chart equilibrium.',
-        icon: 'scale',
-      },
-      {
-        title: 'Chart Strength Assessment',
-        description:
-          'Measure core and supportive planetary strength using essential dignities, aspects and house placement.',
+          'Explore your chart through multiple analytical lenses, with detailed breakdowns and dynamic views.',
         icon: 'bar_chart',
       },
       {
-        title: 'Angular Emphasis Analysis',
+        title: 'Comparative Matrices',
         description:
-          "Evaluate the influence of angular houses (1st, 4th, 7th, 10th) on your chart's structure and life direction.",
-        icon: 'compass',
-      },
-      {
-        title: 'Elemental & Modality Profile',
-        description:
-          'Understand the balance of elements (fire, earth, air, water) and modalities (cardinal, fixed, mutable) in your chart.',
-        icon: 'flame',
-      },
-      {
-        title: 'House Distribution Analysis',
-        description:
-          'Assess planetary concentration across houses, identify key focal areas and potential imbalances.',
-        icon: 'home',
-      },
-      {
-        title: 'Aspect Framework Analysis',
-        description:
-          'Map major aspect patterns, configurations and their structural impact on chart dynamics and integration.',
-        icon: 'zap',
-      },
-      {
-        title: 'Planetary Sect & Hemisphere',
-        description:
-          'Analyse day/night sect and planetary distribution across hemispheres (eastern/western, northern/southern).',
-        icon: 'sun',
-      },
-      {
-        title: 'Dominant Planet Analysis',
-        description:
-          'Identify chart rulers, dominant planets and key dispositor chains that shape overall chart expression.',
-        icon: 'orbit',
-      },
-      {
-        title: 'Configuration Patterns',
-        description:
-          'Detect and analyse major chart patterns (e.g. T-Squares, Grand Trines, Yods) and their functional significance.',
+          'Compare planets, houses, combinations and chart factors through structured matrices and scoring views.',
         icon: 'grid',
       },
       {
-        title: 'Chart Cohesion & Integration',
+        title: 'Influence Mapping',
         description:
-          "Evaluate how well the chart's components work together, highlighting areas of natural flow and structural friction.",
-        icon: 'user_check',
+          'Visualise how planets, houses and configurations interact, reinforce or challenge each other.',
+        icon: 'network',
       },
       {
-        title: 'Support & Challenge Dynamics',
+        title: 'Multi-Layer Chart Exploration',
         description:
-          'Identify structural sources of strength, resilience and potential pressure points within the chart.',
-        icon: 'shield_check',
+          'Examine natal, divisional and other supported charts together to uncover deeper patterns and consistency.',
+        icon: 'layers',
       },
       {
-        title: 'Overall Robustness Index',
+        title: 'Structural Experiments',
         description:
-          'A holistic assessment of chart stability, adaptability and capacity to handle change and external influences.',
-        icon: 'gauge',
+          'Test different scenarios, strengthen or modify key factors and observe potential shifts in the overall chart.',
+        icon: 'sliders',
+      },
+      {
+        title: 'Analytical Trace & Reasoning',
+        description:
+          'See the key indicators, step-by-step analysis and factors behind each interpretation.',
+        icon: 'search_check',
+      },
+      {
+        title: 'Pattern & Combination Analysis',
+        description:
+          'Investigate yogas, themes and recurring patterns, along with their supporting and limiting conditions.',
+        icon: 'git_branch',
+      },
+      {
+        title: 'What-If Exploration',
+        description:
+          'Examine alternative possibilities, timing variations and different analytical perspectives on the same question.',
+        icon: 'lightbulb',
+      },
+      {
+        title: 'Chart Referencing & Annotations',
+        description:
+          'Save key insights, add your own notes and build a personal knowledge base for ongoing exploration.',
+        icon: 'book_open',
+      },
+      {
+        title: 'Multi-Method Perspectives',
+        description:
+          'View insights through different astrological techniques and analytical frameworks to gain a more balanced view.',
+        icon: 'compass',
+      },
+      {
+        title: 'Timing & Event Correlation',
+        description:
+          'Connect chart patterns with planetary periods and transits to explore how and when key themes may unfold.',
+        icon: 'clock',
+      },
+      {
+        title: 'Personalised Investigation Space',
+        description:
+          'A flexible, research-friendly workspace designed for deep study, learning and long-term chart exploration.',
+        icon: 'radar',
       },
     ],
   },
   {
-    id: 'life_domains',
-    menuLabel: 'Life Domains',
-    menuIcon: 'compass',
+    id: 'analytical_integrity',
+    menuGroup: 'ADVANCED ANALYSIS',
+    menuLabel: 'Analytical Integrity',
+    menuIcon: 'shield_check',
     layout: 'capability_grid',
-    eyebrow: 'LIFE DOMAINS & APPLICATIONS',
-    headline: 'Explore Your Life Domains',
+    eyebrow: 'ANALYTICAL INTEGRITY & INTERPRETATION TRANSPARENCY',
+    headline: 'Understand the Reasoning Behind Every Interpretation',
     subtitle:
-      'Investigate the combined planetary indications, support and constraints across key areas of life. Understand your inherent tendencies, opportunities and growth areas.',
-    primaryCta: {
-      label: 'Explore Life Domains',
-      to: '/app/intelligence?preview=1',
-    },
-    secondaryCta: {
-      label: 'See It in Action',
-      scrollToId: 'observatory-showcase',
-    },
-    sectionHeading: 'COMPREHENSIVE LIFE DOMAIN ANALYSIS',
-    capabilitiesColumns: 4,
+      'Explore not just the interpretation, but the analysis behind it. CosmicCouncil examines multiple indications, resolves conflicting signals, assesses sensitivity (including birth time), and brings together insights from diverse methodologies for a more reliable and nuanced view.',
+    sectionHeading: 'A RIGOROUS & TRANSPARENT ANALYTICAL FRAMEWORK',
+    capabilitiesColumns: 2,
     capabilities: [
       {
-        title: 'Career & Profession',
+        title: 'Evidence Traceability',
         description:
-          'Evaluate vocational potential, work style, success indicators and professional timing.',
-        icon: 'briefcase',
+          'See the key chart indications, factors and analytical steps that lead to each interpretation.',
+        icon: 'search_check',
       },
       {
-        title: 'Wealth & Resources',
+        title: 'Conflict Reconciliation',
         description:
-          'Analyse financial potential, income patterns, resource management and long-term stability.',
-        icon: 'wallet',
-      },
-      {
-        title: 'Relationships & Partnership',
-        description:
-          'Understand relationship dynamics, compatibility patterns and timing for key commitments.',
-        icon: 'heart',
-      },
-      {
-        title: 'Health & Vitality',
-        description:
-          'Assess overall vitality, potential sensitivities and supportive practices for long-term well-being.',
-        icon: 'heart_pulse',
-      },
-      {
-        title: 'Education & Learning',
-        description:
-          'Identify learning style, intellectual strengths and potential for higher studies or specialised training.',
-        icon: 'book_open',
-      },
-      {
-        title: 'Home & Family',
-        description:
-          'Explore domestic life, family dynamics, ancestral influences and prospects for property and stability.',
-        icon: 'home',
-      },
-      {
-        title: 'Travel & Relocation',
-        description:
-          'Analyse travel potential, foreign connections and favourable periods for relocation or living abroad.',
-        icon: 'globe',
-      },
-      {
-        title: 'Spirituality & Growth',
-        description:
-          'Examine inner development, belief systems, higher purpose and indicators of spiritual evolution.',
-        icon: 'sparkles',
-      },
-      {
-        title: 'Social Life & Networks',
-        description:
-          'Understand social influence, friendships, community support and involvement in groups or organisations.',
-        icon: 'users',
-      },
-      {
-        title: 'Creativity & Self-Expression',
-        description:
-          'Assess creative potential, artistic talents and avenues for authentic self-expression and fulfilment.',
-        icon: 'lightbulb',
-      },
-      {
-        title: 'Personal Development',
-        description:
-          'Identify key growth themes, strengths to build on and challenges that drive evolution.',
-        icon: 'trending_up',
-      },
-      {
-        title: 'Life Balance & Well-being',
-        description:
-          'Evaluate how different life areas interact, identify imbalances and strategies for greater harmony and fulfilment.',
+          'Examine conflicting indications, understand why they arise and how they are weighed and resolved.',
         icon: 'scale',
+      },
+      {
+        title: 'Birth Chart Sensitivity',
+        description:
+          'Understand how changes in birth time or key chart factors may influence the analysis and potential outcomes.',
+        icon: 'clock',
+      },
+      {
+        title: 'Methodological Convergence',
+        description:
+          'Compare insights across multiple supported astrological techniques to identify consistent and stronger signals.',
+        icon: 'layers',
+      },
+      {
+        title: 'Dependability Assessment',
+        description:
+          'Get a clear sense of the relative strength of an interpretation based on supporting evidence and context.',
+        icon: 'shield_check',
+      },
+      {
+        title: 'Multi-Factor Analysis',
+        description:
+          'Evaluate combinations, strengths, afflictions, cancellations and modifying influences together, rather than in isolation.',
+        icon: 'grid',
+      },
+      {
+        title: 'Interpretation Refinement',
+        description:
+          'Explore the analysis at greater depth, ask follow-ups and examine alternative possibilities before drawing conclusions.',
+        icon: 'sliders',
+      },
+      {
+        title: 'Contextual & Conditional Results',
+        description:
+          'Understand how timing, life context and enabling conditions may influence when and how a potential can manifest.',
+        icon: 'arrow_left_right',
+      },
+      {
+        title: 'Multiple Perspectives',
+        description:
+          'View the same question through different analytical lenses and interpretive approaches.',
+        icon: 'compass',
+      },
+      {
+        title: 'Clear Analytical Rationale',
+        description:
+          'Understand the reasoning, key assumptions and contextual considerations behind each conclusion.',
+        icon: 'file_search',
+      },
+      {
+        title: 'Uncertainty & Nuance',
+        description:
+          'See where the signals are strong, where they are mixed and what factors may lead to different outcomes.',
+        icon: 'alert_triangle',
+      },
+      {
+        title: 'A More Balanced & Reliable View',
+        description:
+          'Move beyond one-dimensional readings with a structured, evidence-aware and nuanced analysis of your chart.',
+        icon: 'eye',
       },
     ],
   },
   {
     id: 'pathways_outcomes',
+    menuGroup: 'ADVANCED ANALYSIS',
     menuLabel: 'Pathways & Outcomes',
     menuIcon: 'route',
     layout: 'capability_grid',
@@ -772,7 +865,103 @@ export const PLATFORM_SHOWCASE_ITEMS: ShowcaseMenuItem[] = [
     ],
   },
   {
+    id: 'life_domains',
+    menuGroup: 'ADVANCED ANALYSIS',
+    menuLabel: 'Life Domains',
+    menuIcon: 'compass',
+    layout: 'capability_grid',
+    eyebrow: 'LIFE DOMAINS & APPLICATIONS',
+    headline: 'Explore Your Life Domains',
+    subtitle:
+      'Investigate the combined planetary indications, support and constraints across key areas of life. Understand your inherent tendencies, opportunities and growth areas.',
+    primaryCta: {
+      label: 'Explore Life Domains',
+      to: '/app/intelligence?preview=1',
+    },
+    secondaryCta: {
+      label: 'See It in Action',
+      scrollToId: 'observatory-showcase',
+    },
+    sectionHeading: 'COMPREHENSIVE LIFE DOMAIN ANALYSIS',
+    capabilitiesColumns: 4,
+    capabilities: [
+      {
+        title: 'Career & Profession',
+        description:
+          'Evaluate vocational potential, work style, success indicators and professional timing.',
+        icon: 'briefcase',
+      },
+      {
+        title: 'Wealth & Resources',
+        description:
+          'Analyse financial potential, income patterns, resource management and long-term stability.',
+        icon: 'wallet',
+      },
+      {
+        title: 'Relationships & Partnership',
+        description:
+          'Understand relationship dynamics, compatibility patterns and timing for key commitments.',
+        icon: 'heart',
+      },
+      {
+        title: 'Health & Vitality',
+        description:
+          'Assess overall vitality, potential sensitivities and supportive practices for long-term well-being.',
+        icon: 'heart_pulse',
+      },
+      {
+        title: 'Education & Learning',
+        description:
+          'Identify learning style, intellectual strengths and potential for higher studies or specialised training.',
+        icon: 'book_open',
+      },
+      {
+        title: 'Home & Family',
+        description:
+          'Explore domestic life, family dynamics, ancestral influences and prospects for property and stability.',
+        icon: 'home',
+      },
+      {
+        title: 'Travel & Relocation',
+        description:
+          'Analyse travel potential, foreign connections and favourable periods for relocation or living abroad.',
+        icon: 'globe',
+      },
+      {
+        title: 'Spirituality & Growth',
+        description:
+          'Examine inner development, belief systems, higher purpose and indicators of spiritual evolution.',
+        icon: 'sparkles',
+      },
+      {
+        title: 'Social Life & Networks',
+        description:
+          'Understand social influence, friendships, community support and involvement in groups or organisations.',
+        icon: 'users',
+      },
+      {
+        title: 'Creativity & Self-Expression',
+        description:
+          'Assess creative potential, artistic talents and avenues for authentic self-expression and fulfilment.',
+        icon: 'lightbulb',
+      },
+      {
+        title: 'Personal Development',
+        description:
+          'Identify key growth themes, strengths to build on and challenges that drive evolution.',
+        icon: 'trending_up',
+      },
+      {
+        title: 'Life Balance & Well-being',
+        description:
+          'Evaluate how different life areas interact, identify imbalances and strategies for greater harmony and fulfilment.',
+        icon: 'scale',
+      },
+    ],
+  },
+  {
     id: 'planetary_activation',
+    menuGroup: 'TEMPORAL INTELLIGENCE',
     menuLabel: 'Planetary Activation',
     menuIcon: 'calendar',
     layout: 'temporal_split',
@@ -879,6 +1068,7 @@ export const PLATFORM_SHOWCASE_ITEMS: ShowcaseMenuItem[] = [
   },
   {
     id: 'timing_intelligence',
+    menuGroup: 'TEMPORAL INTELLIGENCE',
     menuLabel: 'Timing Intelligence',
     menuIcon: 'clock',
     layout: 'capability_grid',
@@ -964,179 +1154,8 @@ export const PLATFORM_SHOWCASE_ITEMS: ShowcaseMenuItem[] = [
     ],
   },
   {
-    id: 'analytical_exploration',
-    menuLabel: 'Analytical Exploration',
-    menuIcon: 'layers',
-    layout: 'capability_grid',
-    eyebrow: 'ANALYTICAL EXPLORATION & CHART INVESTIGATION',
-    headline: 'Investigate Every Layer of Your Birth Chart',
-    subtitle:
-      'Go beyond ready-made interpretations and explore your chart like a researcher. CosmicCouncil provides a powerful analytical workspace with interactive tools, multiple views and structured investigation capabilities for deeper, more nuanced understanding.',
-    sectionHeading: 'A POWERFUL WORKSPACE FOR DEEPER ASTROLOGICAL ANALYSIS',
-    capabilitiesColumns: 2,
-    capabilities: [
-      {
-        title: 'Interactive Chart Analytics',
-        description:
-          'Explore your chart through multiple analytical lenses, with detailed breakdowns and dynamic views.',
-        icon: 'bar_chart',
-      },
-      {
-        title: 'Comparative Matrices',
-        description:
-          'Compare planets, houses, combinations and chart factors through structured matrices and scoring views.',
-        icon: 'grid',
-      },
-      {
-        title: 'Influence Mapping',
-        description:
-          'Visualise how planets, houses and configurations interact, reinforce or challenge each other.',
-        icon: 'network',
-      },
-      {
-        title: 'Multi-Layer Chart Exploration',
-        description:
-          'Examine natal, divisional and other supported charts together to uncover deeper patterns and consistency.',
-        icon: 'layers',
-      },
-      {
-        title: 'Structural Experiments',
-        description:
-          'Test different scenarios, strengthen or modify key factors and observe potential shifts in the overall chart.',
-        icon: 'sliders',
-      },
-      {
-        title: 'Analytical Trace & Reasoning',
-        description:
-          'See the key indicators, step-by-step analysis and factors behind each interpretation.',
-        icon: 'search_check',
-      },
-      {
-        title: 'Pattern & Combination Analysis',
-        description:
-          'Investigate yogas, themes and recurring patterns, along with their supporting and limiting conditions.',
-        icon: 'git_branch',
-      },
-      {
-        title: 'What-If Exploration',
-        description:
-          'Examine alternative possibilities, timing variations and different analytical perspectives on the same question.',
-        icon: 'lightbulb',
-      },
-      {
-        title: 'Chart Referencing & Annotations',
-        description:
-          'Save key insights, add your own notes and build a personal knowledge base for ongoing exploration.',
-        icon: 'book_open',
-      },
-      {
-        title: 'Multi-Method Perspectives',
-        description:
-          'View insights through different astrological techniques and analytical frameworks to gain a more balanced view.',
-        icon: 'compass',
-      },
-      {
-        title: 'Timing & Event Correlation',
-        description:
-          'Connect chart patterns with planetary periods and transits to explore how and when key themes may unfold.',
-        icon: 'clock',
-      },
-      {
-        title: 'Personalised Investigation Space',
-        description:
-          'A flexible, research-friendly workspace designed for deep study, learning and long-term chart exploration.',
-        icon: 'radar',
-      },
-    ],
-  },
-  {
-    id: 'analytical_integrity',
-    menuLabel: 'Analytical Integrity',
-    menuIcon: 'shield_check',
-    layout: 'capability_grid',
-    eyebrow: 'ANALYTICAL INTEGRITY & INTERPRETATION TRANSPARENCY',
-    headline: 'Understand the Reasoning Behind Every Interpretation',
-    subtitle:
-      'Explore not just the interpretation, but the analysis behind it. CosmicCouncil examines multiple indications, resolves conflicting signals, assesses sensitivity (including birth time), and brings together insights from diverse methodologies for a more reliable and nuanced view.',
-    sectionHeading: 'A RIGOROUS & TRANSPARENT ANALYTICAL FRAMEWORK',
-    capabilitiesColumns: 2,
-    capabilities: [
-      {
-        title: 'Evidence Traceability',
-        description:
-          'See the key chart indications, factors and analytical steps that lead to each interpretation.',
-        icon: 'search_check',
-      },
-      {
-        title: 'Conflict Reconciliation',
-        description:
-          'Examine conflicting indications, understand why they arise and how they are weighed and resolved.',
-        icon: 'scale',
-      },
-      {
-        title: 'Birth Chart Sensitivity',
-        description:
-          'Understand how changes in birth time or key chart factors may influence the analysis and potential outcomes.',
-        icon: 'clock',
-      },
-      {
-        title: 'Methodological Convergence',
-        description:
-          'Compare insights across multiple supported astrological techniques to identify consistent and stronger signals.',
-        icon: 'layers',
-      },
-      {
-        title: 'Dependability Assessment',
-        description:
-          'Get a clear sense of the relative strength of an interpretation based on supporting evidence and context.',
-        icon: 'shield_check',
-      },
-      {
-        title: 'Multi-Factor Analysis',
-        description:
-          'Evaluate combinations, strengths, afflictions, cancellations and modifying influences together, rather than in isolation.',
-        icon: 'grid',
-      },
-      {
-        title: 'Interpretation Refinement',
-        description:
-          'Explore the analysis at greater depth, ask follow-ups and examine alternative possibilities before drawing conclusions.',
-        icon: 'sliders',
-      },
-      {
-        title: 'Contextual & Conditional Results',
-        description:
-          'Understand how timing, life context and enabling conditions may influence when and how a potential can manifest.',
-        icon: 'arrow_left_right',
-      },
-      {
-        title: 'Multiple Perspectives',
-        description:
-          'View the same question through different analytical lenses and interpretive approaches.',
-        icon: 'compass',
-      },
-      {
-        title: 'Clear Analytical Rationale',
-        description:
-          'Understand the reasoning, key assumptions and contextual considerations behind each conclusion.',
-        icon: 'file_search',
-      },
-      {
-        title: 'Uncertainty & Nuance',
-        description:
-          'See where the signals are strong, where they are mixed and what factors may lead to different outcomes.',
-        icon: 'alert_triangle',
-      },
-      {
-        title: 'A More Balanced & Reliable View',
-        description:
-          'Move beyond one-dimensional readings with a structured, evidence-aware and nuanced analysis of your chart.',
-        icon: 'eye',
-      },
-    ],
-  },
-  {
     id: 'multiple_perspectives',
+    menuGroup: 'PERSONALISED EXPERIENCE',
     menuLabel: 'Multiple Perspectives',
     menuIcon: 'globe',
     layout: 'perspectives_grid',
@@ -1210,7 +1229,19 @@ export const PLATFORM_SHOWCASE_ITEMS: ShowcaseMenuItem[] = [
       'Different traditions. Distinct perspectives. A broader understanding of yourself.',
   },
   {
+    id: 'ai_astrologers',
+    menuGroup: 'PERSONALISED EXPERIENCE',
+    menuLabel: 'AI Astrologers',
+    menuIcon: 'users',
+    layout: 'ai_astrologers_masonry',
+    eyebrow: 'AI ASTROLOGERS & SPIRITUAL GUIDES',
+    headline: 'Meet your spiritual guides.',
+    subtitle:
+      'Personal astrologers, esoteric specialists, and spiritual guides across Vedic, Western, Evolutionary, and Tarot traditions.',
+  },
+  {
     id: 'ai_consultations',
+    menuGroup: 'PERSONALISED EXPERIENCE',
     menuLabel: 'AI Consultations',
     menuIcon: 'message_square',
     layout: 'capability_grid',
@@ -1296,17 +1327,8 @@ export const PLATFORM_SHOWCASE_ITEMS: ShowcaseMenuItem[] = [
     ],
   },
   {
-    id: 'ai_astrologers',
-    menuLabel: 'AI Astrologers',
-    menuIcon: 'users',
-    layout: 'ai_astrologers_masonry',
-    eyebrow: 'AI ASTROLOGERS & SPIRITUAL GUIDES',
-    headline: 'Meet your spiritual guides.',
-    subtitle:
-      'Personal astrologers, esoteric specialists, and spiritual guides across Vedic, Western, Evolutionary, and Tarot traditions.',
-  },
-  {
     id: 'daily_guidance',
+    menuGroup: 'PERSONALISED EXPERIENCE',
     menuLabel: 'Daily Guidance',
     menuIcon: 'sun',
     layout: 'daily_guidance_apps',
@@ -1315,17 +1337,8 @@ export const PLATFORM_SHOWCASE_ITEMS: ShowcaseMenuItem[] = [
     subtitle: 'Specialised astrological tools for deeper exploration.',
   },
   {
-    id: 'chat_demos',
-    menuLabel: 'Chat',
-    menuIcon: 'message_square',
-    layout: 'chat_demos',
-    eyebrow: 'ONE-ON-ONE CONSULTATION DEMOS',
-    headline: 'One-on-One Consultation',
-    subtitle:
-      'Chat with AI astrologers who deeply understand you, your chart and your current phase. Unlike human astrologers, an AI astrologer fully understands the context of your life and explore your questions in as much depth as you need. Without rushing through a consultation or having to explain your circumstances all over again.',
-  },
-  {
     id: 'ai_comparison',
+    menuGroup: 'PERSONALISED EXPERIENCE',
     menuLabel: 'AI Comparison',
     menuIcon: 'scale',
     layout: 'comparison_matrix',
@@ -1459,7 +1472,19 @@ export const PLATFORM_SHOWCASE_ITEMS: ShowcaseMenuItem[] = [
     },
   },
   {
+    id: 'chat_demos',
+    menuGroup: 'PERSONALISED EXPERIENCE',
+    menuLabel: 'Chat',
+    menuIcon: 'message_square',
+    layout: 'chat_demos',
+    eyebrow: 'ONE-ON-ONE CONSULTATION DEMOS',
+    headline: 'One-on-One Consultation',
+    subtitle:
+      'Chat with AI astrologers who deeply understand you, your chart and your current phase. Unlike human astrologers, an AI astrologer fully understands the context of your life and explore your questions in as much depth as you need. Without rushing through a consultation or having to explain your circumstances all over again.',
+  },
+  {
     id: 'personal_use',
+    menuGroup: 'WHO CAN USE',
     menuLabel: 'Personal Use',
     menuIcon: 'user_check',
     layout: 'capability_grid',
@@ -1528,6 +1553,7 @@ export const PLATFORM_SHOWCASE_ITEMS: ShowcaseMenuItem[] = [
   },
   {
     id: 'professional_use',
+    menuGroup: 'WHO CAN USE',
     menuLabel: 'Professional Use',
     menuIcon: 'briefcase',
     layout: 'capability_grid',

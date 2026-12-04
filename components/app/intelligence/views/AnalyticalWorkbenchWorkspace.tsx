@@ -54,11 +54,9 @@ const WORKSPACE_TABS: Array<{
   view: ChartIntelligenceViewId;
   label: string;
 }> = [
-  { pillar: 'workspace', view: 'compare-entities', label: 'Compare Entities' },
-  { pillar: 'workspace', view: 'overlay-analytical-perspectives', label: 'Perspective Overlay' },
-  { pillar: 'workspace', view: 'trace-analytical-findings', label: 'Trace Findings' },
+  { pillar: 'workspace', view: 'compare-entities', label: 'Compare & Overlays' },
+  { pillar: 'workspace', view: 'trace-analytical-findings', label: 'Trace & Bookmarks' },
   { pillar: 'workspace', view: 'structural-experiments', label: 'Structural Experiments' },
-  { pillar: 'workspace', view: 'saved-workspaces', label: 'Saved Workspaces' },
 ];
 
 interface LocalWorkspaceBookmark {
@@ -112,14 +110,34 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
     getCachedSlice,
     loadSlice,
     isLabMode,
+    comparedEntities,
+    toggleComparedEntity,
+    clearComparedEntities,
   } = useIntelligence();
 
-  // Compare Entities state
-  const [compareKind, setCompareKind] = useState<'planets' | 'houses'>('planets');
-  const [leftPlanet, setLeftPlanet] = useState<string>('Sun');
-  const [rightPlanet, setRightPlanet] = useState<string>('Saturn');
-  const [leftHouse, setLeftHouse] = useState<string>('1');
-  const [rightHouse, setRightHouse] = useState<string>('10');
+  // Compare Entities state (hydrates from shared comparedEntities if pinned)
+  const pinnedPlanets = useMemo(
+    () =>
+      comparedEntities
+        .filter((r) => r.startsWith('planet:'))
+        .map((r) => r.replace('planet:', '')),
+    [comparedEntities]
+  );
+  const pinnedHouses = useMemo(
+    () =>
+      comparedEntities
+        .filter((r) => r.startsWith('house:'))
+        .map((r) => r.replace('house:', '')),
+    [comparedEntities]
+  );
+
+  const [compareKind, setCompareKind] = useState<'planets' | 'houses'>(() =>
+    pinnedHouses.length >= 2 && pinnedPlanets.length === 0 ? 'houses' : 'planets'
+  );
+  const [leftPlanet, setLeftPlanet] = useState<string>(() => pinnedPlanets[0] || 'Sun');
+  const [rightPlanet, setRightPlanet] = useState<string>(() => pinnedPlanets[1] || 'Saturn');
+  const [leftHouse, setLeftHouse] = useState<string>(() => pinnedHouses[0] || '1');
+  const [rightHouse, setRightHouse] = useState<string>(() => pinnedHouses[1] || '10');
 
   // Trace Findings state
   const [traceFilterKind, setTraceFilterKind] = useState<'all' | 'planets' | 'houses' | 'configs' | 'conflicts'>('all');
@@ -187,8 +205,108 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
     />
   );
 
-  // ── 1. COMPARE ENTITIES ──────────────────────────────────────────────────────
-  if (activeDestId === 'compare-entities') {
+  // Reusable Multi-Lens Frame Overlay Grid
+  const overlaySection = useMemo(() => {
+    const respByPlanet = new Map<string, AnyRec[]>();
+    for (const r of planetaryResps) {
+      const sub = String(r.subject || '');
+      if (!respByPlanet.has(sub)) respByPlanet.set(sub, []);
+      respByPlanet.get(sub)!.push(r);
+    }
+
+    const overlayCols: AnalyticalGridColumn<AnyRec>[] = [
+      {
+        key: 'planet',
+        label: 'Planet',
+        sticky: true,
+        sortValue: (p) => String(p.planet),
+        render: (p) => `${GRAHA_SYMBOLS[String(p.planet)] || ''} ${String(p.planet)}`,
+      },
+      {
+        key: 'frames',
+        label: 'D1 / Sripati / KP',
+        render: (p) => {
+          const pos = asRec(p.positions);
+          return (
+            <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[11px] text-[#302E29]">
+              H{String(pos.d1House ?? '—')} / H{String(pos.sripatiHouse ?? '—')} / H{String(pos.kpHouse ?? '—')}
+            </span>
+          );
+        },
+      },
+      {
+        key: 'condition',
+        label: isLabMode ? 'Condition (PHI / NCI)' : 'Planetary Condition',
+        render: (p) => {
+          const pos = asRec(p.positions);
+          const trust = p.trustCeiling || p.reliabilityCeiling || 'usable';
+          return (
+            <span className="capitalize text-[#5C5449]">
+              {pos.d1Dignity ? humanize(pos.d1Dignity) : 'Node'} · {formatTrustCeiling(trust, isLabMode)}
+            </span>
+          );
+        },
+      },
+      {
+        key: 'authority',
+        label: isLabMode ? 'Authority (PAI)' : 'Functional Authority',
+        render: (p) => {
+          const ori = asRec(p.functionalOrientation);
+          return (
+            <span className="capitalize text-[#302E29]">
+              {ori.role ? humanize(ori.role) : p.kind === 'lunar_node' ? 'Nodal agent' : 'Functional'}
+            </span>
+          );
+        },
+      },
+      {
+        key: 'deliverability',
+        label: isLabMode ? 'Deliverability (K08)' : 'Fulfillment Readiness',
+        render: (p) => {
+          const resps = respByPlanet.get(String(p.planet)) || [];
+          if (resps.length === 0) return <span className="text-[#8B8275]">Nodal / Secondary</span>;
+          const statuses = Array.from(new Set(resps.map((r) => humanize(r.deliverabilityStatus))));
+          return (
+            <span className="capitalize text-[#477D64]">
+              {statuses.slice(0, 2).join(', ')} ({resps.length})
+            </span>
+          );
+        },
+      },
+    ];
+
+    return (
+      <div className="space-y-3">
+        <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] px-4 py-3 text-xs text-[#716B60] flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Layers className="h-4 w-4 text-[#A68B5E]" />
+            <span>
+              {isLabMode ? (
+                <>
+                  Simultaneous multi-lens overlay uniting <strong className="text-[#302E29]">House Frames</strong>, <strong className="text-[#302E29]">Condition (PHI/NCI)</strong>, <strong className="text-[#302E29]">Functional Authority (PAI)</strong>, and <strong className="text-[#302E29]">Deliverability (K08)</strong> without collapsing metrics.
+                </>
+              ) : (
+                <>
+                  Simultaneous multi-lens overlay uniting <strong className="text-[#302E29]">House Frames</strong>, <strong className="text-[#302E29]">Planetary Condition</strong>, <strong className="text-[#302E29]">Functional Authority</strong>, and <strong className="text-[#302E29]">Fulfillment Readiness</strong> without collapsing metrics.
+                </>
+              )}
+            </span>
+          </div>
+        </div>
+
+        <AnalyticalDataGrid
+          rows={allPlanets}
+          columns={overlayCols}
+          getRowKey={(p) => String(p.planet)}
+          onRowClick={(p) => onInspectEntity(`planet:${String(p.planet)}`)}
+          caption="Click any planetary row to open the step-by-step Lineage Inspector."
+        />
+      </div>
+    );
+  }, [allPlanets, isLabMode, onInspectEntity, planetaryResps]);
+
+  // ── 1. COMPARE ENTITIES & PERSPECTIVE OVERLAY ────────────────────────────────
+  if (activeDestId === 'compare-entities' || activeDestId === 'overlay-analytical-perspectives') {
     const planetOptions: CustomSelectOption[] = PLANET_NAMES.map((p) => ({
       value: p,
       label: `${GRAHA_SYMBOLS[p] || '•'} ${p}`,
@@ -219,7 +337,7 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
             <div className="flex items-center gap-2 min-w-0">
               <GitCompareArrows className="h-4 w-4 text-[#A68B5E] shrink-0" />
               <h2 className="ci-display text-[18px] font-semibold text-[#302E29]">
-                Side-by-Side Entity Comparison
+                Side-by-Side Entity Comparison &amp; Frame Overlay
               </h2>
             </div>
             <div className="flex items-center gap-1 rounded-xl bg-[#EBE5DA] p-1">
@@ -237,6 +355,52 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
               ))}
             </div>
           </div>
+
+          {comparedEntities.length > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[#F7F4EE] px-3.5 py-2">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-[11px] font-medium text-[#716B60]">
+                  Pinned across views ({comparedEntities.length}/3):
+                </span>
+                {comparedEntities.map((ref) => (
+                  <button
+                    key={ref}
+                    type="button"
+                    onClick={() => {
+                      if (ref.startsWith('planet:')) {
+                        setCompareKind('planets');
+                        setLeftPlanet(ref.replace('planet:', ''));
+                      } else if (ref.startsWith('house:')) {
+                        setCompareKind('houses');
+                        setLeftHouse(ref.replace('house:', ''));
+                      }
+                    }}
+                    className="inline-flex items-center gap-1 rounded-lg border border-[#DED6C8] bg-[#FDFBF7] px-2 py-0.5 text-[11px] font-medium text-[#302E29] hover:border-[#A68B5E] cursor-pointer"
+                  >
+                    <span>{cleanRef(ref)}</span>
+                    <span
+                      role="button"
+                      tabIndex={0}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        toggleComparedEntity(ref);
+                      }}
+                      className="text-[#8B8275] hover:text-[#A65349] ml-0.5"
+                    >
+                      ×
+                    </span>
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                onClick={clearComparedEntities}
+                className="text-[11px] font-medium text-[#A68B5E] hover:text-[#302E29] cursor-pointer"
+              >
+                Clear Pins
+              </button>
+            </div>
+          )}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <CustomSelect
@@ -481,108 +645,8 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
             })}
           </div>
         )}
-      </div>
-    );
-  }
 
-  // ── 2. OVERLAY ANALYTICAL PERSPECTIVES ───────────────────────────────────────
-  if (activeDestId === 'overlay-analytical-perspectives') {
-    const respByPlanet = new Map<string, AnyRec[]>();
-    for (const r of planetaryResps) {
-      const sub = String(r.subject || '');
-      if (!respByPlanet.has(sub)) respByPlanet.set(sub, []);
-      respByPlanet.get(sub)!.push(r);
-    }
-
-    const overlayCols: AnalyticalGridColumn<AnyRec>[] = [
-      {
-        key: 'planet',
-        label: 'Planet',
-        sticky: true,
-        sortValue: (p) => String(p.planet),
-        render: (p) => `${GRAHA_SYMBOLS[String(p.planet)] || ''} ${String(p.planet)}`,
-      },
-      {
-        key: 'frames',
-        label: 'D1 / Sripati / KP',
-        render: (p) => {
-          const pos = asRec(p.positions);
-          return (
-            <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[11px] text-[#302E29]">
-              H{String(pos.d1House ?? '—')} / H{String(pos.sripatiHouse ?? '—')} / H{String(pos.kpHouse ?? '—')}
-            </span>
-          );
-        },
-      },
-      {
-        key: 'condition',
-        label: isLabMode ? 'Condition (PHI / NCI)' : 'Planetary Condition',
-        render: (p) => {
-          const pos = asRec(p.positions);
-          const trust = p.trustCeiling || p.reliabilityCeiling || 'usable';
-          return (
-            <span className="capitalize text-[#5C5449]">
-              {pos.d1Dignity ? humanize(pos.d1Dignity) : 'Node'} · {formatTrustCeiling(trust, isLabMode)}
-            </span>
-          );
-        },
-      },
-      {
-        key: 'authority',
-        label: isLabMode ? 'Authority (PAI)' : 'Functional Authority',
-        render: (p) => {
-          const ori = asRec(p.functionalOrientation);
-          return (
-            <span className="capitalize text-[#302E29]">
-              {ori.role ? humanize(ori.role) : p.kind === 'lunar_node' ? 'Nodal agent' : 'Functional'}
-            </span>
-          );
-        },
-      },
-      {
-        key: 'deliverability',
-        label: isLabMode ? 'Deliverability (K08)' : 'Fulfillment Readiness',
-        render: (p) => {
-          const resps = respByPlanet.get(String(p.planet)) || [];
-          if (resps.length === 0) return <span className="text-[#8B8275]">Nodal / Secondary</span>;
-          const statuses = Array.from(new Set(resps.map((r) => humanize(r.deliverabilityStatus))));
-          return (
-            <span className="capitalize text-[#477D64]">
-              {statuses.slice(0, 2).join(', ')} ({resps.length})
-            </span>
-          );
-        },
-      },
-    ];
-
-    return (
-      <div className="space-y-5">
-        {quickNav}
-
-        <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] px-4 py-3 text-xs text-[#716B60] flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <Layers className="h-4 w-4 text-[#A68B5E]" />
-            <span>
-              {isLabMode ? (
-                <>
-                  Simultaneous multi-lens overlay uniting <strong className="text-[#302E29]">House Frames</strong>, <strong className="text-[#302E29]">Condition (PHI/NCI)</strong>, <strong className="text-[#302E29]">Functional Authority (PAI)</strong>, and <strong className="text-[#302E29]">Deliverability (K08)</strong> without collapsing metrics.
-                </>
-              ) : (
-                <>
-                  Simultaneous multi-lens overlay uniting <strong className="text-[#302E29]">House Frames</strong>, <strong className="text-[#302E29]">Planetary Condition</strong>, <strong className="text-[#302E29]">Functional Authority</strong>, and <strong className="text-[#302E29]">Fulfillment Readiness</strong> without collapsing metrics.
-                </>
-              )}
-            </span>
-          </div>
-        </div>
-
-        <AnalyticalDataGrid
-          rows={allPlanets}
-          columns={overlayCols}
-          getRowKey={(p) => String(p.planet)}
-          onRowClick={(p) => onInspectEntity(`planet:${String(p.planet)}`)}
-          caption="Click any planetary row to open the step-by-step Lineage Inspector."
-        />
+        {overlaySection}
       </div>
     );
   }
@@ -711,6 +775,124 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
               </button>
             ))}
           </div>
+        </div>
+
+        {/* Embedded Local Session Bookmarks & Deep Link */}
+        <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-4 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <Bookmark className="h-4 w-4 text-[#A68B5E] shrink-0" />
+              <h3 className="ci-display text-[17px] font-semibold text-[#302E29]">
+                Session Bookmarks &amp; Shareable Analysis Link
+              </h3>
+            </div>
+            <button
+              type="button"
+              onClick={async () => {
+                try {
+                  const url = new URL(window.location.href);
+                  if (activeProfileId) url.searchParams.set('profile', activeProfileId);
+                  url.searchParams.set('frame', houseFrame);
+                  url.searchParams.set('date', targetDate);
+                  await navigator.clipboard.writeText(url.toString());
+                  setCopiedUrl(true);
+                  setTimeout(() => setCopiedUrl(false), 2000);
+                } catch {
+                  // Clipboard unavailable
+                }
+              }}
+              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-[#DED6C8] bg-[#F7F4EE] px-3 py-1.5 font-medium text-[#302E29] hover:border-[#A68B5E] cursor-pointer whitespace-nowrap shrink-0"
+            >
+              {copiedUrl ? <Check className="h-3.5 w-3.5 text-[#477D64]" /> : <Copy className="h-3.5 w-3.5 text-[#A68B5E]" />}
+              <span>{copiedUrl ? 'Copied Analysis URL' : 'Copy Current View URL'}</span>
+            </button>
+          </div>
+
+          <div className="flex flex-col sm:flex-row gap-2">
+            <input
+              type="text"
+              value={bookmarkTitle}
+              onChange={(e) => setBookmarkTitle(e.target.value)}
+              placeholder={`Bookmark "${profiles.find((p) => p.id === activeProfileId)?.name || 'Chart'}" (${humanize(houseFrame)} · ${targetDate})`}
+              className="flex-1 rounded-xl border border-[#DED6C8] bg-[#FAF7F2] px-3 py-2 text-xs text-[#302E29] placeholder:text-[#8B8275] focus:outline-none focus:border-[#A68B5E]"
+            />
+            <button
+              type="button"
+              onClick={() => {
+                if (!activeProfileId) return;
+                const activeProfile = profiles.find((p) => p.id === activeProfileId);
+                const entry: LocalWorkspaceBookmark = {
+                  id: `bm-${Date.now()}`,
+                  label:
+                    bookmarkTitle.trim() ||
+                    `${activeProfile?.name || 'Chart'} (${humanize(houseFrame)})`,
+                  profileId: activeProfileId,
+                  profileName: activeProfile?.name || 'Active Chart',
+                  houseFrame,
+                  targetDate,
+                  createdAtIso: new Date().toISOString().slice(0, 10),
+                };
+                const next = [entry, ...bookmarks.slice(0, 9)];
+                setBookmarks(next);
+                try {
+                  localStorage.setItem(BOOKMARK_STORAGE_KEY, JSON.stringify(next));
+                } catch {
+                  // Ignore quota errors
+                }
+                setBookmarkTitle('');
+              }}
+              className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl bg-[#4A453D] px-4 py-2 font-medium text-[#FAF7F2] hover:bg-[#38342E] cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <Bookmark className="h-3.5 w-3.5" />
+              <span>Save Browser Bookmark</span>
+            </button>
+          </div>
+
+          {bookmarks.length > 0 && (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {bookmarks.map((bm) => (
+                <div
+                  key={bm.id}
+                  className="rounded-2xl border border-[#DED6C8] bg-[#F7F4EE] p-3.5 flex items-center justify-between gap-2"
+                >
+                  <div className="min-w-0">
+                    <p className="font-semibold text-[#302E29] truncate">{bm.label}</p>
+                    <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10.5px] text-[#716B60]">
+                      {humanize(bm.houseFrame)} · {bm.targetDate} · saved {bm.createdAtIso}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setHouseFrame(bm.houseFrame);
+                        onNavigateView('overview', 'chart-intelligence-overview');
+                      }}
+                      className="rounded-lg border border-[#DED6C8] bg-[#FDFBF7] px-2.5 py-1 text-[11px] font-medium text-[#302E29] hover:border-[#A68B5E] cursor-pointer"
+                    >
+                      Restore Frame
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Delete bookmark"
+                      onClick={() => {
+                        const next = bookmarks.filter((x) => x.id !== bm.id);
+                        setBookmarks(next);
+                        try {
+                          localStorage.setItem(BOOKMARK_STORAGE_KEY, JSON.stringify(next));
+                        } catch {
+                          // Ignore quota errors
+                        }
+                      }}
+                      className="rounded-lg p-1.5 text-[#8B8275] hover:text-[#A65349] cursor-pointer"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       </div>
     );

@@ -1,9 +1,10 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowUpRight, Layers } from 'lucide-react';
 import AnalyticalDataGrid, { BlockedCellValue, type AnalyticalGridColumn } from '../AnalyticalDataGrid';
 import CapacityIntegrityScatterplot, { type ScatterPoint } from '../CapacityIntegrityScatterplot';
 import DiscreteHeatMatrix, { type HeatMatrixCell } from '../DiscreteHeatMatrix';
 import DualChannelComparator from '../DualChannelComparator';
+import { useIntelligence } from '../IntelligenceContext';
 import { buildLabHouseColumns } from '../lab/LabComparisonColumn';
 import { ComparativeMatrixArchetype, EntityExplorerArchetype } from '../PageArchetypeShells';
 import {
@@ -39,13 +40,9 @@ const HOUSE_TABS: Array<{
   view: ChartIntelligenceViewId;
   label: string;
 }> = [
-  { pillar: 'houses', view: 'house-overview', label: 'Overview' },
-  { pillar: 'houses', view: 'house-comparison-matrix', label: 'Comparison Matrix' },
-  { pillar: 'houses', view: 'house-strength-profiles', label: 'Strength Profiles' },
-  { pillar: 'houses', view: 'house-vulnerability-profiles', label: 'Vulnerability Profiles' },
-  { pillar: 'houses', view: 'house-interconnection-matrix', label: '12×12 Matrix' },
+  { pillar: 'houses', view: 'house-overview', label: 'Houses Overview & Matrix' },
   { pillar: 'houses', view: 'house-lord-analysis', label: 'House Lords' },
-  { pillar: 'houses', view: 'house-by-house-explorer', label: 'Explorer' },
+  { pillar: 'houses', view: 'house-by-house-explorer', label: 'House Explorer' },
 ];
 
 const HOUSE_MEANINGS: Record<number, { sanskrit: string; theme: string }> = {
@@ -73,12 +70,25 @@ export const HouseIntelligenceWorkspace: React.FC<HouseIntelligenceWorkspaceProp
 }) => {
   const activeDestId = destination?.id || 'house-overview';
   const houses = useMemo(() => asArr(data.houses), [data.houses]);
+  const { focusedHouse, setFocusedHouse } = useIntelligence();
 
-  const [selectedHouseNum, setSelectedHouseNum] = useState<number>(1);
+  const [selectedHouseNum, setSelectedHouseNum] = useState<number>(() => focusedHouse ?? 1);
+  useEffect(() => {
+    if (focusedHouse != null && focusedHouse >= 1 && focusedHouse <= 12) {
+      setSelectedHouseNum(focusedHouse);
+    }
+  }, [focusedHouse]);
+
+  const handleSelectHouse = (hn: number) => {
+    setSelectedHouseNum(hn);
+    setFocusedHouse(hn);
+  };
+
   const [explorerTab, setExplorerTab] = useState<'placements' | 'strength' | 'channels' | 'cusp'>(
     'placements'
   );
   const [frameShiftOnly, setFrameShiftOnly] = useState<boolean>(false);
+  const [watchpointsOnly, setWatchpointsOnly] = useState<boolean>(false);
 
   const labHouseRec = isLabMode ? asRec(data.labOverlay) : null;
   const houseOverlays =
@@ -87,9 +97,17 @@ export const HouseIntelligenceWorkspace: React.FC<HouseIntelligenceWorkspaceProp
       : null;
 
   const filteredHouses = useMemo(() => {
-    if (!frameShiftOnly) return houses;
-    return houses.filter((h) => asArr(h.shiftedFromWholeSign).length > 0);
-  }, [frameShiftOnly, houses]);
+    return houses.filter((h) => {
+      if (frameShiftOnly && asArr(h.shiftedFromWholeSign).length === 0) return false;
+      if (watchpointsOnly) {
+        const hn = Number(h.houseNumber);
+        const hasCon =
+          asArr(h.constrainingChannels).length + asArr(h.residualConstraints).length > 0;
+        if (!hasCon && ![6, 8, 12].includes(hn)) return false;
+      }
+      return true;
+    });
+  }, [frameShiftOnly, houses, watchpointsOnly]);
 
   const shiftedHouseCount = useMemo(
     () => houses.filter((h) => asArr(h.shiftedFromWholeSign).length > 0).length,
@@ -247,7 +265,7 @@ export const HouseIntelligenceWorkspace: React.FC<HouseIntelligenceWorkspaceProp
     );
   }
 
-  // ── 1. HOUSE OVERVIEW (Heatmap + H1..H12 Quick Cards) ────────────────────────
+  // ── 1. HOUSE OVERVIEW, COMPARISON MATRIX, STRENGTH & WATCHPOINTS ─────────────
   if (activeDestId === 'house-overview') {
     const heatCols = [
       { key: 'bhavabala', label: 'Bhavabala' },
@@ -312,10 +330,64 @@ export const HouseIntelligenceWorkspace: React.FC<HouseIntelligenceWorkspaceProp
       ];
     });
 
+    const scatterPoints: ScatterPoint[] = houses.map((h) => {
+      const hn = Number(h.houseNumber);
+      const bb = asNum(h.bhavabalaVirupas);
+      const sav = asNum(h.savBindus);
+      const sup = asArr(h.supportingChannels).length;
+      const con = asArr(h.constrainingChannels).length;
+      return {
+        id: `h-${hn}`,
+        label: `House ${hn} (${formatShortSign(h.wholeSignName)})`,
+        shortLabel: `H${hn}`,
+        entityRef: `house:${hn}`,
+        x: sav !== null ? Math.min(1, sav / 42) : null,
+        y: bb !== null ? Math.min(1, bb / 620) : null,
+        tone: sup > con ? 'support' : con > sup ? 'constraint' : 'mixed',
+        categoryLabel: HOUSE_MEANINGS[hn]?.sanskrit,
+      };
+    });
+
     return (
       <div className="space-y-5">
         {quickNav}
         {frameNotice}
+
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] px-4 py-2.5 text-xs">
+          <div className="flex flex-wrap items-center gap-2">
+            {shiftedHouseCount > 0 && (
+              <button
+                type="button"
+                onClick={() => setFrameShiftOnly((p) => !p)}
+                className={`rounded-xl px-3 py-1.5 font-medium cursor-pointer ${
+                  frameShiftOnly
+                    ? 'bg-[#37342E] text-[#F7F4EE]'
+                    : 'border border-[#DED6C8] bg-[#F7F4EE] text-[#5C5449] hover:border-[#A68B5E]'
+                }`}
+              >
+                {frameShiftOnly ? 'Showing Frame-Shifted Houses' : `Frame-Shifted (${shiftedHouseCount})`}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setWatchpointsOnly((p) => !p)}
+              className={`rounded-xl px-3 py-1.5 font-medium cursor-pointer ${
+                watchpointsOnly
+                  ? 'bg-[#A65349] text-[#FAF7F2]'
+                  : 'border border-[#DED6C8] bg-[#F7F4EE] text-[#5C5449] hover:border-[#A68B5E]'
+              }`}
+            >
+              {watchpointsOnly ? 'Showing Dusthana / Watchpoints' : 'Filter Watchpoints & Dusthana'}
+            </button>
+          </div>
+          <button
+            type="button"
+            onClick={() => onNavigateView('relational', 'influence-footprints')}
+            className="text-xs font-medium text-[#A68B5E] hover:text-[#302E29] cursor-pointer"
+          >
+            Inspect 12×12 House Matrix →
+          </button>
+        </div>
 
         <DiscreteHeatMatrix
           title="Twelve Bhavas — Capacity, SAV Bindus & Dual-Channel Balance"
@@ -328,14 +400,36 @@ export const HouseIntelligenceWorkspace: React.FC<HouseIntelligenceWorkspaceProp
           onCellClick={(cell) => cell.entityRef && onInspectEntity(cell.entityRef)}
         />
 
+        <AnalyticalDataGrid
+          rows={filteredHouses}
+          columns={matrixColumns}
+          getRowKey={(h) => String(h.houseNumber)}
+          onRowClick={(h) => onInspectEntity(`house:${String(h.houseNumber)}`)}
+          caption="Sortable 12-House Matrix — Click any Bhava row to open full cuspal, Ashtakavarga, and Bhavesha lineage."
+        />
+
+        <CapacityIntegrityScatterplot
+          title="Twelve Houses: SAV Bindu Density vs. Bhavabala Strength"
+          subtitle="Two independent strength scales plotted side-by-side without averaging into a single score"
+          points={scatterPoints}
+          xLabel="Sarvashtakavarga Bindus (Normalized / 42)"
+          yLabel="Bhavabala Virupas (Normalized / 620)"
+          xThreshold={0.62}
+          yThreshold={0.65}
+          onSelectEntity={onInspectEntity}
+        />
+
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-          {houses.map((h) => {
+          {filteredHouses.map((h) => {
             const hn = Number(h.houseNumber);
             const occ = asArr<string>(h.activeOccupants);
             return (
               <div
                 key={hn}
-                onClick={() => onInspectEntity(`house:${hn}`)}
+                onClick={() => {
+                  handleSelectHouse(hn);
+                  onInspectEntity(`house:${hn}`);
+                }}
                 className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-4 hover:border-[#A68B5E] transition-colors cursor-pointer space-y-2 text-xs"
               >
                 <div className="flex items-start justify-between gap-2">
@@ -610,7 +704,7 @@ export const HouseIntelligenceWorkspace: React.FC<HouseIntelligenceWorkspaceProp
                 <button
                   key={hn}
                   type="button"
-                  onClick={() => setSelectedHouseNum(hn)}
+                  onClick={() => handleSelectHouse(hn)}
                   className={`whitespace-nowrap shrink-0 rounded-xl px-3 py-1.5 font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-xs font-medium cursor-pointer transition-colors ${
                     selected
                       ? 'bg-[#37342E] text-[#F7F4EE]'
@@ -822,7 +916,7 @@ export const HouseIntelligenceWorkspace: React.FC<HouseIntelligenceWorkspaceProp
                       <button
                         key={ch}
                         type="button"
-                        onClick={() => setSelectedHouseNum(ch)}
+                        onClick={() => handleSelectHouse(ch)}
                         className="rounded-lg border border-[#DED6C8] bg-[#F7F4EE] px-2.5 py-1 font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[11px] font-medium text-[#302E29] hover:border-[#A68B5E] cursor-pointer"
                       >
                         H{ch}

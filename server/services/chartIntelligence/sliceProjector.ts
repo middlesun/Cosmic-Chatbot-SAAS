@@ -125,8 +125,144 @@ function getInsufficientSlice(
   };
 }
 
+const FIRE_SIGNS = new Set(['aries', 'leo', 'sagittarius']);
+const EARTH_SIGNS = new Set(['taurus', 'virgo', 'capricorn']);
+const AIR_SIGNS = new Set(['gemini', 'libra', 'aquarius']);
+const WATER_SIGNS = new Set(['cancer', 'scorpio', 'pisces']);
+
+const MOVABLE_SIGNS = new Set(['aries', 'cancer', 'libra', 'capricorn']);
+const FIXED_SIGNS = new Set(['taurus', 'leo', 'scorpio', 'aquarius']);
+const DUAL_SIGNS = new Set(['gemini', 'virgo', 'sagittarius', 'pisces']);
+
+function classifySignElement(sign: unknown): 'fire' | 'earth' | 'air' | 'water' | null {
+  const s = String(sign ?? '').trim().toLowerCase();
+  if (FIRE_SIGNS.has(s)) return 'fire';
+  if (EARTH_SIGNS.has(s)) return 'earth';
+  if (AIR_SIGNS.has(s)) return 'air';
+  if (WATER_SIGNS.has(s)) return 'water';
+  return null;
+}
+
+function classifySignModality(sign: unknown): 'movable' | 'fixed' | 'dual' | null {
+  const s = String(sign ?? '').trim().toLowerCase();
+  if (MOVABLE_SIGNS.has(s)) return 'movable';
+  if (FIXED_SIGNS.has(s)) return 'fixed';
+  if (DUAL_SIGNS.has(s)) return 'dual';
+  return null;
+}
+
+function buildChartStructureProfile(engine: ChartIntelligenceEngineResult): Record<string, unknown> {
+  const { compiledChart, k01ToK07, q07q08 } = engine;
+  const vedic = compiledChart?.layerBMaster.frames.vedicLahiri.data;
+  const vedicPlanets = vedic?.planets ?? [];
+  const asc = (vedic?.ascendant ?? null) as Record<string, unknown> | null;
+  const k06 = k01ToK07?.k06Structural;
+  const nss = k06?.natalStructuralSignature;
+
+  const elementBuckets: Record<'fire' | 'earth' | 'air' | 'water', string[]> = {
+    fire: [],
+    earth: [],
+    air: [],
+    water: [],
+  };
+  const modalityBuckets: Record<'movable' | 'fixed' | 'dual', string[]> = {
+    movable: [],
+    fixed: [],
+    dual: [],
+  };
+  const angularityBuckets: Record<'kendra' | 'panapara' | 'apoklima', string[]> = {
+    kendra: [],
+    panapara: [],
+    apoklima: [],
+  };
+  const hemisphereBuckets = {
+    easternH10ToH3: [] as string[],
+    westernH4ToH9: [] as string[],
+    lowerH1ToH6: [] as string[],
+    upperH7ToH12: [] as string[],
+  };
+
+  let sunHouse: number | null = null;
+  for (const pl of vedicPlanets) {
+    const name = String(pl.name || '').trim();
+    if (!name || name === 'Ascendant') continue;
+    const el = classifySignElement(pl.sign);
+    if (el) elementBuckets[el].push(name);
+    const mod = classifySignModality(pl.sign);
+    if (mod) modalityBuckets[mod].push(name);
+
+    const h = asFiniteNum(pl.house);
+    if (h !== null && h >= 1 && h <= 12) {
+      if (name === 'Sun') sunHouse = h;
+      if (h === 1 || h === 4 || h === 7 || h === 10) {
+        angularityBuckets.kendra.push(name);
+      } else if (h === 2 || h === 5 || h === 8 || h === 11) {
+        angularityBuckets.panapara.push(name);
+      } else {
+        angularityBuckets.apoklima.push(name);
+      }
+
+      if (h >= 10 || h <= 3) {
+        hemisphereBuckets.easternH10ToH3.push(name);
+      } else {
+        hemisphereBuckets.westernH4ToH9.push(name);
+      }
+
+      if (h >= 1 && h <= 6) {
+        hemisphereBuckets.lowerH1ToH6.push(name);
+      } else {
+        hemisphereBuckets.upperH7ToH12.push(name);
+      }
+    }
+  }
+
+  const chartSect: 'diurnal' | 'nocturnal' | 'indeterminate' =
+    sunHouse === null ? 'indeterminate' : sunHouse >= 7 && sunHouse <= 12 ? 'diurnal' : 'nocturnal';
+
+  return {
+    compositeAuthorized: false,
+    lagnaElement: asc ? classifySignElement(asc.sign) : null,
+    lagnaModality: asc ? classifySignModality(asc.sign) : null,
+    elements: {
+      fire: { count: elementBuckets.fire.length, planets: elementBuckets.fire },
+      earth: { count: elementBuckets.earth.length, planets: elementBuckets.earth },
+      air: { count: elementBuckets.air.length, planets: elementBuckets.air },
+      water: { count: elementBuckets.water.length, planets: elementBuckets.water },
+    },
+    modalities: {
+      movable: { count: modalityBuckets.movable.length, planets: modalityBuckets.movable },
+      fixed: { count: modalityBuckets.fixed.length, planets: modalityBuckets.fixed },
+      dual: { count: modalityBuckets.dual.length, planets: modalityBuckets.dual },
+    },
+    angularity: {
+      kendra: { houses: [1, 4, 7, 10], count: angularityBuckets.kendra.length, planets: angularityBuckets.kendra },
+      panapara: { houses: [2, 5, 8, 11], count: angularityBuckets.panapara.length, planets: angularityBuckets.panapara },
+      apoklima: { houses: [3, 6, 9, 12], count: angularityBuckets.apoklima.length, planets: angularityBuckets.apoklima },
+    },
+    hemispheres: {
+      easternH10ToH3: { count: hemisphereBuckets.easternH10ToH3.length, planets: hemisphereBuckets.easternH10ToH3 },
+      westernH4ToH9: { count: hemisphereBuckets.westernH4ToH9.length, planets: hemisphereBuckets.westernH4ToH9 },
+      lowerHorizonH1ToH6: { count: hemisphereBuckets.lowerH1ToH6.length, planets: hemisphereBuckets.lowerH1ToH6 },
+      upperHorizonH7ToH12: { count: hemisphereBuckets.upperH7ToH12.length, planets: hemisphereBuckets.upperH7ToH12 },
+    },
+    sect: {
+      chartSect,
+      sunHouse,
+      diurnalPlanets: ['Sun', 'Jupiter', 'Saturn'],
+      nocturnalPlanets: ['Moon', 'Venus', 'Mars'],
+    },
+    robustnessMultiFactor: {
+      robustCoreCounts: q07q08?.focusedConsumption.robustCoreCounts ?? null,
+      emergentPatternsCount: nss?.robustnessProfile.emergentPatterns?.length ?? 0,
+      structuralBalanceProfilesCount: nss?.robustnessProfile.structuralBalanceProfiles?.length ?? 0,
+      redundancyPathwaysCount: nss?.resilienceProfile.redundancyPathways?.length ?? 0,
+      sensitivityChangesCount: k06?.focusedConsumption?.sensitivityChangesDetectedCount ?? 0,
+    },
+  };
+}
+
 function projectOverviewSlice(engine: ChartIntelligenceEngineResult): ProjectedSlicePayload {
-  const { bridge, compiledChart, q02, q03, q05q06, q07q08, k08, k09 } = engine;
+  const { bridge, compiledChart, k01ToK07, q02, q03, q05q06, q07q08, k08, k09 } = engine;
   const vedic = compiledChart?.layerBMaster.frames.vedicLahiri.data;
   const kp = compiledChart?.layerBMaster.frames.kpPlacidus.data;
 
@@ -145,6 +281,185 @@ function projectOverviewSlice(engine: ChartIntelligenceEngineResult): ProjectedS
   const robustCounts = q07q08?.focusedConsumption.robustCoreCounts ?? null;
   const qualifiedYogas = (q05q06?.focusedConsumption.qualifiedYogaHighlights ?? []).slice(0, 6);
   const doshaHighlights = (q05q06?.focusedConsumption.doshaConditionHighlights ?? []).slice(0, 6);
+
+  const relational = buildRelationalSummary(engine);
+  const vedicPlanets = vedic?.planets ?? [];
+  const lagneshPlanet = q03?.focusedConsumption.lagneshPlanet ?? null;
+
+  const shadbalaRankings = Q02_CLASSICAL_PLANETS.map((planet) => {
+    const compact = q02?.normalizedCanonical.classicalPlanetsCompact[planet];
+    const vedicPos = vedicPlanets.find((p) => String(p.name) === planet) ?? null;
+    const sb = compact?.shadbalaBphsVsModern;
+    const op = compact?.operatingCompact;
+    const pos = compact?.positionalAndDivisionalCompact;
+    const ratio =
+      typeof sb?.bphsUncappedRatio === 'number'
+        ? Number(sb.bphsUncappedRatio.toFixed(2))
+        : typeof sb?.totalRupas === 'number' && sb.bphsMinRupas > 0
+        ? Number((sb.totalRupas / sb.bphsMinRupas).toFixed(2))
+        : null;
+    return {
+      entityRef: `planet:${planet}`,
+      planet,
+      totalRupas: typeof sb?.totalRupas === 'number' ? Number(sb.totalRupas.toFixed(2)) : null,
+      bphsMinRupas: sb?.bphsMinRupas ?? null,
+      bphsUncappedRatio: ratio,
+      meetsMinimum: ratio !== null ? ratio >= 1 : null,
+      sign: pos?.d1Sign ?? vedicPos?.sign ?? null,
+      house: pos?.d1House ?? vedicPos?.house ?? null,
+      dignity: pos?.d1DignityLabel ?? vedicPos?.dignity ?? null,
+      isRetrograde: Boolean(op?.isRetrograde),
+      isCombust: Boolean(op?.isCombust),
+    };
+  }).sort((a, b) => (b.bphsUncappedRatio ?? -1) - (a.bphsUncappedRatio ?? -1));
+
+  const structuralGovernanceHubs = Q02_CLASSICAL_PLANETS.map((planet) => {
+    const ori = k01ToK07?.k03Authority.functionalOrientationProfiles?.[planet] ?? null;
+    const governedHouses = ori?.directHouseLordships?.ruledHouses ?? [];
+    return {
+      entityRef: `planet:${planet}`,
+      planet,
+      role: ori?.role ?? null,
+      governedHouses,
+      isLagnesh: lagneshPlanet === planet,
+      isYogakaraka: Boolean(ori?.yogakaraka),
+      isConditionalMaraka: Boolean(ori?.conditionalMaraka),
+    };
+  }).filter((h) => h.governedHouses.length > 0 || h.isLagnesh || h.isYogakaraka);
+
+  const savArr = vedic?.ashtakavarga?.sarvashtakavarga ?? [];
+  const ascSignIdx = Number((vedic?.ascendant as Record<string, unknown> | null)?.signIndex ?? 0);
+  const savByHouse = Array.from({ length: 12 }, (_, idx) => {
+    const houseNumber = idx + 1;
+    const k08House = k08?.houseDeliverabilityProfiles[houseNumber];
+    const q07House = q07q08?.normalizedCanonical.houseSummaryByNumber[houseNumber];
+    const wholeSignIdx = (ascSignIdx + idx) % 12;
+    const savBindus =
+      typeof q07House?.savBindus === 'number'
+        ? q07House.savBindus
+        : typeof savArr[wholeSignIdx] === 'number'
+        ? savArr[wholeSignIdx]
+        : null;
+    return {
+      houseNumber,
+      entityRef: `house:${houseNumber}`,
+      sign: k08House?.wholeSignName ?? null,
+      lord: k08House?.bhaveshaSubject ?? q07House?.lordPlanet ?? null,
+      savBindus,
+      bhavabalaVirupas: k08House?.dimensions.bhavabalaVirupas ?? q07House?.bhavabalaTotalVirupas ?? null,
+    };
+  });
+  const withSav = savByHouse.filter((h) => typeof h.savBindus === 'number');
+  const strongestSavHouse =
+    withSav.length > 0
+      ? withSav.reduce((best, cur) => ((cur.savBindus ?? 0) > (best.savBindus ?? 0) ? cur : best))
+      : null;
+  const weakestSavHouse =
+    withSav.length > 0
+      ? withSav.reduce((low, cur) => ((cur.savBindus ?? 999) < (low.savBindus ?? 999) ? cur : low))
+      : null;
+
+  const d1VsD9Contrasts = Q02_CLASSICAL_PLANETS.map((planet) => {
+    const pos = q02?.normalizedCanonical.classicalPlanetsCompact[planet]?.positionalAndDivisionalCompact;
+    return {
+      entityRef: `planet:${planet}`,
+      planet,
+      d1Sign: pos?.d1Sign ?? null,
+      d1Dignity: pos?.d1DignityLabel ?? null,
+      d9Sign: pos?.d9Sign ?? null,
+      d9Dignity: pos?.d9DignityLabel ?? null,
+      isVargottama: Boolean(pos?.isVargottama),
+      divisionalClassification: pos?.divisionalClassification ?? 'unavailable',
+    };
+  });
+
+  const rankedDiscoveries: Array<{
+    id: string;
+    kind: string;
+    entityRef: string;
+    title: string;
+    detail: string;
+    targetCategoryId: string;
+    targetViewId: string;
+  }> = [];
+
+  const topCapacity = shadbalaRankings.find((p) => p.bphsUncappedRatio !== null);
+  if (topCapacity) {
+    rankedDiscoveries.push({
+      id: `disc-top-capacity-${topCapacity.planet.toLowerCase()}`,
+      kind: 'capacity_peak',
+      entityRef: topCapacity.entityRef,
+      title: `${topCapacity.planet} · ${topCapacity.bphsUncappedRatio?.toFixed(2)}× Classical Minimum`,
+      detail: `Highest relative Shadbala (${topCapacity.totalRupas?.toFixed(2) ?? '—'} Rupas) in D1 ${topCapacity.sign ?? '—'} (H${topCapacity.house ?? '—'}).`,
+      targetCategoryId: 'planets',
+      targetViewId: 'planet-by-planet-explorer',
+    });
+  }
+
+  const lagneshHub = structuralGovernanceHubs.find((h) => h.isLagnesh || h.isYogakaraka);
+  if (lagneshHub) {
+    rankedDiscoveries.push({
+      id: `disc-gov-${lagneshHub.planet.toLowerCase()}`,
+      kind: 'governance_hub',
+      entityRef: lagneshHub.entityRef,
+      title: `${lagneshHub.planet} · ${lagneshHub.isYogakaraka ? 'Yogakaraka' : 'Chart Ruler'} Governance`,
+      detail: `Anchors ${lagneshHub.governedHouses.map((n) => `H${n}`).join(' & ')} (${lagneshHub.role ? String(lagneshHub.role).replace(/_/g, ' ') : 'structural hub'}).`,
+      targetCategoryId: 'relational',
+      targetViewId: 'influence-footprints',
+    });
+  }
+
+  const vargaContrast =
+    d1VsD9Contrasts.find(
+      (c) =>
+        !c.isVargottama &&
+        c.divisionalClassification !== 'unavailable' &&
+        (String(c.divisionalClassification).includes('diverg') ||
+          String(c.divisionalClassification).includes('reinforc') ||
+          (c.d1Dignity && c.d9Dignity && c.d1Dignity !== c.d9Dignity))
+    ) ?? d1VsD9Contrasts.find((c) => c.isVargottama);
+  if (vargaContrast) {
+    rankedDiscoveries.push({
+      id: `disc-varga-${vargaContrast.planet.toLowerCase()}`,
+      kind: 'divisional_contrast',
+      entityRef: vargaContrast.entityRef,
+      title: vargaContrast.isVargottama
+        ? `${vargaContrast.planet} · Vargottama Alignment (${vargaContrast.d1Sign})`
+        : `${vargaContrast.planet} · D1 (${vargaContrast.d1Dignity ?? vargaContrast.d1Sign}) vs D9 (${vargaContrast.d9Dignity ?? vargaContrast.d9Sign})`,
+      detail: vargaContrast.isVargottama
+        ? 'Identical sign across D1 natal and D9 Navamsa reinforces foundational resilience.'
+        : 'Contrasting natal and Navamsa standing warrants inspection alongside D1 conditions.',
+      targetCategoryId: 'divisional',
+      targetViewId: 'cross-divisional-comparison',
+    });
+  }
+
+  if (weakestSavHouse && strongestSavHouse && weakestSavHouse.houseNumber !== strongestSavHouse.houseNumber) {
+    rankedDiscoveries.push({
+      id: `disc-sav-h${weakestSavHouse.houseNumber}`,
+      kind: 'house_sav_contrast',
+      entityRef: weakestSavHouse.entityRef,
+      title: `House ${strongestSavHouse.houseNumber} Peak (${strongestSavHouse.savBindus} SAV) vs. House ${weakestSavHouse.houseNumber} Watchpoint (${weakestSavHouse.savBindus} SAV)`,
+      detail: `Widest Sarvashtakavarga spread across the 12 houses (${weakestSavHouse.lord ?? 'Lord'} governs H${weakestSavHouse.houseNumber}).`,
+      targetCategoryId: 'houses',
+      targetViewId: 'house-overview',
+    });
+  }
+
+  const firstPml = (k01ToK07?.k05Interaction.pml.entries ?? [])[0];
+  if (firstPml) {
+    rankedDiscoveries.push({
+      id: `disc-pml-${firstPml.mechanism.toLowerCase()}`,
+      kind: 'modification_trace',
+      entityRef: firstPml.targetEntity.id.includes(':')
+        ? firstPml.targetEntity.id
+        : `planet:${firstPml.targetEntity.id}`,
+      title: `${firstPml.targetEntity.id.replace(/^planet:/, '')} · Active ${firstPml.mechanism === 'I05' ? 'Cancellation' : 'Compensation'} Trace`,
+      detail: firstPml.appliedModification.summary,
+      targetCategoryId: 'doshas',
+      targetViewId: 'cancellation-mitigation',
+    });
+  }
 
   return {
     epistemic: wrapWithEpistemicEnvelope(
@@ -171,7 +486,7 @@ function projectOverviewSlice(engine: ChartIntelligenceEngineResult): ProjectedS
               dms: extractDms(asc),
               nakshatra: asc.nakshatra ?? null,
               pada: asc.pada ?? null,
-              lagnesh: q03?.focusedConsumption.lagneshPlanet ?? null,
+              lagnesh: lagneshPlanet,
             }
           : null,
         sun: sun
@@ -231,6 +546,18 @@ function projectOverviewSlice(engine: ChartIntelligenceEngineResult): ProjectedS
       q02StrictVsComprehensiveDivergences:
         q02?.expandedForensic.dualViewsAndDependability.strictNonProvisionalSummary
           .strictVsComprehensiveDeltaCountByPlanet ?? null,
+      shadbalaRankings,
+      shadowNodesExcluded: ['Rahu', 'Ketu'],
+      structuralGovernanceHubs,
+      houseExtremes: {
+        savByHouse,
+        strongestSavHouse,
+        weakestSavHouse,
+      },
+      planetHouseFootprintMatrix: relational.planetHouseFootprintMatrix,
+      d1VsD9Contrasts,
+      rankedDiscoveries: rankedDiscoveries.slice(0, 5),
+      chartStructureProfile: buildChartStructureProfile(engine),
     },
   };
 }
@@ -1201,6 +1528,7 @@ function projectStructuralSlice(engine: ChartIntelligenceEngineResult): Projecte
           }
         : null,
       structuralFindings: k06?.findings ?? [],
+      chartStructureProfile: buildChartStructureProfile(engine),
     },
   };
 }

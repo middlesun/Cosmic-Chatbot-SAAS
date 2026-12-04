@@ -37,7 +37,6 @@ const SIGNS_TABS: Array<{
 }> = [
   { pillar: 'signs-nakshatras', view: 'sign-occupancy-governance', label: 'Signs & Governance' },
   { pillar: 'signs-nakshatras', view: 'nakshatra-distribution', label: 'Nakshatras' },
-  { pillar: 'signs-nakshatras', view: 'stellar-lord-dependencies', label: 'Stellar Lords' },
   { pillar: 'signs-nakshatras', view: 'degree-boundary-analysis', label: 'Degree & Boundaries' },
 ];
 
@@ -66,9 +65,13 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
     if (!isBoundaryView && !getCachedSlice('ascendant')) {
       void loadSlice('ascendant');
     }
-  }, [getCachedSlice, isBoundaryView, loadSlice]);
+    if (activeDestId === 'sign-occupancy-governance' && !getCachedSlice('structural')) {
+      void loadSlice('structural');
+    }
+  }, [activeDestId, getCachedSlice, isBoundaryView, loadSlice]);
 
   const planetsData = asRec(getCachedSlice('planets')?.data);
+  const structuralData = asRec(getCachedSlice('structural')?.data);
   const ascData = isBoundaryView ? data : asRec(getCachedSlice('ascendant')?.data);
 
   const placementRows = useMemo(() => {
@@ -448,11 +451,20 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
         />
 
         <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3 text-xs">
-          <div className="flex items-center gap-2">
-            <Star className="h-4 w-4 text-[#A68B5E]" />
-            <h3 className="ci-display text-[17px] font-semibold text-[#302E29]">
-              Stellar Lord Clusterings
-            </h3>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Star className="h-4 w-4 text-[#A68B5E]" />
+              <h3 className="ci-display text-[17px] font-semibold text-[#302E29]">
+                Stellar Lord Clusterings
+              </h3>
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigateView('relational', 'dispositor-networks')}
+              className="text-xs font-medium text-[#A68B5E] hover:text-[#302E29] cursor-pointer"
+            >
+              Inspect Dispositor &amp; KP Sub-Lord Chains →
+            </button>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
             {Array.from(byLord.entries())
@@ -582,6 +594,69 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
           </div>
         </div>
       </div>
+
+      {/* Hemisphere, Angularity & Chart Sect Summary */}
+      {Object.keys(asRec(structuralData.chartStructureProfile)).length > 0 && (() => {
+        const sp = asRec(structuralData.chartStructureProfile);
+        const ang = asRec(sp.angularity);
+        const hemi = asRec(sp.hemispheres);
+        const sect = asRec(sp.sect);
+        return (
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+            <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-2">
+              <p className="text-[11px] uppercase tracking-wider text-[#A68B5E] font-semibold">
+                Angular Emphasis
+              </p>
+              <div className="space-y-1.5 font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums">
+                <p className="flex justify-between">
+                  <span className="text-[#716B60]">Kendra (1,4,7,10):</span>
+                  <strong className="text-[#302E29]">{String(ang.kendraCount ?? 0)}</strong>
+                </p>
+                <p className="flex justify-between">
+                  <span className="text-[#716B60]">Panaphara (2,5,8,11):</span>
+                  <strong className="text-[#302E29]">{String(ang.panapharaCount ?? 0)}</strong>
+                </p>
+                <p className="flex justify-between">
+                  <span className="text-[#716B60]">Apoklima (3,6,9,12):</span>
+                  <strong className="text-[#302E29]">{String(ang.apoklimaCount ?? 0)}</strong>
+                </p>
+              </div>
+            </div>
+
+            <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-2">
+              <p className="text-[11px] uppercase tracking-wider text-[#A68B5E] font-semibold">
+                Hemisphere Distribution
+              </p>
+              <div className="space-y-1.5 font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums">
+                <p className="flex justify-between">
+                  <span className="text-[#716B60]">Eastern / Western:</span>
+                  <strong className="text-[#302E29]">
+                    {String(hemi.easternCount ?? 0)} / {String(hemi.westernCount ?? 0)}
+                  </strong>
+                </p>
+                <p className="flex justify-between">
+                  <span className="text-[#716B60]">Northern / Southern:</span>
+                  <strong className="text-[#302E29]">
+                    {String(hemi.northernCount ?? 0)} / {String(hemi.southernCount ?? 0)}
+                  </strong>
+                </p>
+              </div>
+            </div>
+
+            <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-2">
+              <p className="text-[11px] uppercase tracking-wider text-[#A68B5E] font-semibold">
+                Diurnal / Nocturnal Sect
+              </p>
+              <p className="ci-display text-[17px] font-semibold text-[#302E29] capitalize">
+                {humanize(sect.chartSect || 'evaluated')}
+              </p>
+              <p className="text-[#716B60]">
+                Sun in House {String(sect.sunHouse ?? '—')} · {String(sect.summary || 'Day/night chart polarity evaluated.')}
+              </p>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* 12-Rashi Governance Grid */}
       <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3 text-xs">
