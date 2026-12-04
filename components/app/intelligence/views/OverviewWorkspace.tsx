@@ -111,24 +111,39 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
     const bridgeData = (asRec(data.bridgeProvenance).bridgeStatus
       ? (asRec(data.bridgeProvenance) as unknown as BridgeProvenanceClient)
       : bridge) || null;
-    const integrityProfile = asRec(data.birthDataIntegrityProfile);
-    const boundaryMap = asRec(data.boundarySensitivityMap);
-    const stressResults = asRec(data.stressTestingResults);
-    const robustCore = asRec(data.robustNatalCore);
+    const integrityProfile = asRec(
+      asRec(data.birthDataIntegrityProfile).birthDataIntegrityProfile ?? data.birthDataIntegrityProfile
+    );
+    const boundaryMap = asRec(
+      asRec(data.boundarySensitivityMap).boundarySensitivityMap ?? data.boundarySensitivityMap
+    );
+    const stressResults = asRec(
+      asRec(data.stressTestingResults).stressTesting ?? data.stressTestingResults
+    );
+    const robustCoreWrap = asRec(data.robustNatalCore);
+    const robustCore = asRec(robustCoreWrap.robustNatalCore ?? robustCoreWrap);
     const conditionalFindings = asRec(data.conditionalAndSensitiveFindings);
-    const methodExplorer = asRec(data.methodologicalStabilityExplorer);
-    const robustVsComp = asRec(data.robustVsComprehensiveComparison);
+    const methodWrap = asRec(data.methodologicalStabilityExplorer);
+    const methodExplorer = asRec(methodWrap.methodologicalVsComputational ?? methodWrap);
+    const robustVsCompWrap = asRec(data.robustVsComprehensiveComparison);
+    const robustVsComp = asRec(robustVsCompWrap.dualViews ?? robustVsCompWrap);
 
     const completeness =
       asNum(manifest.completenessRatio ?? bridgeData?.datasetReadiness?.completenessRatio);
     const missingKeys = asArr<string>(manifest.missingKeys ?? bridgeData?.missingInputs);
     const countsByStatus = asRec(manifest.countsByStatus);
-    const robustItems = asArr(robustCore.findings ?? robustCore.entries ?? robustCore.items);
+    const robustItems = asArr(
+      robustCore.findings ?? robustCore.entries ?? robustCore.items ?? robustCore.bucketA_robust_core
+    );
     const conditionalItems = asArr(
-      conditionalFindings.findings ?? conditionalFindings.entries ?? conditionalFindings.items
+      conditionalFindings.findings ??
+        conditionalFindings.entries ??
+        conditionalFindings.items ??
+        robustCore.bucketB_boundary_sensitive ??
+        robustCore.bucketC_conditional
     );
     const sensitivityCases = asArr(
-      boundaryMap.scenarios ?? boundaryMap.entries ?? stressResults.scenarios
+      boundaryMap.scenarios ?? boundaryMap.entries ?? stressResults.scenarioDeltas ?? stressResults.scenarios
     );
 
     return (

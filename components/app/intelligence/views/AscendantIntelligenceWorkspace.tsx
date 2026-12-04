@@ -324,6 +324,184 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
     };
   }, [allChartBodies, structuralData.chartStructureProfile]);
 
+  // Shared Triad + Lagnesh calculations (kept before any early returns so hooks stay unconditional)
+  const lagneshFull = classicalPlanets.find((p) => String(p.planet) === lagneshName);
+  const lagneshSb = asRec(lagneshFull?.shadbala);
+  const lagneshRatio = asNum(q02LagneshRef.capacityUncappedRatio ?? lagneshSb.bphsUncappedRatio);
+  const lagneshTotalRupas = asNum(lagneshSb.totalRupas);
+  const lagneshSurplus = asNum(q02LagneshRef.surplusOrDeficitRupas);
+  const lagneshOtherHouses = asArr<number>(lagneshCtx.otherGovernedHouses);
+
+  const sunAnchor = asRec(overviewAnchors.sun);
+  const moonAnchor = asRec(overviewAnchors.moon);
+  const ascAnchor = asRec(overviewAnchors.ascendant);
+  const sunProfile = classicalPlanets.find((p) => String(p.planet) === 'Sun');
+  const moonProfile = classicalPlanets.find((p) => String(p.planet) === 'Moon');
+  const refFrameworkComp = asRec(ascData.referenceFrameworks);
+  const moonRef = asRec(ascData.moonReferenceFoundation);
+  const sunRef = asRec(ascData.sunReferenceFoundation);
+
+  const triadItems = [
+    {
+      title: 'Udaya Lagna (Ascendant)',
+      subtitle: 'Life Vessel & Horizon Anchor',
+      sign: String(ascAnchor.sign || ascSign),
+      dms: String(ascAnchor.dms || ascDms),
+      nakshatra: String(ascAnchor.nakshatra || ascNakshatra),
+      lord: lagneshName,
+      houseLabel: 'House 1 Reference',
+      entityRef: 'ascendant:Ascendant',
+    },
+    {
+      title: 'Chandra Lagna (Moon)',
+      subtitle: 'Mind & Dasha Anchor',
+      sign: String(moonAnchor.sign || moonRef.moonSign || asRec(moonProfile?.positions).sign || '—'),
+      dms: String(moonAnchor.dms || asRec(moonProfile?.positions).dms || '—'),
+      nakshatra: String(moonAnchor.nakshatra || asRec(moonProfile?.positions).nakshatra || '—'),
+      lord: String(moonRef.moonSignLord || getSignMeta(moonAnchor.sign)?.lord || '—'),
+      houseLabel: `D1 H${String(moonAnchor.house ?? asRec(moonProfile?.positions).d1House ?? '—')}`,
+      entityRef: 'planet:Moon',
+    },
+    {
+      title: 'Surya Lagna (Sun)',
+      subtitle: 'Vitality & Dharma Frame',
+      sign: String(sunAnchor.sign || sunRef.sunSign || asRec(sunProfile?.positions).sign || '—'),
+      dms: String(sunAnchor.dms || asRec(sunProfile?.positions).dms || '—'),
+      nakshatra: String(sunAnchor.nakshatra || asRec(sunProfile?.positions).nakshatra || '—'),
+      lord: String(sunRef.sunSignLord || getSignMeta(sunAnchor.sign)?.lord || '—'),
+      houseLabel: `D1 H${String(sunAnchor.house ?? asRec(sunProfile?.positions).d1House ?? '—')}`,
+      entityRef: 'planet:Sun',
+    },
+  ];
+  const triadReinforcements = asArr<string>(refFrameworkComp.crossReferenceReinforcements);
+  const triadContrasts = asArr<string>(refFrameworkComp.crossReferenceContrasts);
+
+  // Build Lagna-Lagnesh-Moon-Sun Kendra/Trikona Structural Network for DependencyFlowView
+  const structuralNetwork = useMemo(() => {
+    const nodes: DependencyFlowNode[] = [];
+    const edges: DependencyFlowEdge[] = [];
+
+    nodes.push({
+      id: 'lagna',
+      label: `${ascSign} Lagna`,
+      tier: 0,
+      entityRef: 'ascendant:Ascendant',
+      hasDisjointBackup: h1Occupants.length > 0,
+      note: `H1 · ${ascDms} · KP Sub ${ascSubLord}`,
+    });
+
+    const addedTier1 = new Set<string>();
+    const pushTier1Planet = (name: string, roleLabel: string, houseValue: unknown, ratioValue: number | null) => {
+      if (!name || name === '—') return;
+      const nodeId = `pl-${name}`;
+      if (addedTier1.has(nodeId)) {
+        const existing = nodes.find((n) => n.id === nodeId);
+        if (existing) existing.note = `${existing.note || ''} · ${roleLabel}`.trim();
+        return;
+      }
+      addedTier1.add(nodeId);
+      const isLagnesh = name === lagneshName;
+      nodes.push({
+        id: nodeId,
+        label: `${name}`,
+        tier: 1,
+        entityRef: `planet:${name}`,
+        isBottleneck: isLagnesh && lagneshOtherHouses.length > 0,
+        hasDisjointBackup: ratioValue !== null && ratioValue >= 1.0,
+        note: `${roleLabel} · H${String(houseValue ?? '—')}${ratioValue !== null ? ` · ${ratioValue.toFixed(2)}×` : ''}`,
+      });
+      edges.push({
+        fromId: 'lagna',
+        toId: nodeId,
+        kind: isLagnesh ? 'primary' : 'backup',
+        label: isLagnesh ? 'Lagnesh' : roleLabel,
+      });
+    };
+
+    pushTier1Planet(
+      lagneshName,
+      'Lagnesh',
+      lagneshCtx.wholeSignHouse ?? asRec(lagneshFull?.positions).d1House,
+      lagneshRatio
+    );
+    pushTier1Planet(
+      'Moon',
+      'Chandra',
+      moonAnchor.house ?? asRec(moonProfile?.positions).d1House,
+      asNum(asRec(moonProfile?.shadbala).bphsUncappedRatio)
+    );
+    pushTier1Planet(
+      'Sun',
+      'Surya',
+      sunAnchor.house ?? asRec(sunProfile?.positions).d1House,
+      asNum(asRec(sunProfile?.shadbala).bphsUncappedRatio)
+    );
+
+    const pillarHubs = [
+      ...kendraHouses.filter((h) => Number(h.houseNumber) !== 1),
+      ...trikonaHouses.filter((h) => Number(h.houseNumber) !== 1),
+    ].sort((a, b) => Number(a.houseNumber) - Number(b.houseNumber));
+
+    for (const pillar of pillarHubs) {
+      const hNum = Number(pillar.houseNumber);
+      const lord = String(pillar.lord || '');
+      const hubId = `h-${hNum}`;
+      const isKendra = [4, 7, 10].includes(hNum);
+      const supCnt = asArr(pillar.supportingMechanisms).length;
+      const conCnt = asArr(pillar.constrainingMechanisms).length;
+
+      nodes.push({
+        id: hubId,
+        label: `H${hNum} (${isKendra ? 'Kendra' : 'Trikona'})`,
+        tier: 2,
+        entityRef: `house:${hNum}`,
+        isTerminal: true,
+        hasDisjointBackup: supCnt > conCnt,
+        isBottleneck: conCnt > supCnt,
+        note: `Lord ${lord || '—'} · ${
+          pillar.bhavabalaTotalVirupas != null ? `${Math.round(Number(pillar.bhavabalaTotalVirupas))}v` : '—'
+        } (+${supCnt}/−${conCnt})`,
+      });
+
+      const lordNodeId = `pl-${lord}`;
+      if (addedTier1.has(lordNodeId)) {
+        edges.push({
+          fromId: lordNodeId,
+          toId: hubId,
+          kind: lord === lagneshName ? 'primary' : 'backup',
+          label: 'Lordship',
+        });
+      } else {
+        edges.push({
+          fromId: 'lagna',
+          toId: hubId,
+          kind: supCnt >= conCnt ? 'backup' : 'bottleneck',
+          label: isKendra ? 'Angle' : 'Trine',
+        });
+      }
+    }
+
+    return { nodes, edges };
+  }, [
+    ascDms,
+    ascSign,
+    ascSubLord,
+    h1Occupants.length,
+    kendraHouses,
+    lagneshCtx.wholeSignHouse,
+    lagneshFull?.positions,
+    lagneshName,
+    lagneshOtherHouses.length,
+    lagneshRatio,
+    moonAnchor.house,
+    moonProfile?.positions,
+    moonProfile?.shadbala,
+    sunAnchor.house,
+    sunProfile?.positions,
+    sunProfile?.shadbala,
+    trikonaHouses,
+  ]);
+
   const quickNav = (
     <CategoryQuickTabs
       items={ASCENDANT_TABS}
@@ -907,184 +1085,6 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
       </div>
     );
   }
-
-  // Shared Triad + Lagnesh calculations
-  const lagneshFull = classicalPlanets.find((p) => String(p.planet) === lagneshName);
-  const lagneshSb = asRec(lagneshFull?.shadbala);
-  const lagneshRatio = asNum(q02LagneshRef.capacityUncappedRatio ?? lagneshSb.bphsUncappedRatio);
-  const lagneshTotalRupas = asNum(lagneshSb.totalRupas);
-  const lagneshSurplus = asNum(q02LagneshRef.surplusOrDeficitRupas);
-  const lagneshOtherHouses = asArr<number>(lagneshCtx.otherGovernedHouses);
-
-  const sunAnchor = asRec(overviewAnchors.sun);
-  const moonAnchor = asRec(overviewAnchors.moon);
-  const ascAnchor = asRec(overviewAnchors.ascendant);
-  const sunProfile = classicalPlanets.find((p) => String(p.planet) === 'Sun');
-  const moonProfile = classicalPlanets.find((p) => String(p.planet) === 'Moon');
-  const refFrameworkComp = asRec(ascData.referenceFrameworks);
-  const moonRef = asRec(ascData.moonReferenceFoundation);
-  const sunRef = asRec(ascData.sunReferenceFoundation);
-
-  const triadItems = [
-    {
-      title: 'Udaya Lagna (Ascendant)',
-      subtitle: 'Life Vessel & Horizon Anchor',
-      sign: String(ascAnchor.sign || ascSign),
-      dms: String(ascAnchor.dms || ascDms),
-      nakshatra: String(ascAnchor.nakshatra || ascNakshatra),
-      lord: lagneshName,
-      houseLabel: 'House 1 Reference',
-      entityRef: 'ascendant:Ascendant',
-    },
-    {
-      title: 'Chandra Lagna (Moon)',
-      subtitle: 'Mind & Dasha Anchor',
-      sign: String(moonAnchor.sign || moonRef.moonSign || asRec(moonProfile?.positions).sign || '—'),
-      dms: String(moonAnchor.dms || asRec(moonProfile?.positions).dms || '—'),
-      nakshatra: String(moonAnchor.nakshatra || asRec(moonProfile?.positions).nakshatra || '—'),
-      lord: String(moonRef.moonSignLord || getSignMeta(moonAnchor.sign)?.lord || '—'),
-      houseLabel: `D1 H${String(moonAnchor.house ?? asRec(moonProfile?.positions).d1House ?? '—')}`,
-      entityRef: 'planet:Moon',
-    },
-    {
-      title: 'Surya Lagna (Sun)',
-      subtitle: 'Vitality & Dharma Frame',
-      sign: String(sunAnchor.sign || sunRef.sunSign || asRec(sunProfile?.positions).sign || '—'),
-      dms: String(sunAnchor.dms || asRec(sunProfile?.positions).dms || '—'),
-      nakshatra: String(sunAnchor.nakshatra || asRec(sunProfile?.positions).nakshatra || '—'),
-      lord: String(sunRef.sunSignLord || getSignMeta(sunAnchor.sign)?.lord || '—'),
-      houseLabel: `D1 H${String(sunAnchor.house ?? asRec(sunProfile?.positions).d1House ?? '—')}`,
-      entityRef: 'planet:Sun',
-    },
-  ];
-  const triadReinforcements = asArr<string>(refFrameworkComp.crossReferenceReinforcements);
-  const triadContrasts = asArr<string>(refFrameworkComp.crossReferenceContrasts);
-
-  // Build Lagna-Lagnesh-Moon-Sun Kendra/Trikona Structural Network for DependencyFlowView
-  const structuralNetwork = useMemo(() => {
-    const nodes: DependencyFlowNode[] = [];
-    const edges: DependencyFlowEdge[] = [];
-
-    nodes.push({
-      id: 'lagna',
-      label: `${ascSign} Lagna`,
-      tier: 0,
-      entityRef: 'ascendant:Ascendant',
-      hasDisjointBackup: h1Occupants.length > 0,
-      note: `H1 · ${ascDms} · KP Sub ${ascSubLord}`,
-    });
-
-    const addedTier1 = new Set<string>();
-    const pushTier1Planet = (name: string, roleLabel: string, houseValue: unknown, ratioValue: number | null) => {
-      if (!name || name === '—') return;
-      const nodeId = `pl-${name}`;
-      if (addedTier1.has(nodeId)) {
-        const existing = nodes.find((n) => n.id === nodeId);
-        if (existing) existing.note = `${existing.note || ''} · ${roleLabel}`.trim();
-        return;
-      }
-      addedTier1.add(nodeId);
-      const isLagnesh = name === lagneshName;
-      nodes.push({
-        id: nodeId,
-        label: `${name}`,
-        tier: 1,
-        entityRef: `planet:${name}`,
-        isBottleneck: isLagnesh && lagneshOtherHouses.length > 0,
-        hasDisjointBackup: ratioValue !== null && ratioValue >= 1.0,
-        note: `${roleLabel} · H${String(houseValue ?? '—')}${ratioValue !== null ? ` · ${ratioValue.toFixed(2)}×` : ''}`,
-      });
-      edges.push({
-        fromId: 'lagna',
-        toId: nodeId,
-        kind: isLagnesh ? 'primary' : 'backup',
-        label: isLagnesh ? 'Lagnesh' : roleLabel,
-      });
-    };
-
-    pushTier1Planet(
-      lagneshName,
-      'Lagnesh',
-      lagneshCtx.wholeSignHouse ?? asRec(lagneshFull?.positions).d1House,
-      lagneshRatio
-    );
-    pushTier1Planet(
-      'Moon',
-      'Chandra',
-      moonAnchor.house ?? asRec(moonProfile?.positions).d1House,
-      asNum(asRec(moonProfile?.shadbala).bphsUncappedRatio)
-    );
-    pushTier1Planet(
-      'Sun',
-      'Surya',
-      sunAnchor.house ?? asRec(sunProfile?.positions).d1House,
-      asNum(asRec(sunProfile?.shadbala).bphsUncappedRatio)
-    );
-
-    const pillarHubs = [
-      ...kendraHouses.filter((h) => Number(h.houseNumber) !== 1),
-      ...trikonaHouses.filter((h) => Number(h.houseNumber) !== 1),
-    ].sort((a, b) => Number(a.houseNumber) - Number(b.houseNumber));
-
-    for (const pillar of pillarHubs) {
-      const hNum = Number(pillar.houseNumber);
-      const lord = String(pillar.lord || '');
-      const hubId = `h-${hNum}`;
-      const isKendra = [4, 7, 10].includes(hNum);
-      const supCnt = asArr(pillar.supportingMechanisms).length;
-      const conCnt = asArr(pillar.constrainingMechanisms).length;
-
-      nodes.push({
-        id: hubId,
-        label: `H${hNum} (${isKendra ? 'Kendra' : 'Trikona'})`,
-        tier: 2,
-        entityRef: `house:${hNum}`,
-        isTerminal: true,
-        hasDisjointBackup: supCnt > conCnt,
-        isBottleneck: conCnt > supCnt,
-        note: `Lord ${lord || '—'} · ${
-          pillar.bhavabalaTotalVirupas != null ? `${Math.round(Number(pillar.bhavabalaTotalVirupas))}v` : '—'
-        } (+${supCnt}/−${conCnt})`,
-      });
-
-      const lordNodeId = `pl-${lord}`;
-      if (addedTier1.has(lordNodeId)) {
-        edges.push({
-          fromId: lordNodeId,
-          toId: hubId,
-          kind: lord === lagneshName ? 'primary' : 'backup',
-          label: 'Lordship',
-        });
-      } else {
-        edges.push({
-          fromId: 'lagna',
-          toId: hubId,
-          kind: supCnt >= conCnt ? 'backup' : 'bottleneck',
-          label: isKendra ? 'Angle' : 'Trine',
-        });
-      }
-    }
-
-    return { nodes, edges };
-  }, [
-    ascDms,
-    ascSign,
-    ascSubLord,
-    h1Occupants.length,
-    kendraHouses,
-    lagneshCtx.wholeSignHouse,
-    lagneshFull?.positions,
-    lagneshName,
-    lagneshOtherHouses.length,
-    lagneshRatio,
-    moonAnchor.house,
-    moonProfile?.positions,
-    moonProfile?.shadbala,
-    sunAnchor.house,
-    sunProfile?.positions,
-    sunProfile?.shadbala,
-    trikonaHouses,
-  ]);
 
   // ── 3. ASCENDANT HEALTH & VULNERABILITY (Dedicated 8D AHI Workspace) ──────────
   const isHealthView = activeDestId === 'ascendant-health';

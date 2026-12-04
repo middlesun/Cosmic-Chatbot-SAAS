@@ -1,5 +1,6 @@
 import React from 'react';
 import { ArrowUpRight, Pin } from 'lucide-react';
+import Tooltip from '../Tooltip';
 import AvailabilityStateBadge from './AvailabilityStateBadge';
 
 export interface RankedBenchmarkItem {
@@ -176,11 +177,18 @@ const RankedBenchmarkStrip: React.FC<RankedBenchmarkStripProps> = ({
                       style={{ width: `${pct.toFixed(1)}%` }}
                     />
                     {thresholdPct !== null && (
-                      <span
-                        title={threshold?.label}
-                        className="absolute -top-1.5 -bottom-1.5 w-px border-l border-dashed border-[#302E29]/75"
+                      <div
+                        className="absolute -top-1.5 -bottom-1.5 -translate-x-1/2 flex items-center justify-center"
                         style={{ left: `${thresholdPct.toFixed(1)}%` }}
-                      />
+                      >
+                        <Tooltip
+                          content={threshold?.label}
+                          placement="top"
+                          className="h-full px-1 items-center cursor-help"
+                        >
+                          <span className="block h-full w-px border-l border-dashed border-[#302E29]/75" />
+                        </Tooltip>
+                      </div>
                     )}
                   </div>
                 </div>
@@ -201,23 +209,27 @@ const RankedBenchmarkStrip: React.FC<RankedBenchmarkStripProps> = ({
                   </div>
 
                   {onToggleCompare && (
-                    <button
-                      type="button"
-                      onClick={() => onToggleCompare(item.entityRef)}
-                      aria-label={
-                        isPinned
-                          ? `Remove ${item.label} from comparison`
-                          : `Pin ${item.label} to compare`
-                      }
-                      title={isPinned ? 'Pinned to compare' : 'Pin to compare'}
-                      className={`min-h-[40px] min-w-[40px] sm:min-h-[32px] sm:min-w-[32px] inline-flex items-center justify-center rounded-lg border transition-colors cursor-pointer ${
-                        isPinned
-                          ? 'bg-[#1F2229] border-[#1F2229] text-[#F4EFE6]'
-                          : 'bg-transparent border-[#DED6C8] text-[#716B60] hover:border-[#B8965A] hover:text-[#302E29]'
-                      }`}
+                    <Tooltip
+                      content={isPinned ? 'Pinned to compare' : 'Pin to compare'}
+                      placement="top"
                     >
-                      <Pin className="w-3.5 h-3.5" />
-                    </button>
+                      <button
+                        type="button"
+                        onClick={() => onToggleCompare(item.entityRef)}
+                        aria-label={
+                          isPinned
+                            ? `Remove ${item.label} from comparison`
+                            : `Pin ${item.label} to compare`
+                        }
+                        className={`min-h-[40px] min-w-[40px] sm:min-h-[32px] sm:min-w-[32px] inline-flex items-center justify-center rounded-lg border transition-colors cursor-pointer ${
+                          isPinned
+                            ? 'bg-[#1F2229] border-[#1F2229] text-[#F4EFE6]'
+                            : 'bg-transparent border-[#DED6C8] text-[#716B60] hover:border-[#B8965A] hover:text-[#302E29]'
+                        }`}
+                      >
+                        <Pin className="w-3.5 h-3.5" />
+                      </button>
+                    </Tooltip>
                   )}
                 </div>
               </div>

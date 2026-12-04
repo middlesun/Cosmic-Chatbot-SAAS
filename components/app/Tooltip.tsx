@@ -11,6 +11,8 @@ import { createPortal } from 'react-dom';
 export interface TooltipProps {
   content?: string | null;
   placement?: 'top' | 'bottom' | 'left' | 'right';
+  align?: 'center' | 'left';
+  maxWidthClassName?: string;
   delayMs?: number;
   className?: string;
   children: React.ReactNode;
@@ -26,6 +28,8 @@ interface TooltipPosition {
 const Tooltip: React.FC<TooltipProps> = ({
   content,
   placement = 'top',
+  align = 'center',
+  maxWidthClassName = 'max-w-[250px]',
   delayMs = 180,
   className = '',
   children,
@@ -180,7 +184,9 @@ const Tooltip: React.FC<TooltipProps> = ({
               zIndex: 320,
               visibility: pos ? 'visible' : 'hidden',
             }}
-            className={`pointer-events-none select-none max-w-[240px] rounded-xl border border-[#B8965A]/30 bg-[#1F2229] px-2.5 py-1.5 text-center font-['Plus_Jakarta_Sans',sans-serif] text-[11px] font-medium leading-snug text-[#F4EFE6] shadow-[0_12px_28px_-8px_rgba(31,34,41,0.5)] ${
+            className={`pointer-events-none select-none ${maxWidthClassName} rounded-xl border border-[#B8965A]/35 bg-[#1F2229]/95 backdrop-blur-sm px-3 py-1.5 ${
+              align === 'left' ? 'text-left' : 'text-center'
+            } font-['Plus_Jakarta_Sans',sans-serif] text-[11.5px] font-normal leading-relaxed text-[#F4EFE6] shadow-[0_14px_32px_-8px_rgba(31,34,41,0.48)] ${
               pos?.resolvedPlacement === 'bottom'
                 ? 'animate-cc-dropdown-down'
                 : 'animate-cc-dropdown-up'
@@ -191,7 +197,7 @@ const Tooltip: React.FC<TooltipProps> = ({
               <span
                 aria-hidden="true"
                 style={arrowStyle}
-                className={`absolute h-2 w-2 rotate-45 bg-[#1F2229] border-[#B8965A]/30 ${arrowClasses}`}
+                className={`absolute h-2 w-2 rotate-45 bg-[#1F2229] border-[#B8965A]/35 ${arrowClasses}`}
               />
             )}
           </div>,

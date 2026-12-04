@@ -224,30 +224,30 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
         {isLabMode ? (
           <>
             <strong className="font-semibold text-[#302E29]">
-              Natal Immutability &amp; Vector Discipline (K09-L02 / L18):
+              Current-Snapshot Bridge &amp; Vector Discipline (K09-L02 / L18):
             </strong>{' '}
-            Timing evaluates structural activation vector{' '}
-            <code className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums font-medium text-[#302E29]">
+            Evaluates current snapshot vector{' '}
+            <code className="font-['JetBrains_Mono',monospace] tabular-nums font-medium text-[#302E29]">
               F(t) = (P, D, A(t), R(t), C(t), U(t))
             </code>{' '}
             without altering natal capacity or multiplying{' '}
-            <code className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] font-medium">P × D × A</code>.
+            <code className="font-['JetBrains_Mono',monospace] font-medium">P × D × A</code>.
           </>
         ) : (
           <>
             <strong className="font-semibold text-[#302E29]">
-              Timing &amp; Chart Separation:
+              Current-Period Snapshot Only:
             </strong>{' '}
-            Active dashas and sky transits are evaluated as dynamic timing rhythms without altering your natal chart strengths.
+            Reflects your active Vimshottari period stack and today&apos;s Gochar sky positions without modifying your natal chart. Extended multi-method timing timelines belong to a dedicated future release.
           </>
         )}
       </div>
-      <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[11px] font-medium text-[#477D64] whitespace-nowrap shrink-0">
+      <span className="text-[11px] font-medium text-[#2D6A4F] whitespace-nowrap shrink-0">
         {isLabMode
           ? data.natalImmutabilityVerified !== false
-            ? 'Natal Immutability Verified · Independent Axes Preserved'
-            : 'Independent Axes Preserved'
-          : 'Independent of Natal Chart · Calm Multi-Axis View'}
+            ? 'Natal Immutability Verified · Snapshot Only'
+            : 'Snapshot Axes Preserved'
+          : 'Natal Chart Preserved · Honest Snapshot View'}
       </span>
     </div>
   );
@@ -280,12 +280,12 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
   const configurationActivationSection = (
     <div className="space-y-4">
       <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
-        <div className="flex flex-wrap items-center gap-3 font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[11px] text-[#716B60]">
-          <span className="font-semibold text-[#302E29]">
+        <div className="flex flex-wrap items-center gap-3 font-['JetBrains_Mono',monospace] tabular-nums text-[11px] text-[#716B60]">
+          <span className="font-['Plus_Jakarta_Sans',sans-serif] font-semibold text-[#302E29]">
             Configuration Activation ({configActivations.length})
           </span>
           <span>·</span>
-          <span className="text-[#477D64]">
+          <span className="text-[#2D6A4F]">
             Stimulated: <strong>{activeCarCount}</strong>
           </span>
           <span>·</span>
@@ -565,19 +565,23 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
             Persistence &amp; Corridor Duration ({persistenceProfiles.length})
           </h3>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            {persistenceProfiles.map((pp, idx) => (
-              <div key={idx} className="rounded-2xl bg-[#F7F4EE] p-3.5 space-y-1">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-semibold text-[#302E29]">{cleanRef(pp.targetRef)}</span>
-                  <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10.5px] text-[#A68B5E]">
-                    {String(pp.corridorDurationDays ?? '—')}d · {humanize(pp.persistenceKind)}
-                  </span>
+            {persistenceProfiles.map((pp, idx) => {
+              const days = pp.corridorDurationDays ?? pp.activeDaysRemaining;
+              const heading = pp.targetRef ? cleanRef(pp.targetRef) : String(pp.theme || 'Period Corridor');
+              return (
+                <div key={idx} className="rounded-2xl bg-[#F7F4EE] p-3.5 space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold text-[#302E29]">{heading}</span>
+                    <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[10.5px] text-[#A68B5E]">
+                      {days != null ? `${String(days)}d · ` : ''}{humanize(pp.persistenceKind)}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-[#5C5449]">
+                    {humanizeCopyText(String(pp.note || ''), isLabMode)}
+                  </p>
                 </div>
-                <p className="text-[11px] text-[#5C5449]">
-                  {humanizeCopyText(String(pp.note || ''), isLabMode)}
-                </p>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       )}
@@ -596,6 +600,15 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
       if (r.responsibilityId) respById.set(String(r.responsibilityId), r);
     }
 
+    const transitByPlanet = new Map<string, AnyRec>();
+    for (const t of transitStates) {
+      if (t.planet) transitByPlanet.set(String(t.planet), t);
+    }
+    const alignByPlanet = new Map<string, AnyRec>();
+    for (const a of transitPeriodAlignments) {
+      if (a.transitingPlanet) alignByPlanet.set(String(a.transitingPlanet), a);
+    }
+
     return (
       <div className="space-y-5">
         {quickNav}
@@ -609,9 +622,9 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
             <JyotishTerm term="Pratyantardasha">Pratyantardasha</JyotishTerm>{' '}
             period lords against their{' '}
             {isLabMode ? 'independent K08 natal responsibility dossiers' : 'independent natal responsibility profiles'}{' '}
-            without fabricating outcome guarantees.
+            and live Gochar/SAV sky position.
           </span>
-          <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[11px] text-[#302E29]">
+          <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[11px] font-medium text-[#302E29] whitespace-nowrap shrink-0">
             Stack: {String(activeStack.mahadasha || '—')} / {String(activeStack.antardasha || '—')} /{' '}
             {String(activeStack.pratyantardasha || '—')}
           </span>
@@ -631,6 +644,11 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
               const domOrientations = Object.entries(asRec(dossier.domainOrientations));
               const residualCons = asArr<string>(dossier.residualConstraints);
               const bottlenecks = asArr<string>(dossier.activeBottleneckRefs);
+              const skyMatch = transitByPlanet.get(planet);
+              const alignMatch = alignByPlanet.get(planet);
+              const skySav = skyMatch ? (skyMatch.savBindusInOccupiedSign ?? skyMatch.savBindus) : null;
+              const skyHouse = skyMatch ? (skyMatch.natalWholeSignHouse ?? skyMatch.houseFromLagna) : null;
+              const skyRetro = skyMatch ? (skyMatch.retrograde ?? skyMatch.isRetrograde) : null;
 
               return (
                 <div
@@ -638,12 +656,12 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                   className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3.5 text-xs"
                 >
                   <div className="flex items-start justify-between gap-2 border-b border-[#DED6C8] pb-3">
-                    <div>
+                    <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
                         <h3 className="ci-display text-[19px] font-semibold text-[#302E29]">
                           {planet}
                         </h3>
-                        <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[10.5px] uppercase text-[#A68B5E]">
+                        <span className="text-[10.5px] font-semibold uppercase tracking-wide text-[#A68B5E]">
                           {levels.join(' + ')}
                         </span>
                       </div>
@@ -657,12 +675,48 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                     <button
                       type="button"
                       onClick={() => onInspectEntity(`planet:${planet}`)}
-                      className="inline-flex items-center gap-1 rounded-xl border border-[#DED6C8] bg-[#F7F4EE] px-2.5 py-1.5 font-medium text-[#302E29] hover:border-[#A68B5E] cursor-pointer whitespace-nowrap shrink-0"
+                      className="inline-flex min-h-[38px] items-center gap-1 rounded-xl border border-[#DED6C8] bg-[#F7F4EE] px-2.5 py-1.5 font-medium text-[#302E29] hover:border-[#A68B5E] cursor-pointer whitespace-nowrap shrink-0"
                     >
-                      <span>Lineage</span>
+                      <span>Natal Lineage</span>
                       <ArrowUpRight className="h-3 w-3 text-[#A68B5E]" />
                     </button>
                   </div>
+
+                  {/* Current Gochar & SAV Alignment Cross-Link */}
+                  {(skyMatch || alignMatch) && (
+                    <div className="rounded-2xl border border-[#DED6C8] bg-[#F7F4EE] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
+                      <div className="min-w-0 space-y-0.5">
+                        <p className="text-[10.5px] font-semibold uppercase tracking-wider text-[#A68B5E]">
+                          Current Gochar &amp; SAV Cross-Link
+                        </p>
+                        <p className="text-[11.5px] text-[#302E29]">
+                          {skyMatch ? (
+                            <>
+                              Transiting <strong>{formatShortSign(skyMatch.sign)}</strong>
+                              {skyHouse != null && (
+                                <span className="font-['JetBrains_Mono',monospace] tabular-nums"> · Natal H{String(skyHouse)}</span>
+                              )}
+                              {skySav != null && (
+                                <span className="font-['JetBrains_Mono',monospace] tabular-nums"> · {String(skySav)} SAV pt</span>
+                              )}
+                              {skyRetro != null && (
+                                <span className="text-[#716B60]"> · {skyRetro ? 'Retrograde' : 'Direct'}</span>
+                              )}
+                            </>
+                          ) : (
+                            <span>Alignment tier: {humanize(alignMatch?.alignmentTier)}</span>
+                          )}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => onNavigateView('timing', 'current-period-overview')}
+                        className="text-[11px] font-medium text-[#A68B5E] hover:text-[#302E29] cursor-pointer whitespace-nowrap shrink-0"
+                      >
+                        Gochar Table →
+                      </button>
+                    </div>
+                  )}
 
                   {/* Temporal Authority Profiles */}
                   {authorities.length > 0 && (
@@ -698,10 +752,10 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                         {domOrientations.map(([domId, status]) => {
                           const s = String(status);
                           const tone = s.includes('constraint') || s.includes('blocked')
-                            ? 'text-[#A65349]'
+                            ? 'text-[#7A3E36]'
                             : s.includes('mixed') || s.includes('conditional')
                             ? 'text-[#7A5E21]'
-                            : 'text-[#477D64]';
+                            : 'text-[#2D6A4F]';
                           return (
                             <button
                               key={domId}
@@ -722,11 +776,11 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                     </div>
                   )}
 
-                  {/* K08 Linked Responsibilities (from deliverability slice) */}
+                  {/* Linked Natal Responsibilities */}
                   {linkedIds.length > 0 && (
                     <div className="space-y-1">
                       <p className="text-[11px] text-[#716B60]">
-                        Linked Responsibilities ({linkedIds.length}):{' '}
+                        Linked Natal Responsibilities ({linkedIds.length}):{' '}
                         {linkedIds
                           .slice(0, 4)
                           .map((rid) => {
@@ -735,7 +789,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                               ? `${humanize(rec.responsibilityKind)} (${cleanRef(rec.targetFunctionRef)})`
                               : isLabMode
                               ? rid
-                              : 'Linked Responsibility';
+                              : 'Natal house pathway';
                           })
                           .join(' · ')}
                       </p>
@@ -743,9 +797,9 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                   )}
 
                   {(residualCons.length > 0 || bottlenecks.length > 0) && (
-                    <div className="border-t border-[#DED6C8] pt-2.5 text-[11px] text-[#A65349] space-y-0.5">
+                    <div className="border-t border-[#DED6C8] pt-2.5 text-[11px] text-[#7A3E36] space-y-0.5">
                       {residualCons.slice(0, 2).map((c, idx) => (
-                        <p key={idx}>− {humanize(c)}</p>
+                        <p key={idx}>− {humanizeCopyText(humanize(c), isLabMode)}</p>
                       ))}
                       {bottlenecks.slice(0, 2).map((b, idx) => (
                         <p key={`bn-${idx}`}>⚠ Active dependency bottleneck: {cleanRef(b)}</p>
@@ -810,7 +864,14 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
   }
 
   // ── 2. DEFAULT: CURRENT PERIOD & GOCHAR OVERVIEW ─────────────────────────────
-  const outerReady = Boolean(ephemerisCap.offlineOuterPlanetsAvailable || ephemerisCap.callerSnapshotSupplied);
+  const outerReady = Boolean(
+    ephemerisCap.offlineOuterPlanetsAvailable ||
+      ephemerisCap.callerSnapshotSupplied ||
+      ephemerisCap.mode === 'preview_static'
+  );
+  const activeRegistryClocks = clockRegistry.filter((c) => Boolean(c.available));
+  const futureRegistryClocks = clockRegistry.filter((c) => !c.available);
+
   const transitColumns: AnalyticalGridColumn<AnyRec>[] = [
     {
       key: 'planet',
@@ -823,8 +884,8 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
       key: 'availability',
       label: 'Source',
       render: (t) => (
-        <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[10px] text-[#716B60]">
-          {formatSourceDataset(String(t.availability || 'computed_offline_meeus'), isLabMode)}
+        <span className="text-[10.5px] text-[#716B60]">
+          {formatSourceDataset(String(t.availability || t.measurementSource || 'computed_offline_meeus'), isLabMode)}
         </span>
       ),
     },
@@ -832,9 +893,18 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
       key: 'sign',
       label: 'Sign & Deg',
       render: (t) =>
-        t.sign
-          ? `${formatShortSign(t.sign)}${t.degreeInSign != null ? ` ${Number(t.degreeInSign).toFixed(1)}°` : ''}`
-          : 'Unavailable',
+        t.sign ? (
+          <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[#302E29]">
+            {formatShortSign(t.sign)}
+            {t.degreeInSign != null
+              ? ` ${Number(t.degreeInSign).toFixed(1)}°`
+              : t.dms
+              ? ` ${String(t.dms)}`
+              : ''}
+          </span>
+        ) : (
+          'Unavailable'
+        ),
     },
     {
       key: 'house',
@@ -844,7 +914,11 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
       sortValue: (t) => Number(t.natalWholeSignHouse ?? t.houseFromLagna ?? 0),
       render: (t) => {
         const h = t.natalWholeSignHouse ?? t.houseFromLagna;
-        return h != null ? `H${String(h)}` : <BlockedCellValue label="Off-Line" />;
+        return h != null ? (
+          <span className="font-['JetBrains_Mono',monospace] tabular-nums">H{String(h)}</span>
+        ) : (
+          <BlockedCellValue label="Off-Line" />
+        );
       },
     },
     {
@@ -852,14 +926,26 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
       label: 'SAV Bindus',
       align: 'right',
       numeric: true,
-      sortValue: (t) => (t.savBindus != null ? Number(t.savBindus) : null),
-      render: (t) => (t.savBindus != null ? `${String(t.savBindus)} pt` : <BlockedCellValue label="Offline" />),
+      sortValue: (t) => {
+        const s = t.savBindusInOccupiedSign ?? t.savBindus;
+        return s != null ? Number(s) : null;
+      },
+      render: (t) => {
+        const s = t.savBindusInOccupiedSign ?? t.savBindus;
+        return s != null ? (
+          <span className="font-['JetBrains_Mono',monospace] tabular-nums">{String(s)} pt</span>
+        ) : (
+          <BlockedCellValue label="Offline" />
+        );
+      },
     },
     {
       key: 'motion',
       label: 'Motion',
-      render: (t) =>
-        t.isRetrograde === true ? 'Retrograde' : t.isRetrograde === false ? 'Direct' : '—',
+      render: (t) => {
+        const retro = t.retrograde ?? t.isRetrograde;
+        return retro === true ? 'Retrograde' : retro === false ? 'Direct' : '—';
+      },
     },
   ];
 
@@ -1027,7 +1113,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                           </p>
                         )}
                       </div>
-                      <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[#8B8275] shrink-0">
+                      <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[#8B8275] shrink-0">
                         {String(t.transitionUtc || '').slice(0, 10)}
                       </span>
                     </div>
@@ -1051,7 +1137,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                 </div>
                 <p className="text-[#5C5449] max-w-2xl leading-relaxed">
                   By default, Chart Intelligence guarantees zero unexpected API calls by computing deterministic Sun &amp; Moon coordinates offline. Trigger a live snapshot fetch when you need full outer-planet degree/orb alignments (Saturn, Jupiter, Mars, Rahu/Ketu) for{' '}
-                  <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[#302E29]">{referenceDateIso}</span>.
+                  <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[#302E29]">{referenceDateIso}</span>.
                 </p>
               </div>
               <button
@@ -1167,7 +1253,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                           <span className="font-semibold text-[#302E29]">
                             Tr. {String(ti.transitingPlanet)} → Natal {cleanRef(ti.natalTargetRef)}
                           </span>
-                          <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10.5px] text-[#A68B5E]">
+                          <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[10.5px] text-[#A68B5E]">
                             orb {ti.orbOffsetDeg != null ? `${Number(ti.orbOffsetDeg).toFixed(1)}°` : '—'} ·{' '}
                             {humanize(ti.phaseDirection)}
                           </span>
@@ -1183,56 +1269,73 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
               </div>
             )}
 
-            {/* Methodologically Separated Clock Registry & Cross-Clock Convergence */}
-            <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3 text-xs">
+            {/* Honest Current-Snapshot Clock Registry & Scope Boundary */}
+            <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-4 text-xs">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <Layers className="h-4 w-4 text-[#A68B5E]" />
                   <h3 className="ci-display text-[17px] font-semibold text-[#302E29]">
                     {isLabMode
-                      ? 'Methodologically Separated Clock Registry (K09-L12 / L13)'
-                      : 'Methodologically Separated Clock Registry'}
+                      ? 'Snapshot Clock Registry & Future Engine Boundary (K09-L12)'
+                      : 'Active Timing Snapshot vs. Future Timing Engines'}
                   </h3>
                 </div>
                 <span className="text-[11px] text-[#716B60]">
-                  Shared natal-Moon ancestors are discounted before counting concordance
+                  Only verified active clocks are computed in this chart view
                 </span>
               </div>
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-                {clockRegistry.map((clk) => {
-                  const lims = asArr<string>(clk.limitations);
-                  return (
-                    <div
-                      key={String(clk.clockId)}
-                      className="rounded-2xl border border-[#DED6C8] bg-[#F7F4EE] p-3.5 space-y-1.5"
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <span className="font-semibold text-[#302E29]">
-                          {String(clk.methodologyName || humanize(clk.clockId))}
-                        </span>
-                        <AvailabilityStateBadge
-                          state={clk.available ? 'evaluated_absent' : 'deferred'}
-                          label={clk.available ? 'Active' : 'Unavailable'}
-                          compact
-                        />
-                      </div>
-                      <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[10px] text-[#716B60]">
-                        {humanize(clk.tradition)} · root: {humanize(clk.lineageRootFamily)}
-                        {clk.yearLengthConventionDays ? ` · ${String(clk.yearLengthConventionDays)}d` : ''}
-                      </p>
-                      {lims[0] && (
-                        <p className="text-[11px] text-[#5C5449] leading-snug">
-                          {humanizeCopyText(lims[0], isLabMode)}
+
+              {activeRegistryClocks.length > 0 && (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {activeRegistryClocks.map((clk) => {
+                    const lims = asArr<string>(clk.limitations);
+                    return (
+                      <div
+                        key={String(clk.clockId)}
+                        className="rounded-2xl border border-[#DED6C8] bg-[#F7F4EE] p-3.5 space-y-1.5"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <span className="font-semibold text-[#302E29]">
+                            {String(clk.methodologyName || humanize(clk.clockId))}
+                          </span>
+                          <AvailabilityStateBadge state="evaluated_absent" label="Active Snapshot" compact />
+                        </div>
+                        <p className="font-['JetBrains_Mono',monospace] tabular-nums text-[10.5px] text-[#716B60]">
+                          {humanize(clk.tradition)} · root: {humanize(clk.lineageRootFamily)}
+                          {clk.yearLengthConventionDays ? ` · ${Number(clk.yearLengthConventionDays).toFixed(2)}d` : ''}
                         </p>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
+                        {lims[0] && (
+                          <p className="text-[11px] text-[#5C5449] leading-snug">
+                            {humanizeCopyText(lims[0], isLabMode)}
+                          </p>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {(sensitivityReport.birthTimeBoundaryRisk || sensitivityReport.dashaYearConventionNote) && (
+                <div className="rounded-2xl bg-[#F7F4EE] px-4 py-3 text-[11px] text-[#5C5449] space-y-1">
+                  {sensitivityReport.birthTimeBoundaryRisk && (
+                    <p>
+                      <strong className="text-[#302E29]">Dasha Boundary Sensitivity:</strong>{' '}
+                      {String(sensitivityReport.birthTimeBoundaryRisk)}
+                    </p>
+                  )}
+                  {sensitivityReport.dashaYearConventionNote && (
+                    <p>
+                      <strong className="text-[#302E29]">Year Convention:</strong>{' '}
+                      {String(sensitivityReport.dashaYearConventionNote)}
+                    </p>
+                  )}
+                </div>
+              )}
+
               {temporalConvergences.length > 0 && (
                 <div className="border-t border-[#DED6C8] pt-3 space-y-2">
                   <p className="font-semibold text-[#302E29]">
-                    Cross-Clock Convergence ({temporalConvergences.length})
+                    Current-Snapshot Vimshottari × Gochar Concordance ({temporalConvergences.length})
                   </p>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                     {temporalConvergences.map((conv, idx) => {
@@ -1247,13 +1350,13 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                             <span className="font-semibold text-[#302E29] capitalize">
                               {humanize(conv.clockA)} ↔ {humanize(conv.clockB)}
                             </span>
-                            <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[#477D64] font-semibold">
+                            <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[#2D6A4F] font-semibold">
                               {isLabMode ? 'Jaccard' : 'Overlap'} {jPct}% ({String(conv.intersectionCount ?? 0)}/{String(conv.unionCount ?? 0)})
                             </span>
                           </div>
                           <p className="text-[11px] text-[#716B60]">
                             Lineage Independent:{' '}
-                            <strong className={conv.lineageIndependent ? 'text-[#477D64]' : 'text-[#7A5E21]'}>
+                            <strong className={conv.lineageIndependent ? 'text-[#2D6A4F]' : 'text-[#7A5E21]'}>
                               {conv.lineageIndependent ? 'Yes (distinct root)' : 'Discounted (shared Moon lineage)'}
                             </strong>{' '}
                             · Dimensions: {dims.map(humanize).join(', ') || 'structural'}
@@ -1261,6 +1364,35 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                         </div>
                       );
                     })}
+                  </div>
+                </div>
+              )}
+
+              {futureRegistryClocks.length > 0 && (
+                <div className="border-t border-dashed border-[#DED6C8] pt-3.5 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="font-semibold text-[#716B60] text-[11px] uppercase tracking-wider">
+                      Out of Scope Here · Dedicated Future Timing Intelligence Build ({futureRegistryClocks.length})
+                    </p>
+                    <AvailabilityStateBadge state="deferred" label="Not Computed Yet" compact />
+                  </div>
+                  <p className="text-[11px] text-[#716B60]">
+                    Multi-method timing timelines, dynamic future domain forecasting, historical event correlation, and life-phase engines belong to a separate future build and are never fabricated inside this chart snapshot.
+                  </p>
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+                    {futureRegistryClocks.map((clk) => (
+                      <div
+                        key={String(clk.clockId)}
+                        className="rounded-xl border border-dashed border-[#DED6C8] bg-[#FAF7F2] px-3 py-2.5 text-[11px] text-[#716B60]"
+                      >
+                        <p className="font-medium text-[#5C5449]">
+                          {String(clk.methodologyName || humanize(clk.clockId))}
+                        </p>
+                        <p className="text-[10.5px] mt-0.5">
+                          {humanize(clk.tradition)} · Scheduled future build
+                        </p>
+                      </div>
+                    ))}
                   </div>
                 </div>
               )}

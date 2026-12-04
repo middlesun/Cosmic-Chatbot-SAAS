@@ -8,6 +8,7 @@ import {
   ShieldCheck,
   SlidersHorizontal,
 } from 'lucide-react';
+import Tooltip from '../../Tooltip';
 import AvailabilityStateBadge from '../AvailabilityStateBadge';
 import DualChannelComparator from '../DualChannelComparator';
 import { useIntelligence } from '../IntelligenceContext';
@@ -56,21 +57,21 @@ const EVIDENCE_TABS: Array<{
   { pillar: 'evidence', view: 'birth-data-dependability', label: 'Dependability & Sensitivity' },
 ];
 
-const FALLBACK_CF_FAMILIES: Array<{ id: string; label: string }> = [
-  { id: 'CF01', label: 'Dimensional Contrast' },
-  { id: 'CF02', label: 'Positional Dignity vs Quantitative Strength' },
-  { id: 'CF03', label: 'Intrinsic vs Relational Environment' },
-  { id: 'CF04', label: 'Authority Role vs Operating Condition' },
-  { id: 'CF05', label: 'Cross-Divisional (D1 vs D9 / D10)' },
-  { id: 'CF06', label: 'Configuration vs Participant State' },
-  { id: 'CF07', label: 'Supporting Yoga vs Constraining Dosha' },
-  { id: 'CF08', label: 'Modification & Mitigation' },
-  { id: 'CF09', label: 'Dispositor & Dependency Basin' },
-  { id: 'CF10', label: 'Functional & Domain Orientation' },
-  { id: 'CF11', label: 'Methodological System Contrast' },
-  { id: 'CF12', label: 'Natal Potential vs Temporal Timing' },
-  { id: 'CF13', label: 'Computational & Input Boundary' },
-  { id: 'CF14', label: 'Contextual & Historical Separation' },
+const FALLBACK_CF_FAMILIES: Array<{ id: string; label: string; principle: string }> = [
+  { id: 'CF01', label: 'Dimensional Contrast', principle: 'Different analytical dimensions of one placement remain unmerged.' },
+  { id: 'CF02', label: 'Positional vs. Quantitative Strength', principle: 'Sign dignity and quantitative Shadbala measure separate axes.' },
+  { id: 'CF03', label: 'Intrinsic vs. Relational Environment', principle: 'Inherent condition stays distinct from aspectual environment.' },
+  { id: 'CF04', label: 'Authority Role vs. Operating Condition', principle: 'High house authority alongside weak condition are tracked together.' },
+  { id: 'CF05', label: 'Cross-Divisional (D1 vs. D9 / D10)', principle: 'D1 birth chart and harmonic vargas diverge without erasing either.' },
+  { id: 'CF06', label: 'Configuration vs. Participant State', principle: 'Active Yogas or Doshas can coexist with strained participants.' },
+  { id: 'CF07', label: 'Supporting Yoga vs. Constraining Dosha', principle: 'Benefic Yogas and Doshas never subtractively cancel each other.' },
+  { id: 'CF08', label: 'Modification & Mitigation', principle: 'Mitigations preserve both the baseline constraint and residual state.' },
+  { id: 'CF09', label: 'Dispositor & Dependency Chain', principle: 'Dispositor and Nakshatra chains contrast with direct sign placement.' },
+  { id: 'CF10', label: 'Functional Lordship vs. Domain Role', principle: 'Natural and functional lordships differ across life domains.' },
+  { id: 'CF11', label: 'Cross-System Methodological Contrast', principle: 'Whole-Sign, Sripati, and KP Placidus conventions remain isolated.' },
+  { id: 'CF12', label: 'Natal Readiness vs. Current Timing', principle: 'Permanent natal readiness stays separated from timing activation.' },
+  { id: 'CF13', label: 'Computational & Input Boundary', principle: 'Birth-time, node convention, and Sandhi boundaries stay explicit.' },
+  { id: 'CF14', label: 'Historical & Contextual Separation', principle: 'Chart architecture stays distinct from external life context.' },
 ];
 
 function mapPmlEntries(rawEntries: AnyRec[], isLabMode = false): ModificationFlowEntry[] {
@@ -220,31 +221,57 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
   }, [data, destination?.sliceKey, getCachedSlice]);
 
   const cirs = useMemo(() => asArr(conflictsData.cirRecords), [conflictsData.cirRecords]);
-  const catalogRaw = useMemo(
-    () => asRec(conflictsData.conflictFamiliesCatalog),
-    [conflictsData.conflictFamiliesCatalog]
-  );
 
   const familyCatalogList = useMemo(() => {
-    const entries = Object.entries(catalogRaw);
-    if (entries.length >= 14) {
-      return entries
-        .sort(([a], [b]) => a.localeCompare(b))
-        .map(([id, meta]) => {
-          const r = asRec(meta);
-          return {
-            id,
-            label: String(r.title || r.name || r.label || humanize(id)),
-          };
-        });
+    const raw = conflictsData.conflictFamiliesCatalog;
+    const byId = new Map<string, { id: string; label: string; principle: string }>();
+
+    for (const fb of FALLBACK_CF_FAMILIES) {
+      byId.set(fb.id, fb);
     }
-    return FALLBACK_CF_FAMILIES;
-  }, [catalogRaw]);
+
+    if (Array.isArray(raw)) {
+      for (const item of raw) {
+        const r = asRec(item);
+        const id = String(r.familyId || r.id || '').toUpperCase();
+        if (!id) continue;
+        const fallback = byId.get(id);
+        byId.set(id, {
+          id,
+          label: isLabMode
+            ? String(r.name || r.title || r.label || fallback?.label || id)
+            : formatConflictFamilyLabel(id, false) || String(r.name || r.label || id),
+          principle: humanizeCopyText(
+            String(r.principle || r.description || fallback?.principle || ''),
+            isLabMode
+          ),
+        });
+      }
+    } else {
+      for (const [key, meta] of Object.entries(asRec(raw))) {
+        const r = asRec(meta);
+        const id = String(r.familyId || key).toUpperCase();
+        const fallback = byId.get(id);
+        byId.set(id, {
+          id,
+          label: isLabMode
+            ? String(r.name || r.title || r.label || fallback?.label || id)
+            : formatConflictFamilyLabel(id, false) || String(r.name || r.label || id),
+          principle: humanizeCopyText(
+            String(r.principle || r.description || fallback?.principle || ''),
+            isLabMode
+          ),
+        });
+      }
+    }
+
+    return Array.from(byId.values()).sort((a, b) => a.id.localeCompare(b.id));
+  }, [conflictsData.conflictFamiliesCatalog, isLabMode]);
 
   const countByFamily = useMemo(() => {
     const m = new Map<string, number>();
     for (const c of cirs) {
-      const fid = String(c.familyId || 'other');
+      const fid = String(c.familyId || 'other').toUpperCase();
       m.set(fid, (m.get(fid) || 0) + 1);
     }
     return m;
@@ -423,42 +450,54 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
                 <h3 className="ci-display text-[16px] font-semibold text-[#302E29]">
                   {isLabMode
                     ? '14-Family Conflict Taxonomy (CF01–CF14)'
-                    : '14-Family Conflict & Contrast Taxonomy'}
+                    : '14-Family Conflict & Contrast Ledger'}
                 </h3>
               </div>
-              <span className="text-[11px] text-[#716B60]">
-                {isLabMode
-                  ? 'Click any family to filter Conflict Intelligence Records (CIR)'
-                  : 'Click any theme to filter chart contrasts'}
-              </span>
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => onNavigateView('doshas', 'cancellation-mitigation')}
+                  className="text-[11px] font-medium text-[#A68B5E] hover:text-[#302E29] cursor-pointer whitespace-nowrap"
+                >
+                  Open Mitigation Audit →
+                </button>
+              </div>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5 gap-2">
               {familyCatalogList.map((fam, famIdx) => {
                 const count = countByFamily.get(fam.id) || 0;
                 const active = conflictFamilyFilter === fam.id;
                 return (
-                  <button
+                  <Tooltip
                     key={fam.id}
-                    type="button"
-                    onClick={() => setConflictFamilyFilter(active ? 'all' : fam.id)}
-                    className={`rounded-2xl border p-2.5 text-left transition-colors cursor-pointer ${
-                      active
-                        ? 'border-[#37342E] bg-[#37342E] text-[#F7F4EE]'
-                        : count > 0
-                        ? 'border-[#A68B5E]/60 bg-[#F7F4EE] text-[#302E29] hover:border-[#37342E]'
-                        : 'border-[#DED6C8] bg-[#FAF7F2] text-[#8B8275]'
-                    }`}
+                    content={`${fam.label} — ${fam.principle}`}
+                    placement="top"
+                    align="left"
+                    maxWidthClassName="max-w-[260px]"
+                    className="w-full h-full"
                   >
-                    <div className="flex items-center justify-between gap-1 font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10.5px]">
-                      <span>{isLabMode ? fam.id : `Theme ${famIdx + 1}`}</span>
-                      <span className={active ? 'text-[#B8965A]' : count > 0 ? 'text-[#A68B5E] font-semibold' : ''}>
-                        {count}
-                      </span>
-                    </div>
-                    <p className="mt-1 text-[11px] font-medium leading-snug truncate" title={fam.label}>
-                      {fam.label}
-                    </p>
-                  </button>
+                    <button
+                      type="button"
+                      onClick={() => setConflictFamilyFilter(active ? 'all' : fam.id)}
+                      className={`w-full h-full rounded-2xl border p-2.5 text-left transition-colors cursor-pointer ${
+                        active
+                          ? 'border-[#37342E] bg-[#37342E] text-[#F7F4EE]'
+                          : count > 0
+                          ? 'border-[#A68B5E]/60 bg-[#F7F4EE] text-[#302E29] hover:border-[#37342E]'
+                          : 'border-[#DED6C8] bg-[#FAF7F2] text-[#8B8275]'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-1 font-['JetBrains_Mono',monospace] tabular-nums text-[10.5px]">
+                        <span>{isLabMode ? fam.id : `Theme ${famIdx + 1}`}</span>
+                        <span className={active ? 'text-[#B8965A]' : count > 0 ? 'text-[#A68B5E] font-semibold' : ''}>
+                          {count}
+                        </span>
+                      </div>
+                      <p className="mt-1 text-[11px] font-medium leading-snug truncate">
+                        {fam.label}
+                      </p>
+                    </button>
+                  </Tooltip>
                 );
               })}
             </div>
@@ -662,35 +701,99 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
 
   // ── 2. UNIFIED DEPENDABILITY, ROBUST CORE & METHODOLOGICAL SENSITIVITY ───────
   const manifest = asRec(depData.datasetManifestSummary);
-  const bridgeData = (asRec(depData.bridgeProvenance).bridgeStatus
-    ? (asRec(depData.bridgeProvenance) as unknown as BridgeProvenanceClient)
-    : bridge) || null;
-  const integrityProfile = asRec(depData.birthDataIntegrityProfile);
-  const boundaryMap = asRec(depData.boundarySensitivityMap);
-  const stressResults = asRec(depData.stressTestingResults);
-  const depTrace = asArr(depData.dependencyReliabilityTrace);
+  const bridgeData =
+    (asRec(depData.bridgeProvenance).bridgeStatus
+      ? (asRec(depData.bridgeProvenance) as unknown as BridgeProvenanceClient)
+      : bridge) || null;
 
-  const robustCore = asRec(depData.robustNatalCore);
-  const conditionalFindings = asRec(depData.conditionalAndSensitiveFindings);
-  const robustVsComp = asRec(depData.robustVsComprehensiveComparison);
-  const robustItems = asArr(robustCore.findings ?? robustCore.entries ?? robustCore.items);
-  const conditionalItems = asArr(
-    conditionalFindings.findings ?? conditionalFindings.entries ?? conditionalFindings.items
+  // Unwrap both nested q07q08Pipeline live payloads AND flat fixture fields cleanly
+  const integrityOuter = asRec(depData.birthDataIntegrityProfile);
+  const integrityProfile = asRec(
+    Object.keys(asRec(integrityOuter.birthDataIntegrityProfile)).length > 0
+      ? integrityOuter.birthDataIntegrityProfile
+      : integrityOuter
   );
+  const timeInterval = asRec(integrityProfile.plausibleTimeInterval);
+  const locUncertainty = asRec(integrityProfile.locationUncertainty);
+  const convInfo = asRec(integrityProfile.applicableConventions);
+  const integrityNotes = asArr<string>(integrityProfile.diagnosticNotes);
+
+  const boundaryOuter = asRec(depData.boundarySensitivityMap);
+  const boundaryMap = asRec(
+    Object.keys(asRec(boundaryOuter.boundarySensitivityMap)).length > 0
+      ? boundaryOuter.boundarySensitivityMap
+      : boundaryOuter
+  );
+  const boundaryEntries = asArr(boundaryMap.entries ?? boundaryMap.scenarios);
+
+  const stressOuter = asRec(depData.stressTestingResults);
+  const stressResults = asRec(
+    Object.keys(asRec(stressOuter.stressTesting)).length > 0
+      ? stressOuter.stressTesting
+      : stressOuter
+  );
+  const scenarioDeltas = asArr(stressResults.scenarioDeltas ?? stressResults.scenarios);
+
+  const depTraceOuter = depData.dependencyReliabilityTrace;
+  const depTrace = Array.isArray(depTraceOuter)
+    ? asArr(depTraceOuter)
+    : asArr(asRec(depTraceOuter).dependencyReliability);
+
+  const robustOuter = asRec(depData.robustNatalCore);
+  const robustCore = asRec(
+    Object.keys(asRec(robustOuter.robustNatalCore)).length > 0
+      ? robustOuter.robustNatalCore
+      : robustOuter
+  );
+  const robustCountsMap = asRec(robustCore.countsByBucket);
+  const robustItems = asArr(
+    robustCore.bucketA_robust_core ?? robustCore.findings ?? robustCore.entries ?? robustCore.items
+  );
+
+  const conditionalOuter = asRec(depData.conditionalAndSensitiveFindings);
+  const conditionalItems = [
+    ...asArr(conditionalOuter.bucketB_stable_and_conditional),
+    ...asArr(conditionalOuter.bucketC_sensitive),
+    ...asArr(conditionalOuter.bucketD_indeterminate),
+    ...asArr(conditionalOuter.findings ?? conditionalOuter.entries ?? conditionalOuter.items),
+    ...(conditionalOuter.bucketB_stable_and_conditional || conditionalOuter.bucketC_sensitive
+      ? []
+      : [
+          ...asArr(robustCore.bucketB_stable_and_conditional),
+          ...asArr(robustCore.bucketC_sensitive),
+        ]),
+  ];
+
+  const robustVsCompOuter = asRec(depData.robustVsComprehensiveComparison);
+  const dualViews = asRec(robustVsCompOuter.dualViews);
+  const robustVsComp = Object.keys(dualViews).length > 0 ? dualViews : robustVsCompOuter;
 
   const strictDeltas = asRec(overviewSlice.q02StrictVsComprehensiveDivergences);
   const robustCounts = asRec(overviewSlice.robustCoreCounts);
   const deltaEntries = Object.entries(strictDeltas).filter(([, v]) => Number(v) > 0);
 
-  const methodExplorer = asRec(depData.methodologicalStabilityExplorer);
-  const methodScenarios = asArr(
-    methodExplorer.scenarios ?? methodExplorer.dimensions ?? stressResults.scenarios
+  const methodOuter = asRec(depData.methodologicalStabilityExplorer);
+  const methodExplorer = asRec(
+    Object.keys(asRec(methodOuter.methodologicalVsComputational)).length > 0
+      ? methodOuter.methodologicalVsComputational
+      : methodOuter
+  );
+  const methodRecords = asArr(
+    methodExplorer.records ?? methodExplorer.deltas ?? methodExplorer.scenarios ?? methodExplorer.dimensions
   );
 
   const completeness = asNum(manifest.completenessRatio ?? bridgeData?.datasetReadiness?.completenessRatio);
   const missingKeys = asArr<string>(manifest.missingKeys ?? bridgeData?.missingInputs);
   const countsByStatus = asRec(manifest.countsByStatus);
-  const sensitivityCases = asArr(boundaryMap.scenarios ?? boundaryMap.entries ?? stressResults.scenarios);
+
+  const robustDisplayCount =
+    asNum(robustCountsMap.bucketA_robust_core) ??
+    (robustItems.length > 0 ? robustItems.length : asNum(robustCounts.robustFindingsCount));
+  const conditionalDisplayCount =
+    (asNum(robustCountsMap.bucketB_stable_and_conditional) ?? 0) +
+      (asNum(robustCountsMap.bucketC_sensitive) ?? 0) ||
+    conditionalItems.length ||
+    deltaEntries.length;
 
   return (
     <div className="space-y-5">
@@ -709,12 +812,12 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
             tone: bridgeData?.bridgeStatus === 'full_canonical' ? 'support' : 'mixed',
           },
           {
-            label: isLabMode ? 'Canonical Strength' : 'Strength Data',
+            label: isLabMode ? 'Canonical Strength' : 'Shadbala Provenance',
             value:
               bridgeData?.canonicalStrengthStatus === 'verified_local'
                 ? isLabMode
                   ? 'Verified Local'
-                  : 'Calculated'
+                  : 'Calculated Locally'
                 : humanize(bridgeData?.canonicalStrengthStatus || 'pending'),
           },
           {
@@ -725,16 +828,16 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
           },
           { label: 'Missing Inputs', value: String(missingKeys.length), mono: true },
           {
-            label: 'Verified Robust Nodes',
-            value: String(robustItems.length || robustCounts.robustFindingsCount || '—'),
+            label: 'Robust Core Findings',
+            value: robustDisplayCount !== null ? String(robustDisplayCount) : '—',
             mono: true,
             tone: 'support',
           },
           {
-            label: 'Conditional / Sensitive',
-            value: String(conditionalItems.length || deltaEntries.length),
+            label: 'Boundary / Conditional',
+            value: String(conditionalDisplayCount),
             mono: true,
-            tone: 'mixed',
+            tone: conditionalDisplayCount > 0 ? 'mixed' : 'support',
           },
           {
             label: 'Trust Ceiling',
@@ -743,17 +846,21 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
               isLabMode
             ),
           },
-          { label: 'Ayanamsa', value: bridgeData?.ayanamsa || 'Lahiri' },
-          { label: 'Node Convention', value: humanize(bridgeData?.nodeConvention || 'mean') },
+          { label: 'Ayanamsa', value: String(convInfo.ayanamsa || bridgeData?.ayanamsa || 'Lahiri') },
+          {
+            label: 'Node Convention',
+            value: humanize(convInfo.nodeConvention || bridgeData?.nodeConvention || 'mean'),
+          },
           {
             label: 'House Frames',
-            value: [
-              bridgeData?.houseFrameSupport?.wholeSign ? 'Whole-Sign' : null,
-              bridgeData?.houseFrameSupport?.sripati ? 'Sripati' : null,
-              bridgeData?.houseFrameSupport?.placidusKp ? 'KP Placidus' : null,
-            ]
-              .filter(Boolean)
-              .join(' · ') || 'Whole-Sign',
+            value:
+              [
+                bridgeData?.houseFrameSupport?.wholeSign ? 'Whole-Sign' : null,
+                bridgeData?.houseFrameSupport?.sripati ? 'Sripati' : null,
+                bridgeData?.houseFrameSupport?.placidusKp ? 'KP Placidus' : null,
+              ]
+                .filter(Boolean)
+                .join(' · ') || 'Whole-Sign',
           },
         ]}
       >
@@ -762,12 +869,13 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0 flex-1">
               <h3 className="ci-display text-[18px] font-semibold text-[#302E29]">
-                Birth-Time Boundary &amp; Dataset Integrity Audit
+                Birth-Data Dependability &amp; Source Provenance
               </h3>
               <p className="text-[#716B60] mt-0.5 leading-relaxed">
                 {humanizeCopyText(
-                  integrityProfile.summary ||
-                    'Evaluates Lagna cusp proximity, Moon nakshatra transition margins, and foundational dataset completeness.',
+                  integrityOuter.summary ||
+                    timeInterval.basis ||
+                    'Evaluates birth-time uncertainty windows, location precision, Shadbala source provenance, and foundational dataset readiness.',
                   isLabMode
                 )}
               </p>
@@ -791,11 +899,59 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
             />
           </div>
 
+          {/* Provenance & Precision Grid */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <div className="rounded-2xl bg-[#F7F4EE] p-3.5 space-y-1">
+              <p className="text-[11px] text-[#716B60]">Minimum &amp; Full Readiness</p>
+              <p className="font-semibold text-[#302E29]">
+                {manifest.minimumChartReady !== false ? 'Core Ready' : 'Incomplete'} ·{' '}
+                {manifest.comprehensiveReady !== false ? 'Comprehensive Ready' : 'Partial'}
+              </p>
+            </div>
+            <div className="rounded-2xl bg-[#F7F4EE] p-3.5 space-y-1">
+              <p className="text-[11px] text-[#716B60]">Birth-Time Precision Window</p>
+              <p className="font-['JetBrains_Mono',monospace] tabular-nums font-semibold text-[#302E29]">
+                {timeInterval.known
+                  ? `${String(timeInterval.minusMinutes ?? -5)}m / +${String(
+                      timeInterval.plusMinutes ?? 5
+                    )}m`
+                  : timeInterval.exploratoryIntervalMinutes
+                  ? `±${String(timeInterval.exploratoryIntervalMinutes)}m probe`
+                  : humanize(integrityProfile.recordedPrecision || 'minute_level')}
+              </p>
+            </div>
+            <div className="rounded-2xl bg-[#F7F4EE] p-3.5 space-y-1">
+              <p className="text-[11px] text-[#716B60]">Shadbala &amp; Node Convention</p>
+              <p className="font-semibold text-[#302E29] capitalize">
+                {bridgeData?.canonicalStrengthStatus === 'verified_local'
+                  ? 'Verified Local Engine'
+                  : humanize(bridgeData?.canonicalStrengthStatus || 'Calculated')}{' '}
+                · {humanize(convInfo.nodeConvention || bridgeData?.nodeConvention || 'mean')} Node
+              </p>
+            </div>
+            <div className="rounded-2xl bg-[#F7F4EE] p-3.5 space-y-1">
+              <p className="text-[11px] text-[#716B60]">Coordinate Scope</p>
+              <p className="font-['JetBrains_Mono',monospace] tabular-nums font-semibold text-[#302E29]">
+                {locUncertainty.radiusKm !== undefined && locUncertainty.radiusKm !== null
+                  ? `~${String(locUncertainty.radiusKm)} km radius`
+                  : humanize(locUncertainty.status || 'resolved')}
+              </p>
+            </div>
+          </div>
+
+          {integrityNotes.length > 0 && (
+            <div className="space-y-1 text-[11px] text-[#5C5449]">
+              {integrityNotes.slice(0, 4).map((note, idx) => (
+                <p key={idx}>• {humanizeCopyText(note, isLabMode)}</p>
+              ))}
+            </div>
+          )}
+
           {Object.keys(countsByStatus).length > 0 && (
             <div className="flex flex-wrap items-center gap-4 border-t border-[#DED6C8] pt-3 text-[#716B60]">
-              <span className="font-medium text-[#302E29]">Manifest Counts:</span>
+              <span className="font-medium text-[#302E29]">Dataset Status:</span>
               {Object.entries(countsByStatus).map(([k, v]) => (
-                <span key={k} className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums">
+                <span key={k} className="font-['JetBrains_Mono',monospace] tabular-nums">
                   {humanize(k)}: <strong className="text-[#302E29]">{String(v)}</strong>
                 </span>
               ))}
@@ -803,51 +959,115 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
           )}
 
           {missingKeys.length > 0 && (
-            <div className="rounded-2xl border border-[#C47C6E]/35 bg-[#C47C6E]/[0.06] p-3.5 space-y-1">
-              <p className="font-semibold text-[#A65349]">
+            <div className="rounded-2xl border border-[#7A3E36]/30 bg-[#7A3E36]/[0.06] p-3.5 space-y-1">
+              <p className="font-semibold text-[#7A3E36]">
                 {isLabMode ? 'Missing Foundational Keys' : 'Missing Chart Inputs'}
               </p>
-              <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[#716B60]">
+              <p className="text-[#716B60]">
                 {missingKeys.map((k) => formatSourceDataset(k, isLabMode)).join(' · ')}
               </p>
             </div>
           )}
 
-          {sensitivityCases.length > 0 && (
+          {/* Boundary Sensitivity Entries */}
+          {boundaryEntries.length > 0 && (
             <div className="space-y-2 border-t border-[#DED6C8] pt-3">
-              <p className="font-semibold text-[#302E29]">Birth-Time Boundary Margin Scenarios ({sensitivityCases.length})</p>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="font-semibold text-[#302E29]">
+                  Cusp &amp; Boundary Sensitivity Margins ({boundaryEntries.length})
+                </p>
+                <button
+                  type="button"
+                  onClick={() => onNavigateView('signs-nakshatras', 'degree-boundary-analysis')}
+                  className="text-[11px] font-medium text-[#A68B5E] hover:text-[#302E29] cursor-pointer"
+                >
+                  Inspect Full Sandhi / Gandanta Strip →
+                </button>
+              </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-                {sensitivityCases.map((sc, idx) => (
-                  <div key={idx} className="rounded-2xl bg-[#F7F4EE] p-3.5 space-y-1">
-                    <p className="font-semibold text-[#302E29]">
-                      {String(sc.label || sc.dimension || sc.scenarioId || `Boundary ${idx + 1}`)}
-                    </p>
-                    <p className="text-[#5C5449]">
-                      {humanizeCopyText(sc.summary || sc.impact || sc.status || 'Stable', isLabMode)}
-                    </p>
-                  </div>
-                ))}
+                {boundaryEntries.slice(0, 8).map((sc, idx) => {
+                  const ref = normalizeEntityRef(sc.entityId || sc.subject || 'ascendant:Ascendant');
+                  const margin = asNum(sc.boundaryMarginDeg);
+                  const dist = asNum(sc.circularDistanceDeg);
+                  const isExposed = String(sc.classification || sc.status || '').includes('exposed');
+                  return (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() => onInspectEntity(ref)}
+                      className="rounded-2xl border border-transparent bg-[#F7F4EE] p-3.5 text-left hover:border-[#A68B5E] cursor-pointer space-y-1"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-semibold text-[#302E29] truncate">
+                          {String(sc.subject || sc.label || sc.dimension || `Point ${idx + 1}`)}
+                          {sc.currentValue ? ` · ${String(sc.currentValue)}` : ''}
+                        </span>
+                        <span
+                          className={`font-['JetBrains_Mono',monospace] tabular-nums text-[11px] font-semibold shrink-0 ${
+                            isExposed ? 'text-[#7A3E36]' : 'text-[#2D6A4F]'
+                          }`}
+                        >
+                          {margin !== null
+                            ? `${margin.toFixed(2)}° margin`
+                            : dist !== null
+                            ? `${dist.toFixed(2)}° edge`
+                            : humanize(sc.status || 'evaluated')}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-[#5C5449]">
+                        {humanizeCopyText(
+                          String(
+                            sc.boundaryLabel ||
+                              sc.boundaryDomain ||
+                              sc.marginNote ||
+                              sc.summary ||
+                              'Evaluated within degree scope'
+                          ),
+                          isLabMode
+                        )}
+                      </p>
+                    </button>
+                  );
+                })}
               </div>
             </div>
           )}
 
           {depTrace.length > 0 && (
             <div className="space-y-2 border-t border-[#DED6C8] pt-3">
-              <p className="font-semibold text-[#302E29]">Dependency Reliability Trace ({depTrace.length})</p>
+              <p className="font-semibold text-[#302E29]">
+                Dependency Reliability Trace ({depTrace.length})
+              </p>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-                {depTrace.slice(0, 6).map((tr, idx) => (
-                  <div key={idx} className="rounded-xl bg-[#F7F4EE] px-3 py-2 text-[#5C5449]">
-                    <strong className="text-[#302E29]">
-                      {tr.step
-                        ? String(tr.step)
-                        : tr.datasetKey
-                        ? formatSourceDataset(tr.datasetKey, isLabMode)
-                        : `Stage ${idx + 1}`}
-                      :
-                    </strong>{' '}
-                    {humanizeCopyText(tr.note || humanize(tr.status), isLabMode)}
-                  </div>
-                ))}
+                {depTrace.slice(0, 6).map((tr, idx) => {
+                  const targetRef = tr.targetId ? normalizeEntityRef(tr.targetId) : null;
+                  return (
+                    <div
+                      key={idx}
+                      onClick={targetRef ? () => onInspectEntity(targetRef) : undefined}
+                      className={`rounded-xl bg-[#F7F4EE] px-3 py-2 text-[#5C5449] ${
+                        targetRef ? 'hover:bg-[#E9DDC7]/45 cursor-pointer' : ''
+                      }`}
+                    >
+                      <strong className="text-[#302E29]">
+                        {tr.targetName
+                          ? String(tr.targetName)
+                          : tr.step
+                          ? String(tr.step)
+                          : tr.source
+                          ? String(tr.source)
+                          : tr.datasetKey
+                          ? formatSourceDataset(tr.datasetKey, isLabMode)
+                          : `Stage ${idx + 1}`}
+                        :
+                      </strong>{' '}
+                      {humanizeCopyText(
+                        tr.rationale || tr.note || humanize(tr.outcomeDependabilityClass || tr.status),
+                        isLabMode
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             </div>
           )}
@@ -864,31 +1084,53 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
           )}
         </div>
 
-        {/* Perturbation-Stable Robust Core vs Conditional Deltas */}
+        {/* Perturbation-Stable Robust Core vs Conditional / Boundary-Sensitive Findings */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
           <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3">
-            <div className="flex items-center gap-2">
-              <CheckCircle2 className="h-4 w-4 text-[#477D64]" />
-              <h3 className="ci-display text-[17px] font-semibold text-[#302E29]">
-                Perturbation-Stable Robust Core
-              </h3>
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <CheckCircle2 className="h-4 w-4 text-[#2D6A4F]" />
+                <h3 className="ci-display text-[17px] font-semibold text-[#302E29]">
+                  Perturbation-Stable Robust Core
+                </h3>
+              </div>
+              {robustDisplayCount !== null && (
+                <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[11px] font-semibold text-[#2D6A4F]">
+                  {robustDisplayCount} invariant
+                </span>
+              )}
             </div>
             <p className="text-[#716B60]">
-              Planetary sign placements, nakshatras, and configurations that remain unaltered under birth-time shifts and house-frame conventions.
+              Sign placements, nakshatras, and configurations that remain unchanged across ±birth-time tolerances and alternative house frames.
             </p>
             {robustItems.length > 0 ? (
               <ul className="space-y-1.5">
-                {robustItems.map((item, idx) => (
-                  <li key={idx} className="rounded-xl bg-[#477D64]/[0.06] px-3 py-2 text-[#302E29]">
-                    ✓ <strong className="font-medium">{String(item.label || item.title || item.findingId || `Core ${idx + 1}`)}</strong>
-                    {item.summary ? ` — ${humanizeCopyText(item.summary, isLabMode)}` : ''}
-                  </li>
-                ))}
+                {robustItems.slice(0, 8).map((item, idx) => {
+                  const ref = item.subjectEntityId ? normalizeEntityRef(item.subjectEntityId) : null;
+                  return (
+                    <li
+                      key={idx}
+                      onClick={ref ? () => onInspectEntity(ref) : undefined}
+                      className={`rounded-xl bg-[#2D6A4F]/[0.06] px-3 py-2 text-[#302E29] ${
+                        ref ? 'hover:bg-[#2D6A4F]/[0.12] cursor-pointer' : ''
+                      }`}
+                    >
+                      ✓{' '}
+                      <strong className="font-medium">
+                        {String(item.title || item.label || item.propositionId || item.findingId || `Core ${idx + 1}`)}
+                      </strong>
+                      {item.statement || item.summary
+                        ? ` — ${humanizeCopyText(item.statement || item.summary, isLabMode)}`
+                        : ''}
+                    </li>
+                  );
+                })}
               </ul>
             ) : (
               <p className="rounded-xl bg-[#F7F4EE] p-3 text-[#5C5449]">
                 {humanizeCopyText(
-                  robustVsComp.summary ||
+                  robustVsCompOuter.summary ||
+                    dualViews.divergenceSummary ||
                     'All primary Lahiri D1 placements and Lagna core verified stable.',
                   isLabMode
                 )}
@@ -897,36 +1139,59 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
           </div>
 
           <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3">
-            <div className="flex items-center gap-2">
-              <ShieldAlert className="h-4 w-4 text-[#A68B5E]" />
-              <h3 className="ci-display text-[17px] font-semibold text-[#302E29]">
-                {isLabMode
-                  ? 'Conditional & Strict-Filter Deltas'
-                  : 'Conditional & Threshold Differences'}
-              </h3>
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <ShieldAlert className="h-4 w-4 text-[#A68B5E]" />
+                <h3 className="ci-display text-[17px] font-semibold text-[#302E29]">
+                  {isLabMode
+                    ? 'Conditional & Boundary-Sensitive (Buckets B/C)'
+                    : 'Conditional & Boundary-Sensitive Signals'}
+                </h3>
+              </div>
+              <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[11px] font-semibold text-[#8B6B2E]">
+                {conditionalDisplayCount} flagged
+              </span>
             </div>
             <p className="text-[#716B60]">
-              Findings gated behind provisional Shadbala completeness, mean/true node discrepancies, or cusp boundaries.
+              Findings sensitive to house-frame selection, cusp proximity, Mean vs. True node convention, or Shadbala threshold parity.
             </p>
             {conditionalItems.length > 0 || deltaEntries.length > 0 ? (
               <ul className="space-y-1.5">
-                {conditionalItems.map((item, idx) => (
-                  <li key={`c-${idx}`} className="rounded-xl bg-[#F7F4EE] px-3 py-2 text-[#5C5449]">
-                    ◐ <strong className="text-[#302E29]">{String(item.label || item.title || `Item ${idx + 1}`)}:</strong>{' '}
-                    {humanizeCopyText(item.summary || item.reason || '', isLabMode)}
-                  </li>
-                ))}
+                {conditionalItems.slice(0, 8).map((item, idx) => {
+                  const ref = item.subjectEntityId ? normalizeEntityRef(item.subjectEntityId) : null;
+                  return (
+                    <li
+                      key={`c-${idx}`}
+                      onClick={ref ? () => onInspectEntity(ref) : undefined}
+                      className={`rounded-xl bg-[#F7F4EE] px-3 py-2 text-[#5C5449] ${
+                        ref ? 'hover:bg-[#E9DDC7]/45 cursor-pointer' : ''
+                      }`}
+                    >
+                      ◐{' '}
+                      <strong className="text-[#302E29]">
+                        {String(item.title || item.label || `Item ${idx + 1}`)}:
+                      </strong>{' '}
+                      {humanizeCopyText(
+                        item.statement || item.summary || item.reason || '',
+                        isLabMode
+                      )}
+                    </li>
+                  );
+                })}
                 {deltaEntries.map(([k, v]) => (
-                  <li key={`d-${k}`} className="rounded-xl bg-[#F7F4EE] px-3 py-2 flex items-center justify-between gap-2 text-[#5C5449]">
+                  <li
+                    key={`d-${k}`}
+                    className="rounded-xl bg-[#F7F4EE] px-3 py-2 flex items-center justify-between gap-2 text-[#5C5449]"
+                  >
                     <span className="capitalize min-w-0 flex-1">{humanize(k)}</span>
-                    <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums font-semibold text-[#7A5E21] whitespace-nowrap shrink-0">
+                    <span className="font-['JetBrains_Mono',monospace] tabular-nums font-semibold text-[#8B6B2E] whitespace-nowrap shrink-0">
                       {String(v)} delta
                     </span>
                   </li>
                 ))}
               </ul>
             ) : (
-              <p className="rounded-xl bg-[#F7F4EE] p-3 text-[#477D64]">
+              <p className="rounded-xl bg-[#F7F4EE] p-3 text-[#2D6A4F]">
                 ✓{' '}
                 {isLabMode
                   ? 'Strict and Comprehensive analytical passes are aligned on this chart.'
@@ -936,18 +1201,31 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
           </div>
         </div>
 
-        {/* Convention & Threshold Sensitivity Matrix */}
+        {/* Methodological Convergence & Sensitivity Matrix */}
         <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-4 text-xs">
-          <div className="flex items-center gap-2">
-            <SlidersHorizontal className="h-4 w-4 text-[#A68B5E]" />
-            <h3 className="ci-display text-[17px] font-semibold text-[#302E29]">
-              Convention &amp; Threshold Sensitivity Matrix
-            </h3>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <SlidersHorizontal className="h-4 w-4 text-[#A68B5E]" />
+              <h3 className="ci-display text-[17px] font-semibold text-[#302E29]">
+                Methodological Convergence &amp; Convention Separation
+              </h3>
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigateView('workspace', 'structural-experiments')}
+              className="text-[11px] font-medium text-[#A68B5E] hover:text-[#302E29] cursor-pointer"
+            >
+              Open Sensitivity Workbench →
+            </button>
           </div>
           <p className="text-[#5C5449] leading-relaxed">
-            {String(
-              methodExplorer.summary ||
-                'Methodological conventions (Whole-Sign vs. Sripati vs. KP Placidus cusps, Mean vs. True lunar nodes, and BPHS 6.5R vs. Modern 5.0R Sun Shadbala thresholds) remain explicitly separated so threshold disagreements never disappear silently.'
+            {humanizeCopyText(
+              String(
+                methodExplorer.summary ||
+                  robustVsCompOuter.summary ||
+                  'Methodological conventions (Whole-Sign vs. Sripati vs. KP Placidus cusps, Mean vs. True lunar nodes, and BPHS 6.5R vs. Modern 5.0R Sun Shadbala thresholds) remain explicitly separated so threshold disagreements never disappear silently.'
+              ),
+              isLabMode
             )}
           </p>
 
@@ -972,18 +1250,81 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
             </div>
           </div>
 
-          {methodScenarios.length > 0 && (
+          {methodRecords.length > 0 && (
             <div className="space-y-2 pt-2 border-t border-[#DED6C8]">
-              <p className="font-semibold text-[#302E29]">Chart-Specific Sensitivity Cases ({methodScenarios.length})</p>
+              <p className="font-semibold text-[#302E29]">
+                Methodological vs. Computational Audit ({methodRecords.length})
+              </p>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-                {methodScenarios.map((sc, idx) => (
+                {methodRecords.map((rec, idx) => (
                   <div key={idx} className="rounded-2xl bg-[#F7F4EE] p-3.5 space-y-1">
-                    <p className="font-semibold text-[#302E29]">
-                      {String(sc.label || sc.dimension || sc.scenarioId || `Scenario ${idx + 1}`)}
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="font-semibold text-[#302E29]">
+                        {humanizeCopyText(
+                          String(rec.topic || rec.dimension || rec.label || `Check ${idx + 1}`),
+                          isLabMode
+                        )}
+                      </p>
+                      <span
+                        className={`text-[10.5px] font-medium shrink-0 ${
+                          rec.flipsClassificationOrThreshold ? 'text-[#8B6B2E]' : 'text-[#2D6A4F]'
+                        }`}
+                      >
+                        {rec.flipsClassificationOrThreshold ? 'Varies by Convention' : 'Invariant'}
+                      </span>
+                    </div>
+                    <p className="text-[#5C5449]">
+                      {humanizeCopyText(
+                        String(rec.observedVariants || rec.alternative || rec.summary || 'Evaluated'),
+                        isLabMode
+                      )}
                     </p>
-                    <p className="text-[#5C5449]">{String(sc.summary || sc.impact || sc.status || 'Evaluated')}</p>
+                    {rec.caveatPreserved && (
+                      <p className="text-[11px] text-[#716B60]">
+                        {humanizeCopyText(String(rec.caveatPreserved), isLabMode)}
+                      </p>
+                    )}
                   </div>
                 ))}
+              </div>
+            </div>
+          )}
+
+          {scenarioDeltas.length > 0 && (
+            <div className="space-y-2 pt-2 border-t border-[#DED6C8]">
+              <p className="font-semibold text-[#302E29]">
+                Evaluated Stress Scenarios ({scenarioDeltas.length})
+              </p>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                {scenarioDeltas.slice(0, 6).map((sc, idx) => {
+                  const changes = asRec(sc.analyticalChanges);
+                  const totalChanges = asNum(changes.totalPropositionChanges) ?? 0;
+                  return (
+                    <div key={idx} className="rounded-2xl bg-[#F7F4EE] p-3.5 space-y-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="font-semibold text-[#302E29]">
+                          {humanizeCopyText(
+                            String(sc.scenarioLabel || sc.label || sc.scenarioId || `Scenario ${idx + 1}`),
+                            isLabMode
+                          )}
+                        </p>
+                        <span
+                          className={`font-['JetBrains_Mono',monospace] tabular-nums text-[10.5px] font-semibold shrink-0 ${
+                            totalChanges === 0 ? 'text-[#2D6A4F]' : 'text-[#8B6B2E]'
+                          }`}
+                        >
+                          {totalChanges === 0 ? '0 shifts (Invariant)' : `${totalChanges} shift(s)`}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-[#716B60]">
+                        Affected domains:{' '}
+                        {asArr<string>(sc.affectedDomains).length > 0
+                          ? asArr<string>(sc.affectedDomains).map(humanize).join(', ')
+                          : 'None — all 9 life domains stay invariant'}
+                      </p>
+                    </div>
+                  );
+                })}
               </div>
             </div>
           )}

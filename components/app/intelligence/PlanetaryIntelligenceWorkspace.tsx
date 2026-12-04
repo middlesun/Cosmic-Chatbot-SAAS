@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowUpRight, ChevronDown, ChevronUp, Pin } from 'lucide-react';
+import Tooltip from '../Tooltip';
 import AnalyticalDataGrid, { BlockedCellValue, type AnalyticalGridColumn } from './AnalyticalDataGrid';
 import AvailabilityStateBadge from './AvailabilityStateBadge';
 import CapacityIntegrityScatterplot, { type ScatterPoint } from './CapacityIntegrityScatterplot';
@@ -1184,26 +1185,30 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                     </div>
                   </button>
 
-                  <button
-                    type="button"
-                    disabled={disablePin}
-                    onClick={() => toggleComparedEntity(p.entityRef)}
-                    title={isPinned ? `Unpin ${p.name}` : `Pin ${p.name} to compare`}
-                    aria-label={isPinned ? `Unpin ${p.name}` : `Pin ${p.name} to compare`}
-                    className={`min-h-[44px] min-w-[34px] flex items-center justify-center border-l px-1.5 transition-colors ${
-                      active ? 'border-white/10' : 'border-[#DED6C8]'
-                    } ${
-                      isPinned
-                        ? 'text-[#B8965A] cursor-pointer'
-                        : disablePin
-                        ? 'opacity-30 cursor-not-allowed'
-                        : active
-                        ? 'text-[#F4EFE6]/60 hover:text-[#B8965A] cursor-pointer'
-                        : 'text-[#716B60] hover:text-[#302E29] cursor-pointer'
-                    }`}
+                  <Tooltip
+                    content={isPinned ? `Unpin ${p.name}` : `Pin ${p.name} to compare`}
+                    placement="top"
                   >
-                    <Pin className="h-3.5 w-3.5" />
-                  </button>
+                    <button
+                      type="button"
+                      disabled={disablePin}
+                      onClick={() => toggleComparedEntity(p.entityRef)}
+                      aria-label={isPinned ? `Unpin ${p.name}` : `Pin ${p.name} to compare`}
+                      className={`min-h-[44px] min-w-[34px] flex items-center justify-center border-l px-1.5 transition-colors ${
+                        active ? 'border-white/10' : 'border-[#DED6C8]'
+                      } ${
+                        isPinned
+                          ? 'text-[#B8965A] cursor-pointer'
+                          : disablePin
+                          ? 'opacity-30 cursor-not-allowed'
+                          : active
+                          ? 'text-[#F4EFE6]/60 hover:text-[#B8965A] cursor-pointer'
+                          : 'text-[#716B60] hover:text-[#302E29] cursor-pointer'
+                      }`}
+                    >
+                      <Pin className="h-3.5 w-3.5" />
+                    </button>
+                  </Tooltip>
                 </div>
               );
             })}

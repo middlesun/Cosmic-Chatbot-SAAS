@@ -30,19 +30,19 @@ const SOURCE_DATASET_LABELS: Record<string, string> = {
 
 const CONFLICT_FAMILY_LABELS: Record<string, string> = {
   CF01: 'Dimensional Contrast',
-  CF02: 'Positional Dignity vs. Shadbala',
+  CF02: 'Positional vs. Quantitative Strength',
   CF03: 'Intrinsic vs. Relational Environment',
   CF04: 'Authority Role vs. Operating Condition',
   CF05: 'Cross-Divisional (D1 vs. D9 / D10)',
-  CF06: 'Yoga / Dosha vs. Participant State',
+  CF06: 'Configuration vs. Participant State',
   CF07: 'Supporting Yoga vs. Constraining Dosha',
   CF08: 'Modification & Mitigation',
-  CF09: 'Dispositor Basin & Stellar Dependency',
+  CF09: 'Dispositor & Dependency Chain',
   CF10: 'Functional Lordship vs. Domain Role',
   CF11: 'Cross-System Methodological Contrast',
   CF12: 'Natal Readiness vs. Current Timing',
   CF13: 'Computational & Input Boundary',
-  CF14: 'Contextual & Historical Separation',
+  CF14: 'Historical & Contextual Separation',
 };
 
 export function titleCaseWords(raw: string): string {
@@ -117,8 +117,8 @@ export function formatEvidenceCode(code: unknown, isLabMode = false): string | n
   if (!val) return null;
   if (isLabMode) return val;
 
-  // Hide raw internal kernel/rule tokens (e.g. K01_POS_VERIFIED, K01_D9_CORROB, OAR-02) in everyday views
-  if (/^(K\d{2}|DM\d{2}|I\d{2}|OAR|PH-|PA-|NC-|AH-|YS-|DS-)/i.test(val)) {
+  // Hide raw internal kernel/rule tokens (e.g. K01_POS_VERIFIED, K01_D9_CORROB, OAR-02, CF01, QS01) in everyday views
+  if (/^(K\d{2}|Q\d{2}|QS\d{2}|CF\d{2}|CIR|RER|DM\d{2}|I\d{2}|OAR|PH-|PA-|NC-|AH-|YS-|DS-)/i.test(val)) {
     return null;
   }
   if (val.includes('_')) {
@@ -215,6 +215,15 @@ export function humanizeCopyText(raw: unknown, isLabMode = false): string {
     .replace(/\(I06\s+compensation\)/gi, '(independent benefic support)')
     .replace(/\(Issue\s*#5\s*\/\s*OAR-02\)/gi, '(classical vs. modern threshold)')
     .replace(/\(Issue\s*#5\s+boundary\)/gi, '(classical vs. modern threshold)')
+    .replace(/,\s*(?:QS0[1-6]|Q0[1-8]|CF\d{2}|K0[1-9])\b/gi, '')
+    .replace(/\s*\((?:QS0[1-6]|Q0[1-8]|CF\d{2}|K0[1-9]|I0[56])\)/gi, '')
+    .replace(/\bQS01\b/gi, 'birth-time window check')
+    .replace(/\bQS02\b/gi, 'Mean vs. True node check')
+    .replace(/\bQS03\b/gi, 'Shadbala threshold check')
+    .replace(/\bQS04\b/gi, 'weighting sensitivity check')
+    .replace(/\bQS05\b/gi, 'aggregation method check')
+    .replace(/\bQS06\b/gi, 'strict vs. comprehensive check')
+    .replace(/\bQ0[1-8]\b/g, 'chart audit')
     .replace(/\(D_S\)/g, '')
     .replace(/\(D_C\)/g, '')
     .replace(/\bK01[–-]K09\s+diagnostics\b/gi, 'full chart calculations')

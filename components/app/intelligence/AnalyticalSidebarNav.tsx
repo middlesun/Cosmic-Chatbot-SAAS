@@ -24,6 +24,7 @@ import {
   X,
 } from 'lucide-react';
 import { useAppShell } from '../AppLayout';
+import Tooltip from '../Tooltip';
 import {
   INTELLIGENCE_PILLARS,
   type ChartIntelligenceCategoryId,
@@ -308,16 +309,11 @@ const AnalyticalSidebarNav: React.FC<AnalyticalSidebarNavProps> = ({
                     </span>
                   </span>
 
-                  <span className="flex shrink-0 items-center gap-1.5">
-                    <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[10.5px] font-medium text-[#716B60]">
-                      {views.length}
-                    </span>
-                    <ChevronDown
-                      className={`h-3.5 w-3.5 text-[#716B60] transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
-                        isExpanded ? 'rotate-0' : '-rotate-90'
-                      }`}
-                    />
-                  </span>
+                  <ChevronDown
+                    className={`h-3.5 w-3.5 shrink-0 text-[#716B60] transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+                      isExpanded ? 'rotate-0' : '-rotate-90'
+                    }`}
+                  />
                 </button>
 
                 <div
@@ -337,37 +333,44 @@ const AnalyticalSidebarNav: React.FC<AnalyticalSidebarNavProps> = ({
                       {views.map((view) => {
                         const isActive = isActiveCategory && view.id === activeViewId;
                         return (
-                          <button
+                          <Tooltip
                             key={view.id}
-                            type="button"
-                            tabIndex={isExpanded ? 0 : -1}
-                            onClick={() =>
-                              handleSelectDestination(pillar.id, view.id, isMobileContext)
-                            }
-                            aria-current={isActive ? 'page' : undefined}
-                            title={view.plainEnglish}
-                            className={`relative flex w-full items-center justify-between gap-2 rounded-lg px-2.5 ${
-                              isMobileContext ? 'min-h-[44px]' : 'py-1.5'
-                            } text-left text-[13px] leading-snug transition-colors duration-150 cursor-pointer ${
-                              isActive
-                                ? isLabCategory
-                                  ? 'bg-[#5D3A58] font-semibold text-[#FAF7F2]'
-                                  : 'bg-[#1F2229] font-semibold text-[#F4EFE6]'
-                                : isLabCategory
-                                ? 'font-medium text-[#5D3A58]/85 hover:bg-[#F6EEF4]'
-                                : 'font-medium text-[#5C5449] hover:bg-[#E2D9C9]/70 hover:text-[#302E29]'
-                            }`}
+                            content={isExpanded && !isMobileContext ? view.plainEnglish : null}
+                            placement="right"
+                            align="left"
+                            maxWidthClassName="max-w-[260px]"
+                            className="w-full"
                           >
-                            {isActive && !isLabCategory && (
-                              <span
-                                aria-hidden="true"
-                                className="absolute left-0.5 top-1.5 bottom-1.5 w-[2.5px] rounded-full bg-[#B8965A]"
-                              />
-                            )}
-                            <span className={`truncate ${isActive && !isLabCategory ? 'pl-1.5' : 'pl-0.5'}`}>
-                              {view.label}
-                            </span>
-                          </button>
+                            <button
+                              type="button"
+                              tabIndex={isExpanded ? 0 : -1}
+                              onClick={() =>
+                                handleSelectDestination(pillar.id, view.id, isMobileContext)
+                              }
+                              aria-current={isActive ? 'page' : undefined}
+                              className={`relative flex w-full items-center justify-between gap-2 rounded-lg px-2.5 ${
+                                isMobileContext ? 'min-h-[44px]' : 'py-1.5'
+                              } text-left text-[13px] leading-snug transition-colors duration-150 cursor-pointer ${
+                                isActive
+                                  ? isLabCategory
+                                    ? 'bg-[#5D3A58] font-semibold text-[#FAF7F2]'
+                                    : 'bg-[#1F2229] font-semibold text-[#F4EFE6]'
+                                  : isLabCategory
+                                  ? 'font-medium text-[#5D3A58]/85 hover:bg-[#F6EEF4]'
+                                  : 'font-medium text-[#5C5449] hover:bg-[#E2D9C9]/70 hover:text-[#302E29]'
+                              }`}
+                            >
+                              {isActive && !isLabCategory && (
+                                <span
+                                  aria-hidden="true"
+                                  className="absolute left-0.5 top-1.5 bottom-1.5 w-[2.5px] rounded-full bg-[#B8965A]"
+                                />
+                              )}
+                              <span className={`truncate ${isActive && !isLabCategory ? 'pl-1.5' : 'pl-0.5'}`}>
+                                {view.label}
+                              </span>
+                            </button>
+                          </Tooltip>
                         );
                       })}
                     </div>
@@ -449,19 +452,24 @@ const AnalyticalSidebarNav: React.FC<AnalyticalSidebarNavProps> = ({
               Intelligence Atlas
             </span>
           )}
-          <button
-            type="button"
-            onClick={toggleCollapse}
-            aria-label={collapsed ? 'Expand analytical sidebar' : 'Collapse analytical sidebar'}
-            title={collapsed ? 'Expand analytical sidebar' : 'Collapse analytical sidebar'}
-            className="ml-auto inline-flex h-7 w-7 items-center justify-center rounded-lg text-[#716B60] hover:bg-[#E2D9C9] hover:text-[#302E29] transition-colors cursor-pointer"
+          <Tooltip
+            content={collapsed ? 'Expand analytical sidebar' : 'Collapse analytical sidebar'}
+            placement="right"
+            className="ml-auto"
           >
-            {collapsed ? (
-              <ChevronRight className="h-4 w-4" />
-            ) : (
-              <ChevronLeft className="h-4 w-4" />
-            )}
-          </button>
+            <button
+              type="button"
+              onClick={toggleCollapse}
+              aria-label={collapsed ? 'Expand analytical sidebar' : 'Collapse analytical sidebar'}
+              className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-[#716B60] hover:bg-[#E2D9C9] hover:text-[#302E29] transition-colors cursor-pointer"
+            >
+              {collapsed ? (
+                <ChevronRight className="h-4 w-4" />
+              ) : (
+                <ChevronLeft className="h-4 w-4" />
+              )}
+            </button>
+          </Tooltip>
         </div>
 
         {collapsed ? (
@@ -472,23 +480,31 @@ const AnalyticalSidebarNav: React.FC<AnalyticalSidebarNavProps> = ({
               const isLabPillar = Boolean(pillar.adminOnly);
               const firstView = pillar.views[0];
               return (
-                <button
+                <Tooltip
                   key={pillar.id}
-                  type="button"
-                  title={`${pillar.label} (${pillar.views.length}) — ${pillar.subtitle}`}
-                  onClick={() => firstView && handleSelectDestination(pillar.id, firstView.id)}
-                  className={`flex h-9 w-full items-center justify-center rounded-xl transition-colors cursor-pointer ${
-                    isPillarActive
-                      ? isLabPillar
-                        ? 'bg-[#5D3A58] text-[#FAF7F2]'
-                        : 'bg-[#E9DDC7] text-[#302E29] border border-[#A68B5E]/40'
-                      : isLabPillar
-                      ? 'text-[#5D3A58] hover:bg-[#F6EEF4]'
-                      : 'text-[#716B60] hover:bg-[#E2D9C9] hover:text-[#302E29]'
-                  }`}
+                  content={`${pillar.label} — ${pillar.subtitle}`}
+                  placement="right"
+                  align="left"
+                  maxWidthClassName="max-w-[250px]"
+                  className="w-full"
                 >
-                  <Icon className="h-4 w-4" />
-                </button>
+                  <button
+                    type="button"
+                    aria-label={`${pillar.label} — ${pillar.subtitle}`}
+                    onClick={() => firstView && handleSelectDestination(pillar.id, firstView.id)}
+                    className={`flex h-9 w-full items-center justify-center rounded-xl transition-colors cursor-pointer ${
+                      isPillarActive
+                        ? isLabPillar
+                          ? 'bg-[#5D3A58] text-[#FAF7F2]'
+                          : 'bg-[#E9DDC7] text-[#302E29] border border-[#A68B5E]/40'
+                        : isLabPillar
+                        ? 'text-[#5D3A58] hover:bg-[#F6EEF4]'
+                        : 'text-[#716B60] hover:bg-[#E2D9C9] hover:text-[#302E29]'
+                    }`}
+                  >
+                    <Icon className="h-4 w-4" />
+                  </button>
+                </Tooltip>
               );
             })}
           </nav>

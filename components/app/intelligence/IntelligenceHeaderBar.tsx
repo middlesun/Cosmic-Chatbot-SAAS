@@ -143,15 +143,18 @@ const IntelligenceHeaderBar: React.FC<IntelligenceHeaderBarProps> = ({
           </div>
 
           {/* Quiet bridge readiness indicator (desktop) */}
-          <span
-            className={`hidden xl:inline-flex items-center gap-1.5 text-[11px] font-medium px-2 ${bridgeGlyph.cls}`}
-            title={summary?.bridge?.provenanceSource || 'Chart data status'}
+          <Tooltip
+            content={summary?.bridge?.provenanceSource || 'Chart data status'}
+            placement="bottom"
+            className="hidden xl:inline-flex"
           >
-            <span aria-hidden="true" className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif]">
-              {bridgeGlyph.glyph}
+            <span className={`inline-flex items-center gap-1.5 text-[11px] font-medium px-2 ${bridgeGlyph.cls}`}>
+              <span aria-hidden="true" className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif]">
+                {bridgeGlyph.glyph}
+              </span>
+              <span>{bridgeGlyph.text}</span>
             </span>
-            <span>{bridgeGlyph.text}</span>
-          </span>
+          </Tooltip>
 
           {/* Admin-Only Laboratory Mode Switch */}
           {canUseLabMode && (

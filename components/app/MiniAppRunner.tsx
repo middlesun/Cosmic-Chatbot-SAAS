@@ -597,6 +597,13 @@ const MiniAppRunner: React.FC = () => {
     }
   };
 
+  const selectedProfileLabel = useMemo(() => {
+    const found = profiles.find((p) => p.id === selectedProfileId);
+    if (!found) return null;
+    if (found.is_default) return found.short_name ? `You (${found.short_name})` : 'You';
+    return found.short_name?.trim() || found.name;
+  }, [profiles, selectedProfileId]);
+
   if (!appDef && !catalogLoaded) {
     return (
       <div className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/10 p-10 text-center space-y-3">
@@ -639,13 +646,6 @@ const MiniAppRunner: React.FC = () => {
     label: p.short_name?.trim() || p.name,
   }));
   const needsProfileWall = appDef.requiresProfile && profilesLoaded && profiles.length === 0;
-
-  const selectedProfileLabel = useMemo(() => {
-    const found = profiles.find((p) => p.id === selectedProfileId);
-    if (!found) return null;
-    if (found.is_default) return found.short_name ? `You (${found.short_name})` : 'You';
-    return found.short_name?.trim() || found.name;
-  }, [profiles, selectedProfileId]);
 
   return (
     <div className="max-w-4xl mx-auto space-y-7 pb-12">
