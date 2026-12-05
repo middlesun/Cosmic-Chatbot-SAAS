@@ -1168,6 +1168,12 @@ const Home22CopyLandingPage: React.FC<Home22CopyLandingPageProps> = () => {
             >
               Support
             </button>
+            <Link
+              to="/home33"
+              className="text-[14px] xl:text-[15px] font-bold text-[#8B7355] hover:text-[#1F2229] transition-colors duration-200 whitespace-nowrap shrink-0 py-1 border-b border-transparent hover:border-[#8B7355]/60"
+            >
+              Home33
+            </Link>
           </nav>
 
           {/* Zone 3: Single Primary Action + Mobile Drawer Toggle */}
@@ -1372,6 +1378,13 @@ const Home22CopyLandingPage: React.FC<Home22CopyLandingPageProps> = () => {
               >
                 Support
               </button>
+              <Link
+                to="/home33"
+                onClick={() => setMobileMenuOpen(false)}
+                className="text-left font-bold text-[#8B7355] py-1.5"
+              >
+                Home33
+              </Link>
               <Link
                 to="/app/home?preview=1"
                 onClick={() => setMobileMenuOpen(false)}

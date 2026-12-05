@@ -20,9 +20,10 @@ import {
   DEFAULT_DISPLAY_PRESET_ID,
   DISPLAY_FONT_STORAGE_KEY,
 } from './lib/typographyPresets';
-// Archived landing pages (disabled routes, preserved in components/archive/* for revival):
+// Archived landing pages (Home22/Home23 disabled; Home33 live at /home33 for comparison):
 // import Home22Archived from './components/archive/Home22Archived';
 // import Home23Archived from './components/archive/Home23Archived';
+import Home33Archived from './components/archive/Home33Archived';
 import BlogPage from './components/BlogPage';
 import ComingSoonPage from './components/ComingSoonPage';
 import PrivacyPage from './components/PrivacyPage';
@@ -237,6 +238,36 @@ const App: React.FC = () => {
       />
       <Route path="/font-lab" element={<TypographyWorkspacePage />} />
       <Route path="/typography-workspace" element={<Navigate to="/font-lab" replace />} />
+      {/* Archived comparison route: frozen pre-redesign snapshot */}
+      <Route
+        path="/home33"
+        element={
+          <>
+            {homeMetaTags}
+            <Home33Archived
+              currency={currency}
+              setCurrency={setCurrency}
+              favorites={favorites}
+              toggleFavorite={toggleFavorite}
+              activeCategory={activeCategory}
+              setActiveCategory={setActiveCategory}
+              searchQuery={searchQuery}
+              setSearchQuery={setSearchQuery}
+              sortBy={sortBy}
+              setSortBy={setSortBy}
+              showOnlyFavorites={showOnlyFavorites}
+              setShowOnlyFavorites={setShowOnlyFavorites}
+              sanityPosts={sanityPosts}
+              onSelectProduct={handleSelectProduct}
+              onQuickOrder={() => scrollToLandingSection('shop-section')}
+              onWhyUs={() => scrollToLandingSection('methodology-section')}
+              onContact={() => scrollToLandingSection('contact-section')}
+              onPay={() => navigate('/app/login')}
+            />
+          </>
+        }
+      />
+      <Route path="/home-33" element={<Navigate to="/home33" replace />} />
       {/* Archived & Disabled: Home22 and Home23 redirect cleanly to / (see components/archive/README.md to revive) */}
       <Route path="/home23" element={<Navigate to="/" replace />} />
       <Route path="/home-23" element={<Navigate to="/" replace />} />
