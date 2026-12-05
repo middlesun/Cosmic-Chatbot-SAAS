@@ -127,13 +127,17 @@ function buildVimshottariSubIntervals(
 ): SubIntervalNode[] {
   const startIdx = VIMSHOTTARI_ORDER.findIndex((o) => o.lord === parentLord);
   const safeStartIdx = startIdx >= 0 ? startIdx : 0;
-  const parentDur = parentEndMs - parentStartMs;
+  const startInt = Math.round(parentStartMs);
+  const endInt = Math.round(parentEndMs);
+  const parentDur = endInt - startInt;
   const out: SubIntervalNode[] = [];
-  let cursor = parentStartMs;
+  let cursor = startInt;
+  let accumYears = 0;
   for (let i = 0; i < 9; i++) {
     const entry = VIMSHOTTARI_ORDER[(safeStartIdx + i) % 9];
+    accumYears += entry.years;
     const nextEnd =
-      i === 8 ? parentEndMs : cursor + (parentDur * entry.years) / 120;
+      i === 8 ? endInt : startInt + Math.round((parentDur * accumYears) / 120);
     out.push({
       lord: entry.lord as PlanetaryStateSubjectName,
       startMs: cursor,
@@ -184,19 +188,22 @@ export function computeVimshottari5LevelStackAtInstant(params: {
   const firstEntry = VIMSHOTTARI_ORDER[startLordIdx];
   const firstFullMs = firstEntry.years * msPerYear;
   const firstElapsedMs = (1 - remainingFraction) * firstFullMs;
-  let mdCursor = params.birthTimestampMs - firstElapsedMs;
+  const mdOrigin = Math.round(params.birthTimestampMs - firstElapsedMs);
+  let mdCursor = mdOrigin;
+  let accumYears = 0;
 
   const mahadashas: SubIntervalNode[] = [];
   for (let cycle = 0; cycle < 2; cycle++) {
     for (let i = 0; i < 9; i++) {
       const entry = VIMSHOTTARI_ORDER[(startLordIdx + i) % 9];
-      const durMs = entry.years * msPerYear;
+      accumYears += entry.years;
+      const nextMdEnd = mdOrigin + Math.round(accumYears * msPerYear);
       mahadashas.push({
         lord: entry.lord as PlanetaryStateSubjectName,
         startMs: mdCursor,
-        endMs: mdCursor + durMs,
+        endMs: nextMdEnd,
       });
-      mdCursor += durMs;
+      mdCursor = nextMdEnd;
     }
   }
 

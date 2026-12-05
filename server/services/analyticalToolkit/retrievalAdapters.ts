@@ -16,14 +16,21 @@
  */
 
 import {
+  buildLocalFallbackTransitEphemerisSeries,
   evaluateK10Adjudication,
+  evaluateT01TemporalFoundation,
+  evaluateT02PeriodIntelligence,
+  evaluateT03TransitEngine,
+  evaluateT04ActivationEngine,
   K08_DOMAIN_IDS,
+  normalizeTransitEphemerisSeriesStub,
   Q02_CLASSICAL_PLANETS,
   Q02_LUNAR_NODES,
   Q03_DIMENSION_IDS,
   Q04_ELIGIBLE_PLANETARY_SUBJECTS,
   Q05_DIMENSION_IDS,
   Q06_DIMENSION_IDS,
+  T03_DEFERRED_MECHANISMS_REGISTRY,
   type K08DomainId,
   type K10AdjudicationBundle,
   type K10InvestigationFinding,
@@ -47,7 +54,10 @@ import { projectChartIntelligenceSlice } from '../chartIntelligence/sliceProject
 import type { ChartIntelligenceHouseFrame } from '../chartIntelligence/types';
 import {
   getCachedK10Adjudication,
+  getCachedT01ToT04Bundle,
   setCachedK10Adjudication,
+  setCachedT01ToT04Bundle,
+  type CachedT01ToT04DynamicBundle,
 } from './cacheManager';
 import {
   buildFrozenEntityRef,
@@ -416,18 +426,157 @@ function getOrComputeK10Bundle(
   });
 }
 
-function buildT01TemporalProjectionStub(snapshot: SnapshotBundle): T01TemporalProjectionStub {
+function resolveT01ToT04DynamicBundle(
+  request: AnalyticalToolRequest,
+  snapshot: SnapshotBundle
+): CachedT01ToT04DynamicBundle | null {
+  const { engineResult } = snapshot;
+  const k01ToK07 = engineResult.k01ToK07;
+  const q07q08 = engineResult.q07q08;
+  const k08 = engineResult.k08;
+  const k09 = engineResult.k09;
+  if (!k01ToK07 || !q07q08 || !k08 || !k09) return null;
+
+  const tIn = request.temporalInput;
+  const targetUtcIso = tIn?.targetUtcIso ?? engineResult.targetUtcIso;
+  const ianaTimezone = tIn?.ianaTimezone ?? 'UTC';
+  const conventionId = tIn?.dashaYearConventionId;
+  const conventionDays = tIn?.dashaYearConventionDays ?? k09.dashaYearConventionDays;
+  const horizonStart = tIn?.horizon?.startUtcIso;
+  const horizonEnd = tIn?.horizon?.endUtcExclusiveIso;
+
+  const ephemSeries = tIn?.ephemerisSeries
+    ? normalizeTransitEphemerisSeriesStub(tIn.ephemerisSeries, {
+        provenance: tIn.ephemerisSeries.provenance,
+        deriveAdjacentVelocitiesWhenMissing: false,
+      })
+    : buildLocalFallbackTransitEphemerisSeries({
+        targetUtcIso,
+        latitude: k01ToK07.k01Repository.sourceChart.canonicalBirthInstant.input.latitude,
+        longitude: k01ToK07.k01Repository.sourceChart.canonicalBirthInstant.input.longitude,
+        nodeConvention:
+          k01ToK07.k01Repository.sourceChart.canonicalBirthInstant.input.nodeConvention === 'true'
+            ? 'true'
+            : 'mean',
+        includeSimplifiedOuterFallback: true,
+      });
+
+  const c3Key = `c3_${sha256Hex(
+    JSON.stringify({
+      natalHash: k08.baselineChartHash,
+      referenceDateIso: snapshot.referenceDateIso,
+      targetUtcIso,
+      ianaTimezone,
+      conventionId: conventionId ?? null,
+      conventionDays,
+      horizonStart: horizonStart ?? null,
+      horizonEnd: horizonEnd ?? null,
+      seriesHash: ephemSeries.seriesHash,
+    })
+  ).slice(0, 32)}`;
+
+  const cached = getCachedT01ToT04Bundle(c3Key);
+  if (cached) return cached;
+
+  const t01 = evaluateT01TemporalFoundation({
+    k01ToK07,
+    k08Complete: k08,
+    k09Chronology: k09,
+    referenceDateIso: snapshot.referenceDateIso,
+    targetUtcIso,
+    ianaTimezone,
+    conventionId,
+    dashaYearConventionDays: conventionDays,
+    horizonStartUtcIso: horizonStart,
+    horizonEndUtcExclusiveIso: horizonEnd,
+    ephemerisSeries: ephemSeries,
+  });
+
+  const t02 = evaluateT02PeriodIntelligence({
+    k01ToK07,
+    q07q08,
+    k08Complete: k08,
+    t01Foundation: t01,
+    k09Chronology: k09,
+  });
+
+  const t03 = evaluateT03TransitEngine({
+    k01ToK07,
+    k08Complete: k08,
+    t01Foundation: t01,
+    t02Period: t02,
+    ephemerisSeries: ephemSeries,
+  });
+
+  const t04 = evaluateT04ActivationEngine({
+    k01ToK07,
+    k08Complete: k08,
+    t01Foundation: t01,
+    t02Period: t02,
+    t03Transit: t03,
+  });
+
+  const bundle: CachedT01ToT04DynamicBundle = {
+    cacheKey: c3Key,
+    t01,
+    t02,
+    t03,
+    t04,
+  };
+  setCachedT01ToT04Bundle(c3Key, snapshot.profileId, bundle);
+  return bundle;
+}
+
+function resolveEphemerisToolRuntimeStatus(
+  bundle: CachedT01ToT04DynamicBundle,
+  toolId: string
+): {
+  status: AnalyticalToolResponseStatus;
+  inputLimitedNotes: string[];
+} {
+  const ser = bundle.t03.ephemerisSeries;
+  const notes: string[] = [];
+  if (ser.provenance === 'unavailable' || ser.precisionClass === 'unavailable' || ser.instants.length === 0) {
+    notes.push('TransitEphemerisSeries unavailable: zero invented coordinates or retrograde stations.');
+    return { status: 'unavailable', inputLimitedNotes: notes };
+  }
+  if (ser.precisionClass === 'simplified_local_fallback') {
+    notes.push('Using simplified local ephemeris fallback; pass verified/live TransitEphemerisSeries for full multi-instant precision.');
+  }
+  if (!ser.velocitiesAvailableForOuterPlanets) {
+    notes.push('Outer-planet velocities missing (velocity_unavailable); contact phase and retrograde stations remain undisclosed.');
+  }
+  if (toolId === 'getTransitEpisodes' && ser.instants.length < 2) {
+    notes.push('Single-instant ephemeris snapshot limits multi-pass retrograde/station segmentation.');
+  }
+  const isPartial =
+    ser.precisionClass === 'simplified_local_fallback' ||
+    !ser.outerPlanetsSupported ||
+    !ser.velocitiesAvailableForOuterPlanets ||
+    (toolId === 'getTransitEpisodes' && ser.instants.length < 2);
+  return {
+    status: isPartial ? 'partial' : 'complete',
+    inputLimitedNotes: notes,
+  };
+}
+
+function buildT01TemporalProjectionStub(
+  snapshot: SnapshotBundle,
+  t01Bundle?: CachedT01ToT04DynamicBundle | null
+): T01TemporalProjectionStub {
   const { engineResult } = snapshot;
   const k09 = engineResult.k09;
-  const stack = k09?.activeStack ?? null;
-  const activeMd = k09?.activeIntervals.find((i) => i.hierarchyLevel === 'mahadasha');
+  const stack = t01Bundle?.t02.activeStack ?? k09?.activeStack ?? null;
+  const activeMd = (t01Bundle?.t02.activeIntervals ?? k09?.activeIntervals ?? []).find(
+    (i) => i.hierarchyLevel === 'mahadasha'
+  );
 
   return {
     contractVersion: FROZEN_T01_CONTRACT_VERSION,
     targetDateIso: snapshot.referenceDateIso,
-    targetUtcIso: engineResult.targetUtcIso,
-    temporalScope: 'snapshot_k09_only',
-    interval: {
+    targetUtcIso: t01Bundle?.t01.timebase.targetUtcIso ?? engineResult.targetUtcIso,
+    temporalScope: t01Bundle ? 't01_full_temporal_series' : 'snapshot_k09_only',
+    interval: t01Bundle?.t01.timebase.horizonContract ?? {
       contractVersion: FROZEN_T01_CONTRACT_VERSION,
       startUtcIso: activeMd?.startUtc ?? `${snapshot.referenceDateIso}T00:00:00.000Z`,
       endUtcExclusiveIso:
@@ -444,13 +593,15 @@ function buildT01TemporalProjectionStub(snapshot: SnapshotBundle): T01TemporalPr
           prana: stack.prana ?? null,
         }
       : null,
-    ephemerisSeriesStatus: k09?.ephemerisCapabilities.offlineOuterPlanetsAvailable
-      ? 'daily_sampled_interpolated'
-      : 'simplified_local_fallback',
+    ephemerisSeriesStatus:
+      t01Bundle?.t03.ephemerisSeries.precisionClass ??
+      (k09?.ephemerisCapabilities.offlineOuterPlanetsAvailable
+        ? 'daily_sampled_interpolated'
+        : 'simplified_local_fallback'),
     natalImmutabilityVerified: true,
-    limitations: [
-      'Frozen T01 boundary stub (P2): reflects K09 snapshot only; full multi-date TransitEphemerisSeries & T01–T04 engine arrives in Phase P5.',
-    ],
+    limitations: t01Bundle
+      ? [...t01Bundle.t01.limitations]
+      : ['Frozen T01 boundary stub reflects K09 snapshot only.'],
   };
 }
 
@@ -2414,45 +2565,73 @@ function executeAt03Tool(
     }
 
     case 'getConfigurationActivation': {
+      const dyn = resolveT01ToT04DynamicBundle(request, snapshot);
       const cars = (k09?.configurationActivations ?? []).filter(
         (c) => !cfgFilter || c.configurationEntityId === cfgFilter
       );
+      const ytap = (dyn?.t04.yogaTemporalProfilesYTAP ?? []).filter(
+        (c) => !cfgFilter || c.configurationEntityId === cfgFilter
+      );
+      const dtap = (dyn?.t04.doshaTemporalProfilesDTAP ?? []).filter(
+        (c) => !cfgFilter || c.configurationEntityId === cfgFilter
+      );
+      const ephemStatus = dyn
+        ? resolveEphemerisToolRuntimeStatus(dyn, spec.toolId)
+        : { status: 'partial' as AnalyticalToolResponseStatus, inputLimitedNotes: ['Fallback snapshot only.'] };
+
       const data = shapeByDepth(depth, {
         r0: {
-          partialSnapshotOnly: true,
           referenceDateIso: snapshot.referenceDateIso,
-          activatedCount: cars.filter(
-            (c) =>
-              c.activationState === 'fully_co_activated' ||
-              c.activationState === 'partially_triggered'
+          targetUtcIso: dyn?.t01.timebase.targetUtcIso ?? engineResult.targetUtcIso,
+          qualifiedYogasCount: ytap.filter((y) => y.activationStatus === 'qualified').length,
+          conditionalYogasCount: ytap.filter((y) => y.activationStatus === 'conditional').length,
+          qualifiedDoshasCount: dtap.filter((d) => d.activationStatus === 'qualified').length,
+          blockedByNatalPrerequisiteCount: [...ytap, ...dtap].filter(
+            (x) => x.activationStatus === 'blocked_by_natal_prerequisite'
           ).length,
-          totalRecords: cars.length,
+          totalRecords: ytap.length + dtap.length || cars.length,
         },
         r1: {
+          yogaTemporalProfilesYTAP: ytap,
+          doshaTemporalProfilesDTAP: dtap,
           configurationActivations: cars,
-          t01TemporalStub: buildT01TemporalProjectionStub(snapshot),
+          t01TemporalStub: buildT01TemporalProjectionStub(snapshot, dyn),
         },
         r2: {
-          activeStack: k09?.activeStack ?? null,
+          activeStack: dyn?.t02.activeStack ?? k09?.activeStack ?? null,
+          orderedModifications: dyn?.t04.orderedInteractionsAndModifications.filter((m) => m.stage === 4) ?? [],
         },
         r3: {
+          r01RulesReferenced: dyn?.t04.r01RulesReferenced ?? [],
+          r03RulesReferenced: dyn?.t04.r03RulesReferenced ?? [],
+          r05RulesReferenced: dyn?.t04.r05RulesReferenced ?? [],
+          r06RulesReferenced: dyn?.t04.r06RulesReferenced ?? [],
           k09ConfigurationActivationProjection:
             k09?.backendProjections.configuration_activation_index ?? null,
         },
       });
       return {
-        status: 'partial',
+        status: ephemStatus.status,
         data,
         findings: [],
-        entityRefs: [],
+        entityRefs: [...ytap, ...dtap].slice(0, 8).map((cfg) =>
+          makeEntityRef(snapshot, {
+            kind: cfg.kind === 'DTAP' ? 'dosha' : 'yoga',
+            entityId: cfg.configurationEntityId,
+            pillarId: 'yogas',
+            viewId: 'temporal',
+            sliceKey: 'temporal',
+            displayLabel: cfg.name,
+          })
+        ),
         availableFollowUps: buildFollowUps(spec, request),
-        limitations: [...limitations, ...(spec.limitationNote ? [spec.limitationNote] : [])],
+        limitations: [...limitations, ...ephemStatus.inputLimitedNotes],
         verification: makeVerification(snapshot, spec, {
-          hasMethodologicalCaveat: true,
-          epistemicNotices: [spec.limitationNote ?? 'Snapshot K09 activation only.'],
+          hasMethodologicalCaveat: ephemStatus.status !== 'complete',
+          epistemicNotices: ephemStatus.inputLimitedNotes,
         }),
-        evidenceRefsCount: cars.length,
-        ruleRefsCount: 0,
+        evidenceRefsCount: ytap.length + dtap.length || cars.length,
+        ruleRefsCount: (dyn?.t04.r01RulesReferenced.length ?? 0) + (dyn?.t04.r05RulesReferenced.length ?? 0) + (dyn?.t04.r06RulesReferenced.length ?? 0),
       };
     }
 
@@ -3345,7 +3524,7 @@ function executeAt05Tool(
 }
 
 // ============================================================================
-// AT06 — Timing, Period, Transit & Activation Tools (14: 5 partial, 9 unavailable)
+// AT06 — Timing, Period, Transit & Activation Tools (14: 6 P5 complete/ephemeris-aware, 1 partial, 7 P6 unavailable)
 // ============================================================================
 
 function executeAt06Tool(
@@ -3356,14 +3535,15 @@ function executeAt06Tool(
 ): AdapterExecutionOutput {
   const { engineResult } = snapshot;
   const k09 = engineResult.k09;
-  const t01Stub = buildT01TemporalProjectionStub(snapshot);
+  const dyn = resolveT01ToT04DynamicBundle(request, snapshot);
+  const t01Stub = buildT01TemporalProjectionStub(snapshot, dyn);
   const limitations = [
     ...snapshot.bridgeDisclosures,
     ...(spec.limitationNote ? [spec.limitationNote] : []),
   ];
 
-  // Note: 9 unavailable AT06 tools are intercepted at gateway / here cleanly with zero fabricated timing
-  if (spec.status === 'unavailable' || !k09) {
+  // Note: P6 unavailable AT06 tools are intercepted at gateway / here cleanly with zero fabricated timing
+  if (spec.status === 'unavailable' || !k09 || !dyn) {
     return {
       status: 'unavailable',
       data: null,
@@ -3374,7 +3554,7 @@ function executeAt06Tool(
           axis: 'temporal',
           recommendedToolId: 'getCurrentPeriods',
           recommendedDepth: 'R1',
-          reason: 'Inspect available K09 snapshot Dasha periods while T01–T07 ships in P5–P6.',
+          reason: 'Inspect active T01/T02 5-level periods and T03/T04 temporal activation.',
         },
       ],
       limitations,
@@ -3391,83 +3571,116 @@ function executeAt06Tool(
     case 'getCurrentPeriods': {
       const data = shapeByDepth(depth, {
         r0: {
-          temporalScope: 'snapshot_k09_only',
-          referenceDateIso: snapshot.referenceDateIso,
-          activeStack: k09.activeStack,
-          dashaYearConventionDays: k09.dashaYearConventionDays,
+          temporalScope: 't01_t02_dynamic_periods',
+          referenceDateIso: dyn.t01.timebase.referenceDateIso,
+          targetUtcIso: dyn.t01.timebase.targetUtcIso,
+          julianDayUt: dyn.t01.timebase.julianDayUt,
+          ianaTimezone: dyn.t01.timebase.ianaTimezone,
+          convention: dyn.t01.timebase.convention,
+          activeStack: dyn.t02.activeStack,
+          hierarchyWeightsAuthorized: false,
+          canonicalCompositePeriodScore: null,
         },
         r1: {
-          activeIntervals: k09.activeIntervals,
+          activeIntervals: dyn.t02.activeIntervals,
+          upcomingTransitions: k09.transitions,
+          structuralTurnover: dyn.t02.structuralTurnover,
           t01TemporalStub: t01Stub,
         },
         r2: {
-          upcomingTransitions: k09.transitions,
-          persistenceProfiles: k09.persistenceProfiles,
+          conventionComparisonShiftsDays: dyn.t01.timebase.conventionComparisonShiftsDays,
+          boundaryEvents: dyn.t01.boundaryEvents,
+          atigSummary: {
+            atigId: dyn.t01.atig.atigId,
+            natalImmutabilityVerified: dyn.t01.atig.natalImmutabilityVerified,
+            nodeCountByLayer: dyn.t01.atig.nodeCountByLayer,
+            edgeCountByLayer: dyn.t01.atig.edgeCountByLayer,
+            deduplicatedAliasCount: dyn.t01.atig.deduplicatedAliasCount,
+          },
+          invalidationKeys: dyn.t01.invalidationKeys,
         },
         r3: {
+          atigNodes: dyn.t01.atig.nodes,
+          atigEdges: dyn.t01.atig.edges,
+          dossierCollectionIndexPP01ToPP20: dyn.t02.dossierCollectionIndexPP01ToPP20,
           vimshottariChronologyProjection: k09.backendProjections.vimshottari_chronology_tree,
         },
       });
       return {
-        status: 'partial',
+        status: 'complete',
         data,
         findings: [],
         entityRefs: [
           makeEntityRef(snapshot, {
             kind: 'period',
-            entityId: `${k09.activeStack.mahadasha ?? 'Unknown'}-${k09.activeStack.antardasha ?? 'Unknown'}`,
+            entityId: `${dyn.t02.activeStack.mahadasha ?? 'Unknown'}-${dyn.t02.activeStack.antardasha ?? 'Unknown'}`,
             pillarId: 'timing',
             viewId: 'temporal',
             sliceKey: 'temporal',
-            displayLabel: `${k09.activeStack.mahadasha ?? ''}/${k09.activeStack.antardasha ?? ''}`,
+            displayLabel: `${dyn.t02.activeStack.mahadasha ?? ''}/${dyn.t02.activeStack.antardasha ?? ''}`,
           }),
         ],
         availableFollowUps: buildFollowUps(spec, request),
-        limitations,
-        verification: makeVerification(snapshot, spec, { hasMethodologicalCaveat: true }),
-        evidenceRefsCount: k09.activeIntervals.length,
+        limitations: [...limitations, ...dyn.t01.limitations],
+        verification: makeVerification(snapshot, spec),
+        evidenceRefsCount: dyn.t02.activeIntervals.length,
         ruleRefsCount: k09.r06RulesExecuted.length,
       };
     }
 
     case 'getPeriodLordIntelligence': {
       const subj = normalizeSubjectName(request.subject);
-      const dossiers = subj
-        ? k09.periodLordDossiers.filter((d) => d.planet === subj)
-        : k09.periodLordDossiers;
+      const tpapProfiles = subj
+        ? dyn.t02.tpapProfiles.filter((d) => d.planet === subj)
+        : dyn.t02.tpapProfiles;
       const authorities = subj
         ? k09.temporalAuthorityProfiles.filter((a) => a.lord === subj)
         : k09.temporalAuthorityProfiles;
 
       const data = shapeByDepth(depth, {
         r0: {
-          temporalScope: 'snapshot_k09_only',
-          activeStack: k09.activeStack,
-          dossiersCount: dossiers.length,
+          temporalScope: 't02_tpap_period_lord_intelligence',
+          activeStack: dyn.t02.activeStack,
+          tpapCount: tpapProfiles.length,
+          periodAuthorityConcentrationPac: dyn.t02.periodAuthorityConcentrationPac,
+          hierarchyWeightsAuthorized: false,
+          canonicalCompositePeriodScore: null,
         },
         r1: {
-          periodLordDossiers: dossiers,
-          temporalAuthorityProfiles: authorities,
+          tpapProfiles,
+          deduplicationAudit: dyn.t02.deduplicationAudit,
+          preservedResidualConstraints: dyn.t02.preservedResidualConstraints,
+          t01TemporalStub: t01Stub,
         },
         r2: {
+          temporalAuthorityProfiles: authorities,
           k08NatalDeliverabilityDossiers: Object.values(
             engineResult.k08?.periodLordNatalDossiers ?? {}
           ),
-          t01TemporalStub: t01Stub,
         },
         r3: {
+          dossierCollectionIndexPP01ToPP20: dyn.t02.dossierCollectionIndexPP01ToPP20,
           periodLordProjection: k09.backendProjections.period_lord_intelligence_dossiers,
         },
       });
       return {
-        status: 'partial',
+        status: 'complete',
         data,
         findings: [],
-        entityRefs: [],
+        entityRefs: tpapProfiles.map((tp) =>
+          makeEntityRef(snapshot, {
+            kind: 'planet',
+            entityId: tp.planet,
+            pillarId: 'timing',
+            viewId: 'temporal',
+            sliceKey: 'temporal',
+            displayLabel: `${tp.planet} (${tp.activeLevels.join('+')})`,
+          })
+        ),
         availableFollowUps: buildFollowUps(spec, request),
-        limitations,
-        verification: makeVerification(snapshot, spec, { hasMethodologicalCaveat: true }),
-        evidenceRefsCount: dossiers.length,
+        limitations: [...limitations, ...dyn.t02.limitations],
+        verification: makeVerification(snapshot, spec),
+        evidenceRefsCount: tpapProfiles.length,
         ruleRefsCount: k09.r06RulesExecuted.length,
       };
     }
@@ -3475,84 +3688,274 @@ function executeAt06Tool(
     case 'getPeriodInteractions': {
       const data = shapeByDepth(depth, {
         r0: {
-          temporalScope: 'snapshot_k09_only',
-          activeStack: k09.coPeriodMatrix.activeStack,
-          pairsCount: k09.coPeriodMatrix.cells?.length ?? 0,
+          temporalScope: 't02_deduplicated_co_period_interactions',
+          activeStack: dyn.t02.activeStack,
+          pairsCount: dyn.t02.coPeriodInteractions.length,
+          activeSignaturesCount: dyn.t02.structuralSignatures.filter((s) => s.active).length,
+          repeatedLordsDetected: dyn.t02.deduplicationAudit.repeatedLordsDetected,
         },
         r1: {
-          coPeriodMatrix: k09.coPeriodMatrix,
+          coPeriodInteractions: dyn.t02.coPeriodInteractions,
+          structuralSignatures: dyn.t02.structuralSignatures,
+          structuralTurnover: dyn.t02.structuralTurnover,
+          t01TemporalStub: t01Stub,
         },
         r2: {
+          deduplicationAudit: dyn.t02.deduplicationAudit,
           conflictReconciliationLedger: k09.conflictReconciliationLedger,
-          t01TemporalStub: t01Stub,
         },
         r3: {
           coPeriodProjection: k09.backendProjections.co_period_interaction_matrix,
         },
       });
       return {
-        status: 'partial',
+        status: 'complete',
         data,
         findings: [],
         entityRefs: [],
         availableFollowUps: buildFollowUps(spec, request),
-        limitations,
-        verification: makeVerification(snapshot, spec, { hasMethodologicalCaveat: true }),
-        evidenceRefsCount: k09.coPeriodMatrix.cells?.length ?? 0,
+        limitations: [...limitations, ...dyn.t02.limitations],
+        verification: makeVerification(snapshot, spec),
+        evidenceRefsCount: dyn.t02.coPeriodInteractions.length,
         ruleRefsCount: k09.r06RulesExecuted.length,
       };
     }
 
     case 'getTransitIntelligence': {
       const subj = normalizeSubjectName(request.subject);
-      const transits = subj
-        ? k09.transitStates.filter((t) => t.planet === subj)
-        : k09.transitStates;
+      const bodies = subj
+        ? dyn.t03.transitBodiesAtTarget.filter((t) => t.planet === subj)
+        : dyn.t03.transitBodiesAtTarget;
       const contacts = subj
-        ? k09.transitInteractions.filter(
-            (i) => i.transitingPlanet === subj || i.natalTargetRef.includes(subj)
+        ? dyn.t03.contacts.filter(
+            (i) => i.transitingPlanet === subj || i.natalTargetRef === `natal:${subj}`
           )
-        : k09.transitInteractions;
+        : dyn.t03.contacts;
+      const ephemStatus = resolveEphemerisToolRuntimeStatus(dyn, spec.toolId);
+
+      if (ephemStatus.status === 'unavailable') {
+        return {
+          status: 'unavailable',
+          data: null,
+          findings: [],
+          entityRefs: [],
+          availableFollowUps: buildFollowUps(spec, request),
+          limitations: [...limitations, ...ephemStatus.inputLimitedNotes],
+          verification: makeVerification(snapshot, spec, {
+            trustCeiling: 'unavailable',
+            hasMethodologicalCaveat: true,
+          }),
+          evidenceRefsCount: 0,
+          ruleRefsCount: 0,
+        };
+      }
 
       const data = shapeByDepth(depth, {
         r0: {
-          temporalScope: 'snapshot_k09_only',
-          referenceDateIso: snapshot.referenceDateIso,
-          ephemerisCapabilities: k09.ephemerisCapabilities,
-          transitBodiesCount: transits.length,
+          temporalScope: 't03_dynamic_transit_intelligence',
+          referenceDateIso: dyn.t01.timebase.referenceDateIso,
+          targetUtcIso: dyn.t01.timebase.targetUtcIso,
+          provenance: dyn.t03.ephemerisSeries.provenance,
+          precisionClass: dyn.t03.ephemerisSeries.precisionClass,
+          outerPlanetsSupported: dyn.t03.ephemerisSeries.outerPlanetsSupported,
+          velocitiesAvailableForOuterPlanets: dyn.t03.ephemerisSeries.velocitiesAvailableForOuterPlanets,
+          compositeTransitScoreAuthorized: false,
+          contactsCount: contacts.length,
         },
         r1: {
-          transitStates: transits,
-          transitNatalContacts: contacts.slice(0, 20),
+          transitBodiesAtTarget: bodies,
+          contacts: contacts.slice(0, 24),
+          ashtakavargaBindings: dyn.t03.ashtakavargaBindings,
           t01TemporalStub: t01Stub,
         },
         r2: {
-          allTransitInteractions: contacts,
-          transitPeriodAlignments: k09.transitPeriodAlignments,
+          allContacts: contacts,
+          natalSusceptibilities: dyn.t03.natalSusceptibilities,
+          periodAlignments: dyn.t03.periodAlignments,
         },
         r3: {
+          deferredMechanisms: T03_DEFERRED_MECHANISMS_REGISTRY,
           transitProjection: k09.backendProjections.transit_natal_interaction_matrix,
         },
       });
       return {
-        status: 'partial',
+        status: ephemStatus.status,
         data,
         findings: [],
-        entityRefs: transits.slice(0, 6).map((t) =>
+        entityRefs: bodies
+          .filter((b) => b.longitudeDeg !== null)
+          .slice(0, 6)
+          .map((t) =>
+            makeEntityRef(snapshot, {
+              kind: 'transit',
+              entityId: t.planet,
+              pillarId: 'timing',
+              viewId: 'temporal',
+              sliceKey: 'temporal',
+              displayLabel: `Transit ${t.planet} (${t.signName ?? 'n/a'})`,
+            })
+          ),
+        availableFollowUps: buildFollowUps(spec, request),
+        limitations: [...limitations, ...dyn.t03.limitations, ...ephemStatus.inputLimitedNotes],
+        verification: makeVerification(snapshot, spec, {
+          hasMethodologicalCaveat: ephemStatus.status !== 'complete',
+          epistemicNotices: ephemStatus.inputLimitedNotes,
+        }),
+        evidenceRefsCount: bodies.length + contacts.length,
+        ruleRefsCount: k09.r06RulesExecuted.length,
+      };
+    }
+
+    case 'getTransitEpisodes': {
+      const subj = normalizeSubjectName(request.subject);
+      const episodes = subj
+        ? dyn.t03.retrogradeEpisodes.filter((e) => e.planet === subj)
+        : dyn.t03.retrogradeEpisodes;
+      const multiPassContacts = (subj
+        ? dyn.t03.contacts.filter((c) => c.transitingPlanet === subj)
+        : dyn.t03.contacts
+      ).map((c) => ({
+        contactId: c.contactId,
+        parentEpisodeId: c.parentEpisodeId,
+        transitingPlanet: c.transitingPlanet,
+        natalTargetRef: c.natalTargetRef,
+        interactionCode: c.interactionCode,
+        phaseAtTarget: c.phaseAtTarget,
+        velocityStatus: c.velocityStatus,
+        multiPassRecurrenceCount: c.multiPassRecurrenceCount,
+        deduplicatedFromParentEpisode: c.deduplicatedFromParentEpisode,
+        passes: c.passes,
+        persistence: c.persistence,
+      }));
+
+      const ephemStatus = resolveEphemerisToolRuntimeStatus(dyn, spec.toolId);
+      if (ephemStatus.status === 'unavailable') {
+        return {
+          status: 'unavailable',
+          data: null,
+          findings: [],
+          entityRefs: [],
+          availableFollowUps: buildFollowUps(spec, request),
+          limitations: [...limitations, ...ephemStatus.inputLimitedNotes],
+          verification: makeVerification(snapshot, spec, {
+            trustCeiling: 'unavailable',
+            hasMethodologicalCaveat: true,
+          }),
+          evidenceRefsCount: 0,
+          ruleRefsCount: 0,
+        };
+      }
+
+      const data = shapeByDepth(depth, {
+        r0: {
+          temporalScope: 't03_retrograde_and_multipass_episodes',
+          provenance: dyn.t03.ephemerisSeries.provenance,
+          precisionClass: dyn.t03.ephemerisSeries.precisionClass,
+          instantsCount: dyn.t03.ephemerisSeries.instants.length,
+          retrogradeEpisodesCount: episodes.length,
+          multiPassContactsCount: multiPassContacts.filter((m) => m.multiPassRecurrenceCount > 1).length,
+        },
+        r1: {
+          retrogradeEpisodes: episodes,
+          contactEpisodes: multiPassContacts.slice(0, 24),
+          t01TemporalStub: t01Stub,
+        },
+        r2: {
+          allContactEpisodes: multiPassContacts,
+        },
+        r3: {
+          deferredMechanisms: T03_DEFERRED_MECHANISMS_REGISTRY,
+          seriesHash: dyn.t03.ephemerisSeries.seriesHash,
+        },
+      });
+      return {
+        status: ephemStatus.status,
+        data,
+        findings: [],
+        entityRefs: episodes.map((ep) =>
           makeEntityRef(snapshot, {
             kind: 'transit',
-            entityId: t.planet,
+            entityId: ep.planet,
             pillarId: 'timing',
             viewId: 'temporal',
             sliceKey: 'temporal',
-            displayLabel: `Transit ${t.planet}`,
+            displayLabel: `${ep.planet} Rx Episode (${ep.phaseAtTargetInstant})`,
           })
         ),
         availableFollowUps: buildFollowUps(spec, request),
-        limitations,
-        verification: makeVerification(snapshot, spec, { hasMethodologicalCaveat: true }),
-        evidenceRefsCount: transits.length + contacts.length,
+        limitations: [...limitations, ...dyn.t03.limitations, ...ephemStatus.inputLimitedNotes],
+        verification: makeVerification(snapshot, spec, {
+          hasMethodologicalCaveat: ephemStatus.status !== 'complete',
+          epistemicNotices: ephemStatus.inputLimitedNotes,
+        }),
+        evidenceRefsCount: episodes.length + multiPassContacts.length,
         ruleRefsCount: k09.r06RulesExecuted.length,
+      };
+    }
+
+    case 'getTemporalActivation': {
+      const subj = normalizeSubjectName(request.subject);
+      const records = subj
+        ? dyn.t04.activationRecords.filter((r) => r.subjectRef.toLowerCase().includes(subj.toLowerCase()))
+        : dyn.t04.activationRecords;
+      const ephemStatus = resolveEphemerisToolRuntimeStatus(dyn, spec.toolId);
+
+      const data = shapeByDepth(depth, {
+        r0: {
+          temporalScope: 't04_three_valued_activation',
+          referenceDateIso: dyn.t04.referenceDateIso,
+          targetUtcIso: dyn.t04.targetUtcIso,
+          k08BaselineChartHash: dyn.t04.k08BaselineChartHash,
+          k08ImmutabilityVerified: dyn.t04.k08ImmutabilityVerified,
+          qualifiedCount: records.filter((r) => r.activationStatus === 'qualified').length,
+          conditionalCount: records.filter((r) => r.activationStatus === 'conditional').length,
+          blockedNaiveContactCount: records.filter((r) => r.blockedNaiveContactOnly).length,
+          blockedPeriodOnlyCount: records.filter((r) => r.blockedPeriodOwnershipOnly).length,
+          canonicalUniversalActivationScore: null,
+          compositeAuthorized: false,
+        },
+        r1: {
+          activationRecords: records.slice(0, 24),
+          activationDependencyGraph: dyn.t04.activationDependencyGraph,
+          emergentStructuresES: dyn.t04.emergentStructuresES,
+          t01TemporalStub: t01Stub,
+        },
+        r2: {
+          allActivationRecords: records,
+          orderedInteractionsAndModifications: dyn.t04.orderedInteractionsAndModifications,
+          temporalFunctionalPathwaysTFEP: dyn.t04.temporalFunctionalPathwaysTFEP,
+          residualRecordsTR: dyn.t04.residualRecordsTR,
+        },
+        r3: {
+          stageOrderExecuted: dyn.t04.stageOrderExecuted,
+          r01RulesReferenced: dyn.t04.r01RulesReferenced,
+          r03RulesReferenced: dyn.t04.r03RulesReferenced,
+          r05RulesReferenced: dyn.t04.r05RulesReferenced,
+          r06RulesReferenced: dyn.t04.r06RulesReferenced,
+          atigSummary: {
+            atigId: dyn.t01.atig.atigId,
+            nodeCountByLayer: dyn.t01.atig.nodeCountByLayer,
+            edgeCountByLayer: dyn.t01.atig.edgeCountByLayer,
+          },
+        },
+      });
+      return {
+        status: ephemStatus.status === 'unavailable' ? 'partial' : ephemStatus.status,
+        data,
+        findings: [],
+        entityRefs: [],
+        availableFollowUps: buildFollowUps(spec, request),
+        limitations: [...limitations, ...dyn.t04.limitations, ...ephemStatus.inputLimitedNotes],
+        verification: makeVerification(snapshot, spec, {
+          hasMethodologicalCaveat: ephemStatus.status !== 'complete',
+          epistemicNotices: ephemStatus.inputLimitedNotes,
+        }),
+        evidenceRefsCount: records.length,
+        ruleRefsCount:
+          dyn.t04.r01RulesReferenced.length +
+          dyn.t04.r03RulesReferenced.length +
+          dyn.t04.r05RulesReferenced.length +
+          dyn.t04.r06RulesReferenced.length,
       };
     }
 

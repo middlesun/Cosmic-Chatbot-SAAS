@@ -1,6 +1,6 @@
 {
   "schemaVersion": "v2.offline_verification_fixtures.1.0",
-  "generatedAtUtc": "2026-12-05T13:27:30.420Z",
+  "generatedAtUtc": "2026-12-05T16:12:29.503Z",
   "privacyAndAccessControl": {
     "personalDataNotice": "PRIVATE_OFFLINE_FIXTURE_ONLY: Exact birth dates, birth times, and geographic coordinates remain personal data even after UUIDs, emails, and user IDs are removed. Keep strictly outside public/ and dist/ assets and restrict access to authorized repository verification workflows.",
     "publicServingProhibited": true,
@@ -29,7 +29,7 @@
       "astroWayPopulated": false,
       "layerCInput": {
         "contractVersion": "v2.layer_c_input.1.0",
-        "preparedAtUtc": "2026-12-05T13:27:30.242Z",
+        "preparedAtUtc": "2026-12-05T16:12:29.355Z",
         "sourceSchemaVersion": "v2.compiled_foundational_chart.1.0",
         "recalculationVersion": "v2.recalc.1.0",
         "inputFingerprint": "a8ffce3552a2724c30afad66",
@@ -42223,7 +42223,7 @@
         },
         "datasetManifest": {
           "schemaVersion": "v2.manifest.1.0",
-          "evaluatedAtUtc": "2026-12-05T13:27:30.228Z",
+          "evaluatedAtUtc": "2026-12-05T16:12:29.336Z",
           "inputFingerprint": "a8ffce3552a2724c30afad66",
           "minimumChartReadiness": {
             "ready": false,
@@ -42279,7 +42279,7 @@
               "referenceDateIso": null,
               "canonicalStatus": "internally_verified",
               "source": "local:birthInstant.resolveCanonicalBirthInstant",
-              "acquiredAtUtc": "2026-12-05T13:27:30.175Z",
+              "acquiredAtUtc": "2026-12-05T16:12:29.292Z",
               "version": "v2.recalc.1.0",
               "dependencies": [],
               "missingDependencies": [],
@@ -42529,7 +42529,7 @@
               "referenceDateIso": null,
               "canonicalStatus": "provisional",
               "source": "local:canonicalStrength/shadbala",
-              "acquiredAtUtc": "2026-12-05T13:27:30.175Z",
+              "acquiredAtUtc": "2026-12-05T16:12:29.292Z",
               "version": "v2.canonical_strength.1.0",
               "dependencies": [
                 "canonical_birth_instant",
@@ -42560,7 +42560,7 @@
               "referenceDateIso": null,
               "canonicalStatus": "provisional",
               "source": "local:canonicalStrength/bhavabala (sripati_bhava)",
-              "acquiredAtUtc": "2026-12-05T13:27:30.175Z",
+              "acquiredAtUtc": "2026-12-05T16:12:29.292Z",
               "version": "v2.canonical_strength.1.0",
               "dependencies": [
                 "canonical_birth_instant",
@@ -42594,7 +42594,7 @@
               "referenceDateIso": null,
               "canonicalStatus": "provisional",
               "source": "local:canonicalStrength/ishtaKashta",
-              "acquiredAtUtc": "2026-12-05T13:27:30.175Z",
+              "acquiredAtUtc": "2026-12-05T16:12:29.292Z",
               "version": "v2.canonical_strength.1.0",
               "dependencies": [
                 "canonical_birth_instant",
@@ -42681,7 +42681,7 @@
               "referenceDateIso": null,
               "canonicalStatus": "internally_verified",
               "source": "local:ashtakavargaReductions",
-              "acquiredAtUtc": "2026-12-05T13:27:30.175Z",
+              "acquiredAtUtc": "2026-12-05T16:12:29.292Z",
               "version": "v2.recalc.1.0",
               "dependencies": [
                 "ashtakavarga_bav_sav_prastara"
@@ -42866,7 +42866,7 @@
               "referenceDateIso": null,
               "canonicalStatus": "internally_verified",
               "source": "local:panchadhaMaitri",
-              "acquiredAtUtc": "2026-12-05T13:27:30.175Z",
+              "acquiredAtUtc": "2026-12-05T16:12:29.292Z",
               "version": "v2.recalc.1.0",
               "dependencies": [
                 "vedic_d1_positions"
@@ -42885,7 +42885,7 @@
               "referenceDateIso": null,
               "canonicalStatus": "internally_verified",
               "source": "local:vimshopakaBala",
-              "acquiredAtUtc": "2026-12-05T13:27:30.175Z",
+              "acquiredAtUtc": "2026-12-05T16:12:29.292Z",
               "version": "v2.recalc.1.0",
               "dependencies": [
                 "vedic_shodashavarga_16"
@@ -42904,7 +42904,7 @@
               "referenceDateIso": null,
               "canonicalStatus": "internally_verified",
               "source": "local:dispositorGraph",
-              "acquiredAtUtc": "2026-12-05T13:27:30.175Z",
+              "acquiredAtUtc": "2026-12-05T16:12:29.292Z",
               "version": "v2.recalc.1.0",
               "dependencies": [
                 "vedic_d1_positions"
@@ -42921,7 +42921,7 @@
               "referenceDateIso": null,
               "canonicalStatus": "provisional",
               "source": "local:advancedAvasthas",
-              "acquiredAtUtc": "2026-12-05T13:27:30.175Z",
+              "acquiredAtUtc": "2026-12-05T16:12:29.292Z",
               "version": "v2.recalc.1.0",
               "dependencies": [
                 "vedic_d1_positions",
@@ -42959,7 +42959,7 @@
               "referenceDateIso": "2026-11-27",
               "canonicalStatus": "available",
               "source": "freeastroapi:reference_date_dasha",
-              "acquiredAtUtc": "2026-12-05T13:27:30.175Z",
+              "acquiredAtUtc": "2026-12-05T16:12:29.292Z",
               "version": "v2.recalc.1.0",
               "dependencies": [
                 "canonical_birth_instant",
@@ -43149,7 +43149,7 @@
       "astroWayPopulated": true,
       "layerCInput": {
         "contractVersion": "v2.layer_c_input.1.0",
-        "preparedAtUtc": "2026-12-05T13:27:30.420Z",
+        "preparedAtUtc": "2026-12-05T16:12:29.503Z",
         "sourceSchemaVersion": "v2.compiled_foundational_chart.1.0",
         "recalculationVersion": "2026.11.27-foundational.1",
         "inputFingerprint": "a8ffce3552a2724c30afad66",
@@ -95159,7 +95159,7 @@
         },
         "datasetManifest": {
           "schemaVersion": "v2.manifest.1.0",
-          "evaluatedAtUtc": "2026-12-05T13:27:30.393Z",
+          "evaluatedAtUtc": "2026-12-05T16:12:29.476Z",
           "inputFingerprint": "a8ffce3552a2724c30afad66",
           "minimumChartReadiness": {
             "ready": true,
@@ -95206,7 +95206,7 @@
               "referenceDateIso": null,
               "canonicalStatus": "internally_verified",
               "source": "local:birthInstant.resolveCanonicalBirthInstant",
-              "acquiredAtUtc": "2026-12-05T13:27:30.369Z",
+              "acquiredAtUtc": "2026-12-05T16:12:29.465Z",
               "version": "2026.11.27-foundational.1",
               "dependencies": [],
               "missingDependencies": [],
@@ -95454,7 +95454,7 @@
               "referenceDateIso": null,
               "canonicalStatus": "provisional",
               "source": "local:canonicalStrength/shadbala",
-              "acquiredAtUtc": "2026-12-05T13:27:30.369Z",
+              "acquiredAtUtc": "2026-12-05T16:12:29.465Z",
               "version": "v2.canonical_strength.1.0",
               "dependencies": [
                 "canonical_birth_instant",
@@ -95484,7 +95484,7 @@
               "referenceDateIso": null,
               "canonicalStatus": "provisional",
               "source": "local:canonicalStrength/bhavabala (sripati_bhava)",
-              "acquiredAtUtc": "2026-12-05T13:27:30.369Z",
+              "acquiredAtUtc": "2026-12-05T16:12:29.465Z",
               "version": "v2.canonical_strength.1.0",
               "dependencies": [
                 "canonical_birth_instant",
@@ -95515,7 +95515,7 @@
               "referenceDateIso": null,
               "canonicalStatus": "provisional",
               "source": "local:canonicalStrength/ishtaKashta",
-              "acquiredAtUtc": "2026-12-05T13:27:30.369Z",
+              "acquiredAtUtc": "2026-12-05T16:12:29.465Z",
               "version": "v2.canonical_strength.1.0",
               "dependencies": [
                 "canonical_birth_instant",
@@ -95540,7 +95540,7 @@
               "referenceDateIso": null,
               "canonicalStatus": "provisional",
               "source": "local:canonicalStrength/minimumStrength",
-              "acquiredAtUtc": "2026-12-05T13:27:30.369Z",
+              "acquiredAtUtc": "2026-12-05T16:12:29.465Z",
               "version": "v2.canonical_strength.1.0",
               "dependencies": [
                 "canonical_shadbala"
@@ -95564,7 +95564,7 @@
               "referenceDateIso": null,
               "canonicalStatus": "internally_verified",
               "source": "local:vedicDignityConditions",
-              "acquiredAtUtc": "2026-12-05T13:27:30.369Z",
+              "acquiredAtUtc": "2026-12-05T16:12:29.465Z",
               "version": "2026.11.27-foundational.1",
               "dependencies": [
                 "vedic_d1_positions"
@@ -95607,7 +95607,7 @@
               "referenceDateIso": null,
               "canonicalStatus": "internally_verified",
               "source": "local:ashtakavargaReductions",
-              "acquiredAtUtc": "2026-12-05T13:27:30.369Z",
+              "acquiredAtUtc": "2026-12-05T16:12:29.465Z",
               "version": "2026.11.27-foundational.1",
               "dependencies": [
                 "ashtakavarga_bav_sav_prastara"
@@ -95780,7 +95780,7 @@
               "referenceDateIso": null,
               "canonicalStatus": "internally_verified",
               "source": "local:panchadhaMaitri",
-              "acquiredAtUtc": "2026-12-05T13:27:30.369Z",
+              "acquiredAtUtc": "2026-12-05T16:12:29.465Z",
               "version": "2026.11.27-foundational.1",
               "dependencies": [
                 "vedic_d1_positions"
@@ -95799,7 +95799,7 @@
               "referenceDateIso": null,
               "canonicalStatus": "internally_verified",
               "source": "local:vimshopakaBala",
-              "acquiredAtUtc": "2026-12-05T13:27:30.369Z",
+              "acquiredAtUtc": "2026-12-05T16:12:29.465Z",
               "version": "2026.11.27-foundational.1",
               "dependencies": [
                 "vedic_shodashavarga_16"
@@ -95818,7 +95818,7 @@
               "referenceDateIso": null,
               "canonicalStatus": "internally_verified",
               "source": "local:dispositorGraph",
-              "acquiredAtUtc": "2026-12-05T13:27:30.369Z",
+              "acquiredAtUtc": "2026-12-05T16:12:29.465Z",
               "version": "2026.11.27-foundational.1",
               "dependencies": [
                 "vedic_d1_positions"
@@ -95835,7 +95835,7 @@
               "referenceDateIso": null,
               "canonicalStatus": "provisional",
               "source": "local:advancedAvasthas",
-              "acquiredAtUtc": "2026-12-05T13:27:30.369Z",
+              "acquiredAtUtc": "2026-12-05T16:12:29.465Z",
               "version": "2026.11.27-foundational.1",
               "dependencies": [
                 "vedic_d1_positions",
@@ -95873,7 +95873,7 @@
               "referenceDateIso": "2026-11-27",
               "canonicalStatus": "available",
               "source": "astroway:reference_date_dasha",
-              "acquiredAtUtc": "2026-12-05T13:27:30.369Z",
+              "acquiredAtUtc": "2026-12-05T16:12:29.465Z",
               "version": "2026.11.27-foundational.1",
               "dependencies": [
                 "canonical_birth_instant",
@@ -96049,7 +96049,7 @@
       "astroWayPopulated": false,
       "layerCInput": {
         "contractVersion": "v2.layer_c_input.1.0",
-        "preparedAtUtc": "2026-12-05T13:27:30.274Z",
+        "preparedAtUtc": "2026-12-05T16:12:29.384Z",
         "sourceSchemaVersion": "v2.compiled_foundational_chart.1.0",
         "recalculationVersion": "v2.recalc.1.0",
         "inputFingerprint": "99a9185ce2cc7bb11257b9dc",
@@ -138029,7 +138029,7 @@
         },
         "datasetManifest": {
           "schemaVersion": "v2.manifest.1.0",
-          "evaluatedAtUtc": "2026-12-05T13:27:30.268Z",
+          "evaluatedAtUtc": "2026-12-05T16:12:29.380Z",
           "inputFingerprint": "99a9185ce2cc7bb11257b9dc",
           "minimumChartReadiness": {
             "ready": false,
@@ -138085,7 +138085,7 @@
               "referenceDateIso": null,
               "canonicalStatus": "internally_verified",
               "source": "local:birthInstant.resolveCanonicalBirthInstant",
-              "acquiredAtUtc": "2026-12-05T13:27:30.249Z",
+              "acquiredAtUtc": "2026-12-05T16:12:29.363Z",
               "version": "v2.recalc.1.0",
               "dependencies": [],
               "missingDependencies": [],
@@ -138335,7 +138335,7 @@
               "referenceDateIso": null,
               "canonicalStatus": "provisional",
               "source": "local:canonicalStrength/shadbala",
-              "acquiredAtUtc": "2026-12-05T13:27:30.249Z",
+              "acquiredAtUtc": "2026-12-05T16:12:29.363Z",
               "version": "v2.canonical_strength.1.0",
               "dependencies": [
                 "canonical_birth_instant",
@@ -138366,7 +138366,7 @@
               "referenceDateIso": null,
               "canonicalStatus": "provisional",
               "source": "local:canonicalStrength/bhavabala (sripati_bhava)",
-              "acquiredAtUtc": "2026-12-05T13:27:30.249Z",
+              "acquiredAtUtc": "2026-12-05T16:12:29.363Z",
               "version": "v2.canonical_strength.1.0",
               "dependencies": [
                 "canonical_birth_instant",
@@ -138400,7 +138400,7 @@
               "referenceDateIso": null,
               "canonicalStatus": "provisional",
               "source": "local:canonicalStrength/ishtaKashta",
-              "acquiredAtUtc": "2026-12-05T13:27:30.249Z",
+              "acquiredAtUtc": "2026-12-05T16:12:29.363Z",
               "version": "v2.canonical_strength.1.0",
               "dependencies": [
                 "canonical_birth_instant",
@@ -138487,7 +138487,7 @@
               "referenceDateIso": null,
               "canonicalStatus": "internally_verified",
               "source": "local:ashtakavargaReductions",
-              "acquiredAtUtc": "2026-12-05T13:27:30.249Z",
+              "acquiredAtUtc": "2026-12-05T16:12:29.363Z",
               "version": "v2.recalc.1.0",
               "dependencies": [
                 "ashtakavarga_bav_sav_prastara"
@@ -138672,7 +138672,7 @@
               "referenceDateIso": null,
               "canonicalStatus": "internally_verified",
               "source": "local:panchadhaMaitri",
-              "acquiredAtUtc": "2026-12-05T13:27:30.249Z",
+              "acquiredAtUtc": "2026-12-05T16:12:29.363Z",
               "version": "v2.recalc.1.0",
               "dependencies": [
                 "vedic_d1_positions"
@@ -138691,7 +138691,7 @@
               "referenceDateIso": null,
               "canonicalStatus": "internally_verified",
               "source": "local:vimshopakaBala",
-              "acquiredAtUtc": "2026-12-05T13:27:30.249Z",
+              "acquiredAtUtc": "2026-12-05T16:12:29.363Z",
               "version": "v2.recalc.1.0",
               "dependencies": [
                 "vedic_shodashavarga_16"
@@ -138710,7 +138710,7 @@
               "referenceDateIso": null,
               "canonicalStatus": "internally_verified",
               "source": "local:dispositorGraph",
-              "acquiredAtUtc": "2026-12-05T13:27:30.249Z",
+              "acquiredAtUtc": "2026-12-05T16:12:29.363Z",
               "version": "v2.recalc.1.0",
               "dependencies": [
                 "vedic_d1_positions"
@@ -138727,7 +138727,7 @@
               "referenceDateIso": null,
               "canonicalStatus": "provisional",
               "source": "local:advancedAvasthas",
-              "acquiredAtUtc": "2026-12-05T13:27:30.249Z",
+              "acquiredAtUtc": "2026-12-05T16:12:29.363Z",
               "version": "v2.recalc.1.0",
               "dependencies": [
                 "vedic_d1_positions",
@@ -138765,7 +138765,7 @@
               "referenceDateIso": "2026-11-27",
               "canonicalStatus": "available",
               "source": "freeastroapi:reference_date_dasha",
-              "acquiredAtUtc": "2026-12-05T13:27:30.249Z",
+              "acquiredAtUtc": "2026-12-05T16:12:29.363Z",
               "version": "v2.recalc.1.0",
               "dependencies": [
                 "canonical_birth_instant",
@@ -138952,7 +138952,7 @@
       "astroWayPopulated": false,
       "layerCInput": {
         "contractVersion": "v2.layer_c_input.1.0",
-        "preparedAtUtc": "2026-12-05T13:27:30.299Z",
+        "preparedAtUtc": "2026-12-05T16:12:29.398Z",
         "sourceSchemaVersion": "v2.compiled_foundational_chart.1.0",
         "recalculationVersion": "v2.recalc.1.0",
         "inputFingerprint": "a8ffce3552a2724c30afad66",
@@ -181046,7 +181046,7 @@
         },
         "datasetManifest": {
           "schemaVersion": "v2.manifest.1.0",
-          "evaluatedAtUtc": "2026-12-05T13:27:30.296Z",
+          "evaluatedAtUtc": "2026-12-05T16:12:29.396Z",
           "inputFingerprint": "a8ffce3552a2724c30afad66",
           "minimumChartReadiness": {
             "ready": false,
@@ -181102,7 +181102,7 @@
               "referenceDateIso": null,
               "canonicalStatus": "internally_verified",
               "source": "local:birthInstant.resolveCanonicalBirthInstant",
-              "acquiredAtUtc": "2026-12-05T13:27:30.288Z",
+              "acquiredAtUtc": "2026-12-05T16:12:29.389Z",
               "version": "v2.recalc.1.0",
               "dependencies": [],
               "missingDependencies": [],
@@ -181352,7 +181352,7 @@
               "referenceDateIso": null,
               "canonicalStatus": "provisional",
               "source": "local:canonicalStrength/shadbala",
-              "acquiredAtUtc": "2026-12-05T13:27:30.288Z",
+              "acquiredAtUtc": "2026-12-05T16:12:29.389Z",
               "version": "v2.canonical_strength.1.0",
               "dependencies": [
                 "canonical_birth_instant",
@@ -181383,7 +181383,7 @@
               "referenceDateIso": null,
               "canonicalStatus": "provisional",
               "source": "local:canonicalStrength/bhavabala (sripati_bhava)",
-              "acquiredAtUtc": "2026-12-05T13:27:30.288Z",
+              "acquiredAtUtc": "2026-12-05T16:12:29.389Z",
               "version": "v2.canonical_strength.1.0",
               "dependencies": [
                 "canonical_birth_instant",
@@ -181417,7 +181417,7 @@
               "referenceDateIso": null,
               "canonicalStatus": "provisional",
               "source": "local:canonicalStrength/ishtaKashta",
-              "acquiredAtUtc": "2026-12-05T13:27:30.288Z",
+              "acquiredAtUtc": "2026-12-05T16:12:29.389Z",
               "version": "v2.canonical_strength.1.0",
               "dependencies": [
                 "canonical_birth_instant",
@@ -181504,7 +181504,7 @@
               "referenceDateIso": null,
               "canonicalStatus": "internally_verified",
               "source": "local:ashtakavargaReductions",
-              "acquiredAtUtc": "2026-12-05T13:27:30.288Z",
+              "acquiredAtUtc": "2026-12-05T16:12:29.389Z",
               "version": "v2.recalc.1.0",
               "dependencies": [
                 "ashtakavarga_bav_sav_prastara"
@@ -181689,7 +181689,7 @@
               "referenceDateIso": null,
               "canonicalStatus": "internally_verified",
               "source": "local:panchadhaMaitri",
-              "acquiredAtUtc": "2026-12-05T13:27:30.288Z",
+              "acquiredAtUtc": "2026-12-05T16:12:29.389Z",
               "version": "v2.recalc.1.0",
               "dependencies": [
                 "vedic_d1_positions"
@@ -181708,7 +181708,7 @@
               "referenceDateIso": null,
               "canonicalStatus": "internally_verified",
               "source": "local:vimshopakaBala",
-              "acquiredAtUtc": "2026-12-05T13:27:30.288Z",
+              "acquiredAtUtc": "2026-12-05T16:12:29.389Z",
               "version": "v2.recalc.1.0",
               "dependencies": [
                 "vedic_shodashavarga_16"
@@ -181727,7 +181727,7 @@
               "referenceDateIso": null,
               "canonicalStatus": "internally_verified",
               "source": "local:dispositorGraph",
-              "acquiredAtUtc": "2026-12-05T13:27:30.288Z",
+              "acquiredAtUtc": "2026-12-05T16:12:29.389Z",
               "version": "v2.recalc.1.0",
               "dependencies": [
                 "vedic_d1_positions"
@@ -181744,7 +181744,7 @@
               "referenceDateIso": null,
               "canonicalStatus": "provisional",
               "source": "local:advancedAvasthas",
-              "acquiredAtUtc": "2026-12-05T13:27:30.288Z",
+              "acquiredAtUtc": "2026-12-05T16:12:29.389Z",
               "version": "v2.recalc.1.0",
               "dependencies": [
                 "vedic_d1_positions",
@@ -181782,7 +181782,7 @@
               "referenceDateIso": "2026-11-27",
               "canonicalStatus": "available",
               "source": "freeastroapi:reference_date_dasha",
-              "acquiredAtUtc": "2026-12-05T13:27:30.288Z",
+              "acquiredAtUtc": "2026-12-05T16:12:29.389Z",
               "version": "v2.recalc.1.0",
               "dependencies": [
                 "canonical_birth_instant",
@@ -181973,7 +181973,7 @@
       "warning": "SYNTHETIC_SIMULATED_ASTROWAY_SHAPE — NOT a real AstroWay HTTP capture.",
       "layerCInput": {
         "contractVersion": "v2.layer_c_input.1.0",
-        "preparedAtUtc": "2026-12-05T13:27:30.344Z",
+        "preparedAtUtc": "2026-12-05T16:12:29.441Z",
         "sourceSchemaVersion": "v2.compiled_foundational_chart.1.0",
         "recalculationVersion": "2026.11.27-foundational.1",
         "inputFingerprint": "a8ffce3552a2724c30afad66",
@@ -221248,7 +221248,7 @@
         },
         "datasetManifest": {
           "schemaVersion": "v2.manifest.1.0",
-          "evaluatedAtUtc": "2026-12-05T13:27:30.339Z",
+          "evaluatedAtUtc": "2026-12-05T16:12:29.438Z",
           "inputFingerprint": "a8ffce3552a2724c30afad66",
           "minimumChartReadiness": {
             "ready": true,
@@ -221299,7 +221299,7 @@
               "referenceDateIso": null,
               "canonicalStatus": "internally_verified",
               "source": "local:birthInstant.resolveCanonicalBirthInstant",
-              "acquiredAtUtc": "2026-12-05T13:27:30.316Z",
+              "acquiredAtUtc": "2026-12-05T16:12:29.416Z",
               "version": "2026.11.27-foundational.1",
               "dependencies": [],
               "missingDependencies": [],
@@ -221547,7 +221547,7 @@
               "referenceDateIso": null,
               "canonicalStatus": "provisional",
               "source": "local:canonicalStrength/shadbala",
-              "acquiredAtUtc": "2026-12-05T13:27:30.316Z",
+              "acquiredAtUtc": "2026-12-05T16:12:29.416Z",
               "version": "v2.canonical_strength.1.0",
               "dependencies": [
                 "canonical_birth_instant",
@@ -221577,7 +221577,7 @@
               "referenceDateIso": null,
               "canonicalStatus": "provisional",
               "source": "local:canonicalStrength/bhavabala (sripati_bhava)",
-              "acquiredAtUtc": "2026-12-05T13:27:30.316Z",
+              "acquiredAtUtc": "2026-12-05T16:12:29.416Z",
               "version": "v2.canonical_strength.1.0",
               "dependencies": [
                 "canonical_birth_instant",
@@ -221608,7 +221608,7 @@
               "referenceDateIso": null,
               "canonicalStatus": "provisional",
               "source": "local:canonicalStrength/ishtaKashta",
-              "acquiredAtUtc": "2026-12-05T13:27:30.316Z",
+              "acquiredAtUtc": "2026-12-05T16:12:29.416Z",
               "version": "v2.canonical_strength.1.0",
               "dependencies": [
                 "canonical_birth_instant",
@@ -221633,7 +221633,7 @@
               "referenceDateIso": null,
               "canonicalStatus": "provisional",
               "source": "local:canonicalStrength/minimumStrength",
-              "acquiredAtUtc": "2026-12-05T13:27:30.316Z",
+              "acquiredAtUtc": "2026-12-05T16:12:29.416Z",
               "version": "v2.canonical_strength.1.0",
               "dependencies": [
                 "canonical_shadbala"
@@ -221676,7 +221676,7 @@
               "referenceDateIso": null,
               "canonicalStatus": "internally_verified",
               "source": "local:localAshtakavarga (preferred_canonical)",
-              "acquiredAtUtc": "2026-12-05T13:27:30.316Z",
+              "acquiredAtUtc": "2026-12-05T16:12:29.416Z",
               "version": "2026.11.27-foundational.1",
               "dependencies": [
                 "vedic_d1_positions"
@@ -221873,7 +221873,7 @@
               "referenceDateIso": null,
               "canonicalStatus": "internally_verified",
               "source": "local:panchadhaMaitri",
-              "acquiredAtUtc": "2026-12-05T13:27:30.316Z",
+              "acquiredAtUtc": "2026-12-05T16:12:29.416Z",
               "version": "2026.11.27-foundational.1",
               "dependencies": [
                 "vedic_d1_positions"
@@ -221892,7 +221892,7 @@
               "referenceDateIso": null,
               "canonicalStatus": "internally_verified",
               "source": "local:vimshopakaBala",
-              "acquiredAtUtc": "2026-12-05T13:27:30.316Z",
+              "acquiredAtUtc": "2026-12-05T16:12:29.416Z",
               "version": "2026.11.27-foundational.1",
               "dependencies": [
                 "vedic_shodashavarga_16"
@@ -221911,7 +221911,7 @@
               "referenceDateIso": null,
               "canonicalStatus": "internally_verified",
               "source": "local:dispositorGraph",
-              "acquiredAtUtc": "2026-12-05T13:27:30.316Z",
+              "acquiredAtUtc": "2026-12-05T16:12:29.416Z",
               "version": "2026.11.27-foundational.1",
               "dependencies": [
                 "vedic_d1_positions"
@@ -221928,7 +221928,7 @@
               "referenceDateIso": null,
               "canonicalStatus": "provisional",
               "source": "local:advancedAvasthas",
-              "acquiredAtUtc": "2026-12-05T13:27:30.316Z",
+              "acquiredAtUtc": "2026-12-05T16:12:29.416Z",
               "version": "2026.11.27-foundational.1",
               "dependencies": [
                 "vedic_d1_positions",
@@ -221966,7 +221966,7 @@
               "referenceDateIso": "2026-11-27",
               "canonicalStatus": "available",
               "source": "astroway:reference_date_dasha",
-              "acquiredAtUtc": "2026-12-05T13:27:30.316Z",
+              "acquiredAtUtc": "2026-12-05T16:12:29.416Z",
               "version": "2026.11.27-foundational.1",
               "dependencies": [
                 "canonical_birth_instant",

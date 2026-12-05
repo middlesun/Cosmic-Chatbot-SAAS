@@ -219,6 +219,27 @@ export class AnalyticalToolkitGateway {
       });
     }
 
+    // 2b. Reject synthetic_test ephemeris provenance on production endpoints unless test harness authorized
+    const reqSeries = request.temporalInput?.ephemerisSeries;
+    if (
+      reqSeries &&
+      (reqSeries.provenance === 'synthetic_test' ||
+        String(reqSeries.providerSource || '').toLowerCase().includes('synthetic')) &&
+      request.allowSyntheticTestHarness !== true
+    ) {
+      return buildErrorResponse({
+        request,
+        spec,
+        status: 'failed',
+        error: {
+          code: 'INVALID_PARAMETERS',
+          message:
+            'Synthetic test ephemeris series (provenance=synthetic_test) is rejected in production toolkit calls.',
+        },
+        startedMs,
+      });
+    }
+
     // 3. Enforce server-side caller identity & profile ownership check
     const actorUserId = String(request.actorUserId || '').trim();
     if (!actorUserId || !String(request.profileId || '').trim()) {

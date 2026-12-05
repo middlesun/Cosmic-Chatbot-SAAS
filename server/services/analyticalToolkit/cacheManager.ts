@@ -15,6 +15,12 @@
  */
 
 import type { K10AdjudicationBundle } from '../analyticalKernel';
+import type {
+  T01TemporalFoundationResult,
+  T02PeriodIntelligenceResult,
+  T03TransitEngineResult,
+  T04ActivationEngineResult,
+} from '../analyticalKernel/t01Types';
 import { sha256Hex } from '../analyticalKernel/lineage';
 import {
   getCachedNatalBundle,
@@ -42,11 +48,22 @@ interface TimedToolkitEntry<T> {
 
 const TOOL_RESPONSE_TTL_MS = 5 * 60 * 1000;
 const K10_BUNDLE_TTL_MS = 10 * 60 * 1000;
+const T01_T04_BUNDLE_TTL_MS = 5 * 60 * 1000;
 const MAX_TOOL_RESPONSE_ENTRIES = 256;
 const MAX_K10_ENTRIES = 64;
+const MAX_T01_T04_ENTRIES = 96;
+
+export interface CachedT01ToT04DynamicBundle {
+  cacheKey: string;
+  t01: T01TemporalFoundationResult;
+  t02: T02PeriodIntelligenceResult;
+  t03: T03TransitEngineResult;
+  t04: T04ActivationEngineResult;
+}
 
 const c4ResponseCache = new Map<string, TimedToolkitEntry<AnalyticalToolResponse>>();
 const k10BundleCache = new Map<string, TimedToolkitEntry<K10AdjudicationBundle>>();
+const c3DynamicTemporalCache = new Map<string, TimedToolkitEntry<CachedT01ToT04DynamicBundle>>();
 
 function readTimedLru<T>(cache: Map<string, TimedToolkitEntry<T>>, key: string): T | null {
   const entry = cache.get(key);
@@ -149,7 +166,23 @@ export function buildDeterministicToolkitCacheKey(input: BuildC4CacheKeyInput): 
     hypothesisClaim: request.hypothesisClaim ?? null,
     hasExternalFindings: Boolean(request.externalFindings && request.externalFindings.length > 0),
     temporalHorizon: request.temporalInput?.horizon ?? null,
-    dashaYearBasis: request.temporalInput?.dashaYearConventionDays ?? null,
+    targetUtcIso: request.temporalInput?.targetUtcIso ?? null,
+    ianaTimezone: request.temporalInput?.ianaTimezone ?? null,
+    dashaYearBasis:
+      request.temporalInput?.dashaYearConventionId ??
+      request.temporalInput?.dashaYearConventionDays ??
+      null,
+    ephemerisSeriesSignature: request.temporalInput?.ephemerisSeries
+      ? {
+          seriesId: request.temporalInput.ephemerisSeries.seriesId,
+          providerSource: request.temporalInput.ephemerisSeries.providerSource,
+          provenance: request.temporalInput.ephemerisSeries.provenance ?? null,
+          precisionClass: request.temporalInput.ephemerisSeries.precisionClass,
+          instantsCount: request.temporalInput.ephemerisSeries.instants.length,
+          rangeStartUtcIso: request.temporalInput.ephemerisSeries.rangeStartUtcIso,
+          rangeEndUtcExclusiveIso: request.temporalInput.ephemerisSeries.rangeEndUtcExclusiveIso,
+        }
+      : null,
     conventions: input.conventions,
     params: request.params ?? null,
     // C4 astrologer isolation: ONLY included when caller specifies astrologerRef/contextVersion
@@ -191,6 +224,25 @@ export function setCachedK10Adjudication(
   writeTimedLru(k10BundleCache, key, bundle, profileId, K10_BUNDLE_TTL_MS, MAX_K10_ENTRIES);
 }
 
+export function getCachedT01ToT04Bundle(key: string): CachedT01ToT04DynamicBundle | null {
+  return readTimedLru(c3DynamicTemporalCache, key);
+}
+
+export function setCachedT01ToT04Bundle(
+  key: string,
+  profileId: string,
+  bundle: CachedT01ToT04DynamicBundle
+): void {
+  writeTimedLru(
+    c3DynamicTemporalCache,
+    key,
+    bundle,
+    profileId,
+    T01_T04_BUNDLE_TTL_MS,
+    MAX_T01_T04_ENTRIES
+  );
+}
+
 export function invalidateToolkitProfileCache(profileId: string): void {
   invalidateProfileChartIntelligenceCache(profileId);
   for (const [key, entry] of c4ResponseCache.entries()) {
@@ -199,15 +251,20 @@ export function invalidateToolkitProfileCache(profileId: string): void {
   for (const [key, entry] of k10BundleCache.entries()) {
     if (entry.profileId === profileId) k10BundleCache.delete(key);
   }
+  for (const [key, entry] of c3DynamicTemporalCache.entries()) {
+    if (entry.profileId === profileId) c3DynamicTemporalCache.delete(key);
+  }
 }
 
 export function getToolkitCacheStats(): {
   c4EntriesCount: number;
   k10EntriesCount: number;
+  c3T01T04EntriesCount: number;
 } {
   return {
     c4EntriesCount: c4ResponseCache.size,
     k10EntriesCount: k10BundleCache.size,
+    c3T01T04EntriesCount: c3DynamicTemporalCache.size,
   };
 }
 

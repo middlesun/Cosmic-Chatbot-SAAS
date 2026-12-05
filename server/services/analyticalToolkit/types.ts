@@ -17,6 +17,10 @@
 
 import type { ChartIntelligenceOutputCategory } from '../analyticalKernel/dev08aGovernanceRegistry';
 import type { K08DomainId } from '../analyticalKernel/k08Types';
+import type {
+  DashaYearConventionId,
+  EphemerisProvenanceKind,
+} from '../analyticalKernel/t01Types';
 import type { K10InvestigationFinding } from '../analyticalKernel/k10Types';
 import type {
   CanonicalEvidenceFrame,
@@ -180,6 +184,7 @@ export interface T01TransitEphemerisSeriesStub {
   contractVersion: typeof FROZEN_T01_CONTRACT_VERSION;
   seriesId: string;
   providerSource: string;
+  provenance?: EphemerisProvenanceKind;
   ayanamsa: 'lahiri' | 'kp' | 'tropical' | string;
   nodeConvention: 'mean' | 'true' | 'unspecified';
   precisionClass: T01EphemerisPrecisionClass;
@@ -200,6 +205,8 @@ export interface T01TemporalInputStub {
   chartVersion: string;
   targetDateIso: string;
   targetUtcIso: string;
+  ianaTimezone?: string;
+  dashaYearConventionId?: DashaYearConventionId;
   horizon?: T01TemporalIntervalContract | null;
   dashaYearConventionDays?: number;
   ephemerisSeries?: T01TransitEphemerisSeriesStub | null;
@@ -346,6 +353,8 @@ export interface AnalyticalToolRequest {
   externalFindings?: readonly K10InvestigationFinding[];
   /** Optional T01 temporal boundary stub passed by callers */
   temporalInput?: Partial<T01TemporalInputStub>;
+  /** Strictly false in production; only verification harnesses may enable synthetic_test series */
+  allowSyntheticTestHarness?: boolean;
   /** Optional astrologer context key (allowed on C4 interpretive cache ONLY when explicitly supplied) */
   astrologerRef?: string;
   contextVersion?: string;

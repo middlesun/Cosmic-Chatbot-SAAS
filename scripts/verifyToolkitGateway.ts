@@ -133,9 +133,9 @@ async function run() {
   assert(stats.countsByFamily.AT06 === 14, 'AT06 count must be 14');
   assert(stats.countsByFamily.AT07 === 9, 'AT07 count must be 9');
   assert(stats.countsByFamily.AT08 === 10, 'AT08 count must be 10');
-  assert(stats.countsByStatus.implemented === 63, `Expected 63 implemented, got ${stats.countsByStatus.implemented}`);
-  assert(stats.countsByStatus.partial === 6, `Expected 6 partial, got ${stats.countsByStatus.partial}`);
-  assert(stats.countsByStatus.unavailable === 13, `Expected 13 unavailable, got ${stats.countsByStatus.unavailable}`);
+  assert(stats.countsByStatus.implemented === 70, `Expected 70 implemented, got ${stats.countsByStatus.implemented}`);
+  assert(stats.countsByStatus.partial === 1, `Expected 1 partial, got ${stats.countsByStatus.partial}`);
+  assert(stats.countsByStatus.unavailable === 11, `Expected 11 unavailable, got ${stats.countsByStatus.unavailable}`);
 
   // 2. Verify Cloudflare Workers purity (`0 node:*` imports)
   const toolkitDir = path.resolve(process.cwd(), 'server/services/analyticalToolkit');
@@ -255,17 +255,27 @@ async function run() {
     `Progressive R0->R3 size invariant failed: ${phiBytes.join(' <= ')}`
   );
 
-  // 8. Verify Honest Degradation on Partial & Unavailable Tools (AT03, AT06, AT08)
-  const partialPeriodRes = await gateway.executeTool({
+  // 8. Verify P5 T01-T04 upgraded AT06 periods + remaining Partial & Unavailable Tools (AT06, AT08)
+  const currentPeriodRes = await gateway.executeTool({
     actorUserId: 'user_owner_1',
     profileId: 'prof_chris4_legacy',
     toolId: 'getCurrentPeriods',
     retrievalDepth: 'R1',
     referenceDateIso: '2026-12-05',
   });
-  assert(partialPeriodRes.ok && partialPeriodRes.status === 'partial', 'getCurrentPeriods must be partial in P2');
-  const stub = partialPeriodRes.data?.t01TemporalStub as Record<string, unknown> | undefined;
-  assert(stub?.contractVersion === FROZEN_T01_CONTRACT_VERSION, 'Frozen T01 boundary stub missing on AT06 partial tool');
+  assert(currentPeriodRes.ok && currentPeriodRes.status === 'complete', 'getCurrentPeriods must be complete in P5');
+  const stub = currentPeriodRes.data?.t01TemporalStub as Record<string, unknown> | undefined;
+  assert(stub?.contractVersion === FROZEN_T01_CONTRACT_VERSION, 'Frozen T01 boundary stub missing on AT06 getCurrentPeriods');
+  assert(stub?.temporalScope === 't01_full_temporal_series', 'Expected temporalScope=t01_full_temporal_series in P5');
+
+  const partialRobustnessRes = await gateway.executeTool({
+    actorUserId: 'user_owner_1',
+    profileId: 'prof_chris4_legacy',
+    toolId: 'getTemporalRobustness',
+    retrievalDepth: 'R1',
+    referenceDateIso: '2026-12-05',
+  });
+  assert(partialRobustnessRes.ok && partialRobustnessRes.status === 'partial', 'getTemporalRobustness must remain partial until P6/P7');
 
   const unavailWindowRes = await gateway.executeTool({
     actorUserId: 'user_owner_1',
