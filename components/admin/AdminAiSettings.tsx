@@ -30,6 +30,15 @@ export interface TokenLimitsConfig {
   max_history_turns: number;
 }
 
+export interface OrchestrationStageModelsConfig {
+  framing?: string | null;
+  investigation?: string | null;
+  counter_analysis?: string | null;
+  refine?: string | null;
+  response_synthesis?: string | null;
+  memory_extraction?: string | null;
+}
+
 export interface AiSettingsResponse {
   keySource: 'database' | 'env' | 'none';
   maskedKey: string | null;
@@ -43,6 +52,7 @@ export interface AiSettingsResponse {
   custom_models: CustomModelEntry[];
   builtin_models: CustomModelEntry[];
   token_limits: TokenLimitsConfig;
+  orchestration_stage_models?: OrchestrationStageModelsConfig;
 }
 
 interface AdminAiSettingsProps {
@@ -90,6 +100,15 @@ const AdminAiSettings: React.FC<AdminAiSettingsProps> = ({
     max_history_turns: 24,
   });
 
+  const [stageModels, setStageModels] = useState<OrchestrationStageModelsConfig>({
+    framing: null,
+    investigation: null,
+    counter_analysis: null,
+    refine: null,
+    response_synthesis: null,
+    memory_extraction: null,
+  });
+
   const [testResult, setTestResult] = useState<{
     ok: boolean;
     modelUsed: string;
@@ -123,6 +142,9 @@ const AdminAiSettings: React.FC<AdminAiSettingsProps> = ({
       setCustomModels(Array.isArray(data.custom_models) ? data.custom_models : []);
       if (data.token_limits) {
         setTokenLimits(data.token_limits);
+      }
+      if (data.orchestration_stage_models) {
+        setStageModels(data.orchestration_stage_models);
       }
       onSettingsUpdated?.(data);
     } catch (err) {
@@ -204,6 +226,7 @@ const AdminAiSettings: React.FC<AdminAiSettingsProps> = ({
           chatbot_pipeline_logging_enabled: pipelineLoggingEnabled,
           custom_models: customModels,
           token_limits: tokenLimits,
+          orchestration_stage_models: stageModels,
         }),
       });
       const data = await res.json();
@@ -678,6 +701,51 @@ const AdminAiSettings: React.FC<AdminAiSettingsProps> = ({
               Records Stage 1–4 routing decisions, cancellations, latency, and failures in Admin → Chatbot Logs.
             </p>
           </div>
+        </div>
+      </section>
+
+      {/* 2C. O01–O12 Orchestration Stage Model Overrides */}
+      <section className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/12 p-5 sm:p-6 space-y-4">
+        <div>
+          <h3 className="text-sm font-semibold text-[#3D3830]">
+            O01–O12 Orchestration Stage Model Overrides
+          </h3>
+          <p className="text-xs text-[#8B8275] mt-0.5">
+            Optionally override the OpenRouter model per analytical stage. Leave on Inherit Platform Default to use Utility / Consultation defaults.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {(
+            [
+              { key: 'framing', label: 'Framing & Depth Plan (O01–O04)', fallback: `Default: ${utilityModel}` },
+              { key: 'investigation', label: 'Blind Investigation Lenses (O07)', fallback: `Default: ${consultationModel}` },
+              { key: 'counter_analysis', label: 'Counter-Analysis (O09)', fallback: `Default: ${consultationModel}` },
+              { key: 'refine', label: 'REFINE Adjudication Assist (O10)', fallback: `Default: ${consultationModel}` },
+              { key: 'response_synthesis', label: 'Expression & Synthesis', fallback: `Default: ${consultationModel}` },
+              { key: 'memory_extraction', label: 'Memory Extraction (O11)', fallback: `Default: ${utilityModel}` },
+            ] as const
+          ).map((item) => {
+            const val = stageModels[item.key] || '';
+            return (
+              <div key={item.key} className="rounded-2xl border border-[#3D3830]/10 bg-[#FAF7F2] p-3.5 space-y-2">
+                <label className="block text-xs font-semibold text-[#3D3830]">{item.label}</label>
+                <CustomSelect
+                  value={val}
+                  onChange={(nextVal) =>
+                    setStageModels((prev) => ({
+                      ...prev,
+                      [item.key]: nextVal ? nextVal : null,
+                    }))
+                  }
+                  options={[
+                    { value: '', label: `Inherit (${item.fallback})` },
+                    ...allModelOptions,
+                  ]}
+                />
+              </div>
+            );
+          })}
         </div>
       </section>
 

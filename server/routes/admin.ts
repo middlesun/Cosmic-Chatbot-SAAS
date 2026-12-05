@@ -2051,6 +2051,8 @@ router.get('/settings/ai', async (_req: AuthenticatedRequest, res) => {
     custom_models: runtime.customModels,
     builtin_models: BUILTIN_MODEL_SUGGESTIONS,
     token_limits: runtime.tokenLimits,
+    orchestration_stage_models: runtime.stageModelOverrides,
+    resolved_stage_models: runtime.stageModels,
   });
 });
 
@@ -2070,6 +2072,7 @@ router.put('/settings/ai', async (req: AuthenticatedRequest, res) => {
     chatbot_pipeline_logging_enabled,
     custom_models,
     token_limits,
+    orchestration_stage_models,
   } = req.body || {};
 
   let nextEncrypted = current.openrouter_api_key_encrypted ?? null;
@@ -2106,6 +2109,10 @@ router.put('/settings/ai', async (req: AuthenticatedRequest, res) => {
       typeof token_limits?.chat_detailed === 'number' && token_limits.chat_detailed >= 200
         ? Math.min(16000, Math.round(token_limits.chat_detailed))
         : current.token_limits.chat_detailed,
+    companion_detailed:
+      typeof token_limits?.companion_detailed === 'number' && token_limits.companion_detailed >= 400
+        ? Math.min(16000, Math.round(token_limits.companion_detailed))
+        : current.token_limits.companion_detailed,
     report_pass:
       typeof token_limits?.report_pass === 'number' && token_limits.report_pass >= 400
         ? Math.min(24000, Math.round(token_limits.report_pass))
@@ -2118,6 +2125,32 @@ router.put('/settings/ai', async (req: AuthenticatedRequest, res) => {
       typeof token_limits?.max_history_turns === 'number' && token_limits.max_history_turns >= 2
         ? Math.min(60, Math.round(token_limits.max_history_turns))
         : current.token_limits.max_history_turns,
+  };
+
+  const cleanStageSlug = (val: unknown, fallback: string | null | undefined): string | null => {
+    if (val === null) return null;
+    if (typeof val === 'string') {
+      const trimmed = val.trim();
+      return trimmed ? trimmed.slice(0, 120) : null;
+    }
+    return fallback || null;
+  };
+
+  const rawStageOv =
+    orchestration_stage_models &&
+    typeof orchestration_stage_models === 'object' &&
+    !Array.isArray(orchestration_stage_models)
+      ? (orchestration_stage_models as Record<string, unknown>)
+      : null;
+
+  const curStageOv = current.orchestration_stage_models || {};
+  const nextStageModels = {
+    framing: cleanStageSlug(rawStageOv?.framing, curStageOv.framing),
+    investigation: cleanStageSlug(rawStageOv?.investigation, curStageOv.investigation),
+    counter_analysis: cleanStageSlug(rawStageOv?.counter_analysis, curStageOv.counter_analysis),
+    refine: cleanStageSlug(rawStageOv?.refine, curStageOv.refine),
+    response_synthesis: cleanStageSlug(rawStageOv?.response_synthesis, curStageOv.response_synthesis),
+    memory_extraction: cleanStageSlug(rawStageOv?.memory_extraction, curStageOv.memory_extraction),
   };
 
   const nextConfig = {
@@ -2145,6 +2178,7 @@ router.put('/settings/ai', async (req: AuthenticatedRequest, res) => {
         : current.chatbot_pipeline_logging_enabled,
     custom_models: sanitizedCustomModels,
     token_limits: nextLimits,
+    orchestration_stage_models: nextStageModels,
   };
 
   const saved = await savePlatformSetting('ai_config', nextConfig, req.appUser.id);
@@ -2168,6 +2202,8 @@ router.put('/settings/ai', async (req: AuthenticatedRequest, res) => {
     custom_models: runtime.customModels,
     builtin_models: BUILTIN_MODEL_SUGGESTIONS,
     token_limits: runtime.tokenLimits,
+    orchestration_stage_models: runtime.stageModelOverrides,
+    resolved_stage_models: runtime.stageModels,
   });
 });
 

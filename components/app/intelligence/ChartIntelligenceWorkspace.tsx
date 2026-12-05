@@ -1,5 +1,6 @@
-import React, { useCallback, useEffect, useMemo } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { MessageSquare } from 'lucide-react';
 import ContextualAnalyticalInspector from './ContextualAnalyticalInspector';
 import DiscoveryHighlightsStrip from './DiscoveryHighlightsStrip';
 import { IntelligenceProvider, useIntelligence } from './IntelligenceContext';
@@ -14,6 +15,7 @@ import {
   INTELLIGENCE_PILLARS,
   resolvePillarAndView,
   type ChartIntelligenceCategoryId,
+  type ChartIntelligenceHouseFrame,
   type ChartIntelligencePillarId,
   type ChartIntelligenceSliceKey,
   type ChartIntelligenceViewId,
@@ -55,6 +57,8 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
     profileId?: string;
   }>();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const seededEntityRefKey = useRef<string>('');
 
   const {
     profiles,
@@ -125,6 +129,20 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
       // ignore storage errors
     }
   }, [activePillar.adminOnly, activePillar.id, activeView.id, isLabMode]);
+
+  // Auto-open Contextual Inspector when deep-linked from Chat with ?entityRef=...
+  const deepLinkedEntityRef = searchParams.get('entityRef');
+  useEffect(() => {
+    if (!deepLinkedEntityRef || !activeProfileId) return;
+    const key = `${activeProfileId}::${deepLinkedEntityRef}`;
+    if (seededEntityRefKey.current === key) return;
+    seededEntityRefKey.current = key;
+    openInspector(deepLinkedEntityRef);
+
+    const next = new URLSearchParams(searchParams);
+    next.delete('entityRef');
+    setSearchParams(next, { replace: true });
+  }, [activeProfileId, deepLinkedEntityRef, openInspector, searchParams, setSearchParams]);
 
   // Trigger slice fetch for standard single-view mode (overview is served by fetchSummary)
   useEffect(() => {
@@ -369,11 +387,46 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
                 </p>
               </div>
 
-              {effectiveLabMode && summary?.cache && (
-                <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10.5px] font-medium text-[#716B60] shrink-0">
-                  {summary.cache.engineBundleVersion}
-                </p>
-              )}
+              <div className="flex items-center gap-2 shrink-0">
+                {!isPreviewMode && activeProfileId && !activePillar.adminOnly && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const resolvedChartVersion =
+                        summary?.cache?.natalCacheIdentityHash &&
+                        summary?.cache?.engineBundleVersion
+                          ? `${summary.cache.engineBundleVersion}:${summary.cache.natalCacheIdentityHash.slice(
+                              0,
+                              16
+                            )}:${summary.profile?.updated_at || 'v0'}`
+                          : summary?.cache?.natalCacheIdentityHash || '';
+                      const query = new URLSearchParams({
+                        pillar: 'council',
+                        new: '1',
+                        profileId: activeProfileId,
+                        prompt: `Walk me through ${activeView.title} in my birth chart — highlight what matters most right now.`,
+                      });
+                      if (activeInspectorRef) {
+                        query.set('entityRef', activeInspectorRef);
+                      }
+                      if (resolvedChartVersion) {
+                        query.set('chartVersion', resolvedChartVersion);
+                      }
+                      navigate(`/app/chat?${query.toString()}`);
+                    }}
+                    className="min-h-[34px] inline-flex items-center gap-1.5 rounded-xl border border-[#DED6C8] bg-[#FDFBF7] px-3 py-1.5 text-[11px] font-medium text-[#302E29] hover:border-[#B8965A] hover:bg-[#F1ECE3] transition-colors cursor-pointer"
+                  >
+                    <MessageSquare className="h-3.5 w-3.5 text-[#B8965A]" />
+                    <span>Ask in Chat</span>
+                  </button>
+                )}
+
+                {effectiveLabMode && summary?.cache && (
+                  <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10.5px] font-medium text-[#716B60] shrink-0">
+                    {summary.cache.engineBundleVersion}
+                  </p>
+                )}
+              </div>
             </div>
           )}
 
@@ -496,8 +549,22 @@ const ChartIntelligenceWorkspace: React.FC = () => {
     (!isCategorySlug && profileId) || searchParams.get('profileId') || undefined;
   const routeCategoryCandidate = isCategorySlug ? normalizedSegment : undefined;
 
+  const rawDate = searchParams.get('targetDateIso');
+  const initialTargetDate =
+    rawDate && /^\d{4}-\d{2}-\d{2}$/.test(rawDate) ? rawDate : undefined;
+
+  const rawFrame = searchParams.get('houseFrame');
+  const initialHouseFrame: ChartIntelligenceHouseFrame | undefined =
+    rawFrame === 'whole_sign' || rawFrame === 'sripati' || rawFrame === 'placidus'
+      ? rawFrame
+      : undefined;
+
   return (
-    <IntelligenceProvider initialProfileId={initialProfileId}>
+    <IntelligenceProvider
+      initialProfileId={initialProfileId}
+      initialTargetDate={initialTargetDate}
+      initialHouseFrame={initialHouseFrame}
+    >
       <WorkspaceShellInner routeCategoryCandidate={routeCategoryCandidate} />
     </IntelligenceProvider>
   );

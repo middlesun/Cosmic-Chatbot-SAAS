@@ -7,6 +7,7 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
+  Compass,
   Copy,
   Eye,
   EyeOff,
@@ -29,6 +30,7 @@ import {
   DEFAULT_COUNCIL_EXPERT_SLUG,
   normalizeCouncilSlug,
   type AskLaterItem,
+  type AuthorizedEntityCitationClient,
   type ChatCatalog,
   type ChatMessageRecord,
   type ChatNumericFont,
@@ -152,6 +154,10 @@ interface MessageThreadProps {
   savedNoteMsgIds?: Set<string>;
   savingNoteMsgId?: string | null;
   onHandoffToCompanion?: (message: ChatMessageRecord) => void;
+  onInspectEntityCitation?: (
+    citation: AuthorizedEntityCitationClient,
+    message: ChatMessageRecord
+  ) => void;
 }
 
 const TIMING_BAR_TOKEN_RE = /\[\[?TIMING_BAR\s*:\s*([a-z0-9_]+)\s*\]?\]/gi;
@@ -689,6 +695,7 @@ const MessageThread: React.FC<MessageThreadProps> = ({
   savedNoteMsgIds,
   savingNoteMsgId = null,
   onHandoffToCompanion,
+  onInspectEntityCitation,
 }) => {
   const normalizedExpertSlug = normalizeCouncilSlug(expertSlug);
   const isWesternSystem =
@@ -2341,6 +2348,30 @@ const MessageThread: React.FC<MessageThreadProps> = ({
                     </div>
                   );
                 })()}
+
+                {Array.isArray(msg.suggestions_json?.entity_citations) &&
+                  msg.suggestions_json!.entity_citations!.length > 0 &&
+                  onInspectEntityCitation && (
+                    <div className="pt-1.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-[10.5px] font-medium text-[#8B8275] mr-1">
+                          Chart References ·
+                        </span>
+                        {msg.suggestions_json!.entity_citations!.slice(0, 8).map((cit) => (
+                          <button
+                            key={`${msg.id}-${cit.uri}`}
+                            type="button"
+                            onClick={() => onInspectEntityCitation(cit, msg)}
+                            title={`Inspect ${cit.displayLabel} in Chart Explorer`}
+                            className="min-h-[30px] inline-flex items-center gap-1.5 rounded-xl border border-[#3D3830]/14 bg-[#FDFBF7] px-2.5 py-1 text-[11px] font-medium text-[#3D3830] hover:border-[#B8965A] hover:bg-[#F1ECE3] transition-colors cursor-pointer"
+                          >
+                            <Compass className="h-3 w-3 text-[#B8965A] shrink-0" />
+                            <span className="truncate max-w-[180px]">{cit.displayLabel}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
 
                 {activePillar === 'council' && msg.suggestions_json?.tech_breakdown && (
                   <div className="pt-0.5">

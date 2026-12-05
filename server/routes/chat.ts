@@ -4118,6 +4118,11 @@ router.post('/conversations/:id/messages', requireAuth, async (req: Authenticate
                 active_prompt_sections: compTele.activePromptSections,
                 system_prompt_preview: compTele.systemPromptPreview || null,
                 analytical_stages: compTele.analyticalStages,
+                o12_telemetry: streamResult.orchestrationTelemetry || compTele.o12Telemetry || null,
+              }
+            : streamResult.orchestrationTelemetry
+            ? {
+                o12_telemetry: streamResult.orchestrationTelemetry,
               }
             : null,
           total_latency_ms: Date.now() - turnStartedAt,
@@ -4262,8 +4267,29 @@ router.post('/conversations/:id/messages', requireAuth, async (req: Authenticate
         Array.isArray(streamResult.tarotSpread.cards) &&
         streamResult.tarotSpread.cards.length > 0
     );
+    const publicOrchestrationMeta = streamResult.orchestrationTelemetry
+      ? {
+          orchestratorVersion: streamResult.orchestrationTelemetry.orchestratorVersion,
+          executionMode: streamResult.orchestrationTelemetry.executionMode,
+          depth: streamResult.orchestrationTelemetry.depth,
+          bridgeStatus: streamResult.orchestrationTelemetry.bridgeStatus,
+          legacyFallbackUsed: streamResult.orchestrationTelemetry.legacyFallbackUsed,
+          toolsExecuted: streamResult.orchestrationTelemetry.toolsExecuted,
+          refineExecuted: streamResult.orchestrationTelemetry.refineExecuted,
+        }
+      : null;
+    const hasEntityCitations = Boolean(
+      streamResult.entityCitations && streamResult.entityCitations.length > 0
+    );
+    const hasOrchestrationMeta = Boolean(publicOrchestrationMeta);
     const initialSuggestionsPayload =
-      hasInitialStructured || hasVedicMetadata || hasTechBreakdown || hasTimingWidgets || hasTarotSpread
+      hasInitialStructured ||
+      hasVedicMetadata ||
+      hasTechBreakdown ||
+      hasTimingWidgets ||
+      hasTarotSpread ||
+      hasEntityCitations ||
+      hasOrchestrationMeta
         ? {
             ...initialStructuredSuggestions,
             ...(stage1Decision?.routerResult ? { vedic_stage1: stage1Decision.routerResult } : {}),
@@ -4271,6 +4297,13 @@ router.post('/conversations/:id/messages', requireAuth, async (req: Authenticate
             ...(streamResult.techBreakdown ? { tech_breakdown: streamResult.techBreakdown } : {}),
             ...(hasTimingWidgets ? { timing_widgets: streamResult.timingWidgets } : {}),
             ...(hasTarotSpread ? { tarot_spread: streamResult.tarotSpread } : {}),
+            ...(hasEntityCitations
+              ? {
+                  entity_ref_contract: 'entity_ref.frozen.1.0',
+                  entity_citations: streamResult.entityCitations,
+                }
+              : {}),
+            ...(publicOrchestrationMeta ? { orchestration_meta: publicOrchestrationMeta } : {}),
           }
         : null;
 
@@ -4498,6 +4531,7 @@ router.post('/conversations/:id/messages', requireAuth, async (req: Authenticate
                     conversationId: convIdForUpdate,
                     latestUserPrompt: promptText,
                     latestAssistantAnswer: finalAssistantText,
+                    isolatedAnalyticalNotes: streamResult.isolatedCompanionAnalyticalNotes,
                   }),
                 ]
               : []),
@@ -4531,6 +4565,16 @@ router.post('/conversations/:id/messages', requireAuth, async (req: Authenticate
         : stripSensitivePersonaFields(activeCompanionPersona),
     });
 
+    // Emit lightweight O01–O12 metadata + authorized EntityRef citations (never raw ISR or prompts)
+    if ((publicOrchestrationMeta || hasEntityCitations) && !wasLeakIntercepted && !streamResult.aborted) {
+      sendEvent({
+        type: 'orchestration_meta',
+        orchestrationMeta: publicOrchestrationMeta,
+        entityRefContract: hasEntityCitations ? 'entity_ref.frozen.1.0' : null,
+        entityCitations: streamResult.entityCitations || [],
+      });
+    }
+
     // Unlock client composer & action bar the instant prose + DB persistence complete
     sendEvent({
       type: 'done',
@@ -4543,6 +4587,8 @@ router.post('/conversations/:id/messages', requireAuth, async (req: Authenticate
       timingWidgets: streamResult.timingWidgets || null,
       tarotSpread: streamResult.tarotSpread || null,
       vedicMeta: streamResult.vedicMeta || null,
+      orchestrationMeta: publicOrchestrationMeta,
+      entityCitations: streamResult.entityCitations || null,
       pendingProfile,
       conversation: enrichedConversation,
       creditsBalance: updatedBalance,
@@ -4584,7 +4630,13 @@ router.post('/conversations/:id/messages', requireAuth, async (req: Authenticate
         finalStructuredSuggestions.followups.length > 0 ||
         finalStructuredSuggestions.deeper_analysis.length > 0;
       const finalSuggestionsPayload =
-        hasAnyFinalStructured || hasVedicMetadata || hasTechBreakdown || hasTimingWidgets || hasTarotSpread
+        hasAnyFinalStructured ||
+        hasVedicMetadata ||
+        hasTechBreakdown ||
+        hasTimingWidgets ||
+        hasTarotSpread ||
+        hasEntityCitations ||
+        hasOrchestrationMeta
           ? {
               ...finalStructuredSuggestions,
               ...(stage1Decision?.routerResult ? { vedic_stage1: stage1Decision.routerResult } : {}),
@@ -4592,6 +4644,13 @@ router.post('/conversations/:id/messages', requireAuth, async (req: Authenticate
               ...(streamResult.techBreakdown ? { tech_breakdown: streamResult.techBreakdown } : {}),
               ...(hasTimingWidgets ? { timing_widgets: streamResult.timingWidgets } : {}),
               ...(hasTarotSpread ? { tarot_spread: streamResult.tarotSpread } : {}),
+              ...(hasEntityCitations
+                ? {
+                    entity_ref_contract: 'entity_ref.frozen.1.0',
+                    entity_citations: streamResult.entityCitations,
+                  }
+                : {}),
+              ...(publicOrchestrationMeta ? { orchestration_meta: publicOrchestrationMeta } : {}),
             }
           : null;
 
@@ -4694,6 +4753,8 @@ router.post('/conversations/:id/messages', requireAuth, async (req: Authenticate
                 leak_intercepted: wasLeakIntercepted,
                 first_done_latency_ms: firstDoneLatencyMs,
                 analytical_stages: compTele.analyticalStages,
+                entity_citations_count: streamResult.entityCitations?.length || 0,
+                o12_telemetry: streamResult.orchestrationTelemetry || compTele.o12Telemetry || null,
               }
             : {
                 tokens_in: streamResult.tokensIn,
@@ -4703,6 +4764,8 @@ router.post('/conversations/:id/messages', requireAuth, async (req: Authenticate
                 tech_breakdown_chars: streamResult.techBreakdown?.length || 0,
                 leak_intercepted: wasLeakIntercepted,
                 first_done_latency_ms: firstDoneLatencyMs,
+                entity_citations_count: streamResult.entityCitations?.length || 0,
+                o12_telemetry: streamResult.orchestrationTelemetry || null,
                 ...(streamResult.vedicMeta || {}),
               },
         stage4_json:

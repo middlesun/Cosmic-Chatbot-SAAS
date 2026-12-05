@@ -5,6 +5,7 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
+  Compass,
   HeartHandshake,
   Lightbulb,
   Menu,
@@ -43,6 +44,8 @@ import CouncilToCompanionModal, {
   type CouncilHandoffSource,
 } from './CouncilToCompanionModal';
 import SharedReadingNotesModal from './SharedReadingNotesModal';
+import EmbeddedChartExplorer from './intelligence/EmbeddedChartExplorer';
+import type { ChartIntelligenceSliceKey } from './intelligence/intelligenceTypes';
 import { getUserProfileDisplayLabel, isAffirmativeReply } from './chatUtilities';
 import {
   CHAT_NUMERIC_FONT_OPTIONS,
@@ -53,6 +56,7 @@ import {
   normalizeCouncilSlug,
   type ActiveChatTab,
   type AskLaterItem,
+  type AuthorizedEntityCitationClient,
   type ChatAttachmentInput,
   type ChatCatalog,
   type ChatMessageRecord,
@@ -74,6 +78,7 @@ import {
   type MessageReaction,
   type MessageReferralPayload,
   type MessageSuggestions,
+  type OrchestrationMetaPublicClient,
   type PendingBirthProfileDraft,
   type PublicChatbotUiConfig,
   type PublicCompanionCard,
@@ -480,6 +485,21 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
   const [sharedReadingNotes, setSharedReadingNotes] = useState<SharedReadingNoteRecord[]>([]);
   const [showSharedReadingNotesModal, setShowSharedReadingNotesModal] = useState(false);
   const [deletingReadingNoteId, setDeletingReadingNoteId] = useState<string | null>(null);
+  const [explorerOpen, setExplorerOpen] = useState(false);
+  const [explorerFocus, setExplorerFocus] = useState<{
+    profileId: string;
+    profileLabel?: string | null;
+    expectedChartVersion?: string | null;
+    entityRef?: string | null;
+    sliceKey?: ChartIntelligenceSliceKey | null;
+    pillarId?: string | null;
+    viewId?: string | null;
+  } | null>(null);
+  const [seededEntityContext, setSeededEntityContext] = useState<{
+    entityRef: string;
+    chartVersion?: string | null;
+    profileId?: string | null;
+  } | null>(null);
 
   const abortControllerRef = useRef<AbortController | null>(null);
   const inChatSearchInputRef = useRef<HTMLInputElement | null>(null);
@@ -1201,6 +1221,8 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
     const seedExpert = searchParams.get('expert');
     const seedSystem = searchParams.get('system');
     const seedCompanion = searchParams.get('companion');
+    const seedEntityRef = searchParams.get('entityRef');
+    const seedChartVersion = searchParams.get('chartVersion');
     const seedNew = searchParams.get('new') === '1';
     if (
       !seedProfileId &&
@@ -1209,12 +1231,13 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
       !seedExpert &&
       !seedSystem &&
       !seedCompanion &&
+      !seedEntityRef &&
       !seedNew
     ) {
       return;
     }
 
-    const queryKey = `${seedProfileId || ''}::${seedPrompt || ''}::${seedPillar || ''}::${seedExpert || ''}::${seedSystem || ''}::${seedCompanion || ''}::${seedNew ? '1' : '0'}`;
+    const queryKey = `${seedProfileId || ''}::${seedPrompt || ''}::${seedPillar || ''}::${seedExpert || ''}::${seedSystem || ''}::${seedCompanion || ''}::${seedEntityRef || ''}::${seedChartVersion || ''}::${seedNew ? '1' : '0'}`;
     if (seededQueryRef.current === queryKey) return;
     seededQueryRef.current = queryKey;
 
@@ -1328,6 +1351,13 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
     }
     if (seedPrompt) setDraftText(seedPrompt);
     if (seedProfileId) setPendingProfileId(seedProfileId);
+    if (seedEntityRef) {
+      setSeededEntityContext({
+        entityRef: seedEntityRef,
+        chartVersion: seedChartVersion || null,
+        profileId: seedProfileId || null,
+      });
+    }
 
     const nextParams = new URLSearchParams(searchParams);
     nextParams.delete('profileId');
@@ -1336,6 +1366,8 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
     nextParams.delete('expert');
     nextParams.delete('system');
     nextParams.delete('companion');
+    nextParams.delete('entityRef');
+    nextParams.delete('chartVersion');
     nextParams.delete('new');
     setSearchParams(nextParams, { replace: true });
   }, [
@@ -3266,6 +3298,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
     setReplyTarget(null);
     setDraftText('');
     setPendingTechnicalDirective(null);
+    setSeededEntityContext(null);
     setExtraProfileIds([]);
     setAttachments([]);
     const freshExpert =
@@ -3628,6 +3661,8 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
       const decoder = new TextDecoder();
       let buffer = '';
       let accumulated = '';
+      let streamedEntityCitations: AuthorizedEntityCitationClient[] | null = null;
+      let streamedOrchestrationMeta: OrchestrationMetaPublicClient | null = null;
 
       const processSseEventBlock = (rawEvent: string) => {
         const line = rawEvent.trim();
@@ -3646,6 +3681,9 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
           techBreakdown?: string | null;
           timingWidgets?: TimingProgressWidget[];
           tarotSpread?: DrawnTarotSpread | null;
+          orchestrationMeta?: OrchestrationMetaPublicClient | null;
+          entityCitations?: AuthorizedEntityCitationClient[] | null;
+          entityRefContract?: string | null;
           render_style?: ChatStyle | null;
           referral?: MessageReferralPayload | null;
           title?: string;
@@ -3672,6 +3710,13 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
           if (isCurrentStreamOwner) {
             setStreamingTarotSpread(evt.tarotSpread);
           }
+        } else if (evt.type === 'orchestration_meta') {
+          if (Array.isArray(evt.entityCitations) && evt.entityCitations.length > 0) {
+            streamedEntityCitations = evt.entityCitations;
+          }
+          if (evt.orchestrationMeta) {
+            streamedOrchestrationMeta = evt.orchestrationMeta;
+          }
         } else if (evt.type === 'chunk' && evt.text) {
           hasReceivedAssistantChunk = true;
           accumulated += evt.text;
@@ -3697,6 +3742,29 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
               evt.tarotSpread.cards.length > 0
                 ? evt.tarotSpread
                 : undefined;
+            const resolvedCitations =
+              (Array.isArray(evt.entityCitations) && evt.entityCitations.length > 0
+                ? evt.entityCitations
+                : null) ??
+              (Array.isArray(baseSuggestions?.entity_citations) &&
+              baseSuggestions!.entity_citations!.length > 0
+                ? baseSuggestions!.entity_citations!
+                : null) ??
+              streamedEntityCitations;
+            const resolvedOrchMeta =
+              evt.orchestrationMeta ??
+              baseSuggestions?.orchestration_meta ??
+              streamedOrchestrationMeta;
+            const citationExtras = {
+              ...(resolvedCitations && resolvedCitations.length > 0
+                ? {
+                    entity_ref_contract:
+                      baseSuggestions?.entity_ref_contract || 'entity_ref.frozen.1.0',
+                    entity_citations: resolvedCitations,
+                  }
+                : {}),
+              ...(resolvedOrchMeta ? { orchestration_meta: resolvedOrchMeta } : {}),
+            };
             const mergedSuggestions: MessageSuggestions | null =
               sendPillar === 'council' && baseSuggestions
                 ? {
@@ -3710,15 +3778,21 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
                     ...(eventTarotSpread && !baseSuggestions.tarot_spread
                       ? { tarot_spread: eventTarotSpread }
                       : {}),
+                    ...citationExtras,
                   }
                 : sendPillar === 'council' &&
-                  (evt.techBreakdown || eventTimingWidgets || eventTarotSpread)
+                  (evt.techBreakdown ||
+                    eventTimingWidgets ||
+                    eventTarotSpread ||
+                    Boolean(resolvedCitations?.length) ||
+                    Boolean(resolvedOrchMeta))
                 ? {
                     followups: [],
                     deeper_analysis: [],
                     ...(evt.techBreakdown ? { tech_breakdown: evt.techBreakdown } : {}),
                     ...(eventTimingWidgets ? { timing_widgets: eventTimingWidgets } : {}),
                     ...(eventTarotSpread ? { tarot_spread: eventTarotSpread } : {}),
+                    ...citationExtras,
                   }
                 : null;
             const companionSuggestions: MessageSuggestions | null =
@@ -3736,15 +3810,24 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
                           }
                         : null);
                     if (compBase) {
-                      return eventTarotSpread && !compBase.tarot_spread
-                        ? { ...compBase, tarot_spread: eventTarotSpread }
-                        : compBase;
+                      return {
+                        ...compBase,
+                        ...(eventTarotSpread && !compBase.tarot_spread
+                          ? { tarot_spread: eventTarotSpread }
+                          : {}),
+                        ...citationExtras,
+                      };
                     }
-                    if (eventTarotSpread) {
+                    if (
+                      eventTarotSpread ||
+                      Boolean(resolvedCitations?.length) ||
+                      Boolean(resolvedOrchMeta)
+                    ) {
                       return {
                         followups: [],
                         deeper_analysis: [],
-                        tarot_spread: eventTarotSpread,
+                        ...(eventTarotSpread ? { tarot_spread: eventTarotSpread } : {}),
+                        ...citationExtras,
                       };
                     }
                     return null;
@@ -3849,12 +3932,40 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
                                 !evt.suggestions.tarot_spread
                                   ? { tarot_spread: m.suggestions_json.tarot_spread }
                                   : {}),
+                                ...(m.suggestions_json?.entity_citations?.length &&
+                                !evt.suggestions.entity_citations?.length
+                                  ? {
+                                      entity_ref_contract:
+                                        m.suggestions_json.entity_ref_contract ||
+                                        'entity_ref.frozen.1.0',
+                                      entity_citations: m.suggestions_json.entity_citations,
+                                    }
+                                  : {}),
+                                ...(m.suggestions_json?.orchestration_meta &&
+                                !evt.suggestions.orchestration_meta
+                                  ? { orchestration_meta: m.suggestions_json.orchestration_meta }
+                                  : {}),
                               }
-                            : m.suggestions_json?.tarot_spread
+                            : m.suggestions_json?.tarot_spread ||
+                              m.suggestions_json?.entity_citations?.length ||
+                              m.suggestions_json?.orchestration_meta
                             ? {
                                 followups: [],
                                 deeper_analysis: [],
-                                tarot_spread: m.suggestions_json.tarot_spread,
+                                ...(m.suggestions_json.tarot_spread
+                                  ? { tarot_spread: m.suggestions_json.tarot_spread }
+                                  : {}),
+                                ...(m.suggestions_json.entity_citations?.length
+                                  ? {
+                                      entity_ref_contract:
+                                        m.suggestions_json.entity_ref_contract ||
+                                        'entity_ref.frozen.1.0',
+                                      entity_citations: m.suggestions_json.entity_citations,
+                                    }
+                                  : {}),
+                                ...(m.suggestions_json.orchestration_meta
+                                  ? { orchestration_meta: m.suggestions_json.orchestration_meta }
+                                  : {}),
                               }
                             : null
                           : m.suggestions_json,
@@ -5454,6 +5565,36 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
               </Tooltip>
             )}
 
+            {((activePillar === 'council' && activeProfile) ||
+              (activePillar === 'companion' && activeConversation && companionFocusedProfile)) && (
+              <Tooltip content="Explore birth chart details (no AI credits used)" placement="bottom">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const targetProf =
+                      activePillar === 'companion' ? companionFocusedProfile : activeProfile;
+                    if (!targetProf) return;
+                    setExplorerFocus({
+                      profileId: targetProf.id,
+                      profileLabel: targetProf.short_name?.trim() || targetProf.name,
+                      expectedChartVersion: seededEntityContext?.chartVersion || null,
+                      entityRef: seededEntityContext?.entityRef || null,
+                    });
+                    setExplorerOpen(true);
+                  }}
+                  aria-label="Explore Chart"
+                  className={`inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-xl border text-[11px] font-medium whitespace-nowrap shrink-0 transition-all active:scale-[0.96] cursor-pointer ${
+                    explorerOpen
+                      ? 'border-[#B8965A] bg-[#F1ECE3] text-[#3D3830]'
+                      : 'border-[#3D3830]/12 bg-[#FDFBF7] text-[#5C5449] hover:text-[#3D3830] hover:bg-[#F1ECE3]'
+                  }`}
+                >
+                  <Compass className="h-3.5 w-3.5 text-[#B8965A] shrink-0" />
+                  <span className="hidden sm:inline">Explore Chart</span>
+                </button>
+              </Tooltip>
+            )}
+
             {!isCompanionSetupMode && (
               <Tooltip content="Search within conversation" placement="bottom">
                 <button
@@ -5815,7 +5956,68 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
             savedNoteMsgIds={savedNoteMsgIds}
             savingNoteMsgId={savingNoteMsgId}
             onHandoffToCompanion={handleOpenHandoffFromCouncilMessage}
+            onInspectEntityCitation={(citation) => {
+              const targetProf =
+                activePillar === 'companion' ? companionFocusedProfile : activeProfile;
+              const resolvedPid = citation.profileId || targetProf?.id;
+              if (!resolvedPid) return;
+              const matchedProf = profiles.find((p) => p.id === resolvedPid) || targetProf;
+              setExplorerFocus({
+                profileId: resolvedPid,
+                profileLabel: matchedProf?.short_name?.trim() || matchedProf?.name || null,
+                expectedChartVersion: citation.chartVersion || null,
+                entityRef: citation.uri,
+                sliceKey: (citation.sliceKey as ChartIntelligenceSliceKey) || null,
+                pillarId: citation.pillarId || null,
+                viewId: citation.viewId || null,
+              });
+              setExplorerOpen(true);
+            }}
           />
+        )}
+
+        {seededEntityContext && !isCompanionSetupMode && (
+          <div className="mx-3 sm:mx-6 mb-1.5 flex items-center justify-between gap-2 rounded-xl border border-[#B8965A]/30 bg-[#FDFBF7] px-3 py-1.5 text-[11px] text-[#5C5449]">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <Compass className="h-3.5 w-3.5 text-[#B8965A] shrink-0" />
+              <span className="truncate">
+                Focused from Chart Intelligence:{' '}
+                <strong className="font-medium text-[#3D3830]">
+                  {seededEntityContext.entityRef}
+                </strong>
+              </span>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              {(seededEntityContext.profileId || effectiveProfileId) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const pid = seededEntityContext.profileId || effectiveProfileId;
+                    if (!pid) return;
+                    const matched = profiles.find((p) => p.id === pid);
+                    setExplorerFocus({
+                      profileId: pid,
+                      profileLabel: matched?.short_name?.trim() || matched?.name || null,
+                      expectedChartVersion: seededEntityContext.chartVersion || null,
+                      entityRef: seededEntityContext.entityRef,
+                    });
+                    setExplorerOpen(true);
+                  }}
+                  className="font-medium text-[#3D3830] hover:underline cursor-pointer"
+                >
+                  Inspect
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setSeededEntityContext(null)}
+                aria-label="Clear focused entity context"
+                className="text-[#8B8275] hover:text-[#3D3830] cursor-pointer"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
         )}
 
         {/* Adaptive Multi-Thread Composer */}
@@ -6073,6 +6275,44 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
         deletingId={deletingReadingNoteId}
         onDeleteNote={handleDeleteSharedReadingNote}
         onClose={() => setShowSharedReadingNotesModal(false)}
+      />
+
+      {/* Embedded Chart Explorer Drawer (Zero-LLM Deterministic Chart & Lineage View) */}
+      <EmbeddedChartExplorer
+        isOpen={explorerOpen}
+        profileId={
+          explorerFocus?.profileId ||
+          (activePillar === 'companion'
+            ? companionFocusedProfile?.id || null
+            : effectiveProfileId || null)
+        }
+        profileLabel={
+          explorerFocus?.profileLabel ||
+          (activePillar === 'companion'
+            ? companionFocusedProfile?.short_name?.trim() || companionFocusedProfile?.name
+            : activeProfile?.short_name?.trim() || activeProfile?.name) ||
+          null
+        }
+        expectedChartVersion={explorerFocus?.expectedChartVersion || null}
+        initialEntityRef={explorerFocus?.entityRef || null}
+        initialSliceKey={explorerFocus?.sliceKey || null}
+        initialPillarId={explorerFocus?.pillarId || null}
+        initialViewId={explorerFocus?.viewId || null}
+        onClose={() => setExplorerOpen(false)}
+        onAskAboutEntity={({ entityRef, chartVersion, prompt }) => {
+          setExplorerOpen(false);
+          setDraftText(prompt);
+          setSeededEntityContext({
+            entityRef,
+            chartVersion,
+            profileId:
+              explorerFocus?.profileId ||
+              (activePillar === 'companion'
+                ? companionFocusedProfile?.id || null
+                : effectiveProfileId || null),
+          });
+          setComposerFocusTrigger((n) => n + 1);
+        }}
       />
     </div>
   );

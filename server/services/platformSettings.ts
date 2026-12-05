@@ -101,6 +101,15 @@ export interface TokenLimitsConfig {
   max_history_turns: number;
 }
 
+export interface OrchestrationStageModelsConfig {
+  framing?: string | null;
+  investigation?: string | null;
+  counter_analysis?: string | null;
+  refine?: string | null;
+  response_synthesis?: string | null;
+  memory_extraction?: string | null;
+}
+
 export interface AiSettingsConfig {
   openrouter_api_key_encrypted?: string | null;
   openrouter_api_key_last4?: string | null;
@@ -111,6 +120,7 @@ export interface AiSettingsConfig {
   chatbot_pipeline_logging_enabled: boolean;
   custom_models: CustomModelEntry[];
   token_limits: TokenLimitsConfig;
+  orchestration_stage_models?: OrchestrationStageModelsConfig;
 }
 
 export interface ChatbotFeaturesConfig {
@@ -422,6 +432,14 @@ export const DEFAULT_AI_SETTINGS: AiSettingsConfig = {
     report_pass: 4800,
     utility: 800,
     max_history_turns: 24,
+  },
+  orchestration_stage_models: {
+    framing: null,
+    investigation: null,
+    counter_analysis: null,
+    refine: null,
+    response_synthesis: null,
+    memory_extraction: null,
   },
 };
 
@@ -847,10 +865,51 @@ export async function getAiSettings(): Promise<AiSettingsConfig> {
           ? Math.min(60, Math.round(stored.token_limits.max_history_turns))
           : DEFAULT_AI_SETTINGS.token_limits.max_history_turns,
     },
+    orchestration_stage_models: {
+      framing:
+        typeof stored?.orchestration_stage_models?.framing === 'string' &&
+        stored.orchestration_stage_models.framing.trim()
+          ? stored.orchestration_stage_models.framing.trim().slice(0, 120)
+          : null,
+      investigation:
+        typeof stored?.orchestration_stage_models?.investigation === 'string' &&
+        stored.orchestration_stage_models.investigation.trim()
+          ? stored.orchestration_stage_models.investigation.trim().slice(0, 120)
+          : null,
+      counter_analysis:
+        typeof stored?.orchestration_stage_models?.counter_analysis === 'string' &&
+        stored.orchestration_stage_models.counter_analysis.trim()
+          ? stored.orchestration_stage_models.counter_analysis.trim().slice(0, 120)
+          : null,
+      refine:
+        typeof stored?.orchestration_stage_models?.refine === 'string' &&
+        stored.orchestration_stage_models.refine.trim()
+          ? stored.orchestration_stage_models.refine.trim().slice(0, 120)
+          : null,
+      response_synthesis:
+        typeof stored?.orchestration_stage_models?.response_synthesis === 'string' &&
+        stored.orchestration_stage_models.response_synthesis.trim()
+          ? stored.orchestration_stage_models.response_synthesis.trim().slice(0, 120)
+          : null,
+      memory_extraction:
+        typeof stored?.orchestration_stage_models?.memory_extraction === 'string' &&
+        stored.orchestration_stage_models.memory_extraction.trim()
+          ? stored.orchestration_stage_models.memory_extraction.trim().slice(0, 120)
+          : null,
+    },
   };
 
   aiSettingsCache = { value: merged, expiresAt: now + CACHE_TTL_MS };
   return merged;
+}
+
+export interface ResolvedOrchestrationStageModels {
+  framing: string;
+  investigation: string;
+  counter_analysis: string;
+  refine: string;
+  response_synthesis: string;
+  memory_extraction: string;
 }
 
 export interface ResolvedOpenRouterRuntime {
@@ -866,6 +925,8 @@ export interface ResolvedOpenRouterRuntime {
   pipelineLoggingEnabled: boolean;
   customModels: CustomModelEntry[];
   tokenLimits: TokenLimitsConfig;
+  stageModelOverrides: OrchestrationStageModelsConfig;
+  stageModels: ResolvedOrchestrationStageModels;
 }
 
 export async function getResolvedOpenRouterRuntime(): Promise<ResolvedOpenRouterRuntime> {
@@ -879,6 +940,7 @@ export async function getResolvedOpenRouterRuntime(): Promise<ResolvedOpenRouter
 
   const activeKey = dbKey || envKey;
   const keySource: 'database' | 'env' | 'none' = dbKey ? 'database' : envKey ? 'env' : 'none';
+  const stageOv = settings.orchestration_stage_models || {};
 
   return {
     apiKey: activeKey,
@@ -893,6 +955,22 @@ export async function getResolvedOpenRouterRuntime(): Promise<ResolvedOpenRouter
     pipelineLoggingEnabled: settings.chatbot_pipeline_logging_enabled,
     customModels: settings.custom_models,
     tokenLimits: settings.token_limits,
+    stageModelOverrides: {
+      framing: stageOv.framing || null,
+      investigation: stageOv.investigation || null,
+      counter_analysis: stageOv.counter_analysis || null,
+      refine: stageOv.refine || null,
+      response_synthesis: stageOv.response_synthesis || null,
+      memory_extraction: stageOv.memory_extraction || null,
+    },
+    stageModels: {
+      framing: stageOv.framing || settings.utility_model,
+      investigation: stageOv.investigation || settings.consultation_model,
+      counter_analysis: stageOv.counter_analysis || settings.consultation_model,
+      refine: stageOv.refine || settings.consultation_model,
+      response_synthesis: stageOv.response_synthesis || settings.consultation_model,
+      memory_extraction: stageOv.memory_extraction || settings.utility_model,
+    },
   };
 }
 

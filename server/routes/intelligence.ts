@@ -14,14 +14,19 @@ import {
 import {
   ADMIN_ONLY_SLICE_KEYS,
   assertAdminLaboratoryAccess,
+  authorizeEntityRefAccess,
   buildAllNatalSlicesMap,
   buildDeterministicTransitSnapshotForDate,
+  buildEntityRefDeepLinkUrl,
   buildLabProviderDiffReport,
   buildLayerAFromCachedAstroWayCalls,
   buildLineageIndex,
   CHART_INTELLIGENCE_BUNDLE_VERSION,
   CHART_INTELLIGENCE_HOUSE_FRAMES,
   CHART_INTELLIGENCE_SLICE_KEYS,
+  deriveIntelligenceChartVersion,
+  doesChartVersionMatch,
+  ENTITY_REF_CONTRACT_VERSION,
   getCachedNatalBundle,
   getCachedSnapshotRecord,
   getCachedTemporalResult,
@@ -30,6 +35,8 @@ import {
   normalizeTargetDateIso,
   projectChartIntelligenceSlice,
   resolveChartIntelligenceAccess,
+  resolveDeterministicEntityRefBundle,
+  resolveEntityRefNavigation,
   resolveLineageEntity,
   runChartIntelligenceNatalPipeline,
   runChartIntelligenceTemporalStage,
@@ -45,6 +52,7 @@ import {
   type ChartIntelligenceSliceKey,
   type ChartIntelligenceSnapshotRecord,
   type ChartIntelligenceSummaryResponse,
+  type EpistemicEnvelope,
   type SavedProfileBridgeInput,
 } from '../services/chartIntelligence';
 import {
@@ -138,26 +146,44 @@ type DailyTransitVariant = {
 
 const DAILY_TRANSIT_FETCH_TIMEOUT_MS = 3000;
 
-async function fetchOwnedProfileMeta(
+type ProfileAccessOutcome =
+  | { status: 'owned'; profile: ChartIntelligenceProfileMeta & { user_id: string } }
+  | { status: 'forbidden' }
+  | { status: 'not_found' };
+
+async function fetchProfileAccessOutcome(
   profileId: string,
   userId: string
-): Promise<(ChartIntelligenceProfileMeta & { user_id: string }) | null> {
+): Promise<ProfileAccessOutcome> {
   const supabaseAdmin = getSupabaseAdmin();
-  if (!supabaseAdmin) return null;
+  if (!supabaseAdmin) return { status: 'not_found' };
 
   const { data, error } = await supabaseAdmin
     .from('profiles')
     .select(PROFILE_META_COLUMNS)
     .eq('id', profileId)
-    .eq('user_id', userId)
     .maybeSingle();
 
-  if (error || !data) return null;
+  if (error || !data) return { status: 'not_found' };
   const raw = data as unknown as RawProfileBridgeRow;
+  if (raw.user_id !== userId) {
+    return { status: 'forbidden' };
+  }
   return {
-    ...toProfileMeta(raw),
-    user_id: raw.user_id,
+    status: 'owned',
+    profile: {
+      ...toProfileMeta(raw),
+      user_id: raw.user_id,
+    },
   };
+}
+
+async function fetchOwnedProfileMeta(
+  profileId: string,
+  userId: string
+): Promise<(ChartIntelligenceProfileMeta & { user_id: string }) | null> {
+  const outcome = await fetchProfileAccessOutcome(profileId, userId);
+  return outcome.status === 'owned' ? outcome.profile : null;
 }
 
 async function fetchOwnedProfileForBridge(
@@ -488,11 +514,16 @@ router.get('/profiles/:profileId/summary', requireAuth, async (req: Authenticate
   );
 
   try {
-    const profileMeta = await fetchOwnedProfileMeta(paramStr(req.params.profileId), req.appUser.id);
-    if (!profileMeta) {
+    const profileOutcome = await fetchProfileAccessOutcome(paramStr(req.params.profileId), req.appUser.id);
+    if (profileOutcome.status === 'forbidden') {
+      res.status(403).json({ error: 'Access denied: you do not own this chart profile.' });
+      return;
+    }
+    if (profileOutcome.status === 'not_found') {
       res.status(404).json({ error: 'Profile not found' });
       return;
     }
+    const profileMeta = profileOutcome.profile;
 
     const profileUpdatedAt = String(profileMeta.updated_at || '');
     const todayIso = new Date().toISOString().slice(0, 10);
@@ -581,11 +612,16 @@ router.get(
     const laboratoryActive = resolveLaboratoryFlag(req);
 
     try {
-      const profileMeta = await fetchOwnedProfileMeta(paramStr(req.params.profileId), req.appUser.id);
-      if (!profileMeta) {
+      const profileOutcome = await fetchProfileAccessOutcome(paramStr(req.params.profileId), req.appUser.id);
+      if (profileOutcome.status === 'forbidden') {
+        res.status(403).json({ error: 'Access denied: you do not own this chart profile.' });
+        return;
+      }
+      if (profileOutcome.status === 'not_found') {
         res.status(404).json({ error: 'Profile not found' });
         return;
       }
+      const profileMeta = profileOutcome.profile;
 
       const todayIso = new Date().toISOString().slice(0, 10);
       const isTemporalSlice = sliceKey === 'domains' || sliceKey === 'temporal';
@@ -694,11 +730,16 @@ router.get('/profiles/:profileId/lineage', requireAuth, async (req: Authenticate
   const laboratoryActive = resolveLaboratoryFlag(req);
 
   try {
-    const profileMeta = await fetchOwnedProfileMeta(paramStr(req.params.profileId), req.appUser.id);
-    if (!profileMeta) {
+    const profileOutcome = await fetchProfileAccessOutcome(paramStr(req.params.profileId), req.appUser.id);
+    if (profileOutcome.status === 'forbidden') {
+      res.status(403).json({ error: 'Access denied: you do not own this chart profile.' });
+      return;
+    }
+    if (profileOutcome.status === 'not_found') {
       res.status(404).json({ error: 'Profile not found' });
       return;
     }
+    const profileMeta = profileOutcome.profile;
 
     if (!laboratoryActive && !entityRef.startsWith('oar:')) {
       const { record: snapshot } = await getOrLoadSnapshotRecord(
@@ -741,6 +782,222 @@ router.get('/profiles/:profileId/lineage', requireAuth, async (req: Authenticate
       error: err instanceof Error ? err.message : 'Failed to inspect entity lineage',
     });
   }
+});
+
+// ─── 4b. GET /profiles/:profileId/entity-ref & POST /entity-ref/resolve ──────
+async function handleResolveEntityRefRequest(
+  req: AuthenticatedRequest,
+  res: Response,
+  profileIdRaw: string
+): Promise<void> {
+  if (!req.appUser) {
+    res.status(401).json({ error: 'Authentication required' });
+    return;
+  }
+  if (sendRateLimitedIfExceeded(req, res)) return;
+
+  const body = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, unknown>;
+  const pickStr = (key: string): string => {
+    const q = req.query?.[key];
+    if (typeof q === 'string' && q.trim()) return q.trim();
+    const b = body[key];
+    return typeof b === 'string' ? b.trim() : '';
+  };
+
+  const profileId = profileIdRaw.trim();
+  const entityRef = pickStr('entityRef');
+  const sliceKeyOverride = pickStr('sliceKey') || null;
+  const pillarIdOverride = pickStr('pillarId') || null;
+  const viewIdOverride = pickStr('viewId') || null;
+  const presetLensOverride = pickStr('presetLens') || null;
+  const expectedChartVersion = pickStr('chartVersion') || pickStr('expectedChartVersion') || null;
+  const houseFrame = parseHouseFrame(pickStr('houseFrame') || undefined);
+  const targetDateIso = normalizeTargetDateIso(pickStr('targetDateIso') || undefined);
+  const requestedLabMode =
+    req.query?.labMode === 'true' ||
+    req.query?.lab === 'true' ||
+    body.labMode === true ||
+    body.lab === true;
+
+  if (!profileId || !entityRef) {
+    res.status(400).json({ error: 'Missing required profileId or entityRef parameter.' });
+    return;
+  }
+
+  // Pre-validate EntityRef target & admin gate BEFORE touching profile snapshots
+  const navTarget = resolveEntityRefNavigation({
+    entityRef,
+    sliceKey: sliceKeyOverride,
+    pillarId: pillarIdOverride,
+    viewId: viewIdOverride,
+    presetLens: presetLensOverride,
+  });
+
+  if (!navTarget) {
+    res.status(400).json({ error: 'Invalid entityRef format.' });
+    return;
+  }
+
+  const preAuth = authorizeEntityRefAccess({
+    requester: req.appUser,
+    profileOwnerUserId: req.appUser.id,
+    target: navTarget,
+    requestedLabMode,
+  });
+  if (!preAuth.authorized) {
+    res.status(preAuth.statusCode).json({
+      error: preAuth.error,
+      code: preAuth.code,
+    });
+    return;
+  }
+
+  try {
+    const profileOutcome = await fetchProfileAccessOutcome(profileId, req.appUser.id);
+    if (profileOutcome.status === 'forbidden') {
+      res.status(403).json({
+        error: 'Access denied: you do not own this chart profile.',
+        code: 'PROFILE_FORBIDDEN',
+      });
+      return;
+    }
+    if (profileOutcome.status === 'not_found') {
+      res.status(404).json({ error: 'Profile not found' });
+      return;
+    }
+    const profileMeta = profileOutcome.profile;
+
+    const todayIso = new Date().toISOString().slice(0, 10);
+    const isTemporalSlice =
+      navTarget.sliceKey === 'domains' || navTarget.sliceKey === 'temporal';
+    const isFrameDependentSlice =
+      houseFrame !== 'whole_sign' &&
+      (navTarget.sliceKey === 'overview' ||
+        navTarget.sliceKey === 'planets' ||
+        navTarget.sliceKey === 'ascendant' ||
+        navTarget.sliceKey === 'houses' ||
+        navTarget.sliceKey === 'structural');
+
+    if (
+      !requestedLabMode &&
+      !isAdminOnlySlice(navTarget.sliceKey) &&
+      !isTemporalSlice &&
+      !isFrameDependentSlice &&
+      targetDateIso === todayIso
+    ) {
+      const { record: snapshot, cacheTier } = await getOrLoadSnapshotRecord(
+        profileMeta.id,
+        req.appUser.id,
+        profileMeta.updated_at
+      );
+      const cachedSlice = snapshot?.natalSlices?.[navTarget.sliceKey] as
+        | { epistemic?: EpistemicEnvelope; data?: Record<string, unknown> }
+        | undefined;
+      if (snapshot && cachedSlice?.data && cachedSlice?.epistemic) {
+        const actualChartVersion = deriveIntelligenceChartVersion({
+          natalCacheIdentityHash: snapshot.natalCacheIdentityHash,
+          engineBundleVersion: snapshot.engineBundleVersion,
+          profileUpdatedAt: profileMeta.updated_at,
+        });
+        if (
+          !doesChartVersionMatch({
+            expectedChartVersion,
+            actualChartVersion,
+            natalCacheIdentityHash: snapshot.natalCacheIdentityHash,
+            engineBundleVersion: snapshot.engineBundleVersion,
+          })
+        ) {
+          res.status(409).json({
+            error: `Expected chartVersion "${expectedChartVersion}", but current server chartVersion is "${actualChartVersion}".`,
+            code: 'CHART_VERSION_MISMATCH',
+            actualChartVersion,
+          });
+          return;
+        }
+        const fastLineage = snapshot.lineageIndex
+          ? resolveLineageEntity(snapshot.lineageIndex, navTarget.canonicalUri, {
+              laboratoryActive: false,
+            })
+          : null;
+        res.json({
+          contractVersion: ENTITY_REF_CONTRACT_VERSION,
+          profileId: profileMeta.id,
+          chartVersion: actualChartVersion,
+          natalCacheIdentityHash: snapshot.natalCacheIdentityHash,
+          engineBundleVersion: snapshot.engineBundleVersion,
+          houseFrame,
+          targetDateIso,
+          laboratoryActive: false,
+          entityRef: navTarget.canonicalUri,
+          resolved: navTarget,
+          epistemic: cachedSlice.epistemic,
+          bridge: snapshot.bridgeReport,
+          cache: {
+            engineBundleVersion: snapshot.engineBundleVersion,
+            natalCacheIdentityHash: snapshot.natalCacheIdentityHash,
+            temporalCacheIdentityHash: 'snapshot_natal',
+            cacheTier,
+            natalReusedFromCache: true,
+            computedAtUtc: snapshot.updatedAtUtc,
+          },
+          sliceData: cachedSlice.data,
+          lineage: fastLineage,
+          deepLinkUrl: buildEntityRefDeepLinkUrl({
+            profileId: profileMeta.id,
+            target: navTarget,
+            targetDateIso,
+            houseFrame,
+          }),
+          llmCalls: 0,
+        });
+        return;
+      }
+    }
+
+    const { engine, cacheMeta } = await resolveNatalAndTemporalBundle(profileMeta, targetDateIso);
+    const resolution = resolveDeterministicEntityRefBundle({
+      requester: req.appUser,
+      profileOwnerUserId: profileMeta.user_id,
+      profileId: profileMeta.id,
+      profileUpdatedAt: profileMeta.updated_at,
+      engine,
+      cache: cacheMeta,
+      houseFrame,
+      targetDateIso,
+      entityRef,
+      sliceKey: sliceKeyOverride,
+      pillarId: pillarIdOverride,
+      viewId: viewIdOverride,
+      presetLens: presetLensOverride,
+      expectedChartVersion,
+      requestedLabMode,
+    });
+
+    if (resolution.authorized === false) {
+      res.status(resolution.statusCode).json({
+        error: resolution.error,
+        code: resolution.code,
+      });
+      return;
+    }
+
+    res.json(resolution.bundle);
+  } catch (err) {
+    logger.error('[intelligence] EntityRef resolution route error', { error: err });
+    res.status(500).json({
+      error: err instanceof Error ? err.message : 'Failed to resolve EntityRef target',
+    });
+  }
+}
+
+router.get('/profiles/:profileId/entity-ref', requireAuth, async (req: AuthenticatedRequest, res) => {
+  await handleResolveEntityRefRequest(req, res, paramStr(req.params.profileId));
+});
+
+router.post('/entity-ref/resolve', requireAuth, async (req: AuthenticatedRequest, res) => {
+  const body = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, unknown>;
+  const pid = typeof body.profileId === 'string' ? body.profileId : '';
+  await handleResolveEntityRefRequest(req, res, pid);
 });
 
 // ─── 5. GET /api/intelligence/profiles/:profileId/lab (Admin Only) ───────────

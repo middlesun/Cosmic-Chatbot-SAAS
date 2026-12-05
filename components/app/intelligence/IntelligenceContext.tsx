@@ -193,15 +193,19 @@ function getTodayIso(): string {
 
 export const IntelligenceProvider: React.FC<{
   initialProfileId?: string;
+  initialTargetDate?: string;
+  initialHouseFrame?: ChartIntelligenceHouseFrame;
   children: React.ReactNode;
-}> = ({ initialProfileId, children }) => {
+}> = ({ initialProfileId, initialTargetDate, initialHouseFrame, children }) => {
   const { appUser, isPreviewMode, getAccessToken } = useAuth();
   const canUseLabMode = Boolean(appUser?.is_admin && !isPreviewMode);
 
   const [profiles, setProfiles] = useState<IntelligenceProfileMeta[]>([]);
   const [activeProfileId, setActiveProfileId] = useState<string>(initialProfileId || '');
-  const [targetDate, setTargetDate] = useState<string>(getTodayIso);
-  const [houseFrame, setHouseFrame] = useState<ChartIntelligenceHouseFrame>('whole_sign');
+  const [targetDate, setTargetDate] = useState<string>(initialTargetDate || getTodayIso);
+  const [houseFrame, setHouseFrame] = useState<ChartIntelligenceHouseFrame>(
+    initialHouseFrame || 'whole_sign'
+  );
   const [isLabModeState, setIsLabModeState] = useState<boolean>(false);
 
   const [loadingProfiles, setLoadingProfiles] = useState<boolean>(true);
@@ -833,12 +837,28 @@ export const IntelligenceProvider: React.FC<{
     [canUseLabMode]
   );
 
-  // Sync external initialProfileId if provided
+  // Sync external initialProfileId / initialTargetDate / initialHouseFrame if provided
   useEffect(() => {
     if (initialProfileId && profiles.some((p) => p.id === initialProfileId)) {
       setActiveProfileId(initialProfileId);
     }
   }, [initialProfileId, profiles]);
+
+  useEffect(() => {
+    if (initialTargetDate && /^\d{4}-\d{2}-\d{2}$/.test(initialTargetDate)) {
+      setTargetDate(initialTargetDate);
+    }
+  }, [initialTargetDate]);
+
+  useEffect(() => {
+    if (
+      initialHouseFrame === 'whole_sign' ||
+      initialHouseFrame === 'sripati' ||
+      initialHouseFrame === 'placidus'
+    ) {
+      setHouseFrame(initialHouseFrame);
+    }
+  }, [initialHouseFrame]);
 
   // 1. Load Profile List
   const loadProfiles = useCallback(async () => {

@@ -84,6 +84,28 @@ export interface SuggestionItem {
   playbook_id?: string;
 }
 
+export interface AuthorizedEntityCitationClient {
+  uri: string;
+  kind: string;
+  entityId: string;
+  displayLabel: string;
+  pillarId: string;
+  viewId: string;
+  sliceKey: string;
+  profileId: string;
+  chartVersion: string;
+}
+
+export interface OrchestrationMetaPublicClient {
+  orchestratorVersion: string;
+  executionMode: string;
+  depth: string;
+  bridgeStatus: string;
+  legacyFallbackUsed: boolean;
+  toolsExecuted: number;
+  refineExecuted: boolean;
+}
+
 export interface MessageSuggestions {
   followups: SuggestionItem[];
   deeper_analysis: SuggestionItem[];
@@ -95,6 +117,9 @@ export interface MessageSuggestions {
   tech_breakdown?: string | null;
   timing_widgets?: TimingProgressWidget[] | null;
   tarot_spread?: DrawnTarotSpread | null;
+  entity_ref_contract?: string | null;
+  entity_citations?: AuthorizedEntityCitationClient[] | null;
+  orchestration_meta?: OrchestrationMetaPublicClient | null;
 }
 
 export interface AskLaterItem {

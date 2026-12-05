@@ -25,8 +25,11 @@ import type { WesternPlanetPosition } from './jyotishMath';
 import {
   estimateTokensRough,
   hasAuthoredV2Depth,
+  normalizeCompanionAnalyticalExecutionMode,
   normalizePersonalityV2,
   type AstrologyEntryRule,
+  type CompanionAnalyticalDepth,
+  type CompanionAnalyticalExecutionMode,
   type CompanionAstrologicalMemoryMode,
   type CompanionContextualNuance,
   type CompanionFamiliarityCeiling,
@@ -38,6 +41,7 @@ import {
   type CompanionReferenceDialogue,
   type CompanionVerificationMode,
 } from '../../lib/companionV2Schema';
+import type { OrchestrationPolicyProfile } from './orchestration/types';
 import {
   containsAstrologicalInterpretationClaim,
   formatAnalystNotesForCompanion,
@@ -1149,6 +1153,9 @@ export interface CompanionDiagnosticTelemetry {
   familiarityCeiling: CompanionFamiliarityCeiling;
   chatStyle: ChatStyle;
   temperature: number;
+  executionMode?: CompanionAnalyticalExecutionMode;
+  defaultDepth?: CompanionAnalyticalDepth;
+  maxAiCalls?: number;
   chartSystemsInjected: {
     vedic_sidereal: boolean;
     western_tropical: boolean;
@@ -2910,6 +2917,9 @@ If the user explicitly asks for a discipline outside yours (e.g., asking an emot
     familiarityCeiling: familiarityPolicy.max_familiarity,
     chatStyle,
     temperature,
+    executionMode: normalizeCompanionAnalyticalExecutionMode(v2?.analytical_execution?.mode),
+    defaultDepth: v2?.analytical_execution?.default_depth,
+    maxAiCalls: v2?.analytical_execution?.max_ai_calls,
     chartSystemsInjected: {
       vedic_sidereal: skillProfileResult.chartTelemetry.vedic_sidereal,
       western_tropical: skillProfileResult.chartTelemetry.western_tropical,
@@ -3171,6 +3181,120 @@ export async function buildCompanionSystemPromptAsync(params: {
     turnAnalysis: built.turnAnalysis,
     assemblyManifest: built.assemblyManifest,
     telemetry: built.telemetry,
+  };
+}
+
+export function buildOrchestrationPolicyFromCompanion(params: {
+  preset?: CompanionPresetRecord | null;
+  persona?: CompanionPersona | null;
+  built: Awaited<ReturnType<typeof buildCompanionSystemPromptAsync>>;
+  preferredCallName?: string | null;
+  responseLength: 'short' | 'detailed';
+  toneMode: 'friendly' | 'technical';
+  outputSlug: string;
+  languageSlug: string;
+  turnCount: number;
+  companionChatMode?: CompanionChatCue | null;
+  hasChart: boolean;
+  verificationModifierText?: string | null;
+}): {
+  policy: OrchestrationPolicyProfile;
+  livingContextText: string | null;
+  legacyChartContextText: string | null;
+  extraCompanionContextText: string | null;
+} {
+  const effectivePreset: CompanionPresetRecord | null = params.preset
+    ? params.preset
+    : params.persona
+    ? mapCustomPersonaToV2PresetRecord(params.persona)
+    : null;
+  const v2 = effectivePreset ? ensureCompanionV2Initialized(effectivePreset) : null;
+  const { built } = params;
+  const { capabilities, telemetry, assemblyManifest } = built;
+
+  const sectionByKey = new Map(
+    assemblyManifest.orderedSections.map((sec) => [sec.key, sec.content] as const)
+  );
+  const layer1 = sectionByKey.get('layer1_hard_rules') || COMPANION_CONSTITUTION;
+  const layer2 = sectionByKey.get('layer2_soft_guidance') || DEFAULT_COMPANION_REALISM_BASELINE;
+  const layer3 = sectionByKey.get('layer3_character_identity') || '';
+  const layer4 = sectionByKey.get('layer4_user_context_and_bond') || '';
+  const layer5 = sectionByKey.get('layer5_specialist_and_chart') || '';
+  const layer6 = sectionByKey.get('layer6_turn_controls') || '';
+
+  const hasVedic = Boolean(capabilities.chart_access.vedic);
+  const hasWestern = Boolean(capabilities.chart_access.western);
+  const tradition: 'vedic' | 'western' | 'cross_tradition' =
+    hasVedic && !hasWestern ? 'vedic' : hasWestern && !hasVedic ? 'western' : 'cross_tradition';
+
+  const executionMode = normalizeCompanionAnalyticalExecutionMode(
+    v2?.analytical_execution?.mode ?? telemetry.executionMode
+  );
+  const configuredDefaultDepth = v2?.analytical_execution?.default_depth ?? telemetry.defaultDepth;
+  const supportsChartTools = params.hasChart && (hasVedic || hasWestern);
+  const defaultDepthOverride: CompanionAnalyticalDepth | undefined =
+    !supportsChartTools ||
+    capabilities.advisory_mode === 'listen_only' ||
+    params.companionChatMode === 'just_listen'
+      ? 'D0'
+      : configuredDefaultDepth;
+
+  const directives: string[] = [];
+  if (v2?.specialist_expertise?.trim()) {
+    directives.push(`SPECIALIST EXPERTISE: ${v2.specialist_expertise.trim()}`);
+  }
+  if (v2?.signature_methodology?.trim()) {
+    directives.push(`SIGNATURE METHODOLOGY: ${v2.signature_methodology.trim()}`);
+  }
+  if (params.verificationModifierText?.trim()) {
+    directives.push(params.verificationModifierText.trim());
+  }
+
+  const policy: OrchestrationPolicyProfile = {
+    pillar: 'companion',
+    actorSlug: telemetry.companionSlug,
+    actorDisplayName: telemetry.companionName,
+    tradition,
+    constitutionPrompt: layer1,
+    realismBaselinePrompt: layer2,
+    empathyGuardrailPrompt: '',
+    conversationalRulesPrompt: '',
+    verificationMode: built.verificationMode,
+    methodologicalDirectives: directives,
+    specialistExpertise:
+      v2?.specialist_expertise?.trim() || effectivePreset?.primary_expertise || '',
+    signatureMethodology: v2?.signature_methodology?.trim() || '',
+    investigationStrategy: v2?.investigation_strategy?.trim() || '',
+    refinementPhilosophy: v2?.refinement_philosophy?.trim() || '',
+    astrologyEntryRule: built.turnAnalysis.astrology_entry_rule,
+    astrologicalMemoryMode: telemetry.astrologicalMemoryMode,
+    advisoryMode: capabilities.advisory_mode,
+    executionMode,
+    defaultDepthOverride,
+    maxAiCallsOverride: v2?.analytical_execution?.max_ai_calls ?? telemetry.maxAiCalls,
+    verifyContradictions: v2?.analytical_execution?.verify_contradictions !== false,
+    temperature: built.temperature,
+    coreIdentityCapsule: v2?.core_identity_capsule?.trim() || '',
+    characterVoiceBlock: [layer3, layer6].filter(Boolean).join('\n\n---\n\n'),
+    familiarityPolicy: {
+      mode: telemetry.familiarityMode,
+      max_familiarity: telemetry.familiarityCeiling,
+    },
+    chatStyle: built.chatStyle,
+    chartAccess: capabilities.chart_access,
+    preferredCallName: params.preferredCallName ?? null,
+    responseLength: params.responseLength,
+    toneMode: params.toneMode,
+    outputSlug: params.outputSlug,
+    languageSlug: params.languageSlug,
+    turnCount: params.turnCount,
+  };
+
+  return {
+    policy,
+    livingContextText: layer4 || null,
+    legacyChartContextText: supportsChartTools ? layer5 || null : null,
+    extraCompanionContextText: !supportsChartTools ? layer5 || null : null,
   };
 }
 

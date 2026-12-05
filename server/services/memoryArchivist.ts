@@ -59,6 +59,7 @@ export interface ArchivistTurnContext {
   actorCitation?: string;
   actorSlug?: string;
   conversationId?: string | null;
+  customExtractionPrompt?: string | null;
 }
 
 const VALID_DEEP_BUCKETS = new Set<string>(Object.keys(DEEP_PROFILE_BUCKET_LABELS));
@@ -377,10 +378,17 @@ export async function extractAndPersistDeepProfileFacts(
 
     const actorCitation = turnContext?.actorCitation?.trim() || 'Cosmic Council';
     const actorSlug = turnContext?.actorSlug?.trim() || undefined;
-    const promptTemplate =
+    const baseTemplate =
       engineOverrides.memory_deep_profile_extractor_prompt?.trim() ||
       engineOverrides.profile_memory_extractor_prompt?.trim() ||
       DEFAULT_MEMORY_DEEP_PROFILE_EXTRACTOR_PROMPT;
+    const customGuidance =
+      turnContext?.customExtractionPrompt?.trim() ||
+      (actorSlug && engineOverrides.companion_analysis_memory_extraction_prompt?.trim()) ||
+      '';
+    const promptTemplate = customGuidance
+      ? `${customGuidance}\n\n${baseTemplate}`
+      : baseTemplate;
 
     const renderedPrompt = applyPromptTemplate(promptTemplate, {
       ACTOR_CITATION: actorCitation,
@@ -673,18 +681,78 @@ export async function updateCompanionProfileMemoryAfterTurn(params: {
   conversationId?: string | null;
   latestUserPrompt: string;
   latestAssistantAnswer?: string;
+  isolatedAnalyticalNotes?: string[];
+  customExtractionPrompt?: string | null;
 }): Promise<void> {
   if (!params.userId || !params.latestUserPrompt?.trim()) return;
   const cleanName = params.companionName.trim() || 'Companion';
   const cleanRole = (params.companionRole || '').trim();
   const actorCitation = cleanRole ? `${cleanName} · ${cleanRole}` : cleanName;
+
   await extractAndPersistDeepProfileFacts(params.profileId || null, params.userId, {
     latestUserPrompt: params.latestUserPrompt,
     latestAssistantAnswer: params.latestAssistantAnswer,
     actorCitation,
     actorSlug: params.companionSlug,
     conversationId: params.conversationId || null,
+    customExtractionPrompt: params.customExtractionPrompt || null,
   });
+
+  // Persist O11 C5 companion-scoped analytical notes strictly with is_factual_life_fact: false
+  const notes = (params.isolatedAnalyticalNotes || [])
+    .map((n) => String(n || '').replace(/\s+/g, ' ').trim().slice(0, 180))
+    .filter((n) => n.length >= 10)
+    .slice(0, 3);
+  if (notes.length === 0 || !params.profileId) return;
+
+  const supabaseAdmin = getSupabaseAdmin();
+  if (!supabaseAdmin) return;
+  try {
+    const userState = await getUserLivingContextState(params.userId);
+    if (userState.preferences.memory_paused) return;
+
+    const { data: profileRow, error: profErr } = await supabaseAdmin
+      .from('profiles')
+      .select('id, user_id, deep_profile_json')
+      .eq('id', params.profileId)
+      .eq('user_id', params.userId)
+      .maybeSingle();
+    if (profErr || !profileRow) return;
+
+    const patch: ExtractedLifeFactsPatch = {
+      milestones: [],
+      core_stress_areas: [],
+      cited_insights: notes.map((summary) => ({
+        category: 'practical_life' as CitedInsightCategory,
+        summary,
+        cited_by: actorCitation,
+        cited_slug: params.companionSlug,
+        is_factual_life_fact: false,
+        conversation_id: params.conversationId || null,
+      })),
+      is_factual_life_fact: false,
+      actor_citation: actorCitation,
+      actor_slug: params.companionSlug,
+      conversation_id: params.conversationId || null,
+    };
+
+    const mergedDeep = mergeExtractedDeepProfile(
+      (profileRow as { deep_profile_json?: unknown }).deep_profile_json,
+      patch
+    );
+    if (mergedDeep.changed) {
+      await supabaseAdmin
+        .from('profiles')
+        .update({
+          deep_profile_json: mergedDeep.sanitized,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', params.profileId)
+        .eq('user_id', params.userId);
+    }
+  } catch (err) {
+    logger.warn('[memoryArchivist] Non-fatal C5 analytical note persistence skipped', { error: err });
+  }
 }
 
 async function updateSilentUserIntelligence(

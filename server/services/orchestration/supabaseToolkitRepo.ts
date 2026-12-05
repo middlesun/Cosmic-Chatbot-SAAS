@@ -1,0 +1,172 @@
+/**
+ * CosmicCouncil Shared Orchestration Runtime — Server-Side Supabase Toolkit Repository
+ *
+ * Implements `ToolkitProfileRepository` against Supabase Admin for P3 production runs:
+ * - Server-side ownership verification (`user_id === actorUserId || actorIsAdmin`)
+ * - Non-destructive snapshot persistence into `profile_analytical_snapshots`
+ * - Zero mutation to `profiles.chart_json`, zero credit deduction
+ *
+ * Pure Web-standard TypeScript (ZERO `node:*` imports; Cloudflare Workers safe).
+ */
+
+import { getSupabaseAdmin } from '../../lib/supabaseAdmin';
+import type {
+  AuthorizedProfileRecord,
+  SnapshotBundle,
+  ToolkitProfileRepository,
+} from '../analyticalToolkit/types';
+import {
+  buildAllNatalSlicesMap,
+  buildLineageIndex,
+  CHART_INTELLIGENCE_BUNDLE_VERSION,
+  projectChartIntelligenceSlice,
+} from '../chartIntelligence';
+
+const TOOLKIT_PROFILE_COLUMNS =
+  'id, user_id, name, short_name, is_default, birth_date, birth_time, birth_city, birth_state, birth_country, latitude, longitude, timezone_offset, is_activated, updated_at, chart_json';
+
+export function createSupabaseToolkitRepository(
+  preloadedProfile?: {
+    id: string;
+    user_id?: string;
+    name: string;
+    short_name?: string | null;
+    is_default?: boolean | null;
+    birth_date: string;
+    birth_time: string;
+    birth_city: string;
+    birth_state?: string | null;
+    birth_country: string;
+    latitude?: number | string | null;
+    longitude?: number | string | null;
+    timezone_offset?: number | string | null;
+    is_activated?: boolean | null;
+    updated_at?: string | null;
+    chart_json?: Record<string, unknown> | null;
+  } | null
+): ToolkitProfileRepository {
+  return {
+    async resolveAuthorizedProfile({ profileId, actorUserId, actorIsAdmin }) {
+      if (
+        preloadedProfile &&
+        preloadedProfile.id === profileId &&
+        preloadedProfile.chart_json &&
+        (!preloadedProfile.user_id ||
+          preloadedProfile.user_id === actorUserId ||
+          Boolean(actorIsAdmin))
+      ) {
+        const record: AuthorizedProfileRecord = {
+          userId: preloadedProfile.user_id || actorUserId,
+          profile: {
+            id: preloadedProfile.id,
+            name: preloadedProfile.name,
+            short_name: preloadedProfile.short_name ?? null,
+            is_default: Boolean(preloadedProfile.is_default),
+            birth_date: preloadedProfile.birth_date,
+            birth_time: preloadedProfile.birth_time,
+            birth_city: preloadedProfile.birth_city,
+            birth_state: preloadedProfile.birth_state ?? null,
+            birth_country: preloadedProfile.birth_country,
+            latitude: Number(preloadedProfile.latitude ?? 0),
+            longitude: Number(preloadedProfile.longitude ?? 0),
+            timezone_offset: Number(preloadedProfile.timezone_offset ?? 0),
+            is_activated: Boolean(preloadedProfile.is_activated),
+            updated_at: String(preloadedProfile.updated_at || ''),
+            chart_json: preloadedProfile.chart_json,
+          },
+          hasExistingSnapshot: false,
+        };
+        return { ok: true, record };
+      }
+
+      const supabaseAdmin = getSupabaseAdmin();
+      if (!supabaseAdmin) {
+        return { ok: false, reason: 'not_found', message: 'Supabase admin client is unavailable.' };
+      }
+
+      const { data, error } = await supabaseAdmin
+        .from('profiles')
+        .select(TOOLKIT_PROFILE_COLUMNS)
+        .eq('id', profileId)
+        .maybeSingle();
+
+      if (error || !data) {
+        return { ok: false, reason: 'not_found', message: `Profile "${profileId}" was not found.` };
+      }
+
+      if (data.user_id !== actorUserId && !actorIsAdmin) {
+        return {
+          ok: false,
+          reason: 'forbidden',
+          message: 'Unauthorized profile access: ownership verification failed.',
+        };
+      }
+
+      const record: AuthorizedProfileRecord = {
+        userId: String(data.user_id),
+        profile: {
+          id: String(data.id),
+          name: String(data.name || ''),
+          short_name: data.short_name ?? null,
+          is_default: Boolean(data.is_default),
+          birth_date: String(data.birth_date || ''),
+          birth_time: String(data.birth_time || ''),
+          birth_city: String(data.birth_city || ''),
+          birth_state: data.birth_state ?? null,
+          birth_country: String(data.birth_country || ''),
+          latitude: Number(data.latitude ?? 0),
+          longitude: Number(data.longitude ?? 0),
+          timezone_offset: Number(data.timezone_offset ?? 0),
+          is_activated: Boolean(data.is_activated),
+          updated_at: String(data.updated_at || ''),
+          chart_json: (data.chart_json as Record<string, unknown> | null) ?? null,
+        },
+        hasExistingSnapshot: false,
+      };
+      return { ok: true, record };
+    },
+
+    async saveGeneratedSnapshotNonDestructive(snapshot: SnapshotBundle): Promise<void> {
+      const supabaseAdmin = getSupabaseAdmin();
+      if (!supabaseAdmin) return;
+      try {
+        const overviewProjection = projectChartIntelligenceSlice(snapshot.engineResult, 'overview', {
+          houseFrame: 'whole_sign',
+          laboratoryActive: false,
+        });
+        const natalSlicesRaw = buildAllNatalSlicesMap(snapshot.engineResult);
+        const natalSlicesSerializable: Record<string, Record<string, unknown>> = {};
+        for (const [k, v] of Object.entries(natalSlicesRaw)) {
+          natalSlicesSerializable[k] = {
+            epistemic: v.epistemic,
+            data: v.data,
+          };
+        }
+        const lineageIndex = buildLineageIndex(snapshot.engineResult);
+        await supabaseAdmin.from('profile_analytical_snapshots').upsert(
+          {
+            profile_id: snapshot.profileId,
+            user_id: snapshot.ownerUserId,
+            natal_cache_identity_hash: snapshot.natalBundle.natalCacheIdentityHash,
+            engine_bundle_version: CHART_INTELLIGENCE_BUNDLE_VERSION,
+            bridge_status: snapshot.bridgeStatus,
+            dataset_provenance_json: {
+              profileUpdatedAt: snapshot.chartVersion,
+              bridgeReport: snapshot.bridgeReport,
+              lazyBridgeOrigin: 'o01_o12_orchestrator',
+            },
+            summary_projection_json: overviewProjection.data,
+            slices_json: natalSlicesSerializable,
+            lineage_index_json: lineageIndex,
+            updated_at: new Date().toISOString(),
+          },
+          {
+            onConflict: 'profile_id,natal_cache_identity_hash,engine_bundle_version',
+          }
+        );
+      } catch {
+        // Non-fatal persistence — never interrupt live consultation flow
+      }
+    },
+  };
+}

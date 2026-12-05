@@ -59,6 +59,12 @@ export interface ContextualAnalyticalInspectorProps {
     viewId: ChartIntelligenceViewId,
     entityRef?: string
   ) => void;
+  onAskInChat?: (payload: {
+    entityRef: string;
+    label: string;
+    chartVersion: string | null;
+    prompt: string;
+  }) => void;
 }
 
 type AnyRec = Record<string, unknown>;
@@ -174,6 +180,7 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
   onClose,
   onInspectEntity,
   onCrossNavigate,
+  onAskInChat,
 }) => {
   const navigate = useNavigate();
   const intel = useOptionalIntelligence();
@@ -674,7 +681,7 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
   );
 
   const handleAskAstrologer = () => {
-    if (isPreviewMode) {
+    if (isPreviewMode && !onAskInChat) {
       setShowPreviewLoginBanner(true);
       return;
     }
@@ -686,6 +693,25 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
     ]
       .filter(Boolean)
       .join(' ');
+
+    const resolvedChartVersion =
+      summary?.cache?.natalCacheIdentityHash && summary?.cache?.engineBundleVersion
+        ? `${summary.cache.engineBundleVersion}:${summary.cache.natalCacheIdentityHash.slice(0, 16)}:${
+            summary.profile?.updated_at || 'v0'
+          }`
+        : summary?.cache?.natalCacheIdentityHash || null;
+
+    if (onAskInChat) {
+      onAskInChat({
+        entityRef: activeRef || '',
+        label: shortName,
+        chartVersion: resolvedChartVersion,
+        prompt: promptParts,
+      });
+      onClose();
+      return;
+    }
+
     const query = new URLSearchParams({
       pillar: 'council',
       new: '1',
@@ -693,6 +719,12 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
     });
     if (activeProfileId) {
       query.set('profileId', activeProfileId);
+    }
+    if (activeRef) {
+      query.set('entityRef', activeRef);
+    }
+    if (resolvedChartVersion) {
+      query.set('chartVersion', resolvedChartVersion);
     }
     onClose();
     navigate(`/app/chat?${query.toString()}`);
@@ -1494,7 +1526,7 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
               className="min-h-[44px] flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#4A453D] hover:bg-[#38342E] px-3.5 py-2 text-xs font-semibold text-[#FAF7F2] transition-colors cursor-pointer"
             >
               <MessageSquare className="h-3.5 w-3.5 text-[#B8965A]" />
-              <span>Ask Astrologer</span>
+              <span>Ask in Chat</span>
             </button>
           </div>
         </div>

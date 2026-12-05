@@ -6,4 +6,5 @@ export * from './sliceProjector';
 export * from './lineageResolver';
 export * from './snapshotCache';
 export * from './labComparator';
+export * from './entityRefResolver';
 

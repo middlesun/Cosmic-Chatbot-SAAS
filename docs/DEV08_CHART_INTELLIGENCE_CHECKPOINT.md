@@ -9,7 +9,7 @@
 | Stage | Scope | Status | Key Invariants |
 |---|---|---|---|
 | **DEV08-A** | Mathematical Evaluation Closure & Targeted Corrections (`dev08a-v1.0.0`) | **INTERNALLY CLOSED (Accepted 2026-12-01)** | 8 targeted mathematical defect fixes applied; experimental model register, 7-category output distinction contract, two-tier descriptive vs. `DEV22` governance, and `OAR-01`–`OAR-10` preserved; **no canonical composite authorized**. |
-| **DEV08-B** | Chart Intelligence Product Planning, Design & Implementation | **AWAITING COLLABORATIVE PLANNING DIRECTIVE** | Must serve both customer-facing Chart Intelligence and an internal environment for inspecting real analytical outputs, comparing experimental models, and refining `OAR-01`–`OAR-10`. Do **not** begin frontend implementation prior to planning directive. |
+| **DEV08-B** | Chart Intelligence Product Planning, Design & Implementation | **CLOSED FOR NATAL SCOPE (Phase P4 / 2026-12-05; Dynamic `T01–T08` surfaces gated until `P8`)** | 16-slice deterministic natal workspace (`/app/intelligence`), Saved Custom Workspaces (`026`), zero-LLM `EmbeddedChartExplorer` inside Chat, and bidirectional authorized `EntityRef` (`entity_ref.frozen.1.0`) navigation verified via `verifyDev08bAcceptance.ts`. Dynamic multi-year `T01–T08` timing views remain gated behind `P5–P8` (`Current-Period Snapshot Only` disclosure active). |
 
 ---
 
@@ -77,7 +77,12 @@ All 10 issues remain `open_for_dashboard_refinement` (`resolvedInDev08a: false`)
 
 ---
 
-## 6. DEV08-B Entry Conditions & Scope
+## 6. DEV08-B Closure Summary (Natal Scope — Phase P4) & Remaining Dynamic Gate
 
-- **Next Step:** Await the collaborative Chart Intelligence planning directive before beginning frontend implementation.
-- **Dual Purpose of DEV08-B Dashboard:** Serve customer-facing Chart Intelligence (under strict 7-category output classification and non-predictive disclosures) **and** operate as an internal inspection environment for examining real analytical outputs, comparing experimental models side-by-side, and diagnosing `OAR-01`–`OAR-10` refinements.
+- **Natal Scope Closed (`2026-12-05`, Phase P4 / Batch B.2):**
+  - **Authorized `EntityRef` Backend (`server/services/chartIntelligence/entityRefResolver.ts`, `server/routes/intelligence.ts`):** Deterministic zero-LLM `entity_ref.frozen.1.0` resolution (`GET /api/intelligence/profiles/:profileId/entity-ref`, `POST /api/intelligence/entity-ref/resolve`), enforcing fail-closed `403 PROFILE_FORBIDDEN` cross-user isolation, `403 ADMIN_LAB_FORBIDDEN` non-admin quarantine on `oar:*` / `lab_*` / `laboratory`, and `409 CHART_VERSION_MISMATCH` parity checks.
+  - **Embedded Chart Explorer (`components/app/intelligence/EmbeddedChartExplorer.tsx`):** Zero-LLM, `100dvh` mobile-safe slide-over drawer inside `ChatWorkspace.tsx` reusing `IntelligenceProvider`, `IntelligenceViewRenderer`, and `ContextualAnalyticalInspector` locked to the thread's active `profileId`, with `Whole-Sign` / `Sripati` / `KP Placidus` switching and explicit `"Current-Period Snapshot Only"` temporal honesty notice.
+  - **Bidirectional Contextual Referencing:** Chat messages render clickable `entity_citations` (`MessageThread.tsx` + SSE `orchestration_meta` in `ChatWorkspace.tsx`) opening the Explorer directly on that entity with `"Full Workspace"` deep-link continuity; `ContextualAnalyticalInspector.tsx` and `ChartIntelligenceWorkspace.tsx` launch `"Ask in Chat"` with bound `profileId`, `entityRef`, and `chartVersion`.
+  - **Saved Custom Workspaces (`026`):** Account-level custom layouts (`supabase/migrations/026_intelligence_saved_workspaces.sql`, CRUD routes `/api/intelligence/workspaces`, atomic 20-workspace cap, `MyWorkspacesModal.tsx`) verified free of chart telemetry leaks.
+  - **Verified Acceptance Gate:** `npx tsx scripts/verifyDev08bAcceptance.ts` **PASS** (`0` LLM calls, `0 node:*` in `server/services/chartIntelligence/`, exact numerical parity verified between CI/Explorer and `AT01–AT05` toolkit outputs on Chris 4, `canonicalComposite* === null`, mobile/UI hygiene verified).
+- **Remaining Gate (`P5–P8`):** Full multi-year dynamic timing views (`T01–T08`) remain gated until Phase `P8` (`DEV18` Timing Intelligence Surfaces) after `P5–P7` complete.

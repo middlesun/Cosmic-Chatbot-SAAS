@@ -20,6 +20,8 @@ import {
   normalizePersonalityV2,
   type AiIdentityDisclosureMode,
   type AstrologyEntryRule,
+  type CompanionAnalyticalDepth,
+  type CompanionAnalyticalExecutionMode,
   type CompanionAstrologicalMemoryMode,
   type CompanionFamiliarityCeiling,
   type CompanionFamiliarityMode,
@@ -330,6 +332,47 @@ export const ASTROLOGICAL_MEMORY_MODE_OPTIONS: Array<{
     label: 'Shared Across Character / Council Context',
     description: 'Allows reading takeaways and pinned notes to flow across shared Council memory.',
   },
+];
+
+export const ANALYTICAL_EXECUTION_MODE_OPTIONS: Array<{
+  value: CompanionAnalyticalExecutionMode;
+  label: string;
+  description: string;
+}> = [
+  {
+    value: 'single_pass',
+    label: 'Single Pass (Fast Baseline)',
+    description: 'Single-pass framing + direct response synthesis without multi-round investigation.',
+  },
+  {
+    value: 'tool_assisted',
+    label: 'Tool-Assisted (Deterministic Lookup)',
+    description: 'Calls targeted Analytical Toolkit R0–R1 tools before single-pass synthesis.',
+  },
+  {
+    value: 'adaptive_multipass',
+    label: 'Adaptive Multi-Pass (MAV + REFINE)',
+    description: 'Adaptive D0–D5 depth, R0–R3 progressive retrieval, MAV stopping, and K10 REFINE.',
+  },
+  {
+    value: 'comprehensive',
+    label: 'Comprehensive (Full O01–O12 Rigor)',
+    description: 'Runs blind parallel investigation lenses, counter-analysis challenge, and mandatory K10 REFINE on deep queries.',
+  },
+];
+
+export const ANALYTICAL_DEPTH_OPTIONS: Array<{
+  value: '' | CompanionAnalyticalDepth;
+  label: string;
+  description: string;
+}> = [
+  { value: '', label: 'Auto Classify (O02 Adaptive)', description: 'Automatically selects D0–D5 depth from question intent and complexity.' },
+  { value: 'D0', label: 'D0 · Conversational (0 tools)', description: 'Conversational or non-chart turn without analytical tool calls.' },
+  { value: 'D1', label: 'D1 · Quick Orientation (0–1 tool)', description: 'Fast orientation check using R0 summary context.' },
+  { value: 'D2', label: 'D2 · Focused Topic (1–2 tools)', description: 'Targeted R1/R2 inspection for focused life questions.' },
+  { value: 'D3', label: 'D3 · Multi-Factor Synthesis (2–3 tools)', description: 'Cross-checks structure, strength, and timing convergence.' },
+  { value: 'D4', label: 'D4 · Deep Comparative Audit (4–6 tools + REFINE)', description: 'Multi-pass comparative analysis with counter-analysis and K10 REFINE.' },
+  { value: 'D5', label: 'D5 · Exhaustive Observatory Investigation (6–9 tools + REFINE)', description: 'Full R0–R3 progressive evidence, blind lenses, counter-analysis, and K10 REFINE.' },
 ];
 
 export const GREETING_MODE_OPTIONS: Array<{

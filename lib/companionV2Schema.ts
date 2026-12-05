@@ -5,7 +5,12 @@ export type CompanionVerificationMode = 'neutral' | 'council_vedic' | 'council_w
 export type CompanionGreetingMode = 'static_only' | 'generated_returning' | 'character_authored';
 export type CompanionFamiliarityMode = 'fixed_register' | 'organic_subtle' | 'warm_progressive';
 export type CompanionFamiliarityCeiling = 'reserved' | 'cordial' | 'close';
-export type CompanionAnalyticalExecutionMode = 'single_pass' | 'adaptive_multipass';
+export type CompanionAnalyticalExecutionMode =
+  | 'single_pass'
+  | 'tool_assisted'
+  | 'adaptive_multipass'
+  | 'comprehensive';
+export type CompanionAnalyticalDepth = 'D0' | 'D1' | 'D2' | 'D3' | 'D4' | 'D5';
 
 export interface CompanionGreetingConfig {
   mode: CompanionGreetingMode;
@@ -22,6 +27,8 @@ export interface CompanionAnalyticalExecutionConfig {
   mode?: CompanionAnalyticalExecutionMode;
   max_passes?: number;
   verify_contradictions?: boolean;
+  default_depth?: CompanionAnalyticalDepth;
+  max_ai_calls?: number;
 }
 
 export interface CompanionContextualNuance {
@@ -719,8 +726,36 @@ const ALLOWED_FAMILIARITY_CEILINGS: readonly CompanionFamiliarityCeiling[] = [
 
 const ALLOWED_ANALYTICAL_EXECUTION_MODES: readonly CompanionAnalyticalExecutionMode[] = [
   'single_pass',
+  'tool_assisted',
   'adaptive_multipass',
+  'comprehensive',
 ];
+
+const ALLOWED_ANALYTICAL_DEPTHS: readonly CompanionAnalyticalDepth[] = [
+  'D0',
+  'D1',
+  'D2',
+  'D3',
+  'D4',
+  'D5',
+];
+
+export function normalizeCompanionAnalyticalExecutionMode(
+  raw: unknown
+): CompanionAnalyticalExecutionMode {
+  if (typeof raw === 'string') {
+    const cleaned = raw.trim().toLowerCase();
+    if (cleaned === 'adaptive_multi_pass') return 'adaptive_multipass';
+    if (
+      ALLOWED_ANALYTICAL_EXECUTION_MODES.includes(
+        cleaned as CompanionAnalyticalExecutionMode
+      )
+    ) {
+      return cleaned as CompanionAnalyticalExecutionMode;
+    }
+  }
+  return 'single_pass';
+}
 
 export function normalizePersonalityV2(raw: unknown): CompanionPersonalityV2 {
   const obj =
@@ -838,16 +873,32 @@ export function normalizePersonalityV2(raw: unknown): CompanionPersonalityV2 {
     : 'close';
 
   const analyticalMode: CompanionAnalyticalExecutionMode =
-    ALLOWED_ANALYTICAL_EXECUTION_MODES.includes(
-      analyticalRaw.mode as CompanionAnalyticalExecutionMode
-    )
-      ? (analyticalRaw.mode as CompanionAnalyticalExecutionMode)
-      : 'single_pass';
+    normalizeCompanionAnalyticalExecutionMode(analyticalRaw.mode);
 
   const rawMaxPasses = Number(analyticalRaw.max_passes);
   const maxPasses = Number.isFinite(rawMaxPasses)
-    ? Math.max(1, Math.min(4, Math.round(rawMaxPasses)))
+    ? Math.max(1, Math.min(6, Math.round(rawMaxPasses)))
+    : analyticalMode === 'comprehensive'
+    ? 4
+    : analyticalMode === 'adaptive_multipass'
+    ? 3
     : 1;
+
+  const rawDefaultDepth =
+    typeof analyticalRaw.default_depth === 'string'
+      ? analyticalRaw.default_depth.trim().toUpperCase()
+      : '';
+  const defaultDepth = ALLOWED_ANALYTICAL_DEPTHS.includes(
+    rawDefaultDepth as CompanionAnalyticalDepth
+  )
+    ? (rawDefaultDepth as CompanionAnalyticalDepth)
+    : undefined;
+
+  const rawMaxAiCalls = Number(analyticalRaw.max_ai_calls);
+  const maxAiCalls =
+    Number.isFinite(rawMaxAiCalls) && rawMaxAiCalls > 0
+      ? Math.max(1, Math.min(16, Math.round(rawMaxAiCalls)))
+      : undefined;
 
   return {
     schema_version: 2,
@@ -890,6 +941,8 @@ export function normalizePersonalityV2(raw: unknown): CompanionPersonalityV2 {
       mode: analyticalMode,
       max_passes: maxPasses,
       verify_contradictions: analyticalRaw.verify_contradictions !== false,
+      ...(defaultDepth ? { default_depth: defaultDepth } : {}),
+      ...(maxAiCalls !== undefined ? { max_ai_calls: maxAiCalls } : {}),
     },
     contextual_nuances,
     reference_dialogues,

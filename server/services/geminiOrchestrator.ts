@@ -25,6 +25,7 @@ import {
   buildChatStyleInstruction,
   buildClaritySystemPromptAsync,
   buildCompanionSystemPromptAsync,
+  buildOrchestrationPolicyFromCompanion,
   resolveCompanionTemperature,
   type ChatPillar,
   type CompanionDiagnosticTelemetry,
@@ -32,8 +33,23 @@ import {
   type ReferrableCompanionSummary,
 } from './companionEngine';
 import { capTelemetryPreview, isPipelineLoggingEnabled } from './pipelineLogger';
-import type { CompanionVerificationMode } from '../../lib/companionV2Schema';
+import type {
+  CompanionAnalyticalExecutionMode,
+  CompanionVerificationMode,
+} from '../../lib/companionV2Schema';
 import type { CompanionBondState } from './memoryArchivist';
+import {
+  DEFAULT_COMPANION_EMPATHY_FIRST_GUARDRAIL,
+  WESTERN_ANTI_CLICHE_RULES,
+  WESTERN_TIER1_REASONING_LAWS,
+} from './enginePromptDefaults';
+import {
+  executeO01O12Orchestration,
+  type AuthorizedEntityCitation,
+  type OrchestrationExecutionMode,
+  type OrchestrationPolicyProfile,
+  type OrchestrationTelemetrySummary,
+} from './orchestration';
 import {
   createOpenRouterCompletion,
   getConsultationModel,
@@ -88,7 +104,6 @@ import {
   type ExtraProfileSliceInput,
   type Stage2ContextPackage,
 } from './contextSlicer';
-import { runDeepCouncilAudit } from './deepCouncilAudit';
 import {
   evaluateStage1Routing,
   type Stage1RoutingDecision,
@@ -96,9 +111,15 @@ import {
 import type { NatalTruthDossierV1 } from './natalDossier';
 import {
   appendTurnVerificationModifier,
+  buildIntentOutputContract,
   buildShortReplyBreakdownInstruction,
+  buildTimingWidgetPlacementInstruction,
   buildVedicPathAPrompt,
+  buildVoiceAndFormatInstructions,
   extractTechBreakdown,
+  resolveTurnVerificationModifier,
+  VEDIC_ANTI_CLICHE_RULES,
+  VEDIC_TIER1_REASONING_LAWS,
   type VedicVoicePreset,
 } from './vedicAstrologerEngine';
 
@@ -256,17 +277,23 @@ export interface CompanionAnalyticalStageSlot {
   stage: number;
   key: string;
   label: string;
-  status: 'executed' | 'skipped' | 'reserved_future';
+  status: 'executed' | 'skipped' | 'aborted' | 'failed' | 'reserved_future';
+  latencyMs?: number;
+  tokensIn?: number;
+  tokensOut?: number;
+  modelUsed?: string | null;
   notes?: string;
 }
 
 export interface CompanionPipelineTelemetryPayload extends CompanionDiagnosticTelemetry {
   appliedVerificationMode?: CompanionVerificationMode | 'skipped';
-  executionMode: 'single_pass';
+  executionMode: CompanionAnalyticalExecutionMode;
   modelId: string;
   maxOutputTokens: number;
   systemPromptPreview?: string | null;
   analyticalStages: CompanionAnalyticalStageSlot[];
+  o12Telemetry?: OrchestrationTelemetrySummary;
+  authorizedEntityRefs?: AuthorizedEntityCitation[];
 }
 
 export interface StreamConsultationResult {
@@ -286,6 +313,11 @@ export interface StreamConsultationResult {
   timingWidgets?: TimingProgressWidget[];
   tarotSpread?: DrawnTarotSpread | null;
   companionTelemetry?: CompanionPipelineTelemetryPayload | null;
+  orchestrationTelemetry?: OrchestrationTelemetrySummary | null;
+  entityCitations?: AuthorizedEntityCitation[];
+  bridgeStatus?: string | null;
+  legacyFallbackUsed?: boolean;
+  isolatedCompanionAnalyticalNotes?: string[];
 }
 
 function normalizeDraftBirthTime(raw: string): string | null {
@@ -1105,68 +1137,9 @@ User's specific question: ${finalUserText}`;
     ].filter(Boolean);
     const memoryText = memoryParts.length > 0 ? memoryParts.join('\n\n') : null;
 
-    // Path B: Explicit 4-Lens Parallel Deep Council Audit + Adjudicator
-    if (params.deepAudit) {
-      const deepRes = await runDeepCouncilAudit({
-        model: vedicModel,
-        constitutionPrompt: effectiveConstitution,
-        conversationalRules: guideCfg.combined_rules_text,
-        expertDirective: promptBodies[normalizedExpertSlug] || '',
-        modeRecipeBlocks,
-        engineOverrides,
-        pkg: stage2Pkg,
-        chart: params.profile.chart_json,
-        routerFluency: resolvedDecision.routerResult.detected_user_fluency,
-        toneMode,
-        responseLength,
-        outputSlug: params.outputSlug,
-        languageSlug: params.languageSlug,
-        voicePreset: params.voicePreset,
-        gocharFeedText: gocharWithLocation || null,
-        profileMemorySummary: memoryText,
-        preferredCallName: params.preferredCallName,
-        turnCount: activeHistory.length,
-        historyMessages: historyOpenRouterMessages,
-        finalUserText,
-        technicalDirective: params.technicalDirective,
-        priorInferredFluency: params.userPriorFluency,
-        maxOutputTokens: vedicBaseTokens,
-        chatStyle: guideCfg.chat_style,
-        abortSignal: params.abortSignal,
-        onStatus: params.onStatus,
-        onChunk: params.onChunk,
-      });
-
-      const deepCreditsCharged = deepRes.leakIntercepted
-        ? 0
-        : calculateCreditsFromUsage(deepRes.tokensIn, deepRes.tokensOut, deepRes.fullText, {
-            ...pricingConfig.chat_billing,
-            min_credits_per_reply: Math.max(
-              pricingConfig.chat_billing.min_credits_per_reply * 2,
-              50
-            ),
-            max_credits_per_reply: pricingConfig.chat_billing.max_credits_per_reply * 2,
-          });
-
-      return {
-        fullText: deepRes.fullText,
-        techBreakdown: deepRes.techBreakdown || null,
-        timingWidgets: deepRes.timingWidgets || stage2Pkg.timingWidgets,
-        tokensIn: deepRes.tokensIn,
-        tokensOut: deepRes.tokensOut,
-        creditsCharged: deepCreditsCharged,
-        aborted: deepRes.aborted,
-        leakIntercepted: deepRes.leakIntercepted,
-        pendingProfile: null,
-        suggestions: null,
-        vedicMeta: deepRes.meta,
-        stage2Pkg,
-        renderStyle: guideCfg.chat_style,
-      };
-    }
-
-    // Path A: Fast Focused Stage 3 Synthesis
-    const pathAPrompt = buildVedicPathAPrompt({
+    // Shared O01–O12 Orchestrator Convergence for Chart Analysis (Council)
+    // deepAudit === true maps to 'comprehensive'; standard structured Council maps to 'adaptive_multipass'
+    const councilPromptBuilt = buildVedicPathAPrompt({
       constitutionPrompt: effectiveConstitution,
       conversationalRules: guideCfg.combined_rules_text,
       expertDirective: promptBodies[normalizedExpertSlug] || '',
@@ -1189,208 +1162,371 @@ User's specific question: ${finalUserText}`;
       chatStyle: guideCfg.chat_style,
     });
 
-    const pathAAbortController = new AbortController();
-    const forwardPathAAbort = () => pathAAbortController.abort();
-    if (params.abortSignal.aborted) {
-      pathAAbortController.abort();
-    } else {
-      params.abortSignal.addEventListener('abort', forwardPathAAbort, { once: true });
+    const councilExecutionMode: OrchestrationExecutionMode = params.deepAudit
+      ? 'comprehensive'
+      : 'adaptive_multipass';
+    const councilTier1Laws = isWesternCouncilTurn
+      ? engineOverrides.western_tier1_reasoning_laws?.trim() || WESTERN_TIER1_REASONING_LAWS
+      : engineOverrides.vedic_tier1_reasoning_laws?.trim() || VEDIC_TIER1_REASONING_LAWS;
+    const councilAntiCliche = isWesternCouncilTurn
+      ? engineOverrides.western_anti_cliche_rules?.trim() || WESTERN_ANTI_CLICHE_RULES
+      : engineOverrides.vedic_anti_cliche_rules?.trim() || VEDIC_ANTI_CLICHE_RULES;
+    const councilDirectives: string[] = [
+      guideCfg.combined_rules_text || '',
+      promptBodies[normalizedExpertSlug] || '',
+      ...modeRecipeBlocks,
+      councilTier1Laws,
+      councilAntiCliche,
+      buildIntentOutputContract(
+        stage2Pkg.intent,
+        councilPromptBuilt.convergence,
+        responseLength,
+        Boolean(stage2Pkg.requiresTimingStack),
+        engineOverrides,
+        astroTradition
+      ),
+      buildVoiceAndFormatInstructions({
+        voicePreset: params.voicePreset,
+        outputSlug: params.outputSlug,
+        languageSlug: params.languageSlug,
+        responseLength,
+        effectiveFluency: councilPromptBuilt.effectiveFluency,
+        engineOverrides,
+        tradition: astroTradition,
+      }),
+      stage2Pkg.requiresTimingStack && stage2Pkg.timingWidgets?.length
+        ? buildTimingWidgetPlacementInstruction(stage2Pkg.timingWidgets, engineOverrides)
+        : '',
+      responseLength === 'short'
+        ? buildShortReplyBreakdownInstruction(
+            councilPromptBuilt.effectiveFluency,
+            params.languageSlug,
+            astroTradition,
+            engineOverrides
+          )
+        : '',
+      resolveTurnVerificationModifier(astroTradition, engineOverrides),
+      params.technicalDirective?.trim()
+        ? `SPECIFIC ANALYTICAL FOCUS FOR THIS TURN: ${params.technicalDirective.trim()}`
+        : '',
+      activeHistory.length > 0
+        ? `THREAD CONTINUITY (Message #${activeHistory.length + 1}): Continue the live dialogue naturally from earlier turns without re-introducing yourself or saying hello.`
+        : '',
+    ].filter((s) => typeof s === 'string' && s.trim().length > 0);
+
+    const councilPolicy: OrchestrationPolicyProfile = {
+      pillar: 'council',
+      actorSlug: normalizedExpertSlug,
+      actorDisplayName: guideCfg.meta?.displayName || normalizedExpertSlug,
+      tradition: astroTradition,
+      constitutionPrompt: effectiveConstitution,
+      realismBaselinePrompt: '',
+      empathyGuardrailPrompt: DEFAULT_COMPANION_EMPATHY_FIRST_GUARDRAIL,
+      conversationalRulesPrompt: guideCfg.combined_rules_text || '',
+      verificationMode: astroTradition === 'western' ? 'council_western' : 'council_vedic',
+      methodologicalDirectives: councilDirectives,
+      specialistExpertise: guideCfg.meta?.displayName || normalizedExpertSlug,
+      signatureMethodology:
+        astroTradition === 'western'
+          ? 'Tropical Placidus & Hellenistic Sect, Tight Aspects (<2°), Annual Profections & Outer Transits'
+          : 'Parashari D1–D9–D10, KP Placidus Cuspal Sub-Lords, Ashtakavarga & Vimshottari Dasha Timing',
+      investigationStrategy:
+        params.deepAudit
+          ? 'Comprehensive multi-lens audit across R0–R3 chart slices, adversarial challenge, and K10 REFINE adjudication.'
+          : 'Adaptive domain-focused progressive retrieval (R0–R3) with strict K10 gating and MAV stopping.',
+      refinementPhilosophy:
+        'Adjudicate every structural claim against K10 evidence, preserve real contradictions, and respect birth-time precision.',
+      astrologyEntryRule: 'contextual_invite',
+      astrologicalMemoryMode: 'shared',
+      advisoryMode: 'esoteric_guide',
+      executionMode: councilExecutionMode,
+      defaultDepthOverride: params.deepAudit ? 'D4' : undefined,
+      verifyContradictions: true,
+      temperature: 0.45,
+      coreIdentityCapsule: promptBodies[normalizedExpertSlug] || '',
+      characterVoiceBlock: buildChatStyleInstruction(guideCfg.chat_style, { isCouncil: true }),
+      chatStyle: guideCfg.chat_style,
+      chartAccess: {
+        vedic: astroTradition === 'vedic',
+        western: astroTradition === 'western',
+        tarot: false,
+        numerology: false,
+        past_life: false,
+        council_notes: true,
+      },
+      preferredCallName: params.preferredCallName ?? null,
+      responseLength,
+      toneMode,
+      outputSlug: params.outputSlug,
+      languageSlug: params.languageSlug,
+      turnCount: activeHistory.length,
+    };
+
+    const councilStageModels = {
+      ...runtime.stageModels,
+      ...(astroModelOverride
+        ? {
+            investigation: astroModelOverride,
+            counter_analysis: astroModelOverride,
+            refine: astroModelOverride,
+            response_synthesis: astroModelOverride,
+          }
+        : {}),
+    };
+
+    const orchResult = await executeO01O12Orchestration({
+      actorUserId: params.userId,
+      actorIsAdmin: Boolean(params.adminPreview),
+      profile: params.profile,
+      extraProfiles: params.extraProfiles,
+      userPrompt: finalUserText,
+      historyMessages: historyOpenRouterMessages,
+      technicalDirective: params.technicalDirective,
+      policy: councilPolicy,
+      stageModels: councilStageModels,
+      maxOutputTokens: vedicBaseTokens,
+      engineOverrides,
+      stage1Decision: resolvedDecision,
+      stage2Pkg,
+      legacyChartContextText: stage2Pkg.renderedPromptContext,
+      gocharFeedText: gocharWithLocation || null,
+      profileMemoryText: memoryText,
+      abortSignal: params.abortSignal,
+      onStatus: params.onStatus,
+      onChunk: params.onChunk,
+    });
+
+    const billingWeights = params.deepAudit
+      ? {
+          ...pricingConfig.chat_billing,
+          min_credits_per_reply: Math.max(pricingConfig.chat_billing.min_credits_per_reply * 2, 50),
+          max_credits_per_reply: pricingConfig.chat_billing.max_credits_per_reply * 2,
+        }
+      : pricingConfig.chat_billing;
+
+    const creditsCharged = orchResult.leakIntercepted
+      ? 0
+      : calculateCreditsFromUsage(
+          orchResult.tokensIn,
+          orchResult.tokensOut,
+          orchResult.fullText,
+          billingWeights
+        );
+
+    return {
+      fullText: orchResult.fullText,
+      techBreakdown: orchResult.techBreakdown || null,
+      timingWidgets: stage2Pkg.timingWidgets,
+      tokensIn: orchResult.tokensIn,
+      tokensOut: orchResult.tokensOut,
+      creditsCharged,
+      aborted: orchResult.aborted,
+      leakIntercepted: orchResult.leakIntercepted,
+      pendingProfile: null,
+      suggestions: null,
+      vedicMeta: {
+        ...councilPromptBuilt.meta,
+        isDeepAudit: Boolean(params.deepAudit),
+      },
+      stage2Pkg,
+      renderStyle: guideCfg.chat_style,
+      orchestrationTelemetry: orchResult.telemetry,
+      entityCitations: orchResult.citations,
+      bridgeStatus: orchResult.telemetry.bridgeStatus,
+      legacyFallbackUsed: orchResult.telemetry.legacyFallbackUsed,
+    };
+  }
+
+  // Converge non-attachment Companion turns onto shared O01–O12 Orchestration Runtime
+  if (activePillar === 'companion' && (!params.attachments || params.attachments.length === 0)) {
+    const builtComp = await buildCompanionSystemPromptAsync({
+      preset: params.companionPreset || null,
+      persona: activeCompanionPersona,
+      languageSlug: params.languageSlug,
+      preferredCallName: params.preferredCallName,
+      turnCount: activeHistory.length,
+      memorySnippets: params.conversation.use_full_profile_memory
+        ? params.scopeMemoryContext
+        : null,
+      bond: params.companionBond || null,
+      crossThreadSnippets: params.companionCrossThreadSummary || null,
+      councilReadingNotesText: params.councilReadingNotesText || null,
+      userDefaultProfile: params.profile,
+      userPrompt: params.userPrompt,
+      historyMessages: activeHistory,
+      companionChatMode:
+        params.companionChatMode ?? params.conversation.companion_chat_mode ?? null,
+      referrableCompanions: params.referrableCompanions,
+      clientLocalHour: params.clientLocalHour,
+      adminPreview: params.adminPreview,
+    });
+
+    if (builtComp.tarotSpread && builtComp.tarotSpread.cards.length > 0) {
+      params.onTarotSpread?.(builtComp.tarotSpread);
     }
 
-    let rawAccumulated = '';
-    let flushedLength = 0;
-    let leakIntercepted = false;
-    let hiddenBreakdownHoldStarted = false;
-    const HOLD_BACK_CHARS = 72;
-    const allowedTimingWidgetIds = new Set(
-      (stage2Pkg.timingWidgets || []).map((w) => w.id)
+    const rawCompanionTokenCap =
+      params.companionPreset?.max_output_tokens ?? activeCompanionPersona?.max_output_tokens;
+    const companionPresetTokens =
+      typeof rawCompanionTokenCap === 'number' && rawCompanionTokenCap >= 300
+        ? Math.round(rawCompanionTokenCap)
+        : null;
+    const companionGroupTokens =
+      builtComp.capabilities &&
+      typeof engineOverrides.companion_group_configs?.[builtComp.capabilities.companion_group]
+        ?.default_max_output_tokens === 'number' &&
+      engineOverrides.companion_group_configs[builtComp.capabilities.companion_group]!
+        .default_max_output_tokens! >= 300
+        ? Math.round(
+            engineOverrides.companion_group_configs[builtComp.capabilities.companion_group]!
+              .default_max_output_tokens!
+          )
+        : null;
+    const companionMaxOutputTokens =
+      companionPresetTokens ??
+      companionGroupTokens ??
+      Math.max(
+        runtime.tokenLimits.companion_detailed || builtComp.capabilities?.max_output_tokens || 3200,
+        2800
+      );
+
+    const hasChartData = Boolean(
+      params.profile?.chart_json || params.profile?.chart_text_context?.trim()
+    );
+    const verifiedTurn = applyCompanionTurnVerification({
+      userText: finalUserText,
+      verificationMode: builtComp.verificationMode,
+      capabilities: builtComp.capabilities,
+      invitedEsoteric: builtComp.invitedEsoteric,
+      hasChartData,
+      engineOverrides,
+    });
+    const verificationModifierText =
+      verifiedTurn.userText.length > finalUserText.length
+        ? verifiedTurn.userText.slice(finalUserText.length).trim()
+        : null;
+
+    const {
+      policy,
+      livingContextText,
+      legacyChartContextText,
+      extraCompanionContextText,
+    } = buildOrchestrationPolicyFromCompanion({
+      preset: params.companionPreset || null,
+      persona: activeCompanionPersona,
+      built: builtComp,
+      preferredCallName: params.preferredCallName,
+      responseLength,
+      toneMode,
+      outputSlug: params.outputSlug,
+      languageSlug: params.languageSlug,
+      turnCount: activeHistory.length,
+      companionChatMode:
+        params.companionChatMode ?? params.conversation.companion_chat_mode ?? null,
+      hasChart: hasChartData,
+      verificationModifierText,
+    });
+
+    const companionModel =
+      builtComp.modelOverride || runtime.consultationModel || getConsultationModel();
+    const companionStageModels = {
+      ...runtime.stageModels,
+      ...(builtComp.modelOverride
+        ? {
+            investigation: builtComp.modelOverride,
+            counter_analysis: builtComp.modelOverride,
+            refine: builtComp.modelOverride,
+            response_synthesis: builtComp.modelOverride,
+          }
+        : {}),
+    };
+
+    const orchResult = await executeO01O12Orchestration({
+      actorUserId: params.userId,
+      actorIsAdmin: Boolean(params.adminPreview),
+      profile: params.profile,
+      extraProfiles: params.extraProfiles,
+      userPrompt: finalUserText,
+      historyMessages: historyOpenRouterMessages,
+      policy,
+      stageModels: companionStageModels,
+      maxOutputTokens: companionMaxOutputTokens,
+      engineOverrides,
+      livingContextText,
+      legacyChartContextText,
+      extraCompanionContextText,
+      companionChatMode:
+        params.companionChatMode ?? params.conversation.companion_chat_mode ?? null,
+      abortSignal: params.abortSignal,
+      onStatus: params.onStatus,
+      onChunk: params.onChunk,
+    });
+
+    const extractedHidden = extractHiddenDirectives(
+      orchResult.rawText || orchResult.fullText,
+      undefined,
+      params.referrableCompanions
     );
 
-    try {
-      const handlePathAChunk = (chunkText: string) => {
-        if (leakIntercepted) return;
-        rawAccumulated += chunkText;
-        if (containsInternalPromptLeak(rawAccumulated)) {
-          leakIntercepted = true;
-          pathAAbortController.abort();
-          return;
-        }
-        if (hiddenBreakdownHoldStarted) return;
-
-        const breakdownIdx = rawAccumulated.search(/<<<TECH_BREAKDOWN/i);
-        if (breakdownIdx !== -1) {
-          if (breakdownIdx > flushedLength) {
-            const beforeTag = sanitizeVedicProse(
-              rawAccumulated.slice(flushedLength, breakdownIdx).replace(/\s+$/, ''),
-              allowedTimingWidgetIds
-            );
-            if (beforeTag) params.onChunk(beforeTag);
-            flushedLength = breakdownIdx;
-          }
-          hiddenBreakdownHoldStarted = true;
-          return;
-        }
-
-        let safeEnd = rawAccumulated.length - HOLD_BACK_CHARS;
-        if (safeEnd > flushedLength) {
-          const tentative = rawAccumulated.slice(flushedLength, safeEnd);
-          const trailingNative = /\b(?:the|a)(?:\s+native['’]?s?)?$/i.exec(tentative);
-          if (trailingNative) {
-            safeEnd -= trailingNative[0].length;
-          } else {
-            const trailingMarker =
-              /(?:^|\r?\n)[ \t]*(?::{1,3}[a-zA-Z0-9_-]*|(?:prediction|ediction|analysis)\b[ \t]*[:\-]?|\[(?:CONFIDENCE|FOLLOWUP)[^\]]*)|\[\[?TIMING_BAR[^\]]*$/i.exec(
-                tentative
-              );
-            if (trailingMarker) {
-              safeEnd -= trailingMarker[0].length;
-            }
-          }
-          if (safeEnd > flushedLength) {
-            const toEmit = sanitizeVedicProse(
-              rawAccumulated.slice(flushedLength, safeEnd),
-              allowedTimingWidgetIds
-            );
-            flushedLength = safeEnd;
-            if (toEmit) params.onChunk(toEmit);
-          }
-        }
+    let companionTelemetryPayload: CompanionPipelineTelemetryPayload | null = null;
+    if (await isPipelineLoggingEnabled()) {
+      companionTelemetryPayload = {
+        ...builtComp.telemetry,
+        appliedVerificationMode: verifiedTurn.appliedMode,
+        executionMode: orchResult.telemetry.executionMode,
+        defaultDepth: orchResult.telemetry.depth,
+        modelId: companionModel,
+        maxOutputTokens: companionMaxOutputTokens,
+        systemPromptPreview: capTelemetryPreview(builtComp.systemInstruction),
+        analyticalStages: orchResult.telemetry.stageTelemetry.map((st, idx) => ({
+          stage: idx + 1,
+          key: st.stageKey,
+          label: st.label,
+          status: st.status,
+          latencyMs: st.latencyMs,
+          tokensIn: st.tokensIn,
+          tokensOut: st.tokensOut,
+          modelUsed: st.modelUsed ?? null,
+          notes: st.notes,
+        })),
+        o12Telemetry: orchResult.telemetry,
+        authorizedEntityRefs: orchResult.citations,
       };
-
-      const pathAUserText = appendTurnVerificationModifier(
-        finalUserText,
-        astroTradition,
-        engineOverrides
-      );
-
-      const streamResult = await streamOpenRouterCompletion({
-        model: vedicModel,
-        system: pathAPrompt.systemInstruction,
-        messages: [
-          ...historyOpenRouterMessages,
-          { role: 'user', content: pathAUserText },
-        ],
-        maxTokens: vedicBaseTokens,
-        abortSignal: pathAAbortController.signal,
-        onChunk: handlePathAChunk,
-      });
-
-      let contTokensIn = 0;
-      let contTokensOut = 0;
-      let contAborted = false;
-      if (
-        streamResult.finishReason === 'length' &&
-        !streamResult.aborted &&
-        !leakIntercepted &&
-        !hiddenBreakdownHoldStarted &&
-        rawAccumulated.trim().length > 0 &&
-        !/[.!?)"'\]\*\`]\s*$/.test(rawAccumulated)
-      ) {
-        const contResult = await streamOpenRouterCompletion({
-          model: vedicModel,
-          system: pathAPrompt.systemInstruction,
-          messages: [
-            ...historyOpenRouterMessages,
-            { role: 'user', content: pathAUserText },
-            { role: 'assistant', content: rawAccumulated },
-            {
-              role: 'user',
-              content:
-                'Continue seamlessly from your exact last word to finish this sentence and complete your reading cleanly without repeating anything already written.',
-            },
-          ],
-          maxTokens: 1800,
-          abortSignal: pathAAbortController.signal,
-          onChunk: handlePathAChunk,
-        });
-        contTokensIn = contResult.tokensIn;
-        contTokensOut = contResult.tokensOut;
-        contAborted = contResult.aborted;
-      }
-
-      const totalTokensIn = streamResult.tokensIn + contTokensIn;
-      const totalTokensOut = streamResult.tokensOut + contTokensOut;
-
-      if (leakIntercepted || containsInternalPromptLeak(rawAccumulated)) {
-        return {
-          fullText: PROMPT_EXTRACTION_REFUSAL,
-          techBreakdown: null,
-          tokensIn: totalTokensIn,
-          tokensOut: totalTokensOut,
-          creditsCharged: 0,
-          aborted: false,
-          leakIntercepted: true,
-          pendingProfile: null,
-          suggestions: null,
-          vedicMeta: pathAPrompt.meta,
-          renderStyle: guideCfg.chat_style,
-        };
-      }
-
-      const extractedAccumulated = extractTechBreakdown(rawAccumulated);
-      if (!hiddenBreakdownHoldStarted && extractedAccumulated.mainText.length > flushedLength) {
-        const remaining = sanitizeVedicProse(
-          extractedAccumulated.mainText.slice(flushedLength),
-          allowedTimingWidgetIds
-        );
-        flushedLength = extractedAccumulated.mainText.length;
-        if (remaining) params.onChunk(remaining);
-      }
-
-      const extractedFinal = extractTechBreakdown(rawAccumulated.trim());
-      const sanitized = sanitizeAssistantOutput(
-        extractedFinal.mainText,
-        allowedTimingWidgetIds
-      );
-      if (sanitized.leaked) {
-        return {
-          fullText: sanitized.text,
-          techBreakdown: null,
-          tokensIn: totalTokensIn,
-          tokensOut: totalTokensOut,
-          creditsCharged: 0,
-          aborted: false,
-          leakIntercepted: true,
-          pendingProfile: null,
-          suggestions: null,
-          vedicMeta: pathAPrompt.meta,
-          renderStyle: guideCfg.chat_style,
-        };
-      }
-
-      let safeBreakdown: string | null = null;
-      if (extractedFinal.techBreakdown) {
-        const bdSanitized = sanitizeAssistantOutput(extractedFinal.techBreakdown);
-        if (!bdSanitized.leaked && bdSanitized.text.trim()) {
-          safeBreakdown = bdSanitized.text.trim();
-        }
-      }
-
-      const creditsCharged = calculateCreditsFromUsage(
-        totalTokensIn,
-        totalTokensOut,
-        sanitized.text,
-        pricingConfig.chat_billing
-      );
-
-      return {
-        fullText: sanitized.text,
-        techBreakdown: safeBreakdown,
-        timingWidgets: stage2Pkg.timingWidgets,
-        tokensIn: totalTokensIn,
-        tokensOut: totalTokensOut,
-        creditsCharged,
-        aborted: (streamResult.aborted || contAborted) && !leakIntercepted,
-        leakIntercepted: false,
-        pendingProfile: null,
-        suggestions: null,
-        vedicMeta: pathAPrompt.meta,
-        stage2Pkg,
-        renderStyle: guideCfg.chat_style,
-      };
-    } finally {
-      params.abortSignal.removeEventListener('abort', forwardPathAAbort);
     }
+
+    const creditsCharged = orchResult.leakIntercepted
+      ? 0
+      : calculateCreditsFromUsage(
+          orchResult.tokensIn,
+          orchResult.tokensOut,
+          orchResult.fullText,
+          pricingConfig.chat_billing
+        );
+
+    return {
+      fullText: orchResult.fullText,
+      techBreakdown: orchResult.techBreakdown || null,
+      tarotSpread: orchResult.aborted ? null : builtComp.tarotSpread || null,
+      tokensIn: orchResult.tokensIn,
+      tokensOut: orchResult.tokensOut,
+      creditsCharged,
+      aborted: orchResult.aborted,
+      leakIntercepted: orchResult.leakIntercepted,
+      pendingProfile: null,
+      suggestions: null,
+      referral:
+        orchResult.aborted || orchResult.leakIntercepted
+          ? null
+          : extractedHidden.referral,
+      renderStyle: builtComp.chatStyle,
+      companionTelemetry: companionTelemetryPayload,
+      orchestrationTelemetry: orchResult.telemetry,
+      entityCitations: orchResult.citations,
+      bridgeStatus: orchResult.telemetry.bridgeStatus,
+      legacyFallbackUsed: orchResult.telemetry.legacyFallbackUsed,
+      isolatedCompanionAnalyticalNotes:
+        orchResult.memoryExtraction.isolatedCompanionAnalyticalNotes,
+    };
   }
 
   let systemInstructionWithDynamic = '';

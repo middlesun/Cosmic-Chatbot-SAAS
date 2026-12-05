@@ -13,6 +13,8 @@ import {
   normalizePersonalityV2,
   type AiIdentityDisclosureMode,
   type AstrologyEntryRule,
+  type CompanionAnalyticalDepth,
+  type CompanionAnalyticalExecutionMode,
   type CompanionAstrologicalMemoryMode,
   type CompanionPersonalityV2,
   type CompanionVerificationMode,
@@ -20,6 +22,8 @@ import {
 import {
   ACTIVE_SKILL_LEVEL_OPTIONS,
   AI_DISCLOSURE_OPTIONS,
+  ANALYTICAL_DEPTH_OPTIONS,
+  ANALYTICAL_EXECUTION_MODE_OPTIONS,
   ASTROLOGICAL_MEMORY_MODE_OPTIONS,
   ASTROLOGY_ENTRY_RULE_OPTIONS,
   CHART_ACCESS_TOGGLES,
@@ -330,6 +334,64 @@ const CompanionSpecialistRulesTab: React.FC<CompanionSpecialistRulesTabProps> = 
                 ASTROLOGICAL_MEMORY_MODE_OPTIONS.find(
                   (o) => o.value === (v2.astrological_memory_mode || 'independent')
                 ) || ASTROLOGICAL_MEMORY_MODE_OPTIONS[0]
+              ).description}
+            </p>
+          </div>
+
+          <div className="space-y-1.5">
+            <span className="text-xs font-medium text-[#5C5449]">
+              Analytical Execution Mode (O01–O12)
+            </span>
+            <CustomSelect
+              value={v2.analytical_execution?.mode || 'single_pass'}
+              onChange={(val) =>
+                updateV2((prevV2) => ({
+                  ...prevV2,
+                  analytical_execution: {
+                    ...(prevV2.analytical_execution || {}),
+                    mode: val as CompanionAnalyticalExecutionMode,
+                  },
+                }))
+              }
+              ariaLabel="Companion analytical execution mode"
+              surface="elevated"
+              className="w-full"
+              options={ANALYTICAL_EXECUTION_MODE_OPTIONS}
+            />
+            <p className="text-[11px] text-[#8B8275]">
+              {(
+                ANALYTICAL_EXECUTION_MODE_OPTIONS.find(
+                  (o) => o.value === (v2.analytical_execution?.mode || 'single_pass')
+                ) || ANALYTICAL_EXECUTION_MODE_OPTIONS[0]
+              ).description}
+            </p>
+          </div>
+
+          <div className="space-y-1.5">
+            <span className="text-xs font-medium text-[#5C5449]">
+              Default Investigation Depth Ceiling (D0–D5)
+            </span>
+            <CustomSelect
+              value={v2.analytical_execution?.default_depth || ''}
+              onChange={(val) =>
+                updateV2((prevV2) => ({
+                  ...prevV2,
+                  analytical_execution: {
+                    ...(prevV2.analytical_execution || {}),
+                    default_depth: val ? (val as CompanionAnalyticalDepth) : undefined,
+                  },
+                }))
+              }
+              ariaLabel="Companion default investigation depth"
+              surface="elevated"
+              className="w-full"
+              options={ANALYTICAL_DEPTH_OPTIONS}
+            />
+            <p className="text-[11px] text-[#8B8275]">
+              {(
+                ANALYTICAL_DEPTH_OPTIONS.find(
+                  (o) => o.value === (v2.analytical_execution?.default_depth || '')
+                ) || ANALYTICAL_DEPTH_OPTIONS[0]
               ).description}
             </p>
           </div>
