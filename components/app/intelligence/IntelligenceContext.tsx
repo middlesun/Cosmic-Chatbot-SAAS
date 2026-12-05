@@ -15,6 +15,80 @@ import type {
   LabProviderDiffReportClient,
   LineageInspectionPayloadClient,
 } from './intelligenceTypes';
+import {
+  DEFAULT_WORKSTATION_STATE,
+  fromSavedWorkspaceConfig,
+  getInvestigativePresetById,
+  MAX_SAVED_WORKSPACES,
+  serializeWorkspaceConfigFingerprint,
+  toSavedWorkspaceConfig,
+  WORKSPACE_LAYOUT_VERSION,
+  type SavedWorkspaceConfig,
+  type SavedWorkspaceRecord,
+  type WorkstationState,
+} from './workstationPresets';
+
+const WORKSTATION_STATE_STORAGE_KEY = 'cc_ci_workstation_state_v1';
+const WORKSTATION_META_STORAGE_KEY = 'cc_ci_active_workspace_meta_v1';
+
+interface StoredWorkspaceMeta {
+  activeWorkspaceId: string | null;
+  activePresetId: string | null;
+}
+
+export interface WorkspaceMutationResult {
+  ok: boolean;
+  workspace?: SavedWorkspaceRecord;
+  error?: string;
+  requiresAuth?: boolean;
+  limitReached?: boolean;
+}
+
+export type WorkspacesModalInitialTab = 'saved' | 'presets' | 'save-as';
+
+function readInitialWorkstationState(): WorkstationState {
+  if (typeof window === 'undefined') return DEFAULT_WORKSTATION_STATE;
+  try {
+    const raw = localStorage.getItem(WORKSTATION_STATE_STORAGE_KEY);
+    if (!raw) return DEFAULT_WORKSTATION_STATE;
+    const parsed = JSON.parse(raw) as Partial<SavedWorkspaceConfig & WorkstationState>;
+    if (
+      Array.isArray(parsed.columns) &&
+      parsed.columns.length > 0 &&
+      parsed.panelsById &&
+      typeof parsed.panelsById === 'object'
+    ) {
+      return fromSavedWorkspaceConfig({
+        columns: parsed.columns,
+        panelsById: parsed.panelsById,
+        syncDefaults: parsed.syncDefaults,
+        compareConfig: parsed.compareConfig,
+        panelCount: Object.keys(parsed.panelsById).length,
+        columnCount: parsed.columns.length,
+      });
+    }
+  } catch {
+    // ignore corrupt draft
+  }
+  return DEFAULT_WORKSTATION_STATE;
+}
+
+function readInitialWorkspaceMeta(): StoredWorkspaceMeta {
+  if (typeof window === 'undefined') {
+    return { activeWorkspaceId: null, activePresetId: null };
+  }
+  try {
+    const raw = localStorage.getItem(WORKSTATION_META_STORAGE_KEY);
+    if (!raw) return { activeWorkspaceId: null, activePresetId: null };
+    const parsed = JSON.parse(raw) as Partial<StoredWorkspaceMeta>;
+    return {
+      activeWorkspaceId: typeof parsed.activeWorkspaceId === 'string' ? parsed.activeWorkspaceId : null,
+      activePresetId: typeof parsed.activePresetId === 'string' ? parsed.activePresetId : null,
+    };
+  } catch {
+    return { activeWorkspaceId: null, activePresetId: null };
+  }
+}
 
 interface IntelligenceContextValue {
   profiles: IntelligenceProfileMeta[];
@@ -70,6 +144,45 @@ interface IntelligenceContextValue {
   setFontSize: (mode: 'small' | 'medium' | 'large') => void;
   isWorkstationMode: boolean;
   setIsWorkstationMode: (val: boolean) => void;
+
+  // Phase 5: Profile-independent Workstation Canvas & Saved Custom Workspaces (max 20)
+  workstationState: WorkstationState;
+  updateWorkstationState: (
+    updater: WorkstationState | ((prev: WorkstationState) => WorkstationState)
+  ) => void;
+  resetWorkstationState: () => void;
+  savedWorkspaces: SavedWorkspaceRecord[];
+  savedWorkspacesLimit: number;
+  loadingSavedWorkspaces: boolean;
+  savingWorkspace: boolean;
+  savedWorkspacesError: string | null;
+  activeWorkspaceId: string | null;
+  activePresetId: string | null;
+  activeWorkspaceName: string;
+  isWorkspaceDirty: boolean;
+  workspacesModalOpen: boolean;
+  workspacesModalTab: WorkspacesModalInitialTab;
+  openWorkspacesModal: (tab?: WorkspacesModalInitialTab) => void;
+  closeWorkspacesModal: () => void;
+  loadSavedWorkspaces: () => Promise<void>;
+  applyWorkspacePreset: (presetId: string) => void;
+  loadSavedWorkspace: (workspaceId: string) => void;
+  saveCurrentWorkspaceAsNew: (
+    name: string,
+    description?: string,
+    overrideConfig?: SavedWorkspaceConfig
+  ) => Promise<WorkspaceMutationResult>;
+  overwriteSavedWorkspace: (
+    workspaceId: string,
+    overrides?: { name?: string; description?: string }
+  ) => Promise<WorkspaceMutationResult>;
+  renameSavedWorkspace: (
+    workspaceId: string,
+    name: string,
+    description?: string
+  ) => Promise<WorkspaceMutationResult>;
+  duplicateSavedWorkspace: (workspaceId: string) => Promise<WorkspaceMutationResult>;
+  deleteSavedWorkspace: (workspaceId: string) => Promise<WorkspaceMutationResult>;
 }
 
 const IntelligenceContext = createContext<IntelligenceContextValue | undefined>(undefined);
@@ -148,6 +261,516 @@ export const IntelligenceProvider: React.FC<{
     } catch {}
   }, [isWorkstationMode]);
 
+  // ─── Phase 5: Workstation Layout & Account-Level Saved Workspaces ──────────
+  const initialMeta = useMemo(() => readInitialWorkspaceMeta(), []);
+  const [workstationState, setWorkstationState] = useState<WorkstationState>(readInitialWorkstationState);
+  const [savedWorkspaces, setSavedWorkspaces] = useState<SavedWorkspaceRecord[]>([]);
+  const [savedWorkspacesLimit, setSavedWorkspacesLimit] = useState<number>(MAX_SAVED_WORKSPACES);
+  const [loadingSavedWorkspaces, setLoadingSavedWorkspaces] = useState<boolean>(false);
+  const [savingWorkspace, setSavingWorkspace] = useState<boolean>(false);
+  const [savedWorkspacesError, setSavedWorkspacesError] = useState<string | null>(null);
+  const [activeWorkspaceId, setActiveWorkspaceId] = useState<string | null>(initialMeta.activeWorkspaceId);
+  const [activePresetId, setActivePresetId] = useState<string | null>(initialMeta.activePresetId);
+  const [workspacesModalOpen, setWorkspacesModalOpen] = useState<boolean>(false);
+  const [workspacesModalTab, setWorkspacesModalTab] = useState<WorkspacesModalInitialTab>('saved');
+
+  // Persist active workstation draft & meta in localStorage (profile-independent!)
+  useEffect(() => {
+    try {
+      const clean = toSavedWorkspaceConfig(workstationState);
+      localStorage.setItem(WORKSTATION_STATE_STORAGE_KEY, JSON.stringify(clean));
+    } catch {}
+  }, [workstationState]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        WORKSTATION_META_STORAGE_KEY,
+        JSON.stringify({ activeWorkspaceId, activePresetId })
+      );
+    } catch {}
+  }, [activeWorkspaceId, activePresetId]);
+
+  const updateWorkstationState = useCallback(
+    (updater: WorkstationState | ((prev: WorkstationState) => WorkstationState)) => {
+      setWorkstationState((prev) => (typeof updater === 'function' ? updater(prev) : updater));
+    },
+    []
+  );
+
+  const resetWorkstationState = useCallback(() => {
+    setWorkstationState(
+      JSON.parse(JSON.stringify(DEFAULT_WORKSTATION_STATE)) as WorkstationState
+    );
+    setActiveWorkspaceId(null);
+    setActivePresetId(null);
+  }, []);
+
+  const openWorkspacesModal = useCallback((tab?: WorkspacesModalInitialTab) => {
+    if (tab) {
+      setWorkspacesModalTab(tab);
+    } else {
+      setWorkspacesModalTab(isPreviewMode ? 'presets' : 'saved');
+    }
+    setWorkspacesModalOpen(true);
+  }, [isPreviewMode]);
+
+  const closeWorkspacesModal = useCallback(() => {
+    setWorkspacesModalOpen(false);
+  }, []);
+
+  const buildCurrentSavedConfig = useCallback((): SavedWorkspaceConfig => {
+    return toSavedWorkspaceConfig({
+      ...workstationState,
+      syncDefaults: {
+        houseFrame,
+        timeHorizonPreset,
+      },
+      compareConfig: {
+        entities: comparedEntities.slice(0, 3),
+        ...(workstationState.compareConfig?.mode
+          ? { mode: workstationState.compareConfig.mode }
+          : {}),
+      },
+    });
+  }, [comparedEntities, houseFrame, timeHorizonPreset, workstationState]);
+
+  const loadSavedWorkspaces = useCallback(async () => {
+    if (isPreviewMode) {
+      setSavedWorkspaces([]);
+      setSavedWorkspacesError(null);
+      setLoadingSavedWorkspaces(false);
+      return;
+    }
+
+    setLoadingSavedWorkspaces(true);
+    setSavedWorkspacesError(null);
+    try {
+      const token = await getAccessToken();
+      if (!token) {
+        setSavedWorkspaces([]);
+        setLoadingSavedWorkspaces(false);
+        return;
+      }
+      const res = await fetch('/api/intelligence/workspaces', {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setSavedWorkspacesError(json.error || `Unable to load saved workspaces (${res.status}).`);
+        return;
+      }
+      const list = Array.isArray(json.workspaces)
+        ? (json.workspaces as SavedWorkspaceRecord[])
+        : [];
+      setSavedWorkspaces(list);
+      if (typeof json.maxLimit === 'number' && json.maxLimit > 0) {
+        setSavedWorkspacesLimit(json.maxLimit);
+      }
+      setActiveWorkspaceId((prevId) => {
+        if (!prevId) return null;
+        return list.some((w) => w.id === prevId) ? prevId : null;
+      });
+      setSavedWorkspacesError(null);
+    } catch {
+      setSavedWorkspacesError('Network error loading saved workspaces.');
+    } finally {
+      setLoadingSavedWorkspaces(false);
+    }
+  }, [getAccessToken, isPreviewMode]);
+
+  useEffect(() => {
+    void loadSavedWorkspaces();
+  }, [loadSavedWorkspaces]);
+
+  const applyWorkspacePreset = useCallback((presetId: string) => {
+    const preset = getInvestigativePresetById(presetId);
+    if (!preset) return;
+    const nextState = fromSavedWorkspaceConfig(preset.config);
+    setWorkstationState(nextState);
+    if (nextState.syncDefaults?.houseFrame) {
+      setHouseFrame(nextState.syncDefaults.houseFrame);
+    }
+    if (nextState.syncDefaults?.timeHorizonPreset) {
+      setTimeHorizonPreset(nextState.syncDefaults.timeHorizonPreset);
+    }
+    if (Array.isArray(nextState.compareConfig?.entities)) {
+      setComparedEntitiesState(nextState.compareConfig.entities.slice(0, 3));
+    }
+    setActiveWorkspaceId(null);
+    setActivePresetId(preset.id);
+    setIsWorkstationMode(true);
+  }, []);
+
+  const loadSavedWorkspace = useCallback(
+    (workspaceId: string) => {
+      const target = savedWorkspaces.find((w) => w.id === workspaceId);
+      if (!target) return;
+      const nextState = fromSavedWorkspaceConfig(target.config_json);
+      setWorkstationState(nextState);
+      if (nextState.syncDefaults?.houseFrame) {
+        setHouseFrame(nextState.syncDefaults.houseFrame);
+      }
+      if (nextState.syncDefaults?.timeHorizonPreset) {
+        setTimeHorizonPreset(nextState.syncDefaults.timeHorizonPreset);
+      }
+      if (Array.isArray(nextState.compareConfig?.entities)) {
+        setComparedEntitiesState(nextState.compareConfig.entities.slice(0, 3));
+      }
+      setActiveWorkspaceId(target.id);
+      setActivePresetId(null);
+      setIsWorkstationMode(true);
+    },
+    [savedWorkspaces]
+  );
+
+  const saveCurrentWorkspaceAsNew = useCallback(
+    async (
+      name: string,
+      description = '',
+      overrideConfig?: SavedWorkspaceConfig
+    ): Promise<WorkspaceMutationResult> => {
+      if (isPreviewMode) {
+        return {
+          ok: false,
+          requiresAuth: true,
+          error: 'Sign in to save custom workspaces to your account.',
+        };
+      }
+      const trimmedName = name.trim();
+      if (!trimmedName) {
+        return { ok: false, error: 'Please enter a workspace name.' };
+      }
+      if (savedWorkspaces.length >= savedWorkspacesLimit) {
+        return {
+          ok: false,
+          limitReached: true,
+          error: `You have reached the maximum of ${savedWorkspacesLimit} saved workspaces. Update or delete an existing workspace first.`,
+        };
+      }
+
+      setSavingWorkspace(true);
+      setSavedWorkspacesError(null);
+      try {
+        const token = await getAccessToken();
+        if (!token) {
+          return {
+            ok: false,
+            requiresAuth: true,
+            error: 'Please sign in to save custom workspaces.',
+          };
+        }
+        const configToSave = overrideConfig
+          ? toSavedWorkspaceConfig(fromSavedWorkspaceConfig(overrideConfig))
+          : buildCurrentSavedConfig();
+
+        const res = await fetch('/api/intelligence/workspaces', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            name: trimmedName,
+            description: description.trim(),
+            layout_version: WORKSPACE_LAYOUT_VERSION,
+            config_json: configToSave,
+          }),
+        });
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          const msg = json.error || `Unable to save workspace (${res.status}).`;
+          setSavedWorkspacesError(msg);
+          return {
+            ok: false,
+            error: msg,
+            limitReached: res.status === 409 || json.code === 'WORKSPACE_LIMIT_REACHED',
+          };
+        }
+        const created = json.workspace as SavedWorkspaceRecord;
+        setSavedWorkspaces((prev) => [created, ...prev.filter((w) => w.id !== created.id)]);
+        if (!overrideConfig) {
+          setActiveWorkspaceId(created.id);
+          setActivePresetId(null);
+          setWorkstationState(fromSavedWorkspaceConfig(created.config_json));
+        }
+        return { ok: true, workspace: created };
+      } catch {
+        const msg = 'Network error saving workspace.';
+        setSavedWorkspacesError(msg);
+        return { ok: false, error: msg };
+      } finally {
+        setSavingWorkspace(false);
+      }
+    },
+    [
+      buildCurrentSavedConfig,
+      getAccessToken,
+      isPreviewMode,
+      savedWorkspaces.length,
+      savedWorkspacesLimit,
+    ]
+  );
+
+  const overwriteSavedWorkspace = useCallback(
+    async (
+      workspaceId: string,
+      overrides?: { name?: string; description?: string }
+    ): Promise<WorkspaceMutationResult> => {
+      if (isPreviewMode) {
+        return {
+          ok: false,
+          requiresAuth: true,
+          error: 'Sign in to update saved workspaces.',
+        };
+      }
+      setSavingWorkspace(true);
+      setSavedWorkspacesError(null);
+      try {
+        const token = await getAccessToken();
+        if (!token) {
+          return {
+            ok: false,
+            requiresAuth: true,
+            error: 'Please sign in to update saved workspaces.',
+          };
+        }
+        const configToSave = buildCurrentSavedConfig();
+        const payload: Record<string, unknown> = {
+          layout_version: WORKSPACE_LAYOUT_VERSION,
+          config_json: configToSave,
+        };
+        if (overrides?.name !== undefined) payload.name = overrides.name.trim();
+        if (overrides?.description !== undefined) payload.description = overrides.description.trim();
+
+        const res = await fetch(`/api/intelligence/workspaces/${encodeURIComponent(workspaceId)}`, {
+          method: 'PATCH',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify(payload),
+        });
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          const msg = json.error || `Unable to update workspace (${res.status}).`;
+          setSavedWorkspacesError(msg);
+          return { ok: false, error: msg };
+        }
+        const updated = json.workspace as SavedWorkspaceRecord;
+        setSavedWorkspaces((prev) => [
+          updated,
+          ...prev.filter((w) => w.id !== updated.id),
+        ]);
+        setActiveWorkspaceId(updated.id);
+        setActivePresetId(null);
+        setWorkstationState(fromSavedWorkspaceConfig(updated.config_json));
+        return { ok: true, workspace: updated };
+      } catch {
+        const msg = 'Network error updating workspace.';
+        setSavedWorkspacesError(msg);
+        return { ok: false, error: msg };
+      } finally {
+        setSavingWorkspace(false);
+      }
+    },
+    [buildCurrentSavedConfig, getAccessToken, isPreviewMode]
+  );
+
+  const renameSavedWorkspace = useCallback(
+    async (
+      workspaceId: string,
+      name: string,
+      description?: string
+    ): Promise<WorkspaceMutationResult> => {
+      if (isPreviewMode) {
+        return {
+          ok: false,
+          requiresAuth: true,
+          error: 'Sign in to rename saved workspaces.',
+        };
+      }
+      const trimmedName = name.trim();
+      if (!trimmedName) {
+        return { ok: false, error: 'Workspace name cannot be empty.' };
+      }
+      setSavingWorkspace(true);
+      setSavedWorkspacesError(null);
+      try {
+        const token = await getAccessToken();
+        if (!token) {
+          return {
+            ok: false,
+            requiresAuth: true,
+            error: 'Please sign in to rename saved workspaces.',
+          };
+        }
+        const payload: Record<string, unknown> = { name: trimmedName };
+        if (description !== undefined) payload.description = description.trim();
+
+        const res = await fetch(`/api/intelligence/workspaces/${encodeURIComponent(workspaceId)}`, {
+          method: 'PATCH',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify(payload),
+        });
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          const msg = json.error || `Unable to rename workspace (${res.status}).`;
+          setSavedWorkspacesError(msg);
+          return { ok: false, error: msg };
+        }
+        const updated = json.workspace as SavedWorkspaceRecord;
+        setSavedWorkspaces((prev) =>
+          prev.map((w) => (w.id === updated.id ? updated : w))
+        );
+        return { ok: true, workspace: updated };
+      } catch {
+        const msg = 'Network error renaming workspace.';
+        setSavedWorkspacesError(msg);
+        return { ok: false, error: msg };
+      } finally {
+        setSavingWorkspace(false);
+      }
+    },
+    [getAccessToken, isPreviewMode]
+  );
+
+  const duplicateSavedWorkspace = useCallback(
+    async (workspaceId: string): Promise<WorkspaceMutationResult> => {
+      if (isPreviewMode) {
+        return {
+          ok: false,
+          requiresAuth: true,
+          error: 'Sign in to duplicate saved workspaces.',
+        };
+      }
+      if (savedWorkspaces.length >= savedWorkspacesLimit) {
+        return {
+          ok: false,
+          limitReached: true,
+          error: `You have reached the maximum of ${savedWorkspacesLimit} saved workspaces. Delete an existing workspace before duplicating.`,
+        };
+      }
+      setSavingWorkspace(true);
+      setSavedWorkspacesError(null);
+      try {
+        const token = await getAccessToken();
+        if (!token) {
+          return {
+            ok: false,
+            requiresAuth: true,
+            error: 'Please sign in to duplicate saved workspaces.',
+          };
+        }
+        const res = await fetch('/api/intelligence/workspaces', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ sourceWorkspaceId: workspaceId }),
+        });
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          const msg = json.error || `Unable to duplicate workspace (${res.status}).`;
+          setSavedWorkspacesError(msg);
+          return {
+            ok: false,
+            error: msg,
+            limitReached: res.status === 409 || json.code === 'WORKSPACE_LIMIT_REACHED',
+          };
+        }
+        const created = json.workspace as SavedWorkspaceRecord;
+        setSavedWorkspaces((prev) => [created, ...prev]);
+        return { ok: true, workspace: created };
+      } catch {
+        const msg = 'Network error duplicating workspace.';
+        setSavedWorkspacesError(msg);
+        return { ok: false, error: msg };
+      } finally {
+        setSavingWorkspace(false);
+      }
+    },
+    [getAccessToken, isPreviewMode, savedWorkspaces.length, savedWorkspacesLimit]
+  );
+
+  const deleteSavedWorkspace = useCallback(
+    async (workspaceId: string): Promise<WorkspaceMutationResult> => {
+      if (isPreviewMode) {
+        return {
+          ok: false,
+          requiresAuth: true,
+          error: 'Sign in to delete saved workspaces.',
+        };
+      }
+      setSavingWorkspace(true);
+      setSavedWorkspacesError(null);
+      try {
+        const token = await getAccessToken();
+        if (!token) {
+          return {
+            ok: false,
+            requiresAuth: true,
+            error: 'Please sign in to delete saved workspaces.',
+          };
+        }
+        const res = await fetch(`/api/intelligence/workspaces/${encodeURIComponent(workspaceId)}`, {
+          method: 'DELETE',
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          const msg = json.error || `Unable to delete workspace (${res.status}).`;
+          setSavedWorkspacesError(msg);
+          return { ok: false, error: msg };
+        }
+        setSavedWorkspaces((prev) => prev.filter((w) => w.id !== workspaceId));
+        setActiveWorkspaceId((prev) => (prev === workspaceId ? null : prev));
+        return { ok: true };
+      } catch {
+        const msg = 'Network error deleting workspace.';
+        setSavedWorkspacesError(msg);
+        return { ok: false, error: msg };
+      } finally {
+        setSavingWorkspace(false);
+      }
+    },
+    [getAccessToken, isPreviewMode]
+  );
+
+  const activeSavedRecord = useMemo(
+    () => (activeWorkspaceId ? savedWorkspaces.find((w) => w.id === activeWorkspaceId) || null : null),
+    [activeWorkspaceId, savedWorkspaces]
+  );
+
+  const activePresetRecord = useMemo(
+    () => (activePresetId ? getInvestigativePresetById(activePresetId) : null),
+    [activePresetId]
+  );
+
+  const activeWorkspaceName = useMemo(() => {
+    if (activeSavedRecord) return activeSavedRecord.name;
+    if (activePresetRecord) return activePresetRecord.name;
+    return 'Custom Layout';
+  }, [activePresetRecord, activeSavedRecord]);
+
+  const isWorkspaceDirty = useMemo(() => {
+    const currentFp = serializeWorkspaceConfigFingerprint(buildCurrentSavedConfig());
+    if (activeSavedRecord) {
+      return currentFp !== serializeWorkspaceConfigFingerprint(activeSavedRecord.config_json);
+    }
+    if (activePresetRecord) {
+      return currentFp !== serializeWorkspaceConfigFingerprint(activePresetRecord.config);
+    }
+    return (
+      currentFp !==
+      serializeWorkspaceConfigFingerprint(toSavedWorkspaceConfig(DEFAULT_WORKSTATION_STATE))
+    );
+  }, [activePresetRecord, activeSavedRecord, buildCurrentSavedConfig]);
+
   const prevProfileIdRef = useRef<string>(activeProfileId);
 
   const setComparedEntities = useCallback((refs: string[]) => {
@@ -173,7 +796,8 @@ export const IntelligenceProvider: React.FC<{
     setComparedEntitiesState([]);
   }, []);
 
-  // Clear stale summary and comparative focus when switching to a different profile
+  // Clear stale summary and profile-local focus when switching profiles.
+  // Saved workspace layout & dynamic bindings remain strictly profile-independent!
   useEffect(() => {
     setSummary((prev) => {
       if (!activeProfileId) return null;
@@ -184,7 +808,6 @@ export const IntelligenceProvider: React.FC<{
     setRefreshError(null);
     if (prevProfileIdRef.current !== activeProfileId) {
       prevProfileIdRef.current = activeProfileId;
-      setComparedEntitiesState([]);
       setFocusedHouse(null);
       setFocusedDomain(null);
     }
@@ -646,6 +1269,30 @@ export const IntelligenceProvider: React.FC<{
       setFontSize,
       isWorkstationMode,
       setIsWorkstationMode,
+      workstationState,
+      updateWorkstationState,
+      resetWorkstationState,
+      savedWorkspaces,
+      savedWorkspacesLimit,
+      loadingSavedWorkspaces,
+      savingWorkspace,
+      savedWorkspacesError,
+      activeWorkspaceId,
+      activePresetId,
+      activeWorkspaceName,
+      isWorkspaceDirty,
+      workspacesModalOpen,
+      workspacesModalTab,
+      openWorkspacesModal,
+      closeWorkspacesModal,
+      loadSavedWorkspaces,
+      applyWorkspacePreset,
+      loadSavedWorkspace,
+      saveCurrentWorkspaceAsNew,
+      overwriteSavedWorkspace,
+      renameSavedWorkspace,
+      duplicateSavedWorkspace,
+      deleteSavedWorkspace,
     }),
     [
       profiles,
@@ -690,7 +1337,30 @@ export const IntelligenceProvider: React.FC<{
       fontSizeMode,
       setFontSize,
       isWorkstationMode,
-      setIsWorkstationMode,
+      workstationState,
+      updateWorkstationState,
+      resetWorkstationState,
+      savedWorkspaces,
+      savedWorkspacesLimit,
+      loadingSavedWorkspaces,
+      savingWorkspace,
+      savedWorkspacesError,
+      activeWorkspaceId,
+      activePresetId,
+      activeWorkspaceName,
+      isWorkspaceDirty,
+      workspacesModalOpen,
+      workspacesModalTab,
+      openWorkspacesModal,
+      closeWorkspacesModal,
+      loadSavedWorkspaces,
+      applyWorkspacePreset,
+      loadSavedWorkspace,
+      saveCurrentWorkspaceAsNew,
+      overwriteSavedWorkspace,
+      renameSavedWorkspace,
+      duplicateSavedWorkspace,
+      deleteSavedWorkspace,
     ]
   );
 

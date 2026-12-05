@@ -972,4 +972,741 @@ router.post('/profiles/:profileId/transits/acquire', requireAuth, async (req: Au
   }
 });
 
+// ─── 8. Account-Level Saved Custom Workspaces (Max 20, Profile-Independent) ──
+const MAX_SAVED_WORKSPACES_PER_USER = 20;
+const MAX_WORKSPACE_CONFIG_BYTES = 32_768;
+const MAX_WORKSPACE_COLUMNS = 4;
+const MAX_WORKSPACE_PANELS = 16;
+const MAX_WORKSPACE_NAME_LEN = 80;
+const MAX_WORKSPACE_DESC_LEN = 300;
+const MAX_PANEL_FILTERS = 12;
+
+const SAVED_WORKSPACE_COLUMNS =
+  'id, user_id, name, description, layout_version, config_json, created_at, updated_at';
+
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const ALLOWED_WORKSPACE_PANEL_TYPES = new Set<string>([
+  'chart-overview',
+  'ascendant-profile',
+  'ascendant-health',
+  'planetary-strength',
+  'planet-explorer',
+  'house-matrix',
+  'house-lords',
+  'yogas-doshas',
+  'divisional-comparison',
+  'life-domains',
+  'timing-intelligence',
+  'conflict-reconciliation',
+  'structural-cores',
+]);
+
+const ALLOWED_WORKSPACE_DYNAMIC_ROLES = new Set<string>([
+  'ascendant_lord',
+  'house_lord_1',
+  'house_lord_2',
+  'house_lord_3',
+  'house_lord_4',
+  'house_lord_5',
+  'house_lord_6',
+  'house_lord_7',
+  'house_lord_8',
+  'house_lord_9',
+  'house_lord_10',
+  'house_lord_11',
+  'house_lord_12',
+  'active_md_lord',
+  'active_ad_lord',
+  'active_pd_lord',
+  'strongest_shadbala',
+  'weakest_shadbala',
+]);
+
+const ALLOWED_TIME_HORIZONS = new Set<string>(['current', '1y', '5y', 'full_md']);
+const SAFE_ID_REGEX = /^[a-zA-Z0-9_-]{1,64}$/;
+const SAFE_ENTITY_REF_REGEX = /^[a-z_]{2,24}:[a-zA-Z0-9_-]{1,40}$/;
+
+type SanitizedFilterVal = string | number | boolean | string[];
+
+interface SanitizedPanelInstance {
+  id: string;
+  panelTypeId: string;
+  linkMode: 'synced' | 'independent';
+  entityBinding:
+    | { mode: 'synced' }
+    | { mode: 'fixed'; entityRef: string; label: string }
+    | { mode: 'dynamic'; roleKey: string };
+  customTitle?: string;
+  presetLens?: string;
+  filters?: Record<string, SanitizedFilterVal>;
+}
+
+interface SanitizedWorkspaceConfig {
+  columns: Array<{ id: string; widthPct: number; panelIds: string[] }>;
+  panelsById: Record<string, SanitizedPanelInstance>;
+  syncDefaults: {
+    houseFrame: ChartIntelligenceHouseFrame;
+    timeHorizonPreset: 'current' | '1y' | '5y' | 'full_md';
+  };
+  compareConfig: {
+    entities: string[];
+    mode?: 'planets' | 'houses';
+  };
+  panelCount: number;
+  columnCount: number;
+}
+
+function isValidUuid(val: string): boolean {
+  return UUID_REGEX.test(val.trim());
+}
+
+function isPgMissingTableError(err: { code?: string; message?: string } | null | undefined): boolean {
+  if (!err) return false;
+  return err.code === '42P01' || Boolean(err.message?.includes('intelligence_saved_workspaces') && err.message?.includes('does not exist'));
+}
+
+function isPgWorkspaceLimitError(err: { code?: string; message?: string } | null | undefined): boolean {
+  if (!err) return false;
+  return err.code === 'P0001' || Boolean(err.message?.includes('Maximum of 20 custom saved workspaces'));
+}
+
+function sanitizeWorkspaceName(raw: unknown): { ok: true; value: string } | { ok: false; error: string } {
+  if (typeof raw !== 'string') {
+    return { ok: false, error: 'Workspace name is required.' };
+  }
+  const trimmed = raw.trim().replace(/\s+/g, ' ');
+  if (trimmed.length < 1) {
+    return { ok: false, error: 'Workspace name cannot be empty.' };
+  }
+  if (trimmed.length > MAX_WORKSPACE_NAME_LEN) {
+    return {
+      ok: false,
+      error: `Workspace name must be ${MAX_WORKSPACE_NAME_LEN} characters or fewer.`,
+    };
+  }
+  return { ok: true, value: trimmed };
+}
+
+function sanitizeWorkspaceDescription(raw: unknown): { ok: true; value: string } | { ok: false; error: string } {
+  if (raw === undefined || raw === null) {
+    return { ok: true, value: '' };
+  }
+  if (typeof raw !== 'string') {
+    return { ok: false, error: 'Workspace description must be text.' };
+  }
+  const trimmed = raw.trim();
+  if (trimmed.length > MAX_WORKSPACE_DESC_LEN) {
+    return {
+      ok: false,
+      error: `Description must be ${MAX_WORKSPACE_DESC_LEN} characters or fewer.`,
+    };
+  }
+  return { ok: true, value: trimmed };
+}
+
+function sanitizeLayoutVersion(raw: unknown): number {
+  const parsed = Number(raw);
+  if (Number.isInteger(parsed) && parsed >= 1 && parsed <= 100) {
+    return parsed;
+  }
+  return 1;
+}
+
+function sanitizePanelFilters(raw: unknown): Record<string, SanitizedFilterVal> | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const src = raw as Record<string, unknown>;
+  const out: Record<string, SanitizedFilterVal> = {};
+  const blockedKeys = new Set([
+    'profile_id',
+    'profileId',
+    'chart_json',
+    'chartJson',
+    'shadbala',
+    'snapshots',
+    'slices',
+    'overview',
+    'data',
+    '__proto__',
+    'constructor',
+    'prototype',
+  ]);
+  let count = 0;
+
+  for (const [key, val] of Object.entries(src)) {
+    if (count >= MAX_PANEL_FILTERS) break;
+    if (blockedKeys.has(key) || !SAFE_ID_REGEX.test(key)) continue;
+
+    if (typeof val === 'string') {
+      out[key] = val.trim().slice(0, 80);
+      count += 1;
+    } else if (typeof val === 'number' && Number.isFinite(val)) {
+      out[key] = val;
+      count += 1;
+    } else if (typeof val === 'boolean') {
+      out[key] = val;
+      count += 1;
+    } else if (Array.isArray(val)) {
+      const cleanedArr = val
+        .filter((item): item is string => typeof item === 'string')
+        .map((s) => s.trim().slice(0, 40))
+        .filter(Boolean)
+        .slice(0, 12);
+      out[key] = cleanedArr;
+      count += 1;
+    }
+  }
+
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
+/**
+ * Strictly reconstructs a profile-independent workspace config using explicit allowlists.
+ * Any accidental chart telemetry, calculated scores, snapshots, or profile_id fields are dropped.
+ */
+function sanitizeWorkspaceConfig(
+  raw: unknown
+): { ok: true; value: SanitizedWorkspaceConfig } | { ok: false; error: string } {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { ok: false, error: 'config_json must be a JSON object.' };
+  }
+
+  const obj = raw as Record<string, unknown>;
+  if (!Array.isArray(obj.columns) || obj.columns.length === 0) {
+    return { ok: false, error: 'Workspace layout must include at least 1 column.' };
+  }
+  if (obj.columns.length > MAX_WORKSPACE_COLUMNS) {
+    return {
+      ok: false,
+      error: `Workspace layout supports at most ${MAX_WORKSPACE_COLUMNS} columns.`,
+    };
+  }
+  if (!obj.panelsById || typeof obj.panelsById !== 'object' || Array.isArray(obj.panelsById)) {
+    return { ok: false, error: 'Workspace layout must include panelsById.' };
+  }
+
+  const rawPanels = obj.panelsById as Record<string, unknown>;
+  const sanitizedPanelsMap = new Map<string, SanitizedPanelInstance>();
+
+  for (const [panelKey, rawPanel] of Object.entries(rawPanels)) {
+    if (sanitizedPanelsMap.size >= MAX_WORKSPACE_PANELS) break;
+    if (!SAFE_ID_REGEX.test(panelKey)) continue;
+    if (!rawPanel || typeof rawPanel !== 'object' || Array.isArray(rawPanel)) continue;
+
+    const p = rawPanel as Record<string, unknown>;
+    const panelTypeId = typeof p.panelTypeId === 'string' ? p.panelTypeId.trim() : '';
+    if (!ALLOWED_WORKSPACE_PANEL_TYPES.has(panelTypeId)) {
+      return { ok: false, error: `Unsupported panel type: "${panelTypeId.slice(0, 40)}".` };
+    }
+
+    const linkMode: 'synced' | 'independent' =
+      p.linkMode === 'independent' ? 'independent' : 'synced';
+
+    let entityBinding: SanitizedPanelInstance['entityBinding'] = { mode: 'synced' };
+    if (p.entityBinding && typeof p.entityBinding === 'object' && !Array.isArray(p.entityBinding)) {
+      const eb = p.entityBinding as Record<string, unknown>;
+      if (eb.mode === 'dynamic') {
+        const roleKey = typeof eb.roleKey === 'string' ? eb.roleKey.trim() : '';
+        if (!ALLOWED_WORKSPACE_DYNAMIC_ROLES.has(roleKey)) {
+          return { ok: false, error: `Unsupported dynamic entity role: "${roleKey.slice(0, 40)}".` };
+        }
+        entityBinding = { mode: 'dynamic', roleKey };
+      } else if (eb.mode === 'fixed') {
+        const entityRef = typeof eb.entityRef === 'string' ? eb.entityRef.trim() : '';
+        if (!SAFE_ENTITY_REF_REGEX.test(entityRef)) {
+          return { ok: false, error: 'Invalid fixed entity reference format.' };
+        }
+        const label =
+          typeof eb.label === 'string' && eb.label.trim()
+            ? eb.label.trim().slice(0, 60)
+            : entityRef;
+        entityBinding = { mode: 'fixed', entityRef, label };
+      }
+    }
+
+    const entry: SanitizedPanelInstance = {
+      id: panelKey,
+      panelTypeId,
+      linkMode,
+      entityBinding,
+    };
+
+    if (typeof p.customTitle === 'string' && p.customTitle.trim()) {
+      entry.customTitle = p.customTitle.trim().slice(0, 80);
+    }
+    if (typeof p.presetLens === 'string' && SAFE_ID_REGEX.test(p.presetLens.trim())) {
+      entry.presetLens = p.presetLens.trim();
+    }
+    const cleanFilters = sanitizePanelFilters(p.filters);
+    if (cleanFilters) {
+      entry.filters = cleanFilters;
+    }
+
+    sanitizedPanelsMap.set(panelKey, entry);
+  }
+
+  const seenPanelIds = new Set<string>();
+  const rawColumns: Array<{ id: string; widthPct: number; panelIds: string[] }> = [];
+
+  for (let i = 0; i < obj.columns.length; i += 1) {
+    const rawCol = obj.columns[i];
+    if (!rawCol || typeof rawCol !== 'object' || Array.isArray(rawCol)) continue;
+    const c = rawCol as Record<string, unknown>;
+    const colId =
+      typeof c.id === 'string' && SAFE_ID_REGEX.test(c.id.trim())
+        ? c.id.trim()
+        : `col-${i + 1}`;
+    const widthNum = Number(c.widthPct);
+    const widthPct =
+      Number.isFinite(widthNum) && widthNum >= 10 && widthNum <= 100
+        ? Math.round(widthNum)
+        : Math.round(100 / obj.columns.length);
+
+    const panelIds: string[] = [];
+    if (Array.isArray(c.panelIds)) {
+      for (const pid of c.panelIds) {
+        if (
+          typeof pid === 'string' &&
+          sanitizedPanelsMap.has(pid) &&
+          !seenPanelIds.has(pid) &&
+          seenPanelIds.size < MAX_WORKSPACE_PANELS
+        ) {
+          seenPanelIds.add(pid);
+          panelIds.push(pid);
+        }
+      }
+    }
+
+    if (panelIds.length > 0) {
+      rawColumns.push({ id: colId, widthPct, panelIds });
+    }
+  }
+
+  if (rawColumns.length === 0 || seenPanelIds.size === 0) {
+    return { ok: false, error: 'Workspace layout must contain at least 1 valid panel.' };
+  }
+
+  // Keep only panels attached to an active column
+  const panelsById: Record<string, SanitizedPanelInstance> = {};
+  for (const pid of seenPanelIds) {
+    const entry = sanitizedPanelsMap.get(pid);
+    if (entry) panelsById[pid] = entry;
+  }
+
+  // Normalize column widths so they remain positive and sum to 100
+  const widthSum = rawColumns.reduce((acc, col) => acc + col.widthPct, 0);
+  const columns =
+    widthSum === 100
+      ? rawColumns
+      : rawColumns.map((col, idx) => {
+          if (idx < rawColumns.length - 1) {
+            return {
+              ...col,
+              widthPct: Math.max(10, Math.round((col.widthPct / Math.max(1, widthSum)) * 100)),
+            };
+          }
+          const used = rawColumns
+            .slice(0, -1)
+            .reduce(
+              (acc, prev) =>
+                acc + Math.max(10, Math.round((prev.widthPct / Math.max(1, widthSum)) * 100)),
+              0
+            );
+          return { ...col, widthPct: Math.max(10, 100 - used) };
+        });
+
+  const rawSync =
+    obj.syncDefaults && typeof obj.syncDefaults === 'object' && !Array.isArray(obj.syncDefaults)
+      ? (obj.syncDefaults as Record<string, unknown>)
+      : {};
+  const syncHouseFrame = parseHouseFrame(rawSync.houseFrame);
+  const rawHorizon = typeof rawSync.timeHorizonPreset === 'string' ? rawSync.timeHorizonPreset.trim() : '';
+  const timeHorizonPreset = ALLOWED_TIME_HORIZONS.has(rawHorizon)
+    ? (rawHorizon as 'current' | '1y' | '5y' | 'full_md')
+    : 'current';
+
+  const rawCompare =
+    obj.compareConfig && typeof obj.compareConfig === 'object' && !Array.isArray(obj.compareConfig)
+      ? (obj.compareConfig as Record<string, unknown>)
+      : {};
+  const compareEntities = Array.isArray(rawCompare.entities)
+    ? Array.from(
+        new Set(
+          rawCompare.entities
+            .filter((e): e is string => typeof e === 'string')
+            .map((e) => e.trim())
+            .filter((e) => SAFE_ENTITY_REF_REGEX.test(e))
+        )
+      ).slice(0, 3)
+    : [];
+  const compareMode =
+    rawCompare.mode === 'planets' || rawCompare.mode === 'houses' ? rawCompare.mode : undefined;
+
+  const cleanConfig: SanitizedWorkspaceConfig = {
+    columns,
+    panelsById,
+    syncDefaults: {
+      houseFrame: syncHouseFrame,
+      timeHorizonPreset,
+    },
+    compareConfig: {
+      entities: compareEntities,
+      ...(compareMode ? { mode: compareMode } : {}),
+    },
+    panelCount: seenPanelIds.size,
+    columnCount: columns.length,
+  };
+
+  const byteSize = new TextEncoder().encode(JSON.stringify(cleanConfig)).length;
+  if (byteSize > MAX_WORKSPACE_CONFIG_BYTES) {
+    return {
+      ok: false,
+      error: 'Workspace configuration exceeds maximum allowed size (32 KB).',
+    };
+  }
+
+  return { ok: true, value: cleanConfig };
+}
+
+function buildDuplicateName(sourceName: string): string {
+  const suffix = ' (Copy)';
+  const base = sourceName.trim();
+  const maxBaseLen = MAX_WORKSPACE_NAME_LEN - suffix.length;
+  const truncated = base.length > maxBaseLen ? base.slice(0, maxBaseLen).trimEnd() : base;
+  return `${truncated}${suffix}`;
+}
+
+// ─── 8a. GET /api/intelligence/workspaces ────────────────────────────────────
+router.get('/workspaces', requireAuth, async (req: AuthenticatedRequest, res) => {
+  const supabaseAdmin = getSupabaseAdmin();
+  if (!supabaseAdmin || !req.appUser) {
+    res.status(503).json({ error: 'Backend unavailable' });
+    return;
+  }
+  if (sendRateLimitedIfExceeded(req, res)) return;
+
+  try {
+    const { data, error } = await supabaseAdmin
+      .from('intelligence_saved_workspaces')
+      .select(SAVED_WORKSPACE_COLUMNS)
+      .eq('user_id', req.appUser.id)
+      .order('updated_at', { ascending: false })
+      .limit(MAX_SAVED_WORKSPACES_PER_USER);
+
+    if (error) {
+      if (isPgMissingTableError(error)) {
+        res.status(503).json({
+          error: 'Saved workspaces storage is not initialized yet. Run migration 026_intelligence_saved_workspaces.sql.',
+          code: 'MIGRATION_REQUIRED',
+        });
+        return;
+      }
+      logger.error('[intelligence] Failed to list saved workspaces', { error });
+      res.status(500).json({ error: 'Unable to load saved workspaces.' });
+      return;
+    }
+
+    const workspaces = data || [];
+    res.json({
+      workspaces,
+      count: workspaces.length,
+      maxLimit: MAX_SAVED_WORKSPACES_PER_USER,
+    });
+  } catch (err) {
+    logger.error('[intelligence] Unexpected error listing saved workspaces', { error: err });
+    res.status(500).json({ error: 'Unable to load saved workspaces.' });
+  }
+});
+
+// ─── 8b. POST /api/intelligence/workspaces (Create or Duplicate) ─────────────
+router.post('/workspaces', requireAuth, async (req: AuthenticatedRequest, res) => {
+  const supabaseAdmin = getSupabaseAdmin();
+  if (!supabaseAdmin || !req.appUser) {
+    res.status(503).json({ error: 'Backend unavailable' });
+    return;
+  }
+  if (sendRateLimitedIfExceeded(req, res)) return;
+
+  try {
+    // Check 20-workspace cap up front (also enforced atomically by Postgres trigger)
+    const { count: existingCount, error: countError } = await supabaseAdmin
+      .from('intelligence_saved_workspaces')
+      .select('id', { count: 'exact', head: true })
+      .eq('user_id', req.appUser.id);
+
+    if (countError) {
+      if (isPgMissingTableError(countError)) {
+        res.status(503).json({
+          error: 'Saved workspaces storage is not initialized yet. Run migration 026_intelligence_saved_workspaces.sql.',
+          code: 'MIGRATION_REQUIRED',
+        });
+        return;
+      }
+      logger.error('[intelligence] Failed to count saved workspaces', { error: countError });
+      res.status(500).json({ error: 'Unable to verify saved workspace limit.' });
+      return;
+    }
+
+    if ((existingCount ?? 0) >= MAX_SAVED_WORKSPACES_PER_USER) {
+      res.status(409).json({
+        error: `You have reached the maximum of ${MAX_SAVED_WORKSPACES_PER_USER} saved workspaces. Update or delete an existing workspace to create a new one.`,
+        code: 'WORKSPACE_LIMIT_REACHED',
+        count: existingCount ?? MAX_SAVED_WORKSPACES_PER_USER,
+        maxLimit: MAX_SAVED_WORKSPACES_PER_USER,
+      });
+      return;
+    }
+
+    const body = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, unknown>;
+    const sourceWorkspaceId =
+      typeof body.sourceWorkspaceId === 'string' ? body.sourceWorkspaceId.trim() : '';
+
+    let finalName: string;
+    let finalDescription: string;
+    let finalLayoutVersion: number;
+    let finalConfig: SanitizedWorkspaceConfig;
+
+    if (sourceWorkspaceId) {
+      if (!isValidUuid(sourceWorkspaceId)) {
+        res.status(400).json({ error: 'Invalid source workspace ID.' });
+        return;
+      }
+      const { data: sourceRow, error: sourceErr } = await supabaseAdmin
+        .from('intelligence_saved_workspaces')
+        .select(SAVED_WORKSPACE_COLUMNS)
+        .eq('id', sourceWorkspaceId)
+        .eq('user_id', req.appUser.id)
+        .maybeSingle();
+
+      if (sourceErr || !sourceRow) {
+        res.status(404).json({ error: 'Source workspace not found.' });
+        return;
+      }
+
+      if (typeof body.name === 'string' && body.name.trim()) {
+        const parsedName = sanitizeWorkspaceName(body.name);
+        if ('error' in parsedName) {
+          res.status(400).json({ error: parsedName.error });
+          return;
+        }
+        finalName = parsedName.value;
+      } else {
+        finalName = buildDuplicateName(String(sourceRow.name || 'Workspace'));
+      }
+
+      const parsedDesc = sanitizeWorkspaceDescription(
+        body.description !== undefined ? body.description : sourceRow.description
+      );
+      if ('error' in parsedDesc) {
+        res.status(400).json({ error: parsedDesc.error });
+        return;
+      }
+      finalDescription = parsedDesc.value;
+      finalLayoutVersion = sanitizeLayoutVersion(sourceRow.layout_version);
+
+      const parsedConfig = sanitizeWorkspaceConfig(sourceRow.config_json);
+      if ('error' in parsedConfig) {
+        res.status(400).json({ error: parsedConfig.error });
+        return;
+      }
+      finalConfig = parsedConfig.value;
+    } else {
+      const parsedName = sanitizeWorkspaceName(body.name);
+      if ('error' in parsedName) {
+        res.status(400).json({ error: parsedName.error });
+        return;
+      }
+      const parsedDesc = sanitizeWorkspaceDescription(body.description);
+      if ('error' in parsedDesc) {
+        res.status(400).json({ error: parsedDesc.error });
+        return;
+      }
+      const parsedConfig = sanitizeWorkspaceConfig(body.config_json);
+      if ('error' in parsedConfig) {
+        res.status(400).json({ error: parsedConfig.error });
+        return;
+      }
+      finalName = parsedName.value;
+      finalDescription = parsedDesc.value;
+      finalLayoutVersion = sanitizeLayoutVersion(body.layout_version);
+      finalConfig = parsedConfig.value;
+    }
+
+    const { data: inserted, error: insertErr } = await supabaseAdmin
+      .from('intelligence_saved_workspaces')
+      .insert({
+        user_id: req.appUser.id,
+        name: finalName,
+        description: finalDescription,
+        layout_version: finalLayoutVersion,
+        config_json: finalConfig,
+      })
+      .select(SAVED_WORKSPACE_COLUMNS)
+      .single();
+
+    if (insertErr) {
+      if (isPgWorkspaceLimitError(insertErr)) {
+        res.status(409).json({
+          error: `You have reached the maximum of ${MAX_SAVED_WORKSPACES_PER_USER} saved workspaces. Update or delete an existing workspace first.`,
+          code: 'WORKSPACE_LIMIT_REACHED',
+          maxLimit: MAX_SAVED_WORKSPACES_PER_USER,
+        });
+        return;
+      }
+      logger.error('[intelligence] Failed to insert saved workspace', { error: insertErr });
+      res.status(500).json({ error: 'Unable to save custom workspace.' });
+      return;
+    }
+
+    res.status(201).json({
+      workspace: inserted,
+      count: (existingCount ?? 0) + 1,
+      maxLimit: MAX_SAVED_WORKSPACES_PER_USER,
+    });
+  } catch (err) {
+    logger.error('[intelligence] Unexpected error creating saved workspace', { error: err });
+    res.status(500).json({ error: 'Unable to save custom workspace.' });
+  }
+});
+
+// ─── 8c. PATCH /api/intelligence/workspaces/:workspaceId ─────────────────────
+router.patch('/workspaces/:workspaceId', requireAuth, async (req: AuthenticatedRequest, res) => {
+  const supabaseAdmin = getSupabaseAdmin();
+  if (!supabaseAdmin || !req.appUser) {
+    res.status(503).json({ error: 'Backend unavailable' });
+    return;
+  }
+  if (sendRateLimitedIfExceeded(req, res)) return;
+
+  const workspaceId = paramStr(req.params.workspaceId).trim();
+  if (!isValidUuid(workspaceId)) {
+    res.status(400).json({ error: 'Invalid workspace ID.' });
+    return;
+  }
+
+  const body = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, unknown>;
+  const updates: Record<string, unknown> = {};
+
+  if (body.name !== undefined) {
+    const parsedName = sanitizeWorkspaceName(body.name);
+    if ('error' in parsedName) {
+      res.status(400).json({ error: parsedName.error });
+      return;
+    }
+    updates.name = parsedName.value;
+  }
+
+  if (body.description !== undefined) {
+    const parsedDesc = sanitizeWorkspaceDescription(body.description);
+    if ('error' in parsedDesc) {
+      res.status(400).json({ error: parsedDesc.error });
+      return;
+    }
+    updates.description = parsedDesc.value;
+  }
+
+  if (body.layout_version !== undefined) {
+    updates.layout_version = sanitizeLayoutVersion(body.layout_version);
+  }
+
+  if (body.config_json !== undefined) {
+    const parsedConfig = sanitizeWorkspaceConfig(body.config_json);
+    if ('error' in parsedConfig) {
+      res.status(400).json({ error: parsedConfig.error });
+      return;
+    }
+    updates.config_json = parsedConfig.value;
+  }
+
+  if (Object.keys(updates).length === 0) {
+    res.status(400).json({ error: 'No valid workspace fields supplied to update.' });
+    return;
+  }
+
+  updates.updated_at = new Date().toISOString();
+
+  try {
+    const { data: updated, error } = await supabaseAdmin
+      .from('intelligence_saved_workspaces')
+      .update(updates)
+      .eq('id', workspaceId)
+      .eq('user_id', req.appUser.id)
+      .select(SAVED_WORKSPACE_COLUMNS)
+      .maybeSingle();
+
+    if (error) {
+      if (isPgMissingTableError(error)) {
+        res.status(503).json({
+          error: 'Saved workspaces storage is not initialized yet.',
+          code: 'MIGRATION_REQUIRED',
+        });
+        return;
+      }
+      logger.error('[intelligence] Failed to update saved workspace', { error });
+      res.status(500).json({ error: 'Unable to update saved workspace.' });
+      return;
+    }
+
+    if (!updated) {
+      res.status(404).json({ error: 'Saved workspace not found.' });
+      return;
+    }
+
+    res.json({ workspace: updated });
+  } catch (err) {
+    logger.error('[intelligence] Unexpected error updating saved workspace', { error: err });
+    res.status(500).json({ error: 'Unable to update saved workspace.' });
+  }
+});
+
+// ─── 8d. DELETE /api/intelligence/workspaces/:workspaceId ────────────────────
+router.delete('/workspaces/:workspaceId', requireAuth, async (req: AuthenticatedRequest, res) => {
+  const supabaseAdmin = getSupabaseAdmin();
+  if (!supabaseAdmin || !req.appUser) {
+    res.status(503).json({ error: 'Backend unavailable' });
+    return;
+  }
+  if (sendRateLimitedIfExceeded(req, res)) return;
+
+  const workspaceId = paramStr(req.params.workspaceId).trim();
+  if (!isValidUuid(workspaceId)) {
+    res.status(400).json({ error: 'Invalid workspace ID.' });
+    return;
+  }
+
+  try {
+    const { data: deleted, error } = await supabaseAdmin
+      .from('intelligence_saved_workspaces')
+      .delete()
+      .eq('id', workspaceId)
+      .eq('user_id', req.appUser.id)
+      .select('id')
+      .maybeSingle();
+
+    if (error) {
+      if (isPgMissingTableError(error)) {
+        res.status(503).json({
+          error: 'Saved workspaces storage is not initialized yet.',
+          code: 'MIGRATION_REQUIRED',
+        });
+        return;
+      }
+      logger.error('[intelligence] Failed to delete saved workspace', { error });
+      res.status(500).json({ error: 'Unable to delete saved workspace.' });
+      return;
+    }
+
+    if (!deleted) {
+      res.status(404).json({ error: 'Saved workspace not found.' });
+      return;
+    }
+
+    res.json({ ok: true, id: deleted.id });
+  } catch (err) {
+    logger.error('[intelligence] Unexpected error deleting saved workspace', { error: err });
+    res.status(500).json({ error: 'Unable to delete saved workspace.' });
+  }
+});
+
 export default router;

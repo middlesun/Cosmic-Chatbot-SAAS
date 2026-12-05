@@ -11,22 +11,209 @@ import type {
   LineageInspectionPayloadClient,
 } from './intelligenceTypes';
 
-export const PREVIEW_INTELLIGENCE_PROFILES: IntelligenceProfileMeta[] = PREVIEW_PROFILES.map((p) => ({
-  id: p.id,
-  name: `${p.short_name || p.name} (Preview Sample Chart)`,
-  short_name: p.short_name ?? 'Sample',
-  is_default: Boolean(p.is_default),
-  birth_date: p.birth_date || '1992-08-14',
-  birth_time: '09:15:00',
-  birth_city: p.birth_city || 'Mumbai',
-  birth_state: null,
-  birth_country: p.birth_country || 'India',
-  latitude: 19.076,
-  longitude: 72.8777,
-  timezone_offset: 5.5,
-  is_activated: true,
-  updated_at: '2026-11-17T00:00:00.000Z',
-}));
+export const PREVIEW_INTELLIGENCE_PROFILES: IntelligenceProfileMeta[] = [
+  ...PREVIEW_PROFILES.map((p) => ({
+    id: p.id,
+    name: `${p.short_name || p.name} (Preview Sample Chart)`,
+    short_name: p.short_name ?? 'Sample',
+    is_default: Boolean(p.is_default),
+    birth_date: p.birth_date || '1992-08-14',
+    birth_time: '09:15:00',
+    birth_city: p.birth_city || 'Mumbai',
+    birth_state: null,
+    birth_country: p.birth_country || 'India',
+    latitude: 19.076,
+    longitude: 72.8777,
+    timezone_offset: 5.5,
+    is_activated: true,
+    updated_at: '2026-11-17T00:00:00.000Z',
+  })),
+  {
+    id: 'preview-prof-2',
+    name: 'Priya Sharma (Preview Sample Chart)',
+    short_name: 'Priya',
+    is_default: false,
+    birth_date: '1994-11-22',
+    birth_time: '16:40:00',
+    birth_city: 'Delhi',
+    birth_state: null,
+    birth_country: 'India',
+    latitude: 28.6139,
+    longitude: 77.209,
+    timezone_offset: 5.5,
+    is_activated: true,
+    updated_at: '2026-11-17T00:00:00.000Z',
+  },
+];
+
+const PRIYA_TAURUS_HOUSES = [
+  { houseNumber: 1, entityRef: 'house:1', sign: 'Taurus', lord: 'Venus', savBindus: 33, bhavabalaVirupas: 512 },
+  { houseNumber: 2, entityRef: 'house:2', sign: 'Gemini', lord: 'Mercury', savBindus: 29, bhavabalaVirupas: 448 },
+  { houseNumber: 3, entityRef: 'house:3', sign: 'Cancer', lord: 'Moon', savBindus: 26, bhavabalaVirupas: 410 },
+  { houseNumber: 4, entityRef: 'house:4', sign: 'Leo', lord: 'Sun', savBindus: 31, bhavabalaVirupas: 472 },
+  { houseNumber: 5, entityRef: 'house:5', sign: 'Virgo', lord: 'Mercury', savBindus: 28, bhavabalaVirupas: 438 },
+  { houseNumber: 6, entityRef: 'house:6', sign: 'Libra', lord: 'Venus', savBindus: 25, bhavabalaVirupas: 402 },
+  { houseNumber: 7, entityRef: 'house:7', sign: 'Scorpio', lord: 'Mars', savBindus: 30, bhavabalaVirupas: 465 },
+  { houseNumber: 8, entityRef: 'house:8', sign: 'Sagittarius', lord: 'Jupiter', savBindus: 23, bhavabalaVirupas: 382 },
+  { houseNumber: 9, entityRef: 'house:9', sign: 'Capricorn', lord: 'Saturn', savBindus: 32, bhavabalaVirupas: 498 },
+  { houseNumber: 10, entityRef: 'house:10', sign: 'Aquarius', lord: 'Saturn', savBindus: 35, bhavabalaVirupas: 548 },
+  { houseNumber: 11, entityRef: 'house:11', sign: 'Pisces', lord: 'Jupiter', savBindus: 31, bhavabalaVirupas: 480 },
+  { houseNumber: 12, entityRef: 'house:12', sign: 'Aries', lord: 'Mars', savBindus: 22, bhavabalaVirupas: 374 },
+];
+
+const PRIYA_DASHA_STACK = {
+  mahadasha: 'Venus',
+  antardasha: 'Moon',
+  pratyantardasha: 'Mars',
+};
+
+const PRIYA_ACTIVE_INTERVALS = [
+  {
+    intervalId: 'md-venus',
+    level: 'mahadasha',
+    lord: 'Venus',
+    startUtc: '2016-06-15T00:00:00.000Z',
+    endUtcExclusive: '2036-06-15T00:00:00.000Z',
+    progressFraction: 0.52,
+  },
+  {
+    intervalId: 'ad-moon',
+    level: 'antardasha',
+    lord: 'Moon',
+    startUtc: '2025-10-01T00:00:00.000Z',
+    endUtcExclusive: '2027-06-01T00:00:00.000Z',
+    progressFraction: 0.58,
+  },
+  {
+    intervalId: 'pd-mars',
+    level: 'pratyantardasha',
+    lord: 'Mars',
+    startUtc: '2026-10-20T00:00:00.000Z',
+    endUtcExclusive: '2026-12-28T00:00:00.000Z',
+    progressFraction: 0.64,
+  },
+];
+
+function applyPriyaOverviewOverrides(base: Record<string, unknown>): Record<string, unknown> {
+  const baseAnchors = (base.anchors && typeof base.anchors === 'object'
+    ? (base.anchors as Record<string, unknown>)
+    : {});
+  return {
+    ...base,
+    anchors: {
+      ...baseAnchors,
+      ascendant: {
+        entityRef: 'ascendant:Ascendant',
+        sign: 'Taurus',
+        degreeInSign: 18.45,
+        dms: '18°27′',
+        nakshatra: 'Rohini',
+        pada: 3,
+        lagnesh: 'Venus',
+      },
+      sun: {
+        entityRef: 'planet:Sun',
+        sign: 'Scorpio',
+        house: 7,
+        degreeInSign: 6.18,
+        dms: '06°11′',
+        nakshatra: 'Anuradha',
+        dignity: 'Friendly',
+      },
+      moon: {
+        entityRef: 'planet:Moon',
+        sign: 'Gemini',
+        house: 2,
+        degreeInSign: 22.1,
+        dms: '22°06′',
+        nakshatra: 'Punarvasu',
+        pada: 1,
+        dignity: 'Neutral',
+      },
+    },
+    activeDashaStack: PRIYA_DASHA_STACK,
+    activeIntervals: PRIYA_ACTIVE_INTERVALS,
+    shadbalaRankings: [
+      { entityRef: 'planet:Jupiter', planet: 'Jupiter', totalRupas: 10.53, bphsMinRupas: 6.5, bphsUncappedRatio: 1.62, meetsMinimum: true, sign: 'Scorpio', house: 7, dignity: 'Friendly', isRetrograde: false, isCombust: false },
+      { entityRef: 'planet:Saturn', planet: 'Saturn', totalRupas: 7.55, bphsMinRupas: 5.0, bphsUncappedRatio: 1.51, meetsMinimum: true, sign: 'Aquarius', house: 10, dignity: 'Moolatrikona', isRetrograde: false, isCombust: false },
+      { entityRef: 'planet:Venus', planet: 'Venus', totalRupas: 7.42, bphsMinRupas: 5.5, bphsUncappedRatio: 1.35, meetsMinimum: true, sign: 'Libra', house: 6, dignity: 'Swakshetra (Own Sign)', isRetrograde: true, isCombust: false },
+      { entityRef: 'planet:Moon', planet: 'Moon', totalRupas: 7.26, bphsMinRupas: 6.0, bphsUncappedRatio: 1.21, meetsMinimum: true, sign: 'Gemini', house: 2, dignity: 'Neutral', isRetrograde: false, isCombust: false },
+      { entityRef: 'planet:Mercury', planet: 'Mercury', totalRupas: 7.98, bphsMinRupas: 7.0, bphsUncappedRatio: 1.14, meetsMinimum: true, sign: 'Libra', house: 6, dignity: 'Friendly', isRetrograde: false, isCombust: false },
+      { entityRef: 'planet:Sun', planet: 'Sun', totalRupas: 6.89, bphsMinRupas: 6.5, bphsUncappedRatio: 1.06, meetsMinimum: true, sign: 'Scorpio', house: 7, dignity: 'Friendly', isRetrograde: false, isCombust: false },
+      { entityRef: 'planet:Mars', planet: 'Mars', totalRupas: 4.55, bphsMinRupas: 5.0, bphsUncappedRatio: 0.91, meetsMinimum: false, sign: 'Cancer', house: 3, dignity: 'Debilitated', isRetrograde: false, isCombust: false },
+    ],
+    structuralGovernanceHubs: [
+      { entityRef: 'planet:Saturn', planet: 'Saturn', role: 'Yogakaraka · 9th & 10th Lord', governedHouses: [9, 10], isLagnesh: false, isYogakaraka: true, isConditionalMaraka: false },
+      { entityRef: 'planet:Venus', planet: 'Venus', role: 'Lagnesh & 6th Lord', governedHouses: [1, 6], isLagnesh: true, isYogakaraka: false, isConditionalMaraka: false },
+      { entityRef: 'planet:Mercury', planet: 'Mercury', role: '2nd & 5th Lord (Wealth & Intellect)', governedHouses: [2, 5], isLagnesh: false, isYogakaraka: false, isConditionalMaraka: true },
+      { entityRef: 'planet:Mars', planet: 'Mars', role: '7th & 12th Lord', governedHouses: [7, 12], isLagnesh: false, isYogakaraka: false, isConditionalMaraka: true },
+      { entityRef: 'planet:Jupiter', planet: 'Jupiter', role: '8th & 11th Lord', governedHouses: [8, 11], isLagnesh: false, isYogakaraka: false, isConditionalMaraka: false },
+    ],
+    houseExtremes: {
+      savByHouse: PRIYA_TAURUS_HOUSES,
+      strongestSavHouse: PRIYA_TAURUS_HOUSES[9],
+      weakestSavHouse: PRIYA_TAURUS_HOUSES[11],
+    },
+  };
+}
+
+function applyPriyaSliceOverrides(
+  sliceKey: ChartIntelligenceSliceKey,
+  data: Record<string, unknown>
+): Record<string, unknown> {
+  if (sliceKey === 'overview') {
+    return applyPriyaOverviewOverrides(data);
+  }
+  if (sliceKey === 'ascendant') {
+    const asc = (data.ascendant && typeof data.ascendant === 'object'
+      ? (data.ascendant as Record<string, unknown>)
+      : {});
+    return {
+      ...data,
+      ascendant: {
+        ...asc,
+        sign: 'Taurus',
+        longitudeDeg: 48.45,
+        degreeInSign: 18.45,
+        dms: '18°27′',
+        nakshatra: 'Rohini',
+        nakshatraLord: 'Moon',
+        pada: 3,
+        subLord: 'Saturn',
+      },
+      lagneshPlanet: 'Venus',
+    };
+  }
+  if (sliceKey === 'houses' && Array.isArray(data.houses)) {
+    return {
+      ...data,
+      houses: (data.houses as Array<Record<string, unknown>>).map((row) => {
+        const num = Number(row.houseNumber);
+        const mapped = PRIYA_TAURUS_HOUSES.find((h) => h.houseNumber === num);
+        if (!mapped) return row;
+        return {
+          ...row,
+          wholeSignName: mapped.sign,
+          activeFrameSign: mapped.sign,
+          sign: mapped.sign,
+          bhaveshaSubject: mapped.lord,
+          lord: mapped.lord,
+          savBindus: mapped.savBindus,
+          bhavabalaVirupas: mapped.bhavabalaVirupas,
+        };
+      }),
+    };
+  }
+  if (sliceKey === 'temporal') {
+    return {
+      ...data,
+      activeStack: PRIYA_DASHA_STACK,
+      activeDashaStack: PRIYA_DASHA_STACK,
+      activeIntervals: PRIYA_ACTIVE_INTERVALS,
+    };
+  }
+  return data;
+}
 
 const PREVIEW_BRIDGE: BridgeProvenanceClient = {
   bridgeStatus: 'full_canonical',
@@ -425,6 +612,7 @@ export function getPreviewSummary(
   targetDateIso: string,
   houseFrame: ChartIntelligenceHouseFrame = 'whole_sign'
 ): IntelligenceSummaryResponse {
+  const baseOverview = buildPreviewOverviewData(houseFrame);
   return {
     profile,
     access: {
@@ -437,7 +625,7 @@ export function getPreviewSummary(
     bridge: PREVIEW_BRIDGE,
     cache: makeCacheMeta(targetDateIso),
     canonicalComposites: { compositeAuthorized: false },
-    overview: buildPreviewOverviewData(houseFrame),
+    overview: profile.id === 'preview-prof-2' ? applyPriyaOverviewOverrides(baseOverview) : baseOverview,
   };
 }
 
@@ -2937,6 +3125,9 @@ export function getPreviewSlice(
     };
   }
 
+  const finalData =
+    profile.id === 'preview-prof-2' ? applyPriyaSliceOverrides(sliceKey, data) : data;
+
   return {
     profileId: profile.id,
     sliceKey,
@@ -2945,7 +3136,7 @@ export function getPreviewSlice(
     laboratoryActive: false,
     epistemic,
     cache: makeCacheMeta(targetDateIso),
-    data,
+    data: finalData,
   };
 }
 

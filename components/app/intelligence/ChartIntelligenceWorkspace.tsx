@@ -1,12 +1,13 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import ContextualAnalyticalInspector from './ContextualAnalyticalInspector';
+import DiscoveryHighlightsStrip from './DiscoveryHighlightsStrip';
 import { IntelligenceProvider, useIntelligence } from './IntelligenceContext';
 import IntelligenceHeaderBar from './IntelligenceHeaderBar';
 import IntelligenceViewRenderer from './IntelligenceViewRenderer';
-import DiscoveryHighlightsStrip from './DiscoveryHighlightsStrip';
-import WorkstationCanvas from './WorkstationCanvas';
+import MyWorkspacesModal from './MyWorkspacesModal';
 import type { PanelInstanceConfig } from './PanelShellCard';
+import WorkstationCanvas from './WorkstationCanvas';
 import { computeAnalyticalDiscoveries } from './discoveryEngine';
 import {
   ALL_INTELLIGENCE_VIEWS,
@@ -14,10 +15,32 @@ import {
   resolvePillarAndView,
   type ChartIntelligenceCategoryId,
   type ChartIntelligencePillarId,
+  type ChartIntelligenceSliceKey,
   type ChartIntelligenceViewId,
+  type IntelligenceViewDef,
 } from './intelligenceTypes';
+import { PANEL_REGISTRY } from './panelRegistry';
 
 const LAST_ROUTE_STORAGE_KEY = 'cc_ci_last_route_v1';
+
+function resolvePanelDestination(panel: PanelInstanceConfig): IntelligenceViewDef | undefined {
+  const meta = PANEL_REGISTRY[panel.panelTypeId];
+  if (!meta) return undefined;
+
+  if (panel.panelTypeId === 'life-domains' && panel.presetLens) {
+    const lensMatch = ALL_INTELLIGENCE_VIEWS.find(
+      (v) => v.categoryId === 'domains' && v.presetLens === panel.presetLens
+    );
+    if (lensMatch) return lensMatch;
+  }
+
+  if (panel.panelTypeId === 'yogas-doshas' && panel.presetLens === 'doshas') {
+    const doshaMatch = ALL_INTELLIGENCE_VIEWS.find((v) => v.id === 'dosha-inventory');
+    if (doshaMatch) return doshaMatch;
+  }
+
+  return ALL_INTELLIGENCE_VIEWS.find((v) => v.id === meta.destinationViewId);
+}
 
 interface WorkspaceShellInnerProps {
   routeCategoryCandidate?: string;
@@ -32,7 +55,6 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
     profileId?: string;
   }>();
   const navigate = useNavigate();
-  const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
 
   const {
     profiles,
@@ -64,6 +86,7 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
     closeInspector,
     fontSizeMode,
     isWorkstationMode,
+    workstationState,
   } = useIntelligence();
 
   // Resolve target category/view, restoring last destination when opening bare /app/intelligence
@@ -103,12 +126,44 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
     }
   }, [activePillar.adminOnly, activePillar.id, activeView.id, isLabMode]);
 
-  // Trigger slice fetch on view/profile/date/frame/lab change (overview is served by fetchSummary)
+  // Trigger slice fetch for standard single-view mode (overview is served by fetchSummary)
   useEffect(() => {
-    if (!activeProfileId) return;
+    if (!activeProfileId || isWorkstationMode) return;
     if (activeView.sliceKey === 'overview') return;
     void loadSlice(activeView.sliceKey);
-  }, [activeProfileId, activeView.sliceKey, loadSlice, targetDate, houseFrame, isLabMode]);
+  }, [
+    activeProfileId,
+    activeView.sliceKey,
+    houseFrame,
+    isLabMode,
+    isWorkstationMode,
+    loadSlice,
+    targetDate,
+  ]);
+
+  // Deduplicated unique slice loader for all mounted Workstation Canvas panels
+  const neededWorkstationSlices = useMemo<ChartIntelligenceSliceKey[]>(() => {
+    if (!isWorkstationMode) return [];
+    const set = new Set<ChartIntelligenceSliceKey>();
+    for (const panel of Object.values(workstationState.panelsById)) {
+      const meta = PANEL_REGISTRY[panel.panelTypeId];
+      if (!meta) continue;
+      for (const sk of meta.sliceKeys) {
+        if (sk !== 'overview') set.add(sk);
+      }
+    }
+    return Array.from(set).sort();
+  }, [isWorkstationMode, workstationState.panelsById]);
+
+  const neededSlicesKey = neededWorkstationSlices.join(',');
+
+  useEffect(() => {
+    if (!activeProfileId || !isWorkstationMode || neededWorkstationSlices.length === 0) return;
+    for (const sliceKey of neededWorkstationSlices) {
+      void loadSlice(sliceKey);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeProfileId, houseFrame, isLabMode, isWorkstationMode, loadSlice, neededSlicesKey, targetDate]);
 
   const handleNavigateView = useCallback(
     (nextPillar: ChartIntelligencePillarId, nextView: ChartIntelligenceViewId) => {
@@ -143,26 +198,28 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
 
   const activeSlice = getCachedSlice(activeView.sliceKey);
   const hasMatchingOverview =
-    activeView.sliceKey === 'overview' &&
     Boolean(summary?.overview) &&
     (!summary?.profile?.id || summary.profile.id === activeProfileId);
   const sliceData: Record<string, unknown> =
-    activeSlice?.data || (hasMatchingOverview && summary ? summary.overview : {});
+    activeSlice?.data ||
+    (activeView.sliceKey === 'overview' && hasMatchingOverview && summary ? summary.overview : {});
 
-  const isLoadingView =
-    loadingProfiles ||
-    (!activeSlice && (loadingSlice || (activeView.sliceKey === 'overview' && loadingSummary)));
+  const isLoadingView = isWorkstationMode
+    ? loadingProfiles || (!hasMatchingOverview && loadingSummary)
+    : loadingProfiles ||
+      (!activeSlice && (loadingSlice || (activeView.sliceKey === 'overview' && loadingSummary)));
 
   const activeSliceError = getSliceError(activeView.sliceKey);
-  const viewFatalError =
-    profilesError ||
-    (activeView.sliceKey === 'overview'
-      ? !hasMatchingOverview
-        ? summaryError
-        : null
-      : !activeSlice
-      ? activeSliceError
-      : null);
+  const viewFatalError = isWorkstationMode
+    ? profilesError || (!hasMatchingOverview ? summaryError : null)
+    : profilesError ||
+      (activeView.sliceKey === 'overview'
+        ? !hasMatchingOverview
+          ? summaryError
+          : null
+        : !activeSlice
+        ? activeSliceError
+        : null);
 
   const bannerError = !viewFatalError ? error : null;
 
@@ -171,12 +228,12 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
       void retryProfiles();
       return;
     }
-    if (activeView.sliceKey === 'overview') {
+    if (isWorkstationMode || activeView.sliceKey === 'overview') {
       void retrySummary();
       return;
     }
     void retrySlice(activeView.sliceKey);
-  }, [activeView.sliceKey, profilesError, retryProfiles, retrySlice, retrySummary]);
+  }, [activeView.sliceKey, isWorkstationMode, profilesError, retryProfiles, retrySlice, retrySummary]);
 
   const discoveries = useMemo(
     () => computeAnalyticalDiscoveries(summary, getCachedSlice),
@@ -184,60 +241,104 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
   );
 
   const effectiveLabMode = Boolean(isLabMode && canUseLabMode && !isPreviewMode);
+  const activeBridge =
+    summary?.bridge && (!summary.profile?.id || summary.profile.id === activeProfileId)
+      ? summary.bridge
+      : null;
 
-  const renderPanelContent = (panel: PanelInstanceConfig) => {
-    const sliceKey =
-      panel.panelTypeId === 'house-matrix'
-        ? 'houses'
-        : panel.panelTypeId === 'divisional-comparison'
-        ? 'vargas'
-        : panel.panelTypeId === 'life-domains'
-        ? 'domains'
-        : panel.panelTypeId === 'timing-intelligence'
-        ? 'temporal'
-        : panel.panelTypeId === 'conflict-reconciliation'
-        ? 'conflicts'
-        : panel.panelTypeId === 'structural-cores'
-        ? 'structural'
-        : 'planets';
+  const renderPanelContent = useCallback(
+    (panel: PanelInstanceConfig) => {
+      const meta = PANEL_REGISTRY[panel.panelTypeId] || PANEL_REGISTRY['planetary-strength'];
+      const sliceKey = meta.sliceKeys[0] || 'planets';
+      const destination = resolvePanelDestination(panel);
 
-    const panelSlice = getCachedSlice(sliceKey as any);
-    const panelData = panelSlice?.data || sliceData;
-
-    return (
-      <IntelligenceViewRenderer
-        viewId={
-          panel.panelTypeId === 'house-matrix'
-            ? 'houses'
-            : panel.panelTypeId === 'divisional-comparison'
-            ? 'vargas'
-            : panel.panelTypeId === 'life-domains'
-            ? 'domains'
-            : panel.panelTypeId === 'timing-intelligence'
-            ? 'verification'
-            : panel.panelTypeId === 'conflict-reconciliation'
-            ? 'conflicts'
-            : panel.panelTypeId === 'structural-cores'
-            ? 'criticality'
-            : 'planets'
+      if (sliceKey === 'overview') {
+        if (!hasMatchingOverview || !summary) {
+          return (
+            <div className="space-y-3 py-4">
+              <div className="h-24 animate-pulse rounded-2xl bg-[#EBE5DA]/80" />
+              <div className="h-16 animate-pulse rounded-2xl bg-[#EBE5DA]/60" />
+            </div>
+          );
         }
-        sliceKey={sliceKey as any}
-        data={panelData}
-        epistemic={panelSlice?.epistemic || activeSlice?.epistemic || null}
-        bridge={summary?.bridge || null}
-        houseFrame={houseFrame}
-        isLabMode={effectiveLabMode}
-        onInspectEntity={openInspector}
-        onNavigateView={handleNavigateView}
-      />
-    );
-  };
+        return (
+          <IntelligenceViewRenderer
+            viewId="synthesis"
+            destination={destination}
+            sliceKey="overview"
+            data={summary.overview}
+            epistemic={null}
+            bridge={activeBridge}
+            houseFrame={houseFrame}
+            isLabMode={effectiveLabMode}
+            onInspectEntity={openInspector}
+            onNavigateView={handleNavigateView}
+          />
+        );
+      }
+
+      const panelSlice = getCachedSlice(sliceKey);
+      const panelError = getSliceError(sliceKey);
+
+      if (!panelSlice) {
+        if (panelError) {
+          return (
+            <div className="rounded-2xl border border-[#A65349]/25 bg-[#FAF7F2] p-4 space-y-2">
+              <p className="text-xs font-medium text-[#A65349]">{panelError}</p>
+              <button
+                type="button"
+                onClick={() => void retrySlice(sliceKey)}
+                className="rounded-lg border border-[#DED6C8] bg-[#FDFBF7] px-2.5 py-1 text-[11px] font-medium text-[#302E29] hover:border-[#B8965A] cursor-pointer"
+              >
+                Retry Panel
+              </button>
+            </div>
+          );
+        }
+        return (
+          <div className="space-y-3 py-4">
+            <div className="h-24 animate-pulse rounded-2xl bg-[#EBE5DA]/80" />
+            <div className="h-16 animate-pulse rounded-2xl bg-[#EBE5DA]/60" />
+          </div>
+        );
+      }
+
+      return (
+        <IntelligenceViewRenderer
+          viewId={meta.rendererViewId}
+          destination={destination}
+          sliceKey={sliceKey}
+          data={panelSlice.data}
+          epistemic={panelSlice.epistemic}
+          bridge={activeBridge}
+          houseFrame={houseFrame}
+          isLabMode={effectiveLabMode}
+          onInspectEntity={openInspector}
+          onNavigateView={handleNavigateView}
+        />
+      );
+    },
+    [
+      activeBridge,
+      effectiveLabMode,
+      getCachedSlice,
+      getSliceError,
+      handleNavigateView,
+      hasMatchingOverview,
+      houseFrame,
+      openInspector,
+      retrySlice,
+      summary,
+    ]
+  );
 
   return (
-    <div className={`ci-workspace ci-font-size-${fontSizeMode} h-full min-h-0 flex flex-col bg-[#F7F4EE] text-[#302E29] overflow-hidden`}>
+    <div
+      className={`ci-workspace ci-font-size-${fontSizeMode} h-full min-h-0 flex flex-col bg-[#F7F4EE] text-[#302E29] overflow-hidden`}
+    >
       {isPreviewMode && (
         <div className="shrink-0 border-b border-[#A68B5E]/25 bg-[#E9DDC7]/60 px-4 py-1.5 text-center text-xs text-[#716B60]">
-          Preview Sample Chart — Sign in to explore your own saved birth charts.
+          Preview Sample Chart — Switch between sample profiles or test Investigative Presets. Sign in to save custom workspaces.
         </div>
       )}
 
@@ -248,27 +349,33 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
       />
 
       <main className="flex-1 min-w-0 h-full min-h-0 overflow-y-auto bg-[#F7F4EE] px-3.5 py-3.5 sm:px-6 sm:py-4">
-        <div className="mx-auto max-w-[1360px] space-y-4 pb-8">
+        <div
+          className={`mx-auto ${
+            isWorkstationMode ? 'max-w-[1480px]' : 'max-w-[1360px]'
+          } space-y-4 pb-8`}
+        >
           {/* Compact Active View Heading */}
-          <div className="flex flex-wrap items-end justify-between gap-2.5 border-b border-[#DED6C8]/80 pb-2.5">
-            <div className="min-w-0 flex-1 space-y-0.5">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#716B60]">
-                {activePillar.label} / {activeView.label}
-              </p>
-              <h1 className="ci-display text-[22px] sm:text-[26px] font-semibold tracking-tight text-[#302E29] leading-tight [text-wrap:balance]">
-                {activeView.title}
-              </h1>
-              <p className="text-[12.5px] text-[#5C5449] leading-snug max-w-3xl">
-                {activeView.plainEnglish}
-              </p>
-            </div>
+          {!isWorkstationMode && (
+            <div className="flex flex-wrap items-end justify-between gap-2.5 border-b border-[#DED6C8]/80 pb-2.5">
+              <div className="min-w-0 flex-1 space-y-0.5">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#716B60]">
+                  {activePillar.label} / {activeView.label}
+                </p>
+                <h1 className="ci-display text-[22px] sm:text-[26px] font-semibold tracking-tight text-[#302E29] leading-tight [text-wrap:balance]">
+                  {activeView.title}
+                </h1>
+                <p className="text-[12.5px] text-[#5C5449] leading-snug max-w-3xl">
+                  {activeView.plainEnglish}
+                </p>
+              </div>
 
-            {effectiveLabMode && summary?.cache && (
-              <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10.5px] font-medium text-[#716B60] shrink-0">
-                {summary.cache.engineBundleVersion}
-              </p>
-            )}
-          </div>
+              {effectiveLabMode && summary?.cache && (
+                <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10.5px] font-medium text-[#716B60] shrink-0">
+                  {summary.cache.engineBundleVersion}
+                </p>
+              )}
+            </div>
+          )}
 
           {/* Deterministic Analytical Discovery Layer */}
           <DiscoveryHighlightsStrip
@@ -282,87 +389,83 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
             onInspectEntity={openInspector}
           />
 
-            {bannerError && (
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#A65349]/30 bg-[#A65349]/[0.06] px-4 py-3 text-xs text-[#A65349]">
-                <span>{bannerError}</span>
-                <button
-                  type="button"
-                  onClick={() => void retrySummary()}
-                  className="rounded-lg border border-[#A65349]/30 bg-[#FDFBF7] px-2.5 py-1 text-[11px] font-medium text-[#A65349] hover:bg-[#EBE5DA] transition-colors cursor-pointer"
-                >
-                  Retry Summary
-                </button>
-              </div>
-            )}
+          {bannerError && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#A65349]/30 bg-[#A65349]/[0.06] px-4 py-3 text-xs text-[#A65349]">
+              <span>{bannerError}</span>
+              <button
+                type="button"
+                onClick={() => void retrySummary()}
+                className="rounded-lg border border-[#A65349]/30 bg-[#FDFBF7] px-2.5 py-1 text-[11px] font-medium text-[#A65349] hover:bg-[#EBE5DA] transition-colors cursor-pointer"
+              >
+                Retry Summary
+              </button>
+            </div>
+          )}
 
-            {isLoadingView ? (
-              <div className="space-y-4">
-                <div className="h-40 w-full animate-pulse rounded-3xl bg-[#EBE5DA]/80" />
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                  <div className="h-28 animate-pulse rounded-2xl bg-[#EBE5DA]/60" />
-                  <div className="h-28 animate-pulse rounded-2xl bg-[#EBE5DA]/60" />
-                  <div className="h-28 animate-pulse rounded-2xl bg-[#EBE5DA]/60" />
-                </div>
+          {isLoadingView ? (
+            <div className="space-y-4">
+              <div className="h-40 w-full animate-pulse rounded-3xl bg-[#EBE5DA]/80" />
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div className="h-28 animate-pulse rounded-2xl bg-[#EBE5DA]/60" />
+                <div className="h-28 animate-pulse rounded-2xl bg-[#EBE5DA]/60" />
+                <div className="h-28 animate-pulse rounded-2xl bg-[#EBE5DA]/60" />
               </div>
-            ) : viewFatalError ? (
-              <div className="rounded-3xl border border-[#A65349]/25 bg-[#FDFBF7] p-6 space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="space-y-1">
-                    <p className="text-[11px] font-semibold uppercase tracking-wider text-[#A65349]">
-                      Request Failed
-                    </p>
-                    <h3 className="ci-display text-xl font-semibold text-[#302E29]">
-                      Unable to Load Analytical Data
-                    </h3>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={handleRetryActiveView}
-                    className="rounded-xl bg-[#37342E] px-4 py-2 text-xs font-medium text-[#F7F4EE] hover:bg-[#302E29] transition-colors cursor-pointer"
-                  >
-                    Retry
-                  </button>
+            </div>
+          ) : viewFatalError ? (
+            <div className="rounded-3xl border border-[#A65349]/25 bg-[#FDFBF7] p-6 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="space-y-1">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-[#A65349]">
+                    Request Failed
+                  </p>
+                  <h3 className="ci-display text-xl font-semibold text-[#302E29]">
+                    Unable to Load Analytical Data
+                  </h3>
                 </div>
-                <p className="text-xs text-[#716B60]">{viewFatalError}</p>
-              </div>
-            ) : !loadingProfiles && profiles.length === 0 ? (
-              <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-6 space-y-3">
-                <h3 className="ci-display text-xl font-semibold text-[#302E29]">
-                  No Saved Birth Profiles Available
-                </h3>
-                <p className="text-xs text-[#716B60]">
-                  Create or activate a birth profile in Profiles before opening Chart Intelligence.
-                </p>
                 <button
                   type="button"
-                  onClick={() => navigate('/app/profiles')}
+                  onClick={handleRetryActiveView}
                   className="rounded-xl bg-[#37342E] px-4 py-2 text-xs font-medium text-[#F7F4EE] hover:bg-[#302E29] transition-colors cursor-pointer"
                 >
-                  Open Profiles
+                  Retry
                 </button>
               </div>
-            ) : isWorkstationMode ? (
-              <WorkstationCanvas renderPanelContent={renderPanelContent} />
-            ) : (
-              <IntelligenceViewRenderer
-                viewId={activeView.rendererViewId}
-                destination={activeView}
-                sliceKey={activeView.sliceKey}
-                data={sliceData}
-                epistemic={activeSlice?.epistemic || null}
-                bridge={
-                  summary?.bridge && (!summary.profile?.id || summary.profile.id === activeProfileId)
-                    ? summary.bridge
-                    : null
-                }
-                houseFrame={houseFrame}
-                isLabMode={effectiveLabMode}
-                onInspectEntity={openInspector}
-                onNavigateView={handleNavigateView}
-              />
-            )}
-          </div>
-        </main>
+              <p className="text-xs text-[#716B60]">{viewFatalError}</p>
+            </div>
+          ) : !loadingProfiles && profiles.length === 0 ? (
+            <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-6 space-y-3">
+              <h3 className="ci-display text-xl font-semibold text-[#302E29]">
+                No Saved Birth Profiles Available
+              </h3>
+              <p className="text-xs text-[#716B60]">
+                Create or activate a birth profile in Profiles before opening Chart Intelligence.
+              </p>
+              <button
+                type="button"
+                onClick={() => navigate('/app/profiles')}
+                className="rounded-xl bg-[#37342E] px-4 py-2 text-xs font-medium text-[#F7F4EE] hover:bg-[#302E29] transition-colors cursor-pointer"
+              >
+                Open Profiles
+              </button>
+            </div>
+          ) : isWorkstationMode ? (
+            <WorkstationCanvas renderPanelContent={renderPanelContent} />
+          ) : (
+            <IntelligenceViewRenderer
+              viewId={activeView.rendererViewId}
+              destination={activeView}
+              sliceKey={activeView.sliceKey}
+              data={sliceData}
+              epistemic={activeSlice?.epistemic || null}
+              bridge={activeBridge}
+              houseFrame={houseFrame}
+              isLabMode={effectiveLabMode}
+              onInspectEntity={openInspector}
+              onNavigateView={handleNavigateView}
+            />
+          )}
+        </div>
+      </main>
 
       <ContextualAnalyticalInspector
         isOpen={inspectorOpen}
@@ -375,6 +478,8 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
         onInspectEntity={openInspector}
         onCrossNavigate={handleCrossNavigate}
       />
+
+      <MyWorkspacesModal />
     </div>
   );
 };

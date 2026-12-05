@@ -93,7 +93,7 @@ const IntelligenceViewRenderer: React.FC<IntelligenceViewRendererProps> = ({
     !isFunctional &&
     !isDomains &&
     !isTiming &&
-    categoryId === 'evidence';
+    (categoryId === 'evidence' || viewId === 'conflicts' || viewId === 'dependability');
 
   const isRelationalOrStructural =
     !isLab &&
@@ -192,7 +192,7 @@ const IntelligenceViewRenderer: React.FC<IntelligenceViewRendererProps> = ({
     !isYogaDosha &&
     !isHouses &&
     !isPlanets &&
-    (categoryId === 'overview' || viewId === 'synthesis' || viewId === 'dependability' || viewId === 'conflicts');
+    (categoryId === 'overview' || viewId === 'synthesis');
 
   return (
     <div className="space-y-5">

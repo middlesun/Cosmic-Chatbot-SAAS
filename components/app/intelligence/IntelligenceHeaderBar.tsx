@@ -1,11 +1,22 @@
 import React, { useState } from 'react';
-import { FlaskConical, RefreshCw, LayoutGrid } from 'lucide-react';
+import {
+  Check,
+  FlaskConical,
+  FolderOpen,
+  LayoutGrid,
+  RefreshCw,
+  Save,
+} from 'lucide-react';
 import CustomDatePicker from '../CustomDatePicker';
 import CustomSelect, { type CustomSelectOption } from '../CustomSelect';
 import Tooltip from '../Tooltip';
 import { useIntelligence } from './IntelligenceContext';
 import TopAnalyticalNavMenu from './TopAnalyticalNavMenu';
-import type { ChartIntelligenceCategoryId, ChartIntelligenceHouseFrame, ChartIntelligenceViewId } from './intelligenceTypes';
+import type {
+  ChartIntelligenceCategoryId,
+  ChartIntelligenceHouseFrame,
+  ChartIntelligenceViewId,
+} from './intelligenceTypes';
 
 const HOUSE_FRAME_OPTIONS: CustomSelectOption[] = [
   { value: 'whole_sign', label: 'Whole-Sign (Rashi)', hint: 'Classical BPHS 12-sign frame' },
@@ -44,9 +55,18 @@ const IntelligenceHeaderBar: React.FC<IntelligenceHeaderBarProps> = ({
     setFontSize,
     isWorkstationMode,
     setIsWorkstationMode,
+    savedWorkspaces,
+    savedWorkspacesLimit,
+    savingWorkspace,
+    activeWorkspaceId,
+    activeWorkspaceName,
+    isWorkspaceDirty,
+    openWorkspacesModal,
+    overwriteSavedWorkspace,
   } = useIntelligence();
 
   const [fontDropdownOpen, setFontDropdownOpen] = useState(false);
+  const [quickSavedPulse, setQuickSavedPulse] = useState(false);
 
   const profileOptions: CustomSelectOption[] = profiles.map((p) => {
     const shortLabel = p.short_name?.trim() || p.name;
@@ -68,6 +88,20 @@ const IntelligenceHeaderBar: React.FC<IntelligenceHeaderBarProps> = ({
       : bridgeStatus === 'insufficient_inputs'
       ? { glyph: '∅', text: 'Missing', cls: 'text-[#A65349]' }
       : { glyph: '◆', text: 'Ready', cls: 'text-[#716B60]' };
+
+  const handleQuickSave = async () => {
+    if (isPreviewMode || !activeWorkspaceId) {
+      openWorkspacesModal('save-as');
+      return;
+    }
+    const res = await overwriteSavedWorkspace(activeWorkspaceId);
+    if (res.ok) {
+      setQuickSavedPulse(true);
+      window.setTimeout(() => setQuickSavedPulse(false), 1800);
+    } else {
+      openWorkspacesModal('saved');
+    }
+  };
 
   return (
     <header
@@ -121,9 +155,9 @@ const IntelligenceHeaderBar: React.FC<IntelligenceHeaderBarProps> = ({
           </Tooltip>
         </div>
 
-        {/* Right group: Target Date, House Frame & Optional Admin Lab Switch */}
+        {/* Right group: Target Date, House Frame, Workspaces, Workstation & Lab */}
         <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 w-full sm:w-auto">
-          <div className="min-w-[144px] flex-1 sm:flex-none sm:w-[162px] [&_div[role='button']]:min-h-[44px] sm:[&_div[role='button']]:min-h-[38px] [&_div[role='button']]:py-1.5 [&_div[role='button']]:bg-[#FDFBF7] [&_div[role='button']]:border-[#DED6C8] [&_div[role='button']]:text-[#302E29] [&_div[role='button']]:text-xs">
+          <div className="min-w-[136px] flex-1 sm:flex-none sm:w-[154px] [&_div[role='button']]:min-h-[44px] sm:[&_div[role='button']]:min-h-[38px] [&_div[role='button']]:py-1.5 [&_div[role='button']]:bg-[#FDFBF7] [&_div[role='button']]:border-[#DED6C8] [&_div[role='button']]:text-[#302E29] [&_div[role='button']]:text-xs">
             <CustomDatePicker
               value={targetDate}
               onChange={(next) => {
@@ -136,7 +170,7 @@ const IntelligenceHeaderBar: React.FC<IntelligenceHeaderBarProps> = ({
             />
           </div>
 
-          <div className="min-w-[144px] flex-1 sm:flex-none sm:w-[178px]">
+          <div className="min-w-[136px] flex-1 sm:flex-none sm:w-[168px]">
             <CustomSelect
               value={houseFrame}
               onChange={(val) => setHouseFrame(val as ChartIntelligenceHouseFrame)}
@@ -153,9 +187,9 @@ const IntelligenceHeaderBar: React.FC<IntelligenceHeaderBarProps> = ({
           <Tooltip
             content={summary?.bridge?.provenanceSource || 'Chart data status'}
             placement="bottom"
-            className="hidden xl:inline-flex"
+            className="hidden 2xl:inline-flex"
           >
-            <span className={`inline-flex items-center gap-1.5 text-[11px] font-medium px-2 ${bridgeGlyph.cls}`}>
+            <span className={`inline-flex items-center gap-1.5 text-[11px] font-medium px-1.5 ${bridgeGlyph.cls}`}>
               <span aria-hidden="true" className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif]">
                 {bridgeGlyph.glyph}
               </span>
@@ -170,33 +204,121 @@ const IntelligenceHeaderBar: React.FC<IntelligenceHeaderBarProps> = ({
                 type="button"
                 onClick={() => setFontDropdownOpen(!fontDropdownOpen)}
                 aria-label="Change font size"
-                className="inline-flex h-[44px] sm:h-[38px] px-3 items-center gap-1.5 rounded-xl border border-[#DED6C8] bg-[#FDFBF7] text-[#302E29] text-xs font-bold hover:border-[#A68B5E] transition-colors cursor-pointer"
+                className="inline-flex h-[44px] sm:h-[38px] px-2.5 items-center gap-1 rounded-xl border border-[#DED6C8] bg-[#FDFBF7] text-[#302E29] text-xs font-bold hover:border-[#A68B5E] transition-colors cursor-pointer"
               >
                 <span className="font-['Plus_Jakarta_Sans',sans-serif] text-sm font-extrabold tracking-tight">TT</span>
-                <span className="text-[10px] text-[#716B60] uppercase">({fontSizeMode})</span>
+                <span className="hidden md:inline text-[10px] text-[#716B60] uppercase">({fontSizeMode})</span>
               </button>
             </Tooltip>
             {fontDropdownOpen && (
-              <div className="absolute right-0 mt-1.5 w-40 rounded-xl border border-[#DED6C8] bg-[#FDFBF7] shadow-xl py-1 z-35">
-                {(['small', 'medium', 'large'] as const).map((mode) => (
-                  <button
-                    key={mode}
-                    type="button"
-                    onClick={() => {
-                      setFontSize(mode);
-                      setFontDropdownOpen(false);
-                    }}
-                    className={`w-full px-3 py-2 text-left text-xs flex items-center justify-between hover:bg-[#EBE5DA]/65 cursor-pointer ${
-                      fontSizeMode === mode ? 'font-bold text-[#302E29] bg-[#EBE5DA]/40' : 'text-[#5C5449]'
-                    }`}
-                  >
-                    <span className="capitalize">{mode}</span>
-                    {fontSizeMode === mode && <span className="text-[#B8965A]">✓</span>}
-                  </button>
-                ))}
-              </div>
+              <>
+                <div
+                  aria-hidden="true"
+                  onClick={() => setFontDropdownOpen(false)}
+                  className="fixed inset-0 z-20"
+                />
+                <div className="absolute right-0 mt-1.5 w-40 rounded-xl border border-[#DED6C8] bg-[#FDFBF7] shadow-xl py-1 z-35">
+                  {(['small', 'medium', 'large'] as const).map((mode) => (
+                    <button
+                      key={mode}
+                      type="button"
+                      onClick={() => {
+                        setFontSize(mode);
+                        setFontDropdownOpen(false);
+                      }}
+                      className={`w-full px-3 py-2 text-left text-xs flex items-center justify-between hover:bg-[#EBE5DA]/65 cursor-pointer ${
+                        fontSizeMode === mode ? 'font-bold text-[#302E29] bg-[#EBE5DA]/40' : 'text-[#5C5449]'
+                      }`}
+                    >
+                      <span className="capitalize">{mode}</span>
+                      {fontSizeMode === mode && <span className="text-[#B8965A]">✓</span>}
+                    </button>
+                  ))}
+                </div>
+              </>
             )}
           </div>
+
+          {/* My Workspaces (X / 20) & Presets Trigger */}
+          <Tooltip
+            content={`Open My Workspaces (${savedWorkspaces.length} / ${savedWorkspacesLimit}) & curated Investigative Presets`}
+            placement="bottom"
+          >
+            <button
+              type="button"
+              onClick={() => openWorkspacesModal(isPreviewMode ? 'presets' : 'saved')}
+              className="inline-flex min-h-[44px] sm:min-h-[38px] items-center gap-1.5 rounded-xl border border-[#DED6C8] bg-[#FDFBF7] px-2.5 sm:px-3 text-xs font-medium text-[#302E29] hover:border-[#A68B5E] transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <FolderOpen className="h-3.5 w-3.5 shrink-0 text-[#B8965A]" />
+              <span className="hidden sm:inline">My Workspaces</span>
+              <span className="sm:hidden">Workspaces</span>
+              <span className="tabular-nums text-[10.5px] font-semibold text-[#716B60]">
+                ({savedWorkspaces.length}/{savedWorkspacesLimit})
+              </span>
+              {isWorkstationMode && isWorkspaceDirty && (
+                <span
+                  aria-label="Unsaved workspace changes"
+                  className="h-1.5 w-1.5 rounded-full bg-[#B8965A]"
+                />
+              )}
+            </button>
+          </Tooltip>
+
+          {/* Quick Save / Save As when Workstation mode is active */}
+          {isWorkstationMode && (
+            <div className="inline-flex items-center gap-1">
+              {activeWorkspaceId && !isPreviewMode && (
+                <Tooltip
+                  content={
+                    isWorkspaceDirty
+                      ? `Save changes to "${activeWorkspaceName}"`
+                      : `"${activeWorkspaceName}" is saved`
+                  }
+                  placement="bottom"
+                >
+                  <button
+                    type="button"
+                    disabled={savingWorkspace || (!isWorkspaceDirty && !quickSavedPulse)}
+                    onClick={() => void handleQuickSave()}
+                    className={`inline-flex min-h-[44px] sm:min-h-[38px] items-center gap-1 rounded-xl border px-2.5 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed ${
+                      quickSavedPulse
+                        ? 'border-[#2D6A4F]/40 bg-[#2D6A4F]/12 text-[#2D6A4F]'
+                        : isWorkspaceDirty
+                        ? 'border-[#B8965A]/60 bg-[#E9DDC7]/60 text-[#3D3830] hover:bg-[#E9DDC7]'
+                        : 'border-[#DED6C8] bg-[#FDFBF7] text-[#716B60]'
+                    }`}
+                  >
+                    {quickSavedPulse ? (
+                      <Check className="h-3.5 w-3.5" />
+                    ) : (
+                      <Save className="h-3.5 w-3.5" />
+                    )}
+                    <span className="hidden md:inline">
+                      {quickSavedPulse ? 'Saved' : 'Save'}
+                    </span>
+                  </button>
+                </Tooltip>
+              )}
+
+              <Tooltip
+                content={
+                  isPreviewMode
+                    ? 'Sign in to save custom layouts'
+                    : `Save current canvas as a new workspace (${savedWorkspaces.length}/${savedWorkspacesLimit})`
+                }
+                placement="bottom"
+              >
+                <button
+                  type="button"
+                  onClick={() => openWorkspacesModal('save-as')}
+                  className="inline-flex min-h-[44px] sm:min-h-[38px] items-center gap-1 rounded-xl border border-[#DED6C8] bg-[#FDFBF7] px-2.5 text-xs font-medium text-[#302E29] hover:border-[#A68B5E] transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <Save className="h-3.5 w-3.5 text-[#716B60]" />
+                  <span>Save As</span>
+                </button>
+              </Tooltip>
+            </div>
+          )}
 
           {/* Workstation Canvas Mode Toggle */}
           <Tooltip content="Toggle Multi-Panel Workstation Canvas mode" placement="bottom">
