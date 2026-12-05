@@ -142,6 +142,8 @@ function resolveLaboratoryFlag(req: AuthenticatedRequest): boolean {
 type DailyTransitVariant = {
   variantKey: string;
   transitSnapshot: ReturnType<typeof buildDeterministicTransitSnapshotForDate>;
+  suppliedDailyPlanets?: Awaited<ReturnType<typeof getOrFetchDailyTransits>>['planets'] | null;
+  suppliedProviderSource?: string | null;
 };
 
 const DAILY_TRANSIT_FETCH_TIMEOUT_MS = 3000;
@@ -219,6 +221,8 @@ async function resolveDailyTransitVariant(targetDateIso: string): Promise<DailyT
         return {
           variantKey: `daily_api_${daily.transitDate || todayIso}`,
           transitSnapshot: buildDeterministicTransitSnapshotForDate(targetDateIso, daily.planets),
+          suppliedDailyPlanets: daily.planets,
+          suppliedProviderSource: `daily_transits_${daily.transitDate || todayIso}`,
         };
       }
     } catch {
@@ -231,6 +235,8 @@ async function resolveDailyTransitVariant(targetDateIso: string): Promise<DailyT
   return {
     variantKey: 'deterministic_local',
     transitSnapshot: buildDeterministicTransitSnapshotForDate(targetDateIso),
+    suppliedDailyPlanets: null,
+    suppliedProviderSource: null,
   };
 }
 
@@ -369,7 +375,7 @@ async function resolveNatalAndTemporalBundle(
       natalCacheTier = 'computed_fresh';
     }
 
-    const { variantKey, transitSnapshot } = await transitPromise;
+    const { variantKey, transitSnapshot, suppliedDailyPlanets, suppliedProviderSource } = await transitPromise;
     const cachedTemporal = options?.forceRefresh
       ? null
       : getCachedTemporalResult(natalBundle.natalCacheIdentityHash, targetDateIso, variantKey);
@@ -393,6 +399,8 @@ async function resolveNatalAndTemporalBundle(
     const engine = runChartIntelligenceTemporalStage(natalBundle, {
       targetDateIso,
       transitSnapshot,
+      suppliedDailyPlanets,
+      suppliedProviderSource,
     });
     setCachedTemporalResult(engine, variantKey);
 

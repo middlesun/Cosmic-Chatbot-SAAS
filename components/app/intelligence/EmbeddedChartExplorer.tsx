@@ -91,7 +91,7 @@ const EXPLORER_TABS: readonly ExplorerTabDef[] = [
   },
   {
     id: 'temporal',
-    label: 'Current Snapshot',
+    label: 'Timing',
     sliceKey: 'temporal',
     pillarId: 'timing',
     viewId: 'current-period-overview',
@@ -142,6 +142,7 @@ function resolveInitialTabId(params: {
     if (
       initialEntityRef.startsWith('period:') ||
       initialEntityRef.startsWith('transit:') ||
+      initialEntityRef.startsWith('phase:') ||
       initialEntityRef.startsWith('window:')
     ) {
       return 'temporal';
@@ -580,8 +581,8 @@ const EmbeddedChartExplorerInner: React.FC<InnerProps> = ({
 
         {effectiveSliceKey === 'temporal' && (
           <div className="rounded-2xl border border-[#3D3830]/12 bg-[#FDFBF7] px-3.5 py-2.5 text-xs text-[#5C5449]">
-            <span className="font-semibold text-[#3D3830]">Current-Period Snapshot Only</span>{' '}
-            — Showing active Dasha period and today&apos;s transit snapshot. Long-horizon timing windows remain gated until the full temporal release.
+            <span className="font-semibold text-[#3D3830]">Unified T01–T08 Timing Intelligence</span>{' '}
+            — Deterministic active Dasha periods, Gochar sky alignments, dual-channel T05 phases, T06 multi-method convergence, and T07 action/event windows (non-predictive; zero % event probabilities).
           </div>
         )}
 

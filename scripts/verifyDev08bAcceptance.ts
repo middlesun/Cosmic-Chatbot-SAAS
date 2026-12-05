@@ -612,7 +612,7 @@ async function run() {
   assert(
     explorerSrc.includes('h-[100dvh]') &&
       explorerSrc.includes('overflow-x-hidden') &&
-      explorerSrc.includes('Current-Period Snapshot Only') &&
+      explorerSrc.includes('Unified T01–T08 Timing Intelligence') &&
       explorerSrc.includes('Full Workspace') &&
       explorerSrc.includes('IntelligenceProvider') &&
       explorerSrc.includes('ContextualAnalyticalInspector') &&

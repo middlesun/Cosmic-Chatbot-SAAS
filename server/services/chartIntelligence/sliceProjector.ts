@@ -9,6 +9,7 @@
  */
 
 import {
+  DASHA_YEAR_CONVENTIONS,
   DEV08A_CLOSURE_VERSION,
   DEV08A_EXPERIMENTAL_MATHEMATICAL_MODEL_REGISTER,
   DEV08A_OUTSTANDING_REFINEMENT_REGISTER,
@@ -21,6 +22,7 @@ import {
   Q04_ELIGIBLE_PLANETARY_SUBJECTS,
   Q05_DIMENSION_IDS,
   Q06_DIMENSION_IDS,
+  T03_DEFERRED_MECHANISMS_REGISTRY,
   type K08DomainId,
   type Q02ClassicalPlanet,
   type Q02LunarNode,
@@ -2028,11 +2030,12 @@ function projectDeliverabilitySlice(engine: ChartIntelligenceEngineResult): Proj
 }
 
 function projectDomainsSlice(engine: ChartIntelligenceEngineResult): ProjectedSlicePayload {
-  const { k08, k09 } = engine;
+  const { k08, k09, t05 } = engine;
 
   const domains = K08_DOMAIN_IDS.map((domainId) => {
     const profile = k08?.domainDeliverability[domainId];
     const temporal = k09?.domainTemporalMatrix.domains[domainId];
+    const t05Dom = t05?.domainProfiles?.[domainId];
     const meta = DOMAIN_LABELS[domainId];
 
     return {
@@ -2045,16 +2048,21 @@ function projectDomainsSlice(engine: ChartIntelligenceEngineResult): ProjectedSl
       supportingArchitectureRefs: profile?.supportingArchitectureRefs ?? [],
       constrainingArchitectureRefs: profile?.constrainingArchitectureRefs ?? [],
       criticalDependencyRefs: profile?.criticalDependencyRefs ?? [],
-      subfunctions: (profile?.subfunctions ?? []).map((sf) => ({
-        subfunctionId: sf.subfunctionId,
-        label: sf.label,
-        primaryHouses: sf.primaryHouses,
-        deliverabilityStatus: sf.deliverabilityStatus,
-        possibilitySupport: sf.possibilitySupport,
-        supportChannelSummary: sf.supportChannelSummary,
-        constraintChannelSummary: sf.constraintChannelSummary,
-        disclaimers: sf.disclaimers,
-      })),
+      subfunctions: (profile?.subfunctions ?? []).map((sf) => {
+        const dfRec = t05Dom?.dynamicFunctionalRecords.find((d) => d.subfunctionId === sf.subfunctionId);
+        return {
+          subfunctionId: sf.subfunctionId,
+          label: sf.label,
+          primaryHouses: sf.primaryHouses,
+          deliverabilityStatus: sf.deliverabilityStatus,
+          possibilitySupport: sf.possibilitySupport,
+          supportChannelSummary: sf.supportChannelSummary,
+          constraintChannelSummary: sf.constraintChannelSummary,
+          disclaimers: sf.disclaimers,
+          dynamicStatus: dfRec?.dynamicStatus ?? null,
+          dfDescriptorCodes: dfRec?.dfDescriptorCodes ?? [],
+        };
+      }),
       temporalOverlay: temporal
         ? {
             dynamicTemporalQualification: temporal.dynamicTemporalQualification,
@@ -2063,6 +2071,19 @@ function projectDomainsSlice(engine: ChartIntelligenceEngineResult): ProjectedSl
             activeTransitInteractions: temporal.activeTransitInteractions,
             natalNonCreationEnforced: true,
             subfunctionHighlights: temporal.subfunctionHighlights,
+          }
+        : null,
+      t05DualChannel: t05Dom
+        ? {
+            supportChannelTS: t05Dom.temporalSupportArchitecture,
+            constraintChannelTC: t05Dom.temporalConstraintArchitecture,
+            emphasisProfile: t05Dom.emphasisProfile,
+            intensityProfile: t05Dom.intensityProfile,
+            momentumProfile: t05Dom.momentumProfile,
+            resilienceProfile: t05Dom.resilienceProfile,
+            canonicalUniversalDomainScore: null,
+            scalarNetScoreAuthorized: false,
+            empiricalStatus: t05Dom.empiricalStatus,
           }
         : null,
     };
@@ -2075,9 +2096,9 @@ function projectDomainsSlice(engine: ChartIntelligenceEngineResult): ProjectedSl
         hasMethodologicalCaveat: true,
       },
       {
-        conventionTags: ['dual_channel_ds_dc', 'natal_non_creation_enforced'],
+        conventionTags: ['dual_channel_ds_dc', 't05_ts_tc', 'natal_non_creation_enforced'],
         caveats: [
-          'Every domain preserves supporting (D_S) and constraining (D_C) channels separately without net collapse.',
+          'Every domain preserves supporting (T_S) and constraining (T_C) channels separately without net collapse.',
           'Dynamic temporal qualification never overrides blocked or absent natal foundations.',
         ],
       }
@@ -2085,48 +2106,195 @@ function projectDomainsSlice(engine: ChartIntelligenceEngineResult): ProjectedSl
     data: {
       domains,
       domainPlanetMatrix: k08?.domainPlanetMatrix ?? [],
+      crossDomainInteractions: t05?.crossDomainInteractions ?? [],
+      emergentPhasesELPR: t05?.emergentPhasesELPR ?? [],
+      dynamicStructuralSignatureDTSS: t05?.dynamicStructuralSignatureDTSS ?? null,
       referenceDateIso: engine.targetDateIso,
+      t01ToT08Provenance: engine.t01ToT08Provenance ?? null,
     },
   };
 }
 
 function projectTemporalSlice(engine: ChartIntelligenceEngineResult): ProjectedSlicePayload {
-  const { k09, targetDateIso, targetUtcIso } = engine;
+  const {
+    k09,
+    t01,
+    t02,
+    t03,
+    t04,
+    t05,
+    t06,
+    t07,
+    t08,
+    t01ToT08Provenance,
+    targetDateIso,
+    targetUtcIso,
+  } = engine;
 
   return {
     epistemic: wrapWithEpistemicEnvelope(
       {
         isClassicalCalculation: true,
         hasMethodologicalCaveat: true,
+        trustCeiling: t01ToT08Provenance?.inputLimited ? 'provisional' : 'usable',
       },
       {
         conventionTags: [
           `targetDate:${targetDateIso}`,
+          't01_to_t08_unified',
           'no_p_d_a_scalar',
           'half_open_intervals',
+          `ephemeris:${t01ToT08Provenance?.precisionClass ?? 'simplified_local_fallback'}`,
         ],
         caveats: [
           'Timing models represent structural activation corridors F(t) = (P, D, A(t), R(t), C(t), U(t)) and never guaranteed life events.',
+          ...(t01ToT08Provenance?.inputLimitedReasons ?? []),
           ...(k09?.ephemerisCapabilities.capabilityDisclosureTags ?? []),
         ],
       }
     ),
     data: {
       canonicalUniversalActivationScore: null,
+      canonicalEventProbability: null,
       compositeAuthorized: false,
+      empiricalStatus: 'not_validated',
       natalImmutabilityVerified: k09?.natalImmutabilityVerified ?? true,
       referenceDateIso: targetDateIso,
       targetUtcIso,
-      dashaYearConventionDays: k09?.dashaYearConventionDays ?? 365.24219,
-      activeStack: k09?.activeStack ?? null,
-      activeIntervals: k09?.activeIntervals ?? [],
+      dashaYearConventionDays: t01?.timebase.convention.yearLengthDays ?? k09?.dashaYearConventionDays ?? 365.2425,
+      t01Timebase: t01?.timebase ?? null,
+      t01ConventionsCatalog: Object.values(DASHA_YEAR_CONVENTIONS),
+      t01ToT08Provenance: t01ToT08Provenance ?? null,
+      activeStack: t02?.activeStack ?? k09?.activeStack ?? null,
+      activeIntervals: t02?.activeIntervals ?? k09?.activeIntervals ?? [],
       periodLordDossiers: k09?.periodLordDossiers ?? [],
-      coPeriodInteractions: k09?.coPeriodMatrix?.cells ?? [],
+      t02Periods: t02
+        ? {
+            schemaVersion: t02.schemaVersion,
+            convention: t02.convention,
+            hierarchyWeightsAuthorized: t02.hierarchyWeightsAuthorized,
+            canonicalCompositePeriodScore: null,
+            activeStack: t02.activeStack,
+            activeIntervals: t02.activeIntervals,
+            tpapProfiles: t02.tpapProfiles,
+            coPeriodInteractions: t02.coPeriodInteractions,
+            deduplicationAudit: t02.deduplicationAudit,
+            periodAuthorityConcentrationPac: t02.periodAuthorityConcentrationPac,
+            structuralSignatures: t02.structuralSignatures,
+            structuralTurnover: t02.structuralTurnover,
+            preservedResidualConstraints: t02.preservedResidualConstraints,
+            dossierCollectionIndexPP01ToPP20: t02.dossierCollectionIndexPP01ToPP20,
+            limitations: t02.limitations,
+          }
+        : null,
+      coPeriodInteractions: t02?.coPeriodInteractions ?? k09?.coPeriodMatrix?.cells ?? [],
       configurationActivations: k09?.configurationActivations ?? [],
       dependencyActivations: k09?.dependencyActivations ?? [],
       transitStates: k09?.transitStates ?? [],
       transitInteractions: k09?.transitInteractions ?? [],
       transitPeriodAlignments: k09?.transitPeriodAlignments ?? [],
+      t03Transits: t03
+        ? {
+            ephemerisProvenance: t03.ephemerisSeries.provenance,
+            precisionClass: t03.ephemerisSeries.precisionClass,
+            providerSource: t03.ephemerisSeries.providerSource,
+            outerPlanetsSupported: t03.ephemerisSeries.outerPlanetsSupported,
+            velocitiesAvailableForOuterPlanets: t03.ephemerisSeries.velocitiesAvailableForOuterPlanets,
+            transitBodiesAtTarget: t03.transitBodiesAtTarget,
+            contacts: t03.contacts,
+            retrogradeEpisodes: t03.retrogradeEpisodes,
+            ashtakavargaBindings: t03.ashtakavargaBindings,
+            natalSusceptibilities: t03.natalSusceptibilities,
+            periodAlignments: t03.periodAlignments,
+            deferredMechanisms: T03_DEFERRED_MECHANISMS_REGISTRY,
+            compositeTransitScoreAuthorized: false,
+            limitations: t03.limitations,
+          }
+        : null,
+      t04Activation: t04
+        ? {
+            stageOrderExecuted: t04.stageOrderExecuted,
+            activationDependencyGraph: t04.activationDependencyGraph,
+            activationRecords: t04.activationRecords,
+            orderedInteractionsAndModifications: t04.orderedInteractionsAndModifications,
+            yogaTemporalProfilesYTAP: t04.yogaTemporalProfilesYTAP,
+            doshaTemporalProfilesDTAP: t04.doshaTemporalProfilesDTAP,
+            temporalFunctionalPathwaysTFEP: t04.temporalFunctionalPathwaysTFEP,
+            emergentStructuresES: t04.emergentStructuresES,
+            residualRecordsTR: t04.residualRecordsTR,
+            canonicalUniversalActivationScore: null,
+            compositeAuthorized: false,
+            empiricalStatus: t04.empiricalStatus,
+            limitations: t04.limitations,
+          }
+        : null,
+      t05Dynamic: t05
+        ? {
+            horizonStartUtcIso: t05.horizonStartUtcIso,
+            horizonEndUtcExclusiveIso: t05.horizonEndUtcExclusiveIso,
+            domainProfilesList: t05.domainProfilesList,
+            crossDomainInteractions: t05.crossDomainInteractions,
+            emergentPhasesELPR: t05.emergentPhasesELPR,
+            phaseTransitions: t05.phaseTransitions,
+            phasesEqualRawDashaBoundaries: t05.phasesEqualRawDashaBoundaries,
+            spansAcrossDashaBoundariesCount: t05.spansAcrossDashaBoundariesCount,
+            splitsWithinSingleDashaCount: t05.splitsWithinSingleDashaCount,
+            dynamicStructuralSignatureDTSS: t05.dynamicStructuralSignatureDTSS,
+            canonicalUniversalDomainScore: null,
+            compositeAuthorized: false,
+            empiricalStatus: t05.empiricalStatus,
+          }
+        : null,
+      t06Convergence: t06
+        ? {
+            methodRegistry: t06.methodRegistry,
+            evaluatedWindows: t06.evaluatedWindows,
+            pairwiseAssessments: t06.pairwiseAssessments,
+            divergences: t06.divergences,
+            leaveOneMethodOutLOMO: t06.leaveOneMethodOutLOMO,
+            leaveOneClockOrClusterOutLOCO: t06.leaveOneClockOrClusterOutLOCO,
+            multiClockDossierMCCD: t06.multiClockDossierMCCD,
+            canonicalConvergenceScore: null,
+            compositeAuthorized: false,
+            empiricalStatus: t06.empiricalStatus,
+            limitations: t06.limitations,
+          }
+        : null,
+      t07Windows: t07
+        ? {
+            eventPropositionEPR: t07.eventPropositionEPR,
+            actionPropositionAPR: t07.actionPropositionAPR,
+            candidateWindows: t07.candidateWindows,
+            blockedPathways: t07.blockedPathways,
+            windowComparisons: t07.windowComparisons,
+            pursuitAlignmentPAIT: t07.pursuitAlignmentPAIT,
+            muhurtaAssessment: t07.muhurtaAssessment,
+            canonicalEventProbability: null,
+            probabilityAuthorized: false,
+            empiricalStatus: t07.empiricalStatus,
+            limitations: t07.limitations,
+          }
+        : null,
+      t08Adjudication: t08
+        ? {
+            t08Hash: t08.t08Hash,
+            evaluationMode: t08.evaluationMode,
+            asOfEvaluationDateIso: t08.asOfEvaluationDateIso,
+            eligibleForPredictiveAccuracyPool: t08.eligibleForPredictiveAccuracyPool,
+            conclusionClass: t08.conclusionClass,
+            precisionCeiling: t08.precisionCeiling,
+            uncertainty8D: t08.uncertainty8D,
+            threeRobustCores: t08.threeRobustCores,
+            sensitivityFamilies: t08.sensitivityFamilies,
+            nonEventAssessment: t08.nonEventAssessment,
+            baselineAndAblation: t08.baselineAndAblation,
+            prospectiveRegistrationPayload: t08.prospectiveRegistrationPayload,
+            canonicalEventProbability: null,
+            canonicalUniversalConfidenceScore: null,
+            empiricalStatus: t08.empiricalStatus,
+            epistemicNotices: t08.epistemicNotices,
+          }
+        : null,
       clockRegistry: k09?.clockRegistry ?? [],
       temporalConvergences: k09?.temporalConvergences ?? [],
       conflictReconciliationLedger: k09?.conflictReconciliationLedger ?? null,

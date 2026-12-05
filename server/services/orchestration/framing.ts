@@ -39,7 +39,7 @@ const TOOL_CEILING_BY_DEPTH: Readonly<Record<InvestigationDepth, number>> = {
 };
 
 const CONVERSATIONAL_D0_RE =
-  /^(?:hi+|hello+|hey+|good\s+(?:morning|afternoon|evening)|thanks?|thank\s+you|ok(?:ay)?|got\s+it|how\s+are\s+you|what'?s\s+up|tell\s+me\s+a\s+joke|are\s+you\s+(?:an\s+)?ai|who\s+are\s+you)[!?.~\s]*$/i;
+  /^(?:(?:hi+|hello+|hey+)(?:[,\s]+(?:how\s+are\s+you|what'?s\s+up|good\s+(?:morning|afternoon|evening)))?|good\s+(?:morning|afternoon|evening)|thanks?|thank\s+you|ok(?:ay)?|got\s+it|how\s+are\s+you|what'?s\s+up|tell\s+me\s+a\s+joke|are\s+you\s+(?:an\s+)?ai|who\s+are\s+you)(?:\s+today)?[!?.~\s]*$/i;
 
 const DEEP_COMPARATIVE_RE =
   /\b(?:compare|comparative|versus|vs\.?|conflict|contradict|between\s+\w+\s+and\s+\w+|why\s+did|full\s+audit|deep\s+dive|multi[\s-]?system|cross[\s-]?check|d9|d10|navamsa|dashamsa|shadbala|ashtakavarga|kp\s+sub|jaimini|karaka|both\s+career\s+and|all\s+pillars)\b/i;

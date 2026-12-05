@@ -457,6 +457,36 @@ function resolveT01ToT04DynamicBundle(
   const horizonStart = tIn?.horizon?.startUtcIso;
   const horizonEnd = tIn?.horizon?.endUtcExclusiveIso;
 
+  const matchesDefaultEngineTemporal =
+    !tIn?.ephemerisSeries &&
+    !conventionId &&
+    Math.abs(conventionDays - k09.dashaYearConventionDays) < 1e-6 &&
+    !horizonStart &&
+    !horizonEnd &&
+    targetUtcIso === engineResult.targetUtcIso &&
+    ianaTimezone === 'UTC' &&
+    Boolean(engineResult.t01 && engineResult.t02 && engineResult.t03 && engineResult.t04);
+
+  if (matchesDefaultEngineTemporal && engineResult.t01 && engineResult.t02 && engineResult.t03 && engineResult.t04) {
+    const defaultKey = `c3_engine_${engineResult.temporalCacheIdentityHash.slice(0, 28)}`;
+    const existing = getCachedT01ToT04Bundle(defaultKey);
+    if (existing) return existing;
+
+    const bundle: CachedT01ToT04DynamicBundle = {
+      cacheKey: defaultKey,
+      t01: engineResult.t01,
+      t02: engineResult.t02,
+      t03: engineResult.t03,
+      t04: engineResult.t04,
+      t05: engineResult.t05 ?? undefined,
+      t06ByScope: new Map(),
+      t07ByScope: new Map(),
+      t08ByScope: new Map(),
+    };
+    setCachedT01ToT04Bundle(defaultKey, snapshot.profileId, bundle);
+    return bundle;
+  }
+
   const ephemSeries = tIn?.ephemerisSeries
     ? normalizeTransitEphemerisSeriesStub(tIn.ephemerisSeries, {
         provenance: tIn.ephemerisSeries.provenance,

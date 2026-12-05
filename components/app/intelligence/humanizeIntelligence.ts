@@ -147,6 +147,18 @@ export function formatEntityRefHeading(entityRef: unknown, isLabMode = false): s
   if (raw.startsWith('ascendant:')) {
     return 'Ascendant (Lagna) Insight';
   }
+  if (raw.startsWith('period:')) {
+    return `Timing Period · ${titleCaseWords(raw.slice(7))}`;
+  }
+  if (raw.startsWith('transit:')) {
+    return `Sky Transit · ${titleCaseWords(raw.slice(8))}`;
+  }
+  if (raw.startsWith('phase:')) {
+    return `Emergent Life Phase · ${titleCaseWords(raw.slice(6))}`;
+  }
+  if (raw.startsWith('window:')) {
+    return `Candidate Window · ${titleCaseWords(raw.slice(7))}`;
+  }
   return `Chart Insight · ${titleCaseWords(raw)}`;
 }
 

@@ -7,4 +7,5 @@ export * from './lineageResolver';
 export * from './snapshotCache';
 export * from './labComparator';
 export * from './entityRefResolver';
+export * from './temporalT01ToT08Resolver';
 

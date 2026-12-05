@@ -2484,6 +2484,27 @@ export function getPreviewSlice(
             activeTransitInteractions: ['Jupiter Gochar supportive'],
             natalNonCreationEnforced: true,
           },
+          t05DualChannel: {
+            supportChannelTS: {
+              supportDensityClass: id === 'career' || id === 'spirituality' ? 'rich' : 'moderate',
+              activePeriodSupportRefs: ['period:mahadasha', 'period:antardasha'],
+              activeTransitSupportRefs: ['transit:Jupiter'],
+              summary: 'Period-lord deliverability and supportive transit corridors remain active.',
+            },
+            constraintChannelTC: {
+              constraintBurdenClass: id === 'relationships' ? 'elevated' : 'contained',
+              activePeriodConstraintRefs: ['planet:Saturn'],
+              activeTransitConstraintRefs: id === 'relationships' ? ['transit:Saturn'] : [],
+              summary: 'Bottleneck governance and slow-planet discipline stay separated from support.',
+            },
+            emphasisProfile: { structuralSalience: 'prominent', primaryDriver: 'Saturn MD + Jupiter AD' },
+            intensityProfile: { pacingRegime: 'deliberate_compounding' },
+            momentumProfile: { directionalStability: 'sustained' },
+            resilienceProfile: { redundancyAvailable: id !== 'residence' },
+            canonicalUniversalDomainScore: null,
+            scalarNetScoreAuthorized: false,
+            empiricalStatus: 'not_validated',
+          },
         };
       }),
       domainPlanetMatrix: [
@@ -2499,6 +2520,99 @@ export function getPreviewSlice(
         { planet: 'Sun', domain: 'social_influence', orientationTag: 'M', responsibilityIds: ['pr-sun-h12'], deliverabilityStatus: 'mixed_dual_channels' },
         { planet: 'Mars', domain: 'residence', orientationTag: 'C', responsibilityIds: ['pr-mar-h3'], deliverabilityStatus: 'mixed_dual_channels' },
       ],
+      crossDomainInteractions: [
+        {
+          interactionId: 'cd-career-social',
+          domainA: 'career',
+          domainB: 'social_influence',
+          couplingType: 'co_activated_synergy',
+          sharedCriticalDependencies: ['planet:Mercury'],
+          doubleCountingPrevented: true,
+        },
+        {
+          interactionId: 'cd-rel-res',
+          domainA: 'relationships',
+          domainB: 'residence',
+          couplingType: 'mixed_resource_split',
+          sharedCriticalDependencies: ['planet:Jupiter', 'planet:Saturn'],
+          doubleCountingPrevented: true,
+        },
+      ],
+      emergentPhasesELPR: [
+        {
+          phaseId: 'elpr-advisory-consolidation',
+          phaseIndex: 1,
+          lpCodesPopulated: ['LP01', 'LP04', 'LP09', 'LP14'],
+          archetype: 'expansion_within_structure',
+          label: 'Structured Advisory & Vocational Consolidation',
+          startUtcIso: '2026-09-20T00:00:00.000Z',
+          endUtcExclusiveIso: '2027-01-28T00:00:00.000Z',
+          durationDays: 130,
+          persistentCoreRefs: ['planet:Saturn', 'planet:Jupiter'],
+          adaptiveShellRefs: ['planet:Mercury', 'transit:Jupiter'],
+          transientComponentRefs: ['period:pratyantardasha'],
+          dominantDomains: ['career', 'social_influence', 'spirituality'],
+          supportOrientationNote: 'Jupiter AD + H10 Gochar sustains advisory reach while Lagnesh Mercury sharpens execution.',
+          constraintOrientationNote: 'Saturn H7 Gochar asks for disciplined written boundaries.',
+          spansAcrossDashaBoundaries: false,
+          dashaBoundariesCrossed: [],
+          splitInsideSingleDasha: true,
+          subDashaIntervalsCovered: [
+            { mahadasha: 'Saturn', antardasha: 'Jupiter', startUtcIso: '2026-09-20T00:00:00.000Z', endUtcExclusiveIso: '2027-01-28T00:00:00.000Z' },
+          ],
+          fingerprints: ['dual_channel_coexistence', 'period_transit_lock'],
+          epistemicHorizonCaveat: 'Phase describes structural corridor continuity and is never a deterministic event guarantee.',
+        },
+        {
+          phaseId: 'elpr-cross-pd-recalibration',
+          phaseIndex: 2,
+          lpCodesPopulated: ['LP02', 'LP07', 'LP12'],
+          archetype: 'structural_reorientation',
+          label: 'Multi-Subperiod Recalibration & Agreement Review',
+          startUtcIso: '2027-01-28T00:00:00.000Z',
+          endUtcExclusiveIso: '2027-05-10T00:00:00.000Z',
+          durationDays: 102,
+          persistentCoreRefs: ['planet:Saturn', 'planet:Jupiter'],
+          adaptiveShellRefs: ['planet:Ketu', 'planet:Venus'],
+          transientComponentRefs: ['transit:Saturn'],
+          dominantDomains: ['relationships', 'residence'],
+          supportOrientationNote: 'Venus PD bridges contract alignment cleanly through H2/H9.',
+          constraintOrientationNote: 'Ketu PD transition introduces reflective audit ahead of new commitments.',
+          spansAcrossDashaBoundaries: true,
+          dashaBoundariesCrossed: [
+            { level: 'pratyantardasha', fromLord: 'Ketu', toLord: 'Venus', transitionUtcIso: '2027-03-20T00:00:00.000Z' },
+          ],
+          splitInsideSingleDasha: false,
+          subDashaIntervalsCovered: [
+            { mahadasha: 'Saturn', antardasha: 'Jupiter', startUtcIso: '2027-01-28T00:00:00.000Z', endUtcExclusiveIso: '2027-05-10T00:00:00.000Z' },
+          ],
+          fingerprints: ['cross_dasha_continuity', 'adaptive_shell_shift'],
+          epistemicHorizonCaveat: 'Emergent phase spans the Ketu→Venus Pratyantardasha boundary rather than mirroring raw Dasha cuts.',
+        },
+      ],
+      dynamicStructuralSignatureDTSS: {
+        snapshot: {
+          activePhaseArchetypeAtTarget: 'expansion_within_structure',
+          dominantDomainsAtTarget: ['career', 'social_influence', 'spirituality'],
+          coexistingDualChannelCount: 6,
+          bottleneckGatedDomainsCount: 2,
+          redundantAlternativeDomainsCount: 5,
+          crossDomainCouplingsCount: 2,
+          emergentPhasesCount: 2,
+          empiricalStatus: 'not_validated',
+        },
+      },
+      t01ToT08Provenance: {
+        ephemerisProvenance: 'fixture_verified',
+        precisionClass: 'simplified_local_fallback',
+        providerSource: 'preview_deterministic_ephemeris',
+        inputLimited: true,
+        inputLimitedReasons: ['Preview mode uses verified deterministic local ephemeris; sign in for daily live sky updates.'],
+        empiricalStatus: 'not_validated',
+        canonicalEventProbability: null,
+        compositeAuthorized: false,
+        nonPredictiveNote: 'All T01–T08 outputs describe structural timing conditions only (zero % probability claims).',
+      },
     };
   } else if (sliceKey === 'dependability') {
     epistemic = makeEpistemic({
@@ -2860,62 +2974,513 @@ export function getPreviewSlice(
   } else if (sliceKey === 'temporal') {
     epistemic = makeEpistemic({
       epistemicCategory: 'classical_calculation',
-      epistemicLabel: 'Timing & Periods · Sample Chart',
+      epistemicLabel: 'Timing Intelligence (T01–T08) · Sample Chart',
+      trustCeiling: 'provisional',
     });
+    const t01ConventionsCatalog = [
+      { conventionId: 'gregorian_365_2425', yearLengthDays: 365.2425, displayLabel: 'Gregorian Civil Year (365.2425d)', methodologicalNote: 'Explicit civil calendar basis; never silently mixed with Savana/Sidereal.' },
+      { conventionId: 'mean_tropical_365_2422', yearLengthDays: 365.2422, displayLabel: 'Mean Tropical Year (365.2422d)', methodologicalNote: 'Astronomical mean tropical year; explicit convention sensitivity check.' },
+      { conventionId: 'mean_tropical_legacy_365_24219', yearLengthDays: 365.24219, displayLabel: 'K09 Legacy Mean Tropical Year (365.24219d)', methodologicalNote: 'Backwards-compatible K09 baseline year length.' },
+      { conventionId: 'savana_360', yearLengthDays: 360, displayLabel: 'Classical Savana Year (360d)', methodologicalNote: 'BPHS 360-day year; diverges monotonically (~5.24d/yr) from solar years.' },
+      { conventionId: 'sidereal_365_25636', yearLengthDays: 365.25636, displayLabel: 'Sidereal Orbital Year (365.25636d)', methodologicalNote: 'Fixed-star Earth orbital period.' },
+      { conventionId: 'julian_365_25', yearLengthDays: 365.25, displayLabel: 'Julian Astronomical Year (365.25d)', methodologicalNote: 'Fixed 365.25-day Julian year.' },
+    ];
+    const t01ToT08Provenance = {
+      ephemerisProvenance: 'fixture_verified',
+      precisionClass: 'simplified_local_fallback',
+      providerSource: 'preview_deterministic_ephemeris',
+      inputLimited: true,
+      inputLimitedReasons: ['Preview mode uses deterministic local ephemeris series; fine-resolution hourly Muhurta requires verified sub-daily ephemeris.'],
+      empiricalStatus: 'not_validated',
+      canonicalEventProbability: null,
+      compositeAuthorized: false,
+      nonPredictiveNote: 'Timing outputs classify structural activation pathways F(t) without universal scores or % event predictions.',
+    };
     data = {
+      canonicalUniversalActivationScore: null,
+      canonicalEventProbability: null,
+      compositeAuthorized: false,
+      empiricalStatus: 'not_validated',
       referenceDateIso: targetDateIso,
       targetUtcIso: `${targetDateIso}T12:00:00.000Z`,
-      dashaYearConventionDays: 365.24219,
+      dashaYearConventionDays: 365.2425,
       natalImmutabilityVerified: true,
+      t01Timebase: {
+        referenceDateIso: targetDateIso,
+        targetUtcIso: `${targetDateIso}T12:00:00.000Z`,
+        ianaTimezone: 'Asia/Kolkata',
+        localDateTimeIso: `${targetDateIso}T17:30:00+05:30`,
+        convention: t01ConventionsCatalog[0],
+        conventionComparisonShiftsDays: [
+          { conventionId: 'gregorian_365_2425', yearLengthDays: 365.2425, driftDaysFromSelectedAtAge40: 0 },
+          { conventionId: 'mean_tropical_365_2422', yearLengthDays: 365.2422, driftDaysFromSelectedAtAge40: -0.01 },
+          { conventionId: 'savana_360', yearLengthDays: 360, driftDaysFromSelectedAtAge40: -209.7 },
+          { conventionId: 'sidereal_365_25636', yearLengthDays: 365.25636, driftDaysFromSelectedAtAge40: 0.55 },
+        ],
+      },
+      t01ConventionsCatalog,
+      t01ToT08Provenance,
       activeStack: PREVIEW_OVERVIEW_DATA.activeDashaStack,
       activeIntervals: PREVIEW_OVERVIEW_DATA.activeIntervals,
       clockRegistry: [
         {
           clockId: 'vimshottari',
           tradition: 'vedic_parashari',
-          methodologyName: 'Vimshottari Dasha (MD / AD / PD)',
+          methodologyName: 'Vimshottari Dasha (5-Level TPAP)',
           available: true,
-          yearLengthConventionDays: 365.24219,
+          roles: ['clock'],
+          maturityLevel: 'M4',
+          applicabilityStatus: 'applicable',
+          yearLengthConventionDays: 365.2425,
           lineageRootFamily: 'moon_nakshatra_vimshottari',
-          limitations: ['Evaluated for current target snapshot across Mahadasha, Antardasha, and Pratyantardasha.'],
+          limitations: ['Evaluated across Mahadasha, Antardasha, Pratyantardasha, Sookshma, and Prana without arbitrary scalar weights.'],
         },
         {
           clockId: 'gochar',
           tradition: 'astronomical',
-          methodologyName: 'Gochar (Sidereal Sky Transits & SAV)',
+          methodologyName: 'Gochar (Orb-Bounded Sky Transits & BAV/SAV)',
           available: true,
+          roles: ['clock', 'qualifier'],
+          maturityLevel: 'M3',
+          applicabilityStatus: 'input_limited',
           yearLengthConventionDays: null,
           lineageRootFamily: 'astronomical_ephemeris',
-          limitations: ['Evaluated from current sidereal positions against natal Moon, Lagna, and SAV bindu grid.'],
+          limitations: ['Preview deterministic ephemeris snapshot with Ashtakavarga contributor lineage preserved.'],
+        },
+        {
+          clockId: 'kp_sublord_timing',
+          tradition: 'kp',
+          methodologyName: 'KP Sub-Lord & Cuspal Significator Gate',
+          available: true,
+          roles: ['lens', 'qualifier'],
+          maturityLevel: 'M3',
+          applicabilityStatus: 'applicable',
+          yearLengthConventionDays: 365.2425,
+          lineageRootFamily: 'kp_placidus_cusps',
+          limitations: ['Evaluates cusp sub-lords independently from Parashari Whole-Sign D1.'],
+        },
+        {
+          clockId: 'ashtakavarga_transit_lens',
+          tradition: 'vedic_parashari',
+          methodologyName: 'Ashtakavarga BAV/SAV Kakshya Qualifier',
+          available: true,
+          roles: ['lens', 'qualifier'],
+          maturityLevel: 'M4',
+          applicabilityStatus: 'applicable',
+          yearLengthConventionDays: null,
+          lineageRootFamily: 'natal_ashtakavarga_grid',
+          limitations: ['Separates per-planet BAV bindus from composite SAV sign totals.'],
         },
         {
           clockId: 'chara_dasha',
           tradition: 'jaimini',
-          methodologyName: 'Jaimini Chara Dasha Timeline',
+          methodologyName: 'Jaimini Chara Dasha & Karaka Lens',
           available: false,
+          roles: ['clock', 'lens'],
+          maturityLevel: 'M1',
+          applicabilityStatus: 'input_limited',
           yearLengthConventionDays: null,
           lineageRootFamily: 'sign_based_dasha',
-          limitations: ['Scheduled for dedicated Timing Intelligence release; not computed in this chart snapshot.'],
-        },
-        {
-          clockId: 'yogini_dasha',
-          tradition: 'vedic_parashari',
-          methodologyName: 'Yogini Dasha Multi-Clock Convergence',
-          available: false,
-          yearLengthConventionDays: null,
-          lineageRootFamily: 'moon_nakshatra_vimshottari',
-          limitations: ['Scheduled for dedicated Timing Intelligence release; not computed in this chart snapshot.'],
-        },
-        {
-          clockId: 'annual_profections',
-          tradition: 'hellenistic',
-          methodologyName: 'Annual Profections & Solar Return',
-          available: false,
-          yearLengthConventionDays: null,
-          lineageRootFamily: 'solar_profection',
-          limitations: ['Scheduled for dedicated Timing Intelligence release; not computed in this chart snapshot.'],
+          limitations: ['Auxiliary Jaimini sign-period lens tracked transparently as input_limited until dedicated K09/T02 sign-dasha wiring completes.'],
         },
       ],
+      t02Periods: {
+        convention: t01ConventionsCatalog[0],
+        hierarchyWeightsAuthorized: false,
+        canonicalCompositePeriodScore: null,
+        activeStack: PREVIEW_OVERVIEW_DATA.activeDashaStack,
+        activeIntervals: PREVIEW_OVERVIEW_DATA.activeIntervals,
+        periodAuthorityConcentrationPac: 0.34,
+        deduplicationAudit: {
+          rawAuthorityCount: 9,
+          deduplicatedMechanismCount: 6,
+          repeatedLordsDetected: ['Jupiter'],
+          collapsedDuplicateMechanismCount: 3,
+        },
+        tpapProfiles: [
+          {
+            tpapId: 'tpap-saturn',
+            planet: 'Saturn',
+            activeLevels: ['mahadasha'],
+            intervalIds: ['vim-md-saturn'],
+            scaleRoles: [
+              { level: 'mahadasha', scaleHorizonClass: 'macro_era', authorityCodes: ['primary_period_governor'], remainingDays: 3796, progressFraction: 0.45 },
+            ],
+            hierarchyWeightsAuthorized: false,
+            perResponsibilityDeliverabilities: [
+              { responsibilityId: 'pr-sat-h5', kind: 'house_lordship', targetFunctionRef: 'domain:education', governedHouseNumber: 5, k08Status: 'deliverable_with_support', orientation: 'supporting', residualConstraints: ['Retrograde deliberate pacing'] },
+            ],
+            repeatedLordOccurrences: 1,
+            deduplicatedDistinctMechanismCount: 3,
+          },
+          {
+            tpapId: 'tpap-jupiter',
+            planet: 'Jupiter',
+            activeLevels: ['antardasha'],
+            intervalIds: ['vim-ad-jupiter'],
+            scaleRoles: [
+              { level: 'antardasha', scaleHorizonClass: 'sub_chapter', authorityCodes: ['kendra_and_dharma_activator'], remainingDays: 547, progressFraction: 0.41 },
+            ],
+            hierarchyWeightsAuthorized: false,
+            perResponsibilityDeliverabilities: [
+              { responsibilityId: 'pr-jup-h7', kind: 'house_lordship', targetFunctionRef: 'domain:relationships', governedHouseNumber: 7, k08Status: 'deliverable_with_effort', orientation: 'mixed', residualConstraints: ['Dispositor Mercury cusp condition'] },
+            ],
+            repeatedLordOccurrences: 2,
+            deduplicatedDistinctMechanismCount: 3,
+          },
+          {
+            tpapId: 'tpap-mercury',
+            planet: 'Mercury',
+            activeLevels: ['pratyantardasha'],
+            intervalIds: ['vim-pd-mercury'],
+            scaleRoles: [
+              { level: 'pratyantardasha', scaleHorizonClass: 'operational_phase', authorityCodes: ['lagnesh_and_tenth_lord'], remainingDays: 72, progressFraction: 0.58 },
+            ],
+            hierarchyWeightsAuthorized: false,
+            perResponsibilityDeliverabilities: [
+              { responsibilityId: 'pr-mer-h10', kind: 'house_lordship', targetFunctionRef: 'domain:career', governedHouseNumber: 10, k08Status: 'deliverable_with_support', orientation: 'supporting', residualConstraints: ['D1 H12 vs KP H11 frame nuance'] },
+            ],
+            repeatedLordOccurrences: 1,
+            deduplicatedDistinctMechanismCount: 2,
+          },
+        ],
+        structuralSignatures: [
+          { signatureId: 'PS01_concentrated_authority', active: true, evidenceRefs: ['planet:Saturn', 'planet:Jupiter'], summary: 'Active MD/AD lords anchor both H1 Lagna and H5 Swakshetra.' },
+          { signatureId: 'PS08_multi_level_yoga_co_activation', active: true, evidenceRefs: ['config:gaja_kesari', 'config:parashari_trikona_dharma'], summary: 'Jupiter AD + Mercury PD jointly engage Gajakesari and Kendra-Trikona pathways.' },
+          { signatureId: 'PS14_convention_sensitive_subperiod', active: false, evidenceRefs: [], summary: 'Pratyantardasha remains centered inside interval across Gregorian vs Mean Tropical year.' },
+        ],
+        structuralTurnover: {
+          horizonDescription: 'Mercury PD → Ketu PD transition (2027-01-28)',
+          currentHouseSignature: ['H1', 'H5', 'H10', 'H12'],
+          nextTransitionHouseSignature: ['H1', 'H5', 'H10'],
+          jaccardSimilarityJ: 0.75,
+          structuralTurnoverU: 0.25,
+          enteringEntities: ['planet:Ketu'],
+          exitingEntities: ['planet:Mercury'],
+          persistentEntities: ['planet:Saturn', 'planet:Jupiter'],
+        },
+        preservedResidualConstraints: [
+          'D1 Whole-Sign H12 vs KP Placidus H11 Mercury split kept explicit',
+          'Saturn H7 Gochar requires deliberate contractual clarity',
+        ],
+      },
+      t03Transits: {
+        ephemerisProvenance: 'fixture_verified',
+        precisionClass: 'simplified_local_fallback',
+        providerSource: 'preview_deterministic_ephemeris',
+        outerPlanetsSupported: false,
+        velocitiesAvailableForOuterPlanets: false,
+        transitBodiesAtTarget: [
+          { planet: 'Jupiter', longitudeDeg: 78.7, signIndex: 2, signName: 'Gemini', degreeInSign: 18.7, nakshatra: 'Ardra', nakshatraLord: 'Rahu', subLord: 'Saturn', speedDegPerDay: -0.09, velocityStatus: 'velocity_derived_adjacent_sample', isRetrograde: true, isStationaryCandidate: false, precisionClass: 'simplified_local_fallback' },
+          { planet: 'Saturn', longitudeDeg: 341.15, signIndex: 11, signName: 'Pisces', degreeInSign: 11.15, nakshatra: 'Uttara Bhadrapada', nakshatraLord: 'Saturn', subLord: 'Mercury', speedDegPerDay: 0.08, velocityStatus: 'velocity_derived_adjacent_sample', isRetrograde: false, isStationaryCandidate: false, precisionClass: 'simplified_local_fallback' },
+          { planet: 'Rahu', longitudeDeg: 324.25, signIndex: 10, signName: 'Aquarius', degreeInSign: 24.25, nakshatra: 'Purva Bhadrapada', nakshatraLord: 'Jupiter', subLord: 'Venus', speedDegPerDay: -0.05, velocityStatus: 'velocity_derived_adjacent_sample', isRetrograde: true, isStationaryCandidate: false, precisionClass: 'simplified_local_fallback' },
+        ],
+        contacts: [
+          { contactId: 'cnt-jup-h10', parentEpisodeId: 'ep-jup-10', transitingPlanet: 'Jupiter', natalTargetRef: 'house:10', interactionCode: 'transit_house_occupancy', orbLimitDeg: 5, currentOrbOffsetDeg: 2.4, withinOrbAtTarget: true, phaseAtTarget: 'applying', multiPassRecurrenceCount: 1, persistence: { durationHoursInOrb: 960, gapCount: 0 } },
+          { contactId: 'cnt-sat-jup', parentEpisodeId: 'ep-sat-7', transitingPlanet: 'Saturn', natalTargetRef: 'planet:Jupiter', interactionCode: 'opposition_seventh_drishti', orbLimitDeg: 6, currentOrbOffsetDeg: 4.1, withinOrbAtTarget: true, phaseAtTarget: 'applying', multiPassRecurrenceCount: 1, persistence: { durationHoursInOrb: 1120, gapCount: 0 } },
+        ],
+        retrogradeEpisodes: [
+          { episodeId: 'retro-jup-2026', planet: 'Jupiter', phaseAtTargetInstant: 'retrograde_pass', retrogradeStationUtcIso: '2026-10-09T00:00:00Z', directStationUtcIso: '2027-02-04T00:00:00Z', provenance: 'fixture_verified', disclosureNote: 'Jupiter retrograde pass across Gemini H10 (shadow bounds verified on adjacent daily samples).' },
+        ],
+        ashtakavargaBindings: [
+          { planet: 'Jupiter', transitSignName: 'Gemini', bavBindus: 5, savTotalBindus: 33, contributorPlanetsPresent: ['Moon', 'Mercury', 'Venus', 'Saturn', 'Ascendant'], contributorLineagePreserved: true, dataStatus: 'available' },
+          { planet: 'Saturn', transitSignName: 'Pisces', bavBindus: 4, savTotalBindus: 29, contributorPlanetsPresent: ['Sun', 'Jupiter', 'Venus', 'Ascendant'], contributorLineagePreserved: true, dataStatus: 'available' },
+        ],
+        natalSusceptibilities: [
+          { targetRef: 'planet:Jupiter', planet: 'Jupiter', importanceTag: 'structural_hub', fragilityTag: 'resilient', activeDimensions: ['NT01_natal_intrinsic_capacity', 'NT06_configuration_hub_role', 'NT12_period_lord_active_sensitivity'], rationale: 'H1 Digbala + D9 Exaltation + active Antardasha lord.' },
+        ],
+        periodAlignments: [
+          { alignmentId: 'tpa-01', transitingPlanet: 'Jupiter', alignmentTier: 'multi_layer_anchored', alignedDashaLevels: ['antardasha'], sharedTargetRefs: ['house:10', 'planet:Jupiter'], note: 'Antardasha lord Jupiter transiting H10 Gemini (33 SAV).' },
+        ],
+        deferredMechanisms: [
+          { mechanismName: 'Universal Transit Strength Index', status: 'deferred', reason: 'Requires defensible aggregation', specSection: 'MasterSpec_§93' },
+          { mechanismName: 'Automatic susceptibility percentage', status: 'deferred', reason: 'Requires justified empirical measurement', specSection: 'MasterSpec_§93' },
+          { mechanismName: 'Event probability percentages', status: 'deferred', reason: 'Requires empirical calibration', specSection: 'MasterSpec_§93' },
+        ],
+        compositeTransitScoreAuthorized: false,
+        limitations: ['Outer planets beyond Saturn omitted in sidereal Parashari core; single-instant velocities marked derived.'],
+      },
+      t04Activation: {
+        stageOrderExecuted: [0, 1, 2, 3, 4, 5, 6],
+        activationDependencyGraph: { adgId: 'adg-preview-1', nodeCount: 14, edgeCount: 18, sccComponentsDetected: [], cyclicNonAmplificationEnforced: true },
+        activationRecords: [
+          { activationId: 'act-career-mer', subjectRef: 'planet:Mercury', subjectType: 'planet_responsibility', expressionResult: 'true', activationStatus: 'qualified', blockedNaiveContactOnly: false, blockedPeriodOwnershipOnly: false, k08BaselineStatus: 'deliverable_with_support', unresolvedConditions: [], trustCeiling: 'usable' },
+          { activationId: 'act-rel-jup', subjectRef: 'planet:Jupiter', subjectType: 'planet_responsibility', expressionResult: 'unknown', activationStatus: 'conditional', blockedNaiveContactOnly: false, blockedPeriodOwnershipOnly: false, k08BaselineStatus: 'deliverable_with_effort', unresolvedConditions: ['Saturn H7 aspect pacing'], trustCeiling: 'provisional' },
+        ],
+        orderedInteractionsAndModifications: [
+          { modificationId: 'mod-01', stage: 4, targetRef: 'planet:Jupiter', interactionClass: 'IX03_period_transit_lock', distinctionKind: 'temporal_compensation', supportingImpactRefs: ['period:antardasha', 'transit:Jupiter'], constrainingImpactRefs: ['transit:Saturn'], ruleRef: 'R05_IX03', rationale: 'Active AD + H10 Gochar buffers H7 Saturn friction without erasing it.' },
+        ],
+        yogaTemporalProfilesYTAP: [
+          { profileId: 'ytap-gk', kind: 'YTAP', configurationEntityId: 'config:gaja_kesari', name: 'Gajakesari Yoga (H1)', k08NatalStatus: 'deliverable_with_support', qualificationValue: 'true', activationStatus: 'qualified', activatingPeriodLords: ['Jupiter'], activatingTransitPlanets: ['Jupiter'], mitigationOrCancellationKind: 'none', residualConstraints: [] },
+        ],
+        doshaTemporalProfilesDTAP: [
+          { profileId: 'dtap-ss', kind: 'DTAP', configurationEntityId: 'config:shani_surya_pratidrishti', name: 'Saturn–Sun Opposition Axis', k08NatalStatus: 'deliverable_with_effort', qualificationValue: 'unknown', activationStatus: 'conditional', activatingPeriodLords: ['Saturn'], activatingTransitPlanets: ['Saturn'], mitigationOrCancellationKind: 'temporal_mitigation', residualConstraints: ['Paced execution required on authority decisions'] },
+        ],
+        temporalFunctionalPathwaysTFEP: [
+          { tfepId: 'tfep-career', natalPathwayId: 'ep-career-1', domain: 'career', architectureKind: 'hybrid', prerequisiteGateValue: 'true', activationStatus: 'qualified', supportingActiveRefs: ['planet:Mercury', 'planet:Jupiter'], constrainingResidualRefs: ['planet:Saturn'], bottleneckLimitingRef: null, cycleDamped: false },
+        ],
+        residualRecordsTR: [
+          { residualId: 'tr-01', code: 'TR01', targetRef: 'domain:relationships', remainingSupportRefs: ['planet:Venus'], remainingConstraintRefs: ['transit:Saturn'], unresolvedConditions: ['Agreement terms under review'], summary: 'Supportive Venus AD readiness coexists with Saturn H7 boundary testing.' },
+        ],
+        canonicalUniversalActivationScore: null,
+        compositeAuthorized: false,
+        empiricalStatus: 'not_validated',
+        limitations: [],
+      },
+      t05Dynamic: {
+        horizonStartUtcIso: '2026-09-20T00:00:00.000Z',
+        horizonEndUtcExclusiveIso: '2027-05-10T00:00:00.000Z',
+        emergentPhasesELPR: [
+          {
+            phaseId: 'elpr-advisory-consolidation',
+            phaseIndex: 1,
+            archetype: 'expansion_within_structure',
+            label: 'Structured Advisory & Vocational Consolidation',
+            startUtcIso: '2026-09-20T00:00:00.000Z',
+            endUtcExclusiveIso: '2027-01-28T00:00:00.000Z',
+            durationDays: 130,
+            persistentCoreRefs: ['planet:Saturn', 'planet:Jupiter'],
+            adaptiveShellRefs: ['planet:Mercury', 'transit:Jupiter'],
+            transientComponentRefs: ['period:pratyantardasha'],
+            dominantDomains: ['career', 'social_influence', 'spirituality'],
+            supportOrientationNote: 'Jupiter AD + H10 Gochar sustains advisory reach while Lagnesh Mercury sharpens execution.',
+            constraintOrientationNote: 'Saturn H7 Gochar asks for disciplined written boundaries.',
+            spansAcrossDashaBoundaries: false,
+            splitInsideSingleDasha: true,
+          },
+          {
+            phaseId: 'elpr-cross-pd-recalibration',
+            phaseIndex: 2,
+            archetype: 'structural_reorientation',
+            label: 'Multi-Subperiod Recalibration & Agreement Review',
+            startUtcIso: '2027-01-28T00:00:00.000Z',
+            endUtcExclusiveIso: '2027-05-10T00:00:00.000Z',
+            durationDays: 102,
+            persistentCoreRefs: ['planet:Saturn', 'planet:Jupiter'],
+            adaptiveShellRefs: ['planet:Ketu', 'planet:Venus'],
+            transientComponentRefs: ['transit:Saturn'],
+            dominantDomains: ['relationships', 'residence'],
+            supportOrientationNote: 'Venus PD bridges contract alignment cleanly through H2/H9.',
+            constraintOrientationNote: 'Ketu PD transition introduces reflective audit ahead of new commitments.',
+            spansAcrossDashaBoundaries: true,
+            splitInsideSingleDasha: false,
+          },
+        ],
+        phasesEqualRawDashaBoundaries: false,
+        spansAcrossDashaBoundariesCount: 1,
+        splitsWithinSingleDashaCount: 1,
+        canonicalUniversalDomainScore: null,
+        compositeAuthorized: false,
+        empiricalStatus: 'not_validated',
+      },
+      t06Convergence: {
+        methodRegistry: [
+          { methodId: 'vimshottari_md_ad_pd', displayName: 'Vimshottari Dasha Stack', roles: ['clock'], clockId: 'vimshottari', lineageClusterId: 'moon_nakshatra_vimshottari', maturityLevel: 'M4', applicabilityStatus: 'applicable', conventionBasis: '365.2425d/yr' },
+          { methodId: 'gochar_sav_transit', displayName: 'Gochar & SAV Transit', roles: ['clock', 'qualifier'], clockId: 'gochar', lineageClusterId: 'astronomical_ephemeris', maturityLevel: 'M3', applicabilityStatus: 'input_limited', conventionBasis: 'Sidereal Lahiri' },
+          { methodId: 'kp_sublord_gate', displayName: 'KP Cuspal Sub-Lord Gate', roles: ['lens', 'qualifier'], clockId: 'kp_sublord', lineageClusterId: 'kp_placidus_cusps', maturityLevel: 'M3', applicabilityStatus: 'applicable', conventionBasis: 'Placidus KP' },
+        ],
+        divergences: [
+          { divergenceId: 'div-rel-saturn', family: 'TD09_natal_deliverability_vs_transit_trigger', methodA: 'vimshottari_md_ad_pd', methodB: 'gochar_sav_transit', propositionRef: 'domain:relationships', severity: 'moderate', explanation: 'Jupiter AD supports relational goodwill while Saturn H7 Gochar introduces cautious pacing; preserved separately.' },
+        ],
+        leaveOneMethodOutLOMO: [
+          { removedMethodId: 'kp_sublord_gate', stillIndependentConfirmation: true, remainingUniqueClocks: 2, remainingUniqueLineages: 2, statusAfterRemoval: 'stable' },
+        ],
+        leaveOneClockOrClusterOutLOCO: [
+          { removedClusterId: 'moon_nakshatra_vimshottari', stillIndependentConfirmation: false, remainingUniqueClocks: 1, remainingUniqueLineages: 1, statusAfterRemoval: 'single_lineage_remaining' },
+        ],
+        multiClockDossierMCCD: {
+          verdict: 'independent_multi_clock_convergence',
+          independentConfirmationAchieved: true,
+          rawSupportingMethodCount: 3,
+          uniqueSupportingClockCount: 2,
+          uniqueSupportingLineageCount: 3,
+          supportingWCoreTimeInterval: { startUtcIso: '2026-09-20T00:00:00.000Z', endUtcExclusiveIso: '2027-01-28T00:00:00.000Z', durationHours: 3120 },
+          supportingWEnvelopeSpan: { startUtcIso: '2025-11-04T00:00:00.000Z', endUtcExclusiveIso: '2028-05-17T00:00:00.000Z', durationHours: 22200 },
+          lomoSummary: 'Core career corridor persists when any single lens is removed (2 independent clocks remain).',
+          locoSummary: 'Removing Vimshottari lineage reduces multi-clock status to Gochar alone — confirming true lineage diversity is required.',
+        },
+        canonicalConvergenceScore: null,
+        compositeAuthorized: false,
+        empiricalStatus: 'not_validated',
+      },
+      t07Windows: {
+        eventPropositionEPR: {
+          eprId: 'epr-career-preview',
+          propositionRef: 'domain:career',
+          domain: 'career',
+          ladderLevel: 'L5_multi_clock_qualified',
+          mandatoryPrerequisitesSatisfied: true,
+          blockedPathwaysCount: 1,
+          validCandidateWindowsCount: 2,
+          canonicalEventProbability: null,
+          probabilityAuthorized: false,
+          empiricalStatus: 'not_validated',
+        },
+        actionPropositionAPR: {
+          aprId: 'apr-career-preview',
+          propositionRef: 'domain:career',
+          domain: 'career',
+          actionMode: 'deliberate_execution',
+          astrologicalReadinessTag: 'multi_clock_supportive',
+          practicalReadinessTag: 'practical_inputs_pending',
+          recommendedFocus: 'Prioritize structured advisory positioning and written milestone terms before Ketu PD shift.',
+        },
+        candidateWindows: [
+          {
+            windowId: 'win-advisory-mandate',
+            propositionRef: 'domain:career',
+            domain: 'career',
+            windowKind: 'EPR_event_window',
+            horizonScale: 'strategic',
+            pathwayLabel: 'Advisory & Strategic Mandate Corridor',
+            startUtcIso: '2026-09-20T00:00:00.000Z',
+            endUtcExclusiveIso: '2027-01-28T00:00:00.000Z',
+            durationDays: 130,
+            qualificationStatus: 'qualified',
+            activationLadder: 'L5_multi_clock_qualified',
+            supportingMechanismRefs: ['period:antardasha', 'period:pratyantardasha', 'transit:Jupiter'],
+            residualConstraintRefs: ['planet:Mercury'],
+            excludedGapReasons: [],
+            fingerprint14D: {
+              supportBreadth: 4,
+              constraintBurden: 1,
+              independentLineageCount: 3,
+              mandatoryGatesCleared: true,
+              transitContactCount: 2,
+              phaseContinuityPreserved: true,
+              durabilityDays: 130,
+              boundaryFragilityLevel: 'low',
+              sccCycleExposure: false,
+              alternativeRedundancyCount: 2,
+              residualConstraintsCount: 1,
+              ephemerisPrecisionTier: 'simplified_local_fallback',
+              horizonScale: 'strategic',
+              contradictionsPresent: false,
+            },
+            empiricalProbabilityPercent: null,
+            empiricalStatus: 'not_validated',
+          },
+          {
+            windowId: 'win-partner-review',
+            propositionRef: 'domain:relationships',
+            domain: 'relationships',
+            windowKind: 'APR_action_window',
+            horizonScale: 'tactical',
+            pathwayLabel: 'Agreement & Partnership Calibration Window',
+            startUtcIso: '2027-02-01T00:00:00.000Z',
+            endUtcExclusiveIso: '2027-04-20T00:00:00.000Z',
+            durationDays: 78,
+            qualificationStatus: 'conditional',
+            activationLadder: 'L4_conditionally_qualified',
+            supportingMechanismRefs: ['period:antardasha'],
+            residualConstraintRefs: ['transit:Saturn'],
+            excludedGapReasons: ['Saturn H7 Gochar requires mutual alignment pacing'],
+            fingerprint14D: {
+              supportBreadth: 2,
+              constraintBurden: 2,
+              independentLineageCount: 2,
+              mandatoryGatesCleared: true,
+              transitContactCount: 1,
+              phaseContinuityPreserved: true,
+              durabilityDays: 78,
+              boundaryFragilityLevel: 'moderate',
+              sccCycleExposure: false,
+              alternativeRedundancyCount: 1,
+              residualConstraintsCount: 2,
+              ephemerisPrecisionTier: 'simplified_local_fallback',
+              horizonScale: 'tactical',
+              contradictionsPresent: true,
+            },
+            empiricalProbabilityPercent: null,
+            empiricalStatus: 'not_validated',
+          },
+        ],
+        blockedPathways: [
+          {
+            pathwayId: 'pw-speculative-leverage',
+            pathwayLabel: 'Unhedged Speculative Expansion',
+            propositionRef: 'domain:wealth',
+            blockingReason: 'missing_or_failed_mandatory_prerequisite',
+            missingOrFailedMandatoryRefs: ['AP06_scc_dependency_clearance'],
+            reinforcingMechanismsBlockedFromOverriding: ['transit:Jupiter'],
+            eprWindowEmitted: false,
+            note: 'Jupiter H10 Gochar cannot override missing H5/H8 speculative clearance; blocked explicitly.',
+          },
+        ],
+        pursuitAlignmentPAIT: {
+          pursuitCalendar: [
+            { entryId: 'pc-1', label: 'Advisory Launch Window', startUtcIso: '2026-10-15T00:00:00.000Z', endUtcExclusiveIso: '2027-01-20T00:00:00.000Z', regime: 'supportive', practicalReadiness: 'aligned_and_ready', activePeriodStackSummary: 'Saturn MD · Jupiter AD · Mercury PD', temporalOpportunityCostNote: 'Strongest 10th-house visibility window before Ketu PD transition.' },
+            { entryId: 'pc-2', label: 'Contract Audit & Consolidation', startUtcIso: '2027-02-01T00:00:00.000Z', endUtcExclusiveIso: '2027-04-20T00:00:00.000Z', regime: 'constrained', practicalReadiness: 'ready_but_constrained', activePeriodStackSummary: 'Saturn MD · Jupiter AD · Ketu PD', temporalOpportunityCostNote: 'Best used for documentation, clarity, and internal refinement rather than rushed signing.' },
+          ],
+        },
+        muhurtaAssessment: {
+          status: 'input_limited',
+          fineResolutionEphemerisVerified: false,
+          ephemerisPrecisionDisclosure: 'Fine-resolution intraday ephemeris (hourly Moon/Tithi/Hora) is unverified in preview/daily mode; intraday Muhurta slots are intentionally omitted.',
+          candidateSlots: [],
+        },
+        canonicalEventProbability: null,
+        probabilityAuthorized: false,
+        empiricalStatus: 'not_validated',
+      },
+      t08Adjudication: {
+        t08Hash: 't08-preview-sample-hash',
+        evaluationMode: 'blind_predictive',
+        asOfEvaluationDateIso: targetDateIso,
+        eligibleForPredictiveAccuracyPool: true,
+        conclusionClass: 'robust_convergent_window',
+        precisionCeiling: 'monthly',
+        uncertainty8D: {
+          birthTimeUncertainty: 'low',
+          ephemerisPrecisionGap: 'moderate',
+          conventionSensitivity: 'moderate',
+          subPeriodBoundaryFragility: 'low',
+          clockDisagreement: 'contained',
+          mandatoryGateIndeterminacy: 'cleared',
+          historicalAnchorNoise: 'untested_in_preview',
+          empiricalCalibrationStatus: 'not_validated',
+        },
+        threeRobustCores: {
+          propositionalRobustCore: {
+            robustPropositionIds: ['domain:career', 'config:gaja_kesari'],
+            conditionalOrFragilePropositionIds: ['domain:relationships'],
+            overturnedOrBlockedPropositionIds: ['pw-speculative-leverage'],
+          },
+          mechanismRobustCore: {
+            persistentDashaLords: ['Saturn', 'Jupiter'],
+            convergentClocks: ['vimshottari_md_ad_pd', 'gochar_sav_transit', 'kp_sublord_gate'],
+            contestedClocks: [],
+          },
+          chronologicalRobustCore: {
+            wCoreStartUtcIso: '2026-09-20T00:00:00.000Z',
+            wCoreEndUtcExclusiveIso: '2027-01-28T00:00:00.000Z',
+            wEnvelopeStartUtcIso: '2025-11-04T00:00:00.000Z',
+            wEnvelopeEndUtcExclusiveIso: '2028-05-17T00:00:00.000Z',
+          },
+        },
+        sensitivityFamilies: [
+          { familyId: 'ephemeris_precision', title: 'Ephemeris Precision Ceiling', stabilityStatus: 'input_limited', shiftsPrecisionCeiling: true, preservesMandatoryGates: true, rationale: 'Caps window resolution at monthly until verified daily/hourly series is bound.' },
+          { familyId: 'convention_variant', title: '365.2425 vs 360d Savana Year', stabilityStatus: 'moderately_sensitive', shiftsPrecisionCeiling: false, preservesMandatoryGates: true, rationale: '360d Savana shifts sub-period transitions noticeably; Gregorian 365.2425d retained explicitly.' },
+          { familyId: 'independent_clock_removal', title: 'LOMO / LOCO Clock Stress', stabilityStatus: 'robust', shiftsPrecisionCeiling: false, preservesMandatoryGates: true, rationale: 'Primary career corridor retains multi-clock support under single-lens removal.' },
+        ],
+        nonEventAssessment: {
+          nonEventCount: 1,
+          activationWithoutManifestationCount: 0,
+          notes: ['Blocked speculative expansion path preserved transparently as a structural non-event.'],
+        },
+        baselineAndAblation: {
+          baselinesEvaluatedCount: 6,
+          ablationsEvaluated: [
+            { ablationId: 'A_natal_only', summary: 'Confirms natal K08 deliverability holds before any period overlay.' },
+            { ablationId: 'B_dasha_only', summary: 'Shows Mercury PD narrows Jupiter AD focus onto H10/H12 career execution.' },
+            { ablationId: 'C_transit_only_blocked', summary: 'Confirms transit hits without mandatory natal/period prerequisites cannot trigger EPR.' },
+          ],
+        },
+        canonicalEventProbability: null,
+        canonicalUniversalConfidenceScore: null,
+        empiricalStatus: 'not_validated',
+        epistemicNotices: ['Sample chart preview: sign in to record private historical life anchors or seal immutable prospective PAR entries.'],
+      },
       periodLordDossiers: [
         {
           plidId: 'plid-saturn',
@@ -3029,7 +3594,7 @@ export function getPreviewSlice(
         },
       ],
       transitStates: [
-        { planet: 'Jupiter', sign: 'Gemini', natalWholeSignHouse: 10, houseFromLagna: 10, savBindusInOccupiedSign: 33, retrograde: true, nakshatra: 'Punarvasu', kpSubLord: 'Saturn', speedDegPerDay: -0.09, condition: 'Supportive (33 SAV)', measurementSource: 'deterministic_sample' },
+        { planet: 'Jupiter', sign: 'Gemini', natalWholeSignHouse: 10, houseFromLagna: 10, savBindusInOccupiedSign: 33, retrograde: true, nakshatra: 'Ardra', kpSubLord: 'Saturn', speedDegPerDay: -0.09, condition: 'Supportive (33 SAV)', measurementSource: 'deterministic_sample' },
         { planet: 'Saturn', sign: 'Pisces', natalWholeSignHouse: 7, houseFromLagna: 7, savBindusInOccupiedSign: 28, retrograde: false, nakshatra: 'Purva Bhadrapada', kpSubLord: 'Mercury', speedDegPerDay: 0.08, condition: 'Structured (28 SAV)', measurementSource: 'deterministic_sample' },
         { planet: 'Rahu', sign: 'Aquarius', natalWholeSignHouse: 6, houseFromLagna: 6, savBindusInOccupiedSign: 24, retrograde: true, nakshatra: 'Purva Bhadrapada', kpSubLord: 'Venus', speedDegPerDay: -0.05, condition: 'Active (24 SAV)', measurementSource: 'deterministic_sample' },
         { planet: 'Ketu', sign: 'Leo', natalWholeSignHouse: 12, houseFromLagna: 12, savBindusInOccupiedSign: 21, retrograde: true, nakshatra: 'Purva Phalguni', kpSubLord: 'Sun', speedDegPerDay: -0.05, condition: 'Reflective (21 SAV)', measurementSource: 'deterministic_sample' },
@@ -3115,12 +3680,12 @@ export function getPreviewSlice(
       ],
       sensitivityReport: {
         birthTimeBoundaryRisk: 'Low for Vimshottari MD/AD; ±2 min shifts affect Pratyantardasha edge by ~2 days.',
-        dashaYearConventionNote: 'Evaluated using 365.24219 tropical days/year (vs 360 Savana days).',
+        dashaYearConventionNote: 'Evaluated explicitly with 365.2425d Gregorian civil year (compared against 360d Savana & 365.2422d Mean Tropical).',
       },
       ephemerisCapabilities: {
         mode: 'preview_static',
         offlineFallbackAvailable: true,
-        capabilityDisclosureTags: ['preview_static_transits', 'deterministic_meeus_ready'],
+        capabilityDisclosureTags: ['preview_static_transits', 'deterministic_meeus_ready', 't01_to_t08_unified'],
       },
     };
   }
@@ -3144,67 +3709,94 @@ export function getPreviewLineage(
   entityRef: string,
   houseFrame: ChartIntelligenceHouseFrame
 ): LineageInspectionPayloadClient {
-  const cleanName = entityRef.replace(/^(planet|house|domain|config|ascendant):/, '');
+  const cleanName = entityRef.replace(/^(planet|house|domain|config|ascendant|period|transit|phase|window):/, '');
+  const isPeriod = entityRef.startsWith('period:');
+  const isTransit = entityRef.startsWith('transit:');
+  const isPhase = entityRef.startsWith('phase:');
+  const isWindow = entityRef.startsWith('window:');
+  const isTemporal = isPeriod || isTransit || isPhase || isWindow;
+
   return {
     entityRef,
     target: {
       id: cleanName,
-      label: `${cleanName} (Sample Chart)`,
+      label: isPeriod
+        ? `Period ${cleanName} (Sample Chart)`
+        : isTransit
+        ? `Transit ${cleanName} (Sample Chart)`
+        : isPhase
+        ? `Life Phase ${cleanName}`
+        : isWindow
+        ? `Timing Window ${cleanName}`
+        : `${cleanName} (Sample Chart)`,
       entityType: entityRef.startsWith('planet:')
         ? 'Planetary Lineage Sample'
         : entityRef.startsWith('house:')
         ? 'House Structural Lineage'
         : entityRef.startsWith('domain:')
         ? 'Life Domain Deliverability'
+        : isPeriod
+        ? 'T02 Planetary Period Stack (TPAP)'
+        : isTransit
+        ? 'T03 Sky Transit & Contact Corridor'
+        : isPhase
+        ? 'T05 Emergent Persistent Life Phase (ELPR)'
+        : isWindow
+        ? 'T07 Candidate Window (14D Fingerprint)'
         : 'Foundational Anchor',
       subtitle: `Sample chart overview · ${houseFrame.replace('_', ' ')} frame`,
     },
-    epistemic: makeEpistemic(),
+    epistemic: makeEpistemic({ trustCeiling: isTemporal ? 'provisional' : 'usable' }),
     metricDefinition: {
-      summary:
-        'Shows both supporting and constraining pathways separately so nuanced chart influences remain clear.',
+      summary: isTemporal
+        ? 'Unified T01–T08 deterministic temporal projection separating supporting and constraining pathways without event probability claims.'
+        : 'Shows both supporting and constraining pathways separately so nuanced chart influences remain clear.',
       measurementState: 'measured',
-      trustCeiling: 'usable',
-      conventionBindings: [`Ayanamsa: Lahiri`, `House Frame: ${houseFrame}`],
+      trustCeiling: isTemporal ? 'provisional' : 'usable',
+      conventionBindings: [`Ayanamsa: Lahiri`, `House Frame: ${houseFrame}`, ...(isTemporal ? ['Dasha Year: 365.2425d Gregorian'] : [])],
     },
     evidenceObservations: [
       {
         evidenceId: 'preview-ev-01',
-        code: 'K01_POS_VERIFIED',
-        label: 'D1 Sidereal Placement',
-        valueSummary: `${cleanName} placement verified in sidereal chart coordinates.`,
-        sourceDataset: 'vedic_calculate',
+        code: isTemporal ? 'T01_T08_PROJECTION' : 'K01_POS_VERIFIED',
+        label: isTemporal ? 'Deterministic Timing Projection' : 'D1 Sidereal Placement',
+        valueSummary: `${cleanName} verified in deterministic sample baseline.`,
+        sourceDataset: isTemporal ? 't01_t08_temporal_pipeline' : 'vedic_calculate',
         trust: 'usable',
       },
       {
         evidenceId: 'preview-ev-02',
-        code: 'K01_D9_CORROB',
-        label: 'D9 Navamsa Alignment',
-        valueSummary: 'Divisional Navamsa placement evaluated independently from D1.',
-        sourceDataset: 'vargas_d9',
+        code: isTemporal ? 'K08_NATAL_GUARD' : 'K01_D9_CORROB',
+        label: isTemporal ? 'Natal Deliverability Prerequisite' : 'D9 Navamsa Alignment',
+        valueSummary: isTemporal
+          ? 'Natal K08 deliverability acts as mandatory prerequisite ceiling for temporal activation.'
+          : 'Divisional Navamsa placement evaluated independently from D1.',
+        sourceDataset: isTemporal ? 'k08_deliverability' : 'vargas_d9',
         trust: 'usable',
       },
     ],
     supportingVsConstraining: {
       supporting: [
-        { label: 'Primary Structural Pathway', detail: 'Kendra / Trikona alignment and D9 support.' },
+        { label: isTemporal ? 'Active Period / Clock Convergence' : 'Primary Structural Pathway', detail: isTemporal ? 'Saturn MD · Jupiter AD · Mercury PD with Jupiter H10 Gochar.' : 'Kendra / Trikona alignment and D9 support.' },
         { label: 'Dispositor Conduit', detail: 'Channelled cleanly through Lagna / 10th-lord network.' },
       ],
       constraining: [
-        { label: 'Boundary Sensitivity', detail: 'Mean vs. True node and degree-threshold awareness near sign or house cusps.' },
+        { label: isTemporal ? 'Residual Pacing & Provenance' : 'Boundary Sensitivity', detail: isTemporal ? 'Preview ephemeris marked input_limited; zero % event probabilities.' : 'Mean vs. True node and degree-threshold awareness near sign or house cusps.' },
       ],
     },
     modificationTrail: [
       {
-        mechanismId: 'I05 / I06 Audit',
+        mechanismId: isTemporal ? 'T04 / T06 / T08 Guard' : 'I05 / I06 Audit',
         ruleType: 'none',
-        description: 'Original condition preserved transparently alongside any mitigating factors.',
+        description: isTemporal
+          ? 'Temporal mitigation never erases underlying natal condition; opposing clocks kept separate.'
+          : 'Original condition preserved transparently alongside any mitigating factors.',
         preState: 'Baseline D1',
         postState: 'Unmodified Baseline',
       },
     ],
     mathematicalScaleRules: {
-      scaleRange: 'Normalized [0, 1] per dimension',
+      scaleRange: isTemporal ? 'Multi-Vector F(t) · Zero Event %' : 'Normalized [0, 1] per dimension',
       compositeAuthorized: false,
       compositeNote:
         'Each dimension is presented on its own terms without flattening distinct chart factors into a single score.',
@@ -3218,10 +3810,20 @@ export function getPreviewLineage(
       sensitivityNotes: ['Sun Shadbala threshold sensitivity tracked transparently where applicable.'],
       oarRefs: [],
     },
-    crossLinks: [
-      { label: 'Chart Intelligence Overview', pillar: 'overview', view: 'chart-intelligence-overview', entityRef },
-      { label: 'Planetary Comparison Matrix', pillar: 'planets', view: 'planetary-comparison-matrix', entityRef },
-      { label: 'Life Domain Matrix', pillar: 'domains', view: 'life-domain-overview', entityRef },
-    ],
+    crossLinks: isTemporal
+      ? [
+          {
+            label: isPhase ? 'Activation & Life Phases' : isWindow ? 'Convergence & Windows' : 'Current Periods & Transits',
+            pillar: 'timing',
+            view: isPhase ? 'period-lord-deliverability' : isWindow ? 'convergence-and-windows' : 'current-period-overview',
+            entityRef,
+          },
+          { label: 'Chart Intelligence Overview', pillar: 'overview', view: 'chart-intelligence-overview', entityRef },
+        ]
+      : [
+          { label: 'Chart Intelligence Overview', pillar: 'overview', view: 'chart-intelligence-overview', entityRef },
+          { label: 'Planetary Comparison Matrix', pillar: 'planets', view: 'planetary-comparison-matrix', entityRef },
+          { label: 'Life Domain Matrix', pillar: 'domains', view: 'life-domain-overview', entityRef },
+        ],
   };
 }

@@ -31,6 +31,9 @@ export interface ClockRegistryChip {
   available: boolean;
   lineageRootFamily?: string;
   yearLengthConventionDays?: number | null;
+  roles?: string[];
+  maturityLevel?: string;
+  applicabilityStatus?: string;
 }
 
 export interface MultiClockSwimlaneProps {
@@ -54,14 +57,14 @@ const MultiClockSwimlane: React.FC<MultiClockSwimlaneProps> = ({
   const futureClocks = clockRegistry.filter((c) => !c.available);
 
   return (
-    <div className="rounded-3xl bg-gradient-to-br from-[#41372E] to-[#4E4237] p-5 sm:p-6 text-[#F4EFE6] space-y-5">
+    <div className="rounded-3xl bg-gradient-to-br from-[#1F2229] to-[#292D36] p-5 sm:p-6 text-[#F4EFE6] space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[11px] uppercase tracking-wider text-[#B8965A] font-medium">
-            Current Snapshot Clocks · Target {referenceDateIso}
+          <p className="font-['JetBrains_Mono',monospace] tabular-nums text-[11px] uppercase tracking-wider text-[#B8965A] font-medium">
+            Unified Temporal Clocks · Target {referenceDateIso}
           </p>
           <h3 className="ci-display text-xl font-semibold tracking-tight">
-            Active Dasha Stack &amp; Support/Constraint Ribbon
+            Active Period Stack &amp; Multi-Clock Convergence Ribbon
           </h3>
         </div>
         <div className="flex flex-wrap items-center gap-3 text-[11px] text-[#F4EFE6]/75">
@@ -251,14 +254,19 @@ const MultiClockSwimlane: React.FC<MultiClockSwimlaneProps> = ({
       )}
 
       {futureClocks.length > 0 && (
-        <div className="border-t border-white/10 pt-3 flex flex-wrap items-center justify-between gap-2 text-[10.5px] text-[#F4EFE6]/55">
+        <div className="border-t border-white/10 pt-3 flex flex-wrap items-center justify-between gap-2 text-[10.5px] text-[#F4EFE6]/65">
           <span className="uppercase tracking-wider text-[10px]">
-            Future Timing Intelligence Clocks (Not Computed in Chart Snapshot):
+            Supporting Lenses &amp; Input-Limited Clocks:
           </span>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2.5">
             {futureClocks.map((clk) => (
-              <span key={clk.clockId} className="text-[#F4EFE6]/60">
-                {clk.methodologyName}
+              <span key={clk.clockId} className="inline-flex items-center gap-1 text-[#F4EFE6]/75">
+                <span>{clk.methodologyName}</span>
+                {(clk.maturityLevel || clk.applicabilityStatus) && (
+                  <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[9.5px] text-[#B8965A]">
+                    ({[clk.maturityLevel, clk.applicabilityStatus?.replace(/_/g, ' ')].filter(Boolean).join(' · ')})
+                  </span>
+                )}
               </span>
             ))}
           </div>

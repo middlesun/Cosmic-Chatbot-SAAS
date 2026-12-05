@@ -20,6 +20,7 @@ interface DashaProgressItem {
   endDate: string;
   percentElapsed: number;
   daysRemaining: number;
+  entityRef?: string;
 }
 
 interface TransitAlignmentItem {
@@ -31,8 +32,10 @@ interface TransitAlignmentItem {
   houseFromLagna: number;
   houseFromMoon: number;
   savBindus: number;
+  bavBindus?: number | null;
   signal: 'supportive' | 'neutral' | 'intense';
   note: string;
+  entityRef?: string;
 }
 
 interface ConvergenceWindow {
@@ -41,10 +44,53 @@ interface ConvergenceWindow {
   focusDomain: string;
   intensity: 'Peak Alignment' | 'Steady Consolidation' | 'Reflective Calibration';
   drivers: string;
+  entityRef?: string;
+  qualificationStatus?: string;
+  empiricalStatus?: string;
+}
+
+interface RadarProvenance {
+  ephemerisProvenance: string;
+  precisionClass: string;
+  providerSource?: string;
+  inputLimited: boolean;
+  inputLimitedReasons?: string[];
+  empiricalStatus: string;
+  canonicalEventProbability: null;
+  compositeAuthorized: false;
+  nonPredictiveNote: string;
+}
+
+interface RadarT05Phase {
+  phaseId: string;
+  entityRef: string;
+  title: string;
+  phaseArchetype: string;
+  startDate: string;
+  endDate: string;
+  spansMultipleDashas: boolean;
+  splitsSingleDasha: boolean;
+  dominantDomains: string[];
+}
+
+interface RadarT07Window {
+  windowId: string;
+  entityRef: string;
+  domain: string;
+  windowKind: string;
+  horizonScale: string;
+  label: string;
+  startDate: string;
+  endDate: string;
+  durationDays: number;
+  qualificationStatus: 'qualified' | 'conditional';
+  activationLadder: string;
 }
 
 interface TimingRadarSnapshot {
   mode?: 'vedic' | 'western';
+  chartVersion?: string;
+  referenceDateIso?: string;
   profileId: string;
   profileName: string;
   ascendantSign: string;
@@ -71,7 +117,38 @@ interface TimingRadarSnapshot {
     guidance: string;
     themeWatch: string;
   };
+  proseSource?: 'deterministic_template' | 'openrouter_cached';
   transitsAvailable: boolean;
+  provenance?: RadarProvenance;
+  t02Periods?: {
+    conventionId: string;
+    conventionDisplay: string;
+    yearLengthDays: number;
+    pac: number;
+    structuralSignatures: Array<{ signatureId: string; summary: string }>;
+    structuralTurnoverSummary: string | null;
+    preservedConstraints: string[];
+  } | null;
+  t05Phases?: RadarT05Phase[];
+  t06Convergence?: {
+    verdict: string;
+    independentConfirmationAchieved: boolean;
+    rawSupportingMethodCount: number;
+    uniqueSupportingClockCount: number;
+    uniqueSupportingLineageCount: number;
+    divergenceCount: number;
+    wCoreInterval: { startDate: string; endDate: string; durationHours: number } | null;
+    lomoSummary: string;
+    locoSummary: string;
+  } | null;
+  t07CandidateWindows?: {
+    eprLadderLevel: string;
+    aprActionMode: string;
+    blockedPathwaysCount: number;
+    muhurtaStatus: string;
+    muhurtaDisclosure: string;
+    windows: RadarT07Window[];
+  } | null;
 }
 
 interface ProfileOption {
@@ -459,15 +536,30 @@ const TimingRadarDashboard: React.FC = () => {
     : phaseSummary
     ? `What does my current ${phaseSummary} phase mean for my priorities right now?`
     : `How should I navigate my current planetary timing phase?`;
-  const chatParams = new URLSearchParams();
-  if (radar.profileId) chatParams.set('profileId', radar.profileId);
-  if (isWesternView) {
-    chatParams.set('system', 'western');
-    chatParams.set('expert', 'western_astrologer');
-  }
-  chatParams.set('prompt', seededChatPrompt);
-  if (isPreviewMode) chatParams.set('preview', '1');
-  const discussPhaseUrl = `/app/chat?${chatParams.toString()}`;
+  const buildChatLink = (prompt: string, entityRef?: string): string => {
+    const params = new URLSearchParams();
+    if (radar.profileId) params.set('profileId', radar.profileId);
+    if (isWesternView) {
+      params.set('system', 'western');
+      params.set('expert', 'western_astrologer');
+    } else {
+      params.set('pillar', 'council');
+    }
+    params.set('new', '1');
+    params.set('prompt', prompt);
+    if (entityRef) params.set('entityRef', entityRef);
+    if (radar.chartVersion) params.set('chartVersion', radar.chartVersion);
+    if (isPreviewMode) params.set('preview', '1');
+    return `/app/chat?${params.toString()}`;
+  };
+
+  const discussPhaseUrl = buildChatLink(seededChatPrompt, isWesternView ? undefined : 'period:mahadasha');
+  const timingIntelligenceBaseUrl = radar.profileId
+    ? `/app/intelligence/timing/current-period-overview?profileId=${encodeURIComponent(radar.profileId)}`
+    : '/app/intelligence/timing/current-period-overview';
+  const convergenceIntelligenceUrl = radar.profileId
+    ? `/app/intelligence/timing/convergence-and-windows?profileId=${encodeURIComponent(radar.profileId)}`
+    : '/app/intelligence/timing/convergence-and-windows';
 
   const supportiveCount = radar.slowPlanetShifts.filter((t) => t.signal === 'supportive').length;
   const neutralCount = radar.slowPlanetShifts.filter((t) => t.signal === 'neutral').length;
@@ -520,6 +612,15 @@ const TimingRadarDashboard: React.FC = () => {
               </div>
             )}
 
+            {!isWesternView && (
+              <Link
+                to={timingIntelligenceBaseUrl}
+                className="inline-flex items-center gap-1.5 rounded-full bg-[#FAF7F2] border border-[#3D3830]/15 px-3.5 py-2 text-xs font-medium text-[#5C5449] hover:text-[#3D3830] hover:bg-[#EAE3D7] transition-colors shrink-0"
+              >
+                <span>Open Timing Intelligence →</span>
+              </Link>
+            )}
+
             <Link
               to={discussPhaseUrl}
               className="inline-flex items-center gap-1.5 rounded-full bg-[#F1ECE3] border border-[#3D3830]/12 px-4 py-2 text-xs font-medium text-[#3D3830] hover:bg-[#EAE3D7] transition-colors shrink-0"
@@ -529,6 +630,37 @@ const TimingRadarDashboard: React.FC = () => {
             </Link>
           </div>
         </div>
+
+        {/* Calm Unified Timing Provenance Strip */}
+        {!isWesternView && (radar.provenance || radar.t06Convergence || radar.t07CandidateWindows?.muhurtaStatus) && (
+          <div className="rounded-2xl border border-[#3D3830]/10 bg-[#F1ECE3]/75 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#5C5449]">
+            <div className="flex flex-wrap items-center gap-2">
+              {radar.provenance?.inputLimited && (
+                <span className="rounded-md border border-[#B8965A]/40 bg-[#FDFBF7] px-2 py-0.5 font-medium text-[#8B6B35]">
+                  input_limited
+                </span>
+              )}
+              <span className="rounded-md border border-[#3D3830]/12 bg-[#FDFBF7] px-2 py-0.5 text-[#5C5449]">
+                non_predictive · reflective guidance only
+              </span>
+              {radar.t06Convergence?.independentConfirmationAchieved && (
+                <span className="rounded-md border border-[#2D6A4F]/30 bg-[#2D6A4F]/10 px-2 py-0.5 font-medium text-[#2D6A4F]">
+                  {radar.t06Convergence.uniqueSupportingClockCount} independent clocks aligned
+                </span>
+              )}
+              {radar.t07CandidateWindows?.muhurtaStatus && (
+                <span className="text-[#8B8275]">
+                  Daily/hourly Muhurta slots: {radar.t07CandidateWindows.muhurtaStatus.replace(/_/g, ' ')}
+                </span>
+              )}
+            </div>
+            {radar.t02Periods && (
+              <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[10.5px] text-[#8B8275]">
+                {radar.t02Periods.yearLengthDays.toFixed(2)}d yr basis
+              </span>
+            )}
+          </div>
+        )}
 
         {/* Row 1: Graphical Life Chapters (Pie Charts + Progress Bars) & Observatory Brief */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-7">
@@ -672,21 +804,36 @@ const TimingRadarDashboard: React.FC = () => {
           </div>
         </div>
 
-        {/* Row 2: Upcoming Highlights (Plain English + Progress Visuals) */}
+        {/* Row 2: Upcoming Highlights (Unified T06-T07 Windows + T05 Emergent Phases) */}
         <div className="space-y-3 pt-2 border-t border-[#3D3830]/10">
-          <div>
-            <h3 className="text-xs font-medium text-[#3D3830]/85 uppercase tracking-wider">
-              Upcoming Highlights
-            </h3>
-            <p className="text-[11px] text-[#8B8275] mt-0.5">
-              Key dates ahead when your life chapters and moving planets line up
-            </p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-xs font-medium text-[#3D3830]/85 uppercase tracking-wider">
+                Upcoming Highlights
+              </h3>
+              <p className="text-[11px] text-[#8B8275] mt-0.5">
+                Key dates ahead when your life chapters and moving planets line up
+              </p>
+            </div>
+            {!isWesternView && (
+              <Link
+                to={convergenceIntelligenceUrl}
+                className="text-[11px] font-medium text-[#8B7355] hover:text-[#3D3830]"
+              >
+                View full convergence &amp; windows →
+              </Link>
+            )}
           </div>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             {radar.convergenceWindows.map((win, idx) => {
               const mood = humanizeIntensity(win.intensity);
               const parsedRange = humanizeWindowRange(win.windowRange);
               const barWidth = parsedRange.progressPercent ?? mood.fillPercent;
+              const winTitle = humanizeWindowLabel(win.label);
+              const askWinUrl = buildChatLink(
+                `Help me understand what "${winTitle}" (${parsedRange.text}) means for ${humanizeFocusDomain(win.focusDomain)} and what practical approach fits best.`,
+                win.entityRef
+              );
               return (
                 <div
                   key={idx}
@@ -704,7 +851,7 @@ const TimingRadarDashboard: React.FC = () => {
                       </span>
                     </div>
                     <p className="text-sm font-medium text-[#3D3830]">
-                      {humanizeWindowLabel(win.label)}
+                      {winTitle}
                     </p>
                     <p className="text-[11px] text-[#8B8275]">
                       {humanizeFocusDomain(win.focusDomain)}
@@ -714,7 +861,7 @@ const TimingRadarDashboard: React.FC = () => {
                     </p>
                   </div>
 
-                  <div className="space-y-1 pt-1">
+                  <div className="space-y-2 pt-1">
                     <div className="h-1.5 w-full rounded-full bg-[#3D3830]/10 overflow-hidden">
                       <div
                         className="h-full rounded-full transition-all duration-500"
@@ -724,11 +871,52 @@ const TimingRadarDashboard: React.FC = () => {
                         }}
                       />
                     </div>
+                    <div className="flex items-center justify-between gap-2 text-[11px]">
+                      <Link
+                        to={askWinUrl}
+                        className="font-medium text-[#8B7355] hover:text-[#3D3830]"
+                      >
+                        Ask astrologer →
+                      </Link>
+                      {win.qualificationStatus && (
+                        <span className="text-[10px] text-[#8B8275] capitalize">
+                          {win.qualificationStatus.replace(/_/g, ' ')}
+                        </span>
+                      )}
+                    </div>
                   </div>
                 </div>
               );
             })}
           </div>
+
+          {!isWesternView && radar.t05Phases && radar.t05Phases.length > 0 && (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2">
+              {radar.t05Phases.slice(0, 2).map((ph) => (
+                <div
+                  key={ph.phaseId}
+                  className="rounded-2xl border border-[#3D3830]/10 bg-[#FAF7F2] px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs"
+                >
+                  <div className="min-w-0 space-y-0.5">
+                    <p className="font-medium text-[#3D3830] truncate">{ph.title}</p>
+                    <p className="text-[11px] text-[#8B8275]">
+                      {formatFriendlyDate(ph.startDate)} – {formatFriendlyDate(ph.endDate)} ·{' '}
+                      {ph.dominantDomains.map((d) => d.replace(/_/g, ' ')).join(', ')}
+                    </p>
+                  </div>
+                  <Link
+                    to={buildChatLink(
+                      `What are the key priorities during my "${ph.title}" phase (${formatFriendlyDate(ph.startDate)} to ${formatFriendlyDate(ph.endDate)})?`,
+                      ph.entityRef || `phase:${ph.phaseId}`
+                    )}
+                    className="text-[11px] font-medium text-[#8B7355] hover:text-[#3D3830] shrink-0"
+                  >
+                    Ask about phase →
+                  </Link>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* Row 3: Where Moving Planets Are Now (Pie Chart + 12-House Bars) */}

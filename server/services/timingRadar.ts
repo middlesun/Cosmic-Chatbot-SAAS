@@ -1,12 +1,25 @@
+import {
+  deriveIntelligenceChartVersion,
+  getCachedNatalBundle,
+  getCachedTemporalResult,
+  normalizeTargetDateIso,
+  runChartIntelligenceNatalPipeline,
+  runChartIntelligenceTemporalStage,
+  setCachedNatalBundle,
+  setCachedTemporalResult,
+  type ChartIntelligenceEngineResult,
+  type SavedProfileBridgeInput,
+  type T01ToT08ProvenanceDisclosure,
+} from './chartIntelligence';
 import { enrichCompiledChart, type CompiledChartData } from './chartCompiler';
 import { getOrFetchDailyTransits, isAstrologyApiConfigured } from './astrologyApi';
 import {
   computeDeterministicSiderealPlanets,
   computeWesternDailyTransits,
   computeWesternTimingSnapshot,
+  formatDMS,
   SIGNS,
   WESTERN_TRADITIONAL_RULERS,
-  type DashaNode,
   type PlanetPosition,
   type WesternPlanetPosition,
 } from './jyotishMath';
@@ -22,9 +35,12 @@ export interface DashaProgressItem {
     | 'Mahadasha'
     | 'Antardasha'
     | 'Pratyantardasha'
+    | 'Sookshma'
+    | 'Prana'
     | 'Annual Profection'
     | 'Progressed Moon'
     | 'Solar Return';
+  entityRef?: string;
   lord: string;
   startDate: string;
   endDate: string;
@@ -33,6 +49,7 @@ export interface DashaProgressItem {
 }
 
 export interface TransitAlignmentItem {
+  entityRef?: string;
   planet: string;
   sign: string;
   dms: string;
@@ -41,22 +58,30 @@ export interface TransitAlignmentItem {
   houseFromLagna: number;
   houseFromMoon: number;
   savBindus: number;
+  bavBindus?: number | null;
+  velocityStatus?: string;
   signal: 'supportive' | 'neutral' | 'intense';
   note: string;
 }
 
 export interface ConvergenceWindow {
+  entityRef?: string;
+  windowId?: string;
   label: string;
   windowRange: string;
   focusDomain: string;
   intensity: 'Peak Alignment' | 'Steady Consolidation' | 'Reflective Calibration';
   drivers: string;
+  qualificationStatus?: 'qualified' | 'conditional' | 'input_limited';
+  empiricalStatus?: 'not_validated';
 }
 
 export interface TimingRadarSnapshot {
   mode?: 'vedic' | 'western';
   profileId: string;
   profileName: string;
+  chartVersion?: string;
+  referenceDateIso?: string;
   ascendantSign: string;
   moonSign: string;
   dashaLadder: DashaProgressItem[];
@@ -81,7 +106,70 @@ export interface TimingRadarSnapshot {
     guidance: string;
     themeWatch: string;
   };
+  proseSource?: 'deterministic_template' | 'openrouter_cached';
   transitsAvailable: boolean;
+  provenance?: T01ToT08ProvenanceDisclosure | {
+    ephemerisProvenance: string;
+    precisionClass: string;
+    providerSource: string;
+    inputLimited: boolean;
+    inputLimitedReasons: string[];
+    empiricalStatus: 'not_validated';
+    canonicalEventProbability: null;
+    compositeAuthorized: false;
+    nonPredictiveNote: string;
+  };
+  t02Periods?: {
+    conventionId: string;
+    conventionDisplay: string;
+    yearLengthDays: number;
+    pac: number;
+    structuralSignatures: Array<{ signatureId: string; summary: string }>;
+    structuralTurnoverSummary: string | null;
+    preservedConstraints: string[];
+  } | null;
+  t05Phases?: Array<{
+    phaseId: string;
+    entityRef: string;
+    title: string;
+    phaseArchetype: string;
+    startDate: string;
+    endDate: string;
+    spansMultipleDashas: boolean;
+    splitsSingleDasha: boolean;
+    dominantDomains: string[];
+  }>;
+  t06Convergence?: {
+    verdict: string;
+    independentConfirmationAchieved: boolean;
+    rawSupportingMethodCount: number;
+    uniqueSupportingClockCount: number;
+    uniqueSupportingLineageCount: number;
+    divergenceCount: number;
+    wCoreInterval: { startDate: string; endDate: string; durationHours: number } | null;
+    lomoSummary: string;
+    locoSummary: string;
+  } | null;
+  t07CandidateWindows?: {
+    eprLadderLevel: string;
+    aprActionMode: string;
+    blockedPathwaysCount: number;
+    muhurtaStatus: string;
+    muhurtaDisclosure: string;
+    windows: Array<{
+      windowId: string;
+      entityRef: string;
+      domain: string;
+      windowKind: string;
+      horizonScale: string;
+      label: string;
+      startDate: string;
+      endDate: string;
+      durationDays: number;
+      qualificationStatus: 'qualified' | 'conditional';
+      activationLadder: string;
+    }>;
+  } | null;
 }
 
 const dailyBriefCache = new Map<
@@ -93,223 +181,23 @@ const monthlyBriefCache = new Map<
   { headline: string; guidance: string; themeWatch: string }
 >();
 
-function computeDateProgress(startISO: string, endISO: string, nowMs: number): {
-  percentElapsed: number;
-  daysRemaining: number;
-} {
-  const startMs = new Date(`${startISO}T00:00:00Z`).getTime();
-  const endMs = new Date(`${endISO}T23:59:59Z`).getTime();
-  const total = Math.max(1, endMs - startMs);
-  const elapsed = Math.max(0, Math.min(total, nowMs - startMs));
-  const percentElapsed = Math.round((elapsed / total) * 100);
-  const daysRemaining = Math.max(0, Math.ceil((endMs - nowMs) / (86400 * 1000)));
-  return { percentElapsed, daysRemaining };
-}
-
-function findActiveDashaNodes(
-  timeline: DashaNode[],
-  todayISO: string
-): {
-  ladder: DashaProgressItem[];
-  upcomingShift: TimingRadarSnapshot['upcomingShift'];
-} {
-  const nowMs = Date.now();
-  const ladder: DashaProgressItem[] = [];
-  let upcomingShift: TimingRadarSnapshot['upcomingShift'] = null;
-
-  const activeMd =
-    timeline.find((md) => md.startDate <= todayISO && todayISO <= md.endDate) ||
-    timeline[0];
-
-  if (!activeMd) return { ladder, upcomingShift };
-
-  const mdProg = computeDateProgress(activeMd.startDate, activeMd.endDate, nowMs);
-  ladder.push({
-    level: 'Mahadasha',
-    lord: activeMd.lord,
-    startDate: activeMd.startDate,
-    endDate: activeMd.endDate,
-    ...mdProg,
-  });
-
-  const ads = activeMd.children || [];
-  const activeAdIdx = ads.findIndex((ad) => ad.startDate <= todayISO && todayISO <= ad.endDate);
-  const activeAd = activeAdIdx >= 0 ? ads[activeAdIdx] : ads[0];
-
-  if (activeAd) {
-    const adProg = computeDateProgress(activeAd.startDate, activeAd.endDate, nowMs);
-    ladder.push({
-      level: 'Antardasha',
-      lord: activeAd.lord,
-      startDate: activeAd.startDate,
-      endDate: activeAd.endDate,
-      ...adProg,
-    });
-
-    if (activeAdIdx >= 0 && activeAdIdx + 1 < ads.length) {
-      const nextAd = ads[activeAdIdx + 1];
-      upcomingShift = {
-        type: 'Antardasha',
-        fromLord: activeAd.lord,
-        toLord: nextAd.lord,
-        transitionDate: nextAd.startDate,
-      };
-    }
-
-    const pds = activeAd.children || [];
-    const activePdIdx = pds.findIndex((pd) => pd.startDate <= todayISO && todayISO <= pd.endDate);
-    const activePd = activePdIdx >= 0 ? pds[activePdIdx] : pds[0];
-    if (activePd) {
-      const pdProg = computeDateProgress(activePd.startDate, activePd.endDate, nowMs);
-      ladder.push({
-        level: 'Pratyantardasha',
-        lord: activePd.lord,
-        startDate: activePd.startDate,
-        endDate: activePd.endDate,
-        ...pdProg,
-      });
-
-      if (activePdIdx >= 0 && activePdIdx + 1 < pds.length) {
-        const nextPd = pds[activePdIdx + 1];
-        upcomingShift = {
-          type: 'Pratyantardasha',
-          fromLord: activePd.lord,
-          toLord: nextPd.lord,
-          transitionDate: nextPd.startDate,
-        };
-      }
-    }
-  }
-
-  return { ladder, upcomingShift };
-}
-
-function classifyTransitSignal(
-  planet: string,
-  houseFromMoon: number,
-  savBindus: number
-): { signal: 'supportive' | 'neutral' | 'intense'; note: string } {
-  if (planet === 'Jupiter') {
-    if ([2, 5, 7, 9, 11].includes(houseFromMoon)) {
-      return {
-        signal: 'supportive',
-        note: `Guru Bala active (${houseFromMoon}th from natal Moon) · ${savBindus} SAV bindus`,
-      };
-    }
-    return {
-      signal: savBindus >= 28 ? 'supportive' : 'neutral',
-      note: `Transiting ${houseFromMoon}th from Moon · ${savBindus} SAV bindus`,
-    };
-  }
-
-  if (planet === 'Saturn') {
-    if ([12, 1, 2].includes(houseFromMoon)) {
-      return {
-        signal: 'intense',
-        note: `Sade Sati phase (${houseFromMoon}th from Moon) · Structural discipline`,
-      };
-    }
-    if (houseFromMoon === 8) {
-      return {
-        signal: 'intense',
-        note: `Ashtama Shani (8th from Moon) · Steady patience advised`,
-      };
-    }
-    if ([3, 6, 11].includes(houseFromMoon)) {
-      return {
-        signal: 'supportive',
-        note: `Upachaya Saturn (${houseFromMoon}th from Moon) · Durable gains`,
-      };
-    }
-    return {
-      signal: 'neutral',
-      note: `Transiting ${houseFromMoon}th from Moon · ${savBindus} SAV bindus`,
-    };
-  }
-
-  if (planet === 'Rahu' || planet === 'Ketu') {
-    if ([3, 6, 10, 11].includes(houseFromMoon)) {
-      return {
-        signal: 'supportive',
-        note: `Karmic momentum in ${houseFromMoon}th from Moon`,
-      };
-    }
-    return {
-      signal: 'neutral',
-      note: `Axis activation in ${houseFromMoon}th from Moon · ${savBindus} SAV bindus`,
-    };
-  }
-
-  return {
-    signal: savBindus >= 30 ? 'supportive' : 'neutral',
-    note: `Transiting ${houseFromMoon}th from Moon · ${savBindus} SAV bindus`,
-  };
-}
-
-function buildConvergenceWindows(
-  ladder: DashaProgressItem[],
-  shifts: TransitAlignmentItem[],
-  upcomingShift: TimingRadarSnapshot['upcomingShift']
-): ConvergenceWindow[] {
-  const md = ladder[0];
-  const ad = ladder[1];
-  const jupiter = shifts.find((s) => s.planet === 'Jupiter');
-  const saturn = shifts.find((s) => s.planet === 'Saturn');
-
-  const today = new Date();
-  const plus30 = new Date(today.getTime() + 30 * 86400 * 1000).toISOString().slice(0, 10);
-  const plus90 = new Date(today.getTime() + 90 * 86400 * 1000).toISOString().slice(0, 10);
-  const plus180 = new Date(today.getTime() + 180 * 86400 * 1000).toISOString().slice(0, 10);
-
-  return [
-    {
-      label: 'Immediate Horizon (Next 30 Days)',
-      windowRange: `${today.toISOString().slice(0, 10)} → ${plus30}`,
-      focusDomain: ad ? `${md?.lord}-${ad.lord} Active Cycle` : 'Active Dasha Window',
-      intensity:
-        jupiter?.signal === 'supportive' ? 'Peak Alignment' : 'Steady Consolidation',
-      drivers: jupiter
-        ? `Jupiter in H${jupiter.houseFromLagna} (${jupiter.sign}) supporting ${md?.lord || 'natal'} themes.`
-        : `Anchored by ${md?.lord || 'active'} Mahadasha & ${ad?.lord || 'current'} Antardasha.`,
-    },
-    {
-      label: upcomingShift
-        ? `Sub-Period Shift: ${upcomingShift.toLord}`
-        : 'Quarterly Timing Pivot (30–90 Days)',
-      windowRange: upcomingShift
-        ? `Transitions ${upcomingShift.transitionDate}`
-        : `${plus30} → ${plus90}`,
-      focusDomain: `${upcomingShift?.type || 'Dasha'} Transition`,
-      intensity: saturn?.signal === 'intense' ? 'Reflective Calibration' : 'Steady Consolidation',
-      drivers: upcomingShift
-        ? `Shifts focus from ${upcomingShift.fromLord} to ${upcomingShift.toLord} within ${md?.lord || ''} Mahadasha.`
-        : `Saturn H${saturn?.houseFromLagna || '-'} consolidation with active Antardasha pacing.`,
-    },
-    {
-      label: 'Medium-Term Trajectory (90–180 Days)',
-      windowRange: `${plus90} → ${plus180}`,
-      focusDomain: 'Dasha + Slow Gochar Convergence',
-      intensity:
-        saturn?.signal === 'supportive' || jupiter?.signal === 'supportive'
-          ? 'Peak Alignment'
-          : 'Steady Consolidation',
-      drivers: `Combined Jupiter (${jupiter?.savBindus ?? 28} SAV) and Saturn (${saturn?.savBindus ?? 28} SAV) transit pacing.`,
-    },
-  ];
-}
+const DAILY_TRANSIT_TIMEOUT_MS = 3000;
 
 async function generateCachedBriefs(params: {
   profileId: string;
   profileName: string;
   ascendantSign: string;
   moonSign: string;
+  referenceDateIso: string;
   ladder: DashaProgressItem[];
   shifts: TransitAlignmentItem[];
+  includeProse: boolean;
 }): Promise<{
   dailyBrief: TimingRadarSnapshot['dailyBrief'];
   monthlyBrief: TimingRadarSnapshot['monthlyBrief'];
+  proseSource: 'deterministic_template' | 'openrouter_cached';
 }> {
-  const todayISO = new Date().toISOString().slice(0, 10);
+  const todayISO = params.referenceDateIso;
   const monthISO = todayISO.slice(0, 7);
   const dailyKey = `${params.profileId}:${todayISO}`;
   const monthlyKey = `${params.profileId}:${monthISO}`;
@@ -322,11 +210,16 @@ async function generateCachedBriefs(params: {
 
   let daily = dailyBriefCache.get(dailyKey);
   let monthly = monthlyBriefCache.get(monthlyKey);
+  let proseSource: 'deterministic_template' | 'openrouter_cached' =
+    daily && monthly ? 'openrouter_cached' : 'deterministic_template';
 
-  if (isOpenRouterConfigured() && (!daily || !monthly)) {
+  if (params.includeProse && isOpenRouterConfigured() && (!daily || !monthly)) {
     try {
       const transitSummary = params.shifts
-        .map((s) => `${s.planet} in ${s.sign} (H${s.houseFromLagna} Lagna, H${s.houseFromMoon} Moon, SAV ${s.savBindus})`)
+        .map(
+          (s) =>
+            `${s.planet} in ${s.sign} (H${s.houseFromLagna} Lagna, H${s.houseFromMoon} Moon, SAV ${s.savBindus})`
+        )
         .join('; ');
 
       const completion = await createOpenRouterCompletion({
@@ -353,6 +246,7 @@ dailyHeadline, dailyGuidance, dailyAction, monthlyHeadline, monthlyGuidance, mon
           focusAction: parsed.dailyAction || 'Align high-priority decisions with clarity.',
         };
         dailyBriefCache.set(dailyKey, daily);
+        proseSource = 'openrouter_cached';
       }
       if (parsed.monthlyHeadline && parsed.monthlyGuidance) {
         monthly = {
@@ -361,26 +255,28 @@ dailyHeadline, dailyGuidance, dailyAction, monthlyHeadline, monthlyGuidance, mon
           themeWatch: parsed.monthlyWatch || `${md}-${ad} cycle pacing`,
         };
         monthlyBriefCache.set(monthlyKey, monthly);
+        proseSource = 'openrouter_cached';
       }
     } catch {
-      // Fall back to deterministic ephemeris brief below
+      // Deterministic template below
     }
   }
 
   return {
+    proseSource,
     dailyBrief: {
       date: todayISO,
-      headline: daily?.headline || `${md}–${ad} Rhythm in ${params.moonSign} Moon`,
+      headline: daily?.headline || `${md}${ad ? `–${ad}` : ''} Rhythm in ${params.moonSign} Moon`,
       guidance:
         daily?.guidance ||
-        `Today activates your ${md} Mahadasha and ${ad} Antardasha${jup ? ` alongside Jupiter transiting your ${jup.houseFromLagna}th house` : ''}. Favor deliberate conversations and calm execution over rushed commitments.`,
+        `This date activates your ${md} Mahadasha${ad ? ` and ${ad} Antardasha` : ''}${jup ? ` alongside Jupiter transiting your ${jup.houseFromLagna}th house (${jup.sign})` : ''}. Favor deliberate conversations and calm execution over rushed commitments.`,
       focusAction:
         daily?.focusAction ||
-        `Channel ${pd || ad || md} focus toward one meaningful milestone today.`,
+        `Channel ${pd || ad || md} focus toward one meaningful milestone.`,
     },
     monthlyBrief: {
       month: monthISO,
-      headline: monthly?.headline || `Strategic Consolidation Under ${md}–${ad}`,
+      headline: monthly?.headline || `Strategic Consolidation Under ${md}${ad ? `–${ad}` : ''}`,
       guidance:
         monthly?.guidance ||
         `Across ${monthISO}, ${params.ascendantSign} Lagna is paced by ${sat ? `Saturn in House ${sat.houseFromLagna}` : `${md} Mahadasha`} and ${jup ? `Jupiter in House ${jup.houseFromLagna}` : 'your active Antardasha'}. Build durable routines and review commitments with patience.`,
@@ -396,25 +292,30 @@ async function generateCachedWesternBriefs(params: {
   profileName: string;
   ascendantSign: string;
   moonSign: string;
+  referenceDateIso: string;
   profectionSummary: string;
   progressedMoonSummary: string;
   saturnHouse: number;
   jupiterHouse: number;
   tightHitSummary: string;
   daysUntilNextProfection: number;
+  includeProse: boolean;
 }): Promise<{
   dailyBrief: TimingRadarSnapshot['dailyBrief'];
   monthlyBrief: TimingRadarSnapshot['monthlyBrief'];
+  proseSource: 'deterministic_template' | 'openrouter_cached';
 }> {
-  const todayISO = new Date().toISOString().slice(0, 10);
+  const todayISO = params.referenceDateIso;
   const monthISO = todayISO.slice(0, 7);
   const dailyKey = `${params.profileId}:western:${todayISO}`;
   const monthlyKey = `${params.profileId}:western:${monthISO}`;
 
   let daily = dailyBriefCache.get(dailyKey);
   let monthly = monthlyBriefCache.get(monthlyKey);
+  let proseSource: 'deterministic_template' | 'openrouter_cached' =
+    daily && monthly ? 'openrouter_cached' : 'deterministic_template';
 
-  if (isOpenRouterConfigured() && (!daily || !monthly)) {
+  if (params.includeProse && isOpenRouterConfigured() && (!daily || !monthly)) {
     try {
       const completion = await createOpenRouterCompletion({
         model: getUtilityModel(),
@@ -441,6 +342,7 @@ dailyHeadline, dailyGuidance, dailyAction, monthlyHeadline, monthlyGuidance, mon
           focusAction: parsed.dailyAction || 'Align high-priority decisions with clarity.',
         };
         dailyBriefCache.set(dailyKey, daily);
+        proseSource = 'openrouter_cached';
       }
       if (parsed.monthlyHeadline && parsed.monthlyGuidance) {
         monthly = {
@@ -449,13 +351,15 @@ dailyHeadline, dailyGuidance, dailyAction, monthlyHeadline, monthlyGuidance, mon
           themeWatch: parsed.monthlyWatch || params.profectionSummary,
         };
         monthlyBriefCache.set(monthlyKey, monthly);
+        proseSource = 'openrouter_cached';
       }
     } catch {
-      // Deterministic fallback below
+      // Deterministic template below
     }
   }
 
   return {
+    proseSource,
     dailyBrief: {
       date: todayISO,
       headline: daily?.headline || `${params.profectionSummary} · ${params.progressedMoonSummary}`,
@@ -483,8 +387,10 @@ async function buildWesternTimingRadar(params: {
   profileId: string;
   profileName: string;
   chartJson: CompiledChartData;
+  referenceDateIso: string;
+  includeProse: boolean;
 }): Promise<TimingRadarSnapshot> {
-  const todayISO = new Date().toISOString().slice(0, 10);
+  const todayISO = params.referenceDateIso;
   const enriched = enrichCompiledChart(params.chartJson).chartJson;
   const w = enriched.western;
 
@@ -493,6 +399,7 @@ async function buildWesternTimingRadar(params: {
       mode: 'western',
       profileId: params.profileId,
       profileName: params.profileName,
+      referenceDateIso: todayISO,
       ascendantSign: 'Aries',
       moonSign: 'Aries',
       dashaLadder: [],
@@ -512,24 +419,47 @@ async function buildWesternTimingRadar(params: {
         guidance: 'Save your birth chart to view live Annual Profections, Progressed Moon, and outer transits.',
         themeWatch: 'Birth chart data required',
       },
+      proseSource: 'deterministic_template',
       transitsAvailable: false,
+      provenance: {
+        ephemerisProvenance: 'unavailable',
+        precisionClass: 'unavailable',
+        providerSource: 'western_unavailable',
+        inputLimited: true,
+        inputLimitedReasons: ['Western chart coordinates unavailable on profile; open Profiles to recalculate.'],
+        empiricalStatus: 'not_validated',
+        canonicalEventProbability: null,
+        compositeAuthorized: false,
+        nonPredictiveNote: 'Deterministic Tropical multi-clock timing (non-predictive, uncalibrated).',
+      },
     };
   }
 
   let westernTransits: WesternPlanetPosition[] = [];
   let transitsDate: string | null = todayISO;
   let transitsAvailable = false;
+  let isLiveApi = false;
 
-  if (isAstrologyApiConfigured()) {
+  const currentDayIso = new Date().toISOString().slice(0, 10);
+  if (todayISO === currentDayIso && isAstrologyApiConfigured()) {
+    let timerId: ReturnType<typeof setTimeout> | undefined;
     try {
-      const gochar = await getOrFetchDailyTransits();
-      if (Array.isArray(gochar.westernPlanets) && gochar.westernPlanets.length > 0) {
+      const gochar = await Promise.race([
+        getOrFetchDailyTransits(),
+        new Promise<null>((resolve) => {
+          timerId = setTimeout(() => resolve(null), DAILY_TRANSIT_TIMEOUT_MS);
+        }),
+      ]);
+      if (gochar && Array.isArray(gochar.westernPlanets) && gochar.westernPlanets.length > 0) {
         westernTransits = gochar.westernPlanets;
         transitsDate = gochar.transitDate;
         transitsAvailable = true;
+        isLiveApi = true;
       }
     } catch {
       // Deterministic fallback below
+    } finally {
+      if (timerId !== undefined) clearTimeout(timerId);
     }
   }
   if (westernTransits.length === 0) {
@@ -604,9 +534,18 @@ async function buildWesternTimingRadar(params: {
       let note = `Transiting Placidus House ${tp.natalHouse} (${tp.sign}).`;
 
       if (topHit) {
-        const isHarmonious = topHit.aspect === 'Trine' || topHit.aspect === 'Sextile' || (topHit.aspect === 'Conjunction' && tp.planet === 'Jupiter');
+        const isHarmonious =
+          topHit.aspect === 'Trine' ||
+          topHit.aspect === 'Sextile' ||
+          (topHit.aspect === 'Conjunction' && tp.planet === 'Jupiter');
         const isChallenging = topHit.aspect === 'Square' || topHit.aspect === 'Opposition';
-        signal = isHarmonious ? 'supportive' : isChallenging ? 'intense' : tp.planet === 'Jupiter' ? 'supportive' : 'neutral';
+        signal = isHarmonious
+          ? 'supportive'
+          : isChallenging
+          ? 'intense'
+          : tp.planet === 'Jupiter'
+          ? 'supportive'
+          : 'neutral';
         note = `${topHit.aspect} natal ${topHit.natalBody} (${topHit.orb.toFixed(1)}° orb) · House ${tp.natalHouse}.`;
       } else if (tp.planet === 'Jupiter') {
         signal = 'supportive';
@@ -632,10 +571,10 @@ async function buildWesternTimingRadar(params: {
 
   const jupTransit = slowPlanetShifts.find((s) => s.planet === 'Jupiter');
   const satTransit = slowPlanetShifts.find((s) => s.planet === 'Saturn');
-  const today = new Date();
-  const plus30 = new Date(today.getTime() + 30 * 86400 * 1000).toISOString().slice(0, 10);
-  const plus90 = new Date(today.getTime() + 90 * 86400 * 1000).toISOString().slice(0, 10);
-  const plus180 = new Date(today.getTime() + 180 * 86400 * 1000).toISOString().slice(0, 10);
+  const baseMs = Date.parse(`${todayISO}T12:00:00Z`);
+  const plus30 = new Date(baseMs + 30 * 86400 * 1000).toISOString().slice(0, 10);
+  const plus90 = new Date(baseMs + 90 * 86400 * 1000).toISOString().slice(0, 10);
+  const plus180 = new Date(baseMs + 180 * 86400 * 1000).toISOString().slice(0, 10);
 
   const tightHitSummary = snap.transits.tightHitsToNatal
     .slice(0, 2)
@@ -651,6 +590,7 @@ async function buildWesternTimingRadar(params: {
       drivers: tightHitSummary
         ? `Exact outer transits (${tightHitSummary}) activating your ${snap.profection.profectedSign} Profection year.`
         : `Jupiter in H${jupTransit?.houseFromLagna ?? '-'} (${jupTransit?.sign ?? ''}) supporting Lord of the Year ${snap.profection.lordOfYearTraditional}.`,
+      empiricalStatus: 'not_validated',
     },
     {
       label: `Next Profection Year: ${upcomingShift.toLord}`,
@@ -658,6 +598,7 @@ async function buildWesternTimingRadar(params: {
       focusDomain: 'Solar Return & Birthday Cycle',
       intensity: satTransit?.signal === 'intense' ? 'Reflective Calibration' : 'Steady Consolidation',
       drivers: `Transitions from ${upcomingShift.fromLord} into ${upcomingShift.toLord} while Progressed Moon moves through ${snap.progressions.moon.sign}.`,
+      empiricalStatus: 'not_validated',
     },
     {
       label: 'Medium-Term Outer Transit Arc (90–180 Days)',
@@ -671,26 +612,30 @@ async function buildWesternTimingRadar(params: {
         snap.progressions.tightAspectsToNatal[0]
           ? `Progressed ${snap.progressions.tightAspectsToNatal[0].progressedBody} ${snap.progressions.tightAspectsToNatal[0].aspect} natal ${snap.progressions.tightAspectsToNatal[0].natalBody} paired with Saturn H${satTransit?.houseFromLagna ?? '-'}.`
           : `Jupiter H${jupTransit?.houseFromLagna ?? '-'} expansion balanced by Saturn H${satTransit?.houseFromLagna ?? '-'} discipline.`,
+      empiricalStatus: 'not_validated',
     },
   ];
 
-  const { dailyBrief, monthlyBrief } = await generateCachedWesternBriefs({
+  const { dailyBrief, monthlyBrief, proseSource } = await generateCachedWesternBriefs({
     profileId: params.profileId,
     profileName: params.profileName,
     ascendantSign: w.angles.ascendant.sign,
     moonSign: tropMoon?.sign || 'Aries',
+    referenceDateIso: todayISO,
     profectionSummary: `H${snap.profection.profectedHouse} ${snap.profection.profectedSign} (${snap.profection.lordOfYearTraditional})`,
     progressedMoonSummary: `${snap.progressions.moon.sign} (H${snap.progressions.moon.house})`,
     saturnHouse: satTransit?.houseFromLagna ?? 1,
     jupiterHouse: jupTransit?.houseFromLagna ?? 1,
     tightHitSummary,
     daysUntilNextProfection: snap.profection.daysLeft,
+    includeProse: params.includeProse,
   });
 
   return {
     mode: 'western',
     profileId: params.profileId,
     profileName: params.profileName,
+    referenceDateIso: todayISO,
     ascendantSign: w.angles.ascendant.sign,
     moonSign: tropMoon?.sign || 'Aries',
     dashaLadder: ladder,
@@ -700,7 +645,296 @@ async function buildWesternTimingRadar(params: {
     convergenceWindows,
     dailyBrief,
     monthlyBrief,
+    proseSource,
     transitsAvailable,
+    provenance: {
+      ephemerisProvenance: isLiveApi ? 'live_ephemeris' : 'fixture_verified',
+      precisionClass: isLiveApi ? 'provider_series_exact' : 'simplified_local_fallback',
+      providerSource: isLiveApi ? 'daily_transits_api' : 'local_deterministic_ephemeris_fallback',
+      inputLimited: !isLiveApi,
+      inputLimitedReasons: isLiveApi
+        ? []
+        : ['Using local deterministic ephemeris snapshot for Tropical outer transits.'],
+      empiricalStatus: 'not_validated',
+      canonicalEventProbability: null,
+      compositeAuthorized: false,
+      nonPredictiveNote: 'Deterministic Tropical multi-clock timing (non-predictive, uncalibrated).',
+    },
+  };
+}
+
+function buildBridgeInputFromRadarParams(params: {
+  profileId: string;
+  profileName: string;
+  chartJson: CompiledChartData;
+  profileMeta?: Partial<SavedProfileBridgeInput> | null;
+}): SavedProfileBridgeInput {
+  const meta = params.chartJson.meta;
+  const pm = params.profileMeta;
+  return {
+    id: params.profileId,
+    name: pm?.name || params.profileName,
+    short_name: pm?.short_name ?? null,
+    is_default: pm?.is_default ?? false,
+    birth_date: pm?.birth_date || meta?.birthDate || '1990-01-01',
+    birth_time: pm?.birth_time || meta?.birthTime || '12:00:00',
+    birth_city: pm?.birth_city || meta?.location?.locationLabel?.split(',')[0]?.trim() || 'Unknown',
+    birth_state: pm?.birth_state ?? null,
+    birth_country: pm?.birth_country || 'India',
+    latitude: Number(pm?.latitude ?? meta?.location?.latitude ?? 28.6139),
+    longitude: Number(pm?.longitude ?? meta?.location?.longitude ?? 77.209),
+    timezone_offset: Number(pm?.timezone_offset ?? meta?.location?.timezoneOffset ?? 5.5),
+    is_activated: pm?.is_activated ?? true,
+    updated_at: String(pm?.updated_at || 'v1'),
+    chart_json: params.chartJson,
+  };
+}
+
+/**
+ * Pure deterministic projection of `TimingRadarSnapshot` from a unified
+ * `ChartIntelligenceEngineResult` (`0` LLM calls). Used by both `/api/radar`
+ * and cross-surface parity tests (`UI === Radar === Toolkit === Reports`).
+ */
+export function projectTimingRadarFromEngine(params: {
+  engine: ChartIntelligenceEngineResult;
+  profileName: string;
+  transitsDate?: string | null;
+}): Omit<TimingRadarSnapshot, 'dailyBrief' | 'monthlyBrief' | 'proseSource'> {
+  const { engine } = params;
+  const refDate = engine.targetDateIso;
+  const refMs = Date.parse(`${refDate}T12:00:00.000Z`);
+
+  const vedicPlanets = engine.compiledChart?.layerBMaster.frames.vedicLahiri.data?.planets ?? [];
+  const asc = vedicPlanets.find((p) => String(p.name) === 'Ascendant');
+  const moon = vedicPlanets.find((p) => String(p.name) === 'Moon');
+  const ascSign = String(asc?.sign || engine.q03?.focusedConsumption.ascendantSign || 'Aries');
+  const moonSign = String(moon?.sign || 'Aries');
+  const ascSignIdx = Math.max(0, SIGNS.indexOf(ascSign as (typeof SIGNS)[number]));
+  const moonSignIdx = Math.max(0, SIGNS.indexOf(moonSign as (typeof SIGNS)[number]));
+
+  const LEVEL_DISPLAY: Record<string, DashaProgressItem['level']> = {
+    mahadasha: 'Mahadasha',
+    antardasha: 'Antardasha',
+    pratyantardasha: 'Pratyantardasha',
+    sookshma: 'Sookshma',
+    prana: 'Prana',
+  };
+
+  const activeIntervals = engine.t02?.activeIntervals ?? engine.k09?.activeIntervals ?? [];
+  const primaryLevels = new Set(['mahadasha', 'antardasha', 'pratyantardasha']);
+  const dashaLadder: DashaProgressItem[] = activeIntervals
+    .filter((iv) => primaryLevels.has(iv.hierarchyLevel))
+    .map((iv) => {
+      const endMs = Date.parse(iv.endUtcExclusive);
+      const daysRemaining = Number.isFinite(endMs)
+        ? Math.max(0, Math.ceil((endMs - refMs) / 86_400_000))
+        : 0;
+      const pct = Math.max(0, Math.min(100, Math.round((iv.progressFractionAtTarget ?? 0) * 100)));
+      return {
+        level: LEVEL_DISPLAY[iv.hierarchyLevel] || 'Mahadasha',
+        entityRef: `period:${iv.hierarchyLevel}`,
+        lord: String(iv.lord || 'Unknown'),
+        startDate: iv.startUtc.slice(0, 10),
+        endDate: iv.endUtcExclusive.slice(0, 10),
+        percentElapsed: pct,
+        daysRemaining,
+      };
+    });
+
+  const nextPdTransition = (engine.k09?.transitions ?? []).find(
+    (t) => t.hierarchyLevel === 'pratyantardasha' || t.hierarchyLevel === 'antardasha'
+  );
+  const upcomingShift: TimingRadarSnapshot['upcomingShift'] = nextPdTransition
+    ? {
+        type:
+          nextPdTransition.hierarchyLevel === 'antardasha'
+            ? 'Antardasha'
+            : 'Pratyantardasha',
+        fromLord: String(nextPdTransition.fromLord || dashaLadder[dashaLadder.length - 1]?.lord || ''),
+        toLord: String(nextPdTransition.toLord || ''),
+        transitionDate: nextPdTransition.transitionUtc.slice(0, 10),
+      }
+    : null;
+
+  const wantedTransits = new Set(['Saturn', 'Jupiter', 'Rahu', 'Ketu', 'Sun', 'Mars']);
+  const t03Bodies = engine.t03?.transitBodiesAtTarget ?? [];
+  const bavList = engine.t03?.ashtakavargaBindings ?? [];
+  const t03Contacts = engine.t03?.contacts ?? [];
+  const t03Alignments = engine.t03?.periodAlignments ?? [];
+
+  const slowPlanetShifts: TransitAlignmentItem[] = t03Bodies
+    .filter((b) => wantedTransits.has(b.planet) && b.signIndex !== null)
+    .map((b) => {
+      const signIdx = b.signIndex!;
+      const houseFromLagna = ((signIdx - ascSignIdx + 12) % 12) + 1;
+      const houseFromMoon = ((signIdx - moonSignIdx + 12) % 12) + 1;
+      const bavRec = bavList.find((x) => x.planet === b.planet);
+      const savBindus = bavRec?.savTotalBindus ?? 28;
+      const bavBindus = bavRec?.bavBindus ?? null;
+      const activeContacts = t03Contacts.filter(
+        (c) => c.transitingPlanet === b.planet && c.withinOrbAtTarget
+      );
+      const align = t03Alignments.find((a) => a.transitingPlanet === b.planet);
+
+      let signal: 'supportive' | 'neutral' | 'intense' = 'neutral';
+      if (b.planet === 'Jupiter' && [2, 5, 7, 9, 11].includes(houseFromMoon)) {
+        signal = 'supportive';
+      } else if (b.planet === 'Saturn' && [12, 1, 2, 8].includes(houseFromMoon)) {
+        signal = 'intense';
+      } else if (align?.alignmentTier === 'multi_layer_anchored') {
+        signal = savBindus >= 28 ? 'supportive' : 'intense';
+      } else if (savBindus >= 30) {
+        signal = 'supportive';
+      }
+
+      const contactSummary =
+        activeContacts.length > 0
+          ? `Orb contact: ${activeContacts[0].natalTargetRef.replace(/^(planet|ascendant):/, '')} (${activeContacts[0].currentOrbOffsetDeg?.toFixed(1) ?? '—'}°)`
+          : `${houseFromMoon}th from Moon · ${savBindus} SAV${bavBindus !== null ? ` (${bavBindus}/8 BAV)` : ''}`;
+
+      return {
+        entityRef: `transit:${b.planet}`,
+        planet: b.planet,
+        sign: b.signName || SIGNS[signIdx] || 'Aries',
+        dms: b.degreeInSign !== null ? formatDMS(b.degreeInSign) : '—',
+        nakshatra: b.nakshatra || '',
+        isRetrograde: Boolean(b.isRetrograde),
+        houseFromLagna,
+        houseFromMoon,
+        savBindus,
+        bavBindus,
+        velocityStatus: b.velocityStatus,
+        signal,
+        note: contactSummary,
+      };
+    });
+
+  const t07Windows = engine.t07?.candidateWindows ?? [];
+  const pursuitCalendar = engine.t07?.pursuitAlignmentPAIT.pursuitCalendar ?? [];
+  const convergenceWindows: ConvergenceWindow[] =
+    t07Windows.length > 0
+      ? t07Windows.slice(0, 4).map((w) => ({
+          entityRef: `window:${w.windowId}`,
+          windowId: w.windowId,
+          label: w.pathwayLabel,
+          windowRange: `${w.startUtcIso.slice(0, 10)} → ${w.endUtcExclusiveIso.slice(0, 10)}`,
+          focusDomain: `${w.domain.replace(/_/g, ' ')} · ${w.horizonScale}`,
+          intensity:
+            w.qualificationStatus === 'qualified'
+              ? 'Peak Alignment'
+              : w.fingerprint14D.residualConstraintsCount > 0
+              ? 'Reflective Calibration'
+              : 'Steady Consolidation',
+          drivers: `${w.activationLadder.replace(/_/g, ' ')} · ${w.fingerprint14D.independentLineageCount} independent clock lineage(s)`,
+          qualificationStatus: w.qualificationStatus,
+          empiricalStatus: 'not_validated',
+        }))
+      : pursuitCalendar.slice(0, 3).map((entry) => ({
+          label: entry.label,
+          windowRange: `${entry.startUtcIso.slice(0, 10)} → ${entry.endUtcExclusiveIso.slice(0, 10)}`,
+          focusDomain: entry.activePeriodStackSummary,
+          intensity:
+            entry.regime === 'supportive'
+              ? 'Peak Alignment'
+              : entry.regime === 'constrained'
+              ? 'Reflective Calibration'
+              : 'Steady Consolidation',
+          drivers: entry.temporalOpportunityCostNote,
+          qualificationStatus: 'input_limited',
+          empiricalStatus: 'not_validated',
+        }));
+
+  const chartVersion = deriveIntelligenceChartVersion({
+    natalCacheIdentityHash: engine.natalCacheIdentityHash,
+    engineBundleVersion: engine.engineBundleVersion,
+    profileUpdatedAt: engine.profileUpdatedAt,
+  });
+
+  const t06Mccd = engine.t06?.multiClockDossierMCCD;
+
+  return {
+    mode: 'vedic',
+    profileId: engine.profileId,
+    profileName: params.profileName,
+    chartVersion,
+    referenceDateIso: refDate,
+    ascendantSign: ascSign,
+    moonSign,
+    dashaLadder,
+    upcomingShift,
+    transitsDate: params.transitsDate ?? refDate,
+    slowPlanetShifts,
+    convergenceWindows,
+    transitsAvailable: Boolean(engine.t03 && engine.t03.ephemerisSeries.precisionClass !== 'unavailable'),
+    provenance: engine.t01ToT08Provenance ?? undefined,
+    t02Periods: engine.t02
+      ? {
+          conventionId: engine.t02.convention.conventionId,
+          conventionDisplay: engine.t02.convention.displayLabel,
+          yearLengthDays: engine.t02.convention.yearLengthDays,
+          pac: engine.t02.periodAuthorityConcentrationPac,
+          structuralSignatures: engine.t02.structuralSignatures
+            .filter((s) => s.active)
+            .slice(0, 6)
+            .map((s) => ({ signatureId: s.signatureId, summary: s.summary })),
+          structuralTurnoverSummary: engine.t02.structuralTurnover
+            ? `J=${engine.t02.structuralTurnover.jaccardSimilarityJ.toFixed(2)} (Turnover U=${engine.t02.structuralTurnover.structuralTurnoverU.toFixed(2)})`
+            : null,
+          preservedConstraints: engine.t02.preservedResidualConstraints.slice(0, 5),
+        }
+      : null,
+    t05Phases: (engine.t05?.emergentPhasesELPR ?? []).slice(0, 6).map((ph) => ({
+      phaseId: ph.phaseId,
+      entityRef: `phase:${ph.phaseId}`,
+      title: ph.label || ph.archetype.replace(/_/g, ' '),
+      phaseArchetype: ph.archetype,
+      startDate: ph.startUtcIso.slice(0, 10),
+      endDate: ph.endUtcExclusiveIso.slice(0, 10),
+      spansMultipleDashas: ph.spansAcrossDashaBoundaries,
+      splitsSingleDasha: ph.splitInsideSingleDasha,
+      dominantDomains: ph.dominantDomains.map(String),
+    })),
+    t06Convergence: t06Mccd
+      ? {
+          verdict: t06Mccd.verdict,
+          independentConfirmationAchieved: t06Mccd.independentConfirmationAchieved,
+          rawSupportingMethodCount: t06Mccd.rawSupportingMethodCount,
+          uniqueSupportingClockCount: t06Mccd.uniqueSupportingClockCount,
+          uniqueSupportingLineageCount: t06Mccd.uniqueSupportingLineageCount,
+          divergenceCount: engine.t06?.divergences.length ?? 0,
+          wCoreInterval: t06Mccd.supportingWCoreTimeInterval
+            ? {
+                startDate: t06Mccd.supportingWCoreTimeInterval.startUtcIso.slice(0, 10),
+                endDate: t06Mccd.supportingWCoreTimeInterval.endUtcExclusiveIso.slice(0, 10),
+                durationHours: t06Mccd.supportingWCoreTimeInterval.durationHours,
+              }
+            : null,
+          lomoSummary: t06Mccd.lomoSummary,
+          locoSummary: t06Mccd.locoSummary,
+        }
+      : null,
+    t07CandidateWindows: engine.t07
+      ? {
+          eprLadderLevel: engine.t07.eventPropositionEPR.ladderLevel,
+          aprActionMode: engine.t07.actionPropositionAPR.actionMode,
+          blockedPathwaysCount: engine.t07.blockedPathways.length,
+          muhurtaStatus: engine.t07.muhurtaAssessment.status,
+          muhurtaDisclosure: engine.t07.muhurtaAssessment.ephemerisPrecisionDisclosure,
+          windows: t07Windows.slice(0, 6).map((w) => ({
+            windowId: w.windowId,
+            entityRef: `window:${w.windowId}`,
+            domain: w.domain,
+            windowKind: w.windowKind,
+            horizonScale: w.horizonScale,
+            label: w.pathwayLabel,
+            startDate: w.startUtcIso.slice(0, 10),
+            endDate: w.endUtcExclusiveIso.slice(0, 10),
+            durationDays: w.durationDays,
+            qualificationStatus: w.qualificationStatus,
+            activationLadder: w.activationLadder,
+          })),
+        }
+      : null,
   };
 }
 
@@ -709,88 +943,96 @@ export async function buildTimingRadarForProfile(params: {
   profileName: string;
   chartJson: CompiledChartData;
   mode?: 'vedic' | 'western';
+  profileMeta?: Partial<SavedProfileBridgeInput> | null;
+  referenceDateIso?: string;
+  includeProse?: boolean;
 }): Promise<TimingRadarSnapshot> {
+  const referenceDateIso = normalizeTargetDateIso(params.referenceDateIso);
+  const includeProse = params.includeProse === true;
+
   if (params.mode === 'western') {
-    return buildWesternTimingRadar(params);
+    return buildWesternTimingRadar({
+      profileId: params.profileId,
+      profileName: params.profileName,
+      chartJson: params.chartJson,
+      referenceDateIso,
+      includeProse,
+    });
   }
 
-  const todayISO = new Date().toISOString().slice(0, 10);
-  const { chartJson } = params;
+  const bridgeInput = buildBridgeInputFromRadarParams(params);
+  const profileUpdatedAt = String(bridgeInput.updated_at || '');
+  const bundleVersion = 'chart_intelligence.dev08b.1.1';
 
-  const asc = chartJson.planets.find((p) => p.name === 'Ascendant');
-  const moon = chartJson.planets.find((p) => p.name === 'Moon');
-  const ascSignIdx = asc?.signIndex ?? 0;
-  const moonSignIdx = moon?.signIndex ?? 0;
+  let natalBundle = getCachedNatalBundle(bridgeInput.id, profileUpdatedAt, bundleVersion);
+  if (!natalBundle) {
+    natalBundle = runChartIntelligenceNatalPipeline(bridgeInput);
+    setCachedNatalBundle(natalBundle);
+  }
 
-  const { ladder, upcomingShift } = findActiveDashaNodes(
-    chartJson.vimshottari?.timeline || [],
-    todayISO
-  );
+  let suppliedDailyPlanets: PlanetPosition[] | null = null;
+  let suppliedProviderSource: string | null = null;
+  let transitsDate: string | null = referenceDateIso;
+  let variantKey = 'deterministic_local';
 
-  let transitPlanets: PlanetPosition[] = [];
-  let transitsDate: string | null = null;
-  let transitsAvailable = false;
-
-  if (isAstrologyApiConfigured()) {
+  const currentDayIso = new Date().toISOString().slice(0, 10);
+  if (referenceDateIso === currentDayIso && isAstrologyApiConfigured()) {
+    let timerId: ReturnType<typeof setTimeout> | undefined;
     try {
-      const gochar = await getOrFetchDailyTransits();
-      transitPlanets = gochar.planets;
-      transitsDate = gochar.transitDate;
-      transitsAvailable = true;
+      const gochar = await Promise.race([
+        getOrFetchDailyTransits(),
+        new Promise<null>((resolve) => {
+          timerId = setTimeout(() => resolve(null), DAILY_TRANSIT_TIMEOUT_MS);
+        }),
+      ]);
+      if (gochar?.planets && gochar.planets.length > 0) {
+        suppliedDailyPlanets = gochar.planets;
+        transitsDate = gochar.transitDate || referenceDateIso;
+        suppliedProviderSource = `daily_transits_${transitsDate}`;
+        variantKey = `daily_api_${transitsDate}`;
+      }
     } catch {
-      transitsAvailable = false;
+      // Deterministic local ephemeris fallback cleanly preserves provenance
+    } finally {
+      if (timerId !== undefined) clearTimeout(timerId);
     }
   }
 
-  const wantedTransits = new Set(['Saturn', 'Jupiter', 'Rahu', 'Ketu', 'Sun', 'Mars']);
-  const savArr = chartJson.ashtakavarga?.sarva || Array(12).fill(28);
-
-  const slowPlanetShifts: TransitAlignmentItem[] = transitPlanets
-    .filter((p) => wantedTransits.has(p.name))
-    .map((p) => {
-      const houseFromLagna = ((p.signIndex - ascSignIdx + 12) % 12) + 1;
-      const houseFromMoon = ((p.signIndex - moonSignIdx + 12) % 12) + 1;
-      const savBindus = savArr[p.signIndex] ?? 28;
-      const { signal, note } = classifyTransitSignal(p.name, houseFromMoon, savBindus);
-
-      return {
-        planet: p.name,
-        sign: p.sign,
-        dms: p.dms,
-        nakshatra: p.nakshatra,
-        isRetrograde: p.isRetrograde,
-        houseFromLagna,
-        houseFromMoon,
-        savBindus,
-        signal,
-        note,
-      };
+  let engine = getCachedTemporalResult(
+    natalBundle.natalCacheIdentityHash,
+    referenceDateIso,
+    variantKey
+  );
+  if (!engine) {
+    engine = runChartIntelligenceTemporalStage(natalBundle, {
+      targetDateIso: referenceDateIso,
+      suppliedDailyPlanets,
+      suppliedProviderSource,
     });
+    setCachedTemporalResult(engine, variantKey);
+  }
 
-  const convergenceWindows = buildConvergenceWindows(ladder, slowPlanetShifts, upcomingShift);
+  const projected = projectTimingRadarFromEngine({
+    engine,
+    profileName: params.profileName,
+    transitsDate,
+  });
 
-  const { dailyBrief, monthlyBrief } = await generateCachedBriefs({
+  const { dailyBrief, monthlyBrief, proseSource } = await generateCachedBriefs({
     profileId: params.profileId,
     profileName: params.profileName,
-    ascendantSign: asc?.sign || 'Aries',
-    moonSign: moon?.sign || 'Aries',
-    ladder,
-    shifts: slowPlanetShifts,
+    ascendantSign: projected.ascendantSign,
+    moonSign: projected.moonSign,
+    referenceDateIso,
+    ladder: projected.dashaLadder,
+    shifts: projected.slowPlanetShifts,
+    includeProse,
   });
 
   return {
-    mode: 'vedic',
-    profileId: params.profileId,
-    profileName: params.profileName,
-    ascendantSign: asc?.sign || 'Aries',
-    moonSign: moon?.sign || 'Aries',
-    dashaLadder: ladder,
-    upcomingShift,
-    transitsDate,
-    slowPlanetShifts,
-    convergenceWindows,
+    ...projected,
     dailyBrief,
     monthlyBrief,
-    transitsAvailable,
+    proseSource,
   };
 }

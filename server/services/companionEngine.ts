@@ -3246,6 +3246,12 @@ export function buildOrchestrationPolicyFromCompanion(params: {
   if (v2?.signature_methodology?.trim()) {
     directives.push(`SIGNATURE METHODOLOGY: ${v2.signature_methodology.trim()}`);
   }
+  if (v2?.investigation_strategy?.trim()) {
+    directives.push(`INVESTIGATION STRATEGY: ${v2.investigation_strategy.trim()}`);
+  }
+  if (v2?.refinement_philosophy?.trim()) {
+    directives.push(`REFINEMENT PHILOSOPHY: ${v2.refinement_philosophy.trim()}`);
+  }
   if (params.verificationModifierText?.trim()) {
     directives.push(params.verificationModifierText.trim());
   }

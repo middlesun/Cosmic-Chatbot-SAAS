@@ -98,6 +98,21 @@ function cleanEntityShortName(ref: string | null, fallbackLabel?: string): strin
       const slug = ref.replace('config:', '').replace(/_/g, ' ');
       return slug.charAt(0).toUpperCase() + slug.slice(1);
     }
+    if (ref.startsWith('period:')) {
+      const slug = ref.replace('period:', '').replace(/_/g, ' ');
+      return `Period ${slug.charAt(0).toUpperCase() + slug.slice(1)}`;
+    }
+    if (ref.startsWith('transit:')) {
+      return `Transit ${ref.replace('transit:', '')}`;
+    }
+    if (ref.startsWith('phase:')) {
+      const slug = ref.replace('phase:', '').replace(/[_-]+/g, ' ');
+      return slug.charAt(0).toUpperCase() + slug.slice(1);
+    }
+    if (ref.startsWith('window:')) {
+      const slug = ref.replace('window:', '').replace(/[_-]+/g, ' ');
+      return slug.charAt(0).toUpperCase() + slug.slice(1);
+    }
   }
   return fallbackLabel || 'Entity';
 }
@@ -395,6 +410,86 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
         typeof configRec.conditionCoverageRatio === 'number'
           ? `${Math.round(configRec.conditionCoverageRatio * 100)}% condition coverage`
           : null;
+    } else if (ref.startsWith('period:')) {
+      const periodKey = ref.replace('period:', '').toLowerCase();
+      const intervals = asArr(asRec(temporalSlice?.t02Periods).activeIntervals ?? temporalSlice?.activeIntervals);
+      const ivRec =
+        intervals.find(
+          (iv) =>
+            String(iv.hierarchyLevel || '').toLowerCase() === periodKey ||
+            String(iv.intervalId || '').toLowerCase() === periodKey ||
+            String(iv.lord || '').toLowerCase() === periodKey
+        ) || null;
+      const tpapProfiles = asArr(asRec(temporalSlice?.t02Periods).tpapProfiles);
+      const tpapRec = ivRec
+        ? tpapProfiles.find((tp) => String(tp.planet) === String(ivRec.lord)) || null
+        : null;
+      signDegree = ivRec ? `${humanize(ivRec.hierarchyLevel)} · ${String(ivRec.lord || '—')}` : data?.target.label || cleanEntityShortName(ref);
+      houseVal = ivRec
+        ? `${String(ivRec.startUtc || '').slice(0, 10)} → ${String(ivRec.endUtcExclusive || '').slice(0, 10)}`
+        : String(temporalSlice?.referenceDateIso || '—');
+      funcResp = tpapRec
+        ? `${asArr(tpapRec.perResponsibilityDeliverabilities).length} K08 responsibilities`
+        : 'T02 Period Authority';
+      primaryScalar =
+        ivRec && typeof ivRec.progressFractionAtTarget === 'number'
+          ? `${Math.round(ivRec.progressFractionAtTarget * 100)}% elapsed`
+          : 'No scalar weight';
+      primaryScalarNote = String(asRec(asRec(temporalSlice?.t02Periods).convention).displayLabel || '');
+    } else if (ref.startsWith('transit:')) {
+      const trPlanet = ref.replace('transit:', '');
+      const t03 = asRec(temporalSlice?.t03Transits);
+      const body = asArr(t03.transitBodiesAtTarget).find(
+        (b) => String(b.planet || '').toLowerCase() === trPlanet.toLowerCase()
+      );
+      const legacy = asArr(temporalSlice?.transitStates).find(
+        (b) => String(b.planet || '').toLowerCase() === trPlanet.toLowerCase()
+      );
+      const bav = asArr(t03.ashtakavargaBindings).find(
+        (b) => String(b.planet || '').toLowerCase() === trPlanet.toLowerCase()
+      );
+      const sName = String(body?.signName || legacy?.sign || '—');
+      const degVal = asNum(body?.degreeInSign);
+      signDegree = degVal != null ? `${sName} · ${degVal.toFixed(2)}°${body?.isRetrograde ? ' (R)' : ''}` : sName;
+      houseVal = body?.nakshatra ? `${String(body.nakshatra)}` : legacy?.houseFromLagna ? `House ${String(legacy.houseFromLagna)}` : 'Sky Transit';
+      funcResp = body?.velocityStatus ? humanize(body.velocityStatus) : 'T03 Gochar Body';
+      primaryScalar =
+        bav && bav.dataStatus === 'available'
+          ? `${String(bav.bavBindus ?? '—')}/8 BAV · ${String(bav.savTotalBindus ?? '—')} SAV`
+          : legacy?.savBindusInOccupiedSign != null
+          ? `${String(legacy.savBindusInOccupiedSign)} SAV`
+          : 'Unweighted';
+      primaryScalarNote = String(t03.ephemerisProvenance || 'fixture_verified').replace(/_/g, ' ');
+    } else if (ref.startsWith('phase:')) {
+      const phId = ref.replace('phase:', '');
+      const t05 = asRec(temporalSlice?.t05Dynamic);
+      const ph = asArr(t05.emergentPhasesELPR).find((p) => String(p.phaseId) === phId) || null;
+      signDegree = ph ? String(ph.label || humanize(ph.archetype)) : data?.target.label || cleanEntityShortName(ref);
+      houseVal = ph
+        ? `${String(ph.startUtcIso || '').slice(0, 10)} → ${String(ph.endUtcExclusiveIso || '').slice(0, 10)}`
+        : 'T05 Emergent Phase';
+      funcResp = ph
+        ? asArr<string>(ph.dominantDomains).map((d) => humanize(d)).join(', ') || 'Multi-domain'
+        : 'Persistent Core/Shell';
+      primaryScalar = ph
+        ? ph.spansAcrossDashaBoundaries
+          ? 'Spans Dasha Cuts'
+          : ph.splitInsideSingleDasha
+          ? 'Splits Inside Dasha'
+          : `${String(ph.durationDays || '—')}d corridor`
+        : 'Non-Dasha Phase';
+      primaryScalarNote = 'T_S / T_C separated';
+    } else if (ref.startsWith('window:')) {
+      const wId = ref.replace('window:', '');
+      const t07 = asRec(temporalSlice?.t07Windows);
+      const cw = asArr(t07.candidateWindows).find((w) => String(w.windowId) === wId) || null;
+      signDegree = cw ? String(cw.pathwayLabel || wId) : data?.target.label || cleanEntityShortName(ref);
+      houseVal = cw
+        ? `${String(cw.startUtcIso || '').slice(0, 10)} → ${String(cw.endUtcExclusiveIso || '').slice(0, 10)}`
+        : 'T07 Window';
+      funcResp = cw ? `${humanize(cw.domain)} · ${humanize(cw.horizonScale)}` : 'Candidate Window';
+      primaryScalar = cw ? humanize(cw.activationLadder || cw.qualificationStatus) : 'Non-Predictive';
+      primaryScalarNote = '0% event probability claim';
     } else {
       signDegree = data?.target.entityType || 'Analytical Target';
       houseVal = humanize(houseFrame);
@@ -685,14 +780,30 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
       setShowPreviewLoginBanner(true);
       return;
     }
-    const promptParts = [
-      `Walk me through ${shortName}`,
-      hydrated.signDegree !== '—' ? `(${hydrated.signDegree}, ${hydrated.houseVal})` : '',
-      hydrated.primaryScalar !== '—' ? `with ${hydrated.primaryScalar}` : '',
-      'in my birth chart — what are its key strengths, tensions, and practical guidance right now?',
-    ]
-      .filter(Boolean)
-      .join(' ');
+    const isTemporalTarget =
+      Boolean(activeRef) &&
+      (activeRef!.startsWith('period:') ||
+        activeRef!.startsWith('transit:') ||
+        activeRef!.startsWith('phase:') ||
+        activeRef!.startsWith('window:'));
+    const displayTargetLabel = data?.target.label || shortName;
+    const promptParts = isTemporalTarget
+      ? [
+          `Help me interpret ${displayTargetLabel}`,
+          hydrated.houseVal !== '—' ? `(${hydrated.houseVal})` : '',
+          hydrated.funcResp !== '—' ? `affecting ${hydrated.funcResp}` : '',
+          '— what are the supportive conditions, constraints to respect, and grounded practical steps?',
+        ]
+          .filter(Boolean)
+          .join(' ')
+      : [
+          `Walk me through ${shortName}`,
+          hydrated.signDegree !== '—' ? `(${hydrated.signDegree}, ${hydrated.houseVal})` : '',
+          hydrated.primaryScalar !== '—' ? `with ${hydrated.primaryScalar}` : '',
+          'in my birth chart — what are its key strengths, tensions, and practical guidance right now?',
+        ]
+          .filter(Boolean)
+          .join(' ');
 
     const resolvedChartVersion =
       summary?.cache?.natalCacheIdentityHash && summary?.cache?.engineBundleVersion

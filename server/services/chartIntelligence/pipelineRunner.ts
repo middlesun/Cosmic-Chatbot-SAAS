@@ -29,6 +29,14 @@ import {
   type Q04FullDiagnosticOutput,
   type Q05Q06CombinedPackageResult,
   type Q07Q08CombinedPackageResult,
+  type T01TemporalFoundationResult,
+  type T02PeriodIntelligenceResult,
+  type T03TransitEngineResult,
+  type T04ActivationEngineResult,
+  type T05DynamicDomainsAndPhasesResult,
+  type T06ConvergenceEngineResult,
+  type T07WindowsAndPursuitResult,
+  type T08TemporalAdjudicationResult,
 } from '../analyticalKernel';
 import { sha256Hex } from '../analyticalKernel/lineage';
 import { computeDeterministicSiderealPlanets, type PlanetPosition } from '../jyotishMath';
@@ -39,6 +47,10 @@ import {
   type ProfileBridgeResult,
   type SavedProfileBridgeInput,
 } from './profileBridge';
+import {
+  resolveT01ToT08Pipeline,
+  type T01ToT08ProvenanceDisclosure,
+} from './temporalT01ToT08Resolver';
 
 export const CHART_INTELLIGENCE_BUNDLE_VERSION = 'chart_intelligence.dev08b.1.1' as const;
 
@@ -64,6 +76,15 @@ export interface ChartIntelligenceNatalBundle {
 export interface ChartIntelligenceEngineResult extends ChartIntelligenceNatalBundle {
   k09: K09CompleteTemporalResult | null;
   k08k09: K08K09CombinedPackageResult | null;
+  t01: T01TemporalFoundationResult | null;
+  t02: T02PeriodIntelligenceResult | null;
+  t03: T03TransitEngineResult | null;
+  t04: T04ActivationEngineResult | null;
+  t05: T05DynamicDomainsAndPhasesResult | null;
+  t06: T06ConvergenceEngineResult | null;
+  t07: T07WindowsAndPursuitResult | null;
+  t08: T08TemporalAdjudicationResult | null;
+  t01ToT08Provenance: T01ToT08ProvenanceDisclosure | null;
   temporalCacheIdentityHash: string;
   natalReusedFromCache: boolean;
   targetDateIso: string;
@@ -259,7 +280,10 @@ export function runChartIntelligenceTemporalStage(
   options?: {
     targetDateIso?: string;
     targetUtcIso?: string;
+    ianaTimezone?: string;
     transitSnapshot?: Partial<Record<PlanetaryStateSubjectName, ExternalTransitPlanetSnapshot>> | null;
+    suppliedDailyPlanets?: readonly PlanetPosition[] | null;
+    suppliedProviderSource?: string | null;
   }
 ): ChartIntelligenceEngineResult {
   const targetDateIso = normalizeTargetDateIso(options?.targetDateIso);
@@ -278,6 +302,15 @@ export function runChartIntelligenceTemporalStage(
       ...natalBundle,
       k09: null,
       k08k09: null,
+      t01: null,
+      t02: null,
+      t03: null,
+      t04: null,
+      t05: null,
+      t06: null,
+      t07: null,
+      t08: null,
+      t01ToT08Provenance: null,
       temporalCacheIdentityHash,
       natalReusedFromCache: false,
       targetDateIso,
@@ -286,7 +319,8 @@ export function runChartIntelligenceTemporalStage(
   }
 
   const transitSnapshot =
-    options?.transitSnapshot ?? buildDeterministicTransitSnapshotForDate(targetDateIso);
+    options?.transitSnapshot ??
+    buildDeterministicTransitSnapshotForDate(targetDateIso, options?.suppliedDailyPlanets);
 
   const k08k09 = evaluateDev07K08K09Pipeline({
     k01ToK07Bundle: natalBundle.k01ToK07,
@@ -299,11 +333,33 @@ export function runChartIntelligenceTemporalStage(
     },
   });
 
+  const t01ToT08 = resolveT01ToT08Pipeline({
+    k01ToK07: natalBundle.k01ToK07,
+    q07q08: natalBundle.q07q08,
+    k08: k08k09.k08Deliverability,
+    k09: k08k09.k09TemporalIntelligence,
+    referenceDateIso: targetDateIso,
+    targetUtcIso,
+    ianaTimezone: options?.ianaTimezone,
+    suppliedDailyPlanets: options?.suppliedDailyPlanets,
+    suppliedProviderSource: options?.suppliedProviderSource,
+    domainId: 'career',
+  });
+
   return {
     ...natalBundle,
     k08: k08k09.k08Deliverability,
     k09: k08k09.k09TemporalIntelligence,
     k08k09,
+    t01: t01ToT08.t01,
+    t02: t01ToT08.t02,
+    t03: t01ToT08.t03,
+    t04: t01ToT08.t04,
+    t05: t01ToT08.t05,
+    t06: t01ToT08.t06,
+    t07: t01ToT08.t07,
+    t08: t01ToT08.t08,
+    t01ToT08Provenance: t01ToT08.provenance,
     temporalCacheIdentityHash: k08k09.temporalCacheIdentityHash,
     natalReusedFromCache: k08k09.natalReusedFromCache,
     targetDateIso,

@@ -842,6 +842,235 @@ export function buildLineageIndex(
     };
   }
 
+  // T02 Active Periods (`period:<level>` and `period:<intervalId>`)
+  for (const iv of engine.t02?.activeIntervals ?? []) {
+    const tpap = engine.t02?.tpapProfiles.find((p) => p.planet === iv.lord);
+    const pRefs = [`period:${iv.hierarchyLevel}`, `period:${iv.intervalId}`];
+    if (iv.lord) pRefs.push(`period:${String(iv.lord).toLowerCase()}`);
+    const payload: LineageInspectionPayload = {
+      entityRef: `period:${iv.hierarchyLevel}`,
+      target: {
+        id: iv.hierarchyLevel,
+        label: `${iv.hierarchyLevel.charAt(0).toUpperCase() + iv.hierarchyLevel.slice(1)} · ${iv.lord ?? 'Unknown'}`,
+        entityType: 'T02 Planetary Period Stack (TPAP)',
+        subtitle: `${iv.startUtc.slice(0, 10)} → ${iv.endUtcExclusive.slice(0, 10)} · Convention: ${engine.t02?.convention.displayLabel ?? 'Standard'}`,
+      },
+      epistemic: wrapWithEpistemicEnvelope(
+        { isClassicalCalculation: true, hasMethodologicalCaveat: true, trustCeiling: 'usable' },
+        {
+          conventionTags: ['t02_tpap', `convention:${engine.t02?.convention.conventionId ?? 'gregorian'}`],
+          caveats: [
+            'No fixed hierarchy percentage weights (no 50/30/20 collapse); period lord authority stays scoped to K08 natal deliverability.',
+          ],
+        }
+      ),
+      metricDefinition: {
+        summary: 'T02 role-specific Temporal Planetary Authority Profile (TPAP TA01–TA08) paired with K08 per-responsibility deliverability.',
+        measurementState: 'measured',
+        trustCeiling: 'usable',
+        conventionBindings: [engine.t02?.convention.displayLabel ?? '365.2425d/yr'],
+      },
+      evidenceObservations: [],
+      supportingVsConstraining: {
+        supporting: (tpap?.scaleRoles ?? []).map((sr) => ({
+          label: `${sr.level} (${sr.scaleHorizonClass})`,
+          detail: `${sr.authorityCodes.join(', ')} · ${Math.round(sr.progressFraction * 100)}% elapsed · ${Math.round(sr.remainingDays)}d remaining`,
+        })),
+        constraining: [
+          ...((tpap?.perResponsibilityDeliverabilities ?? [])
+            .flatMap((r) => r.residualConstraints)
+            .slice(0, 6)),
+          ...((engine.t02?.preservedResidualConstraints ?? []).slice(0, 4)),
+        ]
+          .filter((v, idx, arr) => arr.indexOf(v) === idx)
+          .map((c) => ({
+            label: 'Preserved Residual Constraint',
+            detail: c,
+          })),
+      },
+      modificationTrail: [],
+      mathematicalScaleRules: {
+        scaleRange: 'Half-open [start, end) + 12D PF01–PF12 Footprint',
+        compositeAuthorized: false,
+        compositeNote: 'Canonical composite period score remains strictly null; zero fixed level weighting.',
+        guardRules: ['Repeated-Lord Evidence Deduplication active', 'Natal K08 baseline preserved immutable'],
+      },
+      dependabilityAndCaveats: {
+        issuesTriggered: engine.t01ToT08Provenance?.inputLimitedReasons ?? [],
+        sensitivityNotes: engine.t02?.limitations ?? [],
+        oarRefs: [],
+      },
+      crossLinks: [
+        { label: 'Current Periods & Transits', pillar: 'timing', view: 'current-period-overview', entityRef: `period:${iv.hierarchyLevel}` },
+        ...(iv.lord ? [{ label: `Period Lord (${iv.lord})`, pillar: 'planets', view: 'planet-by-planet-explorer', entityRef: `planet:${iv.lord}` }] : []),
+      ],
+    };
+    for (const ref of pRefs) {
+      index[ref] = { ...payload, entityRef: ref };
+    }
+  }
+
+  // T03 Active Transits (`transit:<planet>` and `transit:<contactId>`)
+  for (const body of engine.t03?.transitBodiesAtTarget ?? []) {
+    const tRef = `transit:${body.planet}`;
+    const bodyContacts = (engine.t03?.contacts ?? []).filter((c) => c.transitingPlanet === body.planet && c.withinOrbAtTarget);
+    const bav = (engine.t03?.ashtakavargaBindings ?? []).find((b) => b.planet === body.planet);
+    const retro = (engine.t03?.retrogradeEpisodes ?? []).find((r) => r.planet === body.planet);
+    index[tRef] = {
+      entityRef: tRef,
+      target: {
+        id: body.planet,
+        label: `Transit ${body.planet}`,
+        entityType: 'T03 Sky Transit & Contact Corridor',
+        subtitle: `${body.signName ?? 'Unknown'} ${body.degreeInSign != null ? `${body.degreeInSign.toFixed(2)}°` : ''}${body.isRetrograde ? ' · Retrograde' : ''}`,
+      },
+      epistemic: wrapWithEpistemicEnvelope(
+        {
+          isClassicalCalculation: true,
+          hasMethodologicalCaveat: true,
+          trustCeiling: body.velocityStatus === 'velocity_unavailable' ? 'provisional' : 'usable',
+        },
+        {
+          conventionTags: ['t03_transit', `precision:${body.precisionClass}`, `velocity:${body.velocityStatus}`],
+          caveats: [
+            ...(retro ? [retro.disclosureNote] : []),
+            ...(body.velocityStatus === 'velocity_unavailable'
+              ? ['Instantaneous velocity unavailable on single-instant series; exact/applying/separating station bounds disclosed as input_limited.']
+              : []),
+          ],
+        }
+      ),
+      metricDefinition: {
+        summary: 'T03 orb-bounded contact geometry, Ashtakavarga BAV/SAV contributor lineage, and 4-layer period alignment (TPAM).',
+        measurementState: body.precisionClass === 'unavailable' ? 'missing' : body.precisionClass === 'simplified_local_fallback' ? 'provisional' : 'measured',
+        trustCeiling: body.velocityStatus === 'velocity_unavailable' ? 'provisional' : 'usable',
+        conventionBindings: [`Provenance: ${engine.t03?.ephemerisSeries.provenance ?? 'unavailable'}`],
+      },
+      evidenceObservations: [],
+      supportingVsConstraining: {
+        supporting: [
+          ...(bav && bav.dataStatus === 'available'
+            ? [{ label: 'Ashtakavarga Transit Binding', detail: `${bav.bavBindus ?? '—'}/8 BAV · ${bav.savTotalBindus ?? '—'} SAV in ${bav.transitSignName ?? ''}` }]
+            : []),
+          ...bodyContacts.slice(0, 6).map((c) => ({
+            label: `${c.interactionCode} -> ${c.natalTargetRef}`,
+            detail: `Orb ${c.currentOrbOffsetDeg != null ? `${c.currentOrbOffsetDeg.toFixed(2)}°` : '—'} (${c.phaseAtTarget})`,
+          })),
+        ],
+        constraining: (engine.t03?.limitations ?? []).map((lim) => ({
+          label: 'Ephemeris Disclosure',
+          detail: lim,
+        })),
+      },
+      modificationTrail: [],
+      mathematicalScaleRules: {
+        scaleRange: 'Orb-bounded Contact + BAV/SAV Bindus',
+        compositeAuthorized: false,
+        compositeNote: 'Universal Transit Strength Index & susceptibility % are strictly deferred (T03_DEFERRED_MECHANISMS_REGISTRY).',
+        guardRules: ['Multi-pass retrograde hits grouped by parentEpisodeId to prevent inflation'],
+      },
+      dependabilityAndCaveats: {
+        issuesTriggered: engine.t01ToT08Provenance?.inputLimitedReasons ?? [],
+        sensitivityNotes: [],
+        oarRefs: [],
+      },
+      crossLinks: [
+        { label: 'Transits & Contacts', pillar: 'timing', view: 'current-period-overview', entityRef: tRef },
+        { label: `Natal ${body.planet}`, pillar: 'planets', view: 'planet-by-planet-explorer', entityRef: `planet:${body.planet}` },
+      ],
+    };
+  }
+
+  // T05 Emergent Life Phases (`phase:<phaseId>`)
+  for (const ph of engine.t05?.emergentPhasesELPR ?? []) {
+    const phRef = `phase:${ph.phaseId}`;
+    index[phRef] = {
+      entityRef: phRef,
+      target: {
+        id: ph.phaseId,
+        label: ph.label || ph.archetype.replace(/_/g, ' '),
+        entityType: 'T05 Emergent Persistent Life Phase (ELPR)',
+        subtitle: `${ph.startUtcIso.slice(0, 10)} → ${ph.endUtcExclusiveIso.slice(0, 10)} · Archetype: ${ph.archetype}`,
+      },
+      epistemic: wrapWithEpistemicEnvelope(
+        { isMultidimensionalVector: true, hasMethodologicalCaveat: true, trustCeiling: 'usable' },
+        { conventionTags: ['t05_elpr', ph.archetype, ...ph.fingerprints] }
+      ),
+      metricDefinition: {
+        summary: 'Event-driven 3-layer persistent phase (Core/Shell/Transient) decoupling emergent life regimes from raw Dasha cuts.',
+        measurementState: 'measured',
+        trustCeiling: 'usable',
+        conventionBindings: [`Spans dashas: ${String(ph.spansAcrossDashaBoundaries)} · Splits inside dasha: ${String(ph.splitInsideSingleDasha)}`],
+      },
+      evidenceObservations: [],
+      supportingVsConstraining: {
+        supporting: ph.persistentCoreRefs.map((r) => ({ label: 'Persistent Core Anchor', detail: r })),
+        constraining: ph.adaptiveShellRefs.map((r) => ({ label: 'Adaptive Shell Shift', detail: r })),
+      },
+      modificationTrail: [],
+      mathematicalScaleRules: {
+        scaleRange: 'Core/Shell Continuity Vector',
+        compositeAuthorized: false,
+        compositeNote: 'T_S(t) and T_C(t) channels remain strictly separated across phase segments.',
+        guardRules: ['phases != raw Dashas invariant enforced'],
+      },
+      dependabilityAndCaveats: { issuesTriggered: [ph.epistemicHorizonCaveat], sensitivityNotes: [], oarRefs: [] },
+      crossLinks: [{ label: 'Activation & Life Phases', pillar: 'timing', view: 'period-lord-deliverability', entityRef: phRef }],
+    };
+  }
+
+  // T07 Candidate Windows (`window:<windowId>`)
+  for (const cw of engine.t07?.candidateWindows ?? []) {
+    const wRef = `window:${cw.windowId}`;
+    index[wRef] = {
+      entityRef: wRef,
+      target: {
+        id: cw.windowId,
+        label: cw.pathwayLabel,
+        entityType: cw.windowKind === 'EPR_event_window' ? 'T07 Candidate Window (EPR)' : 'T07 Action Window (APR)',
+        subtitle: `${cw.startUtcIso.slice(0, 10)} → ${cw.endUtcExclusiveIso.slice(0, 10)} (${cw.durationDays}d · ${cw.activationLadder})`,
+      },
+      epistemic: wrapWithEpistemicEnvelope(
+        {
+          isMultidimensionalVector: true,
+          hasMethodologicalCaveat: true,
+          trustCeiling: cw.qualificationStatus === 'conditional' ? 'provisional' : 'usable',
+        },
+        {
+          conventionTags: ['t07_candidate_window', cw.windowKind, cw.horizonScale],
+          caveats: ['empiricalStatus: not_validated; canonicalEventProbability: null (zero % predictions).'],
+        }
+      ),
+      metricDefinition: {
+        summary: '14D TimingWindowFingerprint verified via mandatory prerequisite intersection and alternative pathway union.',
+        measurementState: cw.qualificationStatus === 'qualified' ? 'measured' : 'provisional',
+        trustCeiling: cw.qualificationStatus === 'conditional' ? 'provisional' : 'usable',
+        conventionBindings: [`Domain: ${cw.domain}`, `Scale: ${cw.horizonScale}`],
+      },
+      evidenceObservations: [],
+      supportingVsConstraining: {
+        supporting: cw.supportingMechanismRefs.map((r) => ({ label: 'Supporting Mechanism', detail: r })),
+        constraining: cw.residualConstraintRefs.map((r) => ({ label: 'Residual Constraint', detail: r })),
+      },
+      modificationTrail: [],
+      mathematicalScaleRules: {
+        scaleRange: '14D Pareto Window Fingerprint (Non-dominated)',
+        compositeAuthorized: false,
+        compositeNote: 'Zero universal window weights or event percentages.',
+        guardRules: ['Missing mandatory prerequisite blocks EPR window emission'],
+      },
+      dependabilityAndCaveats: {
+        issuesTriggered: cw.excludedGapReasons,
+        sensitivityNotes: [`Boundary fragility: ${cw.fingerprint14D.boundaryFragilityLevel}`],
+        oarRefs: [],
+      },
+      crossLinks: [
+        { label: 'Convergence & Windows', pillar: 'timing', view: 'convergence-and-windows', entityRef: wRef },
+        { label: `Domain (${formatDomainName(cw.domain)})`, pillar: 'domains', view: 'life-domain-overview', entityRef: `domain:${cw.domain}` },
+      ],
+    };
+  }
+
   // Admin-Only OAR-01..OAR-10 Diagnostic Lineage (`oar:OAR-01`..`oar:OAR-10`)
   if (options?.laboratoryActive) {
     const oarProbes = computeLiveOarDiagnostics(engine);

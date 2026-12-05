@@ -1,15 +1,29 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   Activity,
   ArrowUpRight,
+  BookmarkCheck,
+  Calendar,
+  CheckCircle2,
   Clock,
+  Compass,
   GitBranch,
   Layers,
   Loader2,
+  Lock,
+  MessageSquare,
+  Plus,
   RefreshCw,
+  Scale,
+  ShieldAlert,
   ShieldCheck,
   Sparkles,
+  Trash2,
 } from 'lucide-react';
+import { useAuth } from '../../AuthContext';
+import CustomDatePicker from '../../CustomDatePicker';
+import CustomSelect from '../../CustomSelect';
 import AnalyticalDataGrid, { BlockedCellValue, type AnalyticalGridColumn } from '../AnalyticalDataGrid';
 import AvailabilityStateBadge from '../AvailabilityStateBadge';
 import DualChannelComparator from '../DualChannelComparator';
@@ -52,9 +66,87 @@ const TIMING_TABS: Array<{
   view: ChartIntelligenceViewId;
   label: string;
 }> = [
-  { pillar: 'timing', view: 'current-period-overview', label: 'Current Period & Gochar' },
-  { pillar: 'timing', view: 'period-lord-deliverability', label: 'Period-Lord Backing' },
+  { pillar: 'timing', view: 'current-period-overview', label: 'T01–T03 Periods & Transits' },
+  { pillar: 'timing', view: 'period-lord-deliverability', label: 'T04–T05 Activation & Phases' },
+  { pillar: 'timing', view: 'convergence-and-windows', label: 'T06–T07 Convergence & Windows' },
+  { pillar: 'timing', view: 'temporal-evaluation', label: 'T08 Evaluation & Ledger' },
 ];
+
+const ANCHOR_DOMAIN_OPTIONS = [
+  { value: 'career', label: 'Career & Vocation' },
+  { value: 'wealth', label: 'Wealth & Resources' },
+  { value: 'relationships', label: 'Relationships & Partnership' },
+  { value: 'education', label: 'Education & Study' },
+  { value: 'residence', label: 'Home & Relocation' },
+  { value: 'family', label: 'Family & Dependents' },
+  { value: 'creativity', label: 'Creativity & Expression' },
+  { value: 'social_influence', label: 'Social Standing & Networks' },
+  { value: 'spirituality', label: 'Spirituality & Dharma' },
+];
+
+const ANCHOR_PRECISION_OPTIONS = [
+  { value: 'exact_day', label: 'Exact Day Verified' },
+  { value: 'month_known', label: 'Month Known' },
+  { value: 'quarter_known', label: 'Quarter / Season Known' },
+  { value: 'year_only', label: 'Year Only' },
+];
+
+const ANCHOR_KIND_OPTIONS = [
+  { value: 'event', label: 'Observed Event' },
+  { value: 'non_event', label: 'Confirmed Non-Event (Falsification Control)' },
+];
+
+const OUTCOME_STATUS_OPTIONS = [
+  { value: 'occurred_in_window', label: 'Occurred Inside Sealed Window' },
+  { value: 'occurred_outside_window', label: 'Occurred Outside Sealed Window' },
+  { value: 'confirmed_non_event', label: 'Confirmed Non-Event' },
+  { value: 'unresolved_or_withdrawn', label: 'Unresolved / Hypothesis Withdrawn' },
+];
+
+interface HistoricalAnchorClient {
+  id: string;
+  eventKind: 'event' | 'non_event';
+  domain: string;
+  title: string;
+  description: string;
+  occurredOnIso: string;
+  datePrecision: string;
+  provenanceSource: string;
+  reliability: string;
+}
+
+interface ProspectiveRecordClient {
+  id: string;
+  astrologerRef?: string | null;
+  createdAtIso: string;
+  sealedRecord: {
+    prospectiveId: string;
+    propositionRef: string;
+    propositionStatement: string;
+    validFromIso: string;
+    validToIso: string;
+    adjudicatedVerdict: string;
+    precisionTier: string;
+    sealedRecordHash: string;
+    t08Hash: string;
+    lockedAtUtcIso: string;
+  };
+}
+
+interface ProspectiveAppendixClient {
+  id: string;
+  prospectiveRecordId: string;
+  outcomeStatus: string;
+  actualDateIso: string | null;
+  createdAtIso: string;
+  evaluation: {
+    classification: string;
+    distanceDaysFromSealedWindow: number | null;
+    sealedHashVerifiedIntact: boolean;
+    summary: string;
+    empiricalStatus: string;
+  };
+}
 
 export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspaceProps> = ({
   destination,
@@ -62,6 +154,8 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
   onInspectEntity,
   onNavigateView,
 }) => {
+  const navigate = useNavigate();
+  const { getAccessToken } = useAuth();
   const activeDestId = destination?.id || 'current-period-overview';
   const {
     activeProfileId,
@@ -72,6 +166,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
     isLabMode,
     timeHorizonPreset,
     setTimeHorizonPreset,
+    summary,
   } = useIntelligence();
 
   const [acquiringTransits, setAcquiringTransits] = useState(false);
@@ -80,12 +175,37 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
     message: string;
   } | null>(null);
   const [carFilter, setCarFilter] = useState<'all' | 'active' | 'dormant'>('all');
+  const [selectedConventionId, setSelectedConventionId] = useState<string>('');
+
+  // T08 Temporal Evaluation live persistence state (Anchors & Sealed PAR Ledger)
+  const [anchors, setAnchors] = useState<HistoricalAnchorClient[]>([]);
+  const [anchorsLoading, setAnchorsLoading] = useState(false);
+  const [anchorError, setAnchorError] = useState<string | null>(null);
+  const [anchorTitle, setAnchorTitle] = useState('');
+  const [anchorDomain, setAnchorDomain] = useState('career');
+  const [anchorKind, setAnchorKind] = useState<'event' | 'non_event'>('event');
+  const [anchorDate, setAnchorDate] = useState('');
+  const [anchorPrecision, setAnchorPrecision] = useState('month_known');
+  const [anchorNotes, setAnchorNotes] = useState('');
+  const [savingAnchor, setSavingAnchor] = useState(false);
+
+  const [prospectiveRecords, setProspectiveRecords] = useState<ProspectiveRecordClient[]>([]);
+  const [prospectiveAppendices, setProspectiveAppendices] = useState<ProspectiveAppendixClient[]>([]);
+  const [prospectiveLoading, setProspectiveLoading] = useState(false);
+  const [prospectiveError, setProspectiveError] = useState<string | null>(null);
+  const [sealingRecord, setSealingRecord] = useState(false);
+  const [resolvingRecordId, setResolvingRecordId] = useState<string | null>(null);
+  const [resolveStatus, setResolveStatus] = useState('occurred_in_window');
+  const [resolveDate, setResolveDate] = useState('');
+  const [resolveSummary, setResolveSummary] = useState('');
+  const [submittingResolve, setSubmittingResolve] = useState(false);
 
   useEffect(() => {
     if (!activeProfileId) return;
     if (
       (activeDestId === 'period-lord-deliverability' ||
         activeDestId === 'configuration-activation' ||
+        activeDestId === 'convergence-and-windows' ||
         activeDestId === 'temporal-windows') &&
       !getCachedSlice('deliverability')
     ) {
@@ -98,9 +218,24 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
     [getCachedSlice]
   );
 
+  // Extract unified T01–T08 projections from slice data
   const referenceDateIso = String(data.referenceDateIso || '');
+  const t01Timebase = asRec(data.t01Timebase);
+  const t01ConventionsCatalog = useMemo(
+    () => asArr(data.t01ConventionsCatalog),
+    [data.t01ConventionsCatalog]
+  );
+  const t01ToT08Provenance = asRec(data.t01ToT08Provenance);
   const activeStack = asRec(data.activeStack);
   const activeIntervals = useMemo(() => asArr(data.activeIntervals), [data.activeIntervals]);
+  const t02Periods = asRec(data.t02Periods);
+  const t03Transits = asRec(data.t03Transits);
+  const t04Activation = asRec(data.t04Activation);
+  const t05Dynamic = asRec(data.t05Dynamic);
+  const t06Convergence = asRec(data.t06Convergence);
+  const t07Windows = asRec(data.t07Windows);
+  const t08Adjudication = asRec(data.t08Adjudication);
+
   const periodLordDossiers = useMemo(() => asArr(data.periodLordDossiers), [data.periodLordDossiers]);
   const coPeriodInteractions = useMemo(
     () => asArr(data.coPeriodInteractions),
@@ -149,20 +284,238 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
   const fingerprints = useMemo(() => asArr(data.fingerprints), [data.fingerprints]);
   const ephemerisCap = asRec(data.ephemerisCapabilities);
 
+  const defaultConventionId = String(
+    asRec(t01Timebase.convention).conventionId ||
+      asRec(t02Periods.convention).conventionId ||
+      t01ConventionsCatalog[0]?.conventionId ||
+      'gregorian_365_2425'
+  );
+  const effectiveConventionId = selectedConventionId || defaultConventionId;
+
+  const resolvedChartVersion =
+    summary?.cache?.engineBundleVersion && summary?.cache?.natalCacheIdentityHash
+      ? `${summary.cache.engineBundleVersion}:${summary.cache.natalCacheIdentityHash.slice(0, 16)}:${
+          summary.profile?.updated_at || 'v0'
+        }`
+      : summary?.cache?.natalCacheIdentityHash || null;
+
+  const openChatWithTemporalPrompt = useCallback(
+    (prompt: string, entityRef?: string) => {
+      if (!activeProfileId) return;
+      const params = new URLSearchParams();
+      params.set('profileId', activeProfileId);
+      params.set('pillar', 'council');
+      params.set('new', '1');
+      params.set('prompt', prompt);
+      if (entityRef) params.set('entityRef', entityRef);
+      if (resolvedChartVersion) params.set('chartVersion', resolvedChartVersion);
+      if (isPreviewMode) params.set('preview', '1');
+      navigate(`/app/chat?${params.toString()}`);
+    },
+    [activeProfileId, isPreviewMode, navigate, resolvedChartVersion]
+  );
+
+  // Load historical anchors & prospective PAR records on Tab 4 (T08)
+  const loadTemporalEvaluationLedger = useCallback(async () => {
+    if (isPreviewMode || !activeProfileId) return;
+    setAnchorsLoading(true);
+    setProspectiveLoading(true);
+    setAnchorError(null);
+    setProspectiveError(null);
+    try {
+      const token = await getAccessToken();
+      if (!token) {
+        setAnchorsLoading(false);
+        setProspectiveLoading(false);
+        return;
+      }
+      const [anchorsRes, prospRes] = await Promise.all([
+        fetch(`/api/temporal-eval/profiles/${encodeURIComponent(activeProfileId)}/anchors`, {
+          headers: { Authorization: `Bearer ${token}` },
+        }),
+        fetch(`/api/temporal-eval/profiles/${encodeURIComponent(activeProfileId)}/prospective`, {
+          headers: { Authorization: `Bearer ${token}` },
+        }),
+      ]);
+      const anchorsJson = await anchorsRes.json().catch(() => ({}));
+      const prospJson = await prospRes.json().catch(() => ({}));
+      if (anchorsRes.ok) {
+        setAnchors(Array.isArray(anchorsJson.anchors) ? anchorsJson.anchors : []);
+      } else {
+        setAnchorError(anchorsJson.error || 'Unable to load historical life anchors.');
+      }
+      if (prospRes.ok) {
+        setProspectiveRecords(Array.isArray(prospJson.records) ? prospJson.records : []);
+        setProspectiveAppendices(Array.isArray(prospJson.appendices) ? prospJson.appendices : []);
+      } else {
+        setProspectiveError(prospJson.error || 'Unable to load prospective adjudication records.');
+      }
+    } catch {
+      setAnchorError('Network error loading temporal evaluation ledger.');
+      setProspectiveError('Network error loading prospective ledger.');
+    } finally {
+      setAnchorsLoading(false);
+      setProspectiveLoading(false);
+    }
+  }, [activeProfileId, getAccessToken, isPreviewMode]);
+
+  useEffect(() => {
+    if (activeDestId === 'temporal-evaluation' && !isPreviewMode && activeProfileId) {
+      void loadTemporalEvaluationLedger();
+    }
+  }, [activeDestId, activeProfileId, isPreviewMode, loadTemporalEvaluationLedger]);
+
+  const handleAddHistoricalAnchor = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (isPreviewMode || !activeProfileId || !anchorTitle.trim() || !anchorDate) return;
+    setSavingAnchor(true);
+    setAnchorError(null);
+    try {
+      const token = await getAccessToken();
+      if (!token) return;
+      const res = await fetch(
+        `/api/temporal-eval/profiles/${encodeURIComponent(activeProfileId)}/anchors`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            eventKind: anchorKind,
+            domain: anchorDomain,
+            title: anchorTitle.trim(),
+            description: anchorNotes.trim() || anchorTitle.trim(),
+            occurredOnIso: anchorDate,
+            datePrecision: anchorPrecision,
+            provenanceSource: 'user_reported',
+            reliability: 'moderate',
+          }),
+        }
+      );
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setAnchorError(json.error || 'Unable to save life anchor.');
+      } else if (json.anchor) {
+        setAnchors((prev) => [json.anchor as HistoricalAnchorClient, ...prev]);
+        setAnchorTitle('');
+        setAnchorDate('');
+        setAnchorNotes('');
+      }
+    } catch {
+      setAnchorError('Network error saving life anchor.');
+    } finally {
+      setSavingAnchor(false);
+    }
+  };
+
+  const handleDeleteAnchor = async (anchorId: string) => {
+    if (isPreviewMode) return;
+    try {
+      const token = await getAccessToken();
+      if (!token) return;
+      const res = await fetch(`/api/temporal-eval/anchors/${encodeURIComponent(anchorId)}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (res.ok) {
+        setAnchors((prev) => prev.filter((a) => a.id !== anchorId));
+      }
+    } catch {
+      // silent
+    }
+  };
+
+  const handleSealProspectiveRecord = async () => {
+    const regPayload = t08Adjudication.prospectiveRegistrationPayload;
+    if (isPreviewMode || !activeProfileId || !regPayload) return;
+    setSealingRecord(true);
+    setProspectiveError(null);
+    try {
+      const token = await getAccessToken();
+      if (!token) return;
+      const res = await fetch(
+        `/api/temporal-eval/profiles/${encodeURIComponent(activeProfileId)}/prospective`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            registrationPayload: regPayload,
+            astrologerRef: 'chart_intelligence_t08',
+          }),
+        }
+      );
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setProspectiveError(json.error || 'Unable to seal prospective record.');
+      } else if (json.record) {
+        setProspectiveRecords((prev) => [json.record as ProspectiveRecordClient, ...prev]);
+      }
+    } catch {
+      setProspectiveError('Network error sealing prospective record.');
+    } finally {
+      setSealingRecord(false);
+    }
+  };
+
+  const handleResolveProspective = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (isPreviewMode || !resolvingRecordId || !resolveSummary.trim()) return;
+    setSubmittingResolve(true);
+    setProspectiveError(null);
+    try {
+      const token = await getAccessToken();
+      if (!token) return;
+      const res = await fetch(
+        `/api/temporal-eval/prospective/${encodeURIComponent(resolvingRecordId)}/resolve`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            outcomeStatus: resolveStatus,
+            actualDateIso: resolveDate || null,
+            summary: resolveSummary.trim(),
+          }),
+        }
+      );
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setProspectiveError(json.error || 'Unable to append outcome resolution.');
+      } else if (json.appendix) {
+        setProspectiveAppendices((prev) => [json.appendix as ProspectiveAppendixClient, ...prev]);
+        setResolvingRecordId(null);
+        setResolveDate('');
+        setResolveSummary('');
+      }
+    } catch {
+      setProspectiveError('Network error appending outcome resolution.');
+    } finally {
+      setSubmittingResolve(false);
+    }
+  };
+
+  // MultiClockSwimlane tracks & windows
   const tracks: ClockLaneTrack[] = useMemo(
     () =>
       activeIntervals.map((iv, idx) => {
         const rawProgress = iv.progressFractionAtTarget ?? iv.progressFraction;
+        const levelStr = String(iv.hierarchyLevel || iv.level || 'mahadasha').toLowerCase();
         return {
           clockId: String(iv.intervalId || `vim-${idx}`),
-          clockName: `Vimshottari ${String(iv.hierarchyLevel || iv.level || '')}`,
+          clockName: `Vimshottari ${humanize(levelStr)}`,
           activeLabel: String(iv.lord || '—'),
           startIso: String(iv.startUtc || ''),
           endIso: String(iv.endUtcExclusive || ''),
           progressFraction:
             typeof rawProgress === 'number' && Number.isFinite(rawProgress) ? rawProgress : null,
           supportTone: idx === 0 ? 'neutral' : 'support',
-          entityRef: iv.lord ? `planet:${String(iv.lord)}` : undefined,
+          entityRef: `period:${levelStr}`,
         };
       }),
     [activeIntervals]
@@ -170,6 +523,23 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
 
   const windowMarkers: TemporalWindowMarker[] = useMemo(() => {
     const coreSet = new Set(asArr<string>(sensitivityReport.robustCoreTargetsWCore));
+    const t07Cand = asArr(t07Windows.candidateWindows);
+    if (t07Cand.length > 0 && windows.length === 0) {
+      return t07Cand.slice(0, 6).map((cw, idx) => {
+        const fp = asRec(cw.fingerprint14D);
+        return {
+          id: String(cw.windowId || `t07-${idx}`),
+          label: String(cw.pathwayLabel || cleanRef(cw.propositionRef) || `Window ${idx + 1}`),
+          kind: String(cw.qualificationStatus) === 'qualified' ? 'W_core' : 'W_envelope',
+          supportScore: asNum(fp.supportBreadth) !== null ? Math.min(1, Number(fp.supportBreadth) / 5) : null,
+          constraintScore: asNum(fp.constraintBurden) !== null ? Math.min(1, Number(fp.constraintBurden) / 5) : null,
+          supportCount: asArr(cw.supportingMechanismRefs).length,
+          constraintCount: asArr(cw.residualConstraintRefs).length,
+          rangeLabel: `${String(cw.startUtcIso || '').slice(0, 10)} → ${String(cw.endUtcExclusiveIso || '').slice(0, 10)}`,
+          summary: `${humanize(cw.windowKind)} · ${humanize(cw.activationLadder)}`,
+        };
+      });
+    }
     return windows.map((w, idx) => {
       const dualT = asRec(w.dualChannelsT);
       const vecF = asRec(w.componentVectorF);
@@ -208,7 +578,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
         ),
       };
     });
-  }, [isLabMode, sensitivityReport.robustCoreTargetsWCore, windows]);
+  }, [isLabMode, sensitivityReport.robustCoreTargetsWCore, t07Windows.candidateWindows, windows]);
 
   const quickNav = (
     <CategoryQuickTabs
@@ -218,37 +588,63 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
     />
   );
 
-  const nonPdaBanner = (
-    <div className="rounded-2xl border border-[#DED6C8] bg-[#EBE5DA]/65 px-4 py-3 text-xs text-[#716B60] flex flex-wrap items-center justify-between gap-2">
-      <div className="min-w-0 flex-1">
-        {isLabMode ? (
-          <>
-            <strong className="font-semibold text-[#302E29]">
-              Current-Snapshot Bridge &amp; Vector Discipline (K09-L02 / L18):
-            </strong>{' '}
-            Evaluates current snapshot vector{' '}
-            <code className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums font-medium text-[#302E29]">
-              F(t) = (P, D, A(t), R(t), C(t), U(t))
-            </code>{' '}
-            without altering natal capacity or multiplying{' '}
-            <code className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums font-medium">P × D × A</code>.
-          </>
-        ) : (
-          <>
-            <strong className="font-semibold text-[#302E29]">
-              Current-Period Snapshot Only:
-            </strong>{' '}
-            Reflects your active Vimshottari period stack and today&apos;s Gochar sky positions without modifying your natal chart. Extended multi-method timing timelines belong to a dedicated future release.
-          </>
-        )}
+  const isInputLimited = Boolean(t01ToT08Provenance.inputLimited);
+  const precisionClassLabel = String(
+    t01ToT08Provenance.precisionClass ||
+      t03Transits.precisionClass ||
+      ephemerisCap.precisionClass ||
+      'simplified_local_fallback'
+  );
+  const nonPredictiveNote = String(
+    t01ToT08Provenance.nonPredictiveNote ||
+      'Timing models evaluate structural activation corridors F(t) = (P, D, A(t), R(t), C(t), U(t)) with zero % event probabilities.'
+  );
+  const stackSummaryLabel = `${String(activeStack.mahadasha || '—')} MD · ${String(
+    activeStack.antardasha || '—'
+  )} AD · ${String(activeStack.pratyantardasha || '—')} PD`;
+
+  const provenanceBar = (
+    <div className="rounded-2xl border border-[#DED6C8] bg-[#EBE5DA]/65 px-4 py-3 text-xs text-[#5C5449] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="min-w-0 flex-1 space-y-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <strong className="font-semibold text-[#302E29]">
+            {isLabMode
+              ? 'Unified Deterministic T01–T08 Engine (Zero Event Probability %)'
+              : 'Unified T01–T08 Timing Intelligence'}
+          </strong>
+          {isInputLimited && (
+            <AvailabilityStateBadge state="provisional" label="input_limited" compact />
+          )}
+          <AvailabilityStateBadge
+            state="evaluated_absent"
+            label={`non_predictive · ${humanize(precisionClassLabel)}`}
+            compact
+          />
+          {t08Adjudication.conclusionClass && (
+            <AvailabilityStateBadge
+              state="provisional"
+              label={humanize(t08Adjudication.conclusionClass)}
+              compact
+            />
+          )}
+        </div>
+        <p className="text-[11px] leading-relaxed text-[#716B60]">{nonPredictiveNote}</p>
       </div>
-      <span className="text-[11px] font-medium text-[#2D6A4F] whitespace-nowrap shrink-0">
-        {isLabMode
-          ? data.natalImmutabilityVerified !== false
-            ? 'Natal Immutability Verified · Snapshot Only'
-            : 'Snapshot Axes Preserved'
-          : 'Natal Chart Preserved · Honest Snapshot View'}
-      </span>
+      <div className="flex flex-wrap items-center gap-2 shrink-0">
+        <button
+          type="button"
+          onClick={() =>
+            openChatWithTemporalPrompt(
+              `Interpret my current unified T01–T08 timing phase (${stackSummaryLabel}) on ${referenceDateIso || 'today'}, highlighting supporting opportunities and what constraints to pace carefully.`,
+              'period:mahadasha'
+            )
+          }
+          className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl bg-[#4A453D] px-3 py-1.5 text-[11px] font-medium text-[#FAF7F2] hover:bg-[#38342E] transition-colors cursor-pointer whitespace-nowrap"
+        >
+          <MessageSquare className="h-3.5 w-3.5 text-[#B8965A]" />
+          <span>Ask Astrologer about this period</span>
+        </button>
+      </div>
     </div>
   );
 
@@ -280,8 +676,8 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
   const configurationActivationSection = (
     <div className="space-y-4">
       <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
-        <div className="flex flex-wrap items-center gap-3 font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[11px] text-[#716B60]">
-          <span className="font-['Plus_Jakarta_Sans',sans-serif] font-semibold text-[#302E29]">
+        <div className="flex flex-wrap items-center gap-3 font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[11px] text-[#716B60]">
+          <span className="font-semibold text-[#302E29]">
             Configuration Activation ({configActivations.length})
           </span>
           <span>·</span>
@@ -334,7 +730,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
               >
                 <div className="flex items-start justify-between gap-2">
                   <div>
-                    <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[10px] uppercase tracking-wider text-[#A68B5E]">
+                    <p className="text-[10px] uppercase tracking-wider text-[#A68B5E]">
                       {humanize(car.configurationKind)} · {isLabMode ? 'K08:' : 'Natal:'}{' '}
                       {humanize(car.k08NatalDeliverabilityStatus)}
                     </p>
@@ -342,7 +738,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                       {String(car.name || cleanRef(car.configurationEntityId))}
                     </h3>
                   </div>
-                  <span className={`font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[10.5px] font-semibold capitalize ${tone}`}>
+                  <span className={`text-[10.5px] font-semibold capitalize ${tone}`}>
                     {humanize(state)}
                   </span>
                 </div>
@@ -380,7 +776,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                     {cleanRef(dep.dependencyRef)} ({humanize(dep.dependencyKind)})
                   </span>
                   <span
-                    className={`font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[10px] font-semibold ${
+                    className={`text-[10px] font-semibold ${
                       dep.isActiveNow ? 'text-[#A65349]' : 'text-[#716B60]'
                     }`}
                   >
@@ -398,201 +794,915 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
     </div>
   );
 
-  // Reusable Core vs Envelope Temporal Windows Section
-  const coreTargets = asArr<string>(sensitivityReport.robustCoreTargetsWCore);
-  const envelopeTargets = asArr<string>(sensitivityReport.plausibleEnvelopeTargetsWEnvelope);
-  const boundaryLevels = asArr<string>(sensitivityReport.boundarySensitiveLevels);
+  // ── TAB 4: T08 TEMPORAL EVALUATION, SENSITIVITY & PAR LEDGER ─────────────────
+  if (activeDestId === 'temporal-evaluation') {
+    const uncertainty8D = asRec(t08Adjudication.uncertainty8D);
+    const threeRobustCores = asRec(t08Adjudication.threeRobustCores);
+    const propCore = asRec(threeRobustCores.propositionalRobustCore);
+    const mechCore = asRec(threeRobustCores.mechanismRobustCore);
+    const chronoCore = asRec(threeRobustCores.chronologicalRobustCore);
+    const sensitivityFamilies = asArr(t08Adjudication.sensitivityFamilies);
+    const nonEventAssessment = asRec(t08Adjudication.nonEventAssessment);
+    const baselineAndAblation = asRec(t08Adjudication.baselineAndAblation);
+    const ablationsEvaluated = asArr(baselineAndAblation.ablationsEvaluated);
+    const epistemicNotices = asArr<string>(t08Adjudication.epistemicNotices);
 
-  const temporalWindowsSection = (
-    <div className="space-y-4">
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
-        <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-2.5">
-          <div className="flex items-center gap-2">
-            <ShieldCheck className="h-4 w-4 text-[#477D64]" />
-            <h3 className="ci-display text-[16px] font-semibold text-[#302E29]">
-              {isLabMode ? (
-                <>
-                  Perturbation-Invariant Core (
-                  <code className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif]">W_core</code>)
-                </>
-              ) : (
-                'Consistent Core Windows'
-              )}
-            </h3>
+    const appendixByRecordId = new Map<string, ProspectiveAppendixClient>();
+    for (const app of prospectiveAppendices) {
+      if (!appendixByRecordId.has(app.prospectiveRecordId)) {
+        appendixByRecordId.set(app.prospectiveRecordId, app);
+      }
+    }
+
+    return (
+      <div className="space-y-5">
+        {quickNav}
+        {provenanceBar}
+
+        {/* Dark Observatory Adjudication Header Card */}
+        <section className="rounded-3xl bg-gradient-to-br from-[#1F2229] to-[#292D36] p-5 sm:p-6 text-[#F4EFE6] space-y-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="space-y-1">
+              <p className="font-['JetBrains_Mono',monospace] tabular-nums text-[10.5px] uppercase tracking-wider text-[#B8965A]">
+                T08 Temporal Evaluation &amp; Adjudication · {String(t08Adjudication.asOfEvaluationDateIso || referenceDateIso)}
+              </p>
+              <h2 className="ci-display text-2xl font-semibold tracking-tight text-[#F4EFE6]">
+                {humanize(t08Adjudication.conclusionClass || 'provisional_timing_assessment')}
+              </h2>
+              <p className="text-xs text-[#F4EFE6]/75 max-w-2xl leading-relaxed">
+                Separates blind prospective eligibility from retrospective hindsight and preserves an append-only immutable Prospective Investigation Ledger (PAR). Zero arbitrary confidence percentages are emitted.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2 text-[11px]">
+              <span className="rounded-xl border border-[#F4EFE6]/15 bg-[#FAF7F2]/[0.06] px-3 py-1.5 font-['JetBrains_Mono',monospace] tabular-nums">
+                Precision Ceiling: {humanize(t08Adjudication.precisionCeiling || 'monthly')}
+              </span>
+              <span className="rounded-xl border border-[#B8965A]/45 bg-[#B8965A]/15 px-3 py-1.5 font-['JetBrains_Mono',monospace] tabular-nums text-[#F4EFE6]">
+                Mode: {humanize(t08Adjudication.evaluationMode || 'blind_predictive')}
+              </span>
+              <span className="rounded-xl border border-[#F4EFE6]/15 bg-[#FAF7F2]/[0.06] px-3 py-1.5">
+                Pool Eligible:{' '}
+                {t08Adjudication.eligibleForPredictiveAccuracyPool ? 'Yes' : 'No (Explanatory Only)'}
+              </span>
+            </div>
           </div>
-          <p className="text-[#716B60]">
-            Active targets remaining invariant across ±birth-time, year-length convention, and ayanamsa sensitivity perturbations.
-          </p>
-          <div className="flex flex-wrap gap-1.5 pt-1">
-            {coreTargets.length === 0 ? (
-              <span className="text-[#8B8275]">No shared invariant core targets extracted.</span>
-            ) : (
-              coreTargets.map((t) => (
-                <button
-                  key={t}
-                  type="button"
-                  onClick={() => onInspectEntity(normalizeEntityRef(t))}
-                  className="rounded-lg border border-[#477D64]/35 bg-[#477D64]/[0.07] px-2.5 py-1 font-medium text-[#2D6A4F] hover:border-[#2D6A4F] cursor-pointer"
+
+          {epistemicNotices.length > 0 && (
+            <div className="rounded-2xl border border-[#F4EFE6]/12 bg-[#FAF7F2]/[0.05] px-4 py-3 text-[11.5px] text-[#F4EFE6]/85 space-y-1">
+              {epistemicNotices.map((n, idx) => (
+                <p key={idx}>• {n}</p>
+              ))}
+            </div>
+          )}
+        </section>
+
+        {/* 8D Orthogonal Uncertainty & Three Robust Cores */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
+          <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Scale className="h-4 w-4 text-[#B8965A]" />
+                <h3 className="ci-display text-[17px] font-semibold text-[#302E29]">
+                  8-Dimensional Orthogonal Uncertainty
+                </h3>
+              </div>
+              <AvailabilityStateBadge state="provisional" label="Uncollapsed Axes" compact />
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {Object.entries(uncertainty8D).map(([key, val]) => (
+                <div
+                  key={key}
+                  className="rounded-xl border border-[#DED6C8] bg-[#FAF7F2] px-3 py-2 flex items-center justify-between gap-2"
                 >
-                  ✓ {cleanRef(t)}
-                </button>
-              ))
-            )}
+                  <span className="text-[#5C5449] capitalize">{humanize(key)}</span>
+                  <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[10.5px] font-medium text-[#302E29] capitalize">
+                    {humanize(val)}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3">
+            <div className="flex items-center gap-2">
+              <ShieldCheck className="h-4 w-4 text-[#2D6A4F]" />
+              <h3 className="ci-display text-[17px] font-semibold text-[#302E29]">
+                Three Perturbation-Robust Cores
+              </h3>
+            </div>
+            <div className="space-y-2.5">
+              <div className="rounded-2xl bg-[#F7F4EE] p-3 space-y-1">
+                <p className="font-semibold text-[#302E29]">1. Propositional Core</p>
+                <p className="text-[#5C5449]">
+                  Robust: {asArr<string>(propCore.robustPropositionIds).map(cleanRef).join(', ') || 'None'} ·
+                  Blocked: {asArr<string>(propCore.overturnedOrBlockedPropositionIds).map(cleanRef).join(', ') || 'None'}
+                </p>
+              </div>
+              <div className="rounded-2xl bg-[#F7F4EE] p-3 space-y-1">
+                <p className="font-semibold text-[#302E29]">2. Mechanism Core</p>
+                <p className="text-[#5C5449]">
+                  Persistent Lords: {asArr<string>(mechCore.persistentDashaLords).join(', ') || 'None'} ·
+                  Clocks: {asArr<string>(mechCore.convergentClocks).map(humanize).join(', ') || 'None'}
+                </p>
+              </div>
+              <div className="rounded-2xl bg-[#F7F4EE] p-3 space-y-1">
+                <p className="font-semibold text-[#302E29]">3. Chronological Span Core</p>
+                <p className="font-['JetBrains_Mono',monospace] tabular-nums text-[11px] text-[#5C5449]">
+                  W_core: {String(chronoCore.wCoreStartUtcIso || '').slice(0, 10) || '—'} →{' '}
+                  {String(chronoCore.wCoreEndUtcExclusiveIso || '').slice(0, 10) || '—'} · W_envelope:{' '}
+                  {String(chronoCore.wEnvelopeStartUtcIso || '').slice(0, 10) || '—'} →{' '}
+                  {String(chronoCore.wEnvelopeEndUtcExclusiveIso || '').slice(0, 10) || '—'}
+                </p>
+              </div>
+            </div>
           </div>
         </div>
 
-        <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-2.5">
-          <div className="flex items-center gap-2">
-            <Clock className="h-4 w-4 text-[#A68B5E]" />
-            <h3 className="ci-display text-[16px] font-semibold text-[#302E29]">
-              {isLabMode ? (
-                <>
-                  Plausible Envelope (
-                  <code className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif]">W_envelope</code>)
-                </>
-              ) : (
-                'Extended Plausible Envelope'
-              )}
-            </h3>
-          </div>
-          <p className="text-[#716B60]">
-            Union of plausible timing targets across perturbations. Boundary-sensitive tiers:{' '}
-            <span className="font-medium text-[#302E29]">
-              {boundaryLevels.length > 0 ? boundaryLevels.map(humanize).join(', ') : 'None flagged'}
-            </span>
-          </p>
-          <div className="flex flex-wrap gap-1.5 pt-1">
-            {envelopeTargets.length === 0 ? (
-              <span className="text-[#8B8275]">Matches core targets cleanly.</span>
-            ) : (
-              envelopeTargets.map((t) => (
-                <button
-                  key={t}
-                  type="button"
-                  onClick={() => onInspectEntity(normalizeEntityRef(t))}
-                  className="rounded-lg border border-[#DED6C8] bg-[#F7F4EE] px-2.5 py-1 font-medium text-[#302E29] hover:border-[#A68B5E] cursor-pointer"
-                >
-                  ◐ {cleanRef(t)}
-                </button>
-              ))
-            )}
-          </div>
-        </div>
-      </div>
-
-      {windows.length > 0 && (
-        <div className="space-y-4">
-          {windows.map((w, idx) => {
-            const vec = asRec(w.componentVectorF);
-            const dual = asRec(w.dualChannelsT);
-            const sup = asArr<string>(dual.supportingChannelTS);
-            const con = asArr<string>(dual.constrainingChannelTC);
-            const drivers = asArr<string>(w.segmentationDrivers);
-            const targetRef = normalizeEntityRef(w.targetRef || 'ascendant:Ascendant');
-
-            return (
-              <div
-                key={String(w.windowId || idx)}
-                className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3.5 text-xs"
-              >
-                <div className="flex flex-wrap items-start justify-between gap-2 border-b border-[#DED6C8] pb-3">
-                  <div>
-                    <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[10.5px] uppercase tracking-wider text-[#A68B5E]">
-                      {humanize(w.category)} · {humanize(w.persistenceKind)} · {String(w.startUtc || '').slice(0, 10)} → {String(w.endUtcExclusive || '').slice(0, 10)}
-                    </p>
-                    <h3 className="ci-display text-[18px] font-semibold text-[#302E29] mt-0.5">
-                      {cleanRef(w.targetRef)} ({humanize(w.domainOrScope)})
-                    </h3>
+        {/* Sensitivity Families & Baselines/Ablations */}
+        {(sensitivityFamilies.length > 0 || ablationsEvaluated.length > 0) && (
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
+            <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3">
+              <h3 className="ci-display text-[17px] font-semibold text-[#302E29]">
+                Sensitivity Families ({sensitivityFamilies.length})
+              </h3>
+              <div className="space-y-2">
+                {sensitivityFamilies.map((sf, idx) => (
+                  <div key={String(sf.familyId || idx)} className="rounded-2xl bg-[#F7F4EE] p-3 space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-[#302E29]">{String(sf.title || humanize(sf.familyId))}</span>
+                      <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[10.5px] text-[#8B6B35] capitalize">
+                        {humanize(sf.stabilityStatus)}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-[#5C5449]">{String(sf.rationale || '')}</p>
                   </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3">
+              <h3 className="ci-display text-[17px] font-semibold text-[#302E29]">
+                Baselines, Ablations &amp; Non-Event Accounting
+              </h3>
+              <div className="rounded-2xl bg-[#F7F4EE] p-3 text-[11px] text-[#5C5449] space-y-1">
+                <p>
+                  <strong className="text-[#302E29]">Non-Events Tracked:</strong>{' '}
+                  {String(nonEventAssessment.nonEventCount ?? 0)} explicit non-events ·{' '}
+                  {String(nonEventAssessment.activationWithoutManifestationCount ?? 0)} activation-without-manifestation cases
+                </p>
+                {asArr<string>(nonEventAssessment.notes).map((note, idx) => (
+                  <p key={idx}>{note}</p>
+                ))}
+              </div>
+              <div className="space-y-2">
+                {ablationsEvaluated.map((ab, idx) => (
+                  <div key={String(ab.ablationId || idx)} className="rounded-2xl border border-[#DED6C8] bg-[#FAF7F2] p-3">
+                    <p className="font-semibold text-[#302E29]">{humanize(ab.ablationId)}</p>
+                    <p className="text-[11px] text-[#5C5449] mt-0.5">{String(ab.summary || '')}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Interactive Historical Life Anchors + Immutable Sealed PAR Ledger */}
+        {isPreviewMode ? (
+          <div className="rounded-3xl border border-[#B8965A]/40 bg-[#FDFBF7] p-5 text-xs text-[#5C5449] flex flex-wrap items-center justify-between gap-3">
+            <div className="space-y-1">
+              <p className="font-semibold text-[#302E29]">
+                Historical Life Anchors &amp; Immutable Prospective Ledger (PAR)
+              </p>
+              <p>
+                Sign in with your account to record dated historical life events/non-events and seal immutable prospective predictions against hash verification.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => navigate('/app/login')}
+              className="min-h-[38px] rounded-xl bg-[#4A453D] px-4 py-2 text-xs font-medium text-[#FAF7F2] hover:bg-[#38342E] cursor-pointer"
+            >
+              Sign In to Record Anchors
+            </button>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 xl:grid-cols-2 gap-5 text-xs">
+            {/* Historical Life Anchors */}
+            <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-4">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Calendar className="h-4 w-4 text-[#B8965A]" />
+                  <h3 className="ci-display text-[18px] font-semibold text-[#302E29]">
+                    Historical Life Anchors ({anchors.length})
+                  </h3>
+                </div>
+                <span className="text-[11px] text-[#716B60]">Retrospective Falsification Grounding</span>
+              </div>
+
+              {anchorError && (
+                <div className="rounded-xl border border-[#7A3E36]/30 bg-[#7A3E36]/[0.06] px-3 py-2 text-[#7A3E36]">
+                  {anchorError}
+                </div>
+              )}
+
+              <form onSubmit={handleAddHistoricalAnchor} className="rounded-2xl border border-[#DED6C8] bg-[#FAF7F2] p-4 space-y-3">
+                <p className="font-semibold text-[#302E29]">Add Historical Event or Non-Event</p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <input
+                    type="text"
+                    value={anchorTitle}
+                    onChange={(e) => setAnchorTitle(e.target.value)}
+                    placeholder="Milestone or falsification title"
+                    required
+                    className="min-h-[38px] rounded-xl border border-[#DED6C8] bg-[#FDFBF7] px-3 py-1.5 text-xs text-[#302E29] placeholder:text-[#8B8275] focus:border-[#B8965A] focus:outline-none"
+                  />
+                  <CustomDatePicker
+                    value={anchorDate}
+                    onChange={setAnchorDate}
+                    placeholder="Occurred on date"
+                    ariaLabel="Historical anchor date"
+                    minYear={1940}
+                    maxYear={2030}
+                  />
+                  <CustomSelect
+                    value={anchorDomain}
+                    onChange={setAnchorDomain}
+                    options={ANCHOR_DOMAIN_OPTIONS}
+                    size="sm"
+                    ariaLabel="Anchor life domain"
+                  />
+                  <CustomSelect
+                    value={anchorKind}
+                    onChange={(val) => setAnchorKind(val === 'non_event' ? 'non_event' : 'event')}
+                    options={ANCHOR_KIND_OPTIONS}
+                    size="sm"
+                    ariaLabel="Anchor event kind"
+                  />
+                  <CustomSelect
+                    value={anchorPrecision}
+                    onChange={setAnchorPrecision}
+                    options={ANCHOR_PRECISION_OPTIONS}
+                    size="sm"
+                    ariaLabel="Anchor date precision"
+                  />
+                  <input
+                    type="text"
+                    value={anchorNotes}
+                    onChange={(e) => setAnchorNotes(e.target.value)}
+                    placeholder="Optional factual note"
+                    className="min-h-[38px] rounded-xl border border-[#DED6C8] bg-[#FDFBF7] px-3 py-1.5 text-xs text-[#302E29] placeholder:text-[#8B8275] focus:border-[#B8965A] focus:outline-none"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={savingAnchor || !anchorTitle.trim() || !anchorDate}
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#4A453D] px-4 py-1.5 text-xs font-medium text-[#FAF7F2] hover:bg-[#38342E] disabled:opacity-50 cursor-pointer"
+                >
+                  {savingAnchor ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5" />}
+                  <span>Save Anchor</span>
+                </button>
+              </form>
+
+              {anchorsLoading ? (
+                <p className="text-[#716B60] py-2">Loading historical anchors...</p>
+              ) : anchors.length === 0 ? (
+                <p className="text-[#716B60] py-2">No historical anchors logged for this profile yet.</p>
+              ) : (
+                <div className="space-y-2">
+                  {anchors.map((a) => (
+                    <div
+                      key={a.id}
+                      className="rounded-2xl border border-[#DED6C8] bg-[#F7F4EE] p-3.5 flex items-start justify-between gap-2"
+                    >
+                      <div className="space-y-0.5 min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-semibold text-[#302E29]">{a.title}</span>
+                          <span className="rounded-md bg-[#FAF7F2] border border-[#DED6C8] px-1.5 py-0.5 text-[10px] capitalize text-[#5C5449]">
+                            {humanize(a.domain)} · {a.eventKind === 'non_event' ? 'Non-Event' : 'Event'}
+                          </span>
+                        </div>
+                        <p className="font-['JetBrains_Mono',monospace] tabular-nums text-[10.5px] text-[#716B60]">
+                          {a.occurredOnIso.slice(0, 10)} · {humanize(a.datePrecision)}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteAnchor(a.id)}
+                        aria-label={`Delete anchor ${a.title}`}
+                        className="rounded-lg p-1.5 text-[#8B8275] hover:text-[#7A3E36] hover:bg-[#FAF7F2] cursor-pointer shrink-0"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Sealed Prospective Investigation Ledger (PAR) */}
+            <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Lock className="h-4 w-4 text-[#B8965A]" />
+                  <h3 className="ci-display text-[18px] font-semibold text-[#302E29]">
+                    Sealed Prospective Ledger (PAR · {prospectiveRecords.length})
+                  </h3>
+                </div>
+                {Boolean(t08Adjudication.prospectiveRegistrationPayload) && (
                   <button
                     type="button"
-                    onClick={() => onInspectEntity(targetRef)}
-                    className="inline-flex items-center gap-1 rounded-xl border border-[#DED6C8] bg-[#F7F4EE] px-2.5 py-1.5 font-medium text-[#302E29] hover:border-[#A68B5E] cursor-pointer"
+                    onClick={handleSealProspectiveRecord}
+                    disabled={sealingRecord}
+                    className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl bg-[#4A453D] px-3.5 py-1.5 text-[11px] font-medium text-[#FAF7F2] hover:bg-[#38342E] disabled:opacity-50 cursor-pointer"
                   >
-                    <span>Inspect Target</span>
-                    <ArrowUpRight className="h-3 w-3 text-[#A68B5E]" />
+                    {sealingRecord ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <BookmarkCheck className="h-3.5 w-3.5 text-[#B8965A]" />
+                    )}
+                    <span>Seal Current T08 Window</span>
                   </button>
-                </div>
-                <DualChannelComparator
-                  mode="support_constraint"
-                  isLabMode={isLabMode}
-                  supportLabel={isLabMode ? 'T_S(t) Supporting Timing' : 'Supporting Timing'}
-                  constraintLabel={isLabMode ? 'T_C(t) Constraining Timing' : 'Constraining Timing'}
-                  supportValue={sup.length}
-                  constraintValue={con.length}
-                  supportSummary={
-                    humanizeCopyText(sup.join(' · '), isLabMode) || 'No amplified timing support signals'
-                  }
-                  constraintSummary={
-                    humanizeCopyText(con.join(' · '), isLabMode) || 'No active timing friction'
-                  }
-                  maxValue={Math.max(3, sup.length, con.length)}
-                />
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 pt-1 text-[11px] text-[#5C5449]">
-                  <div className="rounded-xl bg-[#F7F4EE] p-2.5">
-                    <span className="font-semibold text-[#302E29]">
-                      {isLabMode ? 'Natal Baseline (D): ' : 'Natal Baseline: '}
-                    </span>
-                    <span className="capitalize">{humanize(vec.natalDeliverabilityStatus)}</span>
-                  </div>
-                  <div className="rounded-xl bg-[#F7F4EE] p-2.5">
-                    <span className="font-semibold text-[#302E29]">
-                      {isLabMode ? 'Activation Scope A(t): ' : 'Activation Scope: '}
-                    </span>
-                    <span>{humanizeCopyText(String(vec.activationScopeSummary || '—'), isLabMode)}</span>
-                  </div>
-                  <div className="rounded-xl bg-[#F7F4EE] p-2.5">
-                    <span className="font-semibold text-[#302E29]">
-                      {isLabMode ? 'Uncertainty U(t): ' : 'Uncertainty / Drivers: '}
-                    </span>
-                    <span>
-                      {humanizeCopyText(
-                        String(vec.uncertaintySummary || drivers.join(', ') || 'Deterministic'),
-                        isLabMode
-                      )}
-                    </span>
-                  </div>
-                </div>
+                )}
               </div>
-            );
-          })}
-        </div>
-      )}
 
-      {persistenceProfiles.length > 0 && (
-        <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3 text-xs">
-          <h3 className="ci-display text-[16px] font-semibold text-[#302E29]">
-            Persistence &amp; Corridor Duration ({persistenceProfiles.length})
-          </h3>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            {persistenceProfiles.map((pp, idx) => {
-              const days = pp.corridorDurationDays ?? pp.activeDaysRemaining;
-              const heading = pp.targetRef ? cleanRef(pp.targetRef) : String(pp.theme || 'Period Corridor');
-              return (
-                <div key={idx} className="rounded-2xl bg-[#F7F4EE] p-3.5 space-y-1">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-semibold text-[#302E29]">{heading}</span>
-                    <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[10.5px] text-[#A68B5E]">
-                      {days != null ? `${String(days)}d · ` : ''}{humanize(pp.persistenceKind)}
-                    </span>
-                  </div>
-                  <p className="text-[11px] text-[#5C5449]">
-                    {humanizeCopyText(String(pp.note || ''), isLabMode)}
-                  </p>
+              <p className="text-[11px] text-[#716B60] leading-relaxed">
+                Sealed records are cryptographically hashed and append-only — edits and deletions are blocked server-side (HTTP 403). Outcomes attach only as timestamped verification appendices.
+              </p>
+
+              {prospectiveError && (
+                <div className="rounded-xl border border-[#7A3E36]/30 bg-[#7A3E36]/[0.06] px-3 py-2 text-[#7A3E36]">
+                  {prospectiveError}
                 </div>
-              );
-            })}
+              )}
+
+              {prospectiveLoading ? (
+                <p className="text-[#716B60] py-2">Loading sealed prospective ledger...</p>
+              ) : prospectiveRecords.length === 0 ? (
+                <p className="text-[#716B60] py-2">No prospective assessments sealed for this profile yet.</p>
+              ) : (
+                <div className="space-y-3">
+                  {prospectiveRecords.map((rec) => {
+                    const sr = rec.sealedRecord;
+                    const appendix = appendixByRecordId.get(rec.id);
+                    const isResolvingThis = resolvingRecordId === rec.id;
+
+                    return (
+                      <div
+                        key={rec.id}
+                        className="rounded-2xl border border-[#DED6C8] bg-[#F7F4EE] p-4 space-y-2.5"
+                      >
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <div>
+                            <p className="font-semibold text-[#302E29]">{sr.propositionStatement}</p>
+                            <p className="font-['JetBrains_Mono',monospace] tabular-nums text-[10.5px] text-[#716B60] mt-0.5">
+                              Window: {sr.validFromIso.slice(0, 10)} → {sr.validToIso.slice(0, 10)} ·{' '}
+                              {humanize(sr.adjudicatedVerdict)} ({humanize(sr.precisionTier)})
+                            </p>
+                          </div>
+                          <span className="rounded-lg border border-[#B8965A]/40 bg-[#FDFBF7] px-2 py-0.5 font-['JetBrains_Mono',monospace] text-[10px] text-[#8B6B35]">
+                            hash {sr.sealedRecordHash.slice(0, 10)}…
+                          </span>
+                        </div>
+
+                        {appendix ? (
+                          <div className="rounded-xl border border-[#2D6A4F]/25 bg-[#2D6A4F]/[0.06] p-3 space-y-1 text-[11px]">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="font-semibold text-[#2D6A4F] inline-flex items-center gap-1">
+                                <CheckCircle2 className="h-3.5 w-3.5" />
+                                Outcome Appendix: {humanize(appendix.evaluation.classification)}
+                              </span>
+                              <span className="font-['JetBrains_Mono',monospace] text-[10px] text-[#5C5449]">
+                                Hash Integrity:{' '}
+                                {appendix.evaluation.sealedHashVerifiedIntact ? 'Intact' : 'Mismatch'}
+                              </span>
+                            </div>
+                            <p className="text-[#302E29]">{appendix.evaluation.summary}</p>
+                            {appendix.actualDateIso && (
+                              <p className="font-['JetBrains_Mono',monospace] text-[10px] text-[#716B60]">
+                                Actual Date: {appendix.actualDateIso.slice(0, 10)}
+                              </p>
+                            )}
+                          </div>
+                        ) : isResolvingThis ? (
+                          <form onSubmit={handleResolveProspective} className="rounded-xl border border-[#DED6C8] bg-[#FDFBF7] p-3 space-y-2.5">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                              <CustomSelect
+                                value={resolveStatus}
+                                onChange={setResolveStatus}
+                                options={OUTCOME_STATUS_OPTIONS}
+                                size="sm"
+                                ariaLabel="Prospective outcome status"
+                              />
+                              <CustomDatePicker
+                                value={resolveDate}
+                                onChange={setResolveDate}
+                                placeholder="Actual date (optional)"
+                                ariaLabel="Outcome resolution date"
+                                minYear={2020}
+                                maxYear={2040}
+                              />
+                            </div>
+                            <input
+                              type="text"
+                              value={resolveSummary}
+                              onChange={(e) => setResolveSummary(e.target.value)}
+                              placeholder="Observed outcome summary for append-only verification"
+                              required
+                              className="w-full min-h-[36px] rounded-xl border border-[#DED6C8] bg-[#FAF7F2] px-3 py-1.5 text-xs text-[#302E29] focus:border-[#B8965A] focus:outline-none"
+                            />
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="submit"
+                                disabled={submittingResolve || !resolveSummary.trim()}
+                                className="min-h-[34px] rounded-xl bg-[#4A453D] px-3 py-1 text-[11px] font-medium text-[#FAF7F2] hover:bg-[#38342E] disabled:opacity-50 cursor-pointer"
+                              >
+                                {submittingResolve ? 'Appending...' : 'Append Verification'}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setResolvingRecordId(null)}
+                                className="min-h-[34px] rounded-xl border border-[#DED6C8] px-3 py-1 text-[11px] text-[#5C5449] cursor-pointer"
+                              >
+                                Cancel
+                              </button>
+                            </div>
+                          </form>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setResolvingRecordId(rec.id);
+                              setResolveStatus('occurred_in_window');
+                              setResolveDate('');
+                              setResolveSummary('');
+                            }}
+                            className="inline-flex min-h-[34px] items-center gap-1 rounded-xl border border-[#DED6C8] bg-[#FDFBF7] px-3 py-1 text-[11px] font-medium text-[#302E29] hover:border-[#B8965A] cursor-pointer"
+                          >
+                            <span>Append Outcome Appendix</span>
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // ── TAB 3: T06 CONVERGENCE & T07 ACTION/EVENT WINDOWS ─────────────────────────
+  if (
+    activeDestId === 'convergence-and-windows' ||
+    activeDestId === 'temporal-windows'
+  ) {
+    const coreTargets = asArr<string>(sensitivityReport.robustCoreTargetsWCore);
+    const envelopeTargets = asArr<string>(sensitivityReport.plausibleEnvelopeTargetsWEnvelope);
+    const boundaryLevels = asArr<string>(sensitivityReport.boundarySensitiveLevels);
+
+    const methodRegistry = asArr(t06Convergence.methodRegistry);
+    const mccd = asRec(t06Convergence.multiClockDossierMCCD);
+    const lomoList = asArr(t06Convergence.leaveOneMethodOutLOMO);
+    const locoList = asArr(t06Convergence.leaveOneClockOrClusterOutLOCO);
+    const divergences = asArr(t06Convergence.divergences);
+
+    const epr = asRec(t07Windows.eventPropositionEPR);
+    const apr = asRec(t07Windows.actionPropositionAPR);
+    const candidateWindows = asArr(t07Windows.candidateWindows);
+    const blockedPathways = asArr(t07Windows.blockedPathways);
+    const paitCalendar = asArr(asRec(t07Windows.pursuitAlignmentPAIT).pursuitCalendar);
+    const muhurta = asRec(t07Windows.muhurtaAssessment);
+
+    return (
+      <div className="space-y-5">
+        {quickNav}
+        {provenanceBar}
+
+        {/* T06 Multi-Method Convergence Observatory Card */}
+        <section className="rounded-3xl bg-gradient-to-br from-[#1F2229] to-[#292D36] p-5 sm:p-6 text-[#F4EFE6] space-y-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="space-y-1">
+              <p className="font-['JetBrains_Mono',monospace] tabular-nums text-[10.5px] uppercase tracking-wider text-[#B8965A]">
+                T06 Multi-Method Convergence &amp; LOMO/LOCO Stress Verification
+              </p>
+              <h2 className="ci-display text-2xl font-semibold tracking-tight text-[#F4EFE6]">
+                {humanize(mccd.verdict || 'multi_method_evaluation')}
+              </h2>
+              <p className="text-xs text-[#F4EFE6]/78 max-w-2xl leading-relaxed">
+                {String(
+                  mccd.lomoSummary ||
+                    'Distinct timing clocks are lineage-de-duplicated so shared Moon-based calculations are never double-counted as independent confirmation.'
+                )}
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2 text-[11px] font-['JetBrains_Mono',monospace] tabular-nums">
+              <span className="rounded-xl border border-[#F4EFE6]/15 bg-[#FAF7F2]/[0.06] px-3 py-1.5">
+                Clocks: {String(mccd.uniqueSupportingClockCount ?? 0)}
+              </span>
+              <span className="rounded-xl border border-[#F4EFE6]/15 bg-[#FAF7F2]/[0.06] px-3 py-1.5">
+                Lineages: {String(mccd.uniqueSupportingLineageCount ?? 0)}
+              </span>
+              <span
+                className={`rounded-xl border px-3 py-1.5 ${
+                  mccd.independentConfirmationAchieved
+                    ? 'border-[#2D6A4F]/60 bg-[#2D6A4F]/25 text-[#9FD6B9]'
+                    : 'border-[#B8965A]/45 bg-[#B8965A]/15 text-[#F4EFE6]'
+                }`}
+              >
+                {mccd.independentConfirmationAchieved ? 'Independent Confirmation ✓' : 'Single-Lineage Guarded'}
+              </span>
+            </div>
+          </div>
+
+          {methodRegistry.length > 0 && (
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-1">
+              {methodRegistry.map((m, idx) => {
+                const roles = asArr<string>(m.roles);
+                return (
+                  <div
+                    key={String(m.methodId || idx)}
+                    className="rounded-2xl border border-[#F4EFE6]/12 bg-[#FAF7F2]/[0.05] p-3.5 text-xs space-y-1.5"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <span className="font-semibold text-[#F4EFE6]">{String(m.displayName)}</span>
+                      <span className="font-['JetBrains_Mono',monospace] text-[10px] text-[#B8965A]">
+                        {String(m.maturityLevel || 'M3')}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-[#F4EFE6]/70">
+                      Roles: {roles.join(', ') || 'lens'} · Lineage: {humanize(m.lineageClusterId)}
+                    </p>
+                    <p className="text-[10.5px] text-[#F4EFE6]/60 capitalize">
+                      Status: {humanize(m.applicabilityStatus)} · {String(m.conventionBasis || '')}
+                    </p>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
+
+        {/* LOMO / LOCO & Divergence Preservation */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
+          <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3">
+            <h3 className="ci-display text-[17px] font-semibold text-[#302E29]">
+              Leave-One-Out Stress Checks (LOMO / LOCO)
+            </h3>
+            <div className="space-y-2">
+              {lomoList.map((lomo, idx) => (
+                <div key={idx} className="rounded-2xl bg-[#F7F4EE] p-3 flex items-center justify-between gap-2">
+                  <div>
+                    <p className="font-semibold text-[#302E29]">
+                      LOMO drop: {humanize(lomo.removedMethodId)}
+                    </p>
+                    <p className="text-[11px] text-[#716B60]">
+                      Remaining clocks: {String(lomo.remainingUniqueClocks ?? 0)} · Lineages:{' '}
+                      {String(lomo.remainingUniqueLineages ?? 0)}
+                    </p>
+                  </div>
+                  <span
+                    className={`text-[11px] font-semibold capitalize ${
+                      lomo.stillIndependentConfirmation ? 'text-[#2D6A4F]' : 'text-[#7A5E21]'
+                    }`}
+                  >
+                    {humanize(lomo.statusAfterRemoval)}
+                  </span>
+                </div>
+              ))}
+              {locoList.map((loco, idx) => (
+                <div key={`loco-${idx}`} className="rounded-2xl border border-[#DED6C8] bg-[#FAF7F2] p-3 flex items-center justify-between gap-2">
+                  <div>
+                    <p className="font-semibold text-[#302E29]">
+                      LOCO cluster drop: {humanize(loco.removedClusterId)}
+                    </p>
+                    <p className="text-[11px] text-[#716B60]">
+                      Remaining clocks: {String(loco.remainingUniqueClocks ?? 0)} · Lineages:{' '}
+                      {String(loco.remainingUniqueLineages ?? 0)}
+                    </p>
+                  </div>
+                  <span className="text-[11px] font-semibold text-[#8B6B35] capitalize">
+                    {humanize(loco.statusAfterRemoval)}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="ci-display text-[17px] font-semibold text-[#302E29]">
+                Preserved Divergences ({divergences.length})
+              </h3>
+              <span className="text-[11px] text-[#716B60]">Never Averaged</span>
+            </div>
+            {divergences.length === 0 ? (
+              <p className="text-[#716B60]">No inter-clock contradictions flagged across active methods.</p>
+            ) : (
+              <div className="space-y-2">
+                {divergences.map((div, idx) => (
+                  <div key={String(div.divergenceId || idx)} className="rounded-2xl bg-[#F7F4EE] p-3.5 space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-[#302E29]">
+                        {humanize(div.methodA)} vs {humanize(div.methodB)}
+                      </span>
+                      <span className="text-[10.5px] font-semibold text-[#7A3E36] capitalize">
+                        {humanize(div.severity)}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-[#5C5449]">{String(div.explanation || '')}</p>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
-      )}
-    </div>
-  );
 
-  // ── 1. PERIOD LORD DELIVERABILITY, ACTIVATION & WINDOWS ──────────────────────
+        {/* T07 Event Proposition (EPR) vs Action Proposition (APR) */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
+          <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-['JetBrains_Mono',monospace] text-[10.5px] uppercase tracking-wider text-[#B8965A]">
+                Event Proposition (EPR)
+              </span>
+              <AvailabilityStateBadge state="evaluated_absent" label="Zero % Probability" compact />
+            </div>
+            <h3 className="ci-display text-[18px] font-semibold text-[#302E29]">
+              {cleanRef(epr.propositionRef || 'domain:career')} · {humanize(epr.ladderLevel || 'L3')}
+            </h3>
+            <p className="text-[#5C5449]">
+              Mandatory prerequisites cleared: <strong>{epr.mandatoryPrerequisitesSatisfied ? 'Yes' : 'No'}</strong> ·
+              Candidate corridors: <strong>{String(epr.validCandidateWindowsCount ?? candidateWindows.length)}</strong> ·
+              Blocked paths: <strong>{String(epr.blockedPathwaysCount ?? blockedPathways.length)}</strong>
+            </p>
+          </div>
+
+          <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-['JetBrains_Mono',monospace] text-[10.5px] uppercase tracking-wider text-[#2D6A4F]">
+                Action Proposition (APR)
+              </span>
+              <span className="text-[11px] font-medium text-[#2D6A4F] capitalize">
+                {humanize(apr.actionMode || 'measured_action')}
+              </span>
+            </div>
+            <h3 className="ci-display text-[18px] font-semibold text-[#302E29]">
+              {humanize(apr.astrologicalReadinessTag || 'aligned')} · {humanize(apr.practicalReadinessTag || 'pending_user_context')}
+            </h3>
+            <p className="text-[#5C5449] leading-relaxed">
+              {String(apr.recommendedFocus || 'Astrological readiness is separated cleanly from real-world practical logistics.')}
+            </p>
+          </div>
+        </div>
+
+        {/* T07 Candidate Windows (with 14D Fingerprint, Inspect & Ask Astrologer) */}
+        {candidateWindows.length > 0 && (
+          <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-4 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="ci-display text-[18px] font-semibold text-[#302E29]">
+                T07 Candidate Timing Windows ({candidateWindows.length})
+              </h3>
+              <span className="text-[11px] text-[#716B60]">Click a window to inspect lineage or discuss in Chat</span>
+            </div>
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              {candidateWindows.map((cw, idx) => {
+                const wId = String(cw.windowId || `cw-${idx}`);
+                const fp = asRec(cw.fingerprint14D);
+                const startD = String(cw.startUtcIso || '').slice(0, 10);
+                const endD = String(cw.endUtcExclusiveIso || '').slice(0, 10);
+                return (
+                  <div
+                    key={wId}
+                    className="rounded-2xl border border-[#DED6C8] bg-[#FAF7F2] p-4 space-y-3"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <p className="font-['JetBrains_Mono',monospace] tabular-nums text-[10.5px] text-[#B8965A]">
+                          {startD} → {endD} ({String(cw.durationDays ?? '—')}d) · {humanize(cw.windowKind)}
+                        </p>
+                        <h4 className="ci-display text-[17px] font-semibold text-[#302E29] mt-0.5">
+                          {String(cw.pathwayLabel || cleanRef(cw.propositionRef))}
+                        </h4>
+                      </div>
+                      <span className="rounded-lg border border-[#2D6A4F]/30 bg-[#2D6A4F]/[0.08] px-2 py-0.5 text-[10.5px] font-medium text-[#2D6A4F] capitalize">
+                        {humanize(cw.qualificationStatus)}
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-2 rounded-xl bg-[#FDFBF7] border border-[#DED6C8] p-2.5 text-[10.5px] font-['JetBrains_Mono',monospace] tabular-nums">
+                      <div>
+                        <span className="text-[#8B8275] block">Support</span>
+                        <strong className="text-[#2D6A4F]">{String(fp.supportBreadth ?? 0)} sigs</strong>
+                      </div>
+                      <div>
+                        <span className="text-[#8B8275] block">Constraint</span>
+                        <strong className="text-[#7A3E36]">{String(fp.constraintBurden ?? 0)} sigs</strong>
+                      </div>
+                      <div>
+                        <span className="text-[#8B8275] block">Lineages</span>
+                        <strong className="text-[#302E29]">{String(fp.independentLineageCount ?? 1)}</strong>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => onInspectEntity(`window:${wId}`)}
+                        className="inline-flex min-h-[34px] items-center gap-1 rounded-xl border border-[#DED6C8] bg-[#FDFBF7] px-3 py-1 text-[11px] font-medium text-[#302E29] hover:border-[#B8965A] cursor-pointer"
+                      >
+                        <span>Inspect Lineage</span>
+                        <ArrowUpRight className="h-3 w-3 text-[#B8965A]" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          openChatWithTemporalPrompt(
+                            `Explain the "${String(cw.pathwayLabel || wId)}" timing window (${startD} to ${endD}) in plain language: what supports it, what residual constraints apply, and how to use it practically.`,
+                            `window:${wId}`
+                          )
+                        }
+                        className="inline-flex min-h-[34px] items-center gap-1 rounded-xl bg-[#4A453D] px-3 py-1 text-[11px] font-medium text-[#FAF7F2] hover:bg-[#38342E] cursor-pointer"
+                      >
+                        <MessageSquare className="h-3 w-3 text-[#B8965A]" />
+                        <span>Ask Astrologer about this window</span>
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* Blocked Pathways + Pursuit Calendar + Muhurta Gate */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
+          <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3">
+            <div className="flex items-center gap-2">
+              <ShieldAlert className="h-4 w-4 text-[#7A3E36]" />
+              <h3 className="ci-display text-[17px] font-semibold text-[#302E29]">
+                Explicitly Blocked Pathways ({blockedPathways.length})
+              </h3>
+            </div>
+            {blockedPathways.length === 0 ? (
+              <p className="text-[#716B60]">All evaluated pathways cleared mandatory natal/period prerequisites.</p>
+            ) : (
+              <div className="space-y-2">
+                {blockedPathways.map((bp, idx) => (
+                  <div key={String(bp.pathwayId || idx)} className="rounded-2xl border border-[#7A3E36]/25 bg-[#7A3E36]/[0.05] p-3.5 space-y-1">
+                    <p className="font-semibold text-[#302E29]">
+                      {String(bp.pathwayLabel || cleanRef(bp.propositionRef))}
+                    </p>
+                    <p className="text-[11px] text-[#7A3E36] capitalize">
+                      Reason: {humanize(bp.blockingReason)} · EPR window blocked: Yes
+                    </p>
+                    {bp.note && <p className="text-[11px] text-[#5C5449]">{String(bp.note)}</p>}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="ci-display text-[17px] font-semibold text-[#302E29]">
+                Pursuit Calendar &amp; Muhurta Gate
+              </h3>
+              <AvailabilityStateBadge
+                state="provisional"
+                label={`Muhurta: ${String(muhurta.status || 'input_limited')}`}
+                compact
+              />
+            </div>
+
+            {paitCalendar.length > 0 && (
+              <div className="space-y-2">
+                {paitCalendar.map((entry, idx) => (
+                  <div key={String(entry.entryId || idx)} className="rounded-2xl bg-[#F7F4EE] p-3 space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-[#302E29]">{String(entry.label)}</span>
+                      <span className="text-[10.5px] font-medium capitalize text-[#8B6B35]">
+                        {humanize(entry.regime)} · {humanize(entry.practicalReadiness)}
+                      </span>
+                    </div>
+                    <p className="font-['JetBrains_Mono',monospace] tabular-nums text-[10.5px] text-[#716B60]">
+                      {String(entry.startUtcIso || '').slice(0, 10)} → {String(entry.endUtcExclusiveIso || '').slice(0, 10)}
+                    </p>
+                    {entry.temporalOpportunityCostNote && (
+                      <p className="text-[11px] text-[#5C5449]">{String(entry.temporalOpportunityCostNote)}</p>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <div className="rounded-2xl border border-dashed border-[#DED6C8] bg-[#FAF7F2] p-3.5 text-[11px] text-[#5C5449]">
+              <p className="font-semibold text-[#302E29]">
+                Intraday Electional / Muhurta Readiness: {humanize(muhurta.status || 'input_limited')}
+              </p>
+              <p className="mt-1">
+                {String(
+                  muhurta.ephemerisPrecisionDisclosure ||
+                    'Fine-resolution hourly Moon/Tithi/Hora ephemeris is unverified; intraday Muhurta windows are explicitly suppressed rather than fabricated.'
+                )}
+              </p>
+            </div>
+          </div>
+        </div>
+
+        {/* Core vs Envelope Sensitivity Breakdown */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
+          <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-2.5">
+            <div className="flex items-center gap-2">
+              <ShieldCheck className="h-4 w-4 text-[#477D64]" />
+              <h3 className="ci-display text-[16px] font-semibold text-[#302E29]">
+                {isLabMode ? 'Perturbation-Invariant Core (W_core)' : 'Consistent Core Targets'}
+              </h3>
+            </div>
+            <div className="flex flex-wrap gap-1.5 pt-1">
+              {coreTargets.length === 0 ? (
+                <span className="text-[#8B8275]">No shared invariant core targets extracted.</span>
+              ) : (
+                coreTargets.map((t) => (
+                  <button
+                    key={t}
+                    type="button"
+                    onClick={() => onInspectEntity(normalizeEntityRef(t))}
+                    className="rounded-lg border border-[#477D64]/35 bg-[#477D64]/[0.07] px-2.5 py-1 font-medium text-[#2D6A4F] hover:border-[#2D6A4F] cursor-pointer"
+                  >
+                    ✓ {cleanRef(t)}
+                  </button>
+                ))
+              )}
+            </div>
+          </div>
+
+          <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-2.5">
+            <div className="flex items-center gap-2">
+              <Clock className="h-4 w-4 text-[#A68B5E]" />
+              <h3 className="ci-display text-[16px] font-semibold text-[#302E29]">
+                {isLabMode ? 'Plausible Envelope (W_envelope)' : 'Extended Plausible Envelope'}
+              </h3>
+            </div>
+            <p className="text-[#716B60]">
+              Boundary-sensitive tiers:{' '}
+              <span className="font-medium text-[#302E29]">
+                {boundaryLevels.length > 0 ? boundaryLevels.map(humanize).join(', ') : 'None flagged'}
+              </span>
+            </p>
+            <div className="flex flex-wrap gap-1.5 pt-1">
+              {envelopeTargets.length === 0 ? (
+                <span className="text-[#8B8275]">Matches core targets cleanly.</span>
+              ) : (
+                envelopeTargets.map((t) => (
+                  <button
+                    key={t}
+                    type="button"
+                    onClick={() => onInspectEntity(normalizeEntityRef(t))}
+                    className="rounded-lg border border-[#DED6C8] bg-[#F7F4EE] px-2.5 py-1 font-medium text-[#302E29] hover:border-[#A68B5E] cursor-pointer"
+                  >
+                    ◐ {cleanRef(t)}
+                  </button>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+
+        {persistenceProfiles.length > 0 && (
+          <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3 text-xs">
+            <h3 className="ci-display text-[16px] font-semibold text-[#302E29]">
+              Persistence &amp; Corridor Duration ({persistenceProfiles.length})
+            </h3>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {persistenceProfiles.map((pp, idx) => {
+                const days = pp.corridorDurationDays ?? pp.activeDaysRemaining;
+                const heading = pp.targetRef ? cleanRef(pp.targetRef) : String(pp.theme || 'Period Corridor');
+                return (
+                  <div key={idx} className="rounded-2xl bg-[#F7F4EE] p-3.5 space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-[#302E29]">{heading}</span>
+                      <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[10.5px] text-[#A68B5E]">
+                        {days != null ? `${String(days)}d · ` : ''}{humanize(pp.persistenceKind)}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-[#5C5449]">
+                      {humanizeCopyText(String(pp.note || ''), isLabMode)}
+                    </p>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // ── TAB 2: T04 ACTIVATION, T05 PHASES & PERIOD-LORD BACKING ──────────────────
   if (
     activeDestId === 'period-lord-deliverability' ||
-    activeDestId === 'configuration-activation' ||
-    activeDestId === 'temporal-windows'
+    activeDestId === 'configuration-activation'
   ) {
     const k08RespList = asArr(delivData.planetaryResponsibilities);
     const respById = new Map<string, AnyRec>();
@@ -609,27 +1719,195 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
       if (a.transitingPlanet) alignByPlanet.set(String(a.transitingPlanet), a);
     }
 
+    const adg = asRec(t04Activation.activationDependencyGraph);
+    const sccList = asArr(adg.sccComponentsDetected);
+    const t04Records = asArr(t04Activation.activationRecords);
+    const t04Mods = asArr(t04Activation.orderedInteractionsAndModifications);
+    const t04Tfep = asArr(t04Activation.temporalFunctionalPathwaysTFEP);
+    const t04Residuals = asArr(t04Activation.residualRecordsTR);
+
+    const emergentPhases = asArr(t05Dynamic.emergentPhasesELPR);
+
     return (
       <div className="space-y-5">
         {quickNav}
-        {nonPdaBanner}
+        {provenanceBar}
 
-        <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] px-4 py-3 text-xs text-[#716B60] flex flex-wrap items-center justify-between gap-2">
-          <span>
-            Evaluates active{' '}
-            <JyotishTerm term="Mahadasha">Mahadasha</JyotishTerm>,{' '}
-            <JyotishTerm term="Antardasha">Antardasha</JyotishTerm>, and{' '}
-            <JyotishTerm term="Pratyantardasha">Pratyantardasha</JyotishTerm>{' '}
-            period lords against their{' '}
-            {isLabMode ? 'independent K08 natal responsibility dossiers' : 'independent natal responsibility profiles'}{' '}
-            and live Gochar/SAV sky position.
-          </span>
-          <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[11px] font-medium text-[#302E29] whitespace-nowrap shrink-0">
-            Stack: {String(activeStack.mahadasha || '—')} / {String(activeStack.antardasha || '—')} /{' '}
-            {String(activeStack.pratyantardasha || '—')}
-          </span>
-        </div>
+        {/* T04 Three-Valued Activation & Cyclic SCC Guard */}
+        <section className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-4 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DED6C8] pb-3">
+            <div>
+              <p className="font-['JetBrains_Mono',monospace] text-[10.5px] uppercase tracking-wider text-[#B8965A]">
+                T04 Three-Valued Activation Engine (true / false / unknown)
+              </p>
+              <h3 className="ci-display text-[19px] font-semibold text-[#302E29]">
+                Qualified Deliverability vs. Blocked Contact-Only Triggers
+              </h3>
+            </div>
+            <span className="rounded-xl border border-[#2D6A4F]/30 bg-[#2D6A4F]/[0.07] px-3 py-1 text-[11px] font-medium text-[#2D6A4F]">
+              {adg.cyclicNonAmplificationEnforced !== false
+                ? `Cyclic Non-Amplification Guard Active (SCCs: ${sccList.length})`
+                : 'SCC Guarded'}
+            </span>
+          </div>
 
+          {t04Records.length > 0 && (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {t04Records.slice(0, 6).map((rec, idx) => (
+                <div
+                  key={String(rec.activationId || idx)}
+                  onClick={() => rec.subjectRef && onInspectEntity(normalizeEntityRef(rec.subjectRef))}
+                  className="rounded-2xl border border-[#DED6C8] bg-[#FAF7F2] p-3.5 hover:border-[#B8965A] cursor-pointer space-y-1.5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold text-[#302E29]">
+                      {cleanRef(rec.subjectRef)} ({humanize(rec.subjectType)})
+                    </span>
+                    <span className="font-['JetBrains_Mono',monospace] text-[10.5px] font-semibold uppercase text-[#8B6B35]">
+                      {String(rec.expressionResult || 'unknown')} · {humanize(rec.activationStatus)}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-[#5C5449]">
+                    K08 Baseline: {humanize(rec.k08BaselineStatus)} · Trust Ceiling: {humanize(rec.trustCeiling)}
+                  </p>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {t04Tfep.length > 0 && (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {t04Tfep.slice(0, 4).map((tf, idx) => (
+                <div key={String(tf.tfepId || idx)} className="rounded-2xl bg-[#F7F4EE] p-3.5 space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold text-[#302E29] capitalize">
+                      Pathway: {humanize(tf.domain)} ({humanize(tf.architectureKind)})
+                    </span>
+                    <span className="text-[11px] font-medium text-[#2D6A4F] capitalize">
+                      {humanize(tf.activationStatus)}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-[#716B60]">
+                    Gate: {String(tf.prerequisiteGateValue)} · Supporting:{' '}
+                    {asArr<string>(tf.supportingActiveRefs).map(cleanRef).join(', ') || 'None'}
+                  </p>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {(t04Mods.length > 0 || t04Residuals.length > 0) && (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 pt-1">
+              {t04Mods.slice(0, 4).map((mod, idx) => (
+                <div key={String(mod.modificationId || idx)} className="rounded-2xl border border-[#DED6C8] bg-[#FAF7F2] p-3 space-y-1">
+                  <p className="font-semibold text-[#302E29]">
+                    {humanize(mod.interactionClass)} → {cleanRef(mod.targetRef)}
+                  </p>
+                  <p className="text-[11px] text-[#5C5449]">{String(mod.rationale || '')}</p>
+                </div>
+              ))}
+              {t04Residuals.slice(0, 4).map((tr, idx) => (
+                <div key={String(tr.residualId || idx)} className="rounded-2xl border border-[#7A3E36]/25 bg-[#7A3E36]/[0.05] p-3 space-y-1">
+                  <p className="font-semibold text-[#7A3E36]">
+                    Residual Constraints ({String(tr.code || 'TR')}) · {cleanRef(tr.targetRef)}
+                  </p>
+                  <p className="text-[11px] text-[#5C5449]">{String(tr.summary || '')}</p>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        {/* T05 Emergent Life Phases (ELPR) — Distinct from Raw Dasha Boundaries */}
+        <section className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-4 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DED6C8] pb-3">
+            <div>
+              <p className="font-['JetBrains_Mono',monospace] text-[10.5px] uppercase tracking-wider text-[#B8965A]">
+                T05 Emergent Life Phases (ELPR) &amp; Structural Turnover
+              </p>
+              <h3 className="ci-display text-[19px] font-semibold text-[#302E29]">
+                Coherent Structural Corridors ({emergentPhases.length})
+              </h3>
+            </div>
+            <span className="text-[11px] text-[#716B60]">
+              Phases != Raw Dasha Boundaries ({String(t05Dynamic.spansAcrossDashaBoundariesCount ?? 0)} cross-boundary ·{' '}
+              {String(t05Dynamic.splitsWithinSingleDashaCount ?? 0)} sub-split)
+            </span>
+          </div>
+
+          {emergentPhases.length === 0 ? (
+            <p className="text-[#716B60]">No multi-month emergent phases segmented for the current horizon.</p>
+          ) : (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              {emergentPhases.map((ph, idx) => {
+                const phId = String(ph.phaseId || `elpr-${idx}`);
+                const doms = asArr<string>(ph.dominantDomains);
+                return (
+                  <div
+                    key={phId}
+                    className="rounded-2xl border border-[#DED6C8] bg-[#FAF7F2] p-4 space-y-2.5"
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div>
+                        <p className="font-['JetBrains_Mono',monospace] tabular-nums text-[10.5px] text-[#B8965A]">
+                          {String(ph.startUtcIso || '').slice(0, 10)} → {String(ph.endUtcExclusiveIso || '').slice(0, 10)} (
+                          {String(ph.durationDays ?? '—')}d) · {humanize(ph.archetype)}
+                        </p>
+                        <h4 className="ci-display text-[17px] font-semibold text-[#302E29] mt-0.5">
+                          {String(ph.label || phId)}
+                        </h4>
+                      </div>
+                      <span className="text-[10.5px] text-[#716B60]">
+                        {ph.spansAcrossDashaBoundaries
+                          ? 'Spans Dasha Boundary'
+                          : ph.splitInsideSingleDasha
+                          ? 'Split Inside Dasha'
+                          : 'Aligned Corridor'}
+                      </span>
+                    </div>
+
+                    <p className="text-[11px] text-[#2D6A4F]">
+                      <strong>+ Support:</strong> {String(ph.supportOrientationNote || 'Structural baseline')}
+                    </p>
+                    <p className="text-[11px] text-[#7A3E36]">
+                      <strong>− Constraint:</strong> {String(ph.constraintOrientationNote || 'Measured pacing')}
+                    </p>
+                    <p className="text-[11px] text-[#716B60]">
+                      Domains: {doms.map(humanize).join(', ') || 'General'} · Core:{' '}
+                      {asArr<string>(ph.persistentCoreRefs).map(cleanRef).join(', ') || '—'}
+                    </p>
+
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => onInspectEntity(`phase:${phId}`)}
+                        className="inline-flex min-h-[34px] items-center gap-1 rounded-xl border border-[#DED6C8] bg-[#FDFBF7] px-3 py-1 text-[11px] font-medium text-[#302E29] hover:border-[#B8965A] cursor-pointer"
+                      >
+                        <span>Inspect Phase Lineage</span>
+                        <ArrowUpRight className="h-3 w-3 text-[#B8965A]" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          openChatWithTemporalPrompt(
+                            `What should I focus on during the "${String(ph.label || phId)}" phase (${String(ph.startUtcIso || '').slice(0, 10)} to ${String(ph.endUtcExclusiveIso || '').slice(0, 10)})?`,
+                            `phase:${phId}`
+                          )
+                        }
+                        className="inline-flex min-h-[34px] items-center gap-1 rounded-xl bg-[#4A453D] px-3 py-1 text-[11px] font-medium text-[#FAF7F2] hover:bg-[#38342E] cursor-pointer"
+                      >
+                        <MessageSquare className="h-3 w-3 text-[#B8965A]" />
+                        <span>Ask Astrologer about this phase</span>
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
+
+        {/* Period-Lord Backing Dossiers */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           {periodLordDossiers.length === 0 ? (
             <div className="lg:col-span-2 rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-8 text-center text-xs text-[#716B60]">
@@ -649,6 +1927,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
               const skySav = skyMatch ? (skyMatch.savBindusInOccupiedSign ?? skyMatch.savBindus) : null;
               const skyHouse = skyMatch ? (skyMatch.natalWholeSignHouse ?? skyMatch.houseFromLagna) : null;
               const skyRetro = skyMatch ? (skyMatch.retrograde ?? skyMatch.isRetrograde) : null;
+              const primaryLevel = String(levels[0] || 'mahadasha').toLowerCase();
 
               return (
                 <div
@@ -672,17 +1951,26 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                         )}
                       </p>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => onInspectEntity(`planet:${planet}`)}
-                      className="inline-flex min-h-[38px] items-center gap-1 rounded-xl border border-[#DED6C8] bg-[#F7F4EE] px-2.5 py-1.5 font-medium text-[#302E29] hover:border-[#A68B5E] cursor-pointer whitespace-nowrap shrink-0"
-                    >
-                      <span>Natal Lineage</span>
-                      <ArrowUpRight className="h-3 w-3 text-[#A68B5E]" />
-                    </button>
+                    <div className="flex flex-wrap gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => onInspectEntity(`period:${primaryLevel}`)}
+                        className="inline-flex min-h-[34px] items-center gap-1 rounded-xl border border-[#DED6C8] bg-[#FAF7F2] px-2.5 py-1 font-medium text-[#302E29] hover:border-[#A68B5E] cursor-pointer"
+                      >
+                        <span>Period TPAP</span>
+                        <ArrowUpRight className="h-3 w-3 text-[#A68B5E]" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onInspectEntity(`planet:${planet}`)}
+                        className="inline-flex min-h-[34px] items-center gap-1 rounded-xl border border-[#DED6C8] bg-[#F7F4EE] px-2.5 py-1 font-medium text-[#302E29] hover:border-[#A68B5E] cursor-pointer"
+                      >
+                        <span>Natal</span>
+                        <ArrowUpRight className="h-3 w-3 text-[#A68B5E]" />
+                      </button>
+                    </div>
                   </div>
 
-                  {/* Current Gochar & SAV Alignment Cross-Link */}
                   {(skyMatch || alignMatch) && (
                     <div className="rounded-2xl border border-[#DED6C8] bg-[#F7F4EE] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
                       <div className="min-w-0 space-y-0.5">
@@ -694,10 +1982,10 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                             <>
                               Transiting <strong>{formatShortSign(skyMatch.sign)}</strong>
                               {skyHouse != null && (
-                                <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums"> · Natal H{String(skyHouse)}</span>
+                                <span className="font-['JetBrains_Mono',monospace] tabular-nums"> · Natal H{String(skyHouse)}</span>
                               )}
                               {skySav != null && (
-                                <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums"> · {String(skySav)} SAV pt</span>
+                                <span className="font-['JetBrains_Mono',monospace] tabular-nums"> · {String(skySav)} SAV pt</span>
                               )}
                               {skyRetro != null && (
                                 <span className="text-[#716B60]"> · {skyRetro ? 'Retrograde' : 'Direct'}</span>
@@ -718,7 +2006,6 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                     </div>
                   )}
 
-                  {/* Temporal Authority Profiles */}
                   {authorities.length > 0 && (
                     <div className="space-y-1.5">
                       <p className="font-semibold text-[#302E29] text-[11px] uppercase tracking-wider">
@@ -742,7 +2029,6 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                     </div>
                   )}
 
-                  {/* Linked K08 Domain Orientations */}
                   {domOrientations.length > 0 && (
                     <div className="space-y-1.5">
                       <p className="font-semibold text-[#302E29] text-[11px] uppercase tracking-wider">
@@ -776,24 +2062,21 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                     </div>
                   )}
 
-                  {/* Linked Natal Responsibilities */}
                   {linkedIds.length > 0 && (
-                    <div className="space-y-1">
-                      <p className="text-[11px] text-[#716B60]">
-                        Linked Natal Responsibilities ({linkedIds.length}):{' '}
-                        {linkedIds
-                          .slice(0, 4)
-                          .map((rid) => {
-                            const rec = respById.get(rid);
-                            return rec
-                              ? `${humanize(rec.responsibilityKind)} (${cleanRef(rec.targetFunctionRef)})`
-                              : isLabMode
-                              ? rid
-                              : 'Natal house pathway';
-                          })
-                          .join(' · ')}
-                      </p>
-                    </div>
+                    <p className="text-[11px] text-[#716B60]">
+                      Linked Natal Responsibilities ({linkedIds.length}):{' '}
+                      {linkedIds
+                        .slice(0, 4)
+                        .map((rid) => {
+                          const rec = respById.get(rid);
+                          return rec
+                            ? `${humanize(rec.responsibilityKind)} (${cleanRef(rec.targetFunctionRef)})`
+                            : isLabMode
+                            ? rid
+                            : 'Natal house pathway';
+                        })
+                        .join(' · ')}
+                    </p>
                   )}
 
                   {(residualCons.length > 0 || bottlenecks.length > 0) && (
@@ -812,13 +2095,11 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
           )}
         </div>
 
-        {/* Co-Period Interactions (MD × AD × PD) */}
+        {/* Co-Period Interactions */}
         {coPeriodInteractions.length > 0 && (
           <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3 text-xs">
             <h3 className="ci-display text-[17px] font-semibold text-[#302E29]">
-              {isLabMode
-                ? 'Co-Period Structural Interactions (CPI01–CPI12)'
-                : 'Co-Period Structural Interactions'}
+              {isLabMode ? 'Co-Period Structural Interactions (CPI01–CPI12)' : 'Co-Period Structural Interactions'}
             </h3>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               {coPeriodInteractions.map((cell, idx) => {
@@ -833,17 +2114,13 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                       <span className="font-semibold text-[#302E29]">
                         {String(cell.pairLabel || `${cell.higherLord} × ${cell.lowerLord}`)}
                       </span>
-                      <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[10.5px] capitalize text-[#A68B5E]">
+                      <span className="text-[10.5px] capitalize text-[#A68B5E]">
                         {humanize(cell.orientation)}
                       </span>
                     </div>
                     <p className="text-[11px] text-[#716B60] capitalize">
                       {types.map(humanize).join(' · ')}
-                      {cell.sharedSccCycle
-                        ? isLabMode
-                          ? ' · Shared SCC Cycle Guarded'
-                          : ' · Shared Mutual Cycle'
-                        : ''}
+                      {cell.sharedSccCycle ? ' · Shared Mutual Cycle' : ''}
                     </p>
                     {rats[0] && (
                       <p className="text-[#5C5449] leading-snug">
@@ -858,19 +2135,34 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
         )}
 
         {configurationActivationSection}
-        {temporalWindowsSection}
       </div>
     );
   }
 
-  // ── 2. DEFAULT: CURRENT PERIOD & GOCHAR OVERVIEW ─────────────────────────────
+  // ── TAB 1 (DEFAULT): T01–T03 PERIODS, CONVENTION COMPARATOR & GOCHAR TRANSITS ──
   const outerReady = Boolean(
     ephemerisCap.offlineOuterPlanetsAvailable ||
       ephemerisCap.callerSnapshotSupplied ||
       ephemerisCap.mode === 'preview_static'
   );
   const activeRegistryClocks = clockRegistry.filter((c) => Boolean(c.available));
-  const futureRegistryClocks = clockRegistry.filter((c) => !c.available);
+  const supportingLenses = clockRegistry.filter((c) => !c.available);
+
+  const conventionOptions = t01ConventionsCatalog.map((c) => ({
+    value: String(c.conventionId),
+    label: `${String(c.label || humanize(c.conventionId))} (${Number(c.yearLengthDays).toFixed(4)}d)`,
+    hint: String(c.note || ''),
+  }));
+  const selectedConventionShift = asArr(t01Timebase.conventionComparisonShiftsDays).find(
+    (s) => String(s.conventionId) === effectiveConventionId
+  );
+
+  const dedupAudit = asRec(t02Periods.deduplicationAudit);
+  const structuralTurnover = asRec(t02Periods.structuralTurnover);
+  const structuralSigs = asArr(t02Periods.structuralSignatures).filter((s) => Boolean(s.active));
+  const retrogradeEpisodes = asArr(t03Transits.retrogradeEpisodes);
+  const ashtakavargaBindings = asArr(t03Transits.ashtakavargaBindings);
+  const deferredMechanisms = asArr(t03Transits.deferredMechanisms);
 
   const transitColumns: AnalyticalGridColumn<AnyRec>[] = [
     {
@@ -894,7 +2186,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
       label: 'Sign & Deg',
       render: (t) =>
         t.sign ? (
-          <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[#302E29]">
+          <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[#302E29]">
             {formatShortSign(t.sign)}
             {t.degreeInSign != null
               ? ` ${Number(t.degreeInSign).toFixed(1)}°`
@@ -915,7 +2207,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
       render: (t) => {
         const h = t.natalWholeSignHouse ?? t.houseFromLagna;
         return h != null ? (
-          <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums">H{String(h)}</span>
+          <span className="font-['JetBrains_Mono',monospace] tabular-nums">H{String(h)}</span>
         ) : (
           <BlockedCellValue label="Off-Line" />
         );
@@ -933,7 +2225,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
       render: (t) => {
         const s = t.savBindusInOccupiedSign ?? t.savBindus;
         return s != null ? (
-          <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums">{String(s)} pt</span>
+          <span className="font-['JetBrains_Mono',monospace] tabular-nums">{String(s)} pt</span>
         ) : (
           <BlockedCellValue label="Offline" />
         );
@@ -952,34 +2244,56 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
   return (
     <div className="space-y-5">
       {quickNav}
-      {nonPdaBanner}
+      {provenanceBar}
 
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] px-4 py-2.5 text-xs">
-        <span className="text-[#716B60]">
-          Reference Horizon Preset (shared across views):
-        </span>
-        <div className="flex items-center gap-1 rounded-xl bg-[#EBE5DA] p-1">
-          {(['current', '1y', '5y', 'full_md'] as const).map((preset) => (
-            <button
-              key={preset}
-              type="button"
-              onClick={() => setTimeHorizonPreset(preset)}
-              className={`rounded-lg px-2.5 py-1 text-[11px] font-medium cursor-pointer ${
-                timeHorizonPreset === preset
-                  ? 'bg-[#FDFBF7] text-[#302E29] shadow-xs'
-                  : 'text-[#716B60] hover:text-[#302E29]'
-              }`}
-            >
-              {preset === 'current'
-                ? 'Reference Date'
-                : preset === '1y'
-                ? 'Next 1 Year'
-                : preset === '5y'
-                ? 'Next 5 Years'
-                : 'Full Mahadasha'}
-            </button>
-          ))}
+      {/* Shared Reference Horizon & T01 Dasha Year Convention Comparator */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] px-4 py-2.5">
+          <span className="text-[#716B60]">Reference Horizon:</span>
+          <div className="flex items-center gap-1 rounded-xl bg-[#EBE5DA] p-1">
+            {(['current', '1y', '5y', 'full_md'] as const).map((preset) => (
+              <button
+                key={preset}
+                type="button"
+                onClick={() => setTimeHorizonPreset(preset)}
+                className={`rounded-lg px-2.5 py-1 text-[11px] font-medium cursor-pointer ${
+                  timeHorizonPreset === preset
+                    ? 'bg-[#FDFBF7] text-[#302E29] shadow-xs'
+                    : 'text-[#716B60] hover:text-[#302E29]'
+                }`}
+              >
+                {preset === 'current'
+                  ? 'Reference Date'
+                  : preset === '1y'
+                  ? 'Next 1 Year'
+                  : preset === '5y'
+                  ? 'Next 5 Years'
+                  : 'Full Mahadasha'}
+              </button>
+            ))}
+          </div>
         </div>
+
+        {conventionOptions.length > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] px-4 py-2.5">
+            <div className="flex items-center gap-2 min-w-0">
+              <Compass className="h-3.5 w-3.5 text-[#B8965A] shrink-0" />
+              <span className="text-[#716B60] shrink-0">T01 Year Basis:</span>
+              <CustomSelect
+                value={effectiveConventionId}
+                onChange={setSelectedConventionId}
+                options={conventionOptions}
+                size="xs"
+                ariaLabel="Dasha Year Convention"
+              />
+            </div>
+            {selectedConventionShift && (
+              <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[10.5px] text-[#8B6B35]">
+                Age-40 drift: {Number(selectedConventionShift.driftDaysFromSelectedAtAge40 ?? 0).toFixed(1)}d
+              </span>
+            )}
+          </div>
+        )}
       </div>
 
       <TemporalConvergenceArchetype
@@ -996,6 +2310,9 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
               available: Boolean(c.available),
               lineageRootFamily: String(c.lineageRootFamily || ''),
               yearLengthConventionDays: asNum(c.yearLengthConventionDays),
+              roles: asArr<string>(c.roles),
+              maturityLevel: c.maturityLevel ? String(c.maturityLevel) : undefined,
+              applicabilityStatus: c.applicabilityStatus ? String(c.applicabilityStatus) : undefined,
             }))}
             onSelectTrack={(tr) => tr.entityRef && onInspectEntity(tr.entityRef)}
           />
@@ -1005,18 +2322,58 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
           { label: 'Antardasha', value: String(activeStack.antardasha || '—') },
           { label: 'Pratyantardasha', value: String(activeStack.pratyantardasha || '—') },
           {
-            label: 'Dasha Year Basis',
-            value: `${Number(data.dashaYearConventionDays ?? 365.24219).toFixed(2)} d`,
+            label: 'T01 Year Basis',
+            value: `${Number(data.dashaYearConventionDays ?? 365.2425).toFixed(2)} d`,
             mono: true,
           },
           {
-            label: isLabMode ? 'Natal Immutability' : 'Natal Stability',
+            label: 'Natal Stability',
             value: data.natalImmutabilityVerified !== false ? 'Verified' : 'Unverified',
             tone: data.natalImmutabilityVerified !== false ? 'support' : 'constraint',
           },
         ]}
         secondary={
           <div className="space-y-4">
+            {/* T02 Period Authority, De-duplication & Structural Signatures */}
+            {(structuralSigs.length > 0 || dedupAudit.rawAuthorityCount != null || structuralTurnover.horizonDescription) && (
+              <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="ci-display text-[17px] font-semibold text-[#302E29]">
+                    T02 Period Authority De-Duplication &amp; Structural Turnover
+                  </h3>
+                  {t02Periods.periodAuthorityConcentrationPac != null && (
+                    <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[11px] text-[#8B6B35]">
+                      PAC Concentration: {Number(t02Periods.periodAuthorityConcentrationPac).toFixed(2)} ·
+                      Collapsed Duplicates: {String(dedupAudit.collapsedDuplicateMechanismCount ?? 0)}
+                    </span>
+                  )}
+                </div>
+
+                {structuralTurnover.horizonDescription && (
+                  <div className="rounded-2xl bg-[#F7F4EE] p-3 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                    <span className="text-[#302E29] font-medium">
+                      {String(structuralTurnover.horizonDescription)}
+                    </span>
+                    <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[#5C5449]">
+                      Persistence J={Number(structuralTurnover.jaccardSimilarityJ ?? 0).toFixed(2)} · Turnover U=
+                      {Number(structuralTurnover.structuralTurnoverU ?? 0).toFixed(2)}
+                    </span>
+                  </div>
+                )}
+
+                {structuralSigs.length > 0 && (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                    {structuralSigs.map((sig, idx) => (
+                      <div key={String(sig.signatureId || idx)} className="rounded-2xl border border-[#DED6C8] bg-[#FAF7F2] p-3 space-y-1">
+                        <p className="font-semibold text-[#302E29]">{humanize(sig.signatureId)}</p>
+                        <p className="text-[11px] text-[#5C5449]">{String(sig.summary || '')}</p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
             {/* Active Fingerprints & Temporal Conflicts */}
             {(fingerprints.length > 0 || temporalConflicts.length > 0) && (
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
@@ -1090,7 +2447,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                   onClick={() => onNavigateView('timing', 'period-lord-deliverability')}
                   className="text-xs font-medium text-[#A68B5E] hover:text-[#302E29] cursor-pointer"
                 >
-                  Inspect Period-Lord Natal Backing →
+                  Open T04–T05 Activation &amp; Phases →
                 </button>
               </div>
               {upcomingTransitions.length === 0 ? (
@@ -1113,7 +2470,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                           </p>
                         )}
                       </div>
-                      <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[#8B8275] shrink-0">
+                      <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[#8B8275] shrink-0">
                         {String(t.transitionUtc || '').slice(0, 10)}
                       </span>
                     </div>
@@ -1122,12 +2479,12 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
               )}
             </div>
 
-            {/* Live Gochar Sky Ephemeris & 4-Layer Transit-Dasha Alignment */}
+            {/* T03 Gochar Sky Ephemeris Telemetry */}
             <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 text-xs">
               <div className="space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <h3 className="ci-display text-[17px] font-semibold text-[#302E29]">
-                    <JyotishTerm term="Gochar">Gochar (Sky Transit)</JyotishTerm> Ephemeris Telemetry
+                    <JyotishTerm term="Gochar">T03 Gochar (Sky Transit)</JyotishTerm> Ephemeris Telemetry
                   </h3>
                   <AvailabilityStateBadge
                     state={outerReady ? 'evaluated_absent' : 'provisional'}
@@ -1136,8 +2493,8 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                   />
                 </div>
                 <p className="text-[#5C5449] max-w-2xl leading-relaxed">
-                  By default, Chart Intelligence guarantees zero unexpected API calls by computing deterministic Sun &amp; Moon coordinates offline. Trigger a live snapshot fetch when you need full outer-planet degree/orb alignments (Saturn, Jupiter, Mars, Rahu/Ketu) for{' '}
-                  <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[#302E29]">{referenceDateIso}</span>.
+                  Deterministic ephemeris computes sky positions offline without surprise external API calls. Trigger a live snapshot fetch when you need live outer-planet coordinates for{' '}
+                  <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[#302E29]">{referenceDateIso}</span>.
                 </p>
               </div>
               <button
@@ -1169,9 +2526,62 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
               rows={transitStates}
               columns={transitColumns}
               getRowKey={(t) => String(t.planet)}
-              onRowClick={(t) => onInspectEntity(`planet:${String(t.planet)}`)}
-              caption={`Gochar sky positions evaluated at ${referenceDateIso} — click any planet to compare natal vs transit pathways.`}
+              onRowClick={(t) => onInspectEntity(`transit:${String(t.planet)}`)}
+              caption={`Gochar sky positions evaluated at ${referenceDateIso} — click any planet to inspect transit & natal lineage.`}
             />
+
+            {/* T03 Retrograde Episodes & Ashtakavarga Contributor Bindings */}
+            {(retrogradeEpisodes.length > 0 || ashtakavargaBindings.length > 0) && (
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
+                <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3">
+                  <h3 className="ci-display text-[17px] font-semibold text-[#302E29]">
+                    Retrograde Pass Episodes ({retrogradeEpisodes.length})
+                  </h3>
+                  {retrogradeEpisodes.length === 0 ? (
+                    <p className="text-[#716B60]">No slow-planet retrograde station episodes active at {referenceDateIso}.</p>
+                  ) : (
+                    <div className="space-y-2">
+                      {retrogradeEpisodes.map((ep, idx) => (
+                        <div key={String(ep.episodeId || idx)} className="rounded-2xl bg-[#F7F4EE] p-3 space-y-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-semibold text-[#302E29]">
+                              {String(ep.planet)} · {humanize(ep.phaseAtTargetInstant)}
+                            </span>
+                            <span className="font-['JetBrains_Mono',monospace] text-[10px] text-[#8B6B35]">
+                              {String(ep.retrogradeStationUtcIso || '').slice(0, 10)} → {String(ep.directStationUtcIso || '').slice(0, 10)}
+                            </span>
+                          </div>
+                          {ep.disclosureNote && <p className="text-[11px] text-[#5C5449]">{String(ep.disclosureNote)}</p>}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3">
+                  <h3 className="ci-display text-[17px] font-semibold text-[#302E29]">
+                    Ashtakavarga BAV/SAV Bindings ({ashtakavargaBindings.length})
+                  </h3>
+                  <div className="space-y-2">
+                    {ashtakavargaBindings.slice(0, 6).map((b, idx) => (
+                      <div key={idx} className="rounded-2xl bg-[#F7F4EE] p-3 flex items-center justify-between gap-2">
+                        <div>
+                          <p className="font-semibold text-[#302E29]">
+                            {String(b.planet)} in {String(b.transitSignName || '—')}
+                          </p>
+                          <p className="text-[11px] text-[#716B60]">
+                            Contributors: {asArr<string>(b.contributorPlanetsPresent).join(', ') || 'SAV baseline'}
+                          </p>
+                        </div>
+                        <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[11px] font-medium text-[#2D6A4F] shrink-0">
+                          BAV {String(b.bavBindus ?? '—')}/8 · SAV {String(b.savTotalBindus ?? '—')}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
 
             {transitPeriodAlignments.length > 0 && (
               <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3 text-xs">
@@ -1197,7 +2607,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                           <span className="font-semibold text-[#302E29]">
                             Transit {String(al.transitingPlanet)}
                           </span>
-                          <span className={`font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[10.5px] font-semibold capitalize ${tone}`}>
+                          <span className={`text-[10.5px] font-semibold capitalize ${tone}`}>
                             {humanize(tier)}
                           </span>
                         </div>
@@ -1253,7 +2663,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                           <span className="font-semibold text-[#302E29]">
                             Tr. {String(ti.transitingPlanet)} → Natal {cleanRef(ti.natalTargetRef)}
                           </span>
-                          <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[10.5px] text-[#A68B5E]">
+                          <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[10.5px] text-[#A68B5E]">
                             orb {ti.orbOffsetDeg != null ? `${Number(ti.orbOffsetDeg).toFixed(1)}°` : '—'} ·{' '}
                             {humanize(ti.phaseDirection)}
                           </span>
@@ -1269,20 +2679,22 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
               </div>
             )}
 
-            {/* Honest Current-Snapshot Clock Registry & Scope Boundary */}
+            {/* Unified Clock Registry & Explicit Epistemic Boundaries */}
             <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-4 text-xs">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <Layers className="h-4 w-4 text-[#A68B5E]" />
                   <h3 className="ci-display text-[17px] font-semibold text-[#302E29]">
-                    {isLabMode
-                      ? 'Snapshot Clock Registry & Future Engine Boundary (K09-L12)'
-                      : 'Active Timing Snapshot vs. Future Timing Engines'}
+                    Clock Registry &amp; Method Maturity Ledger
                   </h3>
                 </div>
-                <span className="text-[11px] text-[#716B60]">
-                  Only verified active clocks are computed in this chart view
-                </span>
+                <button
+                  type="button"
+                  onClick={() => onNavigateView('timing', 'convergence-and-windows')}
+                  className="text-xs font-medium text-[#A68B5E] hover:text-[#302E29] cursor-pointer"
+                >
+                  Open T06–T07 Convergence &amp; Windows →
+                </button>
               </div>
 
               {activeRegistryClocks.length > 0 && (
@@ -1298,9 +2710,13 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                           <span className="font-semibold text-[#302E29]">
                             {String(clk.methodologyName || humanize(clk.clockId))}
                           </span>
-                          <AvailabilityStateBadge state="evaluated_absent" label="Active Snapshot" compact />
+                          <AvailabilityStateBadge
+                            state={clk.applicabilityStatus === 'input_limited' ? 'provisional' : 'evaluated_absent'}
+                            label={clk.maturityLevel ? `${String(clk.maturityLevel)} · Active` : 'Active'}
+                            compact
+                          />
                         </div>
-                        <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[10.5px] text-[#716B60]">
+                        <p className="font-['JetBrains_Mono',monospace] tabular-nums text-[10.5px] text-[#716B60]">
                           {humanize(clk.tradition)} · root: {humanize(clk.lineageRootFamily)}
                           {clk.yearLengthConventionDays ? ` · ${Number(clk.yearLengthConventionDays).toFixed(2)}d` : ''}
                         </p>
@@ -1315,27 +2731,54 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                 </div>
               )}
 
-              {(sensitivityReport.birthTimeBoundaryRisk || sensitivityReport.dashaYearConventionNote) && (
-                <div className="rounded-2xl bg-[#F7F4EE] px-4 py-3 text-[11px] text-[#5C5449] space-y-1">
-                  {sensitivityReport.birthTimeBoundaryRisk && (
-                    <p>
-                      <strong className="text-[#302E29]">Dasha Boundary Sensitivity:</strong>{' '}
-                      {String(sensitivityReport.birthTimeBoundaryRisk)}
+              {supportingLenses.length > 0 && (
+                <div className="border-t border-dashed border-[#DED6C8] pt-3.5 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="font-semibold text-[#716B60] text-[11px] uppercase tracking-wider">
+                      Input-Limited / Auxiliary Clocks ({supportingLenses.length})
                     </p>
-                  )}
-                  {sensitivityReport.dashaYearConventionNote && (
-                    <p>
-                      <strong className="text-[#302E29]">Year Convention:</strong>{' '}
-                      {String(sensitivityReport.dashaYearConventionNote)}
-                    </p>
-                  )}
+                    <AvailabilityStateBadge state="provisional" label="input_limited" compact />
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+                    {supportingLenses.map((clk) => (
+                      <div
+                        key={String(clk.clockId)}
+                        className="rounded-xl border border-dashed border-[#DED6C8] bg-[#FAF7F2] px-3 py-2.5 text-[11px] text-[#716B60]"
+                      >
+                        <p className="font-medium text-[#5C5449]">
+                          {String(clk.methodologyName || humanize(clk.clockId))}
+                        </p>
+                        <p className="text-[10.5px] mt-0.5">
+                          {humanize(clk.tradition)} · {humanize(clk.applicabilityStatus || 'input_limited')}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {deferredMechanisms.length > 0 && (
+                <div className="border-t border-[#DED6C8] pt-3 space-y-2">
+                  <p className="text-[11px] font-semibold text-[#716B60] uppercase tracking-wider">
+                    Explicitly Deferred Scalar Mechanisms (Zero Fabricated Percentages)
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {deferredMechanisms.map((dm, idx) => (
+                      <span
+                        key={idx}
+                        className="rounded-xl border border-[#DED6C8] bg-[#FAF7F2] px-2.5 py-1 text-[10.5px] text-[#5C5449]"
+                      >
+                        {String(dm.mechanismName)} — {String(dm.reason)}
+                      </span>
+                    ))}
+                  </div>
                 </div>
               )}
 
               {temporalConvergences.length > 0 && (
                 <div className="border-t border-[#DED6C8] pt-3 space-y-2">
                   <p className="font-semibold text-[#302E29]">
-                    Current-Snapshot Vimshottari × Gochar Concordance ({temporalConvergences.length})
+                    Vimshottari × Gochar Concordance ({temporalConvergences.length})
                   </p>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                     {temporalConvergences.map((conv, idx) => {
@@ -1350,7 +2793,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                             <span className="font-semibold text-[#302E29] capitalize">
                               {humanize(conv.clockA)} ↔ {humanize(conv.clockB)}
                             </span>
-                            <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[#2D6A4F] font-semibold">
+                            <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[#2D6A4F] font-semibold">
                               {isLabMode ? 'Jaccard' : 'Overlap'} {jPct}% ({String(conv.intersectionCount ?? 0)}/{String(conv.unionCount ?? 0)})
                             </span>
                           </div>
@@ -1364,35 +2807,6 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                         </div>
                       );
                     })}
-                  </div>
-                </div>
-              )}
-
-              {futureRegistryClocks.length > 0 && (
-                <div className="border-t border-dashed border-[#DED6C8] pt-3.5 space-y-2">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <p className="font-semibold text-[#716B60] text-[11px] uppercase tracking-wider">
-                      Out of Scope Here · Dedicated Future Timing Intelligence Build ({futureRegistryClocks.length})
-                    </p>
-                    <AvailabilityStateBadge state="deferred" label="Not Computed Yet" compact />
-                  </div>
-                  <p className="text-[11px] text-[#716B60]">
-                    Multi-method timing timelines, dynamic future domain forecasting, historical event correlation, and life-phase engines belong to a separate future build and are never fabricated inside this chart snapshot.
-                  </p>
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
-                    {futureRegistryClocks.map((clk) => (
-                      <div
-                        key={String(clk.clockId)}
-                        className="rounded-xl border border-dashed border-[#DED6C8] bg-[#FAF7F2] px-3 py-2.5 text-[11px] text-[#716B60]"
-                      >
-                        <p className="font-medium text-[#5C5449]">
-                          {String(clk.methodologyName || humanize(clk.clockId))}
-                        </p>
-                        <p className="text-[10.5px] mt-0.5">
-                          {humanize(clk.tradition)} · Scheduled future build
-                        </p>
-                      </div>
-                    ))}
                   </div>
                 </div>
               )}

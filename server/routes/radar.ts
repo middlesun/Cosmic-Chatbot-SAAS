@@ -86,7 +86,9 @@ router.get('/', requireAuth, async (req: AuthenticatedRequest, res) => {
 
   const { data: targetChartRow } = await supabaseAdmin
     .from('profiles')
-    .select('chart_json')
+    .select(
+      'id, user_id, name, short_name, is_default, birth_date, birth_time, birth_city, birth_state, birth_country, latitude, longitude, timezone_offset, is_activated, updated_at, chart_json'
+    )
     .eq('id', targetMeta.id)
     .eq('user_id', req.appUser.id)
     .maybeSingle();
@@ -109,12 +111,21 @@ router.get('/', requireAuth, async (req: AuthenticatedRequest, res) => {
     return;
   }
 
+  const referenceDateIso =
+    typeof req.query.referenceDateIso === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(req.query.referenceDateIso.trim())
+      ? req.query.referenceDateIso.trim()
+      : undefined;
+  const includeProse = req.query.includeProse === 'true';
+
   try {
     const radar = await buildTimingRadarForProfile({
       profileId: targetMeta.id,
       profileName: targetMeta.name,
       chartJson: targetChartRow.chart_json as CompiledChartData,
       mode,
+      profileMeta: targetChartRow as unknown as Record<string, unknown>,
+      referenceDateIso,
+      includeProse,
     });
 
     res.json({

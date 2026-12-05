@@ -30,13 +30,22 @@ export function humanize(raw: unknown): string {
 }
 
 export function cleanRef(raw: unknown): string {
-  return String(raw || '').replace(/^(planet|house|domain|config|ascendant):/i, '');
+  return String(raw || '').replace(
+    /^(planet|house|domain|config|ascendant|period|transit|phase|window|yoga|dosha|pathway|conflict|integrity):/i,
+    ''
+  );
 }
 
 export function normalizeEntityRef(raw: unknown): string {
   const s = String(raw || '').trim();
   if (!s) return 'ascendant:Ascendant';
-  if (/^(planet|house|domain|config|ascendant):/i.test(s)) return s;
+  if (
+    /^(planet|house|domain|config|ascendant|period|transit|phase|window|yoga|dosha|pathway|conflict|integrity):/i.test(
+      s
+    )
+  ) {
+    return s;
+  }
   if (/^H?\d{1,2}$/i.test(s)) return `house:${s.replace(/^H/i, '')}`;
   if (s.toLowerCase().includes('ascendant') || s.toLowerCase() === 'lagna') {
     return 'ascendant:Ascendant';

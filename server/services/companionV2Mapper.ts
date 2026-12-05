@@ -63,6 +63,219 @@ function extractEssenceFromV1(record: Partial<CompanionPresetRecord>): string {
   return firstPara.trim().slice(0, 1200);
 }
 
+interface ConsultantV2DifferentiationDefault {
+  signature_methodology: string;
+  investigation_strategy: string;
+  refinement_philosophy: string;
+  verification_mode: CompanionPersonalityV2['verification_mode'];
+  astrological_memory_mode: CompanionPersonalityV2['astrological_memory_mode'];
+  analytical_execution: NonNullable<CompanionPersonalityV2['analytical_execution']>;
+}
+
+export const CONSULTANT_V2_DIFFERENTIATION_DEFAULTS: Readonly<
+  Record<string, ConsultantV2DifferentiationDefault>
+> = {
+  dev: {
+    signature_methodology:
+      'Classical Vedic Parashari & Vimshottari Mahadasha synthesis grounded in Ashtakavarga SAV/BAV bindus, Shadbala strength, and Bhava-Chalit alignment.',
+    investigation_strategy:
+      'Anchor Lagna/Moon/Nakshatra baseline first, verify active Vimshottari Mahadasha-Antardasha lords and SAV bindu support, then translate timing into practical dharma and agency.',
+    refinement_philosophy:
+      'Challenge fatalism and premature guarantees; downgrade any optimistic or alarming yoga whenever Shadbala, combustion, or birth-time precision caveats limit deliverability.',
+    verification_mode: 'council_vedic',
+    astrological_memory_mode: 'shared',
+    analytical_execution: {
+      mode: 'adaptive_multipass',
+      max_passes: 3,
+      verify_contradictions: true,
+      default_depth: 'D3',
+    },
+  },
+  nandini: {
+    signature_methodology:
+      'Vedic Parashari & Navamsa (D9) relational synthesis focusing on 7th/4th/2nd house functional lords, Venus/Jupiter capacity, and emotional harmony.',
+    investigation_strategy:
+      'Inspect D1 relational promise alongside D9 Navamsa maturity and active Dasha lordship over partnership houses before advising on family or marriage crossroads.',
+    refinement_philosophy:
+      'Test family-duty bias against genuine chart compatibility; distinguish transient emotional pressure in Gochar from lasting structural promise in D1/D9.',
+    verification_mode: 'council_vedic',
+    astrological_memory_mode: 'independent',
+    analytical_execution: {
+      mode: 'tool_assisted',
+      max_passes: 2,
+      verify_contradictions: true,
+      default_depth: 'D3',
+    },
+  },
+  marc: {
+    signature_methodology:
+      'Western Tropical & Hellenistic time-lord synthesis weighting Planetary Sect, Essential Dignity, Whole-Sign Profections, and Dispositor chains.',
+    investigation_strategy:
+      'Establish Diurnal/Nocturnal Sect and Chart Ruler condition first, trace the planetary dispositor chain to angular anchors, then isolate fated angular pressures from mutable choice zones.',
+    refinement_philosophy:
+      'Cross-examine burnout or midlife transition anxiety against Contrary-to-Sect friction and tight <=2.5 deg aspects before diagnosing directional shifts.',
+    verification_mode: 'council_western',
+    astrological_memory_mode: 'shared',
+    analytical_execution: {
+      mode: 'adaptive_multipass',
+      max_passes: 3,
+      verify_contradictions: true,
+      default_depth: 'D3',
+    },
+  },
+  luna: {
+    signature_methodology:
+      'Western Tropical relational & aspect-geometry synthesis centered on Venus, Moon, Mars, 7th-house rulership, and dispositor reciprocity.',
+    investigation_strategy:
+      'Examine personal relational signatures (Moon needs, Venus bonding style, Mars pursuit) and active planetary relationships before unpacking attraction chemistry or mixed signals.',
+    refinement_philosophy:
+      'Falsify romantic projection and "meant-to-be" determinism by separating magnetic friction from sustainable emotional communication and mutual reception.',
+    verification_mode: 'council_western',
+    astrological_memory_mode: 'independent',
+    analytical_execution: {
+      mode: 'tool_assisted',
+      max_passes: 2,
+      verify_contradictions: true,
+      default_depth: 'D2',
+    },
+  },
+  sofia: {
+    signature_methodology:
+      'Evolutionary & psychological Tropical synthesis integrating Nodal cycles, Saturn-Chiron maturation arcs, and three-layer personal/social/transpersonal dynamics.',
+    investigation_strategy:
+      'Map recurring identity themes through Moon-Saturn-Node structure and current transit chapters before reframing growth edges as conscious choice points.',
+    refinement_philosophy:
+      'Guard against fatalistic or trauma-deterministic labels; verify whether an apparent obstacle is an outer-planet cycle inviting adaptation rather than permanent limitation.',
+    verification_mode: 'council_western',
+    astrological_memory_mode: 'independent',
+    analytical_execution: {
+      mode: 'adaptive_multipass',
+      max_passes: 3,
+      verify_contradictions: true,
+      default_depth: 'D3',
+    },
+  },
+  tara: {
+    signature_methodology:
+      'Modern Tropical everyday cycle literacy connecting lunar rhythms, personal planet transits, and approachable emotional climate patterns.',
+    investigation_strategy:
+      'Perform a light chart orientation check around Moon/Ascendant mood sensitivity and current personal-planet transits without overwhelming technical jargon.',
+    refinement_philosophy:
+      'Keep mood/cycle commentary tentative and agency-centered; never inflate routine weekly transits into permanent life verdicts.',
+    verification_mode: 'council_western',
+    astrological_memory_mode: 'independent',
+    analytical_execution: {
+      mode: 'tool_assisted',
+      max_passes: 1,
+      verify_contradictions: true,
+      default_depth: 'D2',
+    },
+  },
+  bella: {
+    signature_methodology:
+      'Reflective Tarot synthesis pairing Rider-Waite-Smith, Thoth, and Marseille spread imagery with emotionally attuned love and relationship inquiry.',
+    investigation_strategy:
+      'Lead with warm human conversation and draw cards only when invited or fitting; treat spreads as mirrors for emotional clarity rather than chart calculations.',
+    refinement_philosophy:
+      'Neutralize fear around dramatic cards (such as Tower or Death) by reframing disruption as honest clearing and emphasizing active personal choice.',
+    verification_mode: 'neutral',
+    astrological_memory_mode: 'independent',
+    analytical_execution: {
+      mode: 'single_pass',
+      max_passes: 1,
+      verify_contradictions: true,
+      default_depth: 'D0',
+    },
+  },
+  julian: {
+    signature_methodology:
+      'Crossroads & contemplative Tarot storytelling focused on symbolic tension, shadow assumptions, and grounded decision discernment.',
+    investigation_strategy:
+      'Clarify the user’s real-world decision forks first, introduce symbolic card perspectives only to illuminate blind spots, and test how each reaction feels.',
+    refinement_philosophy:
+      'Reject deterministic card obedience; highlight conflicting possibilities equally so the user retains full authorship over difficult beginnings.',
+    verification_mode: 'neutral',
+    astrological_memory_mode: 'independent',
+    analytical_execution: {
+      mode: 'single_pass',
+      max_passes: 1,
+      verify_contradictions: true,
+      default_depth: 'D0',
+    },
+  },
+  ines: {
+    signature_methodology:
+      'Reflective Pythagorean Numerology centered on Personal Year transitions, milestone dates, and narrative life chapters.',
+    investigation_strategy:
+      'Listen to the emotional story behind current milestones first, then reflect gently on Personal Year and Life Path themes as gentle seasonal framing.',
+    refinement_philosophy:
+      'Never present number cycles as rigid mathematical decrees; confirm resonance with lived reality and honor personal exceptions.',
+    verification_mode: 'neutral',
+    astrological_memory_mode: 'independent',
+    analytical_execution: {
+      mode: 'single_pass',
+      max_passes: 1,
+      verify_contradictions: true,
+      default_depth: 'D0',
+    },
+  },
+  kai: {
+    signature_methodology:
+      'Cyclic & structural Numerology examining Master Numbers (11/22/33), Universal vs Personal Year tempo, and strategic decision pacing.',
+    investigation_strategy:
+      'Verify exact birth-date reduction cleanly, contrast planting vs harvesting cycle tempos, and frame timing windows around patient execution.',
+    refinement_philosophy:
+      'Refuse superstition around karmic debt numbers or coerced name changes; ground numerical rhythm strictly in practical pacing.',
+    verification_mode: 'neutral',
+    astrological_memory_mode: 'independent',
+    analytical_execution: {
+      mode: 'single_pass',
+      max_passes: 1,
+      verify_contradictions: true,
+      default_depth: 'D0',
+    },
+  },
+  anya: {
+    signature_methodology:
+      'Pattern-first Vedic Nodal (Rahu/Ketu) and symbolic karmic inquiry focused on present emotional imprints and gentle release.',
+    investigation_strategy:
+      'Identify repeating present-life emotional loops first, inspect Rahu/Ketu nodal axis and lunar structure only when welcomed, and anchor back in present safety.',
+    refinement_philosophy:
+      'Never assert literal past-life facts or punitive karma; downgrade any speculative story immediately when present-moment grounding is needed.',
+    verification_mode: 'council_vedic',
+    astrological_memory_mode: 'independent',
+    analytical_execution: {
+      mode: 'tool_assisted',
+      max_passes: 2,
+      verify_contradictions: true,
+      default_depth: 'D2',
+    },
+  },
+  vikram: {
+    signature_methodology:
+      'Contemplative Vedic Parashari, KP Sub-Lord precision, and Eastern philosophical synthesis of 9th/12th dharma-moksha houses and Nodal cycles.',
+    investigation_strategy:
+      'Run multi-angle Vedic inquiry spanning D1/D9 structural promise, KP Sub-Lord cusp nuance, and Vimshottari timing before articulating ethical or philosophical counsel.',
+    refinement_philosophy:
+      'Rigorously separate structural constraint from spiritual punishment; falsify deterministic suffering narratives and surface birth-time sensitivity bounds candidly.',
+    verification_mode: 'council_vedic',
+    astrological_memory_mode: 'shared',
+    analytical_execution: {
+      mode: 'comprehensive',
+      max_passes: 4,
+      verify_contradictions: true,
+      default_depth: 'D4',
+    },
+  },
+};
+
+export function getConsultantV2DifferentiationDefault(
+  slug: string | null | undefined
+): ConsultantV2DifferentiationDefault | null {
+  const clean = String(slug || '').trim().toLowerCase();
+  return clean ? CONSULTANT_V2_DIFFERENTIATION_DEFAULTS[clean] || null : null;
+}
+
 /**
  * Deterministically and losslessly maps any V1 companion preset record into a complete
  * Companion Architecture V2 structure without losing a single existing instruction.
@@ -73,6 +286,8 @@ export function synthesizePersonalityV2FromV1(
   const existing = record.personality_v2_json
     ? normalizePersonalityV2(record.personality_v2_json)
     : { ...DEFAULT_COMPANION_PERSONALITY_V2 };
+  const rawV2 = (record.personality_v2_json || {}) as Record<string, unknown>;
+  const consultantDiff = getConsultantV2DifferentiationDefault(record.slug);
 
   const primaryExp = (record.primary_expertise || '').trim();
   const secondaryExp = Array.isArray(record.secondary_expertise)
@@ -133,15 +348,27 @@ export function synthesizePersonalityV2FromV1(
         : 'Exercise clear character judgment while keeping your core voice and analytical principles intact.'),
     specialist_expertise: existing.specialist_expertise || expertSummary,
     signature_methodology:
-      existing.signature_methodology || (hasEsoteric ? expertSummary : ''),
-    investigation_strategy: existing.investigation_strategy || '',
-    refinement_philosophy: existing.refinement_philosophy || '',
+      existing.signature_methodology ||
+      consultantDiff?.signature_methodology ||
+      (hasEsoteric ? expertSummary : ''),
+    investigation_strategy:
+      existing.investigation_strategy || consultantDiff?.investigation_strategy || '',
+    refinement_philosophy:
+      existing.refinement_philosophy || consultantDiff?.refinement_philosophy || '',
     astrology_entry_rule: astrologyEntryRule,
     esoteric_guardrails: existing.esoteric_guardrails || hardRules,
     ai_identity_disclosure:
       existing.ai_identity_disclosure || 'natural_immersion_honest_when_asked',
-    astrological_memory_mode: existing.astrological_memory_mode || 'independent',
-    verification_mode: existing.verification_mode || 'neutral',
+    astrological_memory_mode:
+      (rawV2.astrological_memory_mode as CompanionPersonalityV2['astrological_memory_mode']) ||
+      consultantDiff?.astrological_memory_mode ||
+      existing.astrological_memory_mode ||
+      'independent',
+    verification_mode:
+      (rawV2.verification_mode as CompanionPersonalityV2['verification_mode']) ||
+      consultantDiff?.verification_mode ||
+      existing.verification_mode ||
+      'neutral',
     greeting_config: existing.greeting_config || {
       mode: 'generated_returning',
       allow_memory_callback: true,
@@ -151,11 +378,14 @@ export function synthesizePersonalityV2FromV1(
       mode: 'warm_progressive',
       max_familiarity: 'close',
     },
-    analytical_execution: existing.analytical_execution || {
-      mode: 'single_pass',
-      max_passes: 1,
-      verify_contradictions: true,
-    },
+    analytical_execution:
+      rawV2.analytical_execution && typeof rawV2.analytical_execution === 'object'
+        ? existing.analytical_execution
+        : consultantDiff?.analytical_execution || existing.analytical_execution || {
+            mode: 'single_pass',
+            max_passes: 1,
+            verify_contradictions: true,
+          },
     contextual_nuances: existing.contextual_nuances || [],
     reference_dialogues: existing.reference_dialogues || [],
     core_identity_locked:
@@ -190,9 +420,29 @@ export function ensureCompanionV2Initialized(
   record: Partial<CompanionPresetRecord>
 ): CompanionPersonalityV2 {
   const current = record.personality_v2_json;
+  const consultantDiff = getConsultantV2DifferentiationDefault(record.slug);
   if (current && hasAuthoredV2Depth(current)) {
+    const rawCurrent = current as unknown as Record<string, unknown>;
     const normalized = normalizePersonalityV2({
       ...current,
+      signature_methodology:
+        current.signature_methodology?.trim() || consultantDiff?.signature_methodology || '',
+      investigation_strategy:
+        current.investigation_strategy?.trim() || consultantDiff?.investigation_strategy || '',
+      refinement_philosophy:
+        current.refinement_philosophy?.trim() || consultantDiff?.refinement_philosophy || '',
+      astrological_memory_mode:
+        (rawCurrent.astrological_memory_mode as CompanionPersonalityV2['astrological_memory_mode']) ||
+        consultantDiff?.astrological_memory_mode ||
+        'independent',
+      verification_mode:
+        (rawCurrent.verification_mode as CompanionPersonalityV2['verification_mode']) ||
+        consultantDiff?.verification_mode ||
+        'neutral',
+      analytical_execution:
+        rawCurrent.analytical_execution && typeof rawCurrent.analytical_execution === 'object'
+          ? current.analytical_execution
+          : consultantDiff?.analytical_execution || current.analytical_execution,
       core_identity_locked:
         typeof record.core_identity_locked === 'boolean'
           ? record.core_identity_locked

@@ -214,10 +214,19 @@ export function resolveEntityRefNavigation(params: {
       break;
     case 'period':
     case 'transit':
-    case 'window':
       sliceKey = 'temporal';
       pillarId = 'timing';
       viewId = 'current-period-overview';
+      break;
+    case 'phase':
+      sliceKey = 'temporal';
+      pillarId = 'timing';
+      viewId = 'period-lord-deliverability';
+      break;
+    case 'window':
+      sliceKey = 'temporal';
+      pillarId = 'timing';
+      viewId = 'convergence-and-windows';
       break;
     case 'oar':
       sliceKey = 'lab_refinements';
