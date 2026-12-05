@@ -15,6 +15,7 @@ import FlagshipHomePage from './components/landing/FlagshipHomePage';
 import HomeLandingPage from './components/landing/HomeLandingPage';
 import Home22CopyLandingPage from './components/Home22CopyLandingPage';
 import TypographyWorkspacePage from './components/TypographyWorkspacePage';
+import BannerStyleTestPage from './components/landing/BannerStyleTestPage';
 import {
   applyDisplayFontToDocument,
   DEFAULT_DISPLAY_PRESET_ID,
@@ -144,6 +145,10 @@ const App: React.FC = () => {
 
   if (location.pathname === '/font-lab' || location.pathname === '/typography-workspace') {
     return <TypographyWorkspacePage />;
+  }
+
+  if (location.pathname === '/banner-test') {
+    return <BannerStyleTestPage />;
   }
 
   if (!siteUnlocked) {

@@ -165,38 +165,47 @@ const NAVAGRAHA_MARKERS = [
   { glyph: '\u260B\uFE0E', angle: 338 },
 ] as const;
 
+const mapShowcaseMenuItem = (item: (typeof PLATFORM_SHOWCASE_ITEMS)[number]) => ({
+  id: item.id,
+  label: item.menuLabel,
+  icon: item.menuIcon,
+});
+
 const getShowcaseItemsByIds = (ids: string[]) =>
   ids
     .map((id) => PLATFORM_SHOWCASE_ITEMS.find((item) => item.id === id))
     .filter((item): item is (typeof PLATFORM_SHOWCASE_ITEMS)[number] => Boolean(item))
-    .map((item) => ({
-      id: item.id,
-      label: item.menuLabel,
-      icon: item.menuIcon,
-    }));
+    .map(mapShowcaseMenuItem);
 
-const CHART_INTELLIGENCE_MENU_ITEMS = getShowcaseItemsByIds([
-  'chart_structure',
-  'chart_potential',
-  'planetary_interactions',
-  'analytical_exploration',
-  'analytical_integrity',
-  'pathways_outcomes',
-  'life_domains',
-  'planetary_activation',
-  'timing_intelligence',
-  'multiple_perspectives',
-]);
+const CHART_INTELLIGENCE_MENU_ITEMS = PLATFORM_SHOWCASE_ITEMS.filter(
+  (item) => item.menuGroup === 'CHART INTELLIGENCE'
+).map(mapShowcaseMenuItem);
 
-const AI_CONSULTATIONS_MENU_ITEMS = getShowcaseItemsByIds([
-  'ai_astrologers',
-  'ai_consultations',
-  'daily_guidance',
-  'chat_demos',
-]);
+const CHART_INTELLIGENCE_MIDPOINT = Math.ceil(CHART_INTELLIGENCE_MENU_ITEMS.length / 2);
+const CHART_INTELLIGENCE_LEFT_COL = CHART_INTELLIGENCE_MENU_ITEMS.slice(
+  0,
+  CHART_INTELLIGENCE_MIDPOINT
+);
+const CHART_INTELLIGENCE_RIGHT_COL = CHART_INTELLIGENCE_MENU_ITEMS.slice(
+  CHART_INTELLIGENCE_MIDPOINT
+);
+
+const PERSONAL_GUIDANCE_MENU_ITEMS = PLATFORM_SHOWCASE_ITEMS.filter(
+  (item) => item.menuGroup === 'PERSONAL GUIDANCE'
+).map(mapShowcaseMenuItem);
+
+const PERSONAL_GUIDANCE_MIDPOINT = Math.ceil(PERSONAL_GUIDANCE_MENU_ITEMS.length / 2);
+const PERSONAL_GUIDANCE_LEFT_COL = PERSONAL_GUIDANCE_MENU_ITEMS.slice(
+  0,
+  PERSONAL_GUIDANCE_MIDPOINT
+);
+const PERSONAL_GUIDANCE_RIGHT_COL = PERSONAL_GUIDANCE_MENU_ITEMS.slice(
+  PERSONAL_GUIDANCE_MIDPOINT
+);
 
 const HOW_TO_USE_MENU_ITEMS = getShowcaseItemsByIds([
-  'personal_use',
+  'overview',
+  'personal_workspace',
   'professional_use',
 ]);
 
@@ -468,6 +477,10 @@ interface ObjectionComparisonTab {
     competitor: string;
     cosmicCouncil: string;
   }>;
+  deepComparisonJump?: {
+    itemId: string;
+    label: string;
+  };
 }
 
 const COMPARISON_MENU_ICONS: Record<ObjectionComparisonTabId, ShowcaseIconKey> = {
@@ -579,6 +592,10 @@ const OBJECTION_COMPARISON_TABS: readonly ObjectionComparisonTab[] = [
         cosmicCouncil: 'Astrology-focused consultation experience',
       },
     ],
+    deepComparisonJump: {
+      itemId: 'vs_chatgpt_claude',
+      label: 'See full 14-point comparison',
+    },
   },
   {
     id: 'apps',
@@ -630,6 +647,10 @@ const OBJECTION_COMPARISON_TABS: readonly ObjectionComparisonTab[] = [
         cosmicCouncil: 'Integrated analytical workspace',
       },
     ],
+    deepComparisonJump: {
+      itemId: 'vs_professional_software',
+      label: 'Compare with JHora, Parashara’s Light, Kala & Solar Fire',
+    },
   },
   {
     id: 'paid',
@@ -805,7 +826,7 @@ const ConsultationBenefitIcon: React.FC<{ index: number }> = ({ index }) => {
 
 type NavDropdownId =
   | 'chart_intelligence'
-  | 'ai_consultations'
+  | 'personal_guidance'
   | 'how_to_use'
   | 'compare';
 
@@ -910,19 +931,19 @@ const Home22CopyLandingPage: React.FC<Home22CopyLandingPageProps> = () => {
           </Link>
 
           {/* Zone 2: Clean Single-Line Nav Links */}
-          <nav ref={navRef} className="hidden lg:flex items-center gap-4 xl:gap-6">
+          <nav ref={navRef} className="hidden lg:flex items-center gap-3 xl:gap-5 2xl:gap-6">
             <Link
               to="/"
               onClick={() => {
                 setOpenNavDropdown(null);
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               }}
-              className="text-[14px] xl:text-[15px] font-bold transition-colors duration-200 whitespace-nowrap shrink-0 py-1 border-b text-[#1F2229] border-[#1F2229]/70"
+              className="text-[13px] xl:text-[14.5px] font-bold transition-colors duration-200 whitespace-nowrap shrink-0 py-1 border-b text-[#1F2229] border-[#1F2229]/70"
             >
               Home
             </Link>
 
-            {/* Chart Intelligence Hover Dropdown */}
+            {/* Chart Intelligence Hover Dropdown (20 items, 2-column editorial panel) */}
             <div
               className="relative"
               onMouseEnter={() => handleDropdownMouseEnter('chart_intelligence')}
@@ -937,7 +958,7 @@ const Home22CopyLandingPage: React.FC<Home22CopyLandingPageProps> = () => {
                     prev === 'chart_intelligence' ? null : 'chart_intelligence'
                   )
                 }
-                className={`inline-flex items-center gap-1 text-[14px] xl:text-[15px] font-bold transition-colors duration-200 whitespace-nowrap shrink-0 py-1 border-b cursor-pointer ${
+                className={`inline-flex items-center gap-1 text-[13px] xl:text-[14.5px] font-bold transition-colors duration-200 whitespace-nowrap shrink-0 py-1 border-b cursor-pointer ${
                   openNavDropdown === 'chart_intelligence'
                     ? 'text-[#1F2229] border-[#1F2229]/60'
                     : 'text-[#3D3830] hover:text-[#1F2229] border-transparent hover:border-[#1F2229]/50'
@@ -956,73 +977,173 @@ const Home22CopyLandingPage: React.FC<Home22CopyLandingPageProps> = () => {
                   <div
                     role="menu"
                     aria-label="Chart Intelligence"
-                    className="w-64 rounded-2xl border border-[#3D3830]/12 bg-[#FDFBF7] p-1.5 shadow-[0_18px_40px_-14px_rgba(61,56,48,0.28)] animate-cc-drawer-in"
+                    className="w-[540px] max-w-[calc(100vw-2rem)] max-h-[75vh] overflow-y-auto rounded-2xl border border-[#3D3830]/12 bg-[#FDFBF7] p-2.5 shadow-[0_18px_40px_-14px_rgba(61,56,48,0.28)] animate-cc-drawer-in"
                   >
-                    {CHART_INTELLIGENCE_MENU_ITEMS.map((item) => (
-                      <button
-                        key={item.id}
-                        type="button"
-                        role="menuitem"
-                        onClick={() => jumpToShowcaseItem(item.id)}
-                        className="w-full text-left rounded-xl px-3.5 py-2 text-xs font-bold text-[#5C5449] hover:bg-[#F1ECE3] hover:text-[#3D3830] transition-colors cursor-pointer flex items-center gap-2.5"
-                      >
-                        {renderShowcaseIcon(item.icon, 'h-3.5 w-3.5 shrink-0 text-[#8B7355]')}
-                        <span>{item.label}</span>
-                      </button>
-                    ))}
+                    <div className="px-2.5 pb-2 mb-1.5 border-b border-[#3D3830]/10">
+                      <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#8B8275]">
+                        Chart Intelligence
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-x-2">
+                      <div className="space-y-0.5">
+                        {CHART_INTELLIGENCE_LEFT_COL.map((item) => (
+                          <button
+                            key={item.id}
+                            type="button"
+                            role="menuitem"
+                            onClick={() => jumpToShowcaseItem(item.id)}
+                            className="w-full text-left rounded-xl px-2.5 py-2 text-xs font-semibold text-[#5C5449] hover:bg-[#F1ECE3] hover:text-[#3D3830] transition-colors cursor-pointer flex items-center gap-2.5"
+                          >
+                            {renderShowcaseIcon(item.icon, 'h-3.5 w-3.5 shrink-0 text-[#8B7355]')}
+                            <span className="leading-snug">{item.label}</span>
+                          </button>
+                        ))}
+                      </div>
+                      <div className="space-y-0.5">
+                        {CHART_INTELLIGENCE_RIGHT_COL.map((item) => {
+                          const isComparison = item.id === 'vs_professional_software';
+                          return (
+                            <div
+                              key={item.id}
+                              className={
+                                isComparison
+                                  ? 'mt-1 pt-1.5 border-t border-[#3D3830]/12'
+                                  : undefined
+                              }
+                            >
+                              <button
+                                type="button"
+                                role="menuitem"
+                                onClick={() => jumpToShowcaseItem(item.id)}
+                                className={`w-full text-left rounded-xl px-2.5 py-2 text-xs font-semibold transition-colors cursor-pointer flex items-center justify-between gap-2 ${
+                                  isComparison
+                                    ? 'bg-[#F1ECE3]/75 text-[#3D3830] hover:bg-[#EAE3D7]'
+                                    : 'text-[#5C5449] hover:bg-[#F1ECE3] hover:text-[#3D3830]'
+                                }`}
+                              >
+                                <span className="flex items-center gap-2.5 min-w-0">
+                                  {renderShowcaseIcon(
+                                    item.icon,
+                                    `h-3.5 w-3.5 shrink-0 ${
+                                      isComparison ? 'text-[#B8965A]' : 'text-[#8B7355]'
+                                    }`
+                                  )}
+                                  <span className="leading-snug">{item.label}</span>
+                                </span>
+                                {isComparison && (
+                                  <span className="font-mono text-[9px] uppercase tracking-[0.08em] text-[#8B7355] shrink-0">
+                                    Matrix
+                                  </span>
+                                )}
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
                   </div>
                 </div>
               )}
             </div>
 
-            {/* AI Hover Dropdown */}
+            {/* Personal Guidance Hover Dropdown (12 items, 2-column compact panel) */}
             <div
               className="relative"
-              onMouseEnter={() => handleDropdownMouseEnter('ai_consultations')}
-              onMouseLeave={() => handleDropdownMouseLeave('ai_consultations')}
+              onMouseEnter={() => handleDropdownMouseEnter('personal_guidance')}
+              onMouseLeave={() => handleDropdownMouseLeave('personal_guidance')}
             >
               <button
                 type="button"
-                aria-expanded={openNavDropdown === 'ai_consultations'}
+                aria-expanded={openNavDropdown === 'personal_guidance'}
                 aria-haspopup="menu"
                 onClick={() =>
                   setOpenNavDropdown((prev) =>
-                    prev === 'ai_consultations' ? null : 'ai_consultations'
+                    prev === 'personal_guidance' ? null : 'personal_guidance'
                   )
                 }
-                className={`inline-flex items-center gap-1 text-[14px] xl:text-[15px] font-bold transition-colors duration-200 whitespace-nowrap shrink-0 py-1 border-b cursor-pointer ${
-                  openNavDropdown === 'ai_consultations'
+                className={`inline-flex items-center gap-1 text-[13px] xl:text-[14.5px] font-bold transition-colors duration-200 whitespace-nowrap shrink-0 py-1 border-b cursor-pointer ${
+                  openNavDropdown === 'personal_guidance'
                     ? 'text-[#1F2229] border-[#1F2229]/60'
                     : 'text-[#3D3830] hover:text-[#1F2229] border-transparent hover:border-[#1F2229]/50'
                 }`}
               >
-                <span>AI</span>
+                <span>Personal Guidance</span>
                 <ChevronDown
                   className={`h-3.5 w-3.5 transition-transform duration-200 ${
-                    openNavDropdown === 'ai_consultations' ? 'rotate-180' : ''
+                    openNavDropdown === 'personal_guidance' ? 'rotate-180' : ''
                   }`}
                 />
               </button>
 
-              {openNavDropdown === 'ai_consultations' && (
+              {openNavDropdown === 'personal_guidance' && (
                 <div className="absolute left-0 top-full pt-2.5 z-50">
                   <div
                     role="menu"
-                    aria-label="AI"
-                    className="w-60 rounded-2xl border border-[#3D3830]/12 bg-[#FDFBF7] p-1.5 shadow-[0_18px_40px_-14px_rgba(61,56,48,0.28)] animate-cc-drawer-in"
+                    aria-label="Personal Guidance"
+                    className="w-[460px] max-w-[calc(100vw-2rem)] max-h-[75vh] overflow-y-auto rounded-2xl border border-[#3D3830]/12 bg-[#FDFBF7] p-2.5 shadow-[0_18px_40px_-14px_rgba(61,56,48,0.28)] animate-cc-drawer-in"
                   >
-                    {AI_CONSULTATIONS_MENU_ITEMS.map((item) => (
-                      <button
-                        key={item.id}
-                        type="button"
-                        role="menuitem"
-                        onClick={() => jumpToShowcaseItem(item.id)}
-                        className="w-full text-left rounded-xl px-3.5 py-2.5 text-xs font-bold text-[#5C5449] hover:bg-[#F1ECE3] hover:text-[#3D3830] transition-colors cursor-pointer flex items-center gap-2.5"
-                      >
-                        {renderShowcaseIcon(item.icon, 'h-3.5 w-3.5 shrink-0 text-[#8B7355]')}
-                        <span>{item.label}</span>
-                      </button>
-                    ))}
+                    <div className="px-2.5 pb-2 mb-1.5 border-b border-[#3D3830]/10">
+                      <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#8B8275]">
+                        Personal Guidance
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-x-2">
+                      <div className="space-y-0.5">
+                        {PERSONAL_GUIDANCE_LEFT_COL.map((item) => (
+                          <button
+                            key={item.id}
+                            type="button"
+                            role="menuitem"
+                            onClick={() => jumpToShowcaseItem(item.id)}
+                            className="w-full text-left rounded-xl px-2.5 py-2 text-xs font-semibold text-[#5C5449] hover:bg-[#F1ECE3] hover:text-[#3D3830] transition-colors cursor-pointer flex items-center gap-2.5"
+                          >
+                            {renderShowcaseIcon(item.icon, 'h-3.5 w-3.5 shrink-0 text-[#8B7355]')}
+                            <span className="leading-snug">{item.label}</span>
+                          </button>
+                        ))}
+                      </div>
+                      <div className="space-y-0.5">
+                        {PERSONAL_GUIDANCE_RIGHT_COL.map((item) => {
+                          const isComparison = item.id === 'vs_chatgpt_claude';
+                          return (
+                            <div
+                              key={item.id}
+                              className={
+                                isComparison
+                                  ? 'mt-1 pt-1.5 border-t border-[#3D3830]/12'
+                                  : undefined
+                              }
+                            >
+                              <button
+                                type="button"
+                                role="menuitem"
+                                onClick={() => jumpToShowcaseItem(item.id)}
+                                className={`w-full text-left rounded-xl px-2.5 py-2 text-xs font-semibold transition-colors cursor-pointer flex items-center justify-between gap-2 ${
+                                  isComparison
+                                    ? 'bg-[#F1ECE3]/75 text-[#3D3830] hover:bg-[#EAE3D7]'
+                                    : 'text-[#5C5449] hover:bg-[#F1ECE3] hover:text-[#3D3830]'
+                                }`}
+                              >
+                                <span className="flex items-center gap-2.5 min-w-0">
+                                  {renderShowcaseIcon(
+                                    item.icon,
+                                    `h-3.5 w-3.5 shrink-0 ${
+                                      isComparison ? 'text-[#B8965A]' : 'text-[#8B7355]'
+                                    }`
+                                  )}
+                                  <span className="leading-snug">{item.label}</span>
+                                </span>
+                                {isComparison && (
+                                  <span className="font-mono text-[9px] uppercase tracking-[0.08em] text-[#8B7355] shrink-0">
+                                    14-pt
+                                  </span>
+                                )}
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
                   </div>
                 </div>
               )}
@@ -1041,7 +1162,7 @@ const Home22CopyLandingPage: React.FC<Home22CopyLandingPageProps> = () => {
                 onClick={() =>
                   setOpenNavDropdown((prev) => (prev === 'how_to_use' ? null : 'how_to_use'))
                 }
-                className={`inline-flex items-center gap-1 text-[14px] xl:text-[15px] font-bold transition-colors duration-200 whitespace-nowrap shrink-0 py-1 border-b cursor-pointer ${
+                className={`inline-flex items-center gap-1 text-[13px] xl:text-[14.5px] font-bold transition-colors duration-200 whitespace-nowrap shrink-0 py-1 border-b cursor-pointer ${
                   openNavDropdown === 'how_to_use'
                     ? 'text-[#1F2229] border-[#1F2229]/60'
                     : 'text-[#3D3830] hover:text-[#1F2229] border-transparent hover:border-[#1F2229]/50'
@@ -1092,7 +1213,7 @@ const Home22CopyLandingPage: React.FC<Home22CopyLandingPageProps> = () => {
                 onClick={() =>
                   setOpenNavDropdown((prev) => (prev === 'compare' ? null : 'compare'))
                 }
-                className={`inline-flex items-center gap-1 text-[14px] xl:text-[15px] font-bold transition-colors duration-200 whitespace-nowrap shrink-0 py-1 border-b cursor-pointer ${
+                className={`inline-flex items-center gap-1 text-[13px] xl:text-[14.5px] font-bold transition-colors duration-200 whitespace-nowrap shrink-0 py-1 border-b cursor-pointer ${
                   openNavDropdown === 'compare'
                     ? 'text-[#1F2229] border-[#1F2229]/60'
                     : 'text-[#3D3830] hover:text-[#1F2229] border-transparent hover:border-[#1F2229]/50'
@@ -1157,20 +1278,20 @@ const Home22CopyLandingPage: React.FC<Home22CopyLandingPageProps> = () => {
             <button
               type="button"
               onClick={() => scrollToSection('pricing')}
-              className="text-[14px] xl:text-[15px] font-bold text-[#3D3830] hover:text-[#1F2229] transition-colors duration-200 whitespace-nowrap shrink-0 py-1 border-b border-transparent hover:border-[#1F2229]/50 cursor-pointer"
+              className="text-[13px] xl:text-[14.5px] font-bold text-[#3D3830] hover:text-[#1F2229] transition-colors duration-200 whitespace-nowrap shrink-0 py-1 border-b border-transparent hover:border-[#1F2229]/50 cursor-pointer"
             >
               Pricing
             </button>
             <button
               type="button"
               onClick={() => scrollToSection('support')}
-              className="text-[14px] xl:text-[15px] font-bold text-[#3D3830] hover:text-[#1F2229] transition-colors duration-200 whitespace-nowrap shrink-0 py-1 border-b border-transparent hover:border-[#1F2229]/50 cursor-pointer"
+              className="text-[13px] xl:text-[14.5px] font-bold text-[#3D3830] hover:text-[#1F2229] transition-colors duration-200 whitespace-nowrap shrink-0 py-1 border-b border-transparent hover:border-[#1F2229]/50 cursor-pointer"
             >
               Support
             </button>
             <Link
               to="/home33"
-              className="text-[14px] xl:text-[15px] font-bold text-[#8B7355] hover:text-[#1F2229] transition-colors duration-200 whitespace-nowrap shrink-0 py-1 border-b border-transparent hover:border-[#8B7355]/60"
+              className="text-[13px] xl:text-[14.5px] font-bold text-[#8B7355] hover:text-[#1F2229] transition-colors duration-200 whitespace-nowrap shrink-0 py-1 border-b border-transparent hover:border-[#8B7355]/60"
             >
               Home33
             </Link>
@@ -1189,7 +1310,10 @@ const Home22CopyLandingPage: React.FC<Home22CopyLandingPageProps> = () => {
             <button
               type="button"
               aria-label="Open navigation menu"
-              onClick={() => setMobileMenuOpen((prev) => !prev)}
+              onClick={() => {
+                setMobileOpenAccordion(null);
+                setMobileMenuOpen((prev) => !prev);
+              }}
               className="lg:hidden inline-flex items-center justify-center rounded-full border border-[#3D3830]/15 bg-[#FDFBF7] p-2 text-[#3D3830] hover:bg-[#F1ECE3] active:scale-95 transition-all duration-200"
             >
               {mobileMenuOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
@@ -1200,68 +1324,145 @@ const Home22CopyLandingPage: React.FC<Home22CopyLandingPageProps> = () => {
         {/* Mobile & Tablet Dropdown Drawer */}
         {mobileMenuOpen && (
           <div className="lg:hidden mx-auto max-w-7xl mt-2 rounded-2xl bg-[#FDFBF7] border border-[#3D3830]/10 p-5 shadow-lg space-y-4 animate-cc-drawer-in max-h-[82vh] overflow-y-auto">
+            {/* Collapsible Showcase Accordions (closed by default on open) */}
+            <div className="space-y-2 border-b border-[#3D3830]/10 pb-3">
+              <div>
+                <button
+                  type="button"
+                  aria-expanded={mobileOpenAccordion === 'chart_intelligence'}
+                  onClick={() =>
+                    setMobileOpenAccordion((prev) =>
+                      prev === 'chart_intelligence' ? null : 'chart_intelligence'
+                    )
+                  }
+                  className="w-full flex items-center justify-between rounded-xl px-2 py-2.5 text-[15px] font-bold text-[#3D3830] hover:bg-[#F1ECE3]/60 transition-colors cursor-pointer"
+                >
+                  <span>Chart Intelligence</span>
+                  <ChevronDown
+                    className={`h-4 w-4 text-[#8B8275] transition-transform duration-200 ${
+                      mobileOpenAccordion === 'chart_intelligence' ? 'rotate-180' : ''
+                    }`}
+                  />
+                </button>
+                {mobileOpenAccordion === 'chart_intelligence' && (
+                  <div className="mt-1 rounded-xl border border-[#3D3830]/10 bg-[#F1ECE3]/70 p-2 max-h-72 overflow-y-auto space-y-0.5">
+                    {CHART_INTELLIGENCE_MENU_ITEMS.map((item) => {
+                      const isComparison = item.id === 'vs_professional_software';
+                      return (
+                        <div
+                          key={item.id}
+                          className={
+                            isComparison
+                              ? 'mt-1 pt-1.5 border-t border-[#3D3830]/12'
+                              : undefined
+                          }
+                        >
+                          <button
+                            type="button"
+                            onClick={() => jumpToShowcaseItem(item.id)}
+                            className={`w-full text-left rounded-lg px-3 py-2 min-h-[38px] text-xs font-semibold transition-colors flex items-center justify-between gap-2 ${
+                              isComparison
+                                ? 'bg-[#FDFBF7]/90 text-[#3D3830]'
+                                : 'text-[#5C5449] hover:bg-[#FDFBF7]/75 hover:text-[#3D3830]'
+                            }`}
+                          >
+                            <span className="flex items-center gap-2.5 min-w-0">
+                              {renderShowcaseIcon(
+                                item.icon,
+                                `h-3.5 w-3.5 shrink-0 ${
+                                  isComparison ? 'text-[#B8965A]' : 'text-[#8B7355]'
+                                }`
+                              )}
+                              <span>{item.label}</span>
+                            </span>
+                            {isComparison && (
+                              <span className="font-mono text-[9px] uppercase tracking-[0.08em] text-[#8B7355] shrink-0">
+                                Matrix
+                              </span>
+                            )}
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              <div>
+                <button
+                  type="button"
+                  aria-expanded={mobileOpenAccordion === 'personal_guidance'}
+                  onClick={() =>
+                    setMobileOpenAccordion((prev) =>
+                      prev === 'personal_guidance' ? null : 'personal_guidance'
+                    )
+                  }
+                  className="w-full flex items-center justify-between rounded-xl px-2 py-2.5 text-[15px] font-bold text-[#3D3830] hover:bg-[#F1ECE3]/60 transition-colors cursor-pointer"
+                >
+                  <span>Personal Guidance</span>
+                  <ChevronDown
+                    className={`h-4 w-4 text-[#8B8275] transition-transform duration-200 ${
+                      mobileOpenAccordion === 'personal_guidance' ? 'rotate-180' : ''
+                    }`}
+                  />
+                </button>
+                {mobileOpenAccordion === 'personal_guidance' && (
+                  <div className="mt-1 rounded-xl border border-[#3D3830]/10 bg-[#F1ECE3]/70 p-2 max-h-64 overflow-y-auto space-y-0.5">
+                    {PERSONAL_GUIDANCE_MENU_ITEMS.map((item) => {
+                      const isComparison = item.id === 'vs_chatgpt_claude';
+                      return (
+                        <div
+                          key={item.id}
+                          className={
+                            isComparison
+                              ? 'mt-1 pt-1.5 border-t border-[#3D3830]/12'
+                              : undefined
+                          }
+                        >
+                          <button
+                            type="button"
+                            onClick={() => jumpToShowcaseItem(item.id)}
+                            className={`w-full text-left rounded-lg px-3 py-2 min-h-[38px] text-xs font-semibold transition-colors flex items-center justify-between gap-2 ${
+                              isComparison
+                                ? 'bg-[#FDFBF7]/90 text-[#3D3830]'
+                                : 'text-[#5C5449] hover:bg-[#FDFBF7]/75 hover:text-[#3D3830]'
+                            }`}
+                          >
+                            <span className="flex items-center gap-2.5 min-w-0">
+                              {renderShowcaseIcon(
+                                item.icon,
+                                `h-3.5 w-3.5 shrink-0 ${
+                                  isComparison ? 'text-[#B8965A]' : 'text-[#8B7355]'
+                                }`
+                              )}
+                              <span>{item.label}</span>
+                            </span>
+                            {isComparison && (
+                              <span className="font-mono text-[9px] uppercase tracking-[0.08em] text-[#8B7355] shrink-0">
+                                14-pt
+                              </span>
+                            )}
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </div>
+
             <div className="grid grid-cols-2 gap-3 text-[15px]">
               <Link
                 to="/"
                 onClick={() => {
                   setMobileMenuOpen(false);
+                  setMobileOpenAccordion(null);
                   window.scrollTo({ top: 0, behavior: 'smooth' });
                 }}
                 className="text-left font-bold text-[#1F2229] py-1.5"
               >
                 Home
               </Link>
-              <button
-                type="button"
-                aria-expanded={mobileOpenAccordion === 'chart_intelligence'}
-                onClick={() =>
-                  setMobileOpenAccordion((prev) =>
-                    prev === 'chart_intelligence' ? null : 'chart_intelligence'
-                  )
-                }
-                className="inline-flex items-center gap-1.5 text-left font-bold text-[#3D3830] py-1.5"
-              >
-                <span>Chart Intelligence</span>
-                <ChevronDown
-                  className={`h-3.5 w-3.5 transition-transform duration-200 ${
-                    mobileOpenAccordion === 'chart_intelligence' ? 'rotate-180' : ''
-                  }`}
-                />
-              </button>
-
-              {mobileOpenAccordion === 'chart_intelligence' && (
-                <div className="col-span-2 rounded-xl border border-[#3D3830]/10 bg-[#F1ECE3]/70 p-2 space-y-1">
-                  {CHART_INTELLIGENCE_MENU_ITEMS.map((item) => (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => jumpToShowcaseItem(item.id)}
-                      className="w-full text-left rounded-lg px-3 py-2 text-xs font-bold text-[#5C5449] hover:bg-[#FDFBF7]/70 hover:text-[#3D3830] transition-colors flex items-center gap-2.5"
-                    >
-                      {renderShowcaseIcon(item.icon, 'h-3.5 w-3.5 shrink-0 text-[#8B7355]')}
-                      <span>{item.label}</span>
-                    </button>
-                  ))}
-                </div>
-              )}
-
-              <button
-                type="button"
-                aria-expanded={mobileOpenAccordion === 'ai_consultations'}
-                onClick={() =>
-                  setMobileOpenAccordion((prev) =>
-                    prev === 'ai_consultations' ? null : 'ai_consultations'
-                  )
-                }
-                className="inline-flex items-center gap-1.5 text-left font-bold text-[#3D3830] py-1.5"
-              >
-                <span>AI</span>
-                <ChevronDown
-                  className={`h-3.5 w-3.5 transition-transform duration-200 ${
-                    mobileOpenAccordion === 'ai_consultations' ? 'rotate-180' : ''
-                  }`}
-                />
-              </button>
               <button
                 type="button"
                 aria-expanded={mobileOpenAccordion === 'how_to_use'}
@@ -1279,22 +1480,6 @@ const Home22CopyLandingPage: React.FC<Home22CopyLandingPageProps> = () => {
                   }`}
                 />
               </button>
-
-              {mobileOpenAccordion === 'ai_consultations' && (
-                <div className="col-span-2 rounded-xl border border-[#3D3830]/10 bg-[#F1ECE3]/70 p-2 space-y-1">
-                  {AI_CONSULTATIONS_MENU_ITEMS.map((item) => (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => jumpToShowcaseItem(item.id)}
-                      className="w-full text-left rounded-lg px-3 py-2 text-xs font-bold text-[#5C5449] hover:bg-[#FDFBF7]/70 hover:text-[#3D3830] transition-colors flex items-center gap-2.5"
-                    >
-                      {renderShowcaseIcon(item.icon, 'h-3.5 w-3.5 shrink-0 text-[#8B7355]')}
-                      <span>{item.label}</span>
-                    </button>
-                  ))}
-                </div>
-              )}
 
               {mobileOpenAccordion === 'how_to_use' && (
                 <div className="col-span-2 rounded-xl border border-[#3D3830]/10 bg-[#F1ECE3]/70 p-2 space-y-1">
@@ -2278,6 +2463,28 @@ const Home22CopyLandingPage: React.FC<Home22CopyLandingPageProps> = () => {
                     <p className="text-xs sm:text-sm leading-relaxed text-[#9D9589]">
                       Conceptual architecture comparison. General-purpose AI can also use external astrological tools when configured to do so.
                     </p>
+                  </div>
+                )}
+
+                {activeObjectionComparison.deepComparisonJump && (
+                  <div className="pt-4 border-t border-white/10 flex flex-wrap items-center justify-end gap-3">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        jumpToShowcaseItem(activeObjectionComparison.deepComparisonJump!.itemId)
+                      }
+                      className="group inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium text-[#C9A769] hover:text-[#E2C890] transition-colors cursor-pointer"
+                    >
+                      <span className="underline decoration-[#C9A769]/45 underline-offset-4 group-hover:decoration-[#E2C890]">
+                        {activeObjectionComparison.deepComparisonJump.label}
+                      </span>
+                      <span
+                        aria-hidden="true"
+                        className="transition-transform duration-200 group-hover:translate-x-0.5"
+                      >
+                        &rarr;
+                      </span>
+                    </button>
                   </div>
                 )}
               </div>

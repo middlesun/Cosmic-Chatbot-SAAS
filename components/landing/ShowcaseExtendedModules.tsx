@@ -399,7 +399,7 @@ export const ShowcaseDailyGuidanceApps: React.FC = () => {
             to={`/app/apps/${encodeURIComponent(app.slug)}?preview=1`}
             className="group rounded-2xl border border-[#3D3830]/10 bg-[#FAF7F2] p-5 sm:p-6 flex flex-col items-start gap-4 transition-all duration-200 hover:border-[#B8965A]/50 hover:bg-[#F5EFE4]/75 hover:-translate-y-0.5"
           >
-            <span className="h-10 w-10 rounded-xl bg-[#EAE3D7]/85 border border-[#3D3830]/10 flex items-center justify-center text-[#7A6245] shrink-0 transition-colors group-hover:bg-[#1F2229] group-hover:text-[#F4EFE6]">
+            <span className="h-10 w-10 rounded-xl bg-[#EAE3D7]/80 border border-[#3D3830]/10 flex items-center justify-center text-[#7A6245] shrink-0 transition-colors group-hover:bg-[#4A433A] group-hover:text-[#FAF7F2]">
               {renderMiniAppIcon(app.iconKey, 'h-[18px] w-[18px]')}
             </span>
             <div className="space-y-1">
