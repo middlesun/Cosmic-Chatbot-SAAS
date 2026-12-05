@@ -1,23 +1,37 @@
-import { enrichCompiledChart, formatChartForLLM, type CompiledChartData } from '../services/chartCompiler';
+/**
+ * CosmicCouncil Deep Research Reports Worker (DEV20 Migration — Shared K01–K10 & T01–T08 Backend)
+ *
+ * Replaces legacy `profiles.chart_text_context` + `chartCompiler.ts` bypass with:
+ *  - Shared `AnalyticalToolkitGateway` progressive retrieval (`R0–R3`) + lazy V2 bridge
+ *  - `K10` / `T08` temporal adjudication (`refineInvestigation` TMR 16-op, 3 robust cores,
+ *    precision ceiling, 8D uncertainty, zero fabricated probabilities)
+ *  - Preserved multi-pass synthesis, atomic credit refunds on failure, PDF generation,
+ *    Resend notification email, and `EntityRef` + `chartVersion` Report-to-Chat handoff
+ *  - Clean dependency-injection support (`processReportOrderWithDeps`) for offline E2E verification
+ */
+
+import { scheduleBackgroundTask } from '../lib/backgroundTask';
+import { logger } from '../lib/logger';
 import { getSupabaseAdmin } from '../lib/supabaseAdmin';
-import { getOrFetchDailyTransits, isAstrologyApiConfigured } from '../services/astrologyApi';
+import { K08_DOMAIN_IDS, type K08DomainId } from '../services/analyticalKernel';
 import {
-  countWords,
-  generateFollowUpQuestions,
-} from '../services/geminiOrchestrator';
+  createAnalyticalToolkitGateway,
+  FROZEN_ENTITY_REF_CONTRACT_VERSION,
+  type AnalyticalToolResponse,
+  type EntityRef,
+  type ToolkitProfileRepository,
+} from '../services/analyticalToolkit';
+import { getOrFetchDailyTransits, isAstrologyApiConfigured } from '../services/astrologyApi';
+import { countWords, generateFollowUpQuestions } from '../services/geminiOrchestrator';
 import {
   createOpenRouterCompletion,
   getConsultationModel,
   isOpenRouterConfiguredAsync,
 } from '../services/openrouter';
+import { createSupabaseToolkitRepository } from '../services/orchestration/supabaseToolkitRepo';
+import { getActiveRecipeBySlug, getResolvedOpenRouterRuntime } from '../services/platformSettings';
 import { CORE_COUNCIL_CONSTITUTION, resolvePromptModules } from '../services/promptDefaults';
-import {
-  getActiveRecipeBySlug,
-  getResolvedOpenRouterRuntime,
-} from '../services/platformSettings';
 import type { ReportPromptStep } from '../services/reportDefaults';
-import { scheduleBackgroundTask } from '../lib/backgroundTask';
-import { logger } from '../lib/logger';
 
 export interface StepOutputRecord {
   stepNumber: number;
@@ -25,6 +39,131 @@ export interface StepOutputRecord {
   content: string;
   completedAt: string;
 }
+
+export interface ReportOrderRecord {
+  id: string;
+  user_id: string;
+  profile_id: string;
+  report_catalog_id: string;
+  astrology_mode?: string | null;
+  user_questions?: string | null;
+  credits_charged: number;
+  status: string;
+  progress_step?: string | null;
+  linked_conversation_id?: string | null;
+  created_at?: string;
+}
+
+export interface ReportProfileRecord {
+  id: string;
+  user_id?: string;
+  name: string;
+  short_name?: string | null;
+  is_default?: boolean | null;
+  birth_date: string;
+  birth_time: string;
+  birth_city: string;
+  birth_state?: string | null;
+  birth_country: string;
+  latitude?: number | string | null;
+  longitude?: number | string | null;
+  timezone_offset?: number | string | null;
+  is_activated?: boolean | null;
+  updated_at?: string | null;
+  chart_json?: Record<string, unknown> | null;
+  chart_text_context?: string | null;
+}
+
+export interface ReportCatalogRecord {
+  id: string;
+  name: string;
+  category: string;
+  prompt_chain_json?: unknown;
+  model_id?: string | null;
+}
+
+export interface ReportUserRecord {
+  id: string;
+  email?: string | null;
+  full_name?: string | null;
+  default_language?: string | null;
+}
+
+export interface ReportAnalyticalDossierContext {
+  sourcePipeline: 'shared_analytical_toolkit_k10_t08' | 'legacy_text_emergency_fallback';
+  targetDomain: K08DomainId;
+  chartVersion: string;
+  k10Hash: string | null;
+  t08Hash: string | null;
+  conclusionClass: string | null;
+  precisionCeiling: string | null;
+  toolCallsExecuted: string[];
+  entityCitations: EntityRef[];
+  structuredEvidenceBriefMarkdown: string;
+  provenanceNotices: string[];
+}
+
+export interface ReportWorkerPersistenceAdapter {
+  isLlmConfigured(): Promise<boolean>;
+  getOrder(orderId: string): Promise<ReportOrderRecord | null>;
+  getProfile(profileId: string): Promise<ReportProfileRecord | null>;
+  getCatalogItem(catalogId: string): Promise<ReportCatalogRecord | null>;
+  getUser(userId: string): Promise<ReportUserRecord | null>;
+  updateOrder(orderId: string, fields: Record<string, unknown>): Promise<void>;
+  refundCredits(params: { userId: string; amount: number; orderId: string }): Promise<void>;
+  getToolkitRepository(profile: ReportProfileRecord): ToolkitProfileRepository;
+  getTransitsText(mode: 'vedic' | 'western'): Promise<string>;
+  getRuntimeConfig(): Promise<{ consultationModel: string; reportPassMaxTokens: number }>;
+  resolveRecipe(slug: string): Promise<{ model_id?: string | null; steps_json?: Array<{ enabled?: boolean; prompt_slug?: string; inline_override?: string | null }> } | null>;
+  resolvePromptBodies(slugs: string[]): Promise<Record<string, string>>;
+  completeLlmPass(params: {
+    model: string;
+    maxTokens: number;
+    system: string;
+    prompt: string;
+  }): Promise<string>;
+  generateFollowups(params: {
+    userQuestion: string;
+    assistantAnswer: string;
+    languageSlug: string;
+  }): Promise<string[]>;
+  buildAndUploadPdf(params: {
+    orderId: string;
+    userId: string;
+    reportTitle: string;
+    category: string;
+    profileName: string;
+    birthSummary: string;
+    finalMarkdown: string;
+  }): Promise<void>;
+  createReportFollowupConversation(params: {
+    userId: string;
+    profileId: string;
+    orderId: string;
+    title: string;
+    introMarkdown: string;
+    wordCount: number;
+    expertUsed: string;
+    languageUsed: string;
+    followups: string[];
+    suggestionsPayload: Record<string, unknown>;
+  }): Promise<string | null>;
+  sendReadyEmail(params: {
+    to: string;
+    name?: string | null;
+    reportTitle: string;
+    profileName: string;
+    appUrl: string;
+  }): Promise<void>;
+}
+
+const REPORT_ORDER_COLUMNS =
+  'id, user_id, profile_id, report_catalog_id, astrology_mode, user_questions, credits_charged, status, progress_step, linked_conversation_id, created_at';
+const REPORT_ORDER_COLUMNS_LEGACY =
+  'id, user_id, profile_id, report_catalog_id, user_questions, credits_charged, status, progress_step, linked_conversation_id, created_at';
+const REPORT_PROFILE_COLUMNS =
+  'id, user_id, name, short_name, is_default, birth_date, birth_time, birth_city, birth_state, birth_country, latitude, longitude, timezone_offset, is_activated, updated_at, chart_json';
+const REPORT_CATALOG_COLUMNS = 'id, name, category, prompt_chain_json, model_id';
 
 const activeWorkers = new Set<string>();
 
@@ -45,80 +184,527 @@ export function enqueueReportOrder(
   });
 }
 
-async function processReportOrder(
-  orderId: string,
-  appOrigin?: string,
-  passedMode?: 'vedic' | 'western'
-): Promise<void> {
-  const supabaseAdmin = getSupabaseAdmin();
-  if (!supabaseAdmin) return;
+export function inferReportTargetDomain(reportName: string, category: string): K08DomainId {
+  const hay = `${reportName} ${category}`.toLowerCase();
+  if (/career|vocation|work|job|profession|business|dasha|authority/.test(hay)) return 'career';
+  if (/love|marriage|relationship|partner|synastry|compatibility|spouse/.test(hay)) return 'relationships';
+  if (/wealth|money|finance|income|prosperity|asset|dhana/.test(hay)) return 'wealth';
+  if (/education|study|academic|learning|vidya/.test(hay)) return 'education';
+  if (/family|home|parent|child|progeny/.test(hay)) return 'family';
+  if (/home|relocation|residence|property|real estate/.test(hay)) return 'residence';
+  if (/spiritual|dharma|karma|moksha|purpose|soul/.test(hay)) return 'spirituality';
+  if (/creativ|art|media|self-expression/.test(hay)) return 'creativity';
+  if (/social|public|network|influence|fame/.test(hay)) return 'social_influence';
+  return K08_DOMAIN_IDS.includes('career') ? 'career' : 'general' as unknown as K08DomainId;
+}
 
-  const { data: order } = await supabaseAdmin
-    .from('report_orders')
-    .select('*')
-    .eq('id', orderId)
-    .maybeSingle();
+function safeJsonSlice(obj: unknown, maxChars = 2200): string {
+  try {
+    const raw = JSON.stringify(obj, null, 2);
+    if (!raw) return '{}';
+    return raw.length > maxChars ? `${raw.slice(0, maxChars)}\n... [truncated]` : raw;
+  } catch {
+    return '{}';
+  }
+}
 
-  if (!order || order.status === 'completed' || order.status === 'failed') {
-    return;
+/**
+ * Shared Intelligence Pipeline Assembly (`AnalyticalToolkitGateway` + `K10`/`T08`)
+ * Replaces raw `chart_text_context` & `chartCompiler.ts` bypass in Research Reports.
+ */
+export async function buildReportAnalyticalDossierContext(params: {
+  profile: ReportProfileRecord;
+  actorUserId: string;
+  reportName: string;
+  reportCategory: string;
+  mode: 'vedic' | 'western';
+  toolkitRepo: ToolkitProfileRepository;
+  referenceDateIso?: string;
+}): Promise<ReportAnalyticalDossierContext> {
+  const { profile, actorUserId, reportName, reportCategory, mode, toolkitRepo } = params;
+  const referenceDateIso = params.referenceDateIso || new Date().toISOString().slice(0, 10);
+  const targetDomain = inferReportTargetDomain(reportName, reportCategory);
+  const houseFrame = mode === 'western' ? 'placidus' : 'whole_sign';
+  const methodology = mode === 'western' ? 'cross_tradition' : 'vedic_parashari';
+  const gateway = createAnalyticalToolkitGateway(toolkitRepo);
+
+  const entityCitations: EntityRef[] = [];
+  const toolCallsExecuted: string[] = [];
+  const provenanceNotices: string[] = [];
+  const sections: string[] = [];
+  let chartVersion = String(profile.updated_at || 'v2');
+  let k10Hash: string | null = null;
+  let t08Hash: string | null = null;
+  let conclusionClass: string | null = null;
+  let precisionCeiling: string | null = null;
+
+  const collectMeta = (res: AnalyticalToolResponse) => {
+    toolCallsExecuted.push(`${res.toolId}:${res.retrievalDepth}:${res.status}`);
+    if (res.chartVersion) chartVersion = res.chartVersion;
+    for (const ref of res.entityRefs) {
+      if (!entityCitations.some((e) => e.canonicalUri === ref.canonicalUri)) {
+        entityCitations.push(ref);
+      }
+    }
+    for (const lim of res.limitations) {
+      if (lim && !provenanceNotices.includes(lim)) {
+        provenanceNotices.push(lim);
+      }
+    }
+  };
+
+  const [overviewRes, positionsRes, domainRes, periodRes, dynDomainRes, convRes, winRes, refineRes] =
+    await Promise.all([
+      gateway.executeTool({
+        actorUserId,
+        profileId: profile.id,
+        toolId: 'getChartOverview',
+        retrievalDepth: 'R1',
+        houseFrame,
+        referenceDateIso,
+        methodology,
+      }),
+      gateway.executeTool({
+        actorUserId,
+        profileId: profile.id,
+        toolId: 'getPlanetaryPositions',
+        retrievalDepth: 'R2',
+        houseFrame,
+        referenceDateIso,
+        methodology,
+      }),
+      gateway.executeTool({
+        actorUserId,
+        profileId: profile.id,
+        toolId: 'getNatalDomainDeliverability',
+        domainId: targetDomain,
+        retrievalDepth: 'R2',
+        houseFrame,
+        referenceDateIso,
+      }),
+      gateway.executeTool({
+        actorUserId,
+        profileId: profile.id,
+        toolId: 'getCurrentPeriods',
+        retrievalDepth: 'R1',
+        houseFrame,
+        referenceDateIso,
+      }),
+      gateway.executeTool({
+        actorUserId,
+        profileId: profile.id,
+        toolId: 'getDynamicDomainProfile',
+        domainId: targetDomain,
+        retrievalDepth: 'R1',
+        houseFrame,
+        referenceDateIso,
+      }),
+      gateway.executeTool({
+        actorUserId,
+        profileId: profile.id,
+        toolId: 'getTimingConvergence',
+        domainId: targetDomain,
+        retrievalDepth: 'R1',
+        houseFrame,
+        referenceDateIso,
+      }),
+      gateway.executeTool({
+        actorUserId,
+        profileId: profile.id,
+        toolId: 'findCandidateWindows',
+        domainId: targetDomain,
+        retrievalDepth: 'R1',
+        houseFrame,
+        referenceDateIso,
+      }),
+      gateway.executeTool({
+        actorUserId,
+        profileId: profile.id,
+        toolId: 'refineInvestigation',
+        domainId: targetDomain,
+        propositionRef: `prop_report:${targetDomain}`,
+        hypothesisClaim: `${reportName} (${targetDomain}) structural & temporal assessment`,
+        retrievalDepth: 'R2',
+        houseFrame,
+        referenceDateIso,
+        temporalEvaluationInput: {
+          asOfEvaluationDateIso: referenceDateIso,
+          evaluationMode: 'prospective_frozen',
+        },
+      }),
+    ]);
+
+  const responses = [
+    overviewRes,
+    positionsRes,
+    domainRes,
+    periodRes,
+    dynDomainRes,
+    convRes,
+    winRes,
+    refineRes,
+  ];
+  for (const r of responses) collectMeta(r);
+
+  if (overviewRes.ok && overviewRes.data) {
+    sections.push(`### 1. Natal Structural Overview (${houseFrame})\n\`\`\`json\n${safeJsonSlice(overviewRes.data, 1800)}\n\`\`\``);
+  }
+  if (positionsRes.ok && positionsRes.data) {
+    sections.push(`### 2. Planetary Coordinates, Nakshatras & Dignity Frame (${houseFrame})\n\`\`\`json\n${safeJsonSlice(positionsRes.data, 2600)}\n\`\`\``);
+  }
+  if (domainRes.ok && domainRes.data) {
+    sections.push(`### 3. K08 Functional Deliverability (${targetDomain})\n\`\`\`json\n${safeJsonSlice(domainRes.data, 2400)}\n\`\`\``);
+  }
+  if (periodRes.ok && periodRes.data) {
+    sections.push(`### 4. T01–T02 Active Chronology & Dasha Stack (${referenceDateIso})\n\`\`\`json\n${safeJsonSlice(periodRes.data, 1800)}\n\`\`\``);
+  }
+  if (dynDomainRes.ok && dynDomainRes.data) {
+    sections.push(`### 5. T05 Dual-Channel Dynamic Domain Trajectory (${targetDomain}: T_S vs T_C)\n\`\`\`json\n${safeJsonSlice(dynDomainRes.data, 2000)}\n\`\`\``);
+  }
+  if (convRes.ok && convRes.data) {
+    sections.push(`### 6. T06 Multi-Clock Convergence, Divergence & LOMO/LOCO\n\`\`\`json\n${safeJsonSlice(convRes.data, 2000)}\n\`\`\``);
+  }
+  if (winRes.ok && winRes.data) {
+    sections.push(`### 7. T07 Candidate Timing Windows (EPR vs APR · No Fabricated Probabilities)\n\`\`\`json\n${safeJsonSlice(winRes.data, 2000)}\n\`\`\``);
+  }
+  if (refineRes.ok && refineRes.data) {
+    k10Hash = typeof refineRes.data.k10Hash === 'string' ? refineRes.data.k10Hash : null;
+    t08Hash = typeof refineRes.data.t08Hash === 'string' ? refineRes.data.t08Hash : null;
+    conclusionClass =
+      typeof refineRes.data.t08ConclusionClass === 'string'
+        ? refineRes.data.t08ConclusionClass
+        : null;
+    precisionCeiling =
+      typeof refineRes.data.t08PrecisionCeiling === 'string'
+        ? refineRes.data.t08PrecisionCeiling
+        : null;
+    sections.push(`### 8. K10 + T08 Temporal Adjudication & TMR 16-Op Uncertainty Profile\n\`\`\`json\n${safeJsonSlice(refineRes.data, 2600)}\n\`\`\``);
   }
 
-  const mode: 'vedic' | 'western' =
-    (order as { astrology_mode?: string }).astrology_mode === 'western' || passedMode === 'western'
-      ? 'western'
-      : 'vedic';
-  const modeLabel = mode === 'western' ? 'Western' : 'Vedic';
+  // Emergency legacy fallback ONLY if zero toolkit outputs succeeded (malformed profile record)
+  if (sections.length === 0) {
+    const legacyText = String(profile.chart_text_context || '').trim();
+    if (!legacyText) {
+      throw new Error('Target birth profile lacks valid chart_json for analytical synthesis.');
+    }
+    provenanceNotices.push(
+      'Emergency legacy text provenance fallback active because structured chart_json failed bridge verification.'
+    );
+    return {
+      sourcePipeline: 'legacy_text_emergency_fallback',
+      targetDomain,
+      chartVersion,
+      k10Hash: null,
+      t08Hash: null,
+      conclusionClass: null,
+      precisionCeiling: null,
+      toolCallsExecuted,
+      entityCitations,
+      structuredEvidenceBriefMarkdown: `PROVENANCE NOTICE: Emergency legacy text fallback\n\n${legacyText}`,
+      provenanceNotices,
+    };
+  }
 
-  const refundOrderOnFailure = async (reason: string) => {
-    await supabaseAdmin
-      .from('report_orders')
-      .update({
-        status: 'failed',
-        progress_step: 'Failed — credits refunded automatically',
-        error_message: reason,
-      })
-      .eq('id', orderId);
+  const header = [
+    `PIPELINE: Shared Analytical Toolkit Gateway (K01–K10 + T01–T08) · Domain Focus: ${targetDomain}`,
+    `CHART VERSION: ${chartVersion} · Conclusion Class: ${conclusionClass ?? 'conditional'} · Precision Ceiling: ${precisionCeiling ?? 'monthly'}`,
+    `TOOLKIT CALLS: ${toolCallsExecuted.join(', ')}`,
+    `EPISTEMIC GUARDRAIL: empiricalStatus=not_validated, canonicalEventProbability=null (do NOT invent numerical prediction percentages; preserve support vs constraint channels separately).`,
+    provenanceNotices.length > 0
+      ? `DISCLOSED LIMITATIONS:\n- ${provenanceNotices.slice(0, 6).join('\n- ')}`
+      : '',
+  ]
+    .filter(Boolean)
+    .join('\n');
 
-    if (order.credits_charged > 0) {
+  return {
+    sourcePipeline: 'shared_analytical_toolkit_k10_t08',
+    targetDomain,
+    chartVersion,
+    k10Hash,
+    t08Hash,
+    conclusionClass,
+    precisionCeiling,
+    toolCallsExecuted,
+    entityCitations,
+    structuredEvidenceBriefMarkdown: `${header}\n\n${sections.join('\n\n')}`,
+    provenanceNotices,
+  };
+}
+
+function createDefaultSupabasePersistenceAdapter(): ReportWorkerPersistenceAdapter {
+  const supabaseAdmin = getSupabaseAdmin();
+  if (!supabaseAdmin) {
+    throw new Error('Supabase admin client is unavailable.');
+  }
+
+  return {
+    isLlmConfigured: () => isOpenRouterConfiguredAsync(),
+
+    async getOrder(orderId) {
+      const res = await supabaseAdmin
+        .from('report_orders')
+        .select(REPORT_ORDER_COLUMNS)
+        .eq('id', orderId)
+        .maybeSingle();
+      if (!res.error) return (res.data as unknown as ReportOrderRecord | null) ?? null;
+
+      const legacyRes = await supabaseAdmin
+        .from('report_orders')
+        .select(REPORT_ORDER_COLUMNS_LEGACY)
+        .eq('id', orderId)
+        .maybeSingle();
+      return (legacyRes.data as unknown as ReportOrderRecord | null) ?? null;
+    },
+
+    async getProfile(profileId) {
+      const { data } = await supabaseAdmin
+        .from('profiles')
+        .select(REPORT_PROFILE_COLUMNS)
+        .eq('id', profileId)
+        .maybeSingle();
+      return (data as unknown as ReportProfileRecord | null) ?? null;
+    },
+
+    async getCatalogItem(catalogId) {
+      const { data } = await supabaseAdmin
+        .from('report_catalog')
+        .select(REPORT_CATALOG_COLUMNS)
+        .eq('id', catalogId)
+        .maybeSingle();
+      return (data as unknown as ReportCatalogRecord | null) ?? null;
+    },
+
+    async getUser(userId) {
+      const { data } = await supabaseAdmin
+        .from('users')
+        .select('id, email, full_name, default_language')
+        .eq('id', userId)
+        .maybeSingle();
+      return (data as unknown as ReportUserRecord | null) ?? null;
+    },
+
+    async updateOrder(orderId, fields) {
+      await supabaseAdmin.from('report_orders').update(fields).eq('id', orderId);
+    },
+
+    async refundCredits({ userId, amount, orderId }) {
       await supabaseAdmin.rpc('grant_user_credits', {
-        p_user_id: order.user_id,
-        p_amount: order.credits_charged,
+        p_user_id: userId,
+        p_amount: amount,
         p_tx_type: 'refund',
         p_reference_id: orderId,
         p_description: 'Automatic refund: Research report synthesis failed',
       });
+    },
+
+    getToolkitRepository(profile) {
+      return createSupabaseToolkitRepository(profile);
+    },
+
+    async getTransitsText(mode) {
+      if (!isAstrologyApiConfigured()) return '';
+      try {
+        const gochar = await getOrFetchDailyTransits();
+        return mode === 'western' ? gochar.westernTransitsText || '' : gochar.transitsText || '';
+      } catch {
+        return '';
+      }
+    },
+
+    async getRuntimeConfig() {
+      const runtime = await getResolvedOpenRouterRuntime();
+      return {
+        consultationModel: runtime.consultationModel || getConsultationModel(),
+        reportPassMaxTokens: runtime.tokenLimits.report_pass,
+      };
+    },
+
+    async resolveRecipe(slug) {
+      return await getActiveRecipeBySlug(slug);
+    },
+
+    async resolvePromptBodies(slugs) {
+      const { bodies } = await resolvePromptModules(slugs);
+      return bodies;
+    },
+
+    async completeLlmPass({ model, maxTokens, system, prompt }) {
+      const completion = await createOpenRouterCompletion({
+        model,
+        maxTokens,
+        system,
+        messages: [{ role: 'user', content: prompt }],
+        temperature: 0.4,
+      });
+      return completion.text.trim();
+    },
+
+    async generateFollowups({ userQuestion, assistantAnswer, languageSlug }) {
+      return await generateFollowUpQuestions({
+        userQuestion,
+        assistantAnswer,
+        modeSlug: 'general',
+        languageSlug,
+        hasProfile: true,
+      });
+    },
+
+    async buildAndUploadPdf({
+      orderId,
+      userId,
+      reportTitle,
+      category,
+      profileName,
+      birthSummary,
+      finalMarkdown,
+    }) {
+      const { generateReportPdfBuffer } = await import('../services/pdfGenerator');
+      const pdfBuffer = await generateReportPdfBuffer({
+        orderId,
+        reportTitle,
+        category,
+        profileName,
+        birthSummary,
+        generatedAt: new Date().toISOString(),
+        finalMarkdown,
+      });
+      try {
+        const storagePath = `${userId}/${orderId}.pdf`;
+        await supabaseAdmin.storage.createBucket('reports', { public: false }).catch(() => null);
+        await supabaseAdmin.storage.from('reports').upload(storagePath, pdfBuffer, {
+          contentType: 'application/pdf',
+          upsert: true,
+        });
+      } catch {
+        // On-demand /api/reports/orders/:id/pdf renders from final_markdown as fallback
+      }
+    },
+
+    async createReportFollowupConversation({
+      userId,
+      profileId,
+      orderId,
+      title,
+      introMarkdown,
+      wordCount,
+      expertUsed,
+      languageUsed,
+      followups,
+      suggestionsPayload,
+    }) {
+      const { data: convo } = await supabaseAdmin
+        .from('conversations')
+        .insert({
+          user_id: userId,
+          profile_id: profileId,
+          linked_report_id: orderId,
+          title,
+          mode_type: 'report_followup',
+          use_full_profile_memory: true,
+          total_word_count: wordCount,
+        })
+        .select('id')
+        .single();
+
+      if (!convo?.id) return null;
+
+      const baseMsg = {
+        conversation_id: convo.id,
+        role: 'assistant',
+        content: introMarkdown,
+        word_count: wordCount,
+        expert_used: expertUsed,
+        mode_used: 'general',
+        output_format_used: 'detailed',
+        language_used: languageUsed,
+        followups_json: followups,
+      };
+
+      const withSug = await supabaseAdmin.from('messages').insert({
+        ...baseMsg,
+        suggestions_json: suggestionsPayload,
+      });
+
+      if (withSug.error) {
+        await supabaseAdmin.from('messages').insert(baseMsg);
+      }
+
+      return String(convo.id);
+    },
+
+    async sendReadyEmail({ to, name, reportTitle, profileName, appUrl }) {
+      const { sendReportReadyEmail } = await import('../services/email');
+      void sendReportReadyEmail({ to, name, reportTitle, profileName, appUrl });
+    },
+  };
+}
+
+export async function processReportOrderWithDeps(
+  orderId: string,
+  deps: ReportWorkerPersistenceAdapter,
+  appOrigin?: string,
+  passedMode?: 'vedic' | 'western'
+): Promise<{ ok: boolean; dossier?: ReportAnalyticalDossierContext; error?: string }> {
+  const order = await deps.getOrder(orderId);
+  if (!order || order.status === 'completed' || order.status === 'failed') {
+    return { ok: false, error: 'Order already finalized or missing' };
+  }
+
+  const mode: 'vedic' | 'western' =
+    order.astrology_mode === 'western' || passedMode === 'western' ? 'western' : 'vedic';
+  const modeLabel = mode === 'western' ? 'Western' : 'Vedic';
+
+  const refundOrderOnFailure = async (reason: string) => {
+    await deps.updateOrder(orderId, {
+      status: 'failed',
+      progress_step: 'Failed — credits refunded automatically',
+      error_message: reason,
+    });
+    if (order.credits_charged > 0) {
+      await deps.refundCredits({
+        userId: order.user_id,
+        amount: order.credits_charged,
+        orderId,
+      });
     }
   };
 
-  if (!(await isOpenRouterConfiguredAsync())) {
-    await refundOrderOnFailure('OPENROUTER_API_KEY is not configured on the server.');
-    return;
+  if (!(await deps.isLlmConfigured())) {
+    const reason = 'OPENROUTER_API_KEY is not configured on the server.';
+    await refundOrderOnFailure(reason);
+    return { ok: false, error: reason };
   }
 
   try {
-    const [{ data: profile }, { data: catalogItem }, { data: userRow }] = await Promise.all([
-      supabaseAdmin.from('profiles').select('*').eq('id', order.profile_id).maybeSingle(),
-      supabaseAdmin
-        .from('report_catalog')
-        .select('*')
-        .eq('id', order.report_catalog_id)
-        .maybeSingle(),
-      supabaseAdmin
-        .from('users')
-        .select('id, email, full_name, default_language')
-        .eq('id', order.user_id)
-        .maybeSingle(),
+    const [profile, catalogItem, userRow] = await Promise.all([
+      deps.getProfile(order.profile_id),
+      deps.getCatalogItem(order.report_catalog_id),
+      deps.getUser(order.user_id),
     ]);
 
-    if (!profile || !profile.is_activated || !profile.chart_text_context) {
-      await refundOrderOnFailure('Target birth profile is missing or not yet activated.');
-      return;
+    if (!profile || !profile.is_activated || (!profile.chart_json && !profile.chart_text_context)) {
+      const reason = 'Target birth profile is missing or not yet activated.';
+      await refundOrderOnFailure(reason);
+      return { ok: false, error: reason };
     }
 
     if (!catalogItem) {
-      await refundOrderOnFailure('Report template not found in catalog.');
-      return;
+      const reason = 'Report template not found in catalog.';
+      await refundOrderOnFailure(reason);
+      return { ok: false, error: reason };
     }
+
+    // DEV20 Shared Analytical Toolkit + K10/T08 Dossier Assembly
+    const toolkitRepo = deps.getToolkitRepository(profile);
+    const dossier = await buildReportAnalyticalDossierContext({
+      profile,
+      actorUserId: order.user_id,
+      reportName: catalogItem.name,
+      reportCategory: catalogItem.category,
+      mode,
+      toolkitRepo,
+    });
 
     const steps = (
       Array.isArray(catalogItem.prompt_chain_json) && catalogItem.prompt_chain_json.length > 0
@@ -132,48 +718,19 @@ async function processReportOrder(
                   : 'Pass 1 · Comprehensive Chart & Dasha Synthesis',
               instruction:
                 mode === 'western'
-                  ? 'Deliver a complete Western Tropical & Placidus astrology synthesis grounded in the provided birth chart, planetary aspects, and active transits.'
-                  : 'Deliver a complete multi-system Vedic astrology synthesis grounded in the provided birth chart and active Dashas.',
+                  ? 'Deliver a complete Western Tropical & Placidus astrology synthesis grounded in the provided adjudicated chart & timing dossier.'
+                  : 'Deliver a complete multi-system Vedic astrology synthesis grounded in the provided adjudicated chart & timing dossier.',
             },
           ]
     ) as ReportPromptStep[];
 
-    // Resolve Western or Vedic chart context
-    let activeChartText = String(profile.chart_text_context || '');
-    if (mode === 'western' && profile.chart_json) {
-      let resolvedJson = profile.chart_json as CompiledChartData;
-      if (!resolvedJson.western && resolvedJson.planets?.length) {
-        try {
-          resolvedJson = enrichCompiledChart(resolvedJson).chartJson;
-        } catch {
-          // Keep original
-        }
-      }
-      const westernFormatted = formatChartForLLM(resolvedJson, 'western');
-      if (westernFormatted) {
-        activeChartText = westernFormatted;
-      }
-    }
-
-    let transitsText = '';
-    if (isAstrologyApiConfigured()) {
-      try {
-        const gochar = await getOrFetchDailyTransits();
-        transitsText =
-          mode === 'western'
-            ? gochar.westernTransitsText || ''
-            : gochar.transitsText || '';
-      } catch {
-        transitsText = '';
-      }
-    }
-
-    const runtime = await getResolvedOpenRouterRuntime();
-    const customModelId = (catalogItem as { model_id?: string | null }).model_id;
+    const transitsText = await deps.getTransitsText(mode);
+    const runtime = await deps.getRuntimeConfig();
+    const customModelId = catalogItem.model_id;
     const baseModel =
       typeof customModelId === 'string' && customModelId.trim()
         ? customModelId.trim()
-        : runtime.consultationModel || getConsultationModel();
+        : runtime.consultationModel;
     const languagePref = userRow?.default_language || 'English';
     const userQuestionsText = order.user_questions?.trim()
       ? `USER'S SPECIFIC QUESTIONS FOR THIS REPORT:\n${order.user_questions.trim()}`
@@ -182,32 +739,25 @@ async function processReportOrder(
     const stepOutputs: StepOutputRecord[] = [];
     let accumulatedContext = '';
 
-    await supabaseAdmin
-      .from('report_orders')
-      .update({
-        status: 'processing',
-        progress_step: `Starting sequential analysis (${steps.length} passes · ${modeLabel})`,
-      })
-      .eq('id', orderId);
+    await deps.updateOrder(orderId, {
+      status: 'processing',
+      progress_step: `Starting sequential analysis (${steps.length} passes · ${modeLabel})`,
+    });
 
     for (let i = 0; i < steps.length; i++) {
       const step = steps[i];
       const isFinalPass = i === steps.length - 1;
 
-      await supabaseAdmin
-        .from('report_orders')
-        .update({
-          progress_step: step.title || `Pass ${i + 1} of ${steps.length}`,
-          step_outputs_json: stepOutputs,
-        })
-        .eq('id', orderId);
+      await deps.updateOrder(orderId, {
+        progress_step: step.title || `Pass ${i + 1} of ${steps.length}`,
+        step_outputs_json: stepOutputs,
+      });
 
-      // Assemble any attached Prompt Library slugs or Composable Recipe for this pass
       const assembledDirectiveParts: string[] = [];
       let stepModel = step.modelId?.trim() || baseModel;
 
       if (step.recipeSlug) {
-        const recipe = await getActiveRecipeBySlug(step.recipeSlug);
+        const recipe = await deps.resolveRecipe(step.recipeSlug);
         if (recipe) {
           if (!step.modelId && recipe.model_id) {
             stepModel = recipe.model_id;
@@ -216,11 +766,12 @@ async function processReportOrder(
             (rs) => rs && rs.enabled !== false && rs.prompt_slug
           );
           if (activeRecipeSteps.length > 0) {
-            const { bodies } = await resolvePromptModules(
-              activeRecipeSteps.map((rs) => rs.prompt_slug)
+            const bodies = await deps.resolvePromptBodies(
+              activeRecipeSteps.map((rs) => String(rs.prompt_slug))
             );
             for (const rs of activeRecipeSteps) {
-              const body = rs.inline_override?.trim() || bodies[rs.prompt_slug];
+              const slug = String(rs.prompt_slug);
+              const body = rs.inline_override?.trim() || bodies[slug];
               if (body) assembledDirectiveParts.push(body);
             }
           }
@@ -228,7 +779,7 @@ async function processReportOrder(
       }
 
       if (Array.isArray(step.promptSlugs) && step.promptSlugs.length > 0) {
-        const { bodies } = await resolvePromptModules(step.promptSlugs);
+        const bodies = await deps.resolvePromptBodies(step.promptSlugs);
         for (const slug of step.promptSlugs) {
           if (bodies[slug]) assembledDirectiveParts.push(bodies[slug]);
         }
@@ -259,150 +810,127 @@ ${fullStepDirective}
 
 ${
   isFinalPass
-    ? `FINAL EDITORIAL REQUIREMENT: Assemble the definitive, publication-ready complete dossier in rich Markdown (# title including (${modeLabel}), ## major sections, clear tables where helpful, bulleted action takeaways). Preserve all exact planetary evidence, degrees, and ${mode === 'western' ? 'aspect/transit timing windows' : 'Dasha timing windows'} discovered in earlier passes, and explicitly answer every user question.`
+    ? `FINAL EDITORIAL REQUIREMENT: Assemble the definitive, publication-ready complete dossier in rich Markdown (# title including (${modeLabel}), ## major sections, clear tables where helpful, bulleted action takeaways). Preserve all exact planetary evidence, K08 prerequisite qualifiers, T06 convergence/divergence windows, and K10/T08 precision limits discovered in earlier passes, never invent probability percentages, and explicitly answer every user question.`
     : mode === 'western'
-    ? `Produce a dense, accurate technical & strategic working brief for this pass with exact Tropical signs, Placidus houses, degrees, major aspects, Chiron/Node placements, and transit dates.`
-    : `Produce a dense, accurate technical & strategic working brief for this pass with exact planetary signs, houses, degrees, Nakshatras, KP sub-lords, and Dasha dates.`
+    ? `Produce a dense, accurate technical & strategic working brief for this pass with exact Tropical signs, Placidus houses, degrees, major aspects, Chiron/Node placements, and transit dates grounded in the Analytical Intelligence Dossier.`
+    : `Produce a dense, accurate technical & strategic working brief for this pass with exact planetary signs, houses, degrees, Nakshatras, KP sub-lords, K08 deliverability qualifiers, and K10/T08 timing dates grounded in the Analytical Intelligence Dossier.`
 }`;
 
-      const completion = await createOpenRouterCompletion({
+      const passText = await deps.completeLlmPass({
         model: stepModel,
-        maxTokens: runtime.tokenLimits.report_pass,
+        maxTokens: runtime.reportPassMaxTokens,
         system: `${CORE_COUNCIL_CONSTITUTION}
 
 SELECTED ASTROLOGY MODE: ${mode === 'western' ? 'Western Tropical (Placidus)' : 'Vedic Sidereal (Lahiri)'}
 
-ACTIVE NATAL CHART CONTEXT (${modeLabel}):
-${activeChartText}
+ADJUDICATED ANALYTICAL INTELLIGENCE DOSSIER (${modeLabel} · ${dossier.sourcePipeline}):
+${dossier.structuredEvidenceBriefMarkdown}
 
 ${transitsText ? `\n${transitsText}` : ''}`,
-        messages: [{ role: 'user', content: prompt }],
-        temperature: 0.4,
+        prompt,
       });
 
-      const passText = completion.text.trim();
       if (!passText) {
         throw new Error(`Empty response on ${step.title}`);
       }
 
-      const record: StepOutputRecord = {
+      stepOutputs.push({
         stepNumber: step.stepNumber || i + 1,
         title: step.title,
         content: passText,
         completedAt: new Date().toISOString(),
-      };
-      stepOutputs.push(record);
+      });
 
-      accumulatedContext = stepOutputs
-        .map((s) => `### ${s.title}\n${s.content}`)
-        .join('\n\n');
+      accumulatedContext = stepOutputs.map((s) => `### ${s.title}\n${s.content}`).join('\n\n');
     }
 
     const finalMarkdown = stepOutputs[stepOutputs.length - 1].content;
 
-    await supabaseAdmin
-      .from('report_orders')
-      .update({
-        status: 'generating_pdf',
-        progress_step: 'Typesetting PDF dossier & creating Chat follow-up thread',
-        step_outputs_json: stepOutputs,
-        final_markdown: finalMarkdown,
-      })
-      .eq('id', orderId);
+    await deps.updateOrder(orderId, {
+      status: 'generating_pdf',
+      progress_step: 'Typesetting PDF dossier & creating Chat follow-up thread',
+      step_outputs_json: stepOutputs,
+      final_markdown: finalMarkdown,
+    });
 
-    // Build binary PDF & upload to Supabase Storage 'reports' bucket (best-effort)
     const birthSummary = `${profile.birth_date} ${profile.birth_time} · ${profile.birth_city}, ${profile.birth_country}`;
     const pdfModeLabel =
       mode === 'western' ? 'Western Astrology (Tropical)' : 'Vedic Astrology (Sidereal)';
-    const { generateReportPdfBuffer } = await import('../services/pdfGenerator');
-    const pdfBuffer = await generateReportPdfBuffer({
+
+    await deps.buildAndUploadPdf({
       orderId,
+      userId: order.user_id,
       reportTitle: catalogItem.name,
       category: `${catalogItem.category} · ${pdfModeLabel}`,
       profileName: profile.name,
       birthSummary,
-      generatedAt: new Date().toISOString(),
       finalMarkdown,
     });
 
-    try {
-      const storagePath = `${order.user_id}/${orderId}.pdf`;
-      await supabaseAdmin.storage.createBucket('reports', { public: false }).catch(() => null);
-      await supabaseAdmin.storage
-        .from('reports')
-        .upload(storagePath, pdfBuffer, {
-          contentType: 'application/pdf',
-          upsert: true,
-        });
-    } catch {
-      // On-demand /api/reports/orders/:id/pdf endpoint always renders directly from final_markdown as fallback
-    }
-
-    // Automatic Report-to-Chat: create interactive follow-up conversation inside Chat
+    // Automatic Report-to-Chat preserving chartVersion + EntityRef[] citations + K10/T08 context
     let linkedConversationId: string | null = null;
     try {
       const introExcerpt = finalMarkdown.slice(0, 12000);
-      const followups = await generateFollowUpQuestions({
+      const followups = await deps.generateFollowups({
         userQuestion:
           order.user_questions ||
           `Discuss key findings and timing windows in ${catalogItem.name}`,
         assistantAnswer: introExcerpt,
-        modeSlug: 'general',
         languageSlug: languagePref,
-        hasProfile: true,
       });
 
-      const { data: convo } = await supabaseAdmin
-        .from('conversations')
-        .insert({
-          user_id: order.user_id,
-          profile_id: profile.id,
-          linked_report_id: orderId,
-          title: `${catalogItem.name} (${modeLabel}) — ${profile.name}`.slice(0, 85),
-          mode_type: 'report_followup',
-          use_full_profile_memory: true,
-          total_word_count: countWords(introExcerpt),
-        })
-        .select('id')
-        .single();
+      const introMarkdown = `Your **${catalogItem.name} (${modeLabel})** for **${profile.name}** is ready. Below is the complete dossier loaded into our consultation context so you can ask follow-up questions about any timeline, planetary combination, or decision.\n\n---\n\n${finalMarkdown}`;
 
-      if (convo?.id) {
-        linkedConversationId = convo.id;
-        await supabaseAdmin.from('messages').insert({
-          conversation_id: convo.id,
-          role: 'assistant',
-          content: `Your **${catalogItem.name} (${modeLabel})** for **${profile.name}** is ready. Below is the complete dossier loaded into our consultation context so you can ask follow-up questions about any timeline, planetary combination, or decision.\n\n---\n\n${finalMarkdown}`,
-          word_count: countWords(finalMarkdown),
-          expert_used: mode === 'western' ? 'western_astrologer' : 'vedic_astrologer',
-          mode_used: 'general',
-          output_format_used: 'detailed',
-          language_used: languagePref,
-          followups_json: followups,
-        });
-      }
+      const suggestionsPayload = {
+        followups,
+        ...(dossier.entityCitations.length > 0
+          ? {
+              entity_ref_contract: FROZEN_ENTITY_REF_CONTRACT_VERSION,
+              entity_citations: dossier.entityCitations.slice(0, 12),
+            }
+          : {}),
+        orchestration_meta: {
+          chartVersion: dossier.chartVersion,
+          pipeline: dossier.sourcePipeline,
+          targetDomain: dossier.targetDomain,
+          k10Hash: dossier.k10Hash,
+          t08Hash: dossier.t08Hash,
+          conclusionClass: dossier.conclusionClass,
+          precisionCeiling: dossier.precisionCeiling,
+          toolCallsExecuted: dossier.toolCallsExecuted,
+          empiricalStatus: 'not_validated',
+          compositeAuthorized: false,
+        },
+      };
+
+      linkedConversationId = await deps.createReportFollowupConversation({
+        userId: order.user_id,
+        profileId: profile.id,
+        orderId,
+        title: `${catalogItem.name} (${modeLabel}) — ${profile.name}`.slice(0, 85),
+        introMarkdown,
+        wordCount: countWords(finalMarkdown),
+        expertUsed: mode === 'western' ? 'western_astrologer' : 'vedic_astrologer',
+        languageUsed: languagePref,
+        followups,
+        suggestionsPayload,
+      });
     } catch (chatErr) {
       logger.warn('[reportWorker] Report-to-Chat link non-fatal error', { error: chatErr });
     }
 
-    const pdfDownloadRoute = `/api/reports/orders/${orderId}/pdf`;
+    await deps.updateOrder(orderId, {
+      status: 'completed',
+      progress_step: 'Completed',
+      step_outputs_json: stepOutputs,
+      final_markdown: finalMarkdown,
+      pdf_url: `/api/reports/orders/${orderId}/pdf`,
+      linked_conversation_id: linkedConversationId,
+      completed_at: new Date().toISOString(),
+    });
 
-    await supabaseAdmin
-      .from('report_orders')
-      .update({
-        status: 'completed',
-        progress_step: 'Completed',
-        step_outputs_json: stepOutputs,
-        final_markdown: finalMarkdown,
-        pdf_url: pdfDownloadRoute,
-        linked_conversation_id: linkedConversationId,
-        completed_at: new Date().toISOString(),
-      })
-      .eq('id', orderId);
-
-    // Notify user via Resend email
     if (userRow?.email) {
-      const { sendReportReadyEmail } = await import('../services/email');
-      void sendReportReadyEmail({
+      await deps.sendReadyEmail({
         to: userRow.email,
         name: userRow.full_name,
         reportTitle: catalogItem.name,
@@ -410,8 +938,21 @@ ${transitsText ? `\n${transitsText}` : ''}`,
         appUrl: appOrigin || 'https://app.cosmiccouncil.pro',
       });
     }
+
+    return { ok: true, dossier };
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Report synthesis failed';
     await refundOrderOnFailure(message);
+    return { ok: false, error: message };
   }
+}
+
+async function processReportOrder(
+  orderId: string,
+  appOrigin?: string,
+  passedMode?: 'vedic' | 'western'
+): Promise<void> {
+  if (!getSupabaseAdmin()) return;
+  const deps = createDefaultSupabasePersistenceAdapter();
+  await processReportOrderWithDeps(orderId, deps, appOrigin, passedMode);
 }

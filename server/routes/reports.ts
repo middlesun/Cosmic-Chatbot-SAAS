@@ -296,19 +296,24 @@ router.post('/orders', requireAuth, async (req: AuthenticatedRequest, res) => {
     progress_step: `Queued for ${astrologyMode === 'western' ? 'Western' : 'Vedic'} sequential synthesis`,
   };
 
+  const ORDER_INSERT_COLUMNS =
+    'id, user_id, profile_id, report_catalog_id, astrology_mode, user_questions, credits_charged, status, progress_step, created_at';
+  const ORDER_INSERT_COLUMNS_LEGACY =
+    'id, user_id, profile_id, report_catalog_id, user_questions, credits_charged, status, progress_step, created_at';
+
   let { data: order, error: insertErr } = await supabaseAdmin
     .from('report_orders')
     .insert({ ...basePayload, astrology_mode: astrologyMode })
-    .select('*')
+    .select(ORDER_INSERT_COLUMNS)
     .single();
 
   if (insertErr) {
     const fallbackInsert = await supabaseAdmin
       .from('report_orders')
       .insert(basePayload)
-      .select('*')
+      .select(ORDER_INSERT_COLUMNS_LEGACY)
       .single();
-    order = fallbackInsert.data;
+    order = fallbackInsert.data as typeof order;
     insertErr = fallbackInsert.error;
   }
 
@@ -341,18 +346,20 @@ router.get('/orders/:id', requireAuth, async (req: AuthenticatedRequest, res) =>
   }
 
   const isPollMode = req.query.mode === 'poll';
+  const POLL_COLUMNS =
+    'id, profile_id, report_catalog_id, astrology_mode, user_questions, credits_charged, status, progress_step, pdf_url, audio_url, linked_conversation_id, error_message, created_at, completed_at';
+  const DETAIL_COLUMNS =
+    'id, user_id, profile_id, report_catalog_id, astrology_mode, user_questions, credits_charged, status, progress_step, step_outputs_json, final_markdown, pdf_url, audio_url, linked_conversation_id, error_message, created_at, completed_at';
   const orderRes = isPollMode
     ? await supabaseAdmin
         .from('report_orders')
-        .select(
-          'id, profile_id, report_catalog_id, astrology_mode, user_questions, credits_charged, status, progress_step, pdf_url, audio_url, linked_conversation_id, error_message, created_at, completed_at'
-        )
+        .select(POLL_COLUMNS)
         .eq('id', req.params.id)
         .eq('user_id', req.appUser.id)
         .maybeSingle()
     : await supabaseAdmin
         .from('report_orders')
-        .select('*')
+        .select(DETAIL_COLUMNS)
         .eq('id', req.params.id)
         .eq('user_id', req.appUser.id)
         .maybeSingle();
@@ -360,15 +367,24 @@ router.get('/orders/:id', requireAuth, async (req: AuthenticatedRequest, res) =>
   let order: Record<string, unknown> | null =
     (orderRes.data as unknown as Record<string, unknown> | null) || null;
 
-  if (orderRes.error && isPollMode) {
-    const fallbackRes = await supabaseAdmin
-      .from('report_orders')
-      .select(
-        'id, profile_id, report_catalog_id, user_questions, credits_charged, status, progress_step, pdf_url, audio_url, linked_conversation_id, error_message, created_at, completed_at'
-      )
-      .eq('id', req.params.id)
-      .eq('user_id', req.appUser.id)
-      .maybeSingle();
+  if (orderRes.error) {
+    const FALLBACK_POLL =
+      'id, profile_id, report_catalog_id, user_questions, credits_charged, status, progress_step, pdf_url, audio_url, linked_conversation_id, error_message, created_at, completed_at';
+    const FALLBACK_DETAIL =
+      'id, user_id, profile_id, report_catalog_id, user_questions, credits_charged, status, progress_step, step_outputs_json, final_markdown, pdf_url, audio_url, linked_conversation_id, error_message, created_at, completed_at';
+    const fallbackRes = isPollMode
+      ? await supabaseAdmin
+          .from('report_orders')
+          .select(FALLBACK_POLL)
+          .eq('id', req.params.id)
+          .eq('user_id', req.appUser.id)
+          .maybeSingle()
+      : await supabaseAdmin
+          .from('report_orders')
+          .select(FALLBACK_DETAIL)
+          .eq('id', req.params.id)
+          .eq('user_id', req.appUser.id)
+          .maybeSingle();
     order = (fallbackRes.data as unknown as Record<string, unknown> | null) || null;
   }
 
@@ -452,7 +468,7 @@ router.get('/orders/:id/pdf', requireAuth, async (req: AuthenticatedRequest, res
 
   const { data: order } = await supabaseAdmin
     .from('report_orders')
-    .select('*')
+    .select('id, profile_id, report_catalog_id, astrology_mode, status, final_markdown, created_at, completed_at')
     .eq('id', req.params.id)
     .eq('user_id', req.appUser.id)
     .maybeSingle();

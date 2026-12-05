@@ -133,9 +133,9 @@ async function run() {
   assert(stats.countsByFamily.AT06 === 14, 'AT06 count must be 14');
   assert(stats.countsByFamily.AT07 === 9, 'AT07 count must be 9');
   assert(stats.countsByFamily.AT08 === 10, 'AT08 count must be 10');
-  assert(stats.countsByStatus.implemented === 70, `Expected 70 implemented, got ${stats.countsByStatus.implemented}`);
-  assert(stats.countsByStatus.partial === 1, `Expected 1 partial, got ${stats.countsByStatus.partial}`);
-  assert(stats.countsByStatus.unavailable === 11, `Expected 11 unavailable, got ${stats.countsByStatus.unavailable}`);
+  assert(stats.countsByStatus.implemented === 82, `Expected 82 implemented, got ${stats.countsByStatus.implemented}`);
+  assert(stats.countsByStatus.partial === 0, `Expected 0 partial, got ${stats.countsByStatus.partial}`);
+  assert(stats.countsByStatus.unavailable === 0, `Expected 0 unavailable, got ${stats.countsByStatus.unavailable}`);
 
   // 2. Verify Cloudflare Workers purity (`0 node:*` imports)
   const toolkitDir = path.resolve(process.cwd(), 'server/services/analyticalToolkit');
@@ -268,30 +268,42 @@ async function run() {
   assert(stub?.contractVersion === FROZEN_T01_CONTRACT_VERSION, 'Frozen T01 boundary stub missing on AT06 getCurrentPeriods');
   assert(stub?.temporalScope === 't01_full_temporal_series', 'Expected temporalScope=t01_full_temporal_series in P5');
 
-  const partialRobustnessRes = await gateway.executeTool({
+  const robustnessRes = await gateway.executeTool({
     actorUserId: 'user_owner_1',
     profileId: 'prof_chris4_legacy',
     toolId: 'getTemporalRobustness',
     retrievalDepth: 'R1',
     referenceDateIso: '2026-12-05',
   });
-  assert(partialRobustnessRes.ok && partialRobustnessRes.status === 'partial', 'getTemporalRobustness must remain partial until P6/P7');
+  assert(robustnessRes.ok && robustnessRes.status === 'complete', 'getTemporalRobustness must be complete in P6');
 
-  const unavailWindowRes = await gateway.executeTool({
+  const candWindowRes = await gateway.executeTool({
     actorUserId: 'user_owner_1',
     profileId: 'prof_chris4_legacy',
     toolId: 'findCandidateWindows',
+    domainId: 'career',
     retrievalDepth: 'R1',
+    referenceDateIso: '2026-12-05',
   });
-  assert(!unavailWindowRes.ok && unavailWindowRes.status === 'unavailable' && unavailWindowRes.data === null, 'Unavailable AT06 tool must return status=unavailable with data=null');
+  assert(candWindowRes.ok && (candWindowRes.status === 'complete' || candWindowRes.status === 'partial'), 'findCandidateWindows must execute in P6');
+  assert(candWindowRes.data?.canonicalEventProbability === null, 'findCandidateWindows must forbid arbitrary probability %');
 
-  const unavailHistRes = await gateway.executeTool({
+  const histStateRes = await gateway.executeTool({
     actorUserId: 'user_owner_1',
     profileId: 'prof_chris4_legacy',
     toolId: 'reconstructHistoricalState',
     retrievalDepth: 'R1',
+    referenceDateIso: '2026-12-05',
   });
-  assert(!unavailHistRes.ok && unavailHistRes.status === 'unavailable' && unavailHistRes.data === null, 'Unavailable AT08 tool must return status=unavailable with data=null');
+  assert(
+    histStateRes.ok && (histStateRes.status === 'complete' || histStateRes.status === 'partial'),
+    'P7 AT08 reconstructHistoricalState must return ok complete/partial'
+  );
+  assert(
+    histStateRes.data?.zeroAnchorLeakageVerified === true &&
+      histStateRes.data?.canonicalEventProbability === null,
+    'AT08 reconstructHistoricalState must enforce blind masking & null probability'
+  );
 
   // 9. Exhaustive smoke verification of EVERY SINGLE ONE of the 82 registered tools
   let executedCount = 0;

@@ -105,3 +105,8 @@ export * from './transitEphemerisSeries';
 export * from './t02PeriodIntelligence';
 export * from './t03TransitContactEngine';
 export * from './t04ActivationEngine';
+export * from './t05DynamicDomainsAndPhases';
+export * from './t06ConvergenceEngine';
+export * from './t07WindowsAndPursuit';
+export * from './t08TemporalAdjudication';
+

@@ -23,6 +23,11 @@ import type {
 } from '../analyticalKernel/t01Types';
 import type { K10InvestigationFinding } from '../analyticalKernel/k10Types';
 import type {
+  HistoricalLifeAnchor,
+  T08BitemporalEvaluationMode,
+  TemporalAnalyticalMemoryEntry,
+} from '../analyticalKernel/t08TemporalAdjudication';
+import type {
   CanonicalEvidenceFrame,
   EmpiricalValidationStatus,
   PlanetaryStateSubjectName,
@@ -353,6 +358,14 @@ export interface AnalyticalToolRequest {
   externalFindings?: readonly K10InvestigationFinding[];
   /** Optional T01 temporal boundary stub passed by callers */
   temporalInput?: Partial<T01TemporalInputStub>;
+  /** Optional T08 bitemporal evaluation inputs (anchors, cutoff, mode, scoped memory) */
+  temporalEvaluationInput?: {
+    asOfEvaluationDateIso?: string;
+    evaluationMode?: T08BitemporalEvaluationMode;
+    historicalAnchors?: readonly HistoricalLifeAnchor[];
+    holdoutTargetAnchorIds?: readonly string[];
+    priorMemoryEntries?: readonly TemporalAnalyticalMemoryEntry[];
+  };
   /** Strictly false in production; only verification harnesses may enable synthetic_test series */
   allowSyntheticTestHarness?: boolean;
   /** Optional astrologer context key (allowed on C4 interpretive cache ONLY when explicitly supplied) */

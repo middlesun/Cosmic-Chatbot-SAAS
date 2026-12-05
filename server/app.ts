@@ -651,6 +651,7 @@ export function createExpressApp(): Express {
   app.use('/api/notes', lazyRouter(() => import('./routes/notes')));
   app.use('/api/favourites', lazyRouter(() => import('./routes/favourites')));
   app.use('/api/intelligence', lazyRouter(() => import('./routes/intelligence')));
+  app.use('/api/temporal-eval', lazyRouter(() => import('./routes/temporalEvaluation')));
 
   app.get('/api/blog/posts', async (_req, res) => {
     const { fetchSanityBlogPosts, isSanityConfigured } = await import('../lib/sanity');

@@ -53,12 +53,23 @@ const MAX_TOOL_RESPONSE_ENTRIES = 256;
 const MAX_K10_ENTRIES = 64;
 const MAX_T01_T04_ENTRIES = 96;
 
+import type {
+  T05DynamicDomainsAndPhasesResult,
+  T06ConvergenceEngineResult,
+  T07WindowsAndPursuitResult,
+  T08TemporalAdjudicationResult,
+} from '../analyticalKernel';
+
 export interface CachedT01ToT04DynamicBundle {
   cacheKey: string;
   t01: T01TemporalFoundationResult;
   t02: T02PeriodIntelligenceResult;
   t03: T03TransitEngineResult;
   t04: T04ActivationEngineResult;
+  t05?: T05DynamicDomainsAndPhasesResult;
+  t06ByScope?: Map<string, T06ConvergenceEngineResult>;
+  t07ByScope?: Map<string, T07WindowsAndPursuitResult>;
+  t08ByScope?: Map<string, T08TemporalAdjudicationResult>;
 }
 
 const c4ResponseCache = new Map<string, TimedToolkitEntry<AnalyticalToolResponse>>();
@@ -184,6 +195,7 @@ export function buildDeterministicToolkitCacheKey(input: BuildC4CacheKeyInput): 
         }
       : null,
     conventions: input.conventions,
+    temporalEvaluationInput: request.temporalEvaluationInput ?? null,
     params: request.params ?? null,
     // C4 astrologer isolation: ONLY included when caller specifies astrologerRef/contextVersion
     astrologerRef: request.astrologerRef ?? null,

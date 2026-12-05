@@ -22,7 +22,12 @@ import {
   evaluateT02PeriodIntelligence,
   evaluateT03TransitEngine,
   evaluateT04ActivationEngine,
+  evaluateT05DynamicDomainsAndPhases,
+  evaluateT06ConvergenceEngine,
+  evaluateT07WindowsAndPursuit,
+  evaluateT08TemporalAdjudication,
   K08_DOMAIN_IDS,
+  maskHistoricalAnchorsForBlindMode,
   normalizeTransitEphemerisSeriesStub,
   Q02_CLASSICAL_PLANETS,
   Q02_LUNAR_NODES,
@@ -40,6 +45,13 @@ import {
   type Q02ClassicalPlanet,
   type Q02LunarNode,
   type Q04PlanetarySubject,
+  type T05DynamicDomainsAndPhasesResult,
+  type T06ConvergenceEngineResult,
+  type T06MethodologicalWindowInput,
+  type T07PathwayPrerequisiteInput,
+  type T07PracticalConstraintsInput,
+  type T07WindowsAndPursuitResult,
+  type T08TemporalAdjudicationResult,
 } from '../analyticalKernel';
 import {
   classifyChartIntelligenceOutput,
@@ -522,9 +534,182 @@ function resolveT01ToT04DynamicBundle(
     t02,
     t03,
     t04,
+    t06ByScope: new Map(),
+    t07ByScope: new Map(),
   };
   setCachedT01ToT04Bundle(c3Key, snapshot.profileId, bundle);
   return bundle;
+}
+
+function resolveT05DynamicForBundle(
+  request: AnalyticalToolRequest,
+  snapshot: SnapshotBundle,
+  dyn: CachedT01ToT04DynamicBundle
+): T05DynamicDomainsAndPhasesResult {
+  if (dyn.t05) return dyn.t05;
+  const { engineResult } = snapshot;
+  const t05 = evaluateT05DynamicDomainsAndPhases({
+    k01ToK07: engineResult.k01ToK07!,
+    q07q08: engineResult.q07q08!,
+    k08Complete: engineResult.k08!,
+    t01Foundation: dyn.t01,
+    t02Period: dyn.t02,
+    t03Transit: dyn.t03,
+    t04Activation: dyn.t04,
+    horizonStartUtcIso: request.temporalInput?.horizon?.startUtcIso,
+    horizonEndUtcExclusiveIso: request.temporalInput?.horizon?.endUtcExclusiveIso,
+  });
+  dyn.t05 = t05;
+  return t05;
+}
+
+function resolveT06ConvergenceForBundle(
+  request: AnalyticalToolRequest,
+  snapshot: SnapshotBundle,
+  dyn: CachedT01ToT04DynamicBundle
+): T06ConvergenceEngineResult {
+  const t05 = resolveT05DynamicForBundle(request, snapshot, dyn);
+  const domainId = normalizeDomainId(request.domainId) ?? 'career';
+  const propositionRef = request.propositionRef ?? `domain:${domainId}`;
+  const customMethodWindows = Array.isArray(request.params?.customMethodWindows)
+    ? (request.params!.customMethodWindows as T06MethodologicalWindowInput[])
+    : undefined;
+  const strictCustomWindowsOnly = Boolean(request.params?.strictCustomWindowsOnly);
+  const scopeKey = sha256Hex(
+    JSON.stringify({ domainId, propositionRef, customMethodWindows: customMethodWindows ?? null, strictCustomWindowsOnly })
+  ).slice(0, 24);
+  if (!dyn.t06ByScope) dyn.t06ByScope = new Map();
+  const cached = dyn.t06ByScope.get(scopeKey);
+  if (cached) return cached;
+
+  const t06 = evaluateT06ConvergenceEngine({
+    k01ToK07: snapshot.engineResult.k01ToK07!,
+    k08Complete: snapshot.engineResult.k08!,
+    k09Chronology: snapshot.engineResult.k09 ?? undefined,
+    t01Foundation: dyn.t01,
+    t02Period: dyn.t02,
+    t03Transit: dyn.t03,
+    t04Activation: dyn.t04,
+    t05Dynamic: t05,
+    domainId,
+    propositionRef,
+    customMethodWindows,
+    strictCustomWindowsOnly,
+  });
+  dyn.t06ByScope.set(scopeKey, t06);
+  return t06;
+}
+
+function resolveT07WindowsForBundle(
+  request: AnalyticalToolRequest,
+  snapshot: SnapshotBundle,
+  dyn: CachedT01ToT04DynamicBundle
+): T07WindowsAndPursuitResult {
+  const t05 = resolveT05DynamicForBundle(request, snapshot, dyn);
+  const t06 = resolveT06ConvergenceForBundle(request, snapshot, dyn);
+  const domainId = normalizeDomainId(request.domainId) ?? 'career';
+  const propositionRef = request.propositionRef ?? `domain:${domainId}`;
+  const practicalConstraints = asObj(request.params?.practicalConstraints) as T07PracticalConstraintsInput | null;
+  const customPathwaySpecs = Array.isArray(request.params?.customPathwaySpecs)
+    ? (request.params!.customPathwaySpecs as T07PathwayPrerequisiteInput[])
+    : undefined;
+  const compareWindowIds = Array.isArray(request.params?.compareWindowIds)
+    ? (request.params!.compareWindowIds as string[])
+    : undefined;
+
+  const scopeKey = sha256Hex(
+    JSON.stringify({
+      domainId,
+      propositionRef,
+      practicalConstraints: practicalConstraints ?? null,
+      customPathwaySpecs: customPathwaySpecs ?? null,
+      compareWindowIds: compareWindowIds ?? null,
+    })
+  ).slice(0, 24);
+  if (!dyn.t07ByScope) dyn.t07ByScope = new Map();
+  const cached = dyn.t07ByScope.get(scopeKey);
+  if (cached) return cached;
+
+  const t07 = evaluateT07WindowsAndPursuit({
+    k01ToK07: snapshot.engineResult.k01ToK07!,
+    k08Complete: snapshot.engineResult.k08!,
+    t01Foundation: dyn.t01,
+    t02Period: dyn.t02,
+    t03Transit: dyn.t03,
+    t04Activation: dyn.t04,
+    t05Dynamic: t05,
+    t06Convergence: t06,
+    domainId,
+    propositionRef,
+    practicalConstraints: practicalConstraints ?? undefined,
+    customPathwaySpecs,
+    compareWindowIds,
+  });
+  dyn.t07ByScope.set(scopeKey, t07);
+  return t07;
+}
+
+function resolveT08TemporalAdjudicationForBundle(
+  request: AnalyticalToolRequest,
+  snapshot: SnapshotBundle,
+  dyn: CachedT01ToT04DynamicBundle
+): T08TemporalAdjudicationResult {
+  const t05 = resolveT05DynamicForBundle(request, snapshot, dyn);
+  const t06 = resolveT06ConvergenceForBundle(request, snapshot, dyn);
+  const t07 = resolveT07WindowsForBundle(request, snapshot, dyn);
+  const domainId = normalizeDomainId(request.domainId) ?? 'career';
+  const propositionRef = request.propositionRef ?? `prop_temporal:${domainId}`;
+  const evalIn = request.temporalEvaluationInput;
+  const asOfEvaluationDateIso =
+    evalIn?.asOfEvaluationDateIso ?? snapshot.referenceDateIso;
+  const evaluationMode = evalIn?.evaluationMode ?? 'blind_predictive';
+  const historicalAnchors = evalIn?.historicalAnchors ?? [];
+  const holdoutTargetAnchorIds = evalIn?.holdoutTargetAnchorIds ?? [];
+  const priorMemoryEntries = evalIn?.priorMemoryEntries ?? [];
+
+  const scopeKey = sha256Hex(
+    JSON.stringify({
+      domainId,
+      propositionRef,
+      hypothesisClaim: request.hypothesisClaim ?? null,
+      asOfEvaluationDateIso,
+      evaluationMode,
+      anchorDigest: historicalAnchors.map((a) => `${a.anchorId}:${a.occurredOnIso}:${a.eventKind}`),
+      holdoutTargetAnchorIds,
+      memoryDigest: priorMemoryEntries.map((m) => m.memoryId),
+      astrologerRef: request.astrologerRef ?? null,
+    })
+  ).slice(0, 24);
+
+  if (!dyn.t08ByScope) dyn.t08ByScope = new Map();
+  const cached = dyn.t08ByScope.get(scopeKey);
+  if (cached) return cached;
+
+  const t08 = evaluateT08TemporalAdjudication({
+    k01ToK07: snapshot.engineResult.k01ToK07!,
+    q07q08: snapshot.engineResult.q07q08!,
+    k08Complete: snapshot.engineResult.k08!,
+    k09Chronology: snapshot.engineResult.k09 ?? null,
+    t01Foundation: dyn.t01,
+    t02Period: dyn.t02,
+    t03Transit: dyn.t03,
+    t04Activation: dyn.t04,
+    t05Dynamic: t05,
+    t06Convergence: t06,
+    t07Windows: t07,
+    domainId,
+    propositionRef,
+    hypothesisClaim: request.hypothesisClaim,
+    asOfEvaluationDateIso,
+    evaluationMode,
+    historicalAnchors,
+    holdoutTargetAnchorIds,
+    priorMemoryEntries,
+    astrologerRef: request.astrologerRef ?? null,
+    externalFindings: request.externalFindings,
+  });
+  dyn.t08ByScope.set(scopeKey, t08);
+  return t08;
 }
 
 function resolveEphemerisToolRuntimeStatus(
@@ -3959,35 +4144,445 @@ function executeAt06Tool(
       };
     }
 
-    case 'getTemporalRobustness': {
+    case 'getDynamicDomainProfile': {
+      const t05 = resolveT05DynamicForBundle(request, snapshot, dyn);
+      const reqDomain = normalizeDomainId(request.domainId);
+      const selectedProfiles = reqDomain ? [t05.domainProfiles[reqDomain]] : t05.domainProfilesList;
+      const ephemStatus = resolveEphemerisToolRuntimeStatus(dyn, spec.toolId);
+
       const data = shapeByDepth(depth, {
         r0: {
-          temporalScope: 'snapshot_k09_only',
-          robustCoreTargetsCount: k09.sensitivityReport.robustCoreTargetsWCore.length,
-          plausibleEnvelopeCount: k09.sensitivityReport.plausibleEnvelopeTargetsWEnvelope.length,
-          boundarySensitiveLevels: k09.sensitivityReport.boundarySensitiveLevels,
+          temporalScope: 't05_dynamic_domain_profile',
+          referenceDateIso: t05.referenceDateIso,
+          targetUtcIso: t05.targetUtcIso,
+          k08BaselineChartHash: t05.k08BaselineChartHash,
+          k08ImmutabilityVerified: t05.k08ImmutabilityVerified,
+          domainCount: selectedProfiles.length,
+          canonicalUniversalDomainScore: null,
+          pdaProductCollapseAuthorized: false,
+          compositeAuthorized: false,
+          domainsSummary: selectedProfiles.map((p) => ({
+            domain: p.domain,
+            natalBaselineStatus: p.natalDomainBaselineStatus,
+            activelySupportedCount: p.temporalSupportArchitecture.activelySupportedSubfunctionsCount,
+            constrainedOrBlockedCount: p.temporalConstraintArchitecture.constrainedOrBlockedSubfunctionsCount,
+            salienceBand: p.emphasisProfile.salienceBand,
+            activationDensityClass: p.intensityProfile.activationDensityClass,
+            trajectoryDirectionTag: p.momentumProfile.trajectoryDirectionTag,
+            resilienceClass: p.resilienceProfile.resilienceClass,
+          })),
         },
         r1: {
-          sensitivityReport: k09.sensitivityReport,
+          domainProfiles: selectedProfiles,
+          dynamicStructuralSignatureDTSS: t05.dynamicStructuralSignatureDTSS,
           t01TemporalStub: t01Stub,
         },
         r2: {
-          activeTemporalFingerprints: k09.fingerprints.filter((f) => f.active),
+          crossDomainInteractions: reqDomain
+            ? t05.crossDomainInteractions.filter((c) => c.domainA === reqDomain || c.domainB === reqDomain)
+            : t05.crossDomainInteractions,
+          functionalSegments: reqDomain
+            ? t05.functionalSegments.filter((f) => f.domain === reqDomain)
+            : t05.functionalSegments,
         },
         r3: {
-          temporalSensitivityProjection: k09.backendProjections.temporal_sensitivity_envelope,
+          allDomainProfiles: t05.domainProfiles,
+          r06RulesReferenced: t05.r06RulesReferenced,
         },
       });
       return {
-        status: 'partial',
+        status: ephemStatus.status === 'unavailable' ? 'partial' : ephemStatus.status,
+        data,
+        findings: [],
+        entityRefs: selectedProfiles.map((p) =>
+          makeEntityRef(snapshot, {
+            kind: 'domain',
+            entityId: p.domain,
+            pillarId: 'domains',
+            viewId: 'domains',
+            sliceKey: 'domains',
+            displayLabel: `Dynamic ${p.domain}`,
+          })
+        ),
+        availableFollowUps: buildFollowUps(spec, request),
+        limitations: [...limitations, ...t05.limitations, ...ephemStatus.inputLimitedNotes],
+        verification: makeVerification(snapshot, spec, {
+          hasMethodologicalCaveat: ephemStatus.status !== 'complete',
+          epistemicNotices: ephemStatus.inputLimitedNotes,
+          isMultidimensionalVector: true,
+        }),
+        evidenceRefsCount: selectedProfiles.reduce((s, p) => s + p.dynamicFunctionalRecords.length, 0),
+        ruleRefsCount: t05.r06RulesReferenced.length,
+      };
+    }
+
+    case 'getLifePhases': {
+      const t05 = resolveT05DynamicForBundle(request, snapshot, dyn);
+      const ephemStatus = resolveEphemerisToolRuntimeStatus(dyn, spec.toolId);
+
+      const data = shapeByDepth(depth, {
+        r0: {
+          temporalScope: 't05_persistent_life_phases',
+          horizonStartUtcIso: t05.horizonStartUtcIso,
+          horizonEndUtcExclusiveIso: t05.horizonEndUtcExclusiveIso,
+          emergentPhasesCount: t05.emergentPhasesELPR.length,
+          phasesEqualRawDashaBoundaries: t05.phasesEqualRawDashaBoundaries,
+          spansAcrossDashaBoundariesCount: t05.spansAcrossDashaBoundariesCount,
+          splitsWithinSingleDashaCount: t05.splitsWithinSingleDashaCount,
+          activePhaseAtTarget: t05.dynamicStructuralSignatureDTSS.phase.activePhaseArchetypeAtTarget,
+        },
+        r1: {
+          emergentPhasesELPR: t05.emergentPhasesELPR,
+          phaseTransitions: t05.phaseTransitions,
+          t01TemporalStub: t01Stub,
+        },
+        r2: {
+          functionalSegments: t05.functionalSegments,
+          dynamicStructuralSignatureDTSS: t05.dynamicStructuralSignatureDTSS,
+        },
+        r3: {
+          atomicSegments: t05.atomicSegments,
+          r06RulesReferenced: t05.r06RulesReferenced,
+        },
+      });
+      return {
+        status: ephemStatus.status === 'unavailable' ? 'partial' : ephemStatus.status,
+        data,
+        findings: [],
+        entityRefs: t05.emergentPhasesELPR.slice(0, 6).map((ph) =>
+          makeEntityRef(snapshot, {
+            kind: 'period',
+            entityId: ph.phaseId,
+            pillarId: 'timing',
+            viewId: 'temporal',
+            sliceKey: 'temporal',
+            displayLabel: ph.label,
+          })
+        ),
+        availableFollowUps: buildFollowUps(spec, request),
+        limitations: [...limitations, ...t05.limitations, ...ephemStatus.inputLimitedNotes],
+        verification: makeVerification(snapshot, spec, {
+          hasMethodologicalCaveat: ephemStatus.status !== 'complete',
+          epistemicNotices: ephemStatus.inputLimitedNotes,
+        }),
+        evidenceRefsCount: t05.emergentPhasesELPR.length + t05.atomicSegments.length,
+        ruleRefsCount: t05.r06RulesReferenced.length,
+      };
+    }
+
+    case 'getTimingConvergence': {
+      const t06 = resolveT06ConvergenceForBundle(request, snapshot, dyn);
+      const ephemStatus = resolveEphemerisToolRuntimeStatus(dyn, spec.toolId);
+      const strictCustom = Boolean(request.params?.strictCustomWindowsOnly);
+
+      const data = shapeByDepth(depth, {
+        r0: {
+          temporalScope: 't06_multi_clock_convergence',
+          propositionRef: t06.multiClockDossierMCCD.propositionRef,
+          verdict: t06.multiClockDossierMCCD.verdict,
+          rawSupportingMethodCount: t06.multiClockDossierMCCD.rawSupportingMethodCount,
+          uniqueSupportingClockCount: t06.multiClockDossierMCCD.uniqueSupportingClockCount,
+          uniqueSupportingLineageCount: t06.multiClockDossierMCCD.uniqueSupportingLineageCount,
+          independentConfirmationAchieved: t06.multiClockDossierMCCD.independentConfirmationAchieved,
+          inflatedSharedLineageDetected: t06.multiClockDossierMCCD.inflatedSharedLineageDetected,
+          contradictionCount: t06.multiClockDossierMCCD.contradictionCount,
+          mandatoryExclusionPresent: t06.multiClockDossierMCCD.mandatoryExclusionPresent,
+          canonicalConvergenceScore: null,
+          compositeAuthorized: false,
+        },
+        r1: {
+          multiClockDossierMCCD: t06.multiClockDossierMCCD,
+          divergences: t06.divergences,
+          evaluatedWindows: t06.evaluatedWindows,
+          t01TemporalStub: t01Stub,
+        },
+        r2: {
+          pairwiseAssessments: t06.pairwiseAssessments,
+          leaveOneMethodOutLOMO: t06.leaveOneMethodOutLOMO,
+          leaveOneClockOrClusterOutLOCO: t06.leaveOneClockOrClusterOutLOCO,
+        },
+        r3: {
+          methodRegistry: t06.methodRegistry,
+          r06RulesReferenced: t06.r06RulesReferenced,
+        },
+      });
+      return {
+        status: strictCustom ? 'complete' : ephemStatus.status === 'unavailable' ? 'partial' : ephemStatus.status,
         data,
         findings: [],
         entityRefs: [],
         availableFollowUps: buildFollowUps(spec, request),
-        limitations,
-        verification: makeVerification(snapshot, spec, { hasMethodologicalCaveat: true }),
-        evidenceRefsCount: k09.sensitivityReport.scenarios.length,
-        ruleRefsCount: k09.r06RulesExecuted.length,
+        limitations: [...limitations, ...t06.limitations, ...ephemStatus.inputLimitedNotes],
+        verification: makeVerification(snapshot, spec, {
+          hasMethodologicalCaveat: !strictCustom && ephemStatus.status !== 'complete',
+          epistemicNotices: ephemStatus.inputLimitedNotes,
+        }),
+        evidenceRefsCount: t06.evaluatedWindows.length + t06.pairwiseAssessments.length,
+        ruleRefsCount: t06.r06RulesReferenced.length,
+      };
+    }
+
+    case 'findCandidateWindows': {
+      const t07 = resolveT07WindowsForBundle(request, snapshot, dyn);
+      const ephemStatus = resolveEphemerisToolRuntimeStatus(dyn, spec.toolId);
+      const hasCustomSpecs = Array.isArray(request.params?.customPathwaySpecs) && (request.params!.customPathwaySpecs as unknown[]).length > 0;
+
+      const data = shapeByDepth(depth, {
+        r0: {
+          temporalScope: 't07_candidate_timing_windows',
+          propositionRef: t07.eventPropositionEPR.propositionRef,
+          domain: t07.eventPropositionEPR.domain,
+          ladderLevel: t07.eventPropositionEPR.ladderLevel,
+          mandatoryPrerequisitesSatisfied: t07.eventPropositionEPR.mandatoryPrerequisitesSatisfied,
+          validCandidateWindowsCount: t07.candidateWindows.length,
+          blockedPathwaysCount: t07.blockedPathways.length,
+          canonicalEventProbability: null,
+          probabilityAuthorized: false,
+        },
+        r1: {
+          eventPropositionEPR: t07.eventPropositionEPR,
+          actionPropositionAPR: t07.actionPropositionAPR,
+          candidateWindows: t07.candidateWindows,
+          blockedPathways: t07.blockedPathways,
+          t01TemporalStub: t01Stub,
+        },
+        r2: {
+          windowComparisons: t07.windowComparisons,
+          pursuitCalendar: t07.pursuitAlignmentPAIT.pursuitCalendar,
+        },
+        r3: {
+          eatdDossierCodesPopulated: t07.eatdDossierCodesPopulated,
+          r06RulesReferenced: t07.r06RulesReferenced,
+        },
+      });
+      return {
+        status: hasCustomSpecs ? 'complete' : ephemStatus.status === 'unavailable' ? 'partial' : ephemStatus.status,
+        data,
+        findings: [],
+        entityRefs: t07.candidateWindows.slice(0, 6).map((w) =>
+          makeEntityRef(snapshot, {
+            kind: 'window',
+            entityId: w.windowId,
+            pillarId: 'timing',
+            viewId: 'temporal',
+            sliceKey: 'temporal',
+            displayLabel: `${w.pathwayLabel} (${w.horizonScale})`,
+          })
+        ),
+        availableFollowUps: buildFollowUps(spec, request),
+        limitations: [...limitations, ...t07.limitations, ...ephemStatus.inputLimitedNotes],
+        verification: makeVerification(snapshot, spec, {
+          hasMethodologicalCaveat: !hasCustomSpecs && ephemStatus.status !== 'complete',
+          epistemicNotices: ephemStatus.inputLimitedNotes,
+        }),
+        evidenceRefsCount: t07.candidateWindows.length + t07.blockedPathways.length,
+        ruleRefsCount: t07.r06RulesReferenced.length,
+      };
+    }
+
+    case 'compareTimingWindows': {
+      const t07 = resolveT07WindowsForBundle(request, snapshot, dyn);
+      const ephemStatus = resolveEphemerisToolRuntimeStatus(dyn, spec.toolId);
+
+      const data = shapeByDepth(depth, {
+        r0: {
+          temporalScope: 't07_pareto_window_comparison',
+          propositionRef: t07.eventPropositionEPR.propositionRef,
+          comparedWindowsCount: t07.candidateWindows.length,
+          comparisonPairsCount: t07.windowComparisons.length,
+          scalarWeightsAuthorized: false,
+          canonicalEventProbability: null,
+        },
+        r1: {
+          windowComparisons: t07.windowComparisons,
+          candidateWindows: t07.candidateWindows,
+          t01TemporalStub: t01Stub,
+        },
+        r2: {
+          blockedPathways: t07.blockedPathways,
+          strategicCount: t07.pursuitAlignmentPAIT.strategicWindows.length,
+          tacticalCount: t07.pursuitAlignmentPAIT.tacticalWindows.length,
+        },
+        r3: {
+          eatdDossierCodesPopulated: t07.eatdDossierCodesPopulated,
+          r06RulesReferenced: t07.r06RulesReferenced,
+        },
+      });
+      return {
+        status: ephemStatus.status === 'unavailable' ? 'partial' : ephemStatus.status,
+        data,
+        findings: [],
+        entityRefs: [],
+        availableFollowUps: buildFollowUps(spec, request),
+        limitations: [...limitations, ...t07.limitations, ...ephemStatus.inputLimitedNotes],
+        verification: makeVerification(snapshot, spec, {
+          hasMethodologicalCaveat: ephemStatus.status !== 'complete',
+          epistemicNotices: ephemStatus.inputLimitedNotes,
+        }),
+        evidenceRefsCount: t07.windowComparisons.length,
+        ruleRefsCount: t07.r06RulesReferenced.length,
+      };
+    }
+
+    case 'getPursuitAlignment': {
+      const t07 = resolveT07WindowsForBundle(request, snapshot, dyn);
+      const ephemStatus = resolveEphemerisToolRuntimeStatus(dyn, spec.toolId);
+
+      const data = shapeByDepth(depth, {
+        r0: {
+          temporalScope: 't07_pursuit_alignment_pait',
+          propositionRef: t07.pursuitAlignmentPAIT.propositionRef,
+          domain: t07.pursuitAlignmentPAIT.domain,
+          actionMode: t07.actionPropositionAPR.actionMode,
+          astrologicalReadinessTag: t07.actionPropositionAPR.astrologicalReadinessTag,
+          practicalReadinessTag: t07.actionPropositionAPR.practicalReadinessTag,
+          strategicWindowsCount: t07.pursuitAlignmentPAIT.strategicWindows.length,
+          tacticalWindowsCount: t07.pursuitAlignmentPAIT.tacticalWindows.length,
+          canonicalEventProbability: null,
+        },
+        r1: {
+          pursuitAlignmentPAIT: t07.pursuitAlignmentPAIT,
+          actionPropositionAPR: t07.actionPropositionAPR,
+          t01TemporalStub: t01Stub,
+        },
+        r2: {
+          eventPropositionEPR: t07.eventPropositionEPR,
+          blockedPathways: t07.blockedPathways,
+        },
+        r3: {
+          eatdDossierCodesPopulated: t07.eatdDossierCodesPopulated,
+          r06RulesReferenced: t07.r06RulesReferenced,
+        },
+      });
+      return {
+        status: ephemStatus.status === 'unavailable' ? 'partial' : ephemStatus.status,
+        data,
+        findings: [],
+        entityRefs: [],
+        availableFollowUps: buildFollowUps(spec, request),
+        limitations: [...limitations, ...t07.limitations, ...ephemStatus.inputLimitedNotes],
+        verification: makeVerification(snapshot, spec, {
+          hasMethodologicalCaveat: ephemStatus.status !== 'complete',
+          epistemicNotices: ephemStatus.inputLimitedNotes,
+        }),
+        evidenceRefsCount: t07.pursuitAlignmentPAIT.pursuitCalendar.length,
+        ruleRefsCount: t07.r06RulesReferenced.length,
+      };
+    }
+
+    case 'findPersonalisedMuhurta': {
+      const t07 = resolveT07WindowsForBundle(request, snapshot, dyn);
+      const muh = t07.muhurtaAssessment;
+
+      if (muh.status === 'unavailable') {
+        return {
+          status: 'unavailable',
+          data: null,
+          findings: [],
+          entityRefs: [],
+          availableFollowUps: buildFollowUps(spec, request),
+          limitations: [...limitations, ...muh.limitations],
+          verification: makeVerification(snapshot, spec, {
+            trustCeiling: 'unavailable',
+            hasMethodologicalCaveat: true,
+            epistemicNotices: muh.limitations,
+          }),
+          evidenceRefsCount: 0,
+          ruleRefsCount: t07.r06RulesReferenced.length,
+        };
+      }
+
+      const data = shapeByDepth(depth, {
+        r0: {
+          temporalScope: 't07_personalised_muhurta',
+          propositionRef: muh.propositionRef,
+          muhurtaStatus: muh.status,
+          inputLimited: muh.status === 'input_limited',
+          practicalSafetyOverrideApplied: muh.practicalSafetyOverrideApplied,
+          fineResolutionEphemerisVerified: muh.fineResolutionEphemerisVerified,
+          candidateSlotsCount: muh.candidateSlots.length,
+          canonicalEventProbability: null,
+        },
+        r1: {
+          muhurtaAssessment: muh,
+          actionPropositionAPR: t07.actionPropositionAPR,
+          t01TemporalStub: t01Stub,
+        },
+        r2: {
+          pursuitAlignmentPAIT: t07.pursuitAlignmentPAIT,
+          candidateWindows: t07.candidateWindows,
+        },
+        r3: {
+          eatdDossierCodesPopulated: t07.eatdDossierCodesPopulated,
+          r06RulesReferenced: t07.r06RulesReferenced,
+        },
+      });
+
+      const respStatus: AnalyticalToolResponseStatus =
+        muh.status === 'input_limited' ? 'partial' : 'complete';
+
+      return {
+        status: respStatus,
+        data,
+        findings: [],
+        entityRefs: [],
+        availableFollowUps: buildFollowUps(spec, request),
+        limitations: [...limitations, ...muh.limitations],
+        verification: makeVerification(snapshot, spec, {
+          hasMethodologicalCaveat: respStatus !== 'complete',
+          epistemicNotices: muh.limitations,
+        }),
+        evidenceRefsCount: muh.candidateSlots.length,
+        ruleRefsCount: t07.r06RulesReferenced.length,
+      };
+    }
+
+    case 'getTemporalRobustness': {
+      const t06 = resolveT06ConvergenceForBundle(request, snapshot, dyn);
+      const data = shapeByDepth(depth, {
+        r0: {
+          temporalScope: 't06_lomo_loco_and_k09_robustness',
+          verdict: t06.multiClockDossierMCCD.verdict,
+          uniqueSupportingLineageCount: t06.multiClockDossierMCCD.uniqueSupportingLineageCount,
+          inflatedSharedLineageDetected: t06.multiClockDossierMCCD.inflatedSharedLineageDetected,
+          robustCoreTargetsCount: k09.sensitivityReport.robustCoreTargetsWCore.length,
+          plausibleEnvelopeCount: k09.sensitivityReport.plausibleEnvelopeTargetsWEnvelope.length,
+          boundarySensitiveLevels: k09.sensitivityReport.boundarySensitiveLevels,
+          lomoTestsCount: t06.leaveOneMethodOutLOMO.length,
+          locoTestsCount: t06.leaveOneClockOrClusterOutLOCO.length,
+        },
+        r1: {
+          multiClockDossierMCCD: t06.multiClockDossierMCCD,
+          leaveOneMethodOutLOMO: t06.leaveOneMethodOutLOMO,
+          leaveOneClockOrClusterOutLOCO: t06.leaveOneClockOrClusterOutLOCO,
+          sensitivityReport: k09.sensitivityReport,
+          t01TemporalStub: t01Stub,
+        },
+        r2: {
+          divergences: t06.divergences,
+          activeTemporalFingerprints: k09.fingerprints.filter((f) => f.active),
+        },
+        r3: {
+          temporalSensitivityProjection: k09.backendProjections.temporal_sensitivity_envelope,
+          r06RulesReferenced: t06.r06RulesReferenced,
+        },
+      });
+      return {
+        status: 'complete',
+        data,
+        findings: [],
+        entityRefs: [],
+        availableFollowUps: buildFollowUps(spec, request),
+        limitations: [...limitations, ...t06.limitations],
+        verification: makeVerification(snapshot, spec, {
+          hasMethodologicalCaveat: t06.multiClockDossierMCCD.inflatedSharedLineageDetected,
+          epistemicNotices: [t06.multiClockDossierMCCD.locoSummary],
+        }),
+        evidenceRefsCount:
+          k09.sensitivityReport.scenarios.length +
+          t06.leaveOneMethodOutLOMO.length +
+          t06.leaveOneClockOrClusterOutLOCO.length,
+        ruleRefsCount: t06.r06RulesReferenced.length,
       };
     }
 
@@ -4678,7 +5273,7 @@ function executeAt07Tool(
 }
 
 // ============================================================================
-// AT08 — Adjudication, Reflection, Sensitivity & Historical Tools (10: 6 impl, 4 unavail)
+// AT08 — Adjudication, Reflection, Sensitivity & Historical Tools (10/10 impl)
 // ============================================================================
 
 function executeAt08Tool(
@@ -4697,31 +5292,6 @@ function executeAt08Tool(
     ...snapshot.bridgeDisclosures,
     ...(spec.limitationNote ? [spec.limitationNote] : []),
   ];
-
-  // Clean unavailable degradation for P7 T08 & P3-P4 O11 tools
-  if (spec.status === 'unavailable') {
-    return {
-      status: 'unavailable',
-      data: null,
-      findings: [],
-      entityRefs: [],
-      availableFollowUps: [
-        {
-          axis: 'comparative',
-          recommendedToolId: 'refineInvestigation',
-          recommendedDepth: 'R1',
-          reason: 'Run K10 natal REFINE adjudication while T08 / O11 arrive in P3–P7.',
-        },
-      ],
-      limitations,
-      verification: makeVerification(snapshot, spec, {
-        trustCeiling: 'unavailable',
-        hasMethodologicalCaveat: true,
-      }),
-      evidenceRefsCount: 0,
-      ruleRefsCount: 0,
-    };
-  }
 
   if (!k01ToK07 || !q07q08 || !k08) {
     return {
@@ -4954,14 +5524,272 @@ function executeAt08Tool(
       };
     }
 
-    case 'refineInvestigation': {
+    case 'reconstructHistoricalState': {
+      const dyn = resolveT01ToT04DynamicBundle(request, snapshot);
+      if (!dyn) {
+        return {
+          status: 'unavailable',
+          data: null,
+          findings: [],
+          entityRefs: [],
+          availableFollowUps: buildFollowUps(spec, request),
+          limitations: [...limitations, 'T01–T04 temporal bundle required for bitemporal historical state reconstruction.'],
+          verification: makeVerification(snapshot, spec, { trustCeiling: 'unavailable' }),
+          evidenceRefsCount: 0,
+          ruleRefsCount: 0,
+        };
+      }
+      const t08 = resolveT08TemporalAdjudicationForBundle(request, snapshot, dyn);
+      const ephemStatus = resolveEphemerisToolRuntimeStatus(dyn, spec.toolId);
+      const isPartial = ephemStatus.status !== 'complete';
       const data = shapeByDepth(depth, {
         r0: {
-          k10Hash: k10.k10Hash,
+          t08Hash: t08.t08Hash,
+          evaluationMode: t08.evaluationMode,
+          asOfEvaluationDateIso: t08.asOfEvaluationDateIso,
+          eligibleForPredictiveAccuracyPool: t08.eligibleForPredictiveAccuracyPool,
+          zeroAnchorLeakageVerified: t08.blindMasking.zeroAnchorLeakageVerified,
+          maskedAnchorsCount: t08.blindMasking.maskedAnchorsCount,
+          precisionCeiling: t08.precisionCeiling,
+          conclusionClass: t08.conclusionClass,
+          canonicalEventProbability: null,
+          empiricalStatus: t08.empiricalStatus,
+        },
+        r1: {
+          blindMasking: t08.blindMasking,
+          uncertainty8D: t08.uncertainty8D,
+          activeDashaChain: t08.atidDossier.AT05_chronologyAndPeriodArchitecture,
+        },
+        r2: {
+          threeRobustCores: t08.threeRobustCores,
+          sensitivityFamilies: t08.sensitivityFamilies,
+          prospectiveRegistrationPayload: t08.prospectiveRegistrationPayload,
+        },
+        r3: {
+          atidDossier: t08.atidDossier,
+        },
+      });
+      return {
+        status: isPartial ? 'partial' : 'complete',
+        data,
+        findings: (t08.k10Bundle.propositionResults[0]?.rawFindings ?? []).slice(0, 10) as unknown as AnalyticalFinding[],
+        entityRefs: [],
+        availableFollowUps: buildFollowUps(spec, request),
+        limitations: [...limitations, ...ephemStatus.inputLimitedNotes, ...t08.epistemicNotices],
+        verification: makeVerification(snapshot, spec, {
+          trustCeiling: isPartial ? 'provisional' : 'usable',
+          provisionalTags: isPartial ? ['ephemeris_input_limited'] : [],
+          hasMethodologicalCaveat: isPartial,
+          ruleRefs: t08.k10Bundle.r09RulesExecuted,
+        }),
+        evidenceRefsCount: t08.k10Bundle.summaryCounts.totalRawFindings,
+        ruleRefsCount: t08.tmr16Operations.length,
+      };
+    }
+
+    case 'getHistoricalAnchors': {
+      const evalIn = request.temporalEvaluationInput;
+      const asOfIso = evalIn?.asOfEvaluationDateIso ?? snapshot.referenceDateIso;
+      const mode = evalIn?.evaluationMode ?? 'blind_predictive';
+      const masking = maskHistoricalAnchorsForBlindMode(
+        evalIn?.historicalAnchors ?? [],
+        asOfIso,
+        mode,
+        evalIn?.holdoutTargetAnchorIds ?? []
+      );
+      const visibleEvents = masking.visibleAnchors.filter((a) => a.eventKind === 'event');
+      const visibleNonEvents = masking.visibleAnchors.filter((a) => a.eventKind === 'non_event');
+      const hasSuppliedAnchors = Boolean(evalIn?.historicalAnchors && evalIn.historicalAnchors.length > 0);
+      const data = shapeByDepth(depth, {
+        r0: {
+          evaluationMode: masking.evaluationMode,
+          asOfEvaluationDateIso: masking.asOfEvaluationDateIso,
+          eligibleForPredictiveAccuracyPool: masking.eligibleForPredictiveAccuracyPool,
+          zeroAnchorLeakageVerified: masking.zeroAnchorLeakageVerified,
+          visibleAnchorsCount: masking.visibleAnchors.length,
+          visibleEventsCount: visibleEvents.length,
+          visibleNonEventsCount: visibleNonEvents.length,
+          maskedAnchorsCount: masking.maskedAnchorsCount,
+        },
+        r1: {
+          blindInputDigest: masking.blindInputDigest,
+          visibleAnchorsCompact: masking.visibleAnchors.map((a) => ({
+            anchorId: a.anchorId,
+            eventKind: a.eventKind,
+            domain: a.domain,
+            occurredOnIso: a.occurredOnIso,
+            datePrecision: a.datePrecision,
+            reliability: a.reliability,
+          })),
+        },
+        r2: {
+          visibleAnchors: masking.visibleAnchors,
+        },
+        r3: {
+          maskedAnchorIds: masking.maskedAnchorIds,
+          maskedAnchorTitlesRedacted: masking.maskedAnchorTitlesRedacted,
+        },
+      });
+      return {
+        status: hasSuppliedAnchors ? 'complete' : 'partial',
+        data,
+        findings: [],
+        entityRefs: [],
+        availableFollowUps: buildFollowUps(spec, request),
+        limitations: hasSuppliedAnchors
+          ? limitations
+          : [...limitations, 'No consented historical_life_anchors supplied in request context; returning zero visible anchors cleanly.'],
+        verification: makeVerification(snapshot, spec, {
+          trustCeiling: hasSuppliedAnchors ? 'usable' : 'provisional',
+          hasMethodologicalCaveat: !hasSuppliedAnchors,
+        }),
+        evidenceRefsCount: masking.visibleAnchors.length,
+        ruleRefsCount: 1,
+      };
+    }
+
+    case 'compareHistoricalPatterns': {
+      const dyn = resolveT01ToT04DynamicBundle(request, snapshot);
+      if (!dyn) {
+        return {
+          status: 'unavailable',
+          data: null,
+          findings: [],
+          entityRefs: [],
+          availableFollowUps: buildFollowUps(spec, request),
+          limitations: [...limitations, 'Temporal bundle required for pattern comparison.'],
+          verification: makeVerification(snapshot, spec, { trustCeiling: 'unavailable' }),
+          evidenceRefsCount: 0,
+          ruleRefsCount: 0,
+        };
+      }
+      const t08 = resolveT08TemporalAdjudicationForBundle(request, snapshot, dyn);
+      const ephemStatus = resolveEphemerisToolRuntimeStatus(dyn, spec.toolId);
+      const hasAnchors = t08.blindMasking.visibleAnchors.length > 0;
+      const isPartial = ephemStatus.status !== 'complete' || !hasAnchors;
+      const data = shapeByDepth(depth, {
+        r0: {
+          t08Hash: t08.t08Hash,
+          evaluationMode: t08.evaluationMode,
+          recurrenceFamiliesCompared: t08.recurrenceComparisons.length,
+          highestJaccardSimilarity:
+            t08.recurrenceComparisons.reduce((m, c) => Math.max(m, c.jaccardSimilarity), 0),
+          confirmedNonEventsCount: t08.nonEventAssessment.confirmedNonEventAnchorsCount,
+          canonicalEventProbability: null,
+          empiricalStatus: t08.empiricalStatus,
+        },
+        r1: {
+          recurrenceComparisons: t08.recurrenceComparisons,
+          nonEventAssessment: t08.nonEventAssessment,
+        },
+        r2: {
+          baselineComparisonSummary: {
+            chronologicalSharpnessST: t08.baselineAndAblation.chronologicalSharpnessST,
+            eventRecallRE: t08.baselineAndAblation.eventRecallRE,
+            nonEventDiscriminationRD: t08.baselineAndAblation.nonEventDiscriminationRD,
+            lomoSurvived: t08.baselineAndAblation.lomoSurvived,
+            locoSurvived: t08.baselineAndAblation.locoSurvived,
+            baselines: t08.baselineAndAblation.baselines,
+          },
+        },
+        r3: {
+          fullBaselineAndAblation: t08.baselineAndAblation,
+          anchorMetrics: t08.baselineAndAblation.anchorMetrics,
+        },
+      });
+      return {
+        status: isPartial ? 'partial' : 'complete',
+        data,
+        findings: [],
+        entityRefs: [],
+        availableFollowUps: buildFollowUps(spec, request),
+        limitations: [
+          ...limitations,
+          ...ephemStatus.inputLimitedNotes,
+          ...(hasAnchors
+            ? []
+            : ['No pre-cutoff historical anchors supplied; J(A,B) similarity reflects active structural & period signatures without historical event anchors.']),
+        ],
+        verification: makeVerification(snapshot, spec, {
+          trustCeiling: isPartial ? 'provisional' : 'usable',
+          hasMethodologicalCaveat: isPartial,
+          ruleRefs: ['R06_TM09_CONVERGENCE_AND_DIVERGENCE'],
+        }),
+        evidenceRefsCount: t08.recurrenceComparisons.length,
+        ruleRefsCount: t08.tmr16Operations.length,
+      };
+    }
+
+    case 'getPreviousInvestigations': {
+      const priorMemory = (request.temporalEvaluationInput?.priorMemoryEntries ?? []).filter(
+        (m) =>
+          !request.astrologerRef ||
+          !m.astrologerRef ||
+          m.astrologerRef === request.astrologerRef
+      );
+      const hasMemory = priorMemory.length > 0;
+      const data = shapeByDepth(depth, {
+        r0: {
+          profileId: snapshot.profileId,
+          astrologerRefScoped: request.astrologerRef ?? null,
+          priorInvestigationsCount: priorMemory.length,
+          currentNatalK10Hash: k10.k10Hash,
+        },
+        r1: {
+          priorInvestigationsCompact: priorMemory.map((m) => ({
+            memoryId: m.memoryId,
+            layer: m.layer,
+            domain: m.domain,
+            referenceDateIso: m.referenceDateIso,
+            t08ConclusionClass: m.t08ConclusionClass,
+            adjudicatedVerdict: m.adjudicatedVerdict,
+          })),
+        },
+        r2: {
+          priorInvestigationsFull: priorMemory,
+        },
+        r3: {
+          natalAdjudicatedVerdictsSnapshot: k10.propositionResults.map((p) => ({
+            propositionId: p.proposition.propositionId,
+            verdict: p.verdict.adjudicatedVerdict,
+            k10Hash: k10.k10Hash,
+          })),
+        },
+      });
+      return {
+        status: hasMemory ? 'complete' : 'partial',
+        data,
+        findings: [],
+        entityRefs: [],
+        availableFollowUps: buildFollowUps(spec, request),
+        limitations: hasMemory
+          ? limitations
+          : [...limitations, 'No saved prior temporal analytical memory entries supplied for this profile/astrologer.'],
+        verification: makeVerification(snapshot, spec, {
+          trustCeiling: hasMemory ? 'usable' : 'provisional',
+          hasMethodologicalCaveat: !hasMemory,
+        }),
+        evidenceRefsCount: priorMemory.length,
+        ruleRefsCount: k10.r09RulesExecuted.length,
+      };
+    }
+
+    case 'refineInvestigation': {
+      const dyn =
+        request.temporalInput || request.temporalEvaluationInput
+          ? resolveT01ToT04DynamicBundle(request, snapshot)
+          : null;
+      const t08 = dyn ? resolveT08TemporalAdjudicationForBundle(request, snapshot, dyn) : null;
+      const activeK10 = t08 ? t08.k10Bundle : k10;
+      const data = shapeByDepth(depth, {
+        r0: {
+          k10Hash: activeK10.k10Hash,
+          t08Hash: t08?.t08Hash ?? null,
+          temporalAdjudicationAttached: Boolean(t08),
           canonicalAdjudicationConfidenceScore: null,
           compositeAuthorized: false,
-          summaryCounts: k10.summaryCounts,
-          verdictsSummary: k10.propositionResults.map((p) => ({
+          summaryCounts: activeK10.summaryCounts,
+          verdictsSummary: activeK10.propositionResults.map((p) => ({
             propositionId: p.proposition.propositionId,
             initialVerdict: p.verdict.initialProposedVerdict,
             finalVerdict: p.verdict.adjudicatedVerdict,
@@ -4971,33 +5799,52 @@ function executeAt08Tool(
             overturnedFindingRefs: p.verdict.overturnedFindingRefs,
             weakenedFindingRefs: p.verdict.weakenedFindingRefs,
           })),
+          ...(t08
+            ? {
+                t08ConclusionClass: t08.conclusionClass,
+                t08PrecisionCeiling: t08.precisionCeiling,
+              }
+            : {}),
         },
         r1: {
-          adjudicatedVerdicts: k10.propositionResults.map((p) => p.verdict),
-          followUpGaps: k10.propositionResults.flatMap((p) => p.verdict.followUpGapRequests),
+          adjudicatedVerdicts: activeK10.propositionResults.map((p) => p.verdict),
+          followUpGaps: activeK10.propositionResults.flatMap((p) => p.verdict.followUpGapRequests),
+          ...(t08
+            ? {
+                t08Uncertainty8D: t08.uncertainty8D,
+                t08ThreeRobustCores: t08.threeRobustCores,
+              }
+            : {}),
         },
         r2: {
-          refineAuditTrails: k10.propositionResults.map((p) => ({
+          refineAuditTrails: activeK10.propositionResults.map((p) => ({
             propositionId: p.proposition.propositionId,
             operations: p.refineAuditTrail,
             lineageDedupAudit: p.lineageDedupAudit,
             sufficiencyLedger: p.sufficiencyLedger,
           })),
+          ...(t08
+            ? {
+                tmr16Operations: t08.tmr16Operations,
+                sensitivityFamilies: t08.sensitivityFamilies,
+              }
+            : {}),
         },
         r3: {
-          fullK10AdjudicationBundle: k10,
+          fullK10AdjudicationBundle: activeK10,
+          ...(t08 ? { fullT08AtidDossier: t08.atidDossier } : {}),
         },
       });
       return {
         status: 'complete',
         data,
-        findings: (targetProp?.rawFindings ?? []).slice(0, 12) as unknown as AnalyticalFinding[],
+        findings: (activeK10.propositionResults[0]?.rawFindings ?? []).slice(0, 12) as unknown as AnalyticalFinding[],
         entityRefs: [],
         availableFollowUps: buildFollowUps(spec, request),
-        limitations,
-        verification: makeVerification(snapshot, spec, { ruleRefs: k10.r09RulesExecuted }),
-        evidenceRefsCount: k10.summaryCounts.totalRawFindings,
-        ruleRefsCount: k10.r09RulesExecuted.length,
+        limitations: t08 ? [...limitations, ...t08.epistemicNotices] : limitations,
+        verification: makeVerification(snapshot, spec, { ruleRefs: activeK10.r09RulesExecuted }),
+        evidenceRefsCount: activeK10.summaryCounts.totalRawFindings,
+        ruleRefsCount: t08 ? t08.tmr16Operations.length : activeK10.r09RulesExecuted.length,
       };
     }
 
