@@ -238,10 +238,22 @@ export async function buildReportAnalyticalDossierContext(params: {
   let conclusionClass: string | null = null;
   let precisionCeiling: string | null = null;
 
+  const observedChartVersions = new Set<string>();
+  const unknownToolErrors: string[] = [];
+
   const collectMeta = (res: AnalyticalToolResponse) => {
     toolCallsExecuted.push(`${res.toolId}:${res.retrievalDepth}:${res.status}`);
-    if (res.chartVersion) chartVersion = res.chartVersion;
+    if (res.error?.code === 'UNKNOWN_TOOL') {
+      unknownToolErrors.push(`${res.toolId}: ${res.error.message}`);
+    }
+    if (res.chartVersion && res.chartVersion !== 'unresolved') {
+      observedChartVersions.add(res.chartVersion);
+      chartVersion = res.chartVersion;
+    }
     for (const ref of res.entityRefs) {
+      if (ref.chartVersion && ref.chartVersion !== 'unresolved') {
+        observedChartVersions.add(ref.chartVersion);
+      }
       if (!entityCitations.some((e) => e.canonicalUri === ref.canonicalUri)) {
         entityCitations.push(ref);
       }
@@ -253,91 +265,110 @@ export async function buildReportAnalyticalDossierContext(params: {
     }
   };
 
-  const [overviewRes, positionsRes, domainRes, periodRes, dynDomainRes, convRes, winRes, refineRes] =
-    await Promise.all([
-      gateway.executeTool({
-        actorUserId,
-        profileId: profile.id,
-        toolId: 'getChartOverview',
-        retrievalDepth: 'R1',
-        houseFrame,
-        referenceDateIso,
-        methodology,
-      }),
-      gateway.executeTool({
-        actorUserId,
-        profileId: profile.id,
-        toolId: 'getPlanetaryPositions',
-        retrievalDepth: 'R2',
-        houseFrame,
-        referenceDateIso,
-        methodology,
-      }),
-      gateway.executeTool({
-        actorUserId,
-        profileId: profile.id,
-        toolId: 'getNatalDomainDeliverability',
-        domainId: targetDomain,
-        retrievalDepth: 'R2',
-        houseFrame,
-        referenceDateIso,
-      }),
-      gateway.executeTool({
-        actorUserId,
-        profileId: profile.id,
-        toolId: 'getCurrentPeriods',
-        retrievalDepth: 'R1',
-        houseFrame,
-        referenceDateIso,
-      }),
-      gateway.executeTool({
-        actorUserId,
-        profileId: profile.id,
-        toolId: 'getDynamicDomainProfile',
-        domainId: targetDomain,
-        retrievalDepth: 'R1',
-        houseFrame,
-        referenceDateIso,
-      }),
-      gateway.executeTool({
-        actorUserId,
-        profileId: profile.id,
-        toolId: 'getTimingConvergence',
-        domainId: targetDomain,
-        retrievalDepth: 'R1',
-        houseFrame,
-        referenceDateIso,
-      }),
-      gateway.executeTool({
-        actorUserId,
-        profileId: profile.id,
-        toolId: 'findCandidateWindows',
-        domainId: targetDomain,
-        retrievalDepth: 'R1',
-        houseFrame,
-        referenceDateIso,
-      }),
-      gateway.executeTool({
-        actorUserId,
-        profileId: profile.id,
-        toolId: 'refineInvestigation',
-        domainId: targetDomain,
-        propositionRef: `prop_report:${targetDomain}`,
-        hypothesisClaim: `${reportName} (${targetDomain}) structural & temporal assessment`,
-        retrievalDepth: 'R2',
-        houseFrame,
-        referenceDateIso,
-        temporalEvaluationInput: {
-          asOfEvaluationDateIso: referenceDateIso,
-          evaluationMode: 'prospective_frozen',
-        },
-      }),
-    ]);
+  const [
+    overviewRes,
+    positionsRes,
+    domainRes,
+    functionalDeliverabilityRes,
+    periodRes,
+    dynDomainRes,
+    convRes,
+    winRes,
+    refineRes,
+  ] = await Promise.all([
+    gateway.executeTool({
+      actorUserId,
+      profileId: profile.id,
+      toolId: 'getChartOverview',
+      retrievalDepth: 'R1',
+      houseFrame,
+      referenceDateIso,
+      methodology,
+    }),
+    gateway.executeTool({
+      actorUserId,
+      profileId: profile.id,
+      toolId: 'getPlanetaryPositions',
+      retrievalDepth: 'R2',
+      houseFrame,
+      referenceDateIso,
+      methodology,
+    }),
+    gateway.executeTool({
+      actorUserId,
+      profileId: profile.id,
+      toolId: 'getDomainIntelligence',
+      domainId: targetDomain,
+      retrievalDepth: 'R2',
+      houseFrame,
+      referenceDateIso,
+    }),
+    gateway.executeTool({
+      actorUserId,
+      profileId: profile.id,
+      toolId: 'getFunctionalDeliverability',
+      domainId: targetDomain,
+      retrievalDepth: 'R2',
+      houseFrame,
+      referenceDateIso,
+    }),
+    gateway.executeTool({
+      actorUserId,
+      profileId: profile.id,
+      toolId: 'getCurrentPeriods',
+      retrievalDepth: 'R1',
+      houseFrame,
+      referenceDateIso,
+    }),
+    gateway.executeTool({
+      actorUserId,
+      profileId: profile.id,
+      toolId: 'getDynamicDomainProfile',
+      domainId: targetDomain,
+      retrievalDepth: 'R1',
+      houseFrame,
+      referenceDateIso,
+    }),
+    gateway.executeTool({
+      actorUserId,
+      profileId: profile.id,
+      toolId: 'getTimingConvergence',
+      domainId: targetDomain,
+      retrievalDepth: 'R1',
+      houseFrame,
+      referenceDateIso,
+    }),
+    gateway.executeTool({
+      actorUserId,
+      profileId: profile.id,
+      toolId: 'findCandidateWindows',
+      domainId: targetDomain,
+      retrievalDepth: 'R1',
+      houseFrame,
+      referenceDateIso,
+    }),
+    gateway.executeTool({
+      actorUserId,
+      profileId: profile.id,
+      toolId: 'refineInvestigation',
+      domainId: targetDomain,
+      propositionRef: `prop_report:${targetDomain}`,
+      hypothesisClaim: `${reportName} (${targetDomain}) structural & temporal assessment`,
+      retrievalDepth: 'R2',
+      houseFrame,
+      referenceDateIso,
+      temporalEvaluationInput: {
+        asOfEvaluationDateIso: referenceDateIso,
+        evaluationMode: 'prospective_frozen',
+      },
+    }),
+  ]);
 
   const responses = [
     overviewRes,
     positionsRes,
     domainRes,
+    functionalDeliverabilityRes,
     periodRes,
     dynDomainRes,
     convRes,
@@ -346,28 +377,107 @@ export async function buildReportAnalyticalDossierContext(params: {
   ];
   for (const r of responses) collectMeta(r);
 
+  if (unknownToolErrors.length > 0) {
+    throw new Error(
+      `Report analytical contract violation: unregistered toolkit invocation(s) detected: ${unknownToolErrors.join('; ')}`
+    );
+  }
+
+  if (observedChartVersions.size > 1) {
+    throw new Error(
+      `Report analytical integrity error: inconsistent chartVersion across toolkit calls (${Array.from(observedChartVersions).join(', ')})`
+    );
+  }
+
+  const formatMissingSectionNotice = (
+    heading: string,
+    failedResponses: AnalyticalToolResponse[]
+  ): string => {
+    const reasons = failedResponses
+      .flatMap((r) => [
+        r.error?.message ? `${r.toolId}: ${r.error.message}` : null,
+        ...r.limitations.map((l) => `${r.toolId}: ${l}`),
+      ])
+      .filter((s): s is string => Boolean(s));
+    const uniqueReasons = Array.from(new Set(reasons));
+    const disclosure =
+      uniqueReasons.length > 0
+        ? uniqueReasons.join(' | ')
+        : 'Required chart coordinates or domain inputs unavailable for this section.';
+    if (!provenanceNotices.includes(`Section "${heading}" limited: ${disclosure}`)) {
+      provenanceNotices.push(`Section "${heading}" limited: ${disclosure}`);
+    }
+    return `### ${heading}\nSTATUS: INPUT_LIMITED — ${disclosure}`;
+  };
+
+  let populatedSectionsCount = 0;
+
   if (overviewRes.ok && overviewRes.data) {
+    populatedSectionsCount += 1;
     sections.push(`### 1. Natal Structural Overview (${houseFrame})\n\`\`\`json\n${safeJsonSlice(overviewRes.data, 1800)}\n\`\`\``);
+  } else {
+    sections.push(formatMissingSectionNotice(`1. Natal Structural Overview (${houseFrame})`, [overviewRes]));
   }
+
   if (positionsRes.ok && positionsRes.data) {
+    populatedSectionsCount += 1;
     sections.push(`### 2. Planetary Coordinates, Nakshatras & Dignity Frame (${houseFrame})\n\`\`\`json\n${safeJsonSlice(positionsRes.data, 2600)}\n\`\`\``);
+  } else {
+    sections.push(formatMissingSectionNotice(`2. Planetary Coordinates, Nakshatras & Dignity Frame (${houseFrame})`, [positionsRes]));
   }
-  if (domainRes.ok && domainRes.data) {
-    sections.push(`### 3. K08 Functional Deliverability (${targetDomain})\n\`\`\`json\n${safeJsonSlice(domainRes.data, 2400)}\n\`\`\``);
+
+  if ((domainRes.ok && domainRes.data) || (functionalDeliverabilityRes.ok && functionalDeliverabilityRes.data)) {
+    populatedSectionsCount += 1;
+    const domainPayload = domainRes.ok && domainRes.data
+      ? domainRes.data
+      : { status: domainRes.status, error: domainRes.error?.message || 'unavailable' };
+    const deliverabilityPayload = functionalDeliverabilityRes.ok && functionalDeliverabilityRes.data
+      ? functionalDeliverabilityRes.data
+      : { status: functionalDeliverabilityRes.status, error: functionalDeliverabilityRes.error?.message || 'unavailable' };
+    sections.push(
+      `### 3. K08 Functional Deliverability (${targetDomain})\n` +
+        `**domainIntelligence** (${domainRes.status}):\n\`\`\`json\n${safeJsonSlice(domainPayload, 1800)}\n\`\`\`\n` +
+        `**functionalDeliverability** (${functionalDeliverabilityRes.status}):\n\`\`\`json\n${safeJsonSlice(deliverabilityPayload, 1800)}\n\`\`\``
+    );
+  } else {
+    sections.push(
+      formatMissingSectionNotice(`3. K08 Functional Deliverability (${targetDomain})`, [
+        domainRes,
+        functionalDeliverabilityRes,
+      ])
+    );
   }
+
   if (periodRes.ok && periodRes.data) {
+    populatedSectionsCount += 1;
     sections.push(`### 4. T01–T02 Active Chronology & Dasha Stack (${referenceDateIso})\n\`\`\`json\n${safeJsonSlice(periodRes.data, 1800)}\n\`\`\``);
+  } else {
+    sections.push(formatMissingSectionNotice(`4. T01–T02 Active Chronology & Dasha Stack (${referenceDateIso})`, [periodRes]));
   }
+
   if (dynDomainRes.ok && dynDomainRes.data) {
+    populatedSectionsCount += 1;
     sections.push(`### 5. T05 Dual-Channel Dynamic Domain Trajectory (${targetDomain}: T_S vs T_C)\n\`\`\`json\n${safeJsonSlice(dynDomainRes.data, 2000)}\n\`\`\``);
+  } else {
+    sections.push(formatMissingSectionNotice(`5. T05 Dual-Channel Dynamic Domain Trajectory (${targetDomain}: T_S vs T_C)`, [dynDomainRes]));
   }
+
   if (convRes.ok && convRes.data) {
+    populatedSectionsCount += 1;
     sections.push(`### 6. T06 Multi-Clock Convergence, Divergence & LOMO/LOCO\n\`\`\`json\n${safeJsonSlice(convRes.data, 2000)}\n\`\`\``);
+  } else {
+    sections.push(formatMissingSectionNotice(`6. T06 Multi-Clock Convergence, Divergence & LOMO/LOCO`, [convRes]));
   }
+
   if (winRes.ok && winRes.data) {
+    populatedSectionsCount += 1;
     sections.push(`### 7. T07 Candidate Timing Windows (EPR vs APR · No Fabricated Probabilities)\n\`\`\`json\n${safeJsonSlice(winRes.data, 2000)}\n\`\`\``);
+  } else {
+    sections.push(formatMissingSectionNotice(`7. T07 Candidate Timing Windows (EPR vs APR · No Fabricated Probabilities)`, [winRes]));
   }
+
   if (refineRes.ok && refineRes.data) {
+    populatedSectionsCount += 1;
     k10Hash = typeof refineRes.data.k10Hash === 'string' ? refineRes.data.k10Hash : null;
     t08Hash = typeof refineRes.data.t08Hash === 'string' ? refineRes.data.t08Hash : null;
     conclusionClass =
@@ -379,10 +489,12 @@ export async function buildReportAnalyticalDossierContext(params: {
         ? refineRes.data.t08PrecisionCeiling
         : null;
     sections.push(`### 8. K10 + T08 Temporal Adjudication & TMR 16-Op Uncertainty Profile\n\`\`\`json\n${safeJsonSlice(refineRes.data, 2600)}\n\`\`\``);
+  } else {
+    sections.push(formatMissingSectionNotice(`8. K10 + T08 Temporal Adjudication & TMR 16-Op Uncertainty Profile`, [refineRes]));
   }
 
-  // Emergency legacy fallback ONLY if zero toolkit outputs succeeded (malformed profile record)
-  if (sections.length === 0) {
+  // Emergency legacy fallback ONLY if zero toolkit sections populated (malformed profile record)
+  if (populatedSectionsCount === 0) {
     const legacyText = String(profile.chart_text_context || '').trim();
     if (!legacyText) {
       throw new Error('Target birth profile lacks valid chart_json for analytical synthesis.');
@@ -411,7 +523,7 @@ export async function buildReportAnalyticalDossierContext(params: {
     `TOOLKIT CALLS: ${toolCallsExecuted.join(', ')}`,
     `EPISTEMIC GUARDRAIL: empiricalStatus=not_validated, canonicalEventProbability=null (do NOT invent numerical prediction percentages; preserve support vs constraint channels separately).`,
     provenanceNotices.length > 0
-      ? `DISCLOSED LIMITATIONS:\n- ${provenanceNotices.slice(0, 6).join('\n- ')}`
+      ? `DISCLOSED LIMITATIONS:\n- ${provenanceNotices.slice(0, 8).join('\n- ')}`
       : '',
   ]
     .filter(Boolean)

@@ -77,8 +77,9 @@ export function classifyAdaptiveDepth(params: {
   policy: OrchestrationPolicyProfile;
   hasChart: boolean;
   isListenOnly?: boolean;
+  hasAttachments?: boolean;
 }): { depth: InvestigationDepth; rationale: string; isConversationalZeroTool: boolean } {
-  const { userPrompt, policy, hasChart, isListenOnly } = params;
+  const { userPrompt, policy, hasChart, isListenOnly, hasAttachments } = params;
   const trimmed = userPrompt.trim();
 
   // Explicit D0 checks: decoupled strictly from executionMode!
@@ -86,7 +87,7 @@ export function classifyAdaptiveDepth(params: {
     isListenOnly ||
     policy.advisoryMode === 'listen_only' ||
     policy.astrologyEntryRule === 'never' ||
-    CONVERSATIONAL_D0_RE.test(trimmed) ||
+    (CONVERSATIONAL_D0_RE.test(trimmed) && !hasAttachments) ||
     !hasChart
   ) {
     return {
@@ -105,7 +106,7 @@ export function classifyAdaptiveDepth(params: {
     /\b(?:chart|horoscope|birth|planet|sign|house|ascendant|lagna|moon|sun|dasha|transit|gochar|nakshatra|aspect|saturn|jupiter|mars|venus|mercury|rahu|ketu|kp|jaimini|varga|d9|d10|career|wealth|relationship|marriage|timing|future|next\s+year)\b/i.test(
       trimmed
     );
-  if (policy.astrologyEntryRule === 'invite_only' && !asksAstrology && trimmed.length < 140) {
+  if (policy.astrologyEntryRule === 'invite_only' && !asksAstrology && !hasAttachments && trimmed.length < 140) {
     return {
       depth: 'D0',
       rationale: 'Invite-only practitioner with non-astrological prompt classified D0 (0 tools).',
@@ -457,12 +458,13 @@ export async function runTaskFramingAndPlanning(params: {
   policy: OrchestrationPolicyProfile;
   hasChart: boolean;
   isListenOnly?: boolean;
+  hasAttachments?: boolean;
   framingModel: string;
   taskFrameOverridePrompt?: string | null;
   llmAdapter?: OrchestrationLlmAdapter;
   abortSignal?: AbortSignal;
 }): Promise<TaskFramingAndPlan> {
-  const { userPrompt, policy, hasChart, isListenOnly, framingModel } = params;
+  const { userPrompt, policy, hasChart, isListenOnly, hasAttachments, framingModel } = params;
   const startedAtMs = Date.now();
 
   const depthEval = classifyAdaptiveDepth({
@@ -470,6 +472,7 @@ export async function runTaskFramingAndPlanning(params: {
     policy,
     hasChart,
     isListenOnly,
+    hasAttachments,
   });
 
   const depth = depthEval.depth;
@@ -500,6 +503,11 @@ export async function runTaskFramingAndPlanning(params: {
   const objectives: string[] = [
     `Address ${domain} inquiry in ${policy.actorDisplayName}'s ${policy.tradition} methodology (${depth}, ${executionMode}).`,
   ];
+  if (hasAttachments) {
+    objectives.push(
+      'Supplemental user image/PDF attachments present: ground natal/timing analysis in verified chart data while integrating attachment observations safely in final synthesis.'
+    );
+  }
 
   // Optional LLM task-framing enrichment when multi-pass & budget allows (skipped on D0/single_pass)
   if (

@@ -681,7 +681,7 @@ async function run() {
     'getPursuitAlignment',
     'findPersonalisedMuhurta',
     'getTemporalRobustness',
-  ];
+  ] as const;
 
   for (const toolId of p6NewTools) {
     const sizes: number[] = [];

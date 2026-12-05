@@ -44,6 +44,9 @@ import type {
   ChartIntelligenceNatalBundle,
 } from '../chartIntelligence/pipelineRunner';
 import type { SavedProfileBridgeInput } from '../chartIntelligence/profileBridge';
+import type { RegisteredAnalyticalToolId } from './toolIds';
+
+export type { RegisteredAnalyticalToolId } from './toolIds';
 
 export const ANALYTICAL_TOOLKIT_VERSION = 'analytical_toolkit.dev10.1.0' as const;
 export const ANALYTICAL_TOOLKIT_SCHEMA_VERSION = 'analytical_toolkit.gateway.1.0' as const;
@@ -304,7 +307,7 @@ export type ExplicitRankingDimension =
   | 'q02_ph_d05_divisional_condition';
 
 export interface AnalyticalToolCapabilitySpec {
-  toolId: string;
+  toolId: RegisteredAnalyticalToolId;
   family: AnalyticalToolFamilyId;
   familyTitle: string;
   toolClass: ToolClass;
@@ -333,7 +336,7 @@ export interface AnalyticalToolRequest {
   /** Optional strict chart-version guard; rejects stale client versions cleanly */
   expectedChartVersion?: string;
   /** Logical interface name from the 82-tool registry (`AT01–AT08`) */
-  toolId: string;
+  toolId: RegisteredAnalyticalToolId;
   /** Progressive retrieval depth (`R0` orientation -> `R3` raw forensic lineage) */
   retrievalDepth?: RetrievalDepth;
   /** Explicit house frame isolation */
@@ -424,7 +427,7 @@ export interface VerificationMetadata {
 
 export interface AvailableFollowUpHint {
   axis: ExpansionAxis;
-  recommendedToolId: string;
+  recommendedToolId: RegisteredAnalyticalToolId;
   recommendedDepth: RetrievalDepth;
   reason: string;
   params?: Record<string, unknown>;
@@ -434,7 +437,7 @@ export interface DiagnosticTrace {
   schemaVersion: typeof ANALYTICAL_TOOLKIT_SCHEMA_VERSION;
   toolkitVersion: typeof ANALYTICAL_TOOLKIT_VERSION;
   executionId: string;
-  toolId: string;
+  toolId: RegisteredAnalyticalToolId;
   family: AnalyticalToolFamilyId;
   toolClass: ToolClass;
   capabilityStatus: CapabilityStatus;
@@ -472,7 +475,7 @@ export interface AnalyticalToolError {
 export interface AnalyticalToolResponse<TData = Record<string, unknown>> {
   ok: boolean;
   status: AnalyticalToolResponseStatus;
-  toolId: string;
+  toolId: RegisteredAnalyticalToolId;
   family: AnalyticalToolFamilyId;
   toolClass: ToolClass;
   capabilityStatus: CapabilityStatus;

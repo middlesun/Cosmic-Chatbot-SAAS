@@ -4563,14 +4563,7 @@ export function computeSlowPlanetTransitPairs(
 }
 
 // 11. Deterministic Sidereal Lahiri 9-Planet Ephemeris (Fallback when live FreeAstrologyAPI is unavailable)
-export function computeDeterministicSiderealPlanets(dateISO?: string): PlanetPosition[] {
-  const safeDate =
-    dateISO && /^\d{4}-\d{2}-\d{2}$/.test(dateISO)
-      ? dateISO
-      : new Date().toISOString().slice(0, 10);
-  const [y, m, day] = safeDate.split('-').map(Number);
-  const jd = toJulianDay(y || 2026, m || 1, day || 1, 12);
-
+function computeDeterministicSidereal9PlanetsAtJD(jd: number): PlanetPosition[] {
   const computeAtJD = (j: number): Record<string, number> => {
     const d = j - 2451543.5;
     const toRad = Math.PI / 180;
@@ -4731,6 +4724,78 @@ export function computeDeterministicSiderealPlanets(dateISO?: string): PlanetPos
       dignity: getDignity(name, signIndex),
     };
   });
+}
+
+export function computeDeterministicSiderealPlanets(dateISO?: string): PlanetPosition[] {
+  const safeDate =
+    dateISO && /^\d{4}-\d{2}-\d{2}$/.test(dateISO)
+      ? dateISO
+      : new Date().toISOString().slice(0, 10);
+  const [y, m, day] = safeDate.split('-').map(Number);
+  const jd = toJulianDay(y || 2026, m || 1, day || 1, 12);
+  return computeDeterministicSidereal9PlanetsAtJD(jd);
+}
+
+/**
+ * Exact-instant Sidereal Lahiri Lagna + 9 Grahas deterministic ephemeris
+ * used for offline/lazy fallback chart synthesis when live FreeAstrologyAPI is unavailable.
+ */
+export function computeDeterministicSiderealNatalPlanets(params: {
+  birthDateISO: string;
+  birthTimeStr: string;
+  timezoneOffsetHours: number;
+  latitude: number;
+  longitude: number;
+}): PlanetPosition[] {
+  const [y, m, d] = params.birthDateISO.split('-').map(Number);
+  const timeParts = (params.birthTimeStr || '12:00:00').split(':').map(Number);
+  const localHours = (timeParts[0] || 0) + (timeParts[1] || 0) / 60 + (timeParts[2] || 0) / 3600;
+  const utcHours = localHours - params.timezoneOffsetHours;
+  const jd = toJulianDay(y || 2000, m || 1, d || 1, utcHours);
+
+  const t = (jd - 2451545.0) / 36525.0;
+  const epsDeg = 23.4392911 - 0.01300416 * t;
+  const eps = (epsDeg * Math.PI) / 180;
+  const latRad = (Math.max(-66, Math.min(66, params.latitude)) * Math.PI) / 180;
+  const gmstDeg = normalizeDeg(
+    280.46061837 + 360.98564736629 * (jd - 2451545.0) + 0.000387933 * t * t - (t * t * t) / 38710000
+  );
+  const ramcDeg = normalizeDeg(gmstDeg + params.longitude);
+  const ramc = (ramcDeg * Math.PI) / 180;
+  const ascRad = Math.atan2(
+    Math.cos(ramc),
+    -(Math.sin(ramc) * Math.cos(eps) + Math.tan(latRad) * Math.sin(eps))
+  );
+  const ascTropDeg = normalizeDeg((ascRad * 180) / Math.PI);
+  const ascSidLon = normalizeDeg(ascTropDeg - getLahiriAyanamsaApprox(jd));
+  const ascSignIndex = Math.floor(ascSidLon / 30) % 12;
+  const ascDegInSign = ascSidLon % 30;
+  const ascNak = getNakshatraAndSubs(ascSidLon);
+
+  const ascPos: PlanetPosition = {
+    name: 'Ascendant',
+    longitude: Number(ascSidLon.toFixed(4)),
+    signIndex: ascSignIndex,
+    sign: SIGNS[ascSignIndex],
+    degreeInSign: Number(ascDegInSign.toFixed(4)),
+    dms: formatDMS(ascDegInSign),
+    nakshatra: ascNak.nakshatra,
+    nakshatraIndex: ascNak.nakshatraIndex,
+    nakshatraLord: ascNak.nakshatraLord,
+    pada: ascNak.pada,
+    subLord: ascNak.subLord,
+    subSubLord: ascNak.subSubLord,
+    isRetrograde: false,
+    house: 1,
+    dignity: 'Lagna',
+  };
+
+  const grahas = computeDeterministicSidereal9PlanetsAtJD(jd).map((p) => ({
+    ...p,
+    house: ((p.signIndex - ascSignIndex + 12) % 12) + 1,
+  }));
+
+  return [ascPos, ...grahas];
 }
 
 // 12. Deterministic Dasha & Slow-Transit 3-Step Visual Progress Widgets (Zero LLM Math)

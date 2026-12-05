@@ -7,6 +7,7 @@
 
 import { sha256Hex } from '../analyticalKernel/lineage';
 import type { K10AdjudicationBundle } from '../analyticalKernel/k10Types';
+import { isRegisteredAnalyticalToolId } from '../analyticalToolkit/toolIds';
 import type {
   AnalyticalFinding,
   AnalyticalToolResponse,
@@ -287,10 +288,14 @@ export function mergeAdjudicationIntoISR(params: {
       missingFlags.add(m);
     }
     for (const gap of res.verdict.followUpGapRequests.slice(0, 2)) {
+      const safeToolId =
+        gap.recommendedToolOrData && isRegisteredAnalyticalToolId(gap.recommendedToolOrData)
+          ? gap.recommendedToolOrData
+          : 'getChartReliability';
       isr.sufficiencyStatus.unresolvedGapRequests.push({
         propositionId: res.proposition.propositionId,
         gapDescription: gap.rationale,
-        recommendedToolId: gap.recommendedToolOrData || 'getChartOverview',
+        recommendedToolId: safeToolId,
         recommendedDepth: 'R2',
       });
     }

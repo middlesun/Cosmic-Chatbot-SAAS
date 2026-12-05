@@ -2,7 +2,13 @@ import { Router } from 'express';
 import { getSupabaseAdmin } from '../lib/supabaseAdmin';
 import { requireAuth, type AuthenticatedRequest } from '../middleware/auth';
 import { buildTimingRadarForProfile } from '../services/timingRadar';
-import type { CompiledChartData } from '../services/chartCompiler';
+import { geocodeBirthLocation, isAstrologyApiConfigured } from '../services/astrologyApi';
+import {
+  compileBirthChart,
+  compileBirthChartLocalDeterministicFallback,
+  hasMinimalBirthCoordinates,
+  type CompiledChartData,
+} from '../services/chartCompiler';
 
 const router = Router();
 
@@ -31,45 +37,63 @@ router.get('/', requireAuth, async (req: AuthenticatedRequest, res) => {
     is_default?: boolean | null;
     birth_date: string;
     birth_city: string;
+    birth_country?: string | null;
+    latitude?: number | null;
+    longitude?: number | null;
     is_activated: boolean;
   }
 
-  let activatedProfiles: RadarProfileRow[] | null = null;
+  let candidateProfiles: RadarProfileRow[] | null = null;
 
   const primaryRes = await supabaseAdmin
     .from('profiles')
-    .select('id, name, short_name, is_default, birth_date, birth_city, is_activated')
+    .select(
+      'id, name, short_name, is_default, birth_date, birth_city, birth_country, latitude, longitude, is_activated'
+    )
     .eq('user_id', req.appUser.id)
-    .eq('is_activated', true)
-    .order('activated_at', { ascending: false });
+    .order('activated_at', { ascending: false, nullsFirst: false });
 
   if (primaryRes.error) {
     // Fallback if 002_v2_foundations.sql columns are not yet applied in Postgres
     const fallbackRes = await supabaseAdmin
       .from('profiles')
-      .select('id, name, birth_date, birth_city, is_activated')
+      .select('id, name, birth_date, birth_city, birth_country, latitude, longitude, is_activated')
       .eq('user_id', req.appUser.id)
-      .eq('is_activated', true)
-      .order('activated_at', { ascending: false });
+      .order('created_at', { ascending: false });
 
     if (fallbackRes.error) {
       res.status(500).json({ error: 'Failed to load profiles for Timing Radar' });
       return;
     }
 
-    activatedProfiles = (fallbackRes.data || []).map((row) => ({
+    candidateProfiles = (fallbackRes.data || []).map((row) => ({
       ...row,
       short_name: null,
       is_default: false,
     }));
   } else {
-    activatedProfiles = (primaryRes.data || []) as RadarProfileRow[];
+    candidateProfiles = (primaryRes.data || []) as RadarProfileRow[];
   }
 
-  const list = [...(activatedProfiles || [])].sort((a, b) => {
+  const eligibleProfiles = (candidateProfiles || []).filter(
+    (p) =>
+      Boolean(p.is_activated) ||
+      (Boolean(p.birth_date) &&
+        (Boolean(p.birth_city) ||
+          hasMinimalBirthCoordinates({
+            birthDate: p.birth_date,
+            latitude: p.latitude,
+            longitude: p.longitude,
+          })))
+  );
+
+  const list = [...eligibleProfiles].sort((a, b) => {
     const aDef = a.is_default ? 1 : 0;
     const bDef = b.is_default ? 1 : 0;
-    return bDef - aDef;
+    if (bDef !== aDef) return bDef - aDef;
+    const aAct = a.is_activated ? 1 : 0;
+    const bAct = b.is_activated ? 1 : 0;
+    return bAct - aAct;
   });
 
   if (list.length === 0) {
@@ -102,7 +126,102 @@ router.get('/', requireAuth, async (req: AuthenticatedRequest, res) => {
     birth_city: p.birth_city,
   }));
 
-  if (!targetChartRow?.chart_json) {
+  let resolvedChartJson = (targetChartRow?.chart_json as CompiledChartData | null) ?? null;
+  let lazyCompiled = false;
+  let compilationSource: 'stored' | 'live_lazy_compiled' | 'local_deterministic_fallback' = 'stored';
+
+  if (targetChartRow && !resolvedChartJson && targetChartRow.birth_date) {
+    if (isAstrologyApiConfigured() && targetChartRow.birth_city) {
+      try {
+        const compiled = await compileBirthChart({
+          name: targetChartRow.name,
+          birthDate: targetChartRow.birth_date,
+          birthTime: targetChartRow.birth_time || '12:00:00',
+          birthCity: targetChartRow.birth_city,
+          birthState: targetChartRow.birth_state || null,
+          birthCountry: targetChartRow.birth_country || '',
+          latitude: targetChartRow.latitude ?? null,
+          longitude: targetChartRow.longitude ?? null,
+          timezoneOffset: targetChartRow.timezone_offset ?? null,
+        });
+        await supabaseAdmin
+          .from('profiles')
+          .update({
+            latitude: compiled.location.latitude,
+            longitude: compiled.location.longitude,
+            timezone_offset: compiled.location.timezoneOffset,
+            chart_json: compiled.chartJson,
+            chart_text_context: compiled.chartTextContext,
+            is_activated: true,
+            activated_at: new Date().toISOString(),
+            updated_at: new Date().toISOString(),
+          })
+          .eq('id', targetChartRow.id)
+          .eq('user_id', req.appUser.id);
+        resolvedChartJson = compiled.chartJson;
+        targetChartRow.chart_json = compiled.chartJson as unknown as typeof targetChartRow.chart_json;
+        targetChartRow.is_activated = true;
+        lazyCompiled = true;
+        compilationSource = 'live_lazy_compiled';
+      } catch {
+        // Fall through cleanly to local deterministic fallback
+      }
+    }
+
+    if (!resolvedChartJson) {
+      try {
+        let lat = targetChartRow.latitude ?? null;
+        let lon = targetChartRow.longitude ?? null;
+        let tz = targetChartRow.timezone_offset ?? null;
+        if (
+          (lat === null || lon === null || !Number.isFinite(Number(lat)) || !Number.isFinite(Number(lon))) &&
+          targetChartRow.birth_city &&
+          targetChartRow.birth_country
+        ) {
+          const geo = await geocodeBirthLocation(
+            targetChartRow.birth_city,
+            targetChartRow.birth_state || null,
+            targetChartRow.birth_country,
+            targetChartRow.birth_date,
+            targetChartRow.birth_time || '12:00:00'
+          );
+          lat = geo.latitude;
+          lon = geo.longitude;
+          tz = geo.timezoneOffset;
+        }
+        if (
+          hasMinimalBirthCoordinates({
+            birthDate: targetChartRow.birth_date,
+            latitude: lat,
+            longitude: lon,
+          })
+        ) {
+          const localCompiled = compileBirthChartLocalDeterministicFallback({
+            name: targetChartRow.name,
+            birthDate: targetChartRow.birth_date,
+            birthTime: targetChartRow.birth_time || '12:00:00',
+            birthCity: targetChartRow.birth_city || '',
+            birthState: targetChartRow.birth_state || null,
+            birthCountry: targetChartRow.birth_country || '',
+            latitude: lat,
+            longitude: lon,
+            timezoneOffset: tz,
+            mode,
+          });
+          resolvedChartJson = localCompiled.chartJson;
+          targetChartRow.latitude = localCompiled.location.latitude;
+          targetChartRow.longitude = localCompiled.location.longitude;
+          targetChartRow.timezone_offset = localCompiled.location.timezoneOffset;
+          lazyCompiled = true;
+          compilationSource = 'local_deterministic_fallback';
+        }
+      } catch {
+        // Non-fatal: report uncompiled state below
+      }
+    }
+  }
+
+  if (!targetChartRow || !resolvedChartJson) {
     res.json({
       hasActivatedProfile: false,
       profiles: serializedProfiles,
@@ -121,7 +240,7 @@ router.get('/', requireAuth, async (req: AuthenticatedRequest, res) => {
     const radar = await buildTimingRadarForProfile({
       profileId: targetMeta.id,
       profileName: targetMeta.name,
-      chartJson: targetChartRow.chart_json as CompiledChartData,
+      chartJson: resolvedChartJson,
       mode,
       profileMeta: targetChartRow as unknown as Record<string, unknown>,
       referenceDateIso,
@@ -130,6 +249,8 @@ router.get('/', requireAuth, async (req: AuthenticatedRequest, res) => {
 
     res.json({
       hasActivatedProfile: true,
+      lazyCompiled,
+      compilationSource,
       mode,
       profiles: serializedProfiles,
       radar,

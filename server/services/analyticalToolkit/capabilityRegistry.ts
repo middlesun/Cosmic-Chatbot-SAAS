@@ -15,6 +15,11 @@
  * Pure TypeScript / Web-standard module (ZERO `node:*` imports; Cloudflare Workers safe).
  */
 
+import {
+  isRegisteredAnalyticalToolId,
+  REGISTERED_ANALYTICAL_TOOL_IDS,
+  type RegisteredAnalyticalToolId,
+} from './toolIds';
 import type {
   AnalyticalToolCapabilitySpec,
   AnalyticalToolFamilyId,
@@ -1299,9 +1304,12 @@ const RAW_CAPABILITY_SPECS: readonly AnalyticalToolCapabilitySpec[] = [
   },
 ];
 
-// Build immutable indexed registry with strict duplicate/count validation
-const CAPABILITY_BY_ID_MAP = new Map<string, AnalyticalToolCapabilitySpec>();
+// Build immutable indexed registry with strict duplicate/count/canonical-ID validation
+const CAPABILITY_BY_ID_MAP = new Map<RegisteredAnalyticalToolId, AnalyticalToolCapabilitySpec>();
 for (const spec of RAW_CAPABILITY_SPECS) {
+  if (!isRegisteredAnalyticalToolId(spec.toolId)) {
+    throw new Error(`AnalyticalToolkit Registry Integrity Error: unregistered toolId "${spec.toolId}".`);
+  }
   if (CAPABILITY_BY_ID_MAP.has(spec.toolId)) {
     throw new Error(`AnalyticalToolkit Registry Integrity Error: duplicate toolId "${spec.toolId}".`);
   }
@@ -1315,16 +1323,26 @@ if (CAPABILITY_BY_ID_MAP.size !== EXPECTED_ANALYTICAL_TOOL_COUNT) {
     `AnalyticalToolkit Registry Integrity Error: expected ${EXPECTED_ANALYTICAL_TOOL_COUNT} tools, registered ${CAPABILITY_BY_ID_MAP.size}.`
   );
 }
+for (const expectedId of REGISTERED_ANALYTICAL_TOOL_IDS) {
+  if (!CAPABILITY_BY_ID_MAP.has(expectedId)) {
+    throw new Error(
+      `AnalyticalToolkit Registry Integrity Error: canonical toolId "${expectedId}" missing from registry specs.`
+    );
+  }
+}
 
 export const ANALYTICAL_TOOLKIT_CAPABILITY_LIST: readonly AnalyticalToolCapabilitySpec[] = Object.freeze(
   Array.from(CAPABILITY_BY_ID_MAP.values())
 );
 
 export const ANALYTICAL_TOOLKIT_CAPABILITIES_BY_ID: Readonly<
-  Record<string, AnalyticalToolCapabilitySpec>
-> = Object.freeze(Object.fromEntries(CAPABILITY_BY_ID_MAP.entries()));
+  Record<RegisteredAnalyticalToolId, AnalyticalToolCapabilitySpec>
+> = Object.freeze(Object.fromEntries(CAPABILITY_BY_ID_MAP.entries())) as Readonly<
+  Record<RegisteredAnalyticalToolId, AnalyticalToolCapabilitySpec>
+>;
 
 export function getCapabilitySpec(toolId: string): AnalyticalToolCapabilitySpec | null {
+  if (!isRegisteredAnalyticalToolId(toolId)) return null;
   return CAPABILITY_BY_ID_MAP.get(toolId) ?? null;
 }
 
@@ -1354,7 +1372,7 @@ export interface FamilyCapabilitySummary {
   familyTitle: string;
   total: number;
   byStatus: Record<CapabilityStatus, number>;
-  toolIds: string[];
+  toolIds: RegisteredAnalyticalToolId[];
 }
 
 export function getCapabilitySummaryByFamily(): Record<

@@ -15,8 +15,14 @@ import {
   streamConsultationResponse,
   type MessageSuggestions,
 } from '../services/geminiOrchestrator';
-import { isAstrologyApiConfigured } from '../services/astrologyApi';
-import { compileBirthChart, enrichCompiledChart, type CompiledChartData } from '../services/chartCompiler';
+import { geocodeBirthLocation, isAstrologyApiConfigured } from '../services/astrologyApi';
+import {
+  compileBirthChart,
+  compileBirthChartLocalDeterministicFallback,
+  enrichCompiledChart,
+  hasMinimalBirthCoordinates,
+  type CompiledChartData,
+} from '../services/chartCompiler';
 import {
   compactConversationThreadMemory,
   deleteUserMemoryItem,
@@ -2959,8 +2965,7 @@ router.post('/conversations/:id/messages', requireAuth, async (req: Authenticate
   const useDeepAudit =
     Boolean(deepAudit) &&
     isAstrologyReadingTurn &&
-    Boolean(conversation.profile_id) &&
-    validAttachments.length === 0;
+    Boolean(conversation.profile_id);
 
   // Fetch heavy chart_json & dossier ONLY inside single-turn message POST for Astrology Reading Stage 2/3 turns
   const needsChartJson =
@@ -3050,41 +3055,97 @@ router.post('/conversations/:id/messages', requireAuth, async (req: Authenticate
       }
     }
 
-    if (prof && (!prof.chart_text_context || (needsChartJson && !prof.chart_json)) && isAstrologyApiConfigured()) {
-      try {
-        const compiled = await compileBirthChart({
-          name: prof.name,
-          birthDate: prof.birth_date,
-          birthTime: prof.birth_time,
-          birthCity: prof.birth_city,
-          birthState: prof.birth_state || null,
-          birthCountry: prof.birth_country,
-          latitude: prof.latitude ?? null,
-          longitude: prof.longitude ?? null,
-          timezoneOffset: prof.timezone_offset ?? null,
-        });
-        await supabaseAdmin
-          .from('profiles')
-          .update({
-            latitude: compiled.location.latitude,
-            longitude: compiled.location.longitude,
-            timezone_offset: compiled.location.timezoneOffset,
-            chart_json: compiled.chartJson,
-            chart_text_context: compiled.chartTextContext,
-            is_activated: true,
-            activated_at: new Date().toISOString(),
-            updated_at: new Date().toISOString(),
-          })
-          .eq('id', prof.id)
-          .eq('user_id', req.appUser.id);
+    if (prof && (!prof.chart_text_context || (needsChartJson && !prof.chart_json))) {
+      let liveCompiled = false;
+      if (isAstrologyApiConfigured()) {
+        try {
+          const compiled = await compileBirthChart({
+            name: prof.name,
+            birthDate: prof.birth_date,
+            birthTime: prof.birth_time,
+            birthCity: prof.birth_city,
+            birthState: prof.birth_state || null,
+            birthCountry: prof.birth_country,
+            latitude: prof.latitude ?? null,
+            longitude: prof.longitude ?? null,
+            timezoneOffset: prof.timezone_offset ?? null,
+          });
+          await supabaseAdmin
+            .from('profiles')
+            .update({
+              latitude: compiled.location.latitude,
+              longitude: compiled.location.longitude,
+              timezone_offset: compiled.location.timezoneOffset,
+              chart_json: compiled.chartJson,
+              chart_text_context: compiled.chartTextContext,
+              is_activated: true,
+              activated_at: new Date().toISOString(),
+              updated_at: new Date().toISOString(),
+            })
+            .eq('id', prof.id)
+            .eq('user_id', req.appUser.id);
 
-        prof.is_activated = true;
-        prof.chart_text_context = compiled.chartTextContext;
-        if (needsChartJson) {
-          prof.chart_json = compiled.chartJson;
+          prof.is_activated = true;
+          prof.latitude = compiled.location.latitude;
+          prof.longitude = compiled.location.longitude;
+          prof.timezone_offset = compiled.location.timezoneOffset;
+          prof.chart_text_context = compiled.chartTextContext;
+          if (needsChartJson) {
+            prof.chart_json = compiled.chartJson;
+          }
+          liveCompiled = true;
+        } catch {
+          // Fall through cleanly to local deterministic fallback if birth inputs suffice
         }
-      } catch {
-        // Proceed gracefully even if live ephemeris fetch fails transiently
+      }
+
+      if (!liveCompiled && (!prof.chart_text_context || (needsChartJson && !prof.chart_json)) && prof.birth_date) {
+        try {
+          let lat = prof.latitude ?? null;
+          let lon = prof.longitude ?? null;
+          let tz = prof.timezone_offset ?? null;
+          if (
+            (lat === null || lon === null || !Number.isFinite(Number(lat)) || !Number.isFinite(Number(lon))) &&
+            prof.birth_city &&
+            prof.birth_country
+          ) {
+            const geo = await geocodeBirthLocation(
+              prof.birth_city,
+              prof.birth_state || null,
+              prof.birth_country,
+              prof.birth_date,
+              prof.birth_time || '12:00:00'
+            );
+            lat = geo.latitude;
+            lon = geo.longitude;
+            tz = geo.timezoneOffset;
+          }
+          if (hasMinimalBirthCoordinates({ birthDate: prof.birth_date, latitude: lat, longitude: lon })) {
+            const localCompiled = compileBirthChartLocalDeterministicFallback({
+              name: prof.name,
+              birthDate: prof.birth_date,
+              birthTime: prof.birth_time || '12:00:00',
+              birthCity: prof.birth_city || '',
+              birthState: prof.birth_state || null,
+              birthCountry: prof.birth_country || '',
+              latitude: lat,
+              longitude: lon,
+              timezoneOffset: tz,
+              mode: isWesternCouncilTurn ? 'western' : 'vedic',
+            });
+            prof.latitude = localCompiled.location.latitude;
+            prof.longitude = localCompiled.location.longitude;
+            prof.timezone_offset = localCompiled.location.timezoneOffset;
+            if (!prof.chart_text_context) {
+              prof.chart_text_context = localCompiled.chartTextContext;
+            }
+            if (needsChartJson && !prof.chart_json) {
+              prof.chart_json = localCompiled.chartJson;
+            }
+          }
+        } catch {
+          // Proceed gracefully even if offline/geocoding fallback is unavailable
+        }
       }
     }
 
@@ -3263,47 +3324,112 @@ router.post('/conversations/:id/messages', requireAuth, async (req: Authenticate
 
     const hasCompilableBirthData = Boolean(
       focusedCompanionProf?.birth_date &&
-        focusedCompanionProf?.birth_time &&
-        focusedCompanionProf?.birth_city
+        (focusedCompanionProf?.birth_city ||
+          hasMinimalBirthCoordinates({
+            birthDate: focusedCompanionProf?.birth_date,
+            latitude: focusedCompanionProf?.latitude,
+            longitude: focusedCompanionProf?.longitude,
+          }))
     );
     if (
       focusedCompanionProf &&
       hasCompilableBirthData &&
-      (!focusedCompanionProf.chart_text_context || !focusedCompanionProf.chart_json) &&
-      isAstrologyApiConfigured()
+      (!focusedCompanionProf.chart_text_context || !focusedCompanionProf.chart_json)
     ) {
-      try {
-        const compiled = await compileBirthChart({
-          name: focusedCompanionProf.name,
-          birthDate: focusedCompanionProf.birth_date,
-          birthTime: focusedCompanionProf.birth_time,
-          birthCity: focusedCompanionProf.birth_city,
-          birthState: focusedCompanionProf.birth_state || null,
-          birthCountry: focusedCompanionProf.birth_country,
-          latitude: focusedCompanionProf.latitude ?? null,
-          longitude: focusedCompanionProf.longitude ?? null,
-          timezoneOffset: focusedCompanionProf.timezone_offset ?? null,
-        });
-        await supabaseAdmin
-          .from('profiles')
-          .update({
-            latitude: compiled.location.latitude,
-            longitude: compiled.location.longitude,
-            timezone_offset: compiled.location.timezoneOffset,
-            chart_json: compiled.chartJson,
-            chart_text_context: compiled.chartTextContext,
-            is_activated: true,
-            activated_at: new Date().toISOString(),
-            updated_at: new Date().toISOString(),
-          })
-          .eq('id', focusedCompanionProf.id)
-          .eq('user_id', req.appUser.id);
+      let liveCompiled = false;
+      if (isAstrologyApiConfigured() && focusedCompanionProf.birth_city) {
+        try {
+          const compiled = await compileBirthChart({
+            name: focusedCompanionProf.name,
+            birthDate: focusedCompanionProf.birth_date,
+            birthTime: focusedCompanionProf.birth_time || '12:00:00',
+            birthCity: focusedCompanionProf.birth_city,
+            birthState: focusedCompanionProf.birth_state || null,
+            birthCountry: focusedCompanionProf.birth_country,
+            latitude: focusedCompanionProf.latitude ?? null,
+            longitude: focusedCompanionProf.longitude ?? null,
+            timezoneOffset: focusedCompanionProf.timezone_offset ?? null,
+          });
+          await supabaseAdmin
+            .from('profiles')
+            .update({
+              latitude: compiled.location.latitude,
+              longitude: compiled.location.longitude,
+              timezone_offset: compiled.location.timezoneOffset,
+              chart_json: compiled.chartJson,
+              chart_text_context: compiled.chartTextContext,
+              is_activated: true,
+              activated_at: new Date().toISOString(),
+              updated_at: new Date().toISOString(),
+            })
+            .eq('id', focusedCompanionProf.id)
+            .eq('user_id', req.appUser.id);
 
-        focusedCompanionProf.is_activated = true;
-        focusedCompanionProf.chart_text_context = compiled.chartTextContext;
-        focusedCompanionProf.chart_json = compiled.chartJson;
-      } catch {
-        // Proceed gracefully even if live ephemeris fetch fails transiently
+          focusedCompanionProf.is_activated = true;
+          focusedCompanionProf.latitude = compiled.location.latitude;
+          focusedCompanionProf.longitude = compiled.location.longitude;
+          focusedCompanionProf.timezone_offset = compiled.location.timezoneOffset;
+          focusedCompanionProf.chart_text_context = compiled.chartTextContext;
+          focusedCompanionProf.chart_json = compiled.chartJson;
+          liveCompiled = true;
+        } catch {
+          // Fall through cleanly to local deterministic fallback
+        }
+      }
+
+      if (!liveCompiled && (!focusedCompanionProf.chart_json || !focusedCompanionProf.chart_text_context)) {
+        try {
+          let lat = focusedCompanionProf.latitude ?? null;
+          let lon = focusedCompanionProf.longitude ?? null;
+          let tz = focusedCompanionProf.timezone_offset ?? null;
+          if (
+            (lat === null || lon === null || !Number.isFinite(Number(lat)) || !Number.isFinite(Number(lon))) &&
+            focusedCompanionProf.birth_city &&
+            focusedCompanionProf.birth_country
+          ) {
+            const geo = await geocodeBirthLocation(
+              focusedCompanionProf.birth_city,
+              focusedCompanionProf.birth_state || null,
+              focusedCompanionProf.birth_country,
+              focusedCompanionProf.birth_date,
+              focusedCompanionProf.birth_time || '12:00:00'
+            );
+            lat = geo.latitude;
+            lon = geo.longitude;
+            tz = geo.timezoneOffset;
+          }
+          if (
+            hasMinimalBirthCoordinates({
+              birthDate: focusedCompanionProf.birth_date,
+              latitude: lat,
+              longitude: lon,
+            })
+          ) {
+            const localCompiled = compileBirthChartLocalDeterministicFallback({
+              name: focusedCompanionProf.name,
+              birthDate: focusedCompanionProf.birth_date,
+              birthTime: focusedCompanionProf.birth_time || '12:00:00',
+              birthCity: focusedCompanionProf.birth_city || '',
+              birthState: focusedCompanionProf.birth_state || null,
+              birthCountry: focusedCompanionProf.birth_country || '',
+              latitude: lat,
+              longitude: lon,
+              timezoneOffset: tz,
+              mode: 'vedic',
+            });
+            focusedCompanionProf.latitude = localCompiled.location.latitude;
+            focusedCompanionProf.longitude = localCompiled.location.longitude;
+            focusedCompanionProf.timezone_offset = localCompiled.location.timezoneOffset;
+            if (!focusedCompanionProf.chart_text_context) {
+              focusedCompanionProf.chart_text_context = localCompiled.chartTextContext;
+            }
+            if (!focusedCompanionProf.chart_json) {
+              focusedCompanionProf.chart_json = localCompiled.chartJson;
+            }
+          }
+        } catch {
+          // Proceed gracefully if geocoding/local fallback cannot resolve
+        }
       }
     }
 

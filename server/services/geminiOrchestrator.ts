@@ -5,8 +5,16 @@ import type {
   MessageReferralPayload,
 } from '../../components/app/chatTypes';
 import { getSupabaseAdmin } from '../lib/supabaseAdmin';
-import { getOrFetchDailyTransits, isAstrologyApiConfigured } from './astrologyApi';
-import { formatChartForLLM, type CompiledChartData } from './chartCompiler';
+import {
+  getOrFetchDailyTransits,
+  isAstrologyApiConfigured,
+} from './astrologyApi';
+import {
+  compileBirthChartLocalDeterministicFallback,
+  formatChartForLLM,
+  hasMinimalBirthCoordinates,
+  type CompiledChartData,
+} from './chartCompiler';
 import {
   normalizeCompanionSlug,
   type CompanionPresetRecord,
@@ -43,10 +51,12 @@ import {
   WESTERN_ANTI_CLICHE_RULES,
   WESTERN_TIER1_REASONING_LAWS,
 } from './enginePromptDefaults';
+import type { ToolkitProfileRepository } from './analyticalToolkit/types';
 import {
   executeO01O12Orchestration,
   type AuthorizedEntityCitation,
   type OrchestrationExecutionMode,
+  type OrchestrationLlmAdapter,
   type OrchestrationPolicyProfile,
   type OrchestrationTelemetrySummary,
 } from './orchestration';
@@ -192,7 +202,11 @@ export interface ConsultationProfileRecord {
   birth_date: string;
   birth_time: string;
   birth_city: string;
+  birth_state?: string | null;
   birth_country: string;
+  latitude?: number | null;
+  longitude?: number | null;
+  timezone_offset?: number | null;
   current_city?: string | null;
   current_state?: string | null;
   current_country?: string | null;
@@ -252,6 +266,8 @@ export interface StreamConsultationParams {
   deepAudit?: boolean;
   voicePreset?: VedicVoicePreset;
   dailyTransitsOverride?: DailyTransitSliceInput | null;
+  llmAdapterOverride?: OrchestrationLlmAdapter;
+  toolkitRepositoryOverride?: ToolkitProfileRepository;
   abortSignal: AbortSignal;
   onStatus?: (statusText: string) => void;
   onTimingWidgets?: (widgets: TimingProgressWidget[]) => void;
@@ -967,38 +983,74 @@ User's specific question: ${finalUserText}`;
   // =========================================================================
   // ASTROLOGY STAGE 2 -> STAGE 3 DUAL SYNTHESIS (Vedic + Western/Modern Council)
   // Keeps Companion, Clarity, Tarot, Numerology, learn_astrology,
-  // report_followup, attachments, & birth intake cleanly isolated.
+  // report_followup, & uncharted birth intake cleanly isolated.
+  // Attachments supplement O01–O12 rather than bypassing it.
   // =========================================================================
   const normalizedExpertSlug = normalizeCouncilSlug(params.expertSlug);
+  const isWesternStyleExpert =
+    normalizedExpertSlug === 'western_astrologer' ||
+    normalizedExpertSlug === 'modern_astrologer' ||
+    normalizedExpertSlug === 'hellenistic_astrologer';
+
+  let effectiveProfile = params.profile;
+  let lazyLocalFallbackApplied = false;
+  if (
+    effectiveProfile &&
+    !effectiveProfile.chart_json &&
+    hasMinimalBirthCoordinates({
+      birthDate: effectiveProfile.birth_date,
+      latitude: effectiveProfile.latitude,
+      longitude: effectiveProfile.longitude,
+    })
+  ) {
+    try {
+      const localCompiled = compileBirthChartLocalDeterministicFallback({
+        name: effectiveProfile.name,
+        birthDate: effectiveProfile.birth_date,
+        birthTime: effectiveProfile.birth_time || '12:00:00',
+        birthCity: effectiveProfile.birth_city || '',
+        birthState: effectiveProfile.birth_state || null,
+        birthCountry: effectiveProfile.birth_country || '',
+        latitude: effectiveProfile.latitude,
+        longitude: effectiveProfile.longitude,
+        timezoneOffset: effectiveProfile.timezone_offset ?? null,
+        mode: isWesternStyleExpert ? 'western' : 'vedic',
+      });
+      effectiveProfile = {
+        ...effectiveProfile,
+        chart_json: localCompiled.chartJson,
+        chart_text_context:
+          effectiveProfile.chart_text_context || localCompiled.chartTextContext,
+      };
+      lazyLocalFallbackApplied = true;
+    } catch {
+      // Non-fatal: keep profile without chart_json if birth data is incomplete
+    }
+  }
+
   const isWesternCouncilTurn =
     activePillar === 'council' &&
-    (normalizedExpertSlug === 'western_astrologer' ||
-      normalizedExpertSlug === 'modern_astrologer' ||
-      normalizedExpertSlug === 'hellenistic_astrologer') &&
+    isWesternStyleExpert &&
     params.modeSlug !== 'learn_astrology' &&
     params.conversation.mode_type !== 'learn_astrology' &&
     params.conversation.mode_type !== 'report_followup' &&
-    (!params.attachments || params.attachments.length === 0) &&
-    Boolean(params.profile?.chart_json);
+    Boolean(effectiveProfile?.chart_json);
   const isVedicCouncilTurn =
     activePillar === 'council' &&
     !isWesternCouncilTurn &&
-    normalizedExpertSlug !== 'western_astrologer' &&
-    normalizedExpertSlug !== 'modern_astrologer' &&
-    normalizedExpertSlug !== 'hellenistic_astrologer' &&
+    !isWesternStyleExpert &&
     normalizedExpertSlug !== 'tarot_reader' &&
     normalizedExpertSlug !== 'numerologist' &&
     normalizedExpertSlug !== 'learn_astrology' &&
     params.modeSlug !== 'learn_astrology' &&
     params.conversation.mode_type !== 'learn_astrology' &&
     params.conversation.mode_type !== 'report_followup' &&
-    (!params.attachments || params.attachments.length === 0) &&
-    Boolean(params.profile?.chart_json);
+    Boolean(effectiveProfile?.chart_json);
 
   const isStructuredAstrologyTurn = isVedicCouncilTurn || isWesternCouncilTurn;
   const astroTradition: 'vedic' | 'western' = isWesternCouncilTurn ? 'western' : 'vedic';
 
-  if (isStructuredAstrologyTurn && params.profile?.chart_json) {
+  if (isStructuredAstrologyTurn && effectiveProfile?.chart_json) {
     const [guideCfg, coreConstitution, activeModeRecipe] = await Promise.all([
       getResolvedGuideConfig(normalizedExpertSlug),
       getCoreCouncilConstitutionAsync(),
@@ -1043,8 +1095,8 @@ User's specific question: ${finalUserText}`;
           ? Promise.resolve(params.stage1Decision)
           : evaluateStage1Routing({
               userPrompt: params.userPrompt,
-              lifeContext: params.profile.life_context_json || null,
-              profileName: params.profile.name,
+              lifeContext: effectiveProfile.life_context_json || null,
+              profileName: effectiveProfile.name,
               hasPrimaryProfile: true,
               extraProfilesCount: params.extraProfiles?.length || 0,
               modeSlug: params.modeSlug,
@@ -1085,9 +1137,9 @@ User's specific question: ${finalUserText}`;
       tradition: astroTradition,
       routerResult: resolvedDecision.routerResult,
       playbook: resolvedDecision.playbook,
-      chart: params.profile.chart_json,
-      dossier: params.profile.natal_truth_dossier_json || null,
-      lifeContext: params.profile.life_context_json || null,
+      chart: effectiveProfile.chart_json,
+      dossier: effectiveProfile.natal_truth_dossier_json || null,
+      lifeContext: effectiveProfile.life_context_json || null,
       dailyTransits: dailyTransitData.slice,
       extraProfiles: extraSlices,
       contextTrapPromptNote: resolvedDecision.contextTrapPromptNote || null,
@@ -1105,9 +1157,9 @@ User's specific question: ${finalUserText}`;
         : Math.max(runtime.tokenLimits.chat_detailed, 4800);
 
     const currentLocationLabel = [
-      params.profile.current_city,
-      params.profile.current_state,
-      params.profile.current_country,
+      effectiveProfile.current_city,
+      effectiveProfile.current_state,
+      effectiveProfile.current_country,
     ]
       .filter((s) => typeof s === 'string' && s.trim().length > 0)
       .join(', ');
@@ -1121,15 +1173,15 @@ User's specific question: ${finalUserText}`;
       .join('\n\n');
 
     const deepProfileBlock =
-      params.conversation.use_full_profile_memory && params.profile.deep_profile_json
-        ? formatDeepProfileForLLM(params.profile.deep_profile_json, {
+      params.conversation.use_full_profile_memory && effectiveProfile.deep_profile_json
+        ? formatDeepProfileForLLM(effectiveProfile.deep_profile_json, {
             maxItemsPerBucket: 3,
             maxEntries: 8,
           })
         : '';
     const memoryParts = [
-      params.conversation.use_full_profile_memory && params.profile.profile_memory_summary
-        ? params.profile.profile_memory_summary
+      params.conversation.use_full_profile_memory && effectiveProfile.profile_memory_summary
+        ? effectiveProfile.profile_memory_summary
         : '',
       deepProfileBlock
         ? `CITED DEEP PROFILE CONTEXT (Emotional reality, practical constraints & goals — weave gently):\n${deepProfileBlock}`
@@ -1146,7 +1198,7 @@ User's specific question: ${finalUserText}`;
       modeRecipeBlocks,
       engineOverrides,
       pkg: stage2Pkg,
-      chart: params.profile.chart_json,
+      chart: effectiveProfile.chart_json,
       routerFluency: resolvedDecision.routerResult.detected_user_fluency,
       toneMode,
       responseLength,
@@ -1211,6 +1263,9 @@ User's specific question: ${finalUserText}`;
         : '',
       activeHistory.length > 0
         ? `THREAD CONTINUITY (Message #${activeHistory.length + 1}): Continue the live dialogue naturally from earlier turns without re-introducing yourself or saying hello.`
+        : '',
+      lazyLocalFallbackApplied
+        ? 'LOCAL DETERMINISTIC EPHEMERIS FALLBACK ACTIVE: Profile lacked a saved provider chart_json snapshot, so coordinates were synthesized locally using deterministic ephemeris fallback; note cusp/degree sensitivity humbly if exact birth-minute accuracy is unconfirmed.'
         : '',
     ].filter((s) => typeof s === 'string' && s.trim().length > 0);
 
@@ -1277,8 +1332,9 @@ User's specific question: ${finalUserText}`;
     const orchResult = await executeO01O12Orchestration({
       actorUserId: params.userId,
       actorIsAdmin: Boolean(params.adminPreview),
-      profile: params.profile,
+      profile: effectiveProfile,
       extraProfiles: params.extraProfiles,
+      attachments: params.attachments,
       userPrompt: finalUserText,
       historyMessages: historyOpenRouterMessages,
       technicalDirective: params.technicalDirective,
@@ -1291,6 +1347,8 @@ User's specific question: ${finalUserText}`;
       legacyChartContextText: stage2Pkg.renderedPromptContext,
       gocharFeedText: gocharWithLocation || null,
       profileMemoryText: memoryText,
+      toolkitRepository: params.toolkitRepositoryOverride ?? null,
+      llmAdapter: params.llmAdapterOverride,
       abortSignal: params.abortSignal,
       onStatus: params.onStatus,
       onChunk: params.onChunk,
@@ -1337,8 +1395,8 @@ User's specific question: ${finalUserText}`;
     };
   }
 
-  // Converge non-attachment Companion turns onto shared O01–O12 Orchestration Runtime
-  if (activePillar === 'companion' && (!params.attachments || params.attachments.length === 0)) {
+  // Converge ALL Companion turns (including attachment turns) onto shared O01–O12 Orchestration Runtime
+  if (activePillar === 'companion') {
     const builtComp = await buildCompanionSystemPromptAsync({
       preset: params.companionPreset || null,
       persona: activeCompanionPersona,
@@ -1351,7 +1409,7 @@ User's specific question: ${finalUserText}`;
       bond: params.companionBond || null,
       crossThreadSnippets: params.companionCrossThreadSummary || null,
       councilReadingNotesText: params.councilReadingNotesText || null,
-      userDefaultProfile: params.profile,
+      userDefaultProfile: effectiveProfile,
       userPrompt: params.userPrompt,
       historyMessages: activeHistory,
       companionChatMode:
@@ -1391,7 +1449,7 @@ User's specific question: ${finalUserText}`;
       );
 
     const hasChartData = Boolean(
-      params.profile?.chart_json || params.profile?.chart_text_context?.trim()
+      effectiveProfile?.chart_json || effectiveProfile?.chart_text_context?.trim()
     );
     const verifiedTurn = applyCompanionTurnVerification({
       userText: finalUserText,
@@ -1444,8 +1502,9 @@ User's specific question: ${finalUserText}`;
     const orchResult = await executeO01O12Orchestration({
       actorUserId: params.userId,
       actorIsAdmin: Boolean(params.adminPreview),
-      profile: params.profile,
+      profile: effectiveProfile,
       extraProfiles: params.extraProfiles,
+      attachments: params.attachments,
       userPrompt: finalUserText,
       historyMessages: historyOpenRouterMessages,
       policy,
@@ -1454,9 +1513,18 @@ User's specific question: ${finalUserText}`;
       engineOverrides,
       livingContextText,
       legacyChartContextText,
-      extraCompanionContextText,
+      extraCompanionContextText: [
+        extraCompanionContextText || '',
+        lazyLocalFallbackApplied
+          ? 'LOCAL DETERMINISTIC EPHEMERIS FALLBACK ACTIVE: Profile lacked a saved provider chart_json snapshot, so coordinates were synthesized locally using deterministic ephemeris fallback.'
+          : '',
+      ]
+        .filter(Boolean)
+        .join('\n\n') || null,
       companionChatMode:
         params.companionChatMode ?? params.conversation.companion_chat_mode ?? null,
+      toolkitRepository: params.toolkitRepositoryOverride ?? null,
+      llmAdapter: params.llmAdapterOverride,
       abortSignal: params.abortSignal,
       onStatus: params.onStatus,
       onChunk: params.onChunk,
@@ -1535,45 +1603,8 @@ User's specific question: ${finalUserText}`;
   let activeSuggestionsSpec: SuggestionsConfig | undefined;
   let resolvedRenderStyle: ChatStyle | undefined;
   let activeTarotSpread: DrawnTarotSpread | null = null;
-  let companionCaps: ResolvedCompanionCapabilities | null = null;
-  let companionInvitedEsoteric = false;
-  let companionVerificationMode: CompanionVerificationMode = 'neutral';
-  let companionTemperature: number = resolveCompanionTemperature(params.companionPreset);
-  let companionRawTelemetry: CompanionDiagnosticTelemetry | null = null;
 
-  if (activePillar === 'companion') {
-    const builtComp = await buildCompanionSystemPromptAsync({
-      preset: params.companionPreset || null,
-      persona: activeCompanionPersona,
-      languageSlug: params.languageSlug,
-      preferredCallName: params.preferredCallName,
-      turnCount: activeHistory.length,
-      memorySnippets: params.conversation.use_full_profile_memory
-        ? params.scopeMemoryContext
-        : null,
-      bond: params.companionBond || null,
-      crossThreadSnippets: params.companionCrossThreadSummary || null,
-      councilReadingNotesText: params.councilReadingNotesText || null,
-      userDefaultProfile: params.profile,
-      userPrompt: params.userPrompt,
-      historyMessages: activeHistory,
-      companionChatMode:
-        params.companionChatMode ?? params.conversation.companion_chat_mode ?? null,
-      referrableCompanions: params.referrableCompanions,
-      clientLocalHour: params.clientLocalHour,
-      adminPreview: params.adminPreview,
-    });
-    systemInstructionWithDynamic = builtComp.systemInstruction;
-    modelOverride = builtComp.modelOverride;
-    resolvedRenderStyle = builtComp.chatStyle;
-    activeTarotSpread = builtComp.tarotSpread || null;
-    companionCaps = builtComp.capabilities;
-    companionInvitedEsoteric = builtComp.invitedEsoteric;
-    companionVerificationMode = builtComp.verificationMode;
-    companionTemperature = builtComp.temperature;
-    companionRawTelemetry = builtComp.telemetry;
-    wantsSuggestions = false;
-  } else if (activePillar === 'clarity') {
+  if (activePillar === 'clarity') {
     const builtClarity = await buildClaritySystemPromptAsync({
       languageSlug: params.languageSlug,
       preferredCallName: params.preferredCallName,
@@ -1596,7 +1627,7 @@ User's specific question: ${finalUserText}`;
       responseLength,
       preferredCallName: params.preferredCallName,
       turnCount: activeHistory.length,
-      profile: params.profile,
+      profile: effectiveProfile,
       extraProfiles: params.extraProfiles,
       userPrompt: params.userPrompt,
       historyMessages: activeHistory,
@@ -1631,9 +1662,9 @@ User's specific question: ${finalUserText}`;
       dynamicContextBlocks.push(gocharContext);
     }
     if (params.conversation.use_full_profile_memory) {
-      if (params.profile?.profile_memory_summary) {
+      if (effectiveProfile?.profile_memory_summary) {
         dynamicContextBlocks.push(
-          `LONGITUDINAL PROFILE MEMORY (Themes from earlier active sessions):\n${params.profile.profile_memory_summary}`
+          `LONGITUDINAL PROFILE MEMORY (Themes from earlier active sessions):\n${effectiveProfile.profile_memory_summary}`
         );
       } else if (params.scopeMemoryContext?.trim()) {
         const scopeTitle =
@@ -1642,8 +1673,8 @@ User's specific question: ${finalUserText}`;
           `LONGITUDINAL ${scopeTitle} MEMORY (Themes and progress from earlier active sessions):\n${params.scopeMemoryContext.trim()}`
         );
       }
-      const deepProfileCouncilBlock = params.profile?.deep_profile_json
-        ? formatDeepProfileForLLM(params.profile.deep_profile_json, {
+      const deepProfileCouncilBlock = effectiveProfile?.deep_profile_json
+        ? formatDeepProfileForLLM(effectiveProfile.deep_profile_json, {
             maxItemsPerBucket: 3,
             maxEntries: 8,
           })
@@ -1667,36 +1698,9 @@ User's specific question: ${finalUserText}`;
     params.onTarotSpread?.(activeTarotSpread);
   }
 
-  const rawCompanionTokenCap =
-    params.companionPreset?.max_output_tokens ?? activeCompanionPersona?.max_output_tokens;
-  const companionPresetTokens =
-    typeof rawCompanionTokenCap === 'number' && rawCompanionTokenCap >= 300
-      ? Math.round(rawCompanionTokenCap)
-      : null;
-  const companionGroupTokens =
-    companionCaps &&
-    typeof engineOverrides.companion_group_configs?.[companionCaps.companion_group]
-      ?.default_max_output_tokens === 'number' &&
-    engineOverrides.companion_group_configs[companionCaps.companion_group]!
-      .default_max_output_tokens! >= 300
-      ? Math.round(
-          engineOverrides.companion_group_configs[companionCaps.companion_group]!
-            .default_max_output_tokens!
-        )
-      : null;
-  const companionMaxOutputTokens =
-    companionPresetTokens ??
-    companionGroupTokens ??
-    Math.max(
-      runtime.tokenLimits.companion_detailed || companionCaps?.max_output_tokens || 3200,
-      2800
-    );
-
   const model = modelOverride || runtime.consultationModel || getConsultationModel();
   const baseOutputTokens =
-    activePillar === 'companion'
-      ? companionMaxOutputTokens
-      : activePillar === 'clarity'
+    activePillar === 'clarity'
       ? Math.max(Math.min(runtime.tokenLimits.chat_detailed, 1800), 1400)
       : responseLength === 'short'
       ? Math.max(runtime.tokenLimits.chat_short + 400, 1200)
@@ -1704,82 +1708,8 @@ User's specific question: ${finalUserText}`;
   // Reserve headroom for compact single-turn suggestions JSON so prose is never clipped
   const maxOutputTokens = wantsSuggestions ? baseOutputTokens + 420 : baseOutputTokens;
 
-  let requestUserText = finalUserText;
-  let companionAppliedVerificationMode: CompanionVerificationMode | 'skipped' = 'skipped';
-  if (activePillar === 'companion') {
-    const hasChartData = Boolean(
-      params.profile?.chart_json || params.profile?.chart_text_context?.trim()
-    );
-    const verifiedTurn = applyCompanionTurnVerification({
-      userText: finalUserText,
-      verificationMode: companionVerificationMode,
-      capabilities: companionCaps,
-      invitedEsoteric: companionInvitedEsoteric,
-      hasChartData,
-      engineOverrides,
-    });
-    requestUserText = verifiedTurn.userText;
-    companionAppliedVerificationMode = verifiedTurn.appliedMode;
-  }
-
-  let companionTelemetryPayload: CompanionPipelineTelemetryPayload | null = null;
-  if (activePillar === 'companion' && companionRawTelemetry && (await isPipelineLoggingEnabled())) {
-    companionTelemetryPayload = {
-      ...companionRawTelemetry,
-      appliedVerificationMode: companionAppliedVerificationMode,
-      executionMode: 'single_pass',
-      modelId: model,
-      maxOutputTokens,
-      systemPromptPreview: capTelemetryPreview(systemInstructionWithDynamic),
-      analyticalStages: [
-        {
-          stage: 1,
-          key: 'turn_context_and_intent',
-          label: 'Turn Context & Esoteric Relevance',
-          status: 'executed',
-          notes: `verification=${companionAppliedVerificationMode}`,
-        },
-        {
-          stage: 2,
-          key: 'chart_and_memory_assembly',
-          label: 'Dual-Tradition Chart & Memory Isolation Assembly',
-          status: 'executed',
-          notes: `memory_mode=${companionRawTelemetry.astrologicalMemoryMode}`,
-        },
-        {
-          stage: 3,
-          key: 'single_pass_synthesis',
-          label: 'Single-Pass Companion Synthesis',
-          status: 'executed',
-          notes: `model=${model} temp=${companionTemperature}`,
-        },
-        {
-          stage: 4,
-          key: 'future_chart_prepass',
-          label: 'Stage 4 · Reserved Multi-Pass Slot',
-          status: 'reserved_future',
-        },
-        {
-          stage: 5,
-          key: 'future_verification_pass',
-          label: 'Stage 5 · Reserved Multi-Pass Slot',
-          status: 'reserved_future',
-        },
-        {
-          stage: 6,
-          key: 'future_refinement_pass',
-          label: 'Stage 6 · Reserved Multi-Pass Slot',
-          status: 'reserved_future',
-        },
-        {
-          stage: 7,
-          key: 'future_post_audit_pass',
-          label: 'Stage 7 · Reserved Multi-Pass Slot',
-          status: 'reserved_future',
-        },
-      ],
-    };
-  }
+  const requestUserText = finalUserText;
+  const companionTelemetryPayload: CompanionPipelineTelemetryPayload | null = null;
 
   // Filter out messages excluded from context (already filtered above)
   const messages: OpenRouterMessage[] = [...historyOpenRouterMessages];
@@ -1893,7 +1823,6 @@ User's specific question: ${finalUserText}`;
       system: systemInstructionWithDynamic,
       messages,
       maxTokens: maxOutputTokens,
-      temperature: activePillar === 'companion' ? companionTemperature : undefined,
       abortSignal: internalAbortController.signal,
       onChunk: handlePathBChunk,
     });
@@ -1922,7 +1851,6 @@ User's specific question: ${finalUserText}`;
           },
         ],
         maxTokens: 1600,
-        temperature: activePillar === 'companion' ? companionTemperature : undefined,
         abortSignal: internalAbortController.signal,
         onChunk: handlePathBChunk,
       });

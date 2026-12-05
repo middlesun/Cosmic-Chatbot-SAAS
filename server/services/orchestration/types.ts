@@ -36,6 +36,7 @@ import type {
   DiagnosticTrace,
   EntityRef,
   ExplicitRankingDimension,
+  RegisteredAnalyticalToolId,
   RetrievalDepth,
   SnapshotBundle,
   ToolkitMethodologyScope,
@@ -62,7 +63,7 @@ export interface InvestigationFrontierItem {
   id: string;
   label: string;
   status: InvestigationFrontierStatus;
-  recommendedToolId?: string;
+  recommendedToolId?: RegisteredAnalyticalToolId;
   recommendedDepth?: RetrievalDepth;
   reason: string;
   marginalValueEstimate: number; // 0..1 deterministic estimate (not canonical score)
@@ -70,7 +71,7 @@ export interface InvestigationFrontierItem {
 
 export interface CompletedInvestigationStep {
   stepIndex: number;
-  toolId: string;
+  toolId: RegisteredAnalyticalToolId;
   retrievalDepth: RetrievalDepth;
   status: AnalyticalToolResponse['status'];
   ok: boolean;
@@ -117,7 +118,7 @@ export interface OrchestrationSufficiencyStatus {
   unresolvedGapRequests: Array<{
     propositionId: string;
     gapDescription: string;
-    recommendedToolId: string;
+    recommendedToolId: RegisteredAnalyticalToolId;
     recommendedDepth: RetrievalDepth;
   }>;
   k10SummaryCounts: K10AdjudicationBundle['summaryCounts'] | null;
@@ -195,7 +196,7 @@ export interface InvestigationStateRecord {
 }
 
 export interface PlannedToolInvocation {
-  toolId: string;
+  toolId: RegisteredAnalyticalToolId;
   retrievalDepth: RetrievalDepth;
   reason: string;
   methodology?: ToolkitMethodologyScope | string;
@@ -395,7 +396,11 @@ export interface OrchestrationProfileContext {
   birth_date: string;
   birth_time: string;
   birth_city: string;
+  birth_state?: string | null;
   birth_country: string;
+  latitude?: number | null;
+  longitude?: number | null;
+  timezone_offset?: number | null;
   current_city?: string | null;
   current_state?: string | null;
   current_country?: string | null;
@@ -407,11 +412,19 @@ export interface OrchestrationProfileContext {
   natal_truth_dossier_json?: NatalTruthDossierV1 | null;
 }
 
+export interface OrchestrationAttachmentInput {
+  kind: 'image' | 'pdf';
+  name: string;
+  mimeType: string;
+  dataUrl: string;
+}
+
 export interface OrchestrationRunInput {
   actorUserId: string;
   actorIsAdmin?: boolean;
   profile: OrchestrationProfileContext | null;
   extraProfiles?: OrchestrationProfileContext[];
+  attachments?: OrchestrationAttachmentInput[];
   userPrompt: string;
   historyMessages: OpenRouterMessage[];
   referenceDateIso?: string;

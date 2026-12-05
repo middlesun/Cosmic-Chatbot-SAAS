@@ -8,6 +8,7 @@ import {
   setCachedNatalBundle,
   setCachedTemporalResult,
   type ChartIntelligenceEngineResult,
+  type ChartIntelligenceNatalBundle,
   type SavedProfileBridgeInput,
   type T01ToT08ProvenanceDisclosure,
 } from './chartIntelligence';
@@ -156,7 +157,7 @@ export interface TimingRadarSnapshot {
     blockedPathwaysCount: number;
     muhurtaStatus: string;
     muhurtaDisclosure: string;
-    windows: Array<{
+      windows: Array<{
       windowId: string;
       entityRef: string;
       domain: string;
@@ -169,6 +170,12 @@ export interface TimingRadarSnapshot {
       qualificationStatus: 'qualified' | 'conditional';
       activationLadder: string;
     }>;
+  } | null;
+  westernMethodologicalBoundaries?: {
+    sharedInfrastructure: string[];
+    preservedWesternMechanisms: string[];
+    nonImposedVedicMechanisms: string[];
+    boundaryNote: string;
   } | null;
 }
 
@@ -383,22 +390,48 @@ dailyHeadline, dailyGuidance, dailyAction, monthlyHeadline, monthlyGuidance, mon
   };
 }
 
+const WESTERN_METHODOLOGICAL_BOUNDARIES = {
+  sharedInfrastructure: [
+    'T01 normalized referenceDateIso UTC temporal boundary',
+    'Canonical natal bridge cache & deriveIntelligenceChartVersion provenance',
+    'Shared T01ToT08ProvenanceDisclosure structure (local_fallback vs live_ephemeris)',
+    'EntityRef cross-surface deep-link anchors and non-predictive empiricalStatus=not_validated guard',
+  ],
+  preservedWesternMechanisms: [
+    'Annual Profections (Hellenistic house rotation & Traditional Ruler)',
+    'Secondary Progressions (day-for-a-year Progressed Moon)',
+    'Solar Return (Tropical Sun exact return angle & ascendant)',
+    'Placidus house transits and tight outer-planet aspects (<= 2.5 deg orb)',
+  ],
+  nonImposedVedicMechanisms: [
+    'Vimshottari Dasha (Moon Nakshatra periods)',
+    'Ashtakavarga BAV/SAV bindu scoring',
+    'KP Cuspal Sub-Lords & Lahiri Sidereal Nakshatras',
+  ],
+  boundaryNote:
+    'Western Tropical Timing Radar reuses shared T01 date normalization, canonical chartVersion/provenance disclosures, and EntityRef anchors while preserving Tropical Placidus Profections, Secondary Progressions, and Solar Returns.',
+};
+
 async function buildWesternTimingRadar(params: {
   profileId: string;
   profileName: string;
   chartJson: CompiledChartData;
   referenceDateIso: string;
   includeProse: boolean;
+  natalBundle?: ChartIntelligenceNatalBundle | null;
+  chartVersion?: string;
 }): Promise<TimingRadarSnapshot> {
   const todayISO = params.referenceDateIso;
   const enriched = enrichCompiledChart(params.chartJson).chartJson;
   const w = enriched.western;
+  const bridgeCaveats = params.natalBundle?.bridge.bridgeReport.caveats ?? [];
 
   if (!w) {
     return {
       mode: 'western',
       profileId: params.profileId,
       profileName: params.profileName,
+      chartVersion: params.chartVersion,
       referenceDateIso: todayISO,
       ascendantSign: 'Aries',
       moonSign: 'Aries',
@@ -426,12 +459,18 @@ async function buildWesternTimingRadar(params: {
         precisionClass: 'unavailable',
         providerSource: 'western_unavailable',
         inputLimited: true,
-        inputLimitedReasons: ['Western chart coordinates unavailable on profile; open Profiles to recalculate.'],
+        inputLimitedReasons: Array.from(
+          new Set([
+            'Western chart coordinates unavailable on profile; open Profiles to recalculate.',
+            ...bridgeCaveats,
+          ])
+        ),
         empiricalStatus: 'not_validated',
         canonicalEventProbability: null,
         compositeAuthorized: false,
         nonPredictiveNote: 'Deterministic Tropical multi-clock timing (non-predictive, uncalibrated).',
       },
+      westernMethodologicalBoundaries: WESTERN_METHODOLOGICAL_BOUNDARIES,
     };
   }
 
@@ -482,6 +521,7 @@ async function buildWesternTimingRadar(params: {
   const ladder: DashaProgressItem[] = [
     {
       level: 'Annual Profection',
+      entityRef: 'western_clock:annual_profection',
       lord: `H${snap.profection.profectedHouse} ${snap.profection.profectedSign} · Lord: ${snap.profection.lordOfYearTraditional}`,
       startDate: snap.profection.yearStartIso,
       endDate: snap.profection.yearEndIso,
@@ -490,6 +530,7 @@ async function buildWesternTimingRadar(params: {
     },
     {
       level: 'Progressed Moon',
+      entityRef: 'western_clock:progressed_moon',
       lord: `${snap.progressions.moon.sign} ${snap.progressions.moon.dms} (H${snap.progressions.moon.house})`,
       startDate: snap.progressions.moon.signStartIso,
       endDate: snap.progressions.moon.signEndIso,
@@ -498,6 +539,7 @@ async function buildWesternTimingRadar(params: {
     },
     {
       level: 'Solar Return',
+      entityRef: 'western_clock:solar_return',
       lord: `SR Asc ${snap.solarReturn.srAscendantSign} · Sun H${snap.solarReturn.srSunHouse}`,
       startDate: snap.solarReturn.yearStartIso,
       endDate: snap.solarReturn.yearEndIso,
@@ -556,6 +598,7 @@ async function buildWesternTimingRadar(params: {
       }
 
       return {
+        entityRef: `western_transit:${tp.planet}`,
         planet: tp.planet,
         sign: tp.sign,
         dms: tp.dms,
@@ -564,6 +607,7 @@ async function buildWesternTimingRadar(params: {
         houseFromLagna: tp.natalHouse,
         houseFromMoon,
         savBindus: 0,
+        velocityStatus: tp.isRetrograde ? 'retrograde' : 'direct',
         signal,
         note,
       };
@@ -583,6 +627,8 @@ async function buildWesternTimingRadar(params: {
 
   const convergenceWindows: ConvergenceWindow[] = [
     {
+      entityRef: 'window:western_immediate_30d',
+      windowId: 'western_immediate_30d',
       label: 'Immediate Horizon (Next 30 Days)',
       windowRange: `${todayISO} → ${plus30}`,
       focusDomain: `H${snap.profection.profectedHouse} Profection (${snap.profection.lordOfYearTraditional})`,
@@ -590,17 +636,23 @@ async function buildWesternTimingRadar(params: {
       drivers: tightHitSummary
         ? `Exact outer transits (${tightHitSummary}) activating your ${snap.profection.profectedSign} Profection year.`
         : `Jupiter in H${jupTransit?.houseFromLagna ?? '-'} (${jupTransit?.sign ?? ''}) supporting Lord of the Year ${snap.profection.lordOfYearTraditional}.`,
+      qualificationStatus: 'conditional',
       empiricalStatus: 'not_validated',
     },
     {
+      entityRef: 'window:western_profection_shift',
+      windowId: 'western_profection_shift',
       label: `Next Profection Year: ${upcomingShift.toLord}`,
       windowRange: `Shifts ${snap.profection.yearEndIso}`,
       focusDomain: 'Solar Return & Birthday Cycle',
       intensity: satTransit?.signal === 'intense' ? 'Reflective Calibration' : 'Steady Consolidation',
       drivers: `Transitions from ${upcomingShift.fromLord} into ${upcomingShift.toLord} while Progressed Moon moves through ${snap.progressions.moon.sign}.`,
+      qualificationStatus: 'conditional',
       empiricalStatus: 'not_validated',
     },
     {
+      entityRef: 'window:western_outer_transit_90_180d',
+      windowId: 'western_outer_transit_90_180d',
       label: 'Medium-Term Outer Transit Arc (90–180 Days)',
       windowRange: `${plus90} → ${plus180}`,
       focusDomain: 'Progressions + Outer Transits',
@@ -612,6 +664,7 @@ async function buildWesternTimingRadar(params: {
         snap.progressions.tightAspectsToNatal[0]
           ? `Progressed ${snap.progressions.tightAspectsToNatal[0].progressedBody} ${snap.progressions.tightAspectsToNatal[0].aspect} natal ${snap.progressions.tightAspectsToNatal[0].natalBody} paired with Saturn H${satTransit?.houseFromLagna ?? '-'}.`
           : `Jupiter H${jupTransit?.houseFromLagna ?? '-'} expansion balanced by Saturn H${satTransit?.houseFromLagna ?? '-'} discipline.`,
+      qualificationStatus: 'conditional',
       empiricalStatus: 'not_validated',
     },
   ];
@@ -631,10 +684,18 @@ async function buildWesternTimingRadar(params: {
     includeProse: params.includeProse,
   });
 
+  const inputLimitedReasons = Array.from(
+    new Set([
+      ...(isLiveApi ? [] : ['Using local deterministic ephemeris snapshot for Tropical outer transits.']),
+      ...bridgeCaveats,
+    ])
+  );
+
   return {
     mode: 'western',
     profileId: params.profileId,
     profileName: params.profileName,
+    chartVersion: params.chartVersion,
     referenceDateIso: todayISO,
     ascendantSign: w.angles.ascendant.sign,
     moonSign: tropMoon?.sign || 'Aries',
@@ -648,18 +709,17 @@ async function buildWesternTimingRadar(params: {
     proseSource,
     transitsAvailable,
     provenance: {
-      ephemerisProvenance: isLiveApi ? 'live_ephemeris' : 'fixture_verified',
+      ephemerisProvenance: isLiveApi ? 'live_ephemeris' : 'local_fallback',
       precisionClass: isLiveApi ? 'provider_series_exact' : 'simplified_local_fallback',
       providerSource: isLiveApi ? 'daily_transits_api' : 'local_deterministic_ephemeris_fallback',
-      inputLimited: !isLiveApi,
-      inputLimitedReasons: isLiveApi
-        ? []
-        : ['Using local deterministic ephemeris snapshot for Tropical outer transits.'],
+      inputLimited: inputLimitedReasons.length > 0,
+      inputLimitedReasons,
       empiricalStatus: 'not_validated',
       canonicalEventProbability: null,
       compositeAuthorized: false,
       nonPredictiveNote: 'Deterministic Tropical multi-clock timing (non-predictive, uncalibrated).',
     },
+    westernMethodologicalBoundaries: WESTERN_METHODOLOGICAL_BOUNDARIES,
   };
 }
 
@@ -950,16 +1010,6 @@ export async function buildTimingRadarForProfile(params: {
   const referenceDateIso = normalizeTargetDateIso(params.referenceDateIso);
   const includeProse = params.includeProse === true;
 
-  if (params.mode === 'western') {
-    return buildWesternTimingRadar({
-      profileId: params.profileId,
-      profileName: params.profileName,
-      chartJson: params.chartJson,
-      referenceDateIso,
-      includeProse,
-    });
-  }
-
   const bridgeInput = buildBridgeInputFromRadarParams(params);
   const profileUpdatedAt = String(bridgeInput.updated_at || '');
   const bundleVersion = 'chart_intelligence.dev08b.1.1';
@@ -968,6 +1018,24 @@ export async function buildTimingRadarForProfile(params: {
   if (!natalBundle) {
     natalBundle = runChartIntelligenceNatalPipeline(bridgeInput);
     setCachedNatalBundle(natalBundle);
+  }
+
+  const canonicalChartVersion = deriveIntelligenceChartVersion({
+    natalCacheIdentityHash: natalBundle.natalCacheIdentityHash,
+    engineBundleVersion: natalBundle.engineBundleVersion,
+    profileUpdatedAt: natalBundle.profileUpdatedAt,
+  });
+
+  if (params.mode === 'western') {
+    return buildWesternTimingRadar({
+      profileId: params.profileId,
+      profileName: params.profileName,
+      chartJson: params.chartJson,
+      referenceDateIso,
+      includeProse,
+      natalBundle,
+      chartVersion: canonicalChartVersion,
+    });
   }
 
   let suppliedDailyPlanets: PlanetPosition[] | null = null;

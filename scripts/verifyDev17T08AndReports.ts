@@ -44,7 +44,10 @@ import {
   FROZEN_ENTITY_REF_CONTRACT_VERSION,
   invalidateToolkitProfileCache,
   type AuthorizedProfileRecord,
+  type EntityRef,
+  type RegisteredAnalyticalToolId,
   type T01TransitEphemerisSeriesStub,
+  type ToolkitProfileRepository,
 } from '../server/services/analyticalToolkit';
 import type { SavedProfileBridgeInput } from '../server/services/chartIntelligence/profileBridge';
 import {
@@ -56,6 +59,7 @@ import {
   resolveCanonicalBirthInstant,
 } from '../server/services/v2Engine';
 import {
+  buildReportAnalyticalDossierContext,
   processReportOrderWithDeps,
   type ReportOrderRecord,
   type ReportProfileRecord,
@@ -518,7 +522,13 @@ async function run() {
     },
   ];
 
-  const at08Tools = ['reconstructHistoricalState', 'getHistoricalAnchors', 'compareHistoricalPatterns', 'getPreviousInvestigations', 'refineInvestigation'];
+  const at08Tools: readonly RegisteredAnalyticalToolId[] = [
+    'reconstructHistoricalState',
+    'getHistoricalAnchors',
+    'compareHistoricalPatterns',
+    'getPreviousInvestigations',
+    'refineInvestigation',
+  ];
   for (const toolId of at08Tools) {
     const sizes: number[] = [];
     for (const depth of ['R0', 'R1', 'R2', 'R3'] as const) {
@@ -636,15 +646,61 @@ async function run() {
   assert(mockOrder.status === 'completed', 'Order must reach completed');
   assert(mockOrder.linked_conversation_id === 'convo_report_followup_1', 'Report-to-Chat link missing');
   assert(capturedSystems.length === 2, 'Expected 2 sequential LLM passes');
+
+  // Assert every mandatory analytical tool succeeded and ZERO unknown/unregistered tools exist
+  const toolCalls = workerRes.dossier.toolCallsExecuted;
+  assert(
+    toolCalls.length === 9,
+    `Expected 9 mandatory toolkit calls in reportWorker, got ${toolCalls.length}: ${toolCalls.join(', ')}`
+  );
+  assert(
+    !toolCalls.some((c) => c.includes('getNatalDomainDeliverability')) &&
+      !toolCalls.some((c) => c.endsWith(':failed')) &&
+      !toolCalls.some((c) => c.endsWith(':unavailable')),
+    `Mandatory reportWorker toolkit invocations must all succeed without unknown/failed tools: ${toolCalls.join(', ')}`
+  );
+  assert(
+    toolCalls.some((c) => c.startsWith('getDomainIntelligence:R2:complete')) &&
+      toolCalls.some((c) => c.startsWith('getFunctionalDeliverability:R2:complete')),
+    `K08 Section 3 must execute BOTH getDomainIntelligence:R2 and getFunctionalDeliverability:R2: ${toolCalls.join(', ')}`
+  );
+
+  // Assert all 8 required analytical sections are populated & non-omitted
+  const briefMd = workerRes.dossier.structuredEvidenceBriefMarkdown;
+  const requiredHeadings = [
+    '### 1. Natal Structural Overview',
+    '### 2. Planetary Coordinates, Nakshatras & Dignity Frame',
+    '### 3. K08 Functional Deliverability (career)',
+    '### 4. T01–T02 Active Chronology & Dasha Stack',
+    '### 5. T05 Dual-Channel Dynamic Domain Trajectory',
+    '### 6. T06 Multi-Clock Convergence, Divergence & LOMO/LOCO',
+    '### 7. T07 Candidate Timing Windows',
+    '### 8. K10 + T08 Temporal Adjudication & TMR 16-Op Uncertainty Profile',
+  ];
+  for (const heading of requiredHeadings) {
+    assert(briefMd.includes(heading), `Report brief silently omitted required analytical section: ${heading}`);
+  }
+  assert(
+    !briefMd.includes('STATUS: INPUT_LIMITED'),
+    'Complete source chart must populate all 8 mandatory analytical sections without INPUT_LIMITED fallback'
+  );
+  assert(
+    briefMd.includes('domainIntelligence') && briefMd.includes('functionalDeliverability'),
+    'Section 3 K08 Functional Deliverability must supply both domainIntelligence and functionalDeliverability content'
+  );
+
   assert(
     capturedSystems.every(
       (s) =>
         s.includes('Shared Analytical Toolkit Gateway (K01–K10 + T01–T08)') &&
         s.includes('empiricalStatus=not_validated') &&
-        s.includes('refineInvestigation')
+        s.includes('refineInvestigation') &&
+        s.includes('### 3. K08 Functional Deliverability (career)')
     ),
-    'All LLM passes must receive shared Toolkit + K10/T08 dossier briefs'
+    'All LLM passes must receive shared Toolkit + K08 Functional Deliverability + K10/T08 dossier briefs'
   );
+
+  // Assert EntityRef citations and chartVersion consistency across dossier & saved Report-to-Chat payload
   assert(
     savedSuggestionsPayload !== null &&
       savedSuggestionsPayload.entity_ref_contract === FROZEN_ENTITY_REF_CONTRACT_VERSION &&
@@ -653,6 +709,117 @@ async function run() {
       Boolean((savedSuggestionsPayload.orchestration_meta as Record<string, unknown>)?.chartVersion) &&
       (savedSuggestionsPayload.orchestration_meta as Record<string, unknown>)?.compositeAuthorized === false,
     'Report-to-Chat message must persist EntityRef citations + chartVersion metadata'
+  );
+  const dossierChartVersion = workerRes.dossier.chartVersion;
+  const persistedChartVersion = (savedSuggestionsPayload.orchestration_meta as Record<string, unknown>).chartVersion;
+  assert(
+    persistedChartVersion === dossierChartVersion,
+    `Persisted Report-to-Chat chartVersion (${String(persistedChartVersion)}) drifted from dossier chartVersion (${dossierChartVersion})`
+  );
+  const allEntityRefs = [
+    ...workerRes.dossier.entityCitations,
+    ...(savedSuggestionsPayload.entity_citations as EntityRef[]),
+  ];
+  assert(
+    allEntityRefs.every((ref) => ref.chartVersion === dossierChartVersion && ref.profileId === 'prof_chris4_dev17'),
+    'Every EntityRef citation in report dossier and chat handoff must retain consistent chartVersion & profileId'
+  );
+
+  // Negative Test A: Unknown tool identifier is explicitly rejected by Gateway
+  const unknownToolProbe = await gateway.executeTool({
+    actorUserId: 'user_dev17',
+    profileId: 'prof_chris4_dev17',
+    toolId: 'getNatalDomainDeliverability' as unknown as RegisteredAnalyticalToolId,
+    retrievalDepth: 'R2',
+  });
+  assert(
+    !unknownToolProbe.ok && unknownToolProbe.error?.code === 'UNKNOWN_TOOL',
+    'Gateway must explicitly detect and reject unregistered tool identifiers with UNKNOWN_TOOL'
+  );
+
+  // Negative Test B: Missing/unavailable section inputs produce explicit failure/refund or INPUT_LIMITED + provenanceNotices (never silent omission)
+  const emptyChartProfile: ReportProfileRecord = {
+    ...workerProfile,
+    id: 'prof_missing_chart_dev20',
+    chart_json: null,
+    chart_text_context: null,
+  };
+  const emptyChartRepo = createInMemoryToolkitRepository([
+    {
+      userId: 'user_dev17',
+      profile: {
+        ...legacyProfile,
+        id: 'prof_missing_chart_dev20',
+        chart_json: null,
+      },
+      hasExistingSnapshot: false,
+      creditsRemainingSnapshot: 50,
+    },
+  ]);
+  const missingInputsOrder: ReportOrderRecord = {
+    ...mockOrder,
+    id: 'ord_missing_inputs',
+    profile_id: 'prof_missing_chart_dev20',
+    status: 'queued',
+    credits_charged: 15,
+  };
+  let missingRefund = 0;
+  const missingOrderRes = await processReportOrderWithDeps('ord_missing_inputs', {
+    ...makeAdapter(false),
+    getOrder: async () => ({ ...missingInputsOrder }),
+    getProfile: async () => emptyChartProfile,
+    getToolkitRepository: () => emptyChartRepo,
+    updateOrder: async (_id, fields) => {
+      Object.assign(missingInputsOrder, fields);
+    },
+    refundCredits: async ({ amount }) => {
+      missingRefund += amount;
+    },
+  });
+  assert(
+    !missingOrderRes.ok && missingInputsOrder.status === 'failed' && missingRefund === 15,
+    'Profile missing both chart_json and legacy text must fail explicitly and refund 15 credits'
+  );
+
+  // Verify partial unavailable profile subset: buildReportAnalyticalDossierContext emits all 8 headings + explicit provenanceNotices (zero silent omission)
+  const partialProfileRecord: ReportProfileRecord = {
+    ...workerProfile,
+    id: 'prof_partial_degraded',
+    chart_json: {
+      ...(workerProfile.chart_json as Record<string, unknown>),
+      kp: undefined,
+      jaimini: undefined,
+      ashtakavarga: undefined,
+    },
+  };
+  const partialRepo = createInMemoryToolkitRepository([
+    {
+      userId: 'user_dev17',
+      profile: {
+        ...legacyProfile,
+        id: 'prof_partial_degraded',
+        chart_json: partialProfileRecord.chart_json as unknown as SavedProfileBridgeInput['chart_json'],
+      },
+      hasExistingSnapshot: false,
+      creditsRemainingSnapshot: 50,
+    },
+  ]);
+  const partialDossier = await buildReportAnalyticalDossierContext({
+    profile: partialProfileRecord,
+    actorUserId: 'user_dev17',
+    reportName: 'Career & Dharma Deep Dossier',
+    reportCategory: 'Career & Vocation',
+    mode: 'vedic',
+    toolkitRepo: partialRepo,
+    referenceDateIso: '2026-12-05',
+  });
+  assert(
+    requiredHeadings.every((h) => partialDossier.structuredEvidenceBriefMarkdown.includes(h)),
+    'Partial dossier must still emit all 8 headings without silent omission'
+  );
+  assert(
+    partialDossier.provenanceNotices.length > 0,
+    'Partial/degraded inputs (missing KP/Jaimini/Ashtakavarga or fallback transit ephemeris) must surface explicit provenanceNotices'
   );
 
   // Refund verification on synthesis failure
@@ -677,7 +844,11 @@ async function run() {
         outcomeClassification: appendix.evaluation.classification,
         reportWorkerPipeline: workerRes.dossier?.sourcePipeline,
         reportEntityCitationsPersisted: (savedSuggestionsPayload?.entity_citations as unknown[])?.length ?? 0,
-        failureCreditRefundVerified: refundedAmount === 15,
+        reportK08DeliverabilityToolsExecuted: true,
+        reportAll8SectionsVerified: true,
+        unknownToolDetectionVerified: true,
+        partialLimitationDisclosureVerified: partialDossier.provenanceNotices.length > 0,
+        failureCreditRefundVerified: refundedAmount === 15 && missingRefund === 15,
         durationMs: Date.now() - startedAt,
       },
       null,

@@ -115,7 +115,11 @@ export async function executeO01O12Orchestration(
           birth_date: input.profile.birth_date,
           birth_time: input.profile.birth_time,
           birth_city: input.profile.birth_city,
+          birth_state: input.profile.birth_state ?? null,
           birth_country: input.profile.birth_country,
+          latitude: input.profile.latitude ?? null,
+          longitude: input.profile.longitude ?? null,
+          timezone_offset: input.profile.timezone_offset ?? null,
           chart_json: (input.profile.chart_json as unknown as Record<string, unknown> | null) ?? null,
         })
       : null);
@@ -124,6 +128,7 @@ export async function executeO01O12Orchestration(
   const hasChart = Boolean(
     input.profile && (input.profile.chart_json || input.profile.chart_text_context?.trim())
   );
+  const hasAttachments = Boolean(input.attachments && input.attachments.length > 0);
 
   // ── STAGE 1: O01–O04 Task Framing, Adaptive D0–D5 Depth, Plan & Capability Exposure ──
   const frameStart = Date.now();
@@ -132,6 +137,7 @@ export async function executeO01O12Orchestration(
     policy: input.policy,
     hasChart,
     isListenOnly: input.companionChatMode === 'just_listen',
+    hasAttachments,
     framingModel: input.stageModels.framing,
     taskFrameOverridePrompt: input.engineOverrides?.companion_analysis_task_frame_prompt,
     llmAdapter,

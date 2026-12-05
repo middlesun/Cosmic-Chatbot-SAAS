@@ -1,13 +1,17 @@
 # CosmicCouncil — Foundational Development Continuity & Traceability Checkpoint
 
+> **Formal Lifecycle Status (`2026-12-05`):** **P0–P8 + Final Foundational Intelligence Closure — ACCEPTED & COMPLETE (Foundational Scope Frozen)**  
+> **Phase Transition:** Transitioned from **Foundational Intelligence Development** to **Product Refinement, Operational Verification & Optimisation**. No new analytical frameworks, speculative capabilities, or foundational architectural expansions may commence without explicit approval.  
+> **Foundational Completion vs. Production Readiness:** Foundational software architecture, kernels (`K01–K10`, `Q01–Q08`, `T01–T08`), `82` Analytical Toolkit interfaces (`AT01–AT08`), `O01–O12` orchestration, unified product integrations, and offline verification are **complete**. **Production readiness** remains governed separately by live cloud verification (§8.6B: migrations `025–027`, secrets, live `FREE_ASTRO_API_KEY`/`OPENROUTER_API_KEY`/Dodo smoke checks), external astronomical reconciliation (`Issues #1–#8`), weight calibration (`OAR-01`–`OAR-10`), and longitudinal `DEV22` empirical validation (`empiricalStatus: 'not_validated'`).  
+>  
 > **Single Operational Source of Truth for Phases P0–P8 (Batches 0–E).**  
-> Created in **Phase P0** (`2026-12-05`) under `/docs/specs/CosmicCouncil_Final_Foundational_Development_Master_v1.0_7643de8c.md` and `/docs/specs/CosmicCouncil_Implementation_Approval_Directive_2026-12-05.md`.  
+> Created in **Phase P0** (`2026-12-05`) under `/docs/specs/CosmicCouncil_Final_Foundational_Development_Master_v1.0_7643de8c.md`, `/docs/specs/CosmicCouncil_Implementation_Approval_Directive_2026-12-05.md`, and `/docs/specs/CosmicCouncil_Phased_Implementation_Plan_P0_P8.md`.  
 > Preserves prior checkpoints without duplicating prose:
 > - `/docs/DEV07_K08_K09_CHECKPOINT.md` *(K08/K09 details & governing invariants)*
 > - `/docs/DEV08_CHART_INTELLIGENCE_CHECKPOINT.md` *(DEV08-A closure, 7-category output contract, experimental model register, DEV08-B scope)*
 > - `/docs/SHADBALA_BHAVABALA_ISSUE_REGISTER.md` *(Issues `#1`–`#8`, `OAR-01`–`OAR-10`, fixture privacy rules)*
 >
-> **Core Epistemic & Architectural Rule:** Input-data limitations (pending external astronomical reconciliation, provider differences, missing historical/future ephemeris series, provisional classical strengths, pending `DEV22` empirical validation) are **strictly separated** from **architectural defects** and **must not** stall downstream analytical architecture development.
+> **Core Epistemic & Architectural Rule:** Input-data limitations (pending external astronomical reconciliation, provider differences, missing historical/future ephemeris series, provisional classical strengths, pending `DEV22` empirical validation) are **strictly separated** from **architectural defects** and **must not** be concealed or overstated.
 
 ---
 
@@ -489,4 +493,146 @@ All 12 foundational verification/benchmark scripts + Western Parity + TypeScript
 | 16 | Full integrated regression + `DEV14` 4-mode baseline + clean TypeScript (`0` errors) & Vite production bundle | **MET** | All `12` verification scripts + `benchmarkWestern.ts` (`8/8`) + `lint_applet` (`tsc --noEmit` `0` errors) + `compile_applet` (`vite build`) PASS. |
 
 **Post-Foundational Operational & Research Backlog (Outside P0–P8 Scope):** Apply SQL migrations `025`, `026`, `027` to the target cloud Supabase database before live deployment (`AD-03`); execute external `JHora`/`PyJHora`/`Swiss Ephemeris` reconciliation (`Issues #1–#8`); adjudicate `OAR-01`–`OAR-10` calibration weights; run `DEV22` longitudinal cohort validation and live multi-cohort `DEV14` calibration.
+
+---
+
+## 8. Final Foundational Intelligence Closure Record (`2026-12-05`)
+
+> **Closure Status:** **FORMALLY ACCEPTED & COMPLETE (Offline & Deterministic Verification Complete; Foundational Architecture Frozen; Live Operational & Research Gates Preserved Below)**  
+> Targeted closure resolving confirmed post-audit integration defects (`reportWorker.ts` unregistered tool ID, cross-consumer typed contracts, Chat `O01–O12` fallback bypasses on legacy/attachment turns, Timing Radar lazy bridge & Western provenance boundaries, asset hygiene, and reconciled final RTM) with **0 new analytical frameworks**, **0 speculative features**, **0 UI redesigns**, and **0 `node:*` imports** across all `5` Cloudflare Workers analytical directories.
+
+### 8.1 Closure Workstreams (`1–6`) Summary
+
+| Workstream | Files Modified / Added | Resolution Verified |
+|---|---|---|
+| **1. Research Reports Integration** | `/server/workers/reportWorker.ts`, `/scripts/verifyDev17T08AndReports.ts` | Replaced unregistered `getNatalDomainDeliverability` with `getDomainIntelligence` (`R2`) + `getFunctionalDeliverability` (`R2`) inside section 3 (`K08 Functional Deliverability`), each independently sliced (`1800` chars). Added fail-closed `UNKNOWN_TOOL` rejection, `observedChartVersions.size > 1` consistency throw, and explicit `STATUS: INPUT_LIMITED` + `provenanceNotices` surfacing. |
+| **2. Cross-Consumer Typed Contracts** | `/server/services/analyticalToolkit/toolIds.ts`, `types.ts`, `capabilityRegistry.ts`, `index.ts`, `/server/services/orchestration/{types,isr}.ts`, `/scripts/verifyClosureIntegration.ts` | Introduced `REGISTERED_ANALYTICAL_TOOL_IDS` (`82` `as const`), `RegisteredAnalyticalToolId`, and `isRegisteredAnalyticalToolId(...)` across Toolkit and Orchestration contracts. Static scan across `server/` confirmed `111/111` `toolId` literals resolve to registered tools; runtime negative probe verified `getNatalDomainDeliverability` fails closed with `UNKNOWN_TOOL`. |
+| **3. Chat Orchestration Fallback Resolution** | `/server/services/jyotishMath.ts`, `/server/services/chartCompiler.ts`, `/server/services/orchestration/{framing,expression,orchestrator,types}.ts`, `/server/services/geminiOrchestrator.ts`, `/server/routes/chat.ts` | Added `computeDeterministicSiderealNatalPlanets`, `hasMinimalBirthCoordinates`, and `compileBirthChartLocalDeterministicFallback` (`astrologyProvider: 'local_deterministic_fallback'`, zero DB writes) so eligible `chart_json = null` profiles execute `O01–O12` in Council and Companion turns. Removed attachment bypasses on `isWesternCouncilTurn`, `isVedicCouncilTurn`, `useDeepAudit`, and `activePillar === 'companion'`; preserved `image_url` (`data:image/`) + `file` (`data:application/pdf`) parts alongside untrusted-attachment prompt-injection boundaries (`expression.ts`). Kept `D0` zero-tool guard for non-attachment greetings and `listen_only`/`never` turns, and removed unreachable legacy `activePillar === 'companion'` dead branches. |
+| **4. Timing Radar Integration Boundaries** | `/server/routes/radar.ts`, `/server/services/timingRadar.ts` | Removed `.eq('is_activated', true)` from `/api/radar` profile selection so eligible unactivated profiles with birth info lazily compile via live API or geocode + `compileBirthChartLocalDeterministicFallback` (`lazyCompiled`, `compilationSource`). `buildTimingRadarForProfile` derives `natalBundle` + canonical `chartVersion` (`deriveIntelligenceChartVersion`) once before branching. `buildWesternTimingRadar` preserves Tropical Placidus Profections, Secondary Progressions, Solar Return, and `<=2.5°` transits while exposing `chartVersion`, `entityRef` anchors, `qualificationStatus: 'conditional'`, `bridgeReport.caveats`, honest `local_fallback` vs `live_ephemeris` provenance, and `westernMethodologicalBoundaries`. |
+| **5. Complete 82 Analytical Interfaces Audit** | `/server/services/analyticalToolkit/{toolIds,capabilityRegistry,retrievalAdapters}.ts`, `/scripts/verifyToolkitGateway.ts`, `/scripts/verifyClosureIntegration.ts` | Verified exact `1:1` parity across `REGISTERED_ANALYTICAL_TOOL_IDS`, `ANALYTICAL_TOOLKIT_CAPABILITIES_BY_ID`, and `retrievalAdapters.ts` handlers (`82/82` implemented, `0` stubs). |
+| **6. Asset Hygiene** | `/docs/specs/CosmicCouncil_Phased_Implementation_Plan_P0_P8.md` | Relocated `/public/assets/aistudio/Paste_December_06__2026_-_12_28AM_d5d80915` (`90,669` bytes) out of `/public/` into `/docs/specs/`; verified `0` `.md`/`.json`/`Paste_*` files in `public/` or `dist/`. |
+
+### 8.2 Complete 82 Analytical Interfaces Audit (`AT01–AT08`)
+
+| Family | Domain Scope | Count | Parity (`toolIds` === `ANALYTICAL_TOOLKIT_CAPABILITIES_BY_ID` === `retrievalAdapters`) | Status |
+|---|---|---|---|---|
+| `AT01` | Chart & Evidence Retrieval (`getChartOverview` ... `getChartReliability`) | `10` | `10 / 10` | **100% Implemented (`0` stubs)** |
+| `AT02` | Planetary & House Intelligence (`getPlanetaryState` ... `getHouseLordDeliverability`) | `10` | `10 / 10` | **100% Implemented (`0` stubs)** |
+| `AT03` | Yoga, Dosha & Configuration (`getYogaInventory` ... `getConfigurationActivation`) | `10` | `10 / 10` | **100% Implemented (`0` stubs)** |
+| `AT04` | Relational, Dependency & Conflict (`getPlanetaryRelationships` ... `getNatalStructuralSignature`) | `10` | `10 / 10` | **100% Implemented (`0` stubs)** |
+| `AT05` | Functional Deliverability & Life Domains (`getDomainIntelligence` ... `getDomainMatrix`) | `9` | `9 / 9` | **100% Implemented (`0` stubs)** |
+| `AT06` | Timing, Period, Transit & Activation (`getCurrentPeriods` ... `getTemporalRobustness`) | `14` | `14 / 14` | **100% Implemented (`0` stubs)** |
+| `AT07` | Methodological Investigation (`investigateParashari` ... `investigateMultiMethod`) | `9` | `9 / 9` | **100% Implemented (`0` stubs)** |
+| `AT08` | Adjudication, Reflection, Sensitivity & Historical (`auditEvidence` ... `refineInvestigation`) | `10` | `10 / 10` | **100% Implemented (`0` stubs)** |
+| **Total** | **`AT01–AT08` Unified Gateway** | **`82`** | **`82 / 82` (`implemented: 82`, `partial: 0`, `unavailable: 0`)** | **Verified (`verifyToolkitGateway.ts` + `verifyClosureIntegration.ts`)** |
+
+### 8.3 Cross-Consumer Analytical Contract Audit Matrix
+
+| Consumer | Validated Contracts | Parameter & Missing-Data / Error Handling | Chart-Version & EntityRef Provenance |
+|---|---|---|---|
+| **Research Reports** (`/server/workers/reportWorker.ts`) | `9` mandatory `RegisteredAnalyticalToolId` calls (`getChartOverview`, `getPlanetaryPositions`, `getDomainIntelligence`, `getFunctionalDeliverability`, `getCurrentPeriods`, `getDynamicDomainProfile`, `getTimingConvergence`, `findCandidateWindows`, `refineInvestigation`) | Unknown tool ID throws (`UNKNOWN_TOOL`); non-ok sections emit explicit `STATUS: INPUT_LIMITED` + merged `limitations` into `provenanceNotices` (`0` silent omissions) | Fails closed if `observedChartVersions.size > 1`; deduplicates persisted `EntityRef[]` (`reportEntityCitationsPersisted`) |
+| **Orchestration Investigation & Adjudication** (`/server/services/orchestration/{investigation,adjudication,isr}.ts`) | Typed `RegisteredAnalyticalToolId` union in `ToolCallSpec`, `PlanStepSpec`, `IsrGapResolutionStep`, and `IsrRequirement` | Budget-bounded tool execution (`R0–R3`); failed/limited responses captured as explicit `uncertaintyNotes` & `missingDataNotices` without crashing synthesis | All tool evidence keyed by canonical `chartVersion` and `EntityRef` (`buildOrchestrationToolResponse`) |
+| **Chat Runtime** (`/server/services/geminiOrchestrator.ts`, `/server/routes/chat.ts`) | Typed `O01–O12` invocation for Vedic Council, Western Council, and Chart-Capable Companions (`chart_json` stored OR lazy local deterministic fallback) | Multimodal attachments preserved alongside `O01–O12` with explicit untrusted-attachment instruction; missing birth coords cleanly gate to birth-intake / text-only path | Consistent `chartVersion` across `ChartIntelligenceNatalBundle`, `AnalyticalToolkitGateway`, and companion `C5` scoped memory (`source_slug`) |
+| **Timing Radar** (`/server/routes/radar.ts`, `/server/services/timingRadar.ts`) | Lazy compilation in `/api/radar` + unified `buildTimingRadarForProfile` (`K10` + `T01–T08` for Vedic; Placidus bridge + Western temporal engine for Western) | Explicit `inputLimited` + `inputLimitedReasons` merged from `bridgeReport.caveats`; never labels local deterministic fallback as `fixture_verified` | Identical canonical `chartVersion` across `'vedic'` and `'western'` on shared profile; `entityRef` anchors attached to clocks, transits, and convergence windows |
+| **Test Suites** (`verifyToolkitGateway.ts`, `verifyDev17T08AndReports.ts`, `verifyClosureIntegration.ts`) | Exhaustive `82/82` invocation + `111/111` static `server/` `toolId` literal audit + negative `UNKNOWN_TOOL` probe (`getNatalDomainDeliverability`) | Verifies mandatory report section population, omission detection, missing-data disclosure, and atomic failure refunds | Verifies `chartVersion` invariance across Vedic Council, Western Council, Companion, Reports, and Timing Radar |
+
+### 8.4 Remaining Chat Orchestration Fallbacks Register
+
+| Fallback Path | Location | Triggering Condition | Rationale & Disposition |
+|---|---|---|---|
+| **Clarity Pillar** | `geminiOrchestrator.ts` (`pillar === 'clarity'`) | User engages non-astrological Clarity partner (`buildClaritySystemPromptAsync`) | **Intentional Design Decision:** Non-chart reflective reflection workspace; must not force astrological tool calls. |
+| **Tarot & Numerology Specialists** | `geminiOrchestrator.ts` (`expertSlug === 'tarot_reader' \| 'numerologist'`) | Specialized Tarot card spread (`drawTarotSpread`) or Pythagorean numerology calculation | **Intentional Design Decision:** Dedicated non-ephemeris divination frameworks. |
+| **Astrology Learning Mode** | `geminiOrchestrator.ts` (`expertSlug === 'learn_astrology' \|\| modeSlug === 'learn_astrology' \|\| mode_type === 'learn_astrology'`) | Educational Jyotish curriculum / concept tutoring | **Intentional Design Decision:** Pedagogical instruction without forcing full natal investigation. |
+| **Report Follow-Up Q&A** | `geminiOrchestrator.ts` (`mode_type === 'report_followup'`) | Follow-up thread linked to an already-generated research report dossier | **Intentional Design Decision:** Scoped discussion grounded in the generated report context & citations. |
+| **Uncharted / Insufficient Birth Coordinates** | `geminiOrchestrator.ts`, `chat.ts` | `!profile` OR `(!profile.chart_json && !hasMinimalBirthCoordinates(...))` (e.g. missing birth date or unresolvable location) | **Intentional Input-Data Boundary:** Prompts birth intake/confirmation or conversational handling; never fabricates planetary telemetry. |
+| **Zero-Chart-Access / `D0` Companion & Greeting Turns** | `geminiOrchestrator.ts`, `orchestration/framing.ts` | Persona has `supportsChartTools === false` (`listen_only` / `never`) OR non-attachment greeting/ordinary turn classified `D0` | **Intentional Design Decision:** Routes cleanly inside `O01–O12` at `D0` (`toolsExecuted = 0`) preserving natural conversation and zero wasted tool calls. |
+| **Local Deterministic Ephemeris Fallback** | `chartCompiler.ts`, `geminiOrchestrator.ts`, `radar.ts` | `chart_json === null` with valid birth coords (`FREE_ASTRO_API_KEY` absent/throttled or unactivated profile) | **Honest Computational Fallback:** Enables full deterministic `O01–O12` & Timing Radar offline/without persistence while marking `astrologyProvider: 'local_deterministic_fallback'` and emitting `inputLimited` disclosures. |
+
+### 8.5 Western Timing Radar Methodological Boundaries
+
+- **Shared Infrastructure Reused (`sharedInfrastructure`):** Normalized target date handling (`T01` `normalizeTargetDateIso`), canonical `natalBundle` and `chartVersion` derivation (`runChartIntelligenceNatalPipeline` + `deriveIntelligenceChartVersion`), honest `T01ToT08ProvenanceDisclosure` (`'local_fallback'` vs `'live_ephemeris'`, `empiricalStatus: 'not_validated'`, `compositeAuthorized: false`, `canonicalEventProbability: null`), and structured `entityRef` identifiers (`western_clock:*`, `western_transit:*`, `window:western_*`).
+- **Preserved Western Astronomical & Timing Mechanisms (`preservedWesternMechanisms`):** Tropical zodiac (`Placidus` house frame), Annual Profections, Secondary Progressed Moon, Solar Return, and outer-planet Tropical transit aspects (`<=2.5°` orb).
+- **Non-Imposed Vedic Mechanisms (`nonImposedVedicMechanisms`):** Does **not** impose `Vimshottari Dasha`, `Ashtakavarga Bindus`, `KP Sub-Lords`, `Lahiri Nakshatras`, or Vedic planetary friendships onto Western timing output; boundary contract surfaced via `WESTERN_METHODOLOGICAL_BOUNDARIES` / `westernMethodologicalBoundaries`.
+
+### 8.6 Live Operational Readiness Checklist
+
+#### A. Verified Offline (`2026-12-05` — Complete & Passing)
+- [x] `npx tsc --noEmit` (`0` errors) and `npm run build` (`vite build` -> `dist/` clean, `2945` modules).
+- [x] `compile_applet` and `lint_applet` clean co-execution.
+- [x] Zero `node:*` imports across `v2Engine/`, `analyticalKernel/`, `chartIntelligence/`, `analyticalToolkit/`, and `orchestration/`.
+- [x] Asset hygiene verified: `0` `.md`/`.json`/`Paste_*` files in `public/` or `dist/`; spec preserved under `/docs/specs/`.
+- [x] All `19` deterministic test, audit, and benchmark scripts pass with `0` live paid LLM/ephemeris calls (see §8.7).
+
+#### B. Pending Live Cloud Verification *(Requires Target Environment Secrets / Live Cloud Services)*
+- [ ] **Supabase Migrations (`025`, `026`, `027`):** Apply `/supabase/migrations/025_profile_analytical_snapshots.sql`, `026_intelligence_saved_workspaces.sql`, and `027_temporal_evaluation_tables.sql` against the live cloud Supabase instance and verify RLS policies + `PAR` append-only immutability triggers (`027`) in live Postgres.
+- [ ] **Runtime Secrets & Worker Bindings:** Configure `OPENROUTER_API_KEY`, `FREE_ASTRO_API_KEY`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `RESEND_API_KEY`, and `DODO_*` webhook secrets in Cloudflare Workers (`wrangler.jsonc` preserves dashboard secrets via `"keep_vars": true`).
+- [ ] **Live FreeAstroAPI Calibration:** Execute `scripts/verifyV2Engine.ts` live 4-request calibration section with `FREE_ASTRO_API_KEY` set (reported `[LIVE VERIFICATION BLOCKED] FREE_ASTRO_API_KEY is unset` offline).
+- [ ] **Live End-to-End Smoke:** Run live OpenRouter SSE chat smoke (council + companion + attachment), live `/api/radar` unactivated-profile lazy compilation against Postgres, live async research report run + PDF upload, and Dodo HMAC webhook grant/refund smoke.
+
+### 8.7 Closure Verification Command Log (`2026-12-05`)
+
+> All commands below ran **after final code edits** and exited **`0`** (`0` live paid API spend):
+
+| Verification Command | Exit | Key Measured Result |
+|---|---|---|
+| `npx tsc --noEmit` | `0` | `0` TypeScript errors across frontend, server, worker, and scripts. |
+| `npm run build` | `0` | Clean Vite build (`2945` modules transformed, `dist/` clean). |
+| `npx tsx scripts/verifyClosureIntegration.ts` | `0` | `PASS (2709ms)`: `82/82` tools, `111/111` `server/` `toolId` literals valid, `UNKNOWN_TOOL` on `getNatalDomainDeliverability`, lazy `local_deterministic_fallback` (`10` planets), `chart_json=null` + image/PDF `O01–O12` (`Vedic tools=3`, `Western tools=1`, `vikram Companion tools=6`, untrusted-attachment boundary enforced), `D0` greeting (`tools=0`), Timing Radar Vedic & Western shared `chartVersion` (`chart_intelligence.dev08b.1.1:abf1abe7367f791a:2026-12-05T12:00:00.000Z`), `westernProvenance="local_fallback"`, `0 node:*`, `0` `public/` leaks. |
+| `npx tsx scripts/verifyDev17T08AndReports.ts` | `0` | `PASS (6836ms)`: `getDomainIntelligence` + `getFunctionalDeliverability` populated in report K08 dossier; `UNKNOWN_TOOL`, omission & chart-version checks PASS; `blindZeroAnchorLeakageVerified=true`, `parImmutabilityBlocked=true`, `failureCreditRefundVerified=true`. |
+| `npx tsx scripts/verifyToolkitGateway.ts` | `0` | `PASS (3013ms)`: `totalToolsVerified: 82`, `implemented: 82, partial: 0, unavailable: 0`. |
+| `npx tsx scripts/verifyO01O12Orchestration.ts` | `0` | `PASS (2458ms)`: all `O01–O12` & `C5` memory isolation scenarios PASS. |
+| `npx tsx scripts/verifyDev18AndFinalConsistency.ts` | `0` | `PASS (4046ms)`: cross-surface consistency (`UI === TimingRadar === AT06 === Reports`), `12` differentiated consultants, `0` legacy stubs, `11/11` route prefixes. |
+| `npx tsx scripts/verifyDev15T01T04.ts` & `verifyDev16T05T07.ts` | `0` | `PASS` (`6351ms` / `4894ms`): deterministic `T01–T07` timing pipeline & disclosures PASS. |
+| `npx tsx scripts/verifyDev08aClosure.ts` & `verifyDev08bAcceptance.ts` | `0` | `PASS` (`5097ms` / `4366ms`): `K01–K09`, `Q01–Q08`, `EntityRef`, `403`/`409` fail-closed guards PASS. |
+| `npx tsx scripts/verifyK10Acceptance.ts` & `verifyQ07Q08Acceptance.ts` | `0` | `PASS` (`4739ms` / `<1s`): `kernel_files=102 (0 node:*)`, `K10` & `Q07–Q08` invariants PASS. |
+| `npx tsx scripts/verifyCloudflareOptimizations.ts` | `0` | `PASS`: Cloudflare Workers compatibility, route & cache safeguards PASS. |
+| `npx tsx scripts/benchmarkDev14CrossMode.ts` & `benchmarkWestern.ts` | `0` | `PASS`: `DEV14` 4-mode cross-scenario baseline & `8/8` Western Parity checks PASS. |
+| `npx tsx scripts/auditVerificationReport.ts` | `0` | `PASS`: `10/10` charts pass all `12` audit areas. |
+| `npx tsx scripts/verifyQ02Acceptance.ts` && `verifyQ03Q04Acceptance.ts` && `verifyQ05Q06Acceptance.ts` && `verifyV2Engine.ts` | `0` | `PASS` offline (`Q01–Q06` / `V2` parity); `verifyV2Engine.ts` live API check printed expected `[LIVE VERIFICATION BLOCKED] FREE_ASTRO_API_KEY is unset`. |
+
+### 8.8 Reconciled Final Requirements Traceability Matrix (`RTM`)
+
+| Requirement Track | Coverage Scope | Reconciled Verification Source | Status |
+|---|---|---|---|
+| **`DEV01–DEV08` (`K01–K09`, `Q01–Q08`, Bridge, `EntityRef`)** | Deterministic Jyotish math, chart bridge, strength vectors, relational/deliverability kernel, embedded explorer, `403`/`409` guards | `verifyV2Engine.ts`, `verifyQ02..Q08Acceptance.ts`, `verifyDev08aClosure.ts`, `verifyDev08bAcceptance.ts`, `auditVerificationReport.ts` | **RECONCILED & VERIFIED** |
+| **`DEV09–DEV10` (`K10` + `AT01–AT08` Gateway)** | `82/82` Analytical Toolkit interfaces, typed `RegisteredAnalyticalToolId`, R0–R3 progressive disclosure, zero stubs | `verifyK10Acceptance.ts`, `verifyToolkitGateway.ts`, `verifyClosureIntegration.ts` | **RECONCILED & VERIFIED** |
+| **`DEV11–DEV14` (`O01–O12` Orchestration + `C5` + Lazy/Attachment Fix)** | Unified Council & Companion orchestration (`D0–D5`), `C5` memory isolation, multimodal image/PDF support + untrusted-input shielding, lazy fallback on `chart_json=null` | `verifyO01O12Orchestration.ts`, `benchmarkDev14CrossMode.ts`, `verifyClosureIntegration.ts` | **RECONCILED & VERIFIED** |
+| **`DEV15–DEV17` (`T01–T08` Temporal Engine + PAR)** | Normalized dates, Dasha/transit timelines, `T04–T07` structural gates & convergence, `T08` bitemporal PAR immutability & zero-leak blind tests | `verifyDev15T01T04.ts`, `verifyDev16T05T07.ts`, `verifyDev17T08AndReports.ts` | **RECONCILED & VERIFIED** |
+| **`DEV18–DEV21` (Timing Radar, Consultants, Reports, Pre-QA)** | Unified `TimingRadarDashboard` & lazy `/api/radar` + Western boundaries, `12` differentiated consultants, `DEV20` report dossier (`K08` `getDomainIntelligence` + `getFunctionalDeliverability`), `11/11` Cloudflare routes | `verifyDev18AndFinalConsistency.ts`, `verifyDev17T08AndReports.ts`, `verifyCloudflareOptimizations.ts`, `benchmarkWestern.ts`, `verifyClosureIntegration.ts` | **RECONCILED & VERIFIED** |
+| **`DEV22` & Live Operational Boundary** | Empirical cohort validation (`empiricalStatus: 'not_validated'`) & live Supabase `025–027` / secret provisioning | Explicitly isolated in §6.1, §8.5, §8.6B, and §9 (`0` fabricated claims) | **BOUNDARY RECONCILED** |
+
+---
+
+## 9. Formal Acceptance, Continuity Lock & Post-Foundational Transition (`2026-12-05`)
+
+### 9.1 Formal Acceptance Sign-Off
+- **Accepted Milestone:** Phases **P0–P8** (Batches `0`–`E`) + **Final Foundational Intelligence Closure** (`2026-12-05`).
+- **Scope Lock Directive:** Foundational intelligence engineering is **stopped and frozen**. No new analytical frameworks, speculative features, or structural expansions may be initiated without explicit approval.
+- **Next Operational Horizon:** **Product Refinement, Operational Verification & Optimisation**.
+
+### 9.2 Foundational Completion vs. Production Readiness Separation
+| Gate Category | Current Verified State | Explicit Remaining Conditions |
+|---|---|---|
+| **Foundational Architecture & Codebase (`P0–P8` + Closure)** | **COMPLETE & ACCEPTED** | Zero TypeScript errors, clean production Vite build, `0 node:*` across `5` Cloudflare Workers directories, `82/82` AT tools + `111/111` static server invocations verified, `19` deterministic test/audit/benchmark scripts passing offline. |
+| **Live Operational & Cloud Production Readiness** | **PENDING LIVE EXECUTION** | Apply SQL migrations `025`, `026`, `027` to cloud Supabase & verify RLS/append-only `PAR` triggers (`027`); provision `OPENROUTER_API_KEY`, `FREE_ASTRO_API_KEY`, Supabase, Resend & Dodo secrets in Cloudflare Workers; execute live `verifyV2Engine.ts` `FREE_ASTRO_API_KEY` check; complete live OpenRouter SSE, `/api/radar`, async report PDF/email, and Dodo webhook smoke tests (§8.6B). |
+| **Input-Data Limitations & Provisional Computations** | **PRESERVED (`IDL-01`–`IDL-06`)** | Preserve provisional Shadbala/Bhavabala flags (`Issues #1–#8`), True/Mean Node & Dasha year-length convention splits, historical fixture anomalies (`Chris 3`, `Tier-402`), `local_deterministic_fallback` precision bounds, and explicit `input_limited` disclosures when arbitrary-date velocity/station ephemeris series are absent. |
+| **Calibration & Empirical Validation (`OAR-01`–`OAR-10`, `DEV22`)** | **OPEN RESEARCH PROGRAM** | External `JHora`/`PyJHora`/`Swiss Ephemeris` reconciliation remains `externalValidationAchieved: false`; composite scalars stay `canonicalComposite* === null` / `compositeAuthorized: false`; predictive outcomes remain strictly `empiricalStatus: 'not_validated'` until `DEV22` longitudinal evaluation completes. |
+
+### 9.3 Preserved Authoritative Corpus for Future Continuity
+All specifications, phase prompts, registers, checkpoints, and verification records below remain authoritative and untouched:
+- **Checkpoint Hierarchy:** `/docs/FOUNDATIONAL_DEVELOPMENT_CHECKPOINT.md` (this document, §1–§9), `/docs/DEV07_K08_K09_CHECKPOINT.md`, `/docs/DEV08_CHART_INTELLIGENCE_CHECKPOINT.md`, `/docs/SHADBALA_BHAVABALA_ISSUE_REGISTER.md`.
+- **Specifications & Implementation Directives (`/docs/specs/`):**
+  - `CosmicCouncil_Final_Foundational_Development_Master_v1.0_7643de8c.md`
+  - `CosmicCouncil_Implementation_Approval_Directive_2026-12-05.md`
+  - `CosmicCouncil_Phased_Implementation_Plan_P0_P8.md`
+  - `CosmicCouncil_K05_Interaction_Intelligence_v1.0_a2e3163d.md`
+  - `CosmicCouncil_K06_Structural_Intelligence_v1.0_a790887e.md`
+  - `CosmicCouncil_K07_Conflict_Intelligence_v1.0_8e4a84a1.md`
+  - `CosmicCouncil_K08_Deliverability_Intelligence_v1.0.md`
+  - `CosmicCouncil_K09_Temporal_Intelligence_v1.0.md`
+  - `DEV06_Q03_Q04_Implementation_Plan.md`
+  - `DEV07_Master_Implementation_Directive.md`
+  - `Package_05_Master_Plan_Reference.md`
+  - `Q02_Phase_Prompts_And_Gap_Inventory_Reference.md`
+- **Verification Harness Baseline (`/scripts/`):** `verifyClosureIntegration.ts`, `verifyDev17T08AndReports.ts`, `verifyToolkitGateway.ts`, `verifyO01O12Orchestration.ts`, `verifyDev18AndFinalConsistency.ts`, `verifyDev15T01T04.ts`, `verifyDev16T05T07.ts`, `verifyDev08aClosure.ts`, `verifyDev08bAcceptance.ts`, `verifyK10Acceptance.ts`, `verifyQ02Acceptance.ts`, `verifyQ03Q04Acceptance.ts`, `verifyQ05Q06Acceptance.ts`, `verifyQ07Q08Acceptance.ts`, `verifyV2Engine.ts`, `verifyCloudflareOptimizations.ts`, `benchmarkDev14CrossMode.ts`, `benchmarkWestern.ts`, and `auditVerificationReport.ts`.
 
