@@ -862,7 +862,37 @@ async function main() {
   const fixturesDir = path.resolve(process.cwd(), 'scripts', 'fixtures');
   fs.mkdirSync(fixturesDir, { recursive: true });
 
-  console.log('=== CosmicCouncil V2 / K01 / K02 Comprehensive Audit ===');
+  const args = process.argv.slice(2);
+  const areaArg = args.find((a) => a.startsWith('--area='))?.slice('--area='.length);
+  const fromAreaArg = args.find((a) => a.startsWith('--from-area='))?.slice('--from-area='.length);
+  const resumeMode = args.includes('--resume');
+  const resumeCachePath = path.join(outDir, 'audit-resume-cache.json');
+  const requestedAreas = new Set<number>();
+  if (areaArg) {
+    for (const token of areaArg.split(',')) {
+      const n = Number(token.trim());
+      if (Number.isInteger(n) && n >= 1 && n <= 12) requestedAreas.add(n);
+    }
+  } else if (fromAreaArg) {
+    const startN = Number(fromAreaArg.trim());
+    if (Number.isInteger(startN) && startN >= 1 && startN <= 12) {
+      for (let i = startN; i <= 12; i++) requestedAreas.add(i);
+    }
+  }
+  const runAll = requestedAreas.size === 0;
+  const shouldRunArea = (n: number) => runAll || requestedAreas.has(n);
+  const resumeCache: Record<string, any> =
+    resumeMode && fs.existsSync(resumeCachePath)
+      ? JSON.parse(fs.readFileSync(resumeCachePath, 'utf8'))
+      : {};
+  const saveResumeArea = (key: string, value: unknown) => {
+    resumeCache[key] = value;
+    fs.writeFileSync(resumeCachePath, JSON.stringify(resumeCache, null, 2), 'utf8');
+  };
+
+  console.log(
+    `=== CosmicCouncil V2 / K01 / K02 Comprehensive Audit (${runAll ? 'Areas 1-12' : `Areas: ${[...requestedAreas].sort((a, b) => a - b).join(',')}`}${resumeMode ? ' +resume' : ''}) ===`
+  );
 
   // --------------------------------------------------------------------------
   // AREA 1: Real Exports + Durable Sanitized Offline Fixtures
@@ -1264,10 +1294,29 @@ async function main() {
   };
   const k02StrictChris4 = evaluateK02FromRepository(strictProvBundle.k01, { strictNonProvisional: true });
 
-  const regressionSummary: Array<Record<string, unknown>> = [];
-  let totalK02SignalsRecomputed = 0;
+  const adminSrc = fs.readFileSync(path.resolve(process.cwd(), 'server/routes/admin.ts'), 'utf8');
+  const labSrc = fs.readFileSync(path.resolve(process.cwd(), 'components/admin/V2ChartEngineLaboratory.tsx'), 'utf8');
+  const chatSrc = fs.readFileSync(path.resolve(process.cwd(), 'server/services/geminiOrchestrator.ts'), 'utf8');
+  const publicDir = path.resolve(process.cwd(), 'public');
+  const distDir = path.resolve(process.cwd(), 'dist');
+  const akFiles = fs
+    .readdirSync(path.resolve(process.cwd(), 'server/services/analyticalKernel'))
+    .filter((f) => f.endsWith('.ts'));
+  const akNodeBuiltinOffenders = akFiles.filter((f) =>
+    /from\s+['"]node:|import\s*\(\s*['"]node:|require\(\s*['"]node:/.test(
+      fs.readFileSync(path.resolve(process.cwd(), 'server/services/analyticalKernel', f), 'utf8')
+    )
+  );
+
+  const regressionSummary: Array<Record<string, unknown>> = Array.isArray(resumeCache.regressionSummary)
+    ? resumeCache.regressionSummary
+    : [];
+  let totalK02SignalsRecomputed = Number(resumeCache.totalK02SignalsRecomputed ?? 0);
   const allMathFailures: string[] = [];
 
+  if (shouldRunArea(2) || shouldRunArea(3) || shouldRunArea(5)) {
+    regressionSummary.length = 0;
+    totalK02SignalsRecomputed = 0;
   for (const ch of chartsToAudit) {
     const bA = buildAnalyticalKernelK02Bundle(ch.source);
     const bB = buildAnalyticalKernelK02Bundle(ch.source);
@@ -1411,6 +1460,10 @@ async function main() {
     k02StrictChris4.ruleExecutionSummary.countsByStatus.excluded_by_provisional_gate > 0,
     'Strict non-provisional gate failed on Chris 4 real export.'
   );
+    saveResumeArea('regressionSummary', regressionSummary);
+    saveResumeArea('totalK02SignalsRecomputed', totalK02SignalsRecomputed);
+    console.log(`[Areas 2,3,5] Independent Math, 10-Chart Regression & Empirical Guard PASSED (${regressionSummary.length}/10 charts)`);
+  }
 
   // Area 4: Independent K03/K04 5-Stage Pipeline, Registry & DCI Sum-of-Squares Audit
   const regSnapAudit = exportRuleRegistrySnapshot();
@@ -1421,7 +1474,11 @@ async function main() {
     `Registry snapshot completeness mismatch: K02=${regSnapAudit.totalRules}, R04=${regSnapAudit.r04TotalRules}, R07=${regSnapAudit.r07TotalModels}`
   );
 
-  const k03K04AuditMatrix: Array<Record<string, unknown>> = [];
+  const k03K04AuditMatrix: Array<Record<string, unknown>> = Array.isArray(resumeCache.k03K04AuditMatrix)
+    ? resumeCache.k03K04AuditMatrix
+    : [];
+  if (shouldRunArea(4)) {
+    k03K04AuditMatrix.length = 0;
   for (const ch of chartsToAudit) {
     const t0 = Date.now();
     const fullA = buildAnalyticalKernelK03K04Bundle(ch.source);
@@ -1474,8 +1531,15 @@ async function main() {
       danglingEndpointCount: fullA.k04Relational.nig.verificationStats.danglingEndpointCount,
     });
   }
+    saveResumeArea('k03K04AuditMatrix', k03K04AuditMatrix);
+    console.log(`[Area 4] K03 & K04 10-Chart Audit PASSED (${k03K04AuditMatrix.length}/10 charts)`);
+  }
 
-  const k05ToK07AuditMatrix: Array<Record<string, unknown>> = [];
+  const k05ToK07AuditMatrix: Array<Record<string, unknown>> = Array.isArray(resumeCache.k05ToK07AuditMatrix)
+    ? resumeCache.k05ToK07AuditMatrix
+    : [];
+  if (shouldRunArea(6)) {
+    k05ToK07AuditMatrix.length = 0;
   for (const ch of chartsToAudit) {
     const t0 = Date.now();
     const full07A = buildAnalyticalKernelK01ToK07Bundle(ch.source);
@@ -1553,10 +1617,15 @@ async function main() {
       focusedBytes: eff.focusedBytes,
     });
   }
+    saveResumeArea('k05ToK07AuditMatrix', k05ToK07AuditMatrix);
+    console.log(`[Area 6] K05–K07 10-Chart Audit PASSED (${k05ToK07AuditMatrix.length}/10 charts)`);
+  }
 
   // Area 7: Consolidated Q01 (CQIF v1.0) Audit across Multi-Chart Matrix (QL01–QL20)
-  const qlChecksPassed: string[] = [];
-  const q01AuditMatrix: Array<Record<string, unknown>> = [];
+  const qlChecksPassed: string[] = Array.isArray(resumeCache.qlChecksPassed) ? resumeCache.qlChecksPassed : [];
+  const q01AuditMatrix: Array<Record<string, unknown>> = Array.isArray(resumeCache.q01AuditMatrix)
+    ? resumeCache.q01AuditMatrix
+    : [];
   const q01RegSnap = getQ01RegistrySnapshot();
   assert(
     q01RegSnap.r07ModelIds.length === 30 &&
@@ -1568,6 +1637,9 @@ async function main() {
       q01RegSnap.experimentModeCount === 6,
     'QL01 failed: Q01 registry model catalog mismatch'
   );
+  if (shouldRunArea(7)) {
+    qlChecksPassed.length = 0;
+    q01AuditMatrix.length = 0;
   qlChecksPassed.push('QL01_registry_catalog_counts');
 
   for (const ch of chartsToAudit) {
@@ -1665,21 +1737,12 @@ async function main() {
     'QL08_competing_channel_recomputed'
   );
 
-  // Worker, Fixture, Spec-Doc & Admin Surface Hygiene Checks (QL09–QL20)
-  const akFiles = fs
-    .readdirSync(path.resolve(process.cwd(), 'server/services/analyticalKernel'))
-    .filter((f) => f.endsWith('.ts'));
-  const akNodeBuiltinOffenders = akFiles.filter((f) =>
-    /from\s+['"]node:/.test(fs.readFileSync(path.resolve(process.cwd(), 'server/services/analyticalKernel', f), 'utf8'))
-  );
   assert(
     akNodeBuiltinOffenders.length === 0,
     `QL09 failed: node:* imports found in analyticalKernel: ${akNodeBuiltinOffenders.join(', ')}`
   );
   qlChecksPassed.push('QL09_zero_node_builtins_in_analytical_kernel');
 
-  const adminSrc = fs.readFileSync(path.resolve(process.cwd(), 'server/routes/admin.ts'), 'utf8');
-  const labSrc = fs.readFileSync(path.resolve(process.cwd(), 'components/admin/V2ChartEngineLaboratory.tsx'), 'utf8');
   assert(
     adminSrc.includes('evaluateQ01FromK07Bundle') &&
       adminSrc.includes('q01Ms') &&
@@ -1704,7 +1767,6 @@ async function main() {
   assert(docsOk, 'QL12 failed: Q01 specification documentation or cross-references missing');
   qlChecksPassed.push('QL12_q01_docs_and_crossrefs_present');
 
-  const publicDir = path.resolve(process.cwd(), 'public');
   const hasLeakedFixtureOrSpec = (dirPath: string): string[] => {
     if (!fs.existsSync(dirPath)) return [];
     const bad: string[] = [];
@@ -1853,7 +1915,6 @@ async function main() {
   qlChecksPassed.push('QL19_k05_transition_idempotency_guard');
 
   // QL20: dist/ clean of spec markdowns & private fixtures + empiricalStatus strictly not_validated
-  const distDir = path.resolve(process.cwd(), 'dist');
   assert(
     hasLeakedFixtureOrSpec(distDir).length === 0 &&
       ql18Q01.empiricalStatus === 'not_validated' &&
@@ -1863,11 +1924,17 @@ async function main() {
     'QL20 failed: dist/ fixture/spec leak or empirical honesty boundary violated'
   );
   qlChecksPassed.push('QL20_dist_clean_and_empirical_honesty_verified');
+    saveResumeArea('qlChecksPassed', qlChecksPassed);
+    saveResumeArea('q01AuditMatrix', q01AuditMatrix);
+    console.log(`[Area 7] Q01 (CQIF v1.0) 10-Chart Audit PASSED (${q01AuditMatrix.length}/10 charts)`);
+  }
 
   // ============================================================================
   // AREA 8: Q02 PLANETARY HEALTH INTELLIGENCE 10-CHART & HYGIENE AUDIT (§77)
   // ============================================================================
-  const q02AuditMatrix: Array<Record<string, unknown>> = [];
+  const q02AuditMatrix: Array<Record<string, unknown>> = Array.isArray(resumeCache.q02AuditMatrix)
+    ? resumeCache.q02AuditMatrix
+    : [];
   const stripQ02Volatile = (val: unknown) =>
     JSON.parse(
       JSON.stringify(val, (k, v) =>
@@ -1879,6 +1946,8 @@ async function main() {
       )
     );
 
+  if (shouldRunArea(8)) {
+    q02AuditMatrix.length = 0;
   for (const ch of chartsToAudit) {
     const bundle = buildAnalyticalKernelK01ToK07Bundle(ch.source);
     const q01Out = evaluateQ01FromK07Bundle(bundle);
@@ -1971,6 +2040,7 @@ async function main() {
       empiricalStatus: q02A.empiricalStatus,
     });
   }
+  }
 
   // Verify ZERO node:* imports across analyticalKernel AND v2Engine
   const v2Files = fs
@@ -2000,11 +2070,17 @@ async function main() {
     labSrc.includes('q02-focused-summary.json');
   const q02DocsPresent = fs.existsSync(path.resolve(process.cwd(), 'docs/QUANTITATIVE_KERNEL_Q02.md'));
   assert(q02AdminWired && q02LabWired, 'Q02 Area 8 failed: Admin/Lab Q02 wiring incomplete');
+  if (shouldRunArea(8)) {
+    saveResumeArea('q02AuditMatrix', q02AuditMatrix);
+    console.log(`[Area 8] Q02 10-Chart Audit PASSED (${q02AuditMatrix.length}/10 charts)`);
+  }
 
   // ============================================================================
   // AREA 9: Q03 & Q04 FOUNDATIONAL HEALTH & PLANETARY AUTHORITY 10-CHART AUDIT
   // ============================================================================
-  const q03Q04AuditMatrix: Array<Record<string, unknown>> = [];
+  const q03Q04AuditMatrix: Array<Record<string, unknown>> = Array.isArray(resumeCache.q03Q04AuditMatrix)
+    ? resumeCache.q03Q04AuditMatrix
+    : [];
   const stripQ03Q04Volatile = (val: unknown) =>
     JSON.parse(
       JSON.stringify(val, (k, v) =>
@@ -2016,6 +2092,8 @@ async function main() {
       )
     );
 
+  if (shouldRunArea(9)) {
+    q03Q04AuditMatrix.length = 0;
   for (const ch of chartsToAudit) {
     const bundle = buildAnalyticalKernelK01ToK07Bundle(ch.source);
     const q01Out = evaluateQ01FromK07Bundle(bundle);
@@ -2145,6 +2223,7 @@ async function main() {
       empiricalStatus: combA.sharedMetadata.empiricalStatus,
     });
   }
+  }
 
   const q03Q04AdminWired =
     adminSrc.includes('evaluateQ03Q04CombinedPackage') &&
@@ -2162,12 +2241,17 @@ async function main() {
     labSrc.includes('Q04 PAI Full JSON') &&
     labSrc.includes('Q03 + Q04 Combined JSON');
   assert(q03Q04AdminWired && q03Q04LabWired, 'Area 9 failed: Admin/Lab Q03/Q04 wiring incomplete');
-  console.log(`[Area 9] Q03 & Q04 10-Chart Audit PASSED (${q03Q04AuditMatrix.length}/10 charts)`);
+  if (shouldRunArea(9)) {
+    saveResumeArea('q03Q04AuditMatrix', q03Q04AuditMatrix);
+    console.log(`[Area 9] Q03 & Q04 10-Chart Audit PASSED (${q03Q04AuditMatrix.length}/10 charts)`);
+  }
 
   // ============================================================================
   // AREA 10: Q05 & Q06 YOGA & DOSHA STRENGTH INTELLIGENCE 10-CHART AUDIT
   // ============================================================================
-  const q05Q06AuditMatrix: Array<Record<string, unknown>> = [];
+  const q05Q06AuditMatrix: Array<Record<string, unknown>> = Array.isArray(resumeCache.q05Q06AuditMatrix)
+    ? resumeCache.q05Q06AuditMatrix
+    : [];
   const stripQ05Q06Volatile = (val: unknown) =>
     JSON.parse(
       JSON.stringify(val, (k, v) =>
@@ -2179,6 +2263,8 @@ async function main() {
       )
     );
 
+  if (shouldRunArea(10)) {
+    q05Q06AuditMatrix.length = 0;
   for (const ch of chartsToAudit) {
     const bundle = buildAnalyticalKernelK01ToK07Bundle(ch.source);
     const q01Out = evaluateQ01FromK07Bundle(bundle);
@@ -2290,6 +2376,7 @@ async function main() {
       empiricalStatus: p56A.empiricalStatus,
     });
   }
+  }
 
   const q05Q06AdminWired =
     adminSrc.includes('evaluateQ05Q06CombinedPackage') &&
@@ -2308,10 +2395,6 @@ async function main() {
   const q05Q06DocsPresent = fs.existsSync(
     path.resolve(process.cwd(), 'docs/QUANTITATIVE_KERNEL_Q05_Q06.md')
   );
-  const chatSrc = fs.readFileSync(
-    path.resolve(process.cwd(), 'server/services/geminiOrchestrator.ts'),
-    'utf8'
-  );
   const q05Q06ChatUntouched =
     !chatSrc.includes('evaluateQ05Q06CombinedPackage') &&
     !chatSrc.includes('buildSharedConfigurationFoundation');
@@ -2325,12 +2408,17 @@ async function main() {
       MATHEMATICAL_MODEL_APPROVAL_REGISTER.DSI.approvalStatus === 'unapproved_composite_null',
     'Area 10 failed: Admin/Lab Q05-Q06 wiring, docs, chat isolation, or registers incomplete'
   );
-  console.log(`[Area 10] Q05 & Q06 10-Chart Audit PASSED (${q05Q06AuditMatrix.length}/10 charts)`);
+  if (shouldRunArea(10)) {
+    saveResumeArea('q05Q06AuditMatrix', q05Q06AuditMatrix);
+    console.log(`[Area 10] Q05 & Q06 10-Chart Audit PASSED (${q05Q06AuditMatrix.length}/10 charts)`);
+  }
 
   // ============================================================================
   // AREA 11: Q07 & Q08 COMPARATIVE, COMPOSITE & DEPENDABILITY 10-CHART AUDIT
   // ============================================================================
-  const q07Q08AuditMatrix: Array<Record<string, unknown>> = [];
+  const q07Q08AuditMatrix: Array<Record<string, unknown>> = Array.isArray(resumeCache.q07Q08AuditMatrix)
+    ? resumeCache.q07Q08AuditMatrix
+    : [];
   const stripQ07Q08Volatile = (val: unknown) =>
     JSON.parse(
       JSON.stringify(val, (k, v) =>
@@ -2342,6 +2430,8 @@ async function main() {
       )
     );
 
+  if (shouldRunArea(11)) {
+    q07Q08AuditMatrix.length = 0;
   for (const ch of chartsToAudit) {
     const bundle = buildAnalyticalKernelK01ToK07Bundle(ch.source);
     const q01Out = evaluateQ01FromK07Bundle(bundle);
@@ -2457,6 +2547,7 @@ async function main() {
       empiricalStatus: p78A.sharedMetadata.empiricalStatus,
     });
   }
+  }
 
   const q07Q08AdminWired =
     adminSrc.includes('evaluateQ07Q08CombinedPackage') &&
@@ -2472,7 +2563,10 @@ async function main() {
     q07Q08AdminWired && q07Q08LabWired,
     'Area 11 failed: Admin/Lab Q07-Q08 wiring incomplete'
   );
-  console.log(`[Area 11] Q07 & Q08 10-Chart Audit PASSED (${q07Q08AuditMatrix.length}/10 charts)`);
+  if (shouldRunArea(11)) {
+    saveResumeArea('q07Q08AuditMatrix', q07Q08AuditMatrix);
+    console.log(`[Area 11] Q07 & Q08 10-Chart Audit PASSED (${q07Q08AuditMatrix.length}/10 charts)`);
+  }
 
   // ============================================================================
   // AREA 12: DEV07 (K08 FUNCTIONAL DELIVERABILITY & K09 TEMPORAL INTELLIGENCE) 10-CHART AUDIT
@@ -2482,7 +2576,9 @@ async function main() {
     .readdirSync(kernelDir)
     .filter((f) => /^(k08|k09|r05|r06).*\.ts$/.test(f));
   const dev07NodeImportViolations = dev07KernelFiles.filter((f) =>
-    fs.readFileSync(path.join(kernelDir, f), 'utf8').includes('node:')
+    /from\s+['"]node:|import\s*\(\s*['"]node:|require\(\s*['"]node:/.test(
+      fs.readFileSync(path.join(kernelDir, f), 'utf8')
+    )
   );
   assert(
     dev07KernelFiles.length === 9 && dev07NodeImportViolations.length === 0,
@@ -2508,8 +2604,12 @@ async function main() {
 
   const r05SnapAudit = getR05RegistrySnapshot();
   const r06SnapAudit = getR06RegistrySnapshot();
-  const dev07AuditMatrix: Array<Record<string, unknown>> = [];
+  const dev07AuditMatrix: Array<Record<string, unknown>> = Array.isArray(resumeCache.dev07AuditMatrix)
+    ? resumeCache.dev07AuditMatrix
+    : [];
 
+  if (shouldRunArea(12)) {
+    dev07AuditMatrix.length = 0;
   for (const ch of chartsToAudit) {
     const bundle = buildAnalyticalKernelK01ToK07Bundle(ch.source);
     const q01Out = evaluateQ01FromK07Bundle(bundle);
@@ -2648,6 +2748,7 @@ async function main() {
       ephemerisDisclosures: k09.ephemerisCapabilities.capabilityDisclosureTags,
     });
   }
+  }
 
   const dev07AdminWired =
     adminSrc.includes('evaluateDev07K08K09Pipeline') &&
@@ -2673,7 +2774,10 @@ async function main() {
     dev07AdminWired && dev07LabWired && dev07ChatUntouched && dev07CheckpointPresent,
     'Area 12 failed: Admin/Lab DEV07 wiring, checkpoint doc, or chat isolation incomplete'
   );
-  console.log(`[Area 12] DEV07 K08 & K09 10-Chart Audit PASSED (${dev07AuditMatrix.length}/10 charts)`);
+  if (shouldRunArea(12)) {
+    saveResumeArea('dev07AuditMatrix', dev07AuditMatrix);
+    console.log(`[Area 12] DEV07 K08 & K09 10-Chart Audit PASSED (${dev07AuditMatrix.length}/10 charts)`);
+  }
 
   // Verify public/ & dist/ hygiene (§65, §77): zero .md specs, zero chart .json fixtures, plus Paste_* disposition check
   const scanJsonOrMd = (dirPath: string): string[] => {

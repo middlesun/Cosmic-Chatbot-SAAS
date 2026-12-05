@@ -95,3 +95,7 @@ export * from './k09ChronologyAndActivation';
 export * from './k09TransitAndOverlayEngine';
 export * from './k08k09Pipeline';
 export * from './dev08aGovernanceRegistry';
+export * from './k10Types';
+export * from './r09AdjudicationRegistry';
+export * from './k10AdjudicationEngine';
+export * from './k10RefineEngine';

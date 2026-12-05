@@ -1,0 +1,507 @@
+/**
+ * CosmicCouncil Analytical Toolkit Gateway (DEV10 / Phase P2) — Unified Gateway
+ *
+ * Single deterministic execution boundary over all 82 logical interfaces (`AT01–AT08`):
+ *  - Server-side profile ownership & role authorization
+ *  - Strict `expectedChartVersion` guard
+ *  - Mandatory explicit dimension validation (`rankPlanets`) prior to computation
+ *  - Honest capability degradation (`unavailable` / `partial`) without fabricated claims
+ *  - Lazy, credit-free, non-destructive V2 profile bridging
+ *  - Deterministic C1–C4 caching (excluding private C5 memory)
+ *  - Structured VerificationMetadata + DiagnosticTrace (`llmCallsExecuted: 0`, `creditsMutated: 0`)
+ *
+ * Pure TypeScript / Web-standard module (ZERO `node:*` imports; Cloudflare Workers safe).
+ */
+
+import { sha256Hex } from '../analyticalKernel/lineage';
+import { classifyChartIntelligenceOutput } from '../analyticalKernel/dev08aGovernanceRegistry';
+import {
+  buildDeterministicToolkitCacheKey,
+  getCachedToolkitResponse,
+  resolveCacheScopeForTool,
+  setCachedToolkitResponse,
+} from './cacheManager';
+import {
+  ANALYTICAL_TOOLKIT_CAPABILITY_LIST,
+  getCapabilitySpec,
+  getCapabilitySummaryByFamily,
+  listCapabilities,
+  resolveCapabilityInventoryStats,
+} from './capabilityRegistry';
+import {
+  executeAnalyticalToolAdapter,
+  EXPLICIT_RANKING_DIMENSIONS,
+  isValidExplicitRankingDimension,
+  normalizeHouseFrame,
+  normalizeRetrievalDepth,
+} from './retrievalAdapters';
+import {
+  ANALYTICAL_TOOLKIT_SCHEMA_VERSION,
+  ANALYTICAL_TOOLKIT_VERSION,
+  type AnalyticalToolCapabilitySpec,
+  type AnalyticalToolError,
+  type AnalyticalToolFamilyId,
+  type AnalyticalToolRequest,
+  type AnalyticalToolResponse,
+  type AuthorizedProfileRecord,
+  type DiagnosticTrace,
+  type RetrievalDepth,
+  type SnapshotBundle,
+  type ToolkitProfileRepository,
+  type VerificationMetadata,
+} from './types';
+import { resolveOrBridgeSnapshotBundle } from './v2UpgradeBridge';
+
+function nowMs(): number {
+  return typeof performance !== 'undefined' && typeof performance.now === 'function'
+    ? performance.now()
+    : Date.now();
+}
+
+function generateExecutionId(toolId: string, profileId: string): string {
+  const rand =
+    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID()
+      : sha256Hex(`${toolId}|${profileId}|${Date.now()}|${Math.random()}`).slice(0, 16);
+  return `atk_${rand}`;
+}
+
+function buildErrorVerification(
+  bridgeStatus: SnapshotBundle['bridgeStatus'] = 'insufficient_inputs',
+  notices: string[] = []
+): VerificationMetadata {
+  const classified = classifyChartIntelligenceOutput({
+    measurementState: 'unavailable',
+    trustCeiling: 'unavailable',
+  });
+  return {
+    outputCategory: classified.category,
+    outputCategoryLabel: classified.spec.displayLabel,
+    consumerAllowed: classified.spec.consumerAllowed,
+    trustCeiling: 'unavailable',
+    provisional: false,
+    provisionalTags: [],
+    canonicalCompositesAuthorized: false,
+    empiricalStatus: 'not_validated',
+    bridgeStatus,
+    evidenceIds: [],
+    ruleRefs: [],
+    epistemicNotices: [
+      'Canonical scalar composites remain unauthorized (compositeAuthorized: false; empiricalStatus: not_validated).',
+      ...notices,
+    ],
+  };
+}
+
+function buildErrorResponse(params: {
+  request: AnalyticalToolRequest;
+  spec: AnalyticalToolCapabilitySpec | null;
+  status: AnalyticalToolResponse['status'];
+  error: AnalyticalToolError;
+  chartVersion?: string;
+  natalHash?: string;
+  temporalHash?: string;
+  cacheKey?: string;
+  bridgeStatus?: SnapshotBundle['bridgeStatus'];
+  lazyV2BridgeInvoked?: boolean;
+  fallbackUsed?: boolean;
+  limitations?: string[];
+  startedMs: number;
+}): AnalyticalToolResponse {
+  const depth: RetrievalDepth = normalizeRetrievalDepth(params.request.retrievalDepth);
+  const houseFrame = normalizeHouseFrame(params.request.houseFrame);
+  const family: AnalyticalToolFamilyId = params.spec?.family ?? 'AT01';
+
+  const trace: DiagnosticTrace = {
+    schemaVersion: ANALYTICAL_TOOLKIT_SCHEMA_VERSION,
+    toolkitVersion: ANALYTICAL_TOOLKIT_VERSION,
+    executionId: generateExecutionId(params.request.toolId, params.request.profileId),
+    toolId: params.request.toolId,
+    family,
+    toolClass: params.spec?.toolClass ?? 'retrieval',
+    capabilityStatus: params.spec?.status ?? 'unavailable',
+    retrievalDepth: depth,
+    chartVersion: params.chartVersion ?? params.request.expectedChartVersion ?? 'unresolved',
+    natalCacheIdentityHash: params.natalHash ?? 'unresolved',
+    temporalCacheIdentityHash: params.temporalHash ?? 'unresolved',
+    cacheScope: resolveCacheScopeForTool(family),
+    cacheTier: 'bypassed',
+    cacheHit: false,
+    cacheKey: params.cacheKey ?? 'bypassed',
+    latencyMs: Math.max(0, Number((nowMs() - params.startedMs).toFixed(3))),
+    evidenceRefsCount: 0,
+    ruleRefsCount: 0,
+    llmCallsExecuted: 0,
+    creditsMutated: 0,
+    lazyV2BridgeInvoked: Boolean(params.lazyV2BridgeInvoked),
+    fallbackUsed: Boolean(params.fallbackUsed),
+  };
+
+  return {
+    ok: false,
+    status: params.status,
+    toolId: params.request.toolId,
+    family,
+    toolClass: params.spec?.toolClass ?? 'retrieval',
+    capabilityStatus: params.spec?.status ?? 'unavailable',
+    retrievalDepth: depth,
+    profileId: params.request.profileId,
+    chartVersion: trace.chartVersion,
+    referenceDateIso: params.request.referenceDateIso || new Date().toISOString().slice(0, 10),
+    houseFrame,
+    data: null,
+    findings: [],
+    entityRefs: [],
+    availableFollowUps: [],
+    limitations: params.limitations ?? [params.error.message],
+    verification: buildErrorVerification(params.bridgeStatus, params.limitations),
+    trace,
+    error: params.error,
+  };
+}
+
+export class AnalyticalToolkitGateway {
+  private readonly repository: ToolkitProfileRepository;
+
+  constructor(repository: ToolkitProfileRepository) {
+    this.repository = repository;
+  }
+
+  getCapabilityCatalog() {
+    return ANALYTICAL_TOOLKIT_CAPABILITY_LIST;
+  }
+
+  getCapabilitySummary() {
+    return getCapabilitySummaryByFamily();
+  }
+
+  getInventoryStats() {
+    return resolveCapabilityInventoryStats();
+  }
+
+  listTools(filter?: Parameters<typeof listCapabilities>[0]) {
+    return listCapabilities(filter);
+  }
+
+  async executeTool(request: AnalyticalToolRequest): Promise<AnalyticalToolResponse> {
+    const startedMs = nowMs();
+
+    // 1. Validate tool registration in the 82-tool registry
+    const spec = getCapabilitySpec(request.toolId);
+    if (!spec) {
+      return buildErrorResponse({
+        request,
+        spec: null,
+        status: 'failed',
+        error: {
+          code: 'UNKNOWN_TOOL',
+          message: `Unknown Analytical Toolkit interface "${request.toolId}". Must be one of the 82 registered AT01–AT08 tools.`,
+        },
+        startedMs,
+      });
+    }
+
+    // 2. Reject invalid / missing explicit dimension BEFORE expensive computation
+    if (spec.requiresExplicitDimension && !isValidExplicitRankingDimension(request.dimension)) {
+      return buildErrorResponse({
+        request,
+        spec,
+        status: 'failed',
+        error: {
+          code: 'MISSING_REQUIRED_DIMENSION',
+          message: `Tool "${spec.toolId}" requires an explicit compatible ranking dimension. Generic "strongest planet" requests are forbidden.`,
+          details: {
+            receivedDimension: request.dimension ?? null,
+            allowedDimensions: EXPLICIT_RANKING_DIMENSIONS,
+          },
+        },
+        startedMs,
+      });
+    }
+
+    // 3. Enforce server-side caller identity & profile ownership check
+    const actorUserId = String(request.actorUserId || '').trim();
+    if (!actorUserId || !String(request.profileId || '').trim()) {
+      return buildErrorResponse({
+        request,
+        spec,
+        status: 'failed',
+        error: {
+          code: 'UNAUTHORIZED_PROFILE_ACCESS',
+          message: 'Authenticated actorUserId and profileId are required.',
+        },
+        startedMs,
+      });
+    }
+
+    const authResult = await this.repository.resolveAuthorizedProfile({
+      profileId: request.profileId,
+      actorUserId,
+      actorIsAdmin: Boolean(request.actorIsAdmin),
+    });
+
+    if (!('record' in authResult)) {
+      const errCode =
+        authResult.reason === 'not_found' ? 'PROFILE_NOT_FOUND' : 'UNAUTHORIZED_PROFILE_ACCESS';
+      return buildErrorResponse({
+        request,
+        spec,
+        status: 'failed',
+        error: {
+          code: errCode,
+          message: authResult.message,
+        },
+        startedMs,
+      });
+    }
+
+    // 4. Resolve or lazily bridge V2 + K01-K09 + Q01-Q08 SnapshotBundle (credit-free, non-destructive)
+    const bridgeOutcome = await resolveOrBridgeSnapshotBundle({
+      authorized: authResult.record,
+      referenceDateIso: request.referenceDateIso,
+      allowLazyV2Bridge: request.allowLazyV2Bridge,
+      repository: this.repository,
+    });
+    const snapshot = bridgeOutcome.snapshot;
+
+    // 5. Enforce strict expectedChartVersion check
+    if (
+      request.expectedChartVersion &&
+      request.expectedChartVersion !== snapshot.chartVersion
+    ) {
+      return buildErrorResponse({
+        request,
+        spec,
+        status: 'failed',
+        chartVersion: snapshot.chartVersion,
+        natalHash: snapshot.natalBundle.natalCacheIdentityHash,
+        temporalHash: snapshot.engineResult.temporalCacheIdentityHash,
+        bridgeStatus: snapshot.bridgeStatus,
+        lazyV2BridgeInvoked: snapshot.lazyV2BridgeInvoked,
+        fallbackUsed: snapshot.fallbackUsed,
+        error: {
+          code: 'CHART_VERSION_MISMATCH',
+          message: `Client expected chartVersion "${request.expectedChartVersion}", but server resolved "${snapshot.chartVersion}". Refresh snapshot before retrying.`,
+          details: {
+            expectedChartVersion: request.expectedChartVersion,
+            actualChartVersion: snapshot.chartVersion,
+          },
+        },
+        startedMs,
+      });
+    }
+
+    // 6. Return honest structured unavailability for P3–P7 deferred capabilities
+    if (spec.status === 'unavailable') {
+      const limitations = [
+        spec.limitationNote ??
+          `Capability "${spec.toolId}" is deferred until ${spec.targetPhase}.`,
+        ...snapshot.bridgeDisclosures,
+      ];
+      return buildErrorResponse({
+        request,
+        spec,
+        status: 'unavailable',
+        chartVersion: snapshot.chartVersion,
+        natalHash: snapshot.natalBundle.natalCacheIdentityHash,
+        temporalHash: snapshot.engineResult.temporalCacheIdentityHash,
+        bridgeStatus: snapshot.bridgeStatus,
+        lazyV2BridgeInvoked: snapshot.lazyV2BridgeInvoked,
+        fallbackUsed: snapshot.fallbackUsed,
+        limitations,
+        error: {
+          code: 'CAPABILITY_UNAVAILABLE',
+          message:
+            spec.limitationNote ??
+            `Capability "${spec.toolId}" is unavailable in Phase P2 (scheduled for ${spec.targetPhase}).`,
+          details: {
+            targetPhase: spec.targetPhase,
+            underlyingSource: spec.underlyingSource,
+          },
+        },
+        startedMs,
+      });
+    }
+
+    // 7. Compute deterministic C4 cache key and serve hit when available
+    const depth = normalizeRetrievalDepth(request.retrievalDepth);
+    const houseFrame = normalizeHouseFrame(request.houseFrame);
+    const conventions = {
+      ayanamsa: snapshot.bridgeReport.ayanamsa,
+      nodeConvention:
+        snapshot.engineResult.compiledChart?.layerBMaster.calculationConventions?.nodeConvention
+          ?.requested ?? 'mean',
+      canonicalStrengthStatus: snapshot.bridgeReport.canonicalStrengthStatus,
+    };
+
+    const cacheKey = buildDeterministicToolkitCacheKey({
+      profileId: snapshot.profileId,
+      chartVersion: snapshot.chartVersion,
+      natalCacheIdentityHash: snapshot.natalBundle.natalCacheIdentityHash,
+      temporalCacheIdentityHash: snapshot.engineResult.temporalCacheIdentityHash,
+      toolId: spec.toolId,
+      retrievalDepth: depth,
+      houseFrame,
+      referenceDateIso: snapshot.referenceDateIso,
+      request,
+      conventions,
+      ruleVersions: ANALYTICAL_TOOLKIT_VERSION,
+    });
+
+    const cached = getCachedToolkitResponse(cacheKey);
+    if (cached) {
+      return {
+        ...cached,
+        trace: {
+          ...cached.trace,
+          executionId: generateExecutionId(spec.toolId, snapshot.profileId),
+          cacheHit: true,
+          cacheTier: 'c4_memory_hit',
+          lazyV2BridgeInvoked: snapshot.lazyV2BridgeInvoked,
+          latencyMs: Math.max(0, Number((nowMs() - startedMs).toFixed(3))),
+        },
+      };
+    }
+
+    // 8. Execute deterministic family adapter
+    try {
+      const adapted = executeAnalyticalToolAdapter({
+        spec,
+        request,
+        snapshot,
+        depth,
+        houseFrame,
+      });
+
+      const trace: DiagnosticTrace = {
+        schemaVersion: ANALYTICAL_TOOLKIT_SCHEMA_VERSION,
+        toolkitVersion: ANALYTICAL_TOOLKIT_VERSION,
+        executionId: generateExecutionId(spec.toolId, snapshot.profileId),
+        toolId: spec.toolId,
+        family: spec.family,
+        toolClass: spec.toolClass,
+        capabilityStatus: spec.status,
+        retrievalDepth: depth,
+        chartVersion: snapshot.chartVersion,
+        natalCacheIdentityHash: snapshot.natalBundle.natalCacheIdentityHash,
+        temporalCacheIdentityHash: snapshot.engineResult.temporalCacheIdentityHash,
+        cacheScope: resolveCacheScopeForTool(spec.family),
+        cacheTier: snapshot.engineResult.natalReusedFromCache
+          ? 'natal_bundle_hit'
+          : 'computed_fresh',
+        cacheHit: false,
+        cacheKey,
+        latencyMs: Math.max(0, Number((nowMs() - startedMs).toFixed(3))),
+        evidenceRefsCount: adapted.evidenceRefsCount,
+        ruleRefsCount: adapted.ruleRefsCount,
+        llmCallsExecuted: 0,
+        creditsMutated: 0,
+        lazyV2BridgeInvoked: snapshot.lazyV2BridgeInvoked,
+        fallbackUsed: snapshot.fallbackUsed,
+      };
+
+      const isOk = adapted.status === 'complete' || adapted.status === 'partial';
+      const response: AnalyticalToolResponse = {
+        ok: isOk,
+        status: adapted.status,
+        toolId: spec.toolId,
+        family: spec.family,
+        toolClass: spec.toolClass,
+        capabilityStatus: spec.status,
+        retrievalDepth: depth,
+        profileId: snapshot.profileId,
+        chartVersion: snapshot.chartVersion,
+        referenceDateIso: snapshot.referenceDateIso,
+        houseFrame,
+        data: adapted.data,
+        findings: adapted.findings,
+        entityRefs: adapted.entityRefs,
+        availableFollowUps: adapted.availableFollowUps,
+        limitations: adapted.limitations,
+        verification: adapted.verification,
+        trace,
+        error: isOk
+          ? null
+          : {
+              code: 'CAPABILITY_UNAVAILABLE',
+              message:
+                adapted.limitations[adapted.limitations.length - 1] ??
+                `Tool "${spec.toolId}" returned status=${adapted.status}.`,
+            },
+      };
+
+      if (isOk) {
+        setCachedToolkitResponse(cacheKey, snapshot.profileId, response);
+      }
+      return response;
+    } catch (err) {
+      return buildErrorResponse({
+        request,
+        spec,
+        status: 'failed',
+        chartVersion: snapshot.chartVersion,
+        natalHash: snapshot.natalBundle.natalCacheIdentityHash,
+        temporalHash: snapshot.engineResult.temporalCacheIdentityHash,
+        bridgeStatus: snapshot.bridgeStatus,
+        lazyV2BridgeInvoked: snapshot.lazyV2BridgeInvoked,
+        fallbackUsed: snapshot.fallbackUsed,
+        cacheKey,
+        error: {
+          code: 'INTERNAL_EXECUTION_ERROR',
+          message: err instanceof Error ? err.message : 'Unexpected Analytical Toolkit error.',
+        },
+        startedMs,
+      });
+    }
+  }
+}
+
+export function createAnalyticalToolkitGateway(
+  repository: ToolkitProfileRepository
+): AnalyticalToolkitGateway {
+  return new AnalyticalToolkitGateway(repository);
+}
+
+/**
+ * Pure Web-standard in-memory repository for unit tests, offline harnesses,
+ * and non-DB preview environments with strict ownership enforcement.
+ */
+export function createInMemoryToolkitRepository(
+  records: readonly AuthorizedProfileRecord[],
+  onSaveSnapshot?: (snapshot: SnapshotBundle) => Promise<void> | void
+): ToolkitProfileRepository {
+  const byProfileId = new Map<string, AuthorizedProfileRecord>();
+  for (const rec of records) {
+    byProfileId.set(rec.profile.id, rec);
+  }
+
+  return {
+    async resolveAuthorizedProfile({ profileId, actorUserId, actorIsAdmin }) {
+      const rec = byProfileId.get(profileId);
+      if (!rec) {
+        return {
+          ok: false,
+          reason: 'not_found',
+          message: `Profile "${profileId}" was not found.`,
+        };
+      }
+      if (!actorIsAdmin && rec.userId !== actorUserId) {
+        return {
+          ok: false,
+          reason: 'forbidden',
+          message: `Access denied: actor "${actorUserId}" does not own profile "${profileId}".`,
+        };
+      }
+      return { ok: true, record: rec };
+    },
+    async saveGeneratedSnapshotNonDestructive(snapshot) {
+      const existing = byProfileId.get(snapshot.profileId);
+      if (existing) {
+        existing.hasExistingSnapshot = true;
+      }
+      if (onSaveSnapshot) {
+        await onSaveSnapshot(snapshot);
+      }
+    },
+  };
+}

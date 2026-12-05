@@ -8,18 +8,22 @@ import {
   BookOpen,
   Brain,
   CalendarClock,
+  ChartNoAxesCombined,
   Check,
   ChevronDown,
   Clock,
   Compass,
   Eye,
+  GitBranch,
   HeartHandshake,
   Layers,
   Menu,
+  Network,
   Orbit,
+  Route,
   Scale,
-  ShieldCheck,
   Sparkles,
+  SquareActivity,
   UserCheck,
   X,
 } from 'lucide-react';
@@ -129,14 +133,22 @@ const Reveal: React.FC<RevealProps> = ({
 };
 
 const HERO_BULLET_POINTS = [
-  'Holistic birth chart analysis with 600+ data points',
-  'Cross verify using different traditions & techniques',
-  'Never repeat your life story, context, events, goals',
-  "Better understand your life's journey and purpose",
-  'Fully private, secure & anonymous',
+  'Multidimensional Planetary Health Assessment',
+  'Planetary & House Dependency Analysis',
+  'Conflict, Reinforcement & Reconciliation Analysis',
+  'Yoga Potency & Integrity Analysis',
+  'Functional Potential & Deliverability Analysis',
+  'Advanced Comparative Chart Analytics',
 ];
 
-const HERO_BULLET_ICONS = [Orbit, Layers, BookOpen, Compass, ShieldCheck] as const;
+const HERO_BULLET_ICONS = [
+  SquareActivity,
+  Network,
+  GitBranch,
+  Layers,
+  Route,
+  ChartNoAxesCombined,
+] as const;
 
 const VEDIC_RASHI_GLYPHS = [
   '\u2648\uFE0E',
@@ -1857,15 +1869,6 @@ const Home22CopyLandingPage: React.FC<Home22CopyLandingPageProps> = () => {
                     Explore the deeper patterns of your life.
                   </h1>
 
-                  <p className="max-w-xl text-base sm:text-lg text-[#5C5449] leading-relaxed">
-                    Advanced birth chart analysis, multiple astrological traditions and personalised AI consultations.
-                  </p>
-
-                  <p className="flex items-center gap-2.5 pt-0.5 text-xs sm:text-[13px] font-medium tracking-[0.04em] text-[#7A6245]">
-                    <span className="h-px w-5 bg-[#B8965A]/60 shrink-0" aria-hidden="true" />
-                    <span>Parashari · KP · Jaimini · Tropical Western</span>
-                  </p>
-
                   {/* Mobile quick-jump to form */}
                   <div className="pt-1 lg:hidden">
                     <button
@@ -1879,7 +1882,7 @@ const Home22CopyLandingPage: React.FC<Home22CopyLandingPageProps> = () => {
                   </div>
                 </div>
 
-                {/* 5 Premium Line Cards with Soft Sublime Sliding Animations */}
+                {/* 6 Premium Line Cards with Soft Sublime Sliding Animations */}
                 <ul className="space-y-3 pt-2">
                   {HERO_BULLET_POINTS.map((point, idx) => {
                     const BulletIcon = HERO_BULLET_ICONS[idx] || Orbit;
