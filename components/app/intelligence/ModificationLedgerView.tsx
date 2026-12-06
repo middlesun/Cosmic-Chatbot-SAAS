@@ -117,7 +117,7 @@ const ModificationLedgerView: React.FC<ModificationLedgerViewProps> = ({
                   <span
                     className={`inline-flex items-center gap-1.5 text-xs font-medium ${mechTone.cls}`}
                   >
-                    <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums">{mechTone.glyph}</span>
+                    <span className="font-sans tabular-nums">{mechTone.glyph}</span>
                     <span>{entry.mechanismLabel}</span>
                   </span>
                 </div>

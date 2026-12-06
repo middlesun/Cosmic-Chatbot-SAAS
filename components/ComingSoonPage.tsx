@@ -23,7 +23,7 @@ const ComingSoonPage: React.FC<ComingSoonPageProps> = ({ onUnlock }) => {
   };
 
   return (
-    <div className="min-h-[100dvh] bg-[#FAF7F2] text-[#3D3830] flex flex-col justify-between px-4 sm:px-6 py-8 font-['Plus_Jakarta_Sans',sans-serif]">
+    <div className="min-h-[100dvh] bg-[#FAF7F2] text-[#3D3830] flex flex-col justify-between px-4 sm:px-6 py-8 font-sans">
       <header className="mx-auto w-full max-w-5xl flex items-center justify-between">
         <span className="font-cc-display text-xl font-semibold tracking-[-0.02em] text-[#3D3830] whitespace-nowrap">
           Cosmic Council

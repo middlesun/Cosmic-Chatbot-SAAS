@@ -996,7 +996,7 @@ const AdminCompanionsManager: React.FC<AdminCompanionsManagerProps> = ({
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] px-5 py-4">
         <div className="space-y-2">
           <div>
-            <h2 className="font-['Cormorant_Garamond',serif] text-2xl font-medium text-[#3D3830]">
+            <h2 className="font-cc-display text-2xl font-medium text-[#3D3830]">
               Companions Authoring Studio V2
             </h2>
             <p className="text-xs text-[#5C5449] mt-0.5">
@@ -1550,7 +1550,7 @@ const AdminCompanionsManager: React.FC<AdminCompanionsManagerProps> = ({
               </div>
             ) : !draft ? (
               <div className="rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] p-10 text-center space-y-3">
-                <p className="font-['Cormorant_Garamond',serif] text-xl text-[#3D3830]">
+                <p className="font-cc-display text-xl text-[#3D3830]">
                   Select a companion to inspect or edit
                 </p>
                 <p className="text-xs text-[#8B8275]">
@@ -1571,7 +1571,7 @@ const AdminCompanionsManager: React.FC<AdminCompanionsManagerProps> = ({
                     />
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
-                        <h3 className="font-['Cormorant_Garamond',serif] text-2xl font-medium text-[#3D3830] truncate">
+                        <h3 className="font-cc-display text-2xl font-medium text-[#3D3830] truncate">
                           {isCreating ? 'New Companion' : draft.name}
                         </h3>
                         {draft.slug && (
@@ -1877,7 +1877,7 @@ const AdminCompanionsManager: React.FC<AdminCompanionsManagerProps> = ({
                         />
                         <div className="min-w-0 flex-1">
                           <div className="flex items-baseline gap-1.5">
-                            <h4 className="font-['Cormorant_Garamond',serif] text-xl font-medium text-[#3D3830] truncate">
+                            <h4 className="font-cc-display text-xl font-medium text-[#3D3830] truncate">
                               {draft.name || 'Unnamed'}
                             </h4>
                             <span className="font-mono text-[11px] tabular-nums text-[#8B8275]">
@@ -1968,7 +1968,7 @@ const AdminCompanionsManager: React.FC<AdminCompanionsManagerProps> = ({
                             </div>
                           ) : draft.chat_style === 'structured' ? (
                             <div className="rounded-2xl border border-[#3D3830]/12 bg-[#FDFBF7] px-3.5 py-3 space-y-1.5 text-xs text-[#5C5449]">
-                              <p className="font-['Cormorant_Garamond',serif] text-base font-medium text-[#3D3830] border-b border-[#3D3830]/10 pb-1">
+                              <p className="font-cc-display text-base font-medium text-[#3D3830] border-b border-[#3D3830]/10 pb-1">
                                 Core Observation
                               </p>
                               <p className="leading-relaxed">{cleanedSingle}</p>

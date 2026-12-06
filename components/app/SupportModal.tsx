@@ -153,7 +153,7 @@ const SupportModal: React.FC<SupportModalProps> = ({ isOpen, onClose }) => {
           <div className="flex items-center gap-2.5">
             <LifeBuoy className="h-5 w-5 text-[#8B7355]" />
             <div>
-              <h2 className="font-serif text-2xl font-medium text-[#3D3830]">
+              <h2 className="font-cc-display text-2xl font-medium text-[#3D3830]">
                 Support
               </h2>
               <p className="text-[11px] text-[#8B8275]">

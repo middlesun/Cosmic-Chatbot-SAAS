@@ -379,7 +379,7 @@ const AdminPanel: React.FC = () => {
       {/* Top Title + Back to Chat */}
       <div className="px-4 pt-5 pb-4 border-b border-[#3D3830]/10 space-y-3 shrink-0">
         <div className="flex items-center justify-between gap-2">
-          <h1 className="font-['Cormorant_Garamond',serif] text-2xl font-medium text-[#3D3830] tracking-tight">
+          <h1 className="font-cc-display text-2xl font-medium text-[#3D3830] tracking-tight">
             Admin panel
           </h1>
           <button
@@ -423,7 +423,7 @@ const AdminPanel: React.FC = () => {
               </span>
               {item.key === 'support' && openTicketCount > 0 && (
                 <span
-                  className={`font-['DM_Sans',sans-serif] text-xs tabular-nums shrink-0 ${
+                  className={`font-mono text-xs tabular-nums shrink-0 ${
                     isActive ? 'text-[#FAF7F2]/85' : 'text-[#7A3E36] font-medium'
                   }`}
                 >
@@ -465,7 +465,7 @@ const AdminPanel: React.FC = () => {
   );
 
   return (
-    <div className="h-[100dvh] w-full overflow-hidden flex flex-col md:flex-row bg-[#FAF7F2] text-[#3D3830] font-['Plus_Jakarta_Sans',sans-serif]">
+    <div className="h-[100dvh] w-full overflow-hidden flex flex-col md:flex-row bg-[#FAF7F2] text-[#3D3830] font-sans">
       {/* Mobile Compact Header */}
       <header className="md:hidden h-14 shrink-0 flex items-center justify-between gap-3 border-b border-[#3D3830]/12 bg-[#F1ECE3]/90 backdrop-blur-md px-4 z-30">
         <div className="flex items-center gap-2.5 min-w-0">
@@ -477,7 +477,7 @@ const AdminPanel: React.FC = () => {
           >
             <Menu className="h-4 w-4" />
           </button>
-          <span className="font-['Cormorant_Garamond',serif] text-xl font-medium text-[#3D3830] truncate">
+          <span className="font-cc-display text-xl font-medium text-[#3D3830] truncate">
             Admin panel
           </span>
         </div>
@@ -559,37 +559,37 @@ const AdminPanel: React.FC = () => {
                     <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-5">
                       <div>
                         <p className="text-xs text-[#F4EFE6]/65">Members</p>
-                        <p className="font-['DM_Sans',sans-serif] text-2xl font-medium tabular-nums mt-1 text-[#F4EFE6]">
+                        <p className="font-mono text-2xl font-medium tabular-nums mt-1 text-[#F4EFE6]">
                           {overview.metrics.totalUsers.toLocaleString()}
                         </p>
                       </div>
                       <div>
                         <p className="text-xs text-[#F4EFE6]/65">Birth Charts</p>
-                        <p className="font-['DM_Sans',sans-serif] text-2xl font-medium tabular-nums mt-1 text-[#F4EFE6]">
+                        <p className="font-mono text-2xl font-medium tabular-nums mt-1 text-[#F4EFE6]">
                           {overview.metrics.totalProfiles.toLocaleString()}
                         </p>
                       </div>
                       <div>
                         <p className="text-xs text-[#F4EFE6]/65">Consultations</p>
-                        <p className="font-['DM_Sans',sans-serif] text-2xl font-medium tabular-nums mt-1 text-[#F4EFE6]">
+                        <p className="font-mono text-2xl font-medium tabular-nums mt-1 text-[#F4EFE6]">
                           {overview.metrics.totalConversations.toLocaleString()}
                         </p>
                       </div>
                       <div>
                         <p className="text-xs text-[#F4EFE6]/65">Questions</p>
-                        <p className="font-['DM_Sans',sans-serif] text-2xl font-medium tabular-nums mt-1 text-[#F4EFE6]">
+                        <p className="font-mono text-2xl font-medium tabular-nums mt-1 text-[#F4EFE6]">
                           {overview.metrics.totalQuestionsAsked.toLocaleString()}
                         </p>
                       </div>
                       <div>
                         <p className="text-xs text-[#F4EFE6]/65">Report Orders</p>
-                        <p className="font-['DM_Sans',sans-serif] text-2xl font-medium tabular-nums mt-1 text-[#F4EFE6]">
+                        <p className="font-mono text-2xl font-medium tabular-nums mt-1 text-[#F4EFE6]">
                           {overview.metrics.totalReportOrders.toLocaleString()}
                         </p>
                       </div>
                       <div>
                         <p className="text-xs text-[#F4EFE6]/65">Credits Active</p>
-                        <p className="font-['DM_Sans',sans-serif] text-2xl font-medium tabular-nums mt-1 text-[#B8965A]">
+                        <p className="font-mono text-2xl font-medium tabular-nums mt-1 text-[#B8965A]">
                           {overview.metrics.totalCreditsCirculating.toLocaleString()}
                         </p>
                       </div>
@@ -601,7 +601,7 @@ const AdminPanel: React.FC = () => {
                     {/* Revenue & Tiers */}
                     <section className="rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] p-5 space-y-4">
                       <div className="flex items-center justify-between">
-                        <h2 className="font-['Cormorant_Garamond',serif] text-xl font-medium text-[#3D3830]">
+                        <h2 className="font-cc-display text-xl font-medium text-[#3D3830]">
                           Revenue &amp; Tiers
                         </h2>
                         <button
@@ -625,7 +625,7 @@ const AdminPanel: React.FC = () => {
                                 className="flex items-center justify-between text-[#3D3830]"
                               >
                                 <span className="text-[#5C5449]">{currency}</span>
-                                <span className="font-['DM_Sans',sans-serif] font-medium tabular-nums">
+                                <span className="font-mono font-medium tabular-nums">
                                   {Number(total).toLocaleString()}
                                 </span>
                               </div>
@@ -638,7 +638,7 @@ const AdminPanel: React.FC = () => {
                         {(['personal', 'pro', 'guru'] as const).map((tier) => (
                           <div key={tier} className="flex items-center justify-between">
                             <span className="capitalize text-[#5C5449]">{tier} tier</span>
-                            <span className="font-['DM_Sans',sans-serif] tabular-nums text-[#3D3830]">
+                            <span className="font-mono tabular-nums text-[#3D3830]">
                               {(overview.metrics.tierBreakdown[tier] || 0).toLocaleString()}
                             </span>
                           </div>
@@ -649,7 +649,7 @@ const AdminPanel: React.FC = () => {
                     {/* Active AI Runtime */}
                     <section className="rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] p-5 space-y-4">
                       <div className="flex items-center justify-between">
-                        <h2 className="font-['Cormorant_Garamond',serif] text-xl font-medium text-[#3D3830]">
+                        <h2 className="font-cc-display text-xl font-medium text-[#3D3830]">
                           Active AI Runtime
                         </h2>
                         <button
@@ -699,7 +699,7 @@ const AdminPanel: React.FC = () => {
                     {/* Content & Support Queue */}
                     <section className="rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] p-5 space-y-4">
                       <div className="flex items-center justify-between">
-                        <h2 className="font-['Cormorant_Garamond',serif] text-xl font-medium text-[#3D3830]">
+                        <h2 className="font-cc-display text-xl font-medium text-[#3D3830]">
                           Library &amp; Support
                         </h2>
                         <button
@@ -716,7 +716,7 @@ const AdminPanel: React.FC = () => {
                         <div className="flex items-center justify-between">
                           <span className="text-[#5C5449]">Open support tickets</span>
                           <span
-                            className={`font-['DM_Sans',sans-serif] font-medium tabular-nums ${
+                            className={`font-mono font-medium tabular-nums ${
                               openTicketCount > 0 ? 'text-[#7A3E36]' : 'text-[#2D6A4F]'
                             }`}
                           >
@@ -725,13 +725,13 @@ const AdminPanel: React.FC = () => {
                         </div>
                         <div className="flex items-center justify-between">
                           <span className="text-[#5C5449]">Prompts in library</span>
-                          <span className="font-['DM_Sans',sans-serif] tabular-nums text-[#3D3830]">
+                          <span className="font-mono tabular-nums text-[#3D3830]">
                             {prompts.length}
                           </span>
                         </div>
                         <div className="flex items-center justify-between">
                           <span className="text-[#5C5449]">Active report products</span>
-                          <span className="font-['DM_Sans',sans-serif] tabular-nums text-[#3D3830]">
+                          <span className="font-mono tabular-nums text-[#3D3830]">
                             {reports.filter((r) => r.is_active).length} / {reports.length}
                           </span>
                         </div>
@@ -743,7 +743,7 @@ const AdminPanel: React.FC = () => {
                           >
                             Mini-App runs
                           </button>
-                          <span className="font-['DM_Sans',sans-serif] tabular-nums text-[#3D3830]">
+                          <span className="font-mono tabular-nums text-[#3D3830]">
                             {(overview.metrics.totalAppRuns ?? 0).toLocaleString()}
                             {(overview.metrics.totalAppRuns ?? 0) > 0 && (
                               <span className="text-[#2D6A4F] ml-1.5">
@@ -754,7 +754,7 @@ const AdminPanel: React.FC = () => {
                         </div>
                         <div className="flex items-center justify-between">
                           <span className="text-[#5C5449]">Integrations ready</span>
-                          <span className="font-['DM_Sans',sans-serif] tabular-nums text-[#3D3830]">
+                          <span className="font-mono tabular-nums text-[#3D3830]">
                             {Object.values(overview.integrations).filter(Boolean).length} /{' '}
                             {Object.values(overview.integrations).length}
                           </span>
@@ -765,7 +765,7 @@ const AdminPanel: React.FC = () => {
 
                   {/* Clean Quick Navigation Directory */}
                   <section className="rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] p-5 sm:p-6 space-y-4">
-                    <h2 className="font-['Cormorant_Garamond',serif] text-xl font-medium text-[#3D3830]">
+                    <h2 className="font-cc-display text-xl font-medium text-[#3D3830]">
                       Workspace Sections
                     </h2>
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">

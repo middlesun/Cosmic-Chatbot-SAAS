@@ -579,7 +579,7 @@ export const CanonicalStrengthDiagnosticsPanel: React.FC<
         <div>
           <div className="flex items-center gap-2">
             <Compass className="h-4 w-4 text-[#B8965A]" />
-            <h4 className="font-['Cormorant_Garamond',serif] text-xl font-medium text-[#3D3830]">
+            <h4 className="font-cc-display text-xl font-medium text-[#3D3830]">
               Canonical Strength Calculation Engine (S01–S10)
             </h4>
           </div>

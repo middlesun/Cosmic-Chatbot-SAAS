@@ -70,7 +70,7 @@ const AskLaterDrawer: React.FC<AskLaterDrawerProps> = ({
       >
         <div className="flex items-center justify-between gap-3 px-5 sm:px-6 py-4 bg-[#F1ECE3] border-b border-[#3D3830]/10 shrink-0">
           <div className="min-w-0">
-            <h2 className="font-serif text-2xl font-medium text-[#3D3830] leading-tight">
+            <h2 className="font-cc-display text-2xl font-medium text-[#3D3830] leading-tight">
               Ask later
             </h2>
             <p className="text-[11px] text-[#8B8275] mt-0.5">

@@ -180,7 +180,7 @@ const AdminSupportDesk: React.FC<AdminSupportDeskProps> = ({ getAccessToken }) =
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="font-serif text-2xl font-medium text-[#3D3830]">Support</h2>
+          <h2 className="font-cc-display text-2xl font-medium text-[#3D3830]">Support</h2>
           <p className="mt-1 text-xs text-[#5C5449]">
             Review member support tickets, add internal notes, and send direct email replies via Resend.
           </p>
@@ -321,7 +321,7 @@ const AdminSupportDesk: React.FC<AdminSupportDeskProps> = ({ getAccessToken }) =
                   <span className="text-[11px] font-medium uppercase tracking-wider text-[#8B7355]">
                     {selectedTicket.category}
                   </span>
-                  <h3 className="mt-1 font-serif text-xl font-medium text-[#3D3830]">
+                  <h3 className="mt-1 font-cc-display text-xl font-medium text-[#3D3830]">
                     {selectedTicket.subject}
                   </h3>
                   <p className="mt-1 text-xs text-[#5C5449]">

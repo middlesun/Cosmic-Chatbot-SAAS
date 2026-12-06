@@ -248,7 +248,7 @@ const ReportsStore: React.FC = () => {
       {/* Editorial Header */}
       <section className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 border-b border-[#3D3830]/10 pb-8">
         <div>
-          <h1 className="font-serif text-4xl font-medium text-[#3D3830] tracking-tight">
+          <h1 className="font-cc-display text-4xl font-semibold text-[#3D3830] tracking-[-0.025em]">
             Reports
           </h1>
           <p className="mt-2 max-w-2xl text-sm text-[#5C5449] leading-relaxed">
@@ -285,7 +285,7 @@ const ReportsStore: React.FC = () => {
       {orders.length > 0 && (
         <section className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="font-serif text-2xl font-medium text-[#3D3830]">
+            <h2 className="font-cc-display text-2xl font-medium text-[#3D3830]">
               My Reports
             </h2>
             <div className="flex items-center gap-2">
@@ -323,11 +323,11 @@ const ReportsStore: React.FC = () => {
                       <span>
                         {formatProfileLabel(prof)} · ({modeTag})
                       </span>
-                      <span className="font-['DM_Sans',sans-serif] tabular-nums">
+                      <span className="font-mono tabular-nums">
                         {new Date(ord.created_at).toLocaleDateString()}
                       </span>
                     </div>
-                    <h3 className="font-serif text-xl font-medium text-[#3D3830]">
+                    <h3 className="font-cc-display text-xl font-medium text-[#3D3830]">
                       {cat?.name || 'Research Dossier'}
                     </h3>
                     <p className="text-xs text-[#5C5449]">
@@ -411,7 +411,7 @@ const ReportsStore: React.FC = () => {
                       </button>
                     </div>
 
-                    <h3 className="font-serif text-2xl font-medium text-[#3D3830] leading-snug">
+                    <h3 className="font-cc-display text-2xl font-medium text-[#3D3830] leading-snug">
                       {item.name}
                     </h3>
 
@@ -423,7 +423,7 @@ const ReportsStore: React.FC = () => {
                   <div className="pt-4 border-t border-[#3D3830]/10 flex items-center justify-between gap-4">
                     <div>
                       <p className="text-[10px] text-[#8B8275]">Price</p>
-                      <p className="font-['DM_Sans',sans-serif] tabular-nums text-base font-medium text-[#3D3830]">
+                      <p className="font-mono tabular-nums text-base font-medium text-[#3D3830]">
                         {item.price_credits.toLocaleString()} Credits
                       </p>
                     </div>
@@ -451,7 +451,7 @@ const ReportsStore: React.FC = () => {
             <div className="flex items-center justify-between px-6 py-4 bg-[#F1ECE3] border-b border-[#3D3830]/10">
               <div>
                 <p className="text-[11px] text-[#8B8275]">{selectedReport.category}</p>
-                <h3 className="font-serif text-2xl font-medium text-[#3D3830]">
+                <h3 className="font-cc-display text-2xl font-medium text-[#3D3830]">
                   {selectedReport.name}
                 </h3>
               </div>
@@ -470,7 +470,7 @@ const ReportsStore: React.FC = () => {
               className="p-6 space-y-5 max-h-[82vh] overflow-y-auto"
             >
               {selectedReport.long_description && (
-                <div className="text-xs text-[#5C5449] leading-relaxed space-y-2.5 [&_h1]:font-serif [&_h1]:text-xl [&_h1]:text-[#3D3830] [&_h2]:font-serif [&_h2]:text-lg [&_h2]:text-[#3D3830] [&_h2]:mt-2 [&_h3]:font-medium [&_h3]:text-[#3D3830] [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_blockquote]:border-l-2 [&_blockquote]:border-[#B8965A] [&_blockquote]:pl-3 [&_blockquote]:italic [&_strong]:text-[#3D3830]">
+                <div className="text-xs text-[#5C5449] leading-relaxed space-y-2.5 [&_h1]:font-cc-display [&_h1]:text-xl [&_h1]:text-[#3D3830] [&_h2]:font-cc-display [&_h2]:text-lg [&_h2]:text-[#3D3830] [&_h2]:mt-2 [&_h3]:font-medium [&_h3]:text-[#3D3830] [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_blockquote]:border-l-2 [&_blockquote]:border-[#B8965A] [&_blockquote]:pl-3 [&_blockquote]:italic [&_strong]:text-[#3D3830]">
                   <ReactMarkdown remarkPlugins={[remarkGfm]}>
                     {selectedReport.long_description}
                   </ReactMarkdown>
@@ -562,7 +562,7 @@ const ReportsStore: React.FC = () => {
               <div className="pt-3 border-t border-[#3D3830]/10 flex items-center justify-between gap-4">
                 <div className="text-xs">
                   <span className="text-[#8B8275]">Balance after order: </span>
-                  <span className="font-['DM_Sans',sans-serif] tabular-nums text-[#3D3830]">
+                  <span className="font-mono tabular-nums text-[#3D3830]">
                     {(
                       (appUser?.credits_balance ?? 0) - selectedReport.price_credits
                     ).toLocaleString()}{' '}

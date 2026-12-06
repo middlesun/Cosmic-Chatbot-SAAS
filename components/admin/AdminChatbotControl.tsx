@@ -1297,7 +1297,7 @@ const AdminChatbotControl: React.FC<AdminChatbotControlProps> = ({
       <div className="rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] px-5 py-4 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0">
-            <h2 className="font-['Cormorant_Garamond',serif] text-2xl font-medium text-[#3D3830]">
+            <h2 className="font-cc-display text-2xl font-medium text-[#3D3830]">
               Chatbot Experience &amp; Controls
             </h2>
             <p className="text-xs text-[#8B8275] mt-0.5">
@@ -1464,7 +1464,7 @@ const AdminChatbotControl: React.FC<AdminChatbotControlProps> = ({
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div>
                         <div className="flex flex-wrap items-center gap-2">
-                          <h3 className="font-['Cormorant_Garamond',serif] text-xl font-medium text-[#3D3830]">
+                          <h3 className="font-cc-display text-xl font-medium text-[#3D3830]">
                             {activeGuideMeta.displayName} — System Prompt
                           </h3>
                           <span
@@ -1618,7 +1618,7 @@ const AdminChatbotControl: React.FC<AdminChatbotControlProps> = ({
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div>
                         <div className="flex flex-wrap items-center gap-2">
-                          <h3 className="font-['Cormorant_Garamond',serif] text-xl font-medium text-[#3D3830]">
+                          <h3 className="font-cc-display text-xl font-medium text-[#3D3830]">
                             Clarity — Off-Record Helper Prompt
                           </h3>
                           <span
@@ -1704,7 +1704,7 @@ const AdminChatbotControl: React.FC<AdminChatbotControlProps> = ({
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div>
                         <div className="flex flex-wrap items-center gap-2">
-                          <h3 className="font-['Cormorant_Garamond',serif] text-xl font-medium text-[#3D3830]">
+                          <h3 className="font-cc-display text-xl font-medium text-[#3D3830]">
                             Companion — Constitution, Matcher &amp; Archetypes
                           </h3>
                           <span
@@ -2049,7 +2049,7 @@ const AdminChatbotControl: React.FC<AdminChatbotControlProps> = ({
                     className="w-full flex items-center justify-between gap-3 px-5 py-4 text-left hover:bg-[#FAF7F2] transition-colors cursor-pointer"
                   >
                     <div>
-                      <h3 className="font-['Cormorant_Garamond',serif] text-xl font-medium text-[#3D3830]">
+                      <h3 className="font-cc-display text-xl font-medium text-[#3D3830]">
                         Global Consultation Defaults &amp; Dropdown Ordering
                       </h3>
                       <p className="text-xs text-[#8B8275] mt-0.5">
@@ -2322,7 +2322,7 @@ const AdminChatbotControl: React.FC<AdminChatbotControlProps> = ({
               <section className="rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] p-5 sm:p-6 space-y-4">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
-                    <h3 className="font-['Cormorant_Garamond',serif] text-xl font-medium text-[#3D3830]">
+                    <h3 className="font-cc-display text-xl font-medium text-[#3D3830]">
                       {activeGuideMeta?.displayName || selectedGuide} — Feature Controls
                     </h3>
                     <p className="text-xs text-[#8B8275] mt-0.5">
@@ -2460,7 +2460,7 @@ const AdminChatbotControl: React.FC<AdminChatbotControlProps> = ({
               <section className="rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] p-5 sm:p-6 space-y-4">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
-                    <h3 className="font-['Cormorant_Garamond',serif] text-xl font-medium text-[#3D3830]">
+                    <h3 className="font-cc-display text-xl font-medium text-[#3D3830]">
                       {activeGuideMeta?.displayName || selectedGuide} — Welcome &amp; Input Copy
                     </h3>
                     <p className="text-xs text-[#8B8275] mt-0.5">
@@ -2593,7 +2593,7 @@ const AdminChatbotControl: React.FC<AdminChatbotControlProps> = ({
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
-                      <h3 className="font-['Cormorant_Garamond',serif] text-xl font-medium text-[#3D3830]">
+                      <h3 className="font-cc-display text-xl font-medium text-[#3D3830]">
                         {activeGuideMeta?.displayName || selectedGuide} — Modular Rules Stack
                       </h3>
                       <span className="rounded-lg border border-[#3D3830]/12 bg-[#F1ECE3] px-2.5 py-0.5 font-mono text-[11px] tabular-nums text-[#5C5449]">
@@ -2867,7 +2867,7 @@ const AdminChatbotControl: React.FC<AdminChatbotControlProps> = ({
                 <section className="rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] p-5 sm:p-6 space-y-4">
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
-                      <h3 className="font-['Cormorant_Garamond',serif] text-xl font-medium text-[#3D3830]">
+                      <h3 className="font-cc-display text-xl font-medium text-[#3D3830]">
                         {activeGuideMeta?.displayName || selectedGuide} — Suggestions Controls
                       </h3>
                       <p className="text-xs text-[#8B8275] mt-0.5">
@@ -3048,7 +3048,7 @@ const AdminChatbotControl: React.FC<AdminChatbotControlProps> = ({
                 </section>
 
                 <section className="rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] p-5 sm:p-6 space-y-4">
-                  <h4 className="font-['Cormorant_Garamond',serif] text-lg font-medium text-[#3D3830]">
+                  <h4 className="font-cc-display text-lg font-medium text-[#3D3830]">
                     Followups Generation Rules ({activeGuideMeta?.displayName || selectedGuide})
                   </h4>
                   <textarea
@@ -3072,7 +3072,7 @@ const AdminChatbotControl: React.FC<AdminChatbotControlProps> = ({
                 </section>
 
                 <section className="rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] p-5 sm:p-6 space-y-4">
-                  <h4 className="font-['Cormorant_Garamond',serif] text-lg font-medium text-[#3D3830]">
+                  <h4 className="font-cc-display text-lg font-medium text-[#3D3830]">
                     Deeper Analysis Grandmaster Rules ({activeGuideMeta?.displayName || selectedGuide})
                   </h4>
                   <textarea
@@ -3103,7 +3103,7 @@ const AdminChatbotControl: React.FC<AdminChatbotControlProps> = ({
                 <section className="rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] p-5 sm:p-6 space-y-4">
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
-                      <h3 className="font-['Cormorant_Garamond',serif] text-xl font-medium text-[#3D3830]">
+                      <h3 className="font-cc-display text-xl font-medium text-[#3D3830]">
                         Underlying Engine Prompts, Laws &amp; Contracts
                       </h3>
                       <p className="text-xs text-[#8B8275] mt-0.5 max-w-2xl">
@@ -3483,7 +3483,7 @@ const AdminChatbotControl: React.FC<AdminChatbotControlProps> = ({
                 <section className="rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] p-5 sm:p-6 space-y-4">
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
-                      <h3 className="font-['Cormorant_Garamond',serif] text-xl font-medium text-[#3D3830]">
+                      <h3 className="font-cc-display text-xl font-medium text-[#3D3830]">
                         Canonical Playbooks ({canonicalPlaybooks.length}) &amp; Per-Playbook Overrides
                       </h3>
                       <p className="text-xs text-[#8B8275] mt-0.5">
@@ -3707,7 +3707,7 @@ const AdminChatbotControl: React.FC<AdminChatbotControlProps> = ({
               <div className="space-y-5">
                 <div className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] px-5 py-4">
                   <div>
-                    <h3 className="font-['Cormorant_Garamond',serif] text-xl font-medium text-[#3D3830]">
+                    <h3 className="font-cc-display text-xl font-medium text-[#3D3830]">
                       Active Files, Prompt Stack &amp; Override Manifest — {activeGuideMeta?.displayName || selectedGuide}
                     </h3>
                     <p className="text-xs text-[#8B8275] mt-0.5">
@@ -3756,7 +3756,7 @@ const AdminChatbotControl: React.FC<AdminChatbotControlProps> = ({
 
                     {/* Resolved Models Strip */}
                     <section className="rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] p-5 space-y-3">
-                      <h4 className="font-['Cormorant_Garamond',serif] text-lg font-medium text-[#3D3830]">
+                      <h4 className="font-cc-display text-lg font-medium text-[#3D3830]">
                         Resolved OpenRouter Models
                       </h4>
                       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
@@ -3791,7 +3791,7 @@ const AdminChatbotControl: React.FC<AdminChatbotControlProps> = ({
                     <section className="rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] p-5 space-y-3">
                       <div className="flex items-center gap-2">
                         <FileCode2 className="h-4 w-4 text-[#5C5449]" />
-                        <h4 className="font-['Cormorant_Garamond',serif] text-lg font-medium text-[#3D3830]">
+                        <h4 className="font-cc-display text-lg font-medium text-[#3D3830]">
                           Runtime Code Files Executed (Exact Order)
                         </h4>
                       </div>
@@ -3822,7 +3822,7 @@ const AdminChatbotControl: React.FC<AdminChatbotControlProps> = ({
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2">
                           <Layers className="h-4 w-4 text-[#5C5449]" />
-                          <h4 className="font-['Cormorant_Garamond',serif] text-lg font-medium text-[#3D3830]">
+                          <h4 className="font-cc-display text-lg font-medium text-[#3D3830]">
                             Prompt &amp; Rule Precedence Stack (Lowest → Highest)
                           </h4>
                         </div>
@@ -3913,7 +3913,7 @@ const AdminChatbotControl: React.FC<AdminChatbotControlProps> = ({
                     <section className="rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] p-5 space-y-3">
                       <div className="flex items-center gap-2">
                         <Database className="h-4 w-4 text-[#5C5449]" />
-                        <h4 className="font-['Cormorant_Garamond',serif] text-lg font-medium text-[#3D3830]">
+                        <h4 className="font-cc-display text-lg font-medium text-[#3D3830]">
                           Database Tables &amp; Linked Records
                         </h4>
                       </div>

@@ -194,7 +194,7 @@ const GovernanceLordshipMap: React.FC<GovernanceLordshipMapProps> = ({
             fontSize="9"
             fontWeight="700"
             fill="#8B8275"
-            fontFamily="Plus Jakarta Sans, sans-serif"
+            fontFamily="var(--cc-font-body)"
             letterSpacing="0.06em"
           >
             GOVERNORS (BHAVESHA)
@@ -205,7 +205,7 @@ const GovernanceLordshipMap: React.FC<GovernanceLordshipMapProps> = ({
             fontSize="9"
             fontWeight="700"
             fill="#8B8275"
-            fontFamily="Plus Jakarta Sans, sans-serif"
+            fontFamily="var(--cc-font-body)"
             letterSpacing="0.06em"
           >
             HOUSES · SAV
@@ -307,7 +307,7 @@ const GovernanceLordshipMap: React.FC<GovernanceLordshipMapProps> = ({
                   fontSize="11.5"
                   fontWeight="700"
                   fill={hub.isLagnesh ? '#F4EFE6' : '#3D3830'}
-                  fontFamily="Plus Jakarta Sans, sans-serif"
+                  fontFamily="var(--cc-font-body)"
                 >
                   {PLANET_GLYPHS[hub.planet] || '●'} {hub.planet}
                 </text>
@@ -316,7 +316,7 @@ const GovernanceLordshipMap: React.FC<GovernanceLordshipMapProps> = ({
                   y={py + 11}
                   fontSize="9"
                   fill={hub.isLagnesh ? '#B8965A' : '#8B8275'}
-                  fontFamily="Plus Jakarta Sans, sans-serif"
+                  fontFamily="var(--cc-font-body)"
                 >
                   {hub.badge}
                   {hub.placedInHouse ? ` · in H${hub.placedInHouse}` : ''}
@@ -397,7 +397,7 @@ const GovernanceLordshipMap: React.FC<GovernanceLordshipMapProps> = ({
                   fontSize="10.5"
                   fontWeight="700"
                   fill={house.isDusthana ? '#9E4438' : '#3D3830'}
-                  fontFamily="Plus Jakarta Sans, sans-serif"
+                  fontFamily="var(--cc-font-body)"
                 >
                   H{house.hNum}
                 </text>
@@ -406,7 +406,7 @@ const GovernanceLordshipMap: React.FC<GovernanceLordshipMapProps> = ({
                   y={hy + 3.2}
                   fontSize="9"
                   fill="#8B8275"
-                  fontFamily="Plus Jakarta Sans, sans-serif"
+                  fontFamily="var(--cc-font-body)"
                 >
                   {house.isDusthana
                     ? 'Dusthana'
@@ -424,7 +424,7 @@ const GovernanceLordshipMap: React.FC<GovernanceLordshipMapProps> = ({
                     fontSize="9.5"
                     fontWeight="600"
                     fill={house.sav >= 30 ? '#2D6A4F' : house.sav <= 23 ? '#9E4438' : '#5C5449'}
-                    fontFamily="Plus Jakarta Sans, sans-serif"
+                    fontFamily="var(--cc-font-body)"
                   >
                     {house.sav}p
                   </text>

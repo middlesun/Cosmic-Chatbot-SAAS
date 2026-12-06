@@ -929,7 +929,7 @@ const Home22CopyLandingPage: React.FC<Home22CopyLandingPageProps> = () => {
   };
 
   return (
-    <div className="min-h-screen bg-[#FAF7F2] text-[#3D3830] font-['Plus_Jakarta_Sans',sans-serif] selection:bg-[#EAE3D7] flex flex-col overflow-x-clip">
+    <div className="min-h-screen bg-[#FAF7F2] text-[#3D3830] font-sans selection:bg-[#EAE3D7] flex flex-col overflow-x-clip">
       {/* Three-Zone Frosted Top Bar Contract */}
       <header className="fixed top-0 inset-x-0 z-40 w-full px-4 md:px-8 pt-4 animate-cc-slide-down">
         <div className="mx-auto max-w-7xl flex items-center justify-between gap-4 xl:gap-6 rounded-2xl bg-[#EAE3D7] px-5 py-3.5 border border-[#3D3830]/12 shadow-[0_10px_28px_-14px_rgba(61,56,48,0.18)]">
@@ -2094,7 +2094,7 @@ const Home22CopyLandingPage: React.FC<Home22CopyLandingPageProps> = () => {
                       key={metric.label}
                       className="rounded-2xl border border-white/10 bg-white/[0.04] px-5 py-4 space-y-1"
                     >
-                      <p className="font-['DM_Sans',sans-serif] text-2xl sm:text-3xl font-medium text-[#C9A769] tabular-nums">
+                      <p className="font-mono text-2xl sm:text-3xl font-medium text-[#C9A769] tabular-nums">
                         {metric.value}
                       </p>
                       <p className="text-xs sm:text-sm text-[#D2CBC0]">{metric.label}</p>

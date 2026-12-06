@@ -616,7 +616,7 @@ const MiniAppRunner: React.FC = () => {
   if (!appDef) {
     return (
       <div className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/10 p-10 text-center space-y-4">
-        <h1 className="font-serif text-3xl text-[#3D3830]">App not found</h1>
+        <h1 className="font-cc-display text-3xl text-[#3D3830]">App not found</h1>
         <p className="text-sm text-[#5C5449]">
           This tool is either unavailable or its link has changed.
         </p>
@@ -663,7 +663,7 @@ const MiniAppRunner: React.FC = () => {
             <p className="text-xs text-[#8B8275]">
               {appDef.categoryLabel} · {appDef.tagline}
             </p>
-            <h1 className="font-serif text-3xl md:text-4xl font-medium text-[#3D3830] tracking-tight">
+            <h1 className="font-cc-display text-3xl md:text-4xl font-semibold text-[#3D3830] tracking-[-0.025em]">
               {appDef.title}
             </h1>
           </div>
@@ -708,7 +708,7 @@ const MiniAppRunner: React.FC = () => {
           <div className="mx-auto h-12 w-12 rounded-2xl bg-[#F1ECE3] flex items-center justify-center text-[#8B7355]">
             {renderMiniAppIcon(appDef.iconKey, 'h-5 w-5')}
           </div>
-          <h2 className="font-serif text-2xl md:text-3xl font-medium text-[#3D3830]">
+          <h2 className="font-cc-display text-2xl md:text-3xl font-medium text-[#3D3830]">
             Add Birth Details to Personalize {appDef.title}
           </h2>
           <p className="text-sm text-[#5C5449] max-w-md mx-auto leading-relaxed">
@@ -747,7 +747,7 @@ const MiniAppRunner: React.FC = () => {
                       </>
                     )}
                   </div>
-                  <h2 className="font-serif text-2xl md:text-3xl font-medium text-[#3D3830]">
+                  <h2 className="font-cc-display text-2xl md:text-3xl font-medium text-[#3D3830]">
                     Ready to generate your {appDef.title}
                   </h2>
                   <p className="text-sm text-[#5C5449] leading-relaxed max-w-2xl">
@@ -801,7 +801,7 @@ const MiniAppRunner: React.FC = () => {
               {/* Focused Sub-Topic Cards */}
               <div className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/10 p-6 space-y-4">
                 <div>
-                  <h2 className="font-serif text-2xl font-medium text-[#3D3830]">
+                  <h2 className="font-cc-display text-2xl font-medium text-[#3D3830]">
                     {activeDomain.title}
                   </h2>
                   <p className="text-xs text-[#5C5449] mt-0.5">{activeDomain.subtitle}</p>
@@ -847,7 +847,7 @@ const MiniAppRunner: React.FC = () => {
                 <div className="space-y-5">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
-                      <h2 className="font-serif text-2xl font-medium text-[#3D3830]">
+                      <h2 className="font-cc-display text-2xl font-medium text-[#3D3830]">
                         Who would you like to compare with?
                       </h2>
                       <p className="text-xs text-[#5C5449] mt-0.5">
@@ -964,7 +964,7 @@ const MiniAppRunner: React.FC = () => {
               {appDef.slug === 'dream-interpreter' && (
                 <div className="space-y-4">
                   <div>
-                    <h2 className="font-serif text-2xl font-medium text-[#3D3830]">
+                    <h2 className="font-cc-display text-2xl font-medium text-[#3D3830]">
                       Describe the dream while it is fresh
                     </h2>
                     <p className="text-xs text-[#5C5449] mt-0.5">
@@ -1015,7 +1015,7 @@ const MiniAppRunner: React.FC = () => {
               {appDef.slug === 'affirmations-generator' && (
                 <div className="space-y-4">
                   <div>
-                    <h2 className="font-serif text-2xl font-medium text-[#3D3830]">
+                    <h2 className="font-cc-display text-2xl font-medium text-[#3D3830]">
                       What are you navigating right now?
                     </h2>
                     <p className="text-xs text-[#5C5449] mt-0.5">
@@ -1068,7 +1068,7 @@ const MiniAppRunner: React.FC = () => {
               {appDef.slug === 'salary-negotiator' && (
                 <div className="space-y-4">
                   <div>
-                    <h2 className="font-serif text-2xl font-medium text-[#3D3830]">
+                    <h2 className="font-cc-display text-2xl font-medium text-[#3D3830]">
                       Share your offer or compensation goal
                     </h2>
                     <p className="text-xs text-[#5C5449] mt-0.5">
@@ -1117,7 +1117,7 @@ const MiniAppRunner: React.FC = () => {
               {appDef.slug === 'birth-chart-matching' && (
                 <div className="space-y-5">
                   <div>
-                    <h2 className="font-serif text-2xl font-medium text-[#3D3830]">
+                    <h2 className="font-cc-display text-2xl font-medium text-[#3D3830]">
                       Compare two birth charts
                     </h2>
                     <p className="text-xs text-[#5C5449] mt-0.5">
@@ -1274,7 +1274,7 @@ const MiniAppRunner: React.FC = () => {
               {appDef.slug === 'breakup-clarity' && (
                 <div className="space-y-4">
                   <div>
-                    <h2 className="font-serif text-2xl font-medium text-[#3D3830]">
+                    <h2 className="font-cc-display text-2xl font-medium text-[#3D3830]">
                       Reflect calmly on what shifted
                     </h2>
                     <p className="text-xs text-[#5C5449] mt-0.5">
@@ -1331,7 +1331,7 @@ const MiniAppRunner: React.FC = () => {
               {appDef.slug === 'relationship-patterns' && (
                 <div className="space-y-4">
                   <div>
-                    <h2 className="font-serif text-2xl font-medium text-[#3D3830]">
+                    <h2 className="font-cc-display text-2xl font-medium text-[#3D3830]">
                       What pattern keeps showing up in love?
                     </h2>
                     <p className="text-xs text-[#5C5449] mt-0.5">
@@ -1386,7 +1386,7 @@ const MiniAppRunner: React.FC = () => {
               {appDef.slug === 'pet-bond' && (
                 <div className="space-y-4">
                   <div>
-                    <h2 className="font-serif text-2xl font-medium text-[#3D3830]">
+                    <h2 className="font-cc-display text-2xl font-medium text-[#3D3830]">
                       Tell us about your companion animal
                     </h2>
                     <p className="text-xs text-[#5C5449] mt-0.5">
@@ -1470,7 +1470,7 @@ const MiniAppRunner: React.FC = () => {
               {!BUILTIN_FORM_SLUGS.has(appDef.slug) && (
                 <div className="space-y-4">
                   <div>
-                    <h2 className="font-serif text-2xl font-medium text-[#3D3830]">
+                    <h2 className="font-cc-display text-2xl font-medium text-[#3D3830]">
                       {appDef.inputLabel || 'Share your question or context'}
                     </h2>
                     <p className="text-xs text-[#5C5449] mt-0.5">
@@ -1521,7 +1521,7 @@ const MiniAppRunner: React.FC = () => {
               {quizStep === 'select' && (
                 <div className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/10 p-6 md:p-8 space-y-5">
                   <div>
-                    <h2 className="font-serif text-2xl font-medium text-[#3D3830]">
+                    <h2 className="font-cc-display text-2xl font-medium text-[#3D3830]">
                       Choose a planet to assess
                     </h2>
                     <p className="text-xs text-[#5C5449] mt-1">
@@ -1538,7 +1538,7 @@ const MiniAppRunner: React.FC = () => {
                         onClick={() => void handleStartPlanetQuiz(planet)}
                         className="rounded-2xl bg-[#FAF7F2] border border-[#3D3830]/12 px-4 py-5 text-center hover:bg-[#F1ECE3] hover:border-[#3D3830]/25 transition-colors cursor-pointer disabled:opacity-55"
                       >
-                        <p className="font-serif text-xl font-medium text-[#3D3830]">{planet}</p>
+                        <p className="font-cc-display text-xl font-medium text-[#3D3830]">{planet}</p>
                         <p className="mt-1 text-[11px] text-[#8B8275]">5 questions</p>
                       </button>
                     ))}
@@ -1555,7 +1555,7 @@ const MiniAppRunner: React.FC = () => {
                         ? ` · Natal ${planetNatalMeta.sign} (House ${planetNatalMeta.house})`
                         : ''}
                     </span>
-                    <span className="font-['DM_Sans',sans-serif] tabular-nums">
+                    <span className="font-mono tabular-nums">
                       {quizAnswers.length + 1} / {quizQuestions.length}
                     </span>
                   </div>
@@ -1569,7 +1569,7 @@ const MiniAppRunner: React.FC = () => {
                     />
                   </div>
 
-                  <h3 className="font-serif text-2xl font-medium text-[#3D3830] leading-snug">
+                  <h3 className="font-cc-display text-2xl font-medium text-[#3D3830] leading-snug">
                     {quizQuestions[quizAnswers.length].question}
                   </h3>
 
@@ -1615,7 +1615,7 @@ const MiniAppRunner: React.FC = () => {
           {isLoading && (
             <section className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/10 p-8 md:p-10 flex flex-col items-center justify-center gap-3 text-center">
               <Loader2 className="h-6 w-6 text-[#B8965A] animate-spin" />
-              <p className="font-serif text-xl text-[#3D3830]">
+              <p className="font-cc-display text-xl text-[#3D3830]">
                 {appDef.slug === 'current-transits'
                   ? `Mapping current ${astrologyMode === 'western' ? 'Tropical' : 'Sidereal'} sky positions...`
                   : appDef.slug === 'numerology'
@@ -1636,7 +1636,7 @@ const MiniAppRunner: React.FC = () => {
                   <p className="text-xs text-[#F4EFE6]/65">{result.structured.eyebrow}</p>
                 )}
                 {result.structured.headline && (
-                  <h2 className="mt-1 font-serif text-2xl md:text-3xl font-medium text-[#F4EFE6]">
+                  <h2 className="mt-1 font-cc-display text-2xl md:text-3xl font-medium text-[#F4EFE6]">
                     {result.structured.headline}
                   </h2>
                 )}
@@ -1650,11 +1650,11 @@ const MiniAppRunner: React.FC = () => {
                       className="rounded-2xl bg-[#F4EFE6]/6 border border-[#F4EFE6]/10 px-4 py-3.5"
                     >
                       <p className="text-[11px] text-[#F4EFE6]/60">{m.label}</p>
-                      <p className="mt-1 font-['DM_Sans',sans-serif] tabular-nums text-base md:text-lg font-medium text-[#F4EFE6]">
+                      <p className="mt-1 font-mono tabular-nums text-base md:text-lg font-medium text-[#F4EFE6]">
                         {m.value}
                       </p>
                       {m.hint && (
-                        <p className="mt-0.5 text-[11px] text-[#B8965A] font-['DM_Sans',sans-serif] tabular-nums">
+                        <p className="mt-0.5 text-[11px] text-[#B8965A] font-mono tabular-nums">
                           {m.hint}
                         </p>
                       )}
@@ -1675,7 +1675,7 @@ const MiniAppRunner: React.FC = () => {
                         ))}
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-[#F4EFE6]/8 font-['DM_Sans',sans-serif] tabular-nums">
+                    <tbody className="divide-y divide-[#F4EFE6]/8 font-mono tabular-nums">
                       {result.structured.table.rows.map((row, rIdx) => (
                         <tr key={rIdx} className="hover:bg-[#F4EFE6]/5 transition-colors">
                           {row.map((cell, cIdx) => (
@@ -1797,22 +1797,22 @@ const MiniAppRunner: React.FC = () => {
                   remarkPlugins={[remarkGfm]}
                   components={{
                     h1: ({ children }) => (
-                      <h2 className="font-serif text-3xl font-medium text-[#3D3830] pt-2 pb-1 border-b border-[#3D3830]/10">
+                      <h2 className="font-cc-display text-3xl font-medium text-[#3D3830] pt-2 pb-1 border-b border-[#3D3830]/10">
                         {children}
                       </h2>
                     ),
                     h2: ({ children }) => (
-                      <h2 className="font-serif text-2xl md:text-3xl font-medium text-[#3D3830] pt-3">
+                      <h2 className="font-cc-display text-2xl md:text-3xl font-medium text-[#3D3830] pt-3">
                         {children}
                       </h2>
                     ),
                     h3: ({ children }) => (
-                      <h3 className="font-serif text-2xl font-medium text-[#3D3830] pt-4">
+                      <h3 className="font-cc-display text-2xl font-medium text-[#3D3830] pt-4">
                         {children}
                       </h3>
                     ),
                     h4: ({ children }) => (
-                      <h4 className="font-serif text-lg font-medium text-[#3D3830] pt-2">
+                      <h4 className="font-cc-display text-lg font-medium text-[#3D3830] pt-2">
                         {children}
                       </h4>
                     ),
@@ -1921,12 +1921,12 @@ const MiniAppRunner: React.FC = () => {
               <div className="flex items-center justify-between gap-3">
                 <div className="flex items-center gap-2">
                   <Clock className="h-4 w-4 text-[#8B7355]" />
-                  <h3 className="font-serif text-xl font-medium text-[#3D3830]">
+                  <h3 className="font-cc-display text-xl font-medium text-[#3D3830]">
                     Past Readings
                   </h3>
                 </div>
                 {pastReadings.length > 0 && (
-                  <span className="font-['DM_Sans',sans-serif] text-xs text-[#8B8275] tabular-nums">
+                  <span className="font-mono text-xs text-[#8B8275] tabular-nums">
                     {pastReadings.length} saved
                   </span>
                 )}

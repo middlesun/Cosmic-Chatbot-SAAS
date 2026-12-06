@@ -841,7 +841,7 @@ const PlatformShowcaseSection: React.FC<PlatformShowcaseSectionProps> = ({
                     </h3>
 
                     {activeItem.plainEnglishBridge && (
-                      <p className="font-['Cormorant_Garamond',Georgia,serif] italic text-[17px] sm:text-[18.5px] leading-[1.35] text-[#6E6254]">
+                      <p className="font-cc-display italic text-[17px] sm:text-[18.5px] leading-[1.35] text-[#6E6254]">
                         {activeItem.plainEnglishBridge}
                       </p>
                     )}
@@ -1061,7 +1061,7 @@ const PlatformShowcaseSection: React.FC<PlatformShowcaseSectionProps> = ({
                                   <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#8B7355]">
                                     {lq.category}
                                   </p>
-                                  <p className="font-['Cormorant_Garamond',Georgia,serif] italic text-[16.5px] leading-[1.35] text-[#3D3830]">
+                                  <p className="font-cc-display italic text-[16.5px] leading-[1.35] text-[#3D3830]">
                                     &ldquo;{lq.question}&rdquo;
                                   </p>
                                 </div>
@@ -1612,7 +1612,7 @@ const PlatformShowcaseSection: React.FC<PlatformShowcaseSectionProps> = ({
                           </div>
                         </div>
 
-                        <p className="font-['Cormorant_Garamond',Georgia,serif] italic text-[16px] leading-snug text-[#6E6254] px-1">
+                        <p className="font-cc-display italic text-[16px] leading-snug text-[#6E6254] px-1">
                           {activeItem.softwareComparison.philosophyFootnote}
                         </p>
                       </div>

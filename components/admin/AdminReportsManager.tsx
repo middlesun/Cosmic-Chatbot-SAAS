@@ -310,7 +310,7 @@ const AdminReportsManager: React.FC<AdminReportsManagerProps> = ({
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="font-serif text-2xl font-medium text-[#3D3830]">Reports manager</h2>
+          <h2 className="font-cc-display text-2xl font-medium text-[#3D3830]">Reports manager</h2>
           <p className="mt-1 text-xs text-[#5C5449]">
             Configure Deep Research PDF report offerings, credit prices, model overrides, and multi-pass prompt chains powered by your Prompt Library & Recipes.
           </p>
@@ -387,7 +387,7 @@ const AdminReportsManager: React.FC<AdminReportsManagerProps> = ({
         <div className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/12 p-5 sm:p-6 space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#3D3830]/10 pb-4">
             <div>
-              <h3 className="font-serif text-xl font-medium text-[#3D3830]">
+              <h3 className="font-cc-display text-xl font-medium text-[#3D3830]">
                 {isCreating ? 'New Deep Research Report' : name || 'Edit Report'}
               </h3>
               <p className="text-[11px] font-mono text-[#8B8275] mt-0.5">

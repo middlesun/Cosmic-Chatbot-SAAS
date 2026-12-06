@@ -55,7 +55,7 @@ const SharedReadingNotesModal: React.FC<SharedReadingNotesModalProps> = ({
             </div>
             <h2
               id="shared-reading-notes-title"
-              className="font-['Cormorant_Garamond',serif] text-2xl font-semibold text-[#3D3830]"
+              className="font-cc-display text-2xl font-semibold text-[#3D3830]"
             >
               Council reading notes
             </h2>
@@ -76,7 +76,7 @@ const SharedReadingNotesModal: React.FC<SharedReadingNotesModalProps> = ({
         <div className="flex-1 overflow-y-auto px-5 sm:px-6 py-4 space-y-3">
           {notes.length === 0 ? (
             <div className="rounded-2xl border border-[#3D3830]/10 bg-[#FDFBF7] p-6 text-center space-y-1.5">
-              <p className="font-serif text-lg text-[#3D3830]">No shared Council notes yet</p>
+              <p className="font-cc-display text-lg text-[#3D3830]">No shared Council notes yet</p>
               <p className="text-xs text-[#5C5449] leading-relaxed">
                 Tap &ldquo;Discuss with a {COMPANION_LABEL_SINGULAR}&rdquo; on any Astrology Council response—or save a Council note—to give your {COMPANION_LABEL_SINGULAR} this context automatically.
               </p>
@@ -96,7 +96,7 @@ const SharedReadingNotesModal: React.FC<SharedReadingNotesModalProps> = ({
                         {note.expert_label}
                         {note.profile_label ? ` · ${note.profile_label}` : ''}
                       </p>
-                      <h3 className="font-['Cormorant_Garamond',serif] text-lg font-semibold text-[#3D3830] leading-snug">
+                      <h3 className="font-cc-display text-lg font-semibold text-[#3D3830] leading-snug">
                         {note.title}
                       </h3>
                     </div>

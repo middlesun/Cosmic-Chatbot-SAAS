@@ -5129,7 +5129,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
                       shape="circle"
                     />
                     <div className="min-w-0 flex items-center gap-2">
-                      <h1 className="font-serif text-[15px] sm:text-base font-medium text-[#3D3830] truncate">
+                      <h1 className="font-cc-display text-[15px] sm:text-base font-medium text-[#3D3830] truncate">
                         <span className="font-semibold text-[#3D3830] group-hover:underline underline-offset-2">
                           {activeCompanionPersona.name}
                         </span>{' '}
@@ -5152,7 +5152,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
                 ) : (
                   <div className="flex items-center gap-2 min-w-0">
                     <HeartHandshake className="h-4 w-4 text-[#8B7355] shrink-0" />
-                    <h1 className="font-serif text-[15px] sm:text-base font-medium text-[#3D3830] truncate">
+                    <h1 className="font-cc-display text-[15px] sm:text-base font-medium text-[#3D3830] truncate">
                       <span className="font-semibold text-[#3D3830]">{COMPANION_LABEL_PLURAL}</span>{' '}
                       <span className="text-[#5C5449]">· Choose someone to talk to</span>
                     </h1>
@@ -5162,7 +5162,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
             ) : activePillar === 'clarity' ? (
               <div className="flex items-center gap-2 min-w-0 flex-1">
                 <Lightbulb className="h-4 w-4 text-[#B8965A] shrink-0" />
-                <h1 className="font-serif text-[15px] sm:text-base font-medium text-[#3D3830] truncate">
+                <h1 className="font-cc-display text-[15px] sm:text-base font-medium text-[#3D3830] truncate">
                   <span className="font-semibold text-[#3D3830]">Clarity</span>{' '}
                   <span className="text-[#5C5449]">(Off-record sidekick)</span>
                 </h1>
@@ -5177,7 +5177,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
                   aria-label="Switch conversations for this profile"
                   className="group inline-flex items-center gap-1 sm:gap-1.5 min-w-0 max-w-full rounded-xl px-1.5 sm:px-2 py-1 -ml-1.5 sm:-ml-2 hover:bg-[#F1ECE3]/80 transition-colors cursor-pointer text-left"
                 >
-                  <h1 className="font-serif text-[15px] sm:text-base font-medium text-[#3D3830] truncate min-w-0">
+                  <h1 className="font-cc-display text-[15px] sm:text-base font-medium text-[#3D3830] truncate min-w-0">
                     {(() => {
                       const councilName = resolveCouncilDisplayName(expertSlug, catalog);
                       const fallbackDisplay = `${headerProfileName} (${councilName})`;
@@ -5214,7 +5214,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
                       <span className="text-[11px] font-medium text-[#5C5449] truncate">
                         {headerProfileName} · Last chatted
                       </span>
-                      <span className="text-[10px] font-['DM_Sans',sans-serif] text-[#8B8275]">
+                      <span className="text-[10px] font-mono text-[#8B8275]">
                         {sameProfileConversations.length}
                       </span>
                     </div>
@@ -5245,7 +5245,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
                                 <p className="text-xs font-medium text-[#3D3830] truncate">
                                   {conv.title}
                                 </p>
-                                <p className="text-[10px] text-[#8B8275] font-['DM_Sans',sans-serif]">
+                                <p className="text-[10px] text-[#8B8275] font-mono">
                                   {formatLastChatted(conv.updated_at || conv.created_at)}
                                 </p>
                               </div>
@@ -5456,7 +5456,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
                   >
                     <BookOpen className="h-3.5 w-3.5 text-[#8B7355]" />
                     <span className="hidden md:inline">Council notes</span>
-                    <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10px] text-[#8B8275]">
+                    <span className="font-mono tabular-nums text-[10px] text-[#8B8275]">
                       {sharedReadingNotes.length}
                     </span>
                   </button>
@@ -5557,7 +5557,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
                     }`}
                   />
                   {askLaterItems.length > 0 && (
-                    <span className="font-['DM_Sans',sans-serif] text-[11px] tabular-nums font-medium text-[#3D3830]">
+                    <span className="font-mono text-[11px] tabular-nums font-medium text-[#3D3830]">
                       {askLaterItems.length}
                     </span>
                   )}
@@ -5730,7 +5730,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
             />
 
             {inChatQuery.trim() && (
-              <span className="text-[11px] font-['DM_Sans',sans-serif] tabular-nums text-[#8B8275] shrink-0">
+              <span className="text-[11px] font-mono tabular-nums text-[#8B8275] shrink-0">
                 {matchedMessageIds.length > 0
                   ? `${(activeMatchIdx % matchedMessageIds.length) + 1} of ${matchedMessageIds.length}`
                   : '0 matches'}

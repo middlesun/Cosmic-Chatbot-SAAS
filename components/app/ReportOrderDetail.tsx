@@ -254,7 +254,7 @@ const ReportOrderDetail: React.FC = () => {
           <span>Back to Reports</span>
         </Link>
 
-        <span className="text-xs font-['DM_Sans',sans-serif] tabular-nums text-[#8B8275]">
+        <span className="text-xs font-mono tabular-nums text-[#8B8275]">
           Order {order.id.slice(0, 8)} · ({modeTag}) · {order.credits_charged.toLocaleString()} Credits
         </span>
       </div>
@@ -268,7 +268,7 @@ const ReportOrderDetail: React.FC = () => {
               {profile ? ` · ${profile.name}` : ''}
               {` · (${modeTag})`}
             </p>
-            <h1 className="font-serif text-3xl md:text-4xl font-medium text-[#F4EFE6]">
+            <h1 className="font-cc-display text-3xl md:text-4xl font-semibold tracking-[-0.025em] text-[#F4EFE6]">
               {reportMeta?.name || `${modeTag} Research Dossier`}
             </h1>
             {profile && (
@@ -353,7 +353,7 @@ const ReportOrderDetail: React.FC = () => {
                     }`}
                   >
                     <div className="flex items-center justify-between mb-1">
-                      <span className="font-['DM_Sans',sans-serif] text-[10px]">
+                      <span className="font-mono text-[10px]">
                         0{idx + 1}
                       </span>
                       {isDone && <CheckCircle2 className="h-3.5 w-3.5 text-[#B8965A]" />}
@@ -404,17 +404,17 @@ const ReportOrderDetail: React.FC = () => {
             remarkPlugins={[remarkGfm]}
             components={{
               h1: ({ children }) => (
-                <h2 className="font-['Cormorant_Garamond',serif] text-3xl font-medium text-[#3D3830] pt-3 pb-1 border-b border-[#3D3830]/10">
+                <h2 className="font-cc-display text-3xl font-medium text-[#3D3830] pt-3 pb-1 border-b border-[#3D3830]/10">
                   {children}
                 </h2>
               ),
               h2: ({ children }) => (
-                <h3 className="font-['Cormorant_Garamond',serif] text-2xl font-medium text-[#3D3830] pt-4">
+                <h3 className="font-cc-display text-2xl font-medium text-[#3D3830] pt-4">
                   {children}
                 </h3>
               ),
               h3: ({ children }) => (
-                <h4 className="font-['Cormorant_Garamond',serif] text-xl font-medium text-[#3D3830] pt-2">
+                <h4 className="font-cc-display text-xl font-medium text-[#3D3830] pt-2">
                   {children}
                 </h4>
               ),

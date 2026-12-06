@@ -194,7 +194,7 @@ const IntelligenceHeaderBar: React.FC<IntelligenceHeaderBarProps> = ({
             className="hidden 2xl:inline-flex"
           >
             <span className={`inline-flex items-center gap-1.5 text-[11px] font-medium px-1.5 ${bridgeGlyph.cls}`}>
-              <span aria-hidden="true" className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif]">
+              <span aria-hidden="true" className="font-mono">
                 {bridgeGlyph.glyph}
               </span>
               <span>{bridgeGlyph.text}</span>
@@ -215,7 +215,7 @@ const IntelligenceHeaderBar: React.FC<IntelligenceHeaderBarProps> = ({
                   aria-label="Change font size"
                   className="inline-flex h-[44px] sm:h-[38px] px-2.5 items-center gap-1 rounded-xl border border-[#DED6C8] bg-[#FDFBF7] text-[#302E29] text-xs font-bold hover:border-[#A68B5E] transition-[border-color,box-shadow] duration-150 cursor-pointer active:scale-[0.985]"
                 >
-                  <span className="font-['Plus_Jakarta_Sans',sans-serif] text-sm font-extrabold tracking-tight">TT</span>
+                  <span className="font-sans text-sm font-extrabold tracking-tight">TT</span>
                   <span className="hidden md:inline text-[10px] text-[#716B60] uppercase">({fontSizeMode})</span>
                 </button>
               </Tooltip>

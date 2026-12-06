@@ -63,7 +63,7 @@ const SetPasswordModal: React.FC<SetPasswordModalProps> = ({ mode }) => {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#1F2229]/60 backdrop-blur-sm p-4 font-['Plus_Jakarta_Sans',sans-serif]"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#1F2229]/60 backdrop-blur-sm p-4 font-sans"
       role="dialog"
       aria-modal="true"
       aria-labelledby="set-password-title"
@@ -74,7 +74,7 @@ const SetPasswordModal: React.FC<SetPasswordModalProps> = ({ mode }) => {
             {done ? <CheckCircle2 className="h-5 w-5" /> : <Lock className="h-5 w-5" />}
           </div>
           <div>
-            <h2 id="set-password-title" className="font-serif text-2xl font-medium text-[#3D3830]">
+            <h2 id="set-password-title" className="font-cc-display text-2xl font-medium text-[#3D3830]">
               {mode === 'onboarding' ? 'Set Your Account Password' : 'Reset Your Password'}
             </h2>
             <p className="text-xs text-[#8B8275]">

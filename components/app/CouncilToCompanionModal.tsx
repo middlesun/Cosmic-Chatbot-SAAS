@@ -161,7 +161,7 @@ const CouncilToCompanionModal: React.FC<CouncilToCompanionModalProps> = ({
             </div>
             <h2
               id="handoff-modal-title"
-              className="font-['Cormorant_Garamond',serif] text-2xl font-semibold text-[#3D3830] leading-tight"
+              className="font-cc-display text-2xl font-semibold text-[#3D3830] leading-tight"
             >
               Talk through this reading with a {COMPANION_LABEL_SINGULAR}
             </h2>
@@ -191,7 +191,7 @@ const CouncilToCompanionModal: React.FC<CouncilToCompanionModalProps> = ({
               >
                 Reading note shared with your {COMPANION_LABEL_SINGULAR}
               </label>
-              <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10px] text-[#8B8275]">
+              <span className="font-mono tabular-nums text-[10px] text-[#8B8275]">
                 {summaryText.length}/1400
               </span>
             </div>
@@ -303,7 +303,7 @@ const CouncilToCompanionModal: React.FC<CouncilToCompanionModalProps> = ({
                       />
                       <div className="min-w-0 flex-1 space-y-0.5">
                         <div className="flex items-center justify-between gap-1.5">
-                          <span className="font-['Cormorant_Garamond',serif] text-base font-semibold text-[#3D3830] truncate">
+                          <span className="font-cc-display text-base font-semibold text-[#3D3830] truncate">
                             {card.name}
                           </span>
                           <span className="text-[10px] font-medium text-[#8B8275] shrink-0">

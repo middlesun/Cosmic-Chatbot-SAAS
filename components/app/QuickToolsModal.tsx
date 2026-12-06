@@ -104,7 +104,7 @@ const QuickToolsModal: React.FC<QuickToolsModalProps> = ({
       <div className="w-full max-w-2xl rounded-3xl bg-[#FAF7F2] border border-[#3D3830]/15 shadow-2xl overflow-hidden">
         <div className="flex items-center justify-between px-6 py-4 border-b border-[#3D3830]/10 bg-[#F1ECE3]">
           <div>
-            <h3 className="font-serif text-2xl font-medium text-[#3D3830]">
+            <h3 className="font-cc-display text-2xl font-medium text-[#3D3830]">
               Consultation Prompt Studio
             </h3>
             <p className="text-xs text-[#5C5449]">
@@ -237,7 +237,7 @@ const QuickToolsModal: React.FC<QuickToolsModalProps> = ({
                   className="flex items-start justify-between gap-3 rounded-2xl bg-[#FDFBF7] border border-[#3D3830]/10 p-3.5"
                 >
                   <p className="text-xs text-[#3D3830] leading-relaxed">
-                    <span className="font-['DM_Sans',sans-serif] text-[#8B8275] mr-2">
+                    <span className="font-mono text-[#8B8275] mr-2">
                       0{idx + 1}
                     </span>
                     {item}

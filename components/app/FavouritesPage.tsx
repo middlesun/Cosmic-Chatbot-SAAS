@@ -363,7 +363,7 @@ const FavouritesPage: React.FC = () => {
         {/* Header */}
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
           <div>
-            <h1 className="font-serif text-3xl sm:text-4xl font-medium text-[#3D3830] tracking-tight">
+            <h1 className="font-cc-display text-3xl sm:text-4xl font-semibold text-[#3D3830] tracking-[-0.025em]">
               Favourites
             </h1>
             <p className="mt-1 text-sm text-[#5C5449]">
@@ -413,7 +413,7 @@ const FavouritesPage: React.FC = () => {
               >
                 <span>{t.label}</span>
                 <span
-                  className={`font-['DM_Sans',sans-serif] text-[11px] tabular-nums ${
+                  className={`font-mono text-[11px] tabular-nums ${
                     active ? 'text-[#FAF7F2]/80' : 'text-[#8B8275]'
                   }`}
                 >
@@ -435,7 +435,7 @@ const FavouritesPage: React.FC = () => {
               <Star className="h-5 w-5" />
             </div>
             <div className="space-y-1">
-              <h2 className="font-serif text-xl font-medium text-[#3D3830]">
+              <h2 className="font-cc-display text-xl font-medium text-[#3D3830]">
                 {totalCount === 0 ? 'No favourites yet' : 'No matching favourites'}
               </h2>
               <p className="text-xs text-[#8B8275] max-w-sm mx-auto leading-relaxed">
@@ -481,7 +481,7 @@ const FavouritesPage: React.FC = () => {
                           <span className="text-[11px] font-medium text-[#8B7355]">
                             {app.category}
                           </span>
-                          <h3 className="mt-0.5 font-serif text-lg font-medium text-[#3D3830] truncate">
+                          <h3 className="mt-0.5 font-cc-display text-lg font-medium text-[#3D3830] truncate">
                             {app.title}
                           </h3>
                           <p className="mt-1 text-xs text-[#5C5449] line-clamp-2">
@@ -528,7 +528,7 @@ const FavouritesPage: React.FC = () => {
                           <span className="text-[11px] font-medium text-[#8B7355]">
                             {rep.category}
                           </span>
-                          <h3 className="mt-0.5 font-serif text-lg font-medium text-[#3D3830] truncate">
+                          <h3 className="mt-0.5 font-cc-display text-lg font-medium text-[#3D3830] truncate">
                             {rep.name}
                           </h3>
                           <p className="mt-1 text-xs text-[#5C5449] line-clamp-2">
@@ -552,7 +552,7 @@ const FavouritesPage: React.FC = () => {
                           <span>View in Reports</span>
                           <ArrowUpRight className="h-3.5 w-3.5" />
                         </Link>
-                        <span className="font-['DM_Sans',sans-serif] text-[11px] tabular-nums text-[#8B8275]">
+                        <span className="font-mono text-[11px] tabular-nums text-[#8B8275]">
                           {rep.price_credits.toLocaleString()} credits
                         </span>
                       </div>
@@ -591,11 +591,11 @@ const FavouritesPage: React.FC = () => {
                         </div>
                         <Link
                           to={`/app/chat/${conv.id}`}
-                          className="block font-serif text-lg font-medium text-[#3D3830] hover:text-[#8B7355] truncate"
+                          className="block font-cc-display text-lg font-medium text-[#3D3830] hover:text-[#8B7355] truncate"
                         >
                           {conv.title}
                         </Link>
-                        <p className="font-['DM_Sans',sans-serif] text-[11px] tabular-nums text-[#8B8275]">
+                        <p className="font-mono text-[11px] tabular-nums text-[#8B8275]">
                           Updated {formatDateShort(conv.updated_at)}
                         </p>
                       </div>
@@ -655,7 +655,7 @@ const FavouritesPage: React.FC = () => {
                         </button>
                       </div>
                       <div className="flex items-center justify-between gap-2 text-[11px] text-[#8B8275]">
-                        <span className="font-['DM_Sans',sans-serif] tabular-nums">
+                        <span className="font-mono tabular-nums">
                           {formatDateShort(msg.created_at)}
                         </span>
                         <Link
@@ -687,13 +687,13 @@ const FavouritesPage: React.FC = () => {
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
-                          <h3 className="font-serif text-lg font-medium text-[#3D3830] truncate">
+                          <h3 className="font-cc-display text-lg font-medium text-[#3D3830] truncate">
                             {prof.display_label}
                           </h3>
                           <p className="mt-0.5 text-xs text-[#5C5449] truncate">
                             {prof.birth_city}, {prof.birth_country}
                           </p>
-                          <p className="mt-0.5 font-['DM_Sans',sans-serif] text-[11px] tabular-nums text-[#8B8275]">
+                          <p className="mt-0.5 font-mono text-[11px] tabular-nums text-[#8B8275]">
                             {prof.birth_date}
                           </p>
                           {prof.tags.length > 0 && (

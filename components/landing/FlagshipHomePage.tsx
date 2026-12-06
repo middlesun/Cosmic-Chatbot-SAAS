@@ -648,14 +648,14 @@ const FlagshipHomePage: React.FC = () => {
   const isDarkHero = activeBackdrop.tone === 'dark';
 
   return (
-    <div className="min-h-screen bg-[#FAF7F2] text-[#3D3830] font-['Plus_Jakarta_Sans',sans-serif] selection:bg-[#EAE3D7] flex flex-col overflow-x-clip">
+    <div className="min-h-screen bg-[#FAF7F2] text-[#3D3830] font-sans selection:bg-[#EAE3D7] flex flex-col overflow-x-clip">
       {/* Three-Zone Frosted Top Bar */}
       <header className="fixed top-0 inset-x-0 z-40 w-full px-4 md:px-8 pt-3.5 sm:pt-4 animate-cc-slide-down">
         <div className="mx-auto max-w-7xl flex items-center justify-between gap-6 rounded-2xl bg-[#EAE3D7]/95 backdrop-blur-xl px-5 py-3 border border-[#3D3830]/15 shadow-[0_8px_28px_-10px_rgba(61,56,48,0.14)]">
           <Link
             to="/"
             onClick={scrollToHome}
-            className="font-['Cormorant_Garamond',serif] text-xl font-medium tracking-tight text-[#3D3830] whitespace-nowrap shrink-0 transition-opacity duration-200 hover:opacity-80"
+            className="font-cc-display text-xl font-medium tracking-tight text-[#3D3830] whitespace-nowrap shrink-0 transition-opacity duration-200 hover:opacity-80"
           >
             Cosmic Council
           </Link>
@@ -855,7 +855,7 @@ const FlagshipHomePage: React.FC = () => {
           <div className="relative z-10 mx-auto w-full max-w-7xl px-5 sm:px-8 pt-28 sm:pt-36 md:pt-40 pb-10 sm:pb-14">
             <div className="max-w-[40rem] space-y-6 sm:space-y-7 animate-cc-slide-up">
               <h1
-                className={`font-['Cormorant_Garamond',serif] text-[clamp(2.65rem,6vw,4.9rem)] font-medium leading-[1.02] tracking-[-0.02em] ${
+                className={`font-cc-display text-[clamp(2.65rem,6vw,4.9rem)] font-medium leading-[1.02] tracking-[-0.02em] ${
                   isDarkHero ? 'text-[#FAF7F2]' : 'text-[#26201A]'
                 }`}
                 style={{ textWrap: 'balance' }}
@@ -928,7 +928,7 @@ const FlagshipHomePage: React.FC = () => {
                   className="group text-left rounded-2xl border border-[#3D3830]/10 bg-[#FDFBF7] px-4 py-4 sm:px-5 sm:py-4 hover:border-[#3D3830]/28 hover:bg-[#F4EFE6]/70 transition-all duration-200 cursor-pointer flex flex-col justify-between"
                 >
                   <div className="flex items-start justify-between gap-2">
-                    <span className="font-['Cormorant_Garamond',serif] text-lg sm:text-xl font-medium text-[#3D3830] leading-tight">
+                    <span className="font-cc-display text-lg sm:text-xl font-medium text-[#3D3830] leading-tight">
                       {pillar.title}
                     </span>
                     <ArrowRight className="h-3.5 w-3.5 shrink-0 mt-1 text-[#8B8275] transition-transform duration-200 group-hover:translate-x-0.5 group-hover:text-[#3D3830]" />
@@ -952,13 +952,13 @@ const FlagshipHomePage: React.FC = () => {
             <EditorialReveal>
               <div className="max-w-3xl space-y-4 text-left">
                 <h2
-                  className="font-['Cormorant_Garamond',serif] text-[clamp(2.5rem,5.4vw,4.35rem)] font-medium leading-[1.02] tracking-tight text-[#3D3830]"
+                  className="font-cc-display text-[clamp(2.5rem,5.4vw,4.35rem)] font-medium leading-[1.02] tracking-tight text-[#3D3830]"
                   style={{ textWrap: 'balance' }}
                 >
                   Deep Birth Chart Analysis
                 </h2>
                 <p
-                  className="font-['Cormorant_Garamond',serif] text-xl sm:text-3xl font-medium leading-[1.2] text-[#5C5449]"
+                  className="font-cc-display text-xl sm:text-3xl font-medium leading-[1.2] text-[#5C5449]"
                   style={{ textWrap: 'balance' }}
                 >
                   {BIRTHCHART_CONTENT.headline}
@@ -975,11 +975,11 @@ const FlagshipHomePage: React.FC = () => {
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[#3D3830]/10">
                   <div>
                     <p className="text-xs font-medium text-[#6B5A45]">Interactive Birth Chart Engine</p>
-                    <p className="font-['Cormorant_Garamond',serif] text-xl sm:text-2xl font-medium text-[#3D3830]">
+                    <p className="font-cc-display text-xl sm:text-2xl font-medium text-[#3D3830]">
                       Explore multi-layer Vedic &amp; Western calculations live
                     </p>
                   </div>
-                  <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-xs text-[#6B6256]">
+                  <p className="font-mono tabular-nums text-xs text-[#6B6256]">
                     D1 · D9 · D10 · Shadbala · KP · Jaimini · Transits
                   </p>
                 </div>
@@ -1053,7 +1053,7 @@ const FlagshipHomePage: React.FC = () => {
                 <div className="lg:col-span-5 space-y-5 lg:sticky lg:top-28">
                   <div className="h-px w-12 bg-[#B8965A]" aria-hidden="true" />
                   <h3
-                    className="font-['Cormorant_Garamond',serif] text-[clamp(2rem,3.6vw,3rem)] font-medium leading-[1.08] text-[#F4EFE6]"
+                    className="font-cc-display text-[clamp(2rem,3.6vw,3rem)] font-medium leading-[1.08] text-[#F4EFE6]"
                     style={{ textWrap: 'balance' }}
                   >
                     {BIRTHCHART_CONTENT.depthHeading}
@@ -1097,7 +1097,7 @@ const FlagshipHomePage: React.FC = () => {
             <EditorialReveal>
               <div className="max-w-3xl space-y-4 text-left">
                 <h2
-                  className="font-['Cormorant_Garamond',serif] text-[clamp(2.5rem,5.4vw,4.35rem)] font-medium leading-[1.02] tracking-tight text-[#3D3830]"
+                  className="font-cc-display text-[clamp(2.5rem,5.4vw,4.35rem)] font-medium leading-[1.02] tracking-tight text-[#3D3830]"
                   style={{ textWrap: 'balance' }}
                 >
                   One-on-One Consultation
@@ -1158,7 +1158,7 @@ const FlagshipHomePage: React.FC = () => {
                     </div>
                     <div className="flex items-end justify-between gap-3 px-1">
                       <div>
-                        <p className="font-['Cormorant_Garamond',serif] text-2xl sm:text-3xl font-medium text-[#3D3830] leading-tight">
+                        <p className="font-cc-display text-2xl sm:text-3xl font-medium text-[#3D3830] leading-tight">
                           {activeConsultation.companionName}
                         </p>
                         <p className="text-xs sm:text-sm text-[#6B6256] mt-0.5">
@@ -1181,7 +1181,7 @@ const FlagshipHomePage: React.FC = () => {
                       <p className="text-xs font-medium text-[#8B8275]">
                         {activeConsultation.situationLabel}
                       </p>
-                      <h3 className="font-['Cormorant_Garamond',serif] text-2xl sm:text-3xl font-medium text-[#3D3830] leading-snug">
+                      <h3 className="font-cc-display text-2xl sm:text-3xl font-medium text-[#3D3830] leading-snug">
                         {activeConsultation.heading}
                       </h3>
                     </div>
@@ -1281,7 +1281,7 @@ const FlagshipHomePage: React.FC = () => {
             <EditorialReveal>
               <div className="max-w-3xl space-y-4 text-left">
                 <h2
-                  className="font-['Cormorant_Garamond',serif] text-[clamp(2.5rem,5.4vw,4.35rem)] font-medium leading-[1.02] tracking-tight text-[#343A32]"
+                  className="font-cc-display text-[clamp(2.5rem,5.4vw,4.35rem)] font-medium leading-[1.02] tracking-tight text-[#343A32]"
                   style={{ textWrap: 'balance' }}
                 >
                   Strategic Guidance
@@ -1336,7 +1336,7 @@ const FlagshipHomePage: React.FC = () => {
                       <p className="text-xs font-medium text-[#4B5847]">
                         {activeGuidance.situationLabel} · {activeGuidance.companionRole}
                       </p>
-                      <h4 className="font-['Cormorant_Garamond',serif] text-2xl sm:text-3xl font-medium text-[#343A32] leading-snug">
+                      <h4 className="font-cc-display text-2xl sm:text-3xl font-medium text-[#343A32] leading-snug">
                         {activeGuidance.heading}
                       </h4>
                     </div>
@@ -1402,7 +1402,7 @@ const FlagshipHomePage: React.FC = () => {
                     </div>
                     <div className="flex items-end justify-between gap-3 px-1">
                       <div>
-                        <p className="font-['Cormorant_Garamond',serif] text-2xl sm:text-3xl font-medium text-[#343A32] leading-tight">
+                        <p className="font-cc-display text-2xl sm:text-3xl font-medium text-[#343A32] leading-tight">
                           {activeGuidance.companionName}
                         </p>
                         <p className="text-xs sm:text-sm text-[#4E574B] mt-0.5">
@@ -1483,7 +1483,7 @@ const FlagshipHomePage: React.FC = () => {
             <EditorialReveal>
               <div className="max-w-3xl space-y-4 text-left">
                 <h2
-                  className="font-['Cormorant_Garamond',serif] text-[clamp(2.5rem,5.4vw,4.35rem)] font-medium leading-[1.02] tracking-tight text-[#3D342E]"
+                  className="font-cc-display text-[clamp(2.5rem,5.4vw,4.35rem)] font-medium leading-[1.02] tracking-tight text-[#3D342E]"
                   style={{ textWrap: 'balance' }}
                 >
                   Emotional Support
@@ -1561,7 +1561,7 @@ const FlagshipHomePage: React.FC = () => {
                     </div>
                     <div className="flex items-end justify-between gap-3 px-1">
                       <div>
-                        <p className="font-['Cormorant_Garamond',serif] text-2xl sm:text-3xl font-medium text-[#3D342E] leading-tight">
+                        <p className="font-cc-display text-2xl sm:text-3xl font-medium text-[#3D342E] leading-tight">
                           {activeSupport.companionName}
                         </p>
                         <p className="text-xs sm:text-sm text-[#7A6659] mt-0.5">
@@ -1584,7 +1584,7 @@ const FlagshipHomePage: React.FC = () => {
                       <p className="text-xs font-medium text-[#7A6659]">
                         {activeSupport.situationLabel}
                       </p>
-                      <h3 className="font-['Cormorant_Garamond',serif] text-2xl sm:text-3xl font-medium text-[#3D342E] leading-snug">
+                      <h3 className="font-cc-display text-2xl sm:text-3xl font-medium text-[#3D342E] leading-snug">
                         {activeSupport.heading}
                       </h3>
                     </div>
@@ -1680,7 +1680,7 @@ const FlagshipHomePage: React.FC = () => {
       <footer className="border-t border-[#3D3830]/10 bg-[#EFE7DD] py-9">
         <div className="mx-auto max-w-7xl px-5 sm:px-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#5C5449]">
           <div className="flex flex-wrap items-center gap-3">
-            <span className="font-['Cormorant_Garamond',serif] text-lg font-medium text-[#3D3830]">
+            <span className="font-cc-display text-lg font-medium text-[#3D3830]">
               Cosmic Council
             </span>
             <span aria-hidden="true">·</span>

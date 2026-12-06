@@ -237,7 +237,7 @@ const ChatSettingsModal: React.FC<ChatSettingsModalProps> = ({
       >
         <div className="flex items-center justify-between px-6 py-4 bg-[#F1ECE3] border-b border-[#3D3830]/10">
           <div>
-            <h2 className="font-serif text-2xl font-medium text-[#3D3830]">
+            <h2 className="font-cc-display text-2xl font-medium text-[#3D3830]">
               Chat Settings
             </h2>
             <p className="text-[11px] text-[#8B8275]">

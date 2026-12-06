@@ -193,7 +193,7 @@ const RichMarkdownEditor: React.FC<RichMarkdownEditorProps> = ({
       ) : (
         <div className="min-h-[140px] max-h-72 overflow-y-auto bg-[#FDFBF7] p-4 text-xs text-[#5C5449] leading-relaxed">
           {value.trim() ? (
-            <div className="cc-markdown space-y-2.5 [&_h1]:font-serif [&_h1]:text-xl [&_h1]:text-[#3D3830] [&_h2]:font-serif [&_h2]:text-lg [&_h2]:text-[#3D3830] [&_h2]:mt-3 [&_h3]:font-medium [&_h3]:text-[#3D3830] [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_blockquote]:border-l-2 [&_blockquote]:border-[#B8965A] [&_blockquote]:pl-3 [&_blockquote]:italic [&_strong]:text-[#3D3830]">
+            <div className="cc-markdown space-y-2.5 [&_h1]:font-cc-display [&_h1]:text-xl [&_h1]:text-[#3D3830] [&_h2]:font-cc-display [&_h2]:text-lg [&_h2]:text-[#3D3830] [&_h2]:mt-3 [&_h3]:font-medium [&_h3]:text-[#3D3830] [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_blockquote]:border-l-2 [&_blockquote]:border-[#B8965A] [&_blockquote]:pl-3 [&_blockquote]:italic [&_strong]:text-[#3D3830]">
               <ReactMarkdown remarkPlugins={[remarkGfm]}>{value}</ReactMarkdown>
             </div>
           ) : (

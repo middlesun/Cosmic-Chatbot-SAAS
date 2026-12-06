@@ -873,7 +873,7 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
         {/* Observatory Warm Obsidian Header (Level 1 Anchor) */}
         <div className="flex items-start justify-between gap-3 bg-gradient-to-br from-[#25221E] to-[#2F2B26] px-4 py-3.5 sm:px-5 text-[#F4EFE6]">
           <div className="min-w-0 flex-1 space-y-1">
-            <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10px] font-semibold uppercase tracking-wider text-[#B8965A] truncate">
+            <p className="font-sans tabular-nums text-[10px] font-semibold uppercase tracking-wider text-[#B8965A] truncate">
               {formatEntityRefHeading(activeRef, isLabMode)}
             </p>
             <h2 className="ci-display text-xl font-semibold tracking-tight text-[#F4EFE6] leading-snug">
@@ -990,7 +990,7 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
                 {data && (
                   <div className="flex flex-wrap items-center justify-between gap-2 pb-1">
                     <EpistemicBadgeInline envelope={data.epistemic} isLabMode={isLabMode} />
-                    <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10px] text-[#716B60]">
+                    <span className="font-sans tabular-nums text-[10px] text-[#716B60]">
                       {formatMeasurementState(data.metricDefinition.measurementState, isLabMode)} ·{' '}
                       {formatTrustCeiling(data.metricDefinition.trustCeiling, isLabMode)}
                     </span>
@@ -1248,7 +1248,7 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
                             key={`occ-${h}`}
                             type="button"
                             onClick={() => onInspectEntity(`house:${h}`)}
-                            className="rounded-md bg-[#477D64]/15 px-2 py-1 font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10.5px] font-semibold text-[#2F5946] cursor-pointer"
+                            className="rounded-md bg-[#477D64]/15 px-2 py-1 font-sans tabular-nums text-[10.5px] font-semibold text-[#2F5946] cursor-pointer"
                           >
                             O · H{h}
                           </button>
@@ -1268,7 +1268,7 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
                             key={`asp-${h}`}
                             type="button"
                             onClick={() => onInspectEntity(`house:${h}`)}
-                            className="rounded-md bg-[#B8965A]/20 px-2 py-1 font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10.5px] font-semibold text-[#8B6B35] cursor-pointer"
+                            className="rounded-md bg-[#B8965A]/20 px-2 py-1 font-sans tabular-nums text-[10.5px] font-semibold text-[#8B6B35] cursor-pointer"
                           >
                             A · H{h}
                           </button>
@@ -1290,7 +1290,7 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
                             <span className="font-medium capitalize text-[#302E29]">
                               {humanize(dm.domain)}
                             </span>
-                            <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10.5px] text-[#716B60] capitalize">
+                            <span className="font-sans tabular-nums text-[10.5px] text-[#716B60] capitalize">
                               {humanize(dm.deliverabilityStatus)}
                             </span>
                           </button>
@@ -1325,7 +1325,7 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
                             key={hn}
                             type="button"
                             onClick={() => onInspectEntity(`house:${hn}`)}
-                            className="rounded-md border border-[#DED6C8] bg-[#FDFBF7] px-2 py-0.5 font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10.5px] text-[#302E29] hover:border-[#B8965A] cursor-pointer"
+                            className="rounded-md border border-[#DED6C8] bg-[#FDFBF7] px-2 py-0.5 font-sans tabular-nums text-[10.5px] text-[#302E29] hover:border-[#B8965A] cursor-pointer"
                           >
                             H{hn}
                           </button>
@@ -1375,7 +1375,7 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
                           <span className="font-semibold text-[#477D64]">
                             ✦ {String(y.name)}
                           </span>
-                          <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10px] uppercase text-[#716B60]">
+                          <span className="font-sans tabular-nums text-[10px] uppercase text-[#716B60]">
                             {humanize(y.qualificationState)}
                           </span>
                         </div>
@@ -1399,7 +1399,7 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
                           <span className="font-semibold text-[#A65349]">
                             ◐ {String(d.name)}
                           </span>
-                          <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10px] uppercase text-[#716B60]">
+                          <span className="font-sans tabular-nums text-[10px] uppercase text-[#716B60]">
                             {humanize(d.residualStatus || d.qualificationState)}
                           </span>
                         </div>
@@ -1428,7 +1428,7 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
                   {hydrated.activeDasha.mahadashaLord && (
                     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DED6C8] pb-2">
                       <span className="text-[#716B60]">Active Vimshottari Window</span>
-                      <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[11px] font-semibold text-[#302E29]">
+                      <span className="font-sans tabular-nums text-[11px] font-semibold text-[#302E29]">
                         {String(hydrated.activeDasha.mahadashaLord)} MD ·{' '}
                         {String(hydrated.activeDasha.antardashaLord || '—')} AD
                         {hydrated.activeDasha.pratyantardashaLord
@@ -1499,7 +1499,7 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
                             <p className="text-[11px] text-[#5C5449]">
                               {capitalizeSentence(humanizeCopyText(ev.valueSummary, isLabMode))}
                             </p>
-                            <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10px] text-[#8B8275]">
+                            <p className="font-sans tabular-nums text-[10px] text-[#8B8275]">
                               {formatSourceDataset(ev.sourceDataset, isLabMode)} ·{' '}
                               {formatTrustCeiling(ev.trust, isLabMode)}
                             </p>

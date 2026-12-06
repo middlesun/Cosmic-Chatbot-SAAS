@@ -314,7 +314,7 @@ const AdminAiSettings: React.FC<AdminAiSettingsProps> = ({
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="font-serif text-2xl font-medium text-[#3D3830]">AI settings</h2>
+          <h2 className="font-cc-display text-2xl font-medium text-[#3D3830]">AI settings</h2>
           <p className="mt-1 text-xs text-[#5C5449]">
             Manage your OpenRouter API key, choose active consultation & utility models, register custom models, and tune token budgets.
           </p>

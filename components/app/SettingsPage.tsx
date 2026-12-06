@@ -133,7 +133,7 @@ const SettingsPage: React.FC = () => {
         <p className="text-xs text-[#8B8275] mb-2">
           Account & Consultation Preferences
         </p>
-        <h1 className="font-serif text-4xl font-medium text-[#3D3830] tracking-tight">
+        <h1 className="font-cc-display text-4xl font-semibold text-[#3D3830] tracking-[-0.025em]">
           Settings
         </h1>
         <p className="mt-2 text-sm text-[#5C5449]">
@@ -258,12 +258,12 @@ const SettingsPage: React.FC = () => {
       {/* Account Security Card */}
       <section className="rounded-3xl bg-[#F1ECE3] border border-[#3D3830]/10 p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="space-y-1">
-          <h2 className="font-serif text-xl font-medium text-[#3D3830]">
+          <h2 className="font-cc-display text-xl font-medium text-[#3D3830]">
             Account Credentials
           </h2>
           <p className="text-xs text-[#5C5449]">
             Signed in as <span className="font-medium text-[#3D3830]">{appUser?.email}</span> · Referral Code:{' '}
-            <span className="font-['DM_Sans',sans-serif] text-[#3D3830]">
+            <span className="font-mono text-[#3D3830]">
               {appUser?.referral_code}
             </span>
           </p>

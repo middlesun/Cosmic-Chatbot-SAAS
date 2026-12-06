@@ -486,7 +486,7 @@ const CompanionTestingStudio: React.FC<CompanionTestingStudioProps> = ({
       <aside className="xl:col-span-4 rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] p-4 sm:p-5 space-y-5">
         <div className="flex items-start justify-between gap-2 pb-3 border-b border-[#3D3830]/10">
           <div>
-            <h3 className="font-['Cormorant_Garamond',serif] text-xl font-medium text-[#3D3830]">
+            <h3 className="font-cc-display text-xl font-medium text-[#3D3830]">
               Testing &amp; Comparison Studio
             </h3>
             <p className="text-[11px] text-[#5C5449] mt-0.5">
@@ -906,7 +906,7 @@ const CompanionTestingStudio: React.FC<CompanionTestingStudioProps> = ({
             {turns.length === 0 ? (
               <div className="h-full min-h-[260px] flex flex-col items-center justify-center text-center px-4 space-y-2.5">
                 <MessageSquare className="h-7 w-7 text-[#8B7355]/70" />
-                <p className="font-['Cormorant_Garamond',serif] text-xl text-[#3D3830]">
+                <p className="font-cc-display text-xl text-[#3D3830]">
                   Test Voice, Gating &amp; Emotional Realism
                 </p>
                 <p className="text-xs text-[#5C5449] max-w-md leading-relaxed">
@@ -1054,7 +1054,7 @@ const CompanionTestingStudio: React.FC<CompanionTestingStudioProps> = ({
         <aside className="xl:col-span-3 rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] p-4 space-y-4">
           <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-[#3D3830]/10">
             <div>
-              <h4 className="font-['Cormorant_Garamond',serif] text-lg font-medium text-[#3D3830]">
+              <h4 className="font-cc-display text-lg font-medium text-[#3D3830]">
                 Prompt Inspector
               </h4>
               <p className="text-[11px] text-[#8B8275]">

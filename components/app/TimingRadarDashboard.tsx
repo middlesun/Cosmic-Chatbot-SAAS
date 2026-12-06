@@ -342,7 +342,7 @@ const CyclePieChart: React.FC<CyclePieProps> = ({
           className="transition-all duration-500"
         />
       </svg>
-      <span className="absolute text-[11px] font-['DM_Sans',sans-serif] font-medium tabular-nums text-[#3D3830]">
+      <span className="absolute text-[11px] font-mono font-medium tabular-nums text-[#3D3830]">
         {clamped}%
       </span>
     </div>
@@ -395,7 +395,7 @@ const SkyBalancePie: React.FC<SkyBalancePieProps> = ({ supportive, neutral, inte
             );
           })}
         </svg>
-        <span className="absolute text-[11px] font-['DM_Sans',sans-serif] font-medium tabular-nums text-[#3D3830]">
+        <span className="absolute text-[11px] font-mono font-medium tabular-nums text-[#3D3830]">
           {total}
         </span>
       </div>
@@ -487,7 +487,7 @@ const TimingRadarDashboard: React.FC = () => {
     return (
       <section className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/12 p-7 md:p-9 text-[#3D3830]">
         <p className="text-xs text-[#8B8275]">Planetary Overview</p>
-        <p className="mt-2 font-serif text-2xl font-medium text-[#3D3830]">
+        <p className="mt-2 font-cc-display text-2xl font-medium text-[#3D3830]">
           Loading your current life cycles and sky positions...
         </p>
       </section>
@@ -503,7 +503,7 @@ const TimingRadarDashboard: React.FC = () => {
               <Compass className="h-4 w-4 text-[#8B7355]" />
               <span>Planetary Overview</span>
             </div>
-            <h2 className="font-serif text-2xl md:text-3xl font-medium text-[#3D3830]">
+            <h2 className="font-cc-display text-2xl md:text-3xl font-medium text-[#3D3830]">
               Add Birth Details to See Your Planetary Timing
             </h2>
             <p className="text-sm text-[#5C5449] leading-relaxed">
@@ -575,7 +575,7 @@ const TimingRadarDashboard: React.FC = () => {
               {radar.ascendantSign} {isWesternView ? 'Rising' : 'Lagna'} · {radar.moonSign} Moon
               {radar.transitsDate ? ` · ${formatFriendlyDate(radar.transitsDate)}` : ''}
             </p>
-            <h2 className="font-serif text-2xl md:text-3xl font-medium text-[#3D3830]">
+            <h2 className="font-cc-display text-2xl md:text-3xl font-medium text-[#3D3830]">
               Quick overview for {radar.profileName}
             </h2>
           </div>
@@ -655,7 +655,7 @@ const TimingRadarDashboard: React.FC = () => {
               )}
             </div>
             {radar.t02Periods && (
-              <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[10.5px] text-[#8B8275]">
+              <span className="font-mono tabular-nums text-[10.5px] text-[#8B8275]">
                 {radar.t02Periods.yearLengthDays.toFixed(2)}d yr basis
               </span>
             )}
@@ -675,7 +675,7 @@ const TimingRadarDashboard: React.FC = () => {
                 </p>
               </div>
               {radar.upcomingShift && (
-                <span className="text-[11px] font-['DM_Sans',sans-serif] tabular-nums text-[#8B7355]">
+                <span className="text-[11px] font-mono tabular-nums text-[#8B7355]">
                   Next change: {radar.upcomingShift.toLord} ({formatFriendlyDate(radar.upcomingShift.transitionDate)})
                 </span>
               )}
@@ -708,7 +708,7 @@ const TimingRadarDashboard: React.FC = () => {
                           </p>
                         </div>
 
-                        <span className="font-['DM_Sans',sans-serif] tabular-nums text-xs font-medium text-[#8B7355] shrink-0">
+                        <span className="font-mono tabular-nums text-xs font-medium text-[#8B7355] shrink-0">
                           {formatTimeLeft(item.daysRemaining)}
                         </span>
                       </div>
@@ -723,7 +723,7 @@ const TimingRadarDashboard: React.FC = () => {
                         />
                       </div>
 
-                      <div className="flex items-center justify-between text-[11px] font-['DM_Sans',sans-serif] tabular-nums text-[#8B8275]">
+                      <div className="flex items-center justify-between text-[11px] font-mono tabular-nums text-[#8B8275]">
                         <span>Started {formatFriendlyDate(item.startDate)}</span>
                         <span>Ends {formatFriendlyDate(item.endDate)}</span>
                       </div>
@@ -771,10 +771,10 @@ const TimingRadarDashboard: React.FC = () => {
 
               {briefView === 'daily' ? (
                 <div className="space-y-3">
-                  <p className="text-[11px] font-['DM_Sans',sans-serif] text-[#8B8275]">
+                  <p className="text-[11px] font-mono text-[#8B8275]">
                     {formatFriendlyDate(radar.dailyBrief.date)}
                   </p>
-                  <h4 className="font-serif text-2xl font-medium text-[#3D3830]">
+                  <h4 className="font-cc-display text-2xl font-medium text-[#3D3830]">
                     {radar.dailyBrief.headline}
                   </h4>
                   <p className="text-sm text-[#5C5449] leading-relaxed">
@@ -786,10 +786,10 @@ const TimingRadarDashboard: React.FC = () => {
                 </div>
               ) : (
                 <div className="space-y-3">
-                  <p className="text-[11px] font-['DM_Sans',sans-serif] text-[#8B8275]">
+                  <p className="text-[11px] font-mono text-[#8B8275]">
                     {radar.monthlyBrief.month}
                   </p>
-                  <h4 className="font-serif text-2xl font-medium text-[#3D3830]">
+                  <h4 className="font-cc-display text-2xl font-medium text-[#3D3830]">
                     {radar.monthlyBrief.headline}
                   </h4>
                   <p className="text-sm text-[#5C5449] leading-relaxed">
@@ -841,7 +841,7 @@ const TimingRadarDashboard: React.FC = () => {
                 >
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between gap-2">
-                      <p className="text-[11px] font-['DM_Sans',sans-serif] tabular-nums text-[#8B7355]">
+                      <p className="text-[11px] font-mono tabular-nums text-[#8B7355]">
                         {parsedRange.text}
                       </p>
                       <span
@@ -981,7 +981,7 @@ const TimingRadarDashboard: React.FC = () => {
 
                     {/* 12-House Position Strip */}
                     <div className="space-y-1">
-                      <div className="flex items-center justify-between text-[11px] font-['DM_Sans',sans-serif] tabular-nums text-[#5C5449]">
+                      <div className="flex items-center justify-between text-[11px] font-mono tabular-nums text-[#5C5449]">
                         <span>{t.sign}</span>
                         <span>House {t.houseFromLagna} of 12</span>
                       </div>
@@ -1011,7 +1011,7 @@ const TimingRadarDashboard: React.FC = () => {
                       <div className="space-y-1">
                         <div className="flex items-center justify-between text-[10px] text-[#8B8275]">
                           <span>House strength</span>
-                          <span className="font-['DM_Sans',sans-serif] tabular-nums">
+                          <span className="font-mono tabular-nums">
                             {t.savBindus}/40
                           </span>
                         </div>

@@ -820,7 +820,7 @@ const LifeContextModal: React.FC<LifeContextModalProps> = ({
               <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-[#8B7355]">
                 {isUserMemoryMode ? 'Living Context & Memory' : 'Life Context & Anchors'}
               </p>
-              <h2 className="font-serif text-2xl font-medium text-[#3D3830] truncate">
+              <h2 className="font-cc-display text-2xl font-medium text-[#3D3830] truncate">
                 {isUserMemoryMode
                   ? activeTab === 'memory'
                     ? `What ${COMPANION_LABEL_PLURAL} Remember`
@@ -883,7 +883,7 @@ const LifeContextModal: React.FC<LifeContextModalProps> = ({
               <div className="flex items-center justify-between text-[11px]">
                 <span className="font-medium text-[#5C5449]">Reading calibration</span>
                 <span
-                  className={`font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums font-semibold ${
+                  className={`font-mono tabular-nums font-semibold ${
                     liveCompleteness >= 80 ? 'text-[#2D6A4F]' : 'text-[#3D3830]'
                   }`}
                 >
@@ -1025,7 +1025,7 @@ const LifeContextModal: React.FC<LifeContextModalProps> = ({
                                   {bond.companion_name}
                                 </p>
                                 <p className="text-[10px] text-[#8B8275]">
-                                  <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums">
+                                  <span className="font-mono tabular-nums">
                                     {bond.total_turns}
                                   </span>{' '}
                                   {bond.total_turns === 1 ? 'turn' : 'turns'}
@@ -1175,7 +1175,7 @@ const LifeContextModal: React.FC<LifeContextModalProps> = ({
                       <label className="text-xs font-semibold text-[#3D3830]">
                         1. How reliable is the birth time?
                       </label>
-                      <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[10px] text-[#8B8275]">
+                      <span className="font-mono text-[10px] text-[#8B8275]">
                         20%
                       </span>
                     </div>
@@ -1202,7 +1202,7 @@ const LifeContextModal: React.FC<LifeContextModalProps> = ({
                       {isUserMemoryMode ? '1. Relationship & Family' : '2. Marital & Family Status'}
                     </label>
                     {!isUserMemoryMode && (
-                      <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[10px] text-[#8B8275]">
+                      <span className="font-mono text-[10px] text-[#8B8275]">
                         25%
                       </span>
                     )}
@@ -1470,7 +1470,7 @@ const LifeContextModal: React.FC<LifeContextModalProps> = ({
                   {isUserMemoryMode ? '2. Work & Craft' : '3. Work & Income Structure'}
                 </label>
                 {!isUserMemoryMode && (
-                  <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[10px] text-[#8B8275]">
+                  <span className="font-mono text-[10px] text-[#8B8275]">
                     20%
                   </span>
                 )}
@@ -1533,7 +1533,7 @@ const LifeContextModal: React.FC<LifeContextModalProps> = ({
                   {isUserMemoryMode ? '3. Where You Live' : '4. Living Location vs. Birthplace'}
                 </label>
                 {!isUserMemoryMode && (
-                  <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[10px] text-[#8B8275]">
+                  <span className="font-mono text-[10px] text-[#8B8275]">
                     10%
                   </span>
                 )}
@@ -1757,7 +1757,7 @@ const LifeContextModal: React.FC<LifeContextModalProps> = ({
                                     {insight.captured_at && (
                                       <>
                                         <span>·</span>
-                                        <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums">
+                                        <span className="font-mono tabular-nums">
                                           {insight.captured_at.slice(0, 10)}
                                         </span>
                                       </>
@@ -1862,7 +1862,7 @@ const LifeContextModal: React.FC<LifeContextModalProps> = ({
                                     {entry.updated_at && (
                                       <>
                                         <span>·</span>
-                                        <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums">
+                                        <span className="font-mono tabular-nums">
                                           {entry.updated_at.slice(0, 10)}
                                         </span>
                                       </>
@@ -1950,7 +1950,7 @@ const LifeContextModal: React.FC<LifeContextModalProps> = ({
                               {note.captured_at && (
                                 <>
                                   <span>·</span>
-                                  <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums">
+                                  <span className="font-mono tabular-nums">
                                     {note.captured_at.slice(0, 10)}
                                   </span>
                                 </>

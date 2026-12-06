@@ -356,7 +356,7 @@ const MultiaxisRadarChart: React.FC<MultiaxisRadarChartProps> = ({
                   y={cy - maxR * rNorm + 3}
                   fontSize="8.5"
                   fill="#8B8275"
-                  fontFamily="Plus Jakarta Sans, sans-serif"
+                  fontFamily="var(--cc-font-body)"
                 >
                   {rNorm.toFixed(1)}
                 </text>
@@ -413,7 +413,7 @@ const MultiaxisRadarChart: React.FC<MultiaxisRadarChartProps> = ({
                           ? '#7A3E36'
                           : '#5C5449'
                       }
-                      fontFamily="Plus Jakarta Sans, sans-serif"
+                      fontFamily="var(--cc-font-body)"
                       onClick={() => handleSelectAxis(ax.id)}
                       className="cursor-pointer"
                     >

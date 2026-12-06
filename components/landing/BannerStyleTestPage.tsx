@@ -26,7 +26,7 @@ const BannerCopyBlock: React.FC = () => (
       <h2 className="font-cc-display font-semibold tracking-[-0.022em] leading-[1.12] text-[#3D3830] text-xl sm:text-2xl lg:text-[27px] text-balance">
         {SAMPLE_COPY.headline}
       </h2>
-      <p className="font-['Cormorant_Garamond',Georgia,serif] italic text-[17px] sm:text-[18.5px] leading-[1.35] text-[#6E6254]">
+      <p className="font-cc-display italic text-[17px] sm:text-[18.5px] leading-[1.35] text-[#6E6254]">
         {SAMPLE_COPY.bridge}
       </p>
       <p className="text-[#5C5449] text-[13px] sm:text-[13.5px] leading-[1.52]">
@@ -239,7 +239,7 @@ const CodedObservatorySvgArtwork: React.FC = () => {
             dominantBaseline="central"
             fill="#F5D89A"
             fontSize="20"
-            className="font-serif"
+            className="font-cc-display"
           >
             {'\u2640\uFE0E'}
           </text>
@@ -253,7 +253,7 @@ const CodedObservatorySvgArtwork: React.FC = () => {
             dominantBaseline="central"
             fill="#F5D89A"
             fontSize="20"
-            className="font-serif"
+            className="font-cc-display"
           >
             {'\u2642\uFE0E'}
           </text>
@@ -283,7 +283,7 @@ const CodedObservatorySvgArtwork: React.FC = () => {
             dominantBaseline="central"
             fill="#F4EFE6"
             fontSize="23"
-            className="font-serif"
+            className="font-cc-display"
           >
             {'\u2644\uFE0E'}
           </text>
@@ -297,7 +297,7 @@ const CodedObservatorySvgArtwork: React.FC = () => {
             dominantBaseline="central"
             fill="#E6C98F"
             fontSize="20"
-            className="font-serif"
+            className="font-cc-display"
           >
             {'\u2643\uFE0E'}
           </text>
@@ -311,7 +311,7 @@ const CodedObservatorySvgArtwork: React.FC = () => {
             dominantBaseline="central"
             fill="#E6C98F"
             fontSize="19"
-            className="font-serif"
+            className="font-cc-display"
           >
             {'\u2609\uFE0E'}
           </text>

@@ -721,7 +721,7 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                     <ChevronRight className="h-3 w-3 shrink-0" />
                   )}
                   <span>Recent</span>
-                  <span className="text-[10px] font-medium font-['DM_Sans',sans-serif] tabular-nums">
+                  <span className="text-[10px] font-medium font-mono tabular-nums">
                     ({recentConversations.length})
                   </span>
                 </button>
@@ -749,7 +749,7 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                     )}
                     <HeartHandshake className="h-3.5 w-3.5 text-[#8B7355] shrink-0" />
                     <span className="truncate">{COMPANION_LABEL_PLURAL}</span>
-                    <span className="text-[10px] font-medium text-[#8B8275] font-['DM_Sans',sans-serif] tabular-nums">
+                    <span className="text-[10px] font-medium text-[#8B8275] font-mono tabular-nums">
                       ({groupedConversations.companions.length})
                     </span>
                   </button>
@@ -870,7 +870,7 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                                     {group.name}
                                   </span>
                                   {group.items.length > 1 ? (
-                                    <span className="text-[10px] font-['DM_Sans',sans-serif] tabular-nums text-[#8B8275] shrink-0">
+                                    <span className="text-[10px] font-mono tabular-nums text-[#8B8275] shrink-0">
                                       ({group.items.length})
                                     </span>
                                   ) : group.role ? (
@@ -978,7 +978,7 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                             <ChevronRight className="h-3.5 w-3.5 text-[#5C5449] shrink-0" />
                           )}
                           <span className="truncate">{displayLabel}</span>
-                          <span className="text-[10px] font-medium text-[#8B8275] font-['DM_Sans',sans-serif] tabular-nums">
+                          <span className="text-[10px] font-medium text-[#8B8275] font-mono tabular-nums">
                             ({items.length})
                           </span>
                         </button>
@@ -1024,7 +1024,7 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                         <ChevronRight className="h-3.5 w-3.5 text-[#5C5449] shrink-0" />
                       )}
                       <span className="truncate">Astrology lessons</span>
-                      <span className="text-[10px] font-medium text-[#8B8275] font-['DM_Sans',sans-serif] tabular-nums">
+                      <span className="text-[10px] font-medium text-[#8B8275] font-mono tabular-nums">
                         ({groupedConversations.general.length})
                       </span>
                     </button>
@@ -1255,7 +1255,7 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
             aria-label={mobileFooterExpanded ? 'Collapse workspace menu' : 'Expand workspace menu'}
             className="flex items-center gap-2 min-w-0 text-left py-0.5 cursor-pointer"
           >
-            <span className="font-serif text-base font-medium text-[#3D3830] truncate">
+            <span className="font-cc-display text-base font-medium text-[#3D3830] truncate">
               Cosmic Council
             </span>
           </button>
@@ -1279,7 +1279,7 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                   <Link
                     to="/app/billing"
                     onClick={onCloseMobileDrawer}
-                    className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-['DM_Sans',sans-serif] tabular-nums transition-colors ${
+                    className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-mono tabular-nums transition-colors ${
                       isLowCredits
                         ? 'bg-[#FAF0EE] border-[#7A3E36]/30 text-[#7A3E36] font-medium'
                         : 'bg-[#FAF7F2] border-[#3D3830]/10 text-[#3D3830]'

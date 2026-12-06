@@ -354,7 +354,7 @@ const CompanionImportExportModal: React.FC<CompanionImportExportModalProps> = ({
           <div className="flex items-center gap-2.5">
             <FileJson className="h-4 w-4 text-[#8B7355]" />
             <div>
-              <h3 className="font-['Cormorant_Garamond',serif] text-xl font-medium text-[#3D3830]">
+              <h3 className="font-cc-display text-xl font-medium text-[#3D3830]">
                 Companion JSON Import &amp; Export Studio
               </h3>
               <p className="text-[11px] text-[#8B8275]">

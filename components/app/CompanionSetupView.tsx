@@ -634,7 +634,7 @@ const CompanionSetupView: React.FC<CompanionSetupViewProps> = ({
               <p className="text-[11px] font-medium text-[#8B8275]">
                 {COMPANION_LABEL_PLURAL} · Personal Astrological &amp; Esoteric Counsel
               </p>
-              <h2 className="font-['Cormorant_Garamond',serif] text-2xl sm:text-3xl font-medium text-[#3D3830] leading-tight text-balance">
+              <h2 className="font-cc-display text-2xl sm:text-3xl font-medium text-[#3D3830] leading-tight text-balance">
                 Personal consultants aligned with your chart and life path
               </h2>
               <p className="text-xs sm:text-sm text-[#5C5449] leading-relaxed max-w-2xl">
@@ -671,7 +671,7 @@ const CompanionSetupView: React.FC<CompanionSetupViewProps> = ({
                   <h3 className="text-xs font-semibold text-[#5C5449]">
                     Your matched {COMPANION_LABEL_PLURAL.toLowerCase()}
                   </h3>
-                  <span className="text-[11px] font-['DM_Sans',sans-serif] tabular-nums text-[#8B8275]">
+                  <span className="text-[11px] font-mono tabular-nums text-[#8B8275]">
                     {customCompanions.length} saved
                   </span>
                 </div>
@@ -695,10 +695,10 @@ const CompanionSetupView: React.FC<CompanionSetupViewProps> = ({
                           <div className="min-w-0 flex-1 space-y-1">
                             <div className="flex items-center justify-between gap-2 min-w-0">
                               <div className="flex items-baseline gap-2 min-w-0">
-                                <h3 className="font-['Cormorant_Garamond',serif] text-xl font-semibold text-[#3D3830] truncate">
+                                <h3 className="font-cc-display text-xl font-semibold text-[#3D3830] truncate">
                                   {p.name}
                                 </h3>
-                                <span className="text-xs font-['DM_Sans',sans-serif] tabular-nums text-[#8B8275] shrink-0">
+                                <span className="text-xs font-mono tabular-nums text-[#8B8275] shrink-0">
                                   {p.age}
                                 </span>
                               </div>
@@ -819,7 +819,7 @@ const CompanionSetupView: React.FC<CompanionSetupViewProps> = ({
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
                 {filteredPresets.length === 0 ? (
                   <div className="md:col-span-2 rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] p-7 text-center space-y-2.5">
-                    <p className="font-['Cormorant_Garamond',serif] text-xl font-medium text-[#3D3830]">
+                    <p className="font-cc-display text-xl font-medium text-[#3D3830]">
                       No {COMPANION_LABEL_PLURAL.toLowerCase()} match that filter or search
                     </p>
                     <p className="text-xs text-[#5C5449]">
@@ -869,10 +869,10 @@ const CompanionSetupView: React.FC<CompanionSetupViewProps> = ({
                                 onClick={() => setSheetCompanion(card)}
                                 className="flex items-baseline gap-2 min-w-0 text-left hover:opacity-80 transition-opacity cursor-pointer"
                               >
-                                <h3 className="font-['Cormorant_Garamond',serif] text-[21px] font-semibold text-[#3D3830] leading-tight truncate">
+                                <h3 className="font-cc-display text-[21px] font-semibold text-[#3D3830] leading-tight truncate">
                                   {card.name}
                                 </h3>
-                                <span className="text-xs font-['DM_Sans',sans-serif] tabular-nums text-[#8B8275] shrink-0">
+                                <span className="text-xs font-mono tabular-nums text-[#8B8275] shrink-0">
                                   {card.age}
                                 </span>
                               </button>
@@ -982,10 +982,10 @@ const CompanionSetupView: React.FC<CompanionSetupViewProps> = ({
                                     onClick={() => setSheetCompanion(card)}
                                     className="flex items-baseline gap-2 min-w-0 text-left hover:opacity-80 transition-opacity cursor-pointer"
                                   >
-                                    <h3 className="font-['Cormorant_Garamond',serif] text-[21px] font-semibold text-[#3D3830] leading-tight truncate">
+                                    <h3 className="font-cc-display text-[21px] font-semibold text-[#3D3830] leading-tight truncate">
                                       {card.name}
                                     </h3>
-                                    <span className="text-xs font-['DM_Sans',sans-serif] tabular-nums text-[#8B8275] shrink-0">
+                                    <span className="text-xs font-mono tabular-nums text-[#8B8275] shrink-0">
                                       {card.age}
                                     </span>
                                   </button>
@@ -1067,7 +1067,7 @@ const CompanionSetupView: React.FC<CompanionSetupViewProps> = ({
                       <UserPlus className="h-5 w-5" />
                     </span>
                     <div className="min-w-0 space-y-0.5">
-                      <h3 className="font-['Cormorant_Garamond',serif] text-xl font-semibold text-[#3D3830]">
+                      <h3 className="font-cc-display text-xl font-semibold text-[#3D3830]">
                         Find someone new
                       </h3>
                       <p className="text-xs text-[#5C5449] leading-relaxed">
@@ -1104,7 +1104,7 @@ const CompanionSetupView: React.FC<CompanionSetupViewProps> = ({
               <p className="text-[11px] font-medium text-[#8B8275]">
                 Find someone new · Custom {COMPANION_LABEL_SINGULAR.toLowerCase()} match
               </p>
-              <h2 className="font-['Cormorant_Garamond',serif] text-2xl sm:text-3xl font-medium text-[#3D3830] leading-tight text-balance">
+              <h2 className="font-cc-display text-2xl sm:text-3xl font-medium text-[#3D3830] leading-tight text-balance">
                 Who would feel right to talk with today?
               </h2>
               <p className="text-xs sm:text-sm text-[#5C5449] leading-relaxed max-w-xl">
@@ -1129,7 +1129,7 @@ const CompanionSetupView: React.FC<CompanionSetupViewProps> = ({
                         </span>
                         <ArrowRight className="h-3.5 w-3.5 text-[#8B8275] opacity-0 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all" />
                       </div>
-                      <h3 className="font-['Cormorant_Garamond',serif] text-lg font-medium text-[#3D3830]">
+                      <h3 className="font-cc-display text-lg font-medium text-[#3D3830]">
                         {opt.label}
                       </h3>
                       <p className="text-xs text-[#5C5449] leading-relaxed">
@@ -1175,7 +1175,7 @@ const CompanionSetupView: React.FC<CompanionSetupViewProps> = ({
               <p className="text-[11px] font-medium text-[#8B8275]">
                 {COMPANION_LABEL_SINGULAR} · {activeArchetypeMeta.label}
               </p>
-              <h2 className="font-['Cormorant_Garamond',serif] text-2xl sm:text-3xl font-medium text-[#3D3830] text-balance">
+              <h2 className="font-cc-display text-2xl sm:text-3xl font-medium text-[#3D3830] text-balance">
                 {activeArchetypeMeta.isSpiritual
                   ? `Tune your spiritual ${COMPANION_LABEL_SINGULAR.toLowerCase()}`
                   : 'Tell us a little before we match you'}
@@ -1204,7 +1204,7 @@ const CompanionSetupView: React.FC<CompanionSetupViewProps> = ({
                       >
                         How religious are you?
                       </label>
-                      <span className="text-xs font-['DM_Sans',sans-serif] tabular-nums text-[#3D3830]">
+                      <span className="text-xs font-mono tabular-nums text-[#3D3830]">
                         {religiousness} / 10 ·{' '}
                         <span className="font-sans text-[#5C5449]">
                           {getReligiousnessCaption(religiousness)}
@@ -1221,7 +1221,7 @@ const CompanionSetupView: React.FC<CompanionSetupViewProps> = ({
                       onChange={(e) => setReligiousness(Number(e.target.value))}
                       className="w-full accent-[#4A453D] cursor-pointer"
                     />
-                    <div className="flex justify-between text-[10px] font-['DM_Sans',sans-serif] tabular-nums text-[#8B8275]">
+                    <div className="flex justify-between text-[10px] font-mono tabular-nums text-[#8B8275]">
                       <span>1 · Secular</span>
                       <span>5 · Balanced</span>
                       <span>10 · Devout</span>
@@ -1340,7 +1340,7 @@ const CompanionSetupView: React.FC<CompanionSetupViewProps> = ({
               <Sparkles className="h-5 w-5 text-[#B8965A] animate-pulse" />
             </div>
             <div className="space-y-1.5 max-w-sm">
-              <h2 className="font-['Cormorant_Garamond',serif] text-2xl font-medium text-[#3D3830]">
+              <h2 className="font-cc-display text-2xl font-medium text-[#3D3830]">
                 Finding the right person for you…
               </h2>
               <p className="text-xs text-[#8B8275] leading-relaxed">
@@ -1363,7 +1363,7 @@ const CompanionSetupView: React.FC<CompanionSetupViewProps> = ({
                   <ArrowLeft className="h-3.5 w-3.5" />
                   <span>Adjust preferences</span>
                 </button>
-                <h2 className="font-['Cormorant_Garamond',serif] text-2xl sm:text-3xl font-medium text-[#3D3830]">
+                <h2 className="font-cc-display text-2xl sm:text-3xl font-medium text-[#3D3830]">
                   Choose who you would like to talk with
                 </h2>
                 <p className="text-xs text-[#5C5449]">
@@ -1406,10 +1406,10 @@ const CompanionSetupView: React.FC<CompanionSetupViewProps> = ({
                         />
                         <div className="min-w-0 flex-1">
                           <div className="flex items-baseline gap-2">
-                            <h3 className="font-['Cormorant_Garamond',serif] text-xl font-semibold text-[#3D3830] truncate">
+                            <h3 className="font-cc-display text-xl font-semibold text-[#3D3830] truncate">
                               {persona.name}
                             </h3>
-                            <span className="text-xs font-['DM_Sans',sans-serif] tabular-nums text-[#8B8275]">
+                            <span className="text-xs font-mono tabular-nums text-[#8B8275]">
                               {persona.age}
                             </span>
                           </div>

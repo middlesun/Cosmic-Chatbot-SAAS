@@ -180,7 +180,7 @@ export const ChartCreationProgress: React.FC<ChartCreationProgressProps> = ({
             </p>
           </div>
         </div>
-        <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-xs text-[#8B8275] shrink-0">
+        <span className="font-mono tabular-nums text-xs text-[#8B8275] shrink-0">
           {percentage}%
         </span>
       </div>
@@ -553,17 +553,20 @@ export const BirthChartForm: React.FC<BirthChartFormProps> = ({
     );
   }
 
+  const inputSurfaceClass =
+    'w-full min-h-[44px] rounded-xl border border-[#3D3830]/18 bg-[#FDFBF7] px-3.5 py-2.5 text-sm text-[#3D3830] placeholder:text-[#8B8275]/85 shadow-[0_1px_2px_rgba(61,56,48,0.04)] hover:border-[#3D3830]/35 focus:border-[#4A453D] focus:outline-none transition-colors';
+
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
       {(errorMessage || submitState === 'error') && (
-        <div className="rounded-xl border border-[#7A3E36]/25 bg-[#7A3E36]/8 px-3.5 py-2.5 text-xs text-[#7A3E36] flex items-start gap-2">
+        <div className="rounded-xl border border-[#7A3E36]/25 bg-[#7A3E36]/10 px-3.5 py-2.5 text-xs text-[#7A3E36] flex items-start gap-2">
           <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
           <span>{errorMessage}</span>
         </div>
       )}
 
       {/* Name + Optional Short Name */}
-      <div className="grid sm:grid-cols-2 gap-3.5">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
         <div>
           <label className="block text-xs font-medium text-[#5C5449] mb-1.5">
             Full Name *
@@ -574,7 +577,7 @@ export const BirthChartForm: React.FC<BirthChartFormProps> = ({
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="e.g. Aarav Sharma"
-            className="w-full min-h-[44px] rounded-xl border border-[#3D3830]/15 bg-[#FAF7F2] px-3.5 py-2.5 text-sm text-[#3D3830] placeholder:text-[#8B8275] focus:border-[#4A453D] focus:outline-none"
+            className={inputSurfaceClass}
           />
         </div>
         <div>
@@ -587,126 +590,211 @@ export const BirthChartForm: React.FC<BirthChartFormProps> = ({
             value={shortName}
             onChange={(e) => setShortName(e.target.value)}
             placeholder="e.g. Aarav, Mom"
-            className="w-full min-h-[44px] rounded-xl border border-[#3D3830]/15 bg-[#FAF7F2] px-3.5 py-2.5 text-sm text-[#3D3830] placeholder:text-[#8B8275] focus:border-[#4A453D] focus:outline-none"
+            className={inputSurfaceClass}
           />
         </div>
       </div>
 
-      {/* Date of Birth */}
-      <div>
-        <label className="block text-xs font-medium text-[#5C5449] mb-1.5">
-          Date of Birth *
-        </label>
-        <CustomDatePicker
-          required
-          value={birthDate}
-          onChange={setBirthDate}
-          placeholder="Select date of birth"
-          ariaLabel="Date of Birth"
-        />
-      </div>
-
-      {/* Time of Birth — Effortless 12-hour AM/PM */}
-      <div className="space-y-2">
-        <label className="block text-xs font-medium text-[#5C5449]">
-          Time of Birth (AM / PM) *
-        </label>
-        <div
-          className={`grid grid-cols-3 gap-2.5 transition-opacity ${
-            unknownTime ? 'opacity-45 pointer-events-none' : ''
-          }`}
-        >
-          <CustomSelect
-            value={hour12}
-            onChange={setHour12}
-            options={HOUR_OPTIONS}
-            ariaLabel="Birth hour"
-            surface="canvas"
-            size="md"
-            triggerClassName="min-h-[44px]"
-          />
-          <CustomSelect
-            value={minute}
-            onChange={setMinute}
-            options={MINUTE_OPTIONS}
-            ariaLabel="Birth minute"
-            surface="canvas"
-            size="md"
-            triggerClassName="min-h-[44px]"
-          />
-          <CustomSelect
-            value={period}
-            onChange={(v) => setPeriod(v as 'AM' | 'PM')}
-            options={PERIOD_OPTIONS}
-            ariaLabel="AM or PM"
-            surface="canvas"
-            size="md"
-            triggerClassName="min-h-[44px]"
-          />
-        </div>
-
-        <label className="inline-flex items-center gap-2.5 cursor-pointer pt-0.5 text-xs text-[#5C5449] select-none">
-          <input
-            type="checkbox"
-            checked={unknownTime}
-            onChange={(e) => setUnknownTime(e.target.checked)}
-            className="h-4 w-4 rounded border-[#3D3830]/30 accent-[#4A453D]"
-          />
-          <span>I don&apos;t know the exact time (use 12:00 PM approximate)</span>
-        </label>
-      </div>
-
-      {/* Single Natural Place of Birth Search */}
-      <div ref={placeContainerRef} className="relative">
-        <label className="block text-xs font-medium text-[#5C5449] mb-1.5">
-          Place of Birth *
-        </label>
-        <div className="relative">
-          <MapPin className="h-4 w-4 text-[#8B8275] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-          <input
-            type="text"
+      {/* Date of Birth & Time of Birth (paired on desktop, clean single-column on mobile) */}
+      <div className="grid grid-cols-1 sm:grid-cols-12 gap-3.5 items-start">
+        <div className="sm:col-span-5">
+          <label className="block text-xs font-medium text-[#5C5449] mb-1.5">
+            Date of Birth *
+          </label>
+          <CustomDatePicker
             required
-            value={placeQuery}
-            onFocus={() => {
-              if (suggestions.length > 0) setShowSuggestions(true);
-            }}
-            onChange={(e) => {
-              setPlaceQuery(e.target.value);
-              setSelectedPlace(null);
-            }}
-            placeholder="Type city or town (e.g. Pune, Mumbai, London)"
-            className="w-full min-h-[44px] rounded-xl border border-[#3D3830]/15 bg-[#FAF7F2] pl-10 pr-9 py-2.5 text-sm text-[#3D3830] placeholder:text-[#8B8275] focus:border-[#4A453D] focus:outline-none"
+            value={birthDate}
+            onChange={setBirthDate}
+            placeholder="Select date"
+            ariaLabel="Date of Birth"
+            surface="elevated"
           />
-          {loadingPlaces ? (
-            <Loader2 className="h-4 w-4 text-[#8B8275] animate-spin absolute right-3 top-1/2 -translate-y-1/2" />
-          ) : selectedPlace ? (
-            <CheckCircle2 className="h-4 w-4 text-[#2D6A4F] absolute right-3 top-1/2 -translate-y-1/2" />
+        </div>
+
+        <div className="sm:col-span-7 space-y-2">
+          <label className="block text-xs font-medium text-[#5C5449]">
+            Time of Birth (AM / PM) *
+          </label>
+          <div
+            className={`grid grid-cols-3 gap-2 transition-opacity ${
+              unknownTime ? 'opacity-45 pointer-events-none' : ''
+            }`}
+          >
+            <CustomSelect
+              value={hour12}
+              onChange={setHour12}
+              options={HOUR_OPTIONS}
+              ariaLabel="Birth hour"
+              surface="elevated"
+              size="md"
+              triggerClassName="min-h-[44px] border-[#3D3830]/18 shadow-[0_1px_2px_rgba(61,56,48,0.04)]"
+            />
+            <CustomSelect
+              value={minute}
+              onChange={setMinute}
+              options={MINUTE_OPTIONS}
+              ariaLabel="Birth minute"
+              surface="elevated"
+              size="md"
+              triggerClassName="min-h-[44px] border-[#3D3830]/18 shadow-[0_1px_2px_rgba(61,56,48,0.04)]"
+            />
+            <CustomSelect
+              value={period}
+              onChange={(v) => setPeriod(v as 'AM' | 'PM')}
+              options={PERIOD_OPTIONS}
+              ariaLabel="AM or PM"
+              surface="elevated"
+              size="md"
+              triggerClassName="min-h-[44px] border-[#3D3830]/18 shadow-[0_1px_2px_rgba(61,56,48,0.04)]"
+            />
+          </div>
+
+          <label className="inline-flex items-center gap-2 cursor-pointer pt-0.5 text-[11px] text-[#5C5449] select-none">
+            <input
+              type="checkbox"
+              checked={unknownTime}
+              onChange={(e) => setUnknownTime(e.target.checked)}
+              className="h-3.5 w-3.5 rounded border-[#3D3830]/30 accent-[#4A453D]"
+            />
+            <span>Unknown exact time (use 12:00 PM)</span>
+          </label>
+        </div>
+      </div>
+
+      {/* Place of Birth & Current Location (paired on desktop, single-column on mobile) */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 items-start">
+        <div ref={placeContainerRef} className="relative">
+          <label className="block text-xs font-medium text-[#5C5449] mb-1.5">
+            Place of Birth *
+          </label>
+          <div className="relative">
+            <MapPin className="h-4 w-4 text-[#8B8275] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              required
+              value={placeQuery}
+              onFocus={() => {
+                if (suggestions.length > 0) setShowSuggestions(true);
+              }}
+              onChange={(e) => {
+                setPlaceQuery(e.target.value);
+                setSelectedPlace(null);
+              }}
+              placeholder="City, town (e.g. Pune, London)"
+              className="w-full min-h-[44px] rounded-xl border border-[#3D3830]/18 bg-[#FDFBF7] pl-10 pr-9 py-2.5 text-sm text-[#3D3830] placeholder:text-[#8B8275]/85 shadow-[0_1px_2px_rgba(61,56,48,0.04)] hover:border-[#3D3830]/35 focus:border-[#4A453D] focus:outline-none transition-colors"
+            />
+            {loadingPlaces ? (
+              <Loader2 className="h-4 w-4 text-[#8B8275] animate-spin absolute right-3 top-1/2 -translate-y-1/2" />
+            ) : selectedPlace ? (
+              <CheckCircle2 className="h-4 w-4 text-[#2D6A4F] absolute right-3 top-1/2 -translate-y-1/2" />
+            ) : (
+              <Search className="h-3.5 w-3.5 text-[#8B8275]/70 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            )}
+          </div>
+
+          {selectedPlace ? (
+            <p className="mt-1 text-[11px] text-[#2D6A4F] leading-snug truncate" title={selectedPlace.label}>
+              Selected: {selectedPlace.label}
+            </p>
           ) : (
-            <Search className="h-3.5 w-3.5 text-[#8B8275]/70 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <p className="mt-1 text-[11px] text-[#8B8275] leading-snug">
+              Pick a match or enter City, Country.
+            </p>
+          )}
+
+          {showSuggestions && (suggestions.length > 0 || (!loadingPlaces && placeQuery.trim().length >= 2 && !selectedPlace)) && (
+            <div className="animate-cc-dropdown-down absolute left-0 right-0 top-full mt-1.5 z-50 rounded-2xl border border-[#3D3830]/15 bg-[#FDFBF7] shadow-[0_18px_42px_-12px_rgba(61,56,48,0.22)] p-1.5 max-h-56 overflow-y-auto">
+              {suggestions.length > 0 ? (
+                suggestions.map((place, idx) => (
+                  <button
+                    key={`${place.latitude}-${place.longitude}-${idx}`}
+                    type="button"
+                    onClick={() => {
+                      setSelectedPlace(place);
+                      setPlaceQuery(place.label);
+                      setShowSuggestions(false);
+                    }}
+                    className="w-full text-left rounded-xl px-3 py-2.5 hover:bg-[#F1ECE3] transition-colors flex items-start gap-2.5"
+                  >
+                    <MapPin className="h-3.5 w-3.5 text-[#8B7355] shrink-0 mt-0.5" />
+                    <div className="min-w-0">
+                      <p className="text-sm text-[#3D3830] font-medium truncate">
+                        {place.city}
+                      </p>
+                      <p className="text-[11px] text-[#8B8275] truncate">
+                        {[place.state, place.country].filter(Boolean).join(', ')}
+                      </p>
+                    </div>
+                  </button>
+                ))
+              ) : (
+                <p className="px-3 py-2 text-xs text-[#8B8275]">
+                  No close matches found — you can still enter City, State, Country directly.
+                </p>
+              )}
+            </div>
           )}
         </div>
 
-        {selectedPlace ? (
-          <p className="mt-1 text-[11px] text-[#2D6A4F]">
-            Location selected: {selectedPlace.label}
-          </p>
-        ) : (
-          <p className="mt-1 text-[11px] text-[#8B8275]">
-            Pick a match from the list or enter City, State, Country directly.
-          </p>
-        )}
+        <div ref={currentPlaceContainerRef} className="relative">
+          <div className="flex items-center justify-between gap-2 mb-1.5">
+            <label className="text-xs font-medium text-[#5C5449]">
+              Current Location <span className="text-[#8B8275] font-normal">(optional)</span>
+            </label>
+            {placeQuery.trim() && (
+              <button
+                type="button"
+                onClick={() => {
+                  setCurrentPlaceQuery(selectedPlace ? selectedPlace.label : placeQuery.trim());
+                  setSelectedCurrentPlace(selectedPlace);
+                  setShowCurrentSuggestions(false);
+                }}
+                className="text-[11px] font-medium text-[#8B7355] hover:text-[#3D3830] underline underline-offset-2 transition-colors cursor-pointer shrink-0"
+              >
+                Same as birth
+              </button>
+            )}
+          </div>
+          <div className="relative">
+            <MapPin className="h-4 w-4 text-[#8B8275] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              value={currentPlaceQuery}
+              onFocus={() => {
+                if (currentSuggestions.length > 0) setShowCurrentSuggestions(true);
+              }}
+              onChange={(e) => {
+                setCurrentPlaceQuery(e.target.value);
+                setSelectedCurrentPlace(null);
+              }}
+              placeholder="Where you live (e.g. Bengaluru)"
+              className="w-full min-h-[44px] rounded-xl border border-[#3D3830]/18 bg-[#FDFBF7] pl-10 pr-9 py-2.5 text-sm text-[#3D3830] placeholder:text-[#8B8275]/85 shadow-[0_1px_2px_rgba(61,56,48,0.04)] hover:border-[#3D3830]/35 focus:border-[#4A453D] focus:outline-none transition-colors"
+            />
+            {loadingCurrentPlaces ? (
+              <Loader2 className="h-4 w-4 text-[#8B8275] animate-spin absolute right-3 top-1/2 -translate-y-1/2" />
+            ) : selectedCurrentPlace ? (
+              <CheckCircle2 className="h-4 w-4 text-[#2D6A4F] absolute right-3 top-1/2 -translate-y-1/2" />
+            ) : (
+              <Search className="h-3.5 w-3.5 text-[#8B8275]/70 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            )}
+          </div>
 
-        {showSuggestions && (suggestions.length > 0 || (!loadingPlaces && placeQuery.trim().length >= 2 && !selectedPlace)) && (
-          <div className="animate-cc-dropdown-down absolute left-0 right-0 top-full mt-1.5 z-50 rounded-2xl border border-[#3D3830]/15 bg-[#FDFBF7] shadow-[0_18px_42px_-12px_rgba(61,56,48,0.22)] p-1.5 max-h-56 overflow-y-auto">
-            {suggestions.length > 0 ? (
-              suggestions.map((place, idx) => (
+          <p className="mt-1 text-[11px] text-[#8B8275] leading-snug truncate">
+            {selectedCurrentPlace
+              ? `Current: ${selectedCurrentPlace.label}`
+              : 'For local timing & relocation context.'}
+          </p>
+
+          {showCurrentSuggestions && currentSuggestions.length > 0 && (
+            <div className="animate-cc-dropdown-down absolute left-0 right-0 top-full mt-1.5 z-50 rounded-2xl border border-[#3D3830]/15 bg-[#FDFBF7] shadow-[0_18px_42px_-12px_rgba(61,56,48,0.22)] p-1.5 max-h-56 overflow-y-auto">
+              {currentSuggestions.map((place, idx) => (
                 <button
-                  key={`${place.latitude}-${place.longitude}-${idx}`}
+                  key={`cur-${place.latitude}-${place.longitude}-${idx}`}
                   type="button"
                   onClick={() => {
-                    setSelectedPlace(place);
-                    setPlaceQuery(place.label);
-                    setShowSuggestions(false);
+                    setSelectedCurrentPlace(place);
+                    setCurrentPlaceQuery(place.label);
+                    setShowCurrentSuggestions(false);
                   }}
                   className="w-full text-left rounded-xl px-3 py-2.5 hover:bg-[#F1ECE3] transition-colors flex items-start gap-2.5"
                 >
@@ -720,96 +808,14 @@ export const BirthChartForm: React.FC<BirthChartFormProps> = ({
                     </p>
                   </div>
                 </button>
-              ))
-            ) : (
-              <p className="px-3 py-2 text-xs text-[#8B8275]">
-                No close matches found — you can still enter City, State, Country directly.
-              </p>
-            )}
-          </div>
-        )}
-      </div>
-
-      {/* Current Location (Optional, with 1-tap Same as birth city shortcut) */}
-      <div ref={currentPlaceContainerRef} className="relative">
-        <div className="flex items-center justify-between gap-2 mb-1.5">
-          <label className="text-xs font-medium text-[#5C5449]">
-            Current Location <span className="text-[#8B8275] font-normal">(optional)</span>
-          </label>
-          {placeQuery.trim() && (
-            <button
-              type="button"
-              onClick={() => {
-                setCurrentPlaceQuery(selectedPlace ? selectedPlace.label : placeQuery.trim());
-                setSelectedCurrentPlace(selectedPlace);
-                setShowCurrentSuggestions(false);
-              }}
-              className="text-[11px] font-medium text-[#8B7355] hover:text-[#3D3830] underline underline-offset-2 transition-colors cursor-pointer"
-            >
-              Same as birth city
-            </button>
+              ))}
+            </div>
           )}
         </div>
-        <div className="relative">
-          <MapPin className="h-4 w-4 text-[#8B8275] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-          <input
-            type="text"
-            value={currentPlaceQuery}
-            onFocus={() => {
-              if (currentSuggestions.length > 0) setShowCurrentSuggestions(true);
-            }}
-            onChange={(e) => {
-              setCurrentPlaceQuery(e.target.value);
-              setSelectedCurrentPlace(null);
-            }}
-            placeholder="Where you live today (e.g. Bengaluru, Dubai, New York)"
-            className="w-full min-h-[44px] rounded-xl border border-[#3D3830]/15 bg-[#FAF7F2] pl-10 pr-9 py-2.5 text-sm text-[#3D3830] placeholder:text-[#8B8275] focus:border-[#4A453D] focus:outline-none"
-          />
-          {loadingCurrentPlaces ? (
-            <Loader2 className="h-4 w-4 text-[#8B8275] animate-spin absolute right-3 top-1/2 -translate-y-1/2" />
-          ) : selectedCurrentPlace ? (
-            <CheckCircle2 className="h-4 w-4 text-[#2D6A4F] absolute right-3 top-1/2 -translate-y-1/2" />
-          ) : (
-            <Search className="h-3.5 w-3.5 text-[#8B8275]/70 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-          )}
-        </div>
-
-        <p className="mt-1 text-[11px] text-[#8B8275]">
-          {selectedCurrentPlace
-            ? `Current city: ${selectedCurrentPlace.label}`
-            : 'Helps calibrate relocation, local timing, and personal context. Editable anytime.'}
-        </p>
-
-        {showCurrentSuggestions && currentSuggestions.length > 0 && (
-          <div className="animate-cc-dropdown-down absolute left-0 right-0 top-full mt-1.5 z-50 rounded-2xl border border-[#3D3830]/15 bg-[#FDFBF7] shadow-[0_18px_42px_-12px_rgba(61,56,48,0.22)] p-1.5 max-h-56 overflow-y-auto">
-            {currentSuggestions.map((place, idx) => (
-              <button
-                key={`cur-${place.latitude}-${place.longitude}-${idx}`}
-                type="button"
-                onClick={() => {
-                  setSelectedCurrentPlace(place);
-                  setCurrentPlaceQuery(place.label);
-                  setShowCurrentSuggestions(false);
-                }}
-                className="w-full text-left rounded-xl px-3 py-2.5 hover:bg-[#F1ECE3] transition-colors flex items-start gap-2.5"
-              >
-                <MapPin className="h-3.5 w-3.5 text-[#8B7355] shrink-0 mt-0.5" />
-                <div className="min-w-0">
-                  <p className="text-sm text-[#3D3830] font-medium truncate">
-                    {place.city}
-                  </p>
-                  <p className="text-[11px] text-[#8B8275] truncate">
-                    {[place.state, place.country].filter(Boolean).join(', ')}
-                  </p>
-                </div>
-              </button>
-            ))}
-          </div>
-        )}
       </div>
 
       {/* Optional Relationship & Gender */}
-      <div className="grid sm:grid-cols-2 gap-3.5">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
         <div>
           <label className="block text-xs font-medium text-[#5C5449] mb-1.5">
             Relationship
@@ -819,9 +825,9 @@ export const BirthChartForm: React.FC<BirthChartFormProps> = ({
             onChange={setRelationship}
             options={RELATIONSHIP_OPTIONS}
             ariaLabel="Relationship"
-            surface="canvas"
+            surface="elevated"
             size="md"
-            triggerClassName="min-h-[44px]"
+            triggerClassName="min-h-[44px] border-[#3D3830]/18 shadow-[0_1px_2px_rgba(61,56,48,0.04)]"
           />
         </div>
         <div>
@@ -833,15 +839,15 @@ export const BirthChartForm: React.FC<BirthChartFormProps> = ({
             onChange={setGender}
             options={GENDER_OPTIONS}
             ariaLabel="Gender"
-            surface="canvas"
+            surface="elevated"
             size="md"
-            triggerClassName="min-h-[44px]"
+            triggerClassName="min-h-[44px] border-[#3D3830]/18 shadow-[0_1px_2px_rgba(61,56,48,0.04)]"
           />
         </div>
       </div>
 
       {/* Mark as "You" default */}
-      <label className="flex items-start gap-3 rounded-xl border border-[#3D3830]/10 bg-[#FAF7F2] px-3.5 py-3 cursor-pointer">
+      <label className="flex items-start gap-3 rounded-xl border border-[#3D3830]/15 bg-[#FDFBF7]/90 px-3.5 py-2.5 cursor-pointer">
         <input
           type="checkbox"
           checked={isDefault}
@@ -857,19 +863,19 @@ export const BirthChartForm: React.FC<BirthChartFormProps> = ({
       </label>
 
       {/* Actions */}
-      <div className="flex items-center justify-end gap-2.5 pt-2">
+      <div className="flex items-center justify-end gap-2.5 pt-1">
         {onCancel && (
           <button
             type="button"
             onClick={onCancel}
-            className="min-h-[44px] rounded-full border border-[#3D3830]/15 px-5 py-2 text-sm text-[#5C5449] hover:text-[#3D3830] hover:bg-[#F1ECE3]/60 transition-colors"
+            className="min-h-[44px] rounded-full border border-[#3D3830]/20 bg-[#FDFBF7]/75 px-5 py-2 text-sm text-[#5C5449] hover:text-[#3D3830] hover:bg-[#FDFBF7] transition-colors cursor-pointer"
           >
             Cancel
           </button>
         )}
         <button
           type="submit"
-          className="min-h-[44px] inline-flex items-center justify-center gap-2 rounded-full bg-[#4A453D] px-6 py-2.5 text-sm font-medium text-[#FAF7F2] hover:bg-[#38342E] transition-colors"
+          className="min-h-[44px] inline-flex items-center justify-center gap-2 rounded-full bg-[#4A453D] px-6 py-2.5 text-sm font-medium text-[#FAF7F2] shadow-[0_12px_28px_-14px_rgba(61,56,48,0.45)] hover:bg-[#38342E] transition-colors cursor-pointer"
         >
           <Sparkles className="h-4 w-4" />
           {submitLabel}
@@ -918,13 +924,13 @@ const BirthChartModal: React.FC<BirthChartModalProps> = ({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-lg max-h-[92dvh] overflow-y-auto rounded-3xl border border-[#3D3830]/15 bg-[#FDFBF7] shadow-2xl p-5 sm:p-6 space-y-5">
+      <div className="w-full max-w-2xl max-h-[92dvh] overflow-y-auto rounded-3xl border border-[#3D3830]/15 bg-[#F1ECE3] shadow-2xl p-5 sm:p-7 space-y-5">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <h2 className="font-['Cormorant_Garamond',serif] text-2xl sm:text-[26px] font-medium text-[#3D3830] leading-tight">
+            <h2 className="font-cc-display text-2xl sm:text-[26px] font-semibold tracking-[-0.018em] text-[#3D3830] leading-tight">
               {title}
             </h2>
-            <p className="text-xs text-[#8B8275] mt-1">
+            <p className="text-xs text-[#5C5449] mt-1">
               Calculated once and saved permanently for all future consultations.
             </p>
           </div>
@@ -932,7 +938,7 @@ const BirthChartModal: React.FC<BirthChartModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="h-9 w-9 rounded-full flex items-center justify-center text-[#8B8275] hover:bg-[#F1ECE3] hover:text-[#3D3830] transition-colors shrink-0"
+            className="h-9 w-9 rounded-full flex items-center justify-center text-[#5C5449] hover:bg-[#EAE3D7] hover:text-[#3D3830] transition-colors shrink-0 cursor-pointer"
           >
             <X className="h-4.5 w-4.5" />
           </button>

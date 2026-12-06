@@ -929,7 +929,7 @@ const ChartViewer: React.FC<ChartViewerProps> = ({
                   <p className="text-xs text-[#8B8275] mb-0.5 truncate">
                     {chart.meta.ayanamsha} · {chart.meta.location.locationLabel}
                   </p>
-                  <h2 className="font-serif text-xl sm:text-2xl font-medium text-[#3D3830]">
+                  <h2 className="font-cc-display text-xl sm:text-2xl font-medium text-[#3D3830]">
                     {chart.meta.name} — Vedic Kundli (D1 &amp; {activeVargaDef.code})
                   </h2>
                 </div>
@@ -998,28 +998,28 @@ const ChartViewer: React.FC<ChartViewerProps> = ({
                   <div className="grid grid-cols-3 gap-4">
                     <div>
                       <p className="text-xs text-[#8B8275]">Mahadasha</p>
-                      <p className="font-serif text-lg sm:text-xl text-[#3D3830]">
+                      <p className="font-cc-display text-lg sm:text-xl text-[#3D3830]">
                         {chart.vimshottari.currentStack.mahadasha}
                       </p>
-                      <p className="text-[11px] font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[#8B7355]">
+                      <p className="text-[11px] font-mono tabular-nums text-[#8B7355]">
                         → {chart.vimshottari.currentStack.mdEnd}
                       </p>
                     </div>
                     <div>
                       <p className="text-xs text-[#8B8275]">Antardasha</p>
-                      <p className="font-serif text-lg sm:text-xl text-[#3D3830]">
+                      <p className="font-cc-display text-lg sm:text-xl text-[#3D3830]">
                         {chart.vimshottari.currentStack.antardasha}
                       </p>
-                      <p className="text-[11px] font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[#8B7355]">
+                      <p className="text-[11px] font-mono tabular-nums text-[#8B7355]">
                         → {chart.vimshottari.currentStack.adEnd}
                       </p>
                     </div>
                     <div>
                       <p className="text-xs text-[#8B8275]">Pratyantar</p>
-                      <p className="font-serif text-lg sm:text-xl text-[#3D3830]">
+                      <p className="font-cc-display text-lg sm:text-xl text-[#3D3830]">
                         {chart.vimshottari.currentStack.pratyantardasha}
                       </p>
-                      <p className="text-[11px] font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[#8B7355]">
+                      <p className="text-[11px] font-mono tabular-nums text-[#8B7355]">
                         → {chart.vimshottari.currentStack.pdEnd}
                       </p>
                     </div>
@@ -1034,27 +1034,27 @@ const ChartViewer: React.FC<ChartViewerProps> = ({
               >
                 <div className="rounded-2xl bg-[#FAF7F2] border border-[#3D3830]/10 p-3.5">
                   <p className="text-[#8B8275] mb-0.5">D1 Lagna (Ascendant)</p>
-                  <p className="font-serif text-lg text-[#3D3830]">{d1Asc?.sign || '—'}</p>
-                  <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[#5C5449] mt-0.5">
+                  <p className="font-cc-display text-lg text-[#3D3830]">{d1Asc?.sign || '—'}</p>
+                  <p className="font-mono tabular-nums text-[#5C5449] mt-0.5">
                     {d1Asc?.dms || ''} · {d1Asc?.nakshatra || ''}
                   </p>
                 </div>
                 <div className="rounded-2xl bg-[#FAF7F2] border border-[#3D3830]/10 p-3.5">
                   <p className="text-[#8B8275] mb-0.5">Rashi (Moon Sign)</p>
-                  <p className="font-serif text-lg text-[#3D3830]">{d1Moon?.sign || '—'}</p>
-                  <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[#5C5449] mt-0.5">
+                  <p className="font-cc-display text-lg text-[#3D3830]">{d1Moon?.sign || '—'}</p>
+                  <p className="font-mono tabular-nums text-[#5C5449] mt-0.5">
                     {d1Moon?.nakshatra || '—'} P{d1Moon?.pada || '—'}
                   </p>
                 </div>
                 <div className="rounded-2xl bg-[#FAF7F2] border border-[#3D3830]/10 p-3.5">
                   <p className="text-[#8B8275] mb-0.5">Sun · Karakamsha</p>
-                  <p className="font-serif text-base text-[#3D3830]">
+                  <p className="font-cc-display text-base text-[#3D3830]">
                     {d1Sun?.sign || '—'} · {jaiminiCharts.karakamshaSign}
                   </p>
                 </div>
                 <div className="rounded-2xl bg-[#FAF7F2] border border-[#3D3830]/10 p-3.5">
                   <p className="text-[#8B8275] mb-0.5">Strongest Shadbala</p>
-                  <p className="font-serif text-base text-[#8B7355] font-medium">
+                  <p className="font-cc-display text-base text-[#8B7355] font-medium">
                     {chart.shadbala?.strongestPlanet || 'Balanced'}
                   </p>
                 </div>
@@ -1070,10 +1070,10 @@ const ChartViewer: React.FC<ChartViewerProps> = ({
               {/* Traditional Birth Details & Astronomical Summary Box */}
               <div className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/12 p-5 sm:p-6">
                 <div className="flex flex-wrap items-baseline justify-between gap-2 mb-4">
-                  <h3 className="font-serif text-xl font-medium text-[#3D3830]">
+                  <h3 className="font-cc-display text-xl font-medium text-[#3D3830]">
                     Birth Details &amp; Astronomical Summary
                   </h3>
-                  <span className="text-[11px] font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[#8B7355]">
+                  <span className="text-[11px] font-mono text-[#8B7355]">
                     {birthMeta.ayanType} · {birthMeta.ayanamshaDms}
                   </span>
                 </div>
@@ -1121,7 +1121,7 @@ const ChartViewer: React.FC<ChartViewerProps> = ({
                       {colRows.map(([label, val]) => (
                         <div key={label} className="flex items-baseline justify-between gap-3">
                           <span className="text-[#8B8275] shrink-0">{label}</span>
-                          <span className="font-medium text-[#3D3830] text-right truncate font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums">
+                          <span className="font-medium text-[#3D3830] text-right truncate font-mono tabular-nums">
                             {val}
                           </span>
                         </div>
@@ -1139,7 +1139,7 @@ const ChartViewer: React.FC<ChartViewerProps> = ({
                       <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-[#8B7355]">
                         Structural Chart DNA
                       </p>
-                      <h3 className="font-serif text-xl sm:text-2xl font-medium text-[#3D3830] mt-0.5">
+                      <h3 className="font-cc-display text-xl sm:text-2xl font-medium text-[#3D3830] mt-0.5">
                         {dossier.layer_a.snapshot_scores.chart_archetype_label}
                       </h3>
                     </div>
@@ -1183,7 +1183,7 @@ const ChartViewer: React.FC<ChartViewerProps> = ({
                         className="rounded-2xl bg-[#FAF7F2] border border-[#3D3830]/10 px-3 py-2.5"
                       >
                         <p className="text-[10px] text-[#8B8275]">{label}</p>
-                        <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums font-semibold text-sm text-[#3D3830] mt-0.5">
+                        <p className="font-mono tabular-nums font-semibold text-sm text-[#3D3830] mt-0.5">
                           {value}
                         </p>
                       </div>
@@ -1218,7 +1218,7 @@ const ChartViewer: React.FC<ChartViewerProps> = ({
               {chart.panchang && (
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                   <div className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/10 p-5 sm:p-6">
-                    <h3 className="font-serif text-xl font-medium text-[#3D3830] mb-4 flex items-center gap-2">
+                    <h3 className="font-cc-display text-xl font-medium text-[#3D3830] mb-4 flex items-center gap-2">
                       <BookOpen className="h-4 w-4 text-[#8B7355]" />
                       Birth Panchang
                     </h3>
@@ -1240,7 +1240,7 @@ const ChartViewer: React.FC<ChartViewerProps> = ({
                   </div>
 
                   <div className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/10 p-5 sm:p-6">
-                    <h3 className="font-serif text-xl font-medium text-[#3D3830] mb-4">Avakhada Chakra</h3>
+                    <h3 className="font-cc-display text-xl font-medium text-[#3D3830] mb-4">Avakhada Chakra</h3>
                     <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 text-xs">
                       {[
                         ['Varna', chart.panchang.avakhada.varna],
@@ -1267,10 +1267,10 @@ const ChartViewer: React.FC<ChartViewerProps> = ({
               {chart.yogas && chart.yogas.length > 0 && (
                 <div className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/10 p-5 sm:p-6">
                   <div className="flex flex-wrap items-baseline justify-between gap-2 mb-4">
-                    <h3 className="font-serif text-xl font-medium text-[#3D3830]">
+                    <h3 className="font-cc-display text-xl font-medium text-[#3D3830]">
                       Detected Planetary Yogas &amp; Combinations
                     </h3>
-                    <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-xs text-[#8B8275]">
+                    <span className="font-mono tabular-nums text-xs text-[#8B8275]">
                       {chart.yogas.length} active
                     </span>
                   </div>
@@ -1286,7 +1286,7 @@ const ChartViewer: React.FC<ChartViewerProps> = ({
                         </div>
                         <p className="text-[#5C5449] leading-relaxed">{y.summary}</p>
                         {y.planets && y.planets.length > 0 && (
-                          <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[10px] text-[#8B8275] pt-1">
+                          <p className="font-mono text-[10px] text-[#8B8275] pt-1">
                             {y.planets.join(' · ')}
                           </p>
                         )}
@@ -1300,7 +1300,7 @@ const ChartViewer: React.FC<ChartViewerProps> = ({
               <div className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/10 overflow-hidden">
                 <div className="px-5 sm:px-6 py-4 border-b border-[#3D3830]/10 flex items-center justify-between">
                   <div>
-                    <h3 className="font-serif text-xl font-medium text-[#3D3830]">
+                    <h3 className="font-cc-display text-xl font-medium text-[#3D3830]">
                       Current Planetary Transits (Gochar)
                     </h3>
                     <p className="text-xs text-[#8B8275]">
@@ -1331,16 +1331,16 @@ const ChartViewer: React.FC<ChartViewerProps> = ({
                               <td className="py-2.5 px-5 font-medium text-[#3D3830]">
                                 {tp.name} {tp.isRetrograde ? '(R)' : ''}
                               </td>
-                              <td className="py-2.5 px-4 font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[#5C5449]">
+                              <td className="py-2.5 px-4 font-mono tabular-nums text-[#5C5449]">
                                 {tp.sign} {tp.dms}
                               </td>
                               <td className="py-2.5 px-4 text-[#5C5449]">
                                 {tp.nakshatra} · P{tp.pada}
                               </td>
-                              <td className="py-2.5 px-4 font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[#3D3830]">
+                              <td className="py-2.5 px-4 font-mono text-[#3D3830]">
                                 {fromLagna ? `H${fromLagna}` : '—'}
                               </td>
-                              <td className="py-2.5 px-5 font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[#3D3830]">
+                              <td className="py-2.5 px-5 font-mono text-[#3D3830]">
                                 {fromMoon ? `H${fromMoon}` : '—'}
                               </td>
                             </tr>
@@ -1365,7 +1365,7 @@ const ChartViewer: React.FC<ChartViewerProps> = ({
               <div className="overflow-x-auto rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/10">
                 <div className="px-5 sm:px-6 py-4 border-b border-[#3D3830]/10 flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <h3 className="font-serif text-xl font-medium text-[#3D3830]">
+                    <h3 className="font-cc-display text-xl font-medium text-[#3D3830]">
                       Shodashvarga Table
                     </h3>
                     <p className="text-xs text-[#8B8275]">
@@ -1391,7 +1391,7 @@ const ChartViewer: React.FC<ChartViewerProps> = ({
                       if (!varga) return null;
                       return (
                         <tr key={def.code} className="hover:bg-[#F1ECE3]/50">
-                          <td className="py-2.5 px-4 font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] font-semibold text-[#8B7355]">
+                          <td className="py-2.5 px-4 font-mono font-semibold text-[#8B7355]">
                             {def.code}
                           </td>
                           <td className="py-2.5 px-4 font-medium text-[#3D3830] whitespace-nowrap">
@@ -1402,7 +1402,7 @@ const ChartViewer: React.FC<ChartViewerProps> = ({
                             return (
                               <td
                                 key={col.name}
-                                className="py-2.5 px-2.5 text-center font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[#3D3830] whitespace-nowrap"
+                                className="py-2.5 px-2.5 text-center font-mono tabular-nums text-[#3D3830] whitespace-nowrap"
                               >
                                 {pl ? (
                                   <span>
@@ -1426,7 +1426,7 @@ const ChartViewer: React.FC<ChartViewerProps> = ({
               <div className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/10 p-5 sm:p-6 space-y-5">
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <div>
-                    <h3 className="font-serif text-xl font-medium text-[#3D3830]">
+                    <h3 className="font-cc-display text-xl font-medium text-[#3D3830]">
                       All 16 Divisional Charts ({chartStyle === 'north' ? 'North Indian' : 'South Indian'})
                     </h3>
                     <p className="text-xs text-[#8B8275]">
@@ -1484,12 +1484,12 @@ const ChartViewer: React.FC<ChartViewerProps> = ({
                           {cond?.isCombust && <span className="ml-1.5 text-[10px] text-[#A94438]">Combust</span>}
                           {cond?.isVargottama && <span className="ml-1.5 text-[10px] text-[#2D6A4F]">Vargottama</span>}
                         </td>
-                        <td className="py-3 px-3 font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[#5C5449]">
+                        <td className="py-3 px-3 font-mono tabular-nums text-[#5C5449]">
                           H{p.house}
                         </td>
                         <td className="py-3 px-4 text-[#3D3830]">
                           <span>{p.sign}</span>{' '}
-                          <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[#5C5449]">
+                          <span className="font-mono tabular-nums text-[#5C5449]">
                             {p.dms}
                           </span>
                         </td>
@@ -1507,7 +1507,7 @@ const ChartViewer: React.FC<ChartViewerProps> = ({
                             </span>
                           )}
                         </td>
-                        <td className="py-3 px-5 font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[#5C5449]">
+                        <td className="py-3 px-5 font-mono text-[#5C5449]">
                           {cond?.aspectsHouses?.join(', ') || '—'}
                         </td>
                       </tr>
@@ -1524,7 +1524,7 @@ const ChartViewer: React.FC<ChartViewerProps> = ({
               {chart.kp.rulingPlanets && (
                 <div className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/10 p-5 sm:p-6">
                   <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-                    <h3 className="font-serif text-xl font-medium text-[#3D3830]">Birth Ruling Planets (KP)</h3>
+                    <h3 className="font-cc-display text-xl font-medium text-[#3D3830]">Birth Ruling Planets (KP)</h3>
                     <span className="text-xs font-medium text-[#8B7355]">
                       Key Planets: {chart.kp.rulingPlanets.uniqueRulingPlanets.join(' · ')}
                     </span>
@@ -1551,7 +1551,7 @@ const ChartViewer: React.FC<ChartViewerProps> = ({
               <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
                 <div className="overflow-x-auto rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/10">
                   <div className="px-5 py-4 border-b border-[#3D3830]/10">
-                    <h3 className="font-serif text-xl font-medium text-[#3D3830]">Placidus House Cusps</h3>
+                    <h3 className="font-cc-display text-xl font-medium text-[#3D3830]">Placidus House Cusps</h3>
                   </div>
                   <table className="w-full text-left text-xs">
                     <thead>
@@ -1565,10 +1565,10 @@ const ChartViewer: React.FC<ChartViewerProps> = ({
                     <tbody className="divide-y divide-[#3D3830]/10">
                       {chart.kp.cusps.map((c) => (
                         <tr key={c.house} className="hover:bg-[#F1ECE3]/50">
-                          <td className="py-2.5 px-4 font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums font-medium">
+                          <td className="py-2.5 px-4 font-mono tabular-nums font-medium">
                             H{c.house}
                           </td>
-                          <td className="py-2.5 px-4 font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[#5C5449]">
+                          <td className="py-2.5 px-4 font-mono tabular-nums text-[#5C5449]">
                             {c.sign.slice(0, 3)} {c.dms}
                           </td>
                           <td className="py-2.5 px-4 text-[#5C5449]">
@@ -1583,7 +1583,7 @@ const ChartViewer: React.FC<ChartViewerProps> = ({
 
                 <div className="overflow-x-auto rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/10">
                   <div className="px-5 py-4 border-b border-[#3D3830]/10">
-                    <h3 className="font-serif text-xl font-medium text-[#3D3830]">KP Planetary Significators</h3>
+                    <h3 className="font-cc-display text-xl font-medium text-[#3D3830]">KP Planetary Significators</h3>
                   </div>
                   <table className="w-full text-left text-xs">
                     <thead>
@@ -1600,7 +1600,7 @@ const ChartViewer: React.FC<ChartViewerProps> = ({
                           <td className="py-2.5 px-4 text-[#5C5449]">
                             {s.starLord} · {s.subLord}
                           </td>
-                          <td className="py-2.5 px-4 font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[#3D3830]">
+                          <td className="py-2.5 px-4 font-mono tabular-nums text-[#3D3830]">
                             {s.signifiesHouses.join(', ')}
                           </td>
                         </tr>
@@ -1617,7 +1617,7 @@ const ChartViewer: React.FC<ChartViewerProps> = ({
             <div className="space-y-6">
               <div className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/10 divide-y divide-[#3D3830]/10">
                 <div className="px-6 py-4">
-                  <h3 className="font-serif text-xl font-medium text-[#3D3830]">Vimshottari Mahadasha Timeline</h3>
+                  <h3 className="font-cc-display text-xl font-medium text-[#3D3830]">Vimshottari Mahadasha Timeline</h3>
                 </div>
                 {chart.vimshottari.timeline.map((md) => {
                   const isCurrentMD = todayISO >= md.startDate && todayISO <= md.endDate;
@@ -1631,14 +1631,14 @@ const ChartViewer: React.FC<ChartViewerProps> = ({
                       >
                         <div className="flex items-center gap-3">
                           {openMD ? <ChevronDown className="h-4 w-4 text-[#8B8275]" /> : <ChevronRight className="h-4 w-4 text-[#8B8275]" />}
-                          <span className="font-serif text-lg font-medium text-[#3D3830]">
+                          <span className="font-cc-display text-lg font-medium text-[#3D3830]">
                             {md.lord} Mahadasha
                           </span>
                           {isCurrentMD && (
                             <span className="text-xs font-medium text-[#B8965A]">Current Phase</span>
                           )}
                         </div>
-                        <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-xs text-[#5C5449]">
+                        <span className="font-mono tabular-nums text-xs text-[#5C5449]">
                           {md.startDate} → {md.endDate}
                         </span>
                       </button>
@@ -1659,7 +1659,7 @@ const ChartViewer: React.FC<ChartViewerProps> = ({
                                   <span className="font-medium text-[#3D3830]">
                                     {md.lord} / {ad.lord} {isCurrentAD ? '· Active' : ''}
                                   </span>
-                                  <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[#5C5449]">
+                                  <span className="font-mono tabular-nums text-[#5C5449]">
                                     {ad.startDate} → {ad.endDate}
                                   </span>
                                 </button>
@@ -1678,7 +1678,7 @@ const ChartViewer: React.FC<ChartViewerProps> = ({
                                           }`}
                                         >
                                           <div className="font-medium text-[#3D3830]">{pd.lord} PD</div>
-                                          <div className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10px] mt-0.5">
+                                          <div className="font-mono tabular-nums text-[10px] mt-0.5">
                                             {pd.startDate} → {pd.endDate}
                                           </div>
                                         </div>
@@ -1699,7 +1699,7 @@ const ChartViewer: React.FC<ChartViewerProps> = ({
               {chart.jaimini.charaDasha && (
                 <div className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/10 p-5 sm:p-6">
                   <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-                    <h3 className="font-serif text-xl font-medium text-[#3D3830]">Jaimini Chara Dasha</h3>
+                    <h3 className="font-cc-display text-xl font-medium text-[#3D3830]">Jaimini Chara Dasha</h3>
                     {chart.jaimini.charaDasha.currentPeriod && (
                       <span className="text-xs font-medium text-[#8B7355]">
                         Active Sign: {chart.jaimini.charaDasha.currentPeriod.sign}
@@ -1719,12 +1719,12 @@ const ChartViewer: React.FC<ChartViewerProps> = ({
                           }`}
                         >
                           <div className="flex items-center justify-between">
-                            <span className="font-serif text-base font-medium text-[#3D3830]">{cp.sign}</span>
-                            <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[11px] text-[#8B7355]">
+                            <span className="font-cc-display text-base font-medium text-[#3D3830]">{cp.sign}</span>
+                            <span className="font-mono text-[11px] text-[#8B7355]">
                               {cp.years}y
                             </span>
                           </div>
-                          <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[10px] text-[#5C5449] mt-1">
+                          <p className="font-mono text-[10px] text-[#5C5449] mt-1">
                             {cp.startDate} → {cp.endDate}
                           </p>
                         </div>
@@ -1743,14 +1743,14 @@ const ChartViewer: React.FC<ChartViewerProps> = ({
               <div className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/10 p-5 sm:p-6">
                 <div className="flex flex-wrap items-baseline justify-between gap-2 mb-4">
                   <div>
-                    <h3 className="font-serif text-xl font-medium text-[#3D3830]">
+                    <h3 className="font-cc-display text-xl font-medium text-[#3D3830]">
                       Jaimini System — Karakamsha &amp; Swamsa
                     </h3>
                     <p className="text-xs text-[#8B8275]">
                       D1 and D9 planetary placements anchored to Atmakaraka’s Navamsha sign ({jaiminiCharts.karakamshaSign})
                     </p>
                   </div>
-                  <span className="text-xs font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[#8B7355]">
+                  <span className="text-xs font-mono text-[#8B7355]">
                     Karakamsha: {jaiminiCharts.karakamshaSign}
                   </span>
                 </div>
@@ -1781,7 +1781,7 @@ const ChartViewer: React.FC<ChartViewerProps> = ({
               <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
                 <div className="overflow-x-auto rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/10">
                   <div className="px-5 py-4 border-b border-[#3D3830]/10 flex items-center justify-between">
-                    <h3 className="font-serif text-xl font-medium text-[#3D3830]">Jaimini Chara Karakas</h3>
+                    <h3 className="font-cc-display text-xl font-medium text-[#3D3830]">Jaimini Chara Karakas</h3>
                     <span className="text-xs text-[#8B8275]">Karakamsha: {chart.jaimini.karakamshaSign}</span>
                   </div>
                   <table className="w-full text-left text-xs">
@@ -1799,7 +1799,7 @@ const ChartViewer: React.FC<ChartViewerProps> = ({
                             {k.code} · {k.title}
                           </td>
                           <td className="py-2.5 px-4 text-[#3D3830]">{k.planet}</td>
-                          <td className="py-2.5 px-4 font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[#5C5449]">
+                          <td className="py-2.5 px-4 font-mono tabular-nums text-[#5C5449]">
                             {k.sign} {k.dms}
                           </td>
                         </tr>
@@ -1810,8 +1810,8 @@ const ChartViewer: React.FC<ChartViewerProps> = ({
 
                 <div className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/10 p-5">
                   <div className="flex items-center justify-between mb-4">
-                    <h3 className="font-serif text-xl font-medium text-[#3D3830]">Sarvashtakavarga</h3>
-                    <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-xs text-[#8B8275]">
+                    <h3 className="font-cc-display text-xl font-medium text-[#3D3830]">Sarvashtakavarga</h3>
+                    <span className="font-mono tabular-nums text-xs text-[#8B8275]">
                       Total {chart.ashtakavarga.totalBindus} bindus
                     </span>
                   </div>
@@ -1822,7 +1822,7 @@ const ChartViewer: React.FC<ChartViewerProps> = ({
                         className="rounded-2xl bg-[#FAF7F2] border border-[#3D3830]/10 p-3 text-center"
                       >
                         <p className="text-[11px] text-[#8B8275]">{SIGN_NAMES_SHORT[idx]}</p>
-                        <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-lg font-medium text-[#3D3830] mt-0.5">
+                        <p className="font-mono tabular-nums text-lg font-medium text-[#3D3830] mt-0.5">
                           {bindus}
                         </p>
                       </div>
@@ -1834,7 +1834,7 @@ const ChartViewer: React.FC<ChartViewerProps> = ({
               {/* Arudha Padas (AL, A2-A11, UL) */}
               {chart.jaimini.arudhaPadas && (
                 <div className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/10 p-5 sm:p-6">
-                  <h3 className="font-serif text-xl font-medium text-[#3D3830] mb-4">
+                  <h3 className="font-cc-display text-xl font-medium text-[#3D3830] mb-4">
                     Arudha Padas (AL, A2–A11, UL)
                   </h3>
                   <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-2.5 text-xs">
@@ -1842,7 +1842,7 @@ const ChartViewer: React.FC<ChartViewerProps> = ({
                       <div key={a.code} className="rounded-2xl bg-[#FAF7F2] border border-[#3D3830]/8 p-3">
                         <div className="flex items-center justify-between">
                           <span className="font-medium text-[#3D3830]">{a.code}</span>
-                          <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[10px] text-[#8B7355]">
+                          <span className="font-mono text-[10px] text-[#8B7355]">
                             H{a.padaHouseFromLagna}
                           </span>
                         </div>
@@ -1857,7 +1857,7 @@ const ChartViewer: React.FC<ChartViewerProps> = ({
               {chart.jaimini.argala && chart.jaimini.argala.length > 0 && (
                 <div className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/10 p-5 sm:p-6">
                   <div className="flex flex-wrap items-baseline justify-between gap-2 mb-4">
-                    <h3 className="font-serif text-xl font-medium text-[#3D3830]">
+                    <h3 className="font-cc-display text-xl font-medium text-[#3D3830]">
                       Argala &amp; Virodha-Argala (Planetary Interventions)
                     </h3>
                     <span className="text-xs text-[#8B8275]">
@@ -1871,7 +1871,7 @@ const ChartViewer: React.FC<ChartViewerProps> = ({
                         className="rounded-2xl bg-[#FAF7F2] border border-[#3D3830]/8 p-4 space-y-2.5"
                       >
                         <div className="flex items-center justify-between gap-2 border-b border-[#3D3830]/8 pb-2">
-                          <span className="font-serif text-base font-medium text-[#3D3830]">
+                          <span className="font-cc-display text-base font-medium text-[#3D3830]">
                             House {arg.targetHouse} · {arg.targetSign}
                           </span>
                           <span
@@ -1892,7 +1892,7 @@ const ChartViewer: React.FC<ChartViewerProps> = ({
                             {arg.supportingHouses
                               .filter((h) => h.planets.length > 0)
                               .map((h) => (
-                                <span key={h.house} className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[11px]">
+                                <span key={h.house} className="font-mono text-[11px]">
                                   H{h.house}: {h.planets.join(', ')}
                                 </span>
                               ))}
@@ -1907,7 +1907,7 @@ const ChartViewer: React.FC<ChartViewerProps> = ({
                             {arg.obstructingHouses
                               .filter((h) => h.planets.length > 0)
                               .map((h) => (
-                                <span key={h.house} className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[11px]">
+                                <span key={h.house} className="font-mono text-[11px]">
                                   H{h.house}: {h.planets.join(', ')}
                                 </span>
                               ))}
@@ -1926,7 +1926,7 @@ const ChartViewer: React.FC<ChartViewerProps> = ({
               {chart.ashtakavarga.bhinna && (
                 <div className="overflow-x-auto rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/10">
                   <div className="px-5 py-4 border-b border-[#3D3830]/10">
-                    <h3 className="font-serif text-xl font-medium text-[#3D3830]">
+                    <h3 className="font-cc-display text-xl font-medium text-[#3D3830]">
                       Bhinnashtakavarga (Individual Bindus by Sign)
                     </h3>
                   </div>
@@ -1949,14 +1949,14 @@ const ChartViewer: React.FC<ChartViewerProps> = ({
                           {arr.map((val, i) => (
                             <td
                               key={i}
-                              className={`py-2.5 px-2.5 text-center font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums ${
+                              className={`py-2.5 px-2.5 text-center font-mono tabular-nums ${
                                 val >= 5 ? 'text-[#2D6A4F] font-semibold' : val <= 2 ? 'text-[#A94438]' : 'text-[#5C5449]'
                               }`}
                             >
                               {val}
                             </td>
                           ))}
-                          <td className="py-2.5 px-4 text-right font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] font-medium text-[#3D3830]">
+                          <td className="py-2.5 px-4 text-right font-mono font-medium text-[#3D3830]">
                             {arr.reduce((sum, x) => sum + x, 0)}
                           </td>
                         </tr>
@@ -1973,7 +1973,7 @@ const ChartViewer: React.FC<ChartViewerProps> = ({
             <div className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/10 overflow-hidden">
               <div className="px-6 py-4 border-b border-[#3D3830]/10 flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h3 className="font-serif text-xl font-medium text-[#3D3830]">Six-Fold Shadbala Strength</h3>
+                  <h3 className="font-cc-display text-xl font-medium text-[#3D3830]">Six-Fold Shadbala Strength</h3>
                   <p className="text-xs text-[#8B8275]">
                     Sthana, Dig, Kala, Chesta, Naisargika &amp; Drik Bala (measured in Shashtiamsas / Rupas)
                   </p>
@@ -2008,13 +2008,13 @@ const ChartViewer: React.FC<ChartViewerProps> = ({
                             {row.planet}{' '}
                             <span className="text-[10px] text-[#8B8275]">#{row.strengthRank}</span>
                           </td>
-                          <td className="py-3 px-3 font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[#5C5449]">{row.sthanaBala}</td>
-                          <td className="py-3 px-3 font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[#5C5449]">{row.digBala}</td>
-                          <td className="py-3 px-3 font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[#5C5449]">{row.kalaBala}</td>
-                          <td className="py-3 px-3 font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[#5C5449]">{row.chestaBala}</td>
-                          <td className="py-3 px-3 font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[#5C5449]">{row.naisargikaBala}</td>
-                          <td className="py-3 px-3 font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[#5C5449]">{row.drikBala}</td>
-                          <td className="py-3 px-4 font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[#3D3830]">
+                          <td className="py-3 px-3 font-mono text-[#5C5449]">{row.sthanaBala}</td>
+                          <td className="py-3 px-3 font-mono text-[#5C5449]">{row.digBala}</td>
+                          <td className="py-3 px-3 font-mono text-[#5C5449]">{row.kalaBala}</td>
+                          <td className="py-3 px-3 font-mono text-[#5C5449]">{row.chestaBala}</td>
+                          <td className="py-3 px-3 font-mono text-[#5C5449]">{row.naisargikaBala}</td>
+                          <td className="py-3 px-3 font-mono text-[#5C5449]">{row.drikBala}</td>
+                          <td className="py-3 px-4 font-mono text-[#3D3830]">
                             {row.totalRupas} / {row.requiredRupas}
                           </td>
                           <td className="py-3 px-5 min-w-[140px]">
@@ -2026,7 +2026,7 @@ const ChartViewer: React.FC<ChartViewerProps> = ({
                                 />
                               </div>
                               <span
-                                className={`font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[11px] font-medium ${
+                                className={`font-mono text-[11px] font-medium ${
                                   row.isStrong ? 'text-[#2D6A4F]' : 'text-[#8B7355]'
                                 }`}
                               >
@@ -2055,7 +2055,7 @@ const ChartViewer: React.FC<ChartViewerProps> = ({
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
                     <div className="rounded-2xl bg-[#FDFBF7] border border-[#3D3830]/10 p-4">
                       <p className="text-[#8B8275]">Chart Archetype</p>
-                      <p className="font-serif text-lg font-medium text-[#3D3830] mt-0.5">
+                      <p className="font-cc-display text-lg font-medium text-[#3D3830] mt-0.5">
                         {chart.lalKitab.isDharmiTewa
                           ? 'Dharmi Tewa (Guided)'
                           : chart.lalKitab.isAndhiKundli
@@ -2065,13 +2065,13 @@ const ChartViewer: React.FC<ChartViewerProps> = ({
                     </div>
                     <div className="rounded-2xl bg-[#FDFBF7] border border-[#3D3830]/10 p-4">
                       <p className="text-[#8B8275]">Running Varshaphal</p>
-                      <p className="font-serif text-lg font-medium text-[#3D3830] mt-0.5">
+                      <p className="font-cc-display text-lg font-medium text-[#3D3830] mt-0.5">
                         Age Year {chart.lalKitab.varshaphal.runningAge} · Cycle {chart.lalKitab.varshaphal.cycleYear}/12
                       </p>
                     </div>
                     <div className="rounded-2xl bg-[#FDFBF7] border border-[#3D3830]/10 p-4">
                       <p className="text-[#8B8275]">Empty / Dormant Houses</p>
-                      <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-sm font-medium text-[#3D3830] mt-1">
+                      <p className="font-mono text-sm font-medium text-[#3D3830] mt-1">
                         {chart.lalKitab.sleepingHouses.map((h) => `H${h}`).join(', ') || 'None'}
                       </p>
                     </div>
@@ -2079,7 +2079,7 @@ const ChartViewer: React.FC<ChartViewerProps> = ({
 
                   <div className="overflow-x-auto rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/10">
                     <div className="px-5 py-4 border-b border-[#3D3830]/10">
-                      <h3 className="font-serif text-xl font-medium text-[#3D3830]">Lal Kitab House Kundli</h3>
+                      <h3 className="font-cc-display text-xl font-medium text-[#3D3830]">Lal Kitab House Kundli</h3>
                     </div>
                     <table className="w-full text-left text-xs">
                       <thead>
@@ -2095,8 +2095,8 @@ const ChartViewer: React.FC<ChartViewerProps> = ({
                         {chart.lalKitab.planets.map((lp) => (
                           <tr key={lp.planet} className="hover:bg-[#F1ECE3]/50">
                             <td className="py-2.5 px-5 font-medium text-[#3D3830]">{lp.planet}</td>
-                            <td className="py-2.5 px-4 font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[#5C5449]">H{lp.house}</td>
-                            <td className="py-2.5 px-4 font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[#5C5449]">
+                            <td className="py-2.5 px-4 font-mono text-[#5C5449]">H{lp.house}</td>
+                            <td className="py-2.5 px-4 font-mono text-[#5C5449]">
                               {lp.pakkaGhar.map((h) => `H${h}`).join(', ')}
                             </td>
                             <td className="py-2.5 px-4 font-medium">
@@ -2121,7 +2121,7 @@ const ChartViewer: React.FC<ChartViewerProps> = ({
 
                   <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                     <div className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/10 p-5">
-                      <h3 className="font-serif text-xl font-medium text-[#3D3830] mb-3">
+                      <h3 className="font-cc-display text-xl font-medium text-[#3D3830] mb-3">
                         Karmic Debts (Rina Indicators)
                       </h3>
                       <div className="space-y-2.5 text-xs">
@@ -2147,13 +2147,13 @@ const ChartViewer: React.FC<ChartViewerProps> = ({
                     </div>
 
                     <div className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/10 p-5">
-                      <h3 className="font-serif text-xl font-medium text-[#3D3830] mb-3">
+                      <h3 className="font-cc-display text-xl font-medium text-[#3D3830] mb-3">
                         Varshaphal Annual House Map (Age {chart.lalKitab.varshaphal.runningAge})
                       </h3>
                       <div className="grid grid-cols-3 sm:grid-cols-4 gap-2 text-xs">
                         {chart.lalKitab.varshaphal.placements.map((vp) => (
                           <div key={vp.natalHouse} className="rounded-xl bg-[#FAF7F2] border border-[#3D3830]/8 p-2.5">
-                            <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[10px] text-[#8B8275]">
+                            <p className="font-mono text-[10px] text-[#8B8275]">
                               Natal H{vp.natalHouse} → H{vp.annualHouse}
                             </p>
                             <p className="font-medium text-[#3D3830] mt-0.5 truncate">
@@ -2184,7 +2184,7 @@ const ChartViewer: React.FC<ChartViewerProps> = ({
                     <p className="text-xs text-[#8B8275] mb-0.5 truncate">
                       {chart.western?.system || 'Tropical (Placidus)'} · {chart.meta.location.locationLabel}
                     </p>
-                    <h2 className="font-serif text-xl sm:text-2xl font-medium text-[#3D3830]">
+                    <h2 className="font-cc-display text-xl sm:text-2xl font-medium text-[#3D3830]">
                       {chart.meta.name} — Tropical Natal Wheel
                     </h2>
                   </div>
@@ -2258,7 +2258,7 @@ const ChartViewer: React.FC<ChartViewerProps> = ({
                                   dominantBaseline="middle"
                                   fill="#8B8275"
                                   fontSize="9"
-                                  fontFamily="'DM Sans', 'Plus Jakarta Sans', sans-serif"
+                                  fontFamily="var(--cc-font-body)"
                                 >
                                   {cusp.house}
                                 </text>
@@ -2319,33 +2319,33 @@ const ChartViewer: React.FC<ChartViewerProps> = ({
                           <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
                             <div>
                               <p className="text-xs text-[#8B8275]">Sun</p>
-                              <p className="font-serif text-lg text-[#3D3830]">
+                              <p className="font-cc-display text-lg text-[#3D3830]">
                                 {westernWheelData.w.planets.find((p) => p.name === 'Sun')?.sign || '—'}
                               </p>
-                              <p className="text-[11px] font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[#8B7355]">
+                              <p className="text-[11px] font-mono text-[#8B7355]">
                                 {westernWheelData.w.planets.find((p) => p.name === 'Sun')?.dms || ''}
                               </p>
                             </div>
                             <div>
                               <p className="text-xs text-[#8B8275]">Moon</p>
-                              <p className="font-serif text-lg text-[#3D3830]">
+                              <p className="font-cc-display text-lg text-[#3D3830]">
                                 {westernWheelData.w.planets.find((p) => p.name === 'Moon')?.sign || '—'}
                               </p>
-                              <p className="text-[11px] font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[#8B7355]">
+                              <p className="text-[11px] font-mono text-[#8B7355]">
                                 {westernWheelData.w.planets.find((p) => p.name === 'Moon')?.dms || ''}
                               </p>
                             </div>
                             <div>
                               <p className="text-xs text-[#8B8275]">Rising (AC)</p>
-                              <p className="font-serif text-lg text-[#3D3830]">{westernWheelData.w.angles.ascendant.sign}</p>
-                              <p className="text-[11px] font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[#8B7355]">
+                              <p className="font-cc-display text-lg text-[#3D3830]">{westernWheelData.w.angles.ascendant.sign}</p>
+                              <p className="text-[11px] font-mono text-[#8B7355]">
                                 {westernWheelData.w.angles.ascendant.dms}
                               </p>
                             </div>
                             <div>
                               <p className="text-xs text-[#8B8275]">Midheaven (MC)</p>
-                              <p className="font-serif text-lg text-[#3D3830]">{westernWheelData.w.angles.midheaven.sign}</p>
-                              <p className="text-[11px] font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[#8B7355]">
+                              <p className="font-cc-display text-lg text-[#3D3830]">{westernWheelData.w.angles.midheaven.sign}</p>
+                              <p className="text-[11px] font-mono text-[#8B7355]">
                                 {westernWheelData.w.angles.midheaven.dms}
                               </p>
                             </div>
@@ -2355,8 +2355,8 @@ const ChartViewer: React.FC<ChartViewerProps> = ({
                         <div className="grid grid-cols-2 gap-4 text-xs">
                           <div className="rounded-2xl bg-[#FAF7F2] border border-[#3D3830]/10 p-4">
                             <p className="text-[#8B8275] mb-2">Elemental Signature</p>
-                            <p className="font-serif text-lg text-[#3D3830] mb-2">{westernWheelData.w.dominantElement} Dominant</p>
-                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[11px] text-[#5C5449]">
+                            <p className="font-cc-display text-lg text-[#3D3830] mb-2">{westernWheelData.w.dominantElement} Dominant</p>
+                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 font-mono text-[11px] text-[#5C5449]">
                               <span>Fire {westernWheelData.w.elements.Fire}</span>
                               <span>Earth {westernWheelData.w.elements.Earth}</span>
                               <span>Air {westernWheelData.w.elements.Air}</span>
@@ -2365,8 +2365,8 @@ const ChartViewer: React.FC<ChartViewerProps> = ({
                           </div>
                           <div className="rounded-2xl bg-[#FAF7F2] border border-[#3D3830]/10 p-4">
                             <p className="text-[#8B8275] mb-2">Modality &amp; Polarity</p>
-                            <p className="font-serif text-lg text-[#3D3830] mb-2">{westernWheelData.w.dominantModality} Mode</p>
-                            <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[11px] text-[#5C5449]">
+                            <p className="font-cc-display text-lg text-[#3D3830] mb-2">{westernWheelData.w.dominantModality} Mode</p>
+                            <p className="font-mono text-[11px] text-[#5C5449]">
                               Yang {westernWheelData.w.polarities.Yang} · Yin {westernWheelData.w.polarities.Yin}
                             </p>
                           </div>
@@ -2385,7 +2385,7 @@ const ChartViewer: React.FC<ChartViewerProps> = ({
                 <div className="space-y-6">
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                     <div className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/10 p-5 sm:p-6">
-                      <h3 className="font-serif text-xl font-medium text-[#3D3830] mb-4">
+                      <h3 className="font-cc-display text-xl font-medium text-[#3D3830] mb-4">
                         Elements, Modalities &amp; Polarities
                       </h3>
                       <div className="space-y-3 text-xs">
@@ -2400,7 +2400,7 @@ const ChartViewer: React.FC<ChartViewerProps> = ({
                                   className="h-full rounded-full bg-[#4A453D]"
                                 />
                               </div>
-                              <span className="w-6 text-right font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[#5C5449]">
+                              <span className="w-6 text-right font-mono text-[#5C5449]">
                                 {count}
                               </span>
                             </div>
@@ -2419,7 +2419,7 @@ const ChartViewer: React.FC<ChartViewerProps> = ({
                     </div>
 
                     <div className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/10 p-5 sm:p-6">
-                      <h3 className="font-serif text-xl font-medium text-[#3D3830] mb-4">Four Chart Angles</h3>
+                      <h3 className="font-cc-display text-xl font-medium text-[#3D3830] mb-4">Four Chart Angles</h3>
                       <div className="grid grid-cols-2 gap-3 text-xs">
                         {[
                           ['Ascendant (AC)', chart.western.angles.ascendant],
@@ -2431,8 +2431,8 @@ const ChartViewer: React.FC<ChartViewerProps> = ({
                           return (
                             <div key={label as string} className="rounded-2xl bg-[#FAF7F2] border border-[#3D3830]/8 p-3">
                               <p className="text-[11px] text-[#8B8275]">{label as string}</p>
-                              <p className="font-serif text-base font-medium text-[#3D3830] mt-0.5">{angObj.sign}</p>
-                              <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[11px] text-[#5C5449]">{angObj.dms}</p>
+                              <p className="font-cc-display text-base font-medium text-[#3D3830] mt-0.5">{angObj.sign}</p>
+                              <p className="font-mono text-[11px] text-[#5C5449]">{angObj.dms}</p>
                             </div>
                           );
                         })}
@@ -2443,7 +2443,7 @@ const ChartViewer: React.FC<ChartViewerProps> = ({
                   {/* Live Current Western Transits */}
                   <div className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/10 overflow-hidden">
                     <div className="px-5 sm:px-6 py-4 border-b border-[#3D3830]/10">
-                      <h3 className="font-serif text-xl font-medium text-[#3D3830]">
+                      <h3 className="font-cc-display text-xl font-medium text-[#3D3830]">
                         Current Tropical Transits
                       </h3>
                       <p className="text-xs text-[#8B8275]">
@@ -2472,11 +2472,11 @@ const ChartViewer: React.FC<ChartViewerProps> = ({
                                   <td className="py-2.5 px-5 font-medium text-[#3D3830]">
                                     {tp.symbol} {tp.name} {tp.isRetrograde ? '(Rx)' : ''}
                                   </td>
-                                  <td className="py-2.5 px-4 font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[#5C5449]">
+                                  <td className="py-2.5 px-4 font-mono tabular-nums text-[#5C5449]">
                                     {tp.sign} {tp.dms}
                                   </td>
                                   <td className="py-2.5 px-4 text-[#5C5449]">{tp.element}</td>
-                                  <td className="py-2.5 px-5 font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[#3D3830]">
+                                  <td className="py-2.5 px-5 font-mono text-[#3D3830]">
                                     House {houseNum}
                                   </td>
                                 </tr>
@@ -2498,7 +2498,7 @@ const ChartViewer: React.FC<ChartViewerProps> = ({
                 <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
                   <div className="xl:col-span-8 overflow-x-auto rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/10">
                     <div className="px-5 py-4 border-b border-[#3D3830]/10">
-                      <h3 className="font-serif text-xl font-medium text-[#3D3830]">Tropical Planetary Positions</h3>
+                      <h3 className="font-cc-display text-xl font-medium text-[#3D3830]">Tropical Planetary Positions</h3>
                     </div>
                     <table className="w-full text-left text-xs">
                       <thead>
@@ -2517,11 +2517,11 @@ const ChartViewer: React.FC<ChartViewerProps> = ({
                             <td className="py-2.5 px-5 font-medium text-[#3D3830]">
                               {p.symbol} {p.name} {p.isRetrograde ? '(Rx)' : ''}
                             </td>
-                            <td className="py-2.5 px-4 font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[#5C5449]">
+                            <td className="py-2.5 px-4 font-mono tabular-nums text-[#5C5449]">
                               {p.sign} {p.dms}
                             </td>
-                            <td className="py-2.5 px-3 font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[#3D3830]">H{p.house}</td>
-                            <td className="py-2.5 px-3 font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[#8B8275]">H{p.wholeSignHouse}</td>
+                            <td className="py-2.5 px-3 font-mono text-[#3D3830]">H{p.house}</td>
+                            <td className="py-2.5 px-3 font-mono text-[#8B8275]">H{p.wholeSignHouse}</td>
                             <td className="py-2.5 px-4 text-[#5C5449]">
                               {p.element} · {p.modality}
                             </td>
@@ -2534,7 +2534,7 @@ const ChartViewer: React.FC<ChartViewerProps> = ({
 
                   <div className="xl:col-span-4 overflow-x-auto rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/10">
                     <div className="px-5 py-4 border-b border-[#3D3830]/10">
-                      <h3 className="font-serif text-xl font-medium text-[#3D3830]">Placidus House Cusps</h3>
+                      <h3 className="font-cc-display text-xl font-medium text-[#3D3830]">Placidus House Cusps</h3>
                     </div>
                     <table className="w-full text-left text-xs">
                       <thead>
@@ -2547,7 +2547,7 @@ const ChartViewer: React.FC<ChartViewerProps> = ({
                         {chart.western.cusps.map((c) => (
                           <tr key={c.house} className="hover:bg-[#F1ECE3]/50">
                             <td className="py-2.5 px-4 font-medium text-[#3D3830]">{c.label}</td>
-                            <td className="py-2.5 px-4 font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[#5C5449]">
+                            <td className="py-2.5 px-4 font-mono text-[#5C5449]">
                               {c.sign} {c.dms}
                             </td>
                           </tr>
@@ -2561,7 +2561,7 @@ const ChartViewer: React.FC<ChartViewerProps> = ({
               {westernTab === 'aspects' && (
                 <div className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/10 overflow-hidden">
                   <div className="px-5 sm:px-6 py-4 border-b border-[#3D3830]/10 flex flex-wrap items-center justify-between gap-3">
-                    <h3 className="font-serif text-xl font-medium text-[#3D3830]">Natal Aspects &amp; Orbs</h3>
+                    <h3 className="font-cc-display text-xl font-medium text-[#3D3830]">Natal Aspects &amp; Orbs</h3>
                     <div className="flex items-center rounded-xl bg-[#F1ECE3] p-1 text-xs">
                       {(['all', 'Major', 'Minor'] as const).map((f) => (
                         <button
@@ -2596,7 +2596,7 @@ const ChartViewer: React.FC<ChartViewerProps> = ({
                             <td className="py-2.5 px-4 text-[#8B7355] font-medium">{a.aspect}</td>
                             <td className="py-2.5 px-4 font-medium text-[#3D3830]">{a.bodyB}</td>
                             <td className="py-2.5 px-4 text-[#5C5449]">{a.category}</td>
-                            <td className="py-2.5 px-4 font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[#5C5449]">
+                            <td className="py-2.5 px-4 font-mono tabular-nums text-[#5C5449]">
                               {a.orb.toFixed(2)}°
                             </td>
                             <td className="py-2.5 px-5 text-[#5C5449]">{a.exactness}</td>

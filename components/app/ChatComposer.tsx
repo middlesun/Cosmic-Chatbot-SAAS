@@ -1218,7 +1218,7 @@ const ChatComposer: React.FC<ChatComposerProps> = ({
                         <div className="min-w-0 flex-1 space-y-0.5">
                           <p className="text-xs font-semibold text-[#3D3830] truncate">
                             {activeCompanionPersona.name}{' '}
-                            <span className="font-['DM_Sans',sans-serif] text-[11px] font-normal tabular-nums text-[#8B8275]">
+                            <span className="font-mono text-[11px] font-normal tabular-nums text-[#8B8275]">
                               {activeCompanionPersona.age}
                             </span>
                             <span className="font-normal text-[#5C5449]">
@@ -1407,7 +1407,7 @@ const ChatComposer: React.FC<ChatComposerProps> = ({
                     )}
                     <div className="min-w-0 max-w-[130px]">
                       <p className="truncate font-medium leading-tight">{att.name}</p>
-                      <p className="text-[9px] text-[#8B8275] font-['DM_Sans',sans-serif]">
+                      <p className="text-[9px] text-[#8B8275] font-mono">
                         {formatBytes(att.sizeBytes)}
                       </p>
                     </div>

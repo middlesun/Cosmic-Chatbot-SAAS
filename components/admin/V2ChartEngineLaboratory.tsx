@@ -1893,7 +1893,7 @@ const V2ChartEngineLaboratory: React.FC<V2ChartEngineLaboratoryProps> = ({ getAc
         <div>
           <div className="flex items-center gap-2">
             <FlaskConical className="h-4 w-4 text-[#B8965A]" />
-            <h3 className="font-['Cormorant_Garamond',serif] text-2xl font-medium text-[#3D3830]">
+            <h3 className="font-cc-display text-2xl font-medium text-[#3D3830]">
               Chart Engine Laboratory — Foundational Calculation Engine V2
             </h3>
           </div>

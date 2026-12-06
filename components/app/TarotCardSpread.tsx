@@ -32,7 +32,7 @@ const TarotCardFacePlate: React.FC<{
         }`}
       >
         <p
-          className={`font-serif font-semibold tracking-[0.14em] text-[#2F2B3A] text-center leading-none pt-0.5 truncate ${sizeClass}`}
+          className={`font-cc-display font-semibold tracking-[0.14em] text-[#2F2B3A] text-center leading-none pt-0.5 truncate ${sizeClass}`}
         >
           {meta.topLabel}
         </p>
@@ -50,14 +50,14 @@ const TarotCardFacePlate: React.FC<{
           ) : (
             <div className="h-full w-full bg-gradient-to-b from-[#1E3C6E] via-[#2F4E62] to-[#3B5B4A] flex flex-col items-center justify-center p-2 text-center">
               <Sparkles className="h-5 w-5 text-[#E2B44B] mb-1" />
-              <span className="font-serif text-xs text-[#FDF8EE] leading-tight">
+              <span className="font-cc-display text-xs text-[#FDF8EE] leading-tight">
                 {meta.title}
               </span>
             </div>
           )}
         </div>
 
-        <p className="font-serif text-[10px] sm:text-[11px] font-semibold uppercase tracking-[0.07em] text-[#2F2B3A] text-center leading-tight pb-0.5 truncate">
+        <p className="font-cc-display text-[10px] sm:text-[11px] font-semibold uppercase tracking-[0.07em] text-[#2F2B3A] text-center leading-tight pb-0.5 truncate">
           {meta.title}
         </p>
       </div>
@@ -329,7 +329,7 @@ const TarotCardSpread: React.FC<TarotCardSpreadProps> = ({
             <div className="flex items-start justify-between gap-3">
               <div>
                 <p className="text-[11px] text-[#8B8275]">{zoomedCard.position}</p>
-                <h3 className="font-serif text-2xl font-medium text-[#3D3830] leading-tight">
+                <h3 className="font-cc-display text-2xl font-medium text-[#3D3830] leading-tight">
                   {zoomedMeta.canonicalName}
                 </h3>
                 <p className="text-xs text-[#5C5449] mt-0.5">

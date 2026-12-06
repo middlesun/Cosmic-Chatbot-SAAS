@@ -714,7 +714,7 @@ const CompanionPublicProfileTab: React.FC<CompanionPublicProfileTabProps> = ({
                       borderColor: pal.ring,
                       color: pal.ink,
                     }}
-                    className={`h-8 w-8 rounded-full border-2 font-serif text-xs font-semibold flex items-center justify-center cursor-pointer transition-transform ${
+                    className={`h-8 w-8 rounded-full border-2 font-cc-display text-xs font-semibold flex items-center justify-center cursor-pointer transition-transform ${
                       active ? 'scale-110 ring-2 ring-[#3D3830]/40' : ''
                     }`}
                   >

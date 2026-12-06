@@ -433,7 +433,7 @@ const DependencyFlowView: React.FC<DependencyFlowViewProps> = ({
                 fontSize="10"
                 fontWeight={600}
                 fill="#8B8275"
-                fontFamily="Plus Jakarta Sans, sans-serif"
+                fontFamily="var(--cc-font-body)"
               >
                 {tier === 0 ? 'BASIN / CORE' : `HOP ${tier}`}
               </text>
@@ -548,7 +548,7 @@ const DependencyFlowView: React.FC<DependencyFlowViewProps> = ({
                   fontSize="11"
                   fontWeight={600}
                   fill={textFill}
-                  fontFamily="Plus Jakarta Sans, sans-serif"
+                  fontFamily="var(--cc-font-body)"
                 >
                   {node.label.length > 12 ? `${node.label.slice(0, 11)}…` : node.label}
                 </text>
@@ -558,7 +558,7 @@ const DependencyFlowView: React.FC<DependencyFlowViewProps> = ({
                   textAnchor="middle"
                   fontSize="9"
                   fill={subTextFill}
-                  fontFamily="Plus Jakarta Sans, sans-serif"
+                  fontFamily="var(--cc-font-body)"
                 >
                   {isUpstream
                     ? '↑ Feeder'

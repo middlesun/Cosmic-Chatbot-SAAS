@@ -35,7 +35,7 @@ const renderStaticParagraphs = (content: string) =>
         return (
           <h2
             key={idx}
-            className="font-serif text-2xl md:text-3xl font-medium text-[#3D3830] mt-10 mb-4 leading-tight"
+            className="font-cc-display text-2xl md:text-3xl font-semibold tracking-[-0.02em] text-[#3D3830] mt-10 mb-4 leading-tight"
           >
             {trimmed.replace('## ', '')}
           </h2>
@@ -45,7 +45,7 @@ const renderStaticParagraphs = (content: string) =>
         return (
           <h3
             key={idx}
-            className="font-serif text-xl md:text-2xl font-medium text-[#3D3830] mt-8 mb-3 leading-tight"
+            className="font-cc-display text-xl md:text-2xl font-semibold tracking-[-0.015em] text-[#3D3830] mt-8 mb-3 leading-tight"
           >
             {trimmed.replace('### ', '')}
           </h3>
@@ -110,13 +110,13 @@ const BlogPage: React.FC<BlogPageProps> = ({ sanityPosts, sanityLoaded }) => {
   if (slug && !activeEssay && !sanityLoaded) {
     return (
       <div className="min-h-screen bg-[#FAF7F2] text-[#3D3830] flex items-center justify-center px-6">
-        <p className="font-serif text-xl text-[#5C5449]">Loading essay...</p>
+        <p className="font-cc-display text-xl text-[#5C5449]">Loading essay...</p>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-[#FAF7F2] text-[#3D3830] font-['Plus_Jakarta_Sans',sans-serif] flex flex-col">
+    <div className="min-h-screen bg-[#FAF7F2] text-[#3D3830] font-sans flex flex-col">
       {activeEssay ? (
         <MetaTags
           title={`${activeEssay.title} | Cosmic Council Blog`}
@@ -136,7 +136,7 @@ const BlogPage: React.FC<BlogPageProps> = ({ sanityPosts, sanityLoaded }) => {
         <div className="mx-auto max-w-5xl px-5 py-3.5 flex items-center justify-between gap-4">
           <Link
             to="/"
-            className="font-serif text-xl font-medium tracking-tight text-[#3D3830] whitespace-nowrap"
+            className="font-cc-display text-xl font-bold tracking-[-0.02em] text-[#3D3830] whitespace-nowrap"
           >
             Cosmic Council
           </Link>
@@ -161,7 +161,7 @@ const BlogPage: React.FC<BlogPageProps> = ({ sanityPosts, sanityLoaded }) => {
       <main className="flex-1 mx-auto w-full max-w-4xl px-5 sm:px-6 py-12 md:py-16">
         {slug && !activeEssay ? (
           <div className="py-16 text-center space-y-4">
-            <h1 className="font-serif text-3xl font-medium text-[#3D3830]">Essay not found</h1>
+            <h1 className="font-cc-display text-3xl font-medium text-[#3D3830]">Essay not found</h1>
             <button
               type="button"
               onClick={() => navigate('/blog')}
@@ -186,11 +186,11 @@ const BlogPage: React.FC<BlogPageProps> = ({ sanityPosts, sanityLoaded }) => {
               <div className="flex items-center gap-2 text-xs text-[#8B8275]">
                 <span className="font-medium text-[#5C5449]">{activeEssay.category}</span>
                 <span aria-hidden="true">·</span>
-                <span className="font-['DM_Sans',sans-serif] tabular-nums">
+                <span className="font-mono tabular-nums">
                   {activeEssay.readingTime}
                 </span>
               </div>
-              <h1 className="font-serif text-3xl md:text-5xl font-medium text-[#3D3830] leading-tight">
+              <h1 className="font-cc-display text-3xl md:text-5xl font-semibold tracking-[-0.025em] text-[#3D3830] leading-tight">
                 {activeEssay.title}
               </h1>
               {activeEssay.description && (
@@ -206,12 +206,12 @@ const BlogPage: React.FC<BlogPageProps> = ({ sanityPosts, sanityLoaded }) => {
                   remarkPlugins={[remarkGfm]}
                   components={{
                     h2: ({ children }) => (
-                      <h2 className="font-serif text-2xl md:text-3xl font-medium text-[#3D3830] mt-10 mb-4 leading-tight">
+                      <h2 className="font-cc-display text-2xl md:text-3xl font-semibold tracking-[-0.02em] text-[#3D3830] mt-10 mb-4 leading-tight">
                         {children}
                       </h2>
                     ),
                     h3: ({ children }) => (
-                      <h3 className="font-serif text-xl md:text-2xl font-medium text-[#3D3830] mt-8 mb-3 leading-tight">
+                      <h3 className="font-cc-display text-xl md:text-2xl font-semibold tracking-[-0.015em] text-[#3D3830] mt-8 mb-3 leading-tight">
                         {children}
                       </h3>
                     ),
@@ -246,7 +246,7 @@ const BlogPage: React.FC<BlogPageProps> = ({ sanityPosts, sanityLoaded }) => {
           <div className="space-y-10">
             <div className="space-y-2 border-b border-[#3D3830]/10 pb-8">
               <p className="text-xs font-medium text-[#8B8275]">Essays &amp; Research Notes</p>
-              <h1 className="font-serif text-3xl md:text-5xl font-medium text-[#3D3830] tracking-tight">
+              <h1 className="font-cc-display text-3xl md:text-5xl font-semibold text-[#3D3830] tracking-[-0.025em]">
                 Vedic Astrology Blog &amp; Essays
               </h1>
             </div>
@@ -262,11 +262,11 @@ const BlogPage: React.FC<BlogPageProps> = ({ sanityPosts, sanityLoaded }) => {
                     <div className="flex items-center gap-2 text-xs text-[#8B8275]">
                       <span className="font-medium text-[#5C5449]">{art.category}</span>
                       <span aria-hidden="true">·</span>
-                      <span className="font-['DM_Sans',sans-serif] tabular-nums">
+                      <span className="font-mono tabular-nums">
                         {art.readingTime}
                       </span>
                     </div>
-                    <h2 className="font-serif text-2xl font-medium text-[#3D3830] group-hover:text-[#5C5449] transition-colors leading-snug">
+                    <h2 className="font-cc-display text-2xl font-semibold tracking-[-0.02em] text-[#3D3830] group-hover:text-[#5C5449] transition-colors leading-snug">
                       {art.title}
                     </h2>
                     <p className="text-sm text-[#5C5449] leading-relaxed line-clamp-3">

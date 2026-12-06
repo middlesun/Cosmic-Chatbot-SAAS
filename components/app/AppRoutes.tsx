@@ -23,8 +23,8 @@ const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) =
 
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-[#FAF7F2] flex flex-col items-center justify-center gap-1.5 px-6 text-center font-['Plus_Jakarta_Sans',sans-serif]">
-        <p className="font-serif text-2xl font-medium text-[#3D3830]">
+      <div className="min-h-screen bg-[#FAF7F2] flex flex-col items-center justify-center gap-1.5 px-6 text-center font-sans">
+        <p className="font-cc-display text-2xl font-semibold tracking-[-0.02em] text-[#3D3830]">
           Loading Cosmic Council...
         </p>
         <p className="text-xs text-[#8B8275]">Your personal AI astrologer</p>

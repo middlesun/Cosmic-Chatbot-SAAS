@@ -64,7 +64,7 @@ const TarotStyleShowcase: React.FC = () => {
               Tarot in Chat
             </p>
             <h2
-              className="font-serif text-3xl sm:text-4xl font-medium text-[#3D3830] tracking-tight leading-tight"
+              className="font-cc-display text-3xl sm:text-4xl font-medium text-[#3D3830] tracking-tight leading-tight"
               style={{ textWrap: 'balance' }}
             >
               Tarot to give you more clarity
@@ -91,7 +91,7 @@ const TarotStyleShowcase: React.FC = () => {
               </div>
 
               <div className="space-y-2">
-                <h3 className="font-serif text-2xl font-medium text-[#3D3830] leading-tight">
+                <h3 className="font-cc-display text-2xl font-medium text-[#3D3830] leading-tight">
                   Cards when you need them, conversation when you don&apos;t
                 </h3>
                 <p className="text-xs sm:text-sm text-[#5C5449] leading-relaxed">
@@ -122,7 +122,7 @@ const TarotStyleShowcase: React.FC = () => {
                   shape="circle"
                 />
                 <div>
-                  <p className="font-serif text-xl font-medium text-[#3D3830] leading-tight">
+                  <p className="font-cc-display text-xl font-medium text-[#3D3830] leading-tight">
                     Bella · Tarot Companion
                   </p>
                   <p className="text-xs text-[#8B8275]">

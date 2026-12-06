@@ -316,7 +316,7 @@ const AdminPlatformHealth: React.FC<AdminPlatformHealthProps> = ({ getAccessToke
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="font-serif text-2xl font-medium text-[#3D3830]">Platform</h2>
+          <h2 className="font-cc-display text-2xl font-medium text-[#3D3830]">Platform</h2>
           <p className="mt-1 text-xs text-[#5C5449]">
             Live infrastructure readiness, Supabase migration verification, and server cache controls.
           </p>

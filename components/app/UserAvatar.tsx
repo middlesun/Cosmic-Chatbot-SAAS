@@ -70,7 +70,7 @@ export const UserAvatar: React.FC<UserAvatarProps> = ({
           />
         </>
       ) : (
-        <span className="font-serif font-semibold leading-none tracking-tight text-[#3D3830]">
+        <span className="font-cc-display font-semibold leading-none tracking-tight text-[#3D3830]">
           {initials}
         </span>
       )}

@@ -575,7 +575,7 @@ const ProfileManager: React.FC = () => {
             >
               <span>Life Context</span>
               <span
-                className={`font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums ${
+                className={`font-mono tabular-nums ${
                   (selectedProfile.life_context_completeness ?? 0) >= 80
                     ? 'text-[#2D6A4F]'
                     : 'text-[#8B7355]'
@@ -584,7 +584,7 @@ const ProfileManager: React.FC = () => {
                 {selectedProfile.life_context_completeness ?? 0}%
               </span>
             </button>
-            <span className="text-xs text-[#8B8275] font-['DM_Sans',sans-serif] tabular-nums">
+            <span className="text-xs text-[#8B8275] font-mono tabular-nums">
               {selectedProfile.birth_date} · {selectedProfile.birth_time} · {selectedProfile.birth_city}
             </span>
           </div>
@@ -662,10 +662,10 @@ const ProfileManager: React.FC = () => {
       {/* Header */}
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-[#3D3830]/10 pb-6">
         <div>
-          <p className="text-xs text-[#8B8275] mb-1 font-['DM_Sans',sans-serif] tabular-nums">
+          <p className="text-xs text-[#8B8275] mb-1 font-mono tabular-nums">
             {profiles.length} / {tierLimit} saved profile slots
           </p>
-          <h1 className="font-serif text-4xl md:text-5xl font-medium text-[#3D3830] tracking-tight">
+          <h1 className="font-cc-display text-4xl md:text-5xl font-semibold text-[#3D3830] tracking-[-0.025em]">
             Profiles
           </h1>
         </div>
@@ -699,10 +699,12 @@ const ProfileManager: React.FC = () => {
 
       {/* One-Step Add Birth Details Form */}
       {showCreateForm && (
-        <div className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/10 p-6 md:p-8 space-y-5">
+        <div className="mx-auto w-full max-w-2xl rounded-3xl bg-[#F1ECE3]/85 border border-[#3D3830]/15 p-5 sm:p-7 shadow-[0_24px_60px_-28px_rgba(61,56,48,0.16)] space-y-5">
           <div>
-            <h2 className="font-serif text-2xl font-medium text-[#3D3830]">Add new profile</h2>
-            <p className="text-xs text-[#8B8275] mt-1">
+            <h2 className="font-cc-display text-2xl font-semibold tracking-[-0.018em] text-[#3D3830]">
+              Add new profile
+            </h2>
+            <p className="text-xs text-[#5C5449] mt-1">
               Calculated once and saved permanently for all consultations, reports, and planetary timing.
             </p>
           </div>
@@ -792,7 +794,7 @@ const ProfileManager: React.FC = () => {
         </div>
       ) : displayedProfiles.length === 0 ? (
         <div className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/10 p-10 text-center">
-          <h2 className="font-serif text-2xl font-medium text-[#3D3830]">
+          <h2 className="font-cc-display text-2xl font-medium text-[#3D3830]">
             {profiles.length === 0 ? 'No Profiles Yet' : 'No Matching Profiles'}
           </h2>
           <p className="mt-2 text-sm text-[#5C5449] max-w-md mx-auto">
@@ -857,7 +859,7 @@ const ProfileManager: React.FC = () => {
                           </>
                         )}
                       </p>
-                      <h3 className="font-serif text-2xl font-medium text-[#3D3830] truncate">
+                      <h3 className="font-cc-display text-2xl font-medium text-[#3D3830] truncate">
                         {profile.name}
                       </h3>
                     </div>
@@ -892,7 +894,7 @@ const ProfileManager: React.FC = () => {
                     </div>
                   </div>
 
-                  <p className="mt-2 font-['DM_Sans',sans-serif] tabular-nums text-xs text-[#5C5449]">
+                  <p className="mt-2 font-mono tabular-nums text-xs text-[#5C5449]">
                     {profile.birth_date} · {profile.birth_time}
                   </p>
                   <p className="mt-1 text-xs text-[#8B8275] truncate">
@@ -912,7 +914,7 @@ const ProfileManager: React.FC = () => {
                       <span className="text-[#8B8275]">
                         Context Calibration{' '}
                         <span
-                          className={`font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums font-medium ${
+                          className={`font-mono tabular-nums font-medium ${
                             (profile.life_context_completeness ?? 0) >= 80
                               ? 'text-[#2D6A4F]'
                               : 'text-[#3D3830]'
@@ -1040,10 +1042,10 @@ const ProfileManager: React.FC = () => {
           >
             <div className="flex items-center justify-between px-6 py-4 bg-[#F1ECE3] border-b border-[#3D3830]/10">
               <div>
-                <h2 className="font-serif text-2xl font-medium text-[#3D3830]">
+                <h2 className="font-cc-display text-2xl font-medium text-[#3D3830]">
                   Edit {editingProfile.name}
                 </h2>
-                <p className="text-[11px] text-[#8B8275] font-['DM_Sans',sans-serif] tabular-nums">
+                <p className="text-[11px] text-[#8B8275] font-mono tabular-nums">
                   {editingProfile.birth_date} · {editingProfile.birth_city}
                 </p>
               </div>

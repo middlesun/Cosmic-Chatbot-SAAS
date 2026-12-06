@@ -9,6 +9,7 @@ interface CustomDatePickerProps {
   ariaLabel?: string;
   minYear?: number;
   maxYear?: number;
+  surface?: 'canvas' | 'elevated';
 }
 
 const MONTH_NAMES = [
@@ -73,6 +74,7 @@ const CustomDatePicker: React.FC<CustomDatePickerProps> = ({
   ariaLabel = 'Select date',
   minYear = 1920,
   maxYear = new Date().getFullYear(),
+  surface = 'canvas',
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const parsed = useMemo(() => parseIsoDate(value), [value]);
@@ -185,14 +187,18 @@ const CustomDatePicker: React.FC<CustomDatePickerProps> = ({
             setViewMode('days');
           }
         }}
-        className="w-full flex items-center justify-between gap-2 rounded-xl border border-[#3D3830]/15 bg-[#FAF7F2] px-3.5 py-2.5 text-sm text-[#3D3830] hover:border-[#3D3830]/35 focus:border-[#4A453D] focus:outline-none cursor-pointer transition-colors"
+        className={`w-full min-h-[44px] flex items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-sm text-[#3D3830] hover:border-[#3D3830]/35 focus:border-[#4A453D] focus:outline-none cursor-pointer transition-colors ${
+          surface === 'elevated'
+            ? 'border-[#3D3830]/18 bg-[#FDFBF7] shadow-[0_1px_2px_rgba(61,56,48,0.04)]'
+            : 'border-[#3D3830]/15 bg-[#FAF7F2]'
+        }`}
       >
         <div className="flex items-center gap-2.5 min-w-0">
           <Calendar className="h-4 w-4 text-[#8B8275] shrink-0" />
           <span
             className={`truncate ${
               value
-                ? "font-['DM_Sans',sans-serif] tabular-nums text-[#3D3830]"
+                ? "font-mono tabular-nums text-[#3D3830]"
                 : 'text-[#8B8275]'
             }`}
           >
@@ -241,7 +247,7 @@ const CustomDatePicker: React.FC<CustomDatePickerProps> = ({
               <button
                 type="button"
                 onClick={() => setViewMode((m) => (m === 'years' ? 'days' : 'years'))}
-                className={`rounded-lg px-2 py-1 text-xs font-['DM_Sans',sans-serif] tabular-nums font-medium transition-colors ${
+                className={`rounded-lg px-2 py-1 text-xs font-mono tabular-nums font-medium transition-colors ${
                   viewMode === 'years'
                     ? 'bg-[#4A453D] text-[#FAF7F2]'
                     : 'bg-[#F1ECE3] text-[#3D3830] hover:bg-[#EAE3D7]'
@@ -312,7 +318,7 @@ const CustomDatePicker: React.FC<CustomDatePickerProps> = ({
                       setViewYear(yr);
                       setViewMode('months');
                     }}
-                    className={`rounded-xl py-1.5 text-xs font-['DM_Sans',sans-serif] tabular-nums transition-colors ${
+                    className={`rounded-xl py-1.5 text-xs font-mono tabular-nums transition-colors ${
                       active
                         ? 'bg-[#4A453D] text-[#FAF7F2] font-medium'
                         : 'text-[#3D3830] hover:bg-[#F1ECE3]'
@@ -355,7 +361,7 @@ const CustomDatePicker: React.FC<CustomDatePickerProps> = ({
                         setIsOpen(false);
                         setViewMode('days');
                       }}
-                      className={`h-8 w-full rounded-xl text-xs font-['DM_Sans',sans-serif] tabular-nums transition-colors ${
+                      className={`h-8 w-full rounded-xl text-xs font-mono tabular-nums transition-colors ${
                         isSelected
                           ? 'bg-[#4A453D] text-[#FAF7F2] font-medium'
                           : isToday

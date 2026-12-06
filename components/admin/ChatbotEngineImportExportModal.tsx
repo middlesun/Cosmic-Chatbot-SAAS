@@ -259,7 +259,7 @@ const ChatbotEngineImportExportModal: React.FC<ChatbotEngineImportExportModalPro
           <div className="flex items-center gap-2.5 min-w-0">
             <FileJson className="h-5 w-5 text-[#8B7355] shrink-0" />
             <div className="min-w-0">
-              <h3 className="font-['Cormorant_Garamond',serif] text-2xl font-medium text-[#3D3830] truncate">
+              <h3 className="font-cc-display text-2xl font-medium text-[#3D3830] truncate">
                 Chatbot Engine &amp; Rules — Export / Import JSON
               </h3>
               <p className="text-xs text-[#8B8275] truncate">

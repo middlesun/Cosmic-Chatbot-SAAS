@@ -223,7 +223,7 @@ const AdminChatbotLogs: React.FC<AdminChatbotLogsProps> = ({ getAccessToken }) =
       {/* Header & Controls */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="font-serif text-2xl font-medium text-[#3D3830]">
+          <h2 className="font-cc-display text-2xl font-medium text-[#3D3830]">
             Chatbot Pipeline Logs
           </h2>
           <p className="mt-1 text-xs text-[#5C5449]">

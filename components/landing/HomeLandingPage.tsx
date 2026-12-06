@@ -366,14 +366,14 @@ const HomeLandingPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-[#FAF7F2] text-[#3D3830] font-['Plus_Jakarta_Sans',sans-serif] selection:bg-[#EAE3D7] flex flex-col overflow-x-clip">
+    <div className="min-h-screen bg-[#FAF7F2] text-[#3D3830] font-sans selection:bg-[#EAE3D7] flex flex-col overflow-x-clip">
       {/* Three-Zone Frosted Top Bar */}
       <header className="fixed top-0 inset-x-0 z-40 w-full px-4 md:px-8 pt-3.5 sm:pt-4 animate-cc-slide-down">
         <div className="mx-auto max-w-7xl flex items-center justify-between gap-8 rounded-2xl bg-[#EAE3D7]/80 backdrop-blur-md px-5 py-3 border border-[#3D3830]/10">
           {/* Zone 1: Single-line Brand Wordmark */}
           <Link
             to="/"
-            className="font-['Cormorant_Garamond',serif] text-xl font-medium tracking-tight text-[#3D3830] whitespace-nowrap shrink-0 transition-opacity duration-200 hover:opacity-80"
+            className="font-cc-display text-xl font-medium tracking-tight text-[#3D3830] whitespace-nowrap shrink-0 transition-opacity duration-200 hover:opacity-80"
           >
             Cosmic Council
           </Link>
@@ -587,7 +587,7 @@ const HomeLandingPage: React.FC = () => {
           <div className="relative z-10 mx-auto w-full max-w-6xl px-5 sm:px-8 pt-28 sm:pt-36 md:pt-40 pb-12 sm:pb-16">
             <div className="max-w-[36rem] lg:max-w-[40rem] space-y-5 sm:space-y-6 animate-cc-slide-up">
               <h1
-                className={`font-['Cormorant_Garamond',serif] text-[clamp(2.4rem,5.5vw,4.5rem)] font-medium leading-[1.04] tracking-[-0.015em] ${
+                className={`font-cc-display text-[clamp(2.4rem,5.5vw,4.5rem)] font-medium leading-[1.04] tracking-[-0.015em] ${
                   isDarkHero ? 'text-[#FAF7F2]' : 'text-[#26201A]'
                 }`}
                 style={{ textWrap: 'balance' }}
@@ -626,7 +626,7 @@ const HomeLandingPage: React.FC = () => {
                     {BIRTHCHART_CONTENT.indexLabel}
                   </span>
                   <h2
-                    className="font-['Cormorant_Garamond',serif] text-[clamp(2rem,4.2vw,3.35rem)] font-medium leading-[1.08] tracking-tight text-[#3D3830]"
+                    className="font-cc-display text-[clamp(2rem,4.2vw,3.35rem)] font-medium leading-[1.08] tracking-tight text-[#3D3830]"
                     style={{ textWrap: 'balance' }}
                   >
                     {BIRTHCHART_CONTENT.headline}
@@ -652,7 +652,7 @@ const HomeLandingPage: React.FC = () => {
             <div className="pt-8 border-t border-[#3D3830]/12 grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-start">
               <EditorialReveal direction="left" className="lg:col-span-5 space-y-4 lg:sticky lg:top-28">
                 <h3
-                  className="font-['Cormorant_Garamond',serif] text-[clamp(1.75rem,3vw,2.5rem)] font-medium leading-[1.12] text-[#3D3830]"
+                  className="font-cc-display text-[clamp(1.75rem,3vw,2.5rem)] font-medium leading-[1.12] text-[#3D3830]"
                   style={{ textWrap: 'balance' }}
                 >
                   {BIRTHCHART_CONTENT.depthHeading}
@@ -699,7 +699,7 @@ const HomeLandingPage: React.FC = () => {
                     {CONSULTATION_CONTENT.indexLabel}
                   </span>
                   <h2
-                    className="font-['Cormorant_Garamond',serif] text-[clamp(2rem,4.2vw,3.35rem)] font-medium leading-[1.08] tracking-tight text-[#3D3830]"
+                    className="font-cc-display text-[clamp(2rem,4.2vw,3.35rem)] font-medium leading-[1.08] tracking-tight text-[#3D3830]"
                     style={{ textWrap: 'balance' }}
                   >
                     {CONSULTATION_CONTENT.headline}
@@ -751,7 +751,7 @@ const HomeLandingPage: React.FC = () => {
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
               <EditorialReveal direction="left" className="lg:col-span-5 space-y-4 lg:pt-4">
                 <h3
-                  className="font-['Cormorant_Garamond',serif] text-[clamp(1.75rem,3.2vw,2.6rem)] font-medium leading-[1.12] text-[#3D3830]"
+                  className="font-cc-display text-[clamp(1.75rem,3.2vw,2.6rem)] font-medium leading-[1.12] text-[#3D3830]"
                   style={{ textWrap: 'balance' }}
                 >
                   {CONSULTATION_CONTENT.dialogueHeading}
@@ -821,7 +821,7 @@ const HomeLandingPage: React.FC = () => {
                       {GUIDANCE_CONTENT.indexLabel}
                     </span>
                     <h2
-                      className="font-['Cormorant_Garamond',serif] text-[clamp(2rem,4.2vw,3.35rem)] font-medium leading-[1.08] tracking-tight text-[#343A32]"
+                      className="font-cc-display text-[clamp(2rem,4.2vw,3.35rem)] font-medium leading-[1.08] tracking-tight text-[#343A32]"
                       style={{ textWrap: 'balance' }}
                     >
                       {GUIDANCE_CONTENT.headline}
@@ -857,7 +857,7 @@ const HomeLandingPage: React.FC = () => {
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
               <EditorialReveal direction="right" className="lg:col-span-5 lg:order-2 space-y-4 lg:pt-4">
                 <h3
-                  className="font-['Cormorant_Garamond',serif] text-[clamp(1.75rem,3.2vw,2.6rem)] font-medium leading-[1.12] text-[#343A32]"
+                  className="font-cc-display text-[clamp(1.75rem,3.2vw,2.6rem)] font-medium leading-[1.12] text-[#343A32]"
                   style={{ textWrap: 'balance' }}
                 >
                   <span className="block">{GUIDANCE_CONTENT.dialogueHeadingLine1}</span>
@@ -884,7 +884,7 @@ const HomeLandingPage: React.FC = () => {
             <div className="space-y-8">
               <EditorialReveal>
                 <h3
-                  className="font-['Cormorant_Garamond',serif] text-[clamp(1.75rem,3.2vw,2.6rem)] font-medium leading-[1.12] text-[#343A32]"
+                  className="font-cc-display text-[clamp(1.75rem,3.2vw,2.6rem)] font-medium leading-[1.12] text-[#343A32]"
                   style={{ textWrap: 'balance' }}
                 >
                   {GUIDANCE_CONTENT.lifeAreasTitle}
@@ -921,7 +921,7 @@ const HomeLandingPage: React.FC = () => {
             <div className="pt-8 border-t border-[#343A32]/12 space-y-10">
               <EditorialReveal>
                 <h3
-                  className="font-['Cormorant_Garamond',serif] text-[clamp(1.75rem,3vw,2.5rem)] font-medium leading-[1.12] text-[#343A32]"
+                  className="font-cc-display text-[clamp(1.75rem,3vw,2.5rem)] font-medium leading-[1.12] text-[#343A32]"
                   style={{ textWrap: 'balance' }}
                 >
                   {GUIDANCE_CONTENT.featuresTitle}
@@ -975,7 +975,7 @@ const HomeLandingPage: React.FC = () => {
                       {SUPPORT_CONTENT.indexLabel}
                     </span>
                     <h2
-                      className="font-['Cormorant_Garamond',serif] text-[clamp(2rem,4.2vw,3.35rem)] font-medium leading-[1.08] tracking-tight text-[#3D342E]"
+                      className="font-cc-display text-[clamp(2rem,4.2vw,3.35rem)] font-medium leading-[1.08] tracking-tight text-[#3D342E]"
                       style={{ textWrap: 'balance' }}
                     >
                       <span className="block">{SUPPORT_CONTENT.headlineLine1}</span>
@@ -1012,7 +1012,7 @@ const HomeLandingPage: React.FC = () => {
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
               <EditorialReveal direction="left" className="lg:col-span-5 space-y-4 lg:pt-4">
                 <h3
-                  className="font-['Cormorant_Garamond',serif] text-[clamp(1.75rem,3.2vw,2.6rem)] font-medium leading-[1.12] text-[#3D342E]"
+                  className="font-cc-display text-[clamp(1.75rem,3.2vw,2.6rem)] font-medium leading-[1.12] text-[#3D342E]"
                   style={{ textWrap: 'balance' }}
                 >
                   {SUPPORT_CONTENT.dialogue1Heading}
@@ -1059,7 +1059,7 @@ const HomeLandingPage: React.FC = () => {
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
               <EditorialReveal direction="right" className="lg:col-span-5 lg:order-2 space-y-3">
                 <h3
-                  className="font-['Cormorant_Garamond',serif] text-[clamp(1.75rem,3.2vw,2.6rem)] font-medium leading-[1.12] text-[#3D342E]"
+                  className="font-cc-display text-[clamp(1.75rem,3.2vw,2.6rem)] font-medium leading-[1.12] text-[#3D342E]"
                   style={{ textWrap: 'balance' }}
                 >
                   {SUPPORT_CONTENT.dialogue2Heading}
@@ -1095,7 +1095,7 @@ const HomeLandingPage: React.FC = () => {
       <footer className="border-t border-[#3D3830]/10 bg-[#EFE7DD] py-9">
         <div className="mx-auto max-w-7xl px-5 sm:px-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#5C5449]">
           <div className="flex flex-wrap items-center gap-3">
-            <span className="font-['Cormorant_Garamond',serif] text-lg font-medium text-[#3D3830]">
+            <span className="font-cc-display text-lg font-medium text-[#3D3830]">
               Cosmic Council
             </span>
             <span aria-hidden="true">·</span>

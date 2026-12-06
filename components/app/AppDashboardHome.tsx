@@ -272,7 +272,7 @@ const AppDashboardHome: React.FC = () => {
         </div>
 
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-          <h1 className="font-serif text-4xl md:text-5xl font-medium text-[#3D3830] tracking-tight">
+          <h1 className="font-cc-display text-4xl md:text-5xl font-semibold text-[#3D3830] tracking-[-0.025em]">
             Welcome back
           </h1>
 
@@ -310,7 +310,7 @@ const AppDashboardHome: React.FC = () => {
             </span>
           </div>
           <div>
-            <h2 className="font-serif text-2xl font-medium text-[#3D3830] tracking-tight">Chat</h2>
+            <h2 className="font-cc-display text-2xl font-semibold text-[#3D3830] tracking-[-0.02em]">Chat</h2>
           </div>
         </Link>
 
@@ -327,7 +327,7 @@ const AppDashboardHome: React.FC = () => {
             </span>
           </div>
           <div>
-            <h2 className="font-serif text-2xl font-medium text-[#3D3830] tracking-tight">BirthCharts</h2>
+            <h2 className="font-cc-display text-2xl font-semibold text-[#3D3830] tracking-[-0.02em]">BirthCharts</h2>
           </div>
         </Link>
 
@@ -344,7 +344,7 @@ const AppDashboardHome: React.FC = () => {
             </span>
           </div>
           <div>
-            <h2 className="font-serif text-2xl font-medium text-[#3D3830] tracking-tight">Apps</h2>
+            <h2 className="font-cc-display text-2xl font-semibold text-[#3D3830] tracking-[-0.02em]">Apps</h2>
           </div>
         </Link>
 
@@ -361,7 +361,7 @@ const AppDashboardHome: React.FC = () => {
             </span>
           </div>
           <div>
-            <h2 className="font-serif text-2xl font-medium text-[#3D3830] tracking-tight">Reports</h2>
+            <h2 className="font-cc-display text-2xl font-semibold text-[#3D3830] tracking-[-0.02em]">Reports</h2>
           </div>
         </Link>
       </section>
@@ -371,7 +371,7 @@ const AppDashboardHome: React.FC = () => {
         <div className="flex items-end justify-between gap-4">
           <div>
             <p className="text-xs text-[#8B8275]">Recent Threads</p>
-            <h2 className="font-serif text-2xl md:text-3xl font-medium text-[#3D3830]">
+            <h2 className="font-cc-display text-2xl md:text-3xl font-semibold text-[#3D3830] tracking-[-0.02em]">
               Continue Conversations
             </h2>
           </div>
@@ -417,12 +417,12 @@ const AppDashboardHome: React.FC = () => {
                         <MessageCircle className="h-4 w-4 text-[#E6D3B3]" />
                       </span>
                     )}
-                    <span className="font-['DM_Sans',sans-serif] tabular-nums text-[11px] text-[#8B8275] shrink-0">
+                    <span className="font-mono tabular-nums text-[11px] text-[#8B8275] shrink-0">
                       {formatRelativeDate(conv.updated_at)}
                     </span>
                   </div>
 
-                  <h3 className="font-serif text-lg font-medium text-[#3D3830] leading-snug line-clamp-2">
+                  <h3 className="font-cc-display text-lg font-medium text-[#3D3830] leading-snug line-clamp-2">
                     {isCompanion && conv.companion_name ? conv.companion_name : conv.title}
                   </h3>
                 </Link>
@@ -436,7 +436,7 @@ const AppDashboardHome: React.FC = () => {
                 <MessageCircle className="h-4 w-4 text-[#E6D3B3]" />
               </span>
               <div>
-                <h3 className="font-serif text-xl font-medium text-[#3D3830]">
+                <h3 className="font-cc-display text-xl font-medium text-[#3D3830]">
                   Start your first consultation or companion chat
                 </h3>
                 <p className="mt-1 text-xs text-[#5C5449] max-w-xl leading-relaxed">
@@ -458,7 +458,7 @@ const AppDashboardHome: React.FC = () => {
       {/* SECTION 2: GUIDES & COMPANIONS */}
       <section className="space-y-4">
         <div className="flex items-end justify-between gap-4">
-          <h2 className="font-serif text-2xl md:text-3xl font-medium text-[#3D3830]">
+          <h2 className="font-cc-display text-2xl md:text-3xl font-semibold text-[#3D3830] tracking-[-0.02em]">
             Your Guides & Companions
           </h2>
           <Link
@@ -515,7 +515,7 @@ const AppDashboardHome: React.FC = () => {
                   </span>
                 </div>
                 <div>
-                  <h3 className="font-serif text-2xl font-medium text-[#3D3830] tracking-tight leading-snug">
+                  <h3 className="font-cc-display text-xl sm:text-2xl font-semibold text-[#3D3830] tracking-[-0.02em] leading-snug">
                     {cleanTitle}
                   </h3>
                 </div>
@@ -592,7 +592,7 @@ const AppDashboardHome: React.FC = () => {
         return (
           <section className="space-y-4">
             <div className="flex items-end justify-between gap-4">
-              <h2 className="font-serif text-2xl md:text-3xl font-medium text-[#3D3830]">
+              <h2 className="font-cc-display text-2xl md:text-3xl font-semibold text-[#3D3830] tracking-[-0.02em]">
                 {COMPANION_LABEL_PLURAL}
               </h2>
               <Link
@@ -634,7 +634,7 @@ const AppDashboardHome: React.FC = () => {
 
             {displayedCompanions.length === 0 ? (
               <div className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/12 p-6 text-center space-y-2.5">
-                <p className="font-serif text-lg text-[#3D3830]">
+                <p className="font-cc-display text-lg text-[#3D3830]">
                   No {COMPANION_LABEL_PLURAL.toLowerCase()} match this filter or search
                 </p>
                 <button
@@ -672,10 +672,10 @@ const AppDashboardHome: React.FC = () => {
                           />
                           <div className="min-w-0 space-y-0.5">
                             <div className="flex items-baseline gap-1.5 min-w-0">
-                              <h3 className="font-serif text-lg font-medium text-[#3D3830] truncate">
+                              <h3 className="font-cc-display text-lg font-medium text-[#3D3830] truncate">
                                 {comp.name}
                               </h3>
-                              <span className="font-['DM_Sans',sans-serif] tabular-nums text-[11px] text-[#8B8275] shrink-0">
+                              <span className="font-mono tabular-nums text-[11px] text-[#8B8275] shrink-0">
                                 {comp.age}
                               </span>
                             </div>
@@ -724,7 +724,7 @@ const AppDashboardHome: React.FC = () => {
                 <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-[#8B7355]">
                   Life Context Calibration · {summary.primaryProfile.short_name || summary.primaryProfile.name}
                 </p>
-                <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-xs font-medium text-[#3D3830]">
+                <span className="font-mono tabular-nums text-xs font-medium text-[#3D3830]">
                   {summary.primaryProfile.life_context_completeness ?? 0}%
                 </span>
               </div>
@@ -811,7 +811,7 @@ const AppDashboardHome: React.FC = () => {
               <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-[#8B7355]">
                 Living Context &amp; Memory
               </p>
-              <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[11px] text-[#8B8275]">
+              <span className="font-mono tabular-nums text-[11px] text-[#8B8275]">
                 {(summary?.livingContextSummary?.signalCount ?? 0) > 0
                   ? `${summary?.livingContextSummary?.signalCount} saved`
                   : 'Optional'}
@@ -857,7 +857,7 @@ const AppDashboardHome: React.FC = () => {
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
           <div>
             <p className="text-xs text-[#8B8275]">Daily & Chart Tools</p>
-            <h2 className="font-serif text-2xl md:text-3xl font-medium text-[#3D3830]">
+            <h2 className="font-cc-display text-2xl md:text-3xl font-semibold text-[#3D3830] tracking-[-0.02em]">
               Apps
             </h2>
           </div>
@@ -899,7 +899,7 @@ const AppDashboardHome: React.FC = () => {
 
         {displayedApps.length === 0 ? (
           <div className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/10 p-8 text-center space-y-2">
-            <p className="font-serif text-xl text-[#3D3830]">No favourite apps saved yet</p>
+            <p className="font-cc-display text-xl text-[#3D3830]">No favourite apps saved yet</p>
             <p className="text-xs text-[#5C5449]">
               Tap the heart icon on any app to keep quick access right here.
             </p>
@@ -940,7 +940,7 @@ const AppDashboardHome: React.FC = () => {
                     </button>
                   </div>
                   <div className="space-y-1">
-                    <span className="block font-['Plus_Jakarta_Sans',sans-serif] text-base sm:text-[17px] font-medium tracking-[-0.015em] text-[#3D3830] leading-snug">
+                    <span className="block font-sans text-base sm:text-[17px] font-medium tracking-[-0.015em] text-[#3D3830] leading-snug">
                       {app.title}
                     </span>
                     <span className="block text-xs sm:text-[13px] text-[#6B6256] leading-relaxed">
@@ -958,7 +958,7 @@ const AppDashboardHome: React.FC = () => {
       <section className="rounded-3xl bg-[#F1ECE3] p-7 md:p-8 border border-[#3D3830]/10 text-[#3D3830]">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-8">
           <div>
-            <h2 className="font-serif text-2xl font-medium text-[#3D3830]">
+            <h2 className="font-cc-display text-2xl font-semibold text-[#3D3830] tracking-[-0.02em]">
               Credits snapshot
             </h2>
             {lowCreditsAlert && (
@@ -975,20 +975,20 @@ const AppDashboardHome: React.FC = () => {
           <div className="grid grid-cols-3 gap-6 md:gap-10">
             <div>
               <p className="text-xs text-[#8B8275] mb-1">Credits</p>
-              <p className="font-['DM_Sans',sans-serif] tabular-nums text-2xl md:text-3xl font-medium text-[#3D3830]">
+              <p className="font-mono tabular-nums text-2xl md:text-3xl font-medium text-[#3D3830]">
                 {(appUser?.credits_balance ?? 0).toLocaleString()}
               </p>
             </div>
             <div>
               <p className="text-xs text-[#8B8275] mb-1">Saved Profiles</p>
-              <p className="font-['DM_Sans',sans-serif] tabular-nums text-2xl md:text-3xl font-medium text-[#3D3830]">
+              <p className="font-mono tabular-nums text-2xl md:text-3xl font-medium text-[#3D3830]">
                 {stats.savedProfiles}
                 <span className="text-sm text-[#8B8275]">/{tierProfileLimit}</span>
               </p>
             </div>
             <div>
               <p className="text-xs text-[#8B8275] mb-1">Referrals</p>
-              <p className="font-['DM_Sans',sans-serif] tabular-nums text-2xl md:text-3xl font-medium text-[#3D3830]">
+              <p className="font-mono tabular-nums text-2xl md:text-3xl font-medium text-[#3D3830]">
                 {stats.successfulReferrals}
               </p>
             </div>

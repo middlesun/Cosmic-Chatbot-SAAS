@@ -17,9 +17,8 @@ import Home22CopyLandingPage from './components/Home22CopyLandingPage';
 import TypographyWorkspacePage from './components/TypographyWorkspacePage';
 import BannerStyleTestPage from './components/landing/BannerStyleTestPage';
 import {
-  applyDisplayFontToDocument,
-  DEFAULT_DISPLAY_PRESET_ID,
-  DISPLAY_FONT_STORAGE_KEY,
+  applyBrandTypographyConfigToDocument,
+  getActiveBrandTypography,
 } from './lib/typographyPresets';
 // Archived landing pages (Home22/Home23 disabled; Home33 live at /home33 for comparison):
 // import Home22Archived from './components/archive/Home22Archived';
@@ -76,12 +75,7 @@ const App: React.FC = () => {
   const blogFetchedRef = React.useRef(false);
 
   useEffect(() => {
-    try {
-      const savedPreset = localStorage.getItem(DISPLAY_FONT_STORAGE_KEY);
-      applyDisplayFontToDocument(savedPreset || DEFAULT_DISPLAY_PRESET_ID);
-    } catch {
-      applyDisplayFontToDocument(DEFAULT_DISPLAY_PRESET_ID);
-    }
+    applyBrandTypographyConfigToDocument(getActiveBrandTypography());
   }, []);
 
   useEffect(() => {

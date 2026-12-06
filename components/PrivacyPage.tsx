@@ -12,7 +12,7 @@ const PrivacyPage: React.FC = () => {
   }, []);
 
   return (
-    <div className="min-h-screen bg-[#FAF7F2] text-[#3D3830] font-['Plus_Jakarta_Sans',sans-serif] flex flex-col">
+    <div className="min-h-screen bg-[#FAF7F2] text-[#3D3830] font-sans flex flex-col">
       <MetaTags
         title="Privacy Policy | CosmicCouncil"
         description="Learn how CosmicCouncil collects, uses, and protects your account information, birth chart profiles, and consultation history."
@@ -23,7 +23,7 @@ const PrivacyPage: React.FC = () => {
         <div className="mx-auto max-w-5xl px-5 py-3.5 flex items-center justify-between gap-4">
           <Link
             to="/"
-            className="font-serif text-xl font-medium tracking-tight text-[#3D3830] whitespace-nowrap"
+            className="font-cc-display text-xl font-bold tracking-[-0.02em] text-[#3D3830] whitespace-nowrap"
           >
             CosmicCouncil
           </Link>
@@ -65,7 +65,7 @@ const PrivacyPage: React.FC = () => {
             <p className="text-xs font-medium text-[#8B8275]">
               Legal &middot; Last updated {LAST_UPDATED}
             </p>
-            <h1 className="font-serif text-3xl md:text-5xl font-medium text-[#3D3830] leading-tight">
+            <h1 className="font-cc-display text-3xl md:text-5xl font-semibold tracking-[-0.025em] text-[#3D3830] leading-tight">
               Privacy Policy
             </h1>
             <p className="text-base text-[#5C5449] leading-relaxed">
@@ -75,7 +75,7 @@ const PrivacyPage: React.FC = () => {
 
           <div className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/10 p-6 sm:p-10 space-y-8 text-sm sm:text-[15px] leading-[1.8] text-[#5C5449]">
             <section className="space-y-3">
-              <h2 className="font-serif text-2xl font-medium text-[#3D3830]">
+              <h2 className="font-cc-display text-2xl font-semibold tracking-[-0.02em] text-[#3D3830]">
                 1. Information We Collect
               </h2>
               <p>
@@ -101,7 +101,7 @@ const PrivacyPage: React.FC = () => {
             </section>
 
             <section className="space-y-3">
-              <h2 className="font-serif text-2xl font-medium text-[#3D3830]">
+              <h2 className="font-cc-display text-2xl font-medium text-[#3D3830]">
                 2. How We Use Your Information
               </h2>
               <ul className="list-disc pl-6 space-y-2">
@@ -114,7 +114,7 @@ const PrivacyPage: React.FC = () => {
             </section>
 
             <section className="space-y-3">
-              <h2 className="font-serif text-2xl font-medium text-[#3D3830]">
+              <h2 className="font-cc-display text-2xl font-medium text-[#3D3830]">
                 3. AI &amp; Third-Party Service Providers
               </h2>
               <p>
@@ -137,7 +137,7 @@ const PrivacyPage: React.FC = () => {
             </section>
 
             <section className="space-y-3">
-              <h2 className="font-serif text-2xl font-medium text-[#3D3830]">
+              <h2 className="font-cc-display text-2xl font-medium text-[#3D3830]">
                 4. Cookies, Local Storage &amp; Analytics
               </h2>
               <p>
@@ -146,7 +146,7 @@ const PrivacyPage: React.FC = () => {
             </section>
 
             <section className="space-y-3">
-              <h2 className="font-serif text-2xl font-medium text-[#3D3830]">
+              <h2 className="font-cc-display text-2xl font-medium text-[#3D3830]">
                 5. Data Retention &amp; Your Rights
               </h2>
               <p>
@@ -162,7 +162,7 @@ const PrivacyPage: React.FC = () => {
             </section>
 
             <section className="space-y-3">
-              <h2 className="font-serif text-2xl font-medium text-[#3D3830]">
+              <h2 className="font-cc-display text-2xl font-medium text-[#3D3830]">
                 6. Changes &amp; Contact
               </h2>
               <p>
@@ -182,7 +182,7 @@ const PrivacyPage: React.FC = () => {
 
       <footer className="border-t border-[#3D3830]/10 bg-[#F1ECE3] py-8">
         <div className="mx-auto max-w-5xl px-5 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#5C5449]">
-          <span className="font-serif text-lg font-medium text-[#3D3830]">CosmicCouncil</span>
+          <span className="font-cc-display text-lg font-medium text-[#3D3830]">CosmicCouncil</span>
           <div className="flex flex-wrap items-center gap-5">
             <Link to="/" className="hover:text-[#3D3830] transition-colors">
               Home

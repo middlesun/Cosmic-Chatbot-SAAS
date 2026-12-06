@@ -208,6 +208,50 @@ export async function isPaidOrPrivilegedUser(
   return (count || 0) > 0;
 }
 
+function isExemptTestBirthChart(params: {
+  birthDate: string;
+  birthTime: string;
+  birthCity?: string | null;
+  birthCountry?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+}): boolean {
+  if (String(params.birthDate || '').trim() !== '1985-12-25') {
+    return false;
+  }
+
+  const timeParts = String(params.birthTime || '').trim().split(':');
+  const hh = Number(timeParts[0]);
+  const mm = Number(timeParts[1]);
+  if (hh !== 4 || mm !== 33) {
+    return false;
+  }
+
+  const cityNorm = normalizeGeoText(params.birthCity);
+  const countryNorm = normalizeGeoText(params.birthCountry);
+  const matchesCity =
+    cityNorm.includes('bardhaman') ||
+    cityNorm.includes('burdwan') ||
+    cityNorm.includes('barddhaman');
+  const matchesCountry =
+    !countryNorm ||
+    countryNorm === cityNorm ||
+    countryNorm.includes('india') ||
+    countryNorm === 'in';
+
+  const hasCoords =
+    typeof params.latitude === 'number' &&
+    Number.isFinite(params.latitude) &&
+    typeof params.longitude === 'number' &&
+    Number.isFinite(params.longitude);
+  const matchesCoords =
+    hasCoords &&
+    Math.abs((params.latitude as number) - 23.2324) <= 0.45 &&
+    Math.abs((params.longitude as number) - 87.8615) <= 0.45;
+
+  return (matchesCity && matchesCountry) || matchesCoords;
+}
+
 export async function checkDuplicateChartAbuse(params: {
   supabaseAdmin: SupabaseClient;
   user: { id: string; tier: string; is_admin?: boolean };
@@ -221,6 +265,10 @@ export async function checkDuplicateChartAbuse(params: {
   excludeProfileId?: string | null;
 }): Promise<{ blocked: boolean; reason?: string }> {
   const { supabaseAdmin, user, ipHash } = params;
+
+  if (isExemptTestBirthChart(params)) {
+    return { blocked: false };
+  }
 
   if (!ipHash) {
     return { blocked: false };

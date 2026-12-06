@@ -16,7 +16,7 @@ const PhasePlaceholder: React.FC<PhasePlaceholderProps> = ({
   return (
     <div className="mx-auto max-w-2xl rounded-3xl bg-[#FDFBF7] p-8 md:p-10 border border-[#3D3830]/10">
       <p className="text-xs text-[#8B8275] mb-2">{phaseLabel}</p>
-      <h1 className="font-serif text-3xl md:text-4xl font-medium text-[#3D3830]">{title}</h1>
+      <h1 className="font-cc-display text-3xl md:text-4xl font-medium text-[#3D3830]">{title}</h1>
       <p className="mt-3 text-sm text-[#5C5449] leading-relaxed">{description}</p>
       <div className="mt-6">
         <Link

@@ -255,7 +255,7 @@ const GlobalIntelligencePanel: React.FC<GlobalIntelligencePanelProps> = ({
       <div className="rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] p-5 sm:p-6 space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[#3D3830]/10">
           <div>
-            <h3 className="font-['Cormorant_Garamond',serif] text-xl font-medium text-[#3D3830]">
+            <h3 className="font-cc-display text-xl font-medium text-[#3D3830]">
               Global Companion Intelligence &amp; Guardrails
             </h3>
             <p className="text-xs text-[#5C5449] mt-0.5">
@@ -704,7 +704,7 @@ const GlobalIntelligencePanel: React.FC<GlobalIntelligencePanelProps> = ({
           <div>
             <div className="flex items-center gap-2">
               <Tag className="h-4 w-4 text-[#8B7355]" />
-              <h3 className="font-['Cormorant_Garamond',serif] text-xl font-medium text-[#3D3830]">
+              <h3 className="font-cc-display text-xl font-medium text-[#3D3830]">
                 Specialization Taxonomy ({specializations.length})
               </h3>
             </div>
@@ -911,7 +911,7 @@ const GlobalIntelligencePanel: React.FC<GlobalIntelligencePanelProps> = ({
       <div className="rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] p-5 sm:p-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h3 className="font-['Cormorant_Garamond',serif] text-xl font-medium text-[#3D3830]">
+            <h3 className="font-cc-display text-xl font-medium text-[#3D3830]">
               Quick Companion Skill &amp; Visibility Matrix
             </h3>
             <p className="text-xs text-[#5C5449] mt-0.5">

@@ -157,7 +157,7 @@ const AppLayout: React.FC = () => {
       }}
     >
       <div
-        className={`bg-[#FAF7F2] text-[#3D3830] font-['Plus_Jakarta_Sans',sans-serif] flex overflow-x-hidden ${
+        className={`bg-[#FAF7F2] text-[#3D3830] font-sans flex overflow-x-hidden ${
           isFullBleedWorkspace ? 'h-[100dvh] overflow-hidden' : 'min-h-screen md:h-[100dvh] md:overflow-hidden'
         }`}
       >
@@ -179,7 +179,7 @@ const AppLayout: React.FC = () => {
             {isDesktopSidebarOpen && (
               <Link
                 to="/app/home"
-                className="font-serif text-xl font-medium tracking-tight text-[#3D3830] truncate"
+                className="font-cc-display text-xl font-bold tracking-[-0.02em] text-[#3D3830] truncate"
               >
                 Cosmic Council
               </Link>
@@ -284,7 +284,7 @@ const AppLayout: React.FC = () => {
                 <div className="flex flex-1 items-center justify-between gap-2 min-w-0">
                   <span>Credits</span>
                   <span
-                    className={`rounded-full px-2 py-0.5 text-[10px] font-['DM_Sans',sans-serif] tabular-nums whitespace-nowrap ${
+                    className={`rounded-full px-2 py-0.5 text-[10px] font-mono tabular-nums whitespace-nowrap ${
                       isLowCredits
                         ? 'bg-[#7A3E36]/12 text-[#7A3E36] font-medium'
                         : 'bg-[#EAE3D7] text-[#3D3830]'
@@ -426,7 +426,7 @@ const AppLayout: React.FC = () => {
                 </button>
                 <Link
                   to="/app/home"
-                  className="font-serif text-lg font-medium text-[#3D3830]"
+                  className="font-cc-display text-lg font-bold tracking-[-0.02em] text-[#3D3830]"
                 >
                   Cosmic Council
                 </Link>
@@ -436,7 +436,7 @@ const AppLayout: React.FC = () => {
                 <Link
                   to="/app/billing"
                   aria-label={isLowCredits ? 'Credits balance low' : 'Credits balance'}
-                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-['DM_Sans',sans-serif] tabular-nums ${
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-mono tabular-nums ${
                     isLowCredits
                       ? 'bg-[#7A3E36]/10 border-[#7A3E36]/25 text-[#7A3E36] font-medium'
                       : 'bg-[#FAF7F2] border-[#3D3830]/10 text-[#3D3830]'
@@ -474,7 +474,7 @@ const AppLayout: React.FC = () => {
               />
               <aside className="relative z-10 flex w-72 max-w-[85vw] h-full flex-col bg-[#F1ECE3] border-r border-[#3D3830]/12 shadow-2xl">
                 <div className="flex items-center justify-between px-5 py-4 border-b border-[#3D3830]/10">
-                  <span className="font-serif text-xl font-medium text-[#3D3830]">
+                  <span className="font-cc-display text-xl font-bold tracking-[-0.02em] text-[#3D3830]">
                     Cosmic Council
                   </span>
                   <button
@@ -570,7 +570,7 @@ const AppLayout: React.FC = () => {
                     />
                     <span className="flex-1">Credits</span>
                     <span
-                      className={`rounded-full px-2 py-0.5 text-[11px] font-['DM_Sans',sans-serif] tabular-nums ${
+                      className={`rounded-full px-2 py-0.5 text-[11px] font-mono tabular-nums ${
                         isLowCredits
                           ? 'bg-[#7A3E36]/12 text-[#7A3E36] font-medium'
                           : 'bg-[#EAE3D7] text-[#3D3830]'

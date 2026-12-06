@@ -24,7 +24,10 @@
         theme: {
           extend: {
             fontFamily: {
-              mono: ['"DM Sans"', '"Plus Jakarta Sans"', 'sans-serif'],
+              sans: ['var(--cc-font-body)', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+              display: ['var(--cc-font-display)', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+              serif: ['var(--cc-font-display)', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+              mono: ['var(--cc-font-num)', '"Plus Jakarta Sans"', '"DM Sans"', 'sans-serif'],
             },
           },
         },
@@ -32,46 +35,90 @@
     </script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600&family=DM+Sans:wght@400;500;600;700&family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,500;0,9..144,600;1,9..144,400&family=IBM+Plex+Sans:wght@400;500;600;700&family=Instrument+Sans:wght@400;500;600;700&family=Inter:wght@300;400;500;600&family=Manrope:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Roboto:wght@300;400;500;700&family=Sora:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,600;12..96,700&family=Cormorant+Garamond:wght@400;500;600&family=DM+Sans:wght@400;500;600;700&family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,500;0,9..144,600;1,9..144,400&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&family=Instrument+Sans:wght@400;500;600;700&family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&family=Outfit:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Roboto:wght@300;400;500;700&family=Sora:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script>
+      (function(){
+        try{
+          var r=document.documentElement.style;
+          var customRaw=localStorage.getItem('cc_brand_typography_custom_v1');
+          if(customRaw){
+            var c=JSON.parse(customRaw);
+            if(c&&c.mode==='custom'&&c.displayFontFamily&&c.bodyFontFamily){
+              r.setProperty('--cc-font-display',c.displayFontFamily);
+              r.setProperty('--cc-font-body',c.bodyFontFamily);
+              if(c.monoFontFamily) r.setProperty('--cc-font-mono',c.monoFontFamily);
+              if(c.numericFontFamily) r.setProperty('--cc-font-num',c.numericFontFamily);
+              if(c.displayWeight) r.setProperty('--cc-font-display-weight',String(c.displayWeight));
+              if(c.displayTracking) r.setProperty('--cc-font-display-tracking',c.displayTracking);
+              return;
+            }
+          }
+          var p=localStorage.getItem('cc_display_font_preset_v2');
+          var map={
+            plus_jakarta_sans:["'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif","'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif","'JetBrains Mono', monospace","'Plus Jakarta Sans', 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif"],
+            space_grotesk:["'Space Grotesk', sans-serif","'Inter', -apple-system, BlinkMacSystemFont, sans-serif","'JetBrains Mono', monospace","'Plus Jakarta Sans', 'DM Sans', sans-serif"],
+            ibm_plex_sans:["'IBM Plex Sans', sans-serif","'IBM Plex Sans', -apple-system, BlinkMacSystemFont, sans-serif","'IBM Plex Mono', monospace","'IBM Plex Sans', 'Plus Jakarta Sans', sans-serif"],
+            manrope:["'Manrope', sans-serif","'Inter', -apple-system, BlinkMacSystemFont, sans-serif","'JetBrains Mono', monospace","'Manrope', 'Plus Jakarta Sans', sans-serif"],
+            sora:["'Sora', sans-serif","'Inter', -apple-system, BlinkMacSystemFont, sans-serif","'JetBrains Mono', monospace","'DM Sans', 'Plus Jakarta Sans', sans-serif"],
+            instrument_sans:["'Instrument Sans', sans-serif","'Inter', -apple-system, BlinkMacSystemFont, sans-serif","'JetBrains Mono', monospace","'DM Sans', 'Plus Jakarta Sans', sans-serif"],
+            dm_sans:["'DM Sans', sans-serif","'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif","'JetBrains Mono', monospace","'DM Sans', 'Plus Jakarta Sans', sans-serif"],
+            outfit:["'Outfit', sans-serif","'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif","'JetBrains Mono', monospace","'Plus Jakarta Sans', 'DM Sans', sans-serif"],
+            bricolage_grotesque:["'Bricolage Grotesque', sans-serif","'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif","'JetBrains Mono', monospace","'Plus Jakarta Sans', 'DM Sans', sans-serif"],
+            cormorant_legacy:["'Cormorant Garamond', Georgia, serif","'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif","'JetBrains Mono', monospace","'Plus Jakarta Sans', 'DM Sans', sans-serif"]
+          };
+          if(p&&map[p]){
+            r.setProperty('--cc-font-display',map[p][0]);
+            r.setProperty('--cc-font-body',map[p][1]);
+            r.setProperty('--cc-font-mono',map[p][2]);
+            r.setProperty('--cc-font-num',map[p][3]);
+          }
+        }catch(e){}
+      })();
+    </script>
     <style>
         :root {
             --cc-font-display: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
             --cc-font-body: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
-            --cc-font-mono: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+            --cc-font-mono: 'JetBrains Mono', monospace;
+            --cc-font-num: 'Plus Jakarta Sans', 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+            --cc-font-display-weight: 600;
+            --cc-font-display-tracking: -0.022em;
         }
         .font-cc-display {
             font-family: var(--cc-font-display);
         }
         .font-editorial {
-            font-family: 'Fraunces', Georgia, serif;
+            font-family: var(--cc-font-display);
             font-optical-sizing: auto;
         }
         .font-editorial-sans {
-            font-family: 'Manrope', -apple-system, BlinkMacSystemFont, sans-serif;
+            font-family: var(--cc-font-body);
         }
         .font-editorial-mono {
-            font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+            font-family: var(--cc-font-num);
             font-variant-numeric: tabular-nums lining-nums;
+            font-feature-settings: "zero" 0;
         }
         .font-research-display {
-            font-family: 'Manrope', -apple-system, BlinkMacSystemFont, sans-serif;
+            font-family: var(--cc-font-display);
         }
         .font-research-body {
-            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            font-family: var(--cc-font-body);
         }
         .font-research-mono {
-            font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+            font-family: var(--cc-font-num);
             font-variant-numeric: tabular-nums lining-nums;
+            font-feature-settings: "zero" 0;
         }
         .cc-research-landing :is(a, button, [role="tab"], input, select, textarea):focus-visible {
             outline: 2px solid #B8965A;
             outline-offset: 2px;
         }
         code, pre {
-            font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+            font-family: var(--cc-font-mono);
         }
         .ci-workspace code, .ci-workspace pre {
-            font-family: 'Plus Jakarta Sans', 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+            font-family: var(--cc-font-num);
             font-variant-numeric: tabular-nums lining-nums;
             font-feature-settings: "zero" 0;
         }
@@ -143,7 +190,7 @@
         }
 
         body {
-            font-family: 'Inter', sans-serif;
+            font-family: var(--cc-font-body);
             background-color: var(--celestial-sand);
             color: var(--midnight-indigo);
             overflow-x: hidden;
@@ -177,7 +224,7 @@
         }
 
         .font-serif {
-            font-family: 'Cormorant+Garamond', serif;
+            font-family: var(--cc-font-display);
         }
 
         /* Chart Intelligence Workspace Typography Scope */
@@ -187,7 +234,7 @@
             --ci-obsidian-elevated: #332E28;
             --ci-obsidian-ink: #F4EFE6;
             --ci-brass: #B8965A;
-            font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+            font-family: var(--cc-font-body);
             background-color: #FAF7F2;
             color: #3D3830;
             -webkit-font-smoothing: antialiased;
@@ -195,20 +242,20 @@
         }
         .ci-workspace .ci-serif-display,
         .ci-serif-display {
-            font-family: 'Cormorant Garamond', Georgia, serif;
+            font-family: var(--cc-font-display);
             font-variant-numeric: lining-nums;
-            letter-spacing: -0.01em;
+            letter-spacing: -0.02em;
         }
         .ci-workspace .ci-display,
         .ci-display {
-            font-family: 'Plus Jakarta Sans', 'DM Sans', sans-serif;
+            font-family: var(--cc-font-display);
             font-variant-numeric: tabular-nums lining-nums;
             font-feature-settings: "zero" 0;
             letter-spacing: -0.015em;
         }
         .ci-workspace .ci-num,
         .ci-num {
-            font-family: 'Plus Jakarta Sans', 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+            font-family: var(--cc-font-num);
             font-variant-numeric: tabular-nums lining-nums;
             font-feature-settings: "zero" 0;
         }

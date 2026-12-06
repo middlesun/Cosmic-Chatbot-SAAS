@@ -1074,7 +1074,7 @@ const PromptLibraryManager: React.FC<PromptLibraryManagerProps> = ({
       {/* Header + Sub-tabs */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="font-serif text-2xl font-medium text-[#3D3830]">Prompt Library</h2>
+          <h2 className="font-cc-display text-2xl font-medium text-[#3D3830]">Prompt Library</h2>
           <p className="mt-1 text-xs text-[#5C5449]">
             Manage hundreds of modular system, expert, analysis, modifier, and output prompts — and stack them into Composable Recipes.
           </p>
@@ -1440,7 +1440,7 @@ const PromptLibraryManager: React.FC<PromptLibraryManagerProps> = ({
             <div className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/15 p-5 sm:p-6 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#3D3830]/10 pb-4">
                 <div>
-                  <h3 className="font-serif text-xl font-medium text-[#3D3830]">
+                  <h3 className="font-cc-display text-xl font-medium text-[#3D3830]">
                     {isCreatingPrompt ? 'Create New Prompt Module' : draftName || 'Edit Prompt'}
                   </h3>
                   {!isCreatingPrompt && selectedPrompt && (
@@ -1922,7 +1922,7 @@ const PromptLibraryManager: React.FC<PromptLibraryManagerProps> = ({
               <div className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/12 p-5 sm:p-6 space-y-5">
                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#3D3830]/10 pb-4">
                   <div>
-                    <h3 className="font-serif text-xl font-medium text-[#3D3830]">
+                    <h3 className="font-cc-display text-xl font-medium text-[#3D3830]">
                       {isCreatingRecipe ? 'Create Composable Recipe' : recipeName}
                     </h3>
                     <p className="text-xs text-[#8B8275] mt-0.5">
@@ -2209,7 +2209,7 @@ const PromptLibraryManager: React.FC<PromptLibraryManagerProps> = ({
             ) : (
               <div className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/12 p-10 text-center space-y-3">
                 <Layers className="h-8 w-8 mx-auto text-[#8B7355]" />
-                <h3 className="font-serif text-xl text-[#3D3830]">Compose Your First Prompt Recipe</h3>
+                <h3 className="font-cc-display text-xl text-[#3D3830]">Compose Your First Prompt Recipe</h3>
                 <p className="text-xs text-[#5C5449] max-w-md mx-auto leading-relaxed">
                   Stack multiple prompts (system rules + analysis modules + tone modifiers) into reusable recipes that automatically power Chat Modes or Deep Research Report Passes.
                 </p>
@@ -2232,7 +2232,7 @@ const PromptLibraryManager: React.FC<PromptLibraryManagerProps> = ({
         <div className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/12 p-5 sm:p-6 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h3 className="font-serif text-xl font-medium text-[#3D3830]">Prompt & Recipe Sandbox</h3>
+              <h3 className="font-cc-display text-xl font-medium text-[#3D3830]">Prompt & Recipe Sandbox</h3>
               <p className="text-xs text-[#8B8275]">
                 Dry-run your current draft prompt or assembled recipe against OpenRouter before rolling it out.
               </p>
@@ -2346,7 +2346,7 @@ const PromptLibraryManager: React.FC<PromptLibraryManagerProps> = ({
             >
               <div className="flex items-start justify-between gap-3 shrink-0">
                 <div>
-                  <h3 className="font-serif text-xl font-medium text-[#3D3830]">
+                  <h3 className="font-cc-display text-xl font-medium text-[#3D3830]">
                     Export Prompt Library
                   </h3>
                   <p className="mt-0.5 text-xs text-[#5C5449]">
@@ -2724,7 +2724,7 @@ const PromptLibraryManager: React.FC<PromptLibraryManagerProps> = ({
             >
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <h3 className="font-serif text-xl font-medium text-[#3D3830]">
+                  <h3 className="font-cc-display text-xl font-medium text-[#3D3830]">
                     Import Prompts (JSON)
                   </h3>
                   <p className="mt-0.5 text-xs text-[#5C5449]">

@@ -1366,7 +1366,7 @@ const NewLandingPage: React.FC<NewLandingPageProps> = () => {
   };
 
   return (
-    <div className="min-h-screen bg-[#FAF7F2] text-[#3D3830] font-['Plus_Jakarta_Sans',sans-serif] selection:bg-[#EAE3D7] flex flex-col overflow-x-clip">
+    <div className="min-h-screen bg-[#FAF7F2] text-[#3D3830] font-sans selection:bg-[#EAE3D7] flex flex-col overflow-x-clip">
       {/* Three-Zone Frosted Top Bar Contract */}
       <header className="fixed top-0 inset-x-0 z-40 w-full px-4 md:px-8 pt-4 animate-cc-slide-down">
         <div className="mx-auto max-w-7xl flex items-center justify-between gap-8 rounded-2xl bg-[#EAE3D7]/80 backdrop-blur-md px-5 py-3.5 border border-[#3D3830]/10">
@@ -1374,7 +1374,7 @@ const NewLandingPage: React.FC<NewLandingPageProps> = () => {
           <Link
             to="/"
             onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
-            className="font-serif text-xl font-medium tracking-tight text-[#3D3830] whitespace-nowrap shrink-0 transition-opacity duration-200 hover:opacity-80"
+            className="font-cc-display text-xl font-medium tracking-tight text-[#3D3830] whitespace-nowrap shrink-0 transition-opacity duration-200 hover:opacity-80"
           >
             Cosmic Council
           </Link>
@@ -1872,7 +1872,7 @@ const NewLandingPage: React.FC<NewLandingPageProps> = () => {
                         fill="#7A6245"
                         fillOpacity="0.24"
                         fontSize="15"
-                        fontFamily="Georgia, 'Cormorant Garamond', serif"
+                        fontFamily="Georgia, serif"
                       >
                         {glyph}
                       </text>
@@ -1904,7 +1904,7 @@ const NewLandingPage: React.FC<NewLandingPageProps> = () => {
                         fill="#3D3830"
                         fillOpacity="0.18"
                         fontSize="13"
-                        fontFamily="Georgia, 'Cormorant Garamond', serif"
+                        fontFamily="Georgia, serif"
                       >
                         {glyph}
                       </text>
@@ -2007,7 +2007,7 @@ const NewLandingPage: React.FC<NewLandingPageProps> = () => {
                   </p>
 
                   <h1
-                    className="font-['Cormorant_Garamond',serif] text-4xl sm:text-5xl md:text-[56px] font-medium text-[#3D3830] tracking-tight leading-[1.05]"
+                    className="font-cc-display text-4xl sm:text-5xl md:text-[56px] font-medium text-[#3D3830] tracking-tight leading-[1.05]"
                     style={{ textWrap: 'balance' }}
                   >
                     Explore the deeper patterns of your life.
@@ -2130,7 +2130,7 @@ const NewLandingPage: React.FC<NewLandingPageProps> = () => {
                     THE COSMICCOUNCIL ADVANTAGE
                   </p>
                   <h2
-                    className="font-['Cormorant_Garamond',serif] text-[clamp(2rem,3.6vw,3rem)] font-medium leading-[1.08] text-[#F4EFE6]"
+                    className="font-cc-display text-[clamp(2rem,3.6vw,3rem)] font-medium leading-[1.08] text-[#F4EFE6]"
                     style={{ textWrap: 'balance' }}
                   >
                     The depth of astrology.
@@ -2234,7 +2234,7 @@ const NewLandingPage: React.FC<NewLandingPageProps> = () => {
                   key={card.title}
                   className="rounded-2xl border border-[#3D3830]/8 bg-[#EDE8DF] p-6 sm:p-7 flex flex-col justify-start gap-2.5"
                 >
-                  <h3 className="font-serif text-2xl font-medium text-[#3D3830] leading-snug">
+                  <h3 className="font-cc-display text-2xl font-medium text-[#3D3830] leading-snug">
                     {card.title}
                   </h3>
                   <p className="text-xs sm:text-[13.5px] text-[#5C5449] leading-relaxed">
@@ -2255,7 +2255,7 @@ const NewLandingPage: React.FC<NewLandingPageProps> = () => {
             <Reveal direction="up">
               <div className="text-center space-y-2 max-w-2xl mx-auto">
                 <h2
-                  className="font-serif text-3xl sm:text-4xl font-medium text-[#3D3830] tracking-tight"
+                  className="font-cc-display text-3xl sm:text-4xl font-medium text-[#3D3830] tracking-tight"
                   style={{ textWrap: 'balance' }}
                 >
                   Methodologies
@@ -2273,7 +2273,7 @@ const NewLandingPage: React.FC<NewLandingPageProps> = () => {
                         <Icon className="h-5 w-5" />
                       </div>
                       <div className="space-y-2">
-                        <h3 className="font-serif text-2xl sm:text-[26px] font-medium text-[#3D3830] leading-snug">
+                        <h3 className="font-cc-display text-2xl sm:text-[26px] font-medium text-[#3D3830] leading-snug">
                           {item.title}
                         </h3>
                         <p className="text-sm text-[#5C5449] leading-relaxed">
@@ -2297,13 +2297,13 @@ const NewLandingPage: React.FC<NewLandingPageProps> = () => {
             <Reveal direction="up">
               <div className="max-w-3xl space-y-4 text-left">
                 <h2
-                  className="font-['Cormorant_Garamond',serif] text-[clamp(2.5rem,5.4vw,4.35rem)] font-medium leading-[1.02] tracking-tight text-[#3D3830]"
+                  className="font-cc-display text-[clamp(2.5rem,5.4vw,4.35rem)] font-medium leading-[1.02] tracking-tight text-[#3D3830]"
                   style={{ textWrap: 'balance' }}
                 >
                   Deep Birth Chart Analysis
                 </h2>
                 <p
-                  className="font-['Cormorant_Garamond',serif] text-xl sm:text-3xl font-medium leading-[1.2] text-[#5C5449]"
+                  className="font-cc-display text-xl sm:text-3xl font-medium leading-[1.2] text-[#5C5449]"
                   style={{ textWrap: 'balance' }}
                 >
                   {BIRTHCHART_CONTENT.headline}
@@ -2334,7 +2334,7 @@ const NewLandingPage: React.FC<NewLandingPageProps> = () => {
             <Reveal direction="up">
               <div className="max-w-3xl space-y-4 text-left">
                 <h2
-                  className="font-['Cormorant_Garamond',serif] text-[clamp(2.5rem,5.4vw,4.35rem)] font-medium leading-[1.02] tracking-tight text-[#3D3830]"
+                  className="font-cc-display text-[clamp(2.5rem,5.4vw,4.35rem)] font-medium leading-[1.02] tracking-tight text-[#3D3830]"
                   style={{ textWrap: 'balance' }}
                 >
                   One-on-One Consultation
@@ -2408,7 +2408,7 @@ const NewLandingPage: React.FC<NewLandingPageProps> = () => {
                     </div>
                     <div className="flex items-end justify-between gap-3 px-1">
                       <div>
-                        <p className="font-['Cormorant_Garamond',serif] text-2xl sm:text-3xl font-medium text-[#3D3830] leading-tight">
+                        <p className="font-cc-display text-2xl sm:text-3xl font-medium text-[#3D3830] leading-tight">
                           {isTarotConsultation ? 'Ananya' : activeConsultation.companionName}
                         </p>
                         <p className="text-xs sm:text-sm text-[#6B6256] mt-0.5">
@@ -2432,7 +2432,7 @@ const NewLandingPage: React.FC<NewLandingPageProps> = () => {
                         <p className="text-xs font-medium text-[#8B8275]">
                           {isTarotConsultation ? 'Tarot in Chat' : activeConsultation.situationLabel}
                         </p>
-                        <h3 className="font-['Cormorant_Garamond',serif] text-2xl sm:text-3xl font-medium text-[#3D3830] leading-snug">
+                        <h3 className="font-cc-display text-2xl sm:text-3xl font-medium text-[#3D3830] leading-snug">
                           {isTarotConsultation
                             ? 'Tarot to give you more clarity'
                             : activeConsultation.heading}
@@ -2540,7 +2540,7 @@ const NewLandingPage: React.FC<NewLandingPageProps> = () => {
             <Reveal direction="up">
               <div className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/10 p-5 sm:p-8 space-y-6">
                 <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
-                  <h3 className="font-['Cormorant_Garamond',serif] text-2xl sm:text-3xl font-medium text-[#3D3830] tracking-tight">
+                  <h3 className="font-cc-display text-2xl sm:text-3xl font-medium text-[#3D3830] tracking-tight">
                     Meet your spiritual guides.
                   </h3>
                   <p className="max-w-xl text-sm sm:text-base text-[#5C5449] leading-relaxed">
@@ -2624,7 +2624,7 @@ const NewLandingPage: React.FC<NewLandingPageProps> = () => {
               <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
                 <div className="space-y-2">
                   <h2
-                    className="font-['Cormorant_Garamond',serif] text-3xl sm:text-4xl font-medium text-[#3D3830] tracking-tight"
+                    className="font-cc-display text-3xl sm:text-4xl font-medium text-[#3D3830] tracking-tight"
                     style={{ textWrap: 'balance' }}
                   >
                     Explore every dimension of your chart.
@@ -2654,7 +2654,7 @@ const NewLandingPage: React.FC<NewLandingPageProps> = () => {
                     {renderMiniAppIcon(app.iconKey, 'h-5 w-5')}
                   </span>
                   <div className="space-y-1">
-                    <span className="block font-['Plus_Jakarta_Sans',sans-serif] text-base sm:text-[17px] font-medium tracking-[-0.015em] text-[#3D3830] leading-snug">
+                    <span className="block font-sans text-base sm:text-[17px] font-medium tracking-[-0.015em] text-[#3D3830] leading-snug">
                       {app.title}
                     </span>
                     <span className="block text-xs sm:text-[13px] text-[#6B6256] leading-relaxed">
@@ -2680,7 +2680,7 @@ const NewLandingPage: React.FC<NewLandingPageProps> = () => {
                   THE COSMICCOUNCIL ADVANTAGE
                 </p>
                 <h2
-                  className="font-['Cormorant_Garamond',serif] text-[clamp(2rem,3.6vw,3rem)] font-medium leading-[1.08] text-[#F4EFE6]"
+                  className="font-cc-display text-[clamp(2rem,3.6vw,3rem)] font-medium leading-[1.08] text-[#F4EFE6]"
                   style={{ textWrap: 'balance' }}
                 >
                   What happens when astrology is no longer limited by human capacity?
@@ -2700,7 +2700,7 @@ const NewLandingPage: React.FC<NewLandingPageProps> = () => {
                       key={metric.label}
                       className="rounded-2xl border border-white/10 bg-white/[0.04] px-5 py-4 space-y-1"
                     >
-                      <p className="font-['DM_Sans',sans-serif] text-2xl sm:text-3xl font-medium text-[#C9A769] tabular-nums">
+                      <p className="font-mono text-2xl sm:text-3xl font-medium text-[#C9A769] tabular-nums">
                         {metric.value}
                       </p>
                       <p className="text-xs sm:text-sm text-[#D2CBC0]">{metric.label}</p>
@@ -2809,7 +2809,7 @@ const NewLandingPage: React.FC<NewLandingPageProps> = () => {
             <Reveal direction="up" delay={100}>
               <div className="rounded-2xl border border-white/10 bg-white/[0.035] p-6 sm:p-8 space-y-2.5">
                 <h3
-                  className="font-['Cormorant_Garamond',serif] text-2xl sm:text-[28px] font-medium text-[#F4EFE6] leading-snug"
+                  className="font-cc-display text-2xl sm:text-[28px] font-medium text-[#F4EFE6] leading-snug"
                   style={{ textWrap: 'balance' }}
                 >
                   More indicators considered. More perspectives explored. More room for questions.
@@ -2835,7 +2835,7 @@ const NewLandingPage: React.FC<NewLandingPageProps> = () => {
                     THE COSMICCOUNCIL ADVANTAGE
                   </p>
                   <h2
-                    className="font-['Cormorant_Garamond',serif] text-[clamp(2rem,3.6vw,3rem)] font-medium leading-[1.08] text-[#F4EFE6]"
+                    className="font-cc-display text-[clamp(2rem,3.6vw,3rem)] font-medium leading-[1.08] text-[#F4EFE6]"
                     style={{ textWrap: 'balance' }}
                   >
                     Why choose CosmicCouncil?
@@ -2882,7 +2882,7 @@ const NewLandingPage: React.FC<NewLandingPageProps> = () => {
               >
                 <div className="max-w-3xl space-y-2">
                   <h3
-                    className="font-['Cormorant_Garamond',serif] text-2xl sm:text-3xl font-medium text-[#F4EFE6] leading-snug"
+                    className="font-cc-display text-2xl sm:text-3xl font-medium text-[#F4EFE6] leading-snug"
                     style={{ textWrap: 'balance' }}
                   >
                     {activeObjectionComparison.heading}
@@ -3097,7 +3097,7 @@ const NewLandingPage: React.FC<NewLandingPageProps> = () => {
                   A MORE PERSONAL APPROACH TO ASTROLOGY
                 </p>
                 <h2
-                  className="font-['Cormorant_Garamond',serif] text-3xl sm:text-4xl md:text-[42px] font-medium text-[#3D3830] tracking-tight leading-[1.08]"
+                  className="font-cc-display text-3xl sm:text-4xl md:text-[42px] font-medium text-[#3D3830] tracking-tight leading-[1.08]"
                   style={{ textWrap: 'balance' }}
                 >
                   Beyond a conventional astrology consultation.
@@ -3140,7 +3140,7 @@ const NewLandingPage: React.FC<NewLandingPageProps> = () => {
       <footer id="support" className="scroll-mt-24 border-t border-[#3D3830]/10 bg-[#F1ECE3] py-10">
         <div className="mx-auto max-w-7xl px-5 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#5C5449]">
           <div className="flex flex-wrap items-center gap-3">
-            <span className="font-serif text-lg font-medium text-[#3D3830]">
+            <span className="font-cc-display text-lg font-medium text-[#3D3830]">
               Cosmic Council
             </span>
             <span aria-hidden="true">·</span>

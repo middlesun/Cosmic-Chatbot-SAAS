@@ -71,12 +71,12 @@ const CompanionProfileSheet: React.FC<CompanionProfileSheetProps> = ({
               <div className="flex items-baseline gap-2 flex-wrap">
                 <h2
                   id="companion-profile-sheet-title"
-                  className="font-['Cormorant_Garamond',serif] text-2xl font-semibold text-[#3D3830] leading-tight"
+                  className="font-cc-display text-2xl font-semibold text-[#3D3830] leading-tight"
                 >
                   {companion.name}
                 </h2>
                 {typeof companion.age === 'number' && companion.age > 0 && (
-                  <span className="text-xs font-['DM_Sans',sans-serif] tabular-nums text-[#8B8275]">
+                  <span className="text-xs font-mono tabular-nums text-[#8B8275]">
                     {companion.age}
                   </span>
                 )}

@@ -179,13 +179,13 @@ const AuthPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-[#FAF7F2] text-[#3D3830] font-['Plus_Jakarta_Sans',sans-serif] flex flex-col">
+    <div className="min-h-screen bg-[#FAF7F2] text-[#3D3830] font-sans flex flex-col">
       {/* Minimal Frosted Top Bar */}
       <header className="sticky top-0 z-20 mx-auto w-full max-w-6xl px-6 pt-5">
         <div className="flex items-center justify-between rounded-2xl bg-[#EAE3D7]/70 backdrop-blur-md px-6 py-3.5 border border-[#3D3830]/10">
           <Link
             to="/"
-            className="font-serif text-xl font-medium tracking-tight text-[#3D3830] whitespace-nowrap shrink-0"
+            className="font-cc-display text-xl font-bold tracking-[-0.02em] text-[#3D3830] whitespace-nowrap shrink-0"
           >
             Cosmic Council
           </Link>
@@ -203,7 +203,7 @@ const AuthPage: React.FC = () => {
       <main className="flex-1 flex items-center justify-center px-6 py-12">
         <div className="w-full max-w-md rounded-3xl bg-[#FDFBF7] p-8 md:p-10 shadow-[0_20px_50px_-20px_rgba(61,56,48,0.12)] border border-[#3D3830]/10">
           <div className="mb-8 text-center">
-            <h1 className="font-serif text-3xl md:text-4xl font-medium text-[#3D3830] tracking-tight">
+            <h1 className="font-cc-display text-3xl md:text-4xl font-semibold text-[#3D3830] tracking-[-0.022em]">
               {view === 'signin' && 'Enter CosmicCouncil'}
               {view === 'signup' && 'Create Your Account'}
               {view === 'forgot' && 'Reset Password'}
@@ -360,7 +360,7 @@ const AuthPage: React.FC = () => {
                       value={referralCode}
                       onChange={(e) => setReferralCode(e.target.value)}
                       placeholder="CC-XXXXXX"
-                      className="w-full rounded-xl border border-[#3D3830]/15 bg-[#FAF7F2] px-4 py-2.5 text-sm font-['DM_Sans',sans-serif] text-[#3D3830] placeholder:text-[#8B8275]/70 focus:border-[#4A453D] focus:outline-none uppercase"
+                      className="w-full rounded-xl border border-[#3D3830]/15 bg-[#FAF7F2] px-4 py-2.5 text-sm font-mono text-[#3D3830] placeholder:text-[#8B8275]/70 focus:border-[#4A453D] focus:outline-none uppercase"
                     />
                   </div>
                 )}

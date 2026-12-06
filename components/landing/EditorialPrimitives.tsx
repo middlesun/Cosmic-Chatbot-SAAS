@@ -102,7 +102,7 @@ export const EditorialImage: React.FC<EditorialImageProps> = ({
         />
       ) : (
         <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-[#EFE8DB] via-[#EAE3D7] to-[#DFD6C7] p-6 text-center">
-          <span className="font-['Cormorant_Garamond',serif] text-lg font-medium text-[#5C5449]">
+          <span className="font-cc-display text-lg font-medium text-[#5C5449]">
             {fallbackLabel || alt}
           </span>
         </div>
@@ -262,7 +262,7 @@ export const DialogueShowcase: React.FC<DialogueShowcaseProps> = ({
             />
           </div>
           <div className="min-w-0">
-            <p className="font-['Cormorant_Garamond',serif] text-xl font-semibold text-[#3D3830] leading-tight truncate">
+            <p className="font-cc-display text-xl font-semibold text-[#3D3830] leading-tight truncate">
               {companion.name}
             </p>
             <p className="text-xs text-[#6B6256] truncate">{companion.role}</p>
@@ -339,7 +339,7 @@ export const CompanionCarousel: React.FC<CompanionCarouselProps> = ({
   return (
     <div className="space-y-5">
       <div className="flex items-end justify-between gap-4">
-        <h3 className="font-['Cormorant_Garamond',serif] text-2xl sm:text-3xl font-medium text-[#3D3830] tracking-tight">
+        <h3 className="font-cc-display text-2xl sm:text-3xl font-medium text-[#3D3830] tracking-tight">
           {title}
         </h3>
 

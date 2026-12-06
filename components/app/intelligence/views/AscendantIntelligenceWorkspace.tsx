@@ -1521,7 +1521,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
                         >
                           {!isTrue ? '◐' : isConstrained ? '−' : '✓'} {String(fp.title || humanize(fp.propositionId))}
                         </span>
-                        <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10px] text-[#716B60]">
+                        <span className="font-sans tabular-nums text-[10px] text-[#716B60]">
                           {formatTrustCeiling(fp.dependabilityCeiling || 'usable', Boolean(isLabMode))}
                         </span>
                       </div>

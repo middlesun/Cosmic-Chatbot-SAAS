@@ -188,7 +188,7 @@ const AccountSettingsModal: React.FC<AccountSettingsModalProps> = ({
           <div className="flex items-center gap-2.5">
             <Settings2 className="h-5 w-5 text-[#8B7355]" />
             <div>
-              <h2 className="font-serif text-2xl font-medium text-[#3D3830]">
+              <h2 className="font-cc-display text-2xl font-medium text-[#3D3830]">
                 Settings
               </h2>
               <p className="text-[11px] text-[#8B8275]">
@@ -358,7 +358,7 @@ const AccountSettingsModal: React.FC<AccountSettingsModalProps> = ({
               <UserAvatar size="md" />
               <div className="text-xs text-[#5C5449] min-w-0">
                 <p className="font-medium text-[#3D3830] truncate">{appUser?.email}</p>
-                <p className="font-['DM_Sans',sans-serif] text-[11px]">
+                <p className="font-mono text-[11px]">
                   Referral: {appUser?.referral_code}
                 </p>
                 {resetMessage && <p className="mt-1 text-[#3D3830]">{resetMessage}</p>}

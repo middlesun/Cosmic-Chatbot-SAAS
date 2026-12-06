@@ -597,7 +597,7 @@ export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWor
                 >
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div className="min-w-0 flex-1 space-y-0.5">
-                      <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10.5px] font-semibold text-[#B8965A]">
+                      <span className="font-sans tabular-nums text-[10.5px] font-semibold text-[#B8965A]">
                         {String(cir.familyId || 'CF05')} · {cir.unresolved ? 'Preserved Contrast' : 'Contextualized'}
                       </span>
                       <p className="font-semibold text-[#302E29] text-sm">
@@ -650,12 +650,12 @@ export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWor
             {GRAHA_SYMBOLS[r.planet] || ''} {r.planet}
           </span>
           {r.isVargottama && (
-            <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10.5px] font-semibold text-[#477D64]">
+            <span className="font-sans tabular-nums text-[10.5px] font-semibold text-[#477D64]">
               ✓ Vargottama
             </span>
           )}
           {r.isPushkaraNavamsha && (
-            <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10.5px] font-semibold text-[#B8965A]">
+            <span className="font-sans tabular-nums text-[10.5px] font-semibold text-[#B8965A]">
               ✦ Pushkara
             </span>
           )}

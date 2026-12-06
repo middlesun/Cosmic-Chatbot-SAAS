@@ -262,7 +262,7 @@ const CapacityIntegrityScatterplot: React.FC<CapacityIntegrityScatterplotProps> 
           )}
         </div>
         {hiddenCollapsedCount > 0 && (
-          <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10px] text-[#8B8275]">
+          <span className="font-sans tabular-nums text-[10px] text-[#8B8275]">
             {hiddenCollapsedCount} flat/collapsed axis preset
             {hiddenCollapsedCount > 1 ? 's' : ''} hidden
           </span>
@@ -355,7 +355,7 @@ const CapacityIntegrityScatterplot: React.FC<CapacityIntegrityScatterplotProps> 
               textAnchor="end"
               fontSize="11.5"
               fill="#477D64"
-              fontFamily="Plus Jakarta Sans, sans-serif"
+              fontFamily="var(--cc-font-body)"
               fontWeight={600}
             >
               High Capacity · High Integrity
@@ -366,7 +366,7 @@ const CapacityIntegrityScatterplot: React.FC<CapacityIntegrityScatterplotProps> 
               textAnchor="end"
               fontSize="11.5"
               fill="#8B6B35"
-              fontFamily="Plus Jakarta Sans, sans-serif"
+              fontFamily="var(--cc-font-body)"
               fontWeight={600}
             >
               Powerful · Constrained Delivery
@@ -377,7 +377,7 @@ const CapacityIntegrityScatterplot: React.FC<CapacityIntegrityScatterplotProps> 
               textAnchor="start"
               fontSize="11.5"
               fill="#5C6E7C"
-              fontFamily="Plus Jakarta Sans, sans-serif"
+              fontFamily="var(--cc-font-body)"
               fontWeight={600}
             >
               Modest Capacity · Protected
@@ -388,7 +388,7 @@ const CapacityIntegrityScatterplot: React.FC<CapacityIntegrityScatterplotProps> 
               textAnchor="start"
               fontSize="11.5"
               fill="#A65349"
-              fontFamily="Plus Jakarta Sans, sans-serif"
+              fontFamily="var(--cc-font-body)"
               fontWeight={600}
             >
               Low Capacity · Fragile
@@ -404,7 +404,7 @@ const CapacityIntegrityScatterplot: React.FC<CapacityIntegrityScatterplotProps> 
                   fontSize="12"
                   fontWeight={600}
                   fill="#5C5449"
-                  fontFamily="Plus Jakarta Sans, sans-serif"
+                  fontFamily="var(--cc-font-body)"
                 >
                   {t.toFixed(2)}
                 </text>
@@ -415,7 +415,7 @@ const CapacityIntegrityScatterplot: React.FC<CapacityIntegrityScatterplotProps> 
                   fontSize="12"
                   fontWeight={600}
                   fill="#5C5449"
-                  fontFamily="Plus Jakarta Sans, sans-serif"
+                  fontFamily="var(--cc-font-body)"
                 >
                   {t.toFixed(2)}
                 </text>
@@ -429,7 +429,7 @@ const CapacityIntegrityScatterplot: React.FC<CapacityIntegrityScatterplotProps> 
               textAnchor="middle"
               fontSize="12.5"
               fill="#302E29"
-              fontFamily="Plus Jakarta Sans, sans-serif"
+              fontFamily="var(--cc-font-body)"
               fontWeight={700}
             >
               {effXLabel} →
@@ -440,7 +440,7 @@ const CapacityIntegrityScatterplot: React.FC<CapacityIntegrityScatterplotProps> 
               textAnchor="middle"
               fontSize="12.5"
               fill="#302E29"
-              fontFamily="Plus Jakarta Sans, sans-serif"
+              fontFamily="var(--cc-font-body)"
               fontWeight={700}
               transform={`rotate(-90 16 ${padT + plotH / 2})`}
             >
@@ -526,7 +526,7 @@ const CapacityIntegrityScatterplot: React.FC<CapacityIntegrityScatterplotProps> 
                     fontSize={isHover || isPinned ? '12.5' : '12'}
                     fontWeight={700}
                     fill={isPinned ? '#25221E' : '#3D3830'}
-                    fontFamily="Plus Jakarta Sans, sans-serif"
+                    fontFamily="var(--cc-font-body)"
                   >
                     {pt.shortLabel || pt.label}
                     {isPinned ? ' ★' : ''}

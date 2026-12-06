@@ -504,7 +504,7 @@ const KundliChartCanvas: React.FC<KundliChartCanvasProps> = ({
               fill={isLit ? '#2C2822' : '#3D3830'}
               fontSize={fontSize}
               fontWeight={isLit ? '700' : '600'}
-              fontFamily="Plus Jakarta Sans, sans-serif"
+              fontFamily="var(--cc-font-body)"
             >
               <tspan>{codeText}</tspan>
               {po?.badgeText && (
@@ -582,7 +582,7 @@ const KundliChartCanvas: React.FC<KundliChartCanvasProps> = ({
                   fill={TONE_TAG_TEXT[tone]}
                   fontSize="8.5"
                   fontWeight="600"
-                  fontFamily="Plus Jakarta Sans, sans-serif"
+                  fontFamily="var(--cc-font-body)"
                 >
                   {arc.label}
                 </text>
@@ -603,14 +603,14 @@ const KundliChartCanvas: React.FC<KundliChartCanvasProps> = ({
       {!hideHeader && (
         <div className="w-full flex items-baseline justify-between gap-2 mb-3">
           <h3
-            className={`font-serif font-medium text-[#3D3830] ${
+            className={`font-cc-display font-medium text-[#3D3830] ${
               compact ? 'text-base' : 'text-lg sm:text-xl'
             }`}
           >
             {title}
           </h3>
           {subtitle && (
-            <span className="text-[11px] font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[#8B7355] truncate">
+            <span className="text-[11px] font-mono text-[#8B7355] truncate">
               {subtitle}
             </span>
           )}
@@ -737,7 +737,7 @@ const KundliChartCanvas: React.FC<KundliChartCanvasProps> = ({
                     fill={isSelected ? '#3D3830' : '#8B7355'}
                     fontSize="11.5"
                     fontWeight={isSelected ? '700' : '600'}
-                    fontFamily="'DM Sans', 'Plus Jakarta Sans', sans-serif"
+                    fontFamily="var(--cc-font-body)"
                     pointerEvents="none"
                   >
                     {signNum}
@@ -748,7 +748,7 @@ const KundliChartCanvas: React.FC<KundliChartCanvasProps> = ({
                       pos.x,
                       line2.length > 0 ? pos.y - 7 : pos.y,
                       '12.5',
-                      'Plus Jakarta Sans, sans-serif'
+                      'var(--cc-font-body)'
                     )}
                   {line2.length > 0 &&
                     renderPlanetRow(
@@ -756,7 +756,7 @@ const KundliChartCanvas: React.FC<KundliChartCanvasProps> = ({
                       pos.x,
                       pos.y + 10,
                       '12.5',
-                      'Plus Jakarta Sans, sans-serif'
+                      'var(--cc-font-body)'
                     )}
                 </g>
               );
@@ -773,7 +773,7 @@ const KundliChartCanvas: React.FC<KundliChartCanvasProps> = ({
                   fill={isSelected ? '#3D3830' : '#8B7355'}
                   fontSize="11"
                   fontWeight={isSelected ? '700' : '600'}
-                  fontFamily="Plus Jakarta Sans, sans-serif"
+                  fontFamily="var(--cc-font-body)"
                   pointerEvents="none"
                 >
                   {signNum}
@@ -787,7 +787,7 @@ const KundliChartCanvas: React.FC<KundliChartCanvasProps> = ({
                     fill={TONE_TAG_TEXT[ho.cornerTagTone || 'neutral']}
                     fontSize="9.5"
                     fontWeight="700"
-                    fontFamily="Plus Jakarta Sans, sans-serif"
+                    fontFamily="var(--cc-font-body)"
                     pointerEvents="none"
                   >
                     {ho.cornerTag}
@@ -805,7 +805,7 @@ const KundliChartCanvas: React.FC<KundliChartCanvasProps> = ({
                     fill="#8B6D34"
                     fontSize="8.8"
                     fontWeight="600"
-                    fontFamily="Plus Jakarta Sans, sans-serif"
+                    fontFamily="var(--cc-font-body)"
                   >
                     <title>
                       {transits.map((t) => t.tooltip || `Transit ${t.planet}`).join(' · ')}
@@ -945,7 +945,7 @@ const KundliChartCanvas: React.FC<KundliChartCanvasProps> = ({
             fill="#3D3830"
             fontSize="16"
             fontWeight="600"
-            fontFamily="Cormorant Garamond, serif"
+            fontFamily="var(--cc-font-display)"
             pointerEvents="none"
           >
             {centerTitle}
@@ -957,7 +957,7 @@ const KundliChartCanvas: React.FC<KundliChartCanvasProps> = ({
               textAnchor="middle"
               fill="#5C5449"
               fontSize="11"
-              fontFamily="Plus Jakarta Sans, sans-serif"
+              fontFamily="var(--cc-font-body)"
               pointerEvents="none"
             >
               {centerSub}
@@ -999,7 +999,7 @@ const KundliChartCanvas: React.FC<KundliChartCanvasProps> = ({
                     fill="#8B7355"
                     fontSize="9.5"
                     fontWeight="600"
-                    fontFamily="'DM Sans', 'Plus Jakarta Sans', sans-serif"
+                    fontFamily="var(--cc-font-body)"
                     pointerEvents="none"
                   >
                     {KUNDLI_SIGN_NAMES_SHORT[sIdx]}
@@ -1029,7 +1029,7 @@ const KundliChartCanvas: React.FC<KundliChartCanvasProps> = ({
                   fill="#8B7355"
                   fontSize="9.5"
                   fontWeight="600"
-                  fontFamily="Plus Jakarta Sans, sans-serif"
+                  fontFamily="var(--cc-font-body)"
                   pointerEvents="none"
                 >
                   {KUNDLI_SIGN_NAMES_SHORT[sIdx]}
@@ -1042,7 +1042,7 @@ const KundliChartCanvas: React.FC<KundliChartCanvasProps> = ({
                     fill={TONE_TAG_TEXT[ho.cornerTagTone || 'neutral']}
                     fontSize="9.5"
                     fontWeight="700"
-                    fontFamily="Plus Jakarta Sans, sans-serif"
+                    fontFamily="var(--cc-font-body)"
                     pointerEvents="none"
                   >
                     {ho.cornerTag}
@@ -1060,7 +1060,7 @@ const KundliChartCanvas: React.FC<KundliChartCanvasProps> = ({
                     fill="#8B6D34"
                     fontSize="8.8"
                     fontWeight="600"
-                    fontFamily="Plus Jakarta Sans, sans-serif"
+                    fontFamily="var(--cc-font-body)"
                   >
                     <title>
                       {transits.map((t) => t.tooltip || `Transit ${t.planet}`).join(' · ')}

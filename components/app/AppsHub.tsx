@@ -229,7 +229,7 @@ const AppsHub: React.FC = () => {
           <p className="text-xs text-[#8B8275]">
             Astrology Apps · {apps.length} interactive apps · Grounded in your verified chart
           </p>
-          <h1 className="font-serif text-4xl md:text-5xl font-medium text-[#3D3830] tracking-tight">
+          <h1 className="font-cc-display text-4xl md:text-5xl font-semibold text-[#3D3830] tracking-[-0.025em]">
             Apps
           </h1>
           <p className="text-sm text-[#5C5449] leading-relaxed">
@@ -343,7 +343,7 @@ const AppsHub: React.FC = () => {
       {/* Minimalist Mini-Apps Grid (Icon, Heart, App Name, Arrow) */}
       {filteredApps.length === 0 ? (
         <section className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/10 p-10 text-center space-y-3">
-          <p className="font-serif text-2xl text-[#3D3830]">
+          <p className="font-cc-display text-2xl text-[#3D3830]">
             {activeCategory === 'favorites'
               ? 'No saved apps yet'
               : 'No matching apps found'}
@@ -402,7 +402,7 @@ const AppsHub: React.FC = () => {
                 </div>
 
                 <div className="flex items-center justify-between gap-3">
-                  <h2 className="font-serif text-2xl font-medium text-[#3D3830] tracking-tight leading-snug">
+                  <h2 className="font-cc-display text-2xl font-medium text-[#3D3830] tracking-tight leading-snug">
                     {app.title}
                   </h2>
                   <ArrowRight className="h-4 w-4 text-[#8B7355] group-hover:translate-x-1 transition-transform shrink-0" />

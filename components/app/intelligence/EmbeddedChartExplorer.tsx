@@ -464,7 +464,7 @@ const EmbeddedChartExplorerInner: React.FC<InnerProps> = ({
               <span>Deterministic · 0 AI calls</span>
             </div>
 
-            <h2 className="font-['Cormorant_Garamond',serif] text-xl sm:text-2xl font-semibold tracking-tight text-[#3D3830] truncate">
+            <h2 className="font-cc-display text-xl sm:text-2xl font-semibold tracking-tight text-[#3D3830] truncate">
               {displayProfileName}
             </h2>
 

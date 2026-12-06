@@ -265,7 +265,7 @@ const AdminBirthChartCompiler: React.FC<AdminBirthChartCompilerProps> = ({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           {!compact && (
-            <h2 className="font-['Cormorant_Garamond',serif] text-2xl font-medium text-[#3D3830]">
+            <h2 className="font-cc-display text-2xl font-medium text-[#3D3830]">
               Birth Chart Conversion &amp; Natal Truth Dossier
             </h2>
           )}
@@ -356,7 +356,7 @@ const AdminBirthChartCompiler: React.FC<AdminBirthChartCompilerProps> = ({
         <section className="rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] p-5 sm:p-6 space-y-4">
           <div className="flex items-center justify-between gap-2">
             <div>
-              <h3 className="font-['Cormorant_Garamond',serif] text-xl font-medium text-[#3D3830]">
+              <h3 className="font-cc-display text-xl font-medium text-[#3D3830]">
                 Stage 1 — AstrologyAPI Parameters
               </h3>
               <p className="text-xs text-[#8B8275] mt-0.5">
@@ -727,7 +727,7 @@ const AdminBirthChartCompiler: React.FC<AdminBirthChartCompilerProps> = ({
         {/* Stage 3: Layer B LLM Extractor Runtime Settings */}
         <section className="rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] p-5 sm:p-6 space-y-4">
           <div>
-            <h3 className="font-['Cormorant_Garamond',serif] text-xl font-medium text-[#3D3830]">
+            <h3 className="font-cc-display text-xl font-medium text-[#3D3830]">
               Stage 3 — Natal Narrative Kernel LLM Runtime
             </h3>
             <p className="text-xs text-[#8B8275] mt-0.5">
@@ -925,7 +925,7 @@ const AdminBirthChartCompiler: React.FC<AdminBirthChartCompilerProps> = ({
       {/* Extraction Prompts Editor */}
       <section className="rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] p-5 sm:p-6 space-y-5">
         <div>
-          <h3 className="font-['Cormorant_Garamond',serif] text-xl font-medium text-[#3D3830]">
+          <h3 className="font-cc-display text-xl font-medium text-[#3D3830]">
             Natal Truth Dossier Extraction Prompts (<span className="font-mono text-base">natalDossier.ts</span>)
           </h3>
           <p className="text-xs text-[#8B8275] mt-0.5">

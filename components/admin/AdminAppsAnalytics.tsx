@@ -1188,7 +1188,7 @@ const AdminAppsAnalytics: React.FC<AdminAppsAnalyticsProps> = ({
             <div className="p-4 border-b border-[#3D3830]/10 space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <div>
-                  <h2 className="font-['Cormorant_Garamond',serif] text-xl font-medium text-[#3D3830]">
+                  <h2 className="font-cc-display text-xl font-medium text-[#3D3830]">
                     Display Order &amp; Apps
                   </h2>
                   <p className="text-[11px] text-[#8B8275]">
@@ -1367,7 +1367,7 @@ const AdminAppsAnalytics: React.FC<AdminAppsAnalyticsProps> = ({
                       {renderMiniAppIcon(editorDraft.iconKey, 'h-5 w-5')}
                     </div>
                     <div className="min-w-0">
-                      <h2 className="font-['Cormorant_Garamond',serif] text-2xl font-medium text-[#3D3830] truncate">
+                      <h2 className="font-cc-display text-2xl font-medium text-[#3D3830] truncate">
                         {isCreatingNew
                           ? editorDraft.title.trim() || 'Create New Mini-App'
                           : editorDraft.title}
@@ -2192,7 +2192,7 @@ const AdminAppsAnalytics: React.FC<AdminAppsAnalyticsProps> = ({
       {subTab === 'categories' && managerData && (
         <div className="space-y-6">
           <section className="rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] p-5 sm:p-6">
-            <h2 className="font-['Cormorant_Garamond',serif] text-xl font-medium text-[#3D3830]">
+            <h2 className="font-cc-display text-xl font-medium text-[#3D3830]">
               Add Category
             </h2>
             <p className="text-xs text-[#8B8275] mt-0.5">
@@ -2256,7 +2256,7 @@ const AdminAppsAnalytics: React.FC<AdminAppsAnalyticsProps> = ({
 
           <section className="rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] overflow-hidden">
             <div className="p-5 sm:p-6 border-b border-[#3D3830]/10">
-              <h2 className="font-['Cormorant_Garamond',serif] text-xl font-medium text-[#3D3830]">
+              <h2 className="font-cc-display text-xl font-medium text-[#3D3830]">
                 Category Order &amp; Visibility
               </h2>
               <p className="text-xs text-[#8B8275] mt-0.5">
@@ -2417,7 +2417,7 @@ const AdminAppsAnalytics: React.FC<AdminAppsAnalyticsProps> = ({
           <section className="rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] p-5 sm:p-6 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h2 className="font-['Cormorant_Garamond',serif] text-xl font-medium text-[#3D3830]">
+                <h2 className="font-cc-display text-xl font-medium text-[#3D3830]">
                   Daily App Activity &amp; Cache Savings
                 </h2>
                 <p className="text-xs text-[#8B8275] mt-0.5">
@@ -2491,7 +2491,7 @@ const AdminAppsAnalytics: React.FC<AdminAppsAnalyticsProps> = ({
           <section className="rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] overflow-hidden">
             <div className="p-5 sm:p-6 border-b border-[#3D3830]/10 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
-                <h2 className="font-['Cormorant_Garamond',serif] text-xl font-medium text-[#3D3830]">
+                <h2 className="font-cc-display text-xl font-medium text-[#3D3830]">
                   Per-App Usage &amp; Cost Breakdown
                 </h2>
                 <p className="text-xs text-[#8B8275] mt-0.5">
@@ -2587,7 +2587,7 @@ const AdminAppsAnalytics: React.FC<AdminAppsAnalyticsProps> = ({
           {/* Top Active Members Table */}
           <section className="rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] overflow-hidden">
             <div className="p-5 sm:p-6 border-b border-[#3D3830]/10">
-              <h2 className="font-['Cormorant_Garamond',serif] text-xl font-medium text-[#3D3830]">
+              <h2 className="font-cc-display text-xl font-medium text-[#3D3830]">
                 Most Active Members on Mini-Apps
               </h2>
               <p className="text-xs text-[#8B8275] mt-0.5">
@@ -2648,7 +2648,7 @@ const AdminAppsAnalytics: React.FC<AdminAppsAnalyticsProps> = ({
           <section className="rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] p-5 sm:p-6 space-y-5">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
-                <h2 className="font-['Cormorant_Garamond',serif] text-xl font-medium text-[#3D3830]">
+                <h2 className="font-cc-display text-xl font-medium text-[#3D3830]">
                   Global Mini-Apps Routing &amp; Margin Guardrails
                 </h2>
                 <p className="text-xs text-[#8B8275] mt-0.5">
@@ -2773,7 +2773,7 @@ const AdminAppsAnalytics: React.FC<AdminAppsAnalyticsProps> = ({
           {/* Per-App Toggle, Home Spotlight & Model Override Matrix */}
           <section className="rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] overflow-hidden">
             <div className="p-5 sm:p-6 border-b border-[#3D3830]/10">
-              <h2 className="font-['Cormorant_Garamond',serif] text-xl font-medium text-[#3D3830]">
+              <h2 className="font-cc-display text-xl font-medium text-[#3D3830]">
                 Per-App Quick Controls &amp; Model Overrides
               </h2>
               <p className="text-xs text-[#8B8275] mt-0.5">

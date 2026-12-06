@@ -121,17 +121,17 @@ With transiting Jupiter forming a supportive aspect to your natal Midheaven rule
 
 const MARKDOWN_COMPONENTS: Components = {
   h1: ({ children }) => (
-    <h1 className="font-serif text-2xl font-medium text-[#3D3830] mt-4 mb-2 first:mt-0">
+    <h1 className="font-cc-display text-2xl font-medium text-[#3D3830] mt-4 mb-2 first:mt-0">
       {children}
     </h1>
   ),
   h2: ({ children }) => (
-    <h2 className="font-serif text-xl font-medium text-[#3D3830] mt-4 mb-2 first:mt-0">
+    <h2 className="font-cc-display text-xl font-medium text-[#3D3830] mt-4 mb-2 first:mt-0">
       {children}
     </h2>
   ),
   h3: ({ children }) => (
-    <h3 className="font-serif text-lg font-semibold text-[#3D3830] mt-3.5 mb-1.5 first:mt-0">
+    <h3 className="font-cc-display text-lg font-semibold text-[#3D3830] mt-3.5 mb-1.5 first:mt-0">
       {children}
     </h3>
   ),
@@ -632,7 +632,7 @@ const NotesPage: React.FC = () => {
         {/* Header */}
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
           <div>
-            <h1 className="font-serif text-3xl sm:text-4xl font-medium text-[#3D3830] tracking-tight">
+            <h1 className="font-cc-display text-3xl sm:text-4xl font-semibold text-[#3D3830] tracking-[-0.025em]">
               Notes
             </h1>
             <p className="mt-1 text-sm text-[#5C5449]">
@@ -691,7 +691,7 @@ const NotesPage: React.FC = () => {
                 >
                   <span>{tab.label}</span>
                   <span
-                    className={`font-['DM_Sans',sans-serif] text-[11px] tabular-nums ${
+                    className={`font-mono text-[11px] tabular-nums ${
                       active ? 'text-[#FAF7F2]/80' : 'text-[#8B8275]'
                     }`}
                   >
@@ -756,7 +756,7 @@ const NotesPage: React.FC = () => {
                     <Bookmark className="h-5 w-5" />
                   </div>
                   <div className="space-y-1">
-                    <p className="font-serif text-lg font-medium text-[#3D3830]">
+                    <p className="font-cc-display text-lg font-medium text-[#3D3830]">
                       {notes.length === 0 ? 'No saved notes yet' : 'No matching notes'}
                     </p>
                     <p className="text-xs text-[#8B8275] max-w-xs mx-auto">
@@ -796,12 +796,12 @@ const NotesPage: React.FC = () => {
                               </span>
                             )}
                           </span>
-                          <span className="font-['DM_Sans',sans-serif] text-[10px] tabular-nums shrink-0">
+                          <span className="font-mono text-[10px] tabular-nums shrink-0">
                             {formatNoteDate(note.created_at)}
                           </span>
                         </div>
 
-                        <p className="mt-1.5 font-serif text-[17px] font-medium text-[#3D3830] leading-snug line-clamp-1">
+                        <p className="mt-1.5 font-cc-display text-[17px] font-medium text-[#3D3830] leading-snug line-clamp-1">
                           {note.title}
                         </p>
 
@@ -889,7 +889,7 @@ const NotesPage: React.FC = () => {
                       value={draftTitle}
                       onChange={(e) => setDraftTitle(e.target.value)}
                       placeholder="Give this note a clear title..."
-                      className="w-full rounded-xl border border-[#3D3830]/15 bg-[#FAF7F2] px-3.5 py-2.5 font-serif text-lg font-medium text-[#3D3830] placeholder:text-[#8B8275] focus:outline-none focus:border-[#8B7355]"
+                      className="w-full rounded-xl border border-[#3D3830]/15 bg-[#FAF7F2] px-3.5 py-2.5 font-cc-display text-lg font-medium text-[#3D3830] placeholder:text-[#8B8275] focus:outline-none focus:border-[#8B7355]"
                     />
                   </div>
 
@@ -975,12 +975,12 @@ const NotesPage: React.FC = () => {
                         {selectedNote.profile_label && (
                           <span>· {selectedNote.profile_label}</span>
                         )}
-                        <span className="font-['DM_Sans',sans-serif] text-[11px] tabular-nums">
+                        <span className="font-mono text-[11px] tabular-nums">
                           · {formatNoteDate(selectedNote.created_at)}
                         </span>
                       </div>
 
-                      <h2 className="font-serif text-2xl font-medium text-[#3D3830] leading-snug">
+                      <h2 className="font-cc-display text-2xl font-medium text-[#3D3830] leading-snug">
                         {selectedNote.title}
                       </h2>
                       <p className="text-[11px] text-[#8B8275]">
@@ -1061,7 +1061,7 @@ const NotesPage: React.FC = () => {
               ) : (
                 <div className="h-full min-h-[340px] flex flex-col items-center justify-center text-center px-6 space-y-2">
                   <Bookmark className="h-6 w-6 text-[#8B8275]" />
-                  <p className="font-serif text-xl font-medium text-[#3D3830]">
+                  <p className="font-cc-display text-xl font-medium text-[#3D3830]">
                     Select a note to read
                   </p>
                   <p className="text-xs text-[#8B8275] max-w-xs">

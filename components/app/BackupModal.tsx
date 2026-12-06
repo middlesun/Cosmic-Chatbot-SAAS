@@ -205,7 +205,7 @@ const BackupModal: React.FC<BackupModalProps> = ({ isOpen, onClose }) => {
           <div className="flex items-center gap-2.5">
             <Database className="h-5 w-5 text-[#8B7355]" />
             <div>
-              <h2 className="font-serif text-2xl font-medium text-[#3D3830]">
+              <h2 className="font-cc-display text-2xl font-medium text-[#3D3830]">
                 Backup &amp; Data
               </h2>
               <p className="text-[11px] text-[#8B8275]">
@@ -298,7 +298,7 @@ const BackupModal: React.FC<BackupModalProps> = ({ isOpen, onClose }) => {
             {parsedBackup && (
               <div className="rounded-xl border border-[#3D3830]/10 bg-[#FAF7F2] p-3 text-xs text-[#5C5449] space-y-1">
                 <p className="font-medium text-[#3D3830] truncate">{parsedBackup.fileName}</p>
-                <p className="font-['DM_Sans',sans-serif] text-[11px]">
+                <p className="font-mono text-[11px]">
                   {parsedBackup.profilesCount} profile(s) · {parsedBackup.promptsCount} prompt(s) ·{' '}
                   {parsedBackup.conversationsCount} chat(s) in archive
                 </p>

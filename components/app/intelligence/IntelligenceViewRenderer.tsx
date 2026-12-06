@@ -209,7 +209,7 @@ const IntelligenceViewRenderer: React.FC<IntelligenceViewRendererProps> = ({
                   : 'Exploratory view over live chart data'}
               </span>
             )}
-            <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums font-medium">
+            <span className="font-mono tabular-nums font-medium">
               {isLabMode
                 ? `${epistemic.measurementState} · ceiling: ${epistemic.trustCeiling}`
                 : `${formatMeasurementState(epistemic.measurementState, false)} · ${formatTrustCeiling(epistemic.trustCeiling, false)}`}

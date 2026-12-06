@@ -1019,17 +1019,17 @@ const MessageThread: React.FC<MessageThreadProps> = ({
   const buildMarkdownComponents = useCallback(
     (inCard: boolean) => ({
       h1: ({ children }: { children?: React.ReactNode }) => (
-        <h2 className={`font-['Cormorant_Garamond',serif] ${sizeTokens.h1} font-medium text-[#3D3830] pt-1`}>
+        <h2 className={`font-cc-display ${sizeTokens.h1} font-semibold tracking-[-0.02em] text-[#3D3830] pt-1`}>
           {formatTelemetryAndHighlightNodes(children, searchQuery, numericFontClass)}
         </h2>
       ),
       h2: ({ children }: { children?: React.ReactNode }) => (
-        <h3 className={`font-['Cormorant_Garamond',serif] ${sizeTokens.h2} font-medium text-[#3D3830] pt-1`}>
+        <h3 className={`font-cc-display ${sizeTokens.h2} font-semibold tracking-[-0.02em] text-[#3D3830] pt-1`}>
           {formatTelemetryAndHighlightNodes(children, searchQuery, numericFontClass)}
         </h3>
       ),
       h3: ({ children }: { children?: React.ReactNode }) => (
-        <h4 className={`font-['Cormorant_Garamond',serif] ${sizeTokens.h3} font-medium text-[#3D3830] pt-1.5`}>
+        <h4 className={`font-cc-display ${sizeTokens.h3} font-semibold tracking-[-0.015em] text-[#3D3830] pt-1.5`}>
           {formatTelemetryAndHighlightNodes(children, searchQuery, numericFontClass)}
         </h4>
       ),
@@ -1193,7 +1193,7 @@ const MessageThread: React.FC<MessageThreadProps> = ({
               className="rounded-2xl border border-[#3D3830]/10 bg-[#FDFBF7] px-4 py-3.5 sm:px-5 sm:py-4 my-3 shadow-[0_1px_2px_rgba(61,56,48,0.03)] min-w-0"
             >
               <h3
-                className={`font-['Cormorant_Garamond',serif] ${sizeTokens.h2} font-medium text-[#3D3830] pb-2 mb-2.5 border-b border-[#3D3830]/10`}
+                className={`font-cc-display ${sizeTokens.h2} font-semibold tracking-[-0.02em] text-[#3D3830] pb-2 mb-2.5 border-b border-[#3D3830]/10`}
               >
                 {formatStringWithTelemetryAndHighlight(sec.title, searchQuery, numericFontClass)}
               </h3>
@@ -1233,7 +1233,7 @@ const MessageThread: React.FC<MessageThreadProps> = ({
               <div className="mx-auto inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-[#F1ECE3] border border-[#3D3830]/10 text-[#B8965A]">
                 <Lightbulb className="h-5 w-5" />
               </div>
-              <h2 className="font-['Cormorant_Garamond',serif] text-3xl sm:text-4xl font-medium text-[#3D3830] tracking-tight">
+              <h2 className="font-cc-display text-3xl sm:text-4xl font-semibold text-[#3D3830] tracking-[-0.02em]">
                 {welcomeTitle && welcomeTitle !== "I'm ready" ? welcomeTitle : 'Clarity'}
               </h2>
               <p className="text-xs sm:text-sm text-[#5C5449] max-w-md mx-auto leading-relaxed">
@@ -1473,7 +1473,7 @@ const MessageThread: React.FC<MessageThreadProps> = ({
               <p className="text-xs text-[#8B8275]">
                 {profileLabel} · {formatReadableDate(profile.birth_date)} · {profile.birth_city}
               </p>
-              <h2 className="font-['Cormorant_Garamond',serif] text-4xl sm:text-[42px] font-medium text-[#3D3830] tracking-tight">
+              <h2 className="font-cc-display text-4xl sm:text-[42px] font-semibold text-[#3D3830] tracking-[-0.025em]">
                 {welcomeTitle || "I'm ready"}
               </h2>
               {welcomeSubtitle && (
@@ -1486,7 +1486,7 @@ const MessageThread: React.FC<MessageThreadProps> = ({
           ) : (
             <div className="space-y-6 w-full">
               <div className="space-y-2">
-                <h2 className="font-['Cormorant_Garamond',serif] text-4xl sm:text-[44px] font-medium text-[#3D3830] tracking-tight">
+                <h2 className="font-cc-display text-4xl sm:text-[44px] font-semibold text-[#3D3830] tracking-[-0.025em]">
                   {welcomeTitle || "I'm ready"}
                 </h2>
                 {welcomeSubtitle && (
@@ -1536,10 +1536,10 @@ const MessageThread: React.FC<MessageThreadProps> = ({
                   />
                   <div className="min-w-0">
                     <div className="flex items-baseline gap-2">
-                      <h3 className="font-['Cormorant_Garamond',serif] text-lg font-semibold text-[#3D3830] truncate">
+                      <h3 className="font-cc-display text-lg font-semibold text-[#3D3830] truncate">
                         {activeCompanionPersona.name}
                       </h3>
-                      <span className="text-xs font-['DM_Sans',sans-serif] tabular-nums text-[#8B8275]">
+                      <span className="text-xs font-mono tabular-nums text-[#8B8275]">
                         {activeCompanionPersona.age}
                       </span>
                     </div>

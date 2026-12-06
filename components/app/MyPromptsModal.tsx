@@ -88,7 +88,7 @@ const MyPromptsModal: React.FC<MyPromptsModalProps> = ({
       <div className="w-full max-w-2xl rounded-3xl bg-[#FAF7F2] border border-[#3D3830]/15 shadow-2xl overflow-hidden">
         <div className="flex items-center justify-between px-6 py-4 border-b border-[#3D3830]/10 bg-[#F1ECE3]">
           <div>
-            <h3 className="font-serif text-2xl font-medium text-[#3D3830]">
+            <h3 className="font-cc-display text-2xl font-medium text-[#3D3830]">
               My Saved Prompts
             </h3>
             <p className="text-xs text-[#5C5449]">
@@ -110,7 +110,7 @@ const MyPromptsModal: React.FC<MyPromptsModalProps> = ({
           <form onSubmit={handleSave} className="rounded-2xl bg-[#FDFBF7] border border-[#3D3830]/10 p-4 space-y-3">
             <div className="flex items-center justify-between">
               <span className="text-xs font-medium text-[#3D3830]">Create Reusable Prompt</span>
-              <span className="text-[11px] font-['DM_Sans',sans-serif] text-[#8B8275]">
+              <span className="text-[11px] font-mono text-[#8B8275]">
                 {prompts.length}/{maxLimit}
               </span>
             </div>

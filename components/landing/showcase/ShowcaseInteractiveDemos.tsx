@@ -304,7 +304,7 @@ const RoleBindingSwitcherDemo: React.FC = () => {
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px]">
-        <p className="font-['Cormorant_Garamond',Georgia,serif] italic text-[15px] text-[#EDE6DA]">
+        <p className="font-cc-display italic text-[15px] text-[#EDE6DA]">
           Same saved workspace layout. Zero manual re-selection.
         </p>
         <span className="font-mono text-[10px] text-[#C9BFB0] tabular-nums">
@@ -1151,7 +1151,7 @@ const DeepCouncilAuditDemo: React.FC = () => {
       {/* Sample Question Strip */}
       <div className="rounded-xl bg-[#352F28] px-4 py-2.5 flex items-start gap-2.5">
         <UserCheck className="h-4 w-4 text-[#E0C082] shrink-0 mt-0.5" aria-hidden="true" />
-        <p className="font-['Cormorant_Garamond',Georgia,serif] italic text-[15.5px] leading-snug text-[#EDE6DA]">
+        <p className="font-cc-display italic text-[15.5px] leading-snug text-[#EDE6DA]">
           &ldquo;{current.question}&rdquo;
         </p>
       </div>

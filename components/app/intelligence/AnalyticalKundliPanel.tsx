@@ -322,7 +322,7 @@ const AnalyticalKundliPanel: React.FC<AnalyticalKundliPanelProps> = ({
         <div className="min-w-0 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
             <Compass className="h-4 w-4 text-[#B8965A] shrink-0" />
-            <h2 className="font-serif text-lg sm:text-xl font-medium text-[#3D3830] tracking-[-0.01em]">
+            <h2 className="font-cc-display text-lg sm:text-xl font-medium text-[#3D3830] tracking-[-0.01em]">
               {title}
             </h2>
             {isLoadingRequiredSlices && (
@@ -613,7 +613,7 @@ const AnalyticalKundliPanel: React.FC<AnalyticalKundliPanelProps> = ({
             {activePlanetDetail ? (
               <div className="space-y-1.5 min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
-                  <h3 className="font-serif text-base font-semibold text-[#3D3830]">
+                  <h3 className="font-cc-display text-base font-semibold text-[#3D3830]">
                     {activePlanetDetail.planet}
                   </h3>
                   <span className="text-[11px] text-[#8B8275] ci-num">
@@ -824,7 +824,7 @@ const AnalyticalKundliPanel: React.FC<AnalyticalKundliPanelProps> = ({
                       <p className="text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[#8B8275]">
                         {hoveredPlanet ? 'Hover Preview' : 'Selected Graha'}
                       </p>
-                      <h3 className="font-serif text-lg font-medium text-[#3D3830]">
+                      <h3 className="font-cc-display text-lg font-medium text-[#3D3830]">
                         {activePlanetDetail.planet}
                       </h3>
                     </div>
@@ -869,7 +869,7 @@ const AnalyticalKundliPanel: React.FC<AnalyticalKundliPanelProps> = ({
                       <p className="text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[#8B8275]">
                         {hoveredHouse ? 'House Hover' : 'Selected Bhava'}
                       </p>
-                      <h3 className="font-serif text-lg font-medium text-[#3D3830]">
+                      <h3 className="font-cc-display text-lg font-medium text-[#3D3830]">
                         House {activeHouseDetail.houseNumber} · {activeHouseDetail.signName}
                       </h3>
                     </div>

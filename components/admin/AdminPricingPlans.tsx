@@ -202,7 +202,7 @@ const AdminPricingPlans: React.FC<AdminPricingPlansProps> = ({ getAccessToken })
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="font-serif text-2xl font-medium text-[#3D3830]">Pricing & Plans</h2>
+          <h2 className="font-cc-display text-2xl font-medium text-[#3D3830]">Pricing & Plans</h2>
           <p className="mt-1 text-xs text-[#5C5449]">
             Configure credit packs, membership tiers, multi-currency pricing, signup/referral bonuses, and chat credit rates.
           </p>
