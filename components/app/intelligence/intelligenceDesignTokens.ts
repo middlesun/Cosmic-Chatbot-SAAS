@@ -58,12 +58,12 @@ export const CI_BAR_TOKENS = {
 } as const;
 
 export const CI_BENTO_GRID = {
-  sectionStack: 'space-y-4 sm:space-y-5 min-w-0',
+  sectionStack: 'space-y-4 min-w-0',
   twoColBalanced: 'ci-cq-grid-2 gap-4 items-stretch',
   twoColAsymmetric: 'ci-cq-grid-2-asym gap-4 items-stretch',
   threeColSummary: 'ci-cq-grid-3 gap-4 items-stretch',
   kpiStrip: 'ci-cq-grid-kpi gap-3 items-stretch',
-  cardBase: 'min-w-0 rounded-2xl border border-[#3D3830]/12 bg-[#FDFBF7] p-4 sm:p-5',
+  cardBase: 'min-w-0 rounded-2xl border border-[#3D3830]/12 bg-[#FDFBF7] ci-cq-card-pad',
   cardHero: 'min-w-0 rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] p-5',
 } as const;
 

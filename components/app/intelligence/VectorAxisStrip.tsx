@@ -63,14 +63,14 @@ const VectorAxisStrip: React.FC<VectorAxisStripProps> = ({
       : 'Each dimension shown separately without averaging';
   if (axes.length === 0) {
     return (
-      <div className="rounded-2xl border border-[#DED6C8] bg-[#F7F4EE] px-4 py-3 text-xs text-[#716B60]">
+      <div className="ci-cq min-w-0 rounded-2xl border border-[#DED6C8] bg-[#F7F4EE] px-4 py-3 text-xs text-[#716B60]">
         No multidimensional vector axes available for this entity.
       </div>
     );
   }
 
   return (
-    <div className="space-y-3">
+    <div className="ci-cq min-w-0 space-y-3">
       {(title || effectiveSubtitle) && (
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           {title && (
@@ -85,10 +85,8 @@ const VectorAxisStrip: React.FC<VectorAxisStripProps> = ({
       )}
 
       <div
-        className={`grid gap-2.5 ${
-          compact
-            ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-5'
-            : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4'
+        className={`gap-2.5 ${
+          compact ? 'ci-cq-grid-5-axes' : 'ci-cq-grid-4-axes'
         }`}
       >
         {axes.map((axis) => {
@@ -241,7 +239,7 @@ const VectorAxisStrip: React.FC<VectorAxisStripProps> = ({
                   </div>
                 )}
 
-                <div className="mt-2 flex items-center justify-between gap-1.5 text-[10.5px]">
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-1.5 text-[10.5px]">
                   {axis.state === 'not_applicable' ? (
                     <AvailabilityStateBadge state="not_applicable" compact />
                   ) : isMissing ? (
@@ -274,7 +272,7 @@ const VectorAxisStrip: React.FC<VectorAxisStripProps> = ({
                   )}
 
                   {axis.trustCeiling && (
-                    <span className="ci-num text-[10px] text-[#8B8275] truncate max-w-[85px]">
+                    <span className="ci-num text-[10px] text-[#8B8275] break-words max-w-full">
                       {formatTrustCeiling(axis.trustCeiling, isLabMode)}
                     </span>
                   )}

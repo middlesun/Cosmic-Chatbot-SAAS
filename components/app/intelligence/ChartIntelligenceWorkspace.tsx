@@ -22,30 +22,10 @@ import {
   type ChartIntelligencePillarId,
   type ChartIntelligenceSliceKey,
   type ChartIntelligenceViewId,
-  type IntelligenceViewDef,
 } from './intelligenceTypes';
-import { PANEL_REGISTRY } from './panelRegistry';
+import { resolvePanelViewDef } from './panelRegistry';
 
 const LAST_ROUTE_STORAGE_KEY = 'cc_ci_last_route_v1';
-
-function resolvePanelDestination(panel: PanelInstanceConfig): IntelligenceViewDef | undefined {
-  const meta = PANEL_REGISTRY[panel.panelTypeId];
-  if (!meta) return undefined;
-
-  if (panel.panelTypeId === 'life-domains' && panel.presetLens) {
-    const lensMatch = ALL_INTELLIGENCE_VIEWS.find(
-      (v) => v.categoryId === 'domains' && v.presetLens === panel.presetLens
-    );
-    if (lensMatch) return lensMatch;
-  }
-
-  if (panel.panelTypeId === 'yogas-doshas' && panel.presetLens === 'doshas') {
-    const doshaMatch = ALL_INTELLIGENCE_VIEWS.find((v) => v.id === 'dosha-inventory');
-    if (doshaMatch) return doshaMatch;
-  }
-
-  return ALL_INTELLIGENCE_VIEWS.find((v) => v.id === meta.destinationViewId);
-}
 
 interface WorkspaceShellInnerProps {
   routeCategoryCandidate?: string;
@@ -97,6 +77,8 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
     chartStyle,
     setChartStyle,
   } = useIntelligence();
+
+  const effectiveLabMode = Boolean(isLabMode && canUseLabMode && !isPreviewMode);
 
   const [birthChartModalOpen, setBirthChartModalOpen] = useState(false);
 
@@ -191,14 +173,22 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
     if (!isWorkstationMode) return [];
     const set = new Set<ChartIntelligenceSliceKey>();
     for (const panel of Object.values(workstationState.panelsById)) {
-      const meta = PANEL_REGISTRY[panel.panelTypeId];
-      if (!meta) continue;
-      for (const sk of meta.sliceKeys) {
-        if (sk !== 'overview') set.add(sk);
+      const resolvedView = resolvePanelViewDef(panel, effectiveLabMode);
+      if (
+        resolvedView.categoryId === 'birth-chart' ||
+        resolvedView.rendererViewId === 'birth-chart'
+      ) {
+        continue;
+      }
+      if (resolvedView.adminOnly && !effectiveLabMode) {
+        continue;
+      }
+      if (resolvedView.sliceKey && resolvedView.sliceKey !== 'overview') {
+        set.add(resolvedView.sliceKey);
       }
     }
     return Array.from(set).sort();
-  }, [isWorkstationMode, workstationState.panelsById]);
+  }, [effectiveLabMode, isWorkstationMode, workstationState.panelsById]);
 
   const neededSlicesKey = neededWorkstationSlices.join(',');
 
@@ -289,7 +279,6 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
     [summary, getCachedSlice]
   );
 
-  const effectiveLabMode = Boolean(isLabMode && canUseLabMode && !isPreviewMode);
   const activeBridge =
     summary?.bridge && (!summary.profile?.id || summary.profile.id === activeProfileId)
       ? summary.bridge
@@ -297,12 +286,32 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
 
   const renderPanelContent = useCallback(
     (panel: PanelInstanceConfig) => {
-      const meta = PANEL_REGISTRY[panel.panelTypeId] || PANEL_REGISTRY['planetary-strength'];
-      if (panel.panelTypeId === 'birth-chart' || meta.rendererViewId === 'birth-chart') {
+      const resolvedView = resolvePanelViewDef(panel, effectiveLabMode);
+      if (
+        resolvedView.categoryId === 'birth-chart' ||
+        resolvedView.rendererViewId === 'birth-chart'
+      ) {
         return <BirthChartFullView initialVedicTab="chart" compactHeader />;
       }
-      const sliceKey = meta.sliceKeys[0] || 'planets';
-      const destination = resolvePanelDestination(panel);
+
+      if (resolvedView.adminOnly && !effectiveLabMode) {
+        return (
+          <IntelligenceViewRenderer
+            viewId={resolvedView.rendererViewId}
+            destination={resolvedView}
+            sliceKey={resolvedView.sliceKey}
+            data={{}}
+            epistemic={null}
+            bridge={activeBridge}
+            houseFrame={houseFrame}
+            isLabMode={false}
+            onInspectEntity={openInspector}
+            onNavigateView={handleNavigateView}
+          />
+        );
+      }
+
+      const sliceKey = resolvedView.sliceKey || 'planets';
 
       if (sliceKey === 'overview') {
         if (!hasMatchingOverview || !summary) {
@@ -315,8 +324,8 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
         }
         return (
           <IntelligenceViewRenderer
-            viewId="synthesis"
-            destination={destination}
+            viewId={resolvedView.rendererViewId}
+            destination={resolvedView}
             sliceKey="overview"
             data={summary.overview}
             epistemic={null}
@@ -357,8 +366,8 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
 
       return (
         <IntelligenceViewRenderer
-          viewId={meta.rendererViewId}
-          destination={destination}
+          viewId={resolvedView.rendererViewId}
+          destination={resolvedView}
           sliceKey={sliceKey}
           data={panelSlice.data}
           epistemic={panelSlice.epistemic}
@@ -494,12 +503,12 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
           )}
 
           {isLoadingView ? (
-            <div className="space-y-4">
-              <div className="h-40 w-full animate-pulse rounded-3xl bg-[#EBE5DA]/80" />
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <div className="h-28 animate-pulse rounded-2xl bg-[#EBE5DA]/60" />
-                <div className="h-28 animate-pulse rounded-2xl bg-[#EBE5DA]/60" />
-                <div className="h-28 animate-pulse rounded-2xl bg-[#EBE5DA]/60" />
+            <div className="ci-cq space-y-4">
+              <div className="h-40 w-full animate-pulse motion-reduce:animate-none rounded-3xl bg-[#EBE5DA]/80" />
+              <div className="ci-cq-grid-3 gap-4">
+                <div className="h-28 animate-pulse motion-reduce:animate-none rounded-2xl bg-[#EBE5DA]/60" />
+                <div className="h-28 animate-pulse motion-reduce:animate-none rounded-2xl bg-[#EBE5DA]/60" />
+                <div className="h-28 animate-pulse motion-reduce:animate-none rounded-2xl bg-[#EBE5DA]/60" />
               </div>
             </div>
           ) : viewFatalError ? (

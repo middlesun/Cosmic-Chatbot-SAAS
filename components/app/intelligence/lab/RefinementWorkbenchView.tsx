@@ -118,10 +118,10 @@ export const RefinementWorkbenchView: React.FC<{
   };
 
   return (
-    <div className="space-y-6">
+    <div className="ci-cq min-w-0 space-y-6">
       {/* Header Banner */}
-      <div className="rounded-3xl border border-dashed border-[#5D3A58]/60 bg-[#F6EEF4] p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 text-xs text-[#5D3A58]">
-        <div className="space-y-1.5">
+      <div className="rounded-3xl border border-dashed border-[#5D3A58]/60 bg-[#F6EEF4] ci-cq-card-pad ci-cq-split-header text-xs text-[#5D3A58]">
+        <div className="ci-cq-split-header-main space-y-1.5">
           <div className="flex flex-wrap items-center gap-2">
             <LabExpTag label="ADMIN LAB · QUARANTINED" />
             <span className="font-semibold uppercase tracking-wider text-[11px]">
@@ -134,7 +134,7 @@ export const RefinementWorkbenchView: React.FC<{
           </p>
         </div>
 
-        <div className="flex flex-wrap gap-2 ci-num tabular-nums text-[11px] shrink-0">
+        <div className="ci-cq-split-header-actions flex flex-wrap gap-2 ci-num tabular-nums text-[11px] shrink-0">
           <span className="rounded-xl border border-[#5D3A58]/40 bg-[#FDFBF7] px-3 py-1.5">
             Active OAR: <strong>{counts.active}</strong>
           </span>
@@ -148,7 +148,7 @@ export const RefinementWorkbenchView: React.FC<{
       </div>
 
       {/* Sub-navigation Tabs */}
-      <div className="w-fit max-w-full">
+      <div className="max-w-full min-w-0">
         <SlidingSegmentedControl
           items={[
             { id: 'oar', label: `OAR-01..10 Issues (${oarDiagnostics.length})` },
@@ -159,6 +159,10 @@ export const RefinementWorkbenchView: React.FC<{
           onChange={(id) => setActiveTab(id as LabRefinementTab)}
           size="md"
           variant="oat-bar"
+          layout="scroll"
+          shape="pill"
+          ariaLabel="Refinement workbench sections"
+          className="max-w-full"
         />
       </div>
 
@@ -166,7 +170,7 @@ export const RefinementWorkbenchView: React.FC<{
       {activeTab === 'oar' && (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <h3 className="ci-display text-2xl font-medium text-[#3D3830]">
+            <h3 className="ci-display ci-cq-title-xl font-medium text-[#3D3830]">
               Open Analytical Refinements (OAR-01..OAR-10)
             </h3>
             <SlidingSegmentedControl
@@ -184,16 +188,20 @@ export const RefinementWorkbenchView: React.FC<{
               }
               size="sm"
               variant="oat-bar"
+              layout="scroll"
+              shape="pill"
+              ariaLabel="Filter OAR diagnostics by severity"
+              className="max-w-full"
             />
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
+          <div className="ci-cq-grid-2 gap-4 text-xs">
             {filteredOars.map((oar) => {
               const sev = SEVERITY_BADGE[oar.severity] || SEVERITY_BADGE.informational;
               return (
                 <div
                   key={oar.issueId}
-                  className="rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] p-5 space-y-3 flex flex-col justify-between"
+                  className="rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] ci-cq-card-pad space-y-3 flex flex-col justify-between min-w-0"
                 >
                   <div className="space-y-2.5">
                     <div className="flex flex-wrap items-start justify-between gap-2">
@@ -281,10 +289,10 @@ export const RefinementWorkbenchView: React.FC<{
       {activeTab === 'mathematical-refinement' && (
         <div className="space-y-5 text-xs">
           {/* Zero-vs-Null Structural Integrity Audits */}
-          <section className="rounded-3xl border border-[#3D3830]/15 bg-[#FDFBF7] p-5 space-y-4">
+          <section className="rounded-3xl border border-[#3D3830]/15 bg-[#FDFBF7] ci-cq-card-pad space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#3D3830]/10 pb-3">
-              <div className="flex items-center gap-2">
-                <SlidersHorizontal className="h-4 w-4 text-[#5D3A58]" />
+              <div className="flex items-center gap-2 min-w-0">
+                <SlidersHorizontal className="h-4 w-4 text-[#5D3A58] shrink-0" />
                 <h3 className="ci-display text-xl font-semibold text-[#3D3830]">
                   Zero-vs-Null Structural Audits ({zeroVsNullAudits.length})
                 </h3>
@@ -297,7 +305,7 @@ export const RefinementWorkbenchView: React.FC<{
             {zeroVsNullAudits.length === 0 ? (
               <p className="text-[#8B8275]">No zero-vs-null audit probes returned in slice payload.</p>
             ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div className="ci-cq-grid-2 gap-3">
                 {zeroVsNullAudits.map((aud) => (
                   <div
                     key={aud.auditId}
@@ -308,11 +316,11 @@ export const RefinementWorkbenchView: React.FC<{
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="ci-num text-[10.5px] font-semibold text-[#3D3830]">
+                      <span className="ci-num text-[10.5px] font-semibold text-[#3D3830] min-w-0 truncate">
                         {aud.auditId} · {aud.family} · {aud.subjectRef}
                       </span>
                       <span
-                        className={`inline-flex items-center gap-1 font-medium ${
+                        className={`inline-flex items-center gap-1 font-medium shrink-0 ${
                           aud.distinctionVerified ? 'text-[#2D6A4F]' : 'text-[#9E4438]'
                         }`}
                       >
@@ -337,32 +345,32 @@ export const RefinementWorkbenchView: React.FC<{
           </section>
 
           {/* Calibration Sensitivities */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            <section className="rounded-3xl border border-[#3D3830]/15 bg-[#FDFBF7] p-5 space-y-3">
+          <div className="ci-cq-grid-2 gap-4">
+            <section className="rounded-3xl border border-[#3D3830]/15 bg-[#FDFBF7] ci-cq-card-pad space-y-3 min-w-0">
               <h3 className="ci-display text-[17px] font-semibold text-[#3D3830]">
                 PHI Floor &amp; Sun Threshold Sensitivities ({phiSensitivity.length})
               </h3>
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse ci-num tabular-nums text-[11px]">
+              <div className="ci-cq-table-scroll rounded-xl border border-[#3D3830]/10">
+                <table className="w-full ci-cq-table-wide-compact text-left border-collapse ci-num tabular-nums text-[11px]">
                   <thead className="text-[10px] uppercase text-[#8B8275] border-b border-[#3D3830]/10">
                     <tr>
-                      <th className="py-2 pr-3">Planet</th>
+                      <th className="py-2 pl-2.5 pr-3 ci-cq-sticky-col-head">Planet</th>
                       <th className="py-2 px-2 text-right">Hyb50</th>
                       <th className="py-2 px-2 text-right">Flr Delta</th>
-                      <th className="py-2 pl-2 text-right">Issue #5 Δ</th>
+                      <th className="py-2 pl-2 pr-2.5 text-right">Issue #5 Δ</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#3D3830]/10">
                     {phiSensitivity.map((p) => (
                       <tr key={String(p.planet)}>
-                        <td className="py-1.5 pr-3 font-sans font-medium text-[#3D3830]">{String(p.planet)}</td>
+                        <td className="py-1.5 pl-2.5 pr-3 font-sans font-medium text-[#3D3830] ci-cq-sticky-col">{String(p.planet)}</td>
                         <td className="py-1.5 px-2 text-right">
                           {p.phiC3Hyb50 != null ? Number(p.phiC3Hyb50).toFixed(3) : 'null'}
                         </td>
                         <td className="py-1.5 px-2 text-right text-[#5D3A58]">
                           {p.floorDelta != null ? Number(p.floorDelta).toFixed(4) : '—'}
                         </td>
-                        <td className="py-1.5 pl-2 text-right text-[#5C5449]">
+                        <td className="py-1.5 pl-2 pr-2.5 text-right text-[#5C5449]">
                           {p.sunIssue5Delta != null ? Number(p.sunIssue5Delta).toFixed(4) : '—'}
                         </td>
                       </tr>
@@ -372,8 +380,8 @@ export const RefinementWorkbenchView: React.FC<{
               </div>
             </section>
 
-            <section className="rounded-3xl border border-[#3D3830]/15 bg-[#FDFBF7] p-5 space-y-3">
-              <div className="flex items-center justify-between gap-2">
+            <section className="rounded-3xl border border-[#3D3830]/15 bg-[#FDFBF7] ci-cq-card-pad space-y-3 min-w-0">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="ci-display text-[17px] font-semibold text-[#3D3830]">
                   House Overlap &amp; AHI OAR-09 Deltas
                 </h3>
@@ -381,27 +389,27 @@ export const RefinementWorkbenchView: React.FC<{
                   AHI OAR-09 Δ: {calSummary.ahiOar09Delta != null ? Number(calSummary.ahiOar09Delta).toFixed(4) : '—'}
                 </span>
               </div>
-              <div className="overflow-x-auto max-h-64 overflow-y-auto">
-                <table className="w-full text-left border-collapse ci-num tabular-nums text-[11px]">
+              <div className="ci-cq-table-scroll max-h-64 overflow-y-auto rounded-xl border border-[#3D3830]/10">
+                <table className="w-full ci-cq-table-wide-compact text-left border-collapse ci-num tabular-nums text-[11px]">
                   <thead className="text-[10px] uppercase text-[#8B8275] border-b border-[#3D3830]/10">
                     <tr>
-                      <th className="py-2 pr-3">House</th>
+                      <th className="py-2 pl-2.5 pr-3 ci-cq-sticky-col-head">House</th>
                       <th className="py-2 px-2 text-right">Non-Overlap</th>
                       <th className="py-2 px-2 text-right">Comb 60/40</th>
-                      <th className="py-2 pl-2 text-right">Delta</th>
+                      <th className="py-2 pl-2 pr-2.5 text-right">Delta</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#3D3830]/10">
                     {houseSensitivity.map((h) => (
                       <tr key={String(h.houseNumber)}>
-                        <td className="py-1.5 pr-3 font-medium text-[#3D3830]">H{String(h.houseNumber)}</td>
+                        <td className="py-1.5 pl-2.5 pr-3 font-medium text-[#3D3830] ci-cq-sticky-col">H{String(h.houseNumber)}</td>
                         <td className="py-1.5 px-2 text-right">
                           {h.hsNonOverlap352540 != null ? Number(h.hsNonOverlap352540).toFixed(3) : 'null'}
                         </td>
                         <td className="py-1.5 px-2 text-right">
                           {h.hsComb6040 != null ? Number(h.hsComb6040).toFixed(3) : 'null'}
                         </td>
-                        <td className="py-1.5 pl-2 text-right text-[#5D3A58]">
+                        <td className="py-1.5 pl-2 pr-2.5 text-right text-[#5D3A58]">
                           {h.delta6040MinusNonOverlap != null
                             ? `${Number(h.delta6040MinusNonOverlap) >= 0 ? '+' : ''}${Number(h.delta6040MinusNonOverlap).toFixed(4)}`
                             : '—'}
@@ -415,9 +423,9 @@ export const RefinementWorkbenchView: React.FC<{
           </div>
 
           {(carryForwardRegister.length > 0 || modelApprovalRegister.length > 0) && (
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div className="ci-cq-grid-2 gap-4">
               {carryForwardRegister.length > 0 && (
-                <section className="rounded-3xl border border-[#3D3830]/15 bg-[#FDFBF7] p-5 space-y-2.5">
+                <section className="rounded-3xl border border-[#3D3830]/15 bg-[#FDFBF7] ci-cq-card-pad space-y-2.5 min-w-0">
                   <h3 className="ci-display text-[16px] font-semibold text-[#3D3830]">
                     Carry-Forward Issue Register ({carryForwardRegister.length})
                   </h3>
@@ -433,7 +441,7 @@ export const RefinementWorkbenchView: React.FC<{
               )}
 
               {modelApprovalRegister.length > 0 && (
-                <section className="rounded-3xl border border-[#3D3830]/15 bg-[#FDFBF7] p-5 space-y-2.5">
+                <section className="rounded-3xl border border-[#3D3830]/15 bg-[#FDFBF7] ci-cq-card-pad space-y-2.5 min-w-0">
                   <h3 className="ci-display text-[16px] font-semibold text-[#3D3830]">
                     Model Release Governance ({modelApprovalRegister.length})
                   </h3>
@@ -456,12 +464,12 @@ export const RefinementWorkbenchView: React.FC<{
 
       {/* TAB 3: CROSS-PROVIDER & CANONICAL STRENGTH RECONCILIATION */}
       {activeTab === 'provider-diff' && (
-        <section className="rounded-3xl border border-[#3D3830]/15 bg-[#FDFBF7] p-5 space-y-4 text-xs">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#3D3830]/10 pb-3">
-            <div className="space-y-1">
-              <div className="flex items-center gap-2">
-                <GitCompareArrows className="h-4 w-4 text-[#5D3A58]" />
-                <h3 className="ci-display text-2xl font-medium text-[#3D3830]">
+        <section className="rounded-3xl border border-[#3D3830]/15 bg-[#FDFBF7] ci-cq-card-pad space-y-4 text-xs">
+          <div className="ci-cq-split-header border-b border-[#3D3830]/10 pb-3">
+            <div className="ci-cq-split-header-main space-y-1">
+              <div className="flex items-center gap-2 min-w-0">
+                <GitCompareArrows className="h-4 w-4 text-[#5D3A58] shrink-0" />
+                <h3 className="ci-display ci-cq-title-xl font-medium text-[#3D3830]">
                   Cross-Provider &amp; Canonical Strength Reconciliation
                 </h3>
               </div>
@@ -470,19 +478,21 @@ export const RefinementWorkbenchView: React.FC<{
               </p>
             </div>
 
-            <button
-              type="button"
-              onClick={handleRunProviderDiff}
-              disabled={diffLoading}
-              className={`inline-flex min-h-[40px] items-center gap-2 rounded-xl px-4 py-2 text-xs font-medium disabled:opacity-60 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${CI_OBSIDIAN.pillButtonCls}`}
-            >
-              {diffLoading ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <FlaskConical className="h-3.5 w-3.5" />
-              )}
-              <span>{diffLoading ? 'Comparing Offline Snapshots...' : 'Run Offline Provider Diff'}</span>
-            </button>
+            <div className="ci-cq-split-header-actions shrink-0">
+              <button
+                type="button"
+                onClick={handleRunProviderDiff}
+                disabled={diffLoading}
+                className={`inline-flex min-h-[40px] items-center gap-2 rounded-xl px-4 py-2 text-xs font-medium disabled:opacity-60 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${CI_OBSIDIAN.pillButtonCls}`}
+              >
+                {diffLoading ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <FlaskConical className="h-3.5 w-3.5" />
+                )}
+                <span>{diffLoading ? 'Comparing Offline Snapshots...' : 'Run Offline Provider Diff'}</span>
+              </button>
+            </div>
           </div>
 
           {diffError && (
@@ -493,7 +503,7 @@ export const RefinementWorkbenchView: React.FC<{
 
           {providerDiff && (
             <div className="space-y-4">
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-[11px]">
+              <div className="ci-cq-grid-4-kpi gap-3 text-[11px]">
                 <div className="rounded-2xl border border-[#3D3830]/10 bg-[#FAF7F2] p-3">
                   <p className="text-[10px] uppercase text-[#8B8275]">Local V2 Canonical</p>
                   <p className="mt-1 font-semibold text-[#2D6A4F]">
@@ -523,7 +533,7 @@ export const RefinementWorkbenchView: React.FC<{
               </div>
 
               {providerDiff.canonicalStrengthSummary && (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                <div className="ci-cq-grid-2 gap-3.5">
                   <div className="rounded-2xl border border-[#3D3830]/10 bg-[#FAF7F2] p-4 space-y-1.5">
                     <p className="font-semibold text-[#3D3830]">
                       Issue #1 — House 1 Sripati vs AstroWay Placidus Midpoint Swing
@@ -561,11 +571,11 @@ export const RefinementWorkbenchView: React.FC<{
               )}
 
               {providerDiff.shadbalaReconciliation?.perPlanet && (
-                <div className="overflow-x-auto rounded-2xl border border-[#3D3830]/10">
-                  <table className="w-full text-left border-collapse text-xs">
+                <div className="ci-cq-table-scroll rounded-2xl border border-[#3D3830]/10">
+                  <table className="w-full ci-cq-table-wide text-left border-collapse text-xs">
                     <thead className="bg-[#FAF7F2] text-[10px] uppercase tracking-wider text-[#8B8275]">
                       <tr>
-                        <th className="px-3.5 py-2.5 border-b border-[#3D3830]/10">Planet</th>
+                        <th className="px-3.5 py-2.5 border-b border-[#3D3830]/10 ci-cq-sticky-col-head ci-cq-sticky-col-head-oat">Planet</th>
                         <th className="px-3.5 py-2.5 border-b border-[#3D3830]/10 text-right">Provider (V / R)</th>
                         <th className="px-3.5 py-2.5 border-b border-[#3D3830]/10 text-right">Legacy Local (V / R)</th>
                         <th className="px-3.5 py-2.5 border-b border-[#3D3830]/10 text-right">Delta (Prov − Local)</th>
@@ -574,7 +584,7 @@ export const RefinementWorkbenchView: React.FC<{
                     <tbody className="divide-y divide-[#3D3830]/10 ci-num tabular-nums">
                       {providerDiff.shadbalaReconciliation.perPlanet.map((row) => (
                         <tr key={row.planet} className="hover:bg-[#FAF7F2]">
-                          <td className="px-3.5 py-2 font-sans font-medium text-[#3D3830]">{row.planet}</td>
+                          <td className="px-3.5 py-2 font-sans font-medium text-[#3D3830] ci-cq-sticky-col">{row.planet}</td>
                           <td className="px-3.5 py-2 text-right text-[#5C5449]">
                             {row.provider
                               ? `${row.provider.totalVirupas.toFixed(1)} V (${row.provider.rupas.toFixed(2)} R)`
@@ -602,7 +612,7 @@ export const RefinementWorkbenchView: React.FC<{
                   <p className="font-semibold text-[#3D3830]">
                     Canonical Strength Issue Register (Issue #1 – #8 Dispositions)
                   </p>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                  <div className="ci-cq-grid-2 gap-2.5">
                     {providerDiff.canonicalStrengthSummary.issueRegisterDispositions.map((iss) => (
                       <div
                         key={iss.issueNumber}

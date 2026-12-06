@@ -1,7 +1,10 @@
-import type {
-  ChartIntelligenceSliceKey,
-  LegacyIntelligenceRendererViewId,
+import {
+  ALL_INTELLIGENCE_VIEWS,
+  type ChartIntelligenceSliceKey,
+  type IntelligenceViewDef,
+  type LegacyIntelligenceRendererViewId,
 } from './intelligenceTypes';
+import type { PanelInstanceConfig } from './workstationPresets';
 
 export interface PanelTypeMetadata {
   id: string;
@@ -173,4 +176,49 @@ export const PANEL_REGISTRY: Record<string, PanelTypeMetadata> = {
   },
 };
 
-export const ALLOWED_PANEL_TYPE_IDS: readonly string[] = Object.keys(PANEL_REGISTRY);
+/**
+ * Canonical resolver mapping any panelTypeId (either a full INTELLIGENCE_PILLARS
+ * view ID or one of the 14 legacy PANEL_REGISTRY IDs) + optional presetLens
+ * to a canonical IntelligenceViewDef.
+ */
+export function resolvePanelViewDef(
+  panel: Pick<PanelInstanceConfig, 'panelTypeId' | 'presetLens'>,
+  _isLabMode?: boolean
+): IntelligenceViewDef {
+  if (panel.panelTypeId === 'life-domains' && panel.presetLens) {
+    const lensMatch = ALL_INTELLIGENCE_VIEWS.find(
+      (v) => v.categoryId === 'domains' && v.presetLens === panel.presetLens
+    );
+    if (lensMatch) return lensMatch;
+  }
+
+  if (panel.panelTypeId === 'yogas-doshas' && panel.presetLens === 'doshas') {
+    const doshaMatch = ALL_INTELLIGENCE_VIEWS.find((v) => v.id === 'dosha-inventory');
+    if (doshaMatch) return doshaMatch;
+  }
+
+  const directView = ALL_INTELLIGENCE_VIEWS.find((v) => v.id === panel.panelTypeId);
+  if (directView) {
+    return directView;
+  }
+
+  const legacyMeta = PANEL_REGISTRY[panel.panelTypeId];
+  if (legacyMeta) {
+    const destView = ALL_INTELLIGENCE_VIEWS.find(
+      (v) => v.id === legacyMeta.destinationViewId
+    );
+    if (destView) return destView;
+  }
+
+  return (
+    ALL_INTELLIGENCE_VIEWS.find((v) => v.id === 'planetary-comparison-matrix') ||
+    ALL_INTELLIGENCE_VIEWS[0]
+  );
+}
+
+export const ALLOWED_PANEL_TYPE_IDS: readonly string[] = Array.from(
+  new Set([
+    ...Object.keys(PANEL_REGISTRY),
+    ...ALL_INTELLIGENCE_VIEWS.map((v) => v.id),
+  ])
+);

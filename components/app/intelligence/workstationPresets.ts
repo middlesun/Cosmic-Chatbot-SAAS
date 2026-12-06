@@ -77,6 +77,174 @@ export interface InvestigativePresetDef {
 
 export const WORKSPACE_LAYOUT_VERSION = 1;
 export const MAX_SAVED_WORKSPACES = 20;
+export const MAX_WORKSTATION_COLUMNS = 3;
+export const MAX_WORKSTATION_PANELS = 12;
+export const MIN_WORKSTATION_COL_PCT = 15;
+
+export function normalizeColumnWidths(rawWidths: number[]): number[] {
+  const n = rawWidths.length;
+  if (n === 0) return [];
+  if (n === 1) return [100];
+
+  const roundedValid = rawWidths.map((w) => (Number.isFinite(w) ? Math.round(w) : 0));
+  const roundedSum = roundedValid.reduce((acc, w) => acc + w, 0);
+  if (roundedSum === 100 && roundedValid.every((w) => w >= MIN_WORKSTATION_COL_PCT)) {
+    return roundedValid;
+  }
+
+  const sanitized = rawWidths.map((w) =>
+    Number.isFinite(w) && w > 0 ? w : Math.max(MIN_WORKSTATION_COL_PCT, 100 / n)
+  );
+  const floats = new Array<number>(n).fill(MIN_WORKSTATION_COL_PCT);
+  const locked = new Set<number>();
+
+  while (locked.size < n) {
+    const remainingBudget = 100 - locked.size * MIN_WORKSTATION_COL_PCT;
+    let unlockedSum = 0;
+    for (let i = 0; i < n; i += 1) {
+      if (!locked.has(i)) unlockedSum += sanitized[i];
+    }
+    let newlyLocked = false;
+    for (let i = 0; i < n; i += 1) {
+      if (locked.has(i)) continue;
+      const share =
+        unlockedSum > 0
+          ? (sanitized[i] / unlockedSum) * remainingBudget
+          : remainingBudget / (n - locked.size);
+      if (share < MIN_WORKSTATION_COL_PCT) {
+        floats[i] = MIN_WORKSTATION_COL_PCT;
+        locked.add(i);
+        newlyLocked = true;
+      } else {
+        floats[i] = share;
+      }
+    }
+    if (!newlyLocked) break;
+  }
+
+  const ints = floats.map((f) => Math.max(MIN_WORKSTATION_COL_PCT, Math.floor(f)));
+  let remainder = 100 - ints.reduce((acc, v) => acc + v, 0);
+  const byFraction = floats
+    .map((f, idx) => ({ idx, frac: f - Math.floor(f) }))
+    .sort((a, b) => b.frac - a.frac);
+
+  let cursor = 0;
+  while (remainder > 0 && byFraction.length > 0) {
+    ints[byFraction[cursor % byFraction.length].idx] += 1;
+    remainder -= 1;
+    cursor += 1;
+  }
+  while (remainder < 0 && cursor < n * 10) {
+    const targetIdx = byFraction[byFraction.length - 1 - (cursor % byFraction.length)].idx;
+    if (ints[targetIdx] > MIN_WORKSTATION_COL_PCT) {
+      ints[targetIdx] -= 1;
+      remainder += 1;
+    }
+    cursor += 1;
+  }
+
+  return ints;
+}
+
+export function resizeAdjacentColumnPair(
+  startWidths: number[],
+  splitterIdx: number,
+  deltaPct: number
+): number[] {
+  const base = normalizeColumnWidths(startWidths);
+  if (splitterIdx < 0 || splitterIdx >= base.length - 1) return base;
+  const startLeft = base[splitterIdx];
+  const pairTotal = startLeft + base[splitterIdx + 1];
+  const maxLeft = Math.max(MIN_WORKSTATION_COL_PCT, pairTotal - MIN_WORKSTATION_COL_PCT);
+  const nextLeft = Math.round(Math.max(MIN_WORKSTATION_COL_PCT, Math.min(maxLeft, startLeft + deltaPct)));
+  const nextRight = pairTotal - nextLeft;
+  const out = [...base];
+  out[splitterIdx] = nextLeft;
+  out[splitterIdx + 1] = nextRight;
+  return out;
+}
+
+export function balanceAdjacentColumnPair(widths: number[], splitterIdx: number): number[] {
+  const base = normalizeColumnWidths(widths);
+  if (splitterIdx < 0 || splitterIdx >= base.length - 1) return base;
+  const pairTotal = base[splitterIdx] + base[splitterIdx + 1];
+  const maxLeft = Math.max(MIN_WORKSTATION_COL_PCT, pairTotal - MIN_WORKSTATION_COL_PCT);
+  const left = Math.max(MIN_WORKSTATION_COL_PCT, Math.min(maxLeft, Math.round(pairTotal / 2)));
+  const right = pairTotal - left;
+  const out = [...base];
+  out[splitterIdx] = left;
+  out[splitterIdx + 1] = right;
+  return out;
+}
+
+export function reorderWorkstationColumns(
+  columns: WorkstationColumn[],
+  fromColIdx: number,
+  targetSlotIdx: number
+): WorkstationColumn[] {
+  if (
+    fromColIdx < 0 ||
+    fromColIdx >= columns.length ||
+    columns.length < 2
+  ) {
+    return columns;
+  }
+  const boundedRaw = Math.max(0, Math.min(columns.length, targetSlotIdx));
+  const insertIdx = fromColIdx < boundedRaw ? boundedRaw - 1 : boundedRaw;
+  if (insertIdx === fromColIdx || insertIdx < 0 || insertIdx >= columns.length) {
+    return columns;
+  }
+  const next = [...columns];
+  const [moved] = next.splice(fromColIdx, 1);
+  next.splice(insertIdx, 0, moved);
+  return next;
+}
+
+export function movePanelAcrossOrWithinColumns(
+  columns: WorkstationColumn[],
+  panelId: string,
+  targetColIdx: number,
+  targetPanelId?: string,
+  side: 'before' | 'after' = 'after'
+): WorkstationColumn[] {
+  if (targetColIdx < 0 || targetColIdx >= columns.length) return columns;
+  const sourceColIdx = columns.findIndex((c) => c.panelIds.includes(panelId));
+  if (sourceColIdx < 0) return columns;
+
+  const targetColOriginal = columns[targetColIdx];
+  const targetColId = targetColOriginal.id;
+
+  const withoutSource = columns.map((col, idx) =>
+    idx === sourceColIdx
+      ? { ...col, panelIds: col.panelIds.filter((id) => id !== panelId) }
+      : { ...col, panelIds: [...col.panelIds] }
+  );
+
+  const inserted = withoutSource.map((col, idx) => {
+    if (idx !== targetColIdx) return col;
+    const ids = [...col.panelIds];
+    if (targetPanelId) {
+      const anchorIdx = ids.indexOf(targetPanelId);
+      if (anchorIdx >= 0) {
+        const insertAt = side === 'before' ? anchorIdx : anchorIdx + 1;
+        ids.splice(insertAt, 0, panelId);
+        return { ...col, panelIds: ids };
+      }
+    }
+    ids.push(panelId);
+    return { ...col, panelIds: ids };
+  });
+
+  const nonEmpty = inserted.filter((col) => col.panelIds.length > 0 || col.id === targetColId);
+  if (nonEmpty.length === columns.length) {
+    return nonEmpty;
+  }
+  const normalizedWidths = normalizeColumnWidths(nonEmpty.map((c) => c.widthPct));
+  return nonEmpty.map((col, idx) => ({
+    ...col,
+    widthPct: normalizedWidths[idx] ?? col.widthPct,
+  }));
+}
 
 export const DEFAULT_WORKSTATION_STATE: WorkstationState = {
   columns: [
@@ -104,13 +272,43 @@ export const DEFAULT_WORKSTATION_STATE: WorkstationState = {
 
 export function toSavedWorkspaceConfig(state: WorkstationState): SavedWorkspaceConfig {
   const validPanelIds = new Set(Object.keys(state.panelsById || {}));
-  const cleanColumns = (state.columns || [])
-    .map((col, idx) => ({
-      id: col.id || `col-${idx + 1}`,
-      widthPct: Math.max(15, Math.min(100, Math.round(Number(col.widthPct) || 50))),
-      panelIds: Array.from(new Set((col.panelIds || []).filter((id) => validPanelIds.has(id)))),
-    }))
+  const seenInCols = new Set<string>();
+  const rawColumns = (state.columns || [])
+    .map((col, idx) => {
+      const nextPanelIds: string[] = [];
+      for (const id of col.panelIds || []) {
+        if (!validPanelIds.has(id) || seenInCols.has(id)) continue;
+        if (seenInCols.size >= MAX_WORKSTATION_PANELS) break;
+        seenInCols.add(id);
+        nextPanelIds.push(id);
+      }
+      return {
+        id: col.id || `col-${idx + 1}`,
+        widthPct: Math.max(MIN_WORKSTATION_COL_PCT, Math.min(100, Math.round(Number(col.widthPct) || 50))),
+        panelIds: nextPanelIds,
+      };
+    })
     .filter((col) => col.panelIds.length > 0);
+
+  let cleanColumns = rawColumns;
+  if (rawColumns.length > MAX_WORKSTATION_COLUMNS) {
+    const head = rawColumns.slice(0, MAX_WORKSTATION_COLUMNS).map((c) => ({
+      ...c,
+      panelIds: [...c.panelIds],
+    }));
+    const overflow = rawColumns.slice(MAX_WORKSTATION_COLUMNS);
+    const mergedTailIds = overflow.flatMap((c) => c.panelIds);
+    head[MAX_WORKSTATION_COLUMNS - 1].panelIds.push(...mergedTailIds);
+    cleanColumns = head;
+  }
+
+  if (cleanColumns.length > 0) {
+    const normalizedWidths = normalizeColumnWidths(cleanColumns.map((c) => c.widthPct));
+    cleanColumns = cleanColumns.map((c, idx) => ({
+      ...c,
+      widthPct: normalizedWidths[idx] ?? c.widthPct,
+    }));
+  }
 
   const attachedIds = new Set(cleanColumns.flatMap((c) => c.panelIds));
   const cleanPanels: Record<string, PanelInstanceConfig> = {};
@@ -279,9 +477,9 @@ export const INVESTIGATIVE_PRESETS: readonly InvestigativePresetDef[] = [
       columnCount: 3,
       panelCount: 6,
       columns: [
-        { id: 'col-1', widthPct: 30, panelIds: ['car-asc', 'car-10lord'] },
-        { id: 'col-2', widthPct: 35, panelIds: ['car-h10', 'car-yogas'] },
-        { id: 'col-3', widthPct: 35, panelIds: ['car-vargas', 'car-timing'] },
+        { id: 'col-1', widthPct: 33, panelIds: ['car-asc', 'car-10lord'] },
+        { id: 'col-2', widthPct: 34, panelIds: ['car-h10', 'car-yogas'] },
+        { id: 'col-3', widthPct: 33, panelIds: ['car-vargas', 'car-timing'] },
       ],
       panelsById: {
         'car-asc': {

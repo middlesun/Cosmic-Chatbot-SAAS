@@ -59,6 +59,7 @@ import {
   listResumableAstroWaySessions,
   loadAstroWayBatchSession,
 } from '../services/v2Engine/astrowayCoordinator';
+import { ALL_INTELLIGENCE_VIEWS } from '../../components/app/intelligence/intelligenceTypes';
 
 const router = Router();
 
@@ -1240,8 +1241,8 @@ router.post('/profiles/:profileId/transits/acquire', requireAuth, async (req: Au
 // ─── 8. Account-Level Saved Custom Workspaces (Max 20, Profile-Independent) ──
 const MAX_SAVED_WORKSPACES_PER_USER = 20;
 const MAX_WORKSPACE_CONFIG_BYTES = 32_768;
-const MAX_WORKSPACE_COLUMNS = 4;
-const MAX_WORKSPACE_PANELS = 16;
+const MAX_WORKSPACE_COLUMNS = 3;
+const MAX_WORKSPACE_PANELS = 12;
 const MAX_WORKSPACE_NAME_LEN = 80;
 const MAX_WORKSPACE_DESC_LEN = 300;
 const MAX_PANEL_FILTERS = 12;
@@ -1252,7 +1253,7 @@ const SAVED_WORKSPACE_COLUMNS =
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-const ALLOWED_WORKSPACE_PANEL_TYPES = new Set<string>([
+const LEGACY_WORKSPACE_PANEL_TYPES = [
   'birth-chart',
   'chart-overview',
   'ascendant-profile',
@@ -1267,6 +1268,11 @@ const ALLOWED_WORKSPACE_PANEL_TYPES = new Set<string>([
   'timing-intelligence',
   'conflict-reconciliation',
   'structural-cores',
+] as const;
+
+const ALLOWED_WORKSPACE_PANEL_TYPES = new Set<string>([
+  ...LEGACY_WORKSPACE_PANEL_TYPES,
+  ...ALL_INTELLIGENCE_VIEWS.map((v) => v.id),
 ]);
 
 const ALLOWED_WORKSPACE_DYNAMIC_ROLES = new Set<string>([

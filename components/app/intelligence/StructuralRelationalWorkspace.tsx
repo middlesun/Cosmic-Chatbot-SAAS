@@ -20,8 +20,10 @@ import { RelationalTopologyArchetype } from './PageArchetypeShells';
 import { humanizeCopyText } from './humanizeIntelligence';
 import VectorAxisStrip, { type VectorAxisItem } from './VectorAxisStrip';
 import { PAI_DIMENSION_LABELS as PAI_DIM_LABELS } from './canonicalAxes';
+import { AdaptiveSplitHeader } from './ui/AdaptiveSplitHeader';
 import { BentoAccordion } from './ui/BentoAccordion';
 import { SlidingSegmentedControl } from './ui/SlidingSegmentedControl';
+import { useContainerBreakpoint } from './ui/useContainerBreakpoint';
 import { CategoryQuickTabs } from './views/sharedHelpers';
 import {
   formatShortSign,
@@ -186,6 +188,8 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
   onNavigateView,
 }) => {
   const { getCachedSlice, loadSlice, isLabMode, houseFrame } = useIntelligence();
+  const { ref: containerRef, isAtLeast } = useContainerBreakpoint<HTMLDivElement>();
+  const showSideKundliSplit = isAtLeast('wide');
 
   useEffect(() => {
     void loadSlice('structural');
@@ -334,19 +338,21 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
         onNavigateView={onNavigateView}
       />
       <div className="flex items-center gap-2 ml-auto">
-        <button
-          type="button"
-          onClick={() => setMobileKundliOpen((v) => !v)}
-          className="xl:hidden inline-flex min-h-[34px] items-center gap-1.5 rounded-xl border border-[#DED6C8] bg-[#FDFBF7] px-2.5 py-1 text-[11px] font-medium text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
-        >
-          <Compass className="h-3.5 w-3.5 text-[#B8965A]" />
-          <span>{mobileKundliOpen ? 'Hide Kundli' : 'Show Kundli'}</span>
-          <ChevronDown
-            className={`h-3 w-3 text-[#8B8275] transition-transform ${
-              mobileKundliOpen ? 'rotate-180' : ''
-            }`}
-          />
-        </button>
+        {!showSideKundliSplit && (
+          <button
+            type="button"
+            onClick={() => setMobileKundliOpen((v) => !v)}
+            className="inline-flex min-h-[34px] items-center gap-1.5 rounded-xl border border-[#DED6C8] bg-[#FDFBF7] px-2.5 py-1 text-[11px] font-medium text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
+          >
+            <Compass className="h-3.5 w-3.5 text-[#B8965A]" />
+            <span>{mobileKundliOpen ? 'Hide Kundli' : 'Show Kundli'}</span>
+            <ChevronDown
+              className={`h-3 w-3 text-[#8B8275] transition-transform ${
+                mobileKundliOpen ? 'rotate-180' : ''
+              }`}
+            />
+          </button>
+        )}
         <span className="ci-num tabular-nums text-[10.5px] uppercase tracking-wider text-[#8B8275] whitespace-nowrap shrink-0">
           Independent Axes · Non-Collapsed
         </span>
@@ -503,6 +509,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
     };
   }, [allGrahas, d1.mutualDispositorPairs, d1.subjectDependencies, relSummary]);
 
+  const renderActiveView = () => {
   // ═══════════════════════════════════════════════════════════════════════════
   // 1. DOMINANT PLANETARY CORES, CHART BALANCE, AUTHORITY & PATTERNS
   // ═══════════════════════════════════════════════════════════════════════════
@@ -607,15 +614,19 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
         {quickNavBar}
 
         {/* Level-1 Observatory Warm Obsidian Concentration & Multi-Factor Cohesion Anchor */}
-        <section className="rounded-3xl bg-gradient-to-br from-[#25221E] to-[#2F2B26] text-[#F4EFE6] border border-[#3D3830]/20 p-5 sm:p-6 space-y-4">
-          <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#F4EFE6]/12 pb-4">
-            <div className="space-y-1">
-              <p className="ci-num tabular-nums text-[10.5px] uppercase tracking-[0.14em] text-[#B8965A]">
+        <section className="rounded-3xl bg-gradient-to-br from-[#25221E] to-[#2F2B26] text-[#F4EFE6] border border-[#3D3830]/20 ci-cq-card-pad space-y-4">
+          <AdaptiveSplitHeader
+            align="start"
+            className="border-b border-[#F4EFE6]/12 pb-4"
+            eyebrow={
+              <span className="ci-num tabular-nums text-[10.5px] uppercase tracking-[0.14em] text-[#B8965A]">
                 {isLabMode
                   ? 'Topological Cohesion · Herfindahl Concentration (C = Σpᵢ²)'
                   : 'Structural Cores & Chart Cohesion Summary'}
-              </p>
-              <h2 className="ci-display text-[22px] sm:text-[25px] font-semibold leading-tight text-[#F4EFE6]">
+              </span>
+            }
+            title={
+              <h2 className="ci-display ci-cq-text-hero font-semibold leading-tight text-[#F4EFE6]">
                 {d1.hasSingleFinalDispositor
                   ? `Anchored by Single Final Dispositor (${cleanEntityLabel(
                       d1.singleFinalDispositorEntityId
@@ -624,19 +635,20 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
                       cores.length === 1 ? '' : 's'
                     }`}
               </h2>
-            </div>
+            }
+            actions={
+              <button
+                type="button"
+                onClick={() => onNavigateView('structural', 'criticality-bottlenecks')}
+                className="min-h-[40px] inline-flex items-center gap-1.5 rounded-xl border border-[#B8965A]/55 bg-[#332E28]/85 px-3.5 py-1.5 text-xs font-medium text-[#F4EFE6] hover:border-[#B8965A] hover:bg-[#332E28] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <span>Bottlenecks &amp; Backup Routes ({bottlenecks.length})</span>
+                <ArrowUpRight className="h-3.5 w-3.5 text-[#B8965A]" />
+              </button>
+            }
+          />
 
-            <button
-              type="button"
-              onClick={() => onNavigateView('structural', 'criticality-bottlenecks')}
-              className="min-h-[40px] inline-flex items-center gap-1.5 rounded-xl border border-[#B8965A]/55 bg-[#332E28]/85 px-3.5 py-1.5 text-xs font-medium text-[#F4EFE6] hover:border-[#B8965A] hover:bg-[#332E28] transition-colors cursor-pointer"
-            >
-              <span>Bottlenecks &amp; Backup Routes ({bottlenecks.length})</span>
-              <ArrowUpRight className="h-3.5 w-3.5 text-[#B8965A]" />
-            </button>
-          </div>
-
-          <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4">
+          <div className="ci-cq-grid-5-kpi gap-3">
             <div className="rounded-xl border border-[#F4EFE6]/10 bg-[#332E28]/60 px-3.5 py-2.5 space-y-1">
               <p className="ci-num tabular-nums text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
                 D1 Herfindahl DCI
@@ -685,7 +697,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
               <p className="text-[11px] text-[#F4EFE6]/70">Disjoint backup paths</p>
             </div>
 
-            <div className="rounded-xl border border-[#F4EFE6]/10 bg-[#332E28]/60 px-3.5 py-2.5 space-y-1 col-span-2 lg:col-span-1">
+            <div className="rounded-xl border border-[#F4EFE6]/10 bg-[#332E28]/60 px-3.5 py-2.5 space-y-1">
               <p className="ci-num tabular-nums text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
                 Multi-Factor Cohesion
               </p>
@@ -704,8 +716,9 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
         </section>
 
         {/* Bento: Interactive Dispositor Kundli Lens + Collective Core Basins */}
-        <div className="grid grid-cols-1 xl:grid-cols-[minmax(320px,0.9fr)_1.1fr] gap-4 items-start">
-          <div className={mobileKundliOpen ? 'block xl:sticky xl:top-20' : 'hidden xl:block xl:sticky xl:top-20'}>
+        <div className="ci-cq-kundli-bento gap-4 items-start">
+          {(showSideKundliSplit || mobileKundliOpen) && (
+            <div className="ci-cq-sticky-side">
             <AnalyticalKundliPanel
               initialLens="dispositors"
               allowedLenses={['dispositors', 'lordship-kendra', 'standard']}
@@ -717,8 +730,9 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
               onInspectEntity={onInspectEntity}
             />
           </div>
+          )}
 
-          <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3">
+          <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] ci-cq-card-pad space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DED6C8] pb-2.5">
               <h3 className="ci-display text-[18px] font-semibold text-[#3D3830]">
                 Collective Core Basins ({cores.length})
@@ -744,7 +758,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
                       onMouseEnter={() => primaryMember && setHoveredKundliPlanet(primaryMember)}
                       onMouseLeave={() => setHoveredKundliPlanet(null)}
                       onClick={() => primaryMember && setLockedKundliPlanet(primaryMember)}
-                      className="py-3.5 first:pt-1 last:pb-1 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs rounded-xl px-2 -mx-2 hover:bg-[#FAF7F2] transition-colors cursor-pointer"
+                      className="py-3.5 first:pt-1 last:pb-1 ci-cq-row-stack text-xs rounded-xl px-2 -mx-2 hover:bg-[#FAF7F2] transition-colors cursor-pointer"
                     >
                       <div className="space-y-1 min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2">
@@ -834,7 +848,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
                     </span>
                   </div>
 
-                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                  <div className="ci-cq-grid-2 gap-6">
                     {authorityConcentrations.map((scopeRec) => {
                       const scopeKey = String(scopeRec.scope || 'dispositional_authority');
                       const meta = CONCENTRATION_SCOPE_TITLES[scopeKey] || {
@@ -945,7 +959,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
                       return (
                         <div
                           key={String(p.patternId || idx)}
-                          className="py-3 first:pt-1 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs"
+                          className="py-3 first:pt-1 ci-cq-row-stack text-xs"
                         >
                           <div className="space-y-1 min-w-0 flex-1">
                             <div className="flex items-center gap-2">
@@ -983,7 +997,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
                     {inactivePatterns.map((p, idx) => (
                       <div
                         key={`inact-${String(p.patternId || idx)}`}
-                        className="py-2.5 text-xs text-[#8B8275] flex flex-col sm:flex-row sm:items-center justify-between gap-1"
+                        className="py-2.5 text-xs text-[#8B8275] ci-cq-row-stack"
                       >
                         <span className="font-medium text-[#5C5449]">
                           · {String(p.label || humanize(p.patternId))} (Evaluated Non-Triggered)
@@ -1017,8 +1031,8 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
                     )}
                   </div>
 
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
-                    <div className="space-y-2.5 border-b md:border-b-0 md:border-r border-[#DED6C8] pb-3 md:pb-0 md:pr-4">
+                  <div className="ci-cq-tattva-grid gap-5">
+                    <div className="space-y-2.5 ci-cq-tattva-cell">
                       <p className="ci-num tabular-nums text-[10.5px] font-semibold uppercase tracking-wider text-[#8B6D34]">
                         Elements (Tattvas)
                       </p>
@@ -1061,7 +1075,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
                       })}
                     </div>
 
-                    <div className="space-y-2.5 border-b md:border-b-0 lg:border-r border-[#DED6C8] pb-3 md:pb-0 lg:pr-4">
+                    <div className="space-y-2.5 ci-cq-tattva-cell">
                       <p className="ci-num tabular-nums text-[10.5px] font-semibold uppercase tracking-wider text-[#8B6D34]">
                         Modalities (Gunas)
                       </p>
@@ -1097,7 +1111,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
                       })}
                     </div>
 
-                    <div className="space-y-2.5 border-b md:border-b-0 md:border-r border-[#DED6C8] pb-3 md:pb-0 md:pr-4">
+                    <div className="space-y-2.5 ci-cq-tattva-cell">
                       <p className="ci-num tabular-nums text-[10.5px] font-semibold uppercase tracking-wider text-[#8B6D34]">
                         House Angularity
                       </p>
@@ -1133,7 +1147,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
                       })}
                     </div>
 
-                    <div className="space-y-2">
+                    <div className="space-y-2 ci-cq-tattva-cell">
                       <p className="ci-num tabular-nums text-[10.5px] font-semibold uppercase tracking-wider text-[#8B6D34]">
                         Hemispheres &amp; Sect
                       </p>
@@ -1198,7 +1212,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
                     </span>
                   }
                 >
-                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                  <div className="ci-cq-grid-2 gap-4">
                     {allGrahas.map((p) => (
                       <div
                         key={String(p.entityRef)}
@@ -1400,7 +1414,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
         {quickNavBar}
 
         {/* Level-1 Observatory Strip */}
-        <section className="rounded-3xl bg-gradient-to-br from-[#25221E] to-[#2F2B26] text-[#F4EFE6] border border-[#3D3830]/20 p-5 grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
+        <section className="rounded-3xl bg-gradient-to-br from-[#25221E] to-[#2F2B26] text-[#F4EFE6] border border-[#3D3830]/20 ci-cq-card-pad ci-cq-grid-4-kpi gap-3">
           <div className="rounded-xl border border-[#F4EFE6]/10 bg-[#332E28]/60 px-3.5 py-2.5 space-y-1">
             <p className="ci-num tabular-nums text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
               Bottlenecks (▲)
@@ -1436,19 +1450,21 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
         </section>
 
         {/* Bento: Sticky Bottleneck Kundli Lens + Directed Bottleneck/Backup Topology */}
-        <div className="grid grid-cols-1 xl:grid-cols-[minmax(320px,0.88fr)_1.12fr] gap-4 items-start">
-          <div className={mobileKundliOpen ? 'block xl:sticky xl:top-20' : 'hidden xl:block xl:sticky xl:top-20'}>
-            <AnalyticalKundliPanel
-              initialLens="dispositors"
-              allowedLenses={['dispositors', 'lordship-kendra', 'standard']}
-              hoveredPlanetExternal={hoveredKundliPlanet}
-              defaultSelectedPlanet={lockedKundliPlanet}
-              compact
-              title="Bottleneck & Conduit Kundli Map"
-              onSelectPlanet={(p) => setLockedKundliPlanet(p)}
-              onInspectEntity={onInspectEntity}
-            />
-          </div>
+        <div className="ci-cq-kundli-bento gap-4 items-start">
+          {(showSideKundliSplit || mobileKundliOpen) && (
+            <div className="ci-cq-sticky-side">
+              <AnalyticalKundliPanel
+                initialLens="dispositors"
+                allowedLenses={['dispositors', 'lordship-kendra', 'standard']}
+                hoveredPlanetExternal={hoveredKundliPlanet}
+                defaultSelectedPlanet={lockedKundliPlanet}
+                compact
+                title="Bottleneck & Conduit Kundli Map"
+                onSelectPlanet={(p) => setLockedKundliPlanet(p)}
+                onInspectEntity={onInspectEntity}
+              />
+            </div>
+          )}
 
           <DependencyFlowView
             title="Criticality Cores, Bottleneck Exposure & Disjoint Backup Pathways"
@@ -1492,7 +1508,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
                       key={String(bn.bottleneckId || idx)}
                       onMouseEnter={() => setHoveredKundliPlanet(limiter)}
                       onMouseLeave={() => setHoveredKundliPlanet(null)}
-                      className="py-3.5 first:pt-1 flex flex-col sm:flex-row sm:items-start justify-between gap-3 text-xs rounded-xl px-2 -mx-2 hover:bg-[#FAF7F2] transition-colors"
+                      className="py-3.5 first:pt-1 ci-cq-row-stack text-xs rounded-xl px-2 -mx-2 hover:bg-[#FAF7F2] transition-colors"
                     >
                       <div className="space-y-1 min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2">
@@ -2023,6 +2039,9 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
           <SlidingSegmentedControl
             size="sm"
             variant="oat-bar"
+            layout="scroll"
+            shape="pill"
+            ariaLabel="Planet interaction matrix scope"
             activeId={planetMatrixScope}
             onChange={(id) => setPlanetMatrixScope(id as 'all9' | 'classical7')}
             items={[
@@ -2071,7 +2090,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
 
         {/* Selected Pair Multi-Channel Detail Strip */}
         {selectedPlanetPair && selectedInter && (
-          <div className="rounded-3xl bg-gradient-to-br from-[#25221E] to-[#2F2B26] text-[#F4EFE6] border border-[#3D3830]/20 p-4 sm:p-5 space-y-3 text-xs">
+          <div className="rounded-3xl bg-gradient-to-br from-[#25221E] to-[#2F2B26] text-[#F4EFE6] border border-[#3D3830]/20 ci-cq-card-pad space-y-3 text-xs">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#F4EFE6]/12 pb-3">
               <div>
                 <p className="ci-num tabular-nums text-[10px] uppercase tracking-wider text-[#B8965A]">
@@ -2105,7 +2124,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+            <div className="ci-cq-grid-5-kpi gap-3">
               <div className="space-y-0.5">
                 <p className="ci-num tabular-nums text-[10px] uppercase text-[#F4EFE6]/60">
                   Aspects (Drishti)
@@ -2182,21 +2201,23 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
         )}
 
         {/* Bento: Interactive Graha Drishti Kundli Lens + Parashari Aspects Table */}
-        <div className="grid grid-cols-1 xl:grid-cols-[minmax(320px,0.88fr)_1.12fr] gap-4 items-start pt-2">
-          <div className={mobileKundliOpen ? 'block xl:sticky xl:top-20' : 'hidden xl:block xl:sticky xl:top-20'}>
-            <AnalyticalKundliPanel
-              initialLens="aspects"
-              allowedLenses={['aspects', 'dispositors', 'lordship-kendra']}
-              defaultSelectedPlanet={selectedPlanetPair?.source ?? lockedKundliPlanet}
-              hoveredPlanetExternal={hoveredKundliPlanet}
-              compact
-              title="Graha Drishti & Pair Spotlight"
-              onSelectPlanet={(p) => setLockedKundliPlanet(p)}
-              onInspectEntity={onInspectEntity}
-            />
-          </div>
+        <div className="ci-cq-kundli-bento gap-4 items-start pt-2">
+          {(showSideKundliSplit || mobileKundliOpen) && (
+            <div className="ci-cq-sticky-side">
+              <AnalyticalKundliPanel
+                initialLens="aspects"
+                allowedLenses={['aspects', 'dispositors', 'lordship-kendra']}
+                defaultSelectedPlanet={selectedPlanetPair?.source ?? lockedKundliPlanet}
+                hoveredPlanetExternal={hoveredKundliPlanet}
+                compact
+                title="Graha Drishti & Pair Spotlight"
+                onSelectPlanet={(p) => setLockedKundliPlanet(p)}
+                onInspectEntity={onInspectEntity}
+              />
+            </div>
+          )}
 
-          <div className="space-y-4">
+          <div className="space-y-4 min-w-0">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
               <span>
                 <strong className="font-semibold text-[#3D3830]">
@@ -2207,6 +2228,9 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
               <SlidingSegmentedControl
                 size="sm"
                 variant="oat-bar"
+                layout="scroll"
+                shape="pill"
+                ariaLabel="Filter Parashari aspects"
                 activeId={aspectFilter}
                 onChange={(id) =>
                   setAspectFilter(id as 'all' | 'special' | 'planet_targets' | 'house_targets')
@@ -2463,6 +2487,9 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
           <SlidingSegmentedControl
             size="sm"
             variant="oat-bar"
+            layout="scroll"
+            shape="pill"
+            ariaLabel="Dispositor chart frame"
             activeId={dispositorFrame}
             onChange={(id) => setDispositorFrame(id as 'D1' | 'D9')}
             items={[
@@ -2507,7 +2534,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
 
         <RelationalTopologyArchetype
           summaryStrip={
-            <section className="rounded-3xl bg-gradient-to-br from-[#25221E] to-[#2F2B26] text-[#F4EFE6] border border-[#3D3830]/20 p-5 grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+            <section className="rounded-3xl bg-gradient-to-br from-[#25221E] to-[#2F2B26] text-[#F4EFE6] border border-[#3D3830]/20 ci-cq-card-pad ci-cq-grid-4-kpi gap-3">
               <div className="rounded-xl border border-[#F4EFE6]/10 bg-[#332E28]/60 px-3.5 py-2.5 space-y-1">
                 <p className="ci-num tabular-nums text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
                   Final <JyotishTerm term="Dispositor">Dispositor</JyotishTerm> Basin
@@ -2547,19 +2574,21 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
             </section>
           }
           graph={
-            <div className="grid grid-cols-1 xl:grid-cols-[minmax(320px,0.88fr)_1.12fr] gap-4 items-start">
-              <div className={mobileKundliOpen ? 'block xl:sticky xl:top-20' : 'hidden xl:block xl:sticky xl:top-20'}>
-                <AnalyticalKundliPanel
-                  initialLens="dispositors"
-                  allowedLenses={['dispositors', 'lordship-kendra', 'aspects']}
-                  hoveredPlanetExternal={hoveredKundliPlanet}
-                  defaultSelectedPlanet={lockedKundliPlanet}
-                  compact
-                  title="Rashi Dispositor & Parivartana Lens"
-                  onSelectPlanet={(p) => setLockedKundliPlanet(p)}
-                  onInspectEntity={onInspectEntity}
-                />
-              </div>
+            <div className="ci-cq-kundli-bento gap-4 items-start">
+              {(showSideKundliSplit || mobileKundliOpen) && (
+                <div className="ci-cq-sticky-side">
+                  <AnalyticalKundliPanel
+                    initialLens="dispositors"
+                    allowedLenses={['dispositors', 'lordship-kendra', 'aspects']}
+                    hoveredPlanetExternal={hoveredKundliPlanet}
+                    defaultSelectedPlanet={lockedKundliPlanet}
+                    compact
+                    title="Rashi Dispositor & Parivartana Lens"
+                    onSelectPlanet={(p) => setLockedKundliPlanet(p)}
+                    onInspectEntity={onInspectEntity}
+                  />
+                </div>
+              )}
 
               <DependencyFlowView
                 title={`${dispositorFrame} Dispositor, Aspect & Stellar Dependency Network`}
@@ -2754,24 +2783,26 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
 
       {/* 12×12 Directional House Interconnection Matrix (HIM) */}
       <div className="space-y-4">
-        <div className="grid grid-cols-1 xl:grid-cols-[minmax(320px,0.88fr)_1.12fr] gap-4 items-start">
-          <div className={mobileKundliOpen ? 'block xl:sticky xl:top-20' : 'hidden xl:block xl:sticky xl:top-20'}>
-            <AnalyticalKundliPanel
-              initialLens="lordship-kendra"
-              allowedLenses={['lordship-kendra', 'house-strength', 'dispositors']}
-              defaultSelectedHouse={selectedHimEdge ? Number(selectedHimEdge.fromHouse) : lockedKundliHouse}
-              defaultSelectedPlanet={selectedFootprintPlanet}
-              hoveredPlanetExternal={hoveredKundliPlanet}
-              compact
-              title="Bhava Sambandha & Lordship Lens"
-              onSelectHouse={(h) => setLockedKundliHouse(h)}
-              onSelectPlanet={(p) => setSelectedFootprintPlanet(p)}
-              onInspectEntity={onInspectEntity}
-            />
-          </div>
+        <div className="ci-cq-kundli-bento gap-4 items-start">
+          {(showSideKundliSplit || mobileKundliOpen) && (
+            <div className="ci-cq-sticky-side">
+              <AnalyticalKundliPanel
+                initialLens="lordship-kendra"
+                allowedLenses={['lordship-kendra', 'house-strength', 'dispositors']}
+                defaultSelectedHouse={selectedHimEdge ? Number(selectedHimEdge.fromHouse) : lockedKundliHouse}
+                defaultSelectedPlanet={selectedFootprintPlanet}
+                hoveredPlanetExternal={hoveredKundliPlanet}
+                compact
+                title="Bhava Sambandha & Lordship Lens"
+                onSelectHouse={(h) => setLockedKundliHouse(h)}
+                onSelectPlanet={(p) => setSelectedFootprintPlanet(p)}
+                onInspectEntity={onInspectEntity}
+              />
+            </div>
+          )}
 
-          <div className="space-y-4">
-            <section className="rounded-3xl bg-gradient-to-br from-[#25221E] to-[#2F2B26] text-[#F4EFE6] border border-[#3D3830]/20 p-5 grid grid-cols-1 sm:grid-cols-3 gap-4 items-center">
+          <div className="space-y-4 min-w-0">
+            <section className="rounded-3xl bg-gradient-to-br from-[#25221E] to-[#2F2B26] text-[#F4EFE6] border border-[#3D3830]/20 ci-cq-card-pad ci-cq-him-summary gap-4 items-center">
               <div className="rounded-xl border border-[#F4EFE6]/10 bg-[#332E28]/60 px-3.5 py-2.5 space-y-1">
                 <p className="ci-num tabular-nums text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
                   {isLabMode ? 'Non-Zero HIM Links' : 'Active House Connections'}
@@ -2780,7 +2811,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
                   {String(himSummary.nonZeroHimEdgesCount ?? himEdges.length)}
                 </p>
               </div>
-              <div className="sm:col-span-2 space-y-1.5">
+              <div className="space-y-1.5">
                 <p className="ci-num tabular-nums text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
                   Top Connected Houses (Bhava Sambandha Hubs)
                 </p>
@@ -2932,7 +2963,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
                 <ArrowUpRight className="h-3.5 w-3.5 text-[#B8965A]" />
               </button>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 ci-num tabular-nums">
+            <div className="ci-cq-grid-3 gap-3 ci-num tabular-nums">
               <div>
                 <span className="text-[#8B8275] font-sans">Occupied: </span>
                 <strong className="text-[#3D3830]">
@@ -2978,6 +3009,13 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
           </div>
         )}
       </div>
+    </div>
+  );
+  };
+
+  return (
+    <div ref={containerRef} className="ci-cq min-w-0">
+      {renderActiveView()}
     </div>
   );
 };

@@ -6,6 +6,7 @@ import AvailabilityStateBadge from '../AvailabilityStateBadge';
 import { useIntelligence } from '../IntelligenceContext';
 import { CI_BAR_TOKENS, CI_SEMANTIC_PILLS } from '../intelligenceDesignTokens';
 import { ComparativeMatrixArchetype } from '../PageArchetypeShells';
+import { AdaptiveSplitHeader } from '../ui/AdaptiveSplitHeader';
 import { SlidingSegmentedControl } from '../ui/SlidingSegmentedControl';
 import {
   formatShortSign,
@@ -529,7 +530,7 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
           </div>
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
             <span
-              className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold ci-num tabular-nums ${
+              className={`inline-flex items-center rounded-full px-2.5 py-0.5 leading-tight text-[11px] font-semibold ci-num tabular-nums whitespace-nowrap shrink-0 ${
                 sensitiveBoundaryCount > 0
                   ? CI_SEMANTIC_PILLS.constrained
                   : CI_SEMANTIC_PILLS.supportive
@@ -541,6 +542,9 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
               <SlidingSegmentedControl
                 size="sm"
                 variant="oat-bar"
+                shape="pill"
+                layout="scroll"
+                ariaLabel="Filter boundary sensitivity"
                 activeId={boundaryFilter}
                 onChange={(id) => setBoundaryFilter(id as 'all' | 'flagged' | 'clear')}
                 items={[
@@ -604,8 +608,8 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
                   onClick={() => onInspectEntity(String(row.entityRef))}
                   className="w-full rounded-2xl border border-[#DED6C8]/85 bg-[#F7F4EE]/75 px-3.5 py-2.5 text-left hover:border-[#B8965A] transition-colors cursor-pointer"
                 >
-                  <div className="grid grid-cols-1 md:grid-cols-[195px_1fr_195px] items-center gap-2.5">
-                    <div className="flex items-center justify-between md:justify-start gap-2 min-w-0">
+                  <div className="ci-cq-boundary-row items-center gap-2.5">
+                    <div className="ci-cq-boundary-left">
                       <span className="font-semibold text-[#3D3830] truncate">
                         {GRAHA_SYMBOLS[String(row.shortName)] || ''} {String(row.shortName)}
                       </span>
@@ -640,9 +644,9 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
                       )}
                     </div>
 
-                    <div className="flex items-center justify-between md:justify-end gap-2 shrink-0">
+                    <div className="ci-cq-boundary-right">
                       <span
-                        className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10.5px] font-medium ${statusPillCls}`}
+                        className={`inline-flex items-center rounded-full px-2.5 py-0.5 leading-tight text-[10.5px] font-medium whitespace-nowrap shrink-0 ${statusPillCls}`}
                       >
                         {statusText}
                       </span>
@@ -767,7 +771,7 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
     ];
 
     return (
-      <div className="space-y-5">
+      <div className="ci-cq min-w-0 space-y-5">
         {quickNav}
         <ComparativeMatrixArchetype
           metadata={[
@@ -815,7 +819,7 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
                 Ascendant boundary distance profile verified clear of immediate cusp transitions.
               </p>
             ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              <div className="ci-cq-grid-4 gap-3">
                 {boundaryDistances.map((bd, idx) => {
                   const dist = asNum(bd.nearestBoundaryDistanceDeg);
                   const margin = asNum(bd.boundaryMarginDeg);
@@ -1026,36 +1030,43 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
     ];
 
     return (
-      <div className="space-y-5">
+      <div className="ci-cq min-w-0 space-y-5">
         {quickNav}
 
         {moonRow && (
-          <section className="rounded-3xl bg-gradient-to-br from-[#25221E] to-[#2F2B26] border border-[#3D3830]/20 p-5 sm:p-6 text-[#F4EFE6] space-y-4">
-            <div className="flex flex-wrap items-start justify-between gap-4">
-              <div className="space-y-1 min-w-0 flex-1">
-                <p className="text-[11px] uppercase tracking-[0.09em] text-[#B8965A] font-semibold">
+          <section className="rounded-3xl bg-gradient-to-br from-[#25221E] to-[#2F2B26] border border-[#3D3830]/20 ci-cq-card-pad text-[#F4EFE6] space-y-4">
+            <AdaptiveSplitHeader
+              align="start"
+              eyebrow={
+                <span className="text-[11px] uppercase tracking-[0.09em] text-[#B8965A] font-semibold">
                   <JyotishTerm term="Nakshatra">Janma Nakshatra</JyotishTerm> · Lunar Mansion &amp;
                   Vimshottari Anchor
-                </p>
-                <h2 className="ci-display text-2xl sm:text-3xl font-semibold leading-tight text-[#F4EFE6]">
+                </span>
+              }
+              title={
+                <h2 className="ci-display ci-cq-text-hero font-semibold leading-tight text-[#F4EFE6]">
                   {String(moonRow.nakshatra)} · Pada {String(moonRow.pada)}
                 </h2>
-                <p className="ci-num tabular-nums text-xs text-[#F4EFE6]/75">
+              }
+              subtitle={
+                <span className="ci-num tabular-nums text-xs text-[#F4EFE6]/75">
                   Moon in {String(moonRow.sign)} ({String(moonRow.dms)})
                   {moonNakshatraIdx >= 0 ? ` · Mansion #${moonNakshatraIdx + 1} of 27` : ''}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => onInspectEntity('planet:Moon')}
-                className="whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 rounded-xl border border-[#B8965A]/50 bg-[#332E28]/80 px-3.5 py-2 text-xs font-medium text-[#F4EFE6] hover:bg-[#332E28] hover:border-[#B8965A] transition-colors cursor-pointer"
-              >
-                <span>Inspect Moon Lineage</span>
-                <ArrowUpRight className="h-3.5 w-3.5 text-[#B8965A]" />
-              </button>
-            </div>
+                </span>
+              }
+              actions={
+                <button
+                  type="button"
+                  onClick={() => onInspectEntity('planet:Moon')}
+                  className="whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 rounded-xl border border-[#B8965A]/50 bg-[#332E28]/80 px-3.5 py-2 text-xs font-medium text-[#F4EFE6] hover:bg-[#332E28] hover:border-[#B8965A] transition-colors cursor-pointer"
+                >
+                  <span>Inspect Moon Lineage</span>
+                  <ArrowUpRight className="h-3.5 w-3.5 text-[#B8965A]" />
+                </button>
+              }
+            />
 
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+            <div className="ci-cq-grid-4-kpi gap-2.5 text-xs">
               <div className="rounded-xl border border-[#F4EFE6]/10 bg-[#332E28]/60 px-3 py-2">
                 <p className="text-[10px] uppercase tracking-wider text-[#F4EFE6]/60">Star Lord</p>
                 <p className="mt-0.5 font-semibold text-[#F4EFE6]">
@@ -1110,6 +1121,9 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
               <SlidingSegmentedControl
                 size="sm"
                 variant="oat-bar"
+                shape="pill"
+                layout="scroll"
+                ariaLabel="Filter Navatara resonance"
                 activeId={navataraFilter}
                 onChange={(id) => setNavataraFilter(id as 'all' | 'supportive' | 'caution')}
                 items={[
@@ -1132,7 +1146,7 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
                 {NAVATARA_CYCLE.map((t) => (
                   <span
                     key={t.num}
-                    className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10.5px] font-medium ${t.pillCls}`}
+                    className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 leading-tight text-[10.5px] font-medium whitespace-nowrap ${t.pillCls}`}
                   >
                     <span className="ci-num tabular-nums font-semibold">{t.num}.</span>
                     <span>{t.name}</span>
@@ -1140,7 +1154,7 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
                 ))}
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              <div className="ci-cq-grid-3 gap-3">
                 {filteredNavataraRows.map((row) => (
                   <button
                     key={String(row.entityRef)}
@@ -1214,7 +1228,7 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
               {placementRows.length} bodies mapped
             </span>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <div className="ci-cq-grid-4 gap-3">
             {([1, 2, 3, 4] as const).map((pNum) => {
               const members = byPada.get(pNum) || [];
               const pct =
@@ -1281,7 +1295,7 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
               <ArrowUpRight className="h-3.5 w-3.5" />
             </button>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          <div className="ci-cq-grid-3 gap-3">
             {Array.from(byLord.entries())
               .filter(([lord]) => lord && lord !== 'Unknown' && lord !== '—')
               .map(([lord, members]) => (
@@ -1459,44 +1473,50 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
   };
 
   return (
-    <div className="space-y-5">
+    <div className="ci-cq min-w-0 space-y-5">
       {quickNav}
 
       {/* Warm Obsidian Signs & Temperament Hero */}
-      <section className="rounded-3xl bg-gradient-to-br from-[#25221E] to-[#2F2B26] border border-[#3D3830]/20 p-5 sm:p-6 text-[#F4EFE6] space-y-4">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="space-y-1 min-w-0 flex-1">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.09em] text-[#B8965A]">
+      <section className="rounded-3xl bg-gradient-to-br from-[#25221E] to-[#2F2B26] border border-[#3D3830]/20 ci-cq-card-pad text-[#F4EFE6] space-y-4">
+        <AdaptiveSplitHeader
+          align="start"
+          eyebrow={
+            <span className="text-[11px] font-semibold uppercase tracking-[0.09em] text-[#B8965A]">
               Rashi Architecture · Elements, Modalities &amp; Governance
-            </p>
-            <h2 className="ci-display text-2xl sm:text-3xl font-semibold text-[#F4EFE6] leading-tight">
+            </span>
+          }
+          title={
+            <h2 className="ci-display ci-cq-text-hero font-semibold text-[#F4EFE6] leading-tight">
               Sidereal Sign &amp; Temperament Distribution
             </h2>
-            <p className="text-xs text-[#F4EFE6]/72 leading-relaxed max-w-2xl">
-              Evaluates natal emphasis across the four Tattvas, three Gunas, Purushartha
-              triplicities, angularity quadrants, and twelve Rashi lordships.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => setShowSignKundli((v) => !v)}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[#B8965A]/50 bg-[#332E28]/80 px-3.5 py-2 text-xs font-medium text-[#F4EFE6] hover:bg-[#332E28] hover:border-[#B8965A] transition-colors cursor-pointer shrink-0 whitespace-nowrap"
-          >
-            {showSignKundli ? (
-              <>
-                <EyeOff className="h-3.5 w-3.5 text-[#B8965A]" />
-                <span>Hide Chart Reference</span>
-              </>
-            ) : (
-              <>
-                <Eye className="h-3.5 w-3.5 text-[#B8965A]" />
-                <span>Show Chart Reference</span>
-              </>
-            )}
-          </button>
-        </div>
+          }
+          subtitle={
+            <span className="text-xs text-[#F4EFE6]/75">
+              Evaluates natal emphasis across the four Tattvas, three Gunas, Purushartha triplicities, angularity quadrants, and twelve Rashi lordships.
+            </span>
+          }
+          actions={
+            <button
+              type="button"
+              onClick={() => setShowSignKundli((v) => !v)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#B8965A]/50 bg-[#332E28]/80 px-3.5 py-2 text-xs font-medium text-[#F4EFE6] hover:bg-[#332E28] hover:border-[#B8965A] transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+            >
+              {showSignKundli ? (
+                <>
+                  <EyeOff className="h-3.5 w-3.5 text-[#B8965A]" />
+                  <span>Hide Chart Reference</span>
+                </>
+              ) : (
+                <>
+                  <Eye className="h-3.5 w-3.5 text-[#B8965A]" />
+                  <span>Show Chart Reference</span>
+                </>
+              )}
+            </button>
+          }
+        />
 
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+        <div className="ci-cq-grid-4-kpi gap-2.5 text-xs">
           <div className="rounded-xl border border-[#F4EFE6]/10 bg-[#332E28]/60 px-3 py-2">
             <p className="text-[10px] uppercase tracking-wider text-[#F4EFE6]/60">Dominant Tattva</p>
             <p className="mt-0.5 font-semibold text-[#F4EFE6]">
@@ -1554,7 +1574,7 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
       )}
 
       {/* Comparative Vertical Columns + Detailed Elements & Modalities */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
+      <div className="ci-cq-grid-2 gap-4 text-xs">
         <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-4">
           <div className="flex items-center justify-between gap-2">
             <h3 className="ci-display text-[17px] font-semibold text-[#3D3830]">
@@ -1723,6 +1743,9 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
           <SlidingSegmentedControl
             size="sm"
             variant="oat-bar"
+            shape="pill"
+            layout="scroll"
+            ariaLabel="Triplicity grouping mode"
             activeId={triplicityMode}
             onChange={(id) => setTriplicityMode(id as 'rashi' | 'bhava')}
             items={[
@@ -1732,7 +1755,7 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
           />
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="ci-cq-grid-4 gap-3">
           {triplicityRows.map((tr) => (
             <div
               key={tr.id}
@@ -1775,7 +1798,7 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
       </section>
 
       {/* Hemisphere, Angularity & Planetary Sect Balance */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+      <div className="ci-cq-grid-3 gap-4 text-xs">
         <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3">
           <div className="flex items-center justify-between gap-2">
             <p className="text-[11px] uppercase tracking-[0.09em] text-[#8B6D34] font-semibold">
@@ -1990,7 +2013,7 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
             / 12 occupied
           </span>
         </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="ci-cq-grid-4 gap-3">
           {ZODIAC_SIGNS.map((sign) => {
             const occupants = placementRows.filter(
               (r) => String(r.sign).toLowerCase() === sign.name.toLowerCase()

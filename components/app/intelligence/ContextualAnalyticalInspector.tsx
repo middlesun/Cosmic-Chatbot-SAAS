@@ -169,7 +169,7 @@ const DisclosureSection: React.FC<DisclosureSectionProps> = ({
         </div>
         <div className="flex items-center gap-2 shrink-0">
           {!open && summaryHint && (
-            <span className="hidden sm:inline max-w-[130px] truncate text-[10.5px] text-[#716B60]">
+            <span className="ci-cq-show-360 max-w-[130px] truncate text-[10.5px] text-[#716B60]">
               {summaryHint}
             </span>
           )}
@@ -850,16 +850,16 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
         className="fixed inset-0 bg-[#25221E]/35 backdrop-blur-[1px] transition-opacity"
       />
 
-      {/* Responsive Container: Mobile swipeable bottom sheet / full-height · Desktop 420px Foundry drawer */}
+      {/* Responsive Container: Mobile swipeable bottom sheet / full-height · Desktop fluid Foundry drawer */}
       <aside
         role="dialog"
         aria-modal="true"
         aria-label="Foundry Contextual Analytical Inspector"
-        className={`relative z-10 flex w-full flex-col bg-[#FAF7F2] text-[#3D3830] shadow-2xl transition-[transform,opacity,box-shadow] duration-[240ms] ease-[cubic-bezier(0.16,1,0.3,1)] ${
+        className={`ci-cq min-w-0 relative z-10 flex w-full flex-col bg-[#FAF7F2] text-[#3D3830] shadow-2xl transition-[transform,opacity,box-shadow] duration-[240ms] ease-[cubic-bezier(0.16,1,0.3,1)] ${
           mobileExpanded
             ? 'h-[100dvh] rounded-none'
             : 'max-h-[90dvh] rounded-t-3xl border-t border-[#DED6C8]'
-        } md:h-full md:max-h-full md:w-[420px] md:rounded-none md:border-t-0 md:border-l md:border-[#DED6C8]`}
+        } md:h-full md:max-h-full md:w-[min(460px,100vw)] md:max-w-[540px] md:rounded-none md:border-t-0 md:border-l md:border-[#DED6C8]`}
       >
         {/* Mobile swipe-down drag bar */}
         <div
@@ -871,7 +871,7 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
         </div>
 
         {/* Observatory Warm Obsidian Header (Level 1 Anchor) */}
-        <div className="flex items-start justify-between gap-3 bg-gradient-to-br from-[#25221E] to-[#2F2B26] px-4 py-3.5 sm:px-5 text-[#F4EFE6]">
+        <div className="flex items-start justify-between gap-3 bg-gradient-to-br from-[#25221E] to-[#2F2B26] ci-cq-inspector-header-pad text-[#F4EFE6]">
           <div className="min-w-0 flex-1 space-y-1">
             <p className="font-sans tabular-nums text-[10px] font-semibold uppercase tracking-wider text-[#B8965A] truncate">
               {formatEntityRefHeading(activeRef, isLabMode)}
@@ -911,9 +911,9 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
           </div>
         </div>
 
-        {/* TIER 1: 2×2 Telemetry Snapshot */}
-        <div className="grid grid-cols-2 border-b border-[#DED6C8] bg-[#FDFBF7] shrink-0">
-          <div className="border-r border-b border-[#DED6C8] px-3.5 py-2.5">
+        {/* TIER 1: Responsive 2×2 Telemetry Snapshot */}
+        <div className="ci-cq-inspector-kpi border-b border-[#DED6C8] bg-[#FDFBF7] shrink-0">
+          <div className="px-3.5 py-2.5">
             <span className="block text-[10px] font-semibold uppercase tracking-wider text-[#716B60]">
               Sign &amp; Degree
             </span>
@@ -921,7 +921,7 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
               {hydrated.signDegree}
             </span>
           </div>
-          <div className="border-b border-[#DED6C8] px-3.5 py-2.5">
+          <div className="px-3.5 py-2.5">
             <span className="block text-[10px] font-semibold uppercase tracking-wider text-[#8B8275]">
               House
             </span>
@@ -929,7 +929,7 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
               {hydrated.houseVal}
             </span>
           </div>
-          <div className="border-r border-[#DED6C8] px-3.5 py-2.5">
+          <div className="px-3.5 py-2.5">
             <span className="block text-[10px] font-semibold uppercase tracking-wider text-[#8B8275]">
               Functional Role
             </span>
@@ -957,7 +957,7 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
         </div>
 
         {/* Scrollable TIER 2: 8 Progressive-Disclosure Sections */}
-        <div className="flex-1 overflow-y-auto px-4 py-3 sm:px-5 text-xs">
+        <div className="flex-1 overflow-y-auto ci-cq-inspector-pad text-xs">
           {loading && (
             <div className="space-y-3 py-6">
               <div className="h-4 w-2/3 animate-pulse rounded bg-[#EBE5DA]" />
@@ -1579,7 +1579,7 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
         </div>
 
         {/* TIER 3: Sticky Foundry Footer Action Bar */}
-        <div className="border-t border-[#DED6C8] bg-[#FDFBF7] px-4 py-3 sm:px-5 space-y-2.5 shrink-0">
+        <div className="border-t border-[#DED6C8] bg-[#FDFBF7] ci-cq-inspector-pad space-y-2.5 shrink-0">
           {showPreviewLoginBanner && (
             <div className="rounded-xl border border-[#B8965A]/50 bg-[#EBE5DA]/75 px-3 py-2.5 text-xs space-y-2">
               <div className="flex items-start justify-between gap-2">
@@ -1610,13 +1610,13 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
             </div>
           )}
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2">
             {activeRef && toggleComparedEntity && (
               <button
                 type="button"
                 disabled={pinDisabled}
                 onClick={() => toggleComparedEntity(activeRef)}
-                className={`min-h-[44px] flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors ${
+                className={`min-h-[44px] min-w-[115px] flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors ${
                   isPinned
                     ? 'border-[#25221E] bg-[#25221E] text-[#F4EFE6] cursor-pointer'
                     : pinDisabled
@@ -1624,7 +1624,7 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
                     : 'border-[#DED6C8] bg-[#FAF7F2] text-[#302E29] hover:border-[#B8965A] cursor-pointer'
                 }`}
               >
-                <Pin className="h-3.5 w-3.5" />
+                <Pin className="h-3.5 w-3.5 shrink-0" />
                 <span className="truncate">
                   {isPinned ? `Pinned (${comparedEntities.length}/3)` : `Compare ${shortName}`}
                 </span>
@@ -1634,9 +1634,9 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
             <button
               type="button"
               onClick={handleAskAstrologer}
-              className="min-h-[44px] flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#4A453D] hover:bg-[#38342E] px-3.5 py-2 text-xs font-semibold text-[#FAF7F2] transition-colors cursor-pointer"
+              className="min-h-[44px] min-w-[115px] flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#4A453D] hover:bg-[#38342E] px-3.5 py-2 text-xs font-semibold text-[#FAF7F2] transition-colors cursor-pointer"
             >
-              <MessageSquare className="h-3.5 w-3.5 text-[#B8965A]" />
+              <MessageSquare className="h-3.5 w-3.5 text-[#B8965A] shrink-0" />
               <span>Ask in Chat</span>
             </button>
           </div>

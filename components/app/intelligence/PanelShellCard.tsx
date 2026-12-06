@@ -3,6 +3,8 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  Compass,
+  GripVertical,
   Link,
   Maximize2,
   Minimize2,
@@ -17,7 +19,8 @@ import {
   type DynamicEntityRole,
 } from './dynamicEntityResolver';
 import { useIntelligence } from './IntelligenceContext';
-import { PANEL_REGISTRY } from './panelRegistry';
+import { resolvePanelViewDef } from './panelRegistry';
+import { AnalyticalViewMenuList, CATEGORY_ICONS } from './ui/AnalyticalViewMenuList';
 import { FloatingPopover } from './ui/FloatingPopover';
 import type { PanelInstanceConfig } from './workstationPresets';
 
@@ -31,6 +34,9 @@ export interface PanelShellCardProps {
   onToggleExpand: () => void;
   onMoveLeft?: () => void;
   onMoveRight?: () => void;
+  onPanelDragStart?: (e: React.DragEvent<HTMLElement>) => void;
+  onPanelDragEnd?: () => void;
+  isDragging?: boolean;
   children: React.ReactNode;
 }
 
@@ -89,14 +95,21 @@ const PanelShellCard: React.FC<PanelShellCardProps> = ({
   onToggleExpand,
   onMoveLeft,
   onMoveRight,
+  onPanelDragStart,
+  onPanelDragEnd,
+  isDragging = false,
   children,
 }) => {
-  const { summary, getCachedSlice, openInspector } = useIntelligence();
+  const { summary, getCachedSlice, openInspector, isLabMode } = useIntelligence();
   const [menuOpen, setMenuOpen] = useState(false);
   const [entityPickerOpen, setEntityPickerOpen] = useState(false);
 
-  const panelMeta = PANEL_REGISTRY[panel.panelTypeId] || PANEL_REGISTRY['planetary-strength'];
-  const displayTitle = panel.customTitle?.trim() || panelMeta.title;
+  const resolvedView = useMemo(
+    () => resolvePanelViewDef(panel, isLabMode),
+    [isLabMode, panel]
+  );
+  const displayTitle = panel.customTitle?.trim() || resolvedView.title || resolvedView.label;
+  const ActiveViewIcon = CATEGORY_ICONS[resolvedView.categoryId] || Compass;
 
   const resolvedEntity = useMemo(() => {
     if (panel.entityBinding.mode === 'fixed') {
@@ -144,21 +157,36 @@ const PanelShellCard: React.FC<PanelShellCardProps> = ({
 
   return (
     <div
-      className={`min-w-0 rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] shadow-sm flex flex-col transition-[width,height,transform,opacity,box-shadow] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] overflow-hidden ${
-        isExpanded ? 'fixed inset-3 sm:inset-5 z-50 bg-[#FDFBF7] shadow-2xl' : 'min-h-[380px] max-h-[760px]'
-      }`}
+      className={`min-w-0 rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] shadow-sm flex flex-col transition-[width,height,transform,opacity,box-shadow] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none overflow-hidden ${
+        isExpanded
+          ? 'fixed inset-3 sm:inset-5 z-50 bg-[#FDFBF7] shadow-2xl'
+          : 'min-h-[380px] max-h-[760px]'
+      } ${isDragging ? 'opacity-55 ring-2 ring-[#B8965A]/60' : ''}`}
     >
       {/* Panel Header */}
       <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 border-b border-[#DED6C8] bg-[#F1ECE3]/85 px-3 py-2 sm:px-3.5 sm:py-2.5">
         <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 min-w-[min(100%,175px)] flex-1">
+          {onPanelDragStart && !isExpanded && (
+            <span
+              draggable
+              onDragStart={onPanelDragStart}
+              onDragEnd={onPanelDragEnd}
+              title="Drag grid to reorder"
+              aria-label="Drag grid to reorder"
+              className="hidden lg:inline-flex h-6 w-5 items-center justify-center rounded-md text-[#8B8275] hover:bg-[#DED6C8]/50 hover:text-[#3D3830] cursor-grab active:cursor-grabbing shrink-0 select-none"
+            >
+              <GripVertical className="h-3.5 w-3.5" aria-hidden="true" />
+            </span>
+          )}
           {/* Panel Type Selector via Portaled FloatingPopover */}
           <FloatingPopover
             isOpen={menuOpen}
             onClose={() => setMenuOpen(false)}
             align="left"
-            width="w-72"
+            width="w-[min(calc(100vw-24px),360px)] sm:w-[380px]"
             triggerWrapperClassName="inline-block min-w-0 max-w-full"
             ariaLabel="Select workstation panel type"
+            autoCloseOnSelect={false}
             trigger={
               <button
                 type="button"
@@ -167,39 +195,33 @@ const PanelShellCard: React.FC<PanelShellCardProps> = ({
                   setEntityPickerOpen(false);
                 }}
                 aria-expanded={menuOpen}
-                className="inline-flex max-w-full min-w-0 items-center gap-1 text-xs font-bold text-[#3D3830] hover:text-[#8B6D34] transition-[color] duration-150 motion-reduce:transition-none cursor-pointer rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A]"
+                className="inline-flex max-w-full min-w-0 items-center gap-1.5 text-xs font-bold text-[#3D3830] hover:text-[#8B6D34] transition-[color] duration-150 motion-reduce:transition-none cursor-pointer rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A]"
               >
-                <span className="truncate min-w-0">{displayTitle}</span>
-                <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[#716B60]" />
+                <ActiveViewIcon className="h-3.5 w-3.5 text-[#B8965A] shrink-0" />
+                <span className="truncate min-w-0 font-bold">{displayTitle}</span>
+                <ChevronDown
+                  className={`h-3.5 w-3.5 shrink-0 text-[#716B60] transition-transform duration-150 motion-reduce:transition-none ${
+                    menuOpen ? 'rotate-180' : ''
+                  }`}
+                />
               </button>
             }
           >
-            <div className="max-h-80 overflow-y-auto py-1">
-              {Object.values(PANEL_REGISTRY).map((meta) => (
-                <button
-                  key={meta.id}
-                  type="button"
-                  onClick={() => {
-                    onUpdatePanel({
-                      ...panel,
-                      panelTypeId: meta.id,
-                      customTitle: undefined,
-                    });
-                    setMenuOpen(false);
-                  }}
-                  className={`w-full text-left px-3 py-2 text-xs flex flex-col gap-0.5 hover:bg-[#F1ECE3]/75 transition-[background-color] duration-150 motion-reduce:transition-none cursor-pointer ${
-                    panel.panelTypeId === meta.id
-                      ? 'font-bold text-[#3D3830] bg-[#F1ECE3]'
-                      : 'text-[#5C5449]'
-                  }`}
-                >
-                  <span>{meta.title}</span>
-                  <span className="text-[10px] font-normal text-[#716B60] leading-snug">
-                    {meta.description}
-                  </span>
-                </button>
-              ))}
-            </div>
+            <AnalyticalViewMenuList
+              activePillarId={resolvedView.categoryId}
+              activeViewId={resolvedView.id}
+              isLabMode={isLabMode}
+              isOpen={menuOpen}
+              onSelectView={(_pillarId, viewId) => {
+                onUpdatePanel({
+                  ...panel,
+                  panelTypeId: viewId,
+                  customTitle: undefined,
+                  presetLens: undefined,
+                });
+                setMenuOpen(false);
+              }}
+            />
           </FloatingPopover>
 
           {/* Active Entity Binding Readout */}
@@ -440,7 +462,7 @@ const PanelShellCard: React.FC<PanelShellCardProps> = ({
                 })
               }
               aria-label="Toggle panel sync mode"
-              className={`inline-flex h-7 w-7 items-center justify-center rounded-lg border transition-[border-color,background-color,color] duration-150 cursor-pointer ${
+              className={`inline-flex h-7 w-7 items-center justify-center rounded-lg border transition-[border-color,background-color,color] duration-150 motion-reduce:transition-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] ${
                 panel.linkMode === 'synced'
                   ? 'border-[#2D6A4F]/40 bg-[#2D6A4F]/10 text-[#2D6A4F]'
                   : 'border-[#DED6C8] bg-transparent text-[#716B60]'
@@ -460,7 +482,7 @@ const PanelShellCard: React.FC<PanelShellCardProps> = ({
                 type="button"
                 onClick={onMoveLeft}
                 aria-label="Move panel left"
-                className="hidden lg:inline-flex h-7 w-7 items-center justify-center rounded-lg border border-[#DED6C8] text-[#716B60] hover:text-[#3D3830] cursor-pointer"
+                className="hidden lg:inline-flex h-7 w-7 items-center justify-center rounded-lg border border-[#DED6C8] text-[#716B60] hover:text-[#3D3830] transition-colors motion-reduce:transition-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A]"
               >
                 <ChevronLeft className="h-3.5 w-3.5" />
               </button>
@@ -473,7 +495,7 @@ const PanelShellCard: React.FC<PanelShellCardProps> = ({
                 type="button"
                 onClick={onMoveRight}
                 aria-label="Move panel right"
-                className="hidden lg:inline-flex h-7 w-7 items-center justify-center rounded-lg border border-[#DED6C8] text-[#716B60] hover:text-[#3D3830] cursor-pointer"
+                className="hidden lg:inline-flex h-7 w-7 items-center justify-center rounded-lg border border-[#DED6C8] text-[#716B60] hover:text-[#3D3830] transition-colors motion-reduce:transition-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A]"
               >
                 <ChevronRight className="h-3.5 w-3.5" />
               </button>
@@ -485,7 +507,7 @@ const PanelShellCard: React.FC<PanelShellCardProps> = ({
               type="button"
               onClick={onToggleExpand}
               aria-label={isExpanded ? 'Restore panel size' : 'Expand full width'}
-              className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-[#DED6C8] text-[#716B60] hover:text-[#3D3830] cursor-pointer"
+              className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-[#DED6C8] text-[#716B60] hover:text-[#3D3830] transition-colors motion-reduce:transition-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A]"
             >
               {isExpanded ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
             </button>
@@ -496,7 +518,7 @@ const PanelShellCard: React.FC<PanelShellCardProps> = ({
               type="button"
               onClick={onClose}
               aria-label="Close panel"
-              className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-[#DED6C8] text-[#716B60] hover:text-[#9E4438] cursor-pointer"
+              className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-[#DED6C8] text-[#716B60] hover:text-[#9E4438] transition-colors motion-reduce:transition-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A]"
             >
               <X className="h-3.5 w-3.5" />
             </button>

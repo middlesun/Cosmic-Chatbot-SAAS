@@ -445,9 +445,9 @@ const EmbeddedChartExplorerInner: React.FC<InnerProps> = ({
   }, [activeInspectorRef, activeTab.pillarId, activeTab.viewId, effectiveViewDef, houseFrame, profileId, targetDate]);
 
   return (
-    <div className="relative flex h-full min-h-0 flex-col bg-[#FAF7F2] text-[#3D3830] overflow-x-hidden">
+    <div className="ci-cq relative flex h-full min-h-0 min-w-0 flex-col bg-[#FAF7F2] text-[#3D3830] overflow-x-hidden">
       {/* Header */}
-      <header className="shrink-0 border-b border-[#3D3830]/12 bg-[#F1ECE3]/90 backdrop-blur-md px-3.5 py-3 sm:px-5">
+      <header className="shrink-0 border-b border-[#3D3830]/12 bg-[#F1ECE3]/90 backdrop-blur-md ci-cq-explorer-header-pad">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0 flex-1 space-y-1">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] font-medium text-[#8B8275]">
@@ -464,7 +464,7 @@ const EmbeddedChartExplorerInner: React.FC<InnerProps> = ({
               <span>Deterministic · 0 AI calls</span>
             </div>
 
-            <h2 className="font-cc-display text-xl sm:text-2xl font-semibold tracking-tight text-[#3D3830] truncate">
+            <h2 className="font-cc-display ci-cq-title-xl font-semibold tracking-tight text-[#3D3830] truncate">
               {displayProfileName}
             </h2>
 
@@ -481,10 +481,10 @@ const EmbeddedChartExplorerInner: React.FC<InnerProps> = ({
             <Link
               to={fullWorkspaceHref}
               onClick={onClose}
-              className="min-h-[44px] sm:min-h-[36px] inline-flex items-center gap-1 rounded-xl border border-[#3D3830]/15 bg-[#FDFBF7] px-2.5 sm:px-3 py-1.5 text-[11px] font-medium text-[#3D3830] hover:border-[#B8965A] hover:bg-[#F1ECE3] transition-colors whitespace-nowrap"
+              className="ci-cq-link-btn inline-flex items-center gap-1 rounded-xl border border-[#3D3830]/15 bg-[#FDFBF7] py-1.5 text-[11px] font-medium text-[#3D3830] hover:border-[#B8965A] hover:bg-[#F1ECE3] transition-colors whitespace-nowrap"
             >
-              <span className="hidden sm:inline">Full Workspace</span>
-              <span className="sm:hidden">Full View</span>
+              <span className="ci-cq-hide-narrow">Full Workspace</span>
+              <span className="ci-cq-only-narrow">Full View</span>
               <ArrowUpRight className="h-3.5 w-3.5 text-[#8B7355] shrink-0" />
             </Link>
 
@@ -492,7 +492,7 @@ const EmbeddedChartExplorerInner: React.FC<InnerProps> = ({
               type="button"
               onClick={onClose}
               aria-label="Close Chart Explorer"
-              className="min-h-[44px] min-w-[44px] sm:min-h-[36px] sm:min-w-[36px] inline-flex items-center justify-center rounded-xl border border-[#3D3830]/15 bg-[#FDFBF7] text-[#5C5449] hover:text-[#3D3830] hover:bg-[#F1ECE3] transition-colors cursor-pointer"
+              className="ci-cq-close-btn inline-flex items-center justify-center rounded-xl border border-[#3D3830]/15 bg-[#FDFBF7] text-[#5C5449] hover:text-[#3D3830] hover:bg-[#F1ECE3] transition-colors cursor-pointer"
             >
               <X className="h-4 w-4" />
             </button>
@@ -500,11 +500,15 @@ const EmbeddedChartExplorerInner: React.FC<InnerProps> = ({
         </div>
 
         {/* House Frame Switcher + Sliding Segmented Section Tabs */}
-        <div className="mt-3 flex flex-col gap-2">
-          <div className="flex items-center justify-between gap-2 flex-wrap">
+        <div className="mt-3 flex flex-col gap-2 min-w-0">
+          <div className="flex items-center justify-between gap-2 flex-wrap min-w-0">
             <SlidingSegmentedControl
               size="sm"
               variant="card-pill"
+              shape="pill"
+              layout="scroll"
+              className="max-w-full"
+              ariaLabel="House calculation frame"
               activeId={houseFrame}
               onChange={(id) => setHouseFrame(id as ChartIntelligenceHouseFrame)}
               items={HOUSE_FRAME_OPTIONS.map((opt) => ({ id: opt.value, label: opt.label }))}
@@ -526,6 +530,10 @@ const EmbeddedChartExplorerInner: React.FC<InnerProps> = ({
           <SlidingSegmentedControl
             size="sm"
             variant="oat-bar"
+            shape="pill"
+            layout="scroll"
+            className="max-w-full"
+            ariaLabel="Chart Explorer sections"
             activeId={activeTab.id}
             onChange={(id) => {
               setActiveTabId(id);
@@ -537,7 +545,7 @@ const EmbeddedChartExplorerInner: React.FC<InnerProps> = ({
       </header>
 
       {/* Scrollable Body */}
-      <div className="flex-1 min-h-0 overflow-y-auto px-3.5 py-3.5 sm:px-5 sm:py-4 space-y-4">
+      <div className="flex-1 min-h-0 overflow-y-auto ci-cq-explorer-body-pad space-y-4">
         {versionMismatchNote && (
           <div className="flex items-start justify-between gap-2.5 rounded-2xl border border-[#B8965A]/35 bg-[#FDFBF7] px-3.5 py-2.5 text-xs text-[#5C5449]">
             <div className="flex items-start gap-2 min-w-0">
@@ -570,10 +578,14 @@ const EmbeddedChartExplorerInner: React.FC<InnerProps> = ({
 
         {isBirthChartTab ? (
           <div className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
               <SlidingSegmentedControl
                 size="sm"
                 variant="oat-bar"
+                shape="pill"
+                layout="scroll"
+                className="max-w-full"
+                ariaLabel="Birth chart display mode"
                 activeId={birthChartSubMode}
                 onChange={(id) => setBirthChartSubMode(id as 'analytical' | 'full')}
                 items={[
@@ -687,7 +699,7 @@ const EmbeddedChartExplorer: React.FC<EmbeddedChartExplorerProps> = ({
         className="fixed inset-0 bg-[#3D3830]/35 backdrop-blur-[1px] transition-opacity"
       />
 
-      <aside className="relative z-10 flex h-[100dvh] w-full max-w-full flex-col bg-[#FAF7F2] shadow-2xl md:h-full md:w-[680px] lg:w-[760px] xl:w-[840px] md:rounded-l-3xl md:border-l md:border-[#3D3830]/15 overflow-hidden">
+      <aside className="ci-workspace ci-cq relative z-10 flex h-[100dvh] w-full max-w-full min-w-0 flex-col bg-[#FAF7F2] shadow-2xl md:h-full md:w-[680px] lg:w-[760px] xl:w-[840px] md:rounded-l-3xl md:border-l md:border-[#3D3830]/15 overflow-hidden">
         <IntelligenceProvider initialProfileId={profileId}>
           <EmbeddedChartExplorerInner
             profileId={profileId}

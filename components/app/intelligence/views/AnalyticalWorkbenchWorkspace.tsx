@@ -327,27 +327,32 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
     const hRight = findHouse(rightHouse);
 
     return (
-      <div className="space-y-5">
+      <div className="ci-cq min-w-0 space-y-5">
         {quickNav}
 
-        <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-4 text-xs">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2 min-w-0">
+        <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] ci-cq-card-pad space-y-4 text-xs">
+          <div className="ci-cq-split-header">
+            <div className="ci-cq-split-header-main flex items-center gap-2 min-w-0">
               <GitCompareArrows className="h-4 w-4 text-[#B8965A] shrink-0" />
               <h2 className="ci-display text-[18px] font-semibold text-[#3D3830]">
                 Side-by-Side Entity Comparison &amp; Frame Overlay
               </h2>
             </div>
-            <SlidingSegmentedControl
-              items={[
-                { id: 'planets', label: 'Compare Planets' },
-                { id: 'houses', label: 'Compare Houses' },
-              ]}
-              activeId={compareKind}
-              onChange={(id) => setCompareKind(id as 'planets' | 'houses')}
-              size="sm"
-              variant="oat-bar"
-            />
+            <div className="ci-cq-split-header-actions shrink-0">
+              <SlidingSegmentedControl
+                items={[
+                  { id: 'planets', label: 'Compare Planets' },
+                  { id: 'houses', label: 'Compare Houses' },
+                ]}
+                activeId={compareKind}
+                onChange={(id) => setCompareKind(id as 'planets' | 'houses')}
+                size="sm"
+                variant="oat-bar"
+                layout="scroll"
+                shape="pill"
+                ariaLabel="Choose entity kind for comparison"
+              />
+            </div>
           </div>
 
           {comparedEntities.length > 0 && (
@@ -396,7 +401,7 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
             </div>
           )}
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="ci-cq-grid-2-list gap-3">
             <CustomSelect
               value={compareKind === 'planets' ? leftPlanet : leftHouse}
               onChange={(val) =>
@@ -474,7 +479,7 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
               };
 
               return (
-                <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-4 sm:p-5">
+                <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] ci-cq-card-pad">
                   <MultiaxisRadarChart
                     dimensionTag={bothNodes ? '7D NCI Overlay' : '5D PHI Overlay'}
                     title={`${String(pLeft.planet)} vs. ${String(pRight.planet)} — Overlaid Axis Comparison`}
@@ -487,7 +492,7 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
               );
             })()}
 
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
+            <div className="ci-cq-grid-2 gap-4 text-xs">
               {[pLeft, pRight].map((pl, slotIdx) => {
                 const name = pl ? String(pl.planet) : slotIdx === 0 ? leftPlanet : rightPlanet;
                 const pos = asRec(pl?.positions);
@@ -643,7 +648,7 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
             </div>
           </div>
         ) : (
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
+          <div className="ci-cq-grid-2 gap-4 text-xs">
             {[hLeft, hRight].map((hs, slotIdx) => {
               const num = hs ? String(hs.houseNumber) : slotIdx === 0 ? leftHouse : rightHouse;
               const sup = asArr<string>(hs?.supportingChannels);
@@ -784,12 +789,12 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
     });
 
     return (
-      <div className="space-y-5">
+      <div className="ci-cq min-w-0 space-y-5">
         {quickNav}
 
-        <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-4 text-xs">
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-            <div className="min-w-0 flex-1">
+        <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] ci-cq-card-pad space-y-4 text-xs">
+          <div className="ci-cq-split-header">
+            <div className="ci-cq-split-header-main">
               <h2 className="ci-display text-[18px] font-semibold text-[#3D3830]">
                 Provenance &amp; Rule Lineage Explorer ({traceItems.length} Entities)
               </h2>
@@ -800,7 +805,7 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
               </p>
             </div>
 
-            <div className="relative w-full md:w-64">
+            <div className="relative ci-cq-split-header-actions ci-cq-search-input">
               <Search className="h-3.5 w-3.5 text-[#8B8275] absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
@@ -827,10 +832,13 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
               }
               size="sm"
               variant="oat-bar"
+              layout="scroll"
+              shape="pill"
+              ariaLabel="Filter lineage trace entities by type"
             />
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div className="ci-cq-grid-2 gap-3">
             {traceItems.slice(0, 30).map((item) => (
               <button
                 key={item.id}
@@ -882,7 +890,7 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
             </button>
           </div>
 
-          <div className="flex flex-col sm:flex-row gap-2">
+          <div className="ci-cq-row-stack">
             <input
               type="text"
               value={bookmarkTitle}
@@ -923,7 +931,7 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
           </div>
 
           {bookmarks.length > 0 && (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div className="ci-cq-grid-2 gap-3">
               {bookmarks.map((bm) => (
                 <div
                   key={bm.id}
@@ -1040,11 +1048,11 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
     });
 
     return (
-      <div className="space-y-5">
+      <div className="ci-cq min-w-0 space-y-5">
         {quickNav}
 
         {/* Top Switchers: House Frame Overlay & Yoga Filter */}
-        <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-5 text-xs">
+        <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] ci-cq-card-pad space-y-5 text-xs">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
               <FlaskConical className="h-4 w-4 text-[#B8965A] shrink-0" />
@@ -1060,7 +1068,7 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
             <AvailabilityStateBadge state="provisional" label="Grounded Telemetry Workbench" compact />
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div className="ci-cq-grid-2 gap-4">
             {/* House Frame Sensitivity Switcher */}
             <div className="rounded-2xl border border-[#DED6C8] bg-[#F7F4EE] p-4 space-y-3">
               <div className="flex items-center justify-between gap-2">
@@ -1084,6 +1092,9 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
                 onChange={(id) => setHouseFrame(id as ChartIntelligenceHouseFrame)}
                 size="sm"
                 variant="oat-bar"
+                layout="scroll"
+                shape="pill"
+                ariaLabel="Switch experimental house frame overlay"
               />
               <p className="text-[11px] text-[#5C5449]">
                 {houseFrame === 'whole_sign'
@@ -1116,6 +1127,9 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
                 onChange={(id) => setStrictFilterPreview(id as 'comprehensive' | 'strict')}
                 size="sm"
                 variant="oat-bar"
+                layout="scroll"
+                shape="pill"
+                ariaLabel="Toggle strict versus comprehensive yoga qualification policy"
               />
               <p className="text-[11px] text-[#5C5449]">
                 {strictFilterPreview === 'strict'
@@ -1145,11 +1159,11 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
                   Open House Profiles →
                 </button>
               </div>
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[540px] border-collapse text-left text-[11.5px]">
+              <div className="ci-cq-table-scroll rounded-xl border border-[#DED6C8]/65">
+                <table className="w-full ci-cq-table-wide border-collapse text-left text-[11.5px]">
                   <thead>
                     <tr className="border-b border-[#DED6C8] text-[10.5px] uppercase tracking-wider text-[#8B8275]">
-                      <th className="py-2 pr-3 font-medium">Planet</th>
+                      <th className="py-2 pl-2.5 pr-3 font-medium ci-cq-sticky-col-head ci-cq-sticky-col-head-oat">Planet</th>
                       <th className="py-2 px-2 font-medium">Rashi &amp; Deg</th>
                       <th className={`py-2 px-2 font-medium ${houseFrame === 'whole_sign' ? 'text-[#3D3830]' : ''}`}>
                         Whole-Sign
@@ -1160,7 +1174,7 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
                       <th className={`py-2 px-2 font-medium ${houseFrame === 'placidus' ? 'text-[#3D3830]' : ''}`}>
                         KP Placidus
                       </th>
-                      <th className="py-2 pl-2 font-medium">Sensitivity Status</th>
+                      <th className="py-2 pl-2 pr-2.5 font-medium">Sensitivity Status</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#DED6C8]/60">
@@ -1172,7 +1186,7 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
                           !row.invariant ? 'bg-[#B8965A]/[0.08]' : ''
                         }`}
                       >
-                        <td className="py-2 pr-3 font-medium text-[#3D3830] whitespace-nowrap">
+                        <td className="py-2 pl-2.5 pr-3 font-medium text-[#3D3830] whitespace-nowrap ci-cq-sticky-col">
                           {GRAHA_SYMBOLS[row.planet] || ''} {row.planet}
                         </td>
                         <td className="py-2 px-2 ci-num tabular-nums text-[#5C5449] whitespace-nowrap">
@@ -1215,7 +1229,7 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
                   </span>
                 )}
               </div>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+              <div className="ci-cq-grid-2 gap-2.5">
                 {displayedYogas.map((y, idx) => {
                   const isStrict = y.strictViewQualificationState === 'qualified';
                   return (
@@ -1241,9 +1255,9 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
         </div>
 
         {/* Grounded q08 / QS01–06 Birth-Time & Methodological Sensitivity Scenarios */}
-        <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-4 text-xs">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div>
+        <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] ci-cq-card-pad space-y-4 text-xs">
+          <div className="ci-cq-split-header">
+            <div className="ci-cq-split-header-main">
               <h3 className="ci-display text-[18px] font-semibold text-[#3D3830]">
                 {isLabMode
                   ? 'Q08 / QS01–QS06 Structural & Birth-Time Sensitivity Scenarios'
@@ -1253,24 +1267,29 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
                 Deterministic what-if sensitivity scenarios tested against your chart—showing which placements stay invariant vs. shift under ±time offsets, node conventions, and Shadbala thresholds.
               </p>
             </div>
-            <SlidingSegmentedControl
-              items={[
-                { id: 'all', label: `All (${q08Scenarios.length})` },
-                { id: 'birth_time', label: 'Birth-Time' },
-                { id: 'methodological', label: 'Method & Thresholds' },
-              ]}
-              activeId={scenarioFilter}
-              onChange={(id) =>
-                setScenarioFilter(id as 'all' | 'birth_time' | 'methodological')
-              }
-              size="sm"
-              variant="oat-bar"
-            />
+            <div className="ci-cq-split-header-actions shrink-0">
+              <SlidingSegmentedControl
+                items={[
+                  { id: 'all', label: `All (${q08Scenarios.length})` },
+                  { id: 'birth_time', label: 'Birth-Time' },
+                  { id: 'methodological', label: 'Method & Thresholds' },
+                ]}
+                activeId={scenarioFilter}
+                onChange={(id) =>
+                  setScenarioFilter(id as 'all' | 'birth_time' | 'methodological')
+                }
+                size="sm"
+                variant="oat-bar"
+                layout="scroll"
+                shape="pill"
+                ariaLabel="Filter sensitivity scenarios by category"
+              />
+            </div>
           </div>
 
           {/* Mean vs True Node & Sun 6.5R vs 5.0R Parity Strip */}
           {(lunarNodes.length > 0 || sunPlanet) && (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div className="ci-cq-grid-2 gap-3">
               {lunarNodes.length > 0 && (() => {
                 const rahu = lunarNodes.find((n) => String(n.planet) === 'Rahu') || lunarNodes[0];
                 const mvt = asRec(rahu?.meanVsTrueSensitivity);
@@ -1327,7 +1346,7 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
           )}
 
           {filteredQ08Scenarios.length > 0 ? (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div className="ci-cq-grid-2 gap-3">
               {filteredQ08Scenarios.map((sc, idx) => {
                 const changes = asRec(sc.analyticalChanges);
                 const signCnt = countOrLen(changes.changedSignPlacements);
@@ -1431,7 +1450,7 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
               icon={SlidersHorizontal}
               defaultOpen
             >
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div className="ci-cq-grid-2 gap-3">
                 {methodRecords.map((rec, idx) => (
                   <div key={`mr-${idx}`} className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-3.5 space-y-1">
                     <div className="flex items-center justify-between gap-2">
@@ -1481,7 +1500,7 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
 
           {/* K08 Stress Tests & K06 Alternative Pathways */}
           {(stressScenarios.length > 0 || altPathways.length > 0) && (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
+            <div className="ci-cq-grid-2 gap-3 pt-1">
               {stressScenarios.map((sc, idx) => (
                 <div key={`st-${idx}`} className="rounded-2xl bg-[#F7F4EE] p-3.5 space-y-1">
                   <p className="font-semibold text-[#3D3830]">
@@ -1570,7 +1589,7 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
   };
 
   return (
-    <div className="space-y-5">
+    <div className="ci-cq min-w-0 space-y-5">
       {quickNav}
 
       <AvailabilityStateBanner
@@ -1583,7 +1602,7 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
         ]}
       />
 
-      <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-4 text-xs">
+      <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] ci-cq-card-pad space-y-4 text-xs">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
             <Bookmark className="h-4 w-4 text-[#B8965A] shrink-0" />
@@ -1601,7 +1620,7 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
           </button>
         </div>
 
-        <div className="flex flex-col sm:flex-row gap-2">
+        <div className="ci-cq-row-stack">
           <input
             type="text"
             value={bookmarkTitle}
@@ -1622,7 +1641,7 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
         {bookmarks.length === 0 ? (
           <p className="text-[#8B8275]">No browser bookmarks saved yet on this device.</p>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div className="ci-cq-grid-2 gap-3">
             {bookmarks.map((bm) => (
               <div
                 key={bm.id}

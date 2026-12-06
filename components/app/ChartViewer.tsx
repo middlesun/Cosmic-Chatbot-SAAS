@@ -750,7 +750,7 @@ const ChartViewer: React.FC<ChartViewerProps> = ({
           />
         )}
 
-        <div className="flex flex-wrap items-center gap-2 shrink-0 max-w-full">
+        <div className="flex flex-wrap items-center gap-2 min-w-0 max-w-full">
           <AstrologyModeToggle
             value={viewMode}
             onChange={setViewMode}

@@ -166,9 +166,9 @@ export const AvailabilityStateBanner: React.FC<AvailabilityStateBannerProps> = (
     <div
       role="status"
       style={spec.hatched ? HATCH_BG : undefined}
-      className={`rounded-2xl border p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${spec.bannerClass} ${className}`}
+      className={`ci-cq ci-cq-split-header rounded-2xl border p-4 ${spec.bannerClass} ${className}`}
     >
-      <div className="space-y-1 min-w-0">
+      <div className="ci-cq-split-header-main space-y-1 min-w-0">
         <div className="flex flex-wrap items-center gap-2">
           <span className="ci-num text-xs font-semibold">
             {spec.glyph}
@@ -188,14 +188,16 @@ export const AvailabilityStateBanner: React.FC<AvailabilityStateBannerProps> = (
       </div>
 
       {onRetry && (
-        <button
-          type="button"
-          onClick={onRetry}
-          className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-xl bg-[#25221E] px-3.5 py-1.5 text-xs font-medium text-[#FAF7F2] hover:bg-[#332E28] transition-colors cursor-pointer self-start sm:self-center"
-        >
-          <RefreshCw className="h-3.5 w-3.5" />
-          <span>{retryLabel}</span>
-        </button>
+        <div className="ci-cq-split-header-actions">
+          <button
+            type="button"
+            onClick={onRetry}
+            className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-xl bg-[#25221E] px-3.5 py-1.5 text-xs font-medium text-[#FAF7F2] hover:bg-[#332E28] transition-colors motion-reduce:transition-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A]"
+          >
+            <RefreshCw className="h-3.5 w-3.5" />
+            <span>{retryLabel}</span>
+          </button>
+        </div>
       )}
     </div>
   );

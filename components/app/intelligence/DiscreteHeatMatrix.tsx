@@ -1,6 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import { ArrowUpRight, Layers, Rows3, Grid3X3 } from 'lucide-react';
 import Tooltip from '../Tooltip';
+import { SlidingSegmentedControl } from './ui/SlidingSegmentedControl';
+import { useContainerBreakpoint } from './ui/useContainerBreakpoint';
 
 export interface HeatMatrixBadge {
   code: string;
@@ -120,11 +122,18 @@ const DiscreteHeatMatrix: React.FC<DiscreteHeatMatrixProps> = ({
   onLayerChange,
   selectedCellKey: controlledSelectedKey,
 }) => {
+  const { ref: containerRef, width: containerWidth } = useContainerBreakpoint<HTMLDivElement>(
+    undefined,
+    { trackWidth: true }
+  );
+
   const [hovered, setHovered] = useState<{ rowKey: string; colKey: string } | null>(null);
   const [internalLayer, setInternalLayer] = useState<string>('all');
   const [internalSelectedKey, setInternalSelectedKey] = useState<string | null>(null);
-  const [mobileRowKey, setMobileRowKey] = useState<string>(rowHeaders[0]?.key || '');
-  const [mobileViewMode, setMobileViewMode] = useState<'focus' | 'grid'>('focus');
+  const [focusAxis, setFocusAxis] = useState<'row' | 'col'>('row');
+  const [focusRowKey, setFocusRowKey] = useState<string>(rowHeaders[0]?.key || '');
+  const [focusColKey, setFocusColKey] = useState<string>(colHeaders[0]?.key || '');
+  const [userViewMode, setUserViewMode] = useState<'focus' | 'grid' | null>(null);
 
   const activeLayer = controlledLayer !== undefined ? controlledLayer : internalLayer;
   const selectedKey =
@@ -153,10 +162,19 @@ const DiscreteHeatMatrix: React.FC<DiscreteHeatMatrixProps> = ({
     return map;
   }, [cells]);
 
-  const effectiveMobileRowKey =
-    rowHeaders.some((r) => r.key === mobileRowKey)
-      ? mobileRowKey
+  const effectiveFocusRowKey =
+    rowHeaders.some((r) => r.key === focusRowKey)
+      ? focusRowKey
       : rowHeaders[0]?.key || '';
+  const effectiveFocusColKey =
+    colHeaders.some((c) => c.key === focusColKey)
+      ? focusColKey
+      : colHeaders[0]?.key || '';
+
+  const isNarrowMatrix = containerWidth > 0 && containerWidth < 580;
+  const effectiveViewMode: 'focus' | 'grid' = !isNarrowMatrix
+    ? 'grid'
+    : userViewMode ?? 'focus';
 
   const minColWidth = colHeaders.length >= 10 ? 44 : 52;
 
@@ -176,11 +194,19 @@ const DiscreteHeatMatrix: React.FC<DiscreteHeatMatrixProps> = ({
     onCellClick?.(cell);
   };
 
+  const focusEntities = focusAxis === 'row' ? rowHeaders : colHeaders;
+  const effectiveFocusEntityKey =
+    focusAxis === 'row' ? effectiveFocusRowKey : effectiveFocusColKey;
+  const inspectionPeers = focusAxis === 'row' ? colHeaders : rowHeaders;
+
   return (
-    <div className="border-t border-b border-[#DED6C8] bg-[#FDFBF7] py-3 space-y-3">
-      {(title || subtitle || showLegend || showLayerToggle) && (
-        <div className="flex flex-wrap items-start justify-between gap-3 px-1">
-          <div className="space-y-0.5">
+    <div
+      ref={containerRef}
+      className="ci-cq min-w-0 max-w-full border-t border-b border-[#DED6C8] bg-[#FDFBF7] py-3 space-y-3"
+    >
+      {(title || subtitle || showLegend || showLayerToggle || (isNarrowMatrix && rowHeaders.length > 0)) && (
+        <div className="ci-cq-split-header px-1" data-align="start">
+          <div className="ci-cq-split-header-main space-y-0.5 min-w-0">
             {title && (
               <h4 className="ci-display text-[17px] font-semibold tracking-tight text-[#302E29]">
                 {title}
@@ -189,35 +215,23 @@ const DiscreteHeatMatrix: React.FC<DiscreteHeatMatrixProps> = ({
             {subtitle && <p className="text-[11.5px] text-[#716B60]">{subtitle}</p>}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="ci-cq-split-header-actions flex flex-wrap items-center gap-2.5 max-w-full min-w-0">
             {showLayerToggle && (
-              <div
-                role="tablist"
-                aria-label="Relationship layer filter"
-                className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-[#DED6C8] bg-[#F7F4EE] p-1"
-              >
-                <span className="inline-flex items-center gap-1 px-1.5 text-[10px] font-semibold uppercase tracking-wider text-[#716B60]">
-                  <Layers className="w-3 h-3" />
-                </span>
-                {layerOptions.map((opt) => {
-                  const isActive = activeLayer === opt.id;
-                  return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      role="tab"
-                      aria-selected={isActive}
-                      onClick={() => handleLayerSelect(opt.id)}
-                      className={`min-h-[32px] rounded-lg px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer ${
-                        isActive
-                          ? 'bg-[#25221E] text-[#FAF7F2]'
-                          : 'text-[#5C5449] hover:text-[#3D3830]'
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  );
-                })}
+              <div className="inline-flex items-center gap-1.5 max-w-full min-w-0">
+                <Layers className="w-3.5 h-3.5 text-[#716B60] shrink-0" aria-hidden="true" />
+                <SlidingSegmentedControl
+                  size="sm"
+                  variant="oat-bar"
+                  shape="pill"
+                  layout="scroll"
+                  ariaLabel="Relationship layer filter"
+                  activeId={activeLayer}
+                  onChange={handleLayerSelect}
+                  items={layerOptions.map((opt) => ({
+                    id: opt.id,
+                    label: opt.label,
+                  }))}
+                />
               </div>
             )}
 
@@ -268,68 +282,74 @@ const DiscreteHeatMatrix: React.FC<DiscreteHeatMatrixProps> = ({
         </div>
       )}
 
-      {/* < 640px Mobile Mode Controls & Row-Focus Selector */}
-      {rowHeaders.length > 0 && (
-        <div className="sm:hidden space-y-2.5 px-1">
-          <div className="flex items-center justify-between gap-2">
-            <span className="ci-num tabular-nums text-[10px] uppercase tracking-wider text-[#8B8275]">
-              Mobile View
-            </span>
-            <div className="inline-flex rounded-lg border border-[#3D3830]/14 bg-[#F7F4EE] p-0.5">
-              <button
-                type="button"
-                onClick={() => setMobileViewMode('focus')}
-                className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 min-h-[36px] text-[11px] font-medium cursor-pointer ${
-                  mobileViewMode === 'focus'
-                    ? 'bg-[#25221E] text-[#FAF7F2]'
-                    : 'text-[#5C5449]'
-                }`}
-              >
-                <Rows3 className="w-3.5 h-3.5" />
-                Row Focus
-              </button>
-              <button
-                type="button"
-                onClick={() => setMobileViewMode('grid')}
-                className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 min-h-[36px] text-[11px] font-medium cursor-pointer ${
-                  mobileViewMode === 'grid'
-                    ? 'bg-[#25221E] text-[#FAF7F2]'
-                    : 'text-[#5C5449]'
-                }`}
-              >
-                <Grid3X3 className="w-3.5 h-3.5" />
-                Full Grid
-              </button>
-            </div>
+      {/* < 580px Container Mode Controls & Entity Focus Inspector (Row or Column) */}
+      {isNarrowMatrix && rowHeaders.length > 0 && colHeaders.length > 0 && (
+        <div className="space-y-2.5 px-1">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <SlidingSegmentedControl
+              size="sm"
+              variant="oat-bar"
+              shape="pill"
+              layout="scroll"
+              ariaLabel="Matrix display mode"
+              activeId={effectiveViewMode}
+              onChange={(id) => setUserViewMode(id as 'focus' | 'grid')}
+              items={[
+                { id: 'focus', label: 'Entity Focus', icon: Rows3 },
+                { id: 'grid', label: 'Full Matrix', icon: Grid3X3 },
+              ]}
+            />
+
+            {effectiveViewMode === 'focus' && (
+              <SlidingSegmentedControl
+                size="sm"
+                variant="card-pill"
+                shape="pill"
+                layout="scroll"
+                ariaLabel="Focus axis"
+                activeId={focusAxis}
+                onChange={(id) => setFocusAxis(id as 'row' | 'col')}
+                items={[
+                  { id: 'row', label: cornerLabel || 'Rows' },
+                  { id: 'col', label: 'Columns' },
+                ]}
+              />
+            )}
           </div>
 
-          {mobileViewMode === 'focus' && (
+          {effectiveViewMode === 'focus' && (
             <div className="space-y-2">
-              <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-                {rowHeaders.map((row) => {
-                  const isFocused = row.key === effectiveMobileRowKey;
+              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1 max-w-full">
+                {focusEntities.map((entity) => {
+                  const isFocused = entity.key === effectiveFocusEntityKey;
                   return (
                     <button
-                      key={row.key}
+                      key={entity.key}
                       type="button"
-                      onClick={() => setMobileRowKey(row.key)}
-                      className={`shrink-0 min-h-[44px] rounded-xl border px-3 py-1.5 text-xs font-medium cursor-pointer transition-colors ${
+                      onClick={() =>
+                        focusAxis === 'row'
+                          ? setFocusRowKey(entity.key)
+                          : setFocusColKey(entity.key)
+                      }
+                      className={`shrink-0 min-h-[40px] rounded-xl border px-3 py-1.5 text-xs font-medium cursor-pointer transition-colors ${
                         isFocused
                           ? 'bg-[#25221E] border-[#25221E] text-[#FAF7F2]'
-                          : 'bg-[#FAF7F2] border-[#3D3830]/14 text-[#3D3830]'
+                          : 'bg-[#FAF7F2] border-[#3D3830]/14 text-[#3D3830] hover:border-[#B8965A]'
                       }`}
                     >
-                      {row.label}
+                      {entity.label}
                     </button>
                   );
                 })}
               </div>
 
-              <div className="divide-y divide-[#DED6C8] border border-[#DED6C8] rounded-xl bg-[#FAF7F2]">
-                {colHeaders.map((col) => {
-                  const cell = cellMap.get(`${effectiveMobileRowKey}::${col.key}`) || {
-                    rowKey: effectiveMobileRowKey,
-                    colKey: col.key,
+              <div className="divide-y divide-[#DED6C8] border border-[#DED6C8] rounded-xl bg-[#FAF7F2] overflow-hidden">
+                {inspectionPeers.map((peer) => {
+                  const rowKey = focusAxis === 'row' ? effectiveFocusRowKey : peer.key;
+                  const colKey = focusAxis === 'row' ? peer.key : effectiveFocusColKey;
+                  const cell = cellMap.get(`${rowKey}::${colKey}`) || {
+                    rowKey,
+                    colKey,
                     value: null,
                     polarity: 'neutral' as const,
                   };
@@ -344,19 +364,19 @@ const DiscreteHeatMatrix: React.FC<DiscreteHeatMatrixProps> = ({
 
                   return (
                     <button
-                      key={col.key}
+                      key={peer.key}
                       type="button"
                       onClick={() => handleCellActivate(cell)}
-                      className={`w-full min-h-[44px] px-3 py-2 flex items-center justify-between gap-2 text-left transition-colors cursor-pointer ${
+                      className={`w-full min-h-[44px] px-3 py-2 flex items-center justify-between gap-2.5 text-left transition-colors cursor-pointer ${
                         isSelected ? 'bg-[#EBE5DA]' : 'hover:bg-[#F7F4EE]'
                       }`}
                     >
-                      <div className="min-w-0">
+                      <div className="min-w-0 flex-1">
                         <span className="text-xs font-semibold text-[#302E29]">
-                          {col.label}
+                          {peer.label}
                         </span>
                         {cell.tooltip && (
-                          <p className="text-[10.5px] text-[#716B60] truncate max-w-[210px]">
+                          <p className="text-[10.5px] text-[#716B60] leading-snug break-words">
                             {cell.tooltip}
                           </p>
                         )}
@@ -410,47 +430,44 @@ const DiscreteHeatMatrix: React.FC<DiscreteHeatMatrixProps> = ({
         </div>
       )}
 
-      {/* Full Responsive Matrix Grid (Always visible on >=640px, optional toggle on <640px) */}
-      <div
-        className={`overflow-x-auto ${
-          mobileViewMode === 'focus' ? 'hidden sm:block' : 'block'
-        }`}
-      >
-        <div
-          className="inline-grid gap-px bg-[#DED6C8] border border-[#DED6C8] rounded-xl overflow-hidden min-w-full"
-          style={{
-            gridTemplateColumns: `minmax(120px, auto) repeat(${colHeaders.length}, minmax(${minColWidth}px, 1fr))`,
-          }}
-        >
-          {/* Corner cell */}
-          <div className="bg-[#F7F4EE] px-2.5 py-2 text-[10px] font-semibold uppercase tracking-wider text-[#716B60] sticky left-0 z-20">
-            {cornerLabel}
-          </div>
-          {colHeaders.map((col) => {
-            const colActive = hovered?.colKey === col.key;
-            return (
-              <div
-                key={col.key}
-                className={`px-1.5 py-2 text-center ci-num tabular-nums text-[10px] font-semibold truncate transition-colors ${
-                  colActive ? 'bg-[#F1ECE3] text-[#3D3830]' : 'bg-[#F7F4EE] text-[#5C5449]'
-                }`}
-              >
-                {col.label}
-              </div>
-            );
-          })}
-
-          {rowHeaders.map((row) => {
-            const rowActive = hovered?.rowKey === row.key;
-            return (
-              <React.Fragment key={row.key}>
+      {/* Full Responsive Matrix Grid (Always visible >=580px, 1-tap toggleable <580px) */}
+      {effectiveViewMode === 'grid' && (
+        <div className="ci-cq-table-scroll rounded-xl border border-[#DED6C8]">
+          <div
+            className="inline-grid gap-px bg-[#DED6C8] min-w-full"
+            style={{
+              gridTemplateColumns: `minmax(108px, auto) repeat(${colHeaders.length}, minmax(${minColWidth}px, 1fr))`,
+            }}
+          >
+            {/* Corner cell */}
+            <div className="bg-[#F7F4EE] px-2.5 py-2 text-[10px] font-semibold uppercase tracking-wider text-[#716B60] sticky left-0 z-20 ci-cq-sticky-col-edge">
+              {cornerLabel}
+            </div>
+            {colHeaders.map((col) => {
+              const colActive = hovered?.colKey === col.key;
+              return (
                 <div
-                  className={`px-2.5 py-2 text-xs font-medium sticky left-0 z-10 flex items-center truncate transition-colors border-r border-[#DED6C8]/60 ${
-                    rowActive ? 'bg-[#E9DDC7] text-[#302E29]' : 'bg-[#FDFBF7] text-[#302E29]'
+                  key={col.key}
+                  className={`px-1.5 py-2 text-center ci-num tabular-nums text-[10px] font-semibold truncate transition-colors ${
+                    colActive ? 'bg-[#F1ECE3] text-[#3D3830]' : 'bg-[#F7F4EE] text-[#5C5449]'
                   }`}
                 >
-                  {row.label}
+                  {col.label}
                 </div>
+              );
+            })}
+
+            {rowHeaders.map((row) => {
+              const rowActive = hovered?.rowKey === row.key;
+              return (
+                <React.Fragment key={row.key}>
+                  <div
+                    className={`px-2.5 py-2 text-xs font-medium sticky left-0 z-10 flex items-center truncate transition-colors ci-cq-sticky-col-edge ${
+                      rowActive ? 'bg-[#E9DDC7] text-[#302E29]' : 'bg-[#FDFBF7] text-[#302E29]'
+                    }`}
+                  >
+                    {row.label}
+                  </div>
                 {colHeaders.map((col) => {
                   const cell = cellMap.get(`${row.key}::${col.key}`) || {
                     rowKey: row.key,
@@ -546,8 +563,9 @@ const DiscreteHeatMatrix: React.FC<DiscreteHeatMatrixProps> = ({
               </React.Fragment>
             );
           })}
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 };

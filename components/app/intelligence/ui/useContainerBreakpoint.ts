@@ -102,15 +102,27 @@ function subscribeElementWidth(el: Element, cb: ResizeCallback): () => void {
 
 export interface UseContainerBreakpointOptions {
   defaultTier?: ContainerTier;
+  /** Enable pixel-rounded container width reporting for custom dual-mode breakpoints (e.g. 560/580/620px). */
+  trackWidth?: boolean;
 }
 
 export interface UseContainerBreakpointResult<T extends HTMLElement = HTMLDivElement> {
   ref: RefObject<T | null>;
   tier: ContainerTier;
+  /** Rounded inline width in px (accurate when trackWidth: true, otherwise tier threshold estimate). */
+  width: number;
   isCompact: boolean;
   isNarrowOrBelow: boolean;
   isAtLeast: (minTier: ContainerTier) => boolean;
 }
+
+const DEFAULT_TIER_WIDTH: Record<ContainerTier, number> = {
+  compact: 320,
+  narrow: 440,
+  medium: 640,
+  wide: 880,
+  expanded: 1120,
+};
 
 export function useContainerBreakpoint<T extends HTMLElement = HTMLDivElement>(
   externalRef?: RefObject<T | null>,
@@ -119,30 +131,41 @@ export function useContainerBreakpoint<T extends HTMLElement = HTMLDivElement>(
   const internalRef = useRef<T | null>(null);
   const targetRef = externalRef ?? internalRef;
   const defaultTier = options?.defaultTier ?? 'wide';
+  const trackWidth = Boolean(options?.trackWidth);
 
   const [tier, setTier] = useState<ContainerTier>(defaultTier);
+  const [width, setWidth] = useState<number>(DEFAULT_TIER_WIDTH[defaultTier]);
   const lastTierRef = useRef<ContainerTier>(defaultTier);
+  const lastWidthRef = useRef<number>(DEFAULT_TIER_WIDTH[defaultTier]);
 
   useEffect(() => {
     const el = targetRef.current;
     if (!el) return;
 
-    const applyWidth = (width: number) => {
-      if (!Number.isFinite(width) || width <= 0) return;
-      const nextTier = resolveContainerTier(width);
+    const applyWidth = (nextRawWidth: number) => {
+      if (!Number.isFinite(nextRawWidth) || nextRawWidth <= 0) return;
+      const nextTier = resolveContainerTier(nextRawWidth);
       if (nextTier !== lastTierRef.current) {
         lastTierRef.current = nextTier;
         setTier(nextTier);
+      }
+      if (trackWidth) {
+        const rounded = Math.round(nextRawWidth);
+        if (Math.abs(rounded - lastWidthRef.current) >= 4) {
+          lastWidthRef.current = rounded;
+          setWidth(rounded);
+        }
       }
     };
 
     applyWidth(el.getBoundingClientRect().width);
     return subscribeElementWidth(el, applyWidth);
-  }, [targetRef]);
+  }, [targetRef, trackWidth]);
 
   return {
     ref: targetRef,
     tier,
+    width: trackWidth ? width : DEFAULT_TIER_WIDTH[tier],
     isCompact: tier === 'compact',
     isNarrowOrBelow: tier === 'compact' || tier === 'narrow',
     isAtLeast: (minTier: ContainerTier) => isTierAtLeast(tier, minTier),

@@ -383,10 +383,10 @@ export const ExperimentalModelSandboxView: React.FC<{
   ];
 
   return (
-    <div className="space-y-6">
+    <div className="ci-cq min-w-0 space-y-6">
       {/* Quarantined Admin Laboratory Header Banner */}
-      <div className="rounded-3xl border border-dashed border-[#5D3A58]/60 bg-[#F6EEF4] p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 text-xs text-[#5D3A58]">
-        <div className="space-y-1.5">
+      <div className="rounded-3xl border border-dashed border-[#5D3A58]/60 bg-[#F6EEF4] ci-cq-card-pad ci-cq-split-header text-xs text-[#5D3A58]">
+        <div className="ci-cq-split-header-main space-y-1.5">
           <div className="flex flex-wrap items-center gap-2">
             <LabExpTag label="EXP SANDBOX" />
             <span className="font-semibold uppercase tracking-wider text-[11px]">
@@ -400,25 +400,27 @@ export const ExperimentalModelSandboxView: React.FC<{
             <code className="ci-num">empiricalStatus = not_validated</code>).
           </p>
         </div>
-        <EpistemicBadgeInline category="experimental" labelOverride="EXP · NOT VALIDATED" />
+        <div className="ci-cq-split-header-actions shrink-0">
+          <EpistemicBadgeInline category="experimental" labelOverride="EXP · NOT VALIDATED" />
+        </div>
       </div>
 
       {/* 1. Interactive Deterministic Sensitivity Simulator */}
-      <section className="rounded-3xl border border-dashed border-[#5D3A58]/45 bg-[#FDFBF7] p-5 space-y-5">
+      <section className="rounded-3xl border border-dashed border-[#5D3A58]/45 bg-[#FDFBF7] ci-cq-card-pad space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#3D3830]/10 pb-3">
-          <div className="flex items-center gap-2">
-            <SlidersHorizontal className="h-4 w-4 text-[#5D3A58]" />
-            <h3 className="ci-display text-2xl font-medium text-[#3D3830]">
+          <div className="flex items-center gap-2 min-w-0">
+            <SlidersHorizontal className="h-4 w-4 text-[#5D3A58] shrink-0" />
+            <h3 className="ci-display ci-cq-title-xl font-medium text-[#3D3830]">
               Interactive Weight &amp; Parameter Sensitivity Simulator
             </h3>
           </div>
           <LabExpTag label="LIVE VECTOR PROBE" />
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <div className="ci-cq-grid-2 gap-5">
           {/* PHI 5D Probe */}
-          <div className="rounded-2xl border border-[#3D3830]/12 bg-[#FAF7F2] p-4 space-y-3.5 text-xs">
-            <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="rounded-2xl border border-[#3D3830]/12 bg-[#FAF7F2] p-4 space-y-3.5 text-xs min-w-0">
+            <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
               <span className="font-semibold text-[#3D3830]">PHI_C3_HYB50 vs PHI_C5_FLRHYB Probe</span>
               <SlidingSegmentedControl
                 items={SANDBOX_PLANETS.map((pl) => ({ id: pl, label: pl.slice(0, 3) }))}
@@ -426,6 +428,10 @@ export const ExperimentalModelSandboxView: React.FC<{
                 onChange={setSelectedPlanet}
                 size="sm"
                 variant="oat-bar"
+                layout="scroll"
+                shape="pill"
+                ariaLabel="Select planet for PHI sensitivity probe"
+                className="max-w-full"
               />
             </div>
 
@@ -460,6 +466,10 @@ export const ExperimentalModelSandboxView: React.FC<{
                   onChange={(id) => setDebilFloor(id === '0.05' ? 0.05 : 0)}
                   size="sm"
                   variant="oat-bar"
+                  layout="scroll"
+                  shape="pill"
+                  ariaLabel="OAR-02 debilitation floor"
+                  className="max-w-full"
                 />
               </div>
 
@@ -474,6 +484,10 @@ export const ExperimentalModelSandboxView: React.FC<{
                   onChange={(id) => setPhD03Mode(id as 'baseline' | 'strict')}
                   size="sm"
                   variant="oat-bar"
+                  layout="scroll"
+                  shape="pill"
+                  ariaLabel="OAR-03 combustion heuristic"
+                  className="max-w-full"
                 />
               </div>
             </div>
@@ -516,6 +530,10 @@ export const ExperimentalModelSandboxView: React.FC<{
                   onChange={(id) => setAhiPreset(id as 'A' | 'B')}
                   size="sm"
                   variant="oat-bar"
+                  layout="scroll"
+                  shape="pill"
+                  ariaLabel="OAR-09 core weight preset"
+                  className="max-w-full"
                 />
               </div>
 
@@ -541,6 +559,10 @@ export const ExperimentalModelSandboxView: React.FC<{
                   onChange={(id) => setHouseScheme(id as 'non_overlap' | 'comb_6040')}
                   size="sm"
                   variant="oat-bar"
+                  layout="scroll"
+                  shape="pill"
+                  ariaLabel="OAR-08 house strength formula"
+                  className="max-w-full"
                 />
               </div>
             </div>
@@ -584,15 +606,15 @@ export const ExperimentalModelSandboxView: React.FC<{
             caption="Experimental PHI_C3_HYB50, PHI_C5_FLRHYB, and PAI Auth/Inf side-by-side with Canonical: null."
           />
           {evaluation?.nciNodes && evaluation.nciNodes.length > 0 && (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 text-xs">
+            <div className="ci-cq-grid-2 gap-3.5 text-xs">
               {evaluation.nciNodes.map((n) => (
                 <div
                   key={n.node}
                   onClick={() => onInspectEntity(n.entityRef)}
-                  className="rounded-2xl border border-dashed border-[#5D3A58]/45 bg-[#F6EEF4]/60 p-4 flex items-center justify-between gap-3 cursor-pointer hover:border-[#5D3A58]"
+                  className="rounded-2xl border border-dashed border-[#5D3A58]/45 bg-[#F6EEF4]/60 p-4 ci-cq-row-stack cursor-pointer hover:border-[#5D3A58]"
                 >
-                  <div className="space-y-0.5">
-                    <div className="flex items-center gap-2">
+                  <div className="space-y-0.5 min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
                       <span className="font-medium text-[#3D3830]">{n.node}</span>
                       <LabExpTag label="NCI_A08_VECTOR_ONLY" />
                     </div>
@@ -635,8 +657,8 @@ export const ExperimentalModelSandboxView: React.FC<{
 
       {/* 4. YSI & DSI Summary Cards */}
       {evaluation && (evaluation.ysiByConfig.length > 0 || evaluation.dsiByConfig.length > 0) && (
-        <section className="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
-          <div className="rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] p-5 space-y-3">
+        <section className="ci-cq-grid-2 gap-4 text-xs">
+          <div className="rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] ci-cq-card-pad space-y-3 min-w-0">
             <div className="flex items-center justify-between gap-2">
               <h4 className="ci-display text-xl font-medium text-[#3D3830]">
                 YSI_GATED_HYB50 Evaluations ({evaluation.ysiByConfig.length})
@@ -664,7 +686,7 @@ export const ExperimentalModelSandboxView: React.FC<{
             </div>
           </div>
 
-          <div className="rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] p-5 space-y-3">
+          <div className="rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] ci-cq-card-pad space-y-3 min-w-0">
             <div className="flex items-center justify-between gap-2">
               <h4 className="ci-display text-xl font-medium text-[#3D3830]">
                 DSI_A06_BOUNDED Evaluations ({evaluation.dsiByConfig.length})
@@ -707,14 +729,14 @@ export const ExperimentalModelSandboxView: React.FC<{
             </h3>
             <LabExpTag label="AUDIT SUITE" />
           </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 text-xs">
+          <div className="ci-cq-grid-2 gap-3.5 text-xs">
             {zeroVsNullAudits.map((audit) => (
               <div
                 key={audit.auditId}
                 className="rounded-2xl border border-[#3D3830]/12 bg-[#FDFBF7] p-4 space-y-2"
               >
                 <div className="flex items-start justify-between gap-2">
-                  <div className="space-y-0.5">
+                  <div className="space-y-0.5 min-w-0">
                     <span className="ci-num text-[10px] font-medium text-[#5D3A58]">
                       {audit.auditId} · {audit.family}
                     </span>
@@ -753,16 +775,20 @@ export const ExperimentalModelSandboxView: React.FC<{
       {/* 6. Full DEV08-A Experimental Register Table */}
       <section className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="ci-display text-2xl font-medium text-[#3D3830]">
+          <h3 className="ci-display ci-cq-title-xl font-medium text-[#3D3830]">
             DEV08-A Experimental Mathematical Model Register ({filteredModels.length})
           </h3>
-          <div className="max-w-full">
+          <div className="max-w-full min-w-0">
             <SlidingSegmentedControl
               items={FAMILY_FILTERS.map((f) => ({ id: f.id, label: f.label }))}
               activeId={familyFilter}
               onChange={setFamilyFilter}
               size="sm"
               variant="oat-bar"
+              layout="scroll"
+              shape="pill"
+              ariaLabel="Filter DEV08-A register by model family"
+              className="max-w-full"
             />
           </div>
         </div>

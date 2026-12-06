@@ -75,7 +75,7 @@ const ModificationLedgerView: React.FC<ModificationLedgerViewProps> = ({
   ] as const;
   if (entries.length === 0) {
     return (
-      <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-5 text-center space-y-2">
+      <div className="ci-cq min-w-0 rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-5 text-center space-y-2">
         <AvailabilityStateBadge state="evaluated_absent" label="No Modification Rules Triggered" />
         <p className="text-xs text-[#716B60]">{emptyMessage}</p>
       </div>
@@ -83,7 +83,7 @@ const ModificationLedgerView: React.FC<ModificationLedgerViewProps> = ({
   }
 
   return (
-    <div className="space-y-4">
+    <div className="ci-cq min-w-0 space-y-4">
       {entries.map((entry) => {
         const mechTone =
           entry.mechanismType === 'I05_cancellation'
@@ -104,7 +104,7 @@ const ModificationLedgerView: React.FC<ModificationLedgerViewProps> = ({
         return (
           <div
             key={entry.id}
-            className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-4 sm:p-5 space-y-3.5"
+            className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] ci-cq-card-pad space-y-3.5"
           >
             {/* Header Row */}
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DED6C8]/80 pb-3">
@@ -171,11 +171,11 @@ const ModificationLedgerView: React.FC<ModificationLedgerViewProps> = ({
 
             {/* 5-Stage Modification Stepper */}
             <div
-              className={`grid gap-2.5 ${
+              className={
                 compact
-                  ? 'grid-cols-1'
-                  : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-5'
-              }`}
+                  ? 'grid grid-cols-1 gap-2.5'
+                  : 'ci-cq-grid-5-steps gap-2.5'
+              }
             >
               {/* 01 Original Condition */}
               <div className="rounded-xl border border-dashed border-[#C47C6E]/55 bg-[#F7F4EE] p-3.5 flex flex-col gap-1.5">
@@ -183,7 +183,7 @@ const ModificationLedgerView: React.FC<ModificationLedgerViewProps> = ({
                   <span className="ci-num tabular-nums text-[#9E4438]">
                     {stepLabels[0].num}
                   </span>
-                  {!compact && <ArrowRight className="hidden lg:block h-3 w-3 text-[#C9C3B8]" />}
+                  {!compact && <ArrowRight className="ci-cq-show-960 h-3 w-3 text-[#C9C3B8]" />}
                 </div>
                 <p className="text-[12px] font-semibold text-[#3D3830] leading-snug">
                   {stepLabels[0].label}
@@ -217,7 +217,7 @@ const ModificationLedgerView: React.FC<ModificationLedgerViewProps> = ({
                   >
                     {stepLabels[1].num}
                   </span>
-                  {!compact && <ArrowRight className="hidden lg:block h-3 w-3 text-[#C9C3B8]" />}
+                  {!compact && <ArrowRight className="ci-cq-show-960 h-3 w-3 text-[#C9C3B8]" />}
                 </div>
                 <p className="text-[12px] font-semibold text-[#302E29] leading-snug">
                   {stepLabels[1].label}
@@ -261,7 +261,7 @@ const ModificationLedgerView: React.FC<ModificationLedgerViewProps> = ({
                   >
                     {stepLabels[2].num}
                   </span>
-                  {!compact && <ArrowRight className="hidden lg:block h-3 w-3 text-[#C9C3B8]" />}
+                  {!compact && <ArrowRight className="ci-cq-show-960 h-3 w-3 text-[#C9C3B8]" />}
                 </div>
                 <p className="text-[12px] font-semibold text-[#302E29] leading-snug">
                   {stepLabels[2].label}
@@ -293,7 +293,7 @@ const ModificationLedgerView: React.FC<ModificationLedgerViewProps> = ({
                   <span className="ci-num tabular-nums text-[#9E4438]">
                     {stepLabels[3].num}
                   </span>
-                  {!compact && <ArrowRight className="hidden lg:block h-3 w-3 text-[#C9C3B8]" />}
+                  {!compact && <ArrowRight className="ci-cq-show-960 h-3 w-3 text-[#C9C3B8]" />}
                 </div>
                 <p className="text-[12px] font-semibold text-[#302E29] leading-snug">
                   {stepLabels[3].label}

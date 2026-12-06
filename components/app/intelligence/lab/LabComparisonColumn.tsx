@@ -148,8 +148,8 @@ export const LabAscendantOverlayStrip: React.FC<{
   onInspectOar: (entityRef: string) => void;
 }> = ({ ahiPresetA, ahiPresetB, oar09Delta, oarPins, blockedReason, onInspectOar }) => {
   return (
-    <div className="rounded-2xl border border-dashed border-[#5D3A58]/55 bg-[#F6EEF4] p-4 flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs text-[#5D3A58]">
-      <div className="space-y-1.5 min-w-0 flex-1">
+    <div className="rounded-2xl border border-dashed border-[#5D3A58]/55 bg-[#F6EEF4] p-4 ci-cq-split-header text-xs text-[#5D3A58]">
+      <div className="ci-cq-split-header-main space-y-1.5 min-w-0">
         <div className="flex flex-wrap items-center gap-2">
           <LabExpTag label="EXP AHI_HIER_CHYB_7030" />
           <span className="font-semibold">Admin Laboratory Overlay (Unapproved)</span>
@@ -169,7 +169,9 @@ export const LabAscendantOverlayStrip: React.FC<{
           </p>
         )}
       </div>
-      <LabOarPinList oarIds={oarPins} onInspectOar={onInspectOar} compact={false} />
+      <div className="ci-cq-split-header-actions shrink-0">
+        <LabOarPinList oarIds={oarPins} onInspectOar={onInspectOar} compact={false} />
+      </div>
     </div>
   );
 };

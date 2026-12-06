@@ -356,38 +356,55 @@ const IntelligenceHeaderBar: React.FC<IntelligenceHeaderBarProps> = ({
                   </span>
                 </button>
 
-                {/* Quick Save / Save As when Workstation mode is active */}
+                {/* Quick Save / Save As / Save Workspace when Workstation mode is active */}
                 {isWorkstationMode && (
                   <div className="flex items-center gap-1.5">
-                    {activeWorkspaceId && !isPreviewMode && (
+                    {activeWorkspaceId && !isPreviewMode ? (
+                      <>
+                        <button
+                          type="button"
+                          disabled={savingWorkspace || (!isWorkspaceDirty && !quickSavedPulse)}
+                          onClick={() => void handleQuickSave()}
+                          className={`flex-1 inline-flex min-h-[36px] items-center justify-center gap-1.5 rounded-xl border px-2.5 text-xs font-bold transition-colors motion-reduce:transition-none cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
+                            quickSavedPulse
+                              ? 'border-[#2D6A4F]/40 bg-[#2D6A4F]/12 text-[#2D6A4F]'
+                              : isWorkspaceDirty
+                              ? 'border-[#B8965A]/60 bg-[#E9DDC7]/60 text-[#3D3830]'
+                              : 'border-[#DED6C8] bg-[#FAF7F2] text-[#716B60]'
+                          }`}
+                        >
+                          {quickSavedPulse ? <Check className="h-3.5 w-3.5" /> : <Save className="h-3.5 w-3.5" />}
+                          <span>{quickSavedPulse ? 'Saved' : 'Save'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMobileOptionsOpen(false);
+                            openWorkspacesModal('save-as');
+                          }}
+                          className="flex-1 inline-flex min-h-[36px] items-center justify-center gap-1.5 rounded-xl border border-[#DED6C8] bg-[#FAF7F2] px-2.5 text-xs font-bold text-[#302E29] hover:border-[#A68B5E] transition-colors motion-reduce:transition-none cursor-pointer"
+                        >
+                          <Save className="h-3.5 w-3.5 text-[#716B60]" />
+                          <span>Save As</span>
+                        </button>
+                      </>
+                    ) : (
                       <button
                         type="button"
-                        disabled={savingWorkspace || (!isWorkspaceDirty && !quickSavedPulse)}
-                        onClick={() => void handleQuickSave()}
-                        className={`flex-1 inline-flex min-h-[36px] items-center justify-center gap-1.5 rounded-xl border px-2.5 text-xs font-semibold transition-colors motion-reduce:transition-none cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
-                          quickSavedPulse
-                            ? 'border-[#2D6A4F]/40 bg-[#2D6A4F]/12 text-[#2D6A4F]'
-                            : isWorkspaceDirty
-                            ? 'border-[#B8965A]/60 bg-[#E9DDC7]/60 text-[#3D3830]'
-                            : 'border-[#DED6C8] bg-[#FAF7F2] text-[#716B60]'
+                        onClick={() => {
+                          setMobileOptionsOpen(false);
+                          openWorkspacesModal('save-as');
+                        }}
+                        className={`flex-1 inline-flex min-h-[36px] items-center justify-center gap-1.5 rounded-xl border px-3 text-xs font-bold transition-colors motion-reduce:transition-none cursor-pointer ${
+                          isWorkspaceDirty && !isPreviewMode
+                            ? 'border-[#B8965A]/75 bg-[#E9DDC7]/65 text-[#3D3830]'
+                            : 'border-[#DED6C8] bg-[#FAF7F2] text-[#302E29] hover:border-[#A68B5E]'
                         }`}
                       >
-                        {quickSavedPulse ? <Check className="h-3.5 w-3.5" /> : <Save className="h-3.5 w-3.5" />}
-                        <span>{quickSavedPulse ? 'Saved' : 'Save'}</span>
+                        <Save className="h-3.5 w-3.5 text-[#B8965A]" />
+                        <span>Save Workspace</span>
                       </button>
                     )}
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setMobileOptionsOpen(false);
-                        openWorkspacesModal('save-as');
-                      }}
-                      className="flex-1 inline-flex min-h-[36px] items-center justify-center gap-1.5 rounded-xl border border-[#DED6C8] bg-[#FAF7F2] px-2.5 text-xs font-medium text-[#302E29] hover:border-[#A68B5E] transition-colors motion-reduce:transition-none cursor-pointer"
-                    >
-                      <Save className="h-3.5 w-3.5 text-[#716B60]" />
-                      <span>Save As</span>
-                    </button>
                   </div>
                 )}
 
@@ -490,59 +507,79 @@ const IntelligenceHeaderBar: React.FC<IntelligenceHeaderBarProps> = ({
               </button>
             </Tooltip>
 
-            {/* Quick Save / Save As when Workstation mode is active */}
+            {/* Quick Save / Save As / Save Workspace when Workstation mode is active */}
             {isWorkstationMode && (
               <div className="inline-flex items-center gap-1">
-                {activeWorkspaceId && !isPreviewMode && (
+                {activeWorkspaceId && !isPreviewMode ? (
+                  <>
+                    <Tooltip
+                      content={
+                        isWorkspaceDirty
+                          ? `Save changes to "${activeWorkspaceName}"`
+                          : `"${activeWorkspaceName}" is saved`
+                      }
+                      placement="bottom"
+                    >
+                      <button
+                        type="button"
+                        disabled={savingWorkspace || (!isWorkspaceDirty && !quickSavedPulse)}
+                        onClick={() => void handleQuickSave()}
+                        className={`inline-flex min-h-[38px] items-center gap-1 rounded-xl border px-2.5 text-xs font-bold transition-colors motion-reduce:transition-none cursor-pointer whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] ${
+                          quickSavedPulse
+                            ? 'border-[#2D6A4F]/40 bg-[#2D6A4F]/12 text-[#2D6A4F]'
+                            : isWorkspaceDirty
+                            ? 'border-[#B8965A]/60 bg-[#E9DDC7]/60 text-[#3D3830] hover:bg-[#E9DDC7]'
+                            : 'border-[#DED6C8] bg-[#FDFBF7] text-[#716B60]'
+                        }`}
+                      >
+                        {quickSavedPulse ? (
+                          <Check className="h-3.5 w-3.5" />
+                        ) : (
+                          <Save className="h-3.5 w-3.5" />
+                        )}
+                        <span className="hidden md:inline">
+                          {quickSavedPulse ? 'Saved' : 'Save'}
+                        </span>
+                      </button>
+                    </Tooltip>
+
+                    <Tooltip
+                      content={`Save current canvas as a new workspace (${savedWorkspaces.length}/${savedWorkspacesLimit})`}
+                      placement="bottom"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => openWorkspacesModal('save-as')}
+                        className="inline-flex min-h-[38px] items-center gap-1 rounded-xl border border-[#DED6C8] bg-[#FDFBF7] px-2.5 text-xs font-bold text-[#302E29] hover:border-[#A68B5E] transition-colors motion-reduce:transition-none cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A]"
+                      >
+                        <Save className="h-3.5 w-3.5 text-[#716B60]" />
+                        <span>Save As</span>
+                      </button>
+                    </Tooltip>
+                  </>
+                ) : (
                   <Tooltip
                     content={
-                      isWorkspaceDirty
-                        ? `Save changes to "${activeWorkspaceName}"`
-                        : `"${activeWorkspaceName}" is saved`
+                      isPreviewMode
+                        ? 'Sign in to save custom layouts'
+                        : `Name and save this workspace (${savedWorkspaces.length}/${savedWorkspacesLimit})`
                     }
                     placement="bottom"
                   >
                     <button
                       type="button"
-                      disabled={savingWorkspace || (!isWorkspaceDirty && !quickSavedPulse)}
-                      onClick={() => void handleQuickSave()}
-                      className={`inline-flex min-h-[38px] items-center gap-1 rounded-xl border px-2.5 text-xs font-semibold transition-colors motion-reduce:transition-none cursor-pointer whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] ${
-                        quickSavedPulse
-                          ? 'border-[#2D6A4F]/40 bg-[#2D6A4F]/12 text-[#2D6A4F]'
-                          : isWorkspaceDirty
-                          ? 'border-[#B8965A]/60 bg-[#E9DDC7]/60 text-[#3D3830] hover:bg-[#E9DDC7]'
-                          : 'border-[#DED6C8] bg-[#FDFBF7] text-[#716B60]'
+                      onClick={() => openWorkspacesModal('save-as')}
+                      className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border px-3 text-xs font-bold transition-colors motion-reduce:transition-none cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] ${
+                        isWorkspaceDirty && !isPreviewMode
+                          ? 'border-[#B8965A]/75 bg-[#E9DDC7]/65 text-[#3D3830] hover:bg-[#E9DDC7]'
+                          : 'border-[#DED6C8] bg-[#FDFBF7] text-[#302E29] hover:border-[#A68B5E]'
                       }`}
                     >
-                      {quickSavedPulse ? (
-                        <Check className="h-3.5 w-3.5" />
-                      ) : (
-                        <Save className="h-3.5 w-3.5" />
-                      )}
-                      <span className="hidden md:inline">
-                        {quickSavedPulse ? 'Saved' : 'Save'}
-                      </span>
+                      <Save className="h-3.5 w-3.5 text-[#B8965A]" />
+                      <span>Save Workspace</span>
                     </button>
                   </Tooltip>
                 )}
-
-                <Tooltip
-                  content={
-                    isPreviewMode
-                      ? 'Sign in to save custom layouts'
-                      : `Save current canvas as a new workspace (${savedWorkspaces.length}/${savedWorkspacesLimit})`
-                  }
-                  placement="bottom"
-                >
-                  <button
-                    type="button"
-                    onClick={() => openWorkspacesModal('save-as')}
-                    className="inline-flex min-h-[38px] items-center gap-1 rounded-xl border border-[#DED6C8] bg-[#FDFBF7] px-2.5 text-xs font-medium text-[#302E29] hover:border-[#A68B5E] transition-colors motion-reduce:transition-none cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A]"
-                  >
-                    <Save className="h-3.5 w-3.5 text-[#716B60]" />
-                    <span>Save As</span>
-                  </button>
-                </Tooltip>
               </div>
             )}
 

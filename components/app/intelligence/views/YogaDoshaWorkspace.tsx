@@ -19,8 +19,10 @@ import DiscreteHeatMatrix, {
 } from '../DiscreteHeatMatrix';
 import { useIntelligence } from '../IntelligenceContext';
 import { CI_SEMANTIC_PILLS } from '../intelligenceDesignTokens';
+import { AdaptiveSplitHeader } from '../ui/AdaptiveSplitHeader';
 import { BentoAccordion } from '../ui/BentoAccordion';
 import { SlidingSegmentedControl } from '../ui/SlidingSegmentedControl';
+import { useContainerBreakpoint } from '../ui/useContainerBreakpoint';
 import { LabConfigOverlayBadge } from '../lab/LabComparisonColumn';
 import ModificationLedgerView, { type ModificationFlowEntry } from '../ModificationLedgerView';
 import MultiClockSwimlane, {
@@ -155,6 +157,8 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
   const [yogaViewMode, setYogaViewMode] = useState<'bento' | 'table'>('bento');
   const [mobileKundliOpen, setMobileKundliOpen] = useState<boolean>(true);
   const [expandedUnresolvedId, setExpandedUnresolvedId] = useState<string | null>(null);
+  const { ref: containerRef, isAtLeast } = useContainerBreakpoint<HTMLDivElement>();
+  const isWideContainer = isAtLeast('wide');
 
   const isModSlice =
     viewId === 'modifications' ||
@@ -538,9 +542,9 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
     const unresolvedCirs = asArr(conflictsData.cirRecords).filter((c) => Boolean(c.unresolved));
 
     return (
-      <div className="rounded-2xl border border-[#C47C6E]/60 bg-[#FDFBF7] p-4 sm:p-5 space-y-3 text-xs">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DED6C8] pb-2.5">
-          <div>
+      <div className="rounded-2xl border border-[#C47C6E]/60 bg-[#FDFBF7] ci-cq-card-pad space-y-3 text-xs">
+        <div className="ci-cq-split-header border-b border-[#DED6C8] pb-2.5">
+          <div className="ci-cq-split-header-main">
             <p className="ci-num tabular-nums text-[10px] uppercase tracking-wider text-[#9E4438]">
               Unresolved Conditions &amp; Epistemic Caveats
             </p>
@@ -548,7 +552,7 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
               {String(targetDosha.name)}
             </h4>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="ci-cq-split-header-actions">
             <button
               type="button"
               onClick={() => onNavigateView('evidence', 'conflict-reconciliation')}
@@ -566,7 +570,7 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="ci-cq-grid-2 gap-4">
           <div className="space-y-1.5">
             <p className="font-semibold text-[#9E4438]">Condition Limitations ({lims.length})</p>
             {lims.length === 0 ? (
@@ -603,6 +607,7 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
     );
   };
 
+  const renderView = (): React.ReactNode => {
   // ── A. MODIFICATIONS / CANCELLATION, MITIGATION & RESIDUAL LEDGER ────────────
   if (isModSlice) {
     const pmlEntries = buildPmlEntries(modData);
@@ -651,26 +656,30 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
 
         {isDoshaCategory && doshaEntries.length > 0 && (
           <div className="space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="ci-display text-[18px] font-semibold text-[#3D3830]">
+            <div className="ci-cq-split-header">
+              <h3 className="ci-cq-split-header-main ci-display text-[18px] font-semibold text-[#3D3830]">
                 Dosha Cancellation, Compensation &amp; Reconciled Residuals ({doshaEntries.length})
               </h3>
-              <button
-                type="button"
-                onClick={() => setMobileKundliOpen((v) => !v)}
-                className="lg:hidden inline-flex min-h-[34px] items-center gap-1.5 rounded-xl border border-[#DED6C8] bg-[#FDFBF7] px-2.5 py-1 text-[11px] font-medium text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
-              >
-                <Compass className="h-3.5 w-3.5 text-[#B8965A]" />
-                <span>{mobileKundliOpen ? 'Hide Kundli' : 'Show Kundli'}</span>
-                <ChevronDown
-                  className={`h-3 w-3 text-[#8B8275] transition-transform ${
-                    mobileKundliOpen ? 'rotate-180' : ''
-                  }`}
-                />
-              </button>
+              {!isWideContainer && (
+                <div className="ci-cq-split-header-actions">
+                  <button
+                    type="button"
+                    onClick={() => setMobileKundliOpen((v) => !v)}
+                    className="inline-flex min-h-[34px] items-center gap-1.5 rounded-xl border border-[#DED6C8] bg-[#FDFBF7] px-2.5 py-1 text-[11px] font-medium text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
+                  >
+                    <Compass className="h-3.5 w-3.5 text-[#B8965A]" />
+                    <span>{mobileKundliOpen ? 'Hide Kundli' : 'Show Kundli'}</span>
+                    <ChevronDown
+                      className={`h-3 w-3 text-[#8B8275] transition-transform ${
+                        mobileKundliOpen ? 'rotate-180' : ''
+                      }`}
+                    />
+                  </button>
+                </div>
+              )}
             </div>
             {renderUnresolvedPanel()}
-            <div className="grid grid-cols-1 lg:grid-cols-[1.12fr_minmax(320px,0.88fr)] gap-4 items-start">
+            <div className={isWideContainer ? 'ci-cq-grid-2-asym gap-4 items-start' : 'grid grid-cols-1 gap-4 items-start'}>
               <ModificationLedgerView
                 entries={doshaEntries}
                 isLabMode={lab}
@@ -682,18 +691,20 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
                   onInspectEntity(ref);
                 }}
               />
-              <div className={mobileKundliOpen ? 'block lg:sticky lg:top-20' : 'hidden lg:block lg:sticky lg:top-20'}>
-                <AnalyticalKundliPanel
-                  initialLens="yogas-doshas"
-                  allowedLenses={['yogas-doshas', 'divisional-reinforcement', 'standard']}
-                  defaultSelectedYogaDoshaId={activeModDoshaId}
-                  hoveredYogaDoshaId={hoveredConfigId}
-                  hideInternalYogaDoshaPicker
-                  compact
-                  title="Dosha & Mitigation Chart Spotlight"
-                  onInspectEntity={onInspectEntity}
-                />
-              </div>
+              {(isWideContainer || mobileKundliOpen) && (
+                <div className={isWideContainer ? 'ci-cq-sticky-side' : ''}>
+                  <AnalyticalKundliPanel
+                    initialLens="yogas-doshas"
+                    allowedLenses={['yogas-doshas', 'divisional-reinforcement', 'standard']}
+                    defaultSelectedYogaDoshaId={activeModDoshaId}
+                    hoveredYogaDoshaId={hoveredConfigId}
+                    hideInternalYogaDoshaPicker
+                    compact
+                    title="Dosha & Mitigation Chart Spotlight"
+                    onInspectEntity={onInspectEntity}
+                  />
+                </div>
+              )}
             </div>
           </div>
         )}
@@ -978,7 +989,7 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
                 return (
                   <div
                     key={String(cl.clusterId || idx)}
-                    className="py-3.5 first:pt-1 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                    className="py-3.5 first:pt-1 ci-cq-row-stack"
                   >
                     <div className="space-y-1 min-w-0 flex-1">
                       <span className="ci-num tabular-nums text-[10.5px] uppercase text-[#8B6D34]">
@@ -1085,42 +1096,47 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
         {quickNav}
 
         {/* Level-1 Warm Obsidian Observatory Dosha Residual Summary Band */}
-        <section className="rounded-3xl bg-gradient-to-br from-[#25221E] to-[#2F2B26] text-[#F4EFE6] border border-[#3D3830]/20 p-5 sm:p-6 space-y-4">
-          <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#F4EFE6]/12 pb-4">
-            <div className="space-y-1">
-              <p className="ci-num tabular-nums text-[10.5px] uppercase tracking-[0.14em] text-[#B8965A]">
+        <section className="rounded-3xl bg-gradient-to-br from-[#25221E] to-[#2F2B26] text-[#F4EFE6] border border-[#3D3830]/20 ci-cq-card-pad space-y-4">
+          <AdaptiveSplitHeader
+            align="start"
+            className="border-b border-[#F4EFE6]/12 pb-4"
+            eyebrow={
+              <span className="ci-num tabular-nums text-[10.5px] uppercase tracking-[0.14em] text-[#B8965A]">
                 {lab
                   ? 'Three-Valued Dosha Ledger · Pre-Modification Baseline Preserved'
                   : 'Dosha Severity, Mitigation & Reconciled Residuals'}
-              </p>
-              <h2 className="ci-display text-[22px] sm:text-[25px] font-semibold text-[#F4EFE6]">
+              </span>
+            }
+            title={
+              <h2 className="ci-display ci-cq-text-hero font-semibold text-[#F4EFE6]">
                 01 Original Condition → I05 / I06 Mitigation → 02 Reconciled Residual
               </h2>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              {primaryDosha && (
+            }
+            actions={
+              <>
+                {primaryDosha && (
+                  <button
+                    type="button"
+                    onClick={() => onInspectEntity(String(primaryDosha.entityRef))}
+                    className="min-h-[40px] inline-flex items-center gap-1.5 rounded-xl border border-[#F4EFE6]/25 px-3.5 py-1.5 text-xs font-medium text-[#F4EFE6] hover:border-[#B8965A] cursor-pointer"
+                  >
+                    <span>Evidence Lineage</span>
+                    <ArrowUpRight className="h-3.5 w-3.5 text-[#B8965A]" />
+                  </button>
+                )}
                 <button
                   type="button"
-                  onClick={() => onInspectEntity(String(primaryDosha.entityRef))}
-                  className="min-h-[40px] inline-flex items-center gap-1.5 rounded-xl border border-[#F4EFE6]/25 px-3.5 py-1.5 text-xs font-medium text-[#F4EFE6] hover:border-[#B8965A] cursor-pointer"
+                  onClick={() => onNavigateView('evidence', 'conflict-reconciliation')}
+                  className="min-h-[40px] inline-flex items-center gap-1.5 rounded-xl bg-[#B8965A] px-3.5 py-1.5 text-xs font-semibold text-[#25221E] hover:bg-[#C9A86B] cursor-pointer"
                 >
-                  <span>Evidence Lineage</span>
-                  <ArrowUpRight className="h-3.5 w-3.5 text-[#B8965A]" />
+                  <span>Unresolved Conditions ({totalUnresolvedCount})</span>
+                  <ArrowUpRight className="h-3.5 w-3.5" />
                 </button>
-              )}
-              <button
-                type="button"
-                onClick={() => onNavigateView('evidence', 'conflict-reconciliation')}
-                className="min-h-[40px] inline-flex items-center gap-1.5 rounded-xl bg-[#B8965A] px-3.5 py-1.5 text-xs font-semibold text-[#25221E] hover:bg-[#C9A86B] cursor-pointer"
-              >
-                <span>Unresolved Conditions ({totalUnresolvedCount})</span>
-                <ArrowUpRight className="h-3.5 w-3.5" />
-              </button>
-            </div>
-          </div>
+              </>
+            }
+          />
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
+          <div className="ci-cq-grid-4-kpi gap-3">
             <div className="rounded-xl border border-[#F4EFE6]/10 bg-[#332E28]/60 px-3.5 py-2.5 space-y-1">
               <p className="ci-num tabular-nums text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
                 Doshas Evaluated
@@ -1157,49 +1173,56 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
         </section>
 
         {/* Qualification Filter */}
-        <div className="flex flex-wrap items-center justify-between gap-2.5">
-          <SlidingSegmentedControl
-            size="sm"
-            variant="oat-bar"
-            activeId={qualFilter}
-            onChange={(id) =>
-              setQualFilter(id as 'all' | 'qualified' | 'conditional' | 'negated')
-            }
-            items={[
-              { id: 'all', label: `All (${doshas.length})` },
-              {
-                id: 'qualified',
-                label: `Qualified (${qualifiedDoshaCount})`,
-              },
-              {
-                id: 'conditional',
-                label: `Partial / Modified (${
-                  doshas.filter((d) => classifyQualification(d) === 'conditional').length
-                })`,
-              },
-              {
-                id: 'negated',
-                label: `Mitigated / Negated (${
-                  doshas.filter((d) => classifyQualification(d) === 'negated').length
-                })`,
-              },
-            ]}
-          />
+        <div className="ci-cq-split-header">
+          <div className="ci-cq-split-header-main">
+            <SlidingSegmentedControl
+              size="sm"
+              variant="oat-bar"
+              shape="pill"
+              layout="scroll"
+              ariaLabel="Filter Dosha qualification state"
+              activeId={qualFilter}
+              onChange={(id) =>
+                setQualFilter(id as 'all' | 'qualified' | 'conditional' | 'negated')
+              }
+              items={[
+                { id: 'all', label: `All (${doshas.length})` },
+                {
+                  id: 'qualified',
+                  label: `Qualified (${qualifiedDoshaCount})`,
+                },
+                {
+                  id: 'conditional',
+                  label: `Partial / Modified (${
+                    doshas.filter((d) => classifyQualification(d) === 'conditional').length
+                  })`,
+                },
+                {
+                  id: 'negated',
+                  label: `Mitigated / Negated (${
+                    doshas.filter((d) => classifyQualification(d) === 'negated').length
+                  })`,
+                },
+              ]}
+            />
+          </div>
 
-          <div className="flex items-center gap-2 ml-auto">
-            <button
-              type="button"
-              onClick={() => setMobileKundliOpen((v) => !v)}
-              className="lg:hidden inline-flex min-h-[34px] items-center gap-1.5 rounded-xl border border-[#DED6C8] bg-[#FDFBF7] px-2.5 py-1 text-[11px] font-medium text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
-            >
-              <Compass className="h-3.5 w-3.5 text-[#B8965A]" />
-              <span>{mobileKundliOpen ? 'Hide Kundli' : 'Show Kundli'}</span>
-              <ChevronDown
-                className={`h-3 w-3 text-[#8B8275] transition-transform ${
-                  mobileKundliOpen ? 'rotate-180' : ''
-                }`}
-              />
-            </button>
+          <div className="ci-cq-split-header-actions">
+            {!isWideContainer && (
+              <button
+                type="button"
+                onClick={() => setMobileKundliOpen((v) => !v)}
+                className="inline-flex min-h-[34px] items-center gap-1.5 rounded-xl border border-[#DED6C8] bg-[#FDFBF7] px-2.5 py-1 text-[11px] font-medium text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
+              >
+                <Compass className="h-3.5 w-3.5 text-[#B8965A]" />
+                <span>{mobileKundliOpen ? 'Hide Kundli' : 'Show Kundli'}</span>
+                <ChevronDown
+                  className={`h-3 w-3 text-[#8B8275] transition-transform ${
+                    mobileKundliOpen ? 'rotate-180' : ''
+                  }`}
+                />
+              </button>
+            )}
             <button
               type="button"
               onClick={() => onNavigateView('yogas', 'qualified-yoga-inventory')}
@@ -1221,7 +1244,7 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
             </p>
           </div>
         ) : (
-          <div className="grid grid-cols-1 lg:grid-cols-[1.15fr_minmax(320px,0.85fr)] gap-4 items-start">
+          <div className={isWideContainer ? 'ci-cq-grid-2-asym gap-4 items-start' : 'grid grid-cols-1 gap-4 items-start'}>
             {/* Left/Main: Interactive Dosha Bento Master Cards + ModificationLedgerView */}
             <div className="space-y-4">
               <div className="space-y-3">
@@ -1303,7 +1326,7 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
 
                       {/* Dual-Bar Original vs Residual Preserved */}
                       {(origRatio != null || resRatio != null) && (
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-0.5">
+                        <div className="ci-cq-grid-2-compact gap-3 pt-0.5">
                           <div className="space-y-1">
                             <div className="flex items-center justify-between text-[11px]">
                               <span className="text-[#8B8275]">01 Original Baseline</span>
@@ -1461,18 +1484,20 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
             </div>
 
             {/* Right/Anchored: Sticky Interactive Kundli Spotlight */}
-            <div className={mobileKundliOpen ? 'block lg:sticky lg:top-20' : 'hidden lg:block lg:sticky lg:top-20'}>
-              <AnalyticalKundliPanel
-                initialLens="yogas-doshas"
-                allowedLenses={['yogas-doshas', 'divisional-reinforcement', 'standard']}
-                defaultSelectedYogaDoshaId={activeDoshaId}
-                hoveredYogaDoshaId={hoveredConfigId}
-                hideInternalYogaDoshaPicker
-                compact
-                title="Dosha & Mitigation Chart Spotlight"
-                onInspectEntity={onInspectEntity}
-              />
-            </div>
+            {(isWideContainer || mobileKundliOpen) && (
+              <div className={isWideContainer ? 'ci-cq-sticky-side' : ''}>
+                <AnalyticalKundliPanel
+                  initialLens="yogas-doshas"
+                  allowedLenses={['yogas-doshas', 'divisional-reinforcement', 'standard']}
+                  defaultSelectedYogaDoshaId={activeDoshaId}
+                  hoveredYogaDoshaId={hoveredConfigId}
+                  hideInternalYogaDoshaPicker
+                  compact
+                  title="Dosha & Mitigation Chart Spotlight"
+                  onInspectEntity={onInspectEntity}
+                />
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -1509,7 +1534,7 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
       sticky: true,
       sortValue: (r) => String(r.name),
       render: (r) => (
-        <div className="min-w-[165px]">
+        <div className="min-w-0 max-w-[210px]">
           <p className="font-semibold text-[#3D3830] leading-snug">{String(r.name)}</p>
           <p className="text-[10.5px] text-[#8B8275] capitalize">
             {humanize(r.category)} · {humanize(r.purityClass)}
@@ -1629,30 +1654,35 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
       {quickNav}
 
       {/* Level-1 Warm Obsidian Observatory Yoga Summary Header */}
-      <section className="rounded-3xl bg-gradient-to-br from-[#25221E] to-[#2F2B26] text-[#F4EFE6] border border-[#3D3830]/20 p-5 sm:p-6 space-y-4">
-        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#F4EFE6]/12 pb-4">
-          <div className="space-y-1">
-            <p className="ci-num tabular-nums text-[10.5px] uppercase tracking-[0.14em] text-[#B8965A]">
+      <section className="rounded-3xl bg-gradient-to-br from-[#25221E] to-[#2F2B26] text-[#F4EFE6] border border-[#3D3830]/20 ci-cq-card-pad space-y-4">
+        <AdaptiveSplitHeader
+          align="start"
+          className="border-b border-[#F4EFE6]/12 pb-4"
+          eyebrow={
+            <span className="ci-num tabular-nums text-[10.5px] uppercase tracking-[0.14em] text-[#B8965A]">
               {lab
                 ? 'Three-Valued Yoga Qualification · Shared Cluster Audit'
                 : 'Yoga Qualification, Potency & Shared Participants'}
-            </p>
-            <h2 className="ci-display text-[22px] sm:text-[25px] font-semibold text-[#F4EFE6]">
+            </span>
+          }
+          title={
+            <h2 className="ci-display ci-cq-text-hero font-semibold text-[#F4EFE6]">
               Yoga Master-Detail Bento &amp; Chart Spotlight
             </h2>
-          </div>
+          }
+          actions={
+            <button
+              type="button"
+              onClick={() => onNavigateView('doshas', 'dosha-inventory')}
+              className="min-h-[40px] inline-flex items-center gap-1.5 rounded-xl border border-[#F4EFE6]/25 bg-[#332E28]/80 px-3.5 py-1.5 text-xs font-medium text-[#F4EFE6] hover:border-[#B8965A] cursor-pointer"
+            >
+              <span>Independent Dosha Trace ({doshas.length})</span>
+              <ArrowUpRight className="h-3.5 w-3.5 text-[#E28A7E]" />
+            </button>
+          }
+        />
 
-          <button
-            type="button"
-            onClick={() => onNavigateView('doshas', 'dosha-inventory')}
-            className="min-h-[40px] inline-flex items-center gap-1.5 rounded-xl border border-[#F4EFE6]/25 bg-[#332E28]/80 px-3.5 py-1.5 text-xs font-medium text-[#F4EFE6] hover:border-[#B8965A] cursor-pointer"
-          >
-            <span>Independent Dosha Trace ({doshas.length})</span>
-            <ArrowUpRight className="h-3.5 w-3.5 text-[#E28A7E]" />
-          </button>
-        </div>
-
-        <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 sm:gap-4">
+        <div className="ci-cq-grid-5-kpi gap-3">
           <div className="rounded-xl border border-[#F4EFE6]/10 bg-[#332E28]/60 px-3.5 py-2.5 space-y-1">
             <p className="ci-num tabular-nums text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
               Evaluated
@@ -1685,7 +1715,7 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
               {negatedCount}
             </p>
           </div>
-          <div className="rounded-xl border border-[#F4EFE6]/10 bg-[#332E28]/60 px-3.5 py-2.5 space-y-1 col-span-2 sm:col-span-1">
+          <div className="rounded-xl border border-[#F4EFE6]/10 bg-[#332E28]/60 px-3.5 py-2.5 space-y-1">
             <p className="ci-num tabular-nums text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
               Overlap Clusters
             </p>
@@ -1697,40 +1727,50 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
       </section>
 
       {/* Qualification Filter & Bento / Table Switcher */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5">
-        <SlidingSegmentedControl
-          size="sm"
-          variant="oat-bar"
-          activeId={qualFilter}
-          onChange={(id) =>
-            setQualFilter(id as 'all' | 'qualified' | 'conditional' | 'negated')
-          }
-          items={[
-            { id: 'all', label: `All (${yogas.length})` },
-            { id: 'qualified', label: `Qualified (${qualifiedCount})` },
-            { id: 'conditional', label: `Partial (${conditionalCount})` },
-            { id: 'negated', label: `Negated (${negatedCount})` },
-          ]}
-        />
+      <div className="ci-cq-split-header">
+        <div className="ci-cq-split-header-main">
+          <SlidingSegmentedControl
+            size="sm"
+            variant="oat-bar"
+            shape="pill"
+            layout="scroll"
+            ariaLabel="Filter Yoga qualification state"
+            activeId={qualFilter}
+            onChange={(id) =>
+              setQualFilter(id as 'all' | 'qualified' | 'conditional' | 'negated')
+            }
+            items={[
+              { id: 'all', label: `All (${yogas.length})` },
+              { id: 'qualified', label: `Qualified (${qualifiedCount})` },
+              { id: 'conditional', label: `Partial (${conditionalCount})` },
+              { id: 'negated', label: `Negated (${negatedCount})` },
+            ]}
+          />
+        </div>
 
-        <div className="flex flex-wrap items-center gap-2 ml-auto">
-          <button
-            type="button"
-            onClick={() => setMobileKundliOpen((v) => !v)}
-            className="lg:hidden inline-flex min-h-[34px] items-center gap-1.5 rounded-xl border border-[#DED6C8] bg-[#FDFBF7] px-2.5 py-1 text-[11px] font-medium text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
-          >
-            <Compass className="h-3.5 w-3.5 text-[#B8965A]" />
-            <span>{mobileKundliOpen ? 'Hide Kundli' : 'Show Kundli'}</span>
-            <ChevronDown
-              className={`h-3 w-3 text-[#8B8275] transition-transform ${
-                mobileKundliOpen ? 'rotate-180' : ''
-              }`}
-            />
-          </button>
+        <div className="ci-cq-split-header-actions">
+          {!isWideContainer && (
+            <button
+              type="button"
+              onClick={() => setMobileKundliOpen((v) => !v)}
+              className="inline-flex min-h-[34px] items-center gap-1.5 rounded-xl border border-[#DED6C8] bg-[#FDFBF7] px-2.5 py-1 text-[11px] font-medium text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
+            >
+              <Compass className="h-3.5 w-3.5 text-[#B8965A]" />
+              <span>{mobileKundliOpen ? 'Hide Kundli' : 'Show Kundli'}</span>
+              <ChevronDown
+                className={`h-3 w-3 text-[#8B8275] transition-transform ${
+                  mobileKundliOpen ? 'rotate-180' : ''
+                }`}
+              />
+            </button>
+          )}
 
           <SlidingSegmentedControl
             size="sm"
             variant="oat-bar"
+            shape="pill"
+            layout="scroll"
+            ariaLabel="Yoga display mode"
             activeId={yogaViewMode}
             onChange={(id) => setYogaViewMode(id as 'bento' | 'table')}
             items={[
@@ -1744,7 +1784,7 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
       {nonSubtractionBanner}
 
       {/* Master-Detail Bento: Left Cards/Table + Right Sticky Kundli Spotlight */}
-      <div className="grid grid-cols-1 lg:grid-cols-[1.15fr_minmax(320px,0.85fr)] gap-4 items-start">
+      <div className={isWideContainer ? 'ci-cq-grid-2-asym gap-4 items-start' : 'grid grid-cols-1 gap-4 items-start'}>
         <div className="space-y-3">
           {filteredYogas.length === 0 ? (
             <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-8 text-center space-y-2 text-xs">
@@ -1852,7 +1892,7 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
                     )}
 
                     {/* Thick Rounded Coverage & Potency Bars */}
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="ci-cq-grid-2-compact gap-3">
                       <div className="space-y-1">
                         <div className="flex items-center justify-between text-[11px]">
                           <span className="text-[#8B8275]">Condition Coverage</span>
@@ -1941,7 +1981,7 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
                           onSelectAxis={() => onInspectEntity(String(y.entityRef))}
                         />
                         {(y.reinforcementSummary || y.residualSummary) && (
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 border-t border-[#DED6C8]/70">
+                          <div className="ci-cq-grid-2-compact gap-2.5 pt-2 border-t border-[#DED6C8]/70">
                             {y.reinforcementSummary && (
                               <div>
                                 <p className="font-semibold text-[#2D6A4F]">Reinforcement</p>
@@ -1976,68 +2016,64 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
         </div>
 
         {/* Right/Anchored: Sticky Kundli Spotlight + Selected Yoga 7D Tearsheet */}
-        <div
-          className={
-            mobileKundliOpen
-              ? 'space-y-4 lg:sticky lg:top-20'
-              : 'hidden lg:block space-y-4 lg:sticky lg:top-20'
-          }
-        >
-          <AnalyticalKundliPanel
-            initialLens="yogas-doshas"
-            allowedLenses={['yogas-doshas', 'divisional-reinforcement', 'standard']}
-            defaultSelectedYogaDoshaId={activeSpotlightYogaId}
-            hoveredYogaDoshaId={hoveredConfigId}
-            hideInternalYogaDoshaPicker
-            compact
-            title="Yoga Chart Spotlight"
-            onInspectEntity={onInspectEntity}
-          />
+        {(isWideContainer || mobileKundliOpen) && (
+          <div className={isWideContainer ? 'space-y-4 ci-cq-sticky-side' : 'space-y-4'}>
+            <AnalyticalKundliPanel
+              initialLens="yogas-doshas"
+              allowedLenses={['yogas-doshas', 'divisional-reinforcement', 'standard']}
+              defaultSelectedYogaDoshaId={activeSpotlightYogaId}
+              hoveredYogaDoshaId={hoveredConfigId}
+              hideInternalYogaDoshaPicker
+              compact
+              title="Yoga Chart Spotlight"
+              onInspectEntity={onInspectEntity}
+            />
 
-          {yogas.length > 0 && selectedYoga && (
-            <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-4 space-y-3 text-xs">
-              <div className="flex flex-wrap items-start justify-between gap-2 border-b border-[#DED6C8] pb-2.5">
-                <div>
-                  <p
-                    className={`ci-num tabular-nums text-[10.5px] uppercase tracking-wider font-semibold ${
-                      classifyQualification(selectedYoga) === 'negated'
-                        ? 'text-[#9E4438]'
-                        : classifyQualification(selectedYoga) === 'conditional'
-                        ? 'text-[#8B6D34]'
-                        : 'text-[#2D6A4F]'
-                    }`}
+            {yogas.length > 0 && selectedYoga && (
+              <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-4 space-y-3 text-xs">
+                <div className="flex flex-wrap items-start justify-between gap-2 border-b border-[#DED6C8] pb-2.5">
+                  <div>
+                    <p
+                      className={`ci-num tabular-nums text-[10.5px] uppercase tracking-wider font-semibold ${
+                        classifyQualification(selectedYoga) === 'negated'
+                          ? 'text-[#9E4438]'
+                          : classifyQualification(selectedYoga) === 'conditional'
+                          ? 'text-[#8B6D34]'
+                          : 'text-[#2D6A4F]'
+                      }`}
+                    >
+                      {classifyQualification(selectedYoga) === 'negated' ? '✕' : '✓'}{' '}
+                      {humanize(selectedYoga.category)} · {humanize(selectedYoga.qualificationState)}
+                    </p>
+                    <h3 className="ci-display text-[18px] font-semibold text-[#3D3830]">
+                      {String(selectedYoga.name)}
+                    </h3>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onInspectEntity(String(selectedYoga.entityRef))}
+                    className="min-h-[34px] inline-flex items-center gap-1 rounded-xl border border-[#DED6C8] bg-[#FAF7F2] px-2.5 py-1 text-[11px] font-medium text-[#3D3830] hover:border-[#B8965A] cursor-pointer shrink-0"
                   >
-                    {classifyQualification(selectedYoga) === 'negated' ? '✕' : '✓'}{' '}
-                    {humanize(selectedYoga.category)} · {humanize(selectedYoga.qualificationState)}
-                  </p>
-                  <h3 className="ci-display text-[18px] font-semibold text-[#3D3830]">
-                    {String(selectedYoga.name)}
-                  </h3>
+                    <span>Inspect Proof</span>
+                    <ArrowUpRight className="h-3 w-3 text-[#B8965A]" />
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => onInspectEntity(String(selectedYoga.entityRef))}
-                  className="min-h-[34px] inline-flex items-center gap-1 rounded-xl border border-[#DED6C8] bg-[#FAF7F2] px-2.5 py-1 text-[11px] font-medium text-[#3D3830] hover:border-[#B8965A] cursor-pointer shrink-0"
-                >
-                  <span>Inspect Proof</span>
-                  <ArrowUpRight className="h-3 w-3 text-[#B8965A]" />
-                </button>
-              </div>
 
-              <VectorAxisStrip
-                compact
-                title={
-                  lab
-                    ? '7-Dimension Yoga Vector (YS-D01..YS-D07)'
-                    : '7-Dimension Yoga Profile'
-                }
-                axes={yogaAxes}
-                isLabMode={lab}
-                onSelectAxis={() => onInspectEntity(String(selectedYoga.entityRef))}
-              />
-            </div>
-          )}
-        </div>
+                <VectorAxisStrip
+                  compact
+                  title={
+                    lab
+                      ? '7-Dimension Yoga Vector (YS-D01..YS-D07)'
+                      : '7-Dimension Yoga Profile'
+                  }
+                  axes={yogaAxes}
+                  isLabMode={lab}
+                  onSelectAxis={() => onInspectEntity(String(selectedYoga.entityRef))}
+                />
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Planet-Participation Overlap Matrix */}
@@ -2051,6 +2087,13 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
           </span>
         </div>
       )}
+    </div>
+  );
+  };
+
+  return (
+    <div ref={containerRef} className="ci-cq min-w-0">
+      {renderView()}
     </div>
   );
 };

@@ -253,7 +253,7 @@ const MultiaxisRadarChart: React.FC<MultiaxisRadarChartProps> = ({
   }
 
   return (
-    <div className="space-y-3 min-w-0">
+    <div className="ci-cq space-y-3 min-w-0">
       {/* Header Row */}
       {(title || subtitle || dimensionTag || headerAction) && (
         <div className="ci-cq-split-header border-b border-[#3D3830]/12 pb-2.5" data-align="start">

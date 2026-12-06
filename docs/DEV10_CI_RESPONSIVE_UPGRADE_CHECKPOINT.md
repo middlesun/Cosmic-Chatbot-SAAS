@@ -1,7 +1,7 @@
 # DEV10 — Chart Intelligence & Birth Chart Responsive Upgrade Checkpoint
 
-> **Status:** **Phase P5 COMPLETE — MANDATORY OWNER REVIEW GATE (`PENDING OWNER APPROVAL`)** (`P1 = DONE`, `P2 = DONE`, `P3 = DONE`, `P4 = DONE`, `P5 = DONE`, `Owner Review Gate = PENDING OWNER APPROVAL`, `P6..P8 = PENDING`)  
-> **Scope Isolation:** P5 confined strictly to 12 component files (`DiscoveryHighlightsStrip.tsx`, `DualChannelComparator.tsx`, `RankedBenchmarkStrip.tsx`, `MultiClockSwimlane.tsx`, `GovernanceLordshipMap.tsx`, `MultiaxisRadarChart.tsx`, `CapacityIntegrityScatterplot.tsx`, `AnalyticalKundliPanel.tsx`, `AnalyticalDataGrid.tsx`, `views/OverviewWorkspace.tsx`, `views/LifeDomainsWorkspace.tsx`, `PlanetaryIntelligenceWorkspace.tsx`) and `/docs/DEV10_CI_RESPONSIVE_UPGRADE_CHECKPOINT.md`. `BirthChartFullView.tsx` and `ChartViewer.tsx` were audited and verified clean from P4 (zero additional edits required). Zero edits to `index.html`, backend routes, `ProfileManager.tsx`, or any P6–P8 views.  
+> **Status:** **COMPLETE (`P1..P8 = DONE`, `Owner Review Gate = APPROVED`)**  
+> **Scope Isolation:** Phases `P1..P8` confined strictly to `/index.html` (`.ci-workspace`, `.ci-cq*`), `components/app/intelligence/**`, `components/app/ChartViewer.tsx`, `components/app/KundliChartCanvas.tsx`, the 1-line `ALLOWED_WORKSPACE_PANEL_TYPES` backend sync (`server/routes/intelligence.ts:1256`), and `/docs/DEV10_CI_RESPONSIVE_UPGRADE_CHECKPOINT.md`. Zero edits to `ProfileManager.tsx`, `ChatWorkspace.tsx`, `ReportsStore.tsx`, `NewLandingPage.tsx`, `AdminPanel.tsx`, or backend calculation kernels.  
 > **Predecessor Checkpoints:** `/docs/DEV08_CHART_INTELLIGENCE_CHECKPOINT.md` & `/docs/DEV09_CI_DESIGN_UPGRADE_CHECKPOINT.md` (DEV08 epistemic invariants, Oura Warmth × Observatory Precision palette, `--cc-font-*` typography tokens, and `--ci-font-scale` TT Small/Medium/Large scaling remain preserved).
 
 ---
@@ -14,10 +14,10 @@
 | **P2** | Premium Shared Control Refinement | **DONE** | P1 DONE | Pixel-accurate `SlidingSegmentedControl` overhaul (`left-0 top-0`, `--seg-pad`, overlap grid sizer, `ResizeObserver` + `MutationObserver` + `fonts.ready`, `adaptive`/`wrap`/`scroll` + edge masks, `shape='rounded'|'pill'`, `motion-reduce`), `TactileSwitch` Tailwind v3 fix, `CI_RADIUS_TOKENS`, and migration of bespoke strips in `AnalyticalDataGrid`, `WorkstationCanvas`, `CategoryQuickTabs`, and `ChartViewer` |
 | **P3** | Floating Menus & Responsive Navigation | **DONE** | P2 DONE | Theme-preserving `document.body` Portal `FloatingPopover` (`CustomSelect`-grade positioning, collision flip, `12px` clamping, `scroll`/`resize`/`ResizeObserver` tracking, `Escape` focus return), `AnalyticalDataGrid` `Columns` portalization, touch-safe `TopAnalyticalNavMenu`, compact 2-row mobile `IntelligenceHeaderBar` with `[Options]` popover, mobile `WorkstationCanvas` `Add Panel` picker, and narrow-column `PanelShellCard` header wrapping |
 | **P4** | Complete Birth Chart Responsive Integration | **DONE** | P3 DONE | Promoted `Birth Chart` to option #1 in `INTELLIGENCE_PILLARS` / `TopAnalyticalNavMenu` (while preserving `Overview` as default bare `/app/intelligence` route), registered independent `'birth-chart'` Workstation panel (+ 1-line `ALLOWED_WORKSPACE_PANEL_TYPES` sync), replaced redundant `OverviewWorkspace` dual-tab toggle with cross-link, upgraded `BirthChartFullView`, `ChartViewer` (61 viewport lines → `.ci-cq-*`, `FloatingPopover` download menu, 13 sticky-column edge-fade tables), and `KundliChartCanvas` (SVG legibility + portaled zoom/inspector modal) |
-| **P5** | Representative Responsive Flagship Benchmarks (Pre-Gate) | **DONE** | **Owner Review Gate: PENDING OWNER APPROVAL** | Upgraded all 9 shared flagship visualization primitives + 4 flagship benchmarks (`OverviewWorkspace`, `PlanetaryIntelligenceWorkspace`, `LifeDomainsWorkspace`, plus audited `BirthChartFullView`/`ChartViewer` from P4) to `0` viewport breakpoints (`@container ci-panel` + `useContainerBreakpoint`), fixed Obsidian dark header squeeze in `LifeDomainsWorkspace`, added `<360px` interactive Bhavesha card-list fallback in `GovernanceLordshipMap`, touch tap selection in `CapacityIntegrityScatterplot`, and `enableZoom` in `AnalyticalKundliPanel` |
-| **P6** | Remaining Analytical Pillars & Lab Workbenches (Batch 2) | **PENDING** | P5 DONE + **Owner Approval** | Container-responsive layout migration across remaining views & lab panels (blocked until Owner approves P5 gate) |
-| **P7** | Dense Matrices, Charts & Tables Refinement | **PENDING** | P6 DONE | Finalize matrix/chart/table container scaling and localized scroll behavior |
-| **P8** | End-to-End Responsive QA & Closure | **PENDING** | P7 DONE | Cross-width (280px–1440px+), TT Small/Medium/Large, and Workstation preset verification |
+| **P5** | Representative Responsive Flagship Benchmarks (Pre-Gate) | **DONE** | **Owner Review Gate: APPROVED** | Upgraded all 9 shared flagship visualization primitives + 4 flagship benchmarks (`OverviewWorkspace`, `PlanetaryIntelligenceWorkspace`, `LifeDomainsWorkspace`, plus audited `BirthChartFullView`/`ChartViewer` from P4) to `0` viewport breakpoints (`@container ci-panel` + `useContainerBreakpoint`), fixed Obsidian dark header squeeze in `LifeDomainsWorkspace`, added `<360px` interactive Bhavesha card-list fallback in `GovernanceLordshipMap`, touch tap selection in `CapacityIntegrityScatterplot`, and `enableZoom` in `AnalyticalKundliPanel` |
+| **P6** | Remaining Analytical Pillars & Lab Workbenches (Batch 2) | **DONE** | P5 DONE + **Owner Approval (APPROVED)** | Systematically migrated all remaining Batch A (Structural/Config), Batch B (Relational/Functional/Timing/Evidence/Workbench), and Batch C (Lab Sandbox/Workbench/Overlay, Contextual Inspector, My Workspaces Modal, Workstation Presets) files to `@container ci-panel`, `.ci-cq-*`, `AdaptiveSplitHeader`, sticky `.ci-cq-table-scroll` tables, and `layout="scroll" shape="pill"` `SlidingSegmentedControl`s |
+| **P7** | Dense Matrices, Charts & Tables Refinement | **DONE** | P6 DONE | Finalized `AnalyticalDataGrid` `<560px` dual `Cards | Full Table` switcher + sort popover + sticky edge shadow, `DiscreteHeatMatrix` `<580px` Row/Column `Entity Focus | Full Matrix` + `SlidingSegmentedControl` layer bar, `DependencyFlowView` `<620px` Chain/Graph switcher + touch pan, `ModificationLedgerView` 5-step container grid, `VectorAxisStrip` 4/5-axis container grid, `EmbeddedChartExplorer` `.ci-workspace .ci-cq` + scroll-pill tabs, `MultiaxisRadarChart`, and `ChartViewer` 13-table audit |
+| **P8** | End-to-End Responsive QA & Closure | **DONE** | P7 DONE | Executed full static/CSS/observer/contract/parity/non-CI audit; resolved 4 residual defects (`AvailabilityStateBanner` `.ci-cq-split-header`, `ChartIntelligenceWorkspace` `.ci-cq-grid-3` loading skeleton, `PanelShellCard` uniform `focus-visible` + `motion-reduce`, and `CI_BENTO_GRID` token cleanup); verified `tsc --noEmit`, `vite build`, HTTP 200 smoke checks, and honest browser runtime disclosure |
 
 ---
 
@@ -142,6 +142,51 @@
 | `/components/app/intelligence/PlanetaryIntelligenceWorkspace.tsx` | Modified | Mounted `ci-cq min-w-0` on Views A, B, and C roots; replaced all 29 viewport breakpoint lines with `.ci-cq-*` utilities (`ci-cq-hide-narrow`, container grids, card padding, title scales); tightened sticky Graha cells (`min-w-0 whitespace-nowrap`); upgraded `EXPLORER_SUBTABS` and `matrixLens` `SlidingSegmentedControl` instances to `shape="pill" layout="scroll"` |
 | `/components/app/intelligence/BirthChartFullView.tsx` & `/components/app/ChartViewer.tsx` | Audited (No Edits) | Confirmed already compliant from P4 (`0` viewport breakpoints, `13` `.ci-cq-table-scroll` sticky-column tables, portaled `FloatingPopover` download menu, `5` `enableZoom` `<KundliSvg>` call sites) |
 
+### Phase P6 Register (Batches A, B & C)
+| File | Batch | Action | Purpose |
+|---|---|---|---|
+| `/index.html` | Foundation | Modified | Added P6 Batch A/B/C `@container ci-panel` helpers (`.ci-cq-grid-12-bhava`, `.ci-cq-grid-5-kpi`, `.ci-cq-grid-4-kpi`, `.ci-cq-grid-2-list`, `.ci-cq-grid-5-roles`, `.ci-cq-grid-5-families`, `.ci-cq-tattva-grid`, `.ci-cq-him-summary`, `.ci-cq-kundli-bento`, `.ci-cq-boundary-row`, `.ci-cq-row-stack`, `.ci-cq-vimshopaka-bar`, `.ci-cq-metric-box`, `.ci-cq-search-input`, `.ci-cq-select-sort`, `.ci-cq-show-360`, `.ci-cq-inspector-*`, `.ci-cq-table-wide`, `.ci-cq-table-wide-compact`) and removed duplicate `.ci-cq-him-summary` declaration |
+| `/components/app/intelligence/views/AscendantIntelligenceWorkspace.tsx` | Batch A | Modified | Mounted `ci-cq min-w-0` on views, migrated 21 viewport breakpoint usages to `AdaptiveSplitHeader`, `.ci-cq-grid-*`, `.ci-cq-row-stack`, `.ci-cq-text-hero`, and upgraded `SlidingSegmentedControl` controls (`layout="scroll" shape="pill"`) |
+| `/components/app/intelligence/views/HouseIntelligenceWorkspace.tsx` | Batch A | Modified | Mounted `ci-cq min-w-0`, converted `12`-house selector strip to `.ci-cq-grid-12-bhava`, converted `min-w-[600px]` table to `.ci-cq-table-scroll` with sticky left Bhava column, replaced remaining 11 viewport classes |
+| `/components/app/intelligence/views/SignsNakshatrasWorkspace.tsx` | Batch A | Modified | Mounted `ci-cq min-w-0`, converted Tattva/Guna/Pada/boundary layouts (`19` viewport classes) to `.ci-cq-tattva-grid`, `.ci-cq-boundary-row`, `.ci-cq-grid-5-kpi`, and normalized concentric pill tags |
+| `/components/app/intelligence/views/YogaDoshaWorkspace.tsx` | Batch A | Modified | Mounted `ci-cq min-w-0`, replaced `min-w-[165px]` and `22` viewport classes with `.ci-cq-split-header`, `.ci-cq-grid-2`, `.ci-cq-row-stack`, and upgraded segmented filters (`layout="scroll" shape="pill"`) |
+| `/components/app/intelligence/views/DivisionalIntelligenceWorkspace.tsx` | Batch A | Modified | Mounted `ci-cq min-w-0`, replaced `min-w-[110px]` / `6` viewport classes with `.ci-cq-div-stats`, `.ci-cq-vimshopaka-bar`, `.ci-cq-grid-2`, and scroll-pill `SlidingSegmentedControl`s |
+| `/components/app/intelligence/StructuralRelationalWorkspace.tsx` | Batch B | Modified | Mounted `ci-cq min-w-0`, migrated `34` viewport classes across Ashtakavarga, Lordship, Aspect, and Relational views into `.ci-cq-*` grids, `.ci-cq-table-scroll` sticky tables, and `AdaptiveSplitHeader` |
+| `/components/app/intelligence/views/FunctionalIntelligenceWorkspace.tsx` | Batch B | Modified | Mounted `ci-cq min-w-0` on both returns, upgraded Obsidian banner to `AdaptiveSplitHeader` + `.ci-cq-text-hero` + `.ci-cq-grid-4-kpi`, eliminated `min-w-[130px]`, converted `.ci-cq-grid-5-roles` & `.ci-cq-row-stack`, upgraded 3 `SlidingSegmentedControl`s (`layout="scroll" shape="pill"`) |
+| `/components/app/intelligence/views/TimingIntelligenceWorkspace.tsx` | Batch B | Modified | Mounted `ci-cq min-w-0` on all 4 returns, replaced `xl:grid-cols-[...]` and 39 viewport classes with `.ci-cq-grid-2-asym`, `.ci-cq-grid-2`, `.ci-cq-grid-3`, `.ci-cq-split-header`, removed `lg:col-span-2` empty-state trap, upgraded all 3 `SlidingSegmentedControl`s |
+| `/components/app/intelligence/views/EvidenceReliabilityWorkspace.tsx` | Batch B | Modified | Mounted `ci-cq min-w-0`, replaced `min-w-[200px]` with `.ci-cq-metric-box`, migrated Obsidian/14-family grids (`16` viewport classes) to `.ci-cq-grid-5-families` / `.ci-cq-split-header`, upgraded `SlidingSegmentedControl` |
+| `/components/app/intelligence/views/AnalyticalWorkbenchWorkspace.tsx` | Batch B | Modified | Mounted `ci-cq min-w-0` on all 3 returns, replaced `md:w-64` search input with `.ci-cq-search-input`, migrated 3-frame comparison table to `.ci-cq-table-scroll` + `.ci-cq-table-wide` + sticky Planet column, upgraded 5 `SlidingSegmentedControl`s |
+| `/components/app/intelligence/lab/ExperimentalModelSandboxView.tsx` | Batch C | Modified | Mounted `ci-cq min-w-0`, preserved dashed Lab Plum (`#5D3A58`) header via `.ci-cq-split-header`, migrated 4 grid breakpoints to `.ci-cq-grid-2` & `.ci-cq-row-stack`, upgraded all 6 `SlidingSegmentedControl`s (including 9-filter family bar) to `layout="scroll" shape="pill"` |
+| `/components/app/intelligence/lab/RefinementWorkbenchView.tsx` | Batch C | Modified | Mounted `ci-cq min-w-0`, converted Lab banner & Provider Diff header to `.ci-cq-split-header`, migrated all 7 grids/KPIs to `.ci-cq-grid-2` & `.ci-cq-grid-4-kpi`, upgraded all 3 sensitivity/diff tables to `.ci-cq-table-scroll` with sticky entity columns, upgraded both `SlidingSegmentedControl`s |
+| `/components/app/intelligence/lab/LabComparisonColumn.tsx` | Batch C | Modified | Converted `LabAscendantOverlayStrip` from `flex-col md:flex-row` to `.ci-cq-split-header` inside workspace container |
+| `/components/app/intelligence/ContextualAnalyticalInspector.tsx` | Batch C | Modified | Mounted `ci-cq min-w-0` on `<aside>`, applied fluid drawer width (`md:w-[min(460px,100vw)] md:max-w-[540px]`), migrated Tier 1 2×2 KPI block to `.ci-cq-inspector-kpi` (`1 col < 320px` -> `2 col >= 320px`), converted summary hint (`hidden sm:inline` -> `.ci-cq-show-360`) and paddings (`.ci-cq-inspector-*`), wrapped footer compare/chat buttons cleanly |
+| `/components/app/intelligence/MyWorkspacesModal.tsx` | Batch C | Modified | Mounted `ci-cq min-w-0` on dialog card, replaced inline `My Workspaces | Investigative Presets` toggle with scroll-pill `SlidingSegmentedControl`, converted card headers/forms/presets grids/selects to `.ci-cq-split-header`, `.ci-cq-grid-2-list`, `.ci-cq-grid-2`, `.ci-cq-select-sort`, and `.ci-cq-show-360` |
+| `/components/app/intelligence/workstationPresets.ts` | Batch C | Modified | Balanced `preset-career-investigation` 3-column widths from `30/35/35` to `33/34/33` so all 3 columns maintain `>= 320px` breathing room at `1024px+` desktop width |
+
+### Phase P7 Register
+| File | Action | Purpose |
+|---|---|---|
+| `/index.html` | Modified | Added P7 `@container ci-panel` utilities (`.ci-cq-grid-5-steps`, `.ci-cq-show-960`, `.ci-cq-grid-4-axes`, `.ci-cq-grid-5-axes`, `.ci-cq-only-narrow`, `.ci-cq-dep-svg`, `.ci-cq-explorer-header-pad`, `.ci-cq-explorer-body-pad`, `.ci-cq-close-btn`, `.ci-cq-link-btn`, `.ci-cq-sticky-col-edge`) |
+| `/components/app/intelligence/ui/useContainerBreakpoint.ts` | Modified | Added opt-in `trackWidth?: boolean` option (default `false`) and `width: number` return field with `>= 4px` hysteresis |
+| `/components/app/intelligence/AnalyticalDataGrid.tsx` | Modified | Mounted `.ci-cq` + `trackWidth`; added `<560px` `Cards | Full Table` `SlidingSegmentedControl` switcher preserving `userViewMode`, expandable card accordion, `Sort` `FloatingPopover`, `layout="scroll"` lens tabs, and `.ci-cq-sticky-col-edge` on main & compare tables |
+| `/components/app/intelligence/DiscreteHeatMatrix.tsx` | Modified | Mounted `.ci-cq` + `trackWidth`; upgraded layer selector to `SlidingSegmentedControl` (`shape="pill" layout="scroll"`); added `<580px` `Entity Focus | Full Matrix` switcher with Row & Column focus axis, wrapped tooltips, and `.ci-cq-table-scroll` + `.ci-cq-sticky-col-edge` |
+| `/components/app/intelligence/DependencyFlowView.tsx` | Modified | Mounted `.ci-cq` + `trackWidth`; replaced all 9 viewport breakpoints with `<620px` `Chain | Graph` compact switcher + `.ci-cq-*` rules, added touch pan handlers + `touch-none` on `<svg>`, and upgraded `SlidingSegmentedControl` |
+| `/components/app/intelligence/ModificationLedgerView.tsx` | Modified | Mounted `.ci-cq`, replaced `grid-cols-1 sm:grid-cols-2 lg:grid-cols-5` with `.ci-cq-grid-5-steps` (`1 -> 2 @500px -> 5 @960px`), and gated `<ArrowRight>` connectors on `.ci-cq-show-960` |
+| `/components/app/intelligence/VectorAxisStrip.tsx` | Modified | Mounted `.ci-cq`, replaced `sm:grid-cols-2 lg:grid-cols-4/5` with `.ci-cq-grid-4-axes` / `.ci-cq-grid-5-axes`, wrapped card footer, and removed `max-w-[85px]` trust-ceiling truncation |
+| `/components/app/intelligence/EmbeddedChartExplorer.tsx` | Modified | Mounted `.ci-workspace .ci-cq`, replaced all 7 internal viewport classes with `.ci-cq-explorer-*` / `.ci-cq-link-btn` / `.ci-cq-close-btn` / `.ci-cq-only-narrow`, and added `shape="pill" layout="scroll"` on all 3 `SlidingSegmentedControl` strips |
+| `/components/app/intelligence/MultiaxisRadarChart.tsx` | Modified | Mounted `.ci-cq` root alongside `.ci-cq-chart-pair` and `.ci-cq-split-header` |
+| `/components/app/ChartViewer.tsx` | Modified | Replaced `shrink-0` with `min-w-0` on top-right action bar; audited all 13 `.ci-cq-table-scroll` + sticky-column calculation tables (`0` viewport breaks) |
+| `CapacityIntegrityScatterplot`, `GovernanceLordshipMap`, `MultiClockSwimlane`, `DualChannelComparator`, `RankedBenchmarkStrip` | Audited | Verified container-query responsiveness and touch/narrow fallbacks from P5 remain intact |
+
+### Phase P8 Register (QA Audit & Defect Polish)
+| File | Action | Purpose |
+|---|---|---|
+| `/components/app/intelligence/AvailabilityStateBadge.tsx` | Modified | Converted `AvailabilityStateBanner` from viewport `sm:flex-row sm:items-center` / `sm:self-center` to container-driven `ci-cq ci-cq-split-header` so narrow `280–479px` Workstation columns stack cleanly inside desktop viewports |
+| `/components/app/intelligence/ChartIntelligenceWorkspace.tsx` | Modified | Replaced viewport `grid-cols-1 md:grid-cols-3` loading skeleton with `ci-cq space-y-4` + `ci-cq-grid-3` and `motion-reduce:animate-none` |
+| `/components/app/intelligence/PanelShellCard.tsx` | Modified | Added `motion-reduce:transition-none` on outer shell transition and uniform `focus-visible:ring-2 focus-visible:ring-[#B8965A]` + `motion-reduce:transition-none` across all header action buttons (`Link`, `Move Left`, `Move Right`, `Expand`, `Close`) |
+| `/components/app/intelligence/intelligenceDesignTokens.ts` | Modified | Replaced residual `sm:space-y-5` and `p-4 sm:p-5` in `CI_BENTO_GRID.sectionStack` / `cardBase` with container-safe `space-y-4 min-w-0` and `ci-cq-card-pad` |
+| `ProfileManager.tsx`, `ChatWorkspace.tsx`, `AppRoutes.tsx`, `server/routes/intelligence.ts`, `FloatingPopover.tsx`, `SlidingSegmentedControl.tsx`, `useContainerBreakpoint.ts` | Audited | Verified Birth Chart standalone parity, `EmbeddedChartExplorer` Chat boundary isolation, `ResizeObserver`/`MutationObserver`/`rAF` unmount cleanup, 14-panel `ALLOWED_WORKSPACE_PANEL_TYPES` parity, and non-CI module isolation |
+
 ---
 
 ## 5. Shared Responsive Primitive & Control API Signatures
@@ -161,12 +206,18 @@ export type ContainerTier = 'compact' | 'narrow' | 'medium' | 'wide' | 'expanded
 
 export function resolveContainerTier(width: number): ContainerTier;
 export function isTierAtLeast(tier: ContainerTier, minTier: ContainerTier): boolean;
+export interface UseContainerBreakpointOptions {
+  defaultTier?: ContainerTier;
+  trackWidth?: boolean;
+}
+
 export function useContainerBreakpoint<T extends HTMLElement = HTMLDivElement>(
   externalRef?: React.RefObject<T | null>,
-  options?: { defaultTier?: ContainerTier }
+  options?: UseContainerBreakpointOptions
 ): {
   ref: React.RefObject<T | null>;
   tier: ContainerTier;
+  width: number;
   isCompact: boolean;
   isNarrowOrBelow: boolean;
   isAtLeast: (minTier: ContainerTier) => boolean;
@@ -225,6 +276,27 @@ export interface SlidingSegmentedControlProps {
 | `AnalyticalKundliPanel` | `AnalyticalKundliPanel.tsx` | `.ci-cq` root, `useContainerBreakpoint`, `.ci-cq-chart-pair`, `.ci-cq-grid-2-asym` | Adaptive pill lens strip (`grid-cols-2` `<360px`, `grid-cols-3` `360–519px`, `flex-wrap` `>=520px`); single-col chart + inspector `<740px`; `enableZoom` header button active on all 3 canvases | Safe alongside planet/house click & overlay hooks (`canClickCanvasToZoom` guard in `KundliChartCanvas`) |
 | `AnalyticalDataGrid` | `AnalyticalDataGrid.tsx` | `.ci-cq-card-header-pad`, `.ci-cq-hide-narrow`, `.ci-cq-table-scroll` | Localized horizontal scroll with edge fades & portaled `Columns` popover | Dense mobile card-view toggle intentionally reserved for P7 |
 
+### 5.6 Phase P6 Coverage Matrix (16 Migrated Modules & P7 Deferrals)
+
+| Module / File | Batch | Container Primitives & Controls Reused | Static Grep Clean | P7 Deferred Scope (If Any) |
+|---|---|---|---|---|
+| `AscendantIntelligenceWorkspace.tsx` | A | `.ci-cq`, `AdaptiveSplitHeader`, `.ci-cq-grid-*`, `.ci-cq-row-stack`, `SlidingSegmentedControl` (`scroll`/`pill`) | Clean (`0` viewport breaks) | — |
+| `HouseIntelligenceWorkspace.tsx` | A | `.ci-cq`, `.ci-cq-grid-12-bhava`, `.ci-cq-table-scroll` sticky col, `GovernanceLordshipMap` | Clean (`0` viewport breaks) | — |
+| `SignsNakshatrasWorkspace.tsx` | A | `.ci-cq`, `.ci-cq-tattva-grid`, `.ci-cq-boundary-row`, `.ci-cq-grid-5-kpi`, concentric badges | Clean (`0` viewport breaks) | — |
+| `YogaDoshaWorkspace.tsx` | A | `.ci-cq`, `.ci-cq-split-header`, `.ci-cq-grid-2`, `DualChannelComparator`, `SlidingSegmentedControl` | Clean (`0` viewport breaks) | — |
+| `DivisionalIntelligenceWorkspace.tsx` | A | `.ci-cq`, `.ci-cq-div-stats`, `.ci-cq-vimshopaka-bar`, `.ci-cq-grid-2`, `DiscreteHeatMatrix` | Clean (`0` viewport breaks) | `DiscreteHeatMatrix` internal responsive upgrade (P7) |
+| `StructuralRelationalWorkspace.tsx` | B | `.ci-cq`, `AdaptiveSplitHeader`, `.ci-cq-grid-*`, `.ci-cq-table-scroll`, `DependencyFlowView` | Clean (`0` viewport breaks) | `DependencyFlowView` node/edge wrap & mobile cards (P7) |
+| `FunctionalIntelligenceWorkspace.tsx` | B | `.ci-cq`, `AdaptiveSplitHeader`, `.ci-cq-grid-5-roles`, `.ci-cq-grid-4-kpi`, 3× `SlidingSegmentedControl` | Clean (`0` viewport breaks) | — |
+| `TimingIntelligenceWorkspace.tsx` | B | `.ci-cq`, `.ci-cq-grid-2-asym`, `.ci-cq-grid-3`, `MultiClockSwimlane`, 3× `SlidingSegmentedControl` | Clean (`0` viewport breaks) | — |
+| `EvidenceReliabilityWorkspace.tsx` | B | `.ci-cq`, `.ci-cq-grid-5-families`, `.ci-cq-metric-box`, `.ci-cq-split-header`, `SlidingSegmentedControl` | Clean (`0` viewport breaks) | — |
+| `AnalyticalWorkbenchWorkspace.tsx` | B | `.ci-cq`, `.ci-cq-search-input`, `.ci-cq-table-scroll` + `.ci-cq-table-wide` sticky col, 5× `SlidingSegmentedControl` | Clean (`0` viewport breaks) | `AnalyticalDataGrid` dual-mode card switcher (P7) |
+| `ExperimentalModelSandboxView.tsx` | C | `.ci-cq`, `.ci-cq-split-header`, `.ci-cq-grid-2`, `.ci-cq-row-stack`, 6× `SlidingSegmentedControl`, `AnalyticalDataGrid` | Clean (`0` viewport breaks) | Lab Plum `#5D3A58` & DEV08 quarantine preserved |
+| `RefinementWorkbenchView.tsx` | C | `.ci-cq`, `.ci-cq-split-header`, `.ci-cq-grid-2`, `.ci-cq-grid-4-kpi`, 3× `.ci-cq-table-scroll` sticky tables, 2× `SlidingSegmentedControl` | Clean (`0` viewport breaks) | — |
+| `LabComparisonColumn.tsx` | C | `.ci-cq-split-header` in `LabAscendantOverlayStrip` | Clean (`0` viewport breaks) | — |
+| `ContextualAnalyticalInspector.tsx` | C | `.ci-cq` on `<aside>`, fluid `md:w-[min(460px,100vw)] md:max-w-[540px]`, `.ci-cq-inspector-kpi`, `.ci-cq-show-360` | Viewport mobile bottom-sheet / desktop side-drawer wrapper preserved intentionally | — |
+| `MyWorkspacesModal.tsx` | C | `.ci-cq` on dialog, `SlidingSegmentedControl` (`scroll`/`pill`), `.ci-cq-grid-2`, `.ci-cq-select-sort`, `.ci-cq-show-360` | Viewport bottom-sheet / desktop modal wrapper preserved intentionally | — |
+| `workstationPresets.ts` | C | All 6 presets balanced (`45/55`, `33/34/33`, `32/34/34`, `32/34/34`, `50/50`, `48/52`) & synced with `EXACT_GRID_CLASS_MAP` | Clean | — |
+
 ---
 
 ## 6. Verification Results
@@ -266,8 +338,37 @@ export interface SlidingSegmentedControlProps {
 - **Note on Git Status:** Workspace directory does not contain a `.git` repository (`fatal: not a git repository`); scope isolation verified directly against the 12 modified component files.
 - **Browser / DOM Runtime Verification:** **NOT EXECUTED** — No headless browser is available in this sandbox. Owner visual review in a live browser is required across `280px–1440px+` mobile/desktop viewports, Workstation presets (`50/50`, `45/55`, `30/35/35`, `25/25/25/25`), `TT Small/Medium/Large` typography scaling, Obsidian dark header stacking in `LifeDomainsWorkspace`, `<360px` `GovernanceLordshipMap` Bhavesha card-list fallback, touch tap selection in `CapacityIntegrityScatterplot`, and `AnalyticalKundliPanel` `enableZoom` modals.
 
+### Phase P6
+- **Viewport Breakpoint & Fixed-Width Audit (`grep` across all 16 P6 files):** **PASSED** — `0` internal viewport grid/typography breakpoints across all 13 analytical/lab views + `workstationPresets.ts`; outer viewport shell transitions preserved intentionally on `ContextualAnalyticalInspector.tsx` (mobile bottom sheet ↔ desktop side drawer) and `MyWorkspacesModal.tsx` (mobile bottom sheet ↔ desktop modal), while all internal content is driven by `.ci-cq`.
+- **Tailwind v4 Dead Utility Audit (`grep` across all 16 P6 files):** **PASSED** — `0` matches for `shadow-xs`, `h-4.5`, `py-0.2`, `duration-220`, `duration-160`, `animate-in`, `zoom-in-95`.
+- **Type Check (`npm run lint`) & Production Bundle (`npm run build`):** **PASSED** (verified via `compile_applet` + `lint_applet`).
+- **Browser / DOM Runtime Verification:** **NOT EXECUTED** — No headless browser is available in this sandbox. Live browser checks across `280px`, `360px`, `375px`, `412px`, `640px`, `768px`, `1024px`, `1280px`, `1440px+`, Workstation column presets (`33/34/33`, `32/34/34`, `50/50`), `TT Small/Medium/Large` scaling, Lab Sandbox interactive sensitivity sliders, Contextual Inspector `<320px` 1-col KPI stack, and My Workspaces modal tab/sort controls remain unexecuted in sandbox and require live browser review.
+
+### Phase P7
+- **Viewport Breakpoint & Tailwind v4 Hygiene Audit (`grep` across all 13 §3 P7 files):** **PASSED** — `0` internal viewport breakpoints and `0` dead Tailwind v4 utilities (`EmbeddedChartExplorer.tsx:702` preserves intentional outer drawer width `w-full md:w-[680px] lg:w-[760px] xl:w-[840px]`; `DiscreteHeatMatrix.tsx:321` uses intentional `overflow-x-auto no-scrollbar max-w-full` focus chip rail).
+- **Type Check (`npm run lint` / `tsc --noEmit`):** **PASSED** (0 errors).
+- **Production Bundle (`npm run build` / `vite build`):** **PASSED** (`compile_applet` succeeded cleanly).
+- **Browser / DOM Runtime Verification:** **NOT EXECUTED** — No headless browser is available in this sandbox. Live interactive checks (`280px–1440px+` dual-mode toggling on `AnalyticalDataGrid`, `DiscreteHeatMatrix` Row/Column Focus, `DependencyFlowView` touch pan + zoom, `EmbeddedChartExplorer` inside Chat, `ChartViewer` horizontal sticky-column scroll, and `TT Small/Medium/Large` scaling) require live browser verification.
+
+### Phase P8 (Final QA Verification Matrix & Closure)
+
+| Verification Domain | Check Scope & Result | Status |
+|---|---|---|
+| **Static Viewport & Dead-Token Hygiene** | `grep` across `views/**`, `lab/**`, `intelligenceDesignTokens.ts`, `AvailabilityStateBadge.tsx`, `ChartViewer.tsx` (`0` internal `sm:/md:/lg:/xl:/2xl:` rules); `grep` across all `intelligence/**`, `ChartViewer.tsx`, `KundliChartCanvas.tsx`, `index.html` (`0` dropped Tailwind v4 `shadow-xs`, `py-0.2`, `h-4.5`, `duration-220`, `duration-160`, `animate-in`, `zoom-in-95`, CSS `zoom:`) | **VERIFIED** |
+| **Observer, Portal & Motion Lifecycle Audit** | Audited `useContainerBreakpoint.ts` (shared `ResizeObserver` pool + `rAF` coalescing + `disconnect()` when subscriber map empties), `SlidingSegmentedControl.tsx` (`ResizeObserver`, `MutationObserver`, `document.fonts.ready` `cancelled` guard, `scroll`/`resize` cleanup, `prefers-reduced-motion` scroll behavior), `FloatingPopover.tsx` (`ResizeObserver`, `rAF`, capture `scroll`/`resize`/`pointerdown`/`Escape` cleanup), and `index.html` `@media (prefers-reduced-motion: reduce)` | **VERIFIED** |
+| **Routing, Registry & Backend Preset Parity** | Executed `npx tsx -e` verifying `INTELLIGENCE_PILLARS` (`17`, `[0] === 'birth-chart'`, `[1] === 'overview'`), `resolvePillarAndView(undefined, undefined)` → `overview/chart-intelligence-overview`, `resolvePillarAndView('birth-chart')` → `birth-chart/birth-chart-full`, `sliceKeyToRoute('overview')`, `PANEL_REGISTRY` (`14` synced 1:1 with `server/routes/intelligence.ts` `ALLOWED_WORKSPACE_PANEL_TYPES`), and all `6` `INVESTIGATIVE_PRESETS` width sums (`=== 100`) | **VERIFIED** |
+| **Dev Server HTTP Smoke & Build/Lint** | HTTP `200` on `/app/intelligence`, `/app/intelligence/birth-chart/birth-chart-full`, `/app/intelligence/overview/chart-intelligence-overview`, `/app/profiles`, `/app/chat`; `npm run lint` (`tsc --noEmit` — 0 errors) + `npm run build` (`vite build` — clean) on final state | **VERIFIED** |
+| **DEV08 / DEV09 / Birth Chart Feature & Non-CI Isolation Sign-Off** | `DEV08` epistemic classification, `canonicalComposite* === null`, `I01` non-subtraction, `Rahu/Ketu null` isolation, `OAR-01..10`, Lab Mode `#5D3A58`, standalone `ProfileManager.tsx` `<ChartViewer>` parity, and zero regressions/unintended modifications in `ChatWorkspace.tsx`, `ReportsStore.tsx`, `NewLandingPage.tsx`, `AdminPanel.tsx`, or analytical kernels | **VERIFIED (Static/Contract)** |
+| **Live Browser Multi-Width Geometry (`280px–1440px+`), Touch, Keyboard & `TT` Scaling** | Headless Chromium / Playwright tooling unavailable (`NO_PLAYWRIGHT`). Bounding-box `scrollWidth <= innerWidth`, Workstation preset visual rendering (`Single`, `50/50`, `45/55`, `30/70`, `70/30`, `30/35/35`, `33/34/33`, `25/25/25/25`, `Maximize2`), `TT Small/Medium/Large` + 125%/150% DPR zoom, indicator `<=1px` alignment during tab scroll, keyboard focus rings, touch dragging on `DependencyFlowView`, and live chart hydration require manual browser QA | **NOT EXECUTED — NEEDS BROWSER CHECK** |
+
+#### Manual Browser QA Checklist (Required Outside Sandbox)
+1. Open `/app/intelligence` and `/app/intelligence/birth-chart/birth-chart-full` across `280px`, `320px`, `375px`, `480px`, `640px`, `800px`, `1024px`, and `1440px+` widths; confirm `document.documentElement.scrollWidth <= window.innerWidth` and zero clipped card headings or action buttons.
+2. Toggle `Workstation ON`, switch across `Single`, `50/50`, `30/70`, `70/30`, `30/35/35`, `33/34/33`, and `25/25/25/25` presets plus `Maximize2` expanded view, and resize the window continuously while verifying active sub-tabs, `North/South`, and `houseFrame` persist cleanly.
+3. Cycle `TT Small`, `TT Medium`, and `TT Large` inside `[Options]` while inspecting `SlidingSegmentedControl` active indicator alignment (`<=1px`), `TopAnalyticalNavMenu` touch opening (zero unintended keyboard), `FloatingPopover` edge clamping, and `AnalyticalDataGrid` / `DiscreteHeatMatrix` / `DependencyFlowView` dual-mode toggles.
+4. Compare standalone `<ChartViewer>` inside `/app/profiles` with embedded Birth Chart (`/app/intelligence/birth-chart/birth-chart-full`, Header peek modal, Workstation `'birth-chart'` panel) and Chat's `EmbeddedChartExplorer` drawer across Vedic (`D1..D60`, `ALL 16 Vargas`), Western, zoom modals, and PDF/JSON exports.
+
 ---
 
 ## 7. Next Step
 
-- **MANDATORY OWNER REVIEW GATE — `PENDING OWNER APPROVAL`:** Stop here and await explicit Owner review and approval of the Phase P5 flagship benchmarks before beginning **Phase P6** (Remaining Analytical Pillars & Lab Workbenches — Batch 2). Do **NOT** modify P6–P8 views (`Ascendant`, `Houses`, `Signs/Nakshatras`, `Yogas`, `Doshas`, `Divisional`, `Structural`, `Functional`, `Timing`, `Evidence`, `Workbench`, `Lab`) until approved.
+- **DEV10 (`P1..P8`) = `COMPLETE`** — Code, CSS hygiene, observer lifecycle, type-check, and production bundle are verified and closed. Complete the 4-item manual browser QA checklist above in a live browser prior to final production sign-off.

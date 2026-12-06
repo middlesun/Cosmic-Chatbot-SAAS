@@ -330,21 +330,21 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
       cirs.length > 0 ? Math.round((reconciledCount / cirs.length) * 100) : 100;
 
     return (
-      <div className="space-y-6">
+      <div className="ci-cq min-w-0 space-y-6">
         {quickNav}
 
         {/* Warm Obsidian Evidence Ledger Hero */}
         <section
-          className={`rounded-3xl border border-[#3D3830]/20 ${CI_OBSIDIAN.gradientCls} p-4 sm:p-5 text-[#F4EFE6] space-y-3`}
+          className={`rounded-3xl border border-[#3D3830]/20 ${CI_OBSIDIAN.gradientCls} ci-cq-card-pad text-[#F4EFE6] space-y-3`}
         >
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div className="space-y-1 min-w-0 flex-1">
+          <div className="ci-cq-split-header" data-align="start">
+            <div className="ci-cq-split-header-main space-y-1">
               <p className="ci-num tabular-nums text-[10.5px] font-semibold uppercase tracking-[0.09em] text-[#B8965A]">
                 {isLabMode
                   ? 'K07 Conflict Reconciliation & PML Integrity'
                   : 'Evidence Ledger · Contrasts & Modifications'}
               </p>
-              <h2 className="ci-serif-display text-xl sm:text-2xl font-semibold tracking-tight text-[#F4EFE6]">
+              <h2 className="ci-serif-display ci-cq-text-hero font-semibold tracking-tight text-[#F4EFE6]">
                 Uncollapsed Contrasts &amp; Preserved Structural Tension
               </h2>
               <p className="text-xs text-[#F4EFE6]/78 leading-relaxed max-w-3xl">
@@ -352,7 +352,7 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
               </p>
             </div>
 
-            <div className="rounded-2xl border border-[#F4EFE6]/12 bg-[#332E28] px-3.5 py-2.5 min-w-[200px] space-y-1.5 shrink-0">
+            <div className="ci-cq-split-header-actions rounded-2xl border border-[#F4EFE6]/12 bg-[#332E28] px-3.5 py-2.5 ci-cq-metric-box space-y-1.5">
               <div className="flex items-center justify-between gap-2 text-[10.5px]">
                 <span className="uppercase tracking-wider text-[#F4EFE6]/65">Reconciled Ratio</span>
                 <span className="ci-num tabular-nums font-semibold text-[#82A58A]">
@@ -397,6 +397,9 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
                 }
                 size="sm"
                 variant="oat-bar"
+                layout="scroll"
+                shape="pill"
+                ariaLabel="Filter chart contrasts by reconciliation status"
               />
               {conflictFamilyFilter !== 'all' && (
                 <button
@@ -445,7 +448,7 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
                   ? `K08 Preserved Competing Structural Axes (${competingAxes.length})`
                   : `Preserved Competing Structural Axes (${competingAxes.length})`}
               </h3>
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
+              <div className="ci-cq-grid-2 gap-4 text-xs">
                 {competingAxes.map((ax, idx) => {
                   const supRefs = asArr<string>(ax.supportingChannelRefs);
                   const conRefs = asArr<string>(ax.constrainingChannelRefs);
@@ -504,7 +507,7 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
                 </button>
               </div>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5 gap-2">
+            <div className="ci-cq-grid-5-families gap-2">
               {familyCatalogList.map((fam, famIdx) => {
                 const count = countByFamily.get(fam.id) || 0;
                 const active = conflictFamilyFilter === fam.id;
@@ -560,7 +563,7 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
             </div>
           ) : (
             <div className="space-y-4">
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              <div className="ci-cq-grid-2 gap-4">
                 {visibleCirs.map((cir) => {
                   const cirId = String(cir.cirId);
                   const rer = rerByConflictId.get(cirId);
@@ -678,7 +681,7 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
             />
 
             {(Object.keys(nbAudit).length > 0 || cyclicSafeguards.length > 0 || cfgIntegrity.length > 0 || unresolvedReqs.length > 0) && (
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
+              <div className="ci-cq-grid-2 gap-4 text-xs">
                 {Object.keys(nbAudit).length > 0 && (
                   <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-2.5">
                     <div className="flex items-center gap-2">
@@ -846,21 +849,21 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
     deltaEntries.length;
 
   return (
-    <div className="space-y-5">
+    <div className="ci-cq min-w-0 space-y-5">
       {quickNav}
 
       {/* Warm Obsidian Dependability Summary Banner */}
       <section
-        className={`rounded-3xl border border-[#3D3830]/20 ${CI_OBSIDIAN.gradientCls} p-4 sm:p-5 text-[#F4EFE6] space-y-3`}
+        className={`rounded-3xl border border-[#3D3830]/20 ${CI_OBSIDIAN.gradientCls} ci-cq-card-pad text-[#F4EFE6] space-y-3`}
       >
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="space-y-1 min-w-0 flex-1">
+        <div className="ci-cq-split-header" data-align="start">
+          <div className="ci-cq-split-header-main space-y-1">
             <p className="ci-num tabular-nums text-[10.5px] font-semibold uppercase tracking-[0.09em] text-[#B8965A]">
               {isLabMode
                 ? 'Q07–Q08 Epistemic Dependability & Convention Audit'
                 : 'Dependability & Sensitivity Audit'}
             </p>
-            <h2 className="ci-serif-display text-xl sm:text-2xl font-semibold tracking-tight text-[#F4EFE6]">
+            <h2 className="ci-serif-display ci-cq-text-hero font-semibold tracking-tight text-[#F4EFE6]">
               Perturbation Stability, Boundary Margins &amp; Provenance
             </h2>
             <p className="text-xs text-[#F4EFE6]/78 leading-relaxed max-w-3xl">
@@ -869,7 +872,7 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
           </div>
 
           {completenessPct !== null && (
-            <div className="rounded-2xl border border-[#F4EFE6]/12 bg-[#332E28] px-3.5 py-2.5 min-w-[200px] space-y-1.5 shrink-0">
+            <div className="ci-cq-split-header-actions rounded-2xl border border-[#F4EFE6]/12 bg-[#332E28] px-3.5 py-2.5 ci-cq-metric-box space-y-1.5">
               <div className="flex items-center justify-between gap-2 text-[10.5px]">
                 <span className="uppercase tracking-wider text-[#F4EFE6]/65">Dataset Completeness</span>
                 <span className="ci-num tabular-nums font-semibold text-[#82A58A]">
@@ -1009,7 +1012,7 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
           )}
 
           {/* Provenance & Precision Grid */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <div className="ci-cq-grid-4 gap-3">
             <div className="rounded-2xl bg-[#F7F4EE] p-3.5 space-y-1">
               <p className="text-[11px] text-[#8B8275]">Minimum &amp; Full Readiness</p>
               <p className="font-semibold text-[#3D3830]">
@@ -1093,7 +1096,7 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
                   Inspect Full Sandhi / Gandanta Strip →
                 </button>
               </div>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+              <div className="ci-cq-grid-2 gap-2.5">
                 {boundaryEntries.slice(0, 8).map((sc, idx) => {
                   const ref = normalizeEntityRef(sc.entityId || sc.subject || 'ascendant:Ascendant');
                   const margin = asNum(sc.boundaryMarginDeg);
@@ -1149,7 +1152,7 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
               icon={Compass}
               defaultOpen
             >
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+              <div className="ci-cq-grid-2 gap-2">
                 {depTrace.slice(0, 6).map((tr, idx) => {
                   const targetRef = tr.targetId ? normalizeEntityRef(tr.targetId) : null;
                   return (
@@ -1196,7 +1199,7 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
         </div>
 
         {/* Perturbation-Stable Robust Core vs Conditional / Boundary-Sensitive Findings */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
+        <div className="ci-cq-grid-2 gap-4 text-xs">
           <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
@@ -1340,7 +1343,7 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
             )}
           </p>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <div className="ci-cq-grid-3 gap-3">
             <div className="rounded-2xl bg-[#F7F4EE] p-4 space-y-1">
               <p className="font-semibold text-[#3D3830]">House Frame Isolation</p>
               <p className="text-[#5C5449]">
@@ -1366,7 +1369,7 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
               <p className="font-semibold text-[#3D3830]">
                 Methodological vs. Computational Audit ({methodRecords.length})
               </p>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+              <div className="ci-cq-grid-2 gap-2.5">
                 {methodRecords.map((rec, idx) => (
                   <div key={idx} className="rounded-2xl bg-[#F7F4EE] p-3.5 space-y-1">
                     <div className="flex items-center justify-between gap-2">
@@ -1410,7 +1413,7 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
               icon={SlidersHorizontal}
               defaultOpen
             >
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+              <div className="ci-cq-grid-2 gap-2.5">
                 {scenarioDeltas.slice(0, 6).map((sc, idx) => {
                   const changes = asRec(sc.analyticalChanges);
                   const totalChanges = asNum(changes.totalPropositionChanges) ?? 0;

@@ -611,6 +611,9 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
         onChange={(id) => onNavigateView('timing', id as ChartIntelligenceViewId)}
         size="sm"
         variant="oat-bar"
+        layout="scroll"
+        shape="pill"
+        ariaLabel="Switch timing intelligence sub-view"
       />
       <span className="ci-num text-[11px] text-[#716B60] whitespace-nowrap">
         {referenceDateIso || 'Reference Instant'} · {stackSummaryLabel}
@@ -619,7 +622,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
   );
 
   const provenanceBar = (
-    <div className="rounded-2xl border border-[#DED6C8] bg-[#F1ECE3]/75 px-4 py-3 text-xs text-[#5C5449] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+    <div className="rounded-2xl border border-[#DED6C8] bg-[#F1ECE3]/75 px-4 py-3 text-xs text-[#5C5449] ci-cq-split-header">
       <div className="min-w-0 flex-1 space-y-1">
         <div className="flex flex-wrap items-center gap-2">
           <strong className="font-semibold text-[#3D3830]">
@@ -714,11 +717,14 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
           onChange={(id) => setCarFilter(id as 'all' | 'active' | 'dormant')}
           size="sm"
           variant="oat-bar"
+          layout="scroll"
+          shape="pill"
+          ariaLabel="Filter configuration activations"
         />
       </div>
 
       {filteredCars.length > 0 && (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+        <div className="ci-cq-grid-2 gap-4 text-xs">
           {filteredCars.map((car, idx) => {
             const state = String(car.activationState || 'dormant');
             const isDosha = String(car.configurationKind || '').toLowerCase().includes('dosha');
@@ -777,7 +783,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
               Dependency &amp; Bottleneck Activation ({dependencyActivations.length})
             </h3>
           </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div className="ci-cq-grid-2 gap-3">
             {dependencyActivations.map((dep, idx) => (
               <div
                 key={String(dep.depActivationId || idx)}
@@ -827,18 +833,18 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
     }
 
     return (
-      <div className="space-y-5">
+      <div className="ci-cq min-w-0 space-y-5">
         {quickNav}
         {provenanceBar}
 
         {/* Dark Observatory Adjudication Header Card */}
-        <section className="rounded-3xl bg-gradient-to-br from-[#25221E] to-[#2F2B26] border border-[#3D3830]/20 p-5 sm:p-6 text-[#F4EFE6] space-y-4">
+        <section className="rounded-3xl bg-gradient-to-br from-[#25221E] to-[#2F2B26] border border-[#3D3830]/20 ci-cq-card-pad text-[#F4EFE6] space-y-4">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="space-y-1">
               <p className="ci-num tabular-nums text-[10.5px] uppercase tracking-wider text-[#B8965A]">
                 T08 Temporal Evaluation &amp; Adjudication · {String(t08Adjudication.asOfEvaluationDateIso || referenceDateIso)}
               </p>
-              <h2 className="ci-display text-2xl font-semibold tracking-tight text-[#F4EFE6]">
+              <h2 className="ci-display ci-cq-text-hero font-semibold tracking-tight text-[#F4EFE6]">
                 {humanize(t08Adjudication.conclusionClass || 'provisional_timing_assessment')}
               </h2>
               <p className="text-xs text-[#F4EFE6]/75 max-w-2xl leading-relaxed">
@@ -869,8 +875,8 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
         </section>
 
         {/* 8D Orthogonal Uncertainty & Three Robust Cores */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
-          <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3">
+        <div className="ci-cq-grid-2 gap-4 text-xs">
+          <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] ci-cq-card-pad space-y-3">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Scale className="h-4 w-4 text-[#B8965A]" />
@@ -880,7 +886,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
               </div>
               <AvailabilityStateBadge state="provisional" label="Uncollapsed Axes" compact />
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div className="ci-cq-grid-2-list gap-2">
               {Object.entries(uncertainty8D).map(([key, val]) => (
                 <div
                   key={key}
@@ -932,7 +938,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
 
         {/* Sensitivity Families & Baselines/Ablations */}
         {(sensitivityFamilies.length > 0 || ablationsEvaluated.length > 0) && (
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
+          <div className="ci-cq-grid-2 gap-4 text-xs">
             <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3">
               <h3 className="ci-display text-[17px] font-semibold text-[#302E29]">
                 Sensitivity Families ({sensitivityFamilies.length})
@@ -998,9 +1004,9 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
             </button>
           </div>
         ) : (
-          <div className="grid grid-cols-1 xl:grid-cols-2 gap-5 text-xs">
+          <div className="ci-cq-grid-2 gap-5 text-xs">
             {/* Historical Life Anchors */}
-            <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-4">
+            <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] ci-cq-card-pad space-y-4">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <Calendar className="h-4 w-4 text-[#B8965A]" />
@@ -1019,7 +1025,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
 
               <form onSubmit={handleAddHistoricalAnchor} className="rounded-2xl border border-[#DED6C8] bg-[#FAF7F2] p-4 space-y-3">
                 <p className="font-semibold text-[#302E29]">Add Historical Event or Non-Event</p>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div className="ci-cq-grid-2-list gap-2.5">
                   <input
                     type="text"
                     value={anchorTitle}
@@ -1197,7 +1203,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                           </div>
                         ) : isResolvingThis ? (
                           <form onSubmit={handleResolveProspective} className="rounded-xl border border-[#DED6C8] bg-[#FDFBF7] p-3 space-y-2.5">
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                            <div className="ci-cq-grid-2-list gap-2">
                               <CustomSelect
                                 value={resolveStatus}
                                 onChange={setResolveStatus}
@@ -1288,18 +1294,18 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
     const muhurta = asRec(t07Windows.muhurtaAssessment);
 
     return (
-      <div className="space-y-5">
+      <div className="ci-cq min-w-0 space-y-5">
         {quickNav}
         {provenanceBar}
 
         {/* T06 Multi-Method Convergence Observatory Card */}
-        <section className="rounded-3xl bg-gradient-to-br from-[#25221E] to-[#2F2B26] border border-[#3D3830]/20 p-5 sm:p-6 text-[#F4EFE6] space-y-4">
+        <section className="rounded-3xl bg-gradient-to-br from-[#25221E] to-[#2F2B26] border border-[#3D3830]/20 ci-cq-card-pad text-[#F4EFE6] space-y-4">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="space-y-1">
               <p className="ci-num tabular-nums text-[10.5px] uppercase tracking-wider text-[#B8965A]">
                 T06 Multi-Method Convergence &amp; LOMO/LOCO Stress Verification
               </p>
-              <h2 className="ci-display text-2xl font-semibold tracking-tight text-[#F4EFE6]">
+              <h2 className="ci-display ci-cq-text-hero font-semibold tracking-tight text-[#F4EFE6]">
                 {humanize(mccd.verdict || 'multi_method_evaluation')}
               </h2>
               <p className="text-xs text-[#F4EFE6]/78 max-w-2xl leading-relaxed">
@@ -1329,7 +1335,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
           </div>
 
           {methodRegistry.length > 0 && (
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-1">
+            <div className="ci-cq-grid-3 gap-3 pt-1">
               {methodRegistry.map((m, idx) => {
                 const roles = asArr<string>(m.roles);
                 return (
@@ -1357,7 +1363,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
         </section>
 
         {/* LOMO / LOCO & Divergence Preservation */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
+        <div className="ci-cq-grid-2 gap-4 text-xs">
           <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3">
             <h3 className="ci-display text-[17px] font-semibold text-[#302E29]">
               Leave-One-Out Stress Checks (LOMO / LOCO)
@@ -1432,7 +1438,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
         </div>
 
         {/* T07 Event Proposition (EPR) vs Action Proposition (APR) */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
+        <div className="ci-cq-grid-2 gap-4 text-xs">
           <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-2.5">
             <div className="flex items-center justify-between gap-2">
               <span className="ci-num text-[10.5px] uppercase tracking-wider text-[#B8965A]">
@@ -1477,7 +1483,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
               </h3>
               <span className="text-[11px] text-[#716B60]">Click a window to inspect lineage or discuss in Chat</span>
             </div>
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div className="ci-cq-grid-2 gap-4">
               {candidateWindows.map((cw, idx) => {
                 const wId = String(cw.windowId || `cw-${idx}`);
                 const fp = asRec(cw.fingerprint14D);
@@ -1548,7 +1554,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
         )}
 
         {/* Blocked Pathways + Pursuit Calendar + Muhurta Gate */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
+        <div className="ci-cq-grid-2 gap-4 text-xs">
           <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3">
             <div className="flex items-center gap-2">
               <ShieldAlert className="h-4 w-4 text-[#7A3E36]" />
@@ -1623,7 +1629,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
         </div>
 
         {/* Core vs Envelope Sensitivity Breakdown */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
+        <div className="ci-cq-grid-2 gap-4 text-xs">
           <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-2.5">
             <div className="flex items-center gap-2">
               <ShieldCheck className="h-4 w-4 text-[#477D64]" />
@@ -1686,7 +1692,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
             <h3 className="ci-display text-[16px] font-semibold text-[#302E29]">
               Persistence &amp; Corridor Duration ({persistenceProfiles.length})
             </h3>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div className="ci-cq-grid-2 gap-3">
               {persistenceProfiles.map((pp, idx) => {
                 const days = pp.corridorDurationDays ?? pp.activeDaysRemaining;
                 const heading = pp.targetRef ? cleanRef(pp.targetRef) : String(pp.theme || 'Period Corridor');
@@ -1741,7 +1747,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
     const emergentPhases = asArr(t05Dynamic.emergentPhasesELPR);
 
     return (
-      <div className="space-y-5">
+      <div className="ci-cq min-w-0 space-y-5">
         {quickNav}
         {provenanceBar}
 
@@ -1764,7 +1770,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
           </div>
 
           {t04Records.length > 0 && (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div className="ci-cq-grid-2 gap-3">
               {t04Records.slice(0, 6).map((rec, idx) => (
                 <div
                   key={String(rec.activationId || idx)}
@@ -1788,7 +1794,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
           )}
 
           {t04Tfep.length > 0 && (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div className="ci-cq-grid-2 gap-3">
               {t04Tfep.slice(0, 4).map((tf, idx) => (
                 <div key={String(tf.tfepId || idx)} className="rounded-2xl bg-[#F7F4EE] p-3.5 space-y-1">
                   <div className="flex items-center justify-between gap-2">
@@ -1809,7 +1815,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
           )}
 
           {(t04Mods.length > 0 || t04Residuals.length > 0) && (
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 pt-1">
+            <div className="ci-cq-grid-2 gap-3 pt-1">
               {t04Mods.slice(0, 4).map((mod, idx) => (
                 <div key={String(mod.modificationId || idx)} className="rounded-2xl border border-[#DED6C8] bg-[#FAF7F2] p-3 space-y-1">
                   <p className="font-semibold text-[#302E29]">
@@ -1850,7 +1856,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
           {emergentPhases.length === 0 ? (
             <p className="text-[#716B60]">No multi-month emergent phases segmented for the current horizon.</p>
           ) : (
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div className="ci-cq-grid-2 gap-4">
               {emergentPhases.map((ph, idx) => {
                 const phId = String(ph.phaseId || `elpr-${idx}`);
                 const doms = asArr<string>(ph.dominantDomains);
@@ -1920,13 +1926,13 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
         </section>
 
         {/* Period-Lord Backing Dossiers */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          {periodLordDossiers.length === 0 ? (
-            <div className="lg:col-span-2 rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-8 text-center text-xs text-[#716B60]">
-              Period-lord deliverability dossiers unavailable for this reference instant.
-            </div>
-          ) : (
-            periodLordDossiers.map((dossier) => {
+        {periodLordDossiers.length === 0 ? (
+          <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-8 text-center text-xs text-[#716B60]">
+            Period-lord deliverability dossiers unavailable for this reference instant.
+          </div>
+        ) : (
+          <div className="ci-cq-grid-2 gap-4">
+            {periodLordDossiers.map((dossier) => {
               const planet = String(dossier.planet || 'Planet');
               const levels = asArr<string>(dossier.activeAtLevels);
               const linkedIds = asArr<string>(dossier.linkedK08ResponsibilityIds);
@@ -2046,7 +2052,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                       <p className="font-semibold text-[#302E29] text-[11px] uppercase tracking-wider">
                         Natal Deliverability Baseline Across Linked Domains
                       </p>
-                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                      <div className="ci-cq-grid-3-tight gap-2">
                         {domOrientations.map(([domId, status]) => {
                           const s = String(status);
                           const tone = s.includes('constraint') || s.includes('blocked')
@@ -2103,9 +2109,9 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                   )}
                 </div>
               );
-            })
-          )}
-        </div>
+            })}
+          </div>
+        )}
 
         {/* Co-Period Interactions */}
         {coPeriodInteractions.length > 0 && (
@@ -2113,7 +2119,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
             <h3 className="ci-display text-[17px] font-semibold text-[#302E29]">
               {isLabMode ? 'Co-Period Structural Interactions (CPI01–CPI12)' : 'Co-Period Structural Interactions'}
             </h3>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div className="ci-cq-grid-2 gap-3">
               {coPeriodInteractions.map((cell, idx) => {
                 const types = asArr<string>(cell.interactionTypes);
                 const rats = asArr<string>(cell.rationales);
@@ -2254,12 +2260,12 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
   ];
 
   return (
-    <div className="space-y-5">
+    <div className="ci-cq min-w-0 space-y-5">
       {quickNav}
       {provenanceBar}
 
       {/* Shared Reference Horizon & T01 Dasha Year Convention Comparator */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 text-xs">
+      <div className="ci-cq-grid-2 gap-3 text-xs">
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] px-4 py-2">
           <span className="text-[#716B60]">Reference Horizon:</span>
           <SlidingSegmentedControl
@@ -2273,6 +2279,9 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
             onChange={(id) => setTimeHorizonPreset(id as 'current' | '1y' | '5y' | 'full_md')}
             size="sm"
             variant="oat-bar"
+            layout="scroll"
+            shape="pill"
+            ariaLabel="Select timing analysis horizon"
           />
         </div>
 
@@ -2300,7 +2309,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
 
       <TemporalConvergenceArchetype
         timeline={
-          <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1.06fr)_minmax(340px,0.94fr)] gap-4 items-stretch">
+          <div className="ci-cq-grid-2-asym gap-4 items-stretch">
             <MultiClockSwimlane
               referenceDateIso={referenceDateIso}
               tracks={tracks}
@@ -2372,7 +2381,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                 )}
 
                 {structuralSigs.length > 0 && (
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                  <div className="ci-cq-grid-2 gap-2.5">
                     {structuralSigs.map((sig, idx) => (
                       <div key={String(sig.signatureId || idx)} className="rounded-2xl border border-[#DED6C8] bg-[#FAF7F2] p-3 space-y-1">
                         <p className="font-semibold text-[#302E29]">{humanize(sig.signatureId)}</p>
@@ -2386,7 +2395,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
 
             {/* Active Fingerprints & Temporal Conflicts */}
             {(fingerprints.length > 0 || temporalConflicts.length > 0) && (
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
+              <div className="ci-cq-grid-2 gap-4 text-xs">
                 <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3">
                   <div className="flex items-center gap-2">
                     <Sparkles className="h-4 w-4 text-[#A68B5E]" />
@@ -2463,7 +2472,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
               {upcomingTransitions.length === 0 ? (
                 <p className="text-[#8B8275]">No immediate Dasha transitions in the active horizon.</p>
               ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                <div className="ci-cq-grid-2 gap-2.5">
                   {upcomingTransitions.slice(0, 8).map((t, idx) => (
                     <div
                       key={idx}
@@ -2490,7 +2499,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
             </div>
 
             {/* T03 Gochar Sky Ephemeris Telemetry */}
-            <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 text-xs">
+            <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] ci-cq-card-pad ci-cq-split-header text-xs">
               <div className="space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <h3 className="ci-display text-[17px] font-semibold text-[#302E29]">
@@ -2542,7 +2551,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
 
             {/* T03 Retrograde Episodes & Ashtakavarga Contributor Bindings */}
             {(retrogradeEpisodes.length > 0 || ashtakavargaBindings.length > 0) && (
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
+              <div className="ci-cq-grid-2 gap-4 text-xs">
                 <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3">
                   <h3 className="ci-display text-[17px] font-semibold text-[#302E29]">
                     Retrograde Pass Episodes ({retrogradeEpisodes.length})
@@ -2598,7 +2607,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                 <h3 className="ci-display text-[17px] font-semibold text-[#302E29]">
                   4-Layer Transit–Dasha Alignment ({transitPeriodAlignments.length})
                 </h3>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div className="ci-cq-grid-2 gap-3">
                   {transitPeriodAlignments.map((al, idx) => {
                     const tier = String(al.alignmentTier || 'unanchored_transient');
                     const layers = asRec(al.alignmentLayers);
@@ -2660,7 +2669,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                 <h3 className="ci-display text-[17px] font-semibold text-[#302E29]">
                   Active Transit–Natal Angular Proximity Episodes ({transitInteractions.length})
                 </h3>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div className="ci-cq-grid-2 gap-3">
                   {transitInteractions.slice(0, 12).map((ti, idx) => {
                     const prox = asRec(ti.proximityKernels);
                     return (
@@ -2708,7 +2717,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
               </div>
 
               {activeRegistryClocks.length > 0 && (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div className="ci-cq-grid-2 gap-3">
                   {activeRegistryClocks.map((clk) => {
                     const lims = asArr<string>(clk.limitations);
                     return (
@@ -2749,7 +2758,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                     </p>
                     <AvailabilityStateBadge state="provisional" label="input_limited" compact />
                   </div>
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+                  <div className="ci-cq-grid-3 gap-2.5">
                     {supportingLenses.map((clk) => (
                       <div
                         key={String(clk.clockId)}
@@ -2790,7 +2799,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                   <p className="font-semibold text-[#302E29]">
                     Vimshottari × Gochar Concordance ({temporalConvergences.length})
                   </p>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div className="ci-cq-grid-2 gap-3">
                     {temporalConvergences.map((conv, idx) => {
                       const jPct = Math.round((asNum(conv.jaccardOverlap) ?? 0) * 100);
                       const dims = asArr<string>(conv.dimensionsMatched);

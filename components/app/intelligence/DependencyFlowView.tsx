@@ -13,6 +13,7 @@ import {
 
 import { humanizeCopyText } from './humanizeIntelligence';
 import { SlidingSegmentedControl } from './ui/SlidingSegmentedControl';
+import { useContainerBreakpoint } from './ui/useContainerBreakpoint';
 
 export interface DependencyFlowNode {
   id: string;
@@ -85,12 +86,20 @@ const DependencyFlowView: React.FC<DependencyFlowViewProps> = ({
   isLabMode = false,
   onSelectEntity,
 }) => {
+  const { ref: containerRef, width: containerWidth } = useContainerBreakpoint<HTMLDivElement>(
+    undefined,
+    { trackWidth: true }
+  );
+
   const [focusedId, setFocusedId] = useState<string | null>(null);
   const [zoom, setZoom] = useState<number>(1);
   const [pan, setPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [dragOrigin, setDragOrigin] = useState<{ x: number; y: number } | null>(null);
   const [expandedModal, setExpandedModal] = useState(false);
-  const [mobileMode, setMobileMode] = useState<'chain' | 'graph'>('chain');
+  const [userCompactMode, setUserCompactMode] = useState<'chain' | 'graph' | null>(null);
+
+  const isCompactLayout = containerWidth > 0 && containerWidth < 620;
+  const effectiveCompactMode: 'chain' | 'graph' = userCompactMode ?? 'chain';
 
   useEffect(() => {
     if (!expandedModal) return;
@@ -378,7 +387,7 @@ const DependencyFlowView: React.FC<DependencyFlowViewProps> = ({
               className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#DED6C8] bg-[#F7F4EE] px-2.5 text-[11px] font-medium text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
             >
               <Maximize2 className="h-3 w-3" />
-              <span className="hidden sm:inline">Expand</span>
+              <span className="ci-cq-hide-narrow">Expand</span>
             </button>
           )}
         </div>
@@ -393,7 +402,20 @@ const DependencyFlowView: React.FC<DependencyFlowViewProps> = ({
         }}
         onMouseUp={() => setDragOrigin(null)}
         onMouseLeave={() => setDragOrigin(null)}
-        className={`w-full select-none ${tall ? 'h-[65dvh]' : 'h-[260px] sm:h-[320px]'} ${
+        onTouchStart={(e) => {
+          if (e.touches.length === 1) {
+            const t = e.touches[0];
+            setDragOrigin({ x: t.clientX - pan.x, y: t.clientY - pan.y });
+          }
+        }}
+        onTouchMove={(e) => {
+          if (!dragOrigin || e.touches.length !== 1) return;
+          const t = e.touches[0];
+          setPan({ x: t.clientX - dragOrigin.x, y: t.clientY - dragOrigin.y });
+        }}
+        onTouchEnd={() => setDragOrigin(null)}
+        onTouchCancel={() => setDragOrigin(null)}
+        className={`w-full touch-none select-none ${tall ? 'h-[65dvh]' : 'ci-cq-dep-svg'} ${
           dragOrigin ? 'cursor-grabbing' : 'cursor-grab'
         }`}
       >
@@ -594,7 +616,7 @@ const DependencyFlowView: React.FC<DependencyFlowViewProps> = ({
               ? 'Tier 0 · Terminal Basin / Core Anchor'
               : `Tier ${tier} · ${tier}-Hop Pathway`}
           </p>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+          <div className="ci-cq-grid-3 gap-2">
             {tierNodes.map((node) => {
               const isFocused = focusedId === node.id;
               const isUpstream = upstreamIds.has(node.id);
@@ -670,7 +692,10 @@ const DependencyFlowView: React.FC<DependencyFlowViewProps> = ({
   );
 
   return (
-    <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-4 sm:p-5 space-y-4">
+    <div
+      ref={containerRef}
+      className="ci-cq min-w-0 max-w-full rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] ci-cq-card-pad space-y-4"
+    >
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <div>
           <h3 className="ci-display text-[18px] font-semibold tracking-tight text-[#3D3830]">
@@ -732,17 +757,20 @@ const DependencyFlowView: React.FC<DependencyFlowViewProps> = ({
         </div>
       )}
 
-      {/* < 640px Mobile Segmented View Switcher: Crisp Chain List vs Topology Graph */}
-      {nodes.length > 0 && (
-        <div className="sm:hidden flex items-center justify-between gap-2 pt-1">
+      {/* < 620px Container Segmented View Switcher: Crisp Chain List vs Topology Graph */}
+      {isCompactLayout && nodes.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
           <span className="ci-num tabular-nums text-[10px] uppercase tracking-wider text-[#8B8275]">
             View Mode
           </span>
           <SlidingSegmentedControl
             size="sm"
             variant="oat-bar"
-            activeId={mobileMode}
-            onChange={(id) => setMobileMode(id as 'chain' | 'graph')}
+            shape="pill"
+            layout="scroll"
+            ariaLabel="Dependency view mode"
+            activeId={effectiveCompactMode}
+            onChange={(id) => setUserCompactMode(id as 'chain' | 'graph')}
             items={[
               { id: 'chain', label: 'Chain List', icon: ListTree },
               { id: 'graph', label: 'Graph', icon: GitBranch },
@@ -751,15 +779,13 @@ const DependencyFlowView: React.FC<DependencyFlowViewProps> = ({
         </div>
       )}
 
-      {/* Desktop always shows SVG + Tier Chain List; Mobile switches crisply */}
-      {nodes.length > 0 && (
-        <div className={mobileMode === 'graph' ? 'block' : 'hidden sm:block'}>
-          {renderSvgTopology(false)}
-        </div>
+      {/* Wide containers (>=620px) show SVG + Tier Chain List; Narrow containers (<620px) switch cleanly */}
+      {nodes.length > 0 && (!isCompactLayout || effectiveCompactMode === 'graph') && (
+        <div>{renderSvgTopology(false)}</div>
       )}
 
-      {mobileMode === 'chain' && focusedNode && (
-        <div className="sm:hidden rounded-xl overflow-hidden border border-[#DED6C8]">
+      {isCompactLayout && effectiveCompactMode === 'chain' && focusedNode && (
+        <div className="rounded-xl overflow-hidden border border-[#DED6C8]">
           {chainSummaryBar}
         </div>
       )}
@@ -767,9 +793,9 @@ const DependencyFlowView: React.FC<DependencyFlowViewProps> = ({
       {groupedByTier.length === 0 ? (
         <p className="text-xs text-[#8B8275]">No directed dependency hops to display.</p>
       ) : (
-        <div className={mobileMode === 'chain' ? 'block' : 'hidden sm:block'}>
-          {renderTierChainList()}
-        </div>
+        (!isCompactLayout || effectiveCompactMode === 'chain') && (
+          <div>{renderTierChainList()}</div>
+        )
       )}
 
       {/* Full-Screen Expand Modal for Mobile / Dense Charts */}
@@ -778,7 +804,7 @@ const DependencyFlowView: React.FC<DependencyFlowViewProps> = ({
           role="dialog"
           aria-modal="true"
           aria-label="Expanded Dependency Topology"
-          className="fixed inset-0 z-50 flex flex-col bg-[#FAF7F2] p-4 sm:p-6"
+          className="ci-cq fixed inset-0 z-50 flex flex-col bg-[#FAF7F2] ci-cq-card-pad"
         >
           <div className="flex items-center justify-between gap-3 pb-3 border-b border-[#DED6C8]">
             <div>
