@@ -37,6 +37,7 @@ import {
   type ChartIntelligencePillarId,
   type ChartIntelligenceViewId,
   type IntelligenceViewDef,
+  type PanelRenderContext,
 } from '../intelligenceTypes';
 import {
   formatFingerprintBadge,
@@ -47,10 +48,13 @@ import {
   asArr,
   asNum,
   asRec,
+  boundPlanetFromRef,
+  CategoryQuickTabs,
   cleanRef,
   humanize,
   JyotishTerm,
   normalizeEntityRef,
+  PanelContextBar,
   type AnyRec,
 } from './sharedHelpers';
 
@@ -58,20 +62,39 @@ export interface TimingIntelligenceWorkspaceProps {
   destination?: IntelligenceViewDef;
   viewId: string;
   data: AnyRec;
+  panelContext?: PanelRenderContext;
   onInspectEntity: (ref: string) => void;
   onNavigateView: (pillar: ChartIntelligencePillarId, view: ChartIntelligenceViewId) => void;
 }
 
-const TIMING_TABS: Array<{
+function getTimingTabs(isLabMode?: boolean): Array<{
   pillar: ChartIntelligencePillarId;
   view: ChartIntelligenceViewId;
   label: string;
-}> = [
-  { pillar: 'timing', view: 'current-period-overview', label: 'T01–T03 Periods & Transits' },
-  { pillar: 'timing', view: 'period-lord-deliverability', label: 'T04–T05 Activation & Phases' },
-  { pillar: 'timing', view: 'convergence-and-windows', label: 'T06–T07 Convergence & Windows' },
-  { pillar: 'timing', view: 'temporal-evaluation', label: 'T08 Evaluation & Ledger' },
-];
+}> {
+  return [
+    {
+      pillar: 'timing',
+      view: 'current-period-overview',
+      label: isLabMode ? 'T01–T03 Periods & Transits' : 'Periods & Transits',
+    },
+    {
+      pillar: 'timing',
+      view: 'period-lord-deliverability',
+      label: isLabMode ? 'T04–T05 Activation & Phases' : 'Activation & Life Phases',
+    },
+    {
+      pillar: 'timing',
+      view: 'convergence-and-windows',
+      label: isLabMode ? 'T06–T07 Convergence & Windows' : 'Convergence & Windows',
+    },
+    {
+      pillar: 'timing',
+      view: 'temporal-evaluation',
+      label: isLabMode ? 'T08 Evaluation & Ledger' : 'Timing Evaluation',
+    },
+  ];
+}
 
 const ANCHOR_DOMAIN_OPTIONS = [
   { value: 'career', label: 'Career & Vocation' },
@@ -152,6 +175,7 @@ interface ProspectiveAppendixClient {
 export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspaceProps> = ({
   destination,
   data,
+  panelContext,
   onInspectEntity,
   onNavigateView,
 }) => {
@@ -160,6 +184,8 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
   const activeDestId = destination?.id || 'current-period-overview';
   const {
     activeProfileId,
+    targetDate,
+    houseFrame,
     getCachedSlice,
     loadSlice,
     acquireTransits,
@@ -292,6 +318,48 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
       'gregorian_365_2425'
   );
   const effectiveConventionId = selectedConventionId || defaultConventionId;
+
+  const boundPlanet = boundPlanetFromRef(panelContext?.boundEntityRef);
+  const focusFilter = String(panelContext?.panelFilters?.focus || '');
+  const [filterCleared, setFilterCleared] = useState(false);
+
+  const filterSyncKey = `${activeProfileId || ''}|${targetDate}|${houseFrame}|${panelContext?.panelId || ''}|${focusFilter}|${boundPlanet || ''}`;
+  useEffect(() => {
+    setFilterCleared(false);
+  }, [filterSyncKey]);
+
+  const focusPlanetSet = useMemo(() => {
+    const set = new Set<string>();
+    if (focusFilter === 'md_ad_10th_lord') {
+      if (activeStack.mahadasha) set.add(String(activeStack.mahadasha).toLowerCase());
+      if (activeStack.antardasha) set.add(String(activeStack.antardasha).toLowerCase());
+      if (boundPlanet) set.add(boundPlanet.toLowerCase());
+    } else if (boundPlanet) {
+      set.add(boundPlanet.toLowerCase());
+    }
+    return set;
+  }, [activeStack.antardasha, activeStack.mahadasha, boundPlanet, focusFilter]);
+
+  const applyFocusFilter =
+    !filterCleared &&
+    focusPlanetSet.size > 0 &&
+    (focusFilter === 'md_ad_10th_lord' || Boolean(boundPlanet));
+
+  const visiblePeriodLordDossiers = useMemo(() => {
+    if (!applyFocusFilter) return periodLordDossiers;
+    const filtered = periodLordDossiers.filter((d) =>
+      focusPlanetSet.has(String(d.planet || '').toLowerCase())
+    );
+    return filtered.length > 0 ? filtered : periodLordDossiers;
+  }, [applyFocusFilter, focusPlanetSet, periodLordDossiers]);
+
+  const visibleTransitStates = useMemo(() => {
+    if (!applyFocusFilter) return transitStates;
+    const filtered = transitStates.filter((t) =>
+      focusPlanetSet.has(String(t.planet || '').toLowerCase())
+    );
+    return filtered.length > 0 ? filtered : transitStates;
+  }, [applyFocusFilter, focusPlanetSet, transitStates]);
 
   const resolvedChartVersion =
     summary?.cache?.engineBundleVersion && summary?.cache?.natalCacheIdentityHash
@@ -605,17 +673,16 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
 
   const quickNav = (
     <div className="flex flex-wrap items-center justify-between gap-2.5">
-      <SlidingSegmentedControl
-        items={TIMING_TABS.map((t) => ({ id: t.view, label: t.label }))}
-        activeId={resolvedTimingTabId}
-        onChange={(id) => onNavigateView('timing', id as ChartIntelligenceViewId)}
-        size="sm"
-        variant="oat-bar"
-        layout="scroll"
-        shape="pill"
-        ariaLabel="Switch timing intelligence sub-view"
-      />
-      <span className="ci-num text-[11px] text-[#716B60] min-w-0 leading-snug">
+      <div className="min-w-0 flex-1">
+        <CategoryQuickTabs
+          items={getTimingTabs(isLabMode)}
+          activeViewId={resolvedTimingTabId}
+          onNavigateView={onNavigateView}
+          size="sm"
+          ariaLabel="Switch timing intelligence sub-view"
+        />
+      </div>
+      <span className="ci-num text-[11px] text-[#716B60] min-w-0 leading-snug shrink-0">
         {referenceDateIso || 'Reference Instant'} · {stackSummaryLabel}
       </span>
     </div>
@@ -666,6 +733,29 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
     </div>
   );
 
+  const timingFilterDescription =
+    focusFilter === 'md_ad_10th_lord'
+      ? `MD (${String(activeStack.mahadasha || '—')}) · AD (${String(activeStack.antardasha || '—')})${
+          boundPlanet ? ` · 10th Lord (${boundPlanet})` : ''
+        }`
+      : focusFilter
+      ? humanize(focusFilter)
+      : boundPlanet
+      ? `${boundPlanet} Timing Focus`
+      : null;
+
+  const panelContextBar = (
+    <PanelContextBar
+      panelContext={panelContext}
+      currentEntityRef={boundPlanet ? `planet:${boundPlanet}` : undefined}
+      filterDescription={timingFilterDescription}
+      filterCleared={filterCleared}
+      onToggleClearFilter={
+        timingFilterDescription ? () => setFilterCleared((prev) => !prev) : undefined
+      }
+    />
+  );
+
   const handleAcquireLiveTransits = async () => {
     setAcquiringTransits(true);
     setTransitFeedback(null);
@@ -682,12 +772,23 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
   };
 
   // Reusable Configuration & Dependency Activation Section
-  const filteredCars = configActivations.filter((c) => {
+  const stateFilteredCars = configActivations.filter((c) => {
     const st = String(c.activationState || '');
     if (carFilter === 'active') return st !== 'dormant';
     if (carFilter === 'dormant') return st === 'dormant';
     return true;
   });
+  const focusCars = applyFocusFilter
+    ? stateFilteredCars.filter((c) => {
+        const lords = asArr<string>(c.activatingPeriodLords).map((l) => l.toLowerCase());
+        const trs = asArr<string>(c.activatingTransitPlanets).map((t) => t.toLowerCase());
+        const nameLower = String(c.name || '').toLowerCase();
+        return Array.from(focusPlanetSet).some(
+          (p) => lords.includes(p) || trs.includes(p) || nameLower.includes(p)
+        );
+      })
+    : stateFilteredCars;
+  const filteredCars = focusCars.length > 0 ? focusCars : stateFilteredCars;
   const activeCarCount = configActivations.filter((c) => String(c.activationState) !== 'dormant').length;
   const dormantCarCount = configActivations.length - activeCarCount;
 
@@ -836,6 +937,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
       <div className="ci-cq min-w-0 space-y-5">
         {quickNav}
         {provenanceBar}
+        {panelContextBar}
 
         {/* Dark Observatory Adjudication Header Card */}
         <section className="rounded-3xl bg-gradient-to-br from-[#25221E] to-[#2F2B26] border border-[#3D3830]/20 ci-cq-card-pad text-[#F4EFE6] space-y-4">
@@ -1303,6 +1405,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
       <div className="ci-cq min-w-0 space-y-5">
         {quickNav}
         {provenanceBar}
+        {panelContextBar}
 
         {/* T06 Multi-Method Convergence Observatory Card */}
         <section className="rounded-3xl bg-gradient-to-br from-[#25221E] to-[#2F2B26] border border-[#3D3830]/20 ci-cq-card-pad text-[#F4EFE6] space-y-4">
@@ -1756,6 +1859,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
       <div className="ci-cq min-w-0 space-y-5">
         {quickNav}
         {provenanceBar}
+        {panelContextBar}
 
         {/* T04 Three-Valued Activation & Cyclic SCC Guard */}
         <section className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-4 text-xs">
@@ -1932,14 +2036,17 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
         </section>
 
         {/* Period-Lord Backing Dossiers */}
-        {periodLordDossiers.length === 0 ? (
+        {visiblePeriodLordDossiers.length === 0 ? (
           <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-8 text-center text-xs text-[#716B60]">
             Period-lord deliverability dossiers unavailable for this reference instant.
           </div>
         ) : (
           <div className="ci-cq-grid-2 gap-4">
-            {periodLordDossiers.map((dossier) => {
+            {visiblePeriodLordDossiers.map((dossier) => {
               const planet = String(dossier.planet || 'Planet');
+              const isBoundLord = Boolean(
+                boundPlanet && planet.toLowerCase() === boundPlanet.toLowerCase()
+              );
               const levels = asArr<string>(dossier.activeAtLevels);
               const linkedIds = asArr<string>(dossier.linkedK08ResponsibilityIds);
               const authorities = asArr(dossier.temporalAuthority);
@@ -1956,7 +2063,11 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
               return (
                 <div
                   key={String(dossier.plidId || planet)}
-                  className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3.5 text-xs"
+                  className={`rounded-3xl border bg-[#FDFBF7] p-5 space-y-3.5 text-xs ${
+                    isBoundLord
+                      ? 'border-[#B8965A] ring-1 ring-[#B8965A]/45'
+                      : 'border-[#DED6C8]'
+                  }`}
                 >
                   <div className="flex items-start justify-between gap-2 border-b border-[#DED6C8] pb-3">
                     <div className="min-w-0">
@@ -2269,6 +2380,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
     <div className="ci-cq min-w-0 space-y-5">
       {quickNav}
       {provenanceBar}
+      {panelContextBar}
 
       {/* Shared Reference Horizon & T01 Dasha Year Convention Comparator */}
       <div className="ci-cq-grid-2 gap-3 text-xs">
@@ -2549,7 +2661,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
             )}
 
             <AnalyticalDataGrid
-              rows={transitStates}
+              rows={visibleTransitStates}
               columns={transitColumns}
               getRowKey={(t) => String(t.planet)}
               onRowClick={(t) => onInspectEntity(`transit:${String(t.planet)}`)}

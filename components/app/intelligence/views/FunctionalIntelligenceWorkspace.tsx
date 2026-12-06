@@ -27,6 +27,7 @@ import type {
   ChartIntelligencePillarId,
   ChartIntelligenceViewId,
   IntelligenceViewDef,
+  PanelRenderContext,
 } from '../intelligenceTypes';
 import {
   formatFingerprintBadge,
@@ -40,10 +41,12 @@ import {
   asArr,
   asNum,
   asRec,
+  boundPlanetFromRef,
   CategoryQuickTabs,
   cleanRef,
   humanize,
   normalizeEntityRef,
+  PanelContextBar,
   type AnyRec,
 } from './sharedHelpers';
 
@@ -51,6 +54,7 @@ export interface FunctionalIntelligenceWorkspaceProps {
   destination?: IntelligenceViewDef;
   viewId?: string;
   data: AnyRec;
+  panelContext?: PanelRenderContext;
   onInspectEntity: (entityRef: string) => void;
   onNavigateView: (pillar: ChartIntelligencePillarId, view: ChartIntelligenceViewId) => void;
 }
@@ -67,8 +71,8 @@ const FUNCTIONAL_TABS: Array<{
   view: ChartIntelligenceViewId;
   label: string;
 }> = [
-  { pillar: 'functional', view: 'responsibility-matrix', label: 'Roles & Potential vs Delivery' },
-  { pillar: 'functional', view: 'functional-expression-pathways', label: 'Pathways & Prerequisites' },
+  { pillar: 'potential', view: 'responsibility-matrix', label: 'Functional Roles & Potential' },
+  { pillar: 'potential', view: 'functional-expression-pathways', label: 'Expression Pathways' },
 ];
 
 const NINE_GRAHAS_ORDER = [
@@ -217,17 +221,43 @@ interface UnifiedPlanetRoleRow {
 
 export const FunctionalIntelligenceWorkspace: React.FC<
   FunctionalIntelligenceWorkspaceProps
-> = ({ destination, data, onInspectEntity, onNavigateView }) => {
-  const { activeProfileId, getCachedSlice, loadSlice, isLabMode } = useIntelligence();
+> = ({ destination, data, panelContext, onInspectEntity, onNavigateView }) => {
+  const { activeProfileId, targetDate, houseFrame, getCachedSlice, loadSlice, isLabMode } =
+    useIntelligence();
   const activeViewId = destination?.id || 'functional-expression-pathways';
 
+  const boundPlanet = boundPlanetFromRef(panelContext?.boundEntityRef);
   const [roleFilter, setRoleFilter] = useState<'all' | FunctionalRoleBucket>('all');
-  const [planetFilter, setPlanetFilter] = useState<string>('All');
+  const [planetFilter, setPlanetFilter] = useState<string>(() => boundPlanet || 'All');
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [prereqFilter, setPrereqFilter] = useState<
     'all' | 'met' | 'conditionally_met' | 'blocked' | 'unresolved'
   >('all');
   const [showKundliPanel, setShowKundliPanel] = useState<boolean>(false);
+
+  const bindingSyncKey = `${activeProfileId || ''}|${targetDate}|${houseFrame}|${panelContext?.panelId || ''}|${boundPlanet || ''}`;
+  useEffect(() => {
+    if (boundPlanet) {
+      setPlanetFilter(boundPlanet);
+    }
+  }, [bindingSyncKey, boundPlanet]);
+
+  const isPinnedToPlanet = Boolean(panelContext?.isEntityPinned && boundPlanet);
+  const selectPlanetFilterGuarded = (nextPlanet: string) => {
+    if (isPinnedToPlanet && boundPlanet && nextPlanet !== boundPlanet) return;
+    setPlanetFilter(nextPlanet);
+  };
+
+  const panelContextBar = (
+    <PanelContextBar
+      panelContext={panelContext}
+      currentEntityRef={planetFilter !== 'All' ? `planet:${planetFilter}` : 'all_grahas'}
+      currentEntityLabel={planetFilter === 'All' ? 'All 9 Grahas' : planetFilter}
+      onResetToBound={() => {
+        if (boundPlanet) setPlanetFilter(boundPlanet);
+      }}
+    />
+  );
 
   // Always silently load planets slice so KP sub-lords, natural vs functional orientation, and nodal metadata enrich both tabs
   const planetsSlice = getCachedSlice('planets');
@@ -1032,6 +1062,7 @@ export const FunctionalIntelligenceWorkspace: React.FC<
     return (
       <div className="ci-cq min-w-0 space-y-5">
         {quickNav}
+        {panelContextBar}
         {observatoryHeader}
         {optionalKundliOverlay}
 
@@ -1127,7 +1158,7 @@ export const FunctionalIntelligenceWorkspace: React.FC<
               <SlidingSegmentedControl
                 items={planetSegmentItems}
                 activeId={planetFilter}
-                onChange={setPlanetFilter}
+                onChange={selectPlanetFilterGuarded}
                 size="sm"
                 variant="oat-bar"
                 layout="scroll"
@@ -1328,6 +1359,7 @@ export const FunctionalIntelligenceWorkspace: React.FC<
   return (
     <div className="ci-cq min-w-0 space-y-5">
       {quickNav}
+      {panelContextBar}
       {observatoryHeader}
       {optionalKundliOverlay}
 

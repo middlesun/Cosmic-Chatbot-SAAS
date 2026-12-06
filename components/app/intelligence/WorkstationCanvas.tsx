@@ -12,6 +12,7 @@ import {
 import Tooltip from '../Tooltip';
 import { resolveDynamicEntity } from './dynamicEntityResolver';
 import { useIntelligence } from './IntelligenceContext';
+import { getViewLabel } from './intelligenceTypes';
 import PanelShellCard, { type PanelInstanceConfig } from './PanelShellCard';
 import { resolvePanelViewDef } from './panelRegistry';
 import { AnalyticalViewMenuList } from './ui/AnalyticalViewMenuList';
@@ -585,7 +586,8 @@ const WorkstationCanvas: React.FC<WorkstationCanvasProps> = ({ renderPanelConten
       >
         {orderedPanels.map((p, idx) => {
           const resolvedView = resolvePanelViewDef(p, isLabMode);
-          const tabTitle = p.customTitle?.trim() || resolvedView.label || `Panel ${idx + 1}`;
+          const tabTitle =
+            p.customTitle?.trim() || getViewLabel(resolvedView, isLabMode) || `Panel ${idx + 1}`;
           const isActive = mobileActivePanelId === p.id;
           const resolvedTag =
             p.entityBinding.mode === 'dynamic'

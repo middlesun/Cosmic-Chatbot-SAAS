@@ -32,6 +32,7 @@ import {
   type ChartIntelligencePillarId,
   type ChartIntelligenceViewId,
   type IntelligenceViewDef,
+  type PanelRenderContext,
 } from '../intelligenceTypes';
 import { BentoAccordion } from '../ui/BentoAccordion';
 import { SlidingSegmentedControl } from '../ui/SlidingSegmentedControl';
@@ -39,11 +40,14 @@ import {
   asArr,
   asNum,
   asRec,
+  boundHouseFromRef,
+  boundPlanetFromRef,
   CategoryQuickTabs,
   cleanRef,
   humanize,
   JyotishTerm,
   normalizeEntityRef,
+  PanelContextBar,
   type AnyRec,
 } from './sharedHelpers';
 
@@ -52,6 +56,7 @@ export interface EvidenceReliabilityWorkspaceProps {
   viewId: string;
   data: AnyRec;
   bridge: BridgeProvenanceClient | null;
+  panelContext?: PanelRenderContext;
   onInspectEntity: (ref: string) => void;
   onNavigateView: (pillar: ChartIntelligencePillarId, view: ChartIntelligenceViewId) => void;
 }
@@ -61,8 +66,8 @@ const EVIDENCE_TABS: Array<{
   view: ChartIntelligenceViewId;
   label: string;
 }> = [
-  { pillar: 'evidence', view: 'conflict-reconciliation', label: 'Conflicts & Modifications' },
-  { pillar: 'evidence', view: 'birth-data-dependability', label: 'Dependability & Sensitivity' },
+  { pillar: 'reliability', view: 'conflict-reconciliation', label: 'Conflicting Influences' },
+  { pillar: 'reliability', view: 'birth-data-dependability', label: 'Dependability & Sensitivity' },
 ];
 
 const FALLBACK_CF_FAMILIES: Array<{ id: string; label: string; principle: string }> = [
@@ -173,11 +178,22 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
   destination,
   data,
   bridge,
+  panelContext,
   onInspectEntity,
   onNavigateView,
 }) => {
   const activeDestId = destination?.id || 'conflict-reconciliation';
-  const { activeProfileId, getCachedSlice, loadSlice, summary, isLabMode } = useIntelligence();
+  const { activeProfileId, targetDate, houseFrame, getCachedSlice, loadSlice, summary, isLabMode } =
+    useIntelligence();
+
+  const boundPlanet = boundPlanetFromRef(panelContext?.boundEntityRef);
+  const boundHouse = boundHouseFromRef(panelContext?.boundEntityRef);
+  const [filterCleared, setFilterCleared] = useState(false);
+
+  const filterSyncKey = `${activeProfileId || ''}|${targetDate}|${houseFrame}|${panelContext?.panelId || ''}|${boundPlanet || ''}|${boundHouse ?? ''}`;
+  useEffect(() => {
+    setFilterCleared(false);
+  }, [filterSyncKey]);
 
   const [conflictFamilyFilter, setConflictFamilyFilter] = useState<string>('all');
   const [conflictStateFilter, setConflictStateFilter] = useState<'all' | 'unresolved' | 'reconciled'>('all');
@@ -285,6 +301,30 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
     return m;
   }, [cirs]);
 
+  const boundEntityLabelForFilter = boundPlanet
+    ? `${boundPlanet} Conflicts`
+    : boundHouse !== null
+    ? `House ${boundHouse} Conflicts`
+    : null;
+
+  const panelContextBar = (
+    <PanelContextBar
+      panelContext={panelContext}
+      currentEntityRef={
+        boundPlanet
+          ? `planet:${boundPlanet}`
+          : boundHouse !== null
+          ? `house:${boundHouse}`
+          : undefined
+      }
+      filterDescription={boundEntityLabelForFilter}
+      filterCleared={filterCleared}
+      onToggleClearFilter={
+        boundEntityLabelForFilter ? () => setFilterCleared((prev) => !prev) : undefined
+      }
+    />
+  );
+
   const quickNav = (
     <CategoryQuickTabs
       items={EVIDENCE_TABS}
@@ -311,6 +351,28 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
       if (conflictFamilyFilter !== 'all' && String(c.familyId) !== conflictFamilyFilter) return false;
       if (conflictStateFilter === 'unresolved' && !c.unresolved) return false;
       if (conflictStateFilter === 'reconciled' && c.unresolved) return false;
+      if (!filterCleared && (boundPlanet || boundHouse !== null)) {
+        const entities = asArr<string>(c.entitiesInvolved).map((e) => e.toLowerCase());
+        const propText = String(c.proposition || '').toLowerCase();
+        if (boundPlanet) {
+          const pLower = boundPlanet.toLowerCase();
+          if (
+            !entities.some((e) => e === `planet:${pLower}` || e === pLower) &&
+            !propText.includes(pLower)
+          ) {
+            return false;
+          }
+        }
+        if (boundHouse !== null) {
+          const hRef = `house:${boundHouse}`;
+          if (
+            !entities.some((e) => e === hRef) &&
+            !new RegExp(`\\bh(ouse)?\\s*${boundHouse}\\b`, 'i').test(propText)
+          ) {
+            return false;
+          }
+        }
+      }
       return true;
     });
 
@@ -332,6 +394,7 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
     return (
       <div className="ci-cq min-w-0 space-y-6">
         {quickNav}
+        {panelContextBar}
 
         {/* Warm Obsidian Evidence Ledger Hero */}
         <section
@@ -500,7 +563,7 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
               <div className="flex items-center gap-3">
                 <button
                   type="button"
-                  onClick={() => onNavigateView('doshas', 'cancellation-mitigation')}
+                  onClick={() => onNavigateView('yogas-doshas', 'cancellation-mitigation')}
                   className="text-[11px] font-bold text-[#8B6D34] hover:text-[#3D3830] cursor-pointer whitespace-nowrap"
                 >
                   Open Mitigation Audit →
@@ -851,6 +914,7 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
   return (
     <div className="ci-cq min-w-0 space-y-5">
       {quickNav}
+      {panelContextBar}
 
       {/* Warm Obsidian Dependability Summary Banner */}
       <section
@@ -1090,7 +1154,7 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
                 </p>
                 <button
                   type="button"
-                  onClick={() => onNavigateView('signs-nakshatras', 'degree-boundary-analysis')}
+                  onClick={() => onNavigateView('foundations', 'degree-boundary-analysis')}
                   className="text-[11px] font-bold text-[#8B6D34] hover:text-[#3D3830] cursor-pointer"
                 >
                   Inspect Full Sandhi / Gandanta Strip →
@@ -1326,7 +1390,7 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
             </div>
             <button
               type="button"
-              onClick={() => onNavigateView('workspace', 'structural-experiments')}
+              onClick={() => onNavigateView('tools', 'structural-experiments')}
               className="text-[11px] font-bold text-[#8B6D34] hover:text-[#3D3830] cursor-pointer"
             >
               Open Sensitivity Workbench →

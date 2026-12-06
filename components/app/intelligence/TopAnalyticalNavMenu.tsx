@@ -4,6 +4,8 @@ import Tooltip from '../Tooltip';
 import { AnalyticalViewMenuList, CATEGORY_ICONS } from './ui/AnalyticalViewMenuList';
 import { FloatingPopover } from './ui/FloatingPopover';
 import {
+  getPillarLabel,
+  getViewLabel,
   INTELLIGENCE_PILLARS,
   type ChartIntelligenceCategoryId,
   type ChartIntelligenceViewId,
@@ -40,9 +42,12 @@ export const TopAnalyticalNavMenu: React.FC<TopAnalyticalNavMenuProps> = ({
 
   const ActiveIcon = CATEGORY_ICONS[activePillar?.id || 'overview'] || Compass;
 
+  const activePillarLabel = activePillar ? getPillarLabel(activePillar, isLabMode) : 'Overview';
+  const activeViewLabel = activeView ? getViewLabel(activeView, isLabMode) : 'Select View';
+
   const triggerButton = (
     <Tooltip
-      content="Switch analytical view or search Jyotish terms"
+      content="Switch analytical module or search Jyotish terms"
       placement="bottom"
       className="w-full sm:w-auto max-w-full min-w-0"
     >
@@ -56,7 +61,7 @@ export const TopAnalyticalNavMenu: React.FC<TopAnalyticalNavMenuProps> = ({
         <span className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
           <ActiveIcon className="h-4 w-4 text-[#B8965A] shrink-0" />
           <span className="truncate min-w-0 flex-1 text-left font-bold">
-            {activePillar?.label} / {activeView?.label || 'Select View'}
+            {activePillarLabel} / {activeViewLabel}
           </span>
         </span>
         <ChevronDown

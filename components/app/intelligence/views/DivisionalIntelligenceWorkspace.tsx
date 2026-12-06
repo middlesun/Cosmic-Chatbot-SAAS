@@ -19,17 +19,20 @@ import {
   type ChartIntelligencePillarId,
   type ChartIntelligenceViewId,
   type IntelligenceViewDef,
+  type PanelRenderContext,
 } from '../intelligenceTypes';
 import {
   asArr,
   asNum,
   asRec,
+  boundPlanetFromRef,
   CategoryQuickTabs,
   getSignMeta,
   GRAHA_SYMBOLS,
   humanize,
   JyotishTerm,
   normalizeEntityRef,
+  PanelContextBar,
   SHODASHVARGA_CATALOG,
   ZODIAC_SIGNS,
   type AnyRec,
@@ -38,18 +41,25 @@ import {
 export interface DivisionalIntelligenceWorkspaceProps {
   destination?: IntelligenceViewDef;
   data: AnyRec;
+  panelContext?: PanelRenderContext;
   onInspectEntity: (ref: string) => void;
   onNavigateView: (pillar: ChartIntelligencePillarId, view: ChartIntelligenceViewId) => void;
 }
 
-const DIVISIONAL_TABS: Array<{
+function getDivisionalTabs(isLabMode?: boolean): Array<{
   pillar: ChartIntelligencePillarId;
   view: ChartIntelligenceViewId;
   label: string;
-}> = [
-  { pillar: 'divisional', view: 'cross-divisional-comparison', label: 'D1 × D9 × D10 & Varga Matrix' },
-  { pillar: 'divisional', view: 'reinforcement-contradictions', label: 'Vargottama, Pushkara & CF05 Contrasts' },
-];
+}> {
+  return [
+    { pillar: 'divisional', view: 'cross-divisional-comparison', label: 'Divisional Comparison' },
+    {
+      pillar: 'divisional',
+      view: 'reinforcement-contradictions',
+      label: isLabMode ? 'Vargottama, Pushkara & CF05 Contrasts' : 'Reinforcement & Contrasts',
+    },
+  ];
+}
 
 type VimSchemeKey = 'shadvarga' | 'saptavargiya' | 'dashavargiya' | 'shodashavarga';
 type MatrixShiftFilter = 'all' | 'vargottama' | 'pushkara' | 'elevation' | 'erosion';
@@ -138,14 +148,34 @@ interface UnifiedVargaRow {
 export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWorkspaceProps> = ({
   destination,
   data,
+  panelContext,
   onInspectEntity,
   onNavigateView,
 }) => {
   const activeDestId = destination?.id || 'cross-divisional-comparison';
-  const { activeProfileId, getCachedSlice, loadSlice, isLabMode, houseFrame } = useIntelligence();
+  const { activeProfileId, getCachedSlice, loadSlice, isLabMode, houseFrame, targetDate } = useIntelligence();
   const [selectedScheme, setSelectedScheme] = useState<VimSchemeKey>('shodashavarga');
   const [shiftFilter, setShiftFilter] = useState<MatrixShiftFilter>('all');
   const [divisionalViewMode, setDivisionalViewMode] = useState<'matrix' | 'single-chart' | 'all-16'>('matrix');
+
+  const boundPlanet = boundPlanetFromRef(panelContext?.boundEntityRef);
+  const rawFilterVargas = useMemo(() => {
+    const raw = panelContext?.panelFilters?.vargas;
+    if (Array.isArray(raw) && raw.length > 0) {
+      return raw.map((v) => String(v).trim().toUpperCase()).filter(Boolean);
+    }
+    const lens = String(panelContext?.presetLens || destination?.presetLens || '');
+    if (lens === 'd1_d9') return ['D1', 'D9'];
+    return [] as string[];
+  }, [destination?.presetLens, panelContext?.panelFilters?.vargas, panelContext?.presetLens]);
+
+  const [filterCleared, setFilterCleared] = useState(false);
+  const filterSyncKey = `${activeProfileId || ''}|${targetDate}|${panelContext?.panelId || ''}|${rawFilterVargas.join(',')}|${boundPlanet || ''}`;
+  useEffect(() => {
+    setFilterCleared(false);
+  }, [filterSyncKey]);
+
+  const activeVargasFilter = !filterCleared && rawFilterVargas.length > 0 ? rawFilterVargas : null;
 
   const isConflictSlice = activeDestId === 'reinforcement-contradictions';
 
@@ -184,34 +214,53 @@ export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWor
     return map;
   }, [divisions]);
 
-  // Available division columns ordered canonically (D1, D9, D10 first, then remaining loaded Vargas)
+  // Available division columns ordered canonically (D1, D9, D10 first, then remaining loaded/filtered Vargas)
   const matrixDivisionColumns = useMemo(() => {
-    const preferred = ['D1', 'D9', 'D10'];
+    const preferred = ['D1', 'D2', 'D9', 'D10'];
     const loadedCodes = new Set<string>(['D1', 'D9', 'D10']);
+    for (const reqCode of rawFilterVargas) {
+      loadedCodes.add(reqCode);
+    }
     for (const cat of SHODASHVARGA_CATALOG) {
       if (divisionsByCode.has(cat.code)) loadedCodes.add(cat.code);
     }
     for (const key of divisionsByCode.keys()) {
       loadedCodes.add(key);
     }
-    const ordered = Array.from(loadedCodes).sort((a, b) => {
-      const pa = preferred.indexOf(a);
-      const pb = preferred.indexOf(b);
-      if (pa >= 0 && pb >= 0) return pa - pb;
-      if (pa >= 0) return -1;
-      if (pb >= 0) return 1;
-      const ca = SHODASHVARGA_CATALOG.findIndex((c) => c.code === a);
-      const cb = SHODASHVARGA_CATALOG.findIndex((c) => c.code === b);
-      if (ca >= 0 && cb >= 0) return ca - cb;
-      if (ca >= 0) return -1;
-      if (cb >= 0) return 1;
-      return a.localeCompare(b);
+    const ordered = Array.from(loadedCodes)
+      .filter((code) => !activeVargasFilter || activeVargasFilter.includes(code))
+      .sort((a, b) => {
+        const pa = preferred.indexOf(a);
+        const pb = preferred.indexOf(b);
+        if (pa >= 0 && pb >= 0) return pa - pb;
+        if (pa >= 0) return -1;
+        if (pb >= 0) return 1;
+        const ca = SHODASHVARGA_CATALOG.findIndex((c) => c.code === a);
+        const cb = SHODASHVARGA_CATALOG.findIndex((c) => c.code === b);
+        if (ca >= 0 && cb >= 0) return ca - cb;
+        if (ca >= 0) return -1;
+        if (cb >= 0) return 1;
+        return a.localeCompare(b);
+      });
+    return ordered.map((code) => {
+      const cat = SHODASHVARGA_CATALOG.find((c) => c.code === code);
+      return {
+        code,
+        label:
+          code === 'D1'
+            ? 'D1 Rashi'
+            : code === 'D2'
+            ? 'D2 Hora'
+            : code === 'D9'
+            ? 'D9 Navamsa'
+            : code === 'D10'
+            ? 'D10 Dashamsa'
+            : cat
+            ? `${code} ${cat.name}`
+            : code,
+      };
     });
-    return ordered.map((code) => ({
-      code,
-      label: code === 'D1' ? 'D1 Rashi' : code === 'D9' ? 'D9 Navamsa' : code === 'D10' ? 'D10 Dashamsa' : code,
-    }));
-  }, [divisionsByCode]);
+  }, [activeVargasFilter, divisionsByCode, rawFilterVargas]);
 
   // Build unified 9-planet rows combining d1VsD9Comparisons + divisions + planets slice (degrees & lunar nodes)
   const unifiedRows: UnifiedVargaRow[] = useMemo(() => {
@@ -328,13 +377,16 @@ export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWor
 
   const filteredRows = useMemo(() => {
     return unifiedRows.filter((r) => {
+      if (!filterCleared && boundPlanet && r.planet.toLowerCase() !== boundPlanet.toLowerCase()) {
+        return false;
+      }
       if (shiftFilter === 'vargottama') return r.isVargottama;
       if (shiftFilter === 'pushkara') return r.isPushkaraNavamsha;
       if (shiftFilter === 'elevation') return r.shiftKind === 'elevation';
       if (shiftFilter === 'erosion') return r.shiftKind === 'erosion';
       return true;
     });
-  }, [shiftFilter, unifiedRows]);
+  }, [boundPlanet, filterCleared, shiftFilter, unifiedRows]);
 
   // Strict CF05 Cross-Divisional conflict filtering per K07_CONFLICT_FAMILY_CATALOG
   const cf05Cirs = useMemo(() => {
@@ -416,9 +468,35 @@ export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWor
     return { rows, cols, cells };
   }, [filteredRows, matrixDivisionColumns, unifiedRows]);
 
+  const filterDescription =
+    rawFilterVargas.length > 0
+      ? `Vargas: ${rawFilterVargas.join(' × ')}`
+      : boundPlanet
+      ? `Focused Planet: ${boundPlanet}`
+      : null;
+
+  const panelContextBar = (
+    <PanelContextBar
+      panelContext={panelContext}
+      currentEntityRef={
+        !filterCleared && boundPlanet
+          ? `planet:${boundPlanet}`
+          : boundPlanet && filterCleared
+          ? 'all_grahas'
+          : undefined
+      }
+      currentEntityLabel={filterCleared ? 'All 9 Grahas' : boundPlanet}
+      filterDescription={filterDescription}
+      filterCleared={filterCleared}
+      onToggleClearFilter={
+        filterDescription ? () => setFilterCleared((prev) => !prev) : undefined
+      }
+    />
+  );
+
   const quickNav = (
     <CategoryQuickTabs
-      items={DIVISIONAL_TABS}
+      items={getDivisionalTabs(isLabMode)}
       activeViewId={activeDestId}
       onNavigateView={onNavigateView}
     />
@@ -574,7 +652,7 @@ export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWor
           </div>
           <button
             type="button"
-            onClick={() => onNavigateView('evidence', 'conflict-reconciliation')}
+            onClick={() => onNavigateView('reliability', 'conflict-reconciliation')}
             className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-[#DED6C8] bg-[#F7F4EE] px-2.5 py-1 text-[11px] font-bold text-[#302E29] hover:border-[#B8965A] cursor-pointer shrink-0"
           >
             <span>All Conflicts</span>
@@ -643,6 +721,11 @@ export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWor
     </div>
   );
 
+  const includeD1Col = !activeVargasFilter || activeVargasFilter.includes('D1');
+  const includeD2Col = Boolean(activeVargasFilter?.includes('D2'));
+  const includeD9Col = !activeVargasFilter || activeVargasFilter.includes('D9');
+  const includeD10Col = !activeVargasFilter || activeVargasFilter.includes('D10');
+
   const d1D9Columns: AnalyticalGridColumn<UnifiedVargaRow>[] = [
     {
       key: 'planet',
@@ -667,37 +750,64 @@ export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWor
         </div>
       ),
     },
-    {
-      key: 'd1',
-      label: 'D1 Rashi (Natal)',
-      sortValue: (r) => r.d1Sign || '',
-      render: (r) => (
-        <span className="text-[#302E29]">
-          {formatShortSign(r.d1Sign)} · <span className="text-[#716B60]">{r.d1Dignity}</span>
-        </span>
-      ),
-    },
-    {
-      key: 'd9',
-      label: 'D9 Navamsa (Inner)',
-      sortValue: (r) => r.d9Sign || '',
-      render: (r) => (
-        <span className="text-[#302E29]">
-          {formatShortSign(r.d9Sign)} · <span className="text-[#716B60]">{r.d9Dignity}</span>
-        </span>
-      ),
-    },
-    {
-      key: 'd10',
-      label: 'D10 Dashamsa',
-      sortValue: (r) => r.d10Sign || '',
-      render: (r) =>
-        r.d10Sign ? (
-          <span className="text-[#302E29]">{formatShortSign(r.d10Sign)}</span>
-        ) : (
-          <BlockedCellValue label="Missing D10" />
-        ),
-    },
+    ...(includeD1Col
+      ? [
+          {
+            key: 'd1',
+            label: 'D1 Rashi (Natal)',
+            sortValue: (r: UnifiedVargaRow) => r.d1Sign || '',
+            render: (r: UnifiedVargaRow) => (
+              <span className="text-[#302E29]">
+                {formatShortSign(r.d1Sign)} · <span className="text-[#716B60]">{r.d1Dignity}</span>
+              </span>
+            ),
+          },
+        ]
+      : []),
+    ...(includeD2Col
+      ? [
+          {
+            key: 'd2',
+            label: 'D2 Hora (Wealth)',
+            sortValue: (r: UnifiedVargaRow) => r.signByDivision.D2 || '',
+            render: (r: UnifiedVargaRow) =>
+              r.signByDivision.D2 ? (
+                <span className="text-[#302E29]">{formatShortSign(r.signByDivision.D2)}</span>
+              ) : (
+                <BlockedCellValue label="Unloaded D2" />
+              ),
+          },
+        ]
+      : []),
+    ...(includeD9Col
+      ? [
+          {
+            key: 'd9',
+            label: 'D9 Navamsa (Inner)',
+            sortValue: (r: UnifiedVargaRow) => r.d9Sign || '',
+            render: (r: UnifiedVargaRow) => (
+              <span className="text-[#302E29]">
+                {formatShortSign(r.d9Sign)} · <span className="text-[#716B60]">{r.d9Dignity}</span>
+              </span>
+            ),
+          },
+        ]
+      : []),
+    ...(includeD10Col
+      ? [
+          {
+            key: 'd10',
+            label: 'D10 Dashamsa',
+            sortValue: (r: UnifiedVargaRow) => r.d10Sign || '',
+            render: (r: UnifiedVargaRow) =>
+              r.d10Sign ? (
+                <span className="text-[#302E29]">{formatShortSign(r.d10Sign)}</span>
+              ) : (
+                <BlockedCellValue label="Missing D10" />
+              ),
+          },
+        ]
+      : []),
     {
       key: 'shift',
       label: 'Harmonic Trajectory',
@@ -770,15 +880,18 @@ export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWor
     </div>
   );
 
+  const defaultInitialVarga = rawFilterVargas.find((v) => v !== 'D1') || 'D9';
+
   if (divisionalViewMode === 'single-chart') {
     return (
       <div className="ci-cq min-w-0 space-y-5">
         {quickNav}
         {divisionalViewModeBar}
+        {panelContextBar}
         <BirthChartFullView
-          key="single-chart"
+          key={`single-chart-${defaultInitialVarga}`}
           initialVedicTab="chart"
-          initialVargaCode="D9"
+          initialVargaCode={defaultInitialVarga}
         />
       </div>
     );
@@ -789,6 +902,7 @@ export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWor
       <div className="ci-cq min-w-0 space-y-5">
         {quickNav}
         {divisionalViewModeBar}
+        {panelContextBar}
         <BirthChartFullView
           key="all-16"
           initialVedicTab="vargas"
@@ -804,6 +918,7 @@ export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWor
       <div className="ci-cq min-w-0 space-y-5">
         {quickNav}
         {divisionalViewModeBar}
+        {panelContextBar}
         {observatoryHeader}
 
         <AnalyticalKundliPanel
@@ -904,10 +1019,15 @@ export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWor
   const missingDivs = asArr<string>(activeSchemeRec.missingDivisions);
   const hasSchemeData = Object.keys(scoresByPlanet).length > 0;
 
+  const visibleCatalog = activeVargasFilter
+    ? SHODASHVARGA_CATALOG.filter((c) => activeVargasFilter.includes(c.code))
+    : SHODASHVARGA_CATALOG;
+
   return (
     <div className="ci-cq min-w-0 space-y-5">
       {quickNav}
       {divisionalViewModeBar}
+      {panelContextBar}
       {observatoryHeader}
 
       <ComparativeMatrixArchetype
@@ -940,7 +1060,9 @@ export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWor
 
         {/* 9-Planet × Divisional DiscreteHeatMatrix */}
         <DiscreteHeatMatrix
-          title="9-Planet × Divisional Matrix (D1 | D9 | D10 & Available Vargas)"
+          title={`9-Planet × Divisional Matrix (${
+            activeVargasFilter ? activeVargasFilter.join(' × ') : 'D1 | D9 | D10 & Available Vargas'
+          })`}
           subtitle="Tracks Vargottama (Vg), Pushkara Navamsha (Pk), D1→D9 Elevation (↗), and D1→D9 Erosion (↘) without Varga averaging."
           cornerLabel="Graha"
           rowHeaders={vargaHeatMatrix.rows}
@@ -1059,7 +1181,7 @@ export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWor
           </div>
 
           <div className="ci-cq-grid-4 gap-3">
-            {SHODASHVARGA_CATALOG.map((cat) => {
+            {visibleCatalog.map((cat) => {
               const liveDiv = divisionsByCode.get(cat.code);
               const placements = asArr(liveDiv?.placements);
               if (!liveDiv) {

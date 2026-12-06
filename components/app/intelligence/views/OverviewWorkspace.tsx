@@ -1,5 +1,5 @@
-import React from 'react';
-import { ArrowUpRight, Compass } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { ArrowUpRight, Compass, Layers, ShieldAlert, ShieldCheck } from 'lucide-react';
 import AnalyticalKundliPanel from '../AnalyticalKundliPanel';
 import DiscreteHeatMatrix, { type HeatMatrixBadge, type HeatMatrixCell } from '../DiscreteHeatMatrix';
 import GovernanceLordshipMap from '../GovernanceLordshipMap';
@@ -10,20 +10,22 @@ import RankedBenchmarkStrip, {
   type RankedBenchmarkItem,
   type RankedExcludedItem,
 } from '../RankedBenchmarkStrip';
+import { ModuleTabBar } from '../ui/ModuleTabBar';
 import {
   formatShortSign,
   type BridgeProvenanceClient,
   type ChartIntelligencePillarId,
   type ChartIntelligenceViewId,
   type IntelligenceViewDef,
+  type PanelRenderContext,
 } from '../intelligenceTypes';
 import {
   asArr,
   asNum,
   asRec,
-  CategoryQuickTabs,
   humanize,
   JyotishTerm,
+  PanelContextBar,
   type AnyRec,
 } from './sharedHelpers';
 
@@ -33,19 +35,22 @@ export interface OverviewWorkspaceProps {
   data: AnyRec;
   bridge: BridgeProvenanceClient | null;
   isLabMode?: boolean;
+  panelContext?: PanelRenderContext;
   onInspectEntity: (ref: string) => void;
   onNavigateView: (pillar: ChartIntelligencePillarId, view: ChartIntelligenceViewId) => void;
 }
 
-const OVERVIEW_TABS: Array<{
-  pillar: ChartIntelligencePillarId;
-  view: ChartIntelligenceViewId;
-  label: string;
-}> = [
-  { pillar: 'overview', view: 'chart-intelligence-overview', label: 'Overview' },
-  { pillar: 'structural', view: 'dominant-planetary-cores', label: 'Structural Signature' },
-  { pillar: 'evidence', view: 'conflict-reconciliation', label: 'Highlights & Contrasts' },
-  { pillar: 'evidence', view: 'birth-data-dependability', label: 'Coverage & Reliability' },
+type OverviewTabId =
+  | 'executive'
+  | 'structural-signature'
+  | 'highlights-contrasts'
+  | 'reliability';
+
+const OVERVIEW_TAB_ITEMS: Array<{ id: OverviewTabId; label: string }> = [
+  { id: 'executive', label: 'Executive Summary' },
+  { id: 'structural-signature', label: 'Structural Signature' },
+  { id: 'highlights-contrasts', label: 'Highlights & Contrasts' },
+  { id: 'reliability', label: 'Reliability & Coverage' },
 ];
 
 export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
@@ -53,23 +58,37 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
   data,
   bridge,
   isLabMode,
+  panelContext,
   onInspectEntity,
   onNavigateView,
 }) => {
   const {
+    activeProfileId,
     isLabMode: ctxLabMode,
     comparedEntities,
     toggleComparedEntity,
+    getCachedSlice,
+    loadSlice,
   } = useIntelligence();
   const effectiveLabMode = isLabMode ?? ctxLabMode;
-  const activeDestId = destination?.id || 'chart-intelligence-overview';
+  const [activeTab, setActiveTab] = useState<OverviewTabId>('executive');
+
+  useEffect(() => {
+    if (activeTab === 'structural-signature' && !getCachedSlice('structural')) {
+      void loadSlice('structural');
+    }
+    if (activeTab === 'highlights-contrasts' && !getCachedSlice('conflicts')) {
+      void loadSlice('conflicts');
+    }
+  }, [activeProfileId, activeTab, getCachedSlice, loadSlice]);
 
   const quickNav =
     destination?.categoryId === 'overview' ? (
-      <CategoryQuickTabs
-        items={OVERVIEW_TABS}
-        activeViewId={activeDestId}
-        onNavigateView={onNavigateView}
+      <ModuleTabBar
+        items={OVERVIEW_TAB_ITEMS}
+        activeId={activeTab}
+        onChange={(id) => setActiveTab(id as OverviewTabId)}
+        ariaLabel="Chart Overview sections"
       />
     ) : null;
 
@@ -277,14 +296,295 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
   const sectRec = asRec(structProfile.sect);
   const multiFactorRobust = asRec(structProfile.robustnessMultiFactor);
   const robustMultiCounts = asRec(multiFactorRobust.robustCoreCounts);
+  const structuralSlice = asRec(getCachedSlice('structural')?.data);
+  const conflictsSlice = asRec(getCachedSlice('conflicts')?.data);
+  const activeConflicts = asArr(conflictsSlice.conflicts ?? conflictsSlice.items);
 
   const primaryDasha = tracks[0] ?? null;
   const secondaryDasha = tracks[1] ?? null;
   const thirdDasha = tracks[2] ?? null;
 
+  if (activeTab === 'structural-signature') {
+    const dominantBasins = asArr(structuralSlice.dominantBasins ?? structuralSlice.planetaryCores);
+    return (
+      <div className="ci-cq min-w-0 space-y-5">
+        {quickNav}
+        <PanelContextBar panelContext={panelContext} />
+
+        <section className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] ci-cq-card-pad space-y-4">
+          <div className="ci-cq-split-header border-b border-[#DED6C8] pb-3">
+            <div className="flex items-center gap-2 min-w-0">
+              <Layers className="h-4 w-4 text-[#B8965A] shrink-0" />
+              <div className="min-w-0">
+                <h2 className="ci-display text-[19px] font-semibold text-[#3D3830]">
+                  Structural Signature &amp; Balance
+                </h2>
+                <p className="text-[11.5px] text-[#716B60]">
+                  Elemental, modal, quadrant, and governance distribution across your chart
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigateView('structure', 'dominant-planetary-cores')}
+              className="min-h-[36px] inline-flex items-center gap-1.5 rounded-xl bg-[#25221E] px-3 py-1.5 text-xs font-extrabold text-[#FAF7F2] hover:bg-[#332E28] cursor-pointer whitespace-nowrap"
+            >
+              <span>Open Chart Structure</span>
+              <ArrowUpRight className="h-3.5 w-3.5 text-[#B8965A]" />
+            </button>
+          </div>
+
+          <div className="ci-cq-grid-3 gap-3.5">
+            <div className="rounded-2xl border border-[#DED6C8] bg-[#FAF7F2] p-4 space-y-2.5">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-[#3D3830]">
+                Elements &amp; Modalities
+              </p>
+              <div className="grid grid-cols-4 gap-2 text-xs">
+                {(['fire', 'earth', 'air', 'water'] as const).map((el) => (
+                  <div key={el} className="border-t border-[#DED6C8] pt-1.5">
+                    <span className="block capitalize text-[10.5px] text-[#716B60]">{el}</span>
+                    <strong className="ci-num text-[#3D3830]">
+                      {asNum(asRec(elementsRec[el]).count) ?? 0}
+                    </strong>
+                  </div>
+                ))}
+              </div>
+              <p className="ci-num text-[11px] text-[#5C5449]">
+                Movable {asNum(asRec(modalitiesRec.movable).count) ?? 0} · Fixed{' '}
+                {asNum(asRec(modalitiesRec.fixed).count) ?? 0} · Dual{' '}
+                {asNum(asRec(modalitiesRec.dual).count) ?? 0}
+              </p>
+            </div>
+
+            <div className="rounded-2xl border border-[#DED6C8] bg-[#FAF7F2] p-4 space-y-2.5">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-[#3D3830]">
+                Hemisphere &amp; Chart Sect
+              </p>
+              <p className="text-xs text-[#5C5449]">
+                Sect:{' '}
+                <strong className="capitalize text-[#3D3830]">
+                  {humanize(sectRec.chartSect || 'day')}
+                </strong>{' '}
+                · Lagna:{' '}
+                <strong className="capitalize text-[#3D3830]">
+                  {humanize(structProfile.lagnaElement || '—')}
+                </strong>
+              </p>
+              <p className="ci-num text-[11px] text-[#716B60]">
+                East {asNum(asRec(hemispheresRec.easternH10ToH3).count) ?? asNum(hemispheresRec.easternH10ToH3) ?? 0} / West{' '}
+                {asNum(asRec(hemispheresRec.westernH4ToH9).count) ?? asNum(hemispheresRec.westernH4ToH9) ?? 0} · Upper{' '}
+                {asNum(asRec(hemispheresRec.upperHorizonH7ToH12).count) ?? asNum(hemispheresRec.upperHorizonH7ToH12) ?? 0} / Lower{' '}
+                {asNum(asRec(hemispheresRec.lowerHorizonH1ToH6).count) ?? asNum(hemispheresRec.lowerHorizonH1ToH6) ?? 0}
+              </p>
+            </div>
+
+            <div className="rounded-2xl border border-[#DED6C8] bg-[#FAF7F2] p-4 space-y-2.5">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-[#3D3830]">
+                Governance &amp; Cores
+              </p>
+              <p className="ci-num text-xs text-[#5C5449]">
+                <strong className="text-[#2D6A4F]">
+                  {String(robustMultiCounts.robustFindingsCount ?? robustCounts.robustFindingsCount ?? '—')}
+                </strong>{' '}
+                robust signals ·{' '}
+                <strong className="text-[#3D3830]">
+                  {dominantBasins.length > 0 ? dominantBasins.length : governanceHubs.length}
+                </strong>{' '}
+                key hubs
+              </p>
+              <button
+                type="button"
+                onClick={() => onNavigateView('foundations', 'sign-occupancy-governance')}
+                className="text-xs font-bold text-[#8B6D34] hover:text-[#3D3830] cursor-pointer"
+              >
+                Explore Signs &amp; Elements →
+              </button>
+            </div>
+          </div>
+
+          <GovernanceLordshipMap
+            hubs={governanceHubs}
+            savByHouse={savByHouse}
+            occupiedHouseByPlanet={occupiedHouseByPlanet}
+            isLabMode={effectiveLabMode}
+            onInspectEntity={onInspectEntity}
+          />
+        </section>
+      </div>
+    );
+  }
+
+  if (activeTab === 'highlights-contrasts') {
+    return (
+      <div className="ci-cq min-w-0 space-y-5">
+        {quickNav}
+        <PanelContextBar panelContext={panelContext} />
+
+        <section className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] ci-cq-card-pad space-y-4">
+          <div className="ci-cq-split-header border-b border-[#DED6C8] pb-3">
+            <div className="flex items-center gap-2 min-w-0">
+              <ShieldAlert className="h-4 w-4 text-[#B8965A] shrink-0" />
+              <div className="min-w-0">
+                <h2 className="ci-display text-[19px] font-semibold text-[#3D3830]">
+                  Highlights &amp; Divisional Contrasts
+                </h2>
+                <p className="text-[11.5px] text-[#716B60]">
+                  Key shifts between natal D1 and Navamsa D9 alongside unresolved tensions
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigateView('reliability', 'conflict-reconciliation')}
+              className="min-h-[36px] inline-flex items-center gap-1.5 rounded-xl bg-[#25221E] px-3 py-1.5 text-xs font-extrabold text-[#FAF7F2] hover:bg-[#332E28] cursor-pointer whitespace-nowrap"
+            >
+              <span>Open Conflicting Influences</span>
+              <ArrowUpRight className="h-3.5 w-3.5 text-[#B8965A]" />
+            </button>
+          </div>
+
+          <div className="ci-cq-grid-2 gap-4">
+            <div className="rounded-2xl border border-[#DED6C8] bg-[#FAF7F2] p-4 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-[#3D3830]">
+                  D1 vs D9 Maturation Contrasts ({d1VsD9Contrasts.length})
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => onNavigateView('divisional', 'reinforcement-contradictions')}
+                  className="text-xs font-bold text-[#8B6D34] hover:text-[#3D3830] cursor-pointer"
+                >
+                  Full D1–D9 Audit →
+                </button>
+              </div>
+              {d1VsD9Contrasts.length === 0 ? (
+                <p className="text-xs text-[#716B60]">No major D1 vs D9 divergence flagged.</p>
+              ) : (
+                <div className="divide-y divide-[#DED6C8]">
+                  {d1VsD9Contrasts.slice(0, 5).map((c, idx) => (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() => onInspectEntity(String(c.entityRef || `planet:${String(c.planet || 'Sun')}`))}
+                      className="w-full py-2 text-left flex items-center justify-between gap-2 hover:text-[#8B6D34] cursor-pointer text-xs"
+                    >
+                      <span className="font-bold text-[#3D3830]">{String(c.planet || 'Planet')}</span>
+                      <span className="ci-num text-[#5C5449]">
+                        D1 {String(c.d1Dignity || '—')} → D9 {String(c.d9Dignity || '—')}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="rounded-2xl border border-[#DED6C8] bg-[#FAF7F2] p-4 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-[#3D3830]">
+                  Active Chart Tensions ({activeConflicts.length})
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => onNavigateView('yogas-doshas', 'cancellation-mitigation')}
+                  className="text-xs font-bold text-[#8B6D34] hover:text-[#3D3830] cursor-pointer"
+                >
+                  Mitigations →
+                </button>
+              </div>
+              {activeConflicts.length === 0 ? (
+                <p className="text-xs text-[#716B60]">
+                  {rankedDiscoveries.length > 0
+                    ? `${rankedDiscoveries.length} top signals highlighted below.`
+                    : 'No conflicting signals awaiting reconciliation.'}
+                </p>
+              ) : (
+                <ul className="space-y-2 text-xs text-[#5C5449]">
+                  {activeConflicts.slice(0, 4).map((cf, idx) => (
+                    <li key={idx} className="rounded-xl border border-[#DED6C8] bg-[#FDFBF7] px-3 py-2">
+                      <span className="font-bold text-[#3D3830] block">
+                        {String(cf.title || cf.topic || cf.conflictType || 'Signal Contrast')}
+                      </span>
+                      <span className="text-[11px] text-[#716B60]">
+                        {humanizeCopyText(String(cf.summary || cf.description || ''), effectiveLabMode)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </div>
+        </section>
+      </div>
+    );
+  }
+
+  if (activeTab === 'reliability') {
+    return (
+      <div className="ci-cq min-w-0 space-y-5">
+        {quickNav}
+        <PanelContextBar panelContext={panelContext} />
+
+        <section className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] ci-cq-card-pad space-y-4">
+          <div className="ci-cq-split-header border-b border-[#DED6C8] pb-3">
+            <div className="flex items-center gap-2 min-w-0">
+              <ShieldCheck className="h-4 w-4 text-[#2D6A4F] shrink-0" />
+              <div className="min-w-0">
+                <h2 className="ci-display text-[19px] font-semibold text-[#3D3830]">
+                  Chart Coverage &amp; Birth Data Dependability
+                </h2>
+                <p className="text-[11.5px] text-[#716B60]">
+                  Astronomical coordinate integrity, ephemeris conventions, and sensitivity standing
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigateView('reliability', 'birth-data-dependability')}
+              className="min-h-[36px] inline-flex items-center gap-1.5 rounded-xl bg-[#25221E] px-3 py-1.5 text-xs font-extrabold text-[#FAF7F2] hover:bg-[#332E28] cursor-pointer whitespace-nowrap"
+            >
+              <span>Open Dependability Audit</span>
+              <ArrowUpRight className="h-3.5 w-3.5 text-[#B8965A]" />
+            </button>
+          </div>
+
+          <div className="ci-cq-grid-3 gap-3.5 text-xs">
+            <div className="rounded-2xl border border-[#DED6C8] bg-[#FAF7F2] p-4 space-y-1.5">
+              <span className="text-[10.5px] font-semibold uppercase tracking-wider text-[#716B60]">
+                Ayanamsa &amp; Node Convention
+              </span>
+              <p className="ci-num font-bold text-[#3D3830]">
+                {bridge?.ayanamsa || 'Lahiri'} · {humanize(bridge?.nodeConvention || 'true_node')}
+              </p>
+            </div>
+            <div className="rounded-2xl border border-[#DED6C8] bg-[#FAF7F2] p-4 space-y-1.5">
+              <span className="text-[10.5px] font-semibold uppercase tracking-wider text-[#716B60]">
+                Bridge Verification
+              </span>
+              <p className="ci-num font-bold text-[#2D6A4F]">
+                {humanize(bridge?.bridgeStatus || 'verified')}
+              </p>
+            </div>
+            <div className="rounded-2xl border border-[#DED6C8] bg-[#FAF7F2] p-4 space-y-1.5">
+              <span className="text-[10.5px] font-semibold uppercase tracking-wider text-[#716B60]">
+                Robust vs Sensitivity Signals
+              </span>
+              <p className="ci-num font-bold text-[#3D3830]">
+                {String(robustMultiCounts.robustFindingsCount ?? robustCounts.robustFindingsCount ?? '—')} robust ·{' '}
+                {String(multiFactorRobust.sensitivityChangesCount ?? 0)} birth-time sensitive
+              </p>
+            </div>
+          </div>
+
+          {birthChartCrossLinkBar}
+        </section>
+      </div>
+    );
+  }
+
   return (
     <div className="ci-cq min-w-0 space-y-5">
       {quickNav}
+      <PanelContextBar panelContext={panelContext} />
       {birthChartCrossLinkBar}
 
       {/* ══ BAND 1: MODULAR BENTO HERO (WARM OBSIDIAN ANCHOR + INTERACTIVE KUNDLI SURFACE) ══ */}
@@ -327,7 +627,7 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
 
               <button
                 type="button"
-                onClick={() => onNavigateView('ascendant', 'ascendant-profile')}
+                onClick={() => onNavigateView('foundations', 'ascendant-profile')}
                 className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#F4EFE6]/15 bg-[#FAF7F2]/[0.06] px-3 py-1.5 text-xs font-bold text-[#F4EFE6] hover:border-[#B8965A] transition-[border-color] duration-150 cursor-pointer whitespace-nowrap shrink-0"
               >
                 <span>Ascendant &amp; Lagnesh</span>
@@ -446,7 +746,7 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
           <div className="ci-cq-grid-western-big4 gap-px bg-[#F4EFE6]/10 rounded-2xl border border-[#F4EFE6]/10 overflow-hidden">
             <button
               type="button"
-              onClick={() => onNavigateView('yogas', 'qualified-yoga-inventory')}
+              onClick={() => onNavigateView('yogas-doshas', 'qualified-yoga-inventory')}
               className="min-h-[54px] bg-[#2A2622] px-3 py-2.5 text-left hover:bg-[#332E29] transition-[background-color] duration-150 cursor-pointer flex items-center justify-between gap-1.5 min-w-0"
             >
               <div>
@@ -462,7 +762,7 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
 
             <button
               type="button"
-              onClick={() => onNavigateView('doshas', 'dosha-inventory')}
+              onClick={() => onNavigateView('yogas-doshas', 'dosha-inventory')}
               className="min-h-[54px] bg-[#2A2622] px-3 py-2.5 text-left hover:bg-[#332E29] transition-[background-color] duration-150 cursor-pointer flex items-center justify-between gap-1.5 min-w-0"
             >
               <div className="min-w-0">
@@ -563,7 +863,7 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
             headerAction={
               <button
                 type="button"
-                onClick={() => onNavigateView('structural', 'dominant-planetary-cores')}
+                onClick={() => onNavigateView('structure', 'dominant-planetary-cores')}
                 className="text-xs font-bold text-[#8B6D34] hover:text-[#3D3830] cursor-pointer shrink-0"
               >
                 Chart Structure →
@@ -631,7 +931,7 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
             <button
               type="button"
               onClick={() =>
-                onNavigateView('signs-nakshatras', 'sign-occupancy-governance')
+                onNavigateView('foundations', 'sign-occupancy-governance')
               }
               className="min-w-0 bg-[#FDFBF7] p-4 text-left hover:bg-[#F7F4EE] transition-[background-color] duration-150 cursor-pointer space-y-2"
             >
@@ -702,7 +1002,7 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
 
             <button
               type="button"
-              onClick={() => onNavigateView('structural', 'dominant-planetary-cores')}
+              onClick={() => onNavigateView('structure', 'dominant-planetary-cores')}
               className="min-w-0 bg-[#FDFBF7] p-4 text-left hover:bg-[#F7F4EE] transition-[background-color] duration-150 cursor-pointer space-y-2"
             >
               <div className="flex items-center justify-between gap-2">
@@ -764,7 +1064,7 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
             </button>
             <button
               type="button"
-              onClick={() => onNavigateView('evidence', 'conflict-reconciliation')}
+              onClick={() => onNavigateView('reliability', 'conflict-reconciliation')}
               className="font-bold text-[#8B6D34] hover:text-[#3D3830] cursor-pointer"
             >
               Highlights &amp; Contrasts →

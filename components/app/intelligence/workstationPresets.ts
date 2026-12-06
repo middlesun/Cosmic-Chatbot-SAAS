@@ -14,6 +14,7 @@ export interface PanelInstanceConfig {
   customTitle?: string;
   presetLens?: string;
   filters?: Record<string, PanelFilterValue>;
+  isEntityPinned?: boolean;
 }
 
 export interface WorkstationColumn {
@@ -332,6 +333,7 @@ export function toSavedWorkspaceConfig(state: WorkstationState): SavedWorkspaceC
     };
     if (p.customTitle?.trim()) entry.customTitle = p.customTitle.trim();
     if (p.presetLens?.trim()) entry.presetLens = p.presetLens.trim();
+    if (p.isEntityPinned === true) entry.isEntityPinned = true;
     if (p.filters && Object.keys(p.filters).length > 0) {
       const sortedFilters: Record<string, PanelFilterValue> = {};
       for (const fk of Object.keys(p.filters).sort()) {

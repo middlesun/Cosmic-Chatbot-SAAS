@@ -1,10 +1,12 @@
 import React from 'react';
+import { Lock, RotateCcw, SlidersHorizontal, Unlock } from 'lucide-react';
 import Tooltip from '../../Tooltip';
-import { SlidingSegmentedControl } from '../ui/SlidingSegmentedControl';
+import { ModuleTabBar } from '../ui/ModuleTabBar';
 import {
   JYOTISH_TERM_GLOSSARY,
   type ChartIntelligencePillarId,
   type ChartIntelligenceViewId,
+  type PanelRenderContext,
 } from '../intelligenceTypes';
 
 export type AnyRec = Record<string, unknown>;
@@ -142,18 +144,49 @@ export const SHODASHVARGA_CATALOG: readonly VargaCatalogEntry[] = [
   { code: 'D60', name: 'Shashtiamsa', domain: 'Micro-Harmonic Karmic Granularity', coreTier: false },
 ];
 
+export interface ModuleQuickTabItem {
+  pillar: ChartIntelligencePillarId;
+  view: ChartIntelligenceViewId;
+  label: string;
+}
+
+export function getFoundationsTabs(isLabMode?: boolean): ModuleQuickTabItem[] {
+  return [
+    { pillar: 'foundations', view: 'ascendant-profile', label: 'Ascendant & Lagnesh' },
+    {
+      pillar: 'foundations',
+      view: 'ascendant-health',
+      label: isLabMode ? 'Ascendant Health (8D AHI)' : 'Ascendant Health',
+    },
+    { pillar: 'foundations', view: 'kendra-trikona-architecture', label: 'Kendra & Trikona' },
+    { pillar: 'foundations', view: 'sign-occupancy-governance', label: 'Signs & Elements' },
+    { pillar: 'foundations', view: 'nakshatra-distribution', label: 'Nakshatras & Padas' },
+    { pillar: 'foundations', view: 'degree-boundary-analysis', label: 'Degrees & Boundaries' },
+  ];
+}
+
 export const CategoryQuickTabs: React.FC<{
-  items: Array<{ pillar: ChartIntelligencePillarId; view: ChartIntelligenceViewId; label: string }>;
+  items: ModuleQuickTabItem[];
   activeViewId: string;
   onNavigateView: (pillar: ChartIntelligencePillarId, view: ChartIntelligenceViewId) => void;
-}> = ({ items, activeViewId, onNavigateView }) => {
+  size?: 'sm' | 'md';
+  variant?: 'oat-bar' | 'card-pill' | 'dark-obsidian';
+  ariaLabel?: string;
+}> = ({
+  items,
+  activeViewId,
+  onNavigateView,
+  size = 'md',
+  variant = 'oat-bar',
+  ariaLabel = 'Analytical section tabs',
+}) => {
   const segmentItems = items.map((item) => ({
     id: item.view,
     label: item.label,
   }));
 
   return (
-    <SlidingSegmentedControl
+    <ModuleTabBar
       items={segmentItems}
       activeId={activeViewId}
       onChange={(id) => {
@@ -162,13 +195,187 @@ export const CategoryQuickTabs: React.FC<{
           onNavigateView(found.pillar, found.view);
         }
       }}
-      size="md"
-      variant="oat-bar"
-      layout="adaptive"
+      size={size}
+      variant={variant}
       shape="pill"
-      ariaLabel="Analytical section tabs"
+      ariaLabel={ariaLabel}
       className="max-w-full"
     />
   );
 };
+
+export function boundPlanetFromRef(ref: string | null | undefined): string | null {
+  if (!ref || !ref.toLowerCase().startsWith('planet:')) return null;
+  const name = ref.slice(7).trim();
+  return name || null;
+}
+
+export function boundHouseFromRef(ref: string | null | undefined): number | null {
+  if (!ref || !ref.toLowerCase().startsWith('house:')) return null;
+  const num = Number(ref.slice(6).trim());
+  return Number.isInteger(num) && num >= 1 && num <= 12 ? num : null;
+}
+
+export interface PanelContextBarProps {
+  panelContext?: PanelRenderContext;
+  currentEntityRef?: string | null;
+  currentEntityLabel?: string | null;
+  isExploredAway?: boolean;
+  onResetToBound?: () => void;
+  filterDescription?: string | null;
+  filterSummary?: string | null;
+  filterCleared?: boolean;
+  onToggleClearFilter?: () => void;
+  onShowAll?: () => void;
+  onReapplyFilter?: () => void;
+}
+
+export const PanelContextBar: React.FC<PanelContextBarProps> = ({
+  panelContext,
+  currentEntityRef,
+  currentEntityLabel,
+  isExploredAway: isExploredAwayProp,
+  onResetToBound,
+  filterDescription,
+  filterSummary,
+  filterCleared = false,
+  onToggleClearFilter,
+  onShowAll,
+  onReapplyFilter,
+}) => {
+  if (!panelContext) return null;
+
+  const effectiveFilterText = filterDescription ?? filterSummary ?? null;
+  const hasBoundEntity = Boolean(panelContext.boundEntityRef);
+  const hasFilter = Boolean(effectiveFilterText);
+
+  if (!hasBoundEntity && !hasFilter) return null;
+
+  const boundRef = panelContext.boundEntityRef;
+  const boundLabel =
+    panelContext.boundEntityLabel || (boundRef ? cleanRef(boundRef) : '');
+  const isExploredAway =
+    typeof isExploredAwayProp === 'boolean'
+      ? isExploredAwayProp
+      : Boolean(
+          boundRef &&
+            currentEntityRef &&
+            boundRef.toLowerCase() !== currentEntityRef.toLowerCase()
+        );
+  const handleToggleFilter =
+    onToggleClearFilter ||
+    (filterCleared ? onReapplyFilter : onShowAll);
+
+  return (
+    <div
+      data-testid={`panel-context-bar-${panelContext.panelId}`}
+      className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#DED6C8] bg-[#FAF7F2] px-3.5 py-2 text-[11.5px]"
+    >
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 min-w-0">
+        {hasBoundEntity && (
+          <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+            {panelContext.isEntityPinned ? (
+              <span className="inline-flex items-center gap-1 font-bold text-[#3D3830]">
+                <Lock className="h-3 w-3 text-[#B8965A] shrink-0" />
+                <span>Locked to {boundLabel}</span>
+              </span>
+            ) : isExploredAway ? (
+              <>
+                <span className="text-[#5C5449]">
+                  Bound:{' '}
+                  <strong className="text-[#3D3830]">{boundLabel}</strong> ·
+                  Exploring{' '}
+                  <strong className="text-[#8B6D34]">
+                    {currentEntityLabel || cleanRef(currentEntityRef)}
+                  </strong>
+                </span>
+                {onResetToBound && (
+                  <button
+                    type="button"
+                    onClick={onResetToBound}
+                    className="inline-flex items-center gap-1 rounded-lg border border-[#B8965A]/50 bg-[#FDFBF7] px-2 py-0.5 text-[11px] font-bold text-[#3D3830] hover:border-[#B8965A] hover:bg-[#F1ECE3] transition-colors cursor-pointer"
+                  >
+                    <RotateCcw className="h-2.5 w-2.5 text-[#8B6D34]" />
+                    <span>Reset to {boundLabel}</span>
+                  </button>
+                )}
+              </>
+            ) : (
+              <span className="text-[#5C5449]">
+                Panel Focus:{' '}
+                <strong className="text-[#3D3830]">{boundLabel}</strong>
+                {panelContext.boundEntityDetail && (
+                  <span className="text-[#8B8275]">
+                    {' '}
+                    ({panelContext.boundEntityDetail})
+                  </span>
+                )}
+              </span>
+            )}
+          </div>
+        )}
+
+        {hasFilter && (
+          <div className="flex flex-wrap items-center gap-1.5">
+            {hasBoundEntity && (
+              <span className="text-[#DED6C8]" aria-hidden="true">
+                |
+              </span>
+            )}
+            <span className="inline-flex items-center gap-1 text-[#5C5449]">
+              <SlidersHorizontal className="h-3 w-3 text-[#B8965A] shrink-0" />
+              {filterCleared ? (
+                <span className="text-[#8B8275]">
+                  Filter paused ({effectiveFilterText})
+                </span>
+              ) : (
+                <span>
+                  Filtered:{' '}
+                  <strong className="text-[#3D3830]">
+                    {effectiveFilterText}
+                  </strong>
+                </span>
+              )}
+            </span>
+            {handleToggleFilter && (
+              <button
+                type="button"
+                onClick={handleToggleFilter}
+                className="rounded-lg border border-[#DED6C8] bg-[#FDFBF7] px-2 py-0.5 text-[11px] font-bold text-[#3D3830] hover:border-[#B8965A] hover:bg-[#F1ECE3] transition-colors cursor-pointer"
+              >
+                {filterCleared ? 'Re-apply Filter' : 'Show All'}
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+
+      {hasBoundEntity && panelContext.onTogglePinEntity && (
+        <button
+          type="button"
+          onClick={panelContext.onTogglePinEntity}
+          aria-pressed={panelContext.isEntityPinned}
+          className={`inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-[10.5px] font-bold transition-colors cursor-pointer shrink-0 ${
+            panelContext.isEntityPinned
+              ? 'border-[#25221E] bg-[#25221E] text-[#F4EFE6]'
+              : 'border-[#DED6C8] bg-[#FDFBF7] text-[#5C5449] hover:border-[#B8965A] hover:text-[#3D3830]'
+          }`}
+        >
+          {panelContext.isEntityPinned ? (
+            <>
+              <Unlock className="h-2.5 w-2.5 text-[#B8965A]" />
+              <span>Pinned · Unlock</span>
+            </>
+          ) : (
+            <>
+              <Lock className="h-2.5 w-2.5" />
+              <span>Lock Focus</span>
+            </>
+          )}
+        </button>
+      )}
+    </div>
+  );
+};
+
 

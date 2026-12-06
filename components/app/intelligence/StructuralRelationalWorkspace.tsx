@@ -24,7 +24,12 @@ import { AdaptiveSplitHeader } from './ui/AdaptiveSplitHeader';
 import { BentoAccordion } from './ui/BentoAccordion';
 import { SlidingSegmentedControl } from './ui/SlidingSegmentedControl';
 import { useContainerBreakpoint } from './ui/useContainerBreakpoint';
-import { CategoryQuickTabs } from './views/sharedHelpers';
+import {
+  boundHouseFromRef,
+  boundPlanetFromRef,
+  CategoryQuickTabs,
+  PanelContextBar,
+} from './views/sharedHelpers';
 import {
   formatShortSign,
   JYOTISH_TERM_GLOSSARY,
@@ -32,6 +37,7 @@ import {
   type ChartIntelligenceViewId,
   type IntelligenceViewDef,
   type LegacyIntelligenceRendererViewId,
+  type PanelRenderContext,
 } from './intelligenceTypes';
 
 type AnyRec = Record<string, unknown>;
@@ -72,15 +78,12 @@ const JyotishTerm: React.FC<{ term: string; children?: React.ReactNode }> = ({ t
   );
 };
 
-const STRUCTURAL_VIEWS: Array<{ id: ChartIntelligenceViewId; label: string }> = [
-  { id: 'dominant-planetary-cores', label: 'Cores, Balance & Patterns' },
-  { id: 'criticality-bottlenecks', label: 'Bottlenecks, Backups & Resilience' },
-];
-
-const RELATIONAL_VIEWS: Array<{ id: ChartIntelligenceViewId; label: string }> = [
-  { id: 'planetary-relationship-matrix', label: '9×9 Matrix & Aspects' },
-  { id: 'dispositor-networks', label: 'Dispositors & Stellar' },
-  { id: 'influence-footprints', label: '9×12 & 12×12 Matrices' },
+const CHART_STRUCTURE_VIEWS: Array<{ id: ChartIntelligenceViewId; label: string }> = [
+  { id: 'planetary-relationship-matrix', label: 'Planetary Relationships' },
+  { id: 'dispositor-networks', label: 'Dispositor Chains' },
+  { id: 'influence-footprints', label: 'Influence Matrices' },
+  { id: 'dominant-planetary-cores', label: 'Structural Patterns' },
+  { id: 'criticality-bottlenecks', label: 'Dependencies & Resilience' },
 ];
 
 const ALL_NINE_GRAHAS = [
@@ -176,6 +179,7 @@ export interface StructuralRelationalWorkspaceProps {
   destination?: IntelligenceViewDef;
   viewId: LegacyIntelligenceRendererViewId;
   data: AnyRec;
+  panelContext?: PanelRenderContext;
   onInspectEntity: (ref: string) => void;
   onNavigateView: (pillar: ChartIntelligencePillarId, view: ChartIntelligenceViewId) => void;
 }
@@ -184,10 +188,12 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
   destination,
   viewId,
   data,
+  panelContext,
   onInspectEntity,
   onNavigateView,
 }) => {
-  const { getCachedSlice, loadSlice, isLabMode, houseFrame } = useIntelligence();
+  const { activeProfileId, targetDate, getCachedSlice, loadSlice, isLabMode, houseFrame } =
+    useIntelligence();
   const { ref: containerRef, isAtLeast } = useContainerBreakpoint<HTMLDivElement>();
   const showSideKundliSplit = isAtLeast('wide');
 
@@ -216,8 +222,6 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
     destination?.id ||
     (viewId === 'dispositors' ? 'dispositor-networks' : 'criticality-bottlenecks');
 
-  const isStructuralCategory = destination?.categoryId === 'structural';
-
   // Interactive local controls
   const [dispositorFrame, setDispositorFrame] = useState<'D1' | 'D9'>('D1');
   const [showAspectOverlay, setShowAspectOverlay] = useState<boolean>(false);
@@ -235,10 +239,15 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
     'all' | 'special' | 'planet_targets' | 'house_targets'
   >('all');
 
+  const boundPlanet = boundPlanetFromRef(panelContext?.boundEntityRef);
+  const boundHouse = boundHouseFromRef(panelContext?.boundEntityRef);
+
   const [footprintLayer, setFootprintLayer] = useState<
     'all' | 'occupied' | 'governed' | 'aspected'
   >('all');
-  const [selectedFootprintPlanet, setSelectedFootprintPlanet] = useState<string>('Saturn');
+  const [selectedFootprintPlanet, setSelectedFootprintPlanet] = useState<string>(
+    () => boundPlanet || 'Saturn'
+  );
   const [himLayer, setHimLayer] = useState<
     'all' | 'lordship' | 'exchange' | 'aspect' | 'occupation' | 'yoga'
   >('all');
@@ -246,9 +255,46 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
 
   // Interactive Kundli synchronization state
   const [hoveredKundliPlanet, setHoveredKundliPlanet] = useState<string | null>(null);
-  const [lockedKundliPlanet, setLockedKundliPlanet] = useState<string | null>(null);
-  const [lockedKundliHouse, setLockedKundliHouse] = useState<number | null>(null);
+  const [lockedKundliPlanet, setLockedKundliPlanet] = useState<string | null>(
+    () => boundPlanet
+  );
+  const [lockedKundliHouse, setLockedKundliHouse] = useState<number | null>(
+    () => boundHouse
+  );
   const [mobileKundliOpen, setMobileKundliOpen] = useState<boolean>(true);
+
+  const bindingSyncKey = `${activeProfileId || ''}|${targetDate}|${houseFrame}|${panelContext?.panelId || ''}|${boundPlanet || ''}|${boundHouse ?? ''}`;
+  useEffect(() => {
+    if (boundPlanet) {
+      setSelectedFootprintPlanet(boundPlanet);
+      setLockedKundliPlanet(boundPlanet);
+    }
+    if (boundHouse !== null) {
+      setLockedKundliHouse(boundHouse);
+    }
+  }, [bindingSyncKey, boundHouse, boundPlanet]);
+
+  const panelContextBar = (
+    <PanelContextBar
+      panelContext={panelContext}
+      currentEntityRef={
+        boundHouse !== null && lockedKundliHouse !== null
+          ? `house:${lockedKundliHouse}`
+          : boundPlanet
+          ? `planet:${selectedFootprintPlanet}`
+          : undefined
+      }
+      onResetToBound={() => {
+        if (boundPlanet) {
+          setSelectedFootprintPlanet(boundPlanet);
+          setLockedKundliPlanet(boundPlanet);
+        }
+        if (boundHouse !== null) {
+          setLockedKundliHouse(boundHouse);
+        }
+      }}
+    />
+  );
 
   // Extract normalized datasets
   const relSummary = useMemo(() => {
@@ -322,21 +368,20 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
       ? 'influence-footprints'
       : activeDestId;
 
-  const targetCategoryPillar: ChartIntelligencePillarId = isStructuralCategory
-    ? 'structural'
-    : 'relational';
-
   const quickNavBar = (
     <div className="border-b border-[#DED6C8] pb-3 flex flex-wrap items-center justify-between gap-2.5">
-      <CategoryQuickTabs
-        items={(isStructuralCategory ? STRUCTURAL_VIEWS : RELATIONAL_VIEWS).map((v) => ({
-          pillar: targetCategoryPillar,
-          view: v.id,
-          label: v.label,
-        }))}
-        activeViewId={canonicalActiveDestId}
-        onNavigateView={onNavigateView}
-      />
+      <div className="min-w-0 flex-1">
+        <CategoryQuickTabs
+          items={CHART_STRUCTURE_VIEWS.map((v) => ({
+            pillar: 'structure' as ChartIntelligencePillarId,
+            view: v.id,
+            label: v.label,
+          }))}
+          activeViewId={canonicalActiveDestId}
+          onNavigateView={onNavigateView}
+          ariaLabel="Chart Structure tabs"
+        />
+      </div>
       <div className="flex items-center gap-2 ml-auto">
         {!showSideKundliSplit && (
           <button
@@ -612,6 +657,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
     return (
       <div className="space-y-5">
         {quickNavBar}
+        {panelContextBar}
 
         {/* Level-1 Observatory Warm Obsidian Concentration & Multi-Factor Cohesion Anchor */}
         <section className="rounded-3xl bg-gradient-to-br from-[#25221E] to-[#2F2B26] text-[#F4EFE6] border border-[#3D3830]/20 ci-cq-card-pad space-y-4">
@@ -639,7 +685,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
             actions={
               <button
                 type="button"
-                onClick={() => onNavigateView('structural', 'criticality-bottlenecks')}
+                onClick={() => onNavigateView('structure', 'criticality-bottlenecks')}
                 className="min-h-[40px] inline-flex items-center gap-1.5 rounded-xl border border-[#B8965A]/55 bg-[#332E28]/85 px-3.5 py-1.5 text-xs font-bold text-[#F4EFE6] hover:border-[#B8965A] hover:bg-[#332E28] transition-colors cursor-pointer whitespace-nowrap shrink-0"
               >
                 <span>Bottlenecks &amp; Backup Routes ({bottlenecks.length})</span>
@@ -1412,6 +1458,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
     return (
       <div className="space-y-5">
         {quickNavBar}
+        {panelContextBar}
 
         {/* Level-1 Observatory Strip */}
         <section className="rounded-3xl bg-gradient-to-br from-[#25221E] to-[#2F2B26] text-[#F4EFE6] border border-[#3D3830]/20 ci-cq-card-pad ci-cq-grid-4-kpi gap-3">
@@ -2025,6 +2072,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
     return (
       <div className="space-y-6">
         {quickNavBar}
+        {panelContextBar}
 
         {/* Unified 9×9 Planet-to-Planet Matrix Controls */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#DED6C8] pb-3 text-xs">
@@ -2481,6 +2529,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
     return (
       <div className="space-y-6">
         {quickNavBar}
+        {panelContextBar}
 
         {/* Frame & Network Layer Overlays Bar */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#DED6C8] pb-3 text-xs">
@@ -2780,6 +2829,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
   return (
     <div className="space-y-6">
       {destination?.categoryId !== 'houses' && quickNavBar}
+      {panelContextBar}
 
       {/* 12×12 Directional House Interconnection Matrix (HIM) */}
       <div className="space-y-4">
@@ -2794,8 +2844,14 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
                 hoveredPlanetExternal={hoveredKundliPlanet}
                 compact
                 title="Bhava Sambandha & Lordship Lens"
-                onSelectHouse={(h) => setLockedKundliHouse(h)}
-                onSelectPlanet={(p) => setSelectedFootprintPlanet(p)}
+                onSelectHouse={(h) => {
+                  if (panelContext?.isEntityPinned && boundHouse !== null && h !== boundHouse) return;
+                  setLockedKundliHouse(h);
+                }}
+                onSelectPlanet={(p) => {
+                  if (panelContext?.isEntityPinned && boundPlanet && p !== boundPlanet) return;
+                  setSelectedFootprintPlanet(p);
+                }}
                 onInspectEntity={onInspectEntity}
               />
             </div>

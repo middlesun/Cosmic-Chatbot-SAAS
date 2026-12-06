@@ -14,16 +14,28 @@ import { computeAnalyticalDiscoveries } from './discoveryEngine';
 import { AdaptiveSplitHeader } from './ui/AdaptiveSplitHeader';
 import { SlidingSegmentedControl } from './ui/SlidingSegmentedControl';
 import {
-  ALL_INTELLIGENCE_VIEWS,
-  INTELLIGENCE_PILLARS,
+  getSlicesNeededForDynamicRole,
+  resolveDynamicEntity,
+} from './dynamicEntityResolver';
+import {
+  getPillarLabel,
+  getViewLabel,
+  getViewPlainEnglish,
+  getViewTitle,
+  isKnownIntelligenceCategorySlug,
   resolvePillarAndView,
   type ChartIntelligenceCategoryId,
   type ChartIntelligenceHouseFrame,
   type ChartIntelligencePillarId,
   type ChartIntelligenceSliceKey,
   type ChartIntelligenceViewId,
+  type PanelRenderContext,
 } from './intelligenceTypes';
-import { resolvePanelViewDef } from './panelRegistry';
+import {
+  isEntityBindingCompatibleWithView,
+  resolvePanelViewDef,
+  sanitizeFiltersForViewChange,
+} from './panelRegistry';
 
 const LAST_ROUTE_STORAGE_KEY = 'cc_ci_last_route_v1';
 
@@ -74,6 +86,7 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
     fontSizeMode,
     isWorkstationMode,
     workstationState,
+    updateWorkstationState,
     chartStyle,
     setChartStyle,
   } = useIntelligence();
@@ -173,6 +186,11 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
     if (!isWorkstationMode) return [];
     const set = new Set<ChartIntelligenceSliceKey>();
     for (const panel of Object.values(workstationState.panelsById)) {
+      if (panel.entityBinding?.mode === 'dynamic') {
+        for (const extraSlice of getSlicesNeededForDynamicRole(panel.entityBinding.roleKey)) {
+          set.add(extraSlice);
+        }
+      }
       const resolvedView = resolvePanelViewDef(panel, effectiveLabMode);
       if (
         resolvedView.categoryId === 'birth-chart' ||
@@ -206,6 +224,49 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
       navigate(`/app/intelligence/${resolved.pillar.id}/${resolved.view.id}`);
     },
     [isLabMode, navigate]
+  );
+
+  const handleNavigatePanelView = useCallback(
+    (
+      panelId: string,
+      nextPillar: ChartIntelligencePillarId,
+      nextView: ChartIntelligenceViewId
+    ) => {
+      const resolved = resolvePillarAndView(nextPillar, nextView, effectiveLabMode);
+      updateWorkstationState((prev) => {
+        const existing = prev.panelsById[panelId];
+        if (!existing) return prev;
+        const prevViewDef = resolvePanelViewDef(existing, effectiveLabMode);
+        const keepBinding = isEntityBindingCompatibleWithView(
+          existing.entityBinding,
+          resolved.view
+        );
+        const nextFilters = sanitizeFiltersForViewChange(
+          existing.filters,
+          prevViewDef.categoryId,
+          resolved.view
+        );
+        const isSameView = prevViewDef.id === resolved.view.id;
+
+        return {
+          ...prev,
+          panelsById: {
+            ...prev.panelsById,
+            [panelId]: {
+              ...existing,
+              panelTypeId: resolved.view.id,
+              presetLens: resolved.view.presetLens,
+              customTitle: isSameView ? existing.customTitle : undefined,
+              entityBinding: keepBinding ? existing.entityBinding : { mode: 'synced' },
+              linkMode: keepBinding ? existing.linkMode : 'synced',
+              isEntityPinned: keepBinding ? existing.isEntityPinned : undefined,
+              filters: nextFilters,
+            },
+          },
+        };
+      });
+    },
+    [effectiveLabMode, updateWorkstationState]
   );
 
   const handleNavigateCategory = useCallback(
@@ -287,6 +348,72 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
   const renderPanelContent = useCallback(
     (panel: PanelInstanceConfig) => {
       const resolvedView = resolvePanelViewDef(panel, effectiveLabMode);
+      const onPanelNavigate = (
+        nextPillar: ChartIntelligencePillarId,
+        nextView: ChartIntelligenceViewId
+      ) => handleNavigatePanelView(panel.id, nextPillar, nextView);
+
+      let boundEntityRef: string | null = null;
+      let boundEntityLabel: string | undefined;
+      let boundEntityDetail: string | undefined;
+
+      if (panel.entityBinding.mode === 'fixed') {
+        boundEntityRef = panel.entityBinding.entityRef;
+        boundEntityLabel = panel.entityBinding.label || panel.entityBinding.entityRef;
+        boundEntityDetail = 'Fixed';
+      } else if (panel.entityBinding.mode === 'dynamic') {
+        const resolvedEntity = resolveDynamicEntity(
+          panel.entityBinding.roleKey,
+          summary,
+          getCachedSlice
+        );
+        if (resolvedEntity && resolvedEntity.entityRef !== 'planet:Lagnesh') {
+          boundEntityRef = resolvedEntity.entityRef;
+          boundEntityLabel = resolvedEntity.label;
+          boundEntityDetail = resolvedEntity.detail;
+        }
+      }
+
+      const panelContext: PanelRenderContext = {
+        panelId: panel.id,
+        boundEntityRef,
+        boundEntityLabel,
+        boundEntityDetail,
+        entityBindingMode: panel.entityBinding.mode,
+        isEntityPinned: Boolean(panel.isEntityPinned && boundEntityRef),
+        panelFilters: panel.filters,
+        presetLens: panel.presetLens,
+        onClearPanelFilters: () => {
+          updateWorkstationState((prev) => {
+            const cur = prev.panelsById[panel.id];
+            if (!cur) return prev;
+            return {
+              ...prev,
+              panelsById: {
+                ...prev.panelsById,
+                [panel.id]: { ...cur, filters: undefined },
+              },
+            };
+          });
+        },
+        onTogglePinEntity: () => {
+          updateWorkstationState((prev) => {
+            const cur = prev.panelsById[panel.id];
+            if (!cur) return prev;
+            return {
+              ...prev,
+              panelsById: {
+                ...prev.panelsById,
+                [panel.id]: {
+                  ...cur,
+                  isEntityPinned: !cur.isEntityPinned,
+                },
+              },
+            };
+          });
+        },
+      };
+
       if (
         resolvedView.categoryId === 'birth-chart' ||
         resolvedView.rendererViewId === 'birth-chart'
@@ -305,8 +432,9 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
             bridge={activeBridge}
             houseFrame={houseFrame}
             isLabMode={false}
+            panelContext={panelContext}
             onInspectEntity={openInspector}
-            onNavigateView={handleNavigateView}
+            onNavigateView={onPanelNavigate}
           />
         );
       }
@@ -332,8 +460,9 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
             bridge={activeBridge}
             houseFrame={houseFrame}
             isLabMode={effectiveLabMode}
+            panelContext={panelContext}
             onInspectEntity={openInspector}
-            onNavigateView={handleNavigateView}
+            onNavigateView={onPanelNavigate}
           />
         );
       }
@@ -374,8 +503,9 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
           bridge={activeBridge}
           houseFrame={houseFrame}
           isLabMode={effectiveLabMode}
+          panelContext={panelContext}
           onInspectEntity={openInspector}
-          onNavigateView={handleNavigateView}
+          onNavigateView={onPanelNavigate}
         />
       );
     },
@@ -384,12 +514,13 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
       effectiveLabMode,
       getCachedSlice,
       getSliceError,
-      handleNavigateView,
+      handleNavigatePanelView,
       hasMatchingOverview,
       houseFrame,
       openInspector,
       retrySlice,
       summary,
+      updateWorkstationState,
     ]
   );
 
@@ -421,15 +552,18 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
             <AdaptiveSplitHeader
               align="end"
               className="border-b border-[#3D3830]/12 pb-3"
-              eyebrow={`${activePillar.label} / ${activeView.label}`}
+              eyebrow={`${getPillarLabel(activePillar, effectiveLabMode)} / ${getViewLabel(
+                activeView,
+                effectiveLabMode
+              )}`}
               title={
                 <h1 className="ci-serif-display text-[25px] sm:text-[30px] font-semibold tracking-tight text-[#3D3830] leading-tight [text-wrap:balance]">
-                  {activeView.title}
+                  {getViewTitle(activeView, effectiveLabMode)}
                 </h1>
               }
               subtitle={
                 <p className="text-[12.5px] text-[#5C5449] leading-snug max-w-3xl">
-                  {activeView.plainEnglish}
+                  {getViewPlainEnglish(activeView, effectiveLabMode)}
                 </p>
               }
               actions={
@@ -450,7 +584,10 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
                           pillar: 'council',
                           new: '1',
                           profileId: activeProfileId,
-                          prompt: `Walk me through ${activeView.title} in my birth chart — highlight what matters most right now.`,
+                          prompt: `Walk me through ${getViewTitle(
+                            activeView,
+                            effectiveLabMode
+                          )} in my birth chart — highlight what matters most right now.`,
                         });
                         if (activeInspectorRef) {
                           query.set('entityRef', activeInspectorRef);
@@ -477,17 +614,17 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
             />
           )}
 
-          {/* Deterministic Analytical Discovery Layer */}
-          <DiscoveryHighlightsStrip
-            discoveries={discoveries}
-            onNavigateView={(viewId) => {
-              const targetView = ALL_INTELLIGENCE_VIEWS.find((v) => v.id === viewId);
-              if (targetView) {
-                handleNavigateCategory(targetView.categoryId, targetView.id);
-              }
-            }}
-            onInspectEntity={openInspector}
-          />
+          {/* Analytical Highlights Strip — rendered in Single-View Chart Overview only */}
+          {!isWorkstationMode && activePillar.id === 'overview' && (
+            <DiscoveryHighlightsStrip
+              discoveries={discoveries}
+              onNavigateView={(viewId) => {
+                const resolved = resolvePillarAndView(undefined, viewId, effectiveLabMode);
+                handleNavigateCategory(resolved.pillar.id, resolved.view.id);
+              }}
+              onInspectEntity={openInspector}
+            />
+          )}
 
           {bannerError && (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#A65349]/30 bg-[#A65349]/[0.06] px-4 py-3 text-xs text-[#A65349]">
@@ -656,9 +793,9 @@ const ChartIntelligenceWorkspace: React.FC = () => {
   const { profileId } = useParams<{ profileId?: string }>();
   const [searchParams] = useSearchParams();
 
-  // Distinguish /app/intelligence/:categorySlug from /app/intelligence/:profileId
+  // Distinguish /app/intelligence/:categorySlug (including legacy category aliases) from /app/intelligence/:profileId
   const normalizedSegment = String(profileId || '').trim().toLowerCase();
-  const isCategorySlug = INTELLIGENCE_PILLARS.some((p) => p.id === normalizedSegment);
+  const isCategorySlug = isKnownIntelligenceCategorySlug(profileId);
 
   const initialProfileId =
     (!isCategorySlug && profileId) || searchParams.get('profileId') || undefined;

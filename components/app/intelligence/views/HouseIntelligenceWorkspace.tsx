@@ -20,15 +20,19 @@ import {
   type ChartIntelligenceViewId,
   type IntelligenceViewDef,
   type LabHouseOverlayEntryClient,
+  type PanelRenderContext,
 } from '../intelligenceTypes';
 import {
   asArr,
   asNum,
   asRec,
+  boundHouseFromRef,
+  boundPlanetFromRef,
   CategoryQuickTabs,
   GRAHA_SYMBOLS,
   humanize,
   JyotishTerm,
+  PanelContextBar,
   type AnyRec,
 } from './sharedHelpers';
 
@@ -37,6 +41,7 @@ export interface HouseIntelligenceWorkspaceProps {
   data: AnyRec;
   houseFrame: ChartIntelligenceHouseFrame;
   isLabMode?: boolean;
+  panelContext?: PanelRenderContext;
   onInspectEntity: (ref: string) => void;
   onNavigateView: (pillar: ChartIntelligencePillarId, view: ChartIntelligenceViewId) => void;
 }
@@ -46,8 +51,8 @@ const HOUSE_TABS: Array<{
   view: ChartIntelligenceViewId;
   label: string;
 }> = [
-  { pillar: 'houses', view: 'house-overview', label: 'Houses Overview & Matrix' },
-  { pillar: 'houses', view: 'house-lord-analysis', label: 'House Lords' },
+  { pillar: 'houses', view: 'house-overview', label: 'House Strength' },
+  { pillar: 'houses', view: 'house-lord-analysis', label: 'House Lords & Frames' },
   { pillar: 'houses', view: 'house-by-house-explorer', label: 'House Explorer' },
 ];
 
@@ -92,12 +97,15 @@ export const HouseIntelligenceWorkspace: React.FC<HouseIntelligenceWorkspaceProp
   data,
   houseFrame,
   isLabMode,
+  panelContext,
   onInspectEntity,
   onNavigateView,
 }) => {
   const activeDestId = destination?.id || 'house-overview';
   const houses = useMemo(() => asArr(data.houses), [data.houses]);
   const {
+    activeProfileId,
+    targetDate,
     focusedHouse,
     setFocusedHouse,
     setHouseFrame,
@@ -106,6 +114,51 @@ export const HouseIntelligenceWorkspace: React.FC<HouseIntelligenceWorkspaceProp
     getCachedSlice,
     loadSlice,
   } = useIntelligence();
+
+  const isPanelScoped = Boolean(panelContext);
+  const boundHouse = boundHouseFromRef(panelContext?.boundEntityRef);
+  const boundPlanet = boundPlanetFromRef(panelContext?.boundEntityRef);
+  const filterSingleHouse = asNum(panelContext?.panelFilters?.house);
+  const filterMultiHouses = useMemo(
+    () =>
+      asArr<unknown>(panelContext?.panelFilters?.houses)
+        .map((v) => Number(v))
+        .filter((n) => Number.isFinite(n) && n >= 1 && n <= 12),
+    [panelContext?.panelFilters?.houses]
+  );
+  const isPinnedToHouse = Boolean(panelContext?.isEntityPinned && boundHouse);
+
+  const [filterCleared, setFilterCleared] = useState(false);
+  const filterSignature = `${activeProfileId || ''}|${panelContext?.panelId || ''}|${panelContext?.boundEntityRef || ''}|${JSON.stringify(
+    panelContext?.panelFilters || {}
+  )}`;
+  const prevFilterSigRef = useRef<string>(filterSignature);
+  useEffect(() => {
+    if (prevFilterSigRef.current !== filterSignature) {
+      prevFilterSigRef.current = filterSignature;
+      setFilterCleared(false);
+    }
+  }, [filterSignature]);
+
+  const planetBoundHouse = useMemo(() => {
+    if (!boundPlanet || houses.length === 0) return null;
+    const owned = houses.find((h) => String(h.bhaveshaSubject || '') === boundPlanet);
+    if (owned && Number.isFinite(Number(owned.houseNumber))) {
+      return Number(owned.houseNumber);
+    }
+    const occupied = houses.find((h) => asArr<string>(h.activeOccupants).includes(boundPlanet));
+    return occupied && Number.isFinite(Number(occupied.houseNumber))
+      ? Number(occupied.houseNumber)
+      : null;
+  }, [boundPlanet, houses]);
+
+  const resolvedTargetHouse =
+    boundHouse ??
+    (filterSingleHouse && filterSingleHouse >= 1 && filterSingleHouse <= 12
+      ? filterSingleHouse
+      : null) ??
+    (filterMultiHouses.length > 0 ? filterMultiHouses[0] : null) ??
+    planetBoundHouse;
 
   // Hydrate companion slices for House Lord Capacity, Planet Frame-Shifts, Aspect Load, Modifications & Domains
   useEffect(() => {
@@ -121,16 +174,33 @@ export const HouseIntelligenceWorkspace: React.FC<HouseIntelligenceWorkspaceProp
   const structuralSlice = asRec(getCachedSlice('structural')?.data);
 
   const tearsheetRef = useRef<HTMLElement | null>(null);
-  const [selectedHouseNum, setSelectedHouseNum] = useState<number>(() => focusedHouse ?? 1);
+  const [selectedHouseNum, setSelectedHouseNum] = useState<number>(
+    () => resolvedTargetHouse ?? (!isPanelScoped ? focusedHouse ?? 1 : 1)
+  );
+
+  const bindingSyncKey = `${activeProfileId || ''}|${targetDate}|${houseFrame}|${resolvedTargetHouse ?? ''}`;
+  const prevSyncKeyRef = useRef<string>('');
   useEffect(() => {
-    if (focusedHouse != null && focusedHouse >= 1 && focusedHouse <= 12) {
+    if (prevSyncKeyRef.current !== bindingSyncKey) {
+      prevSyncKeyRef.current = bindingSyncKey;
+      if (resolvedTargetHouse !== null) {
+        setSelectedHouseNum(resolvedTargetHouse);
+      }
+    }
+  }, [bindingSyncKey, resolvedTargetHouse]);
+
+  useEffect(() => {
+    if (!isPanelScoped && focusedHouse != null && focusedHouse >= 1 && focusedHouse <= 12) {
       setSelectedHouseNum(focusedHouse);
     }
-  }, [focusedHouse]);
+  }, [focusedHouse, isPanelScoped]);
 
   const handleSelectHouse = (hn: number, scrollIntoView = false) => {
+    if (isPinnedToHouse && hn !== boundHouse) return;
     setSelectedHouseNum(hn);
-    setFocusedHouse(hn);
+    if (!isPanelScoped) {
+      setFocusedHouse(hn);
+    }
     if (scrollIntoView && tearsheetRef.current) {
       tearsheetRef.current.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }
@@ -249,18 +319,36 @@ export const HouseIntelligenceWorkspace: React.FC<HouseIntelligenceWorkspaceProp
     [planetFrameShiftRows]
   );
 
+  const activeMultiHouseFilter = !filterCleared && filterMultiHouses.length > 0 ? filterMultiHouses : null;
+  const activeLordPlanetFilter =
+    !filterCleared && activeDestId === 'house-lord-analysis' && boundPlanet ? boundPlanet : null;
+  const hasScopedHouseFilter = Boolean(
+    filterMultiHouses.length > 0 ||
+      (activeDestId === 'house-lord-analysis' && boundPlanet) ||
+      (filterSingleHouse && activeDestId === 'house-by-house-explorer')
+  );
+  const panelFilterSummary =
+    filterMultiHouses.length > 0
+      ? `Houses ${filterMultiHouses.map((n) => `H${n}`).join(' & ')}`
+      : activeDestId === 'house-lord-analysis' && boundPlanet
+      ? `${boundPlanet} Lordships & Occupancy`
+      : filterSingleHouse
+      ? `Focused on House ${filterSingleHouse}`
+      : undefined;
+
   const filteredHouses = useMemo(() => {
     return houses.filter((h) => {
+      const hn = Number(h.houseNumber);
+      if (activeMultiHouseFilter && !activeMultiHouseFilter.includes(hn)) return false;
       if (frameShiftOnly && asArr(h.shiftedFromWholeSign).length === 0) return false;
       if (watchpointsOnly) {
-        const hn = Number(h.houseNumber);
         const hasCon =
           asArr(h.constrainingChannels).length + asArr(h.residualConstraints).length > 0;
         if (!hasCon && ![6, 8, 12].includes(hn)) return false;
       }
       return true;
     });
-  }, [frameShiftOnly, houses, watchpointsOnly]);
+  }, [activeMultiHouseFilter, frameShiftOnly, houses, watchpointsOnly]);
 
   const shiftedHouseCount = useMemo(
     () => houses.filter((h) => asArr(h.shiftedFromWholeSign).length > 0).length,
@@ -1076,15 +1164,22 @@ export const HouseIntelligenceWorkspace: React.FC<HouseIntelligenceWorkspaceProp
             const selected = hn === activeHNum;
             const sav = asNum(hObj?.savBindus);
             const hasShift = hObj ? asArr(hObj.shiftedFromWholeSign).length > 0 : false;
+            const isLockedOut = isPinnedToHouse && hn !== boundHouse;
+            const isPresetFocus = activeMultiHouseFilter?.includes(hn);
             return (
               <button
                 key={hn}
                 type="button"
+                disabled={isLockedOut}
                 onClick={() => handleSelectHouse(hn, scrollTearsheetOnSelect)}
-                className={`rounded-2xl border px-3 py-2.5 text-left transition-[background-color,color,border-color] duration-150 cursor-pointer space-y-0.5 ${
-                  selected
-                    ? 'border-[#25221E] bg-[#25221E] text-[#F4EFE6]'
-                    : 'border-[#DED6C8] bg-[#FAF7F2] text-[#3D3830] hover:border-[#B8965A]'
+                className={`rounded-2xl border px-3 py-2.5 text-left transition-[background-color,color,border-color] duration-150 space-y-0.5 ${
+                  isLockedOut
+                    ? 'border-[#DED6C8]/60 bg-[#FAF7F2]/60 text-[#8B8275] opacity-55 cursor-not-allowed'
+                    : selected
+                    ? 'border-[#25221E] bg-[#25221E] text-[#F4EFE6] cursor-pointer'
+                    : isPresetFocus
+                    ? 'border-[#B8965A] bg-[#F1ECE3]/75 text-[#3D3830] hover:border-[#3D3830] cursor-pointer'
+                    : 'border-[#DED6C8] bg-[#FAF7F2] text-[#3D3830] hover:border-[#B8965A] cursor-pointer'
                 }`}
               >
                 <div className="flex items-center justify-between gap-1">
@@ -1157,9 +1252,34 @@ export const HouseIntelligenceWorkspace: React.FC<HouseIntelligenceWorkspaceProp
     </div>
   );
 
+  const panelContextBanner = panelContext ? (
+    <PanelContextBar
+      panelContext={panelContext}
+      currentEntityRef={`house:${activeHNum}`}
+      currentEntityLabel={`House ${activeHNum}`}
+      isExploredAway={Boolean(
+        (boundHouse && activeHNum !== boundHouse) ||
+          (!boundHouse && filterSingleHouse && activeHNum !== filterSingleHouse)
+      )}
+      onResetToBound={
+        boundHouse || filterSingleHouse
+          ? () => setSelectedHouseNum(boundHouse ?? filterSingleHouse ?? 1)
+          : undefined
+      }
+      filterSummary={panelFilterSummary}
+      filterCleared={filterCleared}
+      onShowAll={hasScopedHouseFilter && !filterCleared ? () => setFilterCleared(true) : undefined}
+      onReapplyFilter={
+        filterCleared && (filterMultiHouses.length > 0 || boundPlanet || filterSingleHouse)
+          ? () => setFilterCleared(false)
+          : undefined
+      }
+    />
+  ) : null;
+
   // ── 1. HOUSE OVERVIEW (Comparative Benchmark + SAV Strip + House Tearsheet + Frame-Shift Explorer) ─
   if (activeDestId === 'house-overview') {
-    const savRanked = [...houses].sort(
+    const savRanked = [...(activeMultiHouseFilter ? filteredHouses : houses)].sort(
       (a, b) => (asNum(b.savBindus) ?? -1) - (asNum(a.savBindus) ?? -1)
     );
     const rankedItems: RankedBenchmarkItem[] = savRanked.map((h) => {
@@ -1275,6 +1395,7 @@ export const HouseIntelligenceWorkspace: React.FC<HouseIntelligenceWorkspaceProp
       <div className="ci-cq min-w-0 space-y-5">
         {quickNav}
         {frameBar}
+        {panelContextBanner}
 
         {/* Synced North/South House Strength Kundli + 12-House Selector Bento */}
         {renderInteractiveKundliHouseBento(false)}
@@ -1437,14 +1558,26 @@ export const HouseIntelligenceWorkspace: React.FC<HouseIntelligenceWorkspaceProp
       },
     ];
 
+    const lordRows = activeLordPlanetFilter
+      ? houses.filter(
+          (h) =>
+            String(h.bhaveshaSubject || '') === activeLordPlanetFilter ||
+            asArr<string>(h.activeOccupants).includes(activeLordPlanetFilter)
+        )
+      : activeMultiHouseFilter
+      ? houses.filter((h) => activeMultiHouseFilter.includes(Number(h.houseNumber)))
+      : houses;
+    const effectiveLordRows = lordRows.length > 0 ? lordRows : houses;
+
     return (
       <div className="ci-cq min-w-0 space-y-5">
         {quickNav}
         {frameBar}
+        {panelContextBanner}
         {renderInteractiveKundliHouseBento(false)}
         <ComparativeMatrixArchetype
           metadata={[
-            { label: 'Houses', value: String(houses.length), mono: true },
+            { label: 'Houses', value: `${effectiveLordRows.length}/${houses.length}`, mono: true },
             { label: 'Active Frame', value: humanize(houseFrame) },
             {
               label: 'Frame Shifts',
@@ -1455,7 +1588,7 @@ export const HouseIntelligenceWorkspace: React.FC<HouseIntelligenceWorkspaceProp
           ]}
         >
           <AnalyticalDataGrid
-            rows={houses}
+            rows={effectiveLordRows}
             columns={lordCols}
             getRowKey={(h) => String(h.houseNumber)}
             onRowClick={(h) => {
@@ -1478,6 +1611,7 @@ export const HouseIntelligenceWorkspace: React.FC<HouseIntelligenceWorkspaceProp
     <div className="ci-cq min-w-0 space-y-5">
       {quickNav}
       {frameBar}
+      {panelContextBanner}
       <EntityExplorerArchetype>
         <div className="space-y-5">
           {renderInteractiveKundliHouseBento(false)}

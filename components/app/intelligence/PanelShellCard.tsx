@@ -19,7 +19,12 @@ import {
   type DynamicEntityRole,
 } from './dynamicEntityResolver';
 import { useIntelligence } from './IntelligenceContext';
-import { resolvePanelViewDef } from './panelRegistry';
+import { getViewLabel, getViewTitle } from './intelligenceTypes';
+import {
+  isEntityBindingCompatibleWithView,
+  resolvePanelViewDef,
+  sanitizeFiltersForViewChange,
+} from './panelRegistry';
 import { AnalyticalViewMenuList, CATEGORY_ICONS } from './ui/AnalyticalViewMenuList';
 import { FloatingPopover } from './ui/FloatingPopover';
 import type { PanelInstanceConfig } from './workstationPresets';
@@ -87,6 +92,18 @@ const FIXED_PLANETS = [
 
 const FIXED_HOUSES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] as const;
 
+const FIXED_DOMAINS = [
+  { id: 'career', label: 'Career' },
+  { id: 'wealth', label: 'Wealth' },
+  { id: 'relationships', label: 'Relationships' },
+  { id: 'education', label: 'Education' },
+  { id: 'family', label: 'Family' },
+  { id: 'creativity', label: 'Creativity' },
+  { id: 'residence', label: 'Residence' },
+  { id: 'social_influence', label: 'Influence' },
+  { id: 'spirituality', label: 'Spirituality' },
+] as const;
+
 const PanelShellCard: React.FC<PanelShellCardProps> = ({
   panel,
   isExpanded,
@@ -108,7 +125,10 @@ const PanelShellCard: React.FC<PanelShellCardProps> = ({
     () => resolvePanelViewDef(panel, isLabMode),
     [isLabMode, panel]
   );
-  const displayTitle = panel.customTitle?.trim() || resolvedView.title || resolvedView.label;
+  const displayTitle =
+    panel.customTitle?.trim() ||
+    getViewTitle(resolvedView, isLabMode) ||
+    getViewLabel(resolvedView, isLabMode);
   const ActiveViewIcon = CATEGORY_ICONS[resolvedView.categoryId] || Compass;
 
   const resolvedEntity = useMemo(() => {
@@ -213,11 +233,22 @@ const PanelShellCard: React.FC<PanelShellCardProps> = ({
               isLabMode={isLabMode}
               isOpen={menuOpen}
               onSelectView={(_pillarId, viewId) => {
+                const nextDef = resolvePanelViewDef({ panelTypeId: viewId }, isLabMode);
+                const keepBinding = isEntityBindingCompatibleWithView(panel.entityBinding, nextDef);
+                const nextFilters = sanitizeFiltersForViewChange(
+                  panel.filters,
+                  resolvedView.categoryId,
+                  nextDef
+                );
                 onUpdatePanel({
                   ...panel,
                   panelTypeId: viewId,
                   customTitle: undefined,
-                  presetLens: undefined,
+                  presetLens: nextDef.presetLens,
+                  entityBinding: keepBinding ? panel.entityBinding : { mode: 'synced' },
+                  linkMode: keepBinding ? panel.linkMode : 'synced',
+                  isEntityPinned: keepBinding ? panel.isEntityPinned : undefined,
+                  filters: nextFilters,
                 });
                 setMenuOpen(false);
               }}
@@ -241,7 +272,9 @@ const PanelShellCard: React.FC<PanelShellCardProps> = ({
                   if (
                     resolvedEntity.entityRef &&
                     (resolvedEntity.entityRef.startsWith('planet:') ||
-                      resolvedEntity.entityRef.startsWith('house:'))
+                      resolvedEntity.entityRef.startsWith('house:') ||
+                      resolvedEntity.entityRef.startsWith('domain:') ||
+                      resolvedEntity.entityRef.startsWith('ascendant:'))
                   ) {
                     openInspector(resolvedEntity.entityRef);
                   } else {
@@ -310,6 +343,7 @@ const PanelShellCard: React.FC<PanelShellCardProps> = ({
                     ...panel,
                     linkMode: 'synced',
                     entityBinding: { mode: 'synced' },
+                    isEntityPinned: undefined,
                   });
                   setEntityPickerOpen(false);
                 }}
@@ -321,6 +355,26 @@ const PanelShellCard: React.FC<PanelShellCardProps> = ({
               >
                 Synced with workspace
               </button>
+
+              {panel.entityBinding.mode !== 'synced' && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    onUpdatePanel({
+                      ...panel,
+                      isEntityPinned: !panel.isEntityPinned,
+                    })
+                  }
+                  className={`w-full flex items-center justify-between gap-2 rounded-xl border px-2.5 py-1.5 text-[11px] font-bold cursor-pointer ${
+                    panel.isEntityPinned
+                      ? 'border-[#25221E] bg-[#25221E] text-[#F4EFE6]'
+                      : 'border-[#DED6C8] bg-[#FAF7F2] text-[#3D3830] hover:border-[#B8965A]'
+                  }`}
+                >
+                  <span>{panel.isEntityPinned ? 'Exploration Locked (Pinned)' : 'Lock exploration to bound entity'}</span>
+                  <span className="text-[10px] opacity-80">{panel.isEntityPinned ? 'Unlock' : 'Pin'}</span>
+                </button>
+              )}
 
               {DYNAMIC_ROLE_GROUPS.map((group) => (
                 <div key={group.label} className="space-y-0.5 pt-1 border-t border-[#DED6C8]/70">
@@ -437,6 +491,45 @@ const PanelShellCard: React.FC<PanelShellCardProps> = ({
                   })}
                 </div>
               </div>
+
+              <div className="space-y-1 pt-1 border-t border-[#DED6C8]/70">
+                <p className="px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#8B8275]">
+                  Fixed Life Domain
+                </p>
+                <div className="grid grid-cols-2 gap-1 px-1 pb-1">
+                  {FIXED_DOMAINS.map((dom) => {
+                    const active =
+                      panel.entityBinding.mode === 'fixed' &&
+                      (panel.entityBinding.entityRef === `domain:${dom.id}` ||
+                        (dom.id === 'relationships' && panel.entityBinding.entityRef === 'domain:relationship'));
+                    return (
+                      <button
+                        key={dom.id}
+                        type="button"
+                        onClick={() => {
+                          onUpdatePanel({
+                            ...panel,
+                            linkMode: 'independent',
+                            entityBinding: {
+                              mode: 'fixed',
+                              entityRef: `domain:${dom.id}`,
+                              label: dom.label,
+                            },
+                          });
+                          setEntityPickerOpen(false);
+                        }}
+                        className={`rounded-lg px-2 py-1 text-left text-[10.5px] truncate cursor-pointer ${
+                          active
+                            ? 'bg-[#25221E] font-extrabold text-[#F4EFE6]'
+                            : 'border border-[#DED6C8] bg-[#FAF7F2] font-semibold text-[#5C5449] hover:border-[#B8965A]'
+                        }`}
+                      >
+                        {dom.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
             </div>
           </FloatingPopover>
 
@@ -459,6 +552,7 @@ const PanelShellCard: React.FC<PanelShellCardProps> = ({
                     panel.linkMode === 'synced'
                       ? { mode: 'dynamic', roleKey: 'ascendant_lord' }
                       : { mode: 'synced' },
+                  isEntityPinned: panel.linkMode === 'synced' ? panel.isEntityPinned : undefined,
                 })
               }
               aria-label="Toggle panel sync mode"

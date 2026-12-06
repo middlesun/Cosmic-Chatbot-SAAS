@@ -1313,6 +1313,7 @@ interface SanitizedPanelInstance {
   customTitle?: string;
   presetLens?: string;
   filters?: Record<string, SanitizedFilterVal>;
+  isEntityPinned?: boolean;
 }
 
 interface SanitizedWorkspaceConfig {
@@ -1509,6 +1510,9 @@ function sanitizeWorkspaceConfig(
     }
     if (typeof p.presetLens === 'string' && SAFE_ID_REGEX.test(p.presetLens.trim())) {
       entry.presetLens = p.presetLens.trim();
+    }
+    if (p.isEntityPinned === true) {
+      entry.isEntityPinned = true;
     }
     const cleanFilters = sanitizePanelFilters(p.filters);
     if (cleanFilters) {

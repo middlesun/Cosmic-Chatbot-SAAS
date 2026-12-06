@@ -35,6 +35,7 @@ import {
   type ChartIntelligenceViewId,
   type IntelligenceViewDef,
   type LabConfigOverlayEntryClient,
+  type PanelRenderContext,
 } from '../intelligenceTypes';
 import {
   formatMechanismLabel,
@@ -45,10 +46,12 @@ import {
   asArr,
   asNum,
   asRec,
+  boundPlanetFromRef,
   CategoryQuickTabs,
   humanize,
   JyotishTerm,
   normalizeEntityRef,
+  PanelContextBar,
   type AnyRec,
 } from './sharedHelpers';
 
@@ -57,26 +60,20 @@ export interface YogaDoshaWorkspaceProps {
   viewId: string;
   data: AnyRec;
   isLabMode?: boolean;
+  panelContext?: PanelRenderContext;
   onInspectEntity: (ref: string) => void;
   onNavigateView: (pillar: ChartIntelligencePillarId, view: ChartIntelligenceViewId) => void;
 }
 
-const YOGA_TABS: Array<{
+const YOGA_DOSHA_TABS: Array<{
   pillar: ChartIntelligencePillarId;
   view: ChartIntelligenceViewId;
   label: string;
 }> = [
-  { pillar: 'yogas', view: 'qualified-yoga-inventory', label: 'Qualified Yogas & Overlap' },
-  { pillar: 'yogas', view: 'shared-yoga-mechanisms', label: 'Shared Mechanisms & Clusters' },
-];
-
-const DOSHA_TABS: Array<{
-  pillar: ChartIntelligencePillarId;
-  view: ChartIntelligenceViewId;
-  label: string;
-}> = [
-  { pillar: 'doshas', view: 'dosha-inventory', label: 'Dosha Inventory & Residual Trace' },
-  { pillar: 'doshas', view: 'cancellation-mitigation', label: 'Cancellation & Mitigation' },
+  { pillar: 'yogas-doshas', view: 'qualified-yoga-inventory', label: 'Yogas & Potency' },
+  { pillar: 'yogas-doshas', view: 'shared-yoga-mechanisms', label: 'Yoga Clusters' },
+  { pillar: 'yogas-doshas', view: 'dosha-inventory', label: 'Doshas & Afflictions' },
+  { pillar: 'yogas-doshas', view: 'cancellation-mitigation', label: 'Cancellation & Mitigation' },
 ];
 
 const ALL_NINE_GRAHAS = [
@@ -139,14 +136,28 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
   viewId,
   data,
   isLabMode,
+  panelContext,
   onInspectEntity,
   onNavigateView,
 }) => {
   const activeDestId = destination?.id || 'qualified-yoga-inventory';
-  const categoryId = destination?.categoryId || 'yogas';
-  const isDoshaCategory = categoryId === 'doshas';
+  const categoryId = destination?.categoryId || 'yogas-doshas';
+  const isDoshaCategory =
+    categoryId === 'doshas' ||
+    activeDestId === 'dosha-inventory' ||
+    activeDestId === 'cancellation-mitigation' ||
+    activeDestId === 'yoga-modifications';
   const lab = Boolean(isLabMode);
-  const { getCachedSlice, loadSlice } = useIntelligence();
+  const { activeProfileId, targetDate, houseFrame, getCachedSlice, loadSlice } = useIntelligence();
+
+  const boundPlanet = boundPlanetFromRef(panelContext?.boundEntityRef);
+  const focusFilter = String(panelContext?.panelFilters?.focus || '');
+  const [filterCleared, setFilterCleared] = useState(false);
+
+  const filterSyncKey = `${activeProfileId || ''}|${targetDate}|${houseFrame}|${panelContext?.panelId || ''}|${focusFilter}|${boundPlanet || ''}`;
+  useEffect(() => {
+    setFilterCleared(false);
+  }, [filterSyncKey]);
 
   const [qualFilter, setQualFilter] = useState<'all' | 'qualified' | 'conditional' | 'negated'>(
     'all'
@@ -270,30 +281,97 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
       ? (asRec(labCfgRec.configs) as Record<string, LabConfigOverlayEntryClient>)
       : null;
 
+  const matchesFocusFilter = (cfg: AnyRec): boolean => {
+    if (!focusFilter || filterCleared) return true;
+    const text = `${String(cfg.name || '')} ${String(cfg.category || '')} ${String(
+      cfg.structuralSignificance || ''
+    )}`;
+    if (focusFilter === 'career_raja') {
+      const textHit =
+        /raja|mahapurusha|kendra|trikona|career|karma|10th|authority|advisory|gajakesari|hamsa|shasha|malavya|ruchaka|bhadra|amala|vasumati/i.test(
+          text
+        );
+      const roleHit = asArr(cfg.participants).some((p) =>
+        /tenth|10th|karma/i.test(String(p.role || p.functionalRole || ''))
+      );
+      return textHit || roleHit;
+    }
+    if (focusFilter === 'dhana') {
+      return /dhana|wealth|lakshmi|2nd|11th|income|treasure|kalanidhi|vasumati/i.test(text);
+    }
+    return true;
+  };
+
+  const matchesBoundPlanet = (cfg: AnyRec): boolean => {
+    if (!boundPlanet || filterCleared) return true;
+    const lower = boundPlanet.toLowerCase();
+    return asArr(cfg.participants).some(
+      (p) => participantName(p).toLowerCase() === lower
+    );
+  };
+
   const filteredYogas = useMemo(() => {
     return yogas.filter((y) => {
-      if (qualFilter === 'all') return true;
-      return classifyQualification(y) === qualFilter;
+      if (qualFilter !== 'all' && classifyQualification(y) !== qualFilter) return false;
+      if (!matchesFocusFilter(y)) return false;
+      if (!matchesBoundPlanet(y)) return false;
+      return true;
     });
-  }, [qualFilter, yogas]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [boundPlanet, filterCleared, focusFilter, qualFilter, yogas]);
 
   const filteredDoshas = useMemo(() => {
     return doshas.filter((d) => {
-      if (qualFilter === 'all') return true;
-      return classifyQualification(d) === qualFilter;
+      if (qualFilter !== 'all' && classifyQualification(d) !== qualFilter) return false;
+      if (!matchesBoundPlanet(d)) return false;
+      return true;
     });
-  }, [doshas, qualFilter]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [boundPlanet, doshas, filterCleared, qualFilter]);
+
+  const focusFilterDescription =
+    focusFilter === 'career_raja'
+      ? 'Career & Raja Yogas'
+      : focusFilter === 'dhana'
+      ? 'Wealth & Dhana Yogas'
+      : focusFilter
+      ? humanize(focusFilter)
+      : boundPlanet
+      ? `${boundPlanet} Configurations`
+      : null;
+
+  const activeConfigForContext = isDoshaCategory
+    ? filteredDoshas.find((d) => String(d.configurationId) === selectedDoshaId) ||
+      filteredDoshas[0] ||
+      null
+    : filteredYogas.find((y) => String(y.configurationId) === selectedConfigId) ||
+      filteredYogas[0] ||
+      null;
+
+  const panelContextBar = (
+    <PanelContextBar
+      panelContext={panelContext}
+      currentEntityRef={
+        activeConfigForContext && boundPlanet
+          ? asArr(activeConfigForContext.participants).some(
+              (p) => participantName(p).toLowerCase() === boundPlanet.toLowerCase()
+            )
+            ? `planet:${boundPlanet}`
+            : String(activeConfigForContext.entityRef || '')
+          : undefined
+      }
+      filterDescription={focusFilterDescription}
+      filterCleared={filterCleared}
+      onToggleClearFilter={
+        focusFilterDescription ? () => setFilterCleared((prev) => !prev) : undefined
+      }
+    />
+  );
 
   const quickNav =
-    categoryId === 'yogas' ? (
+    categoryId === 'yogas-doshas' || categoryId === 'yogas' || categoryId === 'doshas' ? (
       <CategoryQuickTabs
-        items={YOGA_TABS}
-        activeViewId={activeDestId}
-        onNavigateView={onNavigateView}
-      />
-    ) : categoryId === 'doshas' ? (
-      <CategoryQuickTabs
-        items={DOSHA_TABS}
+        items={YOGA_DOSHA_TABS}
         activeViewId={activeDestId}
         onNavigateView={onNavigateView}
       />
@@ -555,7 +633,7 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
           <div className="ci-cq-split-header-actions">
             <button
               type="button"
-              onClick={() => onNavigateView('evidence', 'conflict-reconciliation')}
+              onClick={() => onNavigateView('reliability', 'conflict-reconciliation')}
               className="min-h-[36px] rounded-lg border border-[#DED6C8] bg-[#FAF7F2] px-3 py-1 font-bold text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
             >
               Open Conflict Ledger ↗
@@ -611,17 +689,19 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
   // ── A. MODIFICATIONS / CANCELLATION, MITIGATION & RESIDUAL LEDGER ────────────
   if (isModSlice) {
     const pmlEntries = buildPmlEntries(modData);
-    const doshaEntries = buildDoshaLedgerEntries(doshas);
+    const visibleDoshasForMod = !filterCleared && boundPlanet ? filteredDoshas : doshas;
+    const doshaEntries = buildDoshaLedgerEntries(visibleDoshasForMod);
     const activeModDoshaId =
-      doshas.find((d) => String(d.configurationId) === selectedDoshaId)?.configurationId
+      visibleDoshasForMod.find((d) => String(d.configurationId) === selectedDoshaId)?.configurationId
         ? selectedDoshaId
-        : doshas[0]
-        ? String(doshas[0].configurationId)
+        : visibleDoshasForMod[0]
+        ? String(visibleDoshasForMod[0].configurationId)
         : null;
 
     return (
       <div className="space-y-5">
         {quickNav}
+        {panelContextBar}
 
         {/* Level-1 Observatory Header */}
         <section className="rounded-3xl bg-gradient-to-br from-[#25221E] to-[#2F2B26] text-[#F4EFE6] border border-[#3D3830]/20 p-5 flex flex-wrap items-center justify-between gap-4">
@@ -639,7 +719,7 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
-              onClick={() => onNavigateView('evidence', 'conflict-reconciliation')}
+              onClick={() => onNavigateView('reliability', 'conflict-reconciliation')}
               className="min-h-[40px] rounded-xl border border-[#F4EFE6]/25 px-3.5 py-1.5 text-xs font-bold text-[#F4EFE6] hover:border-[#B8965A] cursor-pointer"
             >
               Unresolved Conditions ({asArr(modData.unresolvedRequirements).length}) ↗
@@ -770,6 +850,7 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
     return (
       <div className="space-y-5">
         {quickNav}
+        {panelContextBar}
 
         <MultiClockSwimlane
           referenceDateIso={String(data.referenceDateIso || '')}
@@ -950,6 +1031,7 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
     return (
       <div className="space-y-5">
         {quickNav}
+        {panelContextBar}
         {nonSubtractionBanner}
 
         {buildOverlapMatrix()}
@@ -1094,6 +1176,7 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
     return (
       <div className="space-y-5">
         {quickNav}
+        {panelContextBar}
 
         {/* Level-1 Warm Obsidian Observatory Dosha Residual Summary Band */}
         <section className="rounded-3xl bg-gradient-to-br from-[#25221E] to-[#2F2B26] text-[#F4EFE6] border border-[#3D3830]/20 ci-cq-card-pad space-y-4">
@@ -1126,7 +1209,7 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
                 )}
                 <button
                   type="button"
-                  onClick={() => onNavigateView('evidence', 'conflict-reconciliation')}
+                  onClick={() => onNavigateView('reliability', 'conflict-reconciliation')}
                   className="min-h-[40px] inline-flex items-center gap-1.5 rounded-xl bg-[#B8965A] px-3.5 py-1.5 text-xs font-extrabold text-[#25221E] hover:bg-[#C9A86B] cursor-pointer"
                 >
                   <span>Unresolved Conditions ({totalUnresolvedCount})</span>
@@ -1225,7 +1308,7 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
             )}
             <button
               type="button"
-              onClick={() => onNavigateView('yogas', 'qualified-yoga-inventory')}
+              onClick={() => onNavigateView('yogas-doshas', 'qualified-yoga-inventory')}
               className="text-xs font-bold text-[#2D6A4F] hover:text-[#3D3830] cursor-pointer"
             >
               Inspect Independent Yogas ({yogas.length}) →
@@ -1237,11 +1320,20 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
         {renderUnresolvedPanel()}
 
         {doshaEntries.length === 0 ? (
-          <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-8 text-center space-y-2 text-xs">
+          <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-8 text-center space-y-3 text-xs">
             <AvailabilityStateBadge state="evaluated_absent" label="No Matching Dosha Conditions" />
             <p className="text-[#8B8275]">
               No Dosha conditions match the active filter on this chart.
             </p>
+            {(focusFilterDescription && !filterCleared) && (
+              <button
+                type="button"
+                onClick={() => setFilterCleared(true)}
+                className="rounded-xl border border-[#DED6C8] bg-[#FAF7F2] px-3 py-1.5 text-[11px] font-bold text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
+              >
+                Show All Doshas ({doshas.length})
+              </button>
+            )}
           </div>
         ) : (
           <div className={isWideContainer ? 'ci-cq-grid-2-asym gap-4 items-start' : 'grid grid-cols-1 gap-4 items-start'}>
@@ -1652,6 +1744,7 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
   return (
     <div className="space-y-5">
       {quickNav}
+      {panelContextBar}
 
       {/* Level-1 Warm Obsidian Observatory Yoga Summary Header */}
       <section className="rounded-3xl bg-gradient-to-br from-[#25221E] to-[#2F2B26] text-[#F4EFE6] border border-[#3D3830]/20 ci-cq-card-pad space-y-4">
@@ -1673,7 +1766,7 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
           actions={
             <button
               type="button"
-              onClick={() => onNavigateView('doshas', 'dosha-inventory')}
+              onClick={() => onNavigateView('yogas-doshas', 'dosha-inventory')}
               className="min-h-[40px] inline-flex items-center gap-1.5 rounded-xl border border-[#F4EFE6]/25 bg-[#332E28]/80 px-3.5 py-1.5 text-xs font-bold text-[#F4EFE6] hover:border-[#B8965A] cursor-pointer"
             >
               <span>Independent Dosha Trace ({doshas.length})</span>
@@ -1787,11 +1880,20 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
       <div className={isWideContainer ? 'ci-cq-grid-2-asym gap-4 items-start' : 'grid grid-cols-1 gap-4 items-start'}>
         <div className="space-y-3">
           {filteredYogas.length === 0 ? (
-            <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-8 text-center space-y-2 text-xs">
+            <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-8 text-center space-y-3 text-xs">
               <AvailabilityStateBadge state="evaluated_absent" label="No Matching Yogas" />
               <p className="text-[#8B8275]">
-                No Yoga combinations match the active qualification state filter.
+                No Yoga combinations match the active filter on this chart.
               </p>
+              {focusFilterDescription && !filterCleared && (
+                <button
+                  type="button"
+                  onClick={() => setFilterCleared(true)}
+                  className="rounded-xl border border-[#DED6C8] bg-[#FAF7F2] px-3 py-1.5 text-[11px] font-bold text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
+                >
+                  Show All Yogas ({yogas.length})
+                </button>
+              )}
             </div>
           ) : yogaViewMode === 'table' ? (
             <AnalyticalDataGrid

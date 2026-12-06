@@ -264,3 +264,23 @@ export function resolveDynamicEntity(
 export function formatDynamicRoleShort(role: DynamicEntityRole): string {
   return DYNAMIC_ROLE_LABELS[role] || role;
 }
+
+export function getSlicesNeededForDynamicRole(
+  role: DynamicEntityRole | string | null | undefined
+): Array<'ascendant' | 'planets' | 'houses' | 'temporal'> {
+  if (!role) return [];
+  if (role === 'ascendant_lord' || role === 'house_lord_1') {
+    return ['ascendant', 'planets'];
+  }
+  if (role.startsWith('house_lord_')) {
+    return ['houses'];
+  }
+  if (role === 'active_md_lord' || role === 'active_ad_lord' || role === 'active_pd_lord') {
+    return ['temporal'];
+  }
+  if (role === 'strongest_shadbala' || role === 'weakest_shadbala') {
+    return ['planets'];
+  }
+  return [];
+}
+

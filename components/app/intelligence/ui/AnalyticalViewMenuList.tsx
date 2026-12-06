@@ -1,6 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
+  Check,
+  ChevronDown,
+  ChevronRight,
   Clock,
   Compass,
   FlaskConical,
@@ -20,6 +23,11 @@ import {
   X,
 } from 'lucide-react';
 import {
+  getPillarLabel,
+  getPillarSubtitle,
+  getViewLabel,
+  getViewPlainEnglish,
+  getViewTitle,
   INTELLIGENCE_PILLARS,
   type ChartIntelligenceCategoryId,
   type ChartIntelligenceViewId,
@@ -46,21 +54,28 @@ export const CATEGORY_ICONS: Record<
 > = {
   'birth-chart': KundliDiamondNavIcon,
   overview: Compass,
-  ascendant: Sun,
+  foundations: Sun,
   planets: Orbit,
   houses: Home,
+  'yogas-doshas': Sparkles,
+  structure: Network,
+  divisional: Layers,
+  potential: Activity,
+  domains: LayoutGrid,
+  timing: Clock,
+  reliability: ShieldCheck,
+  tools: Wrench,
+  laboratory: FlaskConical,
+  // Backward-compatible legacy category icons
+  ascendant: Sun,
   'signs-nakshatras': Grid2X2,
   yogas: Sparkles,
   doshas: ShieldAlert,
   relational: Network,
   structural: GitBranch,
-  divisional: Layers,
   functional: Activity,
-  domains: LayoutGrid,
-  timing: Clock,
   evidence: ShieldCheck,
   workspace: Wrench,
-  laboratory: FlaskConical,
 };
 
 export interface AnalyticalViewMenuListProps {
@@ -79,8 +94,12 @@ export const AnalyticalViewMenuList: React.FC<AnalyticalViewMenuListProps> = ({
   isOpen,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
+  const [expandedModules, setExpandedModules] = useState<Record<string, boolean>>(() => ({
+    [activePillarId || 'overview']: true,
+  }));
   const searchInputRef = useRef<HTMLInputElement>(null);
 
+  // Reset search and expand ONLY the active module (defaulting to 'overview') when opened.
   // Focus search input automatically ONLY on fine-pointer (mouse/trackpad) devices
   // so touch/mobile users never get an unwanted virtual keyboard covering the menu list.
   useEffect(() => {
@@ -88,6 +107,8 @@ export const AnalyticalViewMenuList: React.FC<AnalyticalViewMenuListProps> = ({
       setSearchQuery('');
       return;
     }
+    setExpandedModules({ [activePillarId || 'overview']: true });
+
     const isFinePointer =
       typeof window !== 'undefined' &&
       typeof window.matchMedia === 'function' &&
@@ -98,7 +119,7 @@ export const AnalyticalViewMenuList: React.FC<AnalyticalViewMenuListProps> = ({
       searchInputRef.current?.focus({ preventScroll: true });
     });
     return () => window.cancelAnimationFrame(raf);
-  }, [isOpen]);
+  }, [isOpen, activePillarId]);
 
   const visiblePillars = useMemo(
     () => INTELLIGENCE_PILLARS.filter((p) => !p.adminOnly || isLabMode),
@@ -111,15 +132,37 @@ export const AnalyticalViewMenuList: React.FC<AnalyticalViewMenuListProps> = ({
     if (!normalizedQuery) return visiblePillars;
     const results: IntelligencePillarDef[] = [];
     for (const pillar of visiblePillars) {
-      const catMatch =
-        pillar.label.toLowerCase().includes(normalizedQuery) ||
-        pillar.subtitle.toLowerCase().includes(normalizedQuery);
-      const matchedViews = pillar.views.filter(
-        (v) =>
-          v.label.toLowerCase().includes(normalizedQuery) ||
-          v.title.toLowerCase().includes(normalizedQuery) ||
-          v.jyotishAliases.some((a) => a.toLowerCase().includes(normalizedQuery))
-      );
+      const catCandidates = [
+        pillar.label,
+        pillar.labLabel,
+        pillar.subtitle,
+        pillar.labSubtitle,
+        getPillarLabel(pillar, isLabMode),
+        getPillarSubtitle(pillar, isLabMode),
+      ]
+        .filter(Boolean)
+        .map((s) => String(s).toLowerCase());
+
+      const catMatch = catCandidates.some((s) => s.includes(normalizedQuery));
+
+      const matchedViews = pillar.views.filter((v) => {
+        const viewCandidates = [
+          v.label,
+          v.labLabel,
+          v.title,
+          v.labTitle,
+          v.plainEnglish,
+          v.labPlainEnglish,
+          getViewLabel(v, isLabMode),
+          getViewTitle(v, isLabMode),
+          getViewPlainEnglish(v, isLabMode),
+          ...v.jyotishAliases,
+        ]
+          .filter(Boolean)
+          .map((s) => String(s).toLowerCase());
+        return viewCandidates.some((s) => s.includes(normalizedQuery));
+      });
+
       if (catMatch || matchedViews.length > 0) {
         results.push({
           ...pillar,
@@ -128,7 +171,14 @@ export const AnalyticalViewMenuList: React.FC<AnalyticalViewMenuListProps> = ({
       }
     }
     return results;
-  }, [normalizedQuery, visiblePillars]);
+  }, [normalizedQuery, visiblePillars, isLabMode]);
+
+  const toggleModule = (pillarId: string) => {
+    setExpandedModules((prev) => ({
+      ...prev,
+      [pillarId]: !prev[pillarId],
+    }));
+  };
 
   return (
     <>
@@ -140,8 +190,8 @@ export const AnalyticalViewMenuList: React.FC<AnalyticalViewMenuListProps> = ({
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search views, Shadbala, D9, Mahadasha..."
-            aria-label="Search analytical views"
+            placeholder="Search modules, Shadbala, D9, Career, Mahadasha..."
+            aria-label="Search analytical modules and views"
             className="w-full rounded-xl border border-[#DED6C8] bg-[#FDFBF7] py-2 pl-9 pr-9 text-xs font-medium text-[#302E29] placeholder:text-[#716B60]/75 focus:border-[#A68B5E] focus:outline-none"
           />
           {searchQuery && (
@@ -158,7 +208,7 @@ export const AnalyticalViewMenuList: React.FC<AnalyticalViewMenuListProps> = ({
         </label>
       </div>
 
-      <div className="p-2 space-y-3">
+      <div className="p-2 space-y-1.5">
         {filteredPillars.length === 0 ? (
           <div className="p-8 text-center text-xs font-medium text-[#716B60]">
             No matching analytical views found.
@@ -167,47 +217,101 @@ export const AnalyticalViewMenuList: React.FC<AnalyticalViewMenuListProps> = ({
           filteredPillars.map((pillar) => {
             const Icon = CATEGORY_ICONS[pillar.id] || Compass;
             const isLab = Boolean(pillar.adminOnly);
+            const moduleLabel = getPillarLabel(pillar, isLabMode);
+            const moduleSubtitle = getPillarSubtitle(pillar, isLabMode);
+            const isSearching = normalizedQuery.length > 0;
+            const isModuleActive = Boolean(activePillarId && pillar.id === activePillarId);
+            const isExpanded = isSearching || Boolean(expandedModules[pillar.id]);
 
             return (
-              <div key={pillar.id} className="space-y-1">
-                <div className="flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider text-[#716B60] border-b border-[#DED6C8]/40 pb-1">
-                  <Icon className="h-3.5 w-3.5 text-[#B8965A] shrink-0" />
-                  <span>{pillar.label}</span>
-                </div>
-                <div className="grid grid-cols-1 gap-1 pl-1 pt-0.5">
-                  {pillar.views.map((view) => {
-                    const isActive =
-                      view.id === activeViewId &&
-                      (!activePillarId || pillar.id === activePillarId);
-                    return (
-                      <button
-                        key={view.id}
-                        type="button"
-                        onClick={() => onSelectView(pillar.id, view.id)}
-                        className={`w-full text-left rounded-xl px-3 py-2 text-xs flex items-center justify-between gap-2 transition-[background-color,color] duration-150 motion-reduce:transition-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] ${
-                          isActive
-                            ? isLab
-                              ? 'bg-[#5D3A58] text-[#FAF7F2] font-bold shadow-[0_1px_2px_rgba(61,56,48,0.06)]'
-                              : 'bg-[#25221E] text-[#F4EFE6] font-bold shadow-[0_1px_2px_rgba(61,56,48,0.06)]'
-                            : isLab
-                            ? 'text-[#5D3A58] font-bold hover:bg-[#F6EEF4]'
-                            : 'text-[#302E29] font-bold hover:bg-[#EBE5DA]/75'
-                        }`}
-                      >
-                        <span className="font-bold truncate">{view.label}</span>
-                        <span
-                          className={`text-[10px] font-semibold tracking-wide uppercase px-2 py-0.5 rounded-md shrink-0 ${
+              <div
+                key={pillar.id}
+                data-module-group={pillar.id}
+                className={`rounded-2xl border transition-colors ${
+                  isModuleActive
+                    ? isLab
+                      ? 'border-[#5D3A58]/25 bg-[#F6EEF4]/45'
+                      : 'border-[#B8965A]/30 bg-[#F4EFE6]/70'
+                    : 'border-transparent bg-transparent'
+                }`}
+              >
+                <button
+                  type="button"
+                  data-popover-keep-open
+                  aria-expanded={isExpanded}
+                  onClick={() => {
+                    if (isSearching) return;
+                    toggleModule(pillar.id);
+                  }}
+                  className={`w-full flex items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] ${
+                    isExpanded
+                      ? isLab
+                        ? 'text-[#5D3A58]'
+                        : 'text-[#3D3830]'
+                      : 'text-[#5C5449] hover:bg-[#EBE5DA]/60 hover:text-[#3D3830]'
+                  }`}
+                >
+                  <span className="flex items-center gap-2 min-w-0 flex-1">
+                    <Icon
+                      className={`h-3.5 w-3.5 shrink-0 ${
+                        isLab ? 'text-[#7B4B75]' : 'text-[#B8965A]'
+                      }`}
+                    />
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-xs font-bold tracking-tight truncate">
+                        {moduleLabel}
+                      </span>
+                      <span className="block text-[10px] font-medium text-[#8B8275] truncate">
+                        {moduleSubtitle}
+                      </span>
+                    </span>
+                  </span>
+
+                  <span className="flex items-center gap-1.5 shrink-0">
+                    <span className="ci-num text-[10px] font-semibold text-[#8B8275]">
+                      {pillar.views.length}
+                    </span>
+                    {!isSearching &&
+                      (isExpanded ? (
+                        <ChevronDown className="h-3.5 w-3.5 text-[#8B8275]" />
+                      ) : (
+                        <ChevronRight className="h-3.5 w-3.5 text-[#8B8275]" />
+                      ))}
+                  </span>
+                </button>
+
+                {isExpanded && (
+                  <div className="grid grid-cols-1 gap-1 px-1.5 pb-2 pt-0.5">
+                    {pillar.views.map((view) => {
+                      const isActive =
+                        view.id === activeViewId &&
+                        (!activePillarId || pillar.id === activePillarId);
+                      const viewLabel = getViewLabel(view, isLabMode);
+
+                      return (
+                        <button
+                          key={view.id}
+                          type="button"
+                          onClick={() => onSelectView(pillar.id, view.id)}
+                          className={`w-full text-left rounded-xl px-3 py-2 text-xs flex items-center justify-between gap-2 transition-[background-color,color] duration-150 motion-reduce:transition-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] ${
                             isActive
-                              ? 'bg-white/15 text-white'
-                              : 'bg-[#DED6C8]/50 text-[#716B60]'
+                              ? isLab
+                                ? 'bg-[#5D3A58] text-[#FAF7F2] font-bold shadow-[0_1px_2px_rgba(61,56,48,0.06)]'
+                                : 'bg-[#25221E] text-[#F4EFE6] font-bold shadow-[0_1px_2px_rgba(61,56,48,0.06)]'
+                              : isLab
+                              ? 'text-[#5D3A58] font-semibold hover:bg-[#F6EEF4]'
+                              : 'text-[#3D3830] font-semibold hover:bg-[#EBE5DA]/80'
                           }`}
                         >
-                          {pillar.id === 'birth-chart' ? 'Kundli' : pillar.label.split(' ')[0]}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
+                          <span className="truncate">{viewLabel}</span>
+                          {isActive && (
+                            <Check className="h-3.5 w-3.5 shrink-0 opacity-90" aria-hidden="true" />
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             );
           })

@@ -63,40 +63,341 @@ const PRIYA_TAURUS_HOUSES = [
   { houseNumber: 12, entityRef: 'house:12', sign: 'Aries', lord: 'Mars', savBindus: 22, bhavabalaVirupas: 374 },
 ];
 
-const PRIYA_DASHA_STACK = {
-  mahadasha: 'Venus',
-  antardasha: 'Moon',
-  pratyantardasha: 'Mars',
-};
+function computeIntervalProgress(startUtc: string, endUtcExclusive: string, targetDateIso: string): number {
+  const start = Date.parse(startUtc);
+  const end = Date.parse(endUtcExclusive);
+  const target = Date.parse(`${targetDateIso}T12:00:00.000Z`);
+  if (!Number.isFinite(start) || !Number.isFinite(end) || !Number.isFinite(target) || end <= start) {
+    return 0.5;
+  }
+  const raw = (target - start) / (end - start);
+  return Math.max(0.02, Math.min(0.98, Math.round(raw * 100) / 100));
+}
 
-const PRIYA_ACTIVE_INTERVALS = [
-  {
-    intervalId: 'md-venus',
-    level: 'mahadasha',
-    lord: 'Venus',
-    startUtc: '2016-06-15T00:00:00.000Z',
-    endUtcExclusive: '2036-06-15T00:00:00.000Z',
-    progressFraction: 0.52,
-  },
-  {
-    intervalId: 'ad-moon',
-    level: 'antardasha',
-    lord: 'Moon',
-    startUtc: '2025-10-01T00:00:00.000Z',
-    endUtcExclusive: '2027-06-01T00:00:00.000Z',
-    progressFraction: 0.58,
-  },
-  {
-    intervalId: 'pd-mars',
-    level: 'pratyantardasha',
-    lord: 'Mars',
-    startUtc: '2026-10-20T00:00:00.000Z',
-    endUtcExclusive: '2026-12-28T00:00:00.000Z',
-    progressFraction: 0.64,
-  },
-];
+function resolvePreviewDashaForDate(
+  profileId: string,
+  targetDateIso: string
+): {
+  activeDashaStack: { mahadasha: string; antardasha: string; pratyantardasha: string };
+  activeIntervals: Array<{
+    intervalId: string;
+    level: string;
+    lord: string;
+    startUtc: string;
+    endUtcExclusive: string;
+    progressFraction: number;
+  }>;
+} {
+  const dateStr = /^\d{4}-\d{2}-\d{2}$/.test(targetDateIso) ? targetDateIso : '2026-11-17';
 
-function applyPriyaOverviewOverrides(base: Record<string, unknown>): Record<string, unknown> {
+  if (profileId === 'preview-prof-2') {
+    let md = { lord: 'Venus', start: '2016-06-15T00:00:00.000Z', end: '2036-06-15T00:00:00.000Z' };
+    let ad = { lord: 'Moon', start: '2025-10-01T00:00:00.000Z', end: '2027-06-01T00:00:00.000Z' };
+    let pd = { lord: 'Mars', start: '2026-10-20T00:00:00.000Z', end: '2026-12-28T00:00:00.000Z' };
+
+    if (dateStr >= '2042-06-15') {
+      md = { lord: 'Moon', start: '2042-06-15T00:00:00.000Z', end: '2052-06-15T00:00:00.000Z' };
+      ad = { lord: 'Moon', start: '2042-06-15T00:00:00.000Z', end: '2043-04-15T00:00:00.000Z' };
+      pd = { lord: 'Mars', start: '2042-08-01T00:00:00.000Z', end: '2042-09-20T00:00:00.000Z' };
+    } else if (dateStr >= '2036-06-15') {
+      md = { lord: 'Sun', start: '2036-06-15T00:00:00.000Z', end: '2042-06-15T00:00:00.000Z' };
+      if (dateStr >= '2037-04-03') {
+        ad = { lord: 'Mars', start: '2037-04-03T00:00:00.000Z', end: '2037-08-09T00:00:00.000Z' };
+        pd = { lord: 'Jupiter', start: '2037-05-01T00:00:00.000Z', end: '2037-06-10T00:00:00.000Z' };
+      } else {
+        ad = { lord: 'Sun', start: '2036-06-15T00:00:00.000Z', end: '2036-10-03T00:00:00.000Z' };
+        pd = { lord: 'Saturn', start: '2036-07-15T00:00:00.000Z', end: '2036-08-20T00:00:00.000Z' };
+      }
+    } else if (dateStr >= '2028-08-01') {
+      ad = { lord: 'Rahu', start: '2028-08-01T00:00:00.000Z', end: '2031-08-01T00:00:00.000Z' };
+      pd =
+        dateStr >= '2030-01-01'
+          ? { lord: 'Saturn', start: '2030-01-01T00:00:00.000Z', end: '2030-06-22T00:00:00.000Z' }
+          : { lord: 'Jupiter', start: '2028-12-25T00:00:00.000Z', end: '2029-05-20T00:00:00.000Z' };
+    } else if (dateStr >= '2027-06-01') {
+      ad = { lord: 'Mars', start: '2027-06-01T00:00:00.000Z', end: '2028-08-01T00:00:00.000Z' };
+      pd = { lord: 'Saturn', start: '2027-09-01T00:00:00.000Z', end: '2027-11-10T00:00:00.000Z' };
+    } else if (dateStr >= '2025-10-01') {
+      if (dateStr >= '2027-03-26') {
+        pd = { lord: 'Jupiter', start: '2027-03-26T00:00:00.000Z', end: '2027-06-01T00:00:00.000Z' };
+      } else if (dateStr >= '2026-12-28') {
+        pd = { lord: 'Rahu', start: '2026-12-28T00:00:00.000Z', end: '2027-03-26T00:00:00.000Z' };
+      } else if (dateStr < '2026-10-20') {
+        pd = { lord: 'Moon', start: '2025-10-01T00:00:00.000Z', end: '2026-10-20T00:00:00.000Z' };
+      }
+    } else {
+      ad = { lord: 'Sun', start: '2024-10-01T00:00:00.000Z', end: '2025-10-01T00:00:00.000Z' };
+      pd = { lord: 'Venus', start: '2024-11-15T00:00:00.000Z', end: '2025-01-15T00:00:00.000Z' };
+    }
+
+    return {
+      activeDashaStack: {
+        mahadasha: md.lord,
+        antardasha: ad.lord,
+        pratyantardasha: pd.lord,
+      },
+      activeIntervals: [
+        {
+          intervalId: `md-${md.lord.toLowerCase()}`,
+          level: 'mahadasha',
+          lord: md.lord,
+          startUtc: md.start,
+          endUtcExclusive: md.end,
+          progressFraction: computeIntervalProgress(md.start, md.end, dateStr),
+        },
+        {
+          intervalId: `ad-${ad.lord.toLowerCase()}`,
+          level: 'antardasha',
+          lord: ad.lord,
+          startUtc: ad.start,
+          endUtcExclusive: ad.end,
+          progressFraction: computeIntervalProgress(ad.start, ad.end, dateStr),
+        },
+        {
+          intervalId: `pd-${pd.lord.toLowerCase()}`,
+          level: 'pratyantardasha',
+          lord: pd.lord,
+          startUtc: pd.start,
+          endUtcExclusive: pd.end,
+          progressFraction: computeIntervalProgress(pd.start, pd.end, dateStr),
+        },
+      ],
+    };
+  }
+
+  let md = { lord: 'Saturn', start: '2018-04-10T00:00:00.000Z', end: '2037-04-10T00:00:00.000Z' };
+  let ad = { lord: 'Jupiter', start: '2025-11-04T00:00:00.000Z', end: '2028-05-17T00:00:00.000Z' };
+  let pd = { lord: 'Mercury', start: '2026-09-20T00:00:00.000Z', end: '2027-01-28T00:00:00.000Z' };
+
+  if (dateStr >= '2037-04-10') {
+    md = { lord: 'Mercury', start: '2037-04-10T00:00:00.000Z', end: '2054-04-10T00:00:00.000Z' };
+    ad = { lord: 'Mercury', start: '2037-04-10T00:00:00.000Z', end: '2039-09-07T00:00:00.000Z' };
+    pd = { lord: 'Ketu', start: '2037-08-12T00:00:00.000Z', end: '2037-10-01T00:00:00.000Z' };
+  } else if (dateStr >= '2028-05-17') {
+    ad = { lord: 'Mercury', start: '2028-05-17T00:00:00.000Z', end: '2031-01-25T00:00:00.000Z' };
+    pd =
+      dateStr >= '2029-06-01'
+        ? { lord: 'Venus', start: '2029-04-15T00:00:00.000Z', end: '2029-09-25T00:00:00.000Z' }
+        : { lord: 'Mercury', start: '2028-05-17T00:00:00.000Z', end: '2028-10-05T00:00:00.000Z' };
+  } else if (dateStr >= '2025-11-04') {
+    if (dateStr >= '2027-03-20') {
+      pd = { lord: 'Venus', start: '2027-03-20T00:00:00.000Z', end: '2027-08-22T00:00:00.000Z' };
+    } else if (dateStr >= '2027-01-28') {
+      pd = { lord: 'Ketu', start: '2027-01-28T00:00:00.000Z', end: '2027-03-20T00:00:00.000Z' };
+    } else if (dateStr < '2026-09-20') {
+      pd = { lord: 'Saturn', start: '2026-04-25T00:00:00.000Z', end: '2026-09-20T00:00:00.000Z' };
+    }
+  } else {
+    ad = { lord: 'Rahu', start: '2023-01-04T00:00:00.000Z', end: '2025-11-04T00:00:00.000Z' };
+    pd = { lord: 'Moon', start: '2024-06-10T00:00:00.000Z', end: '2024-09-05T00:00:00.000Z' };
+  }
+
+  return {
+    activeDashaStack: {
+      mahadasha: md.lord,
+      antardasha: ad.lord,
+      pratyantardasha: pd.lord,
+    },
+    activeIntervals: [
+      {
+        intervalId: `md-${md.lord.toLowerCase()}`,
+        level: 'mahadasha',
+        lord: md.lord,
+        startUtc: md.start,
+        endUtcExclusive: md.end,
+        progressFraction: computeIntervalProgress(md.start, md.end, dateStr),
+      },
+      {
+        intervalId: `ad-${ad.lord.toLowerCase()}`,
+        level: 'antardasha',
+        lord: ad.lord,
+        startUtc: ad.start,
+        endUtcExclusive: ad.end,
+        progressFraction: computeIntervalProgress(ad.start, ad.end, dateStr),
+      },
+      {
+        intervalId: `pd-${pd.lord.toLowerCase()}`,
+        level: 'pratyantardasha',
+        lord: pd.lord,
+        startUtc: pd.start,
+        endUtcExclusive: pd.end,
+        progressFraction: computeIntervalProgress(pd.start, pd.end, dateStr),
+      },
+    ],
+  };
+}
+
+function buildPreviewPeriodLordDossiers(
+  profileId: string,
+  stack: { mahadasha: string; antardasha: string; pratyantardasha: string }
+) {
+  const isPriya = profileId === 'preview-prof-2';
+  const roleMap: Record<string, { houses: number[]; role: string; summary: string; domain: string }> = isPriya
+    ? {
+        Venus: {
+          houses: [1, 6],
+          role: 'Lagnesh & 6th Lord (Swakshetra)',
+          summary: 'Taurus Lagnesh in H6 Libra reinforces disciplined service, health, and steady creative refinement.',
+          domain: 'career',
+        },
+        Moon: {
+          houses: [3],
+          role: '3rd Lord in H2 Gemini',
+          summary: 'Communication, family voice, and resource articulation operate cleanly through H2 Gemini.',
+          domain: 'wealth',
+        },
+        Mars: {
+          houses: [7, 12],
+          role: '7th & 12th Lord in H3 Cancer',
+          summary: 'Activates partnership and relocation dynamics with mindful emotional pacing required.',
+          domain: 'relationships',
+        },
+        Rahu: {
+          houses: [11],
+          role: 'H11 Pisces Amplifier (Nakshatra Dispositor Jupiter)',
+          summary: 'Channels unconventional networks, income expansion, and cross-border collaborations.',
+          domain: 'wealth',
+        },
+        Saturn: {
+          houses: [9, 10],
+          role: 'Yogakaraka · 9th & 10th Lord in H10 Aquarius',
+          summary: 'Premier dharma–karma yogakaraka governing enduring authority and public leadership.',
+          domain: 'career',
+        },
+        Jupiter: {
+          houses: [8, 11],
+          role: '8th & 11th Lord in H7 Scorpio',
+          summary: 'Supports joint ventures, strategic alliances, and shared financial gains.',
+          domain: 'relationships',
+        },
+        Mercury: {
+          houses: [2, 5],
+          role: '2nd & 5th Lord (Wealth & Intellect)',
+          summary: 'Anchors analytical wealth planning, speech, and advisory discernment.',
+          domain: 'wealth',
+        },
+        Sun: {
+          houses: [4],
+          role: '4th Lord in H7 Scorpio',
+          summary: 'Focuses domestic foundations and collaborative leadership clarity.',
+          domain: 'relationships',
+        },
+        Ketu: {
+          houses: [5],
+          role: 'H5 Virgo Discerner (Dispositor Mercury)',
+          summary: 'Deepens contemplative scholarship, editing, and non-attached mastery.',
+          domain: 'spirituality',
+        },
+      }
+    : {
+        Saturn: {
+          houses: [5, 6],
+          role: '5th & 6th Lord (Swakshetra)',
+          summary: 'Macro chapter rewards methodical craft, disciplined study (H5 Swakshetra), and steady compounding.',
+          domain: 'education',
+        },
+        Jupiter: {
+          houses: [1, 4, 7],
+          role: '4th & 7th Lord in Lagna (Digbala)',
+          summary: 'Highlights advisory credibility (H1 Digbala + D9 Exaltation) and partnership/foundation growth.',
+          domain: 'relationships',
+        },
+        Mercury: {
+          houses: [1, 10, 12],
+          role: 'Lagnesh & 10th Lord (H12 D1 / H11 KP)',
+          summary: 'Activates Lagna–10th career identity, structured writing, and strategic synthesis.',
+          domain: 'career',
+        },
+        Rahu: {
+          houses: [6],
+          role: 'H6 Aquarius Strategist (Dispositor Saturn)',
+          summary: 'Drives problem-solving endurance, systems engineering, and competitive clarity.',
+          domain: 'career',
+        },
+        Venus: {
+          houses: [2, 9],
+          role: '2nd & 9th Lord (Dhana & Dharma Benefic)',
+          summary: 'Strengthens resource stewardship, advisory harmony, and D9 Swakshetra grace.',
+          domain: 'wealth',
+        },
+        Ketu: {
+          houses: [12],
+          role: 'H12 Leo Detachment Axis (Dispositor Sun)',
+          summary: 'Supports synthesis, quiet research, and selective prioritization.',
+          domain: 'spirituality',
+        },
+        Moon: {
+          houses: [11],
+          role: '11th Lord in H1 Virgo (Gajakesari)',
+          summary: 'Connects personal presence with supportive peer networks and steady gains.',
+          domain: 'social_influence',
+        },
+        Mars: {
+          houses: [3, 8],
+          role: '3rd & 8th Lord in H9 Taurus',
+          summary: 'Channels courageous research, travel, and transformational persistence.',
+          domain: 'education',
+        },
+        Sun: {
+          houses: [12],
+          role: '12th Lord in H11 Cancer',
+          summary: 'Links behind-the-scenes institutional stewardship with broad recognition.',
+          domain: 'career',
+        },
+      };
+
+  const levels: Array<{ level: 'mahadasha' | 'antardasha' | 'pratyantardasha'; lord: string; id: string }> = [
+    { level: 'mahadasha', lord: stack.mahadasha, id: `vim-md-${stack.mahadasha.toLowerCase()}` },
+    { level: 'antardasha', lord: stack.antardasha, id: `vim-ad-${stack.antardasha.toLowerCase()}` },
+    { level: 'pratyantardasha', lord: stack.pratyantardasha, id: `vim-pd-${stack.pratyantardasha.toLowerCase()}` },
+  ];
+
+  const byPlanet = new Map<string, Array<{ level: 'mahadasha' | 'antardasha' | 'pratyantardasha'; id: string }>>();
+  for (const entry of levels) {
+    const existing = byPlanet.get(entry.lord) || [];
+    existing.push({ level: entry.level, id: entry.id });
+    byPlanet.set(entry.lord, existing);
+  }
+
+  return Array.from(byPlanet.entries()).map(([planet, occurrences]) => {
+    const info = roleMap[planet] || {
+      houses: [1],
+      role: `${planet} natal period governor`,
+      summary: `${planet} activates its natal house placements across the selected reference date.`,
+      domain: 'career',
+    };
+    return {
+      plidId: `plid-${planet.toLowerCase()}`,
+      planet,
+      activeAtLevels: occurrences.map((o) => o.level),
+      intervalIds: occurrences.map((o) => o.id),
+      temporalAuthority: occurrences.map((o) => ({
+        authorityId: `ta-${planet.toLowerCase()}-${o.level}`,
+        lord: planet,
+        hierarchyLevel: o.level,
+        intervalId: o.id,
+        authorityCodes: [o.level === 'mahadasha' ? 'primary_period_governor' : 'period_co_governor'],
+        activatedHouseNumbers: info.houses,
+        functionalRole: info.role,
+      })),
+      linkedK08ResponsibilityIds: [`pr-${planet.toLowerCase()}-primary`],
+      k08NatalDossierSummary: info.summary,
+      domainOrientations: {
+        [info.domain]: 'deliverable_with_support',
+      },
+      activatedConfigurationIds: [],
+      activeDependencyRefs: [`planet:${planet}`],
+      activeBottleneckRefs: [],
+      residualConstraints: [`Evaluated for active ${occurrences.map((o) => o.level).join(' + ')} authority.`],
+    };
+  });
+}
+
+function applyPriyaOverviewOverrides(
+  base: Record<string, unknown>,
+  targetDateIso = '2026-11-17'
+): Record<string, unknown> {
+  const priyaTiming = resolvePreviewDashaForDate('preview-prof-2', targetDateIso);
   const baseAnchors = (base.anchors && typeof base.anchors === 'object'
     ? (base.anchors as Record<string, unknown>)
     : {});
@@ -133,8 +434,8 @@ function applyPriyaOverviewOverrides(base: Record<string, unknown>): Record<stri
         dignity: 'Neutral',
       },
     },
-    activeDashaStack: PRIYA_DASHA_STACK,
-    activeIntervals: PRIYA_ACTIVE_INTERVALS,
+    activeDashaStack: priyaTiming.activeDashaStack,
+    activeIntervals: priyaTiming.activeIntervals,
     shadbalaRankings: [
       { entityRef: 'planet:Jupiter', planet: 'Jupiter', totalRupas: 10.53, bphsMinRupas: 6.5, bphsUncappedRatio: 1.62, meetsMinimum: true, sign: 'Scorpio', house: 7, dignity: 'Friendly', isRetrograde: false, isCombust: false },
       { entityRef: 'planet:Saturn', planet: 'Saturn', totalRupas: 7.55, bphsMinRupas: 5.0, bphsUncappedRatio: 1.51, meetsMinimum: true, sign: 'Aquarius', house: 10, dignity: 'Moolatrikona', isRetrograde: false, isCombust: false },
@@ -161,10 +462,11 @@ function applyPriyaOverviewOverrides(base: Record<string, unknown>): Record<stri
 
 function applyPriyaSliceOverrides(
   sliceKey: ChartIntelligenceSliceKey,
-  data: Record<string, unknown>
+  data: Record<string, unknown>,
+  targetDateIso = '2026-11-17'
 ): Record<string, unknown> {
   if (sliceKey === 'overview') {
-    return applyPriyaOverviewOverrides(data);
+    return applyPriyaOverviewOverrides(data, targetDateIso);
   }
   if (sliceKey === 'ascendant') {
     const asc = (data.ascendant && typeof data.ascendant === 'object'
@@ -207,11 +509,25 @@ function applyPriyaSliceOverrides(
     };
   }
   if (sliceKey === 'temporal') {
+    const priyaTiming = resolvePreviewDashaForDate('preview-prof-2', targetDateIso);
+    const existingT02 =
+      data.t02Periods && typeof data.t02Periods === 'object'
+        ? (data.t02Periods as Record<string, unknown>)
+        : {};
     return {
       ...data,
-      activeStack: PRIYA_DASHA_STACK,
-      activeDashaStack: PRIYA_DASHA_STACK,
-      activeIntervals: PRIYA_ACTIVE_INTERVALS,
+      activeStack: priyaTiming.activeDashaStack,
+      activeDashaStack: priyaTiming.activeDashaStack,
+      activeIntervals: priyaTiming.activeIntervals,
+      t02Periods: {
+        ...existingT02,
+        activeStack: priyaTiming.activeDashaStack,
+        activeIntervals: priyaTiming.activeIntervals,
+      },
+      periodLordDossiers: buildPreviewPeriodLordDossiers(
+        'preview-prof-2',
+        priyaTiming.activeDashaStack
+      ),
     };
   }
   return data;
@@ -360,8 +676,10 @@ function buildPreviewChartStructureProfile(
 }
 
 function buildPreviewOverviewData(
-  houseFrame: ChartIntelligenceHouseFrame = 'whole_sign'
+  houseFrame: ChartIntelligenceHouseFrame = 'whole_sign',
+  targetDateIso = '2026-11-17'
 ): Record<string, unknown> {
+  const sampleTiming = resolvePreviewDashaForDate('preview-prof-1', targetDateIso);
   return {
     houseFrame,
     anchors: {
@@ -415,37 +733,8 @@ function buildPreviewOverviewData(
   temporalFingerprints: [
     { id: 'K09-01', summary: 'Saturn–Jupiter period aligns with 10th-house transit support.' },
   ],
-  activeDashaStack: {
-    mahadasha: 'Saturn',
-    antardasha: 'Jupiter',
-    pratyantardasha: 'Mercury',
-  },
-  activeIntervals: [
-    {
-      intervalId: 'md-saturn',
-      level: 'mahadasha',
-      lord: 'Saturn',
-      startUtc: '2018-04-10T00:00:00.000Z',
-      endUtcExclusive: '2037-04-10T00:00:00.000Z',
-      progressFraction: 0.45,
-    },
-    {
-      intervalId: 'ad-jupiter',
-      level: 'antardasha',
-      lord: 'Jupiter',
-      startUtc: '2025-11-04T00:00:00.000Z',
-      endUtcExclusive: '2028-05-17T00:00:00.000Z',
-      progressFraction: 0.41,
-    },
-    {
-      intervalId: 'pd-mercury',
-      level: 'pratyantardasha',
-      lord: 'Mercury',
-      startUtc: '2026-09-20T00:00:00.000Z',
-      endUtcExclusive: '2027-01-28T00:00:00.000Z',
-      progressFraction: 0.58,
-    },
-  ],
+  activeDashaStack: sampleTiming.activeDashaStack,
+  activeIntervals: sampleTiming.activeIntervals,
   domainPulse: [
     {
       domainId: 'career',
@@ -614,7 +903,7 @@ export function getPreviewSummary(
   targetDateIso: string,
   houseFrame: ChartIntelligenceHouseFrame = 'whole_sign'
 ): IntelligenceSummaryResponse {
-  const baseOverview = buildPreviewOverviewData(houseFrame);
+  const baseOverview = buildPreviewOverviewData(houseFrame, targetDateIso);
   return {
     profile,
     access: {
@@ -627,7 +916,10 @@ export function getPreviewSummary(
     bridge: PREVIEW_BRIDGE,
     cache: makeCacheMeta(targetDateIso),
     canonicalComposites: { compositeAuthorized: false },
-    overview: profile.id === 'preview-prof-2' ? applyPriyaOverviewOverrides(baseOverview) : baseOverview,
+    overview:
+      profile.id === 'preview-prof-2'
+        ? applyPriyaOverviewOverrides(baseOverview, targetDateIso)
+        : baseOverview,
   };
 }
 
@@ -3022,8 +3314,8 @@ export function getPreviewSlice(
       },
       t01ConventionsCatalog,
       t01ToT08Provenance,
-      activeStack: PREVIEW_OVERVIEW_DATA.activeDashaStack,
-      activeIntervals: PREVIEW_OVERVIEW_DATA.activeIntervals,
+      activeStack: resolvePreviewDashaForDate('preview-prof-1', targetDateIso).activeDashaStack,
+      activeIntervals: resolvePreviewDashaForDate('preview-prof-1', targetDateIso).activeIntervals,
       clockRegistry: [
         {
           clockId: 'vimshottari',
@@ -3090,8 +3382,8 @@ export function getPreviewSlice(
         convention: t01ConventionsCatalog[0],
         hierarchyWeightsAuthorized: false,
         canonicalCompositePeriodScore: null,
-        activeStack: PREVIEW_OVERVIEW_DATA.activeDashaStack,
-        activeIntervals: PREVIEW_OVERVIEW_DATA.activeIntervals,
+        activeStack: resolvePreviewDashaForDate('preview-prof-1', targetDateIso).activeDashaStack,
+        activeIntervals: resolvePreviewDashaForDate('preview-prof-1', targetDateIso).activeIntervals,
         periodAuthorityConcentrationPac: 0.34,
         deduplicationAudit: {
           rawAuthorityCount: 9,
@@ -3483,92 +3775,10 @@ export function getPreviewSlice(
         empiricalStatus: 'not_validated',
         epistemicNotices: ['Sample chart preview: sign in to record private historical life anchors or seal immutable prospective PAR entries.'],
       },
-      periodLordDossiers: [
-        {
-          plidId: 'plid-saturn',
-          planet: 'Saturn',
-          activeAtLevels: ['mahadasha'],
-          intervalIds: ['vim-md-saturn'],
-          temporalAuthority: [
-            {
-              authorityId: 'ta-sat-md',
-              lord: 'Saturn',
-              hierarchyLevel: 'mahadasha',
-              intervalId: 'vim-md-saturn',
-              authorityCodes: ['primary_period_governor'],
-              activatedHouseNumbers: [5, 6],
-              functionalRole: '5th & 6th Lord (Swakshetra)',
-            },
-          ],
-          linkedK08ResponsibilityIds: ['pr-sat-h5', 'pr-sat-h6'],
-          k08NatalDossierSummary: 'Macro 19-year chapter rewards methodical craft, disciplined study (H5 Swakshetra), and steady compounding.',
-          domainOrientations: {
-            education: 'deliverable_with_support',
-            career: 'deliverable_with_support',
-            relationships: 'mixed_dual_channels',
-          },
-          activatedConfigurationIds: ['config:parashari_trikona_dharma', 'config:shani_surya_pratidrishti'],
-          activeDependencyRefs: ['planet:Saturn'],
-          activeBottleneckRefs: [],
-          residualConstraints: ['Retrograde deliberate pacing; 7th Drishti onto H11 Sun encourages measured leadership.'],
-        },
-        {
-          plidId: 'plid-jupiter',
-          planet: 'Jupiter',
-          activeAtLevels: ['antardasha'],
-          intervalIds: ['vim-ad-jupiter'],
-          temporalAuthority: [
-            {
-              authorityId: 'ta-jup-ad',
-              lord: 'Jupiter',
-              hierarchyLevel: 'antardasha',
-              intervalId: 'vim-ad-jupiter',
-              authorityCodes: ['kendra_and_dharma_activator'],
-              activatedHouseNumbers: [1, 4, 7],
-              functionalRole: '4th & 7th Lord in Lagna (Digbala)',
-            },
-          ],
-          linkedK08ResponsibilityIds: ['pr-jup-h9', 'pr-jup-h7'],
-          k08NatalDossierSummary: 'Sub-period highlights advisory credibility (H1 Digbala + D9 Exaltation) and partnership/foundation growth.',
-          domainOrientations: {
-            spirituality: 'deliverable_with_support',
-            relationships: 'deliverable_with_effort',
-            residence: 'mixed_dual_channels',
-          },
-          activatedConfigurationIds: ['config:gaja_kesari', 'config:parashari_trikona_dharma'],
-          activeDependencyRefs: ['planet:Jupiter', 'planet:Mercury'],
-          activeBottleneckRefs: ['planet:Mercury'],
-          residualConstraints: ['D1 Virgo placement balances big-picture ideals with analytical detail.'],
-        },
-        {
-          plidId: 'plid-mercury',
-          planet: 'Mercury',
-          activeAtLevels: ['pratyantardasha'],
-          intervalIds: ['vim-pd-mercury'],
-          temporalAuthority: [
-            {
-              authorityId: 'ta-mer-pd',
-              lord: 'Mercury',
-              hierarchyLevel: 'pratyantardasha',
-              intervalId: 'vim-pd-mercury',
-              authorityCodes: ['lagnesh_and_tenth_lord'],
-              activatedHouseNumbers: [1, 10, 12],
-              functionalRole: 'Lagnesh & 10th Lord (H12 D1 / H11 KP)',
-            },
-          ],
-          linkedK08ResponsibilityIds: ['pr-mer-h10'],
-          k08NatalDossierSummary: 'Fine-grained sprint activates Lagna–10th career identity, structured writing, and strategic synthesis.',
-          domainOrientations: {
-            career: 'deliverable_with_support',
-            social_influence: 'deliverable_with_support',
-            spirituality: 'deliverable_with_support',
-          },
-          activatedConfigurationIds: [],
-          activeDependencyRefs: ['planet:Mercury', 'planet:Sun'],
-          activeBottleneckRefs: [],
-          residualConstraints: ['Whole-Sign H12 vs. KP H11 split rewards behind-the-scenes research before public launch.'],
-        },
-      ],
+      periodLordDossiers: buildPreviewPeriodLordDossiers(
+        'preview-prof-1',
+        resolvePreviewDashaForDate('preview-prof-1', targetDateIso).activeDashaStack
+      ),
       coPeriodInteractions: [
         {
           cpiId: 'cpi-md-ad',
@@ -3693,7 +3903,9 @@ export function getPreviewSlice(
   }
 
   const finalData =
-    profile.id === 'preview-prof-2' ? applyPriyaSliceOverrides(sliceKey, data) : data;
+    profile.id === 'preview-prof-2'
+      ? applyPriyaSliceOverrides(sliceKey, data, targetDateIso)
+      : data;
 
   return {
     profileId: profile.id,

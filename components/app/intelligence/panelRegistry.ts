@@ -46,7 +46,7 @@ export const PANEL_REGISTRY: Record<string, PanelTypeMetadata> = {
     id: 'ascendant-profile',
     title: 'Ascendant & Lagnesh Profile',
     shortTitle: 'Ascendant',
-    category: 'ascendant',
+    category: 'foundations',
     sliceKeys: ['ascendant'],
     destinationViewId: 'ascendant-profile',
     rendererViewId: 'ascendant',
@@ -57,7 +57,7 @@ export const PANEL_REGISTRY: Record<string, PanelTypeMetadata> = {
     id: 'ascendant-health',
     title: 'Ascendant Health & Resilience',
     shortTitle: 'Lagna Health',
-    category: 'ascendant',
+    category: 'foundations',
     sliceKeys: ['ascendant'],
     destinationViewId: 'ascendant-health',
     rendererViewId: 'ascendant',
@@ -72,7 +72,7 @@ export const PANEL_REGISTRY: Record<string, PanelTypeMetadata> = {
     sliceKeys: ['planets'],
     destinationViewId: 'planetary-comparison-matrix',
     rendererViewId: 'planets',
-    description: 'Shadbala ratios, BPHS minimum threshold benchmarks, and 5D health profiles.',
+    description: 'Shadbala ratios, BPHS minimum threshold benchmarks, and multidimensional health profiles.',
     minWidthTier: 'medium',
   },
   'planet-explorer': {
@@ -83,13 +83,13 @@ export const PANEL_REGISTRY: Record<string, PanelTypeMetadata> = {
     sliceKeys: ['planets'],
     destinationViewId: 'planet-by-planet-explorer',
     rendererViewId: 'planets',
-    description: 'Detailed lens inspection of individual Graha coordinates and evidence lineage.',
+    description: 'Detailed lens inspection of individual Graha coordinates and supporting evidence.',
     minWidthTier: 'narrow',
   },
   'house-matrix': {
     id: 'house-matrix',
-    title: 'House Intelligence & Matrix',
-    shortTitle: 'House Matrix',
+    title: 'House Strength & Matrix',
+    shortTitle: 'House Strength',
     category: 'houses',
     sliceKeys: ['houses'],
     destinationViewId: 'house-overview',
@@ -99,20 +99,20 @@ export const PANEL_REGISTRY: Record<string, PanelTypeMetadata> = {
   },
   'house-lords': {
     id: 'house-lords',
-    title: 'House Lordship & Frame Shifts',
+    title: 'House Lords & Frame Shifts',
     shortTitle: 'House Lords',
     category: 'houses',
     sliceKeys: ['houses'],
     destinationViewId: 'house-lord-analysis',
     rendererViewId: 'houses',
-    description: 'Where each Bhavesha sits, cusp shifts across frames, and delivery channels.',
+    description: 'Where each house lord sits, cusp shifts across frames, and delivery channels.',
     minWidthTier: 'medium',
   },
   'yogas-doshas': {
     id: 'yogas-doshas',
     title: 'Yogas & Doshas',
     shortTitle: 'Yogas & Doshas',
-    category: 'yogas',
+    category: 'yogas-doshas',
     sliceKeys: ['yogas_doshas'],
     destinationViewId: 'qualified-yoga-inventory',
     rendererViewId: 'yogas-doshas',
@@ -132,7 +132,7 @@ export const PANEL_REGISTRY: Record<string, PanelTypeMetadata> = {
   },
   'life-domains': {
     id: 'life-domains',
-    title: 'Life Domains Matrix',
+    title: 'All Life Domains',
     shortTitle: 'Life Domains',
     category: 'domains',
     sliceKeys: ['domains'],
@@ -154,9 +154,9 @@ export const PANEL_REGISTRY: Record<string, PanelTypeMetadata> = {
   },
   'conflict-reconciliation': {
     id: 'conflict-reconciliation',
-    title: 'Conflicts & Modification Ledger',
-    shortTitle: 'Conflicts',
-    category: 'evidence',
+    title: 'Conflicting Influences & Mitigations',
+    shortTitle: 'Reliability',
+    category: 'reliability',
     sliceKeys: ['conflicts'],
     destinationViewId: 'conflict-reconciliation',
     rendererViewId: 'conflicts',
@@ -165,13 +165,13 @@ export const PANEL_REGISTRY: Record<string, PanelTypeMetadata> = {
   },
   'structural-cores': {
     id: 'structural-cores',
-    title: 'Structural Cores & Bottlenecks',
-    shortTitle: 'Structural',
-    category: 'structural',
+    title: 'Chart Structure & Resilience',
+    shortTitle: 'Structure',
+    category: 'structure',
     sliceKeys: ['structural'],
     destinationViewId: 'criticality-bottlenecks',
     rendererViewId: 'criticality',
-    description: 'Dominant basins, authority concentration, and alternative pathways.',
+    description: 'Dominant dispositor hubs, authority balance, and backup pathways.',
     minWidthTier: 'medium',
   },
 };
@@ -222,3 +222,97 @@ export const ALLOWED_PANEL_TYPE_IDS: readonly string[] = Array.from(
     ...ALL_INTELLIGENCE_VIEWS.map((v) => v.id),
   ])
 );
+
+/**
+ * Checks whether an existing panel entityBinding stays meaningful when
+ * switching that panel in-place to a different analytical view.
+ */
+export function isEntityBindingCompatibleWithView(
+  binding: PanelInstanceConfig['entityBinding'] | undefined,
+  targetView: IntelligenceViewDef
+): boolean {
+  if (!binding || binding.mode === 'synced') return true;
+
+  const cat = targetView.categoryId;
+
+  // Dynamic roles currently all resolve to planetary entities
+  if (binding.mode === 'dynamic') {
+    return cat !== 'domains' && cat !== 'birth-chart';
+  }
+
+  const ref = binding.entityRef || '';
+  if (ref.startsWith('planet:')) {
+    return cat !== 'domains' && cat !== 'birth-chart';
+  }
+  if (ref.startsWith('house:')) {
+    return (
+      cat === 'houses' ||
+      cat === 'foundations' ||
+      cat === 'ascendant' ||
+      cat === 'structure' ||
+      cat === 'structural' ||
+      cat === 'relational' ||
+      cat === 'divisional' ||
+      cat === 'yogas-doshas' ||
+      cat === 'yogas' ||
+      cat === 'doshas' ||
+      cat === 'reliability' ||
+      cat === 'evidence' ||
+      cat === 'tools' ||
+      cat === 'workspace'
+    );
+  }
+  if (ref.startsWith('domain:')) {
+    return (
+      cat === 'domains' ||
+      cat === 'divisional' ||
+      cat === 'timing' ||
+      cat === 'reliability' ||
+      cat === 'evidence' ||
+      cat === 'tools' ||
+      cat === 'workspace'
+    );
+  }
+  if (ref.startsWith('ascendant:')) {
+    return (
+      cat === 'foundations' ||
+      cat === 'ascendant' ||
+      cat === 'overview' ||
+      cat === 'reliability' ||
+      cat === 'evidence' ||
+      cat === 'tools' ||
+      cat === 'workspace'
+    );
+  }
+
+  return true;
+}
+
+export function sanitizeFiltersForViewChange(
+  filters: PanelInstanceConfig['filters'],
+  prevCategory: string,
+  nextView: IntelligenceViewDef
+): PanelInstanceConfig['filters'] {
+  if (!filters || Object.keys(filters).length === 0) return undefined;
+  const nextFilters: Record<string, string | number | boolean | string[]> = { ...filters };
+
+  if (nextView.categoryId !== 'divisional') {
+    delete nextFilters.vargas;
+  }
+  if (nextView.categoryId !== 'houses') {
+    delete nextFilters.house;
+    delete nextFilters.houses;
+  }
+  if (nextView.categoryId !== 'domains') {
+    delete nextFilters.domain;
+  } else if (nextView.presetLens && nextFilters.domain) {
+    // Switching between domain tabs (e.g., Wealth -> Career) should not stay stuck on old domain filter
+    delete nextFilters.domain;
+  }
+  if (prevCategory !== nextView.categoryId) {
+    delete nextFilters.focus;
+  }
+
+  return Object.keys(nextFilters).length > 0 ? nextFilters : undefined;
+}
+

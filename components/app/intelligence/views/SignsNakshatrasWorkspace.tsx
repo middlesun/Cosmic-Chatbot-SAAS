@@ -13,16 +13,20 @@ import {
   type ChartIntelligencePillarId,
   type ChartIntelligenceViewId,
   type IntelligenceViewDef,
+  type PanelRenderContext,
 } from '../intelligenceTypes';
 import {
   asArr,
   asNum,
   asRec,
+  boundPlanetFromRef,
   CategoryQuickTabs,
+  getFoundationsTabs,
   getSignMeta,
   GRAHA_SYMBOLS,
   humanize,
   JyotishTerm,
+  PanelContextBar,
   ZODIAC_SIGNS,
   type AnyRec,
 } from './sharedHelpers';
@@ -30,19 +34,10 @@ import {
 export interface SignsNakshatrasWorkspaceProps {
   destination?: IntelligenceViewDef;
   data: AnyRec;
+  panelContext?: PanelRenderContext;
   onInspectEntity: (ref: string) => void;
   onNavigateView: (pillar: ChartIntelligencePillarId, view: ChartIntelligenceViewId) => void;
 }
-
-const SIGNS_TABS: Array<{
-  pillar: ChartIntelligencePillarId;
-  view: ChartIntelligenceViewId;
-  label: string;
-}> = [
-  { pillar: 'signs-nakshatras', view: 'sign-occupancy-governance', label: 'Signs & Governance' },
-  { pillar: 'signs-nakshatras', view: 'nakshatra-distribution', label: 'Nakshatras' },
-  { pillar: 'signs-nakshatras', view: 'degree-boundary-analysis', label: 'Degree & Boundaries' },
-];
 
 const CANONICAL_NAKSHATRAS = [
   'Ashwini',
@@ -255,11 +250,27 @@ function isFireSign(sign: string): boolean {
 export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> = ({
   destination,
   data,
+  panelContext,
   onInspectEntity,
   onNavigateView,
 }) => {
   const activeDestId = destination?.id || 'sign-occupancy-governance';
-  const { getCachedSlice, loadSlice, houseFrame } = useIntelligence();
+  const {
+    activeProfileId,
+    targetDate,
+    getCachedSlice,
+    loadSlice,
+    houseFrame,
+    isLabMode,
+  } = useIntelligence();
+
+  const boundPlanet = boundPlanetFromRef(panelContext?.boundEntityRef);
+  const [filterCleared, setFilterCleared] = useState(false);
+
+  const filterSyncKey = `${activeProfileId || ''}|${targetDate}|${houseFrame}|${panelContext?.panelId || ''}|${boundPlanet || ''}`;
+  useEffect(() => {
+    setFilterCleared(false);
+  }, [filterSyncKey]);
 
   const [triplicityMode, setTriplicityMode] = useState<'rashi' | 'bhava'>('rashi');
   const [navataraFilter, setNavataraFilter] = useState<'all' | 'supportive' | 'caution'>('all');
@@ -483,9 +494,19 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
     [boundaryAuditRows]
   );
 
+  const panelContextBar = (
+    <PanelContextBar
+      panelContext={panelContext}
+      currentEntityRef={boundPlanet ? `planet:${boundPlanet}` : undefined}
+      filterDescription={boundPlanet ? `${boundPlanet} Placements` : null}
+      filterCleared={filterCleared}
+      onToggleClearFilter={boundPlanet ? () => setFilterCleared((prev) => !prev) : undefined}
+    />
+  );
+
   const quickNav = (
     <CategoryQuickTabs
-      items={SIGNS_TABS}
+      items={getFoundationsTabs(isLabMode)}
       activeViewId={activeDestId}
       onNavigateView={onNavigateView}
     />
@@ -493,9 +514,15 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
 
   // Visual 0°–30° Sandhi / Gandanta Boundary Sensitivity Strip
   const renderBoundarySensitivityStrip = (maxItems?: number, allowFilter = false) => {
+    const boundFiltered =
+      !filterCleared && boundPlanet
+        ? sortedByTightestBoundary.filter(
+            (r) => String(r.shortName || r.name).toLowerCase() === boundPlanet.toLowerCase()
+          )
+        : sortedByTightestBoundary;
     const baseItems = maxItems
-      ? sortedByTightestBoundary.slice(0, maxItems)
-      : sortedByTightestBoundary;
+      ? boundFiltered.slice(0, maxItems)
+      : boundFiltered;
 
     const items = allowFilter
       ? baseItems.filter((row) => {
@@ -561,7 +588,7 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
             {maxItems && (
               <button
                 type="button"
-                onClick={() => onNavigateView('signs-nakshatras', 'degree-boundary-analysis')}
+                onClick={() => onNavigateView('foundations', 'degree-boundary-analysis')}
                 className="inline-flex items-center gap-1 rounded-xl border border-[#DED6C8] bg-[#F7F4EE] px-3 py-1.5 text-[11px] font-bold text-[#3D3830] hover:border-[#B8965A] transition-colors cursor-pointer whitespace-nowrap shrink-0"
               >
                 <span>Full Degree Audit</span>
@@ -773,6 +800,7 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
     return (
       <div className="ci-cq min-w-0 space-y-5">
         {quickNav}
+        {panelContextBar}
         <ComparativeMatrixArchetype
           metadata={[
             { label: 'Bodies Audited', value: String(boundaryAuditRows.length), mono: true },
@@ -1032,6 +1060,7 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
     return (
       <div className="ci-cq min-w-0 space-y-5">
         {quickNav}
+        {panelContextBar}
 
         {moonRow && (
           <section className="rounded-3xl bg-gradient-to-br from-[#25221E] to-[#2F2B26] border border-[#3D3830]/20 ci-cq-card-pad text-[#F4EFE6] space-y-4">
@@ -1288,7 +1317,7 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
             </div>
             <button
               type="button"
-              onClick={() => onNavigateView('relational', 'dispositor-networks')}
+              onClick={() => onNavigateView('structure', 'dispositor-networks')}
               className="inline-flex items-center gap-1 text-xs font-bold text-[#8B6D34] hover:text-[#3D3830] transition-colors cursor-pointer"
             >
               <span>Inspect Dispositor &amp; KP Sub-Lord Chains</span>
@@ -1475,6 +1504,7 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
   return (
     <div className="ci-cq min-w-0 space-y-5">
       {quickNav}
+      {panelContextBar}
 
       {/* Warm Obsidian Signs & Temperament Hero */}
       <section className="rounded-3xl bg-gradient-to-br from-[#25221E] to-[#2F2B26] border border-[#3D3830]/20 ci-cq-card-pad text-[#F4EFE6] space-y-4">
@@ -1806,7 +1836,7 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
             </p>
             <button
               type="button"
-              onClick={() => onNavigateView('ascendant', 'ascendant-profile')}
+              onClick={() => onNavigateView('foundations', 'ascendant-profile')}
               className="text-[11px] font-bold text-[#8B6D34] hover:text-[#3D3830] transition-colors cursor-pointer"
             >
               Ascendant Profile →

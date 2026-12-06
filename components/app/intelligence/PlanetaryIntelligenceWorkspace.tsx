@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   ArrowUpRight,
@@ -43,7 +43,9 @@ import {
   type ChartIntelligenceViewId,
   type IntelligenceViewDef,
   type LabPlanetOverlayEntryClient,
+  type PanelRenderContext,
 } from './intelligenceTypes';
+import { boundPlanetFromRef, CategoryQuickTabs, PanelContextBar } from './views/sharedHelpers';
 
 type AnyRec = Record<string, unknown>;
 
@@ -87,7 +89,7 @@ const EXPLORER_SUBTABS = [
 type ExplorerSubtabId = (typeof EXPLORER_SUBTABS)[number]['id'];
 
 const QUICK_PLANET_VIEWS: Array<{ id: ChartIntelligenceViewId; label: string }> = [
-  { id: 'planetary-comparison-matrix', label: 'Comparison Matrix' },
+  { id: 'planetary-comparison-matrix', label: 'Strength & Health' },
   { id: 'planet-by-planet-explorer', label: 'Planet Explorer' },
   { id: 'authority-influence-rankings', label: 'Authority & Influence' },
   { id: 'planetary-vulnerabilities', label: 'Vulnerabilities & Resilience' },
@@ -106,6 +108,7 @@ export interface PlanetaryIntelligenceWorkspaceProps {
   data: AnyRec;
   houseFrame: ChartIntelligenceHouseFrame;
   isLabMode?: boolean;
+  panelContext?: PanelRenderContext;
   onInspectEntity: (ref: string) => void;
   onNavigateView: (pillar: ChartIntelligencePillarId, view: ChartIntelligenceViewId) => void;
 }
@@ -115,20 +118,30 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
   data,
   houseFrame,
   isLabMode,
+  panelContext,
   onInspectEntity,
   onNavigateView,
 }) => {
   const lab = Boolean(isLabMode);
-  const { getCachedSlice, loadSlice, comparedEntities, toggleComparedEntity } = useIntelligence();
+  const {
+    activeProfileId,
+    targetDate,
+    getCachedSlice,
+    loadSlice,
+    comparedEntities,
+    toggleComparedEntity,
+  } = useIntelligence();
 
   const classical = useMemo(() => asArr(data.classicalPlanets), [data.classicalPlanets]);
   const nodes = useMemo(() => asArr(data.lunarNodes), [data.lunarNodes]);
   const relSummary = useMemo(() => asRec(data.relationalSummary), [data.relationalSummary]);
 
   const activeDestId = destination?.id || 'planetary-comparison-matrix';
+  const boundPlanet = boundPlanetFromRef(panelContext?.boundEntityRef);
+  const isPinnedToPlanet = Boolean(panelContext?.isEntityPinned && boundPlanet);
 
-  // Default Planet Explorer to Saturn (Flagship Benchmark)
-  const [selectedPlanet, setSelectedPlanet] = useState<string>('Saturn');
+  // Default Planet Explorer to bound planet when present, else Saturn (Flagship Benchmark)
+  const [selectedPlanet, setSelectedPlanet] = useState<string>(() => boundPlanet || 'Saturn');
   const [overlayPlanets, setOverlayPlanets] = useState<string[]>([]);
   const [overlayCleared, setOverlayCleared] = useState<boolean>(false);
   const [selectedPhiAxisId, setSelectedPhiAxisId] = useState<string | null>(null);
@@ -147,11 +160,33 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
     [classical, nodes]
   );
 
+  const bindingSyncKey = `${activeProfileId || ''}|${targetDate}|${houseFrame}|${boundPlanet || ''}`;
+  const prevSyncKeyRef = useRef<string>('');
+  useEffect(() => {
+    if (prevSyncKeyRef.current !== bindingSyncKey) {
+      prevSyncKeyRef.current = bindingSyncKey;
+      if (boundPlanet && (allPlanetNames.length === 0 || allPlanetNames.includes(boundPlanet))) {
+        setSelectedPlanet(boundPlanet);
+        setSelectedPhiAxisId(null);
+      }
+    }
+  }, [allPlanetNames, bindingSyncKey, boundPlanet]);
+
   useEffect(() => {
     if (allPlanetNames.length > 0 && !allPlanetNames.includes(selectedPlanet)) {
-      setSelectedPlanet(allPlanetNames.includes('Saturn') ? 'Saturn' : allPlanetNames[0]);
+      if (boundPlanet && allPlanetNames.includes(boundPlanet)) {
+        setSelectedPlanet(boundPlanet);
+      } else {
+        setSelectedPlanet(allPlanetNames.includes('Saturn') ? 'Saturn' : allPlanetNames[0]);
+      }
     }
-  }, [allPlanetNames, selectedPlanet]);
+  }, [allPlanetNames, boundPlanet, selectedPlanet]);
+
+  const handleSelectPlanet = (planetName: string) => {
+    if (isPinnedToPlanet && planetName !== boundPlanet) return;
+    setSelectedPlanet(planetName);
+    setSelectedPhiAxisId(null);
+  };
 
   // Auto-load auxiliary slices when entering Planet-by-Planet Explorer
   useEffect(() => {
@@ -733,15 +768,21 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
 
   const viewJumpStrip = (
     <div className="flex flex-wrap items-center justify-between gap-2.5">
-      <SlidingSegmentedControl
-        items={QUICK_PLANET_VIEWS.map((v) => ({ id: v.id, label: v.label }))}
-        activeId={activeDestId}
-        onChange={(id) => onNavigateView('planets', id as ChartIntelligenceViewId)}
-        size="sm"
-        variant="oat-bar"
-      />
+      <div className="min-w-0 flex-1">
+        <CategoryQuickTabs
+          items={QUICK_PLANET_VIEWS.map((v) => ({
+            pillar: 'planets' as ChartIntelligencePillarId,
+            view: v.id,
+            label: v.label,
+          }))}
+          activeViewId={activeDestId}
+          onNavigateView={onNavigateView}
+          size="sm"
+          ariaLabel="Planets module tabs"
+        />
+      </div>
       <span className="ci-num text-[11px] text-[#716B60] whitespace-nowrap shrink-0">
-        Frame: {humanize(houseFrame)} · Uncollapsed Axes
+        Frame: {humanize(houseFrame)}
       </span>
     </div>
   );
@@ -1096,9 +1137,27 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
     const directDispositor = subjDep ? String(subjDep.directDispositorSubject || 'Self') : activeRow.nakshatraLord;
     const overviewBars = activeRow.isNode ? nciAxes : phiAxes;
 
+    const panelContextBanner = panelContext ? (
+      <PanelContextBar
+        panelContext={panelContext}
+        currentEntityRef={activeRow?.entityRef}
+        currentEntityLabel={activeRow?.name}
+        isExploredAway={Boolean(boundPlanet && activeRow && activeRow.name !== boundPlanet)}
+        onResetToBound={
+          boundPlanet
+            ? () => {
+                setSelectedPlanet(boundPlanet);
+                setSelectedPhiAxisId(null);
+              }
+            : undefined
+        }
+      />
+    ) : null;
+
     return (
       <div className="ci-cq min-w-0 space-y-4">
         {viewJumpStrip}
+        {panelContextBanner}
 
         {/* ══ 1. COMPACT SINGLE-ROW 9-GRAHA SELECTOR BAR ══ */}
         <section
@@ -1116,21 +1175,22 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
             {normalizedRows.all.map((p) => {
               const active = p.name === activeRow.name;
               const isPinned = comparedEntities.includes(p.entityRef);
+              const isLockedOut = isPinnedToPlanet && p.name !== boundPlanet;
               const g = GRAHA_GLYPHS[p.name];
               return (
                 <button
                   key={p.name}
                   type="button"
-                  onClick={() => {
-                    setSelectedPlanet(p.name);
-                    setSelectedPhiAxisId(null);
-                  }}
-                  className={`min-h-[38px] inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-left shrink-0 transition-[background-color,border-color,color] duration-150 cursor-pointer ${
-                    active
-                      ? 'border-[#25221E] bg-[#25221E] text-[#F4EFE6]'
+                  disabled={isLockedOut}
+                  onClick={() => handleSelectPlanet(p.name)}
+                  className={`min-h-[38px] inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-left shrink-0 transition-[background-color,border-color,color] duration-150 ${
+                    isLockedOut
+                      ? 'border-[#DED6C8]/60 bg-[#FAF7F2]/60 text-[#8B8275] opacity-55 cursor-not-allowed'
+                      : active
+                      ? 'border-[#25221E] bg-[#25221E] text-[#F4EFE6] cursor-pointer'
                       : isPinned
-                      ? 'border-[#B8965A] bg-[#F1ECE3] text-[#3D3830]'
-                      : 'border-[#DED6C8] bg-[#FAF7F2] text-[#3D3830] hover:border-[#B8965A]'
+                      ? 'border-[#B8965A] bg-[#F1ECE3] text-[#3D3830] cursor-pointer'
+                      : 'border-[#DED6C8] bg-[#FAF7F2] text-[#3D3830] hover:border-[#B8965A] cursor-pointer'
                   }`}
                 >
                   <span className={`h-1.5 w-1.5 rounded-full shrink-0 ${dignityDotCls(p)}`} />
@@ -1158,7 +1218,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
             <span className="ci-cq-hide-narrow shrink-0">
               <button
                 type="button"
-                onClick={() => onNavigateView('workspace', 'compare-entities')}
+                onClick={() => onNavigateView('tools', 'compare-entities')}
                 className="inline-flex min-h-[36px] items-center gap-1 rounded-full border border-[#B8965A]/50 bg-[#FAF7F2] px-3 py-1 text-[11px] font-bold text-[#3D3830] hover:border-[#3D3830] cursor-pointer whitespace-nowrap"
               >
                 Compare ({comparedEntities.length}/3) →
@@ -2264,6 +2324,13 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
     return (
       <div className="ci-cq min-w-0 space-y-5">
         {viewJumpStrip}
+        {panelContext && (
+          <PanelContextBar
+            panelContext={panelContext}
+            currentEntityRef={boundPlanet ? `planet:${boundPlanet}` : undefined}
+            currentEntityLabel={boundPlanet || undefined}
+          />
+        )}
 
         {isAuthority ? (
           <div className="space-y-4">
@@ -2293,10 +2360,15 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                 {normalizedRows.all.map((p) => {
                   const isPinned = comparedEntities.includes(p.entityRef);
                   const disablePin = !isPinned && comparedEntities.length >= 3;
+                  const isBound = boundPlanet === p.name;
                   return (
                     <div
                       key={p.name}
-                      className="rounded-2xl border border-[#DED6C8] bg-[#FAF7F2] p-4 space-y-2.5"
+                      className={`rounded-2xl border p-4 space-y-2.5 ${
+                        isBound
+                          ? 'border-[#B8965A] ring-1 ring-[#B8965A]/45 bg-[#F1ECE3]/55'
+                          : 'border-[#DED6C8] bg-[#FAF7F2]'
+                      }`}
                     >
                       <div className="flex items-center justify-between gap-2">
                         <button
@@ -2305,6 +2377,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                           className="ci-display text-[15px] font-bold text-[#3D3830] hover:text-[#8B6D34] cursor-pointer"
                         >
                           {GRAHA_GLYPHS[p.name]?.symbol} {p.name}
+                          {isBound ? ' · Bound' : ''}
                         </button>
                         <div className="flex items-center gap-2">
                           <span className="text-[11px] text-[#716B60] capitalize">{p.role}</span>
@@ -2498,6 +2571,22 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
   return (
     <div className="ci-cq min-w-0 space-y-5">
       {viewJumpStrip}
+      {panelContext && (
+        <PanelContextBar
+          panelContext={panelContext}
+          currentEntityRef={activeRow?.entityRef}
+          currentEntityLabel={activeRow?.name}
+          isExploredAway={Boolean(boundPlanet && activeRow && activeRow.name !== boundPlanet)}
+          onResetToBound={
+            boundPlanet
+              ? () => {
+                  setSelectedPlanet(boundPlanet);
+                  setSelectedPhiAxisId(null);
+                }
+              : undefined
+          }
+        />
+      )}
 
       <ComparativeMatrixArchetype
         metadata={[
@@ -2549,7 +2638,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
           columns={comparisonColumns}
           getRowKey={(r) => r.entityRef}
           onRowClick={(r) => {
-            setSelectedPlanet(r.name);
+            handleSelectPlanet(r.name);
             onInspectEntity(r.entityRef);
           }}
           lenses={[
@@ -2572,20 +2661,26 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
           <div className="min-w-0 rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] ci-cq-card-pad space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-1.5">
-                {normalizedRows.all.map((p) => (
-                  <button
-                    key={p.name}
-                    type="button"
-                    onClick={() => setSelectedPlanet(p.name)}
-                    className={`min-h-[34px] rounded-xl px-2.5 py-1 text-xs transition-[background-color,color] duration-150 cursor-pointer ${
-                      p.name === activeRow.name
-                        ? 'bg-[#25221E] font-extrabold text-[#F4EFE6]'
-                        : 'bg-[#F1ECE3] font-bold text-[#5C5449] hover:text-[#3D3830]'
-                    }`}
-                  >
-                    {p.name}
-                  </button>
-                ))}
+                {normalizedRows.all.map((p) => {
+                  const isLockedOut = isPinnedToPlanet && p.name !== boundPlanet;
+                  return (
+                    <button
+                      key={p.name}
+                      type="button"
+                      disabled={isLockedOut}
+                      onClick={() => handleSelectPlanet(p.name)}
+                      className={`min-h-[34px] rounded-xl px-2.5 py-1 text-xs transition-[background-color,color] duration-150 ${
+                        isLockedOut
+                          ? 'bg-[#F1ECE3]/60 font-semibold text-[#8B8275] opacity-55 cursor-not-allowed'
+                          : p.name === activeRow.name
+                          ? 'bg-[#25221E] font-extrabold text-[#F4EFE6] cursor-pointer'
+                          : 'bg-[#F1ECE3] font-bold text-[#5C5449] hover:text-[#3D3830] cursor-pointer'
+                      }`}
+                    >
+                      {p.name}
+                    </button>
+                  );
+                })}
               </div>
               <div className="flex flex-wrap items-center gap-1.5">
                 {(() => {

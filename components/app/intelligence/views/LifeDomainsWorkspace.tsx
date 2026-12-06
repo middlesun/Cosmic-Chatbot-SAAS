@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowUpRight,
   Compass,
@@ -17,22 +17,25 @@ import { useIntelligence } from '../IntelligenceContext';
 import { LifeDomainMatrixArchetype } from '../PageArchetypeShells';
 import { humanizeCopyText } from '../humanizeIntelligence';
 import { CI_OBSIDIAN, CI_SEMANTIC_PILLS } from '../intelligenceDesignTokens';
-import type {
-  ChartIntelligencePillarId,
-  ChartIntelligenceViewId,
-  IntelligenceViewDef,
+import {
+  normalizeDomainSlug,
+  type ChartIntelligencePillarId,
+  type ChartIntelligenceViewId,
+  type IntelligenceViewDef,
+  type PanelRenderContext,
 } from '../intelligenceTypes';
 import { BentoAccordion } from '../ui/BentoAccordion';
+import { ModuleTabBar } from '../ui/ModuleTabBar';
 import { SlidingSegmentedControl } from '../ui/SlidingSegmentedControl';
 import { useContainerBreakpoint } from '../ui/useContainerBreakpoint';
 import {
   asArr,
   asNum,
   asRec,
-  CategoryQuickTabs,
   cleanRef,
   humanize,
   normalizeEntityRef,
+  PanelContextBar,
   type AnyRec,
 } from './sharedHelpers';
 
@@ -40,6 +43,7 @@ export interface LifeDomainsWorkspaceProps {
   destination?: IntelligenceViewDef;
   viewId?: string;
   data: AnyRec;
+  panelContext?: PanelRenderContext;
   onInspectEntity: (entityRef: string) => void;
   onNavigateView: (pillar: ChartIntelligencePillarId, view: ChartIntelligenceViewId) => void;
 }
@@ -80,22 +84,9 @@ const DOMAIN_LENS_SUBTITLES: Readonly<Record<string, string>> = {
   spirituality: 'Dharma, contemplation & personal growth',
 };
 
-const DOMAIN_TABS: Array<{
-  pillar: ChartIntelligencePillarId;
-  view: ChartIntelligenceViewId;
-  label: string;
-}> = [
-  { pillar: 'domains', view: 'life-domain-overview', label: 'All 9 Domains' },
-  { pillar: 'domains', view: 'wealth-matrix', label: 'Wealth' },
-  { pillar: 'domains', view: 'career-matrix', label: 'Career' },
-  { pillar: 'domains', view: 'relationship-matrix', label: 'Relationships' },
-  { pillar: 'domains', view: 'family-children', label: 'Family' },
-  { pillar: 'domains', view: 'education-knowledge', label: 'Education' },
-  { pillar: 'domains', view: 'creativity-expression', label: 'Creativity' },
-  { pillar: 'domains', view: 'property-assets', label: 'Property & Relocation' },
-  { pillar: 'domains', view: 'social-influence', label: 'Social & Networks' },
-  { pillar: 'domains', view: 'spirituality-transformation', label: 'Spirituality' },
-  { pillar: 'domains', view: 'health-vitality', label: 'Health & Vitality' },
+const LIFE_DOMAINS_TOP_TABS = [
+  { id: 'all', label: 'All Life Domains' },
+  { id: 'explorer', label: 'Domain Explorer' },
 ];
 
 const LENS_TO_DOMAIN_ID: Readonly<Record<string, string>> = {
@@ -129,11 +120,14 @@ function domainStatusPillTone(status: string): string {
 export const LifeDomainsWorkspace: React.FC<LifeDomainsWorkspaceProps> = ({
   destination,
   data,
+  panelContext,
   onInspectEntity,
   onNavigateView,
 }) => {
   const {
     activeProfileId,
+    targetDate,
+    houseFrame,
     getCachedSlice,
     loadSlice,
     isLabMode,
@@ -141,8 +135,19 @@ export const LifeDomainsWorkspace: React.FC<LifeDomainsWorkspaceProps> = ({
     setFocusedDomain,
   } = useIntelligence();
   const { ref: containerRef, isAtLeast } = useContainerBreakpoint<HTMLDivElement>();
+  const isPanelScoped = Boolean(panelContext);
   const activeViewId = destination?.id || 'life-domain-overview';
-  const presetLens = String(destination?.presetLens || '').toLowerCase();
+  const presetLens = String(panelContext?.presetLens || destination?.presetLens || '').toLowerCase();
+
+  const boundDomainId =
+    normalizeDomainSlug(panelContext?.boundEntityRef) ||
+    normalizeDomainSlug(String(panelContext?.panelFilters?.domain || ''));
+  const targetDomainFromLens =
+    boundDomainId ||
+    (presetLens && presetLens !== 'health' ? LENS_TO_DOMAIN_ID[presetLens] || null : null);
+  const isPinnedToDomain = Boolean(panelContext?.isEntityPinned && boundDomainId);
+
+  const [filterCleared, setFilterCleared] = useState(false);
 
   // Order domains strictly according to canonical K08_DOMAIN_IDS so all 9 always stay in deterministic order
   const orderedDomains = useMemo(() => {
@@ -169,30 +174,64 @@ export const LifeDomainsWorkspace: React.FC<LifeDomainsWorkspaceProps> = ({
     [data.domainPlanetMatrix]
   );
 
-  // Sync selectedDomainId with explicit presetLens or shared IntelligenceContext focusedDomain
+  // Sync selectedDomainId with explicit bound domain, presetLens, or shared IntelligenceContext focusedDomain
   const [selectedDomainId, setSelectedDomainId] = useState<string | null>(() => {
-    if (presetLens && presetLens !== 'health') {
-      return LENS_TO_DOMAIN_ID[presetLens] || null;
-    }
-    return ctxFocusedDomain || null;
+    if (targetDomainFromLens) return targetDomainFromLens;
+    if (presetLens === 'health') return null;
+    return !isPanelScoped ? ctxFocusedDomain || null : null;
   });
+  const [explorerForced, setExplorerForced] = useState<boolean>(false);
+
+  const bindingSyncKey = `${activeProfileId || ''}|${targetDate}|${houseFrame}|${activeViewId}|${
+    panelContext?.boundEntityRef || ''
+  }|${String(panelContext?.panelFilters?.domain || '')}|${presetLens}`;
+  const prevSyncKeyRef = useRef<string>('');
 
   useEffect(() => {
-    if (presetLens === 'health') {
-      setSelectedDomainId(null);
-      setFocusedDomain(null);
-    } else if (presetLens && LENS_TO_DOMAIN_ID[presetLens]) {
-      const mapped = LENS_TO_DOMAIN_ID[presetLens];
-      setSelectedDomainId(mapped);
-      setFocusedDomain(mapped);
-    } else if (!presetLens) {
-      setSelectedDomainId(ctxFocusedDomain);
+    if (prevSyncKeyRef.current !== bindingSyncKey) {
+      prevSyncKeyRef.current = bindingSyncKey;
+      setFilterCleared(false);
+      setExplorerForced(false);
+      if (presetLens === 'health') {
+        setSelectedDomainId(null);
+        if (!isPanelScoped) setFocusedDomain(null);
+      } else if (targetDomainFromLens) {
+        setSelectedDomainId(targetDomainFromLens);
+        if (!isPanelScoped) setFocusedDomain(targetDomainFromLens);
+      } else if (!isPanelScoped && !presetLens) {
+        setSelectedDomainId(ctxFocusedDomain);
+      }
     }
-  }, [presetLens, activeViewId, ctxFocusedDomain, setFocusedDomain]);
+  }, [bindingSyncKey, ctxFocusedDomain, isPanelScoped, presetLens, setFocusedDomain, targetDomainFromLens]);
 
   const handleSelectDomain = (nextId: string | null) => {
+    if (isPinnedToDomain && nextId !== boundDomainId) return;
     setSelectedDomainId(nextId);
-    setFocusedDomain(nextId);
+    if (!isPanelScoped) {
+      setFocusedDomain(nextId);
+    }
+  };
+
+  const isHealthSubView = presetLens === 'health' || activeViewId === 'health-vitality';
+  const activeTopTab: 'all' | 'explorer' =
+    explorerForced || Boolean(selectedDomainId) || isHealthSubView || activeViewId !== 'life-domain-overview'
+      ? 'explorer'
+      : 'all';
+
+  const handleTopTabChange = (tabId: string) => {
+    if (tabId === 'all') {
+      if (isPinnedToDomain) return;
+      setExplorerForced(false);
+      handleSelectDomain(null);
+      if (activeViewId !== 'life-domain-overview') {
+        onNavigateView('domains', 'life-domain-overview');
+      }
+      return;
+    }
+    setExplorerForced(true);
+    if (!selectedDomainId && !isHealthSubView && orderedDomains.length > 0) {
+      handleSelectDomain(String(orderedDomains[0].domainId));
+    }
   };
 
   // Load houses & planets silently so Health & Vitality cross-lens (H1/H6/H8 + Sun) and Property/Relocation H4 metrics are always fresh
@@ -334,11 +373,12 @@ export const LifeDomainsWorkspace: React.FC<LifeDomainsWorkspaceProps> = ({
 
   const domainSegmentItems = useMemo(
     () => [
-      { id: 'all', label: 'All 9 Overview', badge: orderedDomains.length },
+      { id: 'all', label: 'All Domains', badge: orderedDomains.length },
       ...orderedDomains.map((d) => ({
         id: String(d.domainId),
         label: String(d.title || humanize(d.domainId)),
       })),
+      { id: 'health-vitality', label: 'Constitutional Vitality' },
     ],
     [orderedDomains]
   );
@@ -396,7 +436,7 @@ export const LifeDomainsWorkspace: React.FC<LifeDomainsWorkspaceProps> = ({
                   </button>
                   <button
                     type="button"
-                    onClick={() => handleSelectDomain(null)}
+                    onClick={() => handleTopTabChange('all')}
                     className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-[#F4EFE6]/20 bg-[#FAF7F2]/[0.06] px-2.5 py-1.5 text-xs font-semibold text-[#F4EFE6]/85 hover:text-[#F4EFE6] cursor-pointer"
                     aria-label="Close domain tearsheet"
                   >
@@ -716,7 +756,7 @@ export const LifeDomainsWorkspace: React.FC<LifeDomainsWorkspaceProps> = ({
                 <strong className="text-[#3D3830]">3. Constitutional Health Lens:</strong>{' '}
                 <button
                   type="button"
-                  onClick={() => onNavigateView('ascendant', 'ascendant-health')}
+                  onClick={() => onNavigateView('foundations', 'ascendant-health')}
                   className="font-bold underline decoration-[#B8965A]/70 text-[#8B6D34] hover:text-[#3D3830] cursor-pointer"
                 >
                   Open Ascendant &amp; Vitality Cross-Link (H1 / H6 / H8 / Surya) →
@@ -731,11 +771,53 @@ export const LifeDomainsWorkspace: React.FC<LifeDomainsWorkspaceProps> = ({
 
   return (
     <div ref={containerRef} className="ci-cq min-w-0 space-y-5">
-      <CategoryQuickTabs
-        items={DOMAIN_TABS}
-        activeViewId={activeViewId}
-        onNavigateView={onNavigateView}
+      <ModuleTabBar
+        items={LIFE_DOMAINS_TOP_TABS}
+        activeId={activeTopTab}
+        onChange={handleTopTabChange}
+        ariaLabel="Life Domains module sections"
       />
+
+      {panelContext && (
+        <PanelContextBar
+          panelContext={panelContext}
+          currentEntityRef={selectedDomainId ? `domain:${selectedDomainId}` : undefined}
+          currentEntityLabel={selectedDomainId ? humanize(selectedDomainId) : 'All 9 Domains'}
+          isExploredAway={Boolean(
+            boundDomainId && selectedDomainId && selectedDomainId !== boundDomainId
+          )}
+          onResetToBound={
+            boundDomainId
+              ? () => {
+                  setSelectedDomainId(boundDomainId);
+                  setFilterCleared(false);
+                }
+              : undefined
+          }
+          filterSummary={
+            panelContext.panelFilters?.domain
+              ? `Focus: ${humanize(normalizeDomainSlug(String(panelContext.panelFilters.domain)) || String(panelContext.panelFilters.domain))}`
+              : undefined
+          }
+          filterCleared={filterCleared}
+          onShowAll={
+            panelContext.panelFilters?.domain && !filterCleared && !isPinnedToDomain
+              ? () => {
+                  setFilterCleared(true);
+                  setSelectedDomainId(null);
+                }
+              : undefined
+          }
+          onReapplyFilter={
+            filterCleared && targetDomainFromLens
+              ? () => {
+                  setFilterCleared(false);
+                  setSelectedDomainId(targetDomainFromLens);
+                }
+              : undefined
+          }
+        />
+      )}
 
       {/* Warm Obsidian Anchor Header — stacks cleanly below wide (<768px) container width so title never squeezes word-by-word */}
       <section
@@ -768,11 +850,13 @@ export const LifeDomainsWorkspace: React.FC<LifeDomainsWorkspaceProps> = ({
             }`}
           >
             <span className="ci-num tabular-nums rounded-full border border-[#F4EFE6]/15 bg-[#332E28] px-3 py-1.5 text-xs text-[#F4EFE6] whitespace-nowrap">
-              {orderedDomains.length} / 9 K08 Domains
+              {isLabMode
+                ? `${orderedDomains.length} / 9 K08 Domains`
+                : `${orderedDomains.length} / 9 Life Domains`}
             </span>
             <button
               type="button"
-              onClick={() => onNavigateView('ascendant', 'ascendant-health')}
+              onClick={() => onNavigateView('foundations', 'ascendant-health')}
               className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-[#B8965A]/55 bg-[#332E28] px-3.5 py-1.5 text-xs font-bold text-[#F4EFE6] hover:border-[#B8965A] cursor-pointer whitespace-nowrap"
             >
               <HeartPulse className="h-3.5 w-3.5 text-[#B8965A] shrink-0" />
@@ -782,19 +866,19 @@ export const LifeDomainsWorkspace: React.FC<LifeDomainsWorkspaceProps> = ({
         </div>
       </section>
 
-      {/* Focused Switcher Ribbon across all 9 canonical K08 domains using SlidingSegmentedControl */}
+      {/* Domain & Constitutional Vitality Switcher Ribbon */}
       {orderedDomains.length > 0 && (
         <div className="min-w-0 rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-3.5 space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#8B8275]">
             <span className="font-semibold text-[#3D3830]">
               {isLabMode
                 ? `Open K08 Tearsheet (${orderedDomains.length} Canonical Domains):`
-                : `Open Domain Tearsheet (${orderedDomains.length} Core Life Areas):`}
+                : `Select Life Area (${orderedDomains.length} Core Domains + Vitality):`}
             </span>
-            {selectedDomainId && (
+            {(selectedDomainId || isHealthSubView) && (
               <button
                 type="button"
-                onClick={() => handleSelectDomain(null)}
+                onClick={() => handleTopTabChange('all')}
                 className="min-h-[30px] text-[#8B6D34] hover:text-[#3D3830] font-semibold cursor-pointer"
               >
                 Show Comparative 9-Domain Overview
@@ -803,8 +887,19 @@ export const LifeDomainsWorkspace: React.FC<LifeDomainsWorkspaceProps> = ({
           </div>
           <SlidingSegmentedControl
             items={domainSegmentItems}
-            activeId={selectedDomainId || 'all'}
-            onChange={(id) => handleSelectDomain(id === 'all' ? null : id)}
+            activeId={isHealthSubView ? 'health-vitality' : selectedDomainId || 'all'}
+            onChange={(id) => {
+              if (id === 'all') {
+                handleTopTabChange('all');
+              } else if (id === 'health-vitality') {
+                setExplorerForced(true);
+                handleSelectDomain(null);
+                onNavigateView('domains', 'health-vitality');
+              } else {
+                setExplorerForced(true);
+                handleSelectDomain(id);
+              }
+            }}
             size="sm"
             variant="oat-bar"
             shape="pill"
@@ -1038,7 +1133,9 @@ export const LifeDomainsWorkspace: React.FC<LifeDomainsWorkspaceProps> = ({
             <div className="flex items-center gap-2 min-w-0 flex-1">
               <Layers className="h-4 w-4 text-[#B8965A] shrink-0" />
               <h3 className="ci-display text-[18px] font-semibold text-[#3D3830]">
-                All Nine K08 Life Domains — Comparative Overview
+                {isLabMode
+                  ? 'All Nine K08 Life Domains — Comparative Overview'
+                  : 'All Nine Life Domains — Comparative Overview'}
               </h3>
             </div>
             <span className="inline-flex items-center gap-1 text-xs text-[#2D6A4F] whitespace-nowrap shrink-0">
@@ -1205,7 +1302,7 @@ export const LifeDomainsWorkspace: React.FC<LifeDomainsWorkspaceProps> = ({
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => onNavigateView('ascendant', 'ascendant-health')}
+                  onClick={() => onNavigateView('foundations', 'ascendant-health')}
                   className={`min-h-[36px] rounded-lg px-3 py-1.5 text-[11px] font-extrabold cursor-pointer ${CI_OBSIDIAN.pillButtonCls}`}
                 >
                   Open Ascendant Health Lens

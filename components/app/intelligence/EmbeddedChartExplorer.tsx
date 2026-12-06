@@ -82,14 +82,14 @@ const EXPLORER_TABS: readonly ExplorerTabDef[] = [
     id: 'yogas_doshas',
     label: 'Yogas & Doshas',
     sliceKey: 'yogas_doshas',
-    pillarId: 'yogas',
+    pillarId: 'yogas-doshas',
     viewId: 'qualified-yoga-inventory',
   },
   {
     id: 'deliverability',
     label: 'Deliverability',
     sliceKey: 'deliverability',
-    pillarId: 'functional',
+    pillarId: 'potential',
     viewId: 'functional-expression-pathways',
   },
   {
@@ -108,9 +108,9 @@ const EXPLORER_TABS: readonly ExplorerTabDef[] = [
   },
   {
     id: 'evidence',
-    label: 'Evidence',
+    label: 'Reliability',
     sliceKey: 'conflicts',
-    pillarId: 'evidence',
+    pillarId: 'reliability',
     viewId: 'conflict-reconciliation',
   },
 ];

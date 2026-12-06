@@ -21,23 +21,30 @@ export type ChartIntelligenceSliceKey =
 export type ChartIntelligenceCategoryId =
   | 'birth-chart'
   | 'overview'
-  | 'ascendant'
+  | 'foundations'
   | 'planets'
   | 'houses'
+  | 'yogas-doshas'
+  | 'structure'
+  | 'divisional'
+  | 'potential'
+  | 'domains'
+  | 'timing'
+  | 'reliability'
+  | 'tools'
+  | 'laboratory'
+  // Backward-compatible legacy 17-category aliases
+  | 'ascendant'
   | 'signs-nakshatras'
   | 'yogas'
   | 'doshas'
   | 'relational'
   | 'structural'
-  | 'divisional'
   | 'functional'
-  | 'domains'
-  | 'timing'
   | 'evidence'
-  | 'workspace'
-  | 'laboratory';
+  | 'workspace';
 
-/** Backward-compatible pillar identifier union (supports 17 categories + legacy 7-pillar slugs) */
+/** Backward-compatible pillar identifier union (supports 13+1 canonical modules + legacy 17/7-pillar slugs) */
 export type ChartIntelligencePillarId =
   | ChartIntelligenceCategoryId
   | 'entities'
@@ -86,8 +93,11 @@ export interface IntelligenceViewDef {
   pillarId: ChartIntelligenceCategoryId;
   categoryId: ChartIntelligenceCategoryId;
   label: string;
+  labLabel?: string;
   title: string;
+  labTitle?: string;
   plainEnglish: string;
+  labPlainEnglish?: string;
   sliceKey: ChartIntelligenceSliceKey;
   rendererViewId: LegacyIntelligenceRendererViewId;
   archetype: IntelligenceViewArchetype;
@@ -101,16 +111,38 @@ export interface IntelligenceViewDef {
 export interface IntelligencePillarDef {
   id: ChartIntelligenceCategoryId;
   label: string;
+  labLabel?: string;
   subtitle: string;
+  labSubtitle?: string;
   adminOnly?: boolean;
   views: IntelligenceViewDef[];
+}
+
+export function getPillarLabel(pillar: IntelligencePillarDef, isLabMode = false): string {
+  return isLabMode && pillar.labLabel ? pillar.labLabel : pillar.label;
+}
+
+export function getPillarSubtitle(pillar: IntelligencePillarDef, isLabMode = false): string {
+  return isLabMode && pillar.labSubtitle ? pillar.labSubtitle : pillar.subtitle;
+}
+
+export function getViewLabel(view: IntelligenceViewDef, isLabMode = false): string {
+  return isLabMode && view.labLabel ? view.labLabel : view.label;
+}
+
+export function getViewTitle(view: IntelligenceViewDef, isLabMode = false): string {
+  return isLabMode && view.labTitle ? view.labTitle : view.title;
+}
+
+export function getViewPlainEnglish(view: IntelligenceViewDef, isLabMode = false): string {
+  return isLabMode && view.labPlainEnglish ? view.labPlainEnglish : view.plainEnglish;
 }
 
 export const INTELLIGENCE_PILLARS: readonly IntelligencePillarDef[] = [
   {
     id: 'birth-chart',
     label: 'Birth Chart',
-    subtitle: 'Complete Kundli, D1–D60 divisional charts, Dashas, KP, Ashtakavarga & Western wheel',
+    subtitle: 'Traditional Kundli, D1–D60 charts, classical tables & calculations',
     views: [
       {
         id: 'birth-chart-full',
@@ -119,7 +151,7 @@ export const INTELLIGENCE_PILLARS: readonly IntelligencePillarDef[] = [
         label: 'Full Birth Chart (D1–D60)',
         title: 'Full Birth Chart (D1–D60)',
         plainEnglish:
-          'Complete original Kundli in North & South styles, all 16 Shodashvarga divisional charts, KP cusps, Vimshottari & Chara Dashas, Ashtakavarga, Shadbala, Jaimini, Lal Kitab, Western Tropical wheel, and PDF/JSON exports',
+          'Complete original Kundli in North & South styles, all 16 divisional charts, KP cusps, Vimshottari & Chara Dashas, Ashtakavarga, Shadbala, Jaimini, Lal Kitab, Western wheel, and exports',
         sliceKey: 'overview',
         rendererViewId: 'birth-chart',
         archetype: 'overview',
@@ -158,63 +190,88 @@ export const INTELLIGENCE_PILLARS: readonly IntelligencePillarDef[] = [
   },
   {
     id: 'overview',
-    label: 'Overview',
-    subtitle: 'Executive chart synthesis, structural hubs & top discoveries',
+    label: 'Chart Overview',
+    subtitle: 'Executive summary, structural signature, highlights & reliability',
     views: [
       {
         id: 'chart-intelligence-overview',
         pillarId: 'overview',
         categoryId: 'overview',
-        label: 'Chart Intelligence Overview',
-        title: 'Chart Intelligence Overview',
-        plainEnglish: 'Foundational anchors, capacity rankings, governance hubs, key discoveries, and life-domain signals',
+        label: 'Executive Summary',
+        labLabel: 'Chart Intelligence Overview',
+        title: 'Chart Overview & Synthesis',
+        plainEnglish:
+          'Foundational chart anchors, planetary capacity rankings, governance hubs, key highlights, and life-domain signals',
         sliceKey: 'overview',
         rendererViewId: 'synthesis',
         archetype: 'overview',
         availability: 'active',
-        jyotishAliases: ['Lagna', 'Rashi', 'Mahadasha', 'Summary', 'Executive Synthesis', 'Chart Structure'],
+        jyotishAliases: [
+          'Overview',
+          'Lagna',
+          'Rashi',
+          'Mahadasha',
+          'Summary',
+          'Executive Synthesis',
+          'Structural Signature',
+          'Highlights',
+          'Reliability',
+        ],
       },
     ],
   },
   {
-    id: 'ascendant',
-    label: 'Ascendant Intelligence',
-    subtitle: 'Rising sign, Lagnesh & foundational angles',
+    id: 'foundations',
+    label: 'Chart Foundations',
+    subtitle: 'Ascendant & Lagnesh, Kendra & Trikona, signs, Nakshatras & degrees',
     views: [
       {
         id: 'ascendant-profile',
-        pillarId: 'ascendant',
-        categoryId: 'ascendant',
-        label: 'Ascendant & Lagnesh Profile',
+        pillarId: 'foundations',
+        categoryId: 'foundations',
+        label: 'Ascendant & Lagnesh',
         title: 'Ascendant & Lagnesh Profile',
-        plainEnglish: 'Rising sign degree, Nakshatra, Lagnesh ruler condition, and Sun–Moon–Ascendant triad',
+        plainEnglish:
+          'Rising sign degree, Nakshatra, Lagnesh ruler condition, and Sun–Moon–Ascendant triad',
         sliceKey: 'ascendant',
         rendererViewId: 'ascendant',
         archetype: 'entity_explorer',
         availability: 'active',
-        jyotishAliases: ['Lagna', 'Lagnesh', 'Udaya Lagna', 'Rising Sign', 'Chart Ruler', 'Sun Moon Ascendant'],
+        jyotishAliases: [
+          'Lagna',
+          'Lagnesh',
+          'Udaya Lagna',
+          'Rising Sign',
+          'Chart Ruler',
+          'Sun Moon Ascendant',
+        ],
       },
       {
         id: 'ascendant-health',
-        pillarId: 'ascendant',
-        categoryId: 'ascendant',
-        label: 'Ascendant Health & Resilience',
+        pillarId: 'foundations',
+        categoryId: 'foundations',
+        label: 'Ascendant Health',
+        labLabel: 'Ascendant Health (8D AHI)',
         title: 'Ascendant Health & Resilience',
-        plainEnglish: 'Multi-dimensional vitality, boundary margin, and structural coherence of the rising house',
+        plainEnglish:
+          'Multi-dimensional vitality, sign boundary margin, and structural coherence of the rising house',
+        labPlainEnglish:
+          '8D AHI vitality profile, boundary safety margin, and structural coherence of House 1',
         sliceKey: 'ascendant',
         rendererViewId: 'ascendant',
         archetype: 'entity_explorer',
         presetLens: 'health',
         availability: 'active',
-        jyotishAliases: ['Lagna Bala', 'Ascendant Strength', 'Tanu Bhava', 'House 1', 'AHI'],
+        jyotishAliases: ['Lagna Bala', 'Ascendant Strength', 'Tanu Bhava', 'House 1', 'AHI', '8D AHI'],
       },
       {
         id: 'kendra-trikona-architecture',
-        pillarId: 'ascendant',
-        categoryId: 'ascendant',
-        label: 'Kendra & Trikona Architecture',
+        pillarId: 'foundations',
+        categoryId: 'foundations',
+        label: 'Kendra & Trikona',
         title: 'Kendra & Trikona Architecture',
-        plainEnglish: 'Angular pillars (1, 4, 7, 10) and trinal pillars (1, 5, 9) supporting chart action and purpose',
+        plainEnglish:
+          'Angular pillars (1, 4, 7, 10) and trinal pillars (1, 5, 9) supporting chart action and purpose',
         sliceKey: 'ascendant',
         rendererViewId: 'ascendant',
         archetype: 'network',
@@ -222,53 +279,138 @@ export const INTELLIGENCE_PILLARS: readonly IntelligencePillarDef[] = [
         availability: 'active',
         jyotishAliases: ['Kendra', 'Trikona', 'Angles', 'Trines', 'House 1 4 7 10 5 9'],
       },
+      {
+        id: 'sign-occupancy-governance',
+        pillarId: 'foundations',
+        categoryId: 'foundations',
+        label: 'Signs & Elements',
+        title: 'Signs, Elements, Modalities & Sect',
+        plainEnglish:
+          'Planetary balance across Rashis, elements, modalities, hemispheres, and day/night chart sect',
+        sliceKey: 'vargas',
+        rendererViewId: 'vargas',
+        archetype: 'matrix',
+        presetLens: 'sign_governance',
+        availability: 'active',
+        jyotishAliases: [
+          'Rashi',
+          'Elements',
+          'Modalities',
+          'Sect',
+          'Hemispheres',
+          'Fire Earth Air Water',
+        ],
+      },
+      {
+        id: 'nakshatra-distribution',
+        pillarId: 'foundations',
+        categoryId: 'foundations',
+        label: 'Nakshatras',
+        title: 'Nakshatra & Pada Distribution',
+        plainEnglish:
+          'Lunar mansion placements, padas, Navatara cycles, and Nakshatra ruler dependencies across the chart',
+        sliceKey: 'vargas',
+        rendererViewId: 'vargas',
+        archetype: 'matrix',
+        presetLens: 'nakshatras',
+        availability: 'active',
+        jyotishAliases: ['Nakshatra', 'Pada', 'Janma Nakshatra', 'Tara', '27 Stars', 'Star Lord'],
+      },
+      {
+        id: 'degree-boundary-analysis',
+        pillarId: 'foundations',
+        categoryId: 'foundations',
+        label: 'Degrees & Boundaries',
+        title: 'Degree, Sandhi & Gandanta Analysis',
+        plainEnglish:
+          'Sign-edge cusps, Gandanta/Rashi Sandhi proximity, and birth-time degree sensitivity margins',
+        sliceKey: 'ascendant',
+        rendererViewId: 'ascendant',
+        archetype: 'entity_explorer',
+        presetLens: 'boundary',
+        availability: 'active',
+        jyotishAliases: ['Sandhi', 'Gandanta', 'Rashi Sandhi', 'Degrees', 'Avastha'],
+      },
     ],
   },
   {
     id: 'planets',
-    label: 'Planetary Intelligence',
-    subtitle: 'All nine Grahas compared across dimensions',
+    label: 'Planets',
+    subtitle: 'Strength & health, individual explorer, authority & resilience',
     views: [
       {
         id: 'planetary-comparison-matrix',
         pillarId: 'planets',
         categoryId: 'planets',
-        label: 'Comparison, Strength & Health Matrix',
-        title: 'Planetary Comparison, Strength & Health',
-        plainEnglish: 'Compare all 9 Grahas across Shadbala, BAV, Vimshopaka, 5D health profiles, and nodal axis isolation',
+        label: 'Strength & Health',
+        title: 'Planetary Strength & Health Matrix',
+        plainEnglish:
+          'Compare all 9 Grahas across Shadbala, Ashtakavarga, Vimshopaka, multidimensional health, and nodal axis context',
         sliceKey: 'planets',
         rendererViewId: 'planets',
         archetype: 'matrix',
         availability: 'active',
-        jyotishAliases: ['Navagraha', 'Shadbala', 'Ashtakavarga', 'Vimshopaka', 'Dignity', 'Graha Table', 'Health Profiles'],
+        jyotishAliases: [
+          'Navagraha',
+          'Shadbala',
+          'Ashtakavarga',
+          'Vimshopaka',
+          'Dignity',
+          'Graha Table',
+          'Health Profiles',
+          'PHI',
+          'NCI',
+        ],
       },
       {
         id: 'planet-by-planet-explorer',
         pillarId: 'planets',
         categoryId: 'planets',
-        label: 'Planet-by-Planet Explorer',
+        label: 'Planet Explorer',
         title: 'Planet-by-Planet Explorer',
-        plainEnglish: 'Deep 10-lens inspection of individual Graha coordinates, strength, footprint, and evidence lineage',
+        plainEnglish:
+          'Focused inspection of individual Graha coordinates, strength, footprint, and supporting evidence',
         sliceKey: 'planets',
         rendererViewId: 'planets',
         archetype: 'entity_explorer',
         presetLens: 'explorer',
         availability: 'active',
-        jyotishAliases: ['Sun', 'Moon', 'Mars', 'Mercury', 'Jupiter', 'Venus', 'Saturn', 'Rahu', 'Ketu'],
+        jyotishAliases: [
+          'Sun',
+          'Moon',
+          'Mars',
+          'Mercury',
+          'Jupiter',
+          'Venus',
+          'Saturn',
+          'Rahu',
+          'Ketu',
+          '10-lens',
+        ],
       },
       {
         id: 'authority-influence-rankings',
         pillarId: 'planets',
         categoryId: 'planets',
-        label: 'Authority & Influence Vectors',
-        title: 'Authority & Influence Vectors',
-        plainEnglish: 'House governance reach, dispositor weight, and structural prominence kept distinct from strength',
+        label: 'Authority & Influence',
+        labLabel: 'Authority & Influence (PAI)',
+        title: 'Planetary Authority & Influence',
+        plainEnglish:
+          'House governance reach, dispositor weight, and structural prominence kept distinct from intrinsic strength',
         sliceKey: 'planets',
         rendererViewId: 'planets',
         archetype: 'matrix',
         presetLens: 'authority_rankings',
         availability: 'active',
-        jyotishAliases: ['Karaka', 'Atmakaraka', 'Amatyakaraka', 'Lordship', 'Centrality', 'PAI'],
+        jyotishAliases: [
+          'Karaka',
+          'Atmakaraka',
+          'Amatyakaraka',
+          'Lordship',
+          'Centrality',
+          'PAI',
+          'Vectors',
+        ],
       },
       {
         id: 'planetary-vulnerabilities',
@@ -276,28 +418,38 @@ export const INTELLIGENCE_PILLARS: readonly IntelligencePillarDef[] = [
         categoryId: 'planets',
         label: 'Vulnerabilities & Resilience',
         title: 'Planetary Vulnerabilities & Resilience',
-        plainEnglish: 'Combustion, dignity strain, and boundary watchpoints alongside D9 resilience and benefic backing',
+        plainEnglish:
+          'Combustion, dignity strain, and boundary watchpoints alongside D9 resilience and benefic backing',
         sliceKey: 'planets',
         rendererViewId: 'planets',
         archetype: 'matrix',
         presetLens: 'vulnerabilities',
         availability: 'active',
-        jyotishAliases: ['Neecha', 'Affliction', 'Combustion', 'Asta', 'Vargottama', 'Resilience', 'Protection'],
+        jyotishAliases: [
+          'Neecha',
+          'Affliction',
+          'Combustion',
+          'Asta',
+          'Vargottama',
+          'Resilience',
+          'Protection',
+        ],
       },
     ],
   },
   {
     id: 'houses',
-    label: 'House Intelligence',
-    subtitle: 'Twelve Bhavas, lords & multi-frame placements',
+    label: 'Houses',
+    subtitle: 'Twelve Bhavas, house lords & Whole-Sign / Sripati / KP frames',
     views: [
       {
         id: 'house-overview',
         pillarId: 'houses',
         categoryId: 'houses',
-        label: 'House Matrix, Strength & Watchpoints',
-        title: 'House Matrix & Strength Intelligence',
-        plainEnglish: 'Twelve houses evaluated across Whole-Sign, Sripati, and KP Placidus frames with Bhavabala and SAV',
+        label: 'House Strength',
+        title: 'House Strength & Watchpoints',
+        plainEnglish:
+          'Twelve houses evaluated across Whole-Sign, Sripati, and KP Placidus frames with Bhavabala and SAV',
         sliceKey: 'houses',
         rendererViewId: 'houses',
         archetype: 'overview',
@@ -308,9 +460,10 @@ export const INTELLIGENCE_PILLARS: readonly IntelligencePillarDef[] = [
         id: 'house-lord-analysis',
         pillarId: 'houses',
         categoryId: 'houses',
-        label: 'House Lord & Frame Shifts',
-        title: 'House Lord & Frame Shift Analysis',
-        plainEnglish: 'Where each Bhavesha sits, how Whole-Sign vs Sripati/KP cusps shift placements, and outcome channels',
+        label: 'House Lords & Frames',
+        title: 'House Lords & Frame Shifts',
+        plainEnglish:
+          'Where each house ruler sits, how Whole-Sign vs Sripati/KP cusps shift placements, and outcome channels',
         sliceKey: 'houses',
         rendererViewId: 'houses',
         archetype: 'entity_explorer',
@@ -322,9 +475,10 @@ export const INTELLIGENCE_PILLARS: readonly IntelligencePillarDef[] = [
         id: 'house-by-house-explorer',
         pillarId: 'houses',
         categoryId: 'houses',
-        label: 'House-by-House Explorer',
+        label: 'House Explorer',
         title: 'House-by-House Explorer',
-        plainEnglish: 'Open full evidence, cusp sub-lords, occupants, and cross-frame details for any individual house',
+        plainEnglish:
+          'Open full evidence, cusp sub-lords, occupants, and cross-frame details for any individual house',
         sliceKey: 'houses',
         rendererViewId: 'houses',
         archetype: 'entity_explorer',
@@ -335,80 +489,41 @@ export const INTELLIGENCE_PILLARS: readonly IntelligencePillarDef[] = [
     ],
   },
   {
-    id: 'signs-nakshatras',
-    label: 'Signs & Nakshatras',
-    subtitle: 'Rashis, Elements, Modalities, Sect & Lunar Mansions',
-    views: [
-      {
-        id: 'sign-occupancy-governance',
-        pillarId: 'signs-nakshatras',
-        categoryId: 'signs-nakshatras',
-        label: 'Signs, Elements, Modalities & Sect',
-        title: 'Sign Occupancy, Elements & Chart Sect',
-        plainEnglish: 'Planetary balance across Rashis, elements, modalities, hemispheres, and diurnal/nocturnal sect',
-        sliceKey: 'vargas',
-        rendererViewId: 'vargas',
-        archetype: 'matrix',
-        presetLens: 'sign_governance',
-        availability: 'active',
-        jyotishAliases: ['Rashi', 'Elements', 'Modalities', 'Sect', 'Hemispheres', 'Fire Earth Air Water'],
-      },
-      {
-        id: 'nakshatra-distribution',
-        pillarId: 'signs-nakshatras',
-        categoryId: 'signs-nakshatras',
-        label: 'Nakshatra & Pada Distribution',
-        title: 'Nakshatra & Pada Distribution',
-        plainEnglish: 'Lunar mansion placements, padas, Tara cycles, and Nakshatra ruler dependencies across the chart',
-        sliceKey: 'vargas',
-        rendererViewId: 'vargas',
-        archetype: 'matrix',
-        presetLens: 'nakshatras',
-        availability: 'active',
-        jyotishAliases: ['Nakshatra', 'Pada', 'Janma Nakshatra', 'Tara', '27 Stars', 'Star Lord'],
-      },
-      {
-        id: 'degree-boundary-analysis',
-        pillarId: 'signs-nakshatras',
-        categoryId: 'signs-nakshatras',
-        label: 'Degree, Sandhi & Gandanta',
-        title: 'Degree, Sandhi & Gandanta Analysis',
-        plainEnglish: 'Sign-edge cusps, Gandanta/Rashi Sandhi proximity, and birth-time degree margins',
-        sliceKey: 'ascendant',
-        rendererViewId: 'ascendant',
-        archetype: 'entity_explorer',
-        presetLens: 'boundary',
-        availability: 'active',
-        jyotishAliases: ['Sandhi', 'Gandanta', 'Rashi Sandhi', 'Degrees', 'Avastha'],
-      },
-    ],
-  },
-  {
-    id: 'yogas',
-    label: 'Yoga Intelligence',
-    subtitle: 'Benefic formations, potency & shared mechanisms',
+    id: 'yogas-doshas',
+    label: 'Yogas & Doshas',
+    subtitle: 'Benefic combinations, overlapping clusters, afflictions & mitigations',
     views: [
       {
         id: 'qualified-yoga-inventory',
-        pillarId: 'yogas',
-        categoryId: 'yogas',
-        label: 'Qualified Yogas & Potency',
-        title: 'Qualified Yogas, Potency & Participants',
-        plainEnglish: 'Benefic combinations verified with three-valued logic, participant condition, and coverage integrity',
+        pillarId: 'yogas-doshas',
+        categoryId: 'yogas-doshas',
+        label: 'Yogas & Potency',
+        title: 'Yogas, Potency & Participants',
+        plainEnglish:
+          'Benefic combinations verified with participant strength, condition, and qualification integrity',
         sliceKey: 'yogas_doshas',
         rendererViewId: 'yogas-doshas',
         archetype: 'matrix',
         presetLens: 'yogas',
         availability: 'active',
-        jyotishAliases: ['Raja Yoga', 'Dhana Yoga', 'Pancha Mahapurusha', 'Gajakesari', 'Budhaditya', 'Potency'],
+        jyotishAliases: [
+          'Raja Yoga',
+          'Dhana Yoga',
+          'Pancha Mahapurusha',
+          'Gajakesari',
+          'Budhaditya',
+          'Potency',
+          'YSI',
+        ],
       },
       {
         id: 'shared-yoga-mechanisms',
-        pillarId: 'yogas',
-        categoryId: 'yogas',
-        label: 'Shared Mechanisms & Clusters',
-        title: 'Shared Mechanisms & Deduplicated Clusters',
-        plainEnglish: 'Overlapping formation clusters grouped transparently so repeated combinations never inflate strength',
+        pillarId: 'yogas-doshas',
+        categoryId: 'yogas-doshas',
+        label: 'Yoga Clusters',
+        title: 'Shared Yoga Mechanisms & Clusters',
+        plainEnglish:
+          'Overlapping formation clusters grouped transparently so repeated combinations never inflate chart reading',
         sliceKey: 'yogas_doshas',
         rendererViewId: 'yogas-doshas',
         archetype: 'network',
@@ -416,55 +531,71 @@ export const INTELLIGENCE_PILLARS: readonly IntelligencePillarDef[] = [
         availability: 'active',
         jyotishAliases: ['Overlap Clusters', 'Shared Mechanism', 'Yoga Grouping', 'Modifications'],
       },
-    ],
-  },
-  {
-    id: 'doshas',
-    label: 'Dosha Intelligence',
-    subtitle: 'Structural challenges, mitigations & residuals',
-    views: [
       {
         id: 'dosha-inventory',
-        pillarId: 'doshas',
-        categoryId: 'doshas',
-        label: 'Dosha Inventory & Baseline',
-        title: 'Dosha Inventory & Baseline Severity',
-        plainEnglish: 'Challenging formations assessed calmly alongside Yogas without subtractive cancellation',
+        pillarId: 'yogas-doshas',
+        categoryId: 'yogas-doshas',
+        label: 'Doshas & Afflictions',
+        title: 'Doshas, Afflictions & Baseline Severity',
+        plainEnglish:
+          'Challenging formations assessed calmly alongside Yogas without cancelling one against the other',
         sliceKey: 'yogas_doshas',
         rendererViewId: 'yogas-doshas',
         archetype: 'matrix',
         presetLens: 'doshas',
         availability: 'active',
-        jyotishAliases: ['Mangal Dosha', 'Kuja Dosha', 'Kala Sarpa', 'Kemadruma', 'Shakat', 'Grahan'],
+        jyotishAliases: [
+          'Mangal Dosha',
+          'Kuja Dosha',
+          'Kala Sarpa',
+          'Kemadruma',
+          'Shakat',
+          'Grahan',
+          'DSI',
+        ],
       },
       {
         id: 'cancellation-mitigation',
-        pillarId: 'doshas',
-        categoryId: 'doshas',
-        label: 'Cancellation, Mitigation & Residuals',
-        title: 'Cancellation, Mitigation & Residual Constraints',
-        plainEnglish: 'Classical I05 cancellation rules separated from I06 compensation and residual watchpoints',
+        pillarId: 'yogas-doshas',
+        categoryId: 'yogas-doshas',
+        label: 'Cancellation & Mitigation',
+        title: 'Cancellation, Mitigation & Remaining Watchpoints',
+        labTitle: 'Cancellation, Mitigation & Residual Constraints',
+        plainEnglish:
+          'Classical cancellation rules separated from independent benefic support and remaining watchpoints',
+        labPlainEnglish:
+          'Classical I05 cancellation rules separated from I06 compensation and residual watchpoints',
         sliceKey: 'modifications',
         rendererViewId: 'modifications',
         archetype: 'evidence_ledger',
         presetLens: 'cancellation',
         availability: 'active',
-        jyotishAliases: ['Neecha Bhanga', 'Dosha Cancellation', 'Parihara', 'Mitigation', 'Residual State'],
+        jyotishAliases: [
+          'Neecha Bhanga',
+          'Dosha Cancellation',
+          'Parihara',
+          'Mitigation',
+          'Residual State',
+          'Residuals',
+          'I05',
+          'I06',
+        ],
       },
     ],
   },
   {
-    id: 'relational',
-    label: 'Relational Intelligence',
-    subtitle: 'Aspects, friendships, dispositor chains & matrices',
+    id: 'structure',
+    label: 'Chart Structure',
+    subtitle: 'Planetary relationships, dispositor chains, matrices & chart resilience',
     views: [
       {
         id: 'planetary-relationship-matrix',
-        pillarId: 'relational',
-        categoryId: 'relational',
-        label: 'Maitri & Aspect Relationships',
-        title: 'Panchadha Maitri & Aspect Intelligence',
-        plainEnglish: 'Natural/temporary friendships, mutual exchanges, and planetary Drishti channels',
+        pillarId: 'structure',
+        categoryId: 'structure',
+        label: 'Planetary Relationships',
+        title: 'Panchadha Maitri & Aspect Relationships',
+        plainEnglish:
+          'Natural/temporary friendships, mutual exchanges, and planetary Drishti aspect channels',
         sliceKey: 'planets',
         rendererViewId: 'planets',
         archetype: 'matrix',
@@ -474,24 +605,35 @@ export const INTELLIGENCE_PILLARS: readonly IntelligencePillarDef[] = [
       },
       {
         id: 'dispositor-networks',
-        pillarId: 'relational',
-        categoryId: 'relational',
-        label: 'Dispositor & Stellar Chains',
-        title: 'Dispositor Networks & Stellar Dependencies',
-        plainEnglish: 'Sign-ruler dependency flows, Tarjan cycles, mutual exchanges, and KP Star/Sub-Lord chains',
+        pillarId: 'structure',
+        categoryId: 'structure',
+        label: 'Dispositor Chains',
+        title: 'Dispositor & Stellar Dependency Chains',
+        plainEnglish:
+          'Sign-ruler dependency flows, mutual exchanges, closed loops, and KP Star/Sub-Lord chains',
+        labPlainEnglish:
+          'Sign-ruler dependency flows, Tarjan cycles, mutual exchanges, and KP Star/Sub-Lord chains',
         sliceKey: 'dispositors',
         rendererViewId: 'dispositors',
         archetype: 'network',
         availability: 'active',
-        jyotishAliases: ['Dispositor', 'Sign Lord Chain', 'Parivartana', 'Star Lord', 'KP Sub-Lord'],
+        jyotishAliases: [
+          'Dispositor',
+          'Sign Lord Chain',
+          'Parivartana',
+          'Star Lord',
+          'KP Sub-Lord',
+          'Tarjan',
+        ],
       },
       {
         id: 'influence-footprints',
-        pillarId: 'relational',
-        categoryId: 'relational',
-        label: '9×12 & 12×12 Influence Matrices',
+        pillarId: 'structure',
+        categoryId: 'structure',
+        label: 'Influence Matrices',
         title: 'Planetary Footprints & House Interconnection',
-        plainEnglish: 'Full 9×12 planetary influence footprint and 12×12 cross-house interconnection matrix',
+        plainEnglish:
+          'Full 9×12 planetary influence footprint and 12×12 cross-house interconnection matrix',
         sliceKey: 'planets',
         rendererViewId: 'planets',
         archetype: 'matrix',
@@ -499,34 +641,38 @@ export const INTELLIGENCE_PILLARS: readonly IntelligencePillarDef[] = [
         availability: 'active',
         jyotishAliases: ['Footprint', 'Reach', '12x12 Matrix', 'HIM', 'Bhava Sambandha'],
       },
-    ],
-  },
-  {
-    id: 'structural',
-    label: 'Structural Intelligence',
-    subtitle: 'Chart balance, hubs, bottlenecks & resilience',
-    views: [
       {
         id: 'dominant-planetary-cores',
-        pillarId: 'structural',
-        categoryId: 'structural',
-        label: 'Structural Cores, Balance & Patterns',
-        title: 'Chart Structure, Cores & Authority Balance',
-        plainEnglish: 'Dominant basins, authority concentration, elements/modalities, angularity, sect, and emergent patterns',
+        pillarId: 'structure',
+        categoryId: 'structure',
+        label: 'Structural Patterns',
+        title: 'Chart Balance, Hubs & Structural Patterns',
+        plainEnglish:
+          'Dominant dispositor hubs, authority balance, elements/modalities, angularity, sect, and emergent patterns',
+        labPlainEnglish:
+          'Dominant basins, Herfindahl authority concentration, elements/modalities, angularity, sect, and emergent patterns',
         sliceKey: 'structural',
         rendererViewId: 'criticality',
         archetype: 'network',
         presetLens: 'cores',
         availability: 'active',
-        jyotishAliases: ['Final Dispositor', 'Core Hub', 'Structural Balance', 'Herfindahl', 'Topology', 'Patterns'],
+        jyotishAliases: [
+          'Final Dispositor',
+          'Core Hub',
+          'Structural Balance',
+          'Herfindahl',
+          'Topology',
+          'Patterns',
+        ],
       },
       {
         id: 'criticality-bottlenecks',
-        pillarId: 'structural',
-        categoryId: 'structural',
-        label: 'Bottlenecks, Backups & Resilience',
-        title: 'Criticality, Bottlenecks & Alternative Pathways',
-        plainEnglish: 'Single-point structural dependencies alongside disjoint backup pathways and multi-factor resilience',
+        pillarId: 'structure',
+        categoryId: 'structure',
+        label: 'Dependencies & Resilience',
+        title: 'Critical Dependencies, Backups & Resilience',
+        plainEnglish:
+          'Single-point structural dependencies alongside independent backup pathways and multi-factor resilience',
         sliceKey: 'structural',
         rendererViewId: 'criticality',
         archetype: 'network',
@@ -538,15 +684,16 @@ export const INTELLIGENCE_PILLARS: readonly IntelligencePillarDef[] = [
   {
     id: 'divisional',
     label: 'Divisional Intelligence',
-    subtitle: 'D1 birth chart vs Navamsa, Dashamsa & Vargas',
+    subtitle: 'D1 birth chart vs Navamsa, Dashamsa & divisional strength',
     views: [
       {
         id: 'cross-divisional-comparison',
         pillarId: 'divisional',
         categoryId: 'divisional',
-        label: 'D1 × D9 × D10 & Varga Matrix',
-        title: 'Cross-Divisional & Varga Comparison',
-        plainEnglish: 'Multi-harmonic chart overview comparing D1 natal promise against D9 Navamsa and D10 Dashamsa',
+        label: 'Divisional Comparison',
+        title: 'D1 × D9 × D10 & Varga Comparison',
+        plainEnglish:
+          'Multi-harmonic overview comparing D1 natal promise against D9 Navamsa and D10 Dashamsa',
         sliceKey: 'vargas',
         rendererViewId: 'vargas',
         archetype: 'matrix',
@@ -558,44 +705,62 @@ export const INTELLIGENCE_PILLARS: readonly IntelligencePillarDef[] = [
         id: 'reinforcement-contradictions',
         pillarId: 'divisional',
         categoryId: 'divisional',
-        label: 'Vargottama, Vimshopaka & Contrasts',
-        title: 'Divisional Reinforcement, Vargottama & Divergence',
-        plainEnglish: 'Planets showing Vargottama stability, Vimshopaka tiers, or divergent D1 vs D9 standing',
+        label: 'Reinforcement & Contrasts',
+        labLabel: 'Vargottama, Pushkara & CF05 Contrasts',
+        title: 'Divisional Reinforcement, Vargottama & Contrasts',
+        plainEnglish:
+          'Planets showing Vargottama stability, Pushkara support, Vimshopaka tiers, or divergent D1 vs D9 standing',
         sliceKey: 'conflicts',
         rendererViewId: 'conflicts',
         archetype: 'evidence_ledger',
         presetLens: 'divisional_conflicts',
         availability: 'active',
-        jyotishAliases: ['Vargottama', 'Vimshopaka', 'Cross-Divisional Divergence', 'D9 Support'],
+        jyotishAliases: [
+          'Vargottama',
+          'Pushkara',
+          'Vimshopaka',
+          'Cross-Divisional Divergence',
+          'D9 Support',
+          'CF05',
+        ],
       },
     ],
   },
   {
-    id: 'functional',
-    label: 'Functional Intelligence',
-    subtitle: 'House responsibilities & delivery capacity',
+    id: 'potential',
+    label: 'Chart Potential',
+    subtitle: 'Functional planet roles, promise vs delivery & expression routes',
     views: [
       {
         id: 'responsibility-matrix',
-        pillarId: 'functional',
-        categoryId: 'functional',
-        label: 'Roles & Potential vs. Deliverability',
-        title: 'Functional Responsibility & Deliverability Matrix',
-        plainEnglish: 'How house lordships and Karakattwa responsibilities translate from potential into delivery',
+        pillarId: 'potential',
+        categoryId: 'potential',
+        label: 'Functional Roles',
+        title: 'Functional Roles & Deliverability',
+        plainEnglish:
+          'How house lordships and natural significations translate from natal promise into reliable delivery',
         sliceKey: 'deliverability',
         rendererViewId: 'pathways',
         archetype: 'matrix',
         presetLens: 'responsibilities',
         availability: 'active',
-        jyotishAliases: ['Functional Benefic', 'Functional Malefic', 'Yogakaraka', 'Maraka', 'Promise vs Delivery'],
+        jyotishAliases: [
+          'Functional Benefic',
+          'Functional Malefic',
+          'Yogakaraka',
+          'Maraka',
+          'Promise vs Delivery',
+          'Potential & Deliverability',
+        ],
       },
       {
         id: 'functional-expression-pathways',
-        pillarId: 'functional',
-        categoryId: 'functional',
-        label: 'Expression Pathways & Prerequisites',
-        title: 'Expression Pathways, Prerequisites & Bottlenecks',
-        plainEnglish: 'Delivery routes linking house lords, dispositors, and KP cuspal gates with prerequisite checks',
+        pillarId: 'potential',
+        categoryId: 'potential',
+        label: 'Expression Pathways',
+        title: 'Expression Pathways & Prerequisites',
+        plainEnglish:
+          'Delivery routes linking house lords, dispositors, and KP cuspal gates with prerequisite checks',
         sliceKey: 'deliverability',
         rendererViewId: 'pathways',
         archetype: 'network',
@@ -606,29 +771,33 @@ export const INTELLIGENCE_PILLARS: readonly IntelligencePillarDef[] = [
   },
   {
     id: 'domains',
-    label: 'Life Domain Intelligence',
-    subtitle: 'All nine K08 domains plus constitutional vitality',
+    label: 'Life Domains',
+    subtitle: 'All nine life domains plus constitutional vitality',
+    labSubtitle: 'All nine K08 domains plus constitutional vitality',
     views: [
       {
         id: 'life-domain-overview',
         pillarId: 'domains',
         categoryId: 'domains',
-        label: 'All 9 Life Domains Matrix',
-        title: 'Life Domain Overview (All 9 K08 Domains)',
-        plainEnglish: 'Supporting signals and constraining pressures preserved side by side across all nine life domains',
+        label: 'All Life Domains',
+        title: 'All Life Domains Matrix',
+        labTitle: 'Life Domain Overview (All 9 K08 Domains)',
+        plainEnglish:
+          'Supporting pathways and constraining pressures preserved side by side across all nine life domains',
         sliceKey: 'domains',
         rendererViewId: 'domains',
         archetype: 'overview',
         availability: 'active',
-        jyotishAliases: ['Life Areas', 'Domain Matrix', 'Dharma Artha Kama Moksha', 'Personal Development'],
+        jyotishAliases: ['Life Areas', 'Domain Matrix', 'Dharma Artha Kama Moksha', 'Personal Development', 'K08'],
       },
       {
         id: 'wealth-matrix',
         pillarId: 'domains',
         categoryId: 'domains',
         label: 'Wealth & Resources',
-        title: 'Wealth & Resources Matrix',
-        plainEnglish: 'Liquidity, savings, income channels, and financial pressure points (Houses 2, 11, D2 & Jupiter)',
+        title: 'Wealth & Resources',
+        plainEnglish:
+          'Liquidity, savings, income channels, and financial pressure points (Houses 2, 11, D2 & Jupiter)',
         sliceKey: 'domains',
         rendererViewId: 'domains',
         archetype: 'domain_lens',
@@ -641,8 +810,9 @@ export const INTELLIGENCE_PILLARS: readonly IntelligencePillarDef[] = [
         pillarId: 'domains',
         categoryId: 'domains',
         label: 'Career & Vocation',
-        title: 'Career & Vocation Matrix',
-        plainEnglish: 'Profession, authority, execution pathways, and workplace responsibilities (House 10 & D10)',
+        title: 'Career & Vocation',
+        plainEnglish:
+          'Profession, authority, execution pathways, and workplace responsibilities (House 10 & D10)',
         sliceKey: 'domains',
         rendererViewId: 'domains',
         archetype: 'domain_lens',
@@ -655,8 +825,9 @@ export const INTELLIGENCE_PILLARS: readonly IntelligencePillarDef[] = [
         pillarId: 'domains',
         categoryId: 'domains',
         label: 'Relationships & Partnership',
-        title: 'Relationships & Partnership Matrix',
-        plainEnglish: 'Partnership reciprocity, marriage dynamics, and alignment expectations (House 7, Venus & D9)',
+        title: 'Relationships & Partnership',
+        plainEnglish:
+          'Partnership reciprocity, marriage dynamics, and alignment expectations (House 7, Venus & D9)',
         sliceKey: 'domains',
         rendererViewId: 'domains',
         archetype: 'domain_lens',
@@ -669,8 +840,9 @@ export const INTELLIGENCE_PILLARS: readonly IntelligencePillarDef[] = [
         pillarId: 'domains',
         categoryId: 'domains',
         label: 'Family & Roots',
-        title: 'Family, Roots & Lineage Matrix',
-        plainEnglish: 'Lineage bonds, household warmth, and emotional continuity (Houses 2, 4 & Moon/Venus)',
+        title: 'Family, Roots & Lineage',
+        plainEnglish:
+          'Lineage bonds, household warmth, and emotional continuity (Houses 2, 4 & Moon/Venus)',
         sliceKey: 'domains',
         rendererViewId: 'domains',
         archetype: 'domain_lens',
@@ -684,7 +856,8 @@ export const INTELLIGENCE_PILLARS: readonly IntelligencePillarDef[] = [
         categoryId: 'domains',
         label: 'Education & Learning',
         title: 'Education & Intellectual Depth',
-        plainEnglish: 'Study capacity, analytical discernment, and mentorship (Houses 4, 5, D24 & Mercury/Jupiter)',
+        plainEnglish:
+          'Study capacity, analytical discernment, and mentorship (Houses 4, 5, D24 & Mercury/Jupiter)',
         sliceKey: 'domains',
         rendererViewId: 'domains',
         archetype: 'domain_lens',
@@ -698,7 +871,8 @@ export const INTELLIGENCE_PILLARS: readonly IntelligencePillarDef[] = [
         categoryId: 'domains',
         label: 'Creativity & Expression',
         title: 'Creativity, Children & Expression',
-        plainEnglish: 'Creative transmission, speculative judgment, and progeny indicators (House 5, D7 & Jupiter)',
+        plainEnglish:
+          'Creative transmission, discernment, and progeny indicators (House 5, D7 & Jupiter)',
         sliceKey: 'domains',
         rendererViewId: 'domains',
         archetype: 'domain_lens',
@@ -710,9 +884,10 @@ export const INTELLIGENCE_PILLARS: readonly IntelligencePillarDef[] = [
         id: 'property-assets',
         pillarId: 'domains',
         categoryId: 'domains',
-        label: 'Residence, Relocation & Assets',
+        label: 'Residence & Assets',
         title: 'Residence, Relocation & Fixed Assets',
-        plainEnglish: 'Home stability, relocation pulls, and real estate anchors (Houses 4, 12, D4 & Mars)',
+        plainEnglish:
+          'Home stability, relocation pulls, and real estate anchors (Houses 4, 12, D4 & Mars)',
         sliceKey: 'domains',
         rendererViewId: 'domains',
         archetype: 'domain_lens',
@@ -725,8 +900,9 @@ export const INTELLIGENCE_PILLARS: readonly IntelligencePillarDef[] = [
         pillarId: 'domains',
         categoryId: 'domains',
         label: 'Social Reach & Standing',
-        title: 'Social Reach, Alliances & Public Standing',
-        plainEnglish: 'Network reach, collective visibility, and institutional leverage (Houses 11, 10 & Rahu/Saturn)',
+        title: 'Social Reach, Alliances & Standing',
+        plainEnglish:
+          'Network reach, collective visibility, and institutional trust (Houses 11, 10 & Rahu/Saturn)',
         sliceKey: 'domains',
         rendererViewId: 'domains',
         archetype: 'domain_lens',
@@ -738,9 +914,10 @@ export const INTELLIGENCE_PILLARS: readonly IntelligencePillarDef[] = [
         id: 'spirituality-transformation',
         pillarId: 'domains',
         categoryId: 'domains',
-        label: 'Spirituality & Inner Growth',
-        title: 'Contemplation, Purpose & Inner Transformation',
-        plainEnglish: 'Contemplative practice, dharma, solitude, and personal evolution (Houses 9, 12 & Ketu/Jupiter)',
+        label: 'Spirituality & Growth',
+        title: 'Contemplation, Purpose & Inner Growth',
+        plainEnglish:
+          'Contemplative practice, dharma, solitude, and personal evolution (Houses 9, 12 & Ketu/Jupiter)',
         sliceKey: 'domains',
         rendererViewId: 'domains',
         archetype: 'domain_lens',
@@ -752,123 +929,198 @@ export const INTELLIGENCE_PILLARS: readonly IntelligencePillarDef[] = [
         id: 'health-vitality',
         pillarId: 'domains',
         categoryId: 'domains',
-        label: 'Health & Vitality (Constitutional)',
+        label: 'Constitutional Vitality',
         title: 'Constitutional Vitality & Resilience (Non-Diagnostic)',
-        plainEnglish: 'Structural vitality indicators across Lagna, House 6 routines, House 8 resilience & Sun',
+        plainEnglish:
+          'Structural vitality indicators across Lagna, House 6 routines, House 8 resilience & Sun',
         sliceKey: 'domains',
         rendererViewId: 'domains',
         archetype: 'domain_lens',
         presetLens: 'health',
         availability: 'partial',
-        jyotishAliases: ['Arogya', 'Roga Bhava', 'Vitality', 'House 1', 'House 6', 'House 8'],
+        jyotishAliases: ['Arogya', 'Roga Bhava', 'Vitality', 'Health', 'House 1', 'House 6', 'House 8'],
       },
     ],
   },
   {
     id: 'timing',
     label: 'Timing Intelligence',
-    subtitle: 'T01–T08 multi-clock periods, convergence, candidate windows & evaluation',
+    subtitle: 'Dasha periods, sky transits, activation phases & timing windows',
+    labSubtitle: 'T01–T08 multi-clock periods, convergence, candidate windows & evaluation',
     views: [
       {
         id: 'current-period-overview',
         pillarId: 'timing',
         categoryId: 'timing',
-        label: 'T01–T03 Periods & Transits',
-        title: 'Active Period Stack, Conventions & Sky Transits',
-        plainEnglish: 'Multi-level Dasha periods, explicit year conventions, orb-bounded transits & Ashtakavarga bindings',
+        label: 'Periods & Transits',
+        labLabel: 'T01–T03 Periods & Transits',
+        title: 'Active Period Stack & Sky Transits',
+        plainEnglish:
+          'Multi-level Dasha cycles, year conventions, current Gochar transits & Ashtakavarga bindings',
         sliceKey: 'temporal',
         rendererViewId: 'verification',
         archetype: 'overview',
         availability: 'active',
-        jyotishAliases: ['Mahadasha', 'Antardasha', 'Pratyantardasha', 'Vimshottari', 'Gochar', 'Transits', 'BAV/SAV'],
+        jyotishAliases: [
+          'Mahadasha',
+          'Antardasha',
+          'Pratyantardasha',
+          'Vimshottari',
+          'Gochar',
+          'Transits',
+          'BAV/SAV',
+          'T01',
+          'T02',
+          'T03',
+        ],
       },
       {
         id: 'period-lord-deliverability',
         pillarId: 'timing',
         categoryId: 'timing',
-        label: 'T04–T05 Activation & Phases',
-        title: 'Period-Lord Activation, Dual Channels & Life Phases',
-        plainEnglish: 'Three-valued activation gates, dual-channel T_S/T_C trends & persistent emergent life phases',
+        label: 'Activation & Life Phases',
+        labLabel: 'T04–T05 Activation & Phases',
+        title: 'Period-Lord Activation & Life Phases',
+        plainEnglish:
+          'How active Dasha lords unlock natal promise, supporting vs challenging trends & multi-year phases',
+        labPlainEnglish:
+          'Three-valued activation gates, dual-channel T_S/T_C trends & persistent ELPR life phases',
         sliceKey: 'temporal',
         rendererViewId: 'pathways',
         archetype: 'entity_explorer',
         presetLens: 'period_lords',
         availability: 'active',
-        jyotishAliases: ['Dasha Lord', 'YTAP', 'DTAP', 'ELPR Phases', 'T_S / T_C', 'Natal Immutability'],
+        jyotishAliases: [
+          'Dasha Lord',
+          'YTAP',
+          'DTAP',
+          'ELPR Phases',
+          'T_S / T_C',
+          'T04',
+          'T05',
+          'Natal Immutability',
+        ],
       },
       {
         id: 'convergence-and-windows',
         pillarId: 'timing',
         categoryId: 'timing',
-        label: 'T06–T07 Convergence & Windows',
-        title: 'Multi-Method Convergence, Pursuit Calendar & Muhurta',
-        plainEnglish: 'LOMO/LOCO clock confirmation, blocked vs candidate windows, pursuit calendar & honest Muhurta disclosure',
+        label: 'Convergence & Windows',
+        labLabel: 'T06–T07 Convergence & Windows',
+        title: 'Multi-Method Convergence & Timing Windows',
+        plainEnglish:
+          'Multi-clock timing confirmation, blocked vs candidate windows, pursuit calendar & honest Muhurta notes',
+        labPlainEnglish:
+          'LOMO/LOCO clock confirmation, W_core vs W_envelope windows, pursuit calendar & Muhurta disclosure',
         sliceKey: 'temporal',
         rendererViewId: 'windows',
         archetype: 'overview',
         availability: 'active',
-        jyotishAliases: ['W_core', 'W_envelope', 'LOMO', 'LOCO', 'EPR/APR', 'Pursuit Calendar', 'Muhurta'],
+        jyotishAliases: [
+          'W_core',
+          'W_envelope',
+          'LOMO',
+          'LOCO',
+          'EPR/APR',
+          'Pursuit Calendar',
+          'Muhurta',
+          'T06',
+          'T07',
+        ],
       },
       {
         id: 'temporal-evaluation',
         pillarId: 'timing',
         categoryId: 'timing',
-        label: 'T08 Evaluation & Ledger',
-        title: 'Blind vs. Retrospective Evaluator & Sealed PAR Ledger',
-        plainEnglish: '8D uncertainty, three robust cores, historical anchors & immutable prospective audit records',
+        label: 'Timing Evaluation',
+        labLabel: 'T08 Evaluation & Ledger',
+        title: 'Timing Calibration & Life Anchors',
+        labTitle: 'Blind vs. Retrospective Evaluator & Sealed PAR Ledger',
+        plainEnglish:
+          'Uncertainty bounds, robust timing cores, life-event anchors & verifiable prospective notes',
+        labPlainEnglish:
+          '8D uncertainty, three robust cores, historical anchors & immutable prospective audit records',
         sliceKey: 'temporal',
         rendererViewId: 'verification',
         archetype: 'evidence_ledger',
         availability: 'active',
-        jyotishAliases: ['T08 Adjudication', 'Historical Anchors', 'Blind vs Retrospective', 'Prospective PAR'],
+        jyotishAliases: [
+          'T08 Adjudication',
+          'T08',
+          'PAR',
+          'Historical Anchors',
+          'Blind vs Retrospective',
+          'Prospective PAR',
+        ],
       },
     ],
   },
   {
-    id: 'evidence',
-    label: 'Evidence & Reliability',
-    subtitle: 'Conflicts, modifications & birth-data audit',
+    id: 'reliability',
+    label: 'Analytical Reliability',
+    subtitle: 'Conflicting influences, birth-data dependability & frame sensitivity',
     views: [
       {
         id: 'conflict-reconciliation',
-        pillarId: 'evidence',
-        categoryId: 'evidence',
-        label: 'Conflicts, Dual Channels & Modifications',
-        title: 'Conflict Reconciliation & Modification Ledger',
-        plainEnglish: 'Competing multi-system signals preserved side by side alongside I05/I06 modification trails',
+        pillarId: 'reliability',
+        categoryId: 'reliability',
+        label: 'Conflicting Influences',
+        title: 'Conflicting Influences & Mitigation Audit',
+        plainEnglish:
+          'Competing multi-system chart signals preserved side by side alongside classical cancellation and mitigation trails',
+        labPlainEnglish:
+          'Competing multi-system signals preserved side by side alongside I05/I06 modification trails',
         sliceKey: 'conflicts',
         rendererViewId: 'conflicts',
         archetype: 'evidence_ledger',
         availability: 'active',
-        jyotishAliases: ['Conflict Explorer', 'Reconciliation', 'Competing Signals', 'Neecha Bhanga', 'CF01', 'Dual Channel'],
+        jyotishAliases: [
+          'Conflict Explorer',
+          'Reconciliation',
+          'Competing Signals',
+          'Neecha Bhanga',
+          'CF01',
+          'I05',
+          'I06',
+          'Dual Channel',
+        ],
       },
       {
         id: 'birth-data-dependability',
-        pillarId: 'evidence',
-        categoryId: 'evidence',
-        label: 'Dependability, Robust Core & Sensitivity',
+        pillarId: 'reliability',
+        categoryId: 'reliability',
+        label: 'Dependability & Sensitivity',
         title: 'Birth-Data Dependability & Methodological Sensitivity',
-        plainEnglish: 'Dataset completeness, robust core stability, and sensitivity across house frames and cusp margins',
+        plainEnglish:
+          'Dataset completeness, robust core stability, and sensitivity across house frames and cusp margins',
         sliceKey: 'dependability',
         rendererViewId: 'dependability',
         archetype: 'evidence_ledger',
         availability: 'active',
-        jyotishAliases: ['Data Dependability', 'Provenance', 'Completeness', 'Robust Core', 'True vs Mean Node', 'Sensitivity'],
+        jyotishAliases: [
+          'Data Dependability',
+          'Provenance',
+          'Completeness',
+          'Robust Core',
+          'True vs Mean Node',
+          'Sensitivity',
+        ],
       },
     ],
   },
   {
-    id: 'workspace',
-    label: 'Analytical Workspace',
-    subtitle: 'Cross-entity comparison, traces & scenario testing',
+    id: 'tools',
+    label: 'Analytical Tools',
+    subtitle: 'Side-by-side comparison, finding traces & what-if scenarios',
     views: [
       {
         id: 'compare-entities',
-        pillarId: 'workspace',
-        categoryId: 'workspace',
-        label: 'Compare Entities & Frame Overlay',
-        title: 'Compare Entities & Perspective Overlay',
-        plainEnglish: 'Compare planets or houses side by side and overlay Whole-Sign, Sripati, and KP house lenses',
+        pillarId: 'tools',
+        categoryId: 'tools',
+        label: 'Compare & Overlay',
+        title: 'Compare Entities & Frame Overlay',
+        plainEnglish:
+          'Compare planets or houses side by side and overlay Whole-Sign, Sripati, and KP house lenses',
         sliceKey: 'planets',
         rendererViewId: 'planets',
         archetype: 'workspace_tool',
@@ -878,11 +1130,12 @@ export const INTELLIGENCE_PILLARS: readonly IntelligencePillarDef[] = [
       },
       {
         id: 'trace-analytical-findings',
-        pillarId: 'workspace',
-        categoryId: 'workspace',
-        label: 'Trace Findings & Saved Views',
-        title: 'Trace Analytical Findings & Saved Views',
-        plainEnglish: 'Filter chart factors to inspect evidence trails and manage quick workspace bookmarks',
+        pillarId: 'tools',
+        categoryId: 'tools',
+        label: 'Trace Findings',
+        title: 'Trace Findings & Saved Bookmarks',
+        plainEnglish:
+          'Filter chart factors to inspect evidence trails and manage quick workspace bookmarks',
         sliceKey: 'overview',
         rendererViewId: 'synthesis',
         archetype: 'workspace_tool',
@@ -892,11 +1145,12 @@ export const INTELLIGENCE_PILLARS: readonly IntelligencePillarDef[] = [
       },
       {
         id: 'structural-experiments',
-        pillarId: 'workspace',
-        categoryId: 'workspace',
-        label: 'What-If & Sensitivity Scenarios',
-        title: 'Structural Experiments & Sensitivity Scenarios',
-        plainEnglish: 'Stress-test strict vs comprehensive rules, alternative pathways, and structural resilience',
+        pillarId: 'tools',
+        categoryId: 'tools',
+        label: 'What-If Analysis',
+        title: 'What-If & Sensitivity Scenarios',
+        plainEnglish:
+          'Test strict vs comprehensive rule thresholds, alternative pathways, and structural resilience',
         sliceKey: 'structural',
         rendererViewId: 'criticality',
         archetype: 'workspace_tool',
@@ -908,8 +1162,9 @@ export const INTELLIGENCE_PILLARS: readonly IntelligencePillarDef[] = [
   },
   {
     id: 'laboratory',
-    label: 'Administrator Laboratory',
-    subtitle: 'Internal model calibration & OAR workbench',
+    label: 'Model Lab',
+    labLabel: 'Model Lab',
+    subtitle: 'Experimental model calibration, provider diffs & analytical diagnostics',
     adminOnly: true,
     views: [
       {
@@ -977,7 +1232,41 @@ export const INTELLIGENCE_PILLARS: readonly IntelligencePillarDef[] = [
 export const ALL_INTELLIGENCE_VIEWS: readonly IntelligenceViewDef[] =
   INTELLIGENCE_PILLARS.flatMap((p) => p.views);
 
-const LEGACY_VIEW_ROUTE_MAP: Readonly<
+export interface LegacyViewMigrationEntry {
+  legacyCategory: string;
+  legacyViewId: string;
+  canonicalModule: ChartIntelligenceCategoryId;
+  canonicalViewId: ChartIntelligenceViewId;
+  notes?: string;
+}
+
+/** Explicit migration table for IA03–IA05: Old Category/View -> Canonical 13+1 Module/Tab */
+export const LEGACY_TO_CANONICAL_MODULE_MAP: readonly LegacyViewMigrationEntry[] = [
+  { legacyCategory: 'ascendant', legacyViewId: 'ascendant-profile', canonicalModule: 'foundations', canonicalViewId: 'ascendant-profile' },
+  { legacyCategory: 'ascendant', legacyViewId: 'ascendant-health', canonicalModule: 'foundations', canonicalViewId: 'ascendant-health' },
+  { legacyCategory: 'ascendant', legacyViewId: 'kendra-trikona-architecture', canonicalModule: 'foundations', canonicalViewId: 'kendra-trikona-architecture' },
+  { legacyCategory: 'signs-nakshatras', legacyViewId: 'sign-occupancy-governance', canonicalModule: 'foundations', canonicalViewId: 'sign-occupancy-governance' },
+  { legacyCategory: 'signs-nakshatras', legacyViewId: 'nakshatra-distribution', canonicalModule: 'foundations', canonicalViewId: 'nakshatra-distribution' },
+  { legacyCategory: 'signs-nakshatras', legacyViewId: 'degree-boundary-analysis', canonicalModule: 'foundations', canonicalViewId: 'degree-boundary-analysis' },
+  { legacyCategory: 'yogas', legacyViewId: 'qualified-yoga-inventory', canonicalModule: 'yogas-doshas', canonicalViewId: 'qualified-yoga-inventory' },
+  { legacyCategory: 'yogas', legacyViewId: 'shared-yoga-mechanisms', canonicalModule: 'yogas-doshas', canonicalViewId: 'shared-yoga-mechanisms' },
+  { legacyCategory: 'doshas', legacyViewId: 'dosha-inventory', canonicalModule: 'yogas-doshas', canonicalViewId: 'dosha-inventory' },
+  { legacyCategory: 'doshas', legacyViewId: 'cancellation-mitigation', canonicalModule: 'yogas-doshas', canonicalViewId: 'cancellation-mitigation' },
+  { legacyCategory: 'relational', legacyViewId: 'planetary-relationship-matrix', canonicalModule: 'structure', canonicalViewId: 'planetary-relationship-matrix' },
+  { legacyCategory: 'relational', legacyViewId: 'dispositor-networks', canonicalModule: 'structure', canonicalViewId: 'dispositor-networks' },
+  { legacyCategory: 'relational', legacyViewId: 'influence-footprints', canonicalModule: 'structure', canonicalViewId: 'influence-footprints' },
+  { legacyCategory: 'structural', legacyViewId: 'dominant-planetary-cores', canonicalModule: 'structure', canonicalViewId: 'dominant-planetary-cores' },
+  { legacyCategory: 'structural', legacyViewId: 'criticality-bottlenecks', canonicalModule: 'structure', canonicalViewId: 'criticality-bottlenecks' },
+  { legacyCategory: 'functional', legacyViewId: 'responsibility-matrix', canonicalModule: 'potential', canonicalViewId: 'responsibility-matrix' },
+  { legacyCategory: 'functional', legacyViewId: 'functional-expression-pathways', canonicalModule: 'potential', canonicalViewId: 'functional-expression-pathways' },
+  { legacyCategory: 'evidence', legacyViewId: 'conflict-reconciliation', canonicalModule: 'reliability', canonicalViewId: 'conflict-reconciliation' },
+  { legacyCategory: 'evidence', legacyViewId: 'birth-data-dependability', canonicalModule: 'reliability', canonicalViewId: 'birth-data-dependability' },
+  { legacyCategory: 'workspace', legacyViewId: 'compare-entities', canonicalModule: 'tools', canonicalViewId: 'compare-entities' },
+  { legacyCategory: 'workspace', legacyViewId: 'trace-analytical-findings', canonicalModule: 'tools', canonicalViewId: 'trace-analytical-findings' },
+  { legacyCategory: 'workspace', legacyViewId: 'structural-experiments', canonicalModule: 'tools', canonicalViewId: 'structural-experiments' },
+];
+
+export const LEGACY_VIEW_ROUTE_MAP: Readonly<
   Record<string, { categoryId: ChartIntelligenceCategoryId; viewId: string }>
 > = {
   // Legacy DEV08-B 7-pillar slugs & explicit overview/birth-chart anchors
@@ -985,89 +1274,117 @@ const LEGACY_VIEW_ROUTE_MAP: Readonly<
   'birth-chart': { categoryId: 'birth-chart', viewId: 'birth-chart-full' },
   kundli: { categoryId: 'birth-chart', viewId: 'birth-chart-full' },
   synthesis: { categoryId: 'overview', viewId: 'chart-intelligence-overview' },
-  dependability: { categoryId: 'evidence', viewId: 'birth-data-dependability' },
+  dependability: { categoryId: 'reliability', viewId: 'birth-data-dependability' },
   planets: { categoryId: 'planets', viewId: 'planetary-comparison-matrix' },
-  ascendant: { categoryId: 'ascendant', viewId: 'ascendant-profile' },
+  ascendant: { categoryId: 'foundations', viewId: 'ascendant-profile' },
+  'signs-nakshatras': { categoryId: 'foundations', viewId: 'sign-occupancy-governance' },
   houses: { categoryId: 'houses', viewId: 'house-overview' },
   vargas: { categoryId: 'divisional', viewId: 'cross-divisional-comparison' },
-  dispositors: { categoryId: 'relational', viewId: 'dispositor-networks' },
-  criticality: { categoryId: 'structural', viewId: 'criticality-bottlenecks' },
-  'yogas-doshas': { categoryId: 'yogas', viewId: 'qualified-yoga-inventory' },
-  yogas_doshas: { categoryId: 'yogas', viewId: 'qualified-yoga-inventory' },
-  modifications: { categoryId: 'doshas', viewId: 'cancellation-mitigation' },
-  conflicts: { categoryId: 'evidence', viewId: 'conflict-reconciliation' },
-  convergence: { categoryId: 'evidence', viewId: 'conflict-reconciliation' },
-  pathways: { categoryId: 'functional', viewId: 'functional-expression-pathways' },
-  deliverability: { categoryId: 'functional', viewId: 'functional-expression-pathways' },
+  dispositors: { categoryId: 'structure', viewId: 'dispositor-networks' },
+  criticality: { categoryId: 'structure', viewId: 'criticality-bottlenecks' },
+  'yogas-doshas': { categoryId: 'yogas-doshas', viewId: 'qualified-yoga-inventory' },
+  yogas_doshas: { categoryId: 'yogas-doshas', viewId: 'qualified-yoga-inventory' },
+  yogas: { categoryId: 'yogas-doshas', viewId: 'qualified-yoga-inventory' },
+  doshas: { categoryId: 'yogas-doshas', viewId: 'dosha-inventory' },
+  modifications: { categoryId: 'yogas-doshas', viewId: 'cancellation-mitigation' },
+  conflicts: { categoryId: 'reliability', viewId: 'conflict-reconciliation' },
+  convergence: { categoryId: 'reliability', viewId: 'conflict-reconciliation' },
+  evidence: { categoryId: 'reliability', viewId: 'conflict-reconciliation' },
+  pathways: { categoryId: 'potential', viewId: 'functional-expression-pathways' },
+  deliverability: { categoryId: 'potential', viewId: 'functional-expression-pathways' },
+  functional: { categoryId: 'potential', viewId: 'responsibility-matrix' },
   domains: { categoryId: 'domains', viewId: 'life-domain-overview' },
   clocks: { categoryId: 'timing', viewId: 'current-period-overview' },
   temporal: { categoryId: 'timing', viewId: 'current-period-overview' },
   timing: { categoryId: 'timing', viewId: 'current-period-overview' },
   windows: { categoryId: 'timing', viewId: 'convergence-and-windows' },
   verification: { categoryId: 'timing', viewId: 'current-period-overview' },
+  workspace: { categoryId: 'tools', viewId: 'compare-entities' },
   sandbox: { categoryId: 'laboratory', viewId: 'experimental-model-comparison' },
   lab_models: { categoryId: 'laboratory', viewId: 'experimental-model-comparison' },
   refinements: { categoryId: 'laboratory', viewId: 'mathematical-refinement' },
   lab_refinements: { categoryId: 'laboratory', viewId: 'mathematical-refinement' },
 
   // Consolidated Phase-1 retired view slugs (100% backward-compatible redirects)
-  'natal-structural-signature': { categoryId: 'structural', viewId: 'dominant-planetary-cores' },
-  'chart-highlights-contrasts': { categoryId: 'evidence', viewId: 'conflict-reconciliation' },
-  'data-coverage-reliability': { categoryId: 'evidence', viewId: 'birth-data-dependability' },
-  'lagnesh-analysis': { categoryId: 'ascendant', viewId: 'ascendant-profile' },
-  'sun-moon-ascendant-comparison': { categoryId: 'ascendant', viewId: 'ascendant-profile' },
+  'natal-structural-signature': { categoryId: 'structure', viewId: 'dominant-planetary-cores' },
+  'chart-highlights-contrasts': { categoryId: 'reliability', viewId: 'conflict-reconciliation' },
+  'data-coverage-reliability': { categoryId: 'reliability', viewId: 'birth-data-dependability' },
+  'lagnesh-analysis': { categoryId: 'foundations', viewId: 'ascendant-profile' },
+  'sun-moon-ascendant-comparison': { categoryId: 'foundations', viewId: 'ascendant-profile' },
   'planetary-overview': { categoryId: 'planets', viewId: 'planetary-comparison-matrix' },
   'planetary-health-profiles': { categoryId: 'planets', viewId: 'planetary-comparison-matrix' },
   'strength-capacity-rankings': { categoryId: 'planets', viewId: 'planetary-comparison-matrix' },
   'planetary-resilience': { categoryId: 'planets', viewId: 'planetary-vulnerabilities' },
-  'functional-deliverability': { categoryId: 'functional', viewId: 'responsibility-matrix' },
+  'functional-deliverability': { categoryId: 'potential', viewId: 'responsibility-matrix' },
   'house-comparison-matrix': { categoryId: 'houses', viewId: 'house-overview' },
   'house-strength-profiles': { categoryId: 'houses', viewId: 'house-overview' },
   'house-vulnerability-profiles': { categoryId: 'houses', viewId: 'house-overview' },
-  'house-interconnection-matrix': { categoryId: 'relational', viewId: 'influence-footprints' },
-  'stellar-lord-dependencies': { categoryId: 'relational', viewId: 'dispositor-networks' },
-  'yoga-potency-integrity': { categoryId: 'yogas', viewId: 'qualified-yoga-inventory' },
-  'yoga-participant-analysis': { categoryId: 'yogas', viewId: 'qualified-yoga-inventory' },
-  'yoga-modifications': { categoryId: 'yogas', viewId: 'shared-yoga-mechanisms' },
+  'house-interconnection-matrix': { categoryId: 'structure', viewId: 'influence-footprints' },
+  'stellar-lord-dependencies': { categoryId: 'structure', viewId: 'dispositor-networks' },
+  'yoga-potency-integrity': { categoryId: 'yogas-doshas', viewId: 'qualified-yoga-inventory' },
+  'yoga-participant-analysis': { categoryId: 'yogas-doshas', viewId: 'qualified-yoga-inventory' },
+  'yoga-modifications': { categoryId: 'yogas-doshas', viewId: 'shared-yoga-mechanisms' },
   'yoga-activation': { categoryId: 'timing', viewId: 'period-lord-deliverability' },
-  'dosha-severity-integrity': { categoryId: 'doshas', viewId: 'dosha-inventory' },
-  'residual-constraints': { categoryId: 'doshas', viewId: 'cancellation-mitigation' },
+  'dosha-severity-integrity': { categoryId: 'yogas-doshas', viewId: 'dosha-inventory' },
+  'residual-constraints': { categoryId: 'yogas-doshas', viewId: 'cancellation-mitigation' },
   'dosha-activation': { categoryId: 'timing', viewId: 'period-lord-deliverability' },
-  'aspect-intelligence': { categoryId: 'relational', viewId: 'planetary-relationship-matrix' },
-  'dependency-chains': { categoryId: 'relational', viewId: 'dispositor-networks' },
-  'cross-house-relationships': { categoryId: 'relational', viewId: 'influence-footprints' },
-  'structural-authority': { categoryId: 'structural', viewId: 'dominant-planetary-cores' },
-  'dependency-concentration': { categoryId: 'structural', viewId: 'dominant-planetary-cores' },
-  'emergent-chart-patterns': { categoryId: 'structural', viewId: 'dominant-planetary-cores' },
-  'alternative-pathways': { categoryId: 'structural', viewId: 'criticality-bottlenecks' },
-  'structural-resilience': { categoryId: 'structural', viewId: 'criticality-bottlenecks' },
+  'aspect-intelligence': { categoryId: 'structure', viewId: 'planetary-relationship-matrix' },
+  'dependency-chains': { categoryId: 'structure', viewId: 'dispositor-networks' },
+  'cross-house-relationships': { categoryId: 'structure', viewId: 'influence-footprints' },
+  'structural-authority': { categoryId: 'structure', viewId: 'dominant-planetary-cores' },
+  'dependency-concentration': { categoryId: 'structure', viewId: 'dominant-planetary-cores' },
+  'emergent-chart-patterns': { categoryId: 'structure', viewId: 'dominant-planetary-cores' },
+  'alternative-pathways': { categoryId: 'structure', viewId: 'criticality-bottlenecks' },
+  'structural-resilience': { categoryId: 'structure', viewId: 'criticality-bottlenecks' },
   'divisional-overview': { categoryId: 'divisional', viewId: 'cross-divisional-comparison' },
   'planetary-divisional-profiles': { categoryId: 'divisional', viewId: 'cross-divisional-comparison' },
   'vargottama-dignity': { categoryId: 'divisional', viewId: 'reinforcement-contradictions' },
-  'potential-vs-deliverability': { categoryId: 'functional', viewId: 'responsibility-matrix' },
-  'prerequisites-limitations': { categoryId: 'functional', viewId: 'functional-expression-pathways' },
+  'potential-vs-deliverability': { categoryId: 'potential', viewId: 'responsibility-matrix' },
+  'prerequisites-limitations': { categoryId: 'potential', viewId: 'functional-expression-pathways' },
   'configuration-activation': { categoryId: 'timing', viewId: 'period-lord-deliverability' },
   'multi-clock-comparison': { categoryId: 'timing', viewId: 'convergence-and-windows' },
   'transit-relationships': { categoryId: 'timing', viewId: 'current-period-overview' },
   'temporal-windows': { categoryId: 'timing', viewId: 'convergence-and-windows' },
-  'supporting-constraining-evidence': { categoryId: 'evidence', viewId: 'conflict-reconciliation' },
-  'modification-ledger': { categoryId: 'evidence', viewId: 'conflict-reconciliation' },
-  'robust-natal-core': { categoryId: 'evidence', viewId: 'birth-data-dependability' },
-  'methodological-sensitivity': { categoryId: 'evidence', viewId: 'birth-data-dependability' },
-  'overlay-analytical-perspectives': { categoryId: 'workspace', viewId: 'compare-entities' },
-  'saved-workspaces': { categoryId: 'workspace', viewId: 'trace-analytical-findings' },
+  'supporting-constraining-evidence': { categoryId: 'reliability', viewId: 'conflict-reconciliation' },
+  'modification-ledger': { categoryId: 'reliability', viewId: 'conflict-reconciliation' },
+  'robust-natal-core': { categoryId: 'reliability', viewId: 'birth-data-dependability' },
+  'methodological-sensitivity': { categoryId: 'reliability', viewId: 'birth-data-dependability' },
+  'overlay-analytical-perspectives': { categoryId: 'tools', viewId: 'compare-entities' },
+  'saved-workspaces': { categoryId: 'tools', viewId: 'trace-analytical-findings' },
 };
 
-const LEGACY_PILLAR_ROUTE_MAP: Readonly<Record<string, ChartIntelligenceCategoryId>> = {
-  kundli: 'birth-chart',
-  entities: 'planets',
-  configurations: 'yogas',
-  deliverability: 'functional',
-  temporal: 'timing',
-  houses: 'houses',
-  'yogas & doshas': 'yogas',
-  dispositors: 'relational',
+export const LEGACY_PILLAR_ROUTE_MAP: Readonly<
+  Record<string, { categoryId: ChartIntelligenceCategoryId; defaultViewId?: ChartIntelligenceViewId }>
+> = {
+  // 7-pillar slugs
+  kundli: { categoryId: 'birth-chart', defaultViewId: 'birth-chart-full' },
+  entities: { categoryId: 'planets', defaultViewId: 'planetary-comparison-matrix' },
+  configurations: { categoryId: 'yogas-doshas', defaultViewId: 'qualified-yoga-inventory' },
+  deliverability: { categoryId: 'potential', defaultViewId: 'functional-expression-pathways' },
+  temporal: { categoryId: 'timing', defaultViewId: 'current-period-overview' },
+  houses: { categoryId: 'houses', defaultViewId: 'house-overview' },
+  'yogas & doshas': { categoryId: 'yogas-doshas', defaultViewId: 'qualified-yoga-inventory' },
+  dispositors: { categoryId: 'structure', defaultViewId: 'dispositor-networks' },
+  // 17-category retired slugs -> 13+1 canonical modules
+  ascendant: { categoryId: 'foundations', defaultViewId: 'ascendant-profile' },
+  'signs-nakshatras': { categoryId: 'foundations', defaultViewId: 'sign-occupancy-governance' },
+  yogas: { categoryId: 'yogas-doshas', defaultViewId: 'qualified-yoga-inventory' },
+  doshas: { categoryId: 'yogas-doshas', defaultViewId: 'dosha-inventory' },
+  relational: { categoryId: 'structure', defaultViewId: 'planetary-relationship-matrix' },
+  structural: { categoryId: 'structure', defaultViewId: 'dominant-planetary-cores' },
+  functional: { categoryId: 'potential', defaultViewId: 'responsibility-matrix' },
+  evidence: { categoryId: 'reliability', defaultViewId: 'conflict-reconciliation' },
+  workspace: { categoryId: 'tools', defaultViewId: 'compare-entities' },
 };
+
+export function isKnownIntelligenceCategorySlug(rawSlug: string | undefined): boolean {
+  const norm = String(rawSlug || '').trim().toLowerCase();
+  if (!norm) return false;
+  return (
+    INTELLIGENCE_PILLARS.some((p) => p.id === norm) ||
+    Boolean(LEGACY_PILLAR_ROUTE_MAP[norm])
+  );
+}
 
 export function resolvePillarAndView(
   pillarParam?: string,
@@ -1078,7 +1395,7 @@ export function resolvePillarAndView(
   const normPillar = String(pillarParam || '').trim().toLowerCase();
   const normView = String(viewParam || '').trim().toLowerCase();
 
-  // 1. Direct match on the 16 categories + destination slugs
+  // 1. Direct match on canonical 13+1 modules + destination slugs
   const directPillar = availablePillars.find((p) => p.id === normPillar);
   if (directPillar) {
     const exactView = directPillar.views.find((v) => v.id === normView);
@@ -1097,7 +1414,7 @@ export function resolvePillarAndView(
     return { pillar: directPillar, view: directPillar.views[0] };
   }
 
-  // 2. Match via legacy view ID (e.g. /overview/dependability, /entities/houses, /configurations/yogas-doshas)
+  // 2. Match via legacy view ID (e.g. /overview/dependability, /doshas/cancellation-mitigation)
   if (normView && LEGACY_VIEW_ROUTE_MAP[normView]) {
     const mapped = LEGACY_VIEW_ROUTE_MAP[normView];
     const targetPillar = availablePillars.find((p) => p.id === mapped.categoryId);
@@ -1108,7 +1425,7 @@ export function resolvePillarAndView(
     }
   }
 
-  // 3. Match any destination slug directly even if pillar param differed
+  // 3. Match any destination slug directly even if pillar param differed (e.g. /signs-nakshatras/nakshatra-distribution)
   if (normView) {
     for (const p of availablePillars) {
       const found = p.views.find((v) => v.id === normView);
@@ -1116,13 +1433,16 @@ export function resolvePillarAndView(
     }
   }
 
-  // 4. Fallback via legacy pillar name
+  // 4. Fallback via legacy pillar / 17-category slug (e.g. /signs-nakshatras -> foundations/sign-occupancy-governance)
   if (normPillar && LEGACY_PILLAR_ROUTE_MAP[normPillar]) {
-    const mappedCat = availablePillars.find(
-      (p) => p.id === LEGACY_PILLAR_ROUTE_MAP[normPillar]
-    );
+    const legacyTarget = LEGACY_PILLAR_ROUTE_MAP[normPillar];
+    const mappedCat = availablePillars.find((p) => p.id === legacyTarget.categoryId);
     if (mappedCat) {
-      return { pillar: mappedCat, view: mappedCat.views[0] };
+      const fallbackView =
+        (legacyTarget.defaultViewId &&
+          mappedCat.views.find((v) => v.id === legacyTarget.defaultViewId)) ||
+        mappedCat.views[0];
+      return { pillar: mappedCat, view: fallbackView };
     }
   }
 
@@ -1633,3 +1953,33 @@ export interface LabProviderDiffReportClient {
   } | null;
   limitations: string[];
 }
+
+export interface PanelRenderContext {
+  panelId: string;
+  boundEntityRef: string | null;
+  boundEntityLabel?: string;
+  boundEntityDetail?: string;
+  entityBindingMode: 'synced' | 'fixed' | 'dynamic';
+  isEntityPinned: boolean;
+  panelFilters?: Record<string, string | number | boolean | string[]>;
+  presetLens?: string;
+  onClearPanelFilters?: () => void;
+  onTogglePinEntity?: () => void;
+}
+
+export function normalizeDomainSlug(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const clean = raw.replace(/^domain:/i, '').trim().toLowerCase();
+  if (!clean) return null;
+  if (clean === 'relationship' || clean === 'relationships' || clean === 'marriage') {
+    return 'relationships';
+  }
+  if (clean === 'property' || clean === 'residence' || clean === 'home') {
+    return 'residence';
+  }
+  if (clean === 'social' || clean === 'social_influence' || clean === 'influence') {
+    return 'social_influence';
+  }
+  return clean;
+}
+

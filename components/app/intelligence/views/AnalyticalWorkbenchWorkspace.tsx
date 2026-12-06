@@ -39,6 +39,7 @@ import {
   type ChartIntelligencePillarId,
   type ChartIntelligenceViewId,
   type IntelligenceViewDef,
+  type PanelRenderContext,
 } from '../intelligenceTypes';
 import { BentoAccordion } from '../ui/BentoAccordion';
 import { SlidingSegmentedControl } from '../ui/SlidingSegmentedControl';
@@ -46,11 +47,14 @@ import {
   asArr,
   asNum,
   asRec,
+  boundHouseFromRef,
+  boundPlanetFromRef,
   CategoryQuickTabs,
   cleanRef,
   GRAHA_SYMBOLS,
   humanize,
   normalizeEntityRef,
+  PanelContextBar,
   type AnyRec,
 } from './sharedHelpers';
 
@@ -59,6 +63,7 @@ export interface AnalyticalWorkbenchWorkspaceProps {
   viewId: string;
   data: AnyRec;
   houseFrame: ChartIntelligenceHouseFrame;
+  panelContext?: PanelRenderContext;
   onInspectEntity: (ref: string) => void;
   onNavigateView: (pillar: ChartIntelligencePillarId, view: ChartIntelligenceViewId) => void;
 }
@@ -68,9 +73,9 @@ const WORKSPACE_TABS: Array<{
   view: ChartIntelligenceViewId;
   label: string;
 }> = [
-  { pillar: 'workspace', view: 'compare-entities', label: 'Compare & Overlays' },
-  { pillar: 'workspace', view: 'trace-analytical-findings', label: 'Trace & Bookmarks' },
-  { pillar: 'workspace', view: 'structural-experiments', label: 'Structural Experiments' },
+  { pillar: 'tools', view: 'compare-entities', label: 'Compare & Overlay' },
+  { pillar: 'tools', view: 'trace-analytical-findings', label: 'Trace Findings' },
+  { pillar: 'tools', view: 'structural-experiments', label: 'What-If Analysis' },
 ];
 
 interface LocalWorkspaceBookmark {
@@ -91,6 +96,7 @@ const HOUSE_NUMBERS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] as const;
 export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspaceProps> = ({
   destination,
   houseFrame,
+  panelContext,
   onInspectEntity,
   onNavigateView,
 }) => {
@@ -108,7 +114,10 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
     clearComparedEntities,
   } = useIntelligence();
 
-  // Compare Entities state (hydrates from shared comparedEntities if pinned)
+  const boundPlanet = boundPlanetFromRef(panelContext?.boundEntityRef);
+  const boundHouse = boundHouseFromRef(panelContext?.boundEntityRef);
+
+  // Compare Entities state (hydrates from panel binding or shared comparedEntities if pinned)
   const pinnedPlanets = useMemo(
     () =>
       comparedEntities
@@ -125,12 +134,33 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
   );
 
   const [compareKind, setCompareKind] = useState<'planets' | 'houses'>(() =>
-    pinnedHouses.length >= 2 && pinnedPlanets.length === 0 ? 'houses' : 'planets'
+    boundHouse !== null
+      ? 'houses'
+      : boundPlanet
+      ? 'planets'
+      : pinnedHouses.length >= 2 && pinnedPlanets.length === 0
+      ? 'houses'
+      : 'planets'
   );
-  const [leftPlanet, setLeftPlanet] = useState<string>(() => pinnedPlanets[0] || 'Sun');
+  const [leftPlanet, setLeftPlanet] = useState<string>(
+    () => boundPlanet || pinnedPlanets[0] || 'Sun'
+  );
   const [rightPlanet, setRightPlanet] = useState<string>(() => pinnedPlanets[1] || 'Saturn');
-  const [leftHouse, setLeftHouse] = useState<string>(() => pinnedHouses[0] || '1');
+  const [leftHouse, setLeftHouse] = useState<string>(
+    () => (boundHouse !== null ? String(boundHouse) : pinnedHouses[0] || '1')
+  );
   const [rightHouse, setRightHouse] = useState<string>(() => pinnedHouses[1] || '10');
+
+  const bindingSyncKey = `${activeProfileId || ''}|${targetDate}|${houseFrame}|${panelContext?.panelId || ''}|${boundPlanet || ''}|${boundHouse ?? ''}`;
+  useEffect(() => {
+    if (boundPlanet) {
+      setCompareKind('planets');
+      setLeftPlanet(boundPlanet);
+    } else if (boundHouse !== null) {
+      setCompareKind('houses');
+      setLeftHouse(String(boundHouse));
+    }
+  }, [bindingSyncKey, boundHouse, boundPlanet]);
 
   // Trace Findings state
   const [traceFilterKind, setTraceFilterKind] = useState<'all' | 'planets' | 'houses' | 'configs' | 'conflicts'>('all');
@@ -193,6 +223,23 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
   const planetaryResps = useMemo(
     () => asArr(delivData.planetaryResponsibilities),
     [delivData.planetaryResponsibilities]
+  );
+
+  const isPinned = Boolean(panelContext?.isEntityPinned && panelContext?.boundEntityRef);
+  const panelContextBar = (
+    <PanelContextBar
+      panelContext={panelContext}
+      currentEntityRef={compareKind === 'planets' ? `planet:${leftPlanet}` : `house:${leftHouse}`}
+      onResetToBound={() => {
+        if (boundPlanet) {
+          setCompareKind('planets');
+          setLeftPlanet(boundPlanet);
+        } else if (boundHouse !== null) {
+          setCompareKind('houses');
+          setLeftHouse(String(boundHouse));
+        }
+      }}
+    />
   );
 
   const quickNav = (
@@ -329,6 +376,7 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
     return (
       <div className="ci-cq min-w-0 space-y-5">
         {quickNav}
+        {panelContextBar}
 
         <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] ci-cq-card-pad space-y-4 text-xs">
           <div className="ci-cq-split-header">
@@ -404,9 +452,11 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
           <div className="ci-cq-grid-2-list gap-3">
             <CustomSelect
               value={compareKind === 'planets' ? leftPlanet : leftHouse}
-              onChange={(val) =>
-                compareKind === 'planets' ? setLeftPlanet(val) : setLeftHouse(val)
-              }
+              onChange={(val) => {
+                if (isPinned) return;
+                if (compareKind === 'planets') setLeftPlanet(val);
+                else setLeftHouse(val);
+              }}
               options={compareKind === 'planets' ? planetOptions : houseOptions}
               ariaLabel="Select first entity to compare"
               size="sm"
@@ -1052,6 +1102,7 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
     return (
       <div className="ci-cq min-w-0 space-y-5">
         {quickNav}
+        {panelContextBar}
 
         {/* Top Switchers: House Frame Overlay & Yoga Filter */}
         <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] ci-cq-card-pad space-y-5 text-xs">
@@ -1593,6 +1644,7 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
   return (
     <div className="ci-cq min-w-0 space-y-5">
       {quickNav}
+      {panelContextBar}
 
       <AvailabilityStateBanner
         state="deferred"

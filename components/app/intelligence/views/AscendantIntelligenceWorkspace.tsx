@@ -29,16 +29,21 @@ import {
   type ChartIntelligencePillarId,
   type ChartIntelligenceViewId,
   type IntelligenceViewDef,
+  type PanelRenderContext,
 } from '../intelligenceTypes';
 import {
   asArr,
   asNum,
   asRec,
+  boundHouseFromRef,
+  boundPlanetFromRef,
   CategoryQuickTabs,
+  getFoundationsTabs,
   getSignMeta,
   GRAHA_SYMBOLS,
   humanize,
   JyotishTerm,
+  PanelContextBar,
   type AnyRec,
 } from './sharedHelpers';
 
@@ -47,33 +52,84 @@ export interface AscendantIntelligenceWorkspaceProps {
   data: AnyRec;
   houseFrame: ChartIntelligenceHouseFrame;
   isLabMode?: boolean;
+  panelContext?: PanelRenderContext;
   onInspectEntity: (ref: string) => void;
   onNavigateView: (pillar: ChartIntelligencePillarId, view: ChartIntelligenceViewId) => void;
 }
-
-const ASCENDANT_TABS: Array<{
-  pillar: ChartIntelligencePillarId;
-  view: ChartIntelligenceViewId;
-  label: string;
-}> = [
-  { pillar: 'ascendant', view: 'ascendant-profile', label: 'Ascendant & Lagnesh' },
-  { pillar: 'ascendant', view: 'ascendant-health', label: 'Ascendant Health (8D AHI)' },
-  { pillar: 'ascendant', view: 'kendra-trikona-architecture', label: 'Kendra & Trikona' },
-];
 
 export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorkspaceProps> = ({
   destination,
   data,
   houseFrame,
   isLabMode,
+  panelContext,
   onInspectEntity,
   onNavigateView,
 }) => {
   const activeDestId = destination?.id || 'ascendant-profile';
-  const { getCachedSlice, loadSlice } = useIntelligence();
-  const [selectedPillarHouse, setSelectedPillarHouse] = useState<number>(1);
+  const { activeProfileId, targetDate, getCachedSlice, loadSlice } = useIntelligence();
+
+  const boundPlanet = boundPlanetFromRef(panelContext?.boundEntityRef);
+  const boundHouse = boundHouseFromRef(panelContext?.boundEntityRef);
+  const resolvedBoundPillar =
+    boundHouse && [1, 4, 5, 7, 9, 10].includes(boundHouse) ? boundHouse : null;
+  const resolvedBoundTriad: 'udaya' | 'chandra' | 'surya' | null =
+    boundPlanet === 'Sun'
+      ? 'surya'
+      : boundPlanet === 'Moon'
+      ? 'chandra'
+      : boundHouse === 1 || panelContext?.boundEntityRef === 'ascendant:Ascendant'
+      ? 'udaya'
+      : null;
+
+  const [selectedPillarHouse, setSelectedPillarHouse] = useState<number>(
+    () => resolvedBoundPillar ?? 1
+  );
   const [selectedAhiAxisId, setSelectedAhiAxisId] = useState<string>('AH-D01');
-  const [activeTriadRef, setActiveTriadRef] = useState<'udaya' | 'chandra' | 'surya'>('udaya');
+  const [activeTriadRef, setActiveTriadRef] = useState<'udaya' | 'chandra' | 'surya'>(
+    () => resolvedBoundTriad ?? 'udaya'
+  );
+
+  const bindingSyncKey = `${activeProfileId || ''}|${targetDate}|${houseFrame}|${panelContext?.panelId || ''}|${resolvedBoundPillar ?? ''}|${resolvedBoundTriad ?? ''}`;
+  useEffect(() => {
+    if (resolvedBoundPillar !== null) {
+      setSelectedPillarHouse(resolvedBoundPillar);
+    }
+    if (resolvedBoundTriad !== null) {
+      setActiveTriadRef(resolvedBoundTriad);
+    }
+  }, [bindingSyncKey, resolvedBoundPillar, resolvedBoundTriad]);
+
+  const isPinned = Boolean(panelContext?.isEntityPinned && panelContext?.boundEntityRef);
+  const selectPillarHouseGuarded = (hNum: number) => {
+    if (isPinned && resolvedBoundPillar !== null && hNum !== resolvedBoundPillar) return;
+    setSelectedPillarHouse(hNum);
+  };
+  const selectTriadGuarded = (triadKey: 'udaya' | 'chandra' | 'surya') => {
+    if (isPinned && resolvedBoundTriad !== null && triadKey !== resolvedBoundTriad) return;
+    setActiveTriadRef(triadKey);
+  };
+
+  const panelContextBar = (
+    <PanelContextBar
+      panelContext={panelContext}
+      currentEntityRef={
+        activeDestId === 'sun-moon-ascendant-comparison'
+          ? activeTriadRef === 'surya'
+            ? 'planet:Sun'
+            : activeTriadRef === 'chandra'
+            ? 'planet:Moon'
+            : 'ascendant:Ascendant'
+          : resolvedBoundPillar !== null
+          ? `house:${selectedPillarHouse}`
+          : undefined
+      }
+      onResetToBound={() => {
+        if (resolvedBoundPillar !== null) setSelectedPillarHouse(resolvedBoundPillar);
+        if (resolvedBoundTriad !== null) setActiveTriadRef(resolvedBoundTriad);
+      }}
+    />
+  );
 
   const needsAscSlice = activeDestId === 'sun-moon-ascendant-comparison';
   const needsPlanetsSlice =
@@ -455,7 +511,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
 
   const quickNav = (
     <CategoryQuickTabs
-      items={ASCENDANT_TABS}
+      items={getFoundationsTabs(isLabMode)}
       activeViewId={activeDestId}
       onNavigateView={onNavigateView}
     />
@@ -682,6 +738,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
     return (
       <div className="ci-cq min-w-0 space-y-5">
         {quickNav}
+        {panelContextBar}
         <div className="rounded-2xl border border-[#DED6C8] bg-[#EBE5DA]/60 px-4 py-3 ci-cq-split-header text-xs text-[#716B60]">
           <p className="ci-cq-split-header-main max-w-3xl">
             <strong className="font-semibold text-[#302E29]">
@@ -697,7 +754,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
               layout="scroll"
               ariaLabel="Reference frame selection"
               activeId={activeTriadRef}
-              onChange={(id) => setActiveTriadRef(id as 'udaya' | 'chandra' | 'surya')}
+              onChange={(id) => selectTriadGuarded(id as 'udaya' | 'chandra' | 'surya')}
               items={[
                 { id: 'udaya', label: 'Udaya Lagna' },
                 { id: 'chandra', label: 'Chandra Lagna' },
@@ -715,7 +772,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
                 key={item.entityRef}
                 type="button"
                 onClick={() => {
-                  setActiveTriadRef(item.key);
+                  selectTriadGuarded(item.key);
                   onInspectEntity(item.entityRef);
                 }}
                 className={`rounded-3xl border p-5 text-left transition-[border-color,background-color] duration-150 cursor-pointer flex flex-col justify-between gap-3 ${
@@ -818,6 +875,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
     return (
       <div className="ci-cq min-w-0 space-y-5">
         {quickNav}
+        {panelContextBar}
         {heroAndGlanceBento}
 
         <div className="space-y-5">
@@ -975,6 +1033,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
     return (
       <div className="ci-cq min-w-0 space-y-5">
         {quickNav}
+        {panelContextBar}
 
         <div className="rounded-2xl border border-[#DED6C8] bg-[#EBE5DA]/60 px-4 py-3 text-xs text-[#716B60]">
           <strong className="font-semibold text-[#302E29]">
@@ -993,7 +1052,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
               <button
                 key={hNum}
                 type="button"
-                onClick={() => setSelectedPillarHouse(hNum)}
+                onClick={() => selectPillarHouseGuarded(hNum)}
                 className={`rounded-2xl border p-3.5 text-left transition-[border-color,background-color,color] duration-150 cursor-pointer space-y-1.5 ${
                   selected
                     ? 'border-[#25221E] bg-[#25221E] text-[#F4EFE6]'
@@ -1028,7 +1087,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
             defaultSelectedHouse={activePillar ? Number(activePillar.houseNumber) : selectedPillarHouse}
             onSelectHouse={(hn) => {
               if ([1, 4, 5, 7, 9, 10].includes(hn)) {
-                setSelectedPillarHouse(hn);
+                selectPillarHouseGuarded(hn);
               } else {
                 onInspectEntity(`house:${hn}`);
               }
@@ -1188,6 +1247,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
     return (
       <div className="ci-cq min-w-0 space-y-5">
         {quickNav}
+        {panelContextBar}
 
         {/* Warm Obsidian Health Telemetry Anchor */}
         <section className="rounded-3xl bg-gradient-to-br from-[#25221E] to-[#2F2B26] ci-cq-card-pad text-[#F4EFE6] space-y-4 border border-[#3D3830]">
@@ -1580,6 +1640,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
   return (
     <div className="ci-cq min-w-0 space-y-5">
       {quickNav}
+      {panelContextBar}
       {heroAndGlanceBento}
 
       <div className="space-y-5">
@@ -1601,7 +1662,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
             defaultSelectedHouse={selectedPillarHouse}
             onSelectHouse={(hn) => {
               if ([1, 4, 5, 7, 9, 10].includes(hn)) {
-                setSelectedPillarHouse(hn);
+                selectPillarHouseGuarded(hn);
               } else {
                 onInspectEntity(`house:${hn}`);
               }
@@ -1626,7 +1687,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
               </div>
               <button
                 type="button"
-                onClick={() => onNavigateView('ascendant', 'kendra-trikona-architecture')}
+                onClick={() => onNavigateView('foundations', 'kendra-trikona-architecture')}
                 className="text-xs font-bold text-[#8B6D34] hover:text-[#3D3830] whitespace-nowrap cursor-pointer"
               >
                 Full Pillar View →
@@ -1644,7 +1705,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
                     <button
                       key={hNum}
                       type="button"
-                      onClick={() => setSelectedPillarHouse(hNum)}
+                      onClick={() => selectPillarHouseGuarded(hNum)}
                       className={`rounded-2xl border p-3 text-left transition-[border-color,background-color,color] duration-150 cursor-pointer space-y-1 ${
                         selected
                           ? 'border-[#25221E] bg-[#25221E] text-[#F4EFE6]'
@@ -1737,7 +1798,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
               </div>
               <button
                 type="button"
-                onClick={() => onNavigateView('signs-nakshatras', 'signs-overview')}
+                onClick={() => onNavigateView('foundations', 'sign-occupancy-governance')}
                 className="text-xs font-bold text-[#A68B5E] hover:text-[#302E29] cursor-pointer"
               >
                 Elements &amp; Modalities →
@@ -2045,10 +2106,10 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
             </span>
             <button
               type="button"
-              onClick={() => onNavigateView('ascendant', 'ascendant-health')}
+              onClick={() => onNavigateView('foundations', 'ascendant-health')}
               className="min-h-[38px] whitespace-nowrap shrink-0 rounded-xl bg-[#25221E] px-3.5 py-1.5 font-extrabold text-[#F4EFE6] hover:bg-[#38332C] transition-[background-color] duration-150 cursor-pointer"
             >
-              Open 8D Ascendant Health →
+              {isLabMode ? 'Open 8D Ascendant Health →' : 'Open Ascendant Health →'}
             </button>
           </div>
         </div>

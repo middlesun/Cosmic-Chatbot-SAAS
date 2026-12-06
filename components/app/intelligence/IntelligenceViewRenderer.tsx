@@ -28,6 +28,7 @@ import {
   type EpistemicEnvelopeClient,
   type IntelligenceViewDef,
   type LegacyIntelligenceRendererViewId,
+  type PanelRenderContext,
 } from './intelligenceTypes';
 
 type AnyRec = Record<string, unknown>;
@@ -46,6 +47,7 @@ export interface IntelligenceViewRendererProps {
   bridge: BridgeProvenanceClient | null;
   houseFrame: ChartIntelligenceHouseFrame;
   isLabMode?: boolean;
+  panelContext?: PanelRenderContext;
   onInspectEntity: (entityRef: string) => void;
   onNavigateView: (pillar: ChartIntelligencePillarId, view: ChartIntelligenceViewId) => void;
 }
@@ -59,6 +61,7 @@ const IntelligenceViewRenderer: React.FC<IntelligenceViewRendererProps> = ({
   bridge,
   houseFrame,
   isLabMode,
+  panelContext,
   onInspectEntity,
   onNavigateView,
 }) => {
@@ -81,24 +84,34 @@ const IntelligenceViewRenderer: React.FC<IntelligenceViewRendererProps> = ({
   const categoryId = destination?.categoryId;
   const destId = destination?.id;
 
-  // Phase 5 category precedence FIRST (before legacy sliceKey/viewId fallbacks)
+  // Canonical 13+1 module precedence FIRST (plus backward-compatible legacy category aliases)
   const isLab = categoryId === 'laboratory' || viewId === 'sandbox' || viewId === 'refinements';
-  const isWorkspace = !isLab && categoryId === 'workspace';
-  const isFunctional = !isLab && !isWorkspace && (categoryId === 'functional' || viewId === 'pathways');
-  const isDomains = !isLab && !isWorkspace && !isFunctional && (categoryId === 'domains' || viewId === 'domains');
+  const isWorkspace = !isLab && (categoryId === 'tools' || categoryId === 'workspace');
+  const isFunctional =
+    !isLab &&
+    !isWorkspace &&
+    (categoryId === 'potential' || categoryId === 'functional' || viewId === 'pathways');
+  const isDomains =
+    !isLab && !isWorkspace && !isFunctional && (categoryId === 'domains' || viewId === 'domains');
   const isTiming =
     !isLab &&
     !isWorkspace &&
     !isFunctional &&
     !isDomains &&
-    (categoryId === 'timing' || viewId === 'clocks' || viewId === 'windows' || viewId === 'verification');
+    (categoryId === 'timing' ||
+      viewId === 'clocks' ||
+      viewId === 'windows' ||
+      viewId === 'verification');
   const isEvidence =
     !isLab &&
     !isWorkspace &&
     !isFunctional &&
     !isDomains &&
     !isTiming &&
-    (categoryId === 'evidence' || viewId === 'conflicts' || viewId === 'dependability');
+    (categoryId === 'reliability' ||
+      categoryId === 'evidence' ||
+      viewId === 'conflicts' ||
+      viewId === 'dependability');
 
   const isRelationalOrStructural =
     !isLab &&
@@ -107,7 +120,8 @@ const IntelligenceViewRenderer: React.FC<IntelligenceViewRendererProps> = ({
     !isDomains &&
     !isTiming &&
     !isEvidence &&
-    (categoryId === 'relational' ||
+    (categoryId === 'structure' ||
+      categoryId === 'relational' ||
       categoryId === 'structural' ||
       destId === 'house-interconnection-matrix' ||
       destId === 'stellar-lord-dependencies' ||
@@ -122,7 +136,11 @@ const IntelligenceViewRenderer: React.FC<IntelligenceViewRendererProps> = ({
     !isTiming &&
     !isEvidence &&
     !isRelationalOrStructural &&
-    categoryId === 'signs-nakshatras';
+    (categoryId === 'signs-nakshatras' ||
+      (categoryId === 'foundations' &&
+        (destId === 'sign-occupancy-governance' ||
+          destId === 'nakshatra-distribution' ||
+          destId === 'degree-boundary-analysis')));
   const isAscendant =
     !isLab &&
     !isWorkspace &&
@@ -132,7 +150,7 @@ const IntelligenceViewRenderer: React.FC<IntelligenceViewRendererProps> = ({
     !isEvidence &&
     !isRelationalOrStructural &&
     !isSignsNakshatras &&
-    (categoryId === 'ascendant' || viewId === 'ascendant');
+    (categoryId === 'foundations' || categoryId === 'ascendant' || viewId === 'ascendant');
   const isDivisional =
     !isLab &&
     !isWorkspace &&
@@ -155,7 +173,11 @@ const IntelligenceViewRenderer: React.FC<IntelligenceViewRendererProps> = ({
     !isSignsNakshatras &&
     !isAscendant &&
     !isDivisional &&
-    (categoryId === 'yogas' || categoryId === 'doshas' || viewId === 'yogas-doshas' || viewId === 'modifications');
+    (categoryId === 'yogas-doshas' ||
+      categoryId === 'yogas' ||
+      categoryId === 'doshas' ||
+      viewId === 'yogas-doshas' ||
+      viewId === 'modifications');
   const isHouses =
     !isLab &&
     !isWorkspace &&
@@ -182,7 +204,7 @@ const IntelligenceViewRenderer: React.FC<IntelligenceViewRendererProps> = ({
     !isDivisional &&
     !isYogaDosha &&
     !isHouses &&
-    viewId === 'planets';
+    (categoryId === 'planets' || viewId === 'planets');
   const isOverviewOrAudit =
     !isLab &&
     !isWorkspace &&
@@ -252,6 +274,7 @@ const IntelligenceViewRenderer: React.FC<IntelligenceViewRendererProps> = ({
           viewId={viewId}
           data={data}
           houseFrame={houseFrame}
+          panelContext={panelContext}
           onInspectEntity={onInspectEntity}
           onNavigateView={onNavigateView}
         />
@@ -262,6 +285,7 @@ const IntelligenceViewRenderer: React.FC<IntelligenceViewRendererProps> = ({
           destination={destination}
           viewId={viewId}
           data={data}
+          panelContext={panelContext}
           onInspectEntity={onInspectEntity}
           onNavigateView={onNavigateView}
         />
@@ -272,6 +296,7 @@ const IntelligenceViewRenderer: React.FC<IntelligenceViewRendererProps> = ({
           destination={destination}
           viewId={viewId}
           data={data}
+          panelContext={panelContext}
           onInspectEntity={onInspectEntity}
           onNavigateView={onNavigateView}
         />
@@ -282,6 +307,7 @@ const IntelligenceViewRenderer: React.FC<IntelligenceViewRendererProps> = ({
           destination={destination}
           viewId={viewId}
           data={data}
+          panelContext={panelContext}
           onInspectEntity={onInspectEntity}
           onNavigateView={onNavigateView}
         />
@@ -293,6 +319,7 @@ const IntelligenceViewRenderer: React.FC<IntelligenceViewRendererProps> = ({
           viewId={viewId}
           data={data}
           bridge={bridge}
+          panelContext={panelContext}
           onInspectEntity={onInspectEntity}
           onNavigateView={onNavigateView}
         />
@@ -303,6 +330,7 @@ const IntelligenceViewRenderer: React.FC<IntelligenceViewRendererProps> = ({
           destination={destination}
           viewId={viewId}
           data={data}
+          panelContext={panelContext}
           onInspectEntity={onInspectEntity}
           onNavigateView={onNavigateView}
         />
@@ -312,6 +340,7 @@ const IntelligenceViewRenderer: React.FC<IntelligenceViewRendererProps> = ({
         <SignsNakshatrasWorkspace
           destination={destination}
           data={data}
+          panelContext={panelContext}
           onInspectEntity={onInspectEntity}
           onNavigateView={onNavigateView}
         />
@@ -323,6 +352,7 @@ const IntelligenceViewRenderer: React.FC<IntelligenceViewRendererProps> = ({
           data={data}
           houseFrame={houseFrame}
           isLabMode={isLabMode}
+          panelContext={panelContext}
           onInspectEntity={onInspectEntity}
           onNavigateView={onNavigateView}
         />
@@ -332,6 +362,7 @@ const IntelligenceViewRenderer: React.FC<IntelligenceViewRendererProps> = ({
         <DivisionalIntelligenceWorkspace
           destination={destination}
           data={data}
+          panelContext={panelContext}
           onInspectEntity={onInspectEntity}
           onNavigateView={onNavigateView}
         />
@@ -343,6 +374,7 @@ const IntelligenceViewRenderer: React.FC<IntelligenceViewRendererProps> = ({
           viewId={viewId}
           data={data}
           isLabMode={isLabMode}
+          panelContext={panelContext}
           onInspectEntity={onInspectEntity}
           onNavigateView={onNavigateView}
         />
@@ -354,6 +386,7 @@ const IntelligenceViewRenderer: React.FC<IntelligenceViewRendererProps> = ({
           data={data}
           houseFrame={houseFrame}
           isLabMode={isLabMode}
+          panelContext={panelContext}
           onInspectEntity={onInspectEntity}
           onNavigateView={onNavigateView}
         />
@@ -365,6 +398,7 @@ const IntelligenceViewRenderer: React.FC<IntelligenceViewRendererProps> = ({
           data={data}
           houseFrame={houseFrame}
           isLabMode={isLabMode}
+          panelContext={panelContext}
           onInspectEntity={onInspectEntity}
           onNavigateView={onNavigateView}
         />
@@ -377,6 +411,7 @@ const IntelligenceViewRenderer: React.FC<IntelligenceViewRendererProps> = ({
           data={data}
           bridge={bridge}
           isLabMode={isLabMode}
+          panelContext={panelContext}
           onInspectEntity={onInspectEntity}
           onNavigateView={onNavigateView}
         />
