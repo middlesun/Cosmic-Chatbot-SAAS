@@ -914,6 +914,12 @@ export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWor
           key={`single-chart-${defaultInitialVarga}`}
           initialVedicTab="chart"
           initialVargaCode={defaultInitialVarga}
+          hostContext="divisional"
+          onNavigateIntelligence={(pillar, view, opts) => {
+            setDivisionalViewMode('matrix');
+            onNavigateView(pillar, view);
+            if (opts?.entityRef) onInspectEntity(opts.entityRef);
+          }}
         />
       </div>
     );
@@ -929,6 +935,12 @@ export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWor
           key="all-16"
           initialVedicTab="vargas"
           initialVargaCode="ALL"
+          hostContext="divisional"
+          onNavigateIntelligence={(pillar, view, opts) => {
+            setDivisionalViewMode('matrix');
+            onNavigateView(pillar, view);
+            if (opts?.entityRef) onInspectEntity(opts.entityRef);
+          }}
         />
       </div>
     );

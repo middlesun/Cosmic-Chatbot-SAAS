@@ -66,7 +66,16 @@ const IntelligenceViewRenderer: React.FC<IntelligenceViewRendererProps> = ({
   onNavigateView,
 }) => {
   if (destination?.categoryId === 'birth-chart' || viewId === 'birth-chart') {
-    return <BirthChartFullView initialVedicTab="chart" />;
+    return (
+      <BirthChartFullView
+        initialVedicTab="chart"
+        hostContext={panelContext ? 'panel' : 'view'}
+        onNavigateIntelligence={(pillar, view, opts) => {
+          onNavigateView(pillar, view);
+          if (opts?.entityRef) onInspectEntity(opts.entityRef);
+        }}
+      />
+    );
   }
 
   if (data.insufficientInputs) {

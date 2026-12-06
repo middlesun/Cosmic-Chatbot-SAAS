@@ -467,7 +467,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
             : null;
       }
       return {
-        dimensionTag: '7D NCI',
+        dimensionTag: lab ? '7D NCI' : '7-Axis Nodal',
         axes,
         series: {
           id: row.entityRef,
@@ -509,7 +509,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
           : null;
     }
     return {
-      dimensionTag: '5D PHI',
+      dimensionTag: lab ? '5D PHI' : '5-Axis Health',
       axes,
       series: {
         id: row.entityRef,
@@ -1204,8 +1204,8 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
             r.isRetrograde && !r.isNode ? 'Vakri' : null,
             r.isCombust ? 'Combust' : null,
             r.isGandanta ? 'Gandanta' : null,
-            pmlCnt > 0 ? `${pmlCnt} PML` : null,
-            r.linkedCirs > 0 ? `${r.linkedCirs} CIR` : null,
+            pmlCnt > 0 ? (lab ? `${pmlCnt} PML` : `${pmlCnt} mod${pmlCnt === 1 ? '' : 's'}`) : null,
+            r.linkedCirs > 0 ? (lab ? `${r.linkedCirs} CIR` : `${r.linkedCirs} contrast${r.linkedCirs === 1 ? '' : 's'}`) : null,
           ].filter(Boolean);
           return (
             <span className="ci-num text-[11px] text-[#716B60]">
@@ -1539,7 +1539,9 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                 </p>
                 <span className="text-[10.5px] text-[#716B60] truncate capitalize">
                   {activeRow.isNode
-                    ? `${activeRow.linkedCirs} CIR signal(s)`
+                    ? lab
+                      ? `${activeRow.linkedCirs} CIR signal(s)`
+                      : `${activeRow.linkedCirs} contrast signal(s)`
                     : `${activeRow.respCount} pathway(s) · ${activeRow.competingMode}`}
                 </span>
               </div>
@@ -2084,7 +2086,9 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                         supportSummary={`BAV ${activeRow.bavBindus ?? '—'}/8 · Vimshopaka ${
                           activeRow.vimshopakaPct != null ? `${activeRow.vimshopakaPct}%` : '—'
                         } · Mode: ${activeRow.competingMode}`}
-                        constraintSummary={`${activeRow.linkedCirs} active CIR signal(s) · ${
+                        constraintSummary={`${activeRow.linkedCirs} ${
+                          lab ? 'active CIR signal(s)' : 'active contrast signal(s)'
+                        } · ${
                           activeRow.isGandanta ? 'Gandanta degree watch' : activeRow.isCombust ? 'Solar combustion active' : 'Zero solar combustion'
                         }`}
                         isLabMode={lab}
@@ -2452,7 +2456,9 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                       : 'Planetary Authority & Structural Influence'}
                   </h2>
                   <p className="text-xs text-[#716B60]">
-                    House governance weight, network reach, and dispositor reach tracked alongside PAI axes.
+                    {lab
+                      ? 'House governance weight, network reach, and dispositor reach tracked alongside PAI axes.'
+                      : 'House governance weight, network reach, and dispositor reach tracked alongside structural authority axes.'}
                   </p>
                 </div>
                 {comparedEntities.length > 0 && (
@@ -3100,7 +3106,9 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
             id: n.name,
             entityRef: n.entityRef,
             label: `${GRAHA_GLYPHS[n.name]?.symbol || ''} ${n.name}`.trim(),
-            reason: `${n.fullSign} (H${n.house ?? '—'}) · ${n.nakshatra} · ${n.dignity} — 7D Nodal Condition only`,
+            reason: `${n.fullSign} (H${n.house ?? '—'}) · ${n.nakshatra} · ${n.dignity} ${
+              lab ? '— 7D Nodal Condition only' : '— Nodal Axis model (Shadbala N/A)'
+            }`,
           }));
 
           return (

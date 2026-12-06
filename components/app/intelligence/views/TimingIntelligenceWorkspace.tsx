@@ -656,9 +656,14 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
       ephemerisCap.precisionClass ||
       'simplified_local_fallback'
   );
-  const nonPredictiveNote = String(
-    t01ToT08Provenance.nonPredictiveNote ||
-      'Timing models evaluate structural activation corridors F(t) = (P, D, A(t), R(t), C(t), U(t)) with zero % event probabilities.'
+  const nonPredictiveNote = humanizeCopyText(
+    String(
+      t01ToT08Provenance.nonPredictiveNote ||
+        (isLabMode
+          ? 'Timing models evaluate structural activation corridors F(t) = (P, D, A(t), R(t), C(t), U(t)) with zero % event probabilities.'
+          : 'Timing models map multi-factor activation corridors and cycle intersections without fixed event probability predictions.')
+    ),
+    isLabMode
   );
   const stackSummaryLabel = `${String(activeStack.mahadasha || '—')} MD · ${String(
     activeStack.antardasha || '—'
@@ -1041,8 +1046,10 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
               <div className="rounded-2xl bg-[#F7F4EE] p-3 space-y-1">
                 <p className="font-semibold text-[#302E29]">3. Chronological Span Core</p>
                 <p className="ci-num tabular-nums text-[11px] text-[#5C5449]">
-                  W_core: {String(chronoCore.wCoreStartUtcIso || '').slice(0, 10) || '—'} →{' '}
-                  {String(chronoCore.wCoreEndUtcExclusiveIso || '').slice(0, 10) || '—'} · W_envelope:{' '}
+                  {isLabMode ? 'W_core:' : 'Consistent Core:'}{' '}
+                  {String(chronoCore.wCoreStartUtcIso || '').slice(0, 10) || '—'} →{' '}
+                  {String(chronoCore.wCoreEndUtcExclusiveIso || '').slice(0, 10) || '—'} ·{' '}
+                  {isLabMode ? 'W_envelope:' : 'Extended Span:'}{' '}
                   {String(chronoCore.wEnvelopeStartUtcIso || '').slice(0, 10) || '—'} →{' '}
                   {String(chronoCore.wEnvelopeEndUtcExclusiveIso || '').slice(0, 10) || '—'}
                 </p>
@@ -2479,7 +2486,10 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
               isLabMode={isLabMode}
               clockRegistry={clockRegistry.map((c) => ({
                 clockId: String(c.clockId),
-                methodologyName: String(c.methodologyName || humanize(c.clockId)),
+                methodologyName: humanizeCopyText(
+                  String(c.methodologyName || humanize(c.clockId)),
+                  isLabMode
+                ),
                 tradition: String(c.tradition || 'vedic'),
                 available: Boolean(c.available),
                 lineageRootFamily: String(c.lineageRootFamily || ''),
@@ -2897,7 +2907,10 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                       >
                         <div className="flex items-start justify-between gap-2">
                           <span className="font-semibold text-[#302E29]">
-                            {String(clk.methodologyName || humanize(clk.clockId))}
+                            {humanizeCopyText(
+                              String(clk.methodologyName || humanize(clk.clockId)),
+                              isLabMode
+                            )}
                           </span>
                           <AvailabilityStateBadge
                             state={clk.applicabilityStatus === 'input_limited' ? 'provisional' : 'evaluated_absent'}
@@ -2939,7 +2952,10 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                         className="rounded-xl border border-dashed border-[#DED6C8] bg-[#FAF7F2] px-3 py-2.5 text-[11px] text-[#716B60]"
                       >
                         <p className="font-medium text-[#5C5449]">
-                          {String(clk.methodologyName || humanize(clk.clockId))}
+                          {humanizeCopyText(
+                            String(clk.methodologyName || humanize(clk.clockId)),
+                            isLabMode
+                          )}
                         </p>
                         <p className="text-[10.5px] mt-0.5">
                           {humanize(clk.tradition)} · {humanize(clk.applicabilityStatus || 'input_limited')}

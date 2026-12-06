@@ -1,5 +1,6 @@
 import {
   ALL_INTELLIGENCE_VIEWS,
+  LEGACY_VIEW_ROUTE_MAP,
   type ChartIntelligenceSliceKey,
   type IntelligenceViewDef,
   type LegacyIntelligenceRendererViewId,
@@ -217,6 +218,14 @@ export function resolvePanelViewDef(
     if (destView) return destView;
   }
 
+  const legacyRouteEntry = LEGACY_VIEW_ROUTE_MAP[panel.panelTypeId];
+  if (legacyRouteEntry) {
+    const mappedView = ALL_INTELLIGENCE_VIEWS.find(
+      (v) => v.id === legacyRouteEntry.viewId
+    );
+    if (mappedView) return mappedView;
+  }
+
   return (
     ALL_INTELLIGENCE_VIEWS.find((v) => v.id === 'planetary-comparison-matrix') ||
     ALL_INTELLIGENCE_VIEWS[0]
@@ -226,6 +235,7 @@ export function resolvePanelViewDef(
 export const ALLOWED_PANEL_TYPE_IDS: readonly string[] = Array.from(
   new Set([
     ...Object.keys(PANEL_REGISTRY),
+    ...Object.keys(LEGACY_VIEW_ROUTE_MAP),
     ...ALL_INTELLIGENCE_VIEWS.map((v) => v.id),
   ])
 );

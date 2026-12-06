@@ -576,7 +576,15 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
               return (
                 <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] ci-cq-card-pad">
                   <MultiaxisRadarChart
-                    dimensionTag={bothNodes ? '7D NCI Overlay' : '5D PHI Overlay'}
+                    dimensionTag={
+                      isLabMode
+                        ? bothNodes
+                          ? '7D NCI Overlay'
+                          : '5D PHI Overlay'
+                        : bothNodes
+                        ? '7-Axis Nodal Overlay'
+                        : '5-Axis Health Overlay'
+                    }
                     title={`${comparedPlanets.map((p) => String(p.planet)).join(' vs. ')} — Overlaid Axis Comparison`}
                     subtitle="Direct geometric contrast across independent dimensions (no composite averages)"
                     axes={axes}

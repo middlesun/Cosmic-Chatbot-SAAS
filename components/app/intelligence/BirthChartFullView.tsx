@@ -1,14 +1,27 @@
 import React, { useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { AlertTriangle, ArrowUpRight, Compass, Info, RefreshCw } from 'lucide-react';
-import ChartViewer, { type VedicTabId } from '../ChartViewer';
+import ChartViewer, {
+  type ChartIntelligenceCrossLinkOptions,
+  type VedicTabId,
+} from '../ChartViewer';
 import { useIntelligence } from './IntelligenceContext';
+import type {
+  ChartIntelligencePillarId,
+  ChartIntelligenceViewId,
+} from './intelligenceTypes';
 import { SlidingSegmentedControl } from './ui/SlidingSegmentedControl';
 
 export interface BirthChartFullViewProps {
   initialVedicTab?: VedicTabId;
   initialVargaCode?: string;
   compactHeader?: boolean;
+  hostContext?: 'view' | 'modal' | 'panel' | 'divisional';
+  onNavigateIntelligence?: (
+    pillar: ChartIntelligencePillarId,
+    view: ChartIntelligenceViewId,
+    options?: ChartIntelligenceCrossLinkOptions
+  ) => void;
   className?: string;
 }
 
@@ -22,6 +35,8 @@ export const BirthChartFullView: React.FC<BirthChartFullViewProps> = ({
   initialVedicTab = 'chart',
   initialVargaCode,
   compactHeader = false,
+  hostContext = 'view',
+  onNavigateIntelligence,
   className = '',
 }) => {
   const {
@@ -240,10 +255,49 @@ export const BirthChartFullView: React.FC<BirthChartFullViewProps> = ({
           </div>
         )}
 
-        <p className="text-[11px] text-[#8B8275] leading-snug">
-          {chartProvenance?.shadbalaNote ||
-            'Birth Chart Shadbala displays saved chart_json.shadbala snapshots; Chart Intelligence strength ranks run the Local V2 Canonical Engine.'}
-        </p>
+        <div className="border-t border-[#DED6C8]/80 pt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#716B60] leading-snug">
+          <div className="min-w-0 flex-1 space-y-0.5">
+            <p>
+              <strong className="font-semibold text-[#3D3830]">Birth Chart:</strong> Traditional charts, individual divisional charts &amp; foundational astrological calculations.{' '}
+              <span className="text-[#8B8275]">|</span>{' '}
+              <strong className="font-semibold text-[#3D3830]">Chart Intelligence:</strong> Multi-axis analytical intelligence, cross-system comparisons, structural networks, Chart Potential, Life Domains &amp; Timing Intelligence.
+            </p>
+            {!compactHeader && (
+              <p className="text-[10.5px] text-[#8B8275]">
+                {chartProvenance?.shadbalaNote ||
+                  'Birth Chart Shadbala displays saved chart snapshots; Chart Intelligence strength ranks run the Local Canonical Engine.'}
+              </p>
+            )}
+          </div>
+          {onNavigateIntelligence && hostContext !== 'divisional' && (
+            <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => onNavigateIntelligence('divisional', 'cross-divisional-comparison')}
+                className="inline-flex items-center gap-0.5 rounded-lg border border-[#DED6C8] bg-[#FAF7F2] px-2 py-1 text-[10.5px] font-bold text-[#3D3830] hover:border-[#B8965A] cursor-pointer whitespace-nowrap"
+              >
+                <span>Divisional Intelligence</span>
+                <ArrowUpRight className="h-3 w-3 text-[#B8965A]" />
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigateIntelligence('planets', 'planetary-comparison-matrix')}
+                className="inline-flex items-center gap-0.5 rounded-lg border border-[#DED6C8] bg-[#FAF7F2] px-2 py-1 text-[10.5px] font-bold text-[#3D3830] hover:border-[#B8965A] cursor-pointer whitespace-nowrap"
+              >
+                <span>Planets</span>
+                <ArrowUpRight className="h-3 w-3 text-[#B8965A]" />
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigateIntelligence('timing', 'current-period-overview')}
+                className="inline-flex items-center gap-0.5 rounded-lg border border-[#DED6C8] bg-[#FAF7F2] px-2 py-1 text-[10.5px] font-bold text-[#3D3830] hover:border-[#B8965A] cursor-pointer whitespace-nowrap"
+              >
+                <span>Timing</span>
+                <ArrowUpRight className="h-3 w-3 text-[#B8965A]" />
+              </button>
+            </div>
+          )}
+        </div>
       </section>
 
       {/* Complete Original Birth Chart Engine */}
@@ -262,6 +316,7 @@ export const BirthChartFullView: React.FC<BirthChartFullViewProps> = ({
           dossier={chartDossier}
           lifeContextCompleteness={chartLifeContextCompleteness}
           onDossierRefreshed={(nextDossier) => updateCachedDossier(activeProfileId, nextDossier)}
+          onNavigateIntelligence={onNavigateIntelligence}
         />
       </div>
     </div>

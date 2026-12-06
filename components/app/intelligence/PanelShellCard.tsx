@@ -42,6 +42,7 @@ export interface PanelShellCardProps {
   onPanelDragStart?: (e: React.DragEvent<HTMLElement>) => void;
   onPanelDragEnd?: () => void;
   isDragging?: boolean;
+  isFocused?: boolean;
   children: React.ReactNode;
 }
 
@@ -115,6 +116,7 @@ const PanelShellCard: React.FC<PanelShellCardProps> = ({
   onPanelDragStart,
   onPanelDragEnd,
   isDragging = false,
+  isFocused = false,
   children,
 }) => {
   const { summary, getCachedSlice, openInspector, isLabMode } = useIntelligence();
@@ -177,11 +179,14 @@ const PanelShellCard: React.FC<PanelShellCardProps> = ({
 
   return (
     <div
+      data-panel-id={panel.id}
       className={`min-w-0 rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] shadow-sm flex flex-col transition-[width,height,transform,opacity,box-shadow] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none overflow-hidden ${
         isExpanded
           ? 'fixed inset-3 sm:inset-5 z-50 bg-[#FDFBF7] shadow-2xl'
           : 'min-h-[380px] max-h-[760px]'
-      } ${isDragging ? 'opacity-55 ring-2 ring-[#B8965A]/60' : ''}`}
+      } ${isDragging ? 'opacity-55 ring-2 ring-[#B8965A]/60' : ''} ${
+        isFocused ? 'ring-2 ring-[#B8965A]/80 shadow-md' : ''
+      }`}
     >
       {/* Panel Header */}
       <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 border-b border-[#DED6C8] bg-[#F1ECE3]/85 px-3 py-2 sm:px-3.5 sm:py-2.5">

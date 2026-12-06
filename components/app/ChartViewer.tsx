@@ -16,10 +16,15 @@ import {
   Download,
   FileText,
   Braces,
+  ArrowUpRight,
 } from 'lucide-react';
 import AstrologyModeToggle from './AstrologyModeToggle';
 import CustomSelect, { type CustomSelectOption } from './CustomSelect';
 import { useOptionalAuth, type AstrologyMode } from './AuthContext';
+import type {
+  ChartIntelligencePillarId,
+  ChartIntelligenceViewId,
+} from './intelligence/intelligenceTypes';
 import {
   SHODASHVARGA_DEFS,
   VEDIC_SIGNS_SHORT,
@@ -437,6 +442,11 @@ export interface NatalTruthDossierClient {
   } | null;
 }
 
+export interface ChartIntelligenceCrossLinkOptions {
+  entityRef?: string;
+  focusVarga?: string;
+}
+
 interface ChartViewerProps {
   chart: CompiledChartJson;
   dailyTransits?: DailyTransitsPayload | null;
@@ -452,6 +462,11 @@ interface ChartViewerProps {
   lifeContextCompleteness?: number;
   onOpenLifeContext?: () => void;
   onDossierRefreshed?: (nextDossier: NatalTruthDossierClient) => void;
+  onNavigateIntelligence?: (
+    pillar: ChartIntelligencePillarId,
+    view: ChartIntelligenceViewId,
+    options?: ChartIntelligenceCrossLinkOptions
+  ) => void;
 }
 
 export type VedicTabId = 'chart' | 'overview' | 'vargas' | 'planets' | 'kp' | 'dasha' | 'jaimini' | 'shadbala' | 'lalkitab';
@@ -482,6 +497,7 @@ const ChartViewer: React.FC<ChartViewerProps> = ({
   lifeContextCompleteness,
   onOpenLifeContext,
   onDossierRefreshed,
+  onNavigateIntelligence,
 }) => {
   const auth = useOptionalAuth();
   const sessionMode = auth?.astrologyMode ?? 'vedic';
@@ -852,29 +868,43 @@ const ChartViewer: React.FC<ChartViewerProps> = ({
                   </h2>
                 </div>
 
-                <div className="ci-cq-select-varga shrink-0">
-                  <CustomSelect
-                    value={selectedVargaCode}
-                    onChange={(val) => {
-                      if (val === 'ALL') {
-                        setVedicTab('vargas');
-                        window.setTimeout(() => {
-                          vedicTabsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                        }, 40);
-                        return;
+                <div className="ci-cq-split-header-actions shrink-0">
+                  <div className="ci-cq-select-varga shrink-0">
+                    <CustomSelect
+                      value={selectedVargaCode}
+                      onChange={(val) => {
+                        if (val === 'ALL') {
+                          setVedicTab('vargas');
+                          window.setTimeout(() => {
+                            vedicTabsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                          }, 40);
+                          return;
+                        }
+                        setSelectedVargaCode(val);
+                      }}
+                      options={vargaDropdownOptions}
+                      ariaLabel="Select divisional chart"
+                      size="xs"
+                      surface="canvas"
+                      align="right"
+                      minMenuWidth={280}
+                      boldTrigger
+                      icon={<Grid3X3 className="h-3.5 w-3.5 text-[#8B7355]" />}
+                      triggerClassName="rounded-xl"
+                    />
+                  </div>
+                  {onNavigateIntelligence && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onNavigateIntelligence('overview', 'chart-intelligence-overview')
                       }
-                      setSelectedVargaCode(val);
-                    }}
-                    options={vargaDropdownOptions}
-                    ariaLabel="Select divisional chart"
-                    size="xs"
-                    surface="canvas"
-                    align="right"
-                    minMenuWidth={280}
-                    boldTrigger
-                    icon={<Grid3X3 className="h-3.5 w-3.5 text-[#8B7355]" />}
-                    triggerClassName="rounded-xl"
-                  />
+                      className="inline-flex min-h-[34px] items-center gap-1 rounded-xl border border-[#DED6C8] bg-[#FAF7F2] px-2.5 py-1 text-[11px] font-bold text-[#3D3830] hover:border-[#B8965A] transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      <span>Chart Overview</span>
+                      <ArrowUpRight className="h-3 w-3 text-[#B8965A]" />
+                    </button>
+                  )}
                 </div>
               </div>
 
@@ -1295,6 +1325,18 @@ const ChartViewer: React.FC<ChartViewerProps> = ({
                       Sign number &amp; rashi across all 16 Parashari divisional charts
                     </p>
                   </div>
+                  {onNavigateIntelligence && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onNavigateIntelligence('divisional', 'cross-divisional-comparison')
+                      }
+                      className="inline-flex min-h-[34px] items-center gap-1 rounded-xl border border-[#DED6C8] bg-[#FAF7F2] px-2.5 py-1 text-[11px] font-bold text-[#3D3830] hover:border-[#B8965A] transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+                    >
+                      <span>Divisional Intelligence</span>
+                      <ArrowUpRight className="h-3 w-3 text-[#B8965A]" />
+                    </button>
+                  )}
                 </div>
                 <div className="ci-cq-table-scroll">
                   <table className="w-full text-left text-xs">
@@ -1388,6 +1430,24 @@ const ChartViewer: React.FC<ChartViewerProps> = ({
           {/* VEDIC: PLANETARY POSITIONS */}
           {vedicTab === 'planets' && (
             <div className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/10 overflow-hidden min-w-0">
+              {onNavigateIntelligence && (
+                <div className="ci-cq-card-header-pad border-b border-[#3D3830]/10 flex flex-wrap items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <h3 className="font-cc-display text-xl font-medium text-[#3D3830]">Planetary Positions</h3>
+                    <p className="text-xs text-[#8B8275]">Sidereal coordinates, Nakshatra pada, KP sub-lords &amp; avastha</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onNavigateIntelligence('planets', 'planetary-comparison-matrix')
+                    }
+                    className="inline-flex min-h-[34px] items-center gap-1 rounded-xl border border-[#DED6C8] bg-[#FAF7F2] px-2.5 py-1 text-[11px] font-bold text-[#3D3830] hover:border-[#B8965A] transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+                  >
+                    <span>Planets: Strength &amp; Health</span>
+                    <ArrowUpRight className="h-3 w-3 text-[#B8965A]" />
+                  </button>
+                </div>
+              )}
               <div className="ci-cq-table-scroll">
                 <table className="w-full text-left text-xs">
                   <thead>
@@ -1478,8 +1538,18 @@ const ChartViewer: React.FC<ChartViewerProps> = ({
 
               <div className="ci-cq-grid-2-wide gap-5">
                 <div className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/10 overflow-hidden min-w-0">
-                  <div className="ci-cq-card-header-pad border-b border-[#3D3830]/10">
+                  <div className="ci-cq-card-header-pad border-b border-[#3D3830]/10 flex flex-wrap items-center justify-between gap-2">
                     <h3 className="font-cc-display text-xl font-medium text-[#3D3830]">Placidus House Cusps</h3>
+                    {onNavigateIntelligence && (
+                      <button
+                        type="button"
+                        onClick={() => onNavigateIntelligence('houses', 'house-lord-analysis')}
+                        className="inline-flex min-h-[32px] items-center gap-1 rounded-xl border border-[#DED6C8] bg-[#FAF7F2] px-2.5 py-1 text-[11px] font-bold text-[#3D3830] hover:border-[#B8965A] transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+                      >
+                        <span>House Lords &amp; Frames</span>
+                        <ArrowUpRight className="h-3 w-3 text-[#B8965A]" />
+                      </button>
+                    )}
                   </div>
                   <div className="ci-cq-table-scroll">
                     <table className="w-full text-left text-xs">
@@ -1512,8 +1582,18 @@ const ChartViewer: React.FC<ChartViewerProps> = ({
                 </div>
 
                 <div className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/10 overflow-hidden min-w-0">
-                  <div className="ci-cq-card-header-pad border-b border-[#3D3830]/10">
+                  <div className="ci-cq-card-header-pad border-b border-[#3D3830]/10 flex flex-wrap items-center justify-between gap-2">
                     <h3 className="font-cc-display text-xl font-medium text-[#3D3830]">KP Planetary Significators</h3>
+                    {onNavigateIntelligence && (
+                      <button
+                        type="button"
+                        onClick={() => onNavigateIntelligence('structure', 'dispositor-networks')}
+                        className="inline-flex min-h-[32px] items-center gap-1 rounded-xl border border-[#DED6C8] bg-[#FAF7F2] px-2.5 py-1 text-[11px] font-bold text-[#3D3830] hover:border-[#B8965A] transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+                      >
+                        <span>Dispositor Chains</span>
+                        <ArrowUpRight className="h-3 w-3 text-[#B8965A]" />
+                      </button>
+                    )}
                   </div>
                   <div className="ci-cq-table-scroll">
                     <table className="w-full text-left text-xs">
@@ -1548,8 +1628,18 @@ const ChartViewer: React.FC<ChartViewerProps> = ({
           {vedicTab === 'dasha' && (
             <div className="space-y-6">
               <div className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/10 divide-y divide-[#3D3830]/10 overflow-hidden min-w-0">
-                <div className="ci-cq-card-header-pad">
+                <div className="ci-cq-card-header-pad flex flex-wrap items-center justify-between gap-2">
                   <h3 className="font-cc-display text-xl font-medium text-[#3D3830]">Vimshottari Mahadasha Timeline</h3>
+                  {onNavigateIntelligence && (
+                    <button
+                      type="button"
+                      onClick={() => onNavigateIntelligence('timing', 'current-period-overview')}
+                      className="inline-flex min-h-[34px] items-center gap-1 rounded-xl border border-[#DED6C8] bg-[#FAF7F2] px-2.5 py-1 text-[11px] font-bold text-[#3D3830] hover:border-[#B8965A] transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+                    >
+                      <span>Timing Intelligence</span>
+                      <ArrowUpRight className="h-3 w-3 text-[#B8965A]" />
+                    </button>
+                  )}
                 </div>
                 {chart.vimshottari.timeline.map((md) => {
                   const isCurrentMD = todayISO >= md.startDate && todayISO <= md.endDate;
@@ -1682,9 +1772,35 @@ const ChartViewer: React.FC<ChartViewerProps> = ({
                       D1 and D9 planetary placements anchored to Atmakaraka’s Navamsha sign ({jaiminiCharts.karakamshaSign})
                     </p>
                   </div>
-                  <span className="text-xs font-mono text-[#8B7355]">
-                    Karakamsha: {jaiminiCharts.karakamshaSign}
-                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-xs font-mono text-[#8B7355]">
+                      Karakamsha: {jaiminiCharts.karakamshaSign}
+                    </span>
+                    {onNavigateIntelligence && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onNavigateIntelligence('planets', 'authority-influence-rankings')
+                          }
+                          className="inline-flex min-h-[32px] items-center gap-1 rounded-xl border border-[#DED6C8] bg-[#FAF7F2] px-2.5 py-1 text-[11px] font-bold text-[#3D3830] hover:border-[#B8965A] transition-colors cursor-pointer whitespace-nowrap"
+                        >
+                          <span>Authority &amp; Influence</span>
+                          <ArrowUpRight className="h-3 w-3 text-[#B8965A]" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onNavigateIntelligence('structure', 'dominant-planetary-cores')
+                          }
+                          className="inline-flex min-h-[32px] items-center gap-1 rounded-xl border border-[#DED6C8] bg-[#FAF7F2] px-2.5 py-1 text-[11px] font-bold text-[#3D3830] hover:border-[#B8965A] transition-colors cursor-pointer whitespace-nowrap"
+                        >
+                          <span>Structural Patterns</span>
+                          <ArrowUpRight className="h-3 w-3 text-[#B8965A]" />
+                        </button>
+                      </>
+                    )}
+                  </div>
                 </div>
                 <div className="ci-cq-chart-pair gap-5">
                   <KundliSvg
@@ -1916,11 +2032,25 @@ const ChartViewer: React.FC<ChartViewerProps> = ({
                     Sthana, Dig, Kala, Chesta, Naisargika &amp; Drik Bala (measured in Shashtiamsas / Rupas)
                   </p>
                 </div>
-                {chart.shadbala && (
-                  <span className="text-xs text-[#5C5449]">
-                    Strongest: <strong className="text-[#3D3830]">{chart.shadbala.strongestPlanet}</strong>
-                  </span>
-                )}
+                <div className="flex flex-wrap items-center gap-2">
+                  {chart.shadbala && (
+                    <span className="text-xs text-[#5C5449]">
+                      Strongest: <strong className="text-[#3D3830]">{chart.shadbala.strongestPlanet}</strong>
+                    </span>
+                  )}
+                  {onNavigateIntelligence && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onNavigateIntelligence('planets', 'planetary-comparison-matrix')
+                      }
+                      className="inline-flex min-h-[32px] items-center gap-1 rounded-xl border border-[#DED6C8] bg-[#FAF7F2] px-2.5 py-1 text-[11px] font-bold text-[#3D3830] hover:border-[#B8965A] transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      <span>Planets: Strength &amp; Health</span>
+                      <ArrowUpRight className="h-3 w-3 text-[#B8965A]" />
+                    </button>
+                  )}
+                </div>
               </div>
 
               {chart.shadbala ? (

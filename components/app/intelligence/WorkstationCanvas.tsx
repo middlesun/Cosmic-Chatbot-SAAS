@@ -36,6 +36,9 @@ export type { WorkstationColumn, WorkstationState };
 
 export interface WorkstationCanvasProps {
   renderPanelContent: (panel: PanelInstanceConfig) => React.ReactNode;
+  focusedPanelId?: string | null;
+  requestedMobilePanelId?: string | null;
+  onClearRequestedMobilePanelId?: () => void;
 }
 
 type ColumnPresetKey = 'single' | '50/50' | '70/30' | '30/70' | '33/34/33';
@@ -77,7 +80,12 @@ const ColumnLayoutIcon: React.FC<{ widths: number[]; isActive: boolean }> = ({
   </span>
 );
 
-const WorkstationCanvas: React.FC<WorkstationCanvasProps> = ({ renderPanelContent }) => {
+const WorkstationCanvas: React.FC<WorkstationCanvasProps> = ({
+  renderPanelContent,
+  focusedPanelId,
+  requestedMobilePanelId,
+  onClearRequestedMobilePanelId,
+}) => {
   const {
     workstationState: state,
     updateWorkstationState,
@@ -153,6 +161,26 @@ const WorkstationCanvas: React.FC<WorkstationCanvasProps> = ({ renderPanelConten
       setMobileActivePanelId(orderedPanels[0].id);
     }
   }, [mobileActivePanelId, orderedPanels]);
+
+  useEffect(() => {
+    if (!requestedMobilePanelId) return;
+    if (orderedPanels.some((p) => p.id === requestedMobilePanelId)) {
+      setMobileActivePanelId(requestedMobilePanelId);
+    }
+    onClearRequestedMobilePanelId?.();
+  }, [onClearRequestedMobilePanelId, orderedPanels, requestedMobilePanelId]);
+
+  useEffect(() => {
+    if (!focusedPanelId) return;
+    const gridEl = gridContainerRef.current;
+    if (!gridEl) return;
+    const targetEl = gridEl.querySelector<HTMLElement>(
+      `[data-panel-id="${focusedPanelId}"]`
+    );
+    if (targetEl && typeof targetEl.scrollIntoView === 'function') {
+      targetEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+  }, [focusedPanelId]);
 
   const committedNormalizedWidths = useMemo(
     () => normalizeColumnWidths(state.columns.map((c) => c.widthPct)),
@@ -628,6 +656,7 @@ const WorkstationCanvas: React.FC<WorkstationCanvasProps> = ({ renderPanelConten
               key={panel.id}
               panel={panel}
               isExpanded={state.expandedPanelId === panel.id}
+              isFocused={focusedPanelId === panel.id}
               onUpdatePanel={handleUpdatePanel}
               onClose={() => handleClosePanel(panel.id)}
               onToggleExpand={() => handleToggleExpand(panel.id)}
@@ -950,6 +979,7 @@ const WorkstationCanvas: React.FC<WorkstationCanvasProps> = ({ renderPanelConten
                             setPanelDropTarget(null);
                           }}
                           isDragging={draggingPanel?.panelId === panel.id}
+                          isFocused={focusedPanelId === panel.id}
                           onMoveLeft={
                             colIdx > 0
                               ? () => handleMovePanelAcrossColumns(panel.id, colIdx, -1)

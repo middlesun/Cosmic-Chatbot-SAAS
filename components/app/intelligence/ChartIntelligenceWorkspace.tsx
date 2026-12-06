@@ -92,6 +92,29 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
   const effectiveLabMode = Boolean(isLabMode && canUseLabMode && !isPreviewMode);
 
   const [birthChartModalOpen, setBirthChartModalOpen] = useState(false);
+  const [focusedPanelId, setFocusedPanelId] = useState<string | null>(null);
+  const [requestedMobilePanelId, setRequestedMobilePanelId] = useState<string | null>(null);
+  const focusTimerRef = useRef<number | null>(null);
+
+  const focusPanelTemporarily = useCallback((panelId: string) => {
+    setFocusedPanelId(panelId);
+    setRequestedMobilePanelId(panelId);
+    if (focusTimerRef.current !== null) {
+      window.clearTimeout(focusTimerRef.current);
+    }
+    focusTimerRef.current = window.setTimeout(() => {
+      setFocusedPanelId((curr) => (curr === panelId ? null : curr));
+      focusTimerRef.current = null;
+    }, 1800);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (focusTimerRef.current !== null) {
+        window.clearTimeout(focusTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (!birthChartModalOpen) return;
@@ -282,12 +305,76 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
       entityRef?: string
     ) => {
       const resolved = resolvePillarAndView(nextPillar, nextView, effectiveLabMode);
+
+      if (isWorkstationMode) {
+        const orderedPanelIds = workstationState.columns.flatMap((c) => c.panelIds);
+        const orderedPanels = orderedPanelIds
+          .map((id) => workstationState.panelsById[id])
+          .filter((p): p is PanelInstanceConfig => Boolean(p));
+
+        let chosenPanelId: string | null = null;
+        let alreadyShowingTarget = false;
+
+        if (
+          workstationState.expandedPanelId &&
+          workstationState.panelsById[workstationState.expandedPanelId]
+        ) {
+          chosenPanelId = workstationState.expandedPanelId;
+        } else {
+          const matchingPanel = orderedPanels.find(
+            (p) => resolvePanelViewDef(p, effectiveLabMode).id === resolved.view.id
+          );
+          if (matchingPanel) {
+            chosenPanelId = matchingPanel.id;
+            alreadyShowingTarget = true;
+          } else {
+            const preferredTarget =
+              orderedPanels.find(
+                (p) =>
+                  p.linkMode === 'synced' &&
+                  resolvePanelViewDef(p, effectiveLabMode).categoryId !== 'birth-chart'
+              ) ||
+              orderedPanels.find(
+                (p) =>
+                  !p.isEntityPinned &&
+                  resolvePanelViewDef(p, effectiveLabMode).categoryId !== 'birth-chart'
+              ) ||
+              orderedPanels[0];
+            chosenPanelId = preferredTarget?.id || null;
+          }
+        }
+
+        if (chosenPanelId) {
+          if (!alreadyShowingTarget) {
+            handleNavigatePanelView(chosenPanelId, resolved.pillar.id, resolved.view.id);
+          }
+          focusPanelTemporarily(chosenPanelId);
+        } else {
+          navigate(`/app/intelligence/${resolved.pillar.id}/${resolved.view.id}`);
+        }
+
+        if (entityRef) {
+          openInspector(entityRef);
+        }
+        return;
+      }
+
       navigate(`/app/intelligence/${resolved.pillar.id}/${resolved.view.id}`);
       if (entityRef) {
         openInspector(entityRef);
       }
     },
-    [effectiveLabMode, navigate, openInspector]
+    [
+      effectiveLabMode,
+      focusPanelTemporarily,
+      handleNavigatePanelView,
+      isWorkstationMode,
+      navigate,
+      openInspector,
+      workstationState.columns,
+      workstationState.expandedPanelId,
+      workstationState.panelsById,
+    ]
   );
 
   const activeSlice = getCachedSlice(activeView.sliceKey);
@@ -411,7 +498,18 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
         resolvedView.categoryId === 'birth-chart' ||
         resolvedView.rendererViewId === 'birth-chart'
       ) {
-        return <BirthChartFullView initialVedicTab="chart" compactHeader />;
+        return (
+          <BirthChartFullView
+            initialVedicTab="chart"
+            compactHeader
+            hostContext="panel"
+            onNavigateIntelligence={(pillar, view, opts) => {
+              handleNavigatePanelView(panel.id, pillar, view);
+              focusPanelTemporarily(panel.id);
+              if (opts?.entityRef) openInspector(opts.entityRef);
+            }}
+          />
+        );
       }
 
       if (resolvedView.adminOnly && !effectiveLabMode) {
@@ -667,7 +765,12 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
               </button>
             </div>
           ) : isWorkstationMode ? (
-            <WorkstationCanvas renderPanelContent={renderPanelContent} />
+            <WorkstationCanvas
+              renderPanelContent={renderPanelContent}
+              focusedPanelId={focusedPanelId}
+              requestedMobilePanelId={requestedMobilePanelId}
+              onClearRequestedMobilePanelId={() => setRequestedMobilePanelId(null)}
+            />
           ) : (
             <IntelligenceViewRenderer
               viewId={activeView.rendererViewId}
@@ -761,7 +864,15 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
             </header>
 
             <div className="ci-cq flex-1 min-h-0 overflow-y-auto px-3.5 py-4 sm:px-6 sm:py-5">
-              <BirthChartFullView initialVedicTab="chart" compactHeader />
+              <BirthChartFullView
+                initialVedicTab="chart"
+                compactHeader
+                hostContext="modal"
+                onNavigateIntelligence={(pillar, view, opts) => {
+                  setBirthChartModalOpen(false);
+                  handleCrossNavigate(pillar, view, opts?.entityRef);
+                }}
+              />
             </div>
           </div>
         </div>

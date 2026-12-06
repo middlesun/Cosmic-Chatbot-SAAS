@@ -381,7 +381,12 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
       funcResp = `Lagnesh: ${lagnesh}`;
       const h1 = housesList.find((h) => Number(h.houseNumber) === 1);
       const sav = asNum(h1?.savBindus);
-      primaryScalar = sav != null ? `${sav} Bindus SAV` : '8D AHI Profile';
+      primaryScalar =
+        sav != null
+          ? `${sav} Bindus SAV`
+          : isLabMode
+          ? '8D AHI Profile'
+          : 'Ascendant Vitality Profile';
       primaryScalarNote = ascA.nakshatra ? String(ascA.nakshatra) : null;
     } else if (domainRec) {
       signDegree = 'Life Domain';
@@ -429,8 +434,12 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
         ? `${String(ivRec.startUtc || '').slice(0, 10)} → ${String(ivRec.endUtcExclusive || '').slice(0, 10)}`
         : String(temporalSlice?.referenceDateIso || '—');
       funcResp = tpapRec
-        ? `${asArr(tpapRec.perResponsibilityDeliverabilities).length} K08 responsibilities`
-        : 'T02 Period Authority';
+        ? `${asArr(tpapRec.perResponsibilityDeliverabilities).length} ${
+            isLabMode ? 'K08 responsibilities' : 'functional responsibilities'
+          }`
+        : isLabMode
+        ? 'T02 Period Authority'
+        : 'Period Authority';
       primaryScalar =
         ivRec && typeof ivRec.progressFractionAtTarget === 'number'
           ? `${Math.round(ivRec.progressFractionAtTarget * 100)}% elapsed`
@@ -452,7 +461,11 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
       const degVal = asNum(body?.degreeInSign);
       signDegree = degVal != null ? `${sName} · ${degVal.toFixed(2)}°${body?.isRetrograde ? ' (R)' : ''}` : sName;
       houseVal = body?.nakshatra ? `${String(body.nakshatra)}` : legacy?.houseFromLagna ? `House ${String(legacy.houseFromLagna)}` : 'Sky Transit';
-      funcResp = body?.velocityStatus ? humanize(body.velocityStatus) : 'T03 Gochar Body';
+      funcResp = body?.velocityStatus
+        ? humanize(body.velocityStatus)
+        : isLabMode
+        ? 'T03 Gochar Body'
+        : 'Sky Transit Body';
       primaryScalar =
         bav && bav.dataStatus === 'available'
           ? `${String(bav.bavBindus ?? '—')}/8 BAV · ${String(bav.savTotalBindus ?? '—')} SAV`
@@ -467,7 +480,9 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
       signDegree = ph ? String(ph.label || humanize(ph.archetype)) : data?.target.label || cleanEntityShortName(ref);
       houseVal = ph
         ? `${String(ph.startUtcIso || '').slice(0, 10)} → ${String(ph.endUtcExclusiveIso || '').slice(0, 10)}`
-        : 'T05 Emergent Phase';
+        : isLabMode
+        ? 'T05 Emergent Phase'
+        : 'Emergent Life Phase';
       funcResp = ph
         ? asArr<string>(ph.dominantDomains).map((d) => humanize(d)).join(', ') || 'Multi-domain'
         : 'Persistent Core/Shell';
@@ -478,7 +493,7 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
           ? 'Splits Inside Dasha'
           : `${String(ph.durationDays || '—')}d corridor`
         : 'Non-Dasha Phase';
-      primaryScalarNote = 'T_S / T_C separated';
+      primaryScalarNote = isLabMode ? 'T_S / T_C separated' : 'Supporting & Constraining Channels';
     } else if (ref.startsWith('window:')) {
       const wId = ref.replace('window:', '');
       const t07 = asRec(temporalSlice?.t07Windows);
@@ -486,7 +501,9 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
       signDegree = cw ? String(cw.pathwayLabel || wId) : data?.target.label || cleanEntityShortName(ref);
       houseVal = cw
         ? `${String(cw.startUtcIso || '').slice(0, 10)} → ${String(cw.endUtcExclusiveIso || '').slice(0, 10)}`
-        : 'T07 Window';
+        : isLabMode
+        ? 'T07 Window'
+        : 'Candidate Window';
       funcResp = cw ? `${humanize(cw.domain)} · ${humanize(cw.horizonScale)}` : 'Candidate Window';
       primaryScalar = cw ? humanize(cw.activationLadder || cw.qualificationStatus) : 'Non-Predictive';
       primaryScalarNote = '0% event probability claim';
@@ -524,7 +541,7 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
             values[String(d.dimensionId)] = asNum(d.scalarValue);
           }
           radarConfig = {
-            dimensionTag: '7D NCI',
+            dimensionTag: isLabMode ? '7D NCI' : '7-Axis Nodal',
             axes,
             series: {
               id: ref,
@@ -561,7 +578,7 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
               typeof d.displayValue === 'string' && d.displayValue ? d.displayValue : null;
           }
           radarConfig = {
-            dimensionTag: '5D PHI',
+            dimensionTag: isLabMode ? '5D PHI' : '5-Axis Health',
             axes,
             series: {
               id: ref,
@@ -592,7 +609,7 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
           values[id] = asNum(d.scalarValue ?? d.value);
         }
         radarConfig = {
-          dimensionTag: '8D AHI',
+          dimensionTag: isLabMode ? '8D AHI' : '8-Axis Vitality',
           axes,
           series: {
             id: ref,
@@ -1512,7 +1529,9 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
                   {data && (
                     <div className="space-y-1.5 text-[11px] text-[#716B60]">
                       <p>
-                        <strong className="text-[#302E29]">Independent Axes (A08):</strong>{' '}
+                        <strong className="text-[#302E29]">
+                          {isLabMode ? 'Independent Axes (A08):' : 'Independent Dimensions:'}
+                        </strong>{' '}
                         {isLabMode
                           ? data.mathematicalScaleRules.compositeNote
                           : 'Each astrological factor stays on its own axis rather than blended into a generic average.'}
@@ -1558,7 +1577,11 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
                                   resolved.view.id,
                                   link.entityRef
                                 );
-                                if (link.entityRef) onInspectEntity(link.entityRef);
+                                if (link.entityRef) {
+                                  onInspectEntity(link.entityRef);
+                                } else {
+                                  onClose();
+                                }
                               }}
                               className="flex min-h-[40px] w-full items-center justify-between gap-2 py-1.5 text-left hover:text-[#B8965A] cursor-pointer"
                             >

@@ -98,7 +98,7 @@ const MultiClockSwimlane: React.FC<MultiClockSwimlaneProps> = ({
               className="inline-flex items-center gap-1.5 rounded-full border border-[#B8965A]/45 bg-[#B8965A]/12 px-2.5 py-1 text-[#F4EFE6]"
             >
               <span className="h-1.5 w-1.5 rounded-full bg-[#2D6A4F]" />
-              <span>{clk.methodologyName}</span>
+              <span>{humanizeCopyText(clk.methodologyName, isLabMode)}</span>
               {clk.yearLengthConventionDays && (
                 <span className="ci-num tabular-nums text-[10px] text-[#F4EFE6]/65">
                   · {clk.yearLengthConventionDays.toFixed(2)}d
@@ -261,7 +261,7 @@ const MultiClockSwimlane: React.FC<MultiClockSwimlaneProps> = ({
           <div className="flex flex-wrap items-center gap-2.5">
             {futureClocks.map((clk) => (
               <span key={clk.clockId} className="inline-flex items-center gap-1 text-[#F4EFE6]/75">
-                <span>{clk.methodologyName}</span>
+                <span>{humanizeCopyText(clk.methodologyName, isLabMode)}</span>
                 {(clk.maturityLevel || clk.applicabilityStatus) && (
                   <span className="ci-num tabular-nums text-[9.5px] text-[#B8965A]">
                     ({[clk.maturityLevel, clk.applicabilityStatus?.replace(/_/g, ' ')].filter(Boolean).join(' · ')})

@@ -59,7 +59,10 @@ import {
   listResumableAstroWaySessions,
   loadAstroWayBatchSession,
 } from '../services/v2Engine/astrowayCoordinator';
-import { ALL_INTELLIGENCE_VIEWS } from '../../components/app/intelligence/intelligenceTypes';
+import {
+  ALL_INTELLIGENCE_VIEWS,
+  LEGACY_VIEW_ROUTE_MAP,
+} from '../../components/app/intelligence/intelligenceTypes';
 
 const router = Router();
 
@@ -1272,6 +1275,7 @@ const LEGACY_WORKSPACE_PANEL_TYPES = [
 
 const ALLOWED_WORKSPACE_PANEL_TYPES = new Set<string>([
   ...LEGACY_WORKSPACE_PANEL_TYPES,
+  ...Object.keys(LEGACY_VIEW_ROUTE_MAP),
   ...ALL_INTELLIGENCE_VIEWS.map((v) => v.id),
 ]);
 
