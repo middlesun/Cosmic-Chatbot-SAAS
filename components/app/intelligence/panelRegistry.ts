@@ -197,6 +197,13 @@ export function resolvePanelViewDef(
     if (doshaMatch) return doshaMatch;
   }
 
+  if (panel.panelTypeId === 'degree-boundary-analysis') {
+    const nakView = ALL_INTELLIGENCE_VIEWS.find((v) => v.id === 'nakshatra-distribution');
+    if (nakView) {
+      return { ...nakView, presetLens: 'boundary' };
+    }
+  }
+
   const directView = ALL_INTELLIGENCE_VIEWS.find((v) => v.id === panel.panelTypeId);
   if (directView) {
     return directView;

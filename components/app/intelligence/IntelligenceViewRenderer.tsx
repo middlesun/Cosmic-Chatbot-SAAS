@@ -108,6 +108,7 @@ const IntelligenceViewRenderer: React.FC<IntelligenceViewRendererProps> = ({
     !isFunctional &&
     !isDomains &&
     !isTiming &&
+    categoryId !== 'divisional' &&
     (categoryId === 'reliability' ||
       categoryId === 'evidence' ||
       viewId === 'conflicts' ||

@@ -697,7 +697,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
           <div className="ci-cq-grid-5-kpi gap-3">
             <div className="rounded-xl border border-[#F4EFE6]/10 bg-[#332E28]/60 px-3.5 py-2.5 space-y-1">
               <p className="ci-num tabular-nums text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
-                D1 Herfindahl DCI
+                {isLabMode ? 'D1 Herfindahl DCI' : 'D1 Hub Concentration'}
               </p>
               <p className="ci-num tabular-nums text-[22px] font-semibold text-[#F4EFE6]">
                 {d1Dci != null ? d1Dci.toFixed(2) : '—'}
@@ -709,7 +709,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
 
             <div className="rounded-xl border border-[#F4EFE6]/10 bg-[#332E28]/60 px-3.5 py-2.5 space-y-1">
               <p className="ci-num tabular-nums text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
-                D9 Herfindahl DCI
+                {isLabMode ? 'D9 Herfindahl DCI' : 'D9 Hub Concentration'}
               </p>
               <p className="ci-num tabular-nums text-[22px] font-semibold text-[#F4EFE6]">
                 {d9Dci != null ? d9Dci.toFixed(2) : '—'}
@@ -886,7 +886,9 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
                         Governing Authority Concentration Across Structural Scopes
                       </h2>
                       <p className="text-xs text-[#8B8275]">
-                        Neutral Herfindahl concentration (C = Σpᵢ²) showing hub distribution without ranking chart quality.
+                        {isLabMode
+                          ? 'Neutral Herfindahl concentration (C = Σpᵢ²) showing hub distribution without ranking chart quality.'
+                          : 'Shows how planetary responsibilities cluster across chart hubs without ranking chart quality.'}
                       </p>
                     </div>
                     <span className="ci-num tabular-nums text-[10.5px] text-[#8B8275]">
@@ -921,7 +923,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
                               {typeof scopeRec.effectiveHubsCount === 'number'
                                 ? `${scopeRec.effectiveHubsCount.toFixed(1)} hubs`
                                 : ''}
-                              {cVal != null ? ` · C=${cVal.toFixed(2)}` : ''}
+                              {isLabMode && cVal != null ? ` · C=${cVal.toFixed(2)}` : ''}
                             </span>
                           </div>
 
@@ -995,7 +997,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
                       </p>
                     </div>
                     <span className="ci-num tabular-nums text-[10.5px] text-[#8B8275]">
-                      Non-predictive descriptors
+                      {isLabMode ? 'Non-predictive descriptors' : 'Neutral structural summary'}
                     </span>
                   </div>
 
@@ -3057,7 +3059,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
             </span>
             <button
               type="button"
-              onClick={() => onNavigateView('structural', 'criticality-bottlenecks')}
+              onClick={() => onNavigateView('structure', 'criticality-bottlenecks')}
               className="font-bold text-[#8B6D34] hover:text-[#3D3830] cursor-pointer shrink-0"
             >
               Inspect Bottlenecks →

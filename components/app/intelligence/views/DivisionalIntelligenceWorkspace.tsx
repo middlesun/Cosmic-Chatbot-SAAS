@@ -531,7 +531,7 @@ export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWor
             { label: 'Pushkara', val: String(pushkaraList.length), tone: 'text-[#B8965A]' },
             { label: 'D9 Elevation', val: String(elevationList.length), tone: 'text-[#82A58A]' },
             { label: 'D9 Erosion', val: String(erosionList.length), tone: 'text-[#E5988B]' },
-            { label: 'CF05 Alerts', val: String(cf05Cirs.length), tone: 'text-[#B8965A]' },
+            { label: isLabMode ? 'CF05 Alerts' : 'Contrasts', val: String(cf05Cirs.length), tone: 'text-[#B8965A]' },
           ].map((stat) => (
             <div
               key={stat.label}
@@ -644,10 +644,16 @@ export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWor
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DED6C8] pb-3">
           <div className="min-w-0 flex-1">
             <h3 className="ci-display text-[18px] font-semibold text-[#302E29]">
-              CF05 Cross-Divisional Conflict Ledger
+              {isLabMode ? 'CF05 Cross-Divisional Conflict Ledger' : 'D1 vs. Divisional Contrast Ledger'}
             </h3>
             <p className="text-[11.5px] text-[#716B60]">
-              Canonical <code className="ci-num tabular-nums text-[#302E29]">CF05</code> contrast records between D1 Rashi and D9/D10 frames
+              {isLabMode ? (
+                <>
+                  Canonical <code className="ci-num tabular-nums text-[#302E29]">CF05</code> contrast records between D1 Rashi and D9/D10 frames
+                </>
+              ) : (
+                'Recorded contrast signals between D1 natal placement and Navamsa / Dashamsa frames'
+              )}
             </p>
           </div>
           <button
@@ -663,7 +669,9 @@ export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWor
         {cf05Cirs.length === 0 ? (
           <div className="rounded-2xl border border-[#DED6C8] bg-[#F7F4EE]/70 p-4 space-y-1.5 text-[#5C5449]">
             <p className="font-medium text-[#302E29]">
-              No active CF05 cross-divisional contradictions flagged
+              {isLabMode
+                ? 'No active CF05 cross-divisional contradictions flagged'
+                : 'No cross-divisional contradictions flagged'}
             </p>
             <p className="leading-relaxed">
               Planets align cohesively between D1 Rashi and Navamsa/Dashamsa frames without competing cross-divisional dignity reversals.
@@ -681,7 +689,8 @@ export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWor
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div className="min-w-0 flex-1 space-y-0.5">
                       <span className="font-sans tabular-nums text-[10.5px] font-semibold text-[#B8965A]">
-                        {String(cir.familyId || 'CF05')} · {cir.unresolved ? 'Preserved Contrast' : 'Contextualized'}
+                        {isLabMode ? `${String(cir.familyId || 'CF05')} · ` : ''}
+                        {cir.unresolved ? 'Preserved Contrast' : 'Contextualized'}
                       </span>
                       <p className="font-semibold text-[#302E29] text-sm">
                         {humanizeCopyText(cir.proposition, isLabMode)}
@@ -860,10 +869,10 @@ export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWor
   ];
 
   const divisionalViewModeBar = (
-    <div className="flex flex-wrap items-center justify-between gap-2">
+    <div className="flex flex-wrap items-center justify-between gap-3">
       <SlidingSegmentedControl
         items={[
-          { id: 'matrix', label: 'CI Varga Convergence' },
+          { id: 'matrix', label: 'Harmonic Comparison' },
           { id: 'single-chart', label: 'Side-by-Side Vargas (D1–D60)' },
           { id: 'all-16', label: 'All 16 Charts (Shodashvarga)' },
         ]}
@@ -877,6 +886,19 @@ export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWor
         layout="scroll"
         ariaLabel="Divisional chart explorer mode"
       />
+      <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#716B60]">
+        <span>
+          Harmonic convergence &amp; <JyotishTerm term="Vargottama">Vargottama</JyotishTerm> dignity audit
+        </span>
+        <button
+          type="button"
+          onClick={() => onNavigateView('birth-chart', 'birth-chart-full')}
+          className="inline-flex items-center gap-1 font-bold text-[#8B6D34] hover:text-[#302E29] transition-colors cursor-pointer whitespace-nowrap"
+        >
+          <span>Open Full D1–D60 Kundli</span>
+          <ArrowUpRight className="h-3 w-3" />
+        </button>
+      </div>
     </div>
   );
 
@@ -1044,7 +1066,7 @@ export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWor
             tone: divisionsByCode.has('D9') ? 'support' : 'mixed',
           },
           {
-            label: 'CF05 Contrasts',
+            label: isLabMode ? 'CF05 Contrasts' : 'D1 vs. D9 Contrasts',
             value: String(cf05Cirs.length),
             mono: true,
             tone: cf05Cirs.length > 0 ? 'mixed' : 'support',

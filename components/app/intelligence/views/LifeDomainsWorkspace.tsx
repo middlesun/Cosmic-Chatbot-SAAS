@@ -26,7 +26,6 @@ import {
 } from '../intelligenceTypes';
 import { BentoAccordion } from '../ui/BentoAccordion';
 import { ModuleTabBar } from '../ui/ModuleTabBar';
-import { SlidingSegmentedControl } from '../ui/SlidingSegmentedControl';
 import { useContainerBreakpoint } from '../ui/useContainerBreakpoint';
 import {
   asArr,
@@ -866,8 +865,8 @@ export const LifeDomainsWorkspace: React.FC<LifeDomainsWorkspaceProps> = ({
         </div>
       </section>
 
-      {/* Domain & Constitutional Vitality Switcher Ribbon */}
-      {orderedDomains.length > 0 && (
+      {/* Domain & Constitutional Vitality Switcher Ribbon (Domain Explorer Tab) */}
+      {activeTopTab === 'explorer' && orderedDomains.length > 0 && (
         <div className="min-w-0 rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-3.5 space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#8B8275]">
             <span className="font-semibold text-[#3D3830]">
@@ -885,7 +884,7 @@ export const LifeDomainsWorkspace: React.FC<LifeDomainsWorkspaceProps> = ({
               </button>
             )}
           </div>
-          <SlidingSegmentedControl
+          <ModuleTabBar
             items={domainSegmentItems}
             activeId={isHealthSubView ? 'health-vitality' : selectedDomainId || 'all'}
             onChange={(id) => {
@@ -903,7 +902,6 @@ export const LifeDomainsWorkspace: React.FC<LifeDomainsWorkspaceProps> = ({
             size="sm"
             variant="oat-bar"
             shape="pill"
-            layout="scroll"
             ariaLabel="Life domain tearsheet selector"
           />
         </div>

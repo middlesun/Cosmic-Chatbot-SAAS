@@ -695,14 +695,22 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
           <strong className="font-semibold text-[#3D3830]">
             {isLabMode
               ? 'Unified Deterministic T01–T08 Engine (Zero Event Probability %)'
-              : 'Unified T01–T08 Timing Intelligence'}
+              : 'Unified Deterministic Timing Intelligence (Non-Predictive)'}
           </strong>
           {isInputLimited && (
-            <AvailabilityStateBadge state="provisional" label="input_limited" compact />
+            <AvailabilityStateBadge
+              state="provisional"
+              label={isLabMode ? 'input_limited' : 'Limited Input Precision'}
+              compact
+            />
           )}
           <AvailabilityStateBadge
             state="evaluated_absent"
-            label={`non_predictive · ${humanize(precisionClassLabel)}`}
+            label={
+              isLabMode
+                ? `non_predictive · ${humanize(precisionClassLabel)}`
+                : `Structural Timing · ${humanize(precisionClassLabel)}`
+            }
             compact
           />
           {t08Adjudication.conclusionClass && (
@@ -713,14 +721,16 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
             />
           )}
         </div>
-        <p className="text-[11px] leading-relaxed text-[#716B60]">{nonPredictiveNote}</p>
+        <p className="text-[11px] leading-relaxed text-[#716B60]">
+          {humanizeCopyText(String(nonPredictiveNote || ''), isLabMode)}
+        </p>
       </div>
       <div className="flex flex-wrap items-center gap-2 shrink-0">
         <button
           type="button"
           onClick={() =>
             openChatWithTemporalPrompt(
-              `Interpret my current unified T01–T08 timing phase (${stackSummaryLabel}) on ${referenceDateIso || 'today'}, highlighting supporting opportunities and what constraints to pace carefully.`,
+              `Interpret my current timing phase (${stackSummaryLabel}) on ${referenceDateIso || 'today'}, highlighting supporting opportunities and what constraints to pace carefully.`,
               'period:mahadasha'
             )
           }
@@ -944,13 +954,16 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="space-y-1">
               <p className="ci-num tabular-nums text-[10.5px] uppercase tracking-wider text-[#B8965A]">
-                T08 Temporal Evaluation &amp; Adjudication · {String(t08Adjudication.asOfEvaluationDateIso || referenceDateIso)}
+                {isLabMode ? 'T08 Temporal Evaluation & Adjudication' : 'Timing Calibration & Life Anchors'} ·{' '}
+                {String(t08Adjudication.asOfEvaluationDateIso || referenceDateIso)}
               </p>
               <h2 className="ci-display ci-cq-text-hero font-semibold tracking-tight text-[#F4EFE6]">
                 {humanize(t08Adjudication.conclusionClass || 'provisional_timing_assessment')}
               </h2>
               <p className="text-xs text-[#F4EFE6]/75 max-w-2xl leading-relaxed">
-                Separates blind prospective eligibility from retrospective hindsight and preserves an append-only immutable Prospective Investigation Ledger (PAR). Zero arbitrary confidence percentages are emitted.
+                {isLabMode
+                  ? 'Separates blind prospective eligibility from retrospective hindsight and preserves an append-only immutable Prospective Investigation Ledger (PAR). Zero arbitrary confidence percentages are emitted.'
+                  : 'Separates forward-looking timing notes from past life milestones and preserves a tamper-proof Prospective Audit Ledger. Zero arbitrary confidence percentages are emitted.'}
               </p>
             </div>
             <div className="flex flex-wrap gap-2 text-[11px]">
@@ -1091,7 +1104,9 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
           <div className="rounded-3xl border border-[#B8965A]/40 bg-[#FDFBF7] p-5 text-xs text-[#5C5449] flex flex-wrap items-center justify-between gap-3">
             <div className="space-y-1">
               <p className="font-semibold text-[#302E29]">
-                Historical Life Anchors &amp; Immutable Prospective Ledger (PAR)
+                {isLabMode
+                  ? 'Historical Life Anchors & Immutable Prospective Ledger (PAR)'
+                  : 'Historical Life Anchors & Sealed Prospective Ledger'}
               </p>
               <p>
                 Sign in with your account to record dated historical life events/non-events and seal immutable prospective predictions against hash verification.
@@ -1229,7 +1244,9 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                 <div className="flex items-center gap-2">
                   <Lock className="h-4 w-4 text-[#B8965A]" />
                   <h3 className="ci-display text-[18px] font-semibold text-[#302E29]">
-                    Sealed Prospective Ledger (PAR · {prospectiveRecords.length})
+                    {isLabMode
+                      ? `Sealed Prospective Ledger (PAR · ${prospectiveRecords.length})`
+                      : `Sealed Prospective Ledger (${prospectiveRecords.length})`}
                   </h3>
                 </div>
                 {Boolean(t08Adjudication.prospectiveRegistrationPayload) && (
@@ -1244,7 +1261,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                     ) : (
                       <BookmarkCheck className="h-3.5 w-3.5 text-[#B8965A]" />
                     )}
-                    <span>Seal Current T08 Window</span>
+                    <span>{isLabMode ? 'Seal Current T08 Window' : 'Seal Current Timing Window'}</span>
                   </button>
                 )}
               </div>
@@ -1412,7 +1429,9 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="space-y-1">
               <p className="ci-num tabular-nums text-[10.5px] uppercase tracking-wider text-[#B8965A]">
-                T06 Multi-Method Convergence &amp; LOMO/LOCO Stress Verification
+                {isLabMode
+                  ? 'T06 Multi-Method Convergence & LOMO/LOCO Stress Verification'
+                  : 'Multi-Clock Convergence & Independence Verification'}
               </p>
               <h2 className="ci-display ci-cq-text-hero font-semibold tracking-tight text-[#F4EFE6]">
                 {humanize(mccd.verdict || 'multi_method_evaluation')}
@@ -1475,14 +1494,16 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
         <div className="ci-cq-grid-2 gap-4 text-xs">
           <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3">
             <h3 className="ci-display text-[17px] font-semibold text-[#302E29]">
-              Leave-One-Out Stress Checks (LOMO / LOCO)
+              {isLabMode
+                ? 'Leave-One-Out Stress Checks (LOMO / LOCO)'
+                : 'Independent Method & Lineage Checks'}
             </h3>
             <div className="space-y-2">
               {lomoList.map((lomo, idx) => (
                 <div key={idx} className="rounded-2xl bg-[#F7F4EE] p-3 flex items-center justify-between gap-2">
                   <div>
                     <p className="font-semibold text-[#302E29]">
-                      LOMO drop: {humanize(lomo.removedMethodId)}
+                      {isLabMode ? 'LOMO drop:' : 'Without method:'} {humanize(lomo.removedMethodId)}
                     </p>
                     <p className="text-[11px] text-[#716B60]">
                       Remaining clocks: {String(lomo.remainingUniqueClocks ?? 0)} · Lineages:{' '}
@@ -1502,7 +1523,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                 <div key={`loco-${idx}`} className="rounded-2xl border border-[#DED6C8] bg-[#FAF7F2] p-3 flex items-center justify-between gap-2">
                   <div>
                     <p className="font-semibold text-[#302E29]">
-                      LOCO cluster drop: {humanize(loco.removedClusterId)}
+                      {isLabMode ? 'LOCO cluster drop:' : 'Without cluster:'} {humanize(loco.removedClusterId)}
                     </p>
                     <p className="text-[11px] text-[#716B60]">
                       Remaining clocks: {String(loco.remainingUniqueClocks ?? 0)} · Lineages:{' '}
@@ -1551,7 +1572,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
           <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-2.5">
             <div className="flex items-center justify-between gap-2">
               <span className="ci-num text-[10.5px] uppercase tracking-wider text-[#B8965A]">
-                Event Proposition (EPR)
+                {isLabMode ? 'Event Proposition (EPR)' : 'Outcome Readiness'}
               </span>
               <AvailabilityStateBadge state="evaluated_absent" label="Zero % Probability" compact />
             </div>
@@ -1568,7 +1589,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
           <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-2.5">
             <div className="flex items-center justify-between gap-2">
               <span className="ci-num text-[10.5px] uppercase tracking-wider text-[#2D6A4F]">
-                Action Proposition (APR)
+                {isLabMode ? 'Action Proposition (APR)' : 'Recommended Approach'}
               </span>
               <span className="text-[11px] font-medium text-[#2D6A4F] capitalize">
                 {humanize(apr.actionMode || 'measured_action')}
@@ -1588,7 +1609,9 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
           <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-4 text-xs">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="ci-display text-[18px] font-semibold text-[#302E29]">
-                T07 Candidate Timing Windows ({candidateWindows.length})
+                {isLabMode
+                  ? `T07 Candidate Timing Windows (${candidateWindows.length})`
+                  : `Candidate Timing Windows (${candidateWindows.length})`}
               </h3>
               <span className="text-[11px] text-[#716B60]">Click a window to inspect lineage or discuss in Chat</span>
             </div>
@@ -1681,7 +1704,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                       {String(bp.pathwayLabel || cleanRef(bp.propositionRef))}
                     </p>
                     <p className="text-[11px] text-[#7A3E36] capitalize">
-                      Reason: {humanize(bp.blockingReason)} · EPR window blocked: Yes
+                      Reason: {humanize(bp.blockingReason)} · {isLabMode ? 'EPR window blocked: Yes' : 'Window blocked: Yes'}
                     </p>
                     {bp.note && <p className="text-[11px] text-[#5C5449]">{String(bp.note)}</p>}
                   </div>
@@ -1697,7 +1720,11 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
               </h3>
               <AvailabilityStateBadge
                 state="provisional"
-                label={`Muhurta: ${String(muhurta.status || 'input_limited')}`}
+                label={
+                  isLabMode
+                    ? `Muhurta: ${String(muhurta.status || 'input_limited')}`
+                    : `Muhurta: ${humanize(muhurta.status || 'input_limited')}`
+                }
                 compact
               />
             </div>
@@ -1866,7 +1893,9 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DED6C8] pb-3">
             <div>
               <p className="ci-num text-[10.5px] uppercase tracking-wider text-[#B8965A]">
-                T04 Three-Valued Activation Engine (true / false / unknown)
+                {isLabMode
+                  ? 'T04 Three-Valued Activation Engine (true / false / unknown)'
+                  : 'Three-Valued Period Activation (Supported / Blocked / Unclear)'}
               </p>
               <h3 className="ci-display text-[19px] font-semibold text-[#302E29]">
                 Qualified Deliverability vs. Blocked Contact-Only Triggers
@@ -1874,8 +1903,12 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
             </div>
             <span className="rounded-xl border border-[#2D6A4F]/30 bg-[#2D6A4F]/[0.07] px-3 py-1 text-[11px] font-medium text-[#2D6A4F]">
               {adg.cyclicNonAmplificationEnforced !== false
-                ? `Cyclic Non-Amplification Guard Active (SCCs: ${sccList.length})`
-                : 'SCC Guarded'}
+                ? isLabMode
+                  ? `Cyclic Non-Amplification Guard Active (SCCs: ${sccList.length})`
+                  : `Cycle Guard Active (${sccList.length} loop${sccList.length === 1 ? '' : 's'})`
+                : isLabMode
+                ? 'SCC Guarded'
+                : 'Cycle Guarded'}
             </span>
           </div>
 
@@ -1896,7 +1929,8 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                     </span>
                   </div>
                   <p className="text-[11px] text-[#5C5449]">
-                    K08 Baseline: {humanize(rec.k08BaselineStatus)} · Trust Ceiling: {humanize(rec.trustCeiling)}
+                    {isLabMode ? 'K08 Baseline:' : 'Natal Baseline:'}{' '}
+                    {humanize(rec.k08BaselineStatus)} · Trust Ceiling: {humanize(rec.trustCeiling)}
                   </p>
                 </div>
               ))}
@@ -1937,7 +1971,10 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
               {t04Residuals.slice(0, 4).map((tr, idx) => (
                 <div key={String(tr.residualId || idx)} className="rounded-2xl border border-[#7A3E36]/25 bg-[#7A3E36]/[0.05] p-3 space-y-1">
                   <p className="font-semibold text-[#7A3E36]">
-                    Residual Constraints ({String(tr.code || 'TR')}) · {cleanRef(tr.targetRef)}
+                    {isLabMode
+                      ? `Residual Constraints (${String(tr.code || 'TR')})`
+                      : 'Remaining Constraints'}{' '}
+                    · {cleanRef(tr.targetRef)}
                   </p>
                   <p className="text-[11px] text-[#5C5449]">{String(tr.summary || '')}</p>
                 </div>
@@ -1951,7 +1988,9 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DED6C8] pb-3">
             <div>
               <p className="ci-num text-[10.5px] uppercase tracking-wider text-[#B8965A]">
-                T05 Emergent Life Phases (ELPR) &amp; Structural Turnover
+                {isLabMode
+                  ? 'T05 Emergent Life Phases (ELPR) & Structural Turnover'
+                  : 'Emergent Life Phases & Structural Turnover'}
               </p>
               <h3 className="ci-display text-[19px] font-semibold text-[#302E29]">
                 Coherent Structural Corridors ({emergentPhases.length})
@@ -2092,7 +2131,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                         onClick={() => onInspectEntity(`period:${primaryLevel}`)}
                         className="inline-flex min-h-[34px] items-center gap-1 rounded-xl border border-[#DED6C8] bg-[#FAF7F2] px-2.5 py-1 font-bold text-[#302E29] hover:border-[#A68B5E] cursor-pointer"
                       >
-                        <span>Period TPAP</span>
+                        <span>{isLabMode ? 'Period TPAP' : 'Inspect Period'}</span>
                         <ArrowUpRight className="h-3 w-3 text-[#A68B5E]" />
                       </button>
                       <button
@@ -2110,7 +2149,9 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                     <div className="rounded-2xl border border-[#DED6C8] bg-[#F7F4EE] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
                       <div className="min-w-0 space-y-0.5">
                         <p className="text-[10.5px] font-semibold uppercase tracking-wider text-[#A68B5E]">
-                          Current Gochar &amp; SAV Cross-Link
+                          {isLabMode
+                            ? 'Current Gochar & SAV Cross-Link'
+                            : 'Current Gochar & House Support Cross-Link'}
                         </p>
                         <p className="text-[11.5px] text-[#302E29]">
                           {skyMatch ? (
@@ -2407,7 +2448,9 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] px-4 py-2">
             <div className="flex flex-wrap items-center gap-2 min-w-0 flex-1">
               <Compass className="h-3.5 w-3.5 text-[#B8965A] shrink-0" />
-              <span className="text-[#716B60] shrink-0">T01 Year Basis:</span>
+              <span className="text-[#716B60] shrink-0">
+                {isLabMode ? 'T01 Year Basis:' : 'Dasha Year Basis:'}
+              </span>
               <CustomSelect
                 value={effectiveConventionId}
                 onChange={setSelectedConventionId}
@@ -2460,7 +2503,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
           { label: 'Antardasha', value: String(activeStack.antardasha || '—') },
           { label: 'Pratyantardasha', value: String(activeStack.pratyantardasha || '—') },
           {
-            label: 'T01 Year Basis',
+            label: isLabMode ? 'T01 Year Basis' : 'Dasha Year Basis',
             value: `${Number(data.dashaYearConventionDays ?? 365.2425).toFixed(2)} d`,
             mono: true,
           },
@@ -2477,11 +2520,15 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
               <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3 text-xs">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h3 className="ci-display text-[17px] font-semibold text-[#302E29]">
-                    T02 Period Authority De-Duplication &amp; Structural Turnover
+                    {isLabMode
+                      ? 'T02 Period Authority De-Duplication & Structural Turnover'
+                      : 'Period Authority De-Duplication & Structural Turnover'}
                   </h3>
                   {t02Periods.periodAuthorityConcentrationPac != null && (
                     <span className="ci-num tabular-nums text-[11px] text-[#8B6B35]">
-                      PAC Concentration: {Number(t02Periods.periodAuthorityConcentrationPac).toFixed(2)} ·
+                      {isLabMode
+                        ? `PAC Concentration: ${Number(t02Periods.periodAuthorityConcentrationPac).toFixed(2)} · `
+                        : ''}
                       Collapsed Duplicates: {String(dedupAudit.collapsedDuplicateMechanismCount ?? 0)}
                     </span>
                   )}
@@ -2493,8 +2540,9 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                       {String(structuralTurnover.horizonDescription)}
                     </span>
                     <span className="ci-num tabular-nums text-[#5C5449]">
-                      Persistence J={Number(structuralTurnover.jaccardSimilarityJ ?? 0).toFixed(2)} · Turnover U=
-                      {Number(structuralTurnover.structuralTurnoverU ?? 0).toFixed(2)}
+                      {isLabMode
+                        ? `Persistence J=${Number(structuralTurnover.jaccardSimilarityJ ?? 0).toFixed(2)} · Turnover U=${Number(structuralTurnover.structuralTurnoverU ?? 0).toFixed(2)}`
+                        : `Persistence ${Math.round(Number(structuralTurnover.jaccardSimilarityJ ?? 0) * 100)}% · Turnover ${Math.round(Number(structuralTurnover.structuralTurnoverU ?? 0) * 100)}%`}
                     </span>
                   </div>
                 )}
@@ -2585,7 +2633,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                   onClick={() => onNavigateView('timing', 'period-lord-deliverability')}
                   className="text-xs font-bold text-[#A68B5E] hover:text-[#302E29] cursor-pointer"
                 >
-                  Open T04–T05 Activation &amp; Phases →
+                  {isLabMode ? 'Open T04–T05 Activation & Phases →' : 'Open Activation & Life Phases →'}
                 </button>
               </div>
               {upcomingTransitions.length === 0 ? (
@@ -2622,7 +2670,10 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
               <div className="space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <h3 className="ci-display text-[17px] font-semibold text-[#302E29]">
-                    <JyotishTerm term="Gochar">T03 Gochar (Sky Transit)</JyotishTerm> Ephemeris Telemetry
+                    <JyotishTerm term="Gochar">
+                      {isLabMode ? 'T03 Gochar (Sky Transit)' : 'Gochar (Sky Transit)'}
+                    </JyotishTerm>{' '}
+                    Ephemeris Telemetry
                   </h3>
                   <AvailabilityStateBadge
                     state={outerReady ? 'evaluated_absent' : 'provisional'}
@@ -2831,7 +2882,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                   onClick={() => onNavigateView('timing', 'convergence-and-windows')}
                   className="text-xs font-bold text-[#A68B5E] hover:text-[#302E29] cursor-pointer"
                 >
-                  Open T06–T07 Convergence &amp; Windows →
+                  {isLabMode ? 'Open T06–T07 Convergence & Windows →' : 'Open Convergence & Windows →'}
                 </button>
               </div>
 
@@ -2875,7 +2926,11 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                     <p className="font-semibold text-[#716B60] text-[11px] uppercase tracking-wider">
                       Input-Limited / Auxiliary Clocks ({supportingLenses.length})
                     </p>
-                    <AvailabilityStateBadge state="provisional" label="input_limited" compact />
+                    <AvailabilityStateBadge
+                      state="provisional"
+                      label={isLabMode ? 'input_limited' : 'Limited Inputs'}
+                      compact
+                    />
                   </div>
                   <div className="ci-cq-grid-3 gap-2.5">
                     {supportingLenses.map((clk) => (

@@ -14,6 +14,7 @@ import BirthChartFullView from './BirthChartFullView';
 import ContextualAnalyticalInspector from './ContextualAnalyticalInspector';
 import { IntelligenceProvider, useIntelligence } from './IntelligenceContext';
 import IntelligenceViewRenderer from './IntelligenceViewRenderer';
+import { ModuleTabBar } from './ui/ModuleTabBar';
 import { SlidingSegmentedControl } from './ui/SlidingSegmentedControl';
 import {
   ALL_INTELLIGENCE_VIEWS,
@@ -527,11 +528,10 @@ const EmbeddedChartExplorerInner: React.FC<InnerProps> = ({
             )}
           </div>
 
-          <SlidingSegmentedControl
+          <ModuleTabBar
             size="sm"
             variant="oat-bar"
             shape="pill"
-            layout="scroll"
             className="max-w-full"
             ariaLabel="Chart Explorer sections"
             activeId={activeTab.id}
@@ -571,8 +571,12 @@ const EmbeddedChartExplorerInner: React.FC<InnerProps> = ({
 
         {effectiveSliceKey === 'temporal' && (
           <div className="rounded-2xl border border-[#3D3830]/12 bg-[#FDFBF7] px-3.5 py-2.5 text-xs text-[#5C5449]">
-            <span className="font-semibold text-[#3D3830]">Unified T01–T08 Timing Intelligence</span>{' '}
-            — Deterministic active Dasha periods, Gochar sky alignments, dual-channel T05 phases, T06 multi-method convergence, and T07 action/event windows (non-predictive; zero % event probabilities).
+            <span className="font-semibold text-[#3D3830]">
+              {isLabMode ? 'Unified T01–T08 Timing Intelligence' : 'Unified Timing Intelligence'}
+            </span>{' '}
+            {isLabMode
+              ? '— Deterministic active Dasha periods, Gochar sky alignments, dual-channel T05 phases, T06 multi-method convergence, and T07 action/event windows (non-predictive; zero % event probabilities).'
+              : '— Active Dasha periods, Gochar sky alignments, dual-channel timing phases, multi-method convergence, and timing windows (non-predictive; zero % event probabilities).'}
           </div>
         )}
 

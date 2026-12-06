@@ -3,14 +3,12 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { MessageSquare, X } from 'lucide-react';
 import BirthChartFullView from './BirthChartFullView';
 import ContextualAnalyticalInspector from './ContextualAnalyticalInspector';
-import DiscoveryHighlightsStrip from './DiscoveryHighlightsStrip';
 import { IntelligenceProvider, useIntelligence } from './IntelligenceContext';
 import IntelligenceHeaderBar from './IntelligenceHeaderBar';
 import IntelligenceViewRenderer from './IntelligenceViewRenderer';
 import MyWorkspacesModal from './MyWorkspacesModal';
 import type { PanelInstanceConfig } from './PanelShellCard';
 import WorkstationCanvas from './WorkstationCanvas';
-import { computeAnalyticalDiscoveries } from './discoveryEngine';
 import { AdaptiveSplitHeader } from './ui/AdaptiveSplitHeader';
 import { SlidingSegmentedControl } from './ui/SlidingSegmentedControl';
 import {
@@ -132,12 +130,12 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
   const { pillar: activePillar, view: activeView } = resolvePillarAndView(
     effectivePillarParam,
     effectiveViewParam,
-    isLabMode
+    effectiveLabMode
   );
 
   // Persist last active destination (excluding Lab views when Lab mode is off)
   useEffect(() => {
-    if (activePillar.adminOnly && !isLabMode) return;
+    if (activePillar.adminOnly && !effectiveLabMode) return;
     try {
       localStorage.setItem(
         LAST_ROUTE_STORAGE_KEY,
@@ -146,7 +144,7 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
     } catch {
       // ignore storage errors
     }
-  }, [activePillar.adminOnly, activePillar.id, activeView.id, isLabMode]);
+  }, [activePillar.adminOnly, activePillar.id, activeView.id, effectiveLabMode]);
 
   // Auto-open Contextual Inspector when deep-linked from Chat with ?entityRef=...
   const deepLinkedEntityRef = searchParams.get('entityRef');
@@ -220,10 +218,10 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
 
   const handleNavigateView = useCallback(
     (nextPillar: ChartIntelligencePillarId, nextView: ChartIntelligenceViewId) => {
-      const resolved = resolvePillarAndView(nextPillar, nextView, isLabMode);
+      const resolved = resolvePillarAndView(nextPillar, nextView, effectiveLabMode);
       navigate(`/app/intelligence/${resolved.pillar.id}/${resolved.view.id}`);
     },
-    [isLabMode, navigate]
+    [effectiveLabMode, navigate]
   );
 
   const handleNavigatePanelView = useCallback(
@@ -271,10 +269,10 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
 
   const handleNavigateCategory = useCallback(
     (nextCategory: ChartIntelligenceCategoryId, nextView: ChartIntelligenceViewId) => {
-      const resolved = resolvePillarAndView(nextCategory, nextView, isLabMode);
+      const resolved = resolvePillarAndView(nextCategory, nextView, effectiveLabMode);
       navigate(`/app/intelligence/${resolved.pillar.id}/${resolved.view.id}`);
     },
-    [isLabMode, navigate]
+    [effectiveLabMode, navigate]
   );
 
   const handleCrossNavigate = useCallback(
@@ -283,13 +281,13 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
       nextView: ChartIntelligenceViewId,
       entityRef?: string
     ) => {
-      const resolved = resolvePillarAndView(nextPillar, nextView, isLabMode);
+      const resolved = resolvePillarAndView(nextPillar, nextView, effectiveLabMode);
       navigate(`/app/intelligence/${resolved.pillar.id}/${resolved.view.id}`);
       if (entityRef) {
         openInspector(entityRef);
       }
     },
-    [isLabMode, navigate, openInspector]
+    [effectiveLabMode, navigate, openInspector]
   );
 
   const activeSlice = getCachedSlice(activeView.sliceKey);
@@ -334,11 +332,6 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
     }
     void retrySlice(activeView.sliceKey);
   }, [activeView.sliceKey, isWorkstationMode, profilesError, retryProfiles, retrySlice, retrySummary]);
-
-  const discoveries = useMemo(
-    () => computeAnalyticalDiscoveries(summary, getCachedSlice),
-    [summary, getCachedSlice]
-  );
 
   const activeBridge =
     summary?.bridge && (!summary.profile?.id || summary.profile.id === activeProfileId)
@@ -611,18 +604,6 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
                   )}
                 </>
               }
-            />
-          )}
-
-          {/* Analytical Highlights Strip — rendered in Single-View Chart Overview only */}
-          {!isWorkstationMode && activePillar.id === 'overview' && (
-            <DiscoveryHighlightsStrip
-              discoveries={discoveries}
-              onNavigateView={(viewId) => {
-                const resolved = resolvePillarAndView(undefined, viewId, effectiveLabMode);
-                handleNavigateCategory(resolved.pillar.id, resolved.view.id);
-              }}
-              onInspectEntity={openInspector}
             />
           )}
 

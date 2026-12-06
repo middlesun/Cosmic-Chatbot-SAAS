@@ -36,7 +36,7 @@ import {
 import { CI_OBSIDIAN, CI_SEMANTIC_PILLS } from '../intelligenceDesignTokens';
 import { AdaptiveSplitHeader } from '../ui/AdaptiveSplitHeader';
 import { BentoAccordion } from '../ui/BentoAccordion';
-import { SlidingSegmentedControl } from '../ui/SlidingSegmentedControl';
+import { ModuleTabBar } from '../ui/ModuleTabBar';
 import {
   asArr,
   asNum,
@@ -71,7 +71,8 @@ const FUNCTIONAL_TABS: Array<{
   view: ChartIntelligenceViewId;
   label: string;
 }> = [
-  { pillar: 'potential', view: 'responsibility-matrix', label: 'Functional Roles & Potential' },
+  { pillar: 'potential', view: 'responsibility-matrix', label: 'Functional Roles' },
+  { pillar: 'potential', view: 'potential-vs-deliverability', label: 'Potential & Deliverability' },
   { pillar: 'potential', view: 'functional-expression-pathways', label: 'Expression Pathways' },
 ];
 
@@ -819,8 +820,10 @@ export const FunctionalIntelligenceWorkspace: React.FC<
         }
         title={
           <h2 className="ci-serif-display ci-cq-text-hero font-semibold tracking-tight text-[#F4EFE6]">
-            {activeViewId === 'responsibility-matrix' || activeViewId === 'potential-vs-deliverability'
+            {activeViewId === 'responsibility-matrix'
               ? 'Lagna Functional Roles vs. Natural Beneficence'
+              : activeViewId === 'potential-vs-deliverability'
+              ? 'Innate Promise vs. Structural Deliverability'
               : 'Natal Expression Pathways, Bottlenecks & Redundancy'}
           </h2>
         }
@@ -886,45 +889,16 @@ export const FunctionalIntelligenceWorkspace: React.FC<
     />
   ) : null;
 
-  // ── 1. RESPONSIBILITY MATRIX, LAGNA FUNCTIONAL ROLES & POTENTIAL VS DELIVERABILITY ──
-  if (
-    activeViewId === 'responsibility-matrix' ||
-    activeViewId === 'potential-vs-deliverability'
-  ) {
+  const planetSegmentItems = [
+    { id: 'All', label: 'All' },
+    ...NINE_GRAHAS_ORDER.map((pl) => ({ id: pl, label: pl })),
+  ];
+
+  // ── 1. RESPONSIBILITY MATRIX (LAGNA FUNCTIONAL ROLES) ─────────────────────────
+  if (activeViewId === 'responsibility-matrix') {
     const distinctStatuses = Array.from(
       new Set(unifiedNineGrahaRows.map((r) => r.deliverabilityStatus))
     );
-
-    const scatterPoints: ScatterPoint[] = pdMatrix.map((entry, idx) => {
-      const potentialTier = String(entry.potentialTier || 'indeterminate');
-      const status = String(entry.deliverabilityStatus || 'indeterminate');
-      const toneRaw = statusTone(status);
-      const tone: ScatterPoint['tone'] =
-        toneRaw === 'support'
-          ? 'support'
-          : toneRaw === 'mixed'
-          ? 'mixed'
-          : toneRaw === 'constraint'
-          ? 'constraint'
-          : 'neutral';
-      const x = potentialToAxis(potentialTier);
-      const y = deliverabilityToAxis(status);
-
-      return {
-        id: String(entry.entryId || `pdm-${idx}`),
-        label: String(entry.label || cleanRef(entry.targetRef)),
-        shortLabel: cleanRef(entry.targetRef).slice(0, 4),
-        entityRef: normalizeEntityRef(entry.targetRef),
-        x,
-        y,
-        tone,
-        categoryLabel: `${humanize(potentialTier)} potential → ${humanize(status)}`,
-        unavailableReason:
-          x === null || y === null
-            ? 'Potential or deliverability remains categorical/indeterminate.'
-            : undefined,
-      };
-    });
 
     const columns: AnalyticalGridColumn<UnifiedPlanetRoleRow>[] = [
       {
@@ -1049,11 +1023,6 @@ export const FunctionalIntelligenceWorkspace: React.FC<
       },
     ];
 
-    const planetSegmentItems = [
-      { id: 'All', label: 'All' },
-      ...NINE_GRAHAS_ORDER.map((pl) => ({ id: pl, label: pl })),
-    ];
-
     const readinessSegmentItems = [
       { id: 'all', label: `All (${unifiedNineGrahaRows.length})` },
       ...distinctStatuses.map((st) => ({ id: st, label: humanize(st) })),
@@ -1107,7 +1076,9 @@ export const FunctionalIntelligenceWorkspace: React.FC<
                     onClick={() => setRoleFilter(isActive ? 'all' : bucketKey)}
                     className="w-full flex items-center justify-between gap-2 text-left cursor-pointer min-h-[32px]"
                   >
-                    <span className={`text-xs text-[#3D3830] ${isActive ? 'font-extrabold' : 'font-bold'}`}>{meta.label}</span>
+                    <span className={`text-xs text-[#3D3830] ${isActive ? 'font-extrabold' : 'font-bold'}`}>
+                      {meta.label}
+                    </span>
                     <span
                       className={`ci-num tabular-nums text-xs font-bold ${
                         meta.tone === 'support'
@@ -1155,26 +1126,24 @@ export const FunctionalIntelligenceWorkspace: React.FC<
           ]}
           controls={
             <div className="flex flex-col gap-2 w-full">
-              <SlidingSegmentedControl
+              <ModuleTabBar
                 items={planetSegmentItems}
                 activeId={planetFilter}
                 onChange={selectPlanetFilterGuarded}
                 size="sm"
                 variant="oat-bar"
-                layout="scroll"
                 shape="pill"
                 ariaLabel="Filter functional role matrix by Graha"
               />
               {distinctStatuses.length > 1 && (
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-[11px] font-medium text-[#8B8275]">Readiness:</span>
-                  <SlidingSegmentedControl
+                  <ModuleTabBar
                     items={readinessSegmentItems}
                     activeId={statusFilter}
                     onChange={setStatusFilter}
                     size="sm"
                     variant="card-pill"
-                    layout="scroll"
                     shape="pill"
                     ariaLabel="Filter functional role matrix by readiness status"
                   />
@@ -1193,36 +1162,116 @@ export const FunctionalIntelligenceWorkspace: React.FC<
             emptyMessage="Reset the functional role or planet filter above to inspect all 9 Grahas."
           />
 
-          {/* Compact Multi-Stage K08 Deliverability Ledger preview also accessible here */}
-          {k08TraceEntries.length > 0 && (
-            <div className="space-y-2.5 pt-2">
-              <div className="flex flex-wrap items-end justify-between gap-2 border-b border-[#DED6C8] pb-2">
-                <div>
-                  <h3 className="ci-display text-[17px] font-semibold text-[#3D3830]">
-                    Potential vs. Deliverability Trace (5-Stage K08 Audit)
-                  </h3>
-                  <p className="text-[11.5px] text-[#8B8275]">
-                    Traces how innate promise passes through Dispositor, KP Sub-Lord, and Bottleneck gates into deliverable outcomes.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => onNavigateView('functional', 'functional-expression-pathways')}
-                  className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-[#DED6C8] bg-[#FDFBF7] px-2.5 py-1 text-[11px] font-bold text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
-                >
-                  <span>Full Topology &amp; Prerequisites</span>
-                  <ArrowUpRight className="h-3 w-3 text-[#B8965A]" />
-                </button>
-              </div>
-              <ModificationLedgerView
-                entries={k08TraceEntries.slice(0, 4)}
-                onInspectEntity={onInspectEntity}
-                isLabMode={isLabMode}
-              />
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#DED6C8] bg-[#FAF7F2] px-4 py-3 text-xs">
+            <span className="text-[#5C5449]">
+              Inspect how natal capacity translates through structural gates in Potential &amp; Deliverability, or examine bottlenecks in Expression Pathways.
+            </span>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => onNavigateView('potential', 'potential-vs-deliverability')}
+                className="inline-flex min-h-[34px] items-center gap-1 rounded-xl border border-[#DED6C8] bg-[#FDFBF7] px-3 py-1 text-[11px] font-bold text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
+              >
+                <span>Potential &amp; Deliverability</span>
+                <ArrowUpRight className="h-3 w-3 text-[#B8965A]" />
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigateView('potential', 'functional-expression-pathways')}
+                className="inline-flex min-h-[34px] items-center gap-1 rounded-xl border border-[#DED6C8] bg-[#FDFBF7] px-3 py-1 text-[11px] font-bold text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
+              >
+                <span>Expression Pathways</span>
+                <ArrowUpRight className="h-3 w-3 text-[#B8965A]" />
+              </button>
             </div>
-          )}
+          </div>
+        </ComparativeMatrixArchetype>
+      </div>
+    );
+  }
 
-          {pdMatrix.length > 0 && (
+  // ── 2. POTENTIAL VS. DELIVERABILITY MATRIX & TRACE ────────────────────────────
+  if (activeViewId === 'potential-vs-deliverability') {
+    const matchesPlanetScope = (text: string) =>
+      planetFilter === 'All' || text.toLowerCase().includes(planetFilter.toLowerCase());
+
+    const filteredPdMatrix =
+      planetFilter === 'All'
+        ? pdMatrix
+        : pdMatrix.filter((entry) =>
+            matchesPlanetScope(`${String(entry.label || '')} ${String(entry.targetRef || '')}`)
+          );
+
+    const filteredK08Trace =
+      planetFilter === 'All'
+        ? k08TraceEntries
+        : k08TraceEntries.filter((entry) =>
+            matchesPlanetScope(`${entry.entityLabel} ${entry.entityRef}`)
+          );
+
+    const scatterPoints: ScatterPoint[] = (filteredPdMatrix.length > 0 ? filteredPdMatrix : pdMatrix).map(
+      (entry, idx) => {
+        const potentialTier = String(entry.potentialTier || 'indeterminate');
+        const status = String(entry.deliverabilityStatus || 'indeterminate');
+        const toneRaw = statusTone(status);
+        const tone: ScatterPoint['tone'] =
+          toneRaw === 'support'
+            ? 'support'
+            : toneRaw === 'mixed'
+            ? 'mixed'
+            : toneRaw === 'constraint'
+            ? 'constraint'
+            : 'neutral';
+        const x = potentialToAxis(potentialTier);
+        const y = deliverabilityToAxis(status);
+
+        return {
+          id: String(entry.entryId || `pdm-${idx}`),
+          label: String(entry.label || cleanRef(entry.targetRef)),
+          shortLabel: cleanRef(entry.targetRef).slice(0, 4),
+          entityRef: normalizeEntityRef(entry.targetRef),
+          x,
+          y,
+          tone,
+          categoryLabel: `${humanize(potentialTier)} potential → ${humanize(status)}`,
+          unavailableReason:
+            x === null || y === null
+              ? 'Potential or deliverability remains categorical/indeterminate.'
+              : undefined,
+        };
+      }
+    );
+
+    const strongPromiseCount = pdMatrix.filter((e) =>
+      ['strong', 'high', 'prime'].includes(String(e.potentialTier || '').toLowerCase())
+    ).length;
+
+    return (
+      <div className="ci-cq min-w-0 space-y-5">
+        {quickNav}
+        {panelContextBar}
+        {observatoryHeader}
+        {optionalKundliOverlay}
+
+        <ComparativeMatrixArchetype
+          metadata={[
+            { label: 'Potential Entries', value: String(filteredPdMatrix.length), mono: true },
+            { label: 'Strong Promise', value: String(strongPromiseCount), mono: true, tone: 'support' },
+            { label: 'Active Fingerprints', value: String(fingerprints.length), mono: true },
+          ]}
+          controls={
+            <ModuleTabBar
+              items={planetSegmentItems}
+              activeId={planetFilter}
+              onChange={selectPlanetFilterGuarded}
+              size="sm"
+              variant="oat-bar"
+              shape="pill"
+              ariaLabel="Filter Potential vs Deliverability by Graha"
+            />
+          }
+        >
+          {pdMatrix.length > 0 ? (
             <div className="space-y-4">
               <CapacityIntegrityScatterplot
                 title="Natal Promise (Potential Tier) vs. Structural Delivery Readiness"
@@ -1236,7 +1285,7 @@ export const FunctionalIntelligenceWorkspace: React.FC<
               />
 
               <div className="ci-cq-grid-2 gap-3.5">
-                {pdMatrix.map((entry, idx) => {
+                {filteredPdMatrix.map((entry, idx) => {
                   const axes = asRec(entry.competingAxesPreserved);
                   const blockers = asArr<string>(entry.prerequisiteBlockers);
                   const ref = normalizeEntityRef(entry.targetRef);
@@ -1268,7 +1317,7 @@ export const FunctionalIntelligenceWorkspace: React.FC<
                         </button>
                       </div>
 
-                      {entry.categoricalGapNote && (
+                      {Boolean(entry.categoricalGapNote) && (
                         <p className="text-xs text-[#5C5449] leading-relaxed">
                           {humanizeCopyText(String(entry.categoricalGapNote), isLabMode)}
                         </p>
@@ -1292,6 +1341,40 @@ export const FunctionalIntelligenceWorkspace: React.FC<
                   );
                 })}
               </div>
+            </div>
+          ) : (
+            <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-6 text-xs text-[#8B8275]">
+              No explicit potential-versus-deliverability pairs were emitted for this chart filter.
+            </div>
+          )}
+
+          {filteredK08Trace.length > 0 && (
+            <div className="space-y-2.5 pt-2">
+              <div className="flex flex-wrap items-end justify-between gap-2 border-b border-[#DED6C8] pb-2">
+                <div>
+                  <h3 className="ci-display text-[17px] font-semibold text-[#3D3830]">
+                    {isLabMode
+                      ? 'Promise vs. Structural Delivery Trace (5-Stage K08 Audit)'
+                      : 'Promise vs. Structural Delivery Trace'}
+                  </h3>
+                  <p className="text-[11.5px] text-[#8B8275]">
+                    Traces how innate promise passes through Dispositor, KP Sub-Lord, and Bottleneck gates into deliverable outcomes.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onNavigateView('potential', 'functional-expression-pathways')}
+                  className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-[#DED6C8] bg-[#FDFBF7] px-2.5 py-1 text-[11px] font-bold text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
+                >
+                  <span>Full Topology &amp; Prerequisites</span>
+                  <ArrowUpRight className="h-3 w-3 text-[#B8965A]" />
+                </button>
+              </div>
+              <ModificationLedgerView
+                entries={filteredK08Trace}
+                onInspectEntity={onInspectEntity}
+                isLabMode={isLabMode}
+              />
             </div>
           )}
 
@@ -1395,7 +1478,11 @@ export const FunctionalIntelligenceWorkspace: React.FC<
         }
         graph={
           <DependencyFlowView
-            title="Multi-Stage K08 Deliverability & Alternative Pathway Flow"
+            title={
+              isLabMode
+                ? 'Multi-Stage K08 Deliverability & Alternative Pathway Flow'
+                : 'Deliverability & Alternative Pathway Flow'
+            }
             subtitle="House Lordship (left) → Pathway Mechanism → Dispositor & KP Sub-Lord Gate → Prerequisite / Bottleneck Gate → Deliverable Outcome & Disjoint Backups (right)."
             nodes={flowNodes}
             edges={flowEdges.length > 0 ? flowEdges : undefined}
@@ -1559,7 +1646,7 @@ export const FunctionalIntelligenceWorkspace: React.FC<
           { label: 'Bottlenecks', value: String(bottlenecks.length), mono: true },
         ]}
         controls={
-          <SlidingSegmentedControl
+          <ModuleTabBar
             items={prereqSegmentItems}
             activeId={prereqFilter}
             onChange={(id) =>
@@ -1567,7 +1654,6 @@ export const FunctionalIntelligenceWorkspace: React.FC<
             }
             size="sm"
             variant="oat-bar"
-            layout="scroll"
             shape="pill"
             ariaLabel="Filter deliverability prerequisites by status"
           />

@@ -160,8 +160,7 @@ export function getFoundationsTabs(isLabMode?: boolean): ModuleQuickTabItem[] {
     },
     { pillar: 'foundations', view: 'kendra-trikona-architecture', label: 'Kendra & Trikona' },
     { pillar: 'foundations', view: 'sign-occupancy-governance', label: 'Signs & Elements' },
-    { pillar: 'foundations', view: 'nakshatra-distribution', label: 'Nakshatras & Padas' },
-    { pillar: 'foundations', view: 'degree-boundary-analysis', label: 'Degrees & Boundaries' },
+    { pillar: 'foundations', view: 'nakshatra-distribution', label: 'Nakshatras & Degrees' },
   ];
 }
 

@@ -670,7 +670,7 @@ export const INVESTIGATIVE_PRESETS: readonly InvestigativePresetDef[] = [
     category: 'Deep Analysis',
     tagline: '2-column strength extremes, yogas & ledger',
     description:
-      'Contrasts the chart’s strongest and weakest Shadbala planets beside verified Yoga formations and the I05/I06 conflict & modification ledger.',
+      'Contrasts the chart’s strongest and weakest Shadbala planets beside verified Yoga formations and the conflict & modification ledger.',
     dynamicRolesSummary: ['Strongest Shadbala', 'Weakest Shadbala'],
     config: {
       columnCount: 2,

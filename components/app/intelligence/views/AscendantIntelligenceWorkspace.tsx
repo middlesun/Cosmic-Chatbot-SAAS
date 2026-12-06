@@ -1255,7 +1255,9 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
             align="start"
             eyebrow={
               <span className="ci-num tabular-nums text-[10.5px] uppercase tracking-wider text-[#B8965A]">
-                8D Ascendant Health Index (AHI) · Non-Collapsed Resilience Vector
+                {isLabMode
+                  ? '8D Ascendant Health Index (AHI) · Non-Collapsed Resilience Vector'
+                  : 'Ascendant Health · 8-Axis Structural Resilience'}
               </span>
             }
             title={
@@ -1266,7 +1268,10 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
             subtitle={
               <span className="text-xs text-[#F4EFE6]/75">
                 Structural coherence across 8 independent dimensions ·{' '}
-                <span className="text-[#E39A8E]">AH-D05 Affliction Exposure</span> preserved in constraint polarity
+                <span className="text-[#E39A8E]">
+                  {isLabMode ? 'AH-D05 Affliction Exposure' : 'Affliction Exposure'}
+                </span>{' '}
+                preserved in constraint polarity
               </span>
             }
             actions={
@@ -1307,7 +1312,9 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
               </p>
             </div>
             <div>
-              <p className="text-[#F4EFE6]/60">Affliction Exposure (AH-D05)</p>
+              <p className="text-[#F4EFE6]/60">
+                {isLabMode ? 'Affliction Exposure (AH-D05)' : 'Affliction Exposure'}
+              </p>
               <p
                 className={`ci-num tabular-nums text-base font-semibold mt-0.5 ${
                   exposureAxis?.value != null && exposureAxis.value >= 0.55
@@ -1322,7 +1329,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
               <p className="text-[#F4EFE6]/60">Structure View</p>
               <button
                 type="button"
-                onClick={() => onNavigateView('ascendant', 'ascendant-profile')}
+                onClick={() => onNavigateView('foundations', 'ascendant-profile')}
                 className="text-xs font-bold text-[#B8965A] hover:underline mt-1 cursor-pointer"
               >
                 Open Ascendant Profile →
@@ -1334,9 +1341,17 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
         {/* Centered 8-Axis Radar + Non-Truncated 8-Axis Readout Strip */}
         <section className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] ci-cq-card-pad space-y-5">
           <MultiaxisRadarChart
-            dimensionTag="8D AHI"
-            title="Ascendant Health Index — 8D Structural Radar"
-            subtitle="All 8 dimensions preserved independently without composite averaging; AH-D05 tracks malefic affliction exposure"
+            dimensionTag={isLabMode ? '8D AHI' : '8-Axis'}
+            title={
+              isLabMode
+                ? 'Ascendant Health Index — 8D Structural Radar'
+                : 'Ascendant Health — 8-Axis Structural Radar'
+            }
+            subtitle={
+              isLabMode
+                ? 'All 8 dimensions preserved independently without composite averaging; AH-D05 tracks malefic affliction exposure'
+                : 'All 8 dimensions preserved independently without averaging; Affliction Exposure tracks constraint pressure separately'
+            }
             axes={ahiRadarAxes}
             series={[ahiSeries]}
             selectedAxisId={selectedAhiAxisId}
@@ -1346,7 +1361,11 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
 
           <VectorAxisStrip
             title={isLabMode ? 'AHI Vector Telemetry (A08 Uncollapsed)' : '8-Axis Resilience & Exposure Strip'}
-            subtitle="AH-D05 (Affliction Exposure) uses constraint polarity — low load is calmer, elevated load flags terracotta friction"
+            subtitle={
+              isLabMode
+                ? 'AH-D05 (Affliction Exposure) uses constraint polarity — low load is calmer, elevated load flags terracotta friction'
+                : 'Affliction Exposure uses constraint polarity — low load is calmer, elevated load flags terracotta friction'
+            }
             isLabMode={Boolean(isLabMode)}
             axes={ahiAxes}
             onSelectAxis={(ax) => {
@@ -1409,7 +1428,9 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
             constraintSummary={humanizeCopyText(
               [
                 ...qualifiedConstraints,
-                exposureAxis?.displayValue ? `AH-D05: ${exposureAxis.displayValue}` : '',
+                exposureAxis?.displayValue
+                  ? `${isLabMode ? 'AH-D05' : 'Affliction Exposure'}: ${exposureAxis.displayValue}`
+                  : '',
               ]
                 .filter(Boolean)
                 .slice(0, 3)
@@ -1432,10 +1453,10 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
               </div>
               <button
                 type="button"
-                onClick={() => onNavigateView('signs-nakshatras', 'degree-boundary-analysis')}
+                onClick={() => onNavigateView('foundations', 'nakshatra-distribution')}
                 className="text-xs font-bold text-[#A68B5E] hover:text-[#302E29] cursor-pointer"
               >
-                Full Boundary Audit →
+                Nakshatra &amp; Boundary Audit →
               </button>
             </div>
 
@@ -1615,7 +1636,9 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
           <p className="flex items-start gap-1.5 border-t border-[#DED6C8] pt-2.5 text-[11px] text-[#716B60]">
             <ShieldAlert className="h-3.5 w-3.5 text-[#A68B5E] shrink-0 mt-0.5" />
             <span>
-              Ascendant Health (AHI) evaluates astrological foundational resilience and makes zero medical, psychological, or longevity predictions.
+              {isLabMode
+                ? 'Ascendant Health (AHI) evaluates astrological foundational resilience and makes zero medical, psychological, or longevity predictions.'
+                : 'Ascendant Health evaluates astrological foundational resilience and makes zero medical, psychological, or longevity predictions.'}
             </span>
           </p>
         </div>
@@ -2028,7 +2051,9 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
                   Udaya · Chandra · Surya Reference Triad
                 </h3>
                 <p className="text-[11px] text-[#716B60]">
-                  Distinct reference frames preserved without vote averaging (AHL10 isolation)
+                  {isLabMode
+                    ? 'Distinct reference frames preserved without vote averaging (AHL10 isolation)'
+                    : 'Distinct reference frames preserved side by side without blended averaging'}
                 </p>
               </div>
               <div className="ci-cq-split-header-actions">
@@ -2102,7 +2127,15 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
           {/* Direct Cross-Link to Dedicated 8D Health Workspace */}
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#DED6C8] bg-[#EBE5DA]/55 px-4 py-3 text-xs">
             <span className="text-[#5C5449]">
-              Looking for the 8-dimensional <strong className="text-[#302E29]">Ascendant Health Index (AHI)</strong> radar, affliction exposure audit, and boundary sensitivity?
+              {isLabMode ? (
+                <>
+                  Looking for the 8-dimensional <strong className="text-[#302E29]">Ascendant Health Index (AHI)</strong> radar, affliction exposure audit, and boundary sensitivity?
+                </>
+              ) : (
+                <>
+                  Looking for the <strong className="text-[#302E29]">Ascendant Health</strong> 8-axis radar, affliction exposure audit, and boundary sensitivity?
+                </>
+              )}
             </span>
             <button
               type="button"

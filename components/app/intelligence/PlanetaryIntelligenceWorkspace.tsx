@@ -25,7 +25,7 @@ import RankedBenchmarkStrip, {
   type RankedExcludedItem,
 } from './RankedBenchmarkStrip';
 import { BentoAccordion } from './ui/BentoAccordion';
-import { SlidingSegmentedControl } from './ui/SlidingSegmentedControl';
+import { ModuleTabBar } from './ui/ModuleTabBar';
 import VectorAxisStrip, { type VectorAxisItem } from './VectorAxisStrip';
 import {
   NCI_DIMENSION_LABELS as NCI_HUMAN_LABELS,
@@ -151,6 +151,54 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
   >('multidimensional');
   const [grahaScope, setGrahaScope] = useState<'all' | 'classical' | 'nodes'>('all');
   const [saturnImgFailed, setSaturnImgFailed] = useState<boolean>(false);
+  const [filterCleared, setFilterCleared] = useState<boolean>(false);
+
+  const filterKey = JSON.stringify(panelContext?.panelFilters || null);
+  useEffect(() => {
+    setFilterCleared(false);
+  }, [filterKey, panelContext?.panelId]);
+
+  const activePlanetFilterSet = useMemo(() => {
+    if (filterCleared || !panelContext?.panelFilters) return null;
+    const f = panelContext.panelFilters;
+    const names = new Set<string>();
+    if (typeof f.planet === 'string' && f.planet) names.add(f.planet);
+    if (Array.isArray(f.planets)) {
+      for (const p of f.planets) {
+        if (typeof p === 'string' && p) names.add(p);
+      }
+    }
+    return names.size > 0 ? names : null;
+  }, [filterCleared, panelContext?.panelFilters]);
+
+  const activeHouseFilterSet = useMemo(() => {
+    if (filterCleared || !panelContext?.panelFilters) return null;
+    const f = panelContext.panelFilters;
+    const nums = new Set<number>();
+    if (f.house != null) {
+      const n = Number(f.house);
+      if (Number.isInteger(n)) nums.add(n);
+    }
+    if (Array.isArray(f.houses)) {
+      for (const h of f.houses) {
+        const n = Number(h);
+        if (Number.isInteger(n)) nums.add(n);
+      }
+    }
+    return nums.size > 0 ? nums : null;
+  }, [filterCleared, panelContext?.panelFilters]);
+
+  const panelFilterSummary = useMemo(() => {
+    const f = panelContext?.panelFilters;
+    if (!f || Object.keys(f).length === 0) return null;
+    const parts: string[] = [];
+    if (typeof f.planet === 'string') parts.push(`Planet: ${f.planet}`);
+    if (Array.isArray(f.planets) && f.planets.length > 0) parts.push(`Planets: ${f.planets.join(', ')}`);
+    if (f.house != null) parts.push(`House ${String(f.house)}`);
+    if (Array.isArray(f.houses) && f.houses.length > 0) parts.push(`Houses ${f.houses.map((h) => `H${h}`).join(', ')}`);
+    if (typeof f.focus === 'string' && f.focus) parts.push(`Focus: ${humanize(f.focus)}`);
+    return parts.length > 0 ? parts.join(' · ') : null;
+  }, [panelContext?.panelFilters]);
 
   const allPlanetNames = useMemo(
     () => [
@@ -188,13 +236,20 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
     setSelectedPhiAxisId(null);
   };
 
-  // Auto-load auxiliary slices when entering Planet-by-Planet Explorer
+  // Auto-load auxiliary slices when entering Planet-by-Planet Explorer or Authority tab
   useEffect(() => {
-    if (activeDestId !== 'planet-by-planet-explorer') return;
-    void loadSlice('dispositors');
-    void loadSlice('modifications');
-    void loadSlice('vargas');
-  }, [activeDestId, loadSlice]);
+    if (
+      activeDestId !== 'planet-by-planet-explorer' &&
+      activeDestId !== 'authority-influence-rankings'
+    ) {
+      return;
+    }
+    if (!getCachedSlice('dispositors')) void loadSlice('dispositors');
+    if (activeDestId === 'planet-by-planet-explorer') {
+      if (!getCachedSlice('modifications')) void loadSlice('modifications');
+      if (!getCachedSlice('vargas')) void loadSlice('vargas');
+    }
+  }, [activeDestId, getCachedSlice, loadSlice]);
 
   const dispositorsSlice = getCachedSlice('dispositors')?.data ?? null;
   const modificationsSlice = getCachedSlice('modifications')?.data ?? null;
@@ -362,11 +417,27 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
 
   type PlanetRow = (typeof normalizedRows.all)[number];
 
+  const matchesPanelFilter = (r: PlanetRow) => {
+    if (activePlanetFilterSet && !activePlanetFilterSet.has(r.name)) return false;
+    if (activeHouseFilterSet) {
+      const occupies = r.house != null && activeHouseFilterSet.has(r.house);
+      const governs = r.governedHouses.some((h) => activeHouseFilterSet.has(h));
+      if (!occupies && !governs) return false;
+    }
+    return true;
+  };
+
   const scopedRows = useMemo(() => {
-    if (grahaScope === 'classical') return normalizedRows.classical;
-    if (grahaScope === 'nodes') return normalizedRows.nodes;
-    return normalizedRows.all;
-  }, [grahaScope, normalizedRows]);
+    const base =
+      grahaScope === 'classical'
+        ? normalizedRows.classical
+        : grahaScope === 'nodes'
+        ? normalizedRows.nodes
+        : normalizedRows.all;
+    if (!activePlanetFilterSet && !activeHouseFilterSet) return base;
+    const filtered = base.filter(matchesPanelFilter);
+    return filtered.length > 0 ? filtered : base;
+  }, [activeHouseFilterSet, activePlanetFilterSet, grahaScope, normalizedRows]);
 
   const activeRow =
     normalizedRows.all.find((r) => r.name === selectedPlanet) || normalizedRows.all[0];
@@ -738,15 +809,34 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
       },
     ];
 
+    const actionCol: AnalyticalGridColumn<PlanetRow> = {
+      key: 'explorer_action',
+      label: 'Explorer',
+      align: 'right',
+      render: (r) => (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            openPlanetExplorer(r.name);
+          }}
+          className="inline-flex min-h-[28px] items-center gap-1 rounded-lg border border-[#DED6C8] bg-[#FAF7F2] px-2 py-0.5 text-[11px] font-bold text-[#3D3830] hover:border-[#B8965A] hover:bg-[#F1ECE3] cursor-pointer whitespace-nowrap"
+        >
+          <span>Explorer</span>
+          <ArrowUpRight className="h-3 w-3 text-[#8B6D34]" />
+        </button>
+      ),
+    };
+
     let cols: AnalyticalGridColumn<PlanetRow>[];
     if (matrixLens === 'authority') {
-      cols = [baseNameCol, ...authorityCols, ...classicalCols.slice(0, 2)];
+      cols = [baseNameCol, ...authorityCols, ...classicalCols.slice(0, 2), actionCol];
     } else if (matrixLens === 'deliverability') {
-      cols = [baseNameCol, ...deliverabilityCols, classicalCols[3]];
+      cols = [baseNameCol, ...deliverabilityCols, classicalCols[3], actionCol];
     } else if (matrixLens === 'classical') {
-      cols = [baseNameCol, ...classicalCols, phiCols[0]];
+      cols = [baseNameCol, ...classicalCols, phiCols[0], actionCol];
     } else {
-      cols = [baseNameCol, classicalCols[0], classicalCols[1], ...phiCols, deliverabilityCols[0]];
+      cols = [baseNameCol, classicalCols[0], classicalCols[1], ...phiCols, deliverabilityCols[0], actionCol];
     }
 
     const labOverlayRec = isLabMode ? asRec(data.labOverlay) : null;
@@ -1460,20 +1550,22 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
         {/* ══ 3. CONNECTED INTEGRATED TAB STRIP ══ */}
         <section className="min-w-0 rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] overflow-hidden">
           <div className="border-b border-[#DED6C8] bg-[#F1ECE3]/75 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 min-w-0">
-            <div className="min-w-0 max-w-full">
-              <SlidingSegmentedControl
+            <div className="min-w-0 flex-1 max-w-full">
+              <ModuleTabBar
                 items={EXPLORER_SUBTABS.map((t) => ({ id: t.id, label: t.label }))}
                 activeId={explorerTab}
                 onChange={(id) => setExplorerTab(id as ExplorerSubtabId)}
                 size="sm"
                 variant="card-pill"
                 shape="pill"
-                layout="scroll"
                 ariaLabel="Planet explorer sections"
               />
             </div>
-            <span className="ci-num text-[11px] text-[#716B60]">
-              {activeRow.name} · {activeRow.isNode ? '7D NCI Axes' : '5D PHI Axes'} · {pmlEntries.length} PML trace{pmlEntries.length === 1 ? '' : 's'}
+            <span className="ci-num text-[11px] text-[#716B60] shrink-0">
+              {activeRow.name} ·{' '}
+              {lab
+                ? `${activeRow.isNode ? '7D NCI Axes' : '5D PHI Axes'} · ${pmlEntries.length} PML trace${pmlEntries.length === 1 ? '' : 's'}`
+                : `${activeRow.isNode ? '7 Nodal Axes' : '5 Health Axes'} · ${pmlEntries.length} modification trace${pmlEntries.length === 1 ? '' : 's'}`}
             </span>
           </div>
 
@@ -2320,6 +2412,19 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
     activeDestId === 'planetary-resilience'
   ) {
     const isAuthority = activeDestId === 'authority-influence-rankings';
+    const dispD1 = asRec(dispositorsSlice?.d1Dispositor);
+    const depByPlanet = new Map<string, AnyRec>();
+    for (const s of asArr<AnyRec>(dispD1.subjectDependencies)) {
+      if (s.subject) depByPlanet.set(String(s.subject), s);
+    }
+
+    const displayRows =
+      activePlanetFilterSet || activeHouseFilterSet
+        ? normalizedRows.all.filter(matchesPanelFilter)
+        : normalizedRows.all;
+    const effectiveDisplayRows = displayRows.length > 0 ? displayRows : normalizedRows.all;
+    const displayClassical = effectiveDisplayRows.filter((r) => !r.isNode);
+    const displayNodes = effectiveDisplayRows.filter((r) => r.isNode);
 
     return (
       <div className="ci-cq min-w-0 space-y-5">
@@ -2329,12 +2434,16 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
             panelContext={panelContext}
             currentEntityRef={boundPlanet ? `planet:${boundPlanet}` : undefined}
             currentEntityLabel={boundPlanet || undefined}
+            filterDescription={panelFilterSummary}
+            filterCleared={filterCleared}
+            onShowAll={() => setFilterCleared(true)}
+            onReapplyFilter={() => setFilterCleared(false)}
           />
         )}
 
         {isAuthority ? (
           <div className="space-y-4">
-            <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-4">
+            <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] ci-cq-card-pad space-y-4">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
                   <h2 className="ci-display text-[18px] font-semibold text-[#3D3830]">
@@ -2343,13 +2452,13 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                       : 'Planetary Authority & Structural Influence'}
                   </h2>
                   <p className="text-xs text-[#716B60]">
-                    Authority vectors track dispositor hub weight, house governance, and network centrality independently from intrinsic planetary health.
+                    House governance weight, network reach, and dispositor reach tracked alongside PAI axes.
                   </p>
                 </div>
                 {comparedEntities.length > 0 && (
                   <button
                     type="button"
-                    onClick={() => onNavigateView('workspace', 'compare-entities')}
+                    onClick={() => onNavigateView('tools', 'compare-entities')}
                     className="rounded-xl border border-[#B8965A]/50 bg-[#FAF7F2] px-3 py-1.5 text-xs font-bold text-[#3D3830] hover:border-[#3D3830] cursor-pointer"
                   >
                     Compare Pinned ({comparedEntities.length}/3) →
@@ -2357,30 +2466,64 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                 )}
               </div>
               <div className="ci-cq-chart-pair gap-4">
-                {normalizedRows.all.map((p) => {
+                {effectiveDisplayRows.map((p) => {
                   const isPinned = comparedEntities.includes(p.entityRef);
                   const disablePin = !isPinned && comparedEntities.length >= 3;
                   const isBound = boundPlanet === p.name;
+                  const dep = depByPlanet.get(p.name);
+                  const directDisp = dep
+                    ? String(dep.directDispositorSubject || 'Self')
+                    : p.nakshatraLord;
+                  const hops = dep && dep.hopsToTerminalBasin != null ? Number(dep.hopsToTerminalBasin) : null;
+                  const reachPct =
+                    p.reachabilityShare != null
+                      ? `${Math.round(p.reachabilityShare <= 1 ? p.reachabilityShare * 100 : p.reachabilityShare)}%`
+                      : null;
+
                   return (
                     <div
                       key={p.name}
-                      className={`rounded-2xl border p-4 space-y-2.5 ${
+                      className={`rounded-2xl border p-4 space-y-3 min-w-0 ${
                         isBound
                           ? 'border-[#B8965A] ring-1 ring-[#B8965A]/45 bg-[#F1ECE3]/55'
                           : 'border-[#DED6C8] bg-[#FAF7F2]'
                       }`}
                     >
-                      <div className="flex items-center justify-between gap-2">
-                        <button
-                          type="button"
-                          onClick={() => openPlanetExplorer(p.name)}
-                          className="ci-display text-[15px] font-bold text-[#3D3830] hover:text-[#8B6D34] cursor-pointer"
-                        >
-                          {GRAHA_GLYPHS[p.name]?.symbol} {p.name}
-                          {isBound ? ' · Bound' : ''}
-                        </button>
-                        <div className="flex items-center gap-2">
-                          <span className="text-[11px] text-[#716B60] capitalize">{p.role}</span>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-2 min-w-0">
+                          <button
+                            type="button"
+                            onClick={() => openPlanetExplorer(p.name)}
+                            className="ci-display text-[15px] font-bold text-[#3D3830] hover:text-[#8B6D34] cursor-pointer"
+                          >
+                            {GRAHA_GLYPHS[p.name]?.symbol} {p.name}
+                          </button>
+                          {isBound && (
+                            <span className="rounded-full border border-[#B8965A]/50 bg-[#FDFBF7] px-2 py-0.5 text-[10px] font-bold text-[#8B6D34]">
+                              Bound
+                            </span>
+                          )}
+                          {p.isYogakaraka && (
+                            <span className="rounded-full border border-[#2D6A4F]/30 bg-[rgba(45,106,79,0.08)] px-2 py-0.5 text-[10px] font-bold text-[#2D6A4F]">
+                              Yogakaraka
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => onInspectEntity(p.entityRef)}
+                            className="rounded-lg border border-[#DED6C8] bg-[#FDFBF7] px-2 py-0.5 text-[10.5px] font-bold text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
+                          >
+                            Inspect
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => openPlanetExplorer(p.name)}
+                            className="rounded-lg border border-[#DED6C8] bg-[#FDFBF7] px-2 py-0.5 text-[10.5px] font-bold text-[#8B6D34] hover:border-[#B8965A] cursor-pointer"
+                          >
+                            Explorer ↗
+                          </button>
                           <button
                             type="button"
                             disabled={disablePin}
@@ -2398,6 +2541,50 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                           </button>
                         </div>
                       </div>
+
+                      {/* Governance, Network/Karaka Reach, and Dispositor Reach Strip */}
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 rounded-xl border border-[#DED6C8]/80 bg-[#FDFBF7] p-2.5 text-[11px]">
+                        <div className="min-w-0">
+                          <span className="block text-[9.5px] font-semibold uppercase tracking-wider text-[#716B60]">
+                            House Governance
+                          </span>
+                          <span className="font-semibold text-[#3D3830] truncate block">
+                            {p.isNode
+                              ? 'Chaya (No Lordship)'
+                              : p.governedHouses.length > 0
+                              ? `H${p.governedHouses.join(', H')} · ${p.role}`
+                              : p.role}
+                          </span>
+                        </div>
+                        <div className="min-w-0">
+                          <span className="block text-[9.5px] font-semibold uppercase tracking-wider text-[#716B60]">
+                            Network &amp; Karaka
+                          </span>
+                          <span className="ci-num font-semibold text-[#3D3830] truncate block">
+                            {p.uniqueConnectedD1 != null
+                              ? `${p.uniqueConnectedD1} D1 links · ${p.respCount} paths`
+                              : `${p.linkedCirs} active signals`}
+                            {reachPct ? ` (${reachPct})` : ''}
+                          </span>
+                        </div>
+                        <div className="min-w-0">
+                          <span className="block text-[9.5px] font-semibold uppercase tracking-wider text-[#716B60]">
+                            Dispositor Reach
+                          </span>
+                          <span className="ci-num font-semibold text-[#3D3830] truncate block">
+                            {dep
+                              ? `Via ${directDisp}${
+                                  hops != null && hops > 0
+                                    ? ` (${hops}h)`
+                                    : dep.isInCycle
+                                    ? ' (Cycle)'
+                                    : ' (Sink)'
+                                }`
+                              : `Star: ${p.nakshatraLord}`}
+                          </span>
+                        </div>
+                      </div>
+
                       <VectorAxisStrip
                         compact
                         isLabMode={lab}
@@ -2418,7 +2605,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
           </div>
         ) : (
           <div className="space-y-5">
-            <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-4">
+            <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] ci-cq-card-pad space-y-4">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
                   <h2 className="ci-display text-[18px] font-semibold text-[#3D3830]">
@@ -2431,7 +2618,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                 {comparedEntities.length > 0 && (
                   <button
                     type="button"
-                    onClick={() => onNavigateView('workspace', 'compare-entities')}
+                    onClick={() => onNavigateView('tools', 'compare-entities')}
                     className="rounded-xl border border-[#B8965A]/50 bg-[#FAF7F2] px-3 py-1.5 text-xs font-bold text-[#3D3830] hover:border-[#3D3830] cursor-pointer"
                   >
                     Compare Pinned ({comparedEntities.length}/3) →
@@ -2439,7 +2626,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                 )}
               </div>
               <div className="space-y-2.5">
-                {normalizedRows.classical.map((p) => {
+                {displayClassical.map((p) => {
                   const flags = [
                     p.isCombust ? 'Combust (Solar Asta)' : null,
                     p.passesBphsMin === false ? 'Shadbala below BPHS minimum' : null,
@@ -2460,22 +2647,28 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                   ].filter(Boolean);
                   const isPinned = comparedEntities.includes(p.entityRef);
                   const disablePin = !isPinned && comparedEntities.length >= 3;
+                  const isBound = boundPlanet === p.name;
 
                   return (
                     <div
                       key={p.name}
-                      className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#DED6C8] bg-[#FAF7F2] px-4 py-3 text-xs"
+                      className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-xs ${
+                        isBound
+                          ? 'border-[#B8965A] ring-1 ring-[#B8965A]/45 bg-[#F1ECE3]/55'
+                          : 'border-[#DED6C8] bg-[#FAF7F2]'
+                      }`}
                     >
-                      <div className="space-y-0.5">
+                      <div className="space-y-0.5 min-w-0">
                         <p className="font-semibold text-[#3D3830]">
                           <span className="mr-1.5 text-[#A68B5E]">{GRAHA_GLYPHS[p.name]?.symbol}</span>
                           {p.name} ({p.sign} · H{p.house ?? '—'})
+                          {isBound ? ' · Bound' : ''}
                         </p>
                         <p className="text-[#716B60]">
                           {flags.length > 0 ? `▲ ${flags.join(' · ')}` : '✓ No structural constraint flags detected'}
                         </p>
                       </div>
-                      <div className="flex items-center gap-2.5">
+                      <div className="flex flex-wrap items-center gap-2">
                         <span className="ci-num text-[#9E4438]">
                           −{p.constrainingCount ?? 0} strain
                         </span>
@@ -2496,10 +2689,17 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                         </button>
                         <button
                           type="button"
-                          onClick={() => openPlanetExplorer(p.name)}
+                          onClick={() => onInspectEntity(p.entityRef)}
                           className="rounded-lg border border-[#DED6C8] bg-[#FDFBF7] px-2.5 py-1 font-bold text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
                         >
-                          Inspect →
+                          Inspect
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => openPlanetExplorer(p.name)}
+                          className="rounded-lg border border-[#DED6C8] bg-[#FDFBF7] px-2.5 py-1 font-bold text-[#8B6D34] hover:border-[#B8965A] cursor-pointer"
+                        >
+                          Explorer ↗
                         </button>
                       </div>
                     </div>
@@ -2508,7 +2708,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
               </div>
             </div>
 
-            <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-4">
+            <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] ci-cq-card-pad space-y-4">
               <div>
                 <h2 className="ci-display text-[18px] font-semibold text-[#3D3830]">
                   Divisional Backing, Vargottama &amp; Independent Support
@@ -2518,14 +2718,19 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                 </p>
               </div>
               <div className="ci-cq-grid-2 gap-3.5">
-                {normalizedRows.classical.map((p) => {
+                {displayClassical.map((p) => {
                   const divScore = p.phiMap['PH-D05']?.val;
+                  const isBound = boundPlanet === p.name;
                   return (
                     <div
                       key={p.name}
-                      className="rounded-2xl border border-[#DED6C8] bg-[#FAF7F2] p-4 space-y-2 text-xs"
+                      className={`rounded-2xl border p-4 space-y-2 text-xs ${
+                        isBound
+                          ? 'border-[#B8965A] ring-1 ring-[#B8965A]/45 bg-[#F1ECE3]/55'
+                          : 'border-[#DED6C8] bg-[#FAF7F2]'
+                      }`}
                     >
-                      <div className="flex items-center justify-between">
+                      <div className="flex items-center justify-between gap-2">
                         <span className="ci-display text-[15px] font-semibold text-[#3D3830]">
                           {GRAHA_GLYPHS[p.name]?.symbol} {p.name}
                         </span>
@@ -2537,23 +2742,71 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                         D1 {p.dignity} → D9 {p.d9Sign} ({p.d9Dignity})
                         {p.isVargottama ? ' · Vargottama alignment' : ''}
                       </p>
-                      <div className="flex items-center justify-between pt-1">
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                         <span className="ci-num text-[#3D3830]">
                           {lab ? 'PH-D05 Divisional:' : 'Divisional Support:'}{' '}
                           {divScore != null ? `${Math.round(divScore * 100)}%` : '—'}
                         </span>
-                        <button
-                          type="button"
-                          onClick={() => openPlanetExplorer(p.name)}
-                          className="text-[#8B6D34] font-bold hover:text-[#3D3830] cursor-pointer"
-                        >
-                          Details →
-                        </button>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => onInspectEntity(p.entityRef)}
+                            className="text-[#3D3830] font-bold hover:text-[#8B6D34] cursor-pointer"
+                          >
+                            Inspect
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => openPlanetExplorer(p.name)}
+                            className="text-[#8B6D34] font-bold hover:text-[#3D3830] cursor-pointer"
+                          >
+                            Explorer ↗
+                          </button>
+                        </div>
                       </div>
                     </div>
                   );
                 })}
               </div>
+
+              {displayNodes.length > 0 && (
+                <div className="border-t border-[#DED6C8] pt-3 space-y-2">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-[#716B60]">
+                    Lunar Nodes (Chaya Graha Axis Resilience)
+                  </p>
+                  <div className="ci-cq-grid-2 gap-3">
+                    {displayNodes.map((n) => {
+                      const isBound = boundPlanet === n.name;
+                      return (
+                        <div
+                          key={n.name}
+                          className={`rounded-2xl border p-3.5 text-xs space-y-1.5 ${
+                            isBound
+                              ? 'border-[#B8965A] ring-1 ring-[#B8965A]/45 bg-[#F1ECE3]/55'
+                              : 'border-[#DED6C8] bg-[#FAF7F2]'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-bold text-[#3D3830]">
+                              {GRAHA_GLYPHS[n.name]?.symbol} {n.name} ({n.sign} · H{n.house ?? '—'})
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => openPlanetExplorer(n.name)}
+                              className="text-[#8B6D34] font-bold hover:text-[#3D3830] cursor-pointer"
+                            >
+                              Explorer ↗
+                            </button>
+                          </div>
+                          <p className="text-[11px] text-[#5C5449]">
+                            {n.dignity} · Star Lord: {n.nakshatraLord} · {n.linkedCirs} active conflict signal(s)
+                          </p>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         )}
@@ -2585,6 +2838,10 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                 }
               : undefined
           }
+          filterDescription={panelFilterSummary}
+          filterCleared={filterCleared}
+          onShowAll={() => setFilterCleared(true)}
+          onReapplyFilter={() => setFilterCleared(false)}
         />
       )}
 
@@ -2602,8 +2859,8 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
         ]}
         controls={
           <div className="flex flex-wrap items-center justify-between gap-2 w-full min-w-0">
-            <div className="min-w-0 max-w-full">
-              <SlidingSegmentedControl
+            <div className="min-w-0 flex-1 max-w-full">
+              <ModuleTabBar
                 items={[
                   { id: 'multidimensional', label: 'Multidimensional Condition' },
                   { id: 'authority', label: 'Authority & Influence' },
@@ -2617,15 +2874,14 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                 size="sm"
                 variant="oat-bar"
                 shape="pill"
-                layout="scroll"
                 ariaLabel="Planetary comparison matrix lens"
               />
             </div>
             {comparedEntities.length > 0 && (
               <button
                 type="button"
-                onClick={() => onNavigateView('workspace', 'compare-entities')}
-                className="rounded-xl border border-[#B8965A]/50 bg-[#FAF7F2] px-3 py-1.5 text-xs font-bold text-[#3D3830] hover:border-[#3D3830] cursor-pointer whitespace-nowrap"
+                onClick={() => onNavigateView('tools', 'compare-entities')}
+                className="rounded-xl border border-[#B8965A]/50 bg-[#FAF7F2] px-3 py-1.5 text-xs font-bold text-[#3D3830] hover:border-[#3D3830] cursor-pointer whitespace-nowrap shrink-0"
               >
                 Compare Pinned ({comparedEntities.length}/3) →
               </button>

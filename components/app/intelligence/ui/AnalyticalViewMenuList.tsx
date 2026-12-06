@@ -223,6 +223,47 @@ export const AnalyticalViewMenuList: React.FC<AnalyticalViewMenuListProps> = ({
             const isModuleActive = Boolean(activePillarId && pillar.id === activePillarId);
             const isExpanded = isSearching || Boolean(expandedModules[pillar.id]);
 
+            const isDomainsCollapsed = !isSearching && pillar.id === 'domains';
+            const activeDomainExplorerTarget: ChartIntelligenceViewId =
+              activePillarId === 'domains' &&
+              activeViewId &&
+              activeViewId !== 'life-domain-overview'
+                ? activeViewId
+                : 'wealth-matrix';
+
+            const menuRows: Array<{
+              key: string;
+              viewId: ChartIntelligenceViewId;
+              label: string;
+              isActive: boolean;
+            }> = isDomainsCollapsed
+              ? [
+                  {
+                    key: 'life-domain-overview',
+                    viewId: 'life-domain-overview',
+                    label: 'All Life Domains',
+                    isActive:
+                      activeViewId === 'life-domain-overview' &&
+                      (!activePillarId || activePillarId === 'domains'),
+                  },
+                  {
+                    key: 'domain-explorer',
+                    viewId: activeDomainExplorerTarget,
+                    label: 'Domain Explorer',
+                    isActive:
+                      Boolean(activeViewId && activeViewId !== 'life-domain-overview') &&
+                      (!activePillarId || activePillarId === 'domains'),
+                  },
+                ]
+              : pillar.views.map((view) => ({
+                  key: view.id,
+                  viewId: view.id,
+                  label: getViewLabel(view, isLabMode),
+                  isActive:
+                    view.id === activeViewId &&
+                    (!activePillarId || pillar.id === activePillarId),
+                }));
+
             return (
               <div
                 key={pillar.id}
@@ -269,7 +310,7 @@ export const AnalyticalViewMenuList: React.FC<AnalyticalViewMenuListProps> = ({
 
                   <span className="flex items-center gap-1.5 shrink-0">
                     <span className="ci-num text-[10px] font-semibold text-[#8B8275]">
-                      {pillar.views.length}
+                      {menuRows.length}
                     </span>
                     {!isSearching &&
                       (isExpanded ? (
@@ -282,34 +323,27 @@ export const AnalyticalViewMenuList: React.FC<AnalyticalViewMenuListProps> = ({
 
                 {isExpanded && (
                   <div className="grid grid-cols-1 gap-1 px-1.5 pb-2 pt-0.5">
-                    {pillar.views.map((view) => {
-                      const isActive =
-                        view.id === activeViewId &&
-                        (!activePillarId || pillar.id === activePillarId);
-                      const viewLabel = getViewLabel(view, isLabMode);
-
-                      return (
-                        <button
-                          key={view.id}
-                          type="button"
-                          onClick={() => onSelectView(pillar.id, view.id)}
-                          className={`w-full text-left rounded-xl px-3 py-2 text-xs flex items-center justify-between gap-2 transition-[background-color,color] duration-150 motion-reduce:transition-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] ${
-                            isActive
-                              ? isLab
-                                ? 'bg-[#5D3A58] text-[#FAF7F2] font-bold shadow-[0_1px_2px_rgba(61,56,48,0.06)]'
-                                : 'bg-[#25221E] text-[#F4EFE6] font-bold shadow-[0_1px_2px_rgba(61,56,48,0.06)]'
-                              : isLab
-                              ? 'text-[#5D3A58] font-semibold hover:bg-[#F6EEF4]'
-                              : 'text-[#3D3830] font-semibold hover:bg-[#EBE5DA]/80'
-                          }`}
-                        >
-                          <span className="truncate">{viewLabel}</span>
-                          {isActive && (
-                            <Check className="h-3.5 w-3.5 shrink-0 opacity-90" aria-hidden="true" />
-                          )}
-                        </button>
-                      );
-                    })}
+                    {menuRows.map((row) => (
+                      <button
+                        key={row.key}
+                        type="button"
+                        onClick={() => onSelectView(pillar.id, row.viewId)}
+                        className={`w-full text-left rounded-xl px-3 py-2 text-xs flex items-center justify-between gap-2 transition-[background-color,color] duration-150 motion-reduce:transition-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] ${
+                          row.isActive
+                            ? isLab
+                              ? 'bg-[#5D3A58] text-[#FAF7F2] font-bold shadow-[0_1px_2px_rgba(61,56,48,0.06)]'
+                              : 'bg-[#25221E] text-[#F4EFE6] font-bold shadow-[0_1px_2px_rgba(61,56,48,0.06)]'
+                            : isLab
+                            ? 'text-[#5D3A58] font-semibold hover:bg-[#F6EEF4]'
+                            : 'text-[#3D3830] font-semibold hover:bg-[#EBE5DA]/80'
+                        }`}
+                      >
+                        <span className="truncate">{row.label}</span>
+                        {row.isActive && (
+                          <Check className="h-3.5 w-3.5 shrink-0 opacity-90" aria-hidden="true" />
+                        )}
+                      </button>
+                    ))}
                   </div>
                 )}
               </div>

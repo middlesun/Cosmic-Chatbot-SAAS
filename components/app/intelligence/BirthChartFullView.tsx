@@ -43,6 +43,7 @@ export const BirthChartFullView: React.FC<BirthChartFullViewProps> = ({
     updateCachedDossier,
     chartProvenance,
     isPreviewMode,
+    isLabMode,
   } = useIntelligence();
 
   useEffect(() => {
@@ -168,7 +169,9 @@ export const BirthChartFullView: React.FC<BirthChartFullViewProps> = ({
               <strong className="font-medium text-[#3D3830]">
                 {chartProvenance?.nodeConvention === 'true'
                   ? 'True Node'
-                  : 'Mean Node (OAR-10 default)'}
+                  : isLabMode
+                  ? 'Mean Node (OAR-10 default)'
+                  : 'Mean Node (Standard)'}
               </strong>
               {chartProvenance && !chartProvenance.nodeConventionExplicit && (
                 <span className="text-[#8B8275]"> (implicit)</span>

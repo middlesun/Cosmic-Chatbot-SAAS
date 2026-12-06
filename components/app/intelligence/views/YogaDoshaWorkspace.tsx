@@ -710,7 +710,9 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
               {lab ? 'Neecha Bhanga & I05 / I06 Audit' : 'Mitigation & Residual Condition Audit'}
             </p>
             <h2 className="ci-display text-[21px] font-semibold text-[#F4EFE6]">
-              01 Original Condition → I05 / I06 Support → Reconciled Residual
+              {lab
+                ? '01 Original Condition → I05 / I06 Support → Reconciled Residual'
+                : 'Baseline Condition → Mitigation & Support → Reconciled Outcome'}
             </h2>
             <p className="text-xs text-[#F4EFE6]/75">
               Mitigation never erases baseline affliction; pre-modification severity remains visible beside independent benefic buffers.
@@ -1192,7 +1194,9 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
             }
             title={
               <h2 className="ci-display ci-cq-text-hero font-semibold text-[#F4EFE6]">
-                01 Original Condition → I05 / I06 Mitigation → 02 Reconciled Residual
+                {lab
+                  ? '01 Original Condition → I05 / I06 Mitigation → 02 Reconciled Residual'
+                  : 'Baseline Severity → Mitigation & Support → Reconciled Residual'}
               </h2>
             }
             actions={
@@ -1559,7 +1563,11 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
 
               <BentoAccordion
                 defaultOpen={false}
-                title="Full Canonical 01 → I05 / I06 → 05 Modification Audit Trail"
+                title={
+                  lab
+                    ? 'Full Canonical 01 → I05 / I06 → 05 Modification Audit Trail'
+                    : 'Complete Dosha Mitigation & Residual Audit Trail'
+                }
                 subtitle="Cross-step traceability ledger for all Dosha configurations"
                 badge={
                   <span className="ci-num tabular-nums text-[10.5px] text-[#8B8275]">

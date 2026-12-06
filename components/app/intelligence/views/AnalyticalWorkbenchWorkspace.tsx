@@ -68,7 +68,7 @@ export interface AnalyticalWorkbenchWorkspaceProps {
   onNavigateView: (pillar: ChartIntelligencePillarId, view: ChartIntelligenceViewId) => void;
 }
 
-const WORKSPACE_TABS: Array<{
+const TOOLS_TABS: Array<{
   pillar: ChartIntelligencePillarId;
   view: ChartIntelligenceViewId;
   label: string;
@@ -78,7 +78,7 @@ const WORKSPACE_TABS: Array<{
   { pillar: 'tools', view: 'structural-experiments', label: 'What-If Analysis' },
 ];
 
-interface LocalWorkspaceBookmark {
+interface SessionBookmarkItem {
   id: string;
   label: string;
   profileId: string;
@@ -146,10 +146,15 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
     () => boundPlanet || pinnedPlanets[0] || 'Sun'
   );
   const [rightPlanet, setRightPlanet] = useState<string>(() => pinnedPlanets[1] || 'Saturn');
+  const [thirdPlanet, setThirdPlanet] = useState<string>(() => pinnedPlanets[2] || 'Jupiter');
   const [leftHouse, setLeftHouse] = useState<string>(
     () => (boundHouse !== null ? String(boundHouse) : pinnedHouses[0] || '1')
   );
   const [rightHouse, setRightHouse] = useState<string>(() => pinnedHouses[1] || '10');
+  const [thirdHouse, setThirdHouse] = useState<string>(() => pinnedHouses[2] || '7');
+  const [showThirdSlot, setShowThirdSlot] = useState<boolean>(
+    () => pinnedPlanets.length >= 3 || pinnedHouses.length >= 3
+  );
 
   const bindingSyncKey = `${activeProfileId || ''}|${targetDate}|${houseFrame}|${panelContext?.panelId || ''}|${boundPlanet || ''}|${boundHouse ?? ''}`;
   useEffect(() => {
@@ -162,6 +167,16 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
     }
   }, [bindingSyncKey, boundHouse, boundPlanet]);
 
+  useEffect(() => {
+    if (compareKind === 'planets' && pinnedPlanets[2]) {
+      setThirdPlanet(pinnedPlanets[2]);
+      setShowThirdSlot(true);
+    } else if (compareKind === 'houses' && pinnedHouses[2]) {
+      setThirdHouse(pinnedHouses[2]);
+      setShowThirdSlot(true);
+    }
+  }, [compareKind, pinnedHouses, pinnedPlanets]);
+
   // Trace Findings state
   const [traceFilterKind, setTraceFilterKind] = useState<'all' | 'planets' | 'houses' | 'configs' | 'conflicts'>('all');
   const [traceSearch, setTraceSearch] = useState<string>('');
@@ -170,15 +185,15 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
   const [strictFilterPreview, setStrictFilterPreview] = useState<'comprehensive' | 'strict'>('comprehensive');
   const [scenarioFilter, setScenarioFilter] = useState<'all' | 'birth_time' | 'methodological'>('all');
 
-  // Saved Workspaces state
+  // Session Bookmarks state
   const [bookmarkTitle, setBookmarkTitle] = useState<string>('');
   const [copiedUrl, setCopiedUrl] = useState<boolean>(false);
-  const [bookmarks, setBookmarks] = useState<LocalWorkspaceBookmark[]>(() => {
+  const [bookmarks, setBookmarks] = useState<SessionBookmarkItem[]>(() => {
     try {
       const raw = localStorage.getItem(BOOKMARK_STORAGE_KEY);
       if (!raw) return [];
       const parsed: unknown = JSON.parse(raw);
-      return Array.isArray(parsed) ? (parsed as LocalWorkspaceBookmark[]) : [];
+      return Array.isArray(parsed) ? (parsed as SessionBookmarkItem[]) : [];
     } catch {
       return [];
     }
@@ -244,7 +259,7 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
 
   const quickNav = (
     <CategoryQuickTabs
-      items={WORKSPACE_TABS}
+      items={TOOLS_TABS}
       activeViewId={activeDestId}
       onNavigateView={onNavigateView}
     />
@@ -370,8 +385,10 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
 
     const pLeft = findPlanet(leftPlanet);
     const pRight = findPlanet(rightPlanet);
+    const pThird = showThirdSlot ? findPlanet(thirdPlanet) : null;
     const hLeft = findHouse(leftHouse);
     const hRight = findHouse(rightHouse);
+    const hThird = showThirdSlot ? findHouse(thirdHouse) : null;
 
     return (
       <div className="ci-cq min-w-0 space-y-5">
@@ -386,7 +403,7 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
                 Side-by-Side Entity Comparison &amp; Frame Overlay
               </h2>
             </div>
-            <div className="ci-cq-split-header-actions shrink-0">
+            <div className="ci-cq-split-header-actions flex flex-wrap items-center gap-2 shrink-0">
               <SlidingSegmentedControl
                 items={[
                   { id: 'planets', label: 'Compare Planets' },
@@ -400,6 +417,13 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
                 shape="pill"
                 ariaLabel="Choose entity kind for comparison"
               />
+              <button
+                type="button"
+                onClick={() => setShowThirdSlot((prev) => !prev)}
+                className="min-h-[34px] rounded-xl border border-[#DED6C8] bg-[#F7F4EE] px-3 py-1 text-[11px] font-bold text-[#3D3830] hover:border-[#B8965A] cursor-pointer whitespace-nowrap"
+              >
+                {showThirdSlot ? '− 2 Entities' : '+ Add 3rd Entity'}
+              </button>
             </div>
           </div>
 
@@ -449,7 +473,7 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
             </div>
           )}
 
-          <div className="ci-cq-grid-2-list gap-3">
+          <div className={showThirdSlot ? 'ci-cq-grid-3 gap-3' : 'ci-cq-grid-2-list gap-3'}>
             <CustomSelect
               value={compareKind === 'planets' ? leftPlanet : leftHouse}
               onChange={(val) => {
@@ -472,14 +496,27 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
               size="sm"
               boldTrigger
             />
+            {showThirdSlot && (
+              <CustomSelect
+                value={compareKind === 'planets' ? thirdPlanet : thirdHouse}
+                onChange={(val) =>
+                  compareKind === 'planets' ? setThirdPlanet(val) : setThirdHouse(val)
+                }
+                options={compareKind === 'planets' ? planetOptions : houseOptions}
+                ariaLabel="Select third entity to compare"
+                size="sm"
+                boldTrigger
+              />
+            )}
           </div>
         </div>
 
         {compareKind === 'planets' ? (
           <div className="space-y-4">
             {pLeft && pRight && (() => {
-              const bothNodes = pLeft.kind === 'lunar_node' && pRight.kind === 'lunar_node';
-              const bothClassical = pLeft.kind !== 'lunar_node' && pRight.kind !== 'lunar_node';
+              const comparedPlanets = showThirdSlot && pThird ? [pLeft, pRight, pThird] : [pLeft, pRight];
+              const bothNodes = comparedPlanets.every((p) => p.kind === 'lunar_node');
+              const bothClassical = comparedPlanets.every((p) => p.kind !== 'lunar_node');
               if (!bothNodes && !bothClassical) return null;
 
               const rawAxes = bothNodes
@@ -500,7 +537,7 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
 
               const toSeries = (
                 pl: AnyRec,
-                tone: 'charcoal' | 'bronze'
+                tone: 'charcoal' | 'bronze' | 'support'
               ): RadarEntitySeries => {
                 const dims = bothNodes ? asArr(pl.dimensions) : asArr(pl.phiDimensions);
                 const values: Record<string, number | null> = {};
@@ -530,23 +567,35 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
                 };
               };
 
+              const radarSeries: RadarEntitySeries[] = [
+                toSeries(pLeft, 'charcoal'),
+                toSeries(pRight, 'bronze'),
+                ...(showThirdSlot && pThird ? [toSeries(pThird, 'support')] : []),
+              ];
+
               return (
                 <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] ci-cq-card-pad">
                   <MultiaxisRadarChart
                     dimensionTag={bothNodes ? '7D NCI Overlay' : '5D PHI Overlay'}
-                    title={`${String(pLeft.planet)} vs. ${String(pRight.planet)} — Overlaid Axis Comparison`}
+                    title={`${comparedPlanets.map((p) => String(p.planet)).join(' vs. ')} — Overlaid Axis Comparison`}
                     subtitle="Direct geometric contrast across independent dimensions (no composite averages)"
                     axes={axes}
-                    series={[toSeries(pLeft, 'charcoal'), toSeries(pRight, 'bronze')]}
+                    series={radarSeries}
                     onInspectEntity={onInspectEntity}
                   />
                 </div>
               );
             })()}
 
-            <div className="ci-cq-grid-2 gap-4 text-xs">
-              {[pLeft, pRight].map((pl, slotIdx) => {
-                const name = pl ? String(pl.planet) : slotIdx === 0 ? leftPlanet : rightPlanet;
+            <div className={`${showThirdSlot ? 'ci-cq-grid-3' : 'ci-cq-grid-2'} gap-4 text-xs`}>
+              {(showThirdSlot ? [pLeft, pRight, pThird] : [pLeft, pRight]).map((pl, slotIdx) => {
+                const name = pl
+                  ? String(pl.planet)
+                  : slotIdx === 0
+                  ? leftPlanet
+                  : slotIdx === 1
+                  ? rightPlanet
+                  : thirdPlanet;
                 const pos = asRec(pl?.positions);
                 const ori = asRec(pl?.functionalOrientation);
                 const shad = asRec(pl?.shadbala);
@@ -700,9 +749,15 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
             </div>
           </div>
         ) : (
-          <div className="ci-cq-grid-2 gap-4 text-xs">
-            {[hLeft, hRight].map((hs, slotIdx) => {
-              const num = hs ? String(hs.houseNumber) : slotIdx === 0 ? leftHouse : rightHouse;
+          <div className={`${showThirdSlot ? 'ci-cq-grid-3' : 'ci-cq-grid-2'} gap-4 text-xs`}>
+            {(showThirdSlot ? [hLeft, hRight, hThird] : [hLeft, hRight]).map((hs, slotIdx) => {
+              const num = hs
+                ? String(hs.houseNumber)
+                : slotIdx === 0
+                ? leftHouse
+                : slotIdx === 1
+                ? rightHouse
+                : thirdHouse;
               const sup = asArr<string>(hs?.supportingChannels);
               const con = asArr<string>(hs?.constrainingChannels);
               const occs = asArr<string>(hs?.activeOccupants ?? hs?.wholeSignOccupants);
@@ -955,7 +1010,7 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
               onClick={() => {
                 if (!activeProfileId) return;
                 const activeProfile = profiles.find((p) => p.id === activeProfileId);
-                const entry: LocalWorkspaceBookmark = {
+                const entry: SessionBookmarkItem = {
                   id: `bm-${Date.now()}`,
                   label:
                     bookmarkTitle.trim() ||
@@ -1598,10 +1653,10 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
     );
   }
 
-  // ── 5. SAVED WORKSPACES (DEFERRED CLOUD PERSISTENCE + SESSION BOOKMARKS) ─────
+  // ── 5. SESSION BOOKMARKS (DEFERRED CLOUD COLLECTIONS) ────────────────────────
   const activeProfile = profiles.find((p) => p.id === activeProfileId);
 
-  const persistBookmarks = (next: LocalWorkspaceBookmark[]) => {
+  const persistBookmarks = (next: SessionBookmarkItem[]) => {
     setBookmarks(next);
     try {
       localStorage.setItem(BOOKMARK_STORAGE_KEY, JSON.stringify(next));
@@ -1612,7 +1667,7 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
 
   const handleSaveBookmark = () => {
     if (!activeProfileId) return;
-    const entry: LocalWorkspaceBookmark = {
+    const entry: SessionBookmarkItem = {
       id: `bm-${Date.now()}`,
       label:
         bookmarkTitle.trim() ||
@@ -1648,8 +1703,8 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
 
       <AvailabilityStateBanner
         state="deferred"
-        title="Cross-Device Cloud Workspaces Are Deferred"
-        message="Multi-chart database workspaces and shared synastry collections are scheduled for a future milestone. You can save quick browser bookmarks and copy deep-linked analysis URLs below for this session."
+        title="Cross-Chart Cloud Collections Are Deferred"
+        message="Multi-chart cloud collections and shared synastry archives are scheduled for a future milestone. You can save quick browser bookmarks and copy deep-linked analysis URLs below for this session."
         items={[
           'Browser-local snapshot bookmarks persist on this device',
           'Deep links preserve active profile, house frame, and target timing date',

@@ -7,6 +7,7 @@ import { useIntelligence } from '../IntelligenceContext';
 import { CI_BAR_TOKENS, CI_SEMANTIC_PILLS } from '../intelligenceDesignTokens';
 import { ComparativeMatrixArchetype } from '../PageArchetypeShells';
 import { AdaptiveSplitHeader } from '../ui/AdaptiveSplitHeader';
+import { ModuleTabBar } from '../ui/ModuleTabBar';
 import { SlidingSegmentedControl } from '../ui/SlidingSegmentedControl';
 import {
   formatShortSign,
@@ -272,19 +273,47 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
     setFilterCleared(false);
   }, [filterSyncKey]);
 
+  const prefersBoundaryInitial =
+    activeDestId === 'degree-boundary-analysis' ||
+    destination?.presetLens === 'boundary' ||
+    panelContext?.presetLens === 'boundary' ||
+    (typeof window !== 'undefined' &&
+      (window.location.search.includes('sub=degrees') ||
+        window.location.pathname.includes('degree-boundary-analysis')));
+
   const [triplicityMode, setTriplicityMode] = useState<'rashi' | 'bhava'>('rashi');
   const [navataraFilter, setNavataraFilter] = useState<'all' | 'supportive' | 'caution'>('all');
   const [boundaryFilter, setBoundaryFilter] = useState<'all' | 'flagged' | 'clear'>('all');
+  const [nakSubTab, setNakSubTab] = useState<'nakshatras' | 'degrees'>(
+    prefersBoundaryInitial ? 'degrees' : 'nakshatras'
+  );
   const [showSignKundli, setShowSignKundli] = useState(false);
 
-  const isBoundaryView = activeDestId === 'degree-boundary-analysis';
+  useEffect(() => {
+    if (
+      activeDestId === 'degree-boundary-analysis' ||
+      destination?.presetLens === 'boundary' ||
+      panelContext?.presetLens === 'boundary'
+    ) {
+      setNakSubTab('degrees');
+    }
+  }, [activeDestId, destination?.presetLens, panelContext?.presetLens]);
+
+  const isNakshatraOrDegreeView =
+    activeDestId === 'nakshatra-distribution' || activeDestId === 'degree-boundary-analysis';
+  const isBoundaryView =
+    activeDestId === 'degree-boundary-analysis' ||
+    (isNakshatraOrDegreeView && nakSubTab === 'degrees');
 
   useEffect(() => {
     if (!getCachedSlice('planets')) {
       void loadSlice('planets');
     }
-    if (!isBoundaryView && !getCachedSlice('ascendant')) {
+    if (destination?.sliceKey !== 'ascendant' && !getCachedSlice('ascendant')) {
       void loadSlice('ascendant');
+    }
+    if (destination?.sliceKey !== 'vargas' && !getCachedSlice('vargas')) {
+      void loadSlice('vargas');
     }
     if (!getCachedSlice('structural')) {
       void loadSlice('structural');
@@ -292,12 +321,15 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
     if (!getCachedSlice('dependability')) {
       void loadSlice('dependability');
     }
-  }, [getCachedSlice, isBoundaryView, loadSlice]);
+  }, [destination?.sliceKey, getCachedSlice, loadSlice]);
 
   const planetsData = asRec(getCachedSlice('planets')?.data);
   const structuralData = asRec(getCachedSlice('structural')?.data);
   const depData = asRec(getCachedSlice('dependability')?.data);
-  const ascData = isBoundaryView ? data : asRec(getCachedSlice('ascendant')?.data);
+  const vargasData =
+    destination?.sliceKey === 'vargas' ? data : asRec(getCachedSlice('vargas')?.data);
+  const ascData =
+    destination?.sliceKey === 'ascendant' ? data : asRec(getCachedSlice('ascendant')?.data);
 
   const placementRows = useMemo(() => {
     const classical = asArr(planetsData.classicalPlanets);
@@ -359,8 +391,8 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
     }
 
     // Fallback to D1 division inside vargas slice while planets slice hydrates
-    if (rows.length <= 1 && !isBoundaryView) {
-      const divisions = asArr(data.divisions);
+    if (rows.length <= 1) {
+      const divisions = asArr(vargasData.divisions);
       const d1 = divisions.find((d) => String(d.division).toUpperCase() === 'D1');
       for (const pl of asArr(d1?.placements)) {
         const name = String(pl.name || pl.planet || '');
@@ -388,11 +420,10 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
     return rows;
   }, [
     ascData.ascendant,
-    data.divisions,
-    isBoundaryView,
     planetsData.classicalPlanets,
     planetsData.lunarNodes,
     planetsData.relationalSummary,
+    vargasData.divisions,
   ]);
 
   interface BoundaryAuditRow extends AnyRec {
@@ -507,9 +538,30 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
   const quickNav = (
     <CategoryQuickTabs
       items={getFoundationsTabs(isLabMode)}
-      activeViewId={activeDestId}
+      activeViewId={isNakshatraOrDegreeView ? 'nakshatra-distribution' : activeDestId}
       onNavigateView={onNavigateView}
     />
+  );
+
+  const nakDegreeSubBar = (
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <ModuleTabBar
+        items={[
+          { id: 'nakshatras', label: 'Nakshatras, Padas & Navatara' },
+          {
+            id: 'degrees',
+            label: 'Degrees, Sandhi & Gandanta',
+            badge: sensitiveBoundaryCount > 0 ? sensitiveBoundaryCount : undefined,
+          },
+        ]}
+        activeId={nakSubTab}
+        onChange={(id) => setNakSubTab(id as 'nakshatras' | 'degrees')}
+        size="sm"
+        variant="oat-bar"
+        shape="pill"
+        ariaLabel="Switch Nakshatra vs Degree and Boundary sub-view"
+      />
+    </div>
   );
 
   // Visual 0°–30° Sandhi / Gandanta Boundary Sensitivity Strip
@@ -588,7 +640,12 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
             {maxItems && (
               <button
                 type="button"
-                onClick={() => onNavigateView('foundations', 'degree-boundary-analysis')}
+                onClick={() => {
+                  setNakSubTab('degrees');
+                  if (!isNakshatraOrDegreeView) {
+                    onNavigateView('foundations', 'nakshatra-distribution');
+                  }
+                }}
                 className="inline-flex items-center gap-1 rounded-xl border border-[#DED6C8] bg-[#F7F4EE] px-3 py-1.5 text-[11px] font-bold text-[#3D3830] hover:border-[#B8965A] transition-colors cursor-pointer whitespace-nowrap shrink-0"
               >
                 <span>Full Degree Audit</span>
@@ -800,6 +857,7 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
     return (
       <div className="ci-cq min-w-0 space-y-5">
         {quickNav}
+        {nakDegreeSubBar}
         {panelContextBar}
         <ComparativeMatrixArchetype
           metadata={[
@@ -925,7 +983,7 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
   }
 
   // ── 2. NAKSHATRA DISTRIBUTION ────────────────────────────────────────────────
-  if (activeDestId === 'nakshatra-distribution') {
+  if (isNakshatraOrDegreeView) {
     const moonRow = placementRows.find((r) => r.name === 'Moon');
     const moonNakshatraIdx = moonRow ? getNakshatraIndex(moonRow.nakshatra) : -1;
 
@@ -1060,6 +1118,7 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
     return (
       <div className="ci-cq min-w-0 space-y-5">
         {quickNav}
+        {nakDegreeSubBar}
         {panelContextBar}
 
         {moonRow && (
