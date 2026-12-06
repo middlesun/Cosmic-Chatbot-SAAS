@@ -143,7 +143,7 @@ const PanelShellCard: React.FC<PanelShellCardProps> = ({
 
   return (
     <div
-      className={`rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] shadow-sm flex flex-col transition-all overflow-hidden ${
+      className={`rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] shadow-sm flex flex-col transition-[width,height,transform,opacity,box-shadow] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] overflow-hidden ${
         isExpanded ? 'fixed inset-3 sm:inset-5 z-50 bg-[#FDFBF7] shadow-2xl' : 'min-h-[380px] max-h-[760px]'
       }`}
     >

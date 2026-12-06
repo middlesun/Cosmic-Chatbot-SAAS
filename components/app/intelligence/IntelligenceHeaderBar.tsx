@@ -12,6 +12,8 @@ import CustomSelect, { type CustomSelectOption } from '../CustomSelect';
 import Tooltip from '../Tooltip';
 import { useIntelligence } from './IntelligenceContext';
 import TopAnalyticalNavMenu from './TopAnalyticalNavMenu';
+import { FloatingPopover } from './ui/FloatingPopover';
+import { TactileSwitch } from './ui/TactileSwitch';
 import type {
   ChartIntelligenceCategoryId,
   ChartIntelligenceHouseFrame,
@@ -198,46 +200,41 @@ const IntelligenceHeaderBar: React.FC<IntelligenceHeaderBarProps> = ({
           </Tooltip>
 
           {/* Font Size Dropdown ("TT") */}
-          <div className="relative">
-            <Tooltip content="Change workspace font size" placement="bottom">
-              <button
-                type="button"
-                onClick={() => setFontDropdownOpen(!fontDropdownOpen)}
-                aria-label="Change font size"
-                className="inline-flex h-[44px] sm:h-[38px] px-2.5 items-center gap-1 rounded-xl border border-[#DED6C8] bg-[#FDFBF7] text-[#302E29] text-xs font-bold hover:border-[#A68B5E] transition-colors cursor-pointer"
-              >
-                <span className="font-['Plus_Jakarta_Sans',sans-serif] text-sm font-extrabold tracking-tight">TT</span>
-                <span className="hidden md:inline text-[10px] text-[#716B60] uppercase">({fontSizeMode})</span>
-              </button>
-            </Tooltip>
-            {fontDropdownOpen && (
-              <>
-                <div
-                  aria-hidden="true"
-                  onClick={() => setFontDropdownOpen(false)}
-                  className="fixed inset-0 z-20"
-                />
-                <div className="absolute right-0 mt-1.5 w-40 rounded-xl border border-[#DED6C8] bg-[#FDFBF7] shadow-xl py-1 z-35">
-                  {(['small', 'medium', 'large'] as const).map((mode) => (
-                    <button
-                      key={mode}
-                      type="button"
-                      onClick={() => {
-                        setFontSize(mode);
-                        setFontDropdownOpen(false);
-                      }}
-                      className={`w-full px-3 py-2 text-left text-xs flex items-center justify-between hover:bg-[#EBE5DA]/65 cursor-pointer ${
-                        fontSizeMode === mode ? 'font-bold text-[#302E29] bg-[#EBE5DA]/40' : 'text-[#5C5449]'
-                      }`}
-                    >
-                      <span className="capitalize">{mode}</span>
-                      {fontSizeMode === mode && <span className="text-[#B8965A]">✓</span>}
-                    </button>
-                  ))}
-                </div>
-              </>
-            )}
-          </div>
+          <FloatingPopover
+            isOpen={fontDropdownOpen}
+            onClose={() => setFontDropdownOpen(false)}
+            align="right"
+            width="w-40"
+            trigger={
+              <Tooltip content="Change workspace font size" placement="bottom">
+                <button
+                  type="button"
+                  onClick={() => setFontDropdownOpen((prev) => !prev)}
+                  aria-label="Change font size"
+                  className="inline-flex h-[44px] sm:h-[38px] px-2.5 items-center gap-1 rounded-xl border border-[#DED6C8] bg-[#FDFBF7] text-[#302E29] text-xs font-bold hover:border-[#A68B5E] transition-[border-color,box-shadow] duration-150 cursor-pointer active:scale-[0.985]"
+                >
+                  <span className="font-['Plus_Jakarta_Sans',sans-serif] text-sm font-extrabold tracking-tight">TT</span>
+                  <span className="hidden md:inline text-[10px] text-[#716B60] uppercase">({fontSizeMode})</span>
+                </button>
+              </Tooltip>
+            }
+          >
+            <div className="py-1">
+              {(['small', 'medium', 'large'] as const).map((mode) => (
+                <button
+                  key={mode}
+                  type="button"
+                  onClick={() => setFontSize(mode)}
+                  className={`w-full px-3 py-2 text-left text-xs flex items-center justify-between hover:bg-[#EBE5DA]/65 cursor-pointer ${
+                    fontSizeMode === mode ? 'font-bold text-[#302E29] bg-[#EBE5DA]/40' : 'text-[#5C5449]'
+                  }`}
+                >
+                  <span className="capitalize">{mode}</span>
+                  {fontSizeMode === mode && <span className="text-[#B8965A]">✓</span>}
+                </button>
+              ))}
+            </div>
+          </FloatingPopover>
 
           {/* My Workspaces (X / 20) & Presets Trigger */}
           <Tooltip
@@ -345,23 +342,17 @@ const IntelligenceHeaderBar: React.FC<IntelligenceHeaderBarProps> = ({
               content="Toggle Admin-Only Laboratory specs & diagnostic probes"
               placement="bottom"
             >
-              <button
-                type="button"
-                role="switch"
-                aria-checked={isLabMode}
-                onClick={() => setIsLabMode(!isLabMode)}
-                className={`inline-flex min-h-[44px] sm:min-h-[38px] items-center gap-1.5 rounded-xl border px-3 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
-                  isLabMode
-                    ? 'border-[#5D3A58] bg-[#5D3A58] text-[#FAF7F2]'
-                    : 'border-[#5D3A58]/35 bg-[#FDFBF7] text-[#5D3A58] hover:bg-[#F6EEF4]'
-                }`}
-              >
+              <div className="inline-flex min-h-[44px] sm:min-h-[38px] items-center gap-2 rounded-xl border border-[#5D3A58]/35 bg-[#FDFBF7] px-3 py-1.5 text-xs text-[#5D3A58]">
                 <FlaskConical className="h-3.5 w-3.5 shrink-0" />
-                <span>Lab Mode</span>
-                <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10px] opacity-85">
-                  {isLabMode ? 'ON' : 'OFF'}
-                </span>
-              </button>
+                <span className="font-medium">Lab Mode</span>
+                <TactileSwitch
+                  checked={isLabMode}
+                  onChange={setIsLabMode}
+                  variant="lab-plum"
+                  size="sm"
+                  label=""
+                />
+              </div>
             </Tooltip>
           )}
         </div>

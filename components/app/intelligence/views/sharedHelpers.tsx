@@ -141,28 +141,32 @@ export const SHODASHVARGA_CATALOG: readonly VargaCatalogEntry[] = [
   { code: 'D60', name: 'Shashtiamsa', domain: 'Micro-Harmonic Karmic Granularity', coreTier: false },
 ];
 
+import { SlidingSegmentedControl } from '../ui/SlidingSegmentedControl';
+
 export const CategoryQuickTabs: React.FC<{
   items: Array<{ pillar: ChartIntelligencePillarId; view: ChartIntelligenceViewId; label: string }>;
   activeViewId: string;
   onNavigateView: (pillar: ChartIntelligencePillarId, view: ChartIntelligenceViewId) => void;
-}> = ({ items, activeViewId, onNavigateView }) => (
-  <div className="flex items-center gap-1 overflow-x-auto pb-1">
-    {items.map((item) => {
-      const active = item.view === activeViewId;
-      return (
-        <button
-          key={item.view}
-          type="button"
-          onClick={() => onNavigateView(item.pillar, item.view)}
-          className={`whitespace-nowrap shrink-0 rounded-xl px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
-            active
-              ? 'bg-[#25221E] text-[#FAF7F2]'
-              : 'border border-[#3D3830]/12 bg-[#FDFBF7] text-[#5C5449] hover:border-[#B8965A] hover:text-[#3D3830]'
-          }`}
-        >
-          {item.label}
-        </button>
-      );
-    })}
-  </div>
-);
+}> = ({ items, activeViewId, onNavigateView }) => {
+  const segmentItems = items.map((item) => ({
+    id: item.view,
+    label: item.label,
+  }));
+
+  return (
+    <SlidingSegmentedControl
+      items={segmentItems}
+      activeId={activeViewId}
+      onChange={(id) => {
+        const found = items.find((i) => i.view === id);
+        if (found) {
+          onNavigateView(found.pillar, found.view);
+        }
+      }}
+      size="md"
+      variant="oat-bar"
+      className="w-full sm:w-auto"
+    />
+  );
+};
+

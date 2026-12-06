@@ -1,6 +1,6 @@
 # DEV09 — Chart Intelligence Design & Astrological Utility Upgrade Checkpoint
 
-> **Status:** Active Multi-Phase Program (`P0 = DONE`, `P1 = DONE`, Next: `P2`)  
+> **Status:** Active Multi-Phase Program (`P0 = DONE`, `P1 = DONE`, `P2 = DONE`, Next: `P3`)  
 > **Scope Isolation:** Strictly confined to `components/app/intelligence/**`, additive shared Chart Viewer / Kundli primitives (`components/app/ChartViewer.tsx` exports & layout flexibility if needed in `P3` without altering standalone Birth Chart behavior), and `.ci-workspace` CSS inside `index.html`. Zero edits to `Chat`, `Reports`, `Landing`, `Admin`, `ProfileManager.tsx`, or backend astrological math/snapshot contracts unless additive metadata disclosure is explicitly scoped in `P3`.  
 > **Predecessor Checkpoint:** `/docs/DEV08_CHART_INTELLIGENCE_CHECKPOINT.md` (`DEV08-A` & `DEV08-B` invariants remain non-negotiable).
 
@@ -12,7 +12,7 @@
 |---|---|---|---|---|
 | **P0** | Baseline Assessment, Reuse Inventory & Data Coverage Register | **DONE** | None | Audit only — zero `.ts/.tsx/.css/.html` edits; establish this checkpoint |
 | **P1** | Typography, Palette, Motion, CSS & Token Alignment | **DONE** | P0 DONE | Fix `index.html` `.ci-workspace` font override & CSS `zoom:`, Warm Obsidian `#25221E → #2F2B26`, `.ci-num` tabular open zeros, eliminate `transition-all` & `JetBrains_Mono`, normalize `intelligenceDesignTokens.ts` & shared primitives |
-| **P2** | Navigation, Shell Chrome, Responsive Sizing & Popover Hygiene | **PENDING** | P1 DONE | Streamline `IntelligenceHeaderBar`, `TopAnalyticalNavMenu`, sub-tabs, popover Escape/outside-click/collision handling, font scaling without CSS `zoom` |
+| **P2** | Navigation, Shell Chrome, Responsive Sizing & Popover Hygiene | **DONE** | P1 DONE | Streamline `IntelligenceHeaderBar`, `TopAnalyticalNavMenu`, sub-tabs, popover Escape/outside-click/collision handling, font scaling without CSS `zoom` |
 | **P3** | Birth Chart Integration, Dual Provenance & Kundli Analytical Overlays | **PENDING** | P2 DONE | Full `ChartViewer` suite inside CI (dedicated pages + all-in-one-page Vargas), reusable North/South Indian Kundli (`KundliSvg`) analytical overlays, dual provenance disclosure (`Whole-Sign` vs `Sripati` vs `Placidus`, `OAR-10` node convention, `preview-prof-2` parity) |
 | **P4** | Bento Overview & Planetary Intelligence Showcase (`Saturn` Benchmark) | **PENDING** | P3 DONE | Apply 5-pillar bento visual constitution across `OverviewWorkspace` & `PlanetaryIntelligenceWorkspace` (`image_05f10291.png`, `image_ad6d517e.png`, `image_97b4057b.png`) |
 | **P5** | Shared Chart Primitives & Interactive Feedback Polish | **PENDING** | P4 DONE | Upgrade `MultiaxisRadarChart`, `RankedBenchmarkStrip`, `DiscreteHeatMatrix`, `AnalyticalDataGrid`, `DualChannelComparator`, `MultiClockSwimlane`, `DependencyFlowView` with restrained transitions & tooltips |
@@ -227,3 +227,27 @@ Verified directly from `intelligenceTypes.ts` and every workspace file under `co
 - **Visual Headless Browser Check:** Not executed in this sandbox (Chromium / Playwright not installed).
 - **Next Phase:** **P2 — Navigation, Shell Chrome, Responsive Sizing & Popover Hygiene** (awaiting explicit next-phase prompt).
 
+
+---
+
+## 10. P2 Premium Shared Interaction & Motion System — Completion & Verification Log
+
+### 10.1 New UI Primitives Created (`components/app/intelligence/ui/`)
+1. **`SlidingSegmentedControl.tsx`** — Measured active-pill indicator geometry with ResizeObserver / `getBoundingClientRect` + GPU `transform: translateX(...)` width transition (`220ms cubic-bezier(0.16, 1, 0.3, 1)`), arrow key navigation, and oat-bar / card-pill / dark-obsidian variants.
+2. **`TactileSwitch.tsx`** — Accessible `role="switch"` binary toggle with smooth sliding thumb and color transition (Warm Umber / Aged Brass / Lab Plum `#5D3A58`).
+3. **`FloatingPopover.tsx`** — Shared popover/dropdown container with smooth entry (`160ms`), automatic viewport collision edge flipping, outside-click dismissal, `Escape` key closing, and `autoCloseOnSelect` support.
+4. **`BentoAccordion.tsx`** — Smooth CSS grid-row (`grid-template-rows: 0fr -> 1fr`) expandable disclosure container for analytical traces and lineage sub-sections.
+
+### 10.2 Refactored CI Chrome & Controls
+1. **`TopAnalyticalNavMenu.tsx`** — Upgraded to use `FloatingPopover`, concise 2–4 word view labels, clean pillar group dividers, accurate search filtering across titles/aliases, and keyboard navigation.
+2. **`IntelligenceHeaderBar.tsx`** — Upgraded `TT` font size menu to `FloatingPopover`, and Lab Mode toggle to `TactileSwitch` while preserving exact semantics, tooltips, and save states.
+3. **`CategoryQuickTabs` (`views/sharedHelpers.tsx`)** — Upgraded directly to use `SlidingSegmentedControl` for fluid sliding active indicators across sub-views.
+4. **`ContextualAnalyticalInspector.tsx` & `PanelShellCard.tsx`** — Upgraded drawer and panel shell transitions to explicit property transitions.
+
+### 10.3 Motion Hygiene Sweep
+- **`transition-all` Audit:** Grep search for `transition-all` inside `components/app/intelligence/` returns **0 matches** (fully replaced with explicit `transition-[transform,opacity,box-shadow,width,colors]`).
+
+### 10.4 P2 Verification Summary
+- **Static Type Check (`npm run lint` / `tsc --noEmit`):** **PASSED** (0 errors).
+- **Production Build (`npm run build` / `vite build`):** **PASSED** (`2945` modules built cleanly).
+- **Next Phase:** **P3 — Birth Chart Integration, Dual Provenance & Kundli Analytical Overlays** (awaiting explicit next-phase prompt).
