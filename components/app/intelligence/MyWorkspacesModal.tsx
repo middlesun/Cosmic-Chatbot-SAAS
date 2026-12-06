@@ -310,7 +310,7 @@ const MyWorkspacesModal: React.FC = () => {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#302E29]/45 backdrop-blur-xs p-0 sm:p-4"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#302E29]/45 backdrop-blur-[2px] p-0 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="cc-workspaces-modal-title"
@@ -721,7 +721,7 @@ const MyWorkspacesModal: React.FC = () => {
                     key={ws.id}
                     className={`rounded-2xl border p-4 transition-colors space-y-3 ${
                       isActive
-                        ? 'border-[#B8965A] bg-[#FDFBF7] shadow-xs'
+                        ? 'border-[#B8965A] bg-[#FDFBF7] shadow-[0_1px_2px_rgba(61,56,48,0.06)]'
                         : 'border-[#DED6C8] bg-[#FDFBF7] hover:border-[#B8965A]/60'
                     }`}
                   >
@@ -933,7 +933,7 @@ const MyWorkspacesModal: React.FC = () => {
                     key={preset.id}
                     className={`rounded-2xl border p-4 flex flex-col justify-between gap-3 transition-colors ${
                       isActive
-                        ? 'border-[#B8965A] bg-[#FDFBF7] shadow-xs'
+                        ? 'border-[#B8965A] bg-[#FDFBF7] shadow-[0_1px_2px_rgba(61,56,48,0.06)]'
                         : 'border-[#DED6C8] bg-[#FDFBF7] hover:border-[#B8965A]/65'
                     }`}
                   >

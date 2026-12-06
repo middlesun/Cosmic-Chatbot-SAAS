@@ -11,6 +11,7 @@ import MyWorkspacesModal from './MyWorkspacesModal';
 import type { PanelInstanceConfig } from './PanelShellCard';
 import WorkstationCanvas from './WorkstationCanvas';
 import { computeAnalyticalDiscoveries } from './discoveryEngine';
+import { AdaptiveSplitHeader } from './ui/AdaptiveSplitHeader';
 import { SlidingSegmentedControl } from './ui/SlidingSegmentedControl';
 import {
   ALL_INTELLIGENCE_VIEWS,
@@ -391,66 +392,69 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
 
       <main className="flex-1 min-w-0 h-full min-h-0 overflow-y-auto bg-[#FAF7F2] px-3.5 py-3.5 sm:px-6 sm:py-4">
         <div
-          className={`mx-auto ${
-            isWorkstationMode ? 'max-w-[1480px]' : 'max-w-[1360px]'
+          className={`mx-auto min-w-0 ${
+            isWorkstationMode ? 'max-w-[1480px]' : 'ci-cq max-w-[1360px]'
           } space-y-4 pb-8`}
         >
           {/* Compact Active View Heading */}
           {!isWorkstationMode && (
-            <div className="flex flex-wrap items-end justify-between gap-2.5 border-b border-[#3D3830]/12 pb-3">
-              <div className="min-w-0 flex-1 space-y-0.5">
-                <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8B8275]">
-                  {activePillar.label} / {activeView.label}
-                </p>
+            <AdaptiveSplitHeader
+              align="end"
+              className="border-b border-[#3D3830]/12 pb-3"
+              eyebrow={`${activePillar.label} / ${activeView.label}`}
+              title={
                 <h1 className="ci-serif-display text-[25px] sm:text-[30px] font-semibold tracking-tight text-[#3D3830] leading-tight [text-wrap:balance]">
                   {activeView.title}
                 </h1>
+              }
+              subtitle={
                 <p className="text-[12.5px] text-[#5C5449] leading-snug max-w-3xl">
                   {activeView.plainEnglish}
                 </p>
-              </div>
+              }
+              actions={
+                <>
+                  {!isPreviewMode && activeProfileId && !activePillar.adminOnly && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const resolvedChartVersion =
+                          summary?.cache?.natalCacheIdentityHash &&
+                          summary?.cache?.engineBundleVersion
+                            ? `${summary.cache.engineBundleVersion}:${summary.cache.natalCacheIdentityHash.slice(
+                                0,
+                                16
+                              )}:${summary.profile?.updated_at || 'v0'}`
+                            : summary?.cache?.natalCacheIdentityHash || '';
+                        const query = new URLSearchParams({
+                          pillar: 'council',
+                          new: '1',
+                          profileId: activeProfileId,
+                          prompt: `Walk me through ${activeView.title} in my birth chart — highlight what matters most right now.`,
+                        });
+                        if (activeInspectorRef) {
+                          query.set('entityRef', activeInspectorRef);
+                        }
+                        if (resolvedChartVersion) {
+                          query.set('chartVersion', resolvedChartVersion);
+                        }
+                        navigate(`/app/chat?${query.toString()}`);
+                      }}
+                      className="min-h-[34px] inline-flex items-center gap-1.5 rounded-xl border border-[#3D3830]/15 bg-[#FDFBF7] px-3 py-1.5 text-[11px] font-medium text-[#3D3830] hover:border-[#B8965A] hover:bg-[#F1ECE3] transition-colors cursor-pointer"
+                    >
+                      <MessageSquare className="h-3.5 w-3.5 text-[#B8965A]" />
+                      <span>Ask in Chat</span>
+                    </button>
+                  )}
 
-              <div className="flex items-center gap-2 shrink-0">
-                {!isPreviewMode && activeProfileId && !activePillar.adminOnly && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const resolvedChartVersion =
-                        summary?.cache?.natalCacheIdentityHash &&
-                        summary?.cache?.engineBundleVersion
-                          ? `${summary.cache.engineBundleVersion}:${summary.cache.natalCacheIdentityHash.slice(
-                              0,
-                              16
-                            )}:${summary.profile?.updated_at || 'v0'}`
-                          : summary?.cache?.natalCacheIdentityHash || '';
-                      const query = new URLSearchParams({
-                        pillar: 'council',
-                        new: '1',
-                        profileId: activeProfileId,
-                        prompt: `Walk me through ${activeView.title} in my birth chart — highlight what matters most right now.`,
-                      });
-                      if (activeInspectorRef) {
-                        query.set('entityRef', activeInspectorRef);
-                      }
-                      if (resolvedChartVersion) {
-                        query.set('chartVersion', resolvedChartVersion);
-                      }
-                      navigate(`/app/chat?${query.toString()}`);
-                    }}
-                    className="min-h-[34px] inline-flex items-center gap-1.5 rounded-xl border border-[#3D3830]/15 bg-[#FDFBF7] px-3 py-1.5 text-[11px] font-medium text-[#3D3830] hover:border-[#B8965A] hover:bg-[#F1ECE3] transition-colors cursor-pointer"
-                  >
-                    <MessageSquare className="h-3.5 w-3.5 text-[#B8965A]" />
-                    <span>Ask in Chat</span>
-                  </button>
-                )}
-
-                {effectiveLabMode && summary?.cache && (
-                  <p className="ci-num tabular-nums text-[10.5px] font-medium text-[#8B8275] shrink-0">
-                    {summary.cache.engineBundleVersion}
-                  </p>
-                )}
-              </div>
-            </div>
+                  {effectiveLabMode && summary?.cache && (
+                    <p className="ci-num tabular-nums text-[10.5px] font-medium text-[#8B8275] shrink-0">
+                      {summary.cache.engineBundleVersion}
+                    </p>
+                  )}
+                </>
+              }
+            />
           )}
 
           {/* Deterministic Analytical Discovery Layer */}

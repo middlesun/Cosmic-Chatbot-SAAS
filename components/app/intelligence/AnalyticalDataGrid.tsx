@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
@@ -9,6 +9,8 @@ import {
   X,
 } from 'lucide-react';
 import AvailabilityStateBadge from './AvailabilityStateBadge';
+import { FloatingPopover } from './ui/FloatingPopover';
+import { SlidingSegmentedControl } from './ui/SlidingSegmentedControl';
 
 export interface AnalyticalGridColumn<T> {
   key: string;
@@ -104,21 +106,8 @@ function AnalyticalDataGrid<T>({
   });
 
   const [colMenuOpen, setColMenuOpen] = useState(false);
-  const colMenuRef = useRef<HTMLDivElement | null>(null);
   const [selectedRowKeys, setSelectedRowKeys] = useState<string[]>([]);
   const [showCompareDrawer, setShowCompareDrawer] = useState(false);
-
-  // Close column menu when clicking outside
-  useEffect(() => {
-    if (!colMenuOpen) return;
-    const handleClick = (e: MouseEvent) => {
-      if (colMenuRef.current && !colMenuRef.current.contains(e.target as Node)) {
-        setColMenuOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', handleClick);
-    return () => document.removeEventListener('mousedown', handleClick);
-  }, [colMenuOpen]);
 
   // Clear stale selected keys when rows change drastically
   useEffect(() => {
@@ -275,116 +264,105 @@ function AnalyticalDataGrid<T>({
             )}
 
             {lenses && lenses.length > 0 && onLensChange && (
-              <div
-                role="tablist"
-                aria-label="Table lens filter"
-                className="inline-flex flex-wrap items-center gap-1 rounded-xl bg-[#EBE5DA]/80 p-1"
-              >
-                {lenses.map((lens) => {
-                  const active = lens.id === activeLens;
-                  return (
-                    <button
-                      key={lens.id}
-                      type="button"
-                      role="tab"
-                      aria-selected={active}
-                      onClick={() => onLensChange(lens.id)}
-                      className={`min-h-[32px] rounded-lg px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer ${
-                        active
-                          ? 'bg-[#FDFBF7] text-[#302E29] shadow-xs'
-                          : 'text-[#716B60] hover:text-[#302E29]'
-                      }`}
-                    >
-                      <span>{lens.label}</span>
-                      {typeof lens.count === 'number' && (
-                        <span className="ml-1.5 ci-num tabular-nums text-[10px] text-[#716B60]">
-                          {lens.count}
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
+              <SlidingSegmentedControl
+                items={lenses.map((lens) => ({
+                  id: lens.id,
+                  label: lens.label,
+                  badge: lens.count,
+                }))}
+                activeId={activeLens || lenses[0].id}
+                onChange={onLensChange}
+                size="sm"
+                variant="oat-bar"
+                shape="pill"
+                ariaLabel="Table lens filter"
+              />
             )}
 
             {showColSelectorBtn && (
-              <div ref={colMenuRef} className="relative">
-                <button
-                  type="button"
-                  onClick={() => setColMenuOpen((prev) => !prev)}
-                  aria-expanded={colMenuOpen}
-                  className="inline-flex min-h-[34px] items-center gap-1.5 rounded-xl border border-[#DED6C8] bg-[#F7F4EE] px-2.5 py-1 text-xs font-medium text-[#302E29] hover:border-[#A68B5E] transition-colors cursor-pointer"
-                >
-                  <Columns3 className="h-3.5 w-3.5 text-[#716B60]" />
-                  <span>Columns</span>
-                  <span className="ci-num tabular-nums text-[10px] text-[#716B60]">
-                    {visibleColumns.length}/{columns.length}
-                  </span>
-                </button>
-
-                {colMenuOpen && (
-                  <div className="absolute right-0 mt-1.5 z-30 w-64 rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-3 shadow-xl space-y-2.5">
-                    <div className="flex items-center justify-between border-b border-[#DED6C8] pb-2">
-                      <span className="text-[11px] font-semibold uppercase tracking-wider text-[#716B60]">
-                        Configure Columns
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => setHiddenCols(new Set())}
-                        className="text-[11px] font-medium text-[#A68B5E] hover:text-[#302E29] cursor-pointer"
-                      >
-                        Show all
-                      </button>
-                    </div>
-
-                    {columnGroups.length > 0 && (
-                      <div className="flex flex-wrap gap-1 pb-1">
-                        {columnGroups.map((grp) => (
-                          <button
-                            key={grp}
-                            type="button"
-                            onClick={() => toggleGroupVisibility(grp)}
-                            className="rounded-lg border border-[#DED6C8] bg-[#F7F4EE] px-2 py-0.5 text-[10.5px] font-medium text-[#302E29] hover:border-[#A68B5E] cursor-pointer"
-                          >
-                            {columnGroupLabels?.[grp] || grp}
-                          </button>
-                        ))}
-                      </div>
-                    )}
-
-                    <div className="max-h-56 overflow-y-auto space-y-1">
-                      {columns.map((col, idx) => {
-                        const locked = col.sticky ?? idx === 0;
-                        const checked = locked || !hiddenCols.has(col.key);
-                        return (
-                          <label
-                            key={col.key}
-                            className={`flex items-center justify-between gap-2 rounded-lg px-2 py-1 text-xs ${
-                              locked
-                                ? 'opacity-60 cursor-not-allowed'
-                                : 'hover:bg-[#F7F4EE] cursor-pointer'
-                            }`}
-                          >
-                            <span className="flex items-center gap-2 min-w-0">
-                              <input
-                                type="checkbox"
-                                checked={checked}
-                                disabled={locked}
-                                onChange={() => !locked && toggleColumnVisibility(col.key)}
-                                className="h-3.5 w-3.5 accent-[#25221E]"
-                              />
-                              <span className="truncate text-[#302E29]">{col.label}</span>
-                            </span>
-                            {locked && (
-                              <span className="text-[10px] text-[#716B60]">Pinned</span>
-                            )}
-                          </label>
-                        );
-                      })}
-                    </div>
+              <FloatingPopover
+                isOpen={colMenuOpen}
+                onClose={() => setColMenuOpen(false)}
+                align="right"
+                width="w-64"
+                ariaLabel="Configure table columns"
+                autoCloseOnSelect={false}
+                trigger={
+                  <button
+                    type="button"
+                    onClick={() => setColMenuOpen((prev) => !prev)}
+                    aria-expanded={colMenuOpen}
+                    className="inline-flex min-h-[34px] items-center gap-1.5 rounded-xl border border-[#DED6C8] bg-[#F7F4EE] px-2.5 py-1 text-xs font-medium text-[#302E29] hover:border-[#A68B5E] transition-colors motion-reduce:transition-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A]"
+                  >
+                    <Columns3 className="h-3.5 w-3.5 text-[#716B60]" />
+                    <span>Columns</span>
+                    <span className="ci-num tabular-nums text-[10px] text-[#716B60]">
+                      {visibleColumns.length}/{columns.length}
+                    </span>
+                  </button>
+                }
+              >
+                <div className="p-3 space-y-2.5">
+                  <div className="flex items-center justify-between border-b border-[#DED6C8] pb-2">
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-[#716B60]">
+                      Configure Columns
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setHiddenCols(new Set())}
+                      className="text-[11px] font-medium text-[#A68B5E] hover:text-[#302E29] cursor-pointer"
+                    >
+                      Show all
+                    </button>
                   </div>
-                )}
-              </div>
+
+                  {columnGroups.length > 0 && (
+                    <div className="flex flex-wrap gap-1 pb-1">
+                      {columnGroups.map((grp) => (
+                        <button
+                          key={grp}
+                          type="button"
+                          onClick={() => toggleGroupVisibility(grp)}
+                          className="rounded-lg border border-[#DED6C8] bg-[#F7F4EE] px-2 py-0.5 text-[10.5px] font-medium text-[#302E29] hover:border-[#A68B5E] cursor-pointer"
+                        >
+                          {columnGroupLabels?.[grp] || grp}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
+                  <div className="max-h-56 overflow-y-auto space-y-1">
+                    {columns.map((col, idx) => {
+                      const locked = col.sticky ?? idx === 0;
+                      const checked = locked || !hiddenCols.has(col.key);
+                      return (
+                        <label
+                          key={col.key}
+                          className={`flex items-center justify-between gap-2 rounded-lg px-2 py-1 text-xs ${
+                            locked
+                              ? 'opacity-60 cursor-not-allowed'
+                              : 'hover:bg-[#F7F4EE] cursor-pointer'
+                          }`}
+                        >
+                          <span className="flex items-center gap-2 min-w-0">
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              disabled={locked}
+                              onChange={() => !locked && toggleColumnVisibility(col.key)}
+                              className="h-3.5 w-3.5 accent-[#25221E]"
+                            />
+                            <span className="truncate text-[#302E29]">{col.label}</span>
+                          </span>
+                          {locked && (
+                            <span className="text-[10px] text-[#716B60]">Pinned</span>
+                          )}
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
+              </FloatingPopover>
             )}
           </div>
         </div>

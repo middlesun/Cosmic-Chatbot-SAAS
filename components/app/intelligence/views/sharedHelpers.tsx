@@ -1,5 +1,6 @@
 import React from 'react';
 import Tooltip from '../../Tooltip';
+import { SlidingSegmentedControl } from '../ui/SlidingSegmentedControl';
 import {
   JYOTISH_TERM_GLOSSARY,
   type ChartIntelligencePillarId,
@@ -141,8 +142,6 @@ export const SHODASHVARGA_CATALOG: readonly VargaCatalogEntry[] = [
   { code: 'D60', name: 'Shashtiamsa', domain: 'Micro-Harmonic Karmic Granularity', coreTier: false },
 ];
 
-import { SlidingSegmentedControl } from '../ui/SlidingSegmentedControl';
-
 export const CategoryQuickTabs: React.FC<{
   items: Array<{ pillar: ChartIntelligencePillarId; view: ChartIntelligenceViewId; label: string }>;
   activeViewId: string;
@@ -165,7 +164,10 @@ export const CategoryQuickTabs: React.FC<{
       }}
       size="md"
       variant="oat-bar"
-      className="w-full sm:w-auto"
+      layout="adaptive"
+      shape="pill"
+      ariaLabel="Analytical section tabs"
+      className="max-w-full"
     />
   );
 };

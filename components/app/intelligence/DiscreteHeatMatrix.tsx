@@ -224,19 +224,19 @@ const DiscreteHeatMatrix: React.FC<DiscreteHeatMatrixProps> = ({
             {showLegend && !hasBadgeLayers && (
               <div className="flex flex-wrap items-center gap-3 text-[10.5px] text-[#716B60]">
                 <span className="inline-flex items-center gap-1">
-                  <span className="h-2.5 w-2.5 rounded-xs bg-[#EAE3D7] border border-[#C9C3B8]" />
+                  <span className="h-2.5 w-2.5 rounded-[2px] bg-[#EAE3D7] border border-[#C9C3B8]" />
                   <span>∅ Unavailable</span>
                 </span>
                 <span className="inline-flex items-center gap-1">
-                  <span className="h-2.5 w-2.5 rounded-xs bg-[#82A58A]/70" />
+                  <span className="h-2.5 w-2.5 rounded-[2px] bg-[#82A58A]/70" />
                   <span>Moderate</span>
                 </span>
                 <span className="inline-flex items-center gap-1">
-                  <span className="h-2.5 w-2.5 rounded-xs bg-[#477D64]" />
+                  <span className="h-2.5 w-2.5 rounded-[2px] bg-[#477D64]" />
                   <span>Strong Support</span>
                 </span>
                 <span className="inline-flex items-center gap-1">
-                  <span className="h-2.5 w-2.5 rounded-xs bg-[#A65349]" />
+                  <span className="h-2.5 w-2.5 rounded-[2px] bg-[#A65349]" />
                   <span>Constraint</span>
                 </span>
               </div>

@@ -58,13 +58,13 @@ export const CI_BAR_TOKENS = {
 } as const;
 
 export const CI_BENTO_GRID = {
-  sectionStack: 'space-y-4 sm:space-y-5',
-  twoColBalanced: 'grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch',
-  twoColAsymmetric:
-    'grid grid-cols-1 xl:grid-cols-[minmax(320px,0.92fr)_1.08fr] gap-4 items-stretch',
-  threeColSummary: 'grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 items-stretch',
-  cardBase: 'rounded-2xl border border-[#3D3830]/12 bg-[#FDFBF7] p-4 sm:p-5',
-  cardHero: 'rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] p-5',
+  sectionStack: 'space-y-4 sm:space-y-5 min-w-0',
+  twoColBalanced: 'ci-cq-grid-2 gap-4 items-stretch',
+  twoColAsymmetric: 'ci-cq-grid-2-asym gap-4 items-stretch',
+  threeColSummary: 'ci-cq-grid-3 gap-4 items-stretch',
+  kpiStrip: 'ci-cq-grid-kpi gap-3 items-stretch',
+  cardBase: 'min-w-0 rounded-2xl border border-[#3D3830]/12 bg-[#FDFBF7] p-4 sm:p-5',
+  cardHero: 'min-w-0 rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] p-5',
 } as const;
 
 export const CI_BANNER_SCRIM = {
@@ -102,4 +102,20 @@ export const CI_CHART_TOKENS = {
   brassAccent: '#B8965A',
   supportGreen: '#2D6A4F',
   constraintRed: '#9E4438',
+} as const;
+
+/**
+ * Concentric Radius Taxonomy: R_inner = max(2px, R_outer - pad - border)
+ * Preserves refined pill shapes (`rounded-full`) for tabs, status tags, and toggles.
+ */
+export const CI_RADIUS_TOKENS = {
+  pillTrack: 'rounded-full',
+  pillItem: 'rounded-full',
+  segmentedTrack: 'rounded-2xl',       // 16px outer with 4px pad + 1px border -> 11px inner
+  segmentedItem: 'rounded-[11px]',     // 16 - 4 - 1 = 11px
+  compactBarTrack: 'rounded-xl',       // 12px outer with 2px pad + 1px border -> 9px inner
+  compactBarItem: 'rounded-[9px]',     // 12 - 2 - 1 = 9px
+  cardOuter: 'rounded-2xl',            // 16px
+  cardHeroOuter: 'rounded-3xl',        // 24px
+  cardInnerTile: 'rounded-xl',         // 12px
 } as const;

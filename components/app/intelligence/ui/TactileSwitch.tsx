@@ -20,7 +20,7 @@ export const TactileSwitch: React.FC<TactileSwitchProps> = ({
   className = '',
 }) => {
   const sizeStyles = {
-    sm: { track: 'w-8 h-4.5', thumb: 'w-3.5 h-3.5', translate: 'translate-x-3.5' },
+    sm: { track: 'w-8 h-[18px]', thumb: 'w-3.5 h-3.5', translate: 'translate-x-3.5' },
     md: { track: 'w-11 h-6', thumb: 'w-5 h-5', translate: 'translate-x-5' },
   }[size];
 
@@ -44,11 +44,11 @@ export const TactileSwitch: React.FC<TactileSwitchProps> = ({
         aria-label={label || 'Toggle switch'}
         disabled={disabled}
         onClick={() => !disabled && onChange(!checked)}
-        className={`relative inline-flex shrink-0 items-center rounded-full p-0.5 transition-[background-color,box-shadow] duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] focus-visible:ring-offset-2 ${sizeStyles.track} ${variantStyles}`}
+        className={`relative inline-flex shrink-0 items-center rounded-full p-0.5 transition-[background-color,box-shadow] duration-200 motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] focus-visible:ring-offset-2 ${sizeStyles.track} ${variantStyles}`}
       >
         <span
           aria-hidden="true"
-          className={`pointer-events-none inline-block rounded-full bg-[#FAF7F2] shadow-sm ring-0 transition-transform duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] ${sizeStyles.thumb} ${
+          className={`pointer-events-none inline-block rounded-full bg-[#FAF7F2] shadow-sm ring-0 transition-transform duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none ${sizeStyles.thumb} ${
             checked ? sizeStyles.translate : 'translate-x-0'
           }`}
         />

@@ -1,4 +1,5 @@
 import React from 'react';
+export { AdaptiveSplitHeader, type AdaptiveSplitHeaderProps } from './ui/AdaptiveSplitHeader';
 
 export interface ArchetypeMetadataItem {
   label: string;
@@ -22,7 +23,7 @@ export const ArchetypeMetadataStrip: React.FC<{
   if (items.length === 0) return null;
   return (
     <div
-      className={`flex flex-wrap items-center gap-x-3.5 gap-y-1 border-b border-[#3D3830]/12 pb-2 text-[12px] text-[#5C5449] ${className}`}
+      className={`min-w-0 flex flex-wrap items-center gap-x-3.5 gap-y-1 border-b border-[#3D3830]/12 pb-2 text-[12px] text-[#5C5449] ${className}`}
     >
       {items.map((item, idx) => (
         <React.Fragment key={`${item.label}-${idx}`}>
@@ -31,10 +32,10 @@ export const ArchetypeMetadataStrip: React.FC<{
               ·
             </span>
           )}
-          <span className="inline-flex items-baseline gap-1.5 whitespace-nowrap">
+          <span className="inline-flex flex-wrap items-baseline gap-1.5 max-w-full min-w-0">
             <span>{item.label}:</span>
             <span
-              className={`font-semibold ${item.mono ? 'ci-num tabular-nums' : ''} ${
+              className={`font-semibold break-words ${item.mono ? 'ci-num tabular-nums' : ''} ${
                 TONE_CLS[item.tone || 'default']
               }`}
             >
@@ -61,15 +62,15 @@ export const ComparativeMatrixArchetype: React.FC<BaseArchetypeProps> = ({
   children,
   secondary,
 }) => (
-  <div className="space-y-4">
+  <div className="min-w-0 space-y-4">
     {(metadata.length > 0 || controls) && (
-      <div className="border-b border-[#DED6C8] pb-2.5 space-y-2">
+      <div className="min-w-0 border-b border-[#DED6C8] pb-2.5 space-y-2">
         {metadata.length > 0 && <ArchetypeMetadataStrip items={metadata} className="border-b-0 pb-0" />}
-        {controls && <div className="flex flex-wrap items-center justify-between gap-2">{controls}</div>}
+        {controls && <div className="min-w-0 flex flex-wrap items-center justify-between gap-2">{controls}</div>}
       </div>
     )}
-    <div className="space-y-4">{children}</div>
-    {secondary && <div className="space-y-3.5">{secondary}</div>}
+    <div className="min-w-0 space-y-4">{children}</div>
+    {secondary && <div className="min-w-0 space-y-3.5">{secondary}</div>}
   </div>
 );
 
@@ -81,15 +82,15 @@ export const EntityExplorerArchetype: React.FC<{
   children: React.ReactNode;
   inspectorNote?: React.ReactNode;
 }> = ({ hero, selectorStrip, metadata = [], children, inspectorNote }) => (
-  <div className="space-y-4">
+  <div className="min-w-0 space-y-4">
     {hero}
     {(metadata.length > 0 || selectorStrip) && (
-      <div className="border-b border-[#DED6C8] pb-2.5 space-y-2">
+      <div className="min-w-0 border-b border-[#DED6C8] pb-2.5 space-y-2">
         {metadata.length > 0 && <ArchetypeMetadataStrip items={metadata} className={selectorStrip ? 'pb-2' : 'border-b-0 pb-0'} />}
-        {selectorStrip}
+        {selectorStrip && <div className="min-w-0">{selectorStrip}</div>}
       </div>
     )}
-    <div>{children}</div>
+    <div className="min-w-0">{children}</div>
     {inspectorNote}
   </div>
 );
@@ -100,10 +101,10 @@ export const RelationalTopologyArchetype: React.FC<{
   graph: React.ReactNode;
   secondary?: React.ReactNode;
 }> = ({ summaryStrip, graph, secondary }) => (
-  <div className="space-y-4">
-    {summaryStrip}
-    <div>{graph}</div>
-    {secondary && <div className="space-y-3.5">{secondary}</div>}
+  <div className="min-w-0 space-y-4">
+    {summaryStrip && <div className="min-w-0">{summaryStrip}</div>}
+    <div className="min-w-0">{graph}</div>
+    {secondary && <div className="min-w-0 space-y-3.5">{secondary}</div>}
   </div>
 );
 
@@ -114,15 +115,15 @@ export const ConfigurationLedgerArchetype: React.FC<BaseArchetypeProps> = ({
   children,
   secondary,
 }) => (
-  <div className="space-y-4">
+  <div className="min-w-0 space-y-4">
     {(metadata.length > 0 || controls) && (
-      <div className="border-b border-[#DED6C8] pb-2.5 space-y-2">
+      <div className="min-w-0 border-b border-[#DED6C8] pb-2.5 space-y-2">
         {metadata.length > 0 && <ArchetypeMetadataStrip items={metadata} className={controls ? 'pb-2' : 'border-b-0 pb-0'} />}
-        {controls}
+        {controls && <div className="min-w-0">{controls}</div>}
       </div>
     )}
-    <div>{children}</div>
-    {secondary && <div className="space-y-3.5">{secondary}</div>}
+    <div className="min-w-0">{children}</div>
+    {secondary && <div className="min-w-0 space-y-3.5">{secondary}</div>}
   </div>
 );
 
@@ -133,11 +134,11 @@ export const LifeDomainMatrixArchetype: React.FC<{
   children: React.ReactNode;
   matrix?: React.ReactNode;
 }> = ({ metadata = [], focusedDomain, children, matrix }) => (
-  <div className="space-y-4">
+  <div className="min-w-0 space-y-4">
     {metadata.length > 0 && <ArchetypeMetadataStrip items={metadata} />}
-    {focusedDomain}
-    <div>{children}</div>
-    {matrix}
+    {focusedDomain && <div className="min-w-0">{focusedDomain}</div>}
+    <div className="min-w-0">{children}</div>
+    {matrix && <div className="min-w-0">{matrix}</div>}
   </div>
 );
 
@@ -148,11 +149,11 @@ export const TemporalConvergenceArchetype: React.FC<{
   children?: React.ReactNode;
   secondary?: React.ReactNode;
 }> = ({ timeline, metadata = [], children, secondary }) => (
-  <div className="space-y-4">
-    {timeline}
+  <div className="min-w-0 space-y-4">
+    <div className="min-w-0">{timeline}</div>
     {metadata.length > 0 && <ArchetypeMetadataStrip items={metadata} />}
-    {children}
-    {secondary}
+    {children && <div className="min-w-0">{children}</div>}
+    {secondary && <div className="min-w-0">{secondary}</div>}
   </div>
 );
 
@@ -163,14 +164,14 @@ export const EvidenceAuditArchetype: React.FC<BaseArchetypeProps> = ({
   children,
   secondary,
 }) => (
-  <div className="space-y-4">
+  <div className="min-w-0 space-y-4">
     {(metadata.length > 0 || controls) && (
-      <div className="border-b border-[#DED6C8] pb-2.5 space-y-2">
+      <div className="min-w-0 border-b border-[#DED6C8] pb-2.5 space-y-2">
         {metadata.length > 0 && <ArchetypeMetadataStrip items={metadata} className={controls ? 'pb-2' : 'border-b-0 pb-0'} />}
-        {controls}
+        {controls && <div className="min-w-0">{controls}</div>}
       </div>
     )}
-    <div className="space-y-4">{children}</div>
-    {secondary && <div className="space-y-3.5">{secondary}</div>}
+    <div className="min-w-0 space-y-4">{children}</div>
+    {secondary && <div className="min-w-0 space-y-3.5">{secondary}</div>}
   </div>
 );

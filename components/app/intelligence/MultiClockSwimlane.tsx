@@ -77,11 +77,11 @@ const MultiClockSwimlane: React.FC<MultiClockSwimlaneProps> = ({
             <span>{isLabMode ? 'T_C(t) Constraint' : 'Constraining Timing'}</span>
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="inline-block h-2.5 w-4 rounded-xs bg-[#B8965A]/35 border border-[#B8965A]" />
+            <span className="inline-block h-2.5 w-4 rounded-[2px] bg-[#B8965A]/35 border border-[#B8965A]" />
             <span>{isLabMode ? 'W_core' : 'Consistent Core'}</span>
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="inline-block h-2.5 w-4 rounded-xs border border-dashed border-[#F4EFE6]/50" />
+            <span className="inline-block h-2.5 w-4 rounded-[2px] border border-dashed border-[#F4EFE6]/50" />
             <span>{isLabMode ? 'W_envelope' : 'Extended Window'}</span>
           </span>
         </div>

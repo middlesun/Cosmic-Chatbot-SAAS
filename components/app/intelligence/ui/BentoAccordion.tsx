@@ -39,7 +39,7 @@ export const BentoAccordion: React.FC<BentoAccordionProps> = ({
   };
 
   return (
-    <div className={`rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] shadow-xs overflow-hidden ${className}`}>
+    <div className={`rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] shadow-[0_1px_2px_rgba(61,56,48,0.06)] overflow-hidden ${className}`}>
       <button
         type="button"
         onClick={handleToggle}
@@ -65,7 +65,7 @@ export const BentoAccordion: React.FC<BentoAccordionProps> = ({
       </button>
 
       <div
-        className={`grid transition-[grid-template-rows,opacity] duration-220 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+        className={`grid transition-[grid-template-rows,opacity] duration-[220ms] ease-[cubic-bezier(0.16,1,0.3,1)] ${
           isOpen ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'
         }`}
       >

@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  ChevronDown,
   Compass,
   LayoutGrid,
   Plus,
@@ -11,6 +12,7 @@ import { resolveDynamicEntity } from './dynamicEntityResolver';
 import { useIntelligence } from './IntelligenceContext';
 import PanelShellCard, { type PanelInstanceConfig } from './PanelShellCard';
 import { PANEL_REGISTRY } from './panelRegistry';
+import { FloatingPopover } from './ui/FloatingPopover';
 import { SlidingSegmentedControl } from './ui/SlidingSegmentedControl';
 import {
   DEFAULT_WORKSTATION_STATE,
@@ -122,6 +124,7 @@ const WorkstationCanvas: React.FC<WorkstationCanvasProps> = ({ renderPanelConten
   } = useIntelligence();
 
   const [newPanelTypeId, setNewPanelTypeId] = useState<string>('planet-explorer');
+  const [mobileAddPanelOpen, setMobileAddPanelOpen] = useState(false);
 
   const orderedPanels = useMemo(() => {
     const out: PanelInstanceConfig[] = [];
@@ -313,14 +316,14 @@ const WorkstationCanvas: React.FC<WorkstationCanvasProps> = ({ renderPanelConten
   return (
     <div className="space-y-4">
       {/* Workstation Top Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-3xl border border-[#DED6C8] bg-[#F1ECE3]/85 px-4 py-2.5">
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
+      <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-2.5 rounded-3xl border border-[#DED6C8] bg-[#F1ECE3]/85 px-3 py-2 sm:px-4 sm:py-2.5">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0 flex-1">
           <LayoutGrid className="h-4 w-4 text-[#B8965A] shrink-0" />
-          <span className="text-xs font-bold text-[#3D3830] truncate max-w-[240px]">
+          <span className="text-xs font-bold text-[#3D3830] truncate min-w-0 max-w-full">
             {activeWorkspaceName}
           </span>
           {(activeWorkspaceId || activePresetId || isWorkspaceDirty) && (
-            <span className="ci-num text-[11px] font-medium text-[#716B60]">
+            <span className="ci-num text-[11px] font-medium text-[#716B60] shrink-0">
               ·{' '}
               {activeWorkspaceId ? (
                 <span className="text-[#2D6A4F]">Saved</span>
@@ -339,11 +342,13 @@ const WorkstationCanvas: React.FC<WorkstationCanvasProps> = ({ renderPanelConten
           </span>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 max-w-full">
           {/* Synchronized North / South Chart Style Control for all Mounted Kundli Panels */}
           <SlidingSegmentedControl
             size="sm"
             variant="card-pill"
+            shape="pill"
+            ariaLabel="Chart layout style"
             activeId={chartStyle}
             onChange={(id) => {
               if (id === 'north' || id === 'south') setChartStyle(id);
@@ -354,8 +359,12 @@ const WorkstationCanvas: React.FC<WorkstationCanvasProps> = ({ renderPanelConten
             ]}
           />
 
-          {/* Desktop Column Width Presets */}
-          <div className="hidden lg:inline-flex items-center gap-0.5 rounded-xl border border-[#DED6C8] bg-[#FDFBF7] p-0.5 text-[11px]">
+          {/* Desktop Column Width Presets (concentric: 12px outer - 2px pad - 1px border = 9px inner) */}
+          <div
+            role="group"
+            aria-label="Workstation column presets"
+            className="hidden lg:inline-flex items-center gap-0.5 rounded-xl border border-[#DED6C8] bg-[#FDFBF7] p-[2px] text-[11px]"
+          >
             {COLUMN_PRESETS.map((preset) => {
               const presetKey = preset.widths.join('/');
               const isSelected = activeWidthKey === presetKey;
@@ -363,8 +372,9 @@ const WorkstationCanvas: React.FC<WorkstationCanvasProps> = ({ renderPanelConten
                 <button
                   key={preset.key}
                   type="button"
+                  aria-pressed={isSelected}
                   onClick={() => applyColumnPreset(preset.widths)}
-                  className={`px-2 py-1 rounded-lg font-medium ci-num transition-[background-color,color] duration-150 cursor-pointer ${
+                  className={`px-2 py-1 rounded-[9px] font-medium ci-num transition-[background-color,color] duration-150 motion-reduce:transition-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] ${
                     isSelected
                       ? 'bg-[#25221E] text-[#F4EFE6]'
                       : 'text-[#5C5449] hover:bg-[#EBE5DA]'
@@ -379,15 +389,67 @@ const WorkstationCanvas: React.FC<WorkstationCanvasProps> = ({ renderPanelConten
           <button
             type="button"
             onClick={() => openWorkspacesModal('presets')}
-            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-[#DED6C8] bg-[#FDFBF7] px-2.5 py-1.5 text-xs font-medium text-[#3D3830] hover:border-[#B8965A] transition-[border-color] duration-150 cursor-pointer"
+            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-[#DED6C8] bg-[#FDFBF7] px-2.5 py-1.5 text-xs font-medium text-[#3D3830] hover:border-[#B8965A] transition-[border-color] duration-150 motion-reduce:transition-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A]"
           >
             <Compass className="h-3.5 w-3.5 text-[#B8965A]" />
             <span>Presets</span>
           </button>
 
-          {/* Add Panel with Type Picker */}
-          <div className="inline-flex items-center gap-1">
-            <div className="hidden sm:block w-[150px]">
+          {/* Mobile / Small-Screen Add Panel Picker Popover (<640px) */}
+          <div className="sm:hidden">
+            <FloatingPopover
+              isOpen={mobileAddPanelOpen}
+              onClose={() => setMobileAddPanelOpen(false)}
+              align="right"
+              width="w-[min(calc(100vw-24px),300px)]"
+              ariaLabel="Choose panel type to add"
+              autoCloseOnSelect={true}
+              trigger={
+                <button
+                  type="button"
+                  disabled={orderedPanels.length >= 16}
+                  onClick={() => setMobileAddPanelOpen((prev) => !prev)}
+                  aria-expanded={mobileAddPanelOpen}
+                  className="inline-flex min-h-[36px] items-center gap-1 rounded-xl bg-[#25221E] px-2.5 py-1.5 text-xs font-semibold text-[#F4EFE6] hover:bg-[#332E28] disabled:opacity-45 transition-[background-color] duration-150 motion-reduce:transition-none cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A]"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  <span>Add Panel</span>
+                  <ChevronDown
+                    className={`h-3 w-3 opacity-80 transition-transform duration-150 motion-reduce:transition-none ${
+                      mobileAddPanelOpen ? 'rotate-180' : ''
+                    }`}
+                  />
+                </button>
+              }
+            >
+              <div className="p-2 space-y-1">
+                <p className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-[#716B60] border-b border-[#DED6C8]/60">
+                  Add Workstation Panel
+                </p>
+                {Object.values(PANEL_REGISTRY).map((meta) => (
+                  <button
+                    key={meta.id}
+                    type="button"
+                    onClick={() => {
+                      setNewPanelTypeId(meta.id);
+                      handleAddPanel(meta.id);
+                      setMobileAddPanelOpen(false);
+                    }}
+                    className="w-full text-left rounded-xl px-2.5 py-2 text-xs hover:bg-[#EBE5DA]/75 transition-colors motion-reduce:transition-none cursor-pointer"
+                  >
+                    <span className="block font-semibold text-[#3D3830]">{meta.title}</span>
+                    <span className="block text-[10.5px] text-[#716B60] leading-snug mt-0.5">
+                      {meta.description}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </FloatingPopover>
+          </div>
+
+          {/* Desktop Add Panel with fluid em-scaled Type Picker (>=640px) */}
+          <div className="hidden sm:inline-flex items-center gap-1">
+            <div className="min-w-[10.5em] max-w-[14em]">
               <CustomSelect
                 value={newPanelTypeId}
                 onChange={setNewPanelTypeId}
@@ -403,7 +465,7 @@ const WorkstationCanvas: React.FC<WorkstationCanvasProps> = ({ renderPanelConten
               type="button"
               disabled={orderedPanels.length >= 16}
               onClick={() => handleAddPanel(newPanelTypeId)}
-              className="inline-flex min-h-[36px] items-center gap-1 rounded-xl bg-[#25221E] px-3 py-1.5 text-xs font-semibold text-[#F4EFE6] hover:bg-[#332E28] disabled:opacity-45 transition-[background-color] duration-150 cursor-pointer whitespace-nowrap"
+              className="inline-flex min-h-[36px] items-center gap-1 rounded-xl bg-[#25221E] px-3 py-1.5 text-xs font-semibold text-[#F4EFE6] hover:bg-[#332E28] disabled:opacity-45 transition-[background-color] duration-150 motion-reduce:transition-none cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A]"
             >
               <Plus className="h-3.5 w-3.5" />
               <span>Add Panel</span>
@@ -415,7 +477,7 @@ const WorkstationCanvas: React.FC<WorkstationCanvasProps> = ({ renderPanelConten
               type="button"
               onClick={resetWorkstationState}
               aria-label="Reset workstation layout"
-              className="inline-flex h-[36px] w-[36px] items-center justify-center rounded-xl border border-[#DED6C8] bg-[#FDFBF7] text-[#716B60] hover:border-[#B8965A] hover:text-[#3D3830] transition-[border-color,color] duration-150 cursor-pointer"
+              className="inline-flex h-[36px] w-[36px] items-center justify-center rounded-xl border border-[#DED6C8] bg-[#FDFBF7] text-[#716B60] hover:border-[#B8965A] hover:text-[#3D3830] transition-[border-color,color] duration-150 motion-reduce:transition-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A]"
             >
               <RotateCcw className="h-3.5 w-3.5" />
             </button>
@@ -427,7 +489,7 @@ const WorkstationCanvas: React.FC<WorkstationCanvasProps> = ({ renderPanelConten
       <div
         role="tablist"
         aria-label="Active workstation panels"
-        className="lg:hidden flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-2 border-b border-[#DED6C8]"
+        className="lg:hidden flex items-center gap-2 overflow-x-auto no-scrollbar pb-2 scroll-px-1 border-b border-[#DED6C8]"
       >
         {orderedPanels.map((p, idx) => {
           const meta = PANEL_REGISTRY[p.panelTypeId] || { shortTitle: `Panel ${idx + 1}`, title: `Panel ${idx + 1}` };
@@ -445,7 +507,7 @@ const WorkstationCanvas: React.FC<WorkstationCanvasProps> = ({ renderPanelConten
               role="tab"
               aria-selected={isActive}
               onClick={() => setMobileActivePanelId(p.id)}
-              className={`shrink-0 min-h-[40px] rounded-xl px-3 py-2 text-xs font-semibold transition-[background-color,border-color,color] duration-150 cursor-pointer whitespace-nowrap ${
+              className={`shrink-0 min-h-[40px] rounded-full px-3.5 py-2 text-xs font-semibold transition-[background-color,border-color,color] duration-150 motion-reduce:transition-none cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] focus-visible:ring-offset-1 focus-visible:ring-offset-[#FAF7F2] ${
                 isActive
                   ? 'bg-[#25221E] text-[#F4EFE6]'
                   : 'border border-[#DED6C8] bg-[#FDFBF7] text-[#5C5449] hover:border-[#B8965A]'

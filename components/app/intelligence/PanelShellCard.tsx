@@ -144,19 +144,21 @@ const PanelShellCard: React.FC<PanelShellCardProps> = ({
 
   return (
     <div
-      className={`rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] shadow-sm flex flex-col transition-[width,height,transform,opacity,box-shadow] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] overflow-hidden ${
+      className={`min-w-0 rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] shadow-sm flex flex-col transition-[width,height,transform,opacity,box-shadow] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] overflow-hidden ${
         isExpanded ? 'fixed inset-3 sm:inset-5 z-50 bg-[#FDFBF7] shadow-2xl' : 'min-h-[380px] max-h-[760px]'
       }`}
     >
       {/* Panel Header */}
-      <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 border-b border-[#DED6C8] bg-[#F1ECE3]/85 px-3.5 py-2.5">
-        <div className="flex flex-wrap items-center gap-2 min-w-0 flex-1">
-          {/* Panel Type Selector via FloatingPopover (Escape + viewport collision protected) */}
+      <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 border-b border-[#DED6C8] bg-[#F1ECE3]/85 px-3 py-2 sm:px-3.5 sm:py-2.5">
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 min-w-[min(100%,175px)] flex-1">
+          {/* Panel Type Selector via Portaled FloatingPopover */}
           <FloatingPopover
             isOpen={menuOpen}
             onClose={() => setMenuOpen(false)}
             align="left"
             width="w-72"
+            triggerWrapperClassName="inline-block min-w-0 max-w-full"
+            ariaLabel="Select workstation panel type"
             trigger={
               <button
                 type="button"
@@ -164,9 +166,10 @@ const PanelShellCard: React.FC<PanelShellCardProps> = ({
                   setMenuOpen((prev) => !prev);
                   setEntityPickerOpen(false);
                 }}
-                className="inline-flex max-w-full items-center gap-1 text-xs font-bold text-[#3D3830] hover:text-[#8B6D34] transition-[color] duration-150 cursor-pointer"
+                aria-expanded={menuOpen}
+                className="inline-flex max-w-full min-w-0 items-center gap-1 text-xs font-bold text-[#3D3830] hover:text-[#8B6D34] transition-[color] duration-150 motion-reduce:transition-none cursor-pointer rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A]"
               >
-                <span className="truncate">{displayTitle}</span>
+                <span className="truncate min-w-0">{displayTitle}</span>
                 <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[#716B60]" />
               </button>
             }
@@ -184,7 +187,7 @@ const PanelShellCard: React.FC<PanelShellCardProps> = ({
                     });
                     setMenuOpen(false);
                   }}
-                  className={`w-full text-left px-3 py-2 text-xs flex flex-col gap-0.5 hover:bg-[#F1ECE3]/75 transition-[background-color] duration-150 cursor-pointer ${
+                  className={`w-full text-left px-3 py-2 text-xs flex flex-col gap-0.5 hover:bg-[#F1ECE3]/75 transition-[background-color] duration-150 motion-reduce:transition-none cursor-pointer ${
                     panel.panelTypeId === meta.id
                       ? 'font-bold text-[#3D3830] bg-[#F1ECE3]'
                       : 'text-[#5C5449]'
@@ -208,6 +211,7 @@ const PanelShellCard: React.FC<PanelShellCardProps> = ({
                   : `Fixed panel focus (${resolvedEntity.label}). Click to inspect lineage.`
               }
               placement="bottom"
+              className="min-w-0 max-w-full"
             >
               <button
                 type="button"
@@ -223,7 +227,7 @@ const PanelShellCard: React.FC<PanelShellCardProps> = ({
                   }
                 }}
                 data-testid={`panel-binding-${panel.id}`}
-                className={`inline-flex items-center gap-1 rounded-lg px-2 py-0.5 ci-num text-[10.5px] font-semibold truncate max-w-[210px] cursor-pointer transition-[background-color,color] duration-150 ${
+                className={`inline-flex items-center gap-1 rounded-lg px-2 py-0.5 ci-num text-[10.5px] font-semibold truncate max-w-full min-w-0 cursor-pointer transition-[background-color,color] duration-150 motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] ${
                   resolvedEntity.isDynamic
                     ? 'bg-[#B8965A]/15 text-[#7A5E21] hover:bg-[#B8965A]/25'
                     : 'bg-[#25221E]/8 text-[#3D3830] hover:bg-[#25221E]/14'
@@ -245,13 +249,14 @@ const PanelShellCard: React.FC<PanelShellCardProps> = ({
         </div>
 
         {/* Panel Action Controls */}
-        <div className="flex items-center gap-1 shrink-0">
-          {/* Dynamic / Fixed Entity Binding Picker via FloatingPopover */}
+        <div className="flex items-center gap-1 shrink-0 ml-auto">
+          {/* Dynamic / Fixed Entity Binding Picker via Portaled FloatingPopover */}
           <FloatingPopover
             isOpen={entityPickerOpen}
             onClose={() => setEntityPickerOpen(false)}
             align="right"
             width="w-64"
+            ariaLabel="Configure entity binding"
             trigger={
               <Tooltip content="Configure dynamic or fixed entity binding" placement="bottom">
                 <button
@@ -260,8 +265,9 @@ const PanelShellCard: React.FC<PanelShellCardProps> = ({
                     setEntityPickerOpen((prev) => !prev);
                     setMenuOpen(false);
                   }}
+                  aria-expanded={entityPickerOpen}
                   aria-label="Configure entity binding"
-                  className={`inline-flex h-7 w-7 items-center justify-center rounded-lg border transition-[border-color,background-color,color] duration-150 cursor-pointer ${
+                  className={`inline-flex h-7 w-7 items-center justify-center rounded-lg border transition-[border-color,background-color,color] duration-150 motion-reduce:transition-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] ${
                     panel.entityBinding.mode === 'dynamic'
                       ? 'border-[#B8965A]/60 bg-[#B8965A]/15 text-[#7A5E21]'
                       : panel.entityBinding.mode === 'fixed'
@@ -499,7 +505,7 @@ const PanelShellCard: React.FC<PanelShellCardProps> = ({
       </div>
 
       {/* Panel Scrollable Body */}
-      <div className="flex-1 min-h-0 overflow-y-auto p-3.5 sm:p-4 space-y-4">
+      <div className="ci-cq flex-1 min-w-0 min-h-0 overflow-y-auto p-3.5 sm:p-4 space-y-4">
         {children}
       </div>
     </div>

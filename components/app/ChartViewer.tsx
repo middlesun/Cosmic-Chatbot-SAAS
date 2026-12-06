@@ -29,6 +29,39 @@ import {
 } from '../../lib/chartMetaAndVarga';
 import { downloadChartJson, downloadChartPdf } from '../../lib/chartExport';
 import KundliChartCanvas, { KUNDLI_SIGN_NAMES_SHORT as SIGN_NAMES_SHORT } from './KundliChartCanvas';
+import { SlidingSegmentedControl } from './intelligence/ui/SlidingSegmentedControl';
+
+const VedicDiamondIcon: React.FC<{ className?: string }> = ({ className }) => (
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.9"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    className={className}
+    aria-hidden="true"
+  >
+    <rect x="3.5" y="3.5" width="17" height="17" rx="2" />
+    <polygon points="12 3.5 20.5 12 12 20.5 3.5 12" />
+  </svg>
+);
+
+const WesternWheelIcon: React.FC<{ className?: string }> = ({ className }) => (
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.9"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    className={className}
+    aria-hidden="true"
+  >
+    <circle cx="12" cy="12" r="8.5" />
+    <circle cx="12" cy="12" r="3.5" />
+  </svg>
+);
 
 export interface PlanetPosition {
   name: string;
@@ -678,161 +711,61 @@ const ChartViewer: React.FC<ChartViewerProps> = ({
         {viewMode === 'vedic' ? (
           <div
             ref={vedicTabsRef}
-            className="flex flex-nowrap items-center gap-0.5 sm:gap-1 rounded-2xl bg-[#F1ECE3] p-1.5 w-fit max-w-full overflow-x-auto no-scrollbar scroll-mt-4"
+            className="flex flex-wrap items-center gap-2 min-w-0 max-w-full scroll-mt-4"
           >
-            <button
-              type="button"
-              onClick={() => setVedicTab('chart')}
-              className={`inline-flex items-center gap-1.5 rounded-xl px-2.5 sm:px-3 py-1.5 sm:py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                vedicTab === 'chart'
-                  ? 'bg-[#FDFBF7] text-[#3D3830] shadow-sm'
-                  : 'text-[#5C5449] hover:text-[#3D3830]'
-              }`}
-            >
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.9"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                className="h-3.5 w-3.5"
-                aria-hidden="true"
-              >
-                <rect x="3.5" y="3.5" width="17" height="17" rx="2" />
-                <polygon points="12 3.5 20.5 12 12 20.5 3.5 12" />
-              </svg>
-              <span>Chart</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setVedicTab('overview')}
-              className={`inline-flex items-center gap-1.5 rounded-xl px-2.5 sm:px-3 py-1.5 sm:py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                vedicTab === 'overview'
-                  ? 'bg-[#FDFBF7] text-[#3D3830] shadow-sm'
-                  : 'text-[#5C5449] hover:text-[#3D3830]'
-              }`}
-            >
-              <Sun className="h-3.5 w-3.5" />
-              <span>Overview</span>
-            </button>
-
-            <span className="h-4 w-px bg-[#3D3830]/15 mx-0.5 shrink-0" aria-hidden="true" />
-
-            <div role="group" aria-label="Chart layout style" className="inline-flex items-center gap-0.5 sm:gap-1 shrink-0">
-              <button
-                type="button"
-                aria-pressed={chartStyle === 'south'}
-                onClick={() => {
-                  setChartStyle('south');
-                  if (vedicTab !== 'chart' && vedicTab !== 'vargas' && vedicTab !== 'jaimini') {
-                    setVedicTab('chart');
-                  }
-                }}
-                className={`inline-flex items-center gap-1.5 rounded-xl px-2.5 sm:px-3 py-1.5 sm:py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  chartStyle === 'south'
-                    ? 'bg-[#4A453D] text-[#FAF7F2] shadow-xs'
-                    : 'text-[#5C5449] hover:text-[#3D3830]'
-                }`}
-              >
-                <span>South</span>
-              </button>
-              <button
-                type="button"
-                aria-pressed={chartStyle === 'north'}
-                onClick={() => {
-                  setChartStyle('north');
-                  if (vedicTab !== 'chart' && vedicTab !== 'vargas' && vedicTab !== 'jaimini') {
-                    setVedicTab('chart');
-                  }
-                }}
-                className={`inline-flex items-center gap-1.5 rounded-xl px-2.5 sm:px-3 py-1.5 sm:py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  chartStyle === 'north'
-                    ? 'bg-[#4A453D] text-[#FAF7F2] shadow-xs'
-                    : 'text-[#5C5449] hover:text-[#3D3830]'
-                }`}
-              >
-                <span>North</span>
-              </button>
-            </div>
-
-            <span className="h-4 w-px bg-[#3D3830]/15 mx-0.5 shrink-0" aria-hidden="true" />
-
-            {[
-              { id: 'vargas', label: 'Divisional', icon: Grid3X3 },
-              { id: 'planets', label: 'Planets', icon: Compass },
-              { id: 'kp', label: 'KP', icon: Layers },
-              { id: 'dasha', label: 'Dashas', icon: Clock },
-              { id: 'jaimini', label: 'Jaimini', icon: Sparkles },
-              { id: 'shadbala', label: 'Shadbala', icon: BarChart3 },
-              { id: 'lalkitab', label: 'Lal Kitab', icon: Flame },
-            ].map((tab) => {
-              const Icon = tab.icon;
-              const active = vedicTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setVedicTab(tab.id as VedicTabId)}
-                  className={`inline-flex items-center gap-1.5 rounded-xl px-2.5 sm:px-3 py-1.5 sm:py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                    active ? 'bg-[#FDFBF7] text-[#3D3830] shadow-sm' : 'text-[#5C5449] hover:text-[#3D3830]'
-                  }`}
-                >
-                  <Icon className="h-3.5 w-3.5" />
-                  <span>{tab.label}</span>
-                </button>
-              );
-            })}
+            <SlidingSegmentedControl
+              size="md"
+              variant="oat-bar"
+              layout="scroll"
+              ariaLabel="Vedic chart sections"
+              activeId={vedicTab}
+              onChange={(id) => setVedicTab(id as VedicTabId)}
+              items={[
+                { id: 'chart', label: 'Chart', icon: VedicDiamondIcon },
+                { id: 'overview', label: 'Overview', icon: Sun },
+                { id: 'vargas', label: 'Divisional', icon: Grid3X3 },
+                { id: 'planets', label: 'Planets', icon: Compass },
+                { id: 'kp', label: 'KP', icon: Layers },
+                { id: 'dasha', label: 'Dashas', icon: Clock },
+                { id: 'jaimini', label: 'Jaimini', icon: Sparkles },
+                { id: 'shadbala', label: 'Shadbala', icon: BarChart3 },
+                { id: 'lalkitab', label: 'Lal Kitab', icon: Flame },
+              ]}
+            />
+            <SlidingSegmentedControl
+              size="sm"
+              variant="card-pill"
+              shape="pill"
+              ariaLabel="Chart layout style"
+              activeId={chartStyle}
+              onChange={(id) => {
+                if (id !== 'north' && id !== 'south') return;
+                setChartStyle(id);
+                if (vedicTab !== 'chart' && vedicTab !== 'vargas' && vedicTab !== 'jaimini') {
+                  setVedicTab('chart');
+                }
+              }}
+              items={[
+                { id: 'south', label: 'South' },
+                { id: 'north', label: 'North' },
+              ]}
+            />
           </div>
         ) : (
-          <div className="flex flex-nowrap items-center gap-1 rounded-2xl bg-[#F1ECE3] p-1.5 w-fit max-w-full overflow-x-auto no-scrollbar">
-            <button
-              type="button"
-              onClick={() => setWesternTab('chart')}
-              className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 sm:py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                westernTab === 'chart'
-                  ? 'bg-[#FDFBF7] text-[#3D3830] shadow-sm'
-                  : 'text-[#5C5449] hover:text-[#3D3830]'
-              }`}
-            >
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.9"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                className="h-3.5 w-3.5"
-                aria-hidden="true"
-              >
-                <circle cx="12" cy="12" r="8.5" />
-                <circle cx="12" cy="12" r="3.5" />
-              </svg>
-              <span>Chart</span>
-            </button>
-            {[
+          <SlidingSegmentedControl
+            size="md"
+            variant="oat-bar"
+            layout="adaptive"
+            ariaLabel="Western chart sections"
+            activeId={westernTab}
+            onChange={(id) => setWesternTab(id as WesternTabId)}
+            items={[
+              { id: 'chart', label: 'Chart', icon: WesternWheelIcon },
               { id: 'overview', label: 'Overview', icon: Sun },
               { id: 'planets', label: 'Planets & Houses', icon: Orbit },
               { id: 'aspects', label: 'Aspects & Orbs', icon: Sparkles },
-            ].map((tab) => {
-              const Icon = tab.icon;
-              const active = westernTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setWesternTab(tab.id as WesternTabId)}
-                  className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 sm:py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                    active ? 'bg-[#FDFBF7] text-[#3D3830] shadow-sm' : 'text-[#5C5449] hover:text-[#3D3830]'
-                  }`}
-                >
-                  <Icon className="h-3.5 w-3.5" />
-                  <span>{tab.label}</span>
-                </button>
-              );
-            })}
-          </div>
+            ]}
+          />
         )}
 
         <div className="flex items-center gap-2 shrink-0">
@@ -2562,20 +2495,19 @@ const ChartViewer: React.FC<ChartViewerProps> = ({
                 <div className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/10 overflow-hidden">
                   <div className="px-5 sm:px-6 py-4 border-b border-[#3D3830]/10 flex flex-wrap items-center justify-between gap-3">
                     <h3 className="font-cc-display text-xl font-medium text-[#3D3830]">Natal Aspects &amp; Orbs</h3>
-                    <div className="flex items-center rounded-xl bg-[#F1ECE3] p-1 text-xs">
-                      {(['all', 'Major', 'Minor'] as const).map((f) => (
-                        <button
-                          key={f}
-                          type="button"
-                          onClick={() => setAspectFilter(f)}
-                          className={`px-3 py-1 rounded-lg transition-colors ${
-                            aspectFilter === f ? 'bg-[#FDFBF7] text-[#3D3830] font-medium shadow-xs' : 'text-[#5C5449]'
-                          }`}
-                        >
-                          {f === 'all' ? 'All' : f}
-                        </button>
-                      ))}
-                    </div>
+                    <SlidingSegmentedControl
+                      size="sm"
+                      variant="oat-bar"
+                      shape="pill"
+                      ariaLabel="Filter aspects by category"
+                      activeId={aspectFilter}
+                      onChange={(id) => setAspectFilter(id as 'all' | 'Major' | 'Minor')}
+                      items={[
+                        { id: 'all', label: 'All' },
+                        { id: 'Major', label: 'Major' },
+                        { id: 'Minor', label: 'Minor' },
+                      ]}
+                    />
                   </div>
                   <div className="overflow-x-auto">
                     <table className="w-full text-left text-xs">

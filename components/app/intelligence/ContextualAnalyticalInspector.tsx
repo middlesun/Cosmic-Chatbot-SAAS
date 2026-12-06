@@ -855,7 +855,7 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
         role="dialog"
         aria-modal="true"
         aria-label="Foundry Contextual Analytical Inspector"
-        className={`relative z-10 flex w-full flex-col bg-[#FAF7F2] text-[#3D3830] shadow-2xl transition-[transform,opacity,box-shadow] duration-240 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+        className={`relative z-10 flex w-full flex-col bg-[#FAF7F2] text-[#3D3830] shadow-2xl transition-[transform,opacity,box-shadow] duration-[240ms] ease-[cubic-bezier(0.16,1,0.3,1)] ${
           mobileExpanded
             ? 'h-[100dvh] rounded-none'
             : 'max-h-[90dvh] rounded-t-3xl border-t border-[#DED6C8]'

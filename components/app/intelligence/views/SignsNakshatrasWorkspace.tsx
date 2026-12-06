@@ -634,7 +634,7 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
                       </div>
                       {deg !== null && (
                         <span
-                          className={`absolute top-1/2 -translate-y-1/2 -translate-x-1/2 h-3.5 w-3.5 rounded-full border-2 border-[#FDFBF7] shadow-xs ${markerColor}`}
+                          className={`absolute top-1/2 -translate-y-1/2 -translate-x-1/2 h-3.5 w-3.5 rounded-full border-2 border-[#FDFBF7] shadow-[0_1px_2px_rgba(61,56,48,0.06)] ${markerColor}`}
                           style={{ left: `${pct}%` }}
                         />
                       )}
