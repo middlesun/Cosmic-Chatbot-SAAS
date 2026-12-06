@@ -374,7 +374,7 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
                         setLeftHouse(ref.replace('house:', ''));
                       }
                     }}
-                    className="inline-flex items-center gap-1 rounded-lg border border-[#DED6C8] bg-[#FDFBF7] px-2 py-0.5 text-[11px] font-medium text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
+                    className="inline-flex items-center gap-1 rounded-lg border border-[#DED6C8] bg-[#FDFBF7] px-2 py-0.5 text-[11px] font-bold text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
                   >
                     <span>{cleanRef(ref)}</span>
                     <span
@@ -384,7 +384,7 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
                         e.stopPropagation();
                         toggleComparedEntity(ref);
                       }}
-                      className="text-[#8B8275] hover:text-[#9E4438] ml-0.5"
+                      className="text-[#8B8275] hover:text-[#9E4438] ml-0.5 font-semibold"
                     >
                       ×
                     </span>
@@ -394,7 +394,7 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
               <button
                 type="button"
                 onClick={clearComparedEntities}
-                className="text-[11px] font-medium text-[#8B6D34] hover:text-[#3D3830] cursor-pointer"
+                className="text-[11px] font-semibold text-[#8B6D34] hover:text-[#3D3830] cursor-pointer"
               >
                 Clear Pins
               </button>
@@ -410,6 +410,7 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
               options={compareKind === 'planets' ? planetOptions : houseOptions}
               ariaLabel="Select first entity to compare"
               size="sm"
+              boldTrigger
             />
             <CustomSelect
               value={compareKind === 'planets' ? rightPlanet : rightHouse}
@@ -419,6 +420,7 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
               options={compareKind === 'planets' ? planetOptions : houseOptions}
               ariaLabel="Select second entity to compare"
               size="sm"
+              boldTrigger
             />
           </div>
         </div>
@@ -531,7 +533,7 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
                       <button
                         type="button"
                         onClick={() => onInspectEntity(`planet:${name}`)}
-                        className="inline-flex items-center gap-1 rounded-xl border border-[#DED6C8] bg-[#F7F4EE] px-2.5 py-1.5 font-medium text-[#3D3830] hover:border-[#B8965A] cursor-pointer whitespace-nowrap shrink-0"
+                        className="inline-flex items-center gap-1 rounded-xl border border-[#DED6C8] bg-[#F7F4EE] px-2.5 py-1.5 font-bold text-[#3D3830] hover:border-[#B8965A] cursor-pointer whitespace-nowrap shrink-0"
                       >
                         <span>Lineage</span>
                         <ArrowUpRight className="h-3 w-3 text-[#B8965A]" />
@@ -673,7 +675,7 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
                     <button
                       type="button"
                       onClick={() => onInspectEntity(`house:${num}`)}
-                      className="inline-flex items-center gap-1 rounded-xl border border-[#DED6C8] bg-[#F7F4EE] px-2.5 py-1.5 font-medium text-[#3D3830] hover:border-[#B8965A] cursor-pointer whitespace-nowrap shrink-0"
+                      className="inline-flex items-center gap-1 rounded-xl border border-[#DED6C8] bg-[#F7F4EE] px-2.5 py-1.5 font-bold text-[#3D3830] hover:border-[#B8965A] cursor-pointer whitespace-nowrap shrink-0"
                     >
                       <span>Lineage</span>
                       <ArrowUpRight className="h-3 w-3 text-[#B8965A]" />
@@ -847,10 +849,10 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
                 className="rounded-2xl border border-[#DED6C8] bg-[#F7F4EE] p-3.5 text-left hover:border-[#B8965A] transition-colors cursor-pointer flex items-start justify-between gap-2"
               >
                 <div className="min-w-0 flex-1">
-                  <p className="ci-num tabular-nums text-[10.5px] font-semibold text-[#8B6D34]">
+                  <p className="ci-num tabular-nums text-[10.5px] font-bold text-[#8B6D34]">
                     {item.stage}
                   </p>
-                  <p className="font-semibold text-[#3D3830] truncate">{item.title}</p>
+                  <p className="font-bold text-[#3D3830] truncate">{item.title}</p>
                   <p className="text-[11px] text-[#5C5449] mt-0.5 line-clamp-2">{item.summary}</p>
                 </div>
                 <ArrowUpRight className="h-3.5 w-3.5 text-[#B8965A] shrink-0 mt-1" />
@@ -883,7 +885,7 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
                   // Clipboard unavailable
                 }
               }}
-              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-[#DED6C8] bg-[#F7F4EE] px-3 py-1.5 font-medium text-[#3D3830] hover:border-[#B8965A] cursor-pointer whitespace-nowrap shrink-0"
+              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-[#DED6C8] bg-[#F7F4EE] px-3 py-1.5 font-bold text-[#3D3830] hover:border-[#B8965A] cursor-pointer whitespace-nowrap shrink-0"
             >
               {copiedUrl ? <Check className="h-3.5 w-3.5 text-[#2D6A4F]" /> : <Copy className="h-3.5 w-3.5 text-[#B8965A]" />}
               <span>{copiedUrl ? 'Copied Analysis URL' : 'Copy Current View URL'}</span>
@@ -923,7 +925,7 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
                 }
                 setBookmarkTitle('');
               }}
-              className={`inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl px-4 py-2 font-medium cursor-pointer whitespace-nowrap shrink-0 ${CI_OBSIDIAN.pillButtonCls}`}
+              className={`inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl px-4 py-2 font-extrabold cursor-pointer whitespace-nowrap shrink-0 ${CI_OBSIDIAN.pillButtonCls}`}
             >
               <Bookmark className="h-3.5 w-3.5" />
               <span>Save Browser Bookmark</span>
@@ -950,7 +952,7 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
                         setHouseFrame(bm.houseFrame);
                         onNavigateView('overview', 'chart-intelligence-overview');
                       }}
-                      className="rounded-lg border border-[#DED6C8] bg-[#FDFBF7] px-2.5 py-1 text-[11px] font-medium text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
+                      className="rounded-lg border border-[#DED6C8] bg-[#FDFBF7] px-2.5 py-1 text-[11px] font-bold text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
                     >
                       Restore Frame
                     </button>
@@ -966,7 +968,7 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
                           // Ignore quota errors
                         }
                       }}
-                      className="rounded-lg p-1.5 text-[#8B8275] hover:text-[#9E4438] cursor-pointer"
+                      className="rounded-lg p-1.5 font-semibold text-[#8B8275] hover:text-[#9E4438] cursor-pointer"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
@@ -1154,7 +1156,7 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
                 <button
                   type="button"
                   onClick={() => onNavigateView('houses', 'house-overview')}
-                  className="text-[11px] font-medium text-[#8B6D34] hover:text-[#3D3830] cursor-pointer whitespace-nowrap shrink-0"
+                  className="text-[11px] font-bold text-[#8B6D34] hover:text-[#3D3830] cursor-pointer whitespace-nowrap shrink-0"
                 >
                   Open House Profiles →
                 </button>
@@ -1240,7 +1242,7 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
                       className="rounded-xl border border-[#DED6C8] bg-[#FDFBF7] px-3.5 py-2.5 text-left hover:border-[#B8965A] cursor-pointer flex items-start justify-between gap-2"
                     >
                       <div className="min-w-0">
-                        <p className="font-medium text-[#3D3830] truncate">{String(y.name)}</p>
+                        <p className="font-bold text-[#3D3830] truncate">{String(y.name)}</p>
                         <p className="text-[11px] text-[#8B8275] capitalize mt-0.5">
                           {humanize(y.qualificationState)} · {isStrict ? 'Passes unconditional check' : 'Conditional caveat retained'}
                         </p>
@@ -1302,7 +1304,7 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
                     className="rounded-2xl border border-[#DED6C8] bg-[#F7F4EE] p-4 text-left hover:border-[#B8965A] cursor-pointer space-y-1.5"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-semibold text-[#3D3830]">
+                      <span className="font-bold text-[#3D3830]">
                         {isLabMode ? 'QS02: Mean vs. True Node Convention' : 'Mean vs. True Lunar Node Check'}
                       </span>
                       <span
@@ -1328,7 +1330,7 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
                   className="rounded-2xl border border-[#DED6C8] bg-[#F7F4EE] p-4 text-left hover:border-[#B8965A] cursor-pointer space-y-1.5"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-semibold text-[#3D3830]">
+                    <span className="font-bold text-[#3D3830]">
                       {isLabMode ? 'QS03 / Issue #5: Sun Shadbala 6.5R vs. 5.0R' : 'Sun Strength Threshold Parity (6.5R vs. 5.0R)'}
                     </span>
                     <span className="ci-num tabular-nums text-[10.5px] font-semibold text-[#3D3830]">
@@ -1401,7 +1403,7 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
                             key={`ch-${cIdx}`}
                             type="button"
                             onClick={() => ch.subject && onInspectEntity(`planet:${String(ch.subject)}`)}
-                            className="rounded-md border border-[#DED6C8] bg-[#FDFBF7] px-2 py-0.5 text-[10.5px] text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
+                            className="rounded-md border border-[#DED6C8] bg-[#FDFBF7] px-2 py-0.5 text-[10.5px] font-bold text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
                           >
                             {String(ch.subject)}: H{String(ch.baselineHouse)}→H{String(ch.scenarioHouse)}
                           </button>
@@ -1411,7 +1413,7 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
                             key={`nk-${nIdx}`}
                             type="button"
                             onClick={() => nk.subject && onInspectEntity(`planet:${String(nk.subject)}`)}
-                            className="rounded-md border border-[#DED6C8] bg-[#FDFBF7] px-2 py-0.5 text-[10.5px] text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
+                            className="rounded-md border border-[#DED6C8] bg-[#FDFBF7] px-2 py-0.5 text-[10.5px] font-bold text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
                           >
                             {String(nk.subject)}: {String(nk.baseline)} → {String(nk.scenario)}
                           </button>
@@ -1478,7 +1480,7 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
                     className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-3.5 text-left hover:border-[#B8965A] cursor-pointer space-y-1"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-semibold text-[#3D3830]">
+                      <span className="font-bold text-[#3D3830]">
                         Cusp Margin: {cleanRef(be.subject || be.label || `Anchor ${idx + 1}`)}
                       </span>
                       <span className="ci-num tabular-nums text-[10.5px] font-semibold text-[#8B6D34]">
@@ -1518,7 +1520,7 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
                   onClick={() => ap.targetEntityId && onInspectEntity(normalizeEntityRef(ap.targetEntityId))}
                   className="rounded-2xl bg-[#2D6A4F]/[0.06] p-3.5 text-left hover:bg-[#2D6A4F]/[0.1] cursor-pointer space-y-1"
                 >
-                  <p className="font-semibold text-[#2D6A4F]">
+                  <p className="font-bold text-[#2D6A4F]">
                     Alternative Disjoint Pathway: {cleanRef(ap.targetEntityId || ap.pathwayId)}
                   </p>
                   <p className="text-[11px] text-[#5C5449]">
@@ -1613,7 +1615,7 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
           <button
             type="button"
             onClick={handleCopyShareUrl}
-            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-[#DED6C8] bg-[#F7F4EE] px-3 py-1.5 font-medium text-[#3D3830] hover:border-[#B8965A] cursor-pointer whitespace-nowrap shrink-0"
+            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-[#DED6C8] bg-[#F7F4EE] px-3 py-1.5 font-bold text-[#3D3830] hover:border-[#B8965A] cursor-pointer whitespace-nowrap shrink-0"
           >
             {copiedUrl ? <Check className="h-3.5 w-3.5 text-[#2D6A4F]" /> : <Copy className="h-3.5 w-3.5 text-[#B8965A]" />}
             <span>{copiedUrl ? 'Copied Analysis URL' : 'Copy Current View URL'}</span>
@@ -1631,7 +1633,7 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
           <button
             type="button"
             onClick={handleSaveBookmark}
-            className={`inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl px-4 py-2 font-medium cursor-pointer whitespace-nowrap shrink-0 ${CI_OBSIDIAN.pillButtonCls}`}
+            className={`inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl px-4 py-2 font-extrabold cursor-pointer whitespace-nowrap shrink-0 ${CI_OBSIDIAN.pillButtonCls}`}
           >
             <Bookmark className="h-3.5 w-3.5" />
             <span>Save Browser Bookmark</span>
@@ -1660,7 +1662,7 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
                       setHouseFrame(bm.houseFrame);
                       onNavigateView('overview', 'chart-intelligence-overview');
                     }}
-                    className="rounded-lg border border-[#DED6C8] bg-[#FDFBF7] px-2.5 py-1 text-[11px] font-medium text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
+                    className="rounded-lg border border-[#DED6C8] bg-[#FDFBF7] px-2.5 py-1 text-[11px] font-bold text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
                   >
                     Restore Frame
                   </button>
@@ -1668,7 +1670,7 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
                     type="button"
                     aria-label="Delete bookmark"
                     onClick={() => persistBookmarks(bookmarks.filter((x) => x.id !== bm.id))}
-                    className="rounded-lg p-1.5 text-[#8B8275] hover:text-[#9E4438] cursor-pointer"
+                    className="rounded-lg p-1.5 font-semibold text-[#8B8275] hover:text-[#9E4438] cursor-pointer"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>

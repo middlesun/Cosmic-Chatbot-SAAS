@@ -291,7 +291,7 @@ const MultiaxisRadarChart: React.FC<MultiaxisRadarChartProps> = ({
                   <button
                     type="button"
                     onClick={() => onInspectEntity(s.entityRef!)}
-                    className="font-semibold text-[#3D3830] hover:text-[#B8965A] underline decoration-[#3D3830]/20 underline-offset-4 cursor-pointer"
+                    className="font-bold text-[#3D3830] hover:text-[#B8965A] underline decoration-[#3D3830]/20 underline-offset-4 cursor-pointer"
                   >
                     {s.label}
                   </button>
@@ -547,8 +547,8 @@ const MultiaxisRadarChart: React.FC<MultiaxisRadarChartProps> = ({
                       <span
                         className={`text-xs leading-snug ${
                           isSelected
-                            ? 'font-bold text-[#3D3830]'
-                            : 'font-medium text-[#3D3830]'
+                            ? 'font-extrabold text-[#3D3830]'
+                            : 'font-bold text-[#3D3830]'
                         }`}
                       >
                         {ax.label}
@@ -587,12 +587,12 @@ const MultiaxisRadarChart: React.FC<MultiaxisRadarChartProps> = ({
                       return (
                         <div key={`${ax.id}-${s.id}`} className="text-right">
                           {visibleSeries.length > 1 && (
-                            <span className="block text-[9.5px] font-medium text-[#8B8275] leading-none mb-0.5">
+                            <span className="block text-[9.5px] font-semibold text-[#8B8275] leading-none mb-0.5">
                               {s.label.slice(0, 6)}
                             </span>
                           )}
                           <span
-                            className={`ci-num tabular-nums text-[12.5px] font-semibold ${valueColorCls}`}
+                            className={`ci-num tabular-nums text-[12.5px] font-bold ${valueColorCls}`}
                           >
                             {formatted}
                           </span>

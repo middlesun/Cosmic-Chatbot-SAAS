@@ -356,7 +356,7 @@ const AnalyticalKundliPanel: React.FC<AnalyticalKundliPanelProps> = ({
                 setSelectedPlanet(null);
                 setSelectedHouse(null);
               }}
-              className="inline-flex min-h-[34px] items-center gap-1 rounded-full border border-[#DED6C8] bg-[#FDFBF7] px-3 py-1 text-[11px] font-medium text-[#5C5449] hover:text-[#3D3830] hover:border-[#B8965A] transition-[color,border-color] duration-150 cursor-pointer"
+              className="inline-flex min-h-[34px] items-center gap-1 rounded-full border border-[#DED6C8] bg-[#FDFBF7] px-3 py-1 text-[11px] font-semibold text-[#5C5449] hover:text-[#3D3830] hover:border-[#B8965A] transition-[color,border-color] duration-150 cursor-pointer"
               title="Reset focused planet or house"
             >
               <RotateCcw className="h-3 w-3" />
@@ -408,10 +408,10 @@ const AnalyticalKundliPanel: React.FC<AnalyticalKundliPanelProps> = ({
                   aria-selected={isCurrent}
                   title={`${lensItem.label} — ${lensItem.jyotishTerms}`}
                   onClick={() => setActiveLens(lensItem.id)}
-                  className={`min-h-[34px] min-w-0 rounded-full px-3 py-1 text-[11.5px] font-medium border transition-[background-color,color,border-color] duration-150 cursor-pointer truncate text-center ${
+                  className={`min-h-[34px] min-w-0 rounded-full px-3 py-1 text-[11.5px] border transition-[background-color,color,border-color] duration-150 cursor-pointer truncate text-center ${
                     isCurrent
-                      ? 'bg-[#25221E] text-[#FAF7F2] border-[#25221E]'
-                      : 'bg-[#FDFBF7] text-[#5C5449] border-[#DED6C8] hover:border-[#B8965A] hover:text-[#3D3830]'
+                      ? 'bg-[#25221E] text-[#FAF7F2] border-[#25221E] font-extrabold'
+                      : 'bg-[#FDFBF7] text-[#5C5449] border-[#DED6C8] font-bold hover:border-[#B8965A] hover:text-[#3D3830]'
                   }`}
                 >
                   {lensItem.shortLabel}
@@ -600,7 +600,7 @@ const AnalyticalKundliPanel: React.FC<AnalyticalKundliPanelProps> = ({
               <button
                 type="button"
                 onClick={() => handleInspect(activePlanetDetail.entityRef)}
-                className="ci-cq-split-header-actions inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-[#DED6C8] bg-[#FAF7F2] px-3 py-1.5 text-[11.5px] font-medium text-[#3D3830] hover:border-[#B8965A] transition-[border-color] duration-150 cursor-pointer"
+                className="ci-cq-split-header-actions inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-[#DED6C8] bg-[#FAF7F2] px-3 py-1.5 text-[11.5px] font-bold text-[#3D3830] hover:border-[#B8965A] transition-[border-color] duration-150 cursor-pointer"
               >
                 <span>Open Full Lineage</span>
                 <ExternalLink className="h-3 w-3 text-[#8B8275]" />
@@ -669,7 +669,7 @@ const AnalyticalKundliPanel: React.FC<AnalyticalKundliPanelProps> = ({
                     <button
                       type="button"
                       onClick={() => setSelectedPlanet(null)}
-                      className="text-[11px] text-[#8B6D34] hover:underline cursor-pointer"
+                      className="text-[11px] font-semibold text-[#8B6D34] hover:underline cursor-pointer"
                     >
                       Auto / All
                     </button>
@@ -685,10 +685,10 @@ const AnalyticalKundliPanel: React.FC<AnalyticalKundliPanelProps> = ({
                         onClick={() => handlePlanetClick(pName)}
                         onMouseEnter={() => setHoveredPlanet(pName)}
                         onMouseLeave={() => setHoveredPlanet(null)}
-                        className={`min-h-[30px] rounded-xl px-2.5 py-1 text-[11.5px] font-medium border transition-[background-color,color,border-color] duration-150 cursor-pointer ${
+                        className={`min-h-[30px] rounded-xl px-2.5 py-1 text-[11.5px] border transition-[background-color,color,border-color] duration-150 cursor-pointer ${
                           isFocused
-                            ? 'bg-[#3D3830] text-[#FAF7F2] border-[#3D3830]'
-                            : 'bg-[#FAF7F2] text-[#3D3830] border-[#DED6C8] hover:border-[#B8965A]'
+                            ? 'bg-[#3D3830] text-[#FAF7F2] border-[#3D3830] font-extrabold'
+                            : 'bg-[#FAF7F2] text-[#3D3830] border-[#DED6C8] font-bold hover:border-[#B8965A]'
                         }`}
                       >
                         {KUNDLI_PLANET_CODE[pName] || pName.slice(0, 2)} · {pName}
@@ -726,11 +726,11 @@ const AnalyticalKundliPanel: React.FC<AnalyticalKundliPanelProps> = ({
                         }`}
                       >
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-xs font-semibold text-[#3D3830] truncate">
+                          <span className="text-xs font-bold text-[#3D3830] truncate">
                             {opt.name}
                           </span>
                           <span
-                            className={`text-[10.5px] font-medium shrink-0 ${
+                            className={`text-[10.5px] font-semibold shrink-0 ${
                               opt.kind === 'yoga' ? 'text-[#2D6A4F]' : 'text-[#9E4438]'
                             }`}
                           >
@@ -752,7 +752,7 @@ const AnalyticalKundliPanel: React.FC<AnalyticalKundliPanelProps> = ({
                     <button
                       type="button"
                       onClick={() => handleInspect(activeYogaDosha.entityRef)}
-                      className="inline-flex shrink-0 items-center gap-1 text-[11px] font-medium text-[#8B6D34] hover:underline cursor-pointer"
+                      className="inline-flex shrink-0 items-center gap-1 text-[11px] font-bold text-[#8B6D34] hover:underline cursor-pointer"
                     >
                       <span>Lineage</span>
                       <ExternalLink className="h-3 w-3" />
@@ -792,7 +792,7 @@ const AnalyticalKundliPanel: React.FC<AnalyticalKundliPanelProps> = ({
                     <button
                       type="button"
                       onClick={() => handleInspect(activePlanetDetail.entityRef)}
-                      className="inline-flex items-center gap-1 rounded-xl border border-[#DED6C8] bg-[#FAF7F2] px-2.5 py-1 text-[11px] font-medium text-[#3D3830] hover:border-[#B8965A] transition-[border-color] duration-150 cursor-pointer shrink-0"
+                      className="inline-flex items-center gap-1 rounded-xl border border-[#DED6C8] bg-[#FAF7F2] px-2.5 py-1 text-[11px] font-bold text-[#3D3830] hover:border-[#B8965A] transition-[border-color] duration-150 cursor-pointer shrink-0"
                     >
                       <span>Lineage</span>
                       <ExternalLink className="h-3 w-3 text-[#8B8275]" />
@@ -837,7 +837,7 @@ const AnalyticalKundliPanel: React.FC<AnalyticalKundliPanelProps> = ({
                     <button
                       type="button"
                       onClick={() => handleInspect(activeHouseDetail.entityRef)}
-                      className="inline-flex items-center gap-1 rounded-xl border border-[#DED6C8] bg-[#FAF7F2] px-2.5 py-1 text-[11px] font-medium text-[#3D3830] hover:border-[#B8965A] transition-[border-color] duration-150 cursor-pointer shrink-0"
+                      className="inline-flex items-center gap-1 rounded-xl border border-[#DED6C8] bg-[#FAF7F2] px-2.5 py-1 text-[11px] font-bold text-[#3D3830] hover:border-[#B8965A] transition-[border-color] duration-150 cursor-pointer shrink-0"
                     >
                       <span>Lineage</span>
                       <ExternalLink className="h-3 w-3 text-[#8B8275]" />

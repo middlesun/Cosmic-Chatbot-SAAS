@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Calendar, ChevronDown, ChevronLeft, ChevronRight, X } from 'lucide-react';
 
 interface CustomDatePickerProps {
@@ -10,6 +10,7 @@ interface CustomDatePickerProps {
   minYear?: number;
   maxYear?: number;
   surface?: 'canvas' | 'elevated';
+  boldTrigger?: boolean;
 }
 
 const MONTH_NAMES = [
@@ -75,6 +76,7 @@ const CustomDatePicker: React.FC<CustomDatePickerProps> = ({
   minYear = 1920,
   maxYear = new Date().getFullYear(),
   surface = 'canvas',
+  boldTrigger = false,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const parsed = useMemo(() => parseIsoDate(value), [value]);
@@ -83,6 +85,15 @@ const CustomDatePicker: React.FC<CustomDatePickerProps> = ({
   const [viewMode, setViewMode] = useState<'days' | 'months' | 'years'>('days');
   const [viewYear, setViewYear] = useState<number>(() => parsed?.year || 1995);
   const [viewMonth, setViewMonth] = useState<number>(() => parsed?.month ?? 0);
+  const [inCiWorkspace, setInCiWorkspace] = useState(false);
+
+  useLayoutEffect(() => {
+    if (!boldTrigger && containerRef.current?.closest('.ci-workspace')) {
+      setInCiWorkspace(true);
+    }
+  }, [boldTrigger]);
+
+  const useBoldControls = Boolean(boldTrigger || inCiWorkspace);
 
   useEffect(() => {
     if (parsed) {
@@ -188,6 +199,8 @@ const CustomDatePicker: React.FC<CustomDatePickerProps> = ({
           }
         }}
         className={`w-full min-h-[44px] flex items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-sm text-[#3D3830] hover:border-[#3D3830]/35 focus:border-[#4A453D] focus:outline-none cursor-pointer transition-colors ${
+          useBoldControls ? 'font-bold' : ''
+        } ${
           surface === 'elevated'
             ? 'border-[#3D3830]/18 bg-[#FDFBF7] shadow-[0_1px_2px_rgba(61,56,48,0.04)]'
             : 'border-[#3D3830]/15 bg-[#FAF7F2]'
@@ -236,7 +249,7 @@ const CustomDatePicker: React.FC<CustomDatePickerProps> = ({
               <button
                 type="button"
                 onClick={() => setViewMode((m) => (m === 'months' ? 'days' : 'months'))}
-                className={`rounded-lg px-2 py-1 text-xs font-medium transition-colors ${
+                className={`rounded-lg px-2 py-1 text-xs ${useBoldControls ? 'font-bold' : 'font-medium'} transition-colors ${
                   viewMode === 'months'
                     ? 'bg-[#4A453D] text-[#FAF7F2]'
                     : 'bg-[#F1ECE3] text-[#3D3830] hover:bg-[#EAE3D7]'
@@ -247,7 +260,7 @@ const CustomDatePicker: React.FC<CustomDatePickerProps> = ({
               <button
                 type="button"
                 onClick={() => setViewMode((m) => (m === 'years' ? 'days' : 'years'))}
-                className={`rounded-lg px-2 py-1 text-xs font-mono tabular-nums font-medium transition-colors ${
+                className={`rounded-lg px-2 py-1 text-xs font-mono tabular-nums ${useBoldControls ? 'font-bold' : 'font-medium'} transition-colors ${
                   viewMode === 'years'
                     ? 'bg-[#4A453D] text-[#FAF7F2]'
                     : 'bg-[#F1ECE3] text-[#3D3830] hover:bg-[#EAE3D7]'
@@ -292,7 +305,9 @@ const CustomDatePicker: React.FC<CustomDatePickerProps> = ({
                       setViewMonth(mIdx);
                       setViewMode('days');
                     }}
-                    className={`rounded-xl py-2 text-xs font-medium transition-colors ${
+                    className={`rounded-xl py-2 text-xs ${
+                      useBoldControls ? (active ? 'font-bold' : 'font-semibold') : 'font-medium'
+                    } transition-colors ${
                       active
                         ? 'bg-[#4A453D] text-[#FAF7F2]'
                         : 'text-[#3D3830] hover:bg-[#F1ECE3]'
@@ -320,8 +335,8 @@ const CustomDatePicker: React.FC<CustomDatePickerProps> = ({
                     }}
                     className={`rounded-xl py-1.5 text-xs font-mono tabular-nums transition-colors ${
                       active
-                        ? 'bg-[#4A453D] text-[#FAF7F2] font-medium'
-                        : 'text-[#3D3830] hover:bg-[#F1ECE3]'
+                        ? `bg-[#4A453D] text-[#FAF7F2] ${useBoldControls ? 'font-bold' : 'font-medium'}`
+                        : `text-[#3D3830] hover:bg-[#F1ECE3] ${useBoldControls ? 'font-semibold' : ''}`
                     }`}
                   >
                     {yr}
@@ -363,10 +378,10 @@ const CustomDatePicker: React.FC<CustomDatePickerProps> = ({
                       }}
                       className={`h-8 w-full rounded-xl text-xs font-mono tabular-nums transition-colors ${
                         isSelected
-                          ? 'bg-[#4A453D] text-[#FAF7F2] font-medium'
+                          ? `bg-[#4A453D] text-[#FAF7F2] ${useBoldControls ? 'font-bold' : 'font-medium'}`
                           : isToday
-                          ? 'border border-[#B8965A] text-[#3D3830] hover:bg-[#F1ECE3]'
-                          : 'text-[#3D3830] hover:bg-[#F1ECE3]'
+                          ? `border border-[#B8965A] text-[#3D3830] hover:bg-[#F1ECE3] ${useBoldControls ? 'font-bold' : ''}`
+                          : `text-[#3D3830] hover:bg-[#F1ECE3] ${useBoldControls ? 'font-semibold' : ''}`
                       }`}
                     >
                       {cell.day}
@@ -385,7 +400,7 @@ const CustomDatePicker: React.FC<CustomDatePickerProps> = ({
                 onChange('');
                 setIsOpen(false);
               }}
-              className="text-[#8B8275] hover:text-[#3D3830] transition-colors"
+              className={`${useBoldControls ? 'font-semibold ' : ''}text-[#8B8275] hover:text-[#3D3830] transition-colors`}
             >
               Clear
             </button>
@@ -395,7 +410,7 @@ const CustomDatePicker: React.FC<CustomDatePickerProps> = ({
                 onChange(todayIso);
                 setIsOpen(false);
               }}
-              className="font-medium text-[#4A453D] hover:text-[#38342E] transition-colors"
+              className={`${useBoldControls ? 'font-bold' : 'font-medium'} text-[#4A453D] hover:text-[#38342E] transition-colors`}
             >
               Today
             </button>

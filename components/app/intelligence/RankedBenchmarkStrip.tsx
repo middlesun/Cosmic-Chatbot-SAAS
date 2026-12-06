@@ -234,7 +234,7 @@ const RankedBenchmarkStrip: React.FC<RankedBenchmarkStripProps> = ({
                             ? `Remove ${item.label} from comparison`
                             : `Pin ${item.label} to compare`
                         }
-                        className={`min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-xl border transition-colors cursor-pointer ${
+                        className={`min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-xl border font-semibold transition-colors cursor-pointer ${
                           isPinned
                             ? 'bg-[#25221E] border-[#25221E] text-[#FAF7F2]'
                             : 'bg-transparent border-[#3D3830]/15 text-[#5C5449] hover:border-[#B8965A] hover:text-[#3D3830]'
@@ -271,7 +271,7 @@ const RankedBenchmarkStrip: React.FC<RankedBenchmarkStripProps> = ({
                     type="button"
                     onClick={() => onInspectEntity?.(ex.entityRef)}
                     disabled={!onInspectEntity}
-                    className={`font-semibold text-[#3D3830] ${
+                    className={`font-bold text-[#3D3830] ${
                       onInspectEntity
                         ? 'hover:text-[#B8965A] underline decoration-[#3D3830]/20 underline-offset-4 cursor-pointer'
                         : ''

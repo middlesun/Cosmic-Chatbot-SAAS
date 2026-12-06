@@ -331,10 +331,10 @@ const DiscreteHeatMatrix: React.FC<DiscreteHeatMatrixProps> = ({
                           ? setFocusRowKey(entity.key)
                           : setFocusColKey(entity.key)
                       }
-                      className={`shrink-0 min-h-[40px] rounded-xl border px-3 py-1.5 text-xs font-medium cursor-pointer transition-colors ${
+                      className={`shrink-0 min-h-[40px] rounded-xl border px-3 py-1.5 text-xs cursor-pointer transition-colors ${
                         isFocused
-                          ? 'bg-[#25221E] border-[#25221E] text-[#FAF7F2]'
-                          : 'bg-[#FAF7F2] border-[#3D3830]/14 text-[#3D3830] hover:border-[#B8965A]'
+                          ? 'bg-[#25221E] border-[#25221E] font-extrabold text-[#FAF7F2]'
+                          : 'bg-[#FAF7F2] border-[#3D3830]/14 font-bold text-[#3D3830] hover:border-[#B8965A]'
                       }`}
                     >
                       {entity.label}
@@ -372,7 +372,7 @@ const DiscreteHeatMatrix: React.FC<DiscreteHeatMatrixProps> = ({
                       }`}
                     >
                       <div className="min-w-0 flex-1">
-                        <span className="text-xs font-semibold text-[#302E29]">
+                        <span className="text-xs font-bold text-[#302E29]">
                           {peer.label}
                         </span>
                         {cell.tooltip && (
@@ -528,7 +528,7 @@ const DiscreteHeatMatrix: React.FC<DiscreteHeatMatrixProps> = ({
                         onMouseEnter={() => setHovered({ rowKey: row.key, colKey: col.key })}
                         onMouseLeave={() => setHovered(null)}
                         onClick={() => handleCellActivate(cell)}
-                        className={`w-full min-h-[38px] px-1 py-1 text-center ci-num tabular-nums text-[11px] font-medium transition-[colors,box-shadow] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] flex items-center justify-center gap-0.5 flex-wrap ${tone} ${
+                        className={`w-full min-h-[38px] px-1 py-1 text-center ci-num tabular-nums text-[11px] font-semibold transition-[colors,box-shadow] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] flex items-center justify-center gap-0.5 flex-wrap ${tone} ${
                           isSelected
                             ? 'ring-2 ring-inset ring-[#25221E] bg-[#F1ECE3]/75'
                             : isExactCell

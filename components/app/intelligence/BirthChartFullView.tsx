@@ -93,7 +93,7 @@ export const BirthChartFullView: React.FC<BirthChartFullViewProps> = ({
           <button
             type="button"
             onClick={() => void retryChartJson()}
-            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#25221E] px-4 py-2 text-xs font-medium text-[#FAF7F2] hover:bg-[#332E28] transition-[background-color] duration-150 cursor-pointer"
+            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#25221E] px-4 py-2 text-xs font-extrabold text-[#FAF7F2] hover:bg-[#332E28] transition-[background-color] duration-150 cursor-pointer"
           >
             <RefreshCw className="h-3.5 w-3.5" />
             <span>Retry</span>
@@ -121,7 +121,7 @@ export const BirthChartFullView: React.FC<BirthChartFullViewProps> = ({
           {!isPreviewMode && (
             <Link
               to="/app/profiles"
-              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#25221E] px-4 py-2 text-xs font-medium text-[#FAF7F2] hover:bg-[#332E28] transition-[background-color] duration-150"
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#25221E] px-4 py-2 text-xs font-extrabold text-[#FAF7F2] hover:bg-[#332E28] transition-[background-color] duration-150"
             >
               <span>Open Profiles</span>
               <ArrowUpRight className="h-3.5 w-3.5" />
@@ -130,7 +130,7 @@ export const BirthChartFullView: React.FC<BirthChartFullViewProps> = ({
           <button
             type="button"
             onClick={() => void retryChartJson()}
-            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#DED6C8] bg-[#FAF7F2] px-3.5 py-2 text-xs font-medium text-[#3D3830] hover:border-[#B8965A] transition-[border-color] duration-150 cursor-pointer"
+            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#DED6C8] bg-[#FAF7F2] px-3.5 py-2 text-xs font-bold text-[#3D3830] hover:border-[#B8965A] transition-[border-color] duration-150 cursor-pointer"
           >
             <RefreshCw className="h-3.5 w-3.5" />
             <span>Check Again</span>

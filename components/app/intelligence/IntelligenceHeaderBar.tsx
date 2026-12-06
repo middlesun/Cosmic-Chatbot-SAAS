@@ -147,6 +147,7 @@ const IntelligenceHeaderBar: React.FC<IntelligenceHeaderBarProps> = ({
               ariaLabel="Select chart profile"
               surface="elevated"
               size="sm"
+              boldTrigger
               triggerClassName="min-h-[38px] px-2.5 sm:px-3 border-[#DED6C8] bg-[#FDFBF7] text-[#302E29]"
             />
           </div>
@@ -172,8 +173,8 @@ const IntelligenceHeaderBar: React.FC<IntelligenceHeaderBarProps> = ({
         </div>
 
         {/* Row 2 (mobile) / Right group (desktop): Date, Frame, Birth Chart + Mobile Options / Desktop Full Controls */}
-        <div className="flex items-center gap-1.5 sm:gap-2 w-full sm:w-auto sm:flex-wrap min-w-0">
-          <div className="min-w-0 flex-1 sm:flex-none sm:min-w-[9.5em] [&_div[role='button']]:min-h-[38px] [&_div[role='button']]:px-2 sm:[&_div[role='button']]:px-2.5 [&_div[role='button']]:py-1 [&_div[role='button']]:gap-1 [&_div[role='button']]:bg-[#FDFBF7] [&_div[role='button']]:border-[#DED6C8] [&_div[role='button']]:text-[#302E29] [&_div[role='button']]:text-xs">
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 w-full sm:w-auto min-w-0">
+          <div className="min-w-0 flex-1 sm:flex-none sm:min-w-[9.5em] [&_div[role='button']]:min-h-[38px] [&_div[role='button']]:px-2 sm:[&_div[role='button']]:px-2.5 [&_div[role='button']]:py-1 [&_div[role='button']]:gap-1 [&_div[role='button']]:bg-[#FDFBF7] [&_div[role='button']]:border-[#DED6C8] [&_div[role='button']]:text-[#302E29] [&_div[role='button']]:text-xs [&_div[role='button']]:font-bold">
             <CustomDatePicker
               value={targetDate}
               onChange={(next) => {
@@ -183,6 +184,7 @@ const IntelligenceHeaderBar: React.FC<IntelligenceHeaderBarProps> = ({
               placeholder="Target date"
               minYear={1920}
               maxYear={new Date().getFullYear() + 30}
+              boldTrigger
             />
           </div>
 
@@ -195,6 +197,7 @@ const IntelligenceHeaderBar: React.FC<IntelligenceHeaderBarProps> = ({
               surface="elevated"
               size="sm"
               align="right"
+              boldTrigger
               triggerClassName="min-h-[38px] px-2 sm:px-3 border-[#DED6C8] bg-[#FDFBF7] text-[#302E29]"
             />
           </div>
@@ -214,10 +217,10 @@ const IntelligenceHeaderBar: React.FC<IntelligenceHeaderBarProps> = ({
                 onClick={onOpenBirthChart}
                 disabled={!activeProfileId}
                 aria-label="Open full Birth Chart"
-                className={`inline-flex h-[38px] w-[38px] sm:w-auto shrink-0 items-center justify-center gap-1.5 rounded-xl border px-0 sm:px-3 text-xs font-medium disabled:opacity-45 disabled:cursor-not-allowed transition-colors motion-reduce:transition-none cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] ${
+                className={`inline-flex h-[38px] w-[38px] sm:w-auto shrink-0 items-center justify-center gap-1.5 rounded-xl border px-0 sm:px-3 text-xs disabled:opacity-45 disabled:cursor-not-allowed transition-colors motion-reduce:transition-none cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] ${
                   activePillarId === 'birth-chart' && !isWorkstationMode
-                    ? 'border-[#B8965A]/75 bg-[#F1ECE3] text-[#302E29]'
-                    : 'border-[#DED6C8] bg-[#FDFBF7] text-[#302E29] hover:border-[#A68B5E]'
+                    ? 'border-[#B8965A]/75 bg-[#F1ECE3] font-extrabold text-[#302E29]'
+                    : 'border-[#DED6C8] bg-[#FDFBF7] font-bold text-[#302E29] hover:border-[#A68B5E]'
                 }`}
               >
                 <svg
@@ -251,7 +254,7 @@ const IntelligenceHeaderBar: React.FC<IntelligenceHeaderBarProps> = ({
                   onClick={() => setMobileOptionsOpen((prev) => !prev)}
                   aria-expanded={mobileOptionsOpen}
                   aria-label="More workspace options"
-                  className={`inline-flex h-[38px] shrink-0 items-center gap-1 rounded-xl border px-2 text-xs font-medium transition-colors motion-reduce:transition-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] ${
+                  className={`inline-flex h-[38px] shrink-0 items-center gap-1 rounded-xl border px-2 text-xs font-bold transition-colors motion-reduce:transition-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] ${
                     isWorkstationMode || isLabMode
                       ? 'border-[#25221E] bg-[#25221E] text-[#F4EFE6]'
                       : 'border-[#DED6C8] bg-[#FDFBF7] text-[#302E29] hover:border-[#A68B5E]'
@@ -296,8 +299,8 @@ const IntelligenceHeaderBar: React.FC<IntelligenceHeaderBarProps> = ({
                           aria-pressed={active}
                           className={`rounded-lg py-1.5 text-xs capitalize transition-colors motion-reduce:transition-none cursor-pointer ${
                             active
-                              ? 'bg-[#FDFBF7] font-bold text-[#302E29] shadow-[0_1px_2px_rgba(61,56,48,0.08)]'
-                              : 'font-medium text-[#5C5449] hover:text-[#302E29]'
+                              ? 'bg-[#FDFBF7] font-extrabold text-[#302E29] shadow-[0_1px_2px_rgba(61,56,48,0.08)]'
+                              : 'font-bold text-[#5C5449] hover:text-[#302E29]'
                           }`}
                         >
                           {mode}
@@ -311,10 +314,10 @@ const IntelligenceHeaderBar: React.FC<IntelligenceHeaderBarProps> = ({
                 <button
                   type="button"
                   onClick={() => setIsWorkstationMode(!isWorkstationMode)}
-                  className={`w-full flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs font-medium transition-colors motion-reduce:transition-none cursor-pointer ${
+                  className={`w-full flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs transition-colors motion-reduce:transition-none cursor-pointer ${
                     isWorkstationMode
-                      ? 'border-[#25221E] bg-[#25221E] text-[#F4EFE6]'
-                      : 'border-[#DED6C8] bg-[#FAF7F2] text-[#3D3830] hover:border-[#A68B5E]'
+                      ? 'border-[#25221E] bg-[#25221E] font-extrabold text-[#F4EFE6]'
+                      : 'border-[#DED6C8] bg-[#FAF7F2] font-bold text-[#3D3830] hover:border-[#A68B5E]'
                   }`}
                 >
                   <span className="flex items-center gap-2">
@@ -339,7 +342,7 @@ const IntelligenceHeaderBar: React.FC<IntelligenceHeaderBarProps> = ({
                     setMobileOptionsOpen(false);
                     openWorkspacesModal(isPreviewMode ? 'presets' : 'saved');
                   }}
-                  className="w-full flex items-center justify-between gap-2 rounded-xl border border-[#DED6C8] bg-[#FAF7F2] px-3 py-2 text-xs font-medium text-[#302E29] hover:border-[#A68B5E] transition-colors motion-reduce:transition-none cursor-pointer"
+                  className="w-full flex items-center justify-between gap-2 rounded-xl border border-[#DED6C8] bg-[#FAF7F2] px-3 py-2 text-xs font-bold text-[#302E29] hover:border-[#A68B5E] transition-colors motion-reduce:transition-none cursor-pointer"
                 >
                   <span className="flex items-center gap-2 min-w-0">
                     <FolderOpen className="h-3.5 w-3.5 shrink-0 text-[#B8965A]" />
@@ -365,12 +368,12 @@ const IntelligenceHeaderBar: React.FC<IntelligenceHeaderBarProps> = ({
                           type="button"
                           disabled={savingWorkspace || (!isWorkspaceDirty && !quickSavedPulse)}
                           onClick={() => void handleQuickSave()}
-                          className={`flex-1 inline-flex min-h-[36px] items-center justify-center gap-1.5 rounded-xl border px-2.5 text-xs font-bold transition-colors motion-reduce:transition-none cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
+                          className={`flex-1 inline-flex min-h-[36px] items-center justify-center gap-1.5 rounded-xl border px-2.5 text-xs transition-colors motion-reduce:transition-none cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
                             quickSavedPulse
-                              ? 'border-[#2D6A4F]/40 bg-[#2D6A4F]/12 text-[#2D6A4F]'
+                              ? 'border-[#2D6A4F]/40 bg-[#2D6A4F]/12 font-extrabold text-[#2D6A4F]'
                               : isWorkspaceDirty
-                              ? 'border-[#B8965A]/60 bg-[#E9DDC7]/60 text-[#3D3830]'
-                              : 'border-[#DED6C8] bg-[#FAF7F2] text-[#716B60]'
+                              ? 'border-[#B8965A]/60 bg-[#E9DDC7]/60 font-extrabold text-[#3D3830]'
+                              : 'border-[#DED6C8] bg-[#FAF7F2] font-bold text-[#716B60]'
                           }`}
                         >
                           {quickSavedPulse ? <Check className="h-3.5 w-3.5" /> : <Save className="h-3.5 w-3.5" />}
@@ -395,7 +398,7 @@ const IntelligenceHeaderBar: React.FC<IntelligenceHeaderBarProps> = ({
                           setMobileOptionsOpen(false);
                           openWorkspacesModal('save-as');
                         }}
-                        className={`flex-1 inline-flex min-h-[36px] items-center justify-center gap-1.5 rounded-xl border px-3 text-xs font-bold transition-colors motion-reduce:transition-none cursor-pointer ${
+                        className={`flex-1 inline-flex min-h-[36px] items-center justify-center gap-1.5 rounded-xl border px-3 text-xs font-extrabold transition-colors motion-reduce:transition-none cursor-pointer ${
                           isWorkspaceDirty && !isPreviewMode
                             ? 'border-[#B8965A]/75 bg-[#E9DDC7]/65 text-[#3D3830]'
                             : 'border-[#DED6C8] bg-[#FAF7F2] text-[#302E29] hover:border-[#A68B5E]'
@@ -411,7 +414,7 @@ const IntelligenceHeaderBar: React.FC<IntelligenceHeaderBarProps> = ({
                 {/* Admin-Only Laboratory Mode Switch */}
                 {canUseLabMode && (
                   <div className="flex items-center justify-between gap-2 rounded-xl border border-[#5D3A58]/35 bg-[#FAF7F2] px-3 py-2 text-xs text-[#5D3A58]">
-                    <span className="flex items-center gap-2 font-medium">
+                    <span className="flex items-center gap-2 font-bold">
                       <FlaskConical className="h-3.5 w-3.5 shrink-0" />
                       <span>Lab Mode</span>
                     </span>
@@ -473,7 +476,7 @@ const IntelligenceHeaderBar: React.FC<IntelligenceHeaderBarProps> = ({
                     type="button"
                     onClick={() => setFontSize(mode)}
                     className={`w-full px-3 py-2 text-left text-xs flex items-center justify-between hover:bg-[#EBE5DA]/65 cursor-pointer ${
-                      fontSizeMode === mode ? 'font-bold text-[#302E29] bg-[#EBE5DA]/40' : 'text-[#5C5449]'
+                      fontSizeMode === mode ? 'font-extrabold text-[#302E29] bg-[#EBE5DA]/40' : 'font-bold text-[#5C5449]'
                     }`}
                   >
                     <span className="capitalize">{mode}</span>
@@ -491,7 +494,7 @@ const IntelligenceHeaderBar: React.FC<IntelligenceHeaderBarProps> = ({
               <button
                 type="button"
                 onClick={() => openWorkspacesModal(isPreviewMode ? 'presets' : 'saved')}
-                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#DED6C8] bg-[#FDFBF7] px-3 text-xs font-medium text-[#302E29] hover:border-[#A68B5E] transition-colors motion-reduce:transition-none cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A]"
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#DED6C8] bg-[#FDFBF7] px-3 text-xs font-bold text-[#302E29] hover:border-[#A68B5E] transition-colors motion-reduce:transition-none cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A]"
               >
                 <FolderOpen className="h-3.5 w-3.5 shrink-0 text-[#B8965A]" />
                 <span>My Workspaces</span>
@@ -524,12 +527,12 @@ const IntelligenceHeaderBar: React.FC<IntelligenceHeaderBarProps> = ({
                         type="button"
                         disabled={savingWorkspace || (!isWorkspaceDirty && !quickSavedPulse)}
                         onClick={() => void handleQuickSave()}
-                        className={`inline-flex min-h-[38px] items-center gap-1 rounded-xl border px-2.5 text-xs font-bold transition-colors motion-reduce:transition-none cursor-pointer whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] ${
+                        className={`inline-flex min-h-[38px] items-center gap-1 rounded-xl border px-2.5 text-xs transition-colors motion-reduce:transition-none cursor-pointer whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] ${
                           quickSavedPulse
-                            ? 'border-[#2D6A4F]/40 bg-[#2D6A4F]/12 text-[#2D6A4F]'
+                            ? 'border-[#2D6A4F]/40 bg-[#2D6A4F]/12 font-extrabold text-[#2D6A4F]'
                             : isWorkspaceDirty
-                            ? 'border-[#B8965A]/60 bg-[#E9DDC7]/60 text-[#3D3830] hover:bg-[#E9DDC7]'
-                            : 'border-[#DED6C8] bg-[#FDFBF7] text-[#716B60]'
+                            ? 'border-[#B8965A]/60 bg-[#E9DDC7]/60 font-extrabold text-[#3D3830] hover:bg-[#E9DDC7]'
+                            : 'border-[#DED6C8] bg-[#FDFBF7] font-bold text-[#716B60]'
                         }`}
                       >
                         {quickSavedPulse ? (
@@ -569,7 +572,7 @@ const IntelligenceHeaderBar: React.FC<IntelligenceHeaderBarProps> = ({
                     <button
                       type="button"
                       onClick={() => openWorkspacesModal('save-as')}
-                      className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border px-3 text-xs font-bold transition-colors motion-reduce:transition-none cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] ${
+                      className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border px-3 text-xs font-extrabold transition-colors motion-reduce:transition-none cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] ${
                         isWorkspaceDirty && !isPreviewMode
                           ? 'border-[#B8965A]/75 bg-[#E9DDC7]/65 text-[#3D3830] hover:bg-[#E9DDC7]'
                           : 'border-[#DED6C8] bg-[#FDFBF7] text-[#302E29] hover:border-[#A68B5E]'
@@ -588,10 +591,10 @@ const IntelligenceHeaderBar: React.FC<IntelligenceHeaderBarProps> = ({
               <button
                 type="button"
                 onClick={() => setIsWorkstationMode(!isWorkstationMode)}
-                className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border px-3 text-xs font-medium transition-colors motion-reduce:transition-none cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] ${
+                className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border px-3 text-xs transition-colors motion-reduce:transition-none cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] ${
                   isWorkstationMode
-                    ? 'border-[#25221E] bg-[#25221E] text-[#F4EFE6]'
-                    : 'border-[#DED6C8] bg-[#FDFBF7] text-[#3D3830] hover:border-[#A68B5E]'
+                    ? 'border-[#25221E] bg-[#25221E] font-extrabold text-[#F4EFE6]'
+                    : 'border-[#DED6C8] bg-[#FDFBF7] font-bold text-[#3D3830] hover:border-[#A68B5E]'
                 }`}
               >
                 <LayoutGrid className="h-3.5 w-3.5 shrink-0" />
@@ -610,7 +613,7 @@ const IntelligenceHeaderBar: React.FC<IntelligenceHeaderBarProps> = ({
               >
                 <div className="inline-flex min-h-[38px] items-center gap-2 rounded-xl border border-[#5D3A58]/35 bg-[#FDFBF7] px-3 py-1.5 text-xs text-[#5D3A58]">
                   <FlaskConical className="h-3.5 w-3.5 shrink-0" />
-                  <span className="font-medium">Lab Mode</span>
+                  <span className="font-bold">Lab Mode</span>
                   <TactileSwitch
                     checked={isLabMode}
                     onChange={setIsLabMode}

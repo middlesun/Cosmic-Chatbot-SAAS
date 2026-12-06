@@ -615,7 +615,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
         shape="pill"
         ariaLabel="Switch timing intelligence sub-view"
       />
-      <span className="ci-num text-[11px] text-[#716B60] whitespace-nowrap">
+      <span className="ci-num text-[11px] text-[#716B60] min-w-0 leading-snug">
         {referenceDateIso || 'Reference Instant'} · {stackSummaryLabel}
       </span>
     </div>
@@ -657,7 +657,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
               'period:mahadasha'
             )
           }
-          className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl bg-[#25221E] px-3 py-1.5 text-[11px] font-medium text-[#FAF7F2] hover:bg-[#332E28] transition-[background-color] duration-150 cursor-pointer whitespace-nowrap"
+          className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl bg-[#25221E] px-3 py-1.5 text-[11px] font-extrabold text-[#FAF7F2] hover:bg-[#332E28] transition-[background-color] duration-150 cursor-pointer whitespace-nowrap"
         >
           <MessageSquare className="h-3.5 w-3.5 text-[#B8965A]" />
           <span>Ask Astrologer about this period</span>
@@ -998,7 +998,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
             <button
               type="button"
               onClick={() => navigate('/app/login')}
-              className="min-h-[38px] rounded-xl bg-[#4A453D] px-4 py-2 text-xs font-medium text-[#FAF7F2] hover:bg-[#38342E] cursor-pointer"
+              className="min-h-[38px] rounded-xl bg-[#4A453D] px-4 py-2 text-xs font-extrabold text-[#FAF7F2] hover:bg-[#38342E] cursor-pointer"
             >
               Sign In to Record Anchors
             </button>
@@ -1041,6 +1041,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                     ariaLabel="Historical anchor date"
                     minYear={1940}
                     maxYear={2030}
+                    boldTrigger
                   />
                   <CustomSelect
                     value={anchorDomain}
@@ -1048,6 +1049,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                     options={ANCHOR_DOMAIN_OPTIONS}
                     size="sm"
                     ariaLabel="Anchor life domain"
+                    boldTrigger
                   />
                   <CustomSelect
                     value={anchorKind}
@@ -1055,6 +1057,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                     options={ANCHOR_KIND_OPTIONS}
                     size="sm"
                     ariaLabel="Anchor event kind"
+                    boldTrigger
                   />
                   <CustomSelect
                     value={anchorPrecision}
@@ -1062,6 +1065,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                     options={ANCHOR_PRECISION_OPTIONS}
                     size="sm"
                     ariaLabel="Anchor date precision"
+                    boldTrigger
                   />
                   <input
                     type="text"
@@ -1074,7 +1078,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                 <button
                   type="submit"
                   disabled={savingAnchor || !anchorTitle.trim() || !anchorDate}
-                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#4A453D] px-4 py-1.5 text-xs font-medium text-[#FAF7F2] hover:bg-[#38342E] disabled:opacity-50 cursor-pointer"
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#4A453D] px-4 py-1.5 text-xs font-extrabold text-[#FAF7F2] hover:bg-[#38342E] disabled:opacity-50 cursor-pointer"
                 >
                   {savingAnchor ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5" />}
                   <span>Save Anchor</span>
@@ -1107,7 +1111,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                         type="button"
                         onClick={() => handleDeleteAnchor(a.id)}
                         aria-label={`Delete anchor ${a.title}`}
-                        className="rounded-lg p-1.5 text-[#8B8275] hover:text-[#7A3E36] hover:bg-[#FAF7F2] cursor-pointer shrink-0"
+                        className="rounded-lg p-1.5 font-semibold text-[#8B8275] hover:text-[#7A3E36] hover:bg-[#FAF7F2] cursor-pointer shrink-0"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
@@ -1131,7 +1135,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                     type="button"
                     onClick={handleSealProspectiveRecord}
                     disabled={sealingRecord}
-                    className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl bg-[#4A453D] px-3.5 py-1.5 text-[11px] font-medium text-[#FAF7F2] hover:bg-[#38342E] disabled:opacity-50 cursor-pointer"
+                    className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl bg-[#4A453D] px-3.5 py-1.5 text-[11px] font-extrabold text-[#FAF7F2] hover:bg-[#38342E] disabled:opacity-50 cursor-pointer"
                   >
                     {sealingRecord ? (
                       <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -1210,6 +1214,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                                 options={OUTCOME_STATUS_OPTIONS}
                                 size="sm"
                                 ariaLabel="Prospective outcome status"
+                                boldTrigger
                               />
                               <CustomDatePicker
                                 value={resolveDate}
@@ -1218,6 +1223,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                                 ariaLabel="Outcome resolution date"
                                 minYear={2020}
                                 maxYear={2040}
+                                boldTrigger
                               />
                             </div>
                             <input
@@ -1232,14 +1238,14 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                               <button
                                 type="submit"
                                 disabled={submittingResolve || !resolveSummary.trim()}
-                                className="min-h-[34px] rounded-xl bg-[#4A453D] px-3 py-1 text-[11px] font-medium text-[#FAF7F2] hover:bg-[#38342E] disabled:opacity-50 cursor-pointer"
+                                className="min-h-[34px] rounded-xl bg-[#4A453D] px-3 py-1 text-[11px] font-extrabold text-[#FAF7F2] hover:bg-[#38342E] disabled:opacity-50 cursor-pointer"
                               >
                                 {submittingResolve ? 'Appending...' : 'Append Verification'}
                               </button>
                               <button
                                 type="button"
                                 onClick={() => setResolvingRecordId(null)}
-                                className="min-h-[34px] rounded-xl border border-[#DED6C8] px-3 py-1 text-[11px] text-[#5C5449] cursor-pointer"
+                                className="min-h-[34px] rounded-xl border border-[#DED6C8] px-3 py-1 text-[11px] font-semibold text-[#5C5449] cursor-pointer"
                               >
                                 Cancel
                               </button>
@@ -1254,7 +1260,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                               setResolveDate('');
                               setResolveSummary('');
                             }}
-                            className="inline-flex min-h-[34px] items-center gap-1 rounded-xl border border-[#DED6C8] bg-[#FDFBF7] px-3 py-1 text-[11px] font-medium text-[#302E29] hover:border-[#B8965A] cursor-pointer"
+                            className="inline-flex min-h-[34px] items-center gap-1 rounded-xl border border-[#DED6C8] bg-[#FDFBF7] px-3 py-1 text-[11px] font-bold text-[#302E29] hover:border-[#B8965A] cursor-pointer"
                           >
                             <span>Append Outcome Appendix</span>
                           </button>
@@ -1527,7 +1533,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                       <button
                         type="button"
                         onClick={() => onInspectEntity(`window:${wId}`)}
-                        className="inline-flex min-h-[34px] items-center gap-1 rounded-xl border border-[#DED6C8] bg-[#FDFBF7] px-3 py-1 text-[11px] font-medium text-[#302E29] hover:border-[#B8965A] cursor-pointer"
+                        className="inline-flex min-h-[34px] items-center gap-1 rounded-xl border border-[#DED6C8] bg-[#FDFBF7] px-3 py-1 text-[11px] font-bold text-[#302E29] hover:border-[#B8965A] cursor-pointer"
                       >
                         <span>Inspect Lineage</span>
                         <ArrowUpRight className="h-3 w-3 text-[#B8965A]" />
@@ -1540,7 +1546,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                             `window:${wId}`
                           )
                         }
-                        className="inline-flex min-h-[34px] items-center gap-1 rounded-xl bg-[#4A453D] px-3 py-1 text-[11px] font-medium text-[#FAF7F2] hover:bg-[#38342E] cursor-pointer"
+                        className="inline-flex min-h-[34px] items-center gap-1 rounded-xl bg-[#4A453D] px-3 py-1 text-[11px] font-extrabold text-[#FAF7F2] hover:bg-[#38342E] cursor-pointer"
                       >
                         <MessageSquare className="h-3 w-3 text-[#B8965A]" />
                         <span>Ask Astrologer about this window</span>
@@ -1646,7 +1652,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                     key={t}
                     type="button"
                     onClick={() => onInspectEntity(normalizeEntityRef(t))}
-                    className="rounded-lg border border-[#477D64]/35 bg-[#477D64]/[0.07] px-2.5 py-1 font-medium text-[#2D6A4F] hover:border-[#2D6A4F] cursor-pointer"
+                    className="rounded-lg border border-[#477D64]/35 bg-[#477D64]/[0.07] px-2.5 py-1 font-bold text-[#2D6A4F] hover:border-[#2D6A4F] cursor-pointer"
                   >
                     ✓ {cleanRef(t)}
                   </button>
@@ -1677,7 +1683,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                     key={t}
                     type="button"
                     onClick={() => onInspectEntity(normalizeEntityRef(t))}
-                    className="rounded-lg border border-[#DED6C8] bg-[#F7F4EE] px-2.5 py-1 font-medium text-[#302E29] hover:border-[#A68B5E] cursor-pointer"
+                    className="rounded-lg border border-[#DED6C8] bg-[#F7F4EE] px-2.5 py-1 font-bold text-[#302E29] hover:border-[#A68B5E] cursor-pointer"
                   >
                     ◐ {cleanRef(t)}
                   </button>
@@ -1899,7 +1905,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                       <button
                         type="button"
                         onClick={() => onInspectEntity(`phase:${phId}`)}
-                        className="inline-flex min-h-[34px] items-center gap-1 rounded-xl border border-[#DED6C8] bg-[#FDFBF7] px-3 py-1 text-[11px] font-medium text-[#302E29] hover:border-[#B8965A] cursor-pointer"
+                        className="inline-flex min-h-[34px] items-center gap-1 rounded-xl border border-[#DED6C8] bg-[#FDFBF7] px-3 py-1 text-[11px] font-bold text-[#302E29] hover:border-[#B8965A] cursor-pointer"
                       >
                         <span>Inspect Phase Lineage</span>
                         <ArrowUpRight className="h-3 w-3 text-[#B8965A]" />
@@ -1912,7 +1918,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                             `phase:${phId}`
                           )
                         }
-                        className="inline-flex min-h-[34px] items-center gap-1 rounded-xl bg-[#4A453D] px-3 py-1 text-[11px] font-medium text-[#FAF7F2] hover:bg-[#38342E] cursor-pointer"
+                        className="inline-flex min-h-[34px] items-center gap-1 rounded-xl bg-[#4A453D] px-3 py-1 text-[11px] font-extrabold text-[#FAF7F2] hover:bg-[#38342E] cursor-pointer"
                       >
                         <MessageSquare className="h-3 w-3 text-[#B8965A]" />
                         <span>Ask Astrologer about this phase</span>
@@ -1973,7 +1979,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                       <button
                         type="button"
                         onClick={() => onInspectEntity(`period:${primaryLevel}`)}
-                        className="inline-flex min-h-[34px] items-center gap-1 rounded-xl border border-[#DED6C8] bg-[#FAF7F2] px-2.5 py-1 font-medium text-[#302E29] hover:border-[#A68B5E] cursor-pointer"
+                        className="inline-flex min-h-[34px] items-center gap-1 rounded-xl border border-[#DED6C8] bg-[#FAF7F2] px-2.5 py-1 font-bold text-[#302E29] hover:border-[#A68B5E] cursor-pointer"
                       >
                         <span>Period TPAP</span>
                         <ArrowUpRight className="h-3 w-3 text-[#A68B5E]" />
@@ -1981,7 +1987,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                       <button
                         type="button"
                         onClick={() => onInspectEntity(`planet:${planet}`)}
-                        className="inline-flex min-h-[34px] items-center gap-1 rounded-xl border border-[#DED6C8] bg-[#F7F4EE] px-2.5 py-1 font-medium text-[#302E29] hover:border-[#A68B5E] cursor-pointer"
+                        className="inline-flex min-h-[34px] items-center gap-1 rounded-xl border border-[#DED6C8] bg-[#F7F4EE] px-2.5 py-1 font-bold text-[#302E29] hover:border-[#A68B5E] cursor-pointer"
                       >
                         <span>Natal</span>
                         <ArrowUpRight className="h-3 w-3 text-[#A68B5E]" />
@@ -2017,7 +2023,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                       <button
                         type="button"
                         onClick={() => onNavigateView('timing', 'current-period-overview')}
-                        className="text-[11px] font-medium text-[#A68B5E] hover:text-[#302E29] cursor-pointer whitespace-nowrap shrink-0"
+                        className="text-[11px] font-bold text-[#A68B5E] hover:text-[#302E29] cursor-pointer whitespace-nowrap shrink-0"
                       >
                         Gochar Table →
                       </button>
@@ -2067,10 +2073,10 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                               onClick={() => onInspectEntity(`domain:${domId}`)}
                               className="rounded-xl bg-[#F7F4EE] px-2.5 py-2 text-left hover:bg-[#E9DDC7]/45 cursor-pointer"
                             >
-                              <p className="font-medium text-[#302E29] capitalize truncate">
+                              <p className="font-bold text-[#302E29] capitalize truncate">
                                 {humanize(domId)}
                               </p>
-                              <p className={`text-[10.5px] capitalize ${tone}`}>
+                              <p className={`text-[10.5px] font-semibold capitalize ${tone}`}>
                                 {humanize(s)}
                               </p>
                             </button>
@@ -2287,7 +2293,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
 
         {conventionOptions.length > 0 && (
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] px-4 py-2">
-            <div className="flex items-center gap-2 min-w-0">
+            <div className="flex flex-wrap items-center gap-2 min-w-0 flex-1">
               <Compass className="h-3.5 w-3.5 text-[#B8965A] shrink-0" />
               <span className="text-[#716B60] shrink-0">T01 Year Basis:</span>
               <CustomSelect
@@ -2296,6 +2302,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                 options={conventionOptions}
                 size="xs"
                 ariaLabel="Dasha Year Convention"
+                boldTrigger
               />
             </div>
             {selectedConventionShift && (
@@ -2464,7 +2471,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                 <button
                   type="button"
                   onClick={() => onNavigateView('timing', 'period-lord-deliverability')}
-                  className="text-xs font-medium text-[#A68B5E] hover:text-[#302E29] cursor-pointer"
+                  className="text-xs font-bold text-[#A68B5E] hover:text-[#302E29] cursor-pointer"
                 >
                   Open T04–T05 Activation &amp; Phases →
                 </button>
@@ -2520,7 +2527,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                 type="button"
                 onClick={handleAcquireLiveTransits}
                 disabled={acquiringTransits}
-                className="inline-flex min-h-[40px] items-center gap-2 rounded-xl bg-[#4A453D] px-4 py-2 text-xs font-medium text-[#FAF7F2] hover:bg-[#38342E] disabled:opacity-60 cursor-pointer whitespace-nowrap shrink-0"
+                className="inline-flex min-h-[40px] items-center gap-2 rounded-xl bg-[#4A453D] px-4 py-2 text-xs font-extrabold text-[#FAF7F2] hover:bg-[#38342E] disabled:opacity-60 cursor-pointer whitespace-nowrap shrink-0"
               >
                 {acquiringTransits ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
                 <span>{acquiringTransits ? 'Acquiring Live Transits...' : 'Fetch Live Gochar Snapshot'}</span>
@@ -2650,7 +2657,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                                 key={ref}
                                 type="button"
                                 onClick={() => onInspectEntity(normalizeEntityRef(ref))}
-                                className="rounded-md border border-[#DED6C8] bg-[#FDFBF7] px-2 py-0.5 text-[10.5px] font-medium text-[#302E29] hover:border-[#A68B5E] cursor-pointer"
+                                className="rounded-md border border-[#DED6C8] bg-[#FDFBF7] px-2 py-0.5 text-[10.5px] font-bold text-[#302E29] hover:border-[#A68B5E] cursor-pointer"
                               >
                                 {cleanRef(ref)}
                               </button>
@@ -2710,7 +2717,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                 <button
                   type="button"
                   onClick={() => onNavigateView('timing', 'convergence-and-windows')}
-                  className="text-xs font-medium text-[#A68B5E] hover:text-[#302E29] cursor-pointer"
+                  className="text-xs font-bold text-[#A68B5E] hover:text-[#302E29] cursor-pointer"
                 >
                   Open T06–T07 Convergence &amp; Windows →
                 </button>

@@ -150,7 +150,7 @@ export const AnalyticalViewMenuList: React.FC<AnalyticalViewMenuListProps> = ({
               data-popover-keep-open
               onClick={() => setSearchQuery('')}
               aria-label="Clear search"
-              className="absolute right-2.5 inline-flex h-5 w-5 items-center justify-center rounded-md text-[#716B60] hover:text-[#302E29] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A]"
+              className="absolute right-2.5 inline-flex h-5 w-5 items-center justify-center rounded-md font-semibold text-[#716B60] hover:text-[#302E29] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A]"
             >
               <X className="h-3.5 w-3.5" />
             </button>

@@ -82,7 +82,7 @@ const DiscoveryHighlightsStrip: React.FC<DiscoveryHighlightsStripProps> = ({
                   <button
                     type="button"
                     onClick={() => onInspectEntity(card.entityRef!)}
-                    className="font-semibold text-[#3D3830] hover:text-[#B8965A] inline-flex items-center gap-1 cursor-pointer"
+                    className="font-bold text-[#3D3830] hover:text-[#B8965A] inline-flex items-center gap-1 cursor-pointer"
                   >
                     <span>Inspect Entity</span>
                     <ArrowUpRight className="h-3 w-3" />
@@ -95,7 +95,7 @@ const DiscoveryHighlightsStrip: React.FC<DiscoveryHighlightsStripProps> = ({
                   <button
                     type="button"
                     onClick={() => onNavigateView(card.targetViewId!)}
-                    className="font-semibold text-[#8B6D34] hover:text-[#3D3830] inline-flex items-center gap-1 cursor-pointer"
+                    className="font-bold text-[#8B6D34] hover:text-[#3D3830] inline-flex items-center gap-1 cursor-pointer"
                   >
                     <span>View Tool</span>
                     <ArrowUpRight className="h-3 w-3" />

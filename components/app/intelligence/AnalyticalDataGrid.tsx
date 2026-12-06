@@ -286,7 +286,7 @@ function AnalyticalDataGrid<T>({
                 <button
                   type="button"
                   onClick={() => setSortRules([])}
-                  className="ml-1 text-[10.5px] text-[#718B9B] hover:text-[#302E29] underline cursor-pointer"
+                  className="ml-1 text-[10.5px] font-semibold text-[#718B9B] hover:text-[#302E29] underline cursor-pointer"
                 >
                   Reset
                 </button>
@@ -302,7 +302,9 @@ function AnalyticalDataGrid<T>({
               <button
                 type="button"
                 onClick={() => setShowCompareDrawer((prev) => !prev)}
-                className="inline-flex min-h-[34px] items-center gap-1.5 rounded-xl border border-[#A68B5E] bg-[#E9DDC7] px-2.5 py-1 text-xs font-medium text-[#302E29] cursor-pointer"
+                className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-xl border border-[#A68B5E] bg-[#E9DDC7] px-2.5 py-1 text-xs ${
+                  showCompareDrawer ? 'font-extrabold' : 'font-bold'
+                } text-[#302E29] cursor-pointer`}
               >
                 <GitCompare className="h-3.5 w-3.5 text-[#A68B5E]" />
                 <span>
@@ -338,46 +340,46 @@ function AnalyticalDataGrid<T>({
                 ariaLabel="Sort cards"
                 autoCloseOnSelect={false}
                 trigger={
-                  <button
-                    type="button"
-                    onClick={() => setSortMenuOpen((prev) => !prev)}
-                    aria-expanded={sortMenuOpen}
-                    className="inline-flex min-h-[34px] items-center gap-1.5 rounded-xl border border-[#DED6C8] bg-[#F7F4EE] px-2.5 py-1 text-xs font-medium text-[#302E29] hover:border-[#A68B5E] transition-colors motion-reduce:transition-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A]"
-                  >
-                    <ArrowUpDown className="h-3.5 w-3.5 text-[#716B60]" />
-                    <span>Sort</span>
-                  </button>
-                }
-              >
-                <div className="p-2.5 space-y-1">
-                  <div className="flex items-center justify-between border-b border-[#DED6C8] pb-1.5 px-1">
-                    <span className="text-[10.5px] font-semibold uppercase tracking-wider text-[#716B60]">
-                      Sort Entities By
-                    </span>
-                    {sortRules.length > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => setSortRules([])}
-                        className="text-[11px] font-medium text-[#A68B5E] hover:text-[#302E29] cursor-pointer"
-                      >
-                        Reset
-                      </button>
-                    )}
-                  </div>
-                  <div className="max-h-56 overflow-y-auto space-y-0.5">
-                    {sortableColumns.map((col) => {
-                      const activeSort = sortRules.find((r) => r.key === col.key);
-                      return (
+                    <button
+                      type="button"
+                      onClick={() => setSortMenuOpen((prev) => !prev)}
+                      aria-expanded={sortMenuOpen}
+                      className="inline-flex min-h-[34px] items-center gap-1.5 rounded-xl border border-[#DED6C8] bg-[#F7F4EE] px-2.5 py-1 text-xs font-bold text-[#302E29] hover:border-[#A68B5E] transition-colors motion-reduce:transition-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A]"
+                    >
+                      <ArrowUpDown className="h-3.5 w-3.5 text-[#716B60]" />
+                      <span>Sort</span>
+                    </button>
+                  }
+                >
+                  <div className="p-2.5 space-y-1">
+                    <div className="flex items-center justify-between border-b border-[#DED6C8] pb-1.5 px-1">
+                      <span className="text-[10.5px] font-semibold uppercase tracking-wider text-[#716B60]">
+                        Sort Entities By
+                      </span>
+                      {sortRules.length > 0 && (
                         <button
-                          key={col.key}
                           type="button"
-                          onClick={() => handleSort(col.key, false)}
-                          className={`w-full flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-xs text-left cursor-pointer ${
-                            activeSort
-                              ? 'bg-[#F1ECE3] font-semibold text-[#302E29]'
-                              : 'text-[#5C5449] hover:bg-[#F7F4EE] hover:text-[#302E29]'
-                          }`}
+                          onClick={() => setSortRules([])}
+                          className="text-[11px] font-semibold text-[#A68B5E] hover:text-[#302E29] cursor-pointer"
                         >
+                          Reset
+                        </button>
+                      )}
+                    </div>
+                    <div className="max-h-56 overflow-y-auto space-y-0.5">
+                      {sortableColumns.map((col) => {
+                        const activeSort = sortRules.find((r) => r.key === col.key);
+                        return (
+                          <button
+                            key={col.key}
+                            type="button"
+                            onClick={() => handleSort(col.key, false)}
+                            className={`w-full flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-xs text-left cursor-pointer ${
+                              activeSort
+                                ? 'bg-[#F1ECE3] font-bold text-[#302E29]'
+                                : 'font-semibold text-[#5C5449] hover:bg-[#F7F4EE] hover:text-[#302E29]'
+                            }`}
+                          >
                           <span className="truncate">{col.label}</span>
                           {activeSort ? (
                             activeSort.dir === 'asc' ? (
@@ -425,11 +427,11 @@ function AnalyticalDataGrid<T>({
                     type="button"
                     onClick={() => setColMenuOpen((prev) => !prev)}
                     aria-expanded={colMenuOpen}
-                    className="inline-flex min-h-[34px] items-center gap-1.5 rounded-xl border border-[#DED6C8] bg-[#F7F4EE] px-2.5 py-1 text-xs font-medium text-[#302E29] hover:border-[#A68B5E] transition-colors motion-reduce:transition-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A]"
+                    className="inline-flex min-h-[34px] items-center gap-1.5 rounded-xl border border-[#DED6C8] bg-[#F7F4EE] px-2.5 py-1 text-xs font-bold text-[#302E29] hover:border-[#A68B5E] transition-colors motion-reduce:transition-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A]"
                   >
                     <Columns3 className="h-3.5 w-3.5 text-[#716B60]" />
                     <span>Columns</span>
-                    <span className="ci-num tabular-nums text-[10px] text-[#716B60]">
+                    <span className="ci-num tabular-nums text-[10px] font-bold text-[#716B60]">
                       {visibleColumns.length}/{columns.length}
                     </span>
                   </button>
@@ -443,7 +445,7 @@ function AnalyticalDataGrid<T>({
                     <button
                       type="button"
                       onClick={() => setHiddenCols(new Set())}
-                      className="text-[11px] font-medium text-[#A68B5E] hover:text-[#302E29] cursor-pointer"
+                      className="text-[11px] font-semibold text-[#A68B5E] hover:text-[#302E29] cursor-pointer"
                     >
                       Show all
                     </button>
@@ -456,7 +458,7 @@ function AnalyticalDataGrid<T>({
                           key={grp}
                           type="button"
                           onClick={() => toggleGroupVisibility(grp)}
-                          className="rounded-lg border border-[#DED6C8] bg-[#F7F4EE] px-2 py-0.5 text-[10.5px] font-medium text-[#302E29] hover:border-[#A68B5E] cursor-pointer"
+                          className="rounded-lg border border-[#DED6C8] bg-[#F7F4EE] px-2 py-0.5 text-[10.5px] font-bold text-[#302E29] hover:border-[#A68B5A] cursor-pointer"
                         >
                           {columnGroupLabels?.[grp] || grp}
                         </button>
@@ -517,7 +519,7 @@ function AnalyticalDataGrid<T>({
                 setSelectedRowKeys([]);
                 setShowCompareDrawer(false);
               }}
-              className="inline-flex items-center gap-1 rounded-lg border border-[#DED6C8] bg-[#FDFBF7] px-2 py-1 text-[11px] font-medium text-[#716B60] hover:text-[#302E29] cursor-pointer"
+              className="inline-flex items-center gap-1 rounded-lg border border-[#DED6C8] bg-[#FDFBF7] px-2 py-1 text-[11px] font-semibold text-[#716B60] hover:text-[#302E29] cursor-pointer"
             >
               <X className="h-3 w-3" />
               <span>Clear</span>
@@ -609,16 +611,14 @@ function AnalyticalDataGrid<T>({
                     </div>
                   </div>
 
-                  {onRowClick && (
                     <button
                       type="button"
                       onClick={() => onRowClick(row)}
-                      className="inline-flex min-h-[34px] shrink-0 items-center gap-1 rounded-xl border border-[#DED6C8] bg-[#FDFBF7] px-2.5 py-1 text-[11px] font-medium text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
+                      className="inline-flex min-h-[34px] shrink-0 items-center gap-1 rounded-xl border border-[#DED6C8] bg-[#FDFBF7] px-2.5 py-1 text-[11px] font-bold text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
                     >
                       <span>Inspect</span>
                       <ArrowUpRight className="h-3 w-3 text-[#B8965A]" />
                     </button>
-                  )}
                 </div>
 
                 {previewCols.length > 0 && (
@@ -646,7 +646,7 @@ function AnalyticalDataGrid<T>({
                       type="button"
                       aria-expanded={isCardExpanded}
                       onClick={() => toggleCardExpanded(rowKey)}
-                      className="w-full min-h-[34px] flex items-center justify-between gap-2 rounded-xl border border-[#DED6C8]/85 bg-[#FDFBF7] px-3 py-1.5 text-[11px] font-medium text-[#5C5449] hover:text-[#3D3830] hover:border-[#B8965A]/50 transition-colors cursor-pointer"
+                      className="w-full min-h-[34px] flex items-center justify-between gap-2 rounded-xl border border-[#DED6C8]/85 bg-[#FDFBF7] px-3 py-1.5 text-[11px] font-semibold text-[#5C5449] hover:text-[#3D3830] hover:border-[#B8965A]/50 transition-colors cursor-pointer"
                     >
                       <span>
                         {isCardExpanded
@@ -716,7 +716,7 @@ function AnalyticalDataGrid<T>({
                     <th
                       key={col.key}
                       scope="col"
-                      className={`border-b border-[#DED6C8] px-3.5 py-2.5 font-medium whitespace-nowrap ${alignClass} ${
+                      className={`border-b border-[#DED6C8] px-3.5 py-2.5 font-bold whitespace-nowrap ${alignClass} ${
                         isSticky
                           ? `sticky ${showSelection ? 'left-9' : 'left-0'} z-20 bg-[#F7F4EE] ci-cq-sticky-col-edge`
                           : ''
@@ -726,7 +726,9 @@ function AnalyticalDataGrid<T>({
                         <button
                           type="button"
                           onClick={(e) => handleSort(col.key, e.shiftKey)}
-                          className="inline-flex items-center gap-1 text-[#716B60] hover:text-[#302E29] transition-colors cursor-pointer"
+                          className={`inline-flex items-center gap-1 font-bold hover:text-[#302E29] transition-colors cursor-pointer ${
+                            activeSort ? 'text-[#302E29]' : 'text-[#716B60]'
+                          }`}
                         >
                           <span>{col.label}</span>
                           {activeSort ? (

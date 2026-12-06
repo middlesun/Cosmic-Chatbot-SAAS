@@ -493,7 +493,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
                 <button
                   type="button"
                   onClick={() => onInspectEntity(`planet:${lagneshName}`)}
-                  className="whitespace-nowrap shrink-0 min-h-[38px] inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-medium text-[#F4EFE6] hover:border-[#B8965A]/60 transition-[border-color,background-color] duration-150 cursor-pointer"
+                  className="whitespace-nowrap shrink-0 min-h-[38px] inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-bold text-[#F4EFE6] hover:border-[#B8965A]/60 transition-[border-color,background-color] duration-150 cursor-pointer"
                 >
                   <span>Inspect {lagneshName}</span>
                   <ArrowUpRight className="h-3.5 w-3.5 text-[#B8965A]" />
@@ -502,7 +502,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
               <button
                 type="button"
                 onClick={() => onInspectEntity('ascendant:Ascendant')}
-                className="whitespace-nowrap shrink-0 min-h-[38px] inline-flex items-center gap-1.5 rounded-xl border border-[#B8965A]/55 bg-[#B8965A]/15 px-3 py-1.5 text-xs font-medium text-[#F4EFE6] hover:bg-[#B8965A]/25 transition-[border-color,background-color] duration-150 cursor-pointer"
+                className="whitespace-nowrap shrink-0 min-h-[38px] inline-flex items-center gap-1.5 rounded-xl border border-[#B8965A]/55 bg-[#B8965A]/15 px-3 py-1.5 text-xs font-bold text-[#F4EFE6] hover:bg-[#B8965A]/25 transition-[border-color,background-color] duration-150 cursor-pointer"
               >
                 <span>Lineage</span>
                 <ArrowUpRight className="h-3.5 w-3.5 text-[#B8965A]" />
@@ -727,7 +727,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
                 <div className="space-y-3 w-full">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0 flex-1">
-                      <p className="text-[11px] uppercase tracking-wider text-[#A68B5E] font-medium">
+                      <p className={`text-[11px] uppercase tracking-wider text-[#A68B5E] ${isSelected ? 'font-extrabold' : 'font-bold'}`}>
                         {item.title}
                       </p>
                       <p className="text-[11px] text-[#716B60] mt-0.5">{item.subtitle}</p>
@@ -831,7 +831,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
                     <button
                       type="button"
                       onClick={() => onInspectEntity(`planet:${lagneshName}`)}
-                      className="text-xs font-medium text-[#A68B5E] hover:text-[#302E29] cursor-pointer"
+                      className="text-xs font-bold text-[#A68B5E] hover:text-[#302E29] cursor-pointer"
                     >
                       Inspect {lagneshName} →
                     </button>
@@ -1001,14 +1001,14 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
                 }`}
               >
                 <div className="flex items-center justify-between gap-1">
-                  <span className="ci-num tabular-nums text-xs font-semibold text-[#B8965A]">
+                  <span className={`ci-num tabular-nums text-xs text-[#B8965A] ${selected ? 'font-extrabold' : 'font-bold'}`}>
                     H{hNum}
                   </span>
-                  <span className={`text-[10px] ${selected ? 'text-[#F4EFE6]/75' : 'text-[#716B60]'}`}>
+                  <span className={`text-[10px] font-semibold ${selected ? 'text-[#F4EFE6]/75' : 'text-[#716B60]'}`}>
                     {hNum === 1 ? 'K·T (1×)' : [4, 7, 10].includes(hNum) ? 'Kendra' : 'Trikona'}
                   </span>
                 </div>
-                <p className={`ci-display text-[15px] font-semibold ${selected ? 'text-[#F4EFE6]' : 'text-[#3D3830]'}`}>
+                <p className={`ci-display text-[15px] ${selected ? 'font-extrabold text-[#F4EFE6]' : 'font-bold text-[#3D3830]'}`}>
                   Lord: {String(p.lord || '—')}
                 </p>
                 <p className={`ci-num tabular-nums text-[11px] ${selected ? 'text-[#F4EFE6]/80' : 'text-[#716B60]'}`}>
@@ -1055,7 +1055,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
                     <button
                       type="button"
                       onClick={() => onInspectEntity(`house:${String(activePillar.houseNumber)}`)}
-                      className="rounded-xl border border-[#DED6C8] bg-[#F7F4EE] px-3 py-1.5 font-medium text-[#302E29] hover:border-[#B8965A] cursor-pointer"
+                      className="rounded-xl border border-[#DED6C8] bg-[#F7F4EE] px-3 py-1.5 font-bold text-[#302E29] hover:border-[#B8965A] cursor-pointer"
                     >
                       Inspect H{String(activePillar.houseNumber)} ↗
                     </button>
@@ -1063,7 +1063,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
                       <button
                         type="button"
                         onClick={() => onInspectEntity(`planet:${String(activePillar.lord)}`)}
-                        className="rounded-xl border border-[#DED6C8] bg-[#F7F4EE] px-3 py-1.5 font-medium text-[#302E29] hover:border-[#B8965A] cursor-pointer"
+                        className="rounded-xl border border-[#DED6C8] bg-[#F7F4EE] px-3 py-1.5 font-bold text-[#302E29] hover:border-[#B8965A] cursor-pointer"
                       >
                         Inspect {String(activePillar.lord)} ↗
                       </button>
@@ -1111,10 +1111,10 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
                       onClick={() => sg.planet && onInspectEntity(`planet:${String(sg.planet)}`)}
                       className="w-full rounded-xl bg-[#F7F4EE] px-3 py-2 text-left hover:bg-[#E9DDC7]/50 cursor-pointer flex items-center justify-between"
                     >
-                      <span className="font-medium text-[#302E29]">
+                      <span className="font-bold text-[#302E29]">
                         {GRAHA_SYMBOLS[String(sg.planet)] || ''} {String(sg.planet)}
                       </span>
-                      <span className="ci-num tabular-nums text-[#8B6D34] font-medium">
+                      <span className="ci-num tabular-nums text-[#8B6D34] font-semibold">
                         Houses {asArr<number>(sg.houses).map((n) => `H${n}`).join(' & ')}
                       </span>
                     </button>
@@ -1215,7 +1215,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
                   <button
                     type="button"
                     onClick={() => onInspectEntity(`planet:${lagneshName}`)}
-                    className="min-h-[38px] whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3.5 py-1.5 text-xs font-medium text-[#F4EFE6] hover:border-[#B8965A]/55 cursor-pointer"
+                    className="min-h-[38px] whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3.5 py-1.5 text-xs font-bold text-[#F4EFE6] hover:border-[#B8965A]/55 cursor-pointer"
                   >
                     <span>Inspect Lagnesh ({lagneshName})</span>
                     <ArrowUpRight className="h-3.5 w-3.5 text-[#B8965A]" />
@@ -1224,7 +1224,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
                 <button
                   type="button"
                   onClick={() => onInspectEntity('house:1')}
-                  className="min-h-[38px] whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 rounded-xl border border-[#B8965A]/50 bg-[#B8965A]/15 px-3.5 py-1.5 text-xs font-medium text-[#F4EFE6] hover:bg-[#B8965A]/25 cursor-pointer"
+                  className="min-h-[38px] whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 rounded-xl border border-[#B8965A]/50 bg-[#B8965A]/15 px-3.5 py-1.5 text-xs font-bold text-[#F4EFE6] hover:bg-[#B8965A]/25 cursor-pointer"
                 >
                   <span>Inspect House 1</span>
                   <ArrowUpRight className="h-3.5 w-3.5 text-[#B8965A]" />
@@ -1263,7 +1263,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
               <button
                 type="button"
                 onClick={() => onNavigateView('ascendant', 'ascendant-profile')}
-                className="text-xs font-medium text-[#B8965A] hover:underline mt-1 cursor-pointer"
+                className="text-xs font-bold text-[#B8965A] hover:underline mt-1 cursor-pointer"
               >
                 Open Ascendant Profile →
               </button>
@@ -1312,7 +1312,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
                 <button
                   type="button"
                   onClick={() => onInspectEntity(`planet:${lagneshName}`)}
-                  className="min-h-[36px] inline-flex items-center gap-1 rounded-xl border border-[#DED6C8] bg-[#FAF7F2] px-3 py-1.5 font-medium text-[#302E29] hover:border-[#B8965A] cursor-pointer"
+                  className="min-h-[36px] inline-flex items-center gap-1 rounded-xl border border-[#DED6C8] bg-[#FAF7F2] px-3 py-1.5 font-bold text-[#302E29] hover:border-[#B8965A] cursor-pointer"
                 >
                   <span>Lagnesh: {lagneshName}</span>
                   <ArrowUpRight className="h-3 w-3 text-[#B8965A]" />
@@ -1321,7 +1321,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
               <button
                 type="button"
                 onClick={() => onInspectEntity('ascendant:Ascendant')}
-                className="min-h-[36px] inline-flex items-center gap-1 rounded-xl border border-[#DED6C8] bg-[#FAF7F2] px-3 py-1.5 font-medium text-[#302E29] hover:border-[#B8965A] cursor-pointer"
+                className="min-h-[36px] inline-flex items-center gap-1 rounded-xl border border-[#DED6C8] bg-[#FAF7F2] px-3 py-1.5 font-bold text-[#302E29] hover:border-[#B8965A] cursor-pointer"
               >
                 <span>Inspect Lagna Lineage</span>
                 <ArrowUpRight className="h-3 w-3 text-[#B8965A]" />
@@ -1373,7 +1373,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
               <button
                 type="button"
                 onClick={() => onNavigateView('signs-nakshatras', 'degree-boundary-analysis')}
-                className="text-xs font-medium text-[#A68B5E] hover:text-[#302E29] cursor-pointer"
+                className="text-xs font-bold text-[#A68B5E] hover:text-[#302E29] cursor-pointer"
               >
                 Full Boundary Audit →
               </button>
@@ -1428,7 +1428,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
               <button
                 type="button"
                 onClick={() => onInspectEntity('house:1')}
-                className="text-xs font-medium text-[#A68B5E] hover:text-[#302E29] cursor-pointer"
+                className="text-xs font-bold text-[#A68B5E] hover:text-[#302E29] cursor-pointer"
               >
                 Inspect H1 →
               </button>
@@ -1468,7 +1468,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
                       key={`occ-${idx}`}
                       type="button"
                       onClick={() => onInspectEntity(`planet:${String(occ.planet)}`)}
-                      className="inline-flex items-center gap-1 rounded-lg border border-[#DED6C8] bg-[#F7F4EE] px-2.5 py-1 font-medium text-[#302E29] hover:border-[#A68B5E] cursor-pointer"
+                      className="inline-flex items-center gap-1 rounded-lg border border-[#DED6C8] bg-[#F7F4EE] px-2.5 py-1 font-bold text-[#302E29] hover:border-[#A68B5E] cursor-pointer"
                     >
                       <span>Occupant: {String(occ.planet)}</span>
                       <ArrowUpRight className="h-3 w-3 text-[#A68B5E]" />
@@ -1479,7 +1479,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
                       key={`asp-${idx}`}
                       type="button"
                       onClick={() => onInspectEntity(`planet:${String(asp.sourcePlanet)}`)}
-                      className="inline-flex items-center gap-1 rounded-lg border border-[#DED6C8] bg-[#FDFBF7] px-2.5 py-1 text-[#716B60] hover:border-[#A68B5E] hover:text-[#302E29] cursor-pointer"
+                      className="inline-flex items-center gap-1 rounded-lg border border-[#DED6C8] bg-[#FDFBF7] px-2.5 py-1 font-semibold text-[#716B60] hover:border-[#A68B5E] hover:text-[#302E29] cursor-pointer"
                     >
                       <span>Drishti: {String(asp.sourcePlanet)} ({humanize(asp.aspectType)})</span>
                     </button>
@@ -1627,7 +1627,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
               <button
                 type="button"
                 onClick={() => onNavigateView('ascendant', 'kendra-trikona-architecture')}
-                className="text-xs font-medium text-[#8B6D34] hover:text-[#3D3830] whitespace-nowrap cursor-pointer"
+                className="text-xs font-bold text-[#8B6D34] hover:text-[#3D3830] whitespace-nowrap cursor-pointer"
               >
                 Full Pillar View →
               </button>
@@ -1652,14 +1652,14 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
                       }`}
                     >
                       <div className="flex items-center justify-between gap-1">
-                        <span className="ci-num tabular-nums text-[11px] font-semibold text-[#B8965A]">
+                        <span className={`ci-num tabular-nums text-[11px] text-[#B8965A] ${selected ? 'font-extrabold' : 'font-bold'}`}>
                           H{hNum}
                         </span>
-                        <span className={`text-[10px] ${selected ? 'text-[#F4EFE6]/75' : 'text-[#716B60]'}`}>
+                        <span className={`text-[10px] font-semibold ${selected ? 'text-[#F4EFE6]/75' : 'text-[#716B60]'}`}>
                           {hNum === 1 ? 'K·T (1×)' : [4, 7, 10].includes(hNum) ? 'Kendra' : 'Trikona'}
                         </span>
                       </div>
-                      <p className={`font-semibold truncate ${selected ? 'text-[#F4EFE6]' : 'text-[#3D3830]'}`}>
+                      <p className={`truncate ${selected ? 'font-extrabold text-[#F4EFE6]' : 'font-bold text-[#3D3830]'}`}>
                         {String(p.lord || '—')}
                       </p>
                       <p className={`ci-num tabular-nums text-[10.5px] ${selected ? 'text-[#F4EFE6]/80' : 'text-[#716B60]'}`}>
@@ -1683,7 +1683,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
                     <button
                       type="button"
                       onClick={() => onInspectEntity(`house:${String(activeProfilePillar.houseNumber)}`)}
-                      className="text-[11px] font-medium text-[#8B6D34] hover:underline cursor-pointer"
+                      className="text-[11px] font-bold text-[#8B6D34] hover:underline cursor-pointer"
                     >
                       Inspect H{String(activeProfilePillar.houseNumber)} ↗
                     </button>
@@ -1691,7 +1691,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
                       <button
                         type="button"
                         onClick={() => onInspectEntity(`planet:${String(activeProfilePillar.lord)}`)}
-                        className="text-[11px] font-medium text-[#5C5449] hover:text-[#3D3830] cursor-pointer"
+                        className="text-[11px] font-bold text-[#5C5449] hover:text-[#3D3830] cursor-pointer"
                       >
                         {String(activeProfilePillar.lord)} ↗
                       </button>
@@ -1738,7 +1738,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
               <button
                 type="button"
                 onClick={() => onNavigateView('signs-nakshatras', 'signs-overview')}
-                className="text-xs font-medium text-[#A68B5E] hover:text-[#302E29] cursor-pointer"
+                className="text-xs font-bold text-[#A68B5E] hover:text-[#302E29] cursor-pointer"
               >
                 Elements &amp; Modalities →
               </button>
@@ -1774,7 +1774,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
                               key={pl}
                               type="button"
                               onClick={() => onInspectEntity(`planet:${pl}`)}
-                              className="rounded-md border border-[#DED6C8] bg-[#FDFBF7] px-1.5 py-0.5 text-[10.5px] text-[#5C5449] hover:border-[#A68B5E] hover:text-[#302E29] cursor-pointer"
+                              className="rounded-md border border-[#DED6C8] bg-[#FDFBF7] px-1.5 py-0.5 text-[10.5px] font-bold text-[#5C5449] hover:border-[#A68B5E] hover:text-[#302E29] cursor-pointer"
                             >
                               {pl}
                             </button>
@@ -1868,7 +1868,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
                   <button
                     type="button"
                     onClick={() => onInspectEntity(`planet:${lagneshName}`)}
-                    className="text-xs font-medium text-[#A68B5E] hover:text-[#302E29] cursor-pointer"
+                    className="text-xs font-bold text-[#A68B5E] hover:text-[#302E29] cursor-pointer"
                   >
                     Inspect {lagneshName} →
                   </button>
@@ -2006,7 +2006,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-[10.5px] uppercase tracking-wider text-[#A68B5E] font-semibold">
+                      <span className={`text-[10.5px] uppercase tracking-wider text-[#A68B5E] ${highlighted ? 'font-extrabold' : 'font-bold'}`}>
                         {item.title}
                       </span>
                       <ArrowUpRight className="h-3.5 w-3.5 text-[#A68B5E] shrink-0" />
@@ -2046,7 +2046,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
             <button
               type="button"
               onClick={() => onNavigateView('ascendant', 'ascendant-health')}
-              className="min-h-[38px] whitespace-nowrap shrink-0 rounded-xl bg-[#25221E] px-3.5 py-1.5 font-medium text-[#F4EFE6] hover:bg-[#38332C] transition-[background-color] duration-150 cursor-pointer"
+              className="min-h-[38px] whitespace-nowrap shrink-0 rounded-xl bg-[#25221E] px-3.5 py-1.5 font-extrabold text-[#F4EFE6] hover:bg-[#38332C] transition-[background-color] duration-150 cursor-pointer"
             >
               Open 8D Ascendant Health →
             </button>

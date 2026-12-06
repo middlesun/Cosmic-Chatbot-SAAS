@@ -562,7 +562,7 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
               <button
                 type="button"
                 onClick={() => onNavigateView('signs-nakshatras', 'degree-boundary-analysis')}
-                className="inline-flex items-center gap-1 rounded-xl border border-[#DED6C8] bg-[#F7F4EE] px-3 py-1.5 text-[11px] font-medium text-[#3D3830] hover:border-[#B8965A] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-1 rounded-xl border border-[#DED6C8] bg-[#F7F4EE] px-3 py-1.5 text-[11px] font-bold text-[#3D3830] hover:border-[#B8965A] transition-colors cursor-pointer whitespace-nowrap shrink-0"
               >
                 <span>Full Degree Audit</span>
                 <ArrowUpRight className="h-3 w-3 text-[#8B6D34]" />
@@ -610,7 +610,7 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
                 >
                   <div className="ci-cq-boundary-row items-center gap-2.5">
                     <div className="ci-cq-boundary-left">
-                      <span className="font-semibold text-[#3D3830] truncate">
+                      <span className="font-bold text-[#3D3830] truncate">
                         {GRAHA_SYMBOLS[String(row.shortName)] || ''} {String(row.shortName)}
                       </span>
                       <span className="ci-num tabular-nums text-[11px] text-[#5C5449] shrink-0">
@@ -646,7 +646,7 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
 
                     <div className="ci-cq-boundary-right">
                       <span
-                        className={`inline-flex items-center rounded-full px-2.5 py-0.5 leading-tight text-[10.5px] font-medium whitespace-nowrap shrink-0 ${statusPillCls}`}
+                        className={`inline-flex items-center rounded-full px-2.5 py-0.5 leading-tight text-[10.5px] font-semibold whitespace-nowrap shrink-0 ${statusPillCls}`}
                       >
                         {statusText}
                       </span>
@@ -808,7 +808,7 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
               <button
                 type="button"
                 onClick={() => onInspectEntity('ascendant:Ascendant')}
-                className="inline-flex items-center gap-1 rounded-xl border border-[#DED6C8] bg-[#F7F4EE] px-2.5 py-1 text-[11px] font-medium text-[#3D3830] hover:border-[#B8965A] transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1 rounded-xl border border-[#DED6C8] bg-[#F7F4EE] px-2.5 py-1 text-[11px] font-bold text-[#3D3830] hover:border-[#B8965A] transition-colors cursor-pointer"
               >
                 <span>Inspect Lagna Lineage</span>
                 <ArrowUpRight className="h-3 w-3 text-[#8B6D34]" />
@@ -834,11 +834,11 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
                       className="rounded-2xl border border-[#DED6C8]/80 bg-[#F7F4EE] p-3.5 hover:border-[#B8965A] transition-colors cursor-pointer space-y-2 text-left flex flex-col justify-between"
                     >
                       <div className="flex items-start justify-between gap-2">
-                        <p className="font-semibold text-[#3D3830] capitalize leading-snug">
+                        <p className="font-bold text-[#3D3830] capitalize leading-snug">
                           {humanize(bd.boundaryKind)}
                         </p>
                         <span
-                          className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-medium shrink-0 ${
+                          className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold shrink-0 ${
                             isWatch
                               ? CI_SEMANTIC_PILLS.constrained
                               : isNear
@@ -850,7 +850,7 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
                         </span>
                       </div>
                       <p
-                        className={`ci-num tabular-nums text-base font-semibold ${
+                        className={`ci-num tabular-nums text-base font-bold ${
                           isWatch
                             ? 'text-[#9E4438]'
                             : isNear
@@ -1058,7 +1058,7 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
                 <button
                   type="button"
                   onClick={() => onInspectEntity('planet:Moon')}
-                  className="whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 rounded-xl border border-[#B8965A]/50 bg-[#332E28]/80 px-3.5 py-2 text-xs font-medium text-[#F4EFE6] hover:bg-[#332E28] hover:border-[#B8965A] transition-colors cursor-pointer"
+                  className="whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 rounded-xl border border-[#B8965A]/50 bg-[#332E28]/80 px-3.5 py-2 text-xs font-bold text-[#F4EFE6] hover:bg-[#332E28] hover:border-[#B8965A] transition-colors cursor-pointer"
                 >
                   <span>Inspect Moon Lineage</span>
                   <ArrowUpRight className="h-3.5 w-3.5 text-[#B8965A]" />
@@ -1164,7 +1164,7 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
-                        <p className="font-semibold text-[#3D3830] truncate">
+                        <p className="font-bold text-[#3D3830] truncate">
                           {GRAHA_SYMBOLS[String(row.shortName)] || ''} {String(row.name)}
                         </p>
                         <p className="text-[11px] text-[#8B8275] truncate">
@@ -1174,13 +1174,13 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
                       </div>
                       {row.tara ? (
                         <span
-                          className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10.5px] font-medium shrink-0 ${row.tara.pillCls}`}
+                          className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10.5px] font-semibold shrink-0 ${row.tara.pillCls}`}
                         >
                           {row.tara.polarityLabel}
                         </span>
                       ) : (
                         <span
-                          className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10.5px] font-medium shrink-0 ${CI_SEMANTIC_PILLS.neutral}`}
+                          className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10.5px] font-semibold shrink-0 ${CI_SEMANTIC_PILLS.neutral}`}
                         >
                           Unresolved
                         </span>
@@ -1190,7 +1190,7 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
                     {row.tara && (
                       <div className="space-y-1 pt-1 border-t border-[#DED6C8]/60">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="font-semibold text-[#3D3830]">
+                          <span className="font-bold text-[#3D3830]">
                             <span className="ci-num tabular-nums text-[#8B6D34]">
                               Tara {row.tara.num}
                             </span>{' '}
@@ -1265,7 +1265,7 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
                           key={String(m.entityRef)}
                           type="button"
                           onClick={() => onInspectEntity(String(m.entityRef))}
-                          className="rounded-lg border border-[#DED6C8] bg-[#FDFBF7] px-2 py-0.5 text-[11px] font-medium text-[#3D3830] hover:border-[#B8965A] transition-colors cursor-pointer"
+                          className="rounded-lg border border-[#DED6C8] bg-[#FDFBF7] px-2 py-0.5 text-[11px] font-bold text-[#3D3830] hover:border-[#B8965A] transition-colors cursor-pointer"
                         >
                           {String(m.shortName)}
                         </button>
@@ -1289,7 +1289,7 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
             <button
               type="button"
               onClick={() => onNavigateView('relational', 'dispositor-networks')}
-              className="inline-flex items-center gap-1 text-xs font-medium text-[#8B6D34] hover:text-[#3D3830] transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1 text-xs font-bold text-[#8B6D34] hover:text-[#3D3830] transition-colors cursor-pointer"
             >
               <span>Inspect Dispositor &amp; KP Sub-Lord Chains</span>
               <ArrowUpRight className="h-3.5 w-3.5" />
@@ -1307,7 +1307,7 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
                     <button
                       type="button"
                       onClick={() => onInspectEntity(`planet:${lord}`)}
-                      className="font-semibold text-[#3D3830] hover:text-[#8B6D34] transition-colors min-w-0 truncate text-left cursor-pointer"
+                      className="font-bold text-[#3D3830] hover:text-[#8B6D34] transition-colors min-w-0 truncate text-left cursor-pointer"
                     >
                       {GRAHA_SYMBOLS[lord] || ''} {lord} Star Rule ↗
                     </button>
@@ -1321,7 +1321,7 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
                         key={String(m.entityRef)}
                         type="button"
                         onClick={() => onInspectEntity(String(m.entityRef))}
-                        className="rounded-lg border border-[#DED6C8] bg-[#FDFBF7] px-2 py-0.5 text-[11px] text-[#3D3830] hover:border-[#B8965A] transition-colors cursor-pointer"
+                        className="rounded-lg border border-[#DED6C8] bg-[#FDFBF7] px-2 py-0.5 text-[11px] font-bold text-[#3D3830] hover:border-[#B8965A] transition-colors cursor-pointer"
                       >
                         {String(m.shortName)} ({String(m.nakshatra)})
                       </button>
@@ -1499,7 +1499,7 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
             <button
               type="button"
               onClick={() => setShowSignKundli((v) => !v)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[#B8965A]/50 bg-[#332E28]/80 px-3.5 py-2 text-xs font-medium text-[#F4EFE6] hover:bg-[#332E28] hover:border-[#B8965A] transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#B8965A]/50 bg-[#332E28]/80 px-3.5 py-2 text-xs font-bold text-[#F4EFE6] hover:bg-[#332E28] hover:border-[#B8965A] transition-colors cursor-pointer shrink-0 whitespace-nowrap"
             >
               {showSignKundli ? (
                 <>
@@ -1636,7 +1636,7 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
                           key={String(m.entityRef)}
                           type="button"
                           onClick={() => onInspectEntity(String(m.entityRef))}
-                          className="rounded-lg border border-[#DED6C8] bg-[#F7F4EE] px-2 py-0.5 text-[11px] font-medium text-[#3D3830] hover:border-[#B8965A] transition-colors cursor-pointer"
+                          className="rounded-lg border border-[#DED6C8] bg-[#F7F4EE] px-2 py-0.5 text-[11px] font-bold text-[#3D3830] hover:border-[#B8965A] transition-colors cursor-pointer"
                         >
                           {String(m.shortName)} ({formatShortSign(m.sign)})
                         </button>
@@ -1710,7 +1710,7 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
                           key={String(m.entityRef)}
                           type="button"
                           onClick={() => onInspectEntity(String(m.entityRef))}
-                          className="rounded-lg border border-[#DED6C8] bg-[#F7F4EE] px-2 py-0.5 text-[11px] font-medium text-[#3D3830] hover:border-[#B8965A] transition-colors cursor-pointer"
+                          className="rounded-lg border border-[#DED6C8] bg-[#F7F4EE] px-2 py-0.5 text-[11px] font-bold text-[#3D3830] hover:border-[#B8965A] transition-colors cursor-pointer"
                         >
                           {String(m.shortName)} ({formatShortSign(m.sign)})
                         </button>
@@ -1785,7 +1785,7 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
                       key={String(m.entityRef)}
                       type="button"
                       onClick={() => onInspectEntity(String(m.entityRef))}
-                      className="rounded-lg border border-[#DED6C8] bg-[#FDFBF7] px-2 py-0.5 text-[11px] font-medium text-[#3D3830] hover:border-[#B8965A] transition-colors cursor-pointer"
+                      className="rounded-lg border border-[#DED6C8] bg-[#FDFBF7] px-2 py-0.5 text-[11px] font-bold text-[#3D3830] hover:border-[#B8965A] transition-colors cursor-pointer"
                     >
                       {String(m.shortName)}
                     </button>
@@ -1807,7 +1807,7 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
             <button
               type="button"
               onClick={() => onNavigateView('ascendant', 'ascendant-profile')}
-              className="text-[11px] font-medium text-[#8B6D34] hover:text-[#3D3830] transition-colors cursor-pointer"
+              className="text-[11px] font-bold text-[#8B6D34] hover:text-[#3D3830] transition-colors cursor-pointer"
             >
               Ascendant Profile →
             </button>
@@ -1855,7 +1855,7 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
                           key={pl}
                           type="button"
                           onClick={() => onInspectEntity(`planet:${pl}`)}
-                          className="rounded-md border border-[#DED6C8] bg-[#F7F4EE] px-1.5 py-0.5 text-[10.5px] font-medium text-[#3D3830] hover:border-[#B8965A] transition-colors cursor-pointer"
+                          className="rounded-md border border-[#DED6C8] bg-[#F7F4EE] px-1.5 py-0.5 text-[10.5px] font-bold text-[#3D3830] hover:border-[#B8965A] transition-colors cursor-pointer"
                         >
                           {pl}
                         </button>
@@ -1965,7 +1965,7 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
                     key={pl}
                     type="button"
                     onClick={() => onInspectEntity(`planet:${pl}`)}
-                    className="rounded-md border border-[#DED6C8] bg-[#F7F4EE] px-2 py-0.5 text-[11px] font-medium text-[#3D3830] hover:border-[#B8965A] transition-colors cursor-pointer"
+                    className="rounded-md border border-[#DED6C8] bg-[#F7F4EE] px-2 py-0.5 text-[11px] font-bold text-[#3D3830] hover:border-[#B8965A] transition-colors cursor-pointer"
                   >
                     {GRAHA_SYMBOLS[pl] || ''} {pl}
                   </button>
@@ -1982,7 +1982,7 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
                     key={pl}
                     type="button"
                     onClick={() => onInspectEntity(`planet:${pl}`)}
-                    className="rounded-md border border-[#DED6C8] bg-[#F7F4EE] px-2 py-0.5 text-[11px] font-medium text-[#3D3830] hover:border-[#B8965A] transition-colors cursor-pointer"
+                    className="rounded-md border border-[#DED6C8] bg-[#F7F4EE] px-2 py-0.5 text-[11px] font-bold text-[#3D3830] hover:border-[#B8965A] transition-colors cursor-pointer"
                   >
                     {GRAHA_SYMBOLS[pl] || ''} {pl}
                   </button>
@@ -2044,7 +2044,7 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
                 <button
                   type="button"
                   onClick={() => onInspectEntity(`planet:${sign.lord}`)}
-                  className="text-[11px] font-medium text-[#8B6D34] hover:text-[#3D3830] transition-colors cursor-pointer"
+                  className="text-[11px] font-bold text-[#8B6D34] hover:text-[#3D3830] transition-colors cursor-pointer"
                 >
                   Lord: {GRAHA_SYMBOLS[sign.lord] || ''} {sign.lord} ↗
                 </button>
@@ -2057,7 +2057,7 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
                         key={String(occ.entityRef)}
                         type="button"
                         onClick={() => onInspectEntity(String(occ.entityRef))}
-                        className="inline-flex items-center gap-1 rounded-lg border border-[#DED6C8] bg-[#FDFBF7] px-2 py-0.5 text-[11px] font-medium text-[#3D3830] hover:border-[#B8965A] transition-colors cursor-pointer"
+                        className="inline-flex items-center gap-1 rounded-lg border border-[#DED6C8] bg-[#FDFBF7] px-2 py-0.5 text-[11px] font-bold text-[#3D3830] hover:border-[#B8965A] transition-colors cursor-pointer"
                       >
                         <span>{String(occ.shortName)}</span>
                         <span className="ci-num tabular-nums text-[10px] text-[#8B8275]">

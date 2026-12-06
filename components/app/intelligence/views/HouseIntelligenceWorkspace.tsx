@@ -594,7 +594,7 @@ export const HouseIntelligenceWorkspace: React.FC<HouseIntelligenceWorkspaceProp
                     activeHouse.bhaveshaSubject &&
                     onInspectEntity(`planet:${String(activeHouse.bhaveshaSubject)}`)
                   }
-                  className="font-semibold text-[#B8965A] hover:underline cursor-pointer"
+                  className="font-bold text-[#B8965A] hover:underline cursor-pointer"
                 >
                   {String(activeHouse.bhaveshaSubject || '—')}
                 </button>{' '}
@@ -607,7 +607,7 @@ export const HouseIntelligenceWorkspace: React.FC<HouseIntelligenceWorkspaceProp
               <button
                 type="button"
                 onClick={() => onInspectEntity(`house:${activeHNum}`)}
-                className="min-h-[38px] whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 rounded-xl border border-[#B8965A]/50 bg-[#B8965A]/15 px-3.5 py-1.5 text-xs font-medium text-[#F4EFE6] hover:bg-[#B8965A]/25 cursor-pointer"
+                className="min-h-[38px] whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 rounded-xl border border-[#B8965A]/50 bg-[#B8965A]/15 px-3.5 py-1.5 text-xs font-bold text-[#F4EFE6] hover:bg-[#B8965A]/25 cursor-pointer"
               >
                 <span>Inspect H{activeHNum} Lineage</span>
                 <ArrowUpRight className="h-3.5 w-3.5 text-[#B8965A]" />
@@ -662,10 +662,10 @@ export const HouseIntelligenceWorkspace: React.FC<HouseIntelligenceWorkspaceProp
                     key={hn}
                     type="button"
                     onClick={() => handleSelectHouse(hn)}
-                    className={`min-h-[34px] min-w-[36px] whitespace-nowrap shrink-0 rounded-lg px-2.5 py-1 ci-num tabular-nums text-[11px] font-semibold cursor-pointer transition-[background-color,color,border-color] duration-150 ${
+                    className={`min-h-[34px] min-w-[36px] whitespace-nowrap shrink-0 rounded-lg px-2.5 py-1 ci-num tabular-nums text-[11px] cursor-pointer transition-[background-color,color,border-color] duration-150 ${
                       selected
-                        ? 'bg-[#25221E] text-[#F4EFE6]'
-                        : 'border border-[#DED6C8] bg-[#FAF7F2] text-[#716B60] hover:border-[#B8965A] hover:text-[#302E29]'
+                        ? 'bg-[#25221E] text-[#F4EFE6] font-extrabold'
+                        : 'border border-[#DED6C8] bg-[#FAF7F2] text-[#716B60] hover:border-[#B8965A] hover:text-[#302E29] font-bold'
                     }`}
                   >
                     H{hn}
@@ -776,7 +776,7 @@ export const HouseIntelligenceWorkspace: React.FC<HouseIntelligenceWorkspaceProp
                         <button
                           type="button"
                           onClick={() => onInspectEntity(`domain:${dom.domainId}`)}
-                          className="shrink-0 text-[11px] font-medium text-[#A68B5E] hover:text-[#302E29] cursor-pointer"
+                          className="shrink-0 text-[11px] font-bold text-[#A68B5E] hover:text-[#302E29] cursor-pointer"
                         >
                           Inspect ↗
                         </button>
@@ -792,7 +792,7 @@ export const HouseIntelligenceWorkspace: React.FC<HouseIntelligenceWorkspaceProp
                 <button
                   type="button"
                   onClick={() => onNavigateView('domains', 'life-domain-overview')}
-                  className="inline-flex items-center gap-1 text-xs font-medium text-[#A68B5E] hover:text-[#302E29] cursor-pointer"
+                  className="inline-flex items-center gap-1 text-xs font-bold text-[#A68B5E] hover:text-[#302E29] cursor-pointer"
                 >
                   <span>Open Full Life Domains Workspace</span>
                   <ArrowUpRight className="h-3.5 w-3.5" />
@@ -854,7 +854,7 @@ export const HouseIntelligenceWorkspace: React.FC<HouseIntelligenceWorkspaceProp
                       key={ch}
                       type="button"
                       onClick={() => handleSelectHouse(ch)}
-                      className="rounded-lg border border-[#DED6C8] bg-[#FAF7F2] px-2.5 py-1 ci-num tabular-nums text-[11px] font-medium text-[#302E29] hover:border-[#A68B5E] cursor-pointer"
+                      className="rounded-lg border border-[#DED6C8] bg-[#FAF7F2] px-2.5 py-1 ci-num tabular-nums text-[11px] font-bold text-[#302E29] hover:border-[#A68B5E] cursor-pointer"
                     >
                       H{ch}
                     </button>
@@ -893,10 +893,10 @@ export const HouseIntelligenceWorkspace: React.FC<HouseIntelligenceWorkspaceProp
             <button
               type="button"
               onClick={() => setShiftedBodiesOnly((p) => !p)}
-              className={`min-h-[36px] rounded-xl px-3 py-1.5 text-[11.5px] font-medium cursor-pointer transition-[background-color,color,border-color] duration-150 ${
+              className={`min-h-[36px] rounded-xl px-3 py-1.5 text-[11.5px] cursor-pointer transition-[background-color,color,border-color] duration-150 ${
                 shiftedBodiesOnly
-                  ? 'bg-[#25221E] text-[#F4EFE6]'
-                  : 'border border-[#DED6C8] bg-[#FAF7F2] text-[#5C5449] hover:border-[#B8965A]'
+                  ? 'bg-[#25221E] text-[#F4EFE6] font-extrabold'
+                  : 'border border-[#DED6C8] bg-[#FAF7F2] text-[#5C5449] hover:border-[#B8965A] font-bold'
               }`}
             >
               {shiftedBodiesOnly
@@ -960,10 +960,10 @@ export const HouseIntelligenceWorkspace: React.FC<HouseIntelligenceWorkspaceProp
                           e.stopPropagation();
                           if (row.d1House) handleSelectHouse(row.d1House, true);
                         }}
-                        className={`rounded-md px-2 py-0.5 font-semibold cursor-pointer ${
+                        className={`rounded-md px-2 py-0.5 cursor-pointer ${
                           houseFrame === 'whole_sign'
-                            ? 'bg-[#25221E] text-[#F4EFE6]'
-                            : 'bg-[#EBE5DA] text-[#302E29]'
+                            ? 'bg-[#25221E] text-[#F4EFE6] font-extrabold'
+                            : 'bg-[#EBE5DA] text-[#302E29] font-bold'
                         }`}
                       >
                         H{row.d1House ?? '—'}
@@ -976,12 +976,12 @@ export const HouseIntelligenceWorkspace: React.FC<HouseIntelligenceWorkspaceProp
                           e.stopPropagation();
                           if (row.sripatiHouse) handleSelectHouse(row.sripatiHouse, true);
                         }}
-                        className={`rounded-md px-2 py-0.5 font-semibold cursor-pointer ${
+                        className={`rounded-md px-2 py-0.5 cursor-pointer ${
                           houseFrame === 'sripati'
-                            ? 'bg-[#25221E] text-[#F4EFE6]'
+                            ? 'bg-[#25221E] text-[#F4EFE6] font-extrabold'
                             : row.shiftsSripati
-                            ? 'bg-[#B8965A]/25 text-[#8B6D34]'
-                            : 'bg-[#EBE5DA] text-[#302E29]'
+                            ? 'bg-[#B8965A]/25 text-[#8B6D34] font-bold'
+                            : 'bg-[#EBE5DA] text-[#302E29] font-bold'
                         }`}
                       >
                         H{row.sripatiHouse ?? '—'}
@@ -994,12 +994,12 @@ export const HouseIntelligenceWorkspace: React.FC<HouseIntelligenceWorkspaceProp
                           e.stopPropagation();
                           if (row.kpHouse) handleSelectHouse(row.kpHouse, true);
                         }}
-                        className={`rounded-md px-2 py-0.5 font-semibold cursor-pointer ${
+                        className={`rounded-md px-2 py-0.5 cursor-pointer ${
                           houseFrame === 'placidus'
-                            ? 'bg-[#25221E] text-[#F4EFE6]'
+                            ? 'bg-[#25221E] text-[#F4EFE6] font-extrabold'
                             : row.shiftsKp
-                            ? 'bg-[#B8965A]/25 text-[#8B6D34]'
-                            : 'bg-[#EBE5DA] text-[#302E29]'
+                            ? 'bg-[#B8965A]/25 text-[#8B6D34] font-bold'
+                            : 'bg-[#EBE5DA] text-[#302E29] font-bold'
                         }`}
                       >
                         H{row.kpHouse ?? '—'}
@@ -1060,7 +1060,7 @@ export const HouseIntelligenceWorkspace: React.FC<HouseIntelligenceWorkspaceProp
             <button
               type="button"
               onClick={() => onInspectEntity(`house:${activeHNum}`)}
-              className="min-h-[34px] shrink-0 inline-flex items-center gap-1 rounded-xl border border-[#DED6C8] bg-[#FAF7F2] px-3 py-1 text-[11px] font-medium text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
+              className="min-h-[34px] shrink-0 inline-flex items-center gap-1 rounded-xl border border-[#DED6C8] bg-[#FAF7F2] px-3 py-1 text-[11px] font-bold text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
             >
               <span>Lineage</span>
               <ArrowUpRight className="h-3 w-3 text-[#B8965A]" />
@@ -1088,7 +1088,7 @@ export const HouseIntelligenceWorkspace: React.FC<HouseIntelligenceWorkspaceProp
                 }`}
               >
                 <div className="flex items-center justify-between gap-1">
-                  <span className="ci-num tabular-nums text-[11px] font-bold text-[#B8965A]">
+                  <span className={`ci-num tabular-nums text-[11px] text-[#B8965A] ${selected ? 'font-extrabold' : 'font-bold'}`}>
                     H{hn}
                   </span>
                   <span
@@ -1106,7 +1106,7 @@ export const HouseIntelligenceWorkspace: React.FC<HouseIntelligenceWorkspaceProp
                   </span>
                 </div>
                 <p
-                  className={`text-[11px] font-medium truncate ${
+                  className={`text-[11px] font-bold truncate ${
                     selected ? 'text-[#F4EFE6]' : 'text-[#5C5449]'
                   }`}
                 >
@@ -1303,10 +1303,10 @@ export const HouseIntelligenceWorkspace: React.FC<HouseIntelligenceWorkspaceProp
               <button
                 type="button"
                 onClick={() => setFrameShiftOnly((p) => !p)}
-                className={`min-h-[36px] rounded-xl px-3 py-1.5 font-medium cursor-pointer ${
+                className={`min-h-[36px] rounded-xl px-3 py-1.5 cursor-pointer ${
                   frameShiftOnly
-                    ? 'bg-[#8B6D34] text-[#FAF7F2]'
-                    : 'border border-[#DED6C8] bg-[#FAF7F2] text-[#5C5449] hover:border-[#B8965A]'
+                    ? 'bg-[#8B6D34] text-[#FAF7F2] font-extrabold'
+                    : 'border border-[#DED6C8] bg-[#FAF7F2] text-[#5C5449] hover:border-[#B8965A] font-bold'
                 }`}
               >
                 {frameShiftOnly ? 'Shifted Houses Only' : `Frame-Shifted (${shiftedHouseCount})`}
@@ -1315,10 +1315,10 @@ export const HouseIntelligenceWorkspace: React.FC<HouseIntelligenceWorkspaceProp
             <button
               type="button"
               onClick={() => setWatchpointsOnly((p) => !p)}
-              className={`min-h-[36px] rounded-xl px-3 py-1.5 font-medium cursor-pointer ${
+              className={`min-h-[36px] rounded-xl px-3 py-1.5 cursor-pointer ${
                 watchpointsOnly
-                  ? 'bg-[#9E4438] text-[#FAF7F2]'
-                  : 'border border-[#DED6C8] bg-[#FAF7F2] text-[#5C5449] hover:border-[#B8965A]'
+                  ? 'bg-[#9E4438] text-[#FAF7F2] font-extrabold'
+                  : 'border border-[#DED6C8] bg-[#FAF7F2] text-[#5C5449] hover:border-[#B8965A] font-bold'
               }`}
             >
               {watchpointsOnly ? 'Watchpoints Only' : 'Dusthana & Watchpoints'}
@@ -1492,7 +1492,7 @@ export const HouseIntelligenceWorkspace: React.FC<HouseIntelligenceWorkspaceProp
               <button
                 type="button"
                 onClick={() => onNavigateView('houses', 'house-overview')}
-                className="font-medium text-[#302E29] hover:text-[#B8965A] cursor-pointer whitespace-nowrap"
+                className="font-bold text-[#302E29] hover:text-[#B8965A] cursor-pointer whitespace-nowrap"
               >
                 Open 12-House Matrix →
               </button>

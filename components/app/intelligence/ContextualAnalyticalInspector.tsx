@@ -155,8 +155,8 @@ const DisclosureSection: React.FC<DisclosureSectionProps> = ({
           <span
             className={`text-[12px] uppercase tracking-wider truncate ${
               quiet
-                ? 'font-medium text-[#716B60]'
-                : 'font-semibold text-[#302E29]'
+                ? 'font-semibold text-[#716B60]'
+                : 'font-bold text-[#302E29]'
             }`}
           >
             {title}
@@ -1125,7 +1125,7 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
                                 <button
                                   type="button"
                                   onClick={() => onInspectEntity(`planet:${step}`)}
-                                  className="min-h-[28px] rounded-md border border-[#DED6C8] bg-[#FDFBF7] px-2 py-0.5 font-medium text-[#302E29] hover:border-[#B8965A] cursor-pointer"
+                                  className="min-h-[28px] rounded-md border border-[#DED6C8] bg-[#FDFBF7] px-2 py-0.5 font-bold text-[#302E29] hover:border-[#B8965A] cursor-pointer"
                                 >
                                   {step}
                                 </button>
@@ -1156,7 +1156,7 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
                             `planet:${String(hydrated.houseRec?.bhaveshaSubject)}`
                           )
                         }
-                        className="font-semibold text-[#302E29] underline decoration-[#B8965A] underline-offset-4 cursor-pointer"
+                        className="font-bold text-[#302E29] underline decoration-[#B8965A] underline-offset-4 cursor-pointer"
                       >
                         {String(hydrated.houseRec.bhaveshaSubject || '—')}
                       </button>{' '}
@@ -1248,7 +1248,7 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
                             key={`occ-${h}`}
                             type="button"
                             onClick={() => onInspectEntity(`house:${h}`)}
-                            className="rounded-md bg-[#477D64]/15 px-2 py-1 font-sans tabular-nums text-[10.5px] font-semibold text-[#2F5946] cursor-pointer"
+                            className="rounded-md bg-[#477D64]/15 px-2 py-1 font-sans tabular-nums text-[10.5px] font-bold text-[#2F5946] cursor-pointer"
                           >
                             O · H{h}
                           </button>
@@ -1258,7 +1258,7 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
                             key={`gov-${h}`}
                             type="button"
                             onClick={() => onInspectEntity(`house:${h}`)}
-                            className="rounded-md bg-[#25221E] px-2 py-1 ci-num tabular-nums text-[10.5px] font-semibold text-[#F4EFE6] cursor-pointer"
+                            className="rounded-md bg-[#25221E] px-2 py-1 ci-num tabular-nums text-[10.5px] font-bold text-[#F4EFE6] cursor-pointer"
                           >
                             G · H{h}
                           </button>
@@ -1268,7 +1268,7 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
                             key={`asp-${h}`}
                             type="button"
                             onClick={() => onInspectEntity(`house:${h}`)}
-                            className="rounded-md bg-[#B8965A]/20 px-2 py-1 font-sans tabular-nums text-[10.5px] font-semibold text-[#8B6B35] cursor-pointer"
+                            className="rounded-md bg-[#B8965A]/20 px-2 py-1 font-sans tabular-nums text-[10.5px] font-bold text-[#8B6B35] cursor-pointer"
                           >
                             A · H{h}
                           </button>
@@ -1287,7 +1287,7 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
                             }
                             className="w-full py-1.5 flex items-center justify-between gap-2 text-left hover:text-[#B8965A] cursor-pointer"
                           >
-                            <span className="font-medium capitalize text-[#302E29]">
+                            <span className="font-bold capitalize text-[#302E29]">
                               {humanize(dm.domain)}
                             </span>
                             <span className="font-sans tabular-nums text-[10.5px] text-[#716B60] capitalize">
@@ -1325,7 +1325,7 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
                             key={hn}
                             type="button"
                             onClick={() => onInspectEntity(`house:${hn}`)}
-                            className="rounded-md border border-[#DED6C8] bg-[#FDFBF7] px-2 py-0.5 font-sans tabular-nums text-[10.5px] text-[#302E29] hover:border-[#B8965A] cursor-pointer"
+                            className="rounded-md border border-[#DED6C8] bg-[#FDFBF7] px-2 py-0.5 font-sans tabular-nums text-[10.5px] font-semibold text-[#302E29] hover:border-[#B8965A] cursor-pointer"
                           >
                             H{hn}
                           </button>
@@ -1372,10 +1372,10 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
                         className="w-full py-2 text-left hover:bg-[#F7F4EE] cursor-pointer space-y-0.5"
                       >
                         <div className="flex items-center justify-between gap-2">
-                          <span className="font-semibold text-[#477D64]">
+                          <span className="font-bold text-[#477D64]">
                             ✦ {String(y.name)}
                           </span>
-                          <span className="font-sans tabular-nums text-[10px] uppercase text-[#716B60]">
+                          <span className="font-sans tabular-nums text-[10px] font-semibold uppercase text-[#716B60]">
                             {humanize(y.qualificationState)}
                           </span>
                         </div>
@@ -1396,10 +1396,10 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
                         className="w-full py-2 text-left hover:bg-[#F7F4EE] cursor-pointer space-y-0.5"
                       >
                         <div className="flex items-center justify-between gap-2">
-                          <span className="font-semibold text-[#A65349]">
+                          <span className="font-bold text-[#A65349]">
                             ◐ {String(d.name)}
                           </span>
-                          <span className="font-sans tabular-nums text-[10px] uppercase text-[#716B60]">
+                          <span className="font-sans tabular-nums text-[10px] font-semibold uppercase text-[#716B60]">
                             {humanize(d.residualStatus || d.qualificationState)}
                           </span>
                         </div>
@@ -1562,7 +1562,7 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
                               }}
                               className="flex min-h-[40px] w-full items-center justify-between gap-2 py-1.5 text-left hover:text-[#B8965A] cursor-pointer"
                             >
-                              <span className="text-[11.5px] font-medium text-[#302E29] truncate">
+                              <span className="text-[11.5px] font-bold text-[#302E29] truncate">
                                 {link.label || resolved.view.label}
                               </span>
                               <ArrowUpRight className="h-3.5 w-3.5 text-[#B8965A] shrink-0" />
@@ -1602,7 +1602,7 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
                   onClose();
                   navigate('/app/login');
                 }}
-                className="w-full min-h-[40px] inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#4A453D] hover:bg-[#38342E] text-[#FAF7F2] font-medium transition-colors cursor-pointer"
+                className="w-full min-h-[40px] inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#4A453D] hover:bg-[#38342E] text-[#FAF7F2] font-extrabold transition-colors cursor-pointer"
               >
                 <Sparkles className="w-3.5 h-3.5 text-[#B8965A]" />
                 <span>Login to Start Chatting</span>
@@ -1616,12 +1616,12 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
                 type="button"
                 disabled={pinDisabled}
                 onClick={() => toggleComparedEntity(activeRef)}
-                className={`min-h-[44px] min-w-[115px] flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors ${
+                className={`min-h-[44px] min-w-[115px] flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs transition-colors ${
                   isPinned
-                    ? 'border-[#25221E] bg-[#25221E] text-[#F4EFE6] cursor-pointer'
+                    ? 'border-[#25221E] bg-[#25221E] font-extrabold text-[#F4EFE6] cursor-pointer'
                     : pinDisabled
-                    ? 'border-[#DED6C8] text-[#8B8275]/60 cursor-not-allowed'
-                    : 'border-[#DED6C8] bg-[#FAF7F2] text-[#302E29] hover:border-[#B8965A] cursor-pointer'
+                    ? 'border-[#DED6C8] font-semibold text-[#8B8275]/60 cursor-not-allowed'
+                    : 'border-[#DED6C8] bg-[#FAF7F2] font-bold text-[#302E29] hover:border-[#B8965A] cursor-pointer'
                 }`}
               >
                 <Pin className="h-3.5 w-3.5 shrink-0" />
@@ -1634,7 +1634,7 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
             <button
               type="button"
               onClick={handleAskAstrologer}
-              className="min-h-[44px] min-w-[115px] flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#4A453D] hover:bg-[#38342E] px-3.5 py-2 text-xs font-semibold text-[#FAF7F2] transition-colors cursor-pointer"
+              className="min-h-[44px] min-w-[115px] flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#4A453D] hover:bg-[#38342E] px-3.5 py-2 text-xs font-extrabold text-[#FAF7F2] transition-colors cursor-pointer"
             >
               <MessageSquare className="h-3.5 w-3.5 text-[#B8965A] shrink-0" />
               <span>Ask in Chat</span>

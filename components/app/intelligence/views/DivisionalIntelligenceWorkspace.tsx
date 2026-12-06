@@ -527,7 +527,7 @@ export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWor
                   <button
                     type="button"
                     onClick={() => onInspectEntity(r.entityRef)}
-                    className="inline-flex items-center gap-1.5 font-semibold text-[#302E29] hover:text-[#B8965A] cursor-pointer"
+                    className="inline-flex items-center gap-1.5 font-bold text-[#302E29] hover:text-[#B8965A] cursor-pointer"
                   >
                     <span>
                       {GRAHA_SYMBOLS[r.planet] || ''} {r.planet}
@@ -575,7 +575,7 @@ export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWor
           <button
             type="button"
             onClick={() => onNavigateView('evidence', 'conflict-reconciliation')}
-            className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-[#DED6C8] bg-[#F7F4EE] px-2.5 py-1 text-[11px] font-medium text-[#302E29] hover:border-[#B8965A] cursor-pointer shrink-0"
+            className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-[#DED6C8] bg-[#F7F4EE] px-2.5 py-1 text-[11px] font-bold text-[#302E29] hover:border-[#B8965A] cursor-pointer shrink-0"
           >
             <span>All Conflicts</span>
             <ArrowUpRight className="h-3 w-3 text-[#B8965A]" />
@@ -613,7 +613,7 @@ export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWor
                       <button
                         type="button"
                         onClick={() => onInspectEntity(normalizeEntityRef(entities[0]))}
-                        className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-[#DED6C8] bg-[#FDFBF7] px-2.5 py-1 text-[11px] font-medium text-[#302E29] hover:border-[#B8965A] cursor-pointer shrink-0"
+                        className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-[#DED6C8] bg-[#FDFBF7] px-2.5 py-1 text-[11px] font-bold text-[#302E29] hover:border-[#B8965A] cursor-pointer shrink-0"
                       >
                         <span>Inspect</span>
                         <ArrowUpRight className="h-3 w-3 text-[#B8965A]" />
@@ -835,7 +835,7 @@ export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWor
                     className="w-full min-h-[48px] py-2.5 text-left hover:bg-[#F7F4EE] px-2 rounded-xl cursor-pointer flex items-center justify-between gap-2"
                   >
                     <div>
-                      <p className="font-semibold text-[#302E29]">
+                      <p className="font-bold text-[#302E29]">
                         ✓ {GRAHA_SYMBOLS[v.planet] || ''} {v.planet}
                       </p>
                       <p className="text-[11px] text-[#477D64]">
@@ -870,7 +870,7 @@ export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWor
                     className="w-full min-h-[48px] py-2.5 text-left hover:bg-[#F7F4EE] px-2 rounded-xl cursor-pointer flex items-center justify-between gap-2"
                   >
                     <div>
-                      <p className="font-semibold text-[#302E29]">
+                      <p className="font-bold text-[#302E29]">
                         ✦ {GRAHA_SYMBOLS[p.planet] || ''} {p.planet}
                       </p>
                       <p className="text-[11px] text-[#B8965A]">
@@ -1020,10 +1020,10 @@ export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWor
                     className="w-full min-h-[48px] py-3 px-2 text-left hover:bg-[#F7F4EE] cursor-pointer ci-cq-row-stack"
                   >
                     <div className="flex items-center justify-between gap-2 min-w-0">
-                      <span className="font-semibold text-[#302E29] truncate">
+                      <span className="font-bold text-[#302E29] truncate">
                         {GRAHA_SYMBOLS[planet] || ''} {planet}
                       </span>
-                      <span className="ci-num tabular-nums font-semibold text-[#302E29] whitespace-nowrap shrink-0">
+                      <span className="ci-num tabular-nums font-bold text-[#302E29] whitespace-nowrap shrink-0">
                         {total !== null ? `${total.toFixed(2)} / 20` : pct !== null ? `${pct}%` : '—'}
                       </span>
                     </div>

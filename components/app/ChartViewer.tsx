@@ -756,6 +756,7 @@ const ChartViewer: React.FC<ChartViewerProps> = ({
             onChange={setViewMode}
             variant="light"
             size="sm"
+            bold
           />
 
           <FloatingPopover
@@ -775,7 +776,7 @@ const ChartViewer: React.FC<ChartViewerProps> = ({
                   setExportError(null);
                   setDownloadMenuOpen((prev) => !prev);
                 }}
-                className="inline-flex items-center gap-1.5 rounded-full border border-[#3D3830]/15 bg-[#FDFBF7] px-3 py-1.5 text-xs font-medium text-[#3D3830] hover:bg-[#F1ECE3] disabled:opacity-55 transition-colors cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 rounded-full border border-[#3D3830]/15 bg-[#FDFBF7] px-3 py-1.5 text-xs font-bold text-[#3D3830] hover:bg-[#F1ECE3] disabled:opacity-55 transition-colors cursor-pointer whitespace-nowrap"
               >
                 <Download className="h-3.5 w-3.5 text-[#8B7355]" />
                 <span>{exportingPdf ? 'Exporting...' : 'Download'}</span>
@@ -806,7 +807,7 @@ const ChartViewer: React.FC<ChartViewerProps> = ({
                     setExportingPdf(false);
                   }
                 }}
-                className="w-full text-left rounded-xl px-3 py-2 text-xs font-medium text-[#3D3830] hover:bg-[#F1ECE3] transition-colors flex items-center gap-2.5 cursor-pointer"
+                className="w-full text-left rounded-xl px-3 py-2 text-xs font-bold text-[#3D3830] hover:bg-[#F1ECE3] transition-colors flex items-center gap-2.5 cursor-pointer"
               >
                 <FileText className="h-3.5 w-3.5 text-[#8B7355] shrink-0" />
                 <span>PDF Dossier</span>
@@ -819,7 +820,7 @@ const ChartViewer: React.FC<ChartViewerProps> = ({
                   setExportError(null);
                   downloadChartJson(chart, birthMeta, allVargas);
                 }}
-                className="w-full text-left rounded-xl px-3 py-2 text-xs font-medium text-[#3D3830] hover:bg-[#F1ECE3] transition-colors flex items-center gap-2.5 cursor-pointer"
+                className="w-full text-left rounded-xl px-3 py-2 text-xs font-bold text-[#3D3830] hover:bg-[#F1ECE3] transition-colors flex items-center gap-2.5 cursor-pointer"
               >
                 <Braces className="h-3.5 w-3.5 text-[#8B7355] shrink-0" />
                 <span>JSON Data</span>
@@ -870,6 +871,7 @@ const ChartViewer: React.FC<ChartViewerProps> = ({
                     surface="canvas"
                     align="right"
                     minMenuWidth={280}
+                    boldTrigger
                     icon={<Grid3X3 className="h-3.5 w-3.5 text-[#8B7355]" />}
                     triggerClassName="rounded-xl"
                   />
@@ -1064,12 +1066,12 @@ const ChartViewer: React.FC<ChartViewerProps> = ({
                         {dossier.layer_a.snapshot_scores.chart_archetype_label}
                       </h3>
                     </div>
-                    <div className="ci-cq-split-header-actions">
+                    <div className="ci-cq-split-header-actions flex flex-wrap items-center gap-2">
                       {onOpenLifeContext && typeof lifeContextCompleteness === 'number' && (
                         <button
                           type="button"
                           onClick={onOpenLifeContext}
-                          className="inline-flex items-center gap-1.5 rounded-full border border-[#3D3830]/15 bg-[#FAF7F2] px-3 py-1.5 text-[11px] font-medium text-[#3D3830] hover:bg-[#F1ECE3] transition-colors cursor-pointer"
+                          className="inline-flex items-center gap-1.5 rounded-full border border-[#3D3830]/15 bg-[#FAF7F2] px-3 py-1.5 text-[11px] font-bold text-[#3D3830] hover:bg-[#F1ECE3] transition-colors cursor-pointer"
                         >
                           <span>Context {lifeContextCompleteness}%</span>
                         </button>
@@ -1079,7 +1081,7 @@ const ChartViewer: React.FC<ChartViewerProps> = ({
                           type="button"
                           disabled={refreshingDossier}
                           onClick={() => void handleRefreshDossier()}
-                          className="inline-flex items-center gap-1.5 rounded-full border border-[#3D3830]/15 bg-[#FAF7F2] px-3 py-1.5 text-[11px] font-medium text-[#5C5449] hover:text-[#3D3830] hover:bg-[#F1ECE3] transition-colors cursor-pointer disabled:opacity-50"
+                          className="inline-flex items-center gap-1.5 rounded-full border border-[#3D3830]/15 bg-[#FAF7F2] px-3 py-1.5 text-[11px] font-bold text-[#5C5449] hover:text-[#3D3830] hover:bg-[#F1ECE3] transition-colors cursor-pointer disabled:opacity-50"
                         >
                           <RefreshCw
                             className={`h-3 w-3 ${refreshingDossier ? 'animate-spin' : ''}`}
@@ -1561,14 +1563,14 @@ const ChartViewer: React.FC<ChartViewerProps> = ({
                       >
                         <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 min-w-0">
                           {openMD ? <ChevronDown className="h-4 w-4 text-[#8B8275] shrink-0" /> : <ChevronRight className="h-4 w-4 text-[#8B8275] shrink-0" />}
-                          <span className="font-cc-display text-lg font-medium text-[#3D3830]">
+                          <span className="font-cc-display text-lg font-bold text-[#3D3830]">
                             {md.lord} Mahadasha
                           </span>
                           {isCurrentMD && (
-                            <span className="text-xs font-medium text-[#B8965A]">Current Phase</span>
+                            <span className="text-xs font-semibold text-[#B8965A]">Current Phase</span>
                           )}
                         </div>
-                        <span className="font-mono tabular-nums text-xs text-[#5C5449] whitespace-nowrap">
+                        <span className="font-mono tabular-nums text-xs font-semibold text-[#5C5449] whitespace-nowrap">
                           {md.startDate} → {md.endDate}
                         </span>
                       </button>
@@ -1586,10 +1588,10 @@ const ChartViewer: React.FC<ChartViewerProps> = ({
                                   onClick={() => setExpandedAD(openAD ? null : adKey)}
                                   className="w-full flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-3 py-2 text-xs text-left hover:bg-[#F1ECE3] rounded-xl cursor-pointer"
                                 >
-                                  <span className="font-medium text-[#3D3830]">
+                                  <span className="font-bold text-[#3D3830]">
                                     {md.lord} / {ad.lord} {isCurrentAD ? '· Active' : ''}
                                   </span>
-                                  <span className="font-mono tabular-nums text-[#5C5449] whitespace-nowrap">
+                                  <span className="font-mono tabular-nums font-semibold text-[#5C5449] whitespace-nowrap">
                                     {ad.startDate} → {ad.endDate}
                                   </span>
                                 </button>

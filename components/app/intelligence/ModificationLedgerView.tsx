@@ -128,7 +128,7 @@ const ModificationLedgerView: React.FC<ModificationLedgerViewProps> = ({
                   <button
                     type="button"
                     onClick={entry.onInspectEvidence}
-                    className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-[#DED6C8] bg-[#FAF7F2] px-2.5 py-1 text-[11px] font-medium text-[#302E29] hover:border-[#B8965A] transition-colors cursor-pointer"
+                    className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-[#DED6C8] bg-[#FAF7F2] px-2.5 py-1 text-[11px] font-bold text-[#302E29] hover:border-[#B8965A] transition-colors cursor-pointer"
                   >
                     <span>
                       Evidence
@@ -144,7 +144,7 @@ const ModificationLedgerView: React.FC<ModificationLedgerViewProps> = ({
                   <button
                     type="button"
                     onClick={entry.onInspectUnresolved}
-                    className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-[#C47C6E]/45 bg-[#FDFBF7] px-2.5 py-1 text-[11px] font-medium text-[#A65349] hover:border-[#A65349] transition-colors cursor-pointer"
+                    className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-[#C47C6E]/45 bg-[#FDFBF7] px-2.5 py-1 text-[11px] font-bold text-[#A65349] hover:border-[#A65349] transition-colors cursor-pointer"
                   >
                     <span>
                       Unresolved Conditions
@@ -160,7 +160,7 @@ const ModificationLedgerView: React.FC<ModificationLedgerViewProps> = ({
                   <button
                     type="button"
                     onClick={() => onInspectEntity(entry.entityRef!)}
-                    className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-[#DED6C8] bg-[#F7F4EE] px-2.5 py-1 text-[11px] font-medium text-[#302E29] hover:border-[#B8965A] transition-colors cursor-pointer"
+                    className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-[#DED6C8] bg-[#F7F4EE] px-2.5 py-1 text-[11px] font-bold text-[#302E29] hover:border-[#B8965A] transition-colors cursor-pointer"
                   >
                     <span>Inspect Lineage</span>
                     <ArrowUpRight className="h-3 w-3 text-[#B8965A]" />

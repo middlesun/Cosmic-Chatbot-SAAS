@@ -556,14 +556,14 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
             <button
               type="button"
               onClick={() => onNavigateView('evidence', 'conflict-reconciliation')}
-              className="min-h-[36px] rounded-lg border border-[#DED6C8] bg-[#FAF7F2] px-3 py-1 font-medium text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
+              className="min-h-[36px] rounded-lg border border-[#DED6C8] bg-[#FAF7F2] px-3 py-1 font-bold text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
             >
               Open Conflict Ledger ↗
             </button>
             <button
               type="button"
               onClick={() => setExpandedUnresolvedId(null)}
-              className="min-h-[36px] rounded-lg border border-[#DED6C8] px-2.5 py-1 text-[#8B8275] hover:text-[#3D3830] cursor-pointer"
+              className="min-h-[36px] rounded-lg border border-[#DED6C8] px-2.5 py-1 font-semibold text-[#8B8275] hover:text-[#3D3830] cursor-pointer"
             >
               Close
             </button>
@@ -640,14 +640,14 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
             <button
               type="button"
               onClick={() => onNavigateView('evidence', 'conflict-reconciliation')}
-              className="min-h-[40px] rounded-xl border border-[#F4EFE6]/25 px-3.5 py-1.5 text-xs font-medium text-[#F4EFE6] hover:border-[#B8965A] cursor-pointer"
+              className="min-h-[40px] rounded-xl border border-[#F4EFE6]/25 px-3.5 py-1.5 text-xs font-bold text-[#F4EFE6] hover:border-[#B8965A] cursor-pointer"
             >
               Unresolved Conditions ({asArr(modData.unresolvedRequirements).length}) ↗
             </button>
             <button
               type="button"
               onClick={() => onNavigateView('timing', 'period-lord-deliverability')}
-              className="min-h-[40px] rounded-xl bg-[#B8965A] px-3.5 py-1.5 text-xs font-semibold text-[#25221E] hover:bg-[#C9A86B] cursor-pointer"
+              className="min-h-[40px] rounded-xl bg-[#B8965A] px-3.5 py-1.5 text-xs font-extrabold text-[#25221E] hover:bg-[#C9A86B] cursor-pointer"
             >
               Period-Lord Activation →
             </button>
@@ -665,7 +665,7 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
                   <button
                     type="button"
                     onClick={() => setMobileKundliOpen((v) => !v)}
-                    className="inline-flex min-h-[34px] items-center gap-1.5 rounded-xl border border-[#DED6C8] bg-[#FDFBF7] px-2.5 py-1 text-[11px] font-medium text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
+                    className="inline-flex min-h-[34px] items-center gap-1.5 rounded-xl border border-[#DED6C8] bg-[#FDFBF7] px-2.5 py-1 text-[11px] font-bold text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
                   >
                     <Compass className="h-3.5 w-3.5 text-[#B8965A]" />
                     <span>{mobileKundliOpen ? 'Hide Kundli' : 'Show Kundli'}</span>
@@ -809,8 +809,8 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
                     onClick={() => onInspectEntity(String(cfg.entityRef))}
                     className="w-full min-h-[44px] px-2 py-2.5 text-left hover:bg-[#FAF7F2] cursor-pointer flex items-center justify-between"
                   >
-                    <span className="font-medium text-[#3D3830]">{String(cfg.name)}</span>
-                    <span className="ci-num tabular-nums text-[11px] text-[#8B8275]">
+                    <span className="font-bold text-[#3D3830]">{String(cfg.name)}</span>
+                    <span className="ci-num tabular-nums text-[11px] font-semibold text-[#8B8275]">
                       Dormant baseline ↗
                     </span>
                   </button>
@@ -965,7 +965,7 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
             <button
               type="button"
               onClick={() => onNavigateView('timing', 'period-lord-deliverability')}
-              className="text-xs font-medium text-[#8B6D34] hover:text-[#3D3830] cursor-pointer whitespace-nowrap shrink-0"
+              className="text-xs font-bold text-[#8B6D34] hover:text-[#3D3830] cursor-pointer whitespace-nowrap shrink-0"
             >
               Period-Lord Activation →
             </button>
@@ -1010,7 +1010,7 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
                               key={ent}
                               type="button"
                               onClick={() => onInspectEntity(normalizeEntityRef(ent))}
-                              className="rounded border border-[#DED6C8] bg-[#FAF7F2] px-2 py-0.5 font-medium text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
+                              className="rounded border border-[#DED6C8] bg-[#FAF7F2] px-2 py-0.5 font-bold text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
                             >
                               {ent.replace(/^(planet|house|config):/, '')} ↗
                             </button>
@@ -1022,7 +1022,7 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
                       <button
                         type="button"
                         onClick={() => onInspectEntity(`config:${primaryId}`)}
-                        className="min-h-[38px] shrink-0 inline-flex items-center gap-1 rounded-lg border border-[#DED6C8] bg-[#FAF7F2] px-3 py-1 font-medium text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
+                        className="min-h-[38px] shrink-0 inline-flex items-center gap-1 rounded-lg border border-[#DED6C8] bg-[#FAF7F2] px-3 py-1 font-bold text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
                       >
                         <span>Inspect Primary</span>
                         <ArrowUpRight className="h-3.5 w-3.5 text-[#B8965A]" />
@@ -1118,7 +1118,7 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
                   <button
                     type="button"
                     onClick={() => onInspectEntity(String(primaryDosha.entityRef))}
-                    className="min-h-[40px] inline-flex items-center gap-1.5 rounded-xl border border-[#F4EFE6]/25 px-3.5 py-1.5 text-xs font-medium text-[#F4EFE6] hover:border-[#B8965A] cursor-pointer"
+                    className="min-h-[40px] inline-flex items-center gap-1.5 rounded-xl border border-[#F4EFE6]/25 px-3.5 py-1.5 text-xs font-bold text-[#F4EFE6] hover:border-[#B8965A] cursor-pointer"
                   >
                     <span>Evidence Lineage</span>
                     <ArrowUpRight className="h-3.5 w-3.5 text-[#B8965A]" />
@@ -1127,7 +1127,7 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
                 <button
                   type="button"
                   onClick={() => onNavigateView('evidence', 'conflict-reconciliation')}
-                  className="min-h-[40px] inline-flex items-center gap-1.5 rounded-xl bg-[#B8965A] px-3.5 py-1.5 text-xs font-semibold text-[#25221E] hover:bg-[#C9A86B] cursor-pointer"
+                  className="min-h-[40px] inline-flex items-center gap-1.5 rounded-xl bg-[#B8965A] px-3.5 py-1.5 text-xs font-extrabold text-[#25221E] hover:bg-[#C9A86B] cursor-pointer"
                 >
                   <span>Unresolved Conditions ({totalUnresolvedCount})</span>
                   <ArrowUpRight className="h-3.5 w-3.5" />
@@ -1212,7 +1212,7 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
               <button
                 type="button"
                 onClick={() => setMobileKundliOpen((v) => !v)}
-                className="inline-flex min-h-[34px] items-center gap-1.5 rounded-xl border border-[#DED6C8] bg-[#FDFBF7] px-2.5 py-1 text-[11px] font-medium text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
+                className="inline-flex min-h-[34px] items-center gap-1.5 rounded-xl border border-[#DED6C8] bg-[#FDFBF7] px-2.5 py-1 text-[11px] font-bold text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
               >
                 <Compass className="h-3.5 w-3.5 text-[#B8965A]" />
                 <span>{mobileKundliOpen ? 'Hide Kundli' : 'Show Kundli'}</span>
@@ -1226,7 +1226,7 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
             <button
               type="button"
               onClick={() => onNavigateView('yogas', 'qualified-yoga-inventory')}
-              className="text-xs font-medium text-[#2D6A4F] hover:text-[#3D3830] cursor-pointer"
+              className="text-xs font-bold text-[#2D6A4F] hover:text-[#3D3830] cursor-pointer"
             >
               Inspect Independent Yogas ({yogas.length}) →
             </button>
@@ -1317,7 +1317,7 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
                             setSelectedDoshaId(cfgId);
                             onInspectEntity(String(d.entityRef || `config:${cfgId}`));
                           }}
-                          className="min-h-[34px] inline-flex items-center gap-1 rounded-xl border border-[#DED6C8] bg-[#FAF7F2] px-2.5 py-1 text-[11px] font-medium text-[#3D3830] hover:border-[#B8965A] cursor-pointer shrink-0"
+                          className="min-h-[34px] inline-flex items-center gap-1 rounded-xl border border-[#DED6C8] bg-[#FAF7F2] px-2.5 py-1 text-[11px] font-bold text-[#3D3830] hover:border-[#B8965A] cursor-pointer shrink-0"
                         >
                           <span>Lineage</span>
                           <ArrowUpRight className="h-3 w-3 text-[#B8965A]" />
@@ -1376,7 +1376,7 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
                                   e.stopPropagation();
                                   onInspectEntity(participantEntityRef(p));
                                 }}
-                                className="inline-flex items-center gap-1 rounded-lg border border-[#DED6C8] bg-[#FAF7F2] px-2 py-0.5 text-[11px] font-medium text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
+                                className="inline-flex items-center gap-1 rounded-lg border border-[#DED6C8] bg-[#FAF7F2] px-2 py-0.5 text-[11px] font-bold text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
                               >
                                 <span>{name}</span>
                                 {cap && cap.ratio !== null && (
@@ -1618,9 +1618,9 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
                     e.stopPropagation();
                     onInspectEntity(participantEntityRef(p));
                   }}
-                  className="hover:text-[#B8965A] text-[#3D3830] cursor-pointer"
+                  className="font-bold hover:text-[#B8965A] text-[#3D3830] cursor-pointer"
                 >
-                  <span className="font-medium">{name}</span>
+                  <span className="font-bold">{name}</span>
                   {cap && cap.ratio !== null && (
                     <span className="ml-0.5 ci-num tabular-nums text-[10px] text-[#8B8275]">
                       ({cap.ratio.toFixed(2)}×)
@@ -1674,7 +1674,7 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
             <button
               type="button"
               onClick={() => onNavigateView('doshas', 'dosha-inventory')}
-              className="min-h-[40px] inline-flex items-center gap-1.5 rounded-xl border border-[#F4EFE6]/25 bg-[#332E28]/80 px-3.5 py-1.5 text-xs font-medium text-[#F4EFE6] hover:border-[#B8965A] cursor-pointer"
+              className="min-h-[40px] inline-flex items-center gap-1.5 rounded-xl border border-[#F4EFE6]/25 bg-[#332E28]/80 px-3.5 py-1.5 text-xs font-bold text-[#F4EFE6] hover:border-[#B8965A] cursor-pointer"
             >
               <span>Independent Dosha Trace ({doshas.length})</span>
               <ArrowUpRight className="h-3.5 w-3.5 text-[#E28A7E]" />
@@ -1753,7 +1753,7 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
             <button
               type="button"
               onClick={() => setMobileKundliOpen((v) => !v)}
-              className="inline-flex min-h-[34px] items-center gap-1.5 rounded-xl border border-[#DED6C8] bg-[#FDFBF7] px-2.5 py-1 text-[11px] font-medium text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
+              className="inline-flex min-h-[34px] items-center gap-1.5 rounded-xl border border-[#DED6C8] bg-[#FDFBF7] px-2.5 py-1 text-[11px] font-bold text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
             >
               <Compass className="h-3.5 w-3.5 text-[#B8965A]" />
               <span>{mobileKundliOpen ? 'Hide Kundli' : 'Show Kundli'}</span>
@@ -1878,7 +1878,7 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
                           setSelectedConfigId(cfgId);
                           onInspectEntity(String(y.entityRef));
                         }}
-                        className="min-h-[34px] inline-flex items-center gap-1 rounded-xl border border-[#DED6C8] bg-[#FAF7F2] px-2.5 py-1 text-[11px] font-medium text-[#3D3830] hover:border-[#B8965A] cursor-pointer shrink-0"
+                        className="min-h-[34px] inline-flex items-center gap-1 rounded-xl border border-[#DED6C8] bg-[#FAF7F2] px-2.5 py-1 text-[11px] font-bold text-[#3D3830] hover:border-[#B8965A] cursor-pointer shrink-0"
                       >
                         <span>Proof</span>
                         <ArrowUpRight className="h-3 w-3 text-[#B8965A]" />
@@ -1947,7 +1947,7 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
                                 e.stopPropagation();
                                 onInspectEntity(participantEntityRef(p));
                               }}
-                              className="inline-flex items-center gap-1 rounded-lg border border-[#DED6C8] bg-[#FAF7F2] px-2 py-0.5 text-[11px] font-medium text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
+                              className="inline-flex items-center gap-1 rounded-lg border border-[#DED6C8] bg-[#FAF7F2] px-2 py-0.5 text-[11px] font-bold text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
                             >
                               <span>{pName}</span>
                               {cap && cap.ratio !== null && (
@@ -2052,7 +2052,7 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
                   <button
                     type="button"
                     onClick={() => onInspectEntity(String(selectedYoga.entityRef))}
-                    className="min-h-[34px] inline-flex items-center gap-1 rounded-xl border border-[#DED6C8] bg-[#FAF7F2] px-2.5 py-1 text-[11px] font-medium text-[#3D3830] hover:border-[#B8965A] cursor-pointer shrink-0"
+                    className="min-h-[34px] inline-flex items-center gap-1 rounded-xl border border-[#DED6C8] bg-[#FAF7F2] px-2.5 py-1 text-[11px] font-bold text-[#3D3830] hover:border-[#B8965A] cursor-pointer shrink-0"
                   >
                     <span>Inspect Proof</span>
                     <ArrowUpRight className="h-3 w-3 text-[#B8965A]" />

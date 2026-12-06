@@ -481,7 +481,7 @@ const EmbeddedChartExplorerInner: React.FC<InnerProps> = ({
             <Link
               to={fullWorkspaceHref}
               onClick={onClose}
-              className="ci-cq-link-btn inline-flex items-center gap-1 rounded-xl border border-[#3D3830]/15 bg-[#FDFBF7] py-1.5 text-[11px] font-medium text-[#3D3830] hover:border-[#B8965A] hover:bg-[#F1ECE3] transition-colors whitespace-nowrap"
+              className="ci-cq-link-btn inline-flex items-center gap-1 rounded-xl border border-[#3D3830]/15 bg-[#FDFBF7] py-1.5 text-[11px] font-extrabold text-[#3D3830] hover:border-[#B8965A] hover:bg-[#F1ECE3] transition-colors whitespace-nowrap"
             >
               <span className="ci-cq-hide-narrow">Full Workspace</span>
               <span className="ci-cq-only-narrow">Full View</span>
@@ -519,7 +519,7 @@ const EmbeddedChartExplorerInner: React.FC<InnerProps> = ({
                 type="button"
                 disabled={refreshing}
                 onClick={() => void refreshSnapshot()}
-                className="min-h-[32px] inline-flex items-center gap-1.5 rounded-xl border border-[#3D3830]/12 bg-[#FDFBF7] px-2.5 py-1 text-[11px] font-medium text-[#5C5449] hover:text-[#3D3830] disabled:opacity-50 cursor-pointer"
+                className="min-h-[32px] inline-flex items-center gap-1.5 rounded-xl border border-[#3D3830]/12 bg-[#FDFBF7] px-2.5 py-1 text-[11px] font-bold text-[#5C5449] hover:text-[#3D3830] disabled:opacity-50 cursor-pointer"
               >
                 <RefreshCw className={`h-3 w-3 ${refreshing ? 'animate-spin' : ''}`} />
                 <span>Refresh Snapshot</span>
@@ -620,7 +620,7 @@ const EmbeddedChartExplorerInner: React.FC<InnerProps> = ({
                   ? void retrySummary()
                   : void retrySlice(effectiveSliceKey)
               }
-              className="min-h-[38px] rounded-xl bg-[#4A453D] px-3.5 py-1.5 text-xs font-medium text-[#FAF7F2] hover:bg-[#38342E] cursor-pointer"
+              className="min-h-[38px] rounded-xl bg-[#4A453D] px-3.5 py-1.5 text-xs font-extrabold text-[#FAF7F2] hover:bg-[#38342E] cursor-pointer"
             >
               Retry
             </button>

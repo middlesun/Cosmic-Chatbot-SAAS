@@ -135,12 +135,12 @@ const MultiClockSwimlane: React.FC<MultiClockSwimlaneProps> = ({
             >
               <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs min-w-0">
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
-                  <span className="text-[10px] uppercase tracking-wider text-[#B8965A] shrink-0">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-[#B8965A] shrink-0">
                     {track.clockName}
                   </span>
-                  <span className="font-medium text-[#F4EFE6] break-words">{track.activeLabel}</span>
+                  <span className="font-bold text-[#F4EFE6] break-words">{track.activeLabel}</span>
                 </div>
-                <span className="ci-num tabular-nums text-[11px] text-[#F4EFE6]/75 shrink-0">
+                <span className="ci-num tabular-nums text-[11px] font-semibold text-[#F4EFE6]/75 shrink-0">
                   {track.startIso
                     ? `${track.startIso.slice(0, 10)} → ${track.endIso?.slice(0, 10) || '—'}`
                     : pct !== null

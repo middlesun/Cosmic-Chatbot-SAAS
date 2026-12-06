@@ -394,7 +394,7 @@ const MyWorkspacesModal: React.FC = () => {
                   type="button"
                   disabled={savingWorkspace}
                   onClick={() => void handleConfirmOverwrite(activeSavedRecord)}
-                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-[#2D6A4F]/35 bg-[#2D6A4F]/10 px-3 py-1.5 text-xs font-semibold text-[#2D6A4F] hover:bg-[#2D6A4F]/15 disabled:opacity-50 cursor-pointer"
+                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-[#2D6A4F]/35 bg-[#2D6A4F]/10 px-3 py-1.5 text-xs font-extrabold text-[#2D6A4F] hover:bg-[#2D6A4F]/15 disabled:opacity-50 cursor-pointer"
                 >
                   <Save className="h-3.5 w-3.5" />
                   <span>Save Changes</span>
@@ -425,7 +425,7 @@ const MyWorkspacesModal: React.FC = () => {
                     setActiveTab('saved');
                     setShowCreateForm((prev) => !prev);
                   }}
-                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl bg-[#4A453D] px-3.5 py-1.5 text-xs font-semibold text-[#FAF7F2] hover:bg-[#38342E] disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
+                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl bg-[#4A453D] px-3.5 py-1.5 text-xs font-extrabold text-[#FAF7F2] hover:bg-[#38342E] disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
                 >
                   {isPreviewMode ? (
                     <Lock className="h-3.5 w-3.5" />
@@ -492,14 +492,14 @@ const MyWorkspacesModal: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setShowCreateForm(false)}
-                    className="min-h-[34px] rounded-xl border border-[#DED6C8] bg-[#FDFBF7] px-3 text-xs font-medium text-[#5C5449] hover:text-[#3D3830] cursor-pointer"
+                    className="min-h-[34px] rounded-xl border border-[#DED6C8] bg-[#FDFBF7] px-3 text-xs font-semibold text-[#5C5449] hover:text-[#3D3830] cursor-pointer"
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
                     disabled={savingWorkspace || isAtLimit || !newName.trim()}
-                    className="inline-flex min-h-[34px] items-center gap-1.5 rounded-xl bg-[#4A453D] px-3.5 text-xs font-semibold text-[#FAF7F2] hover:bg-[#38342E] disabled:opacity-45 cursor-pointer"
+                    className="inline-flex min-h-[34px] items-center gap-1.5 rounded-xl bg-[#4A453D] px-3.5 text-xs font-extrabold text-[#FAF7F2] hover:bg-[#38342E] disabled:opacity-45 cursor-pointer"
                   >
                     <Check className="h-3.5 w-3.5" />
                     <span>{savingWorkspace ? 'Saving…' : 'Save Workspace'}</span>
@@ -538,7 +538,7 @@ const MyWorkspacesModal: React.FC = () => {
                     closeWorkspacesModal();
                     navigate('/app/login');
                   }}
-                  className="rounded-xl bg-[#4A453D] px-3 py-1.5 text-[11px] font-semibold text-[#FAF7F2] hover:bg-[#38342E] cursor-pointer whitespace-nowrap"
+                  className="rounded-xl bg-[#4A453D] px-3 py-1.5 text-[11px] font-extrabold text-[#FAF7F2] hover:bg-[#38342E] cursor-pointer whitespace-nowrap"
                 >
                   Sign In
                 </button>
@@ -595,6 +595,7 @@ const MyWorkspacesModal: React.FC = () => {
                     surface="elevated"
                     size="sm"
                     align="right"
+                    boldTrigger
                   />
                 </div>
                 <Tooltip content="Reload saved workspaces" placement="bottom">
@@ -623,6 +624,7 @@ const MyWorkspacesModal: React.FC = () => {
                   surface="elevated"
                   size="sm"
                   align="right"
+                  boldTrigger
                 />
               </div>
             )}
@@ -649,7 +651,7 @@ const MyWorkspacesModal: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setActiveTab('presets')}
-                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#DED6C8] bg-[#FAF7F2] px-4 text-xs font-semibold text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
+                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#DED6C8] bg-[#FAF7F2] px-4 text-xs font-bold text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
                   >
                     <Compass className="h-3.5 w-3.5 text-[#B8965A]" />
                     <span>Browse Presets</span>
@@ -660,7 +662,7 @@ const MyWorkspacesModal: React.FC = () => {
                       closeWorkspacesModal();
                       navigate('/app/login');
                     }}
-                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#4A453D] px-4 text-xs font-semibold text-[#FAF7F2] hover:bg-[#38342E] cursor-pointer"
+                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#4A453D] px-4 text-xs font-extrabold text-[#FAF7F2] hover:bg-[#38342E] cursor-pointer"
                   >
                     <span>Login to Save</span>
                   </button>
@@ -677,7 +679,7 @@ const MyWorkspacesModal: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => void loadSavedWorkspaces()}
-                  className="rounded-xl border border-[#DED6C8] bg-[#FAF7F2] px-3 py-1.5 text-xs font-medium text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
+                  className="rounded-xl border border-[#DED6C8] bg-[#FAF7F2] px-3 py-1.5 text-xs font-bold text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
                 >
                   Retry
                 </button>
@@ -699,7 +701,7 @@ const MyWorkspacesModal: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setShowCreateForm(true)}
-                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#4A453D] px-4 text-xs font-semibold text-[#FAF7F2] hover:bg-[#38342E] cursor-pointer"
+                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#4A453D] px-4 text-xs font-extrabold text-[#FAF7F2] hover:bg-[#38342E] cursor-pointer"
                   >
                     <Plus className="h-3.5 w-3.5" />
                     <span>Save Current Layout</span>
@@ -707,7 +709,7 @@ const MyWorkspacesModal: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setActiveTab('presets')}
-                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#DED6C8] bg-[#FAF7F2] px-4 text-xs font-semibold text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
+                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#DED6C8] bg-[#FAF7F2] px-4 text-xs font-bold text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
                   >
                     <span>Start from a Preset</span>
                   </button>
@@ -756,7 +758,7 @@ const MyWorkspacesModal: React.FC = () => {
                           <button
                             type="button"
                             onClick={() => setRenamingId(null)}
-                            className="rounded-lg border border-[#DED6C8] px-2.5 py-1 text-xs text-[#5C5449] hover:text-[#3D3830] cursor-pointer"
+                            className="rounded-lg border border-[#DED6C8] px-2.5 py-1 text-xs font-semibold text-[#5C5449] hover:text-[#3D3830] cursor-pointer"
                           >
                             Cancel
                           </button>
@@ -764,7 +766,7 @@ const MyWorkspacesModal: React.FC = () => {
                             type="button"
                             disabled={savingWorkspace || !renameName.trim()}
                             onClick={() => void handleSaveRename(ws.id)}
-                            className="rounded-lg bg-[#4A453D] px-3 py-1 text-xs font-semibold text-[#FAF7F2] hover:bg-[#38342E] disabled:opacity-45 cursor-pointer"
+                            className="rounded-lg bg-[#4A453D] px-3 py-1 text-xs font-bold text-[#FAF7F2] hover:bg-[#38342E] disabled:opacity-45 cursor-pointer"
                           >
                             Save Name
                           </button>
@@ -813,14 +815,14 @@ const MyWorkspacesModal: React.FC = () => {
                                 type="button"
                                 disabled={savingWorkspace}
                                 onClick={() => void handleConfirmDelete(ws)}
-                                className="rounded-lg bg-[#7A3E36] px-2.5 py-1 text-[11px] font-semibold text-[#FAF7F2] hover:bg-[#612F29] cursor-pointer"
+                                className="rounded-lg bg-[#7A3E36] px-2.5 py-1 text-[11px] font-bold text-[#FAF7F2] hover:bg-[#612F29] cursor-pointer"
                               >
                                 Confirm
                               </button>
                               <button
                                 type="button"
                                 onClick={() => setConfirmDeleteId(null)}
-                                className="rounded-lg border border-[#DED6C8] bg-[#FDFBF7] px-2 py-1 text-[11px] text-[#5C5449] cursor-pointer"
+                                className="rounded-lg border border-[#DED6C8] bg-[#FDFBF7] px-2 py-1 text-[11px] font-semibold text-[#5C5449] cursor-pointer"
                               >
                                 Cancel
                               </button>
@@ -834,14 +836,14 @@ const MyWorkspacesModal: React.FC = () => {
                                 type="button"
                                 disabled={savingWorkspace}
                                 onClick={() => void handleConfirmOverwrite(ws)}
-                                className="rounded-lg bg-[#4A453D] px-2.5 py-1 text-[11px] font-semibold text-[#FAF7F2] hover:bg-[#38342E] cursor-pointer"
+                                className="rounded-lg bg-[#4A453D] px-2.5 py-1 text-[11px] font-bold text-[#FAF7F2] hover:bg-[#38342E] cursor-pointer"
                               >
                                 Update
                               </button>
                               <button
                                 type="button"
                                 onClick={() => setConfirmOverwriteId(null)}
-                                className="rounded-lg border border-[#DED6C8] bg-[#FDFBF7] px-2 py-1 text-[11px] text-[#5C5449] cursor-pointer"
+                                className="rounded-lg border border-[#DED6C8] bg-[#FDFBF7] px-2 py-1 text-[11px] font-semibold text-[#5C5449] cursor-pointer"
                               >
                                 Cancel
                               </button>
@@ -854,7 +856,7 @@ const MyWorkspacesModal: React.FC = () => {
                                   loadSavedWorkspace(ws.id);
                                   closeWorkspacesModal();
                                 }}
-                                className="inline-flex min-h-[34px] items-center gap-1 rounded-xl bg-[#4A453D] px-3 text-xs font-semibold text-[#FAF7F2] hover:bg-[#38342E] cursor-pointer"
+                                className="inline-flex min-h-[34px] items-center gap-1 rounded-xl bg-[#4A453D] px-3 text-xs font-extrabold text-[#FAF7F2] hover:bg-[#38342E] cursor-pointer"
                               >
                                 <span>Load</span>
                               </button>
@@ -868,7 +870,7 @@ const MyWorkspacesModal: React.FC = () => {
                                     setConfirmDeleteId(null);
                                   }}
                                   aria-label={`Update ${ws.name} with current layout`}
-                                  className="inline-flex h-[34px] items-center gap-1 rounded-xl border border-[#DED6C8] bg-[#FAF7F2] px-2.5 text-[11px] font-medium text-[#5C5449] hover:border-[#B8965A] hover:text-[#3D3830] cursor-pointer"
+                                  className="inline-flex h-[34px] items-center gap-1 rounded-xl border border-[#DED6C8] bg-[#FAF7F2] px-2.5 text-[11px] font-bold text-[#5C5449] hover:border-[#B8965A] hover:text-[#3D3830] cursor-pointer"
                                 >
                                   <Save className="h-3.5 w-3.5" />
                                   <span className="ci-cq-show-360">Update</span>
@@ -974,7 +976,7 @@ const MyWorkspacesModal: React.FC = () => {
                           applyWorkspacePreset(preset.id);
                           closeWorkspacesModal();
                         }}
-                        className="flex-1 min-h-[36px] inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#4A453D] px-3 text-xs font-semibold text-[#FAF7F2] hover:bg-[#38342E] cursor-pointer"
+                        className="flex-1 min-h-[36px] inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#4A453D] px-3 text-xs font-extrabold text-[#FAF7F2] hover:bg-[#38342E] cursor-pointer"
                       >
                         <span>Load Preset</span>
                       </button>
@@ -993,7 +995,7 @@ const MyWorkspacesModal: React.FC = () => {
                           type="button"
                           disabled={!isPreviewMode && (savingWorkspace || isAtLimit)}
                           onClick={() => void handleSavePresetCopy(preset)}
-                          className="min-h-[36px] inline-flex items-center gap-1 rounded-xl border border-[#DED6C8] bg-[#FAF7F2] px-3 text-xs font-medium text-[#5C5449] hover:border-[#B8965A] hover:text-[#3D3830] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                          className="min-h-[36px] inline-flex items-center gap-1 rounded-xl border border-[#DED6C8] bg-[#FAF7F2] px-3 text-xs font-bold text-[#5C5449] hover:border-[#B8965A] hover:text-[#3D3830] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
                         >
                           <Copy className="h-3.5 w-3.5" />
                           <span>Save Copy</span>

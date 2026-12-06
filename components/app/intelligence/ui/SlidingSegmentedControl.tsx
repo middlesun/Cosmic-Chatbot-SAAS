@@ -334,13 +334,13 @@ export const SlidingSegmentedControl: React.FC<SlidingSegmentedControlProps> = (
             <span className="inline-grid items-center justify-items-center">
               <span
                 aria-hidden="true"
-                className="col-start-1 row-start-1 invisible font-bold select-none pointer-events-none"
+                className="col-start-1 row-start-1 invisible font-extrabold select-none pointer-events-none"
               >
                 {item.label}
               </span>
               <span
                 className={`col-start-1 row-start-1 truncate ${
-                  isActive ? 'font-bold' : 'font-medium'
+                  isActive ? 'font-extrabold' : 'font-bold'
                 }`}
               >
                 {item.label}

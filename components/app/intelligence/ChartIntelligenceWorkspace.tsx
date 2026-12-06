@@ -349,7 +349,7 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
               <button
                 type="button"
                 onClick={() => void retrySlice(sliceKey)}
-                className="rounded-lg border border-[#DED6C8] bg-[#FDFBF7] px-2.5 py-1 text-[11px] font-medium text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
+                className="rounded-lg border border-[#DED6C8] bg-[#FDFBF7] px-2.5 py-1 text-[11px] font-semibold text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
               >
                 Retry Panel
               </button>
@@ -460,7 +460,7 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
                         }
                         navigate(`/app/chat?${query.toString()}`);
                       }}
-                      className="min-h-[34px] inline-flex items-center gap-1.5 rounded-xl border border-[#3D3830]/15 bg-[#FDFBF7] px-3 py-1.5 text-[11px] font-medium text-[#3D3830] hover:border-[#B8965A] hover:bg-[#F1ECE3] transition-colors cursor-pointer"
+                      className="min-h-[34px] inline-flex items-center gap-1.5 rounded-xl border border-[#3D3830]/15 bg-[#FDFBF7] px-3 py-1.5 text-[11px] font-extrabold text-[#3D3830] hover:border-[#B8965A] hover:bg-[#F1ECE3] transition-colors cursor-pointer"
                     >
                       <MessageSquare className="h-3.5 w-3.5 text-[#B8965A]" />
                       <span>Ask in Chat</span>
@@ -495,7 +495,7 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
               <button
                 type="button"
                 onClick={() => void retrySummary()}
-                className="rounded-lg border border-[#A65349]/30 bg-[#FDFBF7] px-2.5 py-1 text-[11px] font-medium text-[#A65349] hover:bg-[#EBE5DA] transition-colors cursor-pointer"
+                className="rounded-lg border border-[#A65349]/30 bg-[#FDFBF7] px-2.5 py-1 text-[11px] font-bold text-[#A65349] hover:bg-[#EBE5DA] transition-colors cursor-pointer"
               >
                 Retry Summary
               </button>
@@ -525,7 +525,7 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
                 <button
                   type="button"
                   onClick={handleRetryActiveView}
-                  className="rounded-xl bg-[#25221E] px-4 py-2 text-xs font-medium text-[#FAF7F2] hover:bg-[#332E28] transition-colors cursor-pointer"
+                  className="rounded-xl bg-[#25221E] px-4 py-2 text-xs font-extrabold text-[#FAF7F2] hover:bg-[#332E28] transition-colors cursor-pointer"
                 >
                   Retry
                 </button>
@@ -543,7 +543,7 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
               <button
                 type="button"
                 onClick={() => navigate('/app/profiles')}
-                className="rounded-xl bg-[#25221E] px-4 py-2 text-xs font-medium text-[#FAF7F2] hover:bg-[#332E28] transition-colors cursor-pointer"
+                className="rounded-xl bg-[#25221E] px-4 py-2 text-xs font-extrabold text-[#FAF7F2] hover:bg-[#332E28] transition-colors cursor-pointer"
               >
                 Open Profiles
               </button>

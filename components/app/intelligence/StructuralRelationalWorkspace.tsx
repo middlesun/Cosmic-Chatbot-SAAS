@@ -342,7 +342,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
           <button
             type="button"
             onClick={() => setMobileKundliOpen((v) => !v)}
-            className="inline-flex min-h-[34px] items-center gap-1.5 rounded-xl border border-[#DED6C8] bg-[#FDFBF7] px-2.5 py-1 text-[11px] font-medium text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
+            className="inline-flex min-h-[34px] items-center gap-1.5 rounded-xl border border-[#DED6C8] bg-[#FDFBF7] px-2.5 py-1 text-[11px] font-bold text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
           >
             <Compass className="h-3.5 w-3.5 text-[#B8965A]" />
             <span>{mobileKundliOpen ? 'Hide Kundli' : 'Show Kundli'}</span>
@@ -640,7 +640,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
               <button
                 type="button"
                 onClick={() => onNavigateView('structural', 'criticality-bottlenecks')}
-                className="min-h-[40px] inline-flex items-center gap-1.5 rounded-xl border border-[#B8965A]/55 bg-[#332E28]/85 px-3.5 py-1.5 text-xs font-medium text-[#F4EFE6] hover:border-[#B8965A] hover:bg-[#332E28] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                className="min-h-[40px] inline-flex items-center gap-1.5 rounded-xl border border-[#B8965A]/55 bg-[#332E28]/85 px-3.5 py-1.5 text-xs font-bold text-[#F4EFE6] hover:border-[#B8965A] hover:bg-[#332E28] transition-colors cursor-pointer whitespace-nowrap shrink-0"
               >
                 <span>Bottlenecks &amp; Backup Routes ({bottlenecks.length})</span>
                 <ArrowUpRight className="h-3.5 w-3.5 text-[#B8965A]" />
@@ -798,7 +798,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
                                 setLockedKundliPlanet(lbl);
                                 onInspectEntity(normalizeEntityRef(m));
                               }}
-                              className="min-h-[36px] rounded-lg border border-[#DED6C8] bg-[#FAF7F2] px-2.5 py-1 font-medium text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
+                              className="min-h-[36px] rounded-lg border border-[#DED6C8] bg-[#FAF7F2] px-2.5 py-1 font-bold text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
                             >
                               {lbl} ↗
                             </button>
@@ -896,7 +896,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
                                   className="w-full text-left space-y-1 group cursor-pointer"
                                 >
                                   <div className="flex items-center justify-between text-xs">
-                                    <span className="font-medium text-[#3D3830] group-hover:text-[#B8965A]">
+                                    <span className="font-bold text-[#3D3830] group-hover:text-[#B8965A]">
                                       {lbl}
                                     </span>
                                     <span className="ci-num tabular-nums text-[#8B8275]">
@@ -922,7 +922,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
                                   key={hub}
                                   type="button"
                                   onClick={() => onInspectEntity(normalizeEntityRef(hub))}
-                                  className="rounded-lg border border-[#DED6C8] bg-[#FAF7F2] px-2 py-0.5 font-medium text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
+                                  className="rounded-lg border border-[#DED6C8] bg-[#FAF7F2] px-2 py-0.5 font-bold text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
                                 >
                                   {cleanEntityLabel(hub)} ↗
                                 </button>
@@ -984,7 +984,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
                                   key={ent}
                                   type="button"
                                   onClick={() => onInspectEntity(normalizeEntityRef(ent))}
-                                  className="min-h-[34px] rounded-lg border border-[#DED6C8] bg-[#FAF7F2] px-2.5 py-1 font-medium text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
+                                  className="min-h-[34px] rounded-lg border border-[#DED6C8] bg-[#FAF7F2] px-2.5 py-1 font-bold text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
                                 >
                                   {cleanEntityLabel(ent)} ↗
                                 </button>
@@ -1062,7 +1062,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
                                     <button
                                       type="button"
                                       onClick={() => onInspectEntity(`planet:${pl}`)}
-                                      className="hover:text-[#B8965A] underline decoration-[#DED6C8] cursor-pointer"
+                                      className="font-semibold hover:text-[#B8965A] underline decoration-[#DED6C8] cursor-pointer"
                                     >
                                       {pl}
                                     </button>
@@ -1227,7 +1227,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
                               setLockedKundliPlanet(String(p.planet));
                               onInspectEntity(String(p.entityRef));
                             }}
-                            className="ci-display text-[15px] font-semibold text-[#3D3830] hover:text-[#B8965A] cursor-pointer"
+                            className="ci-display text-[15px] font-bold text-[#3D3830] hover:text-[#B8965A] cursor-pointer"
                           >
                             {String(p.planet)} ↗
                           </button>
@@ -1542,7 +1542,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
                             normalizeEntityRef(bn.limitingNodeEntityId || bn.targetEntityId)
                           );
                         }}
-                        className="min-h-[38px] shrink-0 rounded-lg border border-[#DED6C8] bg-[#FAF7F2] px-3 py-1.5 font-medium text-[#3D3830] hover:border-[#9E4438] cursor-pointer"
+                        className="min-h-[38px] shrink-0 rounded-lg border border-[#DED6C8] bg-[#FAF7F2] px-3 py-1.5 font-bold text-[#3D3830] hover:border-[#9E4438] cursor-pointer"
                       >
                         Inspect ↗
                       </button>
@@ -1623,7 +1623,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
                                     setLockedKundliPlanet(cleanEntityLabel(hop));
                                     onInspectEntity(normalizeEntityRef(hop));
                                   }}
-                                  className="font-medium text-[#3D3830] hover:text-[#B8965A] cursor-pointer"
+                                  className="font-bold text-[#3D3830] hover:text-[#B8965A] cursor-pointer"
                                 >
                                   {cleanEntityLabel(hop)}
                                 </button>
@@ -2107,7 +2107,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
                     setLockedKundliPlanet(selectedPlanetPair.source);
                     onInspectEntity(`planet:${selectedPlanetPair.source}`);
                   }}
-                  className="min-h-[38px] rounded-xl border border-[#F4EFE6]/25 px-3 py-1 font-medium text-[#F4EFE6] hover:border-[#B8965A] cursor-pointer"
+                  className="min-h-[38px] rounded-xl border border-[#F4EFE6]/25 px-3 py-1 font-bold text-[#F4EFE6] hover:border-[#B8965A] cursor-pointer"
                 >
                   Inspect {selectedPlanetPair.source} ↗
                 </button>
@@ -2117,7 +2117,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
                     setLockedKundliPlanet(selectedPlanetPair.target);
                     onInspectEntity(`planet:${selectedPlanetPair.target}`);
                   }}
-                  className="min-h-[38px] rounded-xl bg-[#B8965A] px-3 py-1 font-semibold text-[#25221E] hover:bg-[#C9A86B] cursor-pointer"
+                  className="min-h-[38px] rounded-xl bg-[#B8965A] px-3 py-1 font-extrabold text-[#25221E] hover:bg-[#C9A86B] cursor-pointer"
                 >
                   Inspect {selectedPlanetPair.target} ↗
                 </button>
@@ -2502,10 +2502,10 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
             <button
               type="button"
               onClick={() => setShowAspectOverlay((v) => !v)}
-              className={`min-h-[38px] rounded-xl border px-3 py-1 font-medium cursor-pointer transition-colors ${
+              className={`min-h-[38px] rounded-xl border px-3 py-1 cursor-pointer transition-colors ${
                 showAspectOverlay
-                  ? 'border-[#718B9B] bg-[#718B9B]/15 text-[#3D3830]'
-                  : 'border-[#DED6C8] bg-[#FDFBF7] text-[#5C5449] hover:border-[#B8965A]'
+                  ? 'border-[#718B9B] bg-[#718B9B]/15 font-extrabold text-[#3D3830]'
+                  : 'border-[#DED6C8] bg-[#FDFBF7] font-bold text-[#5C5449] hover:border-[#B8965A]'
               }`}
             >
               {showAspectOverlay ? '✓ Graha Drishti Overlay' : '+ Overlay Drishti Aspects'}
@@ -2513,10 +2513,10 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
             <button
               type="button"
               onClick={() => setShowStellarOverlay((v) => !v)}
-              className={`min-h-[38px] rounded-xl border px-3 py-1 font-medium cursor-pointer transition-colors ${
+              className={`min-h-[38px] rounded-xl border px-3 py-1 cursor-pointer transition-colors ${
                 showStellarOverlay
-                  ? 'border-[#B8965A] bg-[#B8965A]/15 text-[#3D3830]'
-                  : 'border-[#DED6C8] bg-[#FDFBF7] text-[#5C5449] hover:border-[#B8965A]'
+                  ? 'border-[#B8965A] bg-[#B8965A]/15 font-extrabold text-[#3D3830]'
+                  : 'border-[#DED6C8] bg-[#FDFBF7] font-bold text-[#5C5449] hover:border-[#B8965A]'
               }`}
             >
               {showStellarOverlay ? '✓ Stellar Lord Overlay' : '+ Overlay Stellar Lords'}
@@ -2827,9 +2827,9 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
                           setLockedKundliHouse(Number(tc.houseNumber));
                           onInspectEntity(`house:${String(tc.houseNumber)}`);
                         }}
-                        className="min-h-[36px] inline-flex items-center gap-1.5 rounded-xl border border-[#F4EFE6]/20 bg-[#332E28]/80 px-3 py-1 text-xs font-medium text-[#F4EFE6] hover:border-[#B8965A] cursor-pointer"
+                        className="min-h-[36px] inline-flex items-center gap-1.5 rounded-xl border border-[#F4EFE6]/20 bg-[#332E28]/80 px-3 py-1 text-xs font-bold text-[#F4EFE6] hover:border-[#B8965A] cursor-pointer"
                       >
-                        <span className="ci-num tabular-nums font-semibold text-[#B8965A]">
+                        <span className="ci-num tabular-nums font-bold text-[#B8965A]">
                           H{String(tc.houseNumber)}
                         </span>
                         <span className="text-[#F4EFE6]/75 ci-num tabular-nums">
@@ -2864,14 +2864,14 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
                   <button
                     type="button"
                     onClick={() => onInspectEntity(`house:${String(selectedHimEdge.fromHouse)}`)}
-                    className="min-h-[36px] rounded-lg border border-[#DED6C8] bg-[#FAF7F2] px-3 py-1 font-medium text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
+                    className="min-h-[36px] rounded-lg border border-[#DED6C8] bg-[#FAF7F2] px-3 py-1 font-bold text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
                   >
                     Inspect H{String(selectedHimEdge.fromHouse)} ↗
                   </button>
                   <button
                     type="button"
                     onClick={() => onInspectEntity(`house:${String(selectedHimEdge.toHouse)}`)}
-                    className="min-h-[36px] rounded-lg border border-[#DED6C8] bg-[#FAF7F2] px-3 py-1 font-medium text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
+                    className="min-h-[36px] rounded-lg border border-[#DED6C8] bg-[#FAF7F2] px-3 py-1 font-bold text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
                   >
                     Inspect H{String(selectedHimEdge.toHouse)} ↗
                   </button>
@@ -2957,7 +2957,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
               <button
                 type="button"
                 onClick={() => onInspectEntity(`planet:${String(activeFpDetail.planet)}`)}
-                className="min-h-[36px] inline-flex items-center gap-1 rounded-lg border border-[#DED6C8] bg-[#FDFBF7] px-3 py-1 font-medium text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
+                className="min-h-[36px] inline-flex items-center gap-1 rounded-lg border border-[#DED6C8] bg-[#FDFBF7] px-3 py-1 font-bold text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
               >
                 <span>Inspect {String(activeFpDetail.planet)}</span>
                 <ArrowUpRight className="h-3.5 w-3.5 text-[#B8965A]" />
@@ -3002,7 +3002,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
             <button
               type="button"
               onClick={() => onNavigateView('structural', 'criticality-bottlenecks')}
-              className="font-medium text-[#8B6D34] hover:text-[#3D3830] cursor-pointer shrink-0"
+              className="font-bold text-[#8B6D34] hover:text-[#3D3830] cursor-pointer shrink-0"
             >
               Inspect Bottlenecks →
             </button>

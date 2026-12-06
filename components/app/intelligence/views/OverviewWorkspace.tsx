@@ -81,7 +81,7 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
       <button
         type="button"
         onClick={() => onNavigateView('birth-chart', 'birth-chart-full')}
-        className="inline-flex min-h-[32px] items-center gap-1.5 rounded-full border border-[#DED6C8] bg-[#FDFBF7] px-3 py-1 text-[11.5px] font-semibold text-[#302E29] hover:border-[#B8965A] hover:bg-[#F1ECE3] transition-colors motion-reduce:transition-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A]"
+        className="inline-flex min-h-[32px] items-center gap-1.5 rounded-full border border-[#DED6C8] bg-[#FDFBF7] px-3 py-1 text-[11.5px] font-bold text-[#302E29] hover:border-[#B8965A] hover:bg-[#F1ECE3] transition-colors motion-reduce:transition-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A]"
       >
         <svg
           viewBox="0 0 24 24"
@@ -303,7 +303,7 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
                   Observatory Anchor · {bridge?.ayanamsa || 'Lahiri'} Sidereal
                 </p>
                 <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
-                  <h2 className="ci-serif-display ci-cq-title-xl tracking-tight font-semibold text-[#F4EFE6] group-hover:text-[#B8965A] transition-[color] duration-150">
+                  <h2 className="ci-serif-display ci-cq-title-xl tracking-tight font-bold text-[#F4EFE6] group-hover:text-[#B8965A] transition-[color] duration-150">
                     {formatShortSign(asc.sign)} Lagna
                   </h2>
                   <span className="ci-num text-xs text-[#F4EFE6]/80">
@@ -319,7 +319,7 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
                   <strong className="text-[#F4EFE6] font-semibold">
                     {String(asc.lagnesh || '—')}
                   </strong>{' '}
-                  <span className="text-[#B8965A] ml-1 inline-flex items-center gap-0.5">
+                  <span className="font-bold text-[#B8965A] ml-1 inline-flex items-center gap-0.5">
                     Inspect Ascendant <ArrowUpRight className="h-3 w-3" />
                   </span>
                 </p>
@@ -328,7 +328,7 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
               <button
                 type="button"
                 onClick={() => onNavigateView('ascendant', 'ascendant-profile')}
-                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#F4EFE6]/15 bg-[#FAF7F2]/[0.06] px-3 py-1.5 text-xs font-medium text-[#F4EFE6] hover:border-[#B8965A] transition-[border-color] duration-150 cursor-pointer whitespace-nowrap shrink-0"
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#F4EFE6]/15 bg-[#FAF7F2]/[0.06] px-3 py-1.5 text-xs font-bold text-[#F4EFE6] hover:border-[#B8965A] transition-[border-color] duration-150 cursor-pointer whitespace-nowrap shrink-0"
               >
                 <span>Ascendant &amp; Lagnesh</span>
                 <ArrowUpRight className="h-3.5 w-3.5 text-[#B8965A]" />
@@ -344,13 +344,13 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
                 className="min-h-[44px] rounded-2xl border border-[#F4EFE6]/10 bg-[#FAF7F2]/[0.05] px-3.5 py-2.5 text-left hover:border-[#B8965A]/55 transition-[border-color] duration-150 cursor-pointer space-y-1"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[10.5px] font-semibold uppercase tracking-wider text-[#B8965A]">
+                  <span className="text-[10.5px] font-bold uppercase tracking-wider text-[#B8965A]">
                     ☉ Surya
                   </span>
                   <ArrowUpRight className="h-3 w-3 text-[#F4EFE6]/45 shrink-0" />
                 </div>
                 <div className="flex items-baseline justify-between gap-1.5">
-                  <span className="ci-display text-lg font-semibold text-[#F4EFE6]">
+                  <span className="ci-display text-lg font-bold text-[#F4EFE6]">
                     {formatShortSign(sun.sign)}
                   </span>
                   <span className="ci-num text-[10.5px] text-[#F4EFE6]/72">
@@ -369,13 +369,13 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
                 className="min-h-[44px] rounded-2xl border border-[#F4EFE6]/10 bg-[#FAF7F2]/[0.05] px-3.5 py-2.5 text-left hover:border-[#B8965A]/55 transition-[border-color] duration-150 cursor-pointer space-y-1"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[10.5px] font-semibold uppercase tracking-wider text-[#B8965A]">
+                  <span className="text-[10.5px] font-bold uppercase tracking-wider text-[#B8965A]">
                     ☽ Chandra
                   </span>
                   <ArrowUpRight className="h-3 w-3 text-[#F4EFE6]/45 shrink-0" />
                 </div>
                 <div className="flex items-baseline justify-between gap-1.5">
-                  <span className="ci-display text-lg font-semibold text-[#F4EFE6]">
+                  <span className="ci-display text-lg font-bold text-[#F4EFE6]">
                     {formatShortSign(moon.sign)}
                   </span>
                   <span className="ci-num text-[10.5px] text-[#F4EFE6]/72">
@@ -397,7 +397,7 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
                   <button
                     type="button"
                     onClick={() => onNavigateView('timing', 'current-period-overview')}
-                    className="text-[10.5px] font-medium text-[#B8965A] hover:text-[#F4EFE6] cursor-pointer whitespace-nowrap"
+                    className="text-[10.5px] font-bold text-[#B8965A] hover:text-[#F4EFE6] cursor-pointer whitespace-nowrap"
                   >
                     Timeline →
                   </button>
@@ -411,7 +411,7 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
                   }
                   className="text-left group cursor-pointer space-y-1.5"
                 >
-                  <p className="ci-display text-[17px] font-semibold text-[#F4EFE6] group-hover:text-[#B8965A] transition-[color] duration-150 truncate">
+                  <p className="ci-display text-[17px] font-bold text-[#F4EFE6] group-hover:text-[#B8965A] transition-[color] duration-150 truncate">
                     {String(stack.mahadasha || primaryDasha?.activeLabel || '—')} ·{' '}
                     {String(stack.antardasha || secondaryDasha?.activeLabel || '—')}
                     {(stack.pratyantardasha || thirdDasha?.activeLabel) &&
@@ -450,7 +450,7 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
               className="min-h-[54px] bg-[#2A2622] px-3 py-2.5 text-left hover:bg-[#332E29] transition-[background-color] duration-150 cursor-pointer flex items-center justify-between gap-1.5 min-w-0"
             >
               <div>
-                <p className="text-[9.5px] uppercase tracking-wider text-[#F4EFE6]/60">
+                <p className="text-[9.5px] font-semibold uppercase tracking-wider text-[#F4EFE6]/60">
                   Qualified Yogas
                 </p>
                 <p className="ci-num text-lg font-bold text-[#82A58A]">
@@ -466,7 +466,7 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
               className="min-h-[54px] bg-[#2A2622] px-3 py-2.5 text-left hover:bg-[#332E29] transition-[background-color] duration-150 cursor-pointer flex items-center justify-between gap-1.5 min-w-0"
             >
               <div className="min-w-0">
-                <p className="text-[9.5px] uppercase tracking-wider text-[#F4EFE6]/60 truncate">
+                <p className="text-[9.5px] font-semibold uppercase tracking-wider text-[#F4EFE6]/60 truncate">
                   Dosha / Friction
                 </p>
                 <p className="ci-num text-lg font-bold text-[#C47C6E]">
@@ -482,7 +482,7 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
               className="min-h-[54px] bg-[#2A2622] px-3 py-2.5 text-left hover:bg-[#332E29] transition-[background-color] duration-150 cursor-pointer flex items-center justify-between gap-1.5 min-w-0"
             >
               <div className="min-w-0">
-                <p className="text-[9.5px] uppercase tracking-wider text-[#F4EFE6]/60 truncate">
+                <p className="text-[9.5px] font-semibold uppercase tracking-wider text-[#F4EFE6]/60 truncate">
                   Peak SAV · Robust
                 </p>
                 <p className="ci-num text-lg font-bold text-[#F4EFE6] truncate">
@@ -500,7 +500,7 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
               className="min-h-[54px] bg-[#2A2622] px-3 py-2.5 text-left hover:bg-[#332E29] transition-[background-color] duration-150 cursor-pointer flex items-center justify-between gap-1.5 min-w-0"
             >
               <div className="min-w-0">
-                <p className="text-[9.5px] uppercase tracking-wider text-[#F4EFE6]/60 truncate">
+                <p className="text-[9.5px] font-semibold uppercase tracking-wider text-[#F4EFE6]/60 truncate">
                   Top Capacity
                 </p>
                 <p className="ci-num text-[15px] font-bold text-[#B8965A] truncate">
@@ -540,7 +540,7 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
                 <button
                   type="button"
                   onClick={() => onNavigateView('planets', 'planet-by-planet-explorer')}
-                  className="text-xs font-medium text-[#8B6D34] hover:text-[#3D3830] cursor-pointer shrink-0"
+                  className="text-xs font-bold text-[#8B6D34] hover:text-[#3D3830] cursor-pointer shrink-0"
                 >
                   Planet Explorer →
                 </button>
@@ -564,7 +564,7 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
               <button
                 type="button"
                 onClick={() => onNavigateView('structural', 'dominant-planetary-cores')}
-                className="text-xs font-medium text-[#8B6D34] hover:text-[#3D3830] cursor-pointer shrink-0"
+                className="text-xs font-bold text-[#8B6D34] hover:text-[#3D3830] cursor-pointer shrink-0"
               >
                 Chart Structure →
               </button>
@@ -580,8 +580,8 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
                   }
                   className="pr-3 text-left hover:text-[#2D6A4F] cursor-pointer"
                 >
-                  <span className="block text-[#716B60]">Peak SAV House</span>
-                  <span className="ci-num font-semibold text-[#2D6A4F]">
+                  <span className="block font-semibold text-[#716B60]">Peak SAV House</span>
+                  <span className="ci-num font-bold text-[#2D6A4F]">
                     H{String(strongestSavHouse.houseNumber)} ·{' '}
                     {String(strongestSavHouse.savBindus ?? '—')} pt
                   </span>
@@ -595,8 +595,8 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
                   }
                   className="pl-3 text-left hover:text-[#9E4438] cursor-pointer"
                 >
-                  <span className="block text-[#716B60]">Lowest SAV House</span>
-                  <span className="ci-num font-semibold text-[#9E4438]">
+                  <span className="block font-semibold text-[#716B60]">Lowest SAV House</span>
+                  <span className="ci-num font-bold text-[#9E4438]">
                     H{String(weakestSavHouse.houseNumber)} ·{' '}
                     {String(weakestSavHouse.savBindus ?? '—')} pt
                   </span>
@@ -639,7 +639,7 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
                 <span className="text-[11px] font-bold uppercase tracking-wider text-[#3D3830]">
                   Elements &amp; Modalities
                 </span>
-                <span className="text-[11px] font-medium text-[#8B6D34]">
+                <span className="text-[11px] font-bold text-[#8B6D34]">
                   Signs →
                 </span>
               </div>
@@ -673,7 +673,7 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
                 <span className="text-[11px] font-bold uppercase tracking-wider text-[#3D3830]">
                   Hemisphere &amp; Sect
                 </span>
-                <span className="text-[11px] font-medium text-[#8B6D34]">
+                <span className="text-[11px] font-bold text-[#8B6D34]">
                   Houses →
                 </span>
               </div>
@@ -709,7 +709,7 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
                 <span className="text-[11px] font-bold uppercase tracking-wider text-[#3D3830]">
                   Robustness Standing
                 </span>
-                <span className="text-[11px] font-medium text-[#8B6D34]">
+                <span className="text-[11px] font-bold text-[#8B6D34]">
                   Structure →
                 </span>
               </div>
@@ -758,14 +758,14 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
             <button
               type="button"
               onClick={() => onNavigateView('domains', 'life-domain-overview')}
-              className="font-medium text-[#8B6D34] hover:text-[#3D3830] cursor-pointer"
+              className="font-bold text-[#8B6D34] hover:text-[#3D3830] cursor-pointer"
             >
               9 Life Domains ({domainPulse.length}) →
             </button>
             <button
               type="button"
               onClick={() => onNavigateView('evidence', 'conflict-reconciliation')}
-              className="font-medium text-[#8B6D34] hover:text-[#3D3830] cursor-pointer"
+              className="font-bold text-[#8B6D34] hover:text-[#3D3830] cursor-pointer"
             >
               Highlights &amp; Contrasts →
             </button>
@@ -809,7 +809,7 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
                         {kindStr}
                       </span>
                     </div>
-                    <p className="text-[13px] font-semibold text-[#3D3830] group-hover:text-[#B8965A] transition-[color] duration-150">
+                    <p className="text-[13px] font-bold text-[#3D3830] group-hover:text-[#B8965A] transition-[color] duration-150">
                       {String(disc.title || 'Chart Signal')}
                     </p>
                     <p className="text-[12px] text-[#5C5449] leading-snug">
@@ -824,14 +824,14 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
                     <button
                       type="button"
                       onClick={() => onInspectEntity(ref)}
-                      className="min-h-[36px] rounded-xl border border-[#DED6C8] bg-[#FAF7F2] px-2.5 py-1.5 text-[11px] font-medium text-[#3D3830] hover:border-[#B8965A] transition-[border-color] duration-150 cursor-pointer whitespace-nowrap"
+                      className="min-h-[36px] rounded-xl border border-[#DED6C8] bg-[#FAF7F2] px-2.5 py-1.5 text-[11px] font-bold text-[#3D3830] hover:border-[#B8965A] transition-[border-color] duration-150 cursor-pointer whitespace-nowrap"
                     >
                       Inspect Lineage
                     </button>
                     <button
                       type="button"
                       onClick={() => onNavigateView(targetCat, targetView)}
-                      className="min-h-[36px] inline-flex items-center gap-1 rounded-xl bg-[#25221E] px-2.5 py-1.5 text-[11px] font-medium text-[#FAF7F2] hover:bg-[#332E28] transition-[background-color] duration-150 cursor-pointer whitespace-nowrap"
+                      className="min-h-[36px] inline-flex items-center gap-1 rounded-xl bg-[#25221E] px-2.5 py-1.5 text-[11px] font-extrabold text-[#FAF7F2] hover:bg-[#332E28] transition-[background-color] duration-150 cursor-pointer whitespace-nowrap"
                     >
                       <span>Open View</span>
                       <ArrowUpRight className="h-3 w-3 text-[#B8965A]" />

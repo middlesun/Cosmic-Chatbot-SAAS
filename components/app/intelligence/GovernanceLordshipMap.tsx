@@ -231,7 +231,7 @@ const GovernanceLordshipMap: React.FC<GovernanceLordshipMapProps> = ({
                       key={`${hub.planet}-H${hNum}`}
                       type="button"
                       onClick={() => onInspectEntity(`house:${hNum}`)}
-                      className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10.5px] font-semibold ci-num tabular-nums cursor-pointer ${
+                      className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10.5px] font-bold ci-num tabular-nums cursor-pointer ${
                         hub.isLagnesh
                           ? 'border-[#B8965A]/45 bg-white/10 text-[#F4EFE6]'
                           : isDusthana
@@ -528,7 +528,7 @@ const GovernanceLordshipMap: React.FC<GovernanceLordshipMapProps> = ({
         <button
           type="button"
           onClick={() => onInspectEntity(normalizedHubs[0].entityRef)}
-          className="inline-flex items-center gap-1 font-medium text-[#3D3830] hover:text-[#B8965A] cursor-pointer"
+          className="inline-flex items-center gap-1 font-bold text-[#3D3830] hover:text-[#B8965A] cursor-pointer"
         >
           <span>Inspect {normalizedHubs[0].planet}</span>
           <ArrowUpRight className="h-3 w-3" />

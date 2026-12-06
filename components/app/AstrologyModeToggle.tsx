@@ -6,6 +6,7 @@ interface AstrologyModeToggleProps {
   onChange: (mode: AstrologyMode) => void;
   variant?: 'light' | 'dark';
   size?: 'xs' | 'sm';
+  bold?: boolean;
   className?: string;
 }
 
@@ -14,6 +15,7 @@ const AstrologyModeToggle: React.FC<AstrologyModeToggleProps> = ({
   onChange,
   variant = 'light',
   size = 'sm',
+  bold = false,
   className = '',
 }) => {
   const isDark = variant === 'dark';
@@ -43,7 +45,9 @@ const AstrologyModeToggle: React.FC<AstrologyModeToggleProps> = ({
             type="button"
             aria-pressed={active}
             onClick={() => onChange(opt.id)}
-            className={`rounded-lg font-medium transition-colors cursor-pointer whitespace-nowrap ${btnPadClasses} ${
+            className={`rounded-lg ${
+              bold ? (active ? 'font-extrabold' : 'font-bold') : 'font-medium'
+            } transition-colors cursor-pointer whitespace-nowrap ${btnPadClasses} ${
               active
                 ? isDark
                   ? 'bg-[#F4EFE6] text-[#1F2229] shadow-xs'

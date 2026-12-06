@@ -963,7 +963,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                   toggleComparedEntity(r.entityRef);
                 }}
                 aria-label={isPinned ? `Unpin ${r.name}` : `Pin ${r.name} to compare`}
-                className={`inline-flex h-6 w-6 items-center justify-center rounded-md border transition-[border-color,background-color] duration-150 cursor-pointer ${
+                className={`inline-flex h-6 w-6 items-center justify-center rounded-md border font-semibold transition-[border-color,background-color] duration-150 cursor-pointer ${
                   isPinned
                     ? 'border-[#B8965A] bg-[#B8965A]/20 text-[#3D3830]'
                     : 'border-[#DED6C8] text-[#716B60] hover:border-[#B8965A]'
@@ -1109,7 +1109,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
             <button
               type="button"
               onClick={() => onNavigateView('planets', 'planetary-comparison-matrix')}
-              className="min-h-[38px] rounded-xl border border-[#DED6C8] bg-[#FAF7F2] px-3 py-1.5 text-[11.5px] font-medium text-[#5C5449] hover:border-[#B8965A] hover:text-[#3D3830] transition-[border-color,color] duration-150 shrink-0 cursor-pointer"
+              className="min-h-[38px] rounded-xl border border-[#DED6C8] bg-[#FAF7F2] px-3 py-1.5 text-[11.5px] font-bold text-[#5C5449] hover:border-[#B8965A] hover:text-[#3D3830] transition-[border-color,color] duration-150 shrink-0 cursor-pointer"
             >
               All 9 Matrix
             </button>
@@ -1137,9 +1137,9 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                   <span className={`text-sm ${active ? 'text-[#B8965A]' : 'text-[#8B6D34]'}`}>
                     {g?.symbol || '●'}
                   </span>
-                  <span className="text-xs font-semibold whitespace-nowrap">{p.name}</span>
+                  <span className={`text-xs whitespace-nowrap ${active ? 'font-extrabold' : 'font-bold'}`}>{p.name}</span>
                   <span
-                    className={`ci-num text-[10px] ${
+                    className={`ci-num text-[10px] font-semibold ${
                       active ? 'text-[#F4EFE6]/72' : 'text-[#716B60]'
                     }`}
                   >
@@ -1159,7 +1159,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
               <button
                 type="button"
                 onClick={() => onNavigateView('workspace', 'compare-entities')}
-                className="inline-flex min-h-[36px] items-center gap-1 rounded-full border border-[#B8965A]/50 bg-[#FAF7F2] px-3 py-1 text-[11px] font-semibold text-[#3D3830] hover:border-[#3D3830] cursor-pointer whitespace-nowrap"
+                className="inline-flex min-h-[36px] items-center gap-1 rounded-full border border-[#B8965A]/50 bg-[#FAF7F2] px-3 py-1 text-[11px] font-bold text-[#3D3830] hover:border-[#3D3830] cursor-pointer whitespace-nowrap"
               >
                 Compare ({comparedEntities.length}/3) →
               </button>
@@ -1230,7 +1230,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                 <button
                   type="button"
                   onClick={() => onInspectEntity(activeRow.entityRef)}
-                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-[#B8965A]/55 bg-[#FAF7F2]/[0.08] px-3 py-1.5 text-xs font-medium text-[#F4EFE6] hover:border-[#B8965A] transition-[border-color] duration-150 cursor-pointer"
+                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-[#B8965A]/55 bg-[#FAF7F2]/[0.08] px-3 py-1.5 text-xs font-bold text-[#F4EFE6] hover:border-[#B8965A] transition-[border-color] duration-150 cursor-pointer"
                 >
                   <span>Inspect Evidence</span>
                   <ArrowUpRight className="h-3.5 w-3.5 text-[#B8965A]" />
@@ -1239,12 +1239,12 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                   type="button"
                   disabled={disablePinActive}
                   onClick={() => toggleComparedEntity(activeRow.entityRef)}
-                  className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition-[border-color,background-color] duration-150 ${
+                  className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs transition-[border-color,background-color] duration-150 ${
                     isPinnedActive
-                      ? 'border-[#B8965A] bg-[#B8965A] text-[#25221E] cursor-pointer'
+                      ? 'border-[#B8965A] bg-[#B8965A] font-extrabold text-[#25221E] cursor-pointer'
                       : disablePinActive
-                      ? 'border-[#F4EFE6]/12 text-[#F4EFE6]/40 cursor-not-allowed'
-                      : 'border-[#F4EFE6]/18 bg-[#FAF7F2]/[0.05] text-[#F4EFE6] hover:border-[#B8965A] cursor-pointer'
+                      ? 'border-[#F4EFE6]/12 font-semibold text-[#F4EFE6]/40 cursor-not-allowed'
+                      : 'border-[#F4EFE6]/18 bg-[#FAF7F2]/[0.05] font-bold text-[#F4EFE6] hover:border-[#B8965A] cursor-pointer'
                   }`}
                 >
                   <Pin className="h-3.5 w-3.5" />
@@ -1443,7 +1443,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                       <button
                         type="button"
                         onClick={() => setExplorerTab('health')}
-                        className="text-[11px] font-medium text-[#8B6D34] hover:text-[#3D3830] cursor-pointer shrink-0"
+                        className="text-[11px] font-bold text-[#8B6D34] hover:text-[#3D3830] cursor-pointer shrink-0"
                       >
                         Compare Radar →
                       </button>
@@ -1471,7 +1471,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                               className="w-full text-left group cursor-pointer space-y-1"
                             >
                               <div className="flex items-center justify-between gap-2 text-xs">
-                                <span className="font-medium text-[#3D3830] group-hover:text-[#8B6D34] transition-[color] duration-150 truncate">
+                                <span className="font-bold text-[#3D3830] group-hover:text-[#8B6D34] transition-[color] duration-150 truncate">
                                   {ax.label}
                                 </span>
                                 <span className="ci-num font-semibold text-[#3D3830] shrink-0">
@@ -1521,7 +1521,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                       <button
                         type="button"
                         onClick={() => onInspectEntity(activeRow.entityRef)}
-                        className="text-[11px] font-medium text-[#8B6D34] hover:text-[#3D3830] cursor-pointer shrink-0"
+                        className="text-[11px] font-bold text-[#8B6D34] hover:text-[#3D3830] cursor-pointer shrink-0"
                       >
                         Full Dossier →
                       </button>
@@ -1615,7 +1615,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                         <button
                           type="button"
                           onClick={() => setExplorerTab('modifications')}
-                          className="text-[11px] font-medium text-[#8B6D34] hover:text-[#3D3830] cursor-pointer"
+                          className="text-[11px] font-bold text-[#8B6D34] hover:text-[#3D3830] cursor-pointer"
                         >
                           Trace ({pmlEntries.length}) →
                         </button>
@@ -1650,10 +1650,10 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                                   <button
                                     type="button"
                                     onClick={() => setSelectedPlanet(nodeName)}
-                                    className={`rounded-lg border px-2 py-0.5 text-[11px] font-medium cursor-pointer transition-[border-color] duration-150 ${
+                                    className={`rounded-lg border px-2 py-0.5 text-[11px] cursor-pointer transition-[border-color] duration-150 ${
                                       nodeName === activeRow.name
-                                        ? 'border-[#25221E] bg-[#25221E] text-[#F4EFE6]'
-                                        : 'border-[#DED6C8] bg-[#FDFBF7] text-[#3D3830] hover:border-[#B8965A]'
+                                        ? 'border-[#25221E] bg-[#25221E] font-extrabold text-[#F4EFE6]'
+                                        : 'border-[#DED6C8] bg-[#FDFBF7] font-bold text-[#3D3830] hover:border-[#B8965A]'
                                     }`}
                                   >
                                     {nodeName}
@@ -1687,7 +1687,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                         <button
                           type="button"
                           onClick={() => setExplorerTab('divisional')}
-                          className="text-[11px] font-medium text-[#8B6D34] hover:text-[#3D3830] cursor-pointer"
+                          className="text-[11px] font-bold text-[#8B6D34] hover:text-[#3D3830] cursor-pointer"
                         >
                           All Vargas →
                         </button>
@@ -1860,10 +1860,10 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                               setOverlayPlanets([]);
                               setOverlayCleared(true);
                             }}
-                            className={`min-h-[28px] rounded-lg px-2 py-0.5 text-[11px] font-medium cursor-pointer ${
+                            className={`min-h-[28px] rounded-lg px-2 py-0.5 text-[11px] cursor-pointer ${
                               activeOverlayRows.length === 0
-                                ? 'bg-[#25221E] text-[#F4EFE6]'
-                                : 'bg-[#EBE5DA] text-[#716B60] hover:text-[#3D3830]'
+                                ? 'bg-[#25221E] font-extrabold text-[#F4EFE6]'
+                                : 'bg-[#EBE5DA] font-bold text-[#716B60] hover:text-[#3D3830]'
                             }`}
                           >
                             Solo
@@ -1875,10 +1875,10 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                                 key={cand.name}
                                 type="button"
                                 onClick={() => toggleOverlayCandidate(cand.name)}
-                                className={`min-h-[28px] rounded-lg px-2 py-0.5 text-[11px] font-medium cursor-pointer ${
+                                className={`min-h-[28px] rounded-lg px-2 py-0.5 text-[11px] cursor-pointer ${
                                   isOverlaid
-                                    ? 'bg-[#B8965A] text-[#FAF7F2]'
-                                    : 'bg-[#EBE5DA] text-[#716B60] hover:text-[#3D3830]'
+                                    ? 'bg-[#B8965A] font-extrabold text-[#FAF7F2]'
+                                    : 'bg-[#EBE5DA] font-bold text-[#716B60] hover:text-[#3D3830]'
                                 }`}
                               >
                                 {cand.name.slice(0, 3)}
@@ -2037,7 +2037,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                           <span className="ci-num text-xs font-bold text-[#3D3830]">
                             H{h}
                           </span>
-                          <span className="block text-[10.5px] text-[#5C5449]">
+                          <span className="block text-[10.5px] font-semibold text-[#5C5449]">
                             {active
                               ? [occ ? 'Occ' : null, gov ? 'Gov' : null, asp ? 'Asp' : null]
                                   .filter(Boolean)
@@ -2069,7 +2069,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                           onClick={() => onInspectEntity(String(r.targetFunctionRef || activeRow.entityRef))}
                           className="rounded-xl border border-[#DED6C8] bg-[#FAF7F2] p-3 text-left hover:border-[#B8965A] transition-[border-color] duration-150 cursor-pointer text-xs"
                         >
-                          <div className="flex items-center justify-between gap-2 font-semibold text-[#3D3830] capitalize">
+                          <div className="flex items-center justify-between gap-2 font-bold text-[#3D3830] capitalize">
                             <span>
                               {humanize(r.kind)} → {String(r.targetFunctionRef)}
                             </span>
@@ -2283,7 +2283,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                   <button
                     type="button"
                     onClick={() => onNavigateView('workspace', 'compare-entities')}
-                    className="rounded-xl border border-[#B8965A]/50 bg-[#FAF7F2] px-3 py-1.5 text-xs font-medium text-[#3D3830] hover:border-[#3D3830] cursor-pointer"
+                    className="rounded-xl border border-[#B8965A]/50 bg-[#FAF7F2] px-3 py-1.5 text-xs font-bold text-[#3D3830] hover:border-[#3D3830] cursor-pointer"
                   >
                     Compare Pinned ({comparedEntities.length}/3) →
                   </button>
@@ -2302,7 +2302,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                         <button
                           type="button"
                           onClick={() => openPlanetExplorer(p.name)}
-                          className="ci-display text-[15px] font-semibold text-[#3D3830] hover:text-[#8B6D34] cursor-pointer"
+                          className="ci-display text-[15px] font-bold text-[#3D3830] hover:text-[#8B6D34] cursor-pointer"
                         >
                           {GRAHA_GLYPHS[p.name]?.symbol} {p.name}
                         </button>
@@ -2312,12 +2312,12 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                             type="button"
                             disabled={disablePin}
                             onClick={() => toggleComparedEntity(p.entityRef)}
-                            className={`inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-[10.5px] font-medium ${
+                            className={`inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-[10.5px] ${
                               isPinned
-                                ? 'border-[#B8965A] bg-[#F1ECE3] text-[#3D3830] cursor-pointer'
+                                ? 'border-[#B8965A] bg-[#F1ECE3] font-extrabold text-[#3D3830] cursor-pointer'
                                 : disablePin
-                                ? 'border-[#DED6C8] text-[#8B8275]/50 cursor-not-allowed'
-                                : 'border-[#DED6C8] bg-[#FDFBF7] text-[#716B60] hover:text-[#3D3830] cursor-pointer'
+                                ? 'border-[#DED6C8] font-semibold text-[#8B8275]/50 cursor-not-allowed'
+                                : 'border-[#DED6C8] bg-[#FDFBF7] font-bold text-[#716B60] hover:text-[#3D3830] cursor-pointer'
                             }`}
                           >
                             <Pin className="h-2.5 w-2.5" />
@@ -2359,7 +2359,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                   <button
                     type="button"
                     onClick={() => onNavigateView('workspace', 'compare-entities')}
-                    className="rounded-xl border border-[#B8965A]/50 bg-[#FAF7F2] px-3 py-1.5 text-xs font-medium text-[#3D3830] hover:border-[#3D3830] cursor-pointer"
+                    className="rounded-xl border border-[#B8965A]/50 bg-[#FAF7F2] px-3 py-1.5 text-xs font-bold text-[#3D3830] hover:border-[#3D3830] cursor-pointer"
                   >
                     Compare Pinned ({comparedEntities.length}/3) →
                   </button>
@@ -2410,12 +2410,12 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                           type="button"
                           disabled={disablePin}
                           onClick={() => toggleComparedEntity(p.entityRef)}
-                          className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium ${
+                          className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] ${
                             isPinned
-                              ? 'border-[#B8965A] bg-[#F1ECE3] text-[#3D3830] cursor-pointer'
+                              ? 'border-[#B8965A] bg-[#F1ECE3] font-extrabold text-[#3D3830] cursor-pointer'
                               : disablePin
-                              ? 'border-[#DED6C8] text-[#8B8275]/50 cursor-not-allowed'
-                              : 'border-[#DED6C8] bg-[#FDFBF7] text-[#716B60] hover:text-[#3D3830] cursor-pointer'
+                              ? 'border-[#DED6C8] font-semibold text-[#8B8275]/50 cursor-not-allowed'
+                              : 'border-[#DED6C8] bg-[#FDFBF7] font-bold text-[#716B60] hover:text-[#3D3830] cursor-pointer'
                           }`}
                         >
                           <Pin className="h-3 w-3" />
@@ -2424,7 +2424,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                         <button
                           type="button"
                           onClick={() => openPlanetExplorer(p.name)}
-                          className="rounded-lg border border-[#DED6C8] bg-[#FDFBF7] px-2.5 py-1 font-medium text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
+                          className="rounded-lg border border-[#DED6C8] bg-[#FDFBF7] px-2.5 py-1 font-bold text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
                         >
                           Inspect →
                         </button>
@@ -2472,7 +2472,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                         <button
                           type="button"
                           onClick={() => openPlanetExplorer(p.name)}
-                          className="text-[#8B6D34] font-medium hover:text-[#3D3830] cursor-pointer"
+                          className="text-[#8B6D34] font-bold hover:text-[#3D3830] cursor-pointer"
                         >
                           Details →
                         </button>
@@ -2536,7 +2536,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
               <button
                 type="button"
                 onClick={() => onNavigateView('workspace', 'compare-entities')}
-                className="rounded-xl border border-[#B8965A]/50 bg-[#FAF7F2] px-3 py-1.5 text-xs font-medium text-[#3D3830] hover:border-[#3D3830] cursor-pointer whitespace-nowrap"
+                className="rounded-xl border border-[#B8965A]/50 bg-[#FAF7F2] px-3 py-1.5 text-xs font-bold text-[#3D3830] hover:border-[#3D3830] cursor-pointer whitespace-nowrap"
               >
                 Compare Pinned ({comparedEntities.length}/3) →
               </button>
@@ -2577,10 +2577,10 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                     key={p.name}
                     type="button"
                     onClick={() => setSelectedPlanet(p.name)}
-                    className={`min-h-[34px] rounded-xl px-2.5 py-1 text-xs font-medium transition-[background-color,color] duration-150 cursor-pointer ${
+                    className={`min-h-[34px] rounded-xl px-2.5 py-1 text-xs transition-[background-color,color] duration-150 cursor-pointer ${
                       p.name === activeRow.name
-                        ? 'bg-[#25221E] text-[#F4EFE6]'
-                        : 'bg-[#F1ECE3] text-[#5C5449] hover:text-[#3D3830]'
+                        ? 'bg-[#25221E] font-extrabold text-[#F4EFE6]'
+                        : 'bg-[#F1ECE3] font-bold text-[#5C5449] hover:text-[#3D3830]'
                     }`}
                   >
                     {p.name}
@@ -2596,12 +2596,12 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                       type="button"
                       disabled={disablePin}
                       onClick={() => toggleComparedEntity(activeRow.entityRef)}
-                      className={`min-h-[34px] inline-flex items-center gap-1 rounded-xl border px-2.5 py-1 text-xs font-medium ${
+                      className={`min-h-[34px] inline-flex items-center gap-1 rounded-xl border px-2.5 py-1 text-xs ${
                         isPinned
-                          ? 'border-[#25221E] bg-[#25221E] text-[#F4EFE6] cursor-pointer'
+                          ? 'border-[#25221E] bg-[#25221E] font-extrabold text-[#F4EFE6] cursor-pointer'
                           : disablePin
-                          ? 'border-[#DED6C8] text-[#8B8275]/50 cursor-not-allowed'
-                          : 'border-[#DED6C8] bg-[#FAF7F2] text-[#3D3830] hover:border-[#B8965A] cursor-pointer'
+                          ? 'border-[#DED6C8] font-semibold text-[#8B8275]/50 cursor-not-allowed'
+                          : 'border-[#DED6C8] bg-[#FAF7F2] font-bold text-[#3D3830] hover:border-[#B8965A] cursor-pointer'
                       }`}
                     >
                       <Pin className="h-3 w-3" />
@@ -2612,7 +2612,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                 <button
                   type="button"
                   onClick={() => openPlanetExplorer(activeRow.name)}
-                  className="min-h-[34px] rounded-xl border border-[#B8965A] px-2.5 py-1 text-xs font-medium text-[#3D3830] hover:bg-[#F1ECE3] cursor-pointer"
+                  className="min-h-[34px] rounded-xl border border-[#B8965A] px-2.5 py-1 text-xs font-bold text-[#3D3830] hover:bg-[#F1ECE3] cursor-pointer"
                 >
                   Open {activeRow.name} Explorer →
                 </button>
@@ -2670,10 +2670,10 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                             setOverlayPlanets([]);
                             setOverlayCleared(true);
                           }}
-                          className={`min-h-[28px] rounded-lg px-2 py-0.5 text-[11px] font-medium cursor-pointer ${
+                          className={`min-h-[28px] rounded-lg px-2 py-0.5 text-[11px] cursor-pointer ${
                             activeOverlayRows.length === 0
-                              ? 'bg-[#25221E] text-[#F4EFE6]'
-                              : 'bg-[#EBE5DA] text-[#716B60] hover:text-[#3D3830]'
+                              ? 'bg-[#25221E] font-extrabold text-[#F4EFE6]'
+                              : 'bg-[#EBE5DA] font-bold text-[#716B60] hover:text-[#3D3830]'
                           }`}
                         >
                           Solo
@@ -2695,10 +2695,10 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                                   return [...prev, cand.name].slice(-2);
                                 });
                               }}
-                              className={`min-h-[28px] rounded-lg px-2 py-0.5 text-[11px] font-medium cursor-pointer ${
+                              className={`min-h-[28px] rounded-lg px-2 py-0.5 text-[11px] cursor-pointer ${
                                 isOverlaid
-                                  ? 'bg-[#B8965A] text-[#FAF7F2]'
-                                  : 'bg-[#EBE5DA] text-[#716B60] hover:text-[#3D3830]'
+                                  ? 'bg-[#B8965A] font-extrabold text-[#FAF7F2]'
+                                  : 'bg-[#EBE5DA] font-bold text-[#716B60] hover:text-[#3D3830]'
                               }`}
                             >
                               {cand.name}

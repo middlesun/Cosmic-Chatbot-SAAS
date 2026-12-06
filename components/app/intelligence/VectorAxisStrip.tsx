@@ -181,7 +181,7 @@ const VectorAxisStrip: React.FC<VectorAxisStripProps> = ({
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0 flex-1">
-                    <p className="text-[12px] font-semibold text-[#3D3830] leading-snug break-words">
+                    <p className="text-[12px] font-bold text-[#3D3830] leading-snug break-words">
                       {humanName}
                     </p>
                     {(isLabMode || axis.polarity === 'constraint') && (
@@ -257,7 +257,7 @@ const VectorAxisStrip: React.FC<VectorAxisStripProps> = ({
                       compact
                     />
                   ) : (
-                    <span className="inline-flex items-center gap-1 text-[#2D6A4F] font-medium">
+                    <span className="inline-flex items-center gap-1 text-[#2D6A4F] font-semibold">
                       <span className="ci-num">✓</span>
                       <span>
                         {isEvaluatedNonScalar

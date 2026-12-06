@@ -327,7 +327,7 @@ const DependencyFlowView: React.FC<DependencyFlowViewProps> = ({
         <button
           type="button"
           onClick={() => setFocusedId(null)}
-          className="min-h-[34px] rounded-lg border border-[#F4EFE6]/25 px-2.5 py-1 text-[11px] font-medium text-[#F4EFE6]/85 hover:border-[#B8965A] cursor-pointer"
+          className="min-h-[34px] rounded-lg border border-[#F4EFE6]/25 px-2.5 py-1 text-[11px] font-semibold text-[#F4EFE6]/85 hover:border-[#B8965A] cursor-pointer"
         >
           Clear Focus
         </button>
@@ -335,7 +335,7 @@ const DependencyFlowView: React.FC<DependencyFlowViewProps> = ({
           <button
             type="button"
             onClick={() => onSelectEntity(focusedNode.entityRef)}
-            className="min-h-[34px] rounded-lg bg-[#B8965A] px-3 py-1 text-[11px] font-semibold text-[#25221E] hover:bg-[#C9A86B] cursor-pointer"
+            className="min-h-[34px] rounded-lg bg-[#B8965A] px-3 py-1 text-[11px] font-extrabold text-[#25221E] hover:bg-[#C9A86B] cursor-pointer"
           >
             Inspect Lineage ↗
           </button>
@@ -358,7 +358,7 @@ const DependencyFlowView: React.FC<DependencyFlowViewProps> = ({
             type="button"
             onClick={() => setZoom((z) => Math.max(0.7, Number((z - 0.15).toFixed(2))))}
             aria-label="Zoom out topology graph"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#DED6C8] bg-[#F7F4EE] text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#DED6C8] bg-[#F7F4EE] font-semibold text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
           >
             <ZoomOut className="h-3.5 w-3.5" />
           </button>
@@ -366,7 +366,7 @@ const DependencyFlowView: React.FC<DependencyFlowViewProps> = ({
             type="button"
             onClick={() => setZoom((z) => Math.min(1.8, Number((z + 0.15).toFixed(2))))}
             aria-label="Zoom in topology graph"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#DED6C8] bg-[#F7F4EE] text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#DED6C8] bg-[#F7F4EE] font-semibold text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
           >
             <ZoomIn className="h-3.5 w-3.5" />
           </button>
@@ -374,7 +374,7 @@ const DependencyFlowView: React.FC<DependencyFlowViewProps> = ({
             type="button"
             onClick={resetViewport}
             aria-label="Reset topology view"
-            className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#DED6C8] bg-[#F7F4EE] px-2.5 text-[11px] font-medium text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
+            className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#DED6C8] bg-[#F7F4EE] px-2.5 text-[11px] font-semibold text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
           >
             <RotateCcw className="h-3 w-3" />
             <span>Reset</span>
@@ -384,7 +384,7 @@ const DependencyFlowView: React.FC<DependencyFlowViewProps> = ({
               type="button"
               onClick={() => setExpandedModal(true)}
               aria-label="Expand topology graph full screen"
-              className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#DED6C8] bg-[#F7F4EE] px-2.5 text-[11px] font-medium text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
+              className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#DED6C8] bg-[#F7F4EE] px-2.5 text-[11px] font-bold text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
             >
               <Maximize2 className="h-3 w-3" />
               <span className="ci-cq-hide-narrow">Expand</span>
@@ -640,7 +640,7 @@ const DependencyFlowView: React.FC<DependencyFlowViewProps> = ({
                   } ${isDimmed ? 'opacity-45' : 'opacity-100'}`}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 text-[13px] font-semibold">
+                    <span className="inline-flex items-center gap-1.5 text-[13px] font-bold">
                       <span>{node.label}</span>
                       {node.targetLabel && (
                         <>
@@ -657,7 +657,7 @@ const DependencyFlowView: React.FC<DependencyFlowViewProps> = ({
                         </>
                       )}
                     </span>
-                    <span className="ci-num tabular-nums text-[10.5px] shrink-0">
+                    <span className="ci-num tabular-nums text-[10.5px] font-bold shrink-0">
                       {isFocused
                         ? 'FOCUSED'
                         : isUpstream
@@ -816,7 +816,7 @@ const DependencyFlowView: React.FC<DependencyFlowViewProps> = ({
             <button
               type="button"
               onClick={() => setExpandedModal(false)}
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[#DED6C8] bg-[#FDFBF7] px-3.5 py-1.5 text-xs font-medium text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[#DED6C8] bg-[#FDFBF7] px-3.5 py-1.5 text-xs font-semibold text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
             >
               <Minimize2 className="h-3.5 w-3.5" />
               <span>Close</span>

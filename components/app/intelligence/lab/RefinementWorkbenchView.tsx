@@ -263,7 +263,7 @@ export const RefinementWorkbenchView: React.FC<{
                           key={ref}
                           type="button"
                           onClick={() => onInspectEntity(ref)}
-                          className="rounded-lg border border-[#3D3830]/15 bg-[#FAF7F2] px-2 py-1 ci-num text-[10px] text-[#3D3830] hover:border-[#25221E] cursor-pointer"
+                          className="rounded-lg border border-[#3D3830]/15 bg-[#FAF7F2] px-2 py-1 ci-num text-[10px] font-bold text-[#3D3830] hover:border-[#25221E] cursor-pointer"
                         >
                           {ref}
                         </button>
@@ -272,7 +272,7 @@ export const RefinementWorkbenchView: React.FC<{
                     <button
                       type="button"
                       onClick={() => onInspectEntity(`oar:${oar.issueId}`)}
-                      className="inline-flex items-center gap-1 rounded-xl border border-dashed border-[#5D3A58]/50 bg-[#F6EEF4] px-2.5 py-1.5 text-[10.5px] font-medium text-[#5D3A58] hover:border-[#5D3A58] cursor-pointer whitespace-nowrap shrink-0"
+                      className="inline-flex items-center gap-1 rounded-xl border border-dashed border-[#5D3A58]/50 bg-[#F6EEF4] px-2.5 py-1.5 text-[10.5px] font-bold text-[#5D3A58] hover:border-[#5D3A58] cursor-pointer whitespace-nowrap shrink-0"
                     >
                       <span>Inspect OAR Lineage</span>
                       <ArrowUpRight className="h-3 w-3" />
@@ -483,7 +483,7 @@ export const RefinementWorkbenchView: React.FC<{
                 type="button"
                 onClick={handleRunProviderDiff}
                 disabled={diffLoading}
-                className={`inline-flex min-h-[40px] items-center gap-2 rounded-xl px-4 py-2 text-xs font-medium disabled:opacity-60 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${CI_OBSIDIAN.pillButtonCls}`}
+                className={`inline-flex min-h-[40px] items-center gap-2 rounded-xl px-4 py-2 text-xs font-extrabold disabled:opacity-60 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${CI_OBSIDIAN.pillButtonCls}`}
               >
                 {diffLoading ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />

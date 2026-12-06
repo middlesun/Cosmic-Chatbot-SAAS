@@ -132,7 +132,7 @@ const EpistemicBadgeInline: React.FC<EpistemicBadgeInlineProps> = ({
           }}
           aria-expanded={tapOpen}
           style={spec.style}
-          className={`inline-flex items-center gap-1.5 rounded-lg px-2 py-0.5 text-[11px] font-medium leading-tight transition-opacity hover:opacity-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A]/40 cursor-pointer ${spec.containerClass}`}
+          className={`inline-flex items-center gap-1.5 rounded-lg px-2 py-0.5 text-[11px] font-semibold leading-tight transition-opacity hover:opacity-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A]/40 cursor-pointer ${spec.containerClass}`}
         >
           <span
             aria-hidden="true"

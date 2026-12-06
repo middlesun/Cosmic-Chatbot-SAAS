@@ -53,7 +53,7 @@ export const TactileSwitch: React.FC<TactileSwitchProps> = ({
           }`}
         />
       </button>
-      {label && <span className="text-xs font-semibold text-[#302E29]">{label}</span>}
+      {label && <span className="text-xs font-bold text-[#302E29]">{label}</span>}
     </label>
   );
 };

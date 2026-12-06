@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, ChevronDown } from 'lucide-react';
 
@@ -24,6 +24,7 @@ export interface CustomSelectProps {
   align?: 'left' | 'right';
   minMenuWidth?: number;
   icon?: React.ReactNode;
+  boldTrigger?: boolean;
   className?: string;
   triggerClassName?: string;
 }
@@ -51,6 +52,7 @@ const CustomSelect: React.FC<CustomSelectProps> = ({
   align = 'left',
   minMenuWidth = 0,
   icon,
+  boldTrigger = false,
   className = '',
   triggerClassName = '',
 }) => {
@@ -62,6 +64,15 @@ const CustomSelect: React.FC<CustomSelectProps> = ({
   const [isOpen, setIsOpen] = useState(false);
   const [coords, setCoords] = useState<MenuCoords | null>(null);
   const [highlightedIndex, setHighlightedIndex] = useState<number>(-1);
+  const [inCiWorkspace, setInCiWorkspace] = useState(false);
+
+  useLayoutEffect(() => {
+    if (!boldTrigger && triggerRef.current?.closest('.ci-workspace')) {
+      setInCiWorkspace(true);
+    }
+  }, [boldTrigger]);
+
+  const useBoldControls = Boolean(boldTrigger || inCiWorkspace);
   const typeAheadRef = useRef<{ buffer: string; timer: number | null }>({
     buffer: '',
     timer: null,
@@ -346,17 +357,17 @@ const CustomSelect: React.FC<CustomSelectProps> = ({
                   ? opt.disabled
                     ? 'text-[#F4EFE6]/30 cursor-not-allowed'
                     : isSelected
-                    ? 'bg-[#292D36] text-[#F4EFE6] font-medium'
+                    ? `bg-[#292D36] text-[#F4EFE6] ${useBoldControls ? 'font-bold' : 'font-medium'}`
                     : isHighlighted
-                    ? 'bg-white/10 text-[#F4EFE6]'
-                    : 'text-[#D4CFC7] hover:bg-white/10 hover:text-[#F4EFE6]'
+                    ? `bg-white/10 text-[#F4EFE6] ${useBoldControls ? 'font-semibold' : ''}`
+                    : `text-[#D4CFC7] hover:bg-white/10 hover:text-[#F4EFE6] ${useBoldControls ? 'font-semibold' : ''}`
                   : opt.disabled
                   ? 'text-[#8B8275]/50 cursor-not-allowed'
                   : isSelected
-                  ? 'bg-[#F1ECE3] text-[#3D3830] font-medium'
+                  ? `bg-[#F1ECE3] text-[#3D3830] ${useBoldControls ? 'font-bold' : 'font-medium'}`
                   : isHighlighted
-                  ? 'bg-[#F1ECE3]/65 text-[#3D3830]'
-                  : 'text-[#5C5449] hover:bg-[#F1ECE3]/65 hover:text-[#3D3830]';
+                  ? `bg-[#F1ECE3]/65 text-[#3D3830] ${useBoldControls ? 'font-semibold' : ''}`
+                  : `text-[#5C5449] hover:bg-[#F1ECE3]/65 hover:text-[#3D3830] ${useBoldControls ? 'font-semibold' : ''}`;
 
                 return (
                   <button
@@ -414,7 +425,7 @@ const CustomSelect: React.FC<CustomSelectProps> = ({
         disabled={disabled}
         onClick={() => (isOpen ? closeMenu() : openMenu())}
         onKeyDown={handleKeyDown}
-        className={`w-full inline-flex items-center justify-between text-left transition-all duration-150 focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed ${sizeStyles} ${triggerTheme} ${triggerClassName}`}
+        className={`w-full inline-flex items-center justify-between text-left transition-all duration-150 focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed ${sizeStyles} ${triggerTheme} ${useBoldControls ? 'font-bold' : ''} ${triggerClassName}`}
       >
         <span className="flex items-center gap-1.5 min-w-0 flex-1">
           {icon && <span className="shrink-0 flex items-center">{icon}</span>}

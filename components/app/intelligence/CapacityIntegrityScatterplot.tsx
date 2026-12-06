@@ -574,7 +574,7 @@ const CapacityIntegrityScatterplot: React.FC<CapacityIntegrityScatterplotProps> 
                   key={u.id}
                   type="button"
                   onClick={() => onSelectEntity(u.entityRef)}
-                  className="min-h-[32px] rounded-md border border-[#DED6C8] bg-[#FDFBF7] px-2.5 py-1 text-[10.5px] font-medium text-[#302E29] hover:border-[#B8965A] cursor-pointer"
+                  className="min-h-[32px] rounded-md border border-[#DED6C8] bg-[#FDFBF7] px-2.5 py-1 text-[10.5px] font-bold text-[#302E29] hover:border-[#B8965A] cursor-pointer"
                 >
                   {u.shortLabel || u.label}
                 </button>

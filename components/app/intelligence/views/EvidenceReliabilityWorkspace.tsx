@@ -405,7 +405,7 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
                 <button
                   type="button"
                   onClick={() => setConflictFamilyFilter('all')}
-                  className="min-h-[34px] rounded-xl border border-[#DED6C8] bg-[#FDFBF7] px-3 py-1 text-[11px] font-medium text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
+                  className="min-h-[34px] rounded-xl border border-[#DED6C8] bg-[#FDFBF7] px-3 py-1 text-[11px] font-semibold text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
                 >
                   Clear{' '}
                   {isLabMode
@@ -501,7 +501,7 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
                 <button
                   type="button"
                   onClick={() => onNavigateView('doshas', 'cancellation-mitigation')}
-                  className="text-[11px] font-medium text-[#8B6D34] hover:text-[#3D3830] cursor-pointer whitespace-nowrap"
+                  className="text-[11px] font-bold text-[#8B6D34] hover:text-[#3D3830] cursor-pointer whitespace-nowrap"
                 >
                   Open Mitigation Audit →
                 </button>
@@ -531,21 +531,21 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
                           : 'border-[#DED6C8] bg-[#FAF7F2] text-[#8B8275]'
                       }`}
                     >
-                      <div className="flex items-center justify-between gap-1 ci-num tabular-nums text-[10.5px]">
+                      <div className="flex items-center justify-between gap-1 ci-num tabular-nums text-[10.5px] font-bold">
                         <span>{isLabMode ? fam.id : `Theme ${famIdx + 1}`}</span>
                         <span
                           className={
                             active
-                              ? 'text-[#B8965A] font-semibold'
+                              ? 'text-[#B8965A] font-extrabold'
                               : count > 0
-                              ? 'text-[#8B6D34] font-semibold'
-                              : ''
+                              ? 'text-[#8B6D34] font-bold'
+                              : 'font-semibold'
                           }
                         >
                           {count}
                         </span>
                       </div>
-                      <p className="mt-1 text-[11px] font-medium leading-snug truncate">
+                      <p className={`mt-1 text-[11px] leading-snug truncate ${active ? 'font-extrabold' : 'font-bold'}`}>
                         {fam.label}
                       </p>
                     </button>
@@ -628,7 +628,7 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
                                   key={ent}
                                   type="button"
                                   onClick={() => onInspectEntity(normalizeEntityRef(ent))}
-                                  className="inline-flex items-center gap-1 rounded-md border border-[#DED6C8] bg-[#F7F4EE] px-2 py-0.5 text-[10.5px] font-medium text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
+                                  className="inline-flex items-center gap-1 rounded-md border border-[#DED6C8] bg-[#F7F4EE] px-2 py-0.5 text-[10.5px] font-bold text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
                                 >
                                   <span>{cleanRef(ent)}</span>
                                   <ArrowUpRight className="h-2.5 w-2.5 text-[#B8965A]" />
@@ -648,7 +648,7 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
                   <button
                     type="button"
                     onClick={() => setShowAllCirs((prev) => !prev)}
-                    className="rounded-xl border border-[#DED6C8] bg-[#FDFBF7] px-4 py-2 text-xs font-medium text-[#3D3830] hover:bg-[#EBE5DA] cursor-pointer"
+                    className="rounded-xl border border-[#DED6C8] bg-[#FDFBF7] px-4 py-2 text-xs font-semibold text-[#3D3830] hover:bg-[#EBE5DA] cursor-pointer"
                   >
                     {showAllCirs ? 'Show first 20 contrasts' : `Show all ${filteredCirs.length} contrasts`}
                   </button>
@@ -1091,7 +1091,7 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
                 <button
                   type="button"
                   onClick={() => onNavigateView('signs-nakshatras', 'degree-boundary-analysis')}
-                  className="text-[11px] font-medium text-[#8B6D34] hover:text-[#3D3830] cursor-pointer"
+                  className="text-[11px] font-bold text-[#8B6D34] hover:text-[#3D3830] cursor-pointer"
                 >
                   Inspect Full Sandhi / Gandanta Strip →
                 </button>
@@ -1110,7 +1110,7 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
                       className="rounded-2xl border border-[#DED6C8]/70 bg-[#F7F4EE] p-3.5 text-left hover:border-[#B8965A] cursor-pointer space-y-1"
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="font-semibold text-[#3D3830] truncate">
+                        <span className="font-bold text-[#3D3830] truncate">
                           {String(sc.subject || sc.label || sc.dimension || `Point ${idx + 1}`)}
                           {sc.currentValue ? ` · ${String(sc.currentValue)}` : ''}
                         </span>
@@ -1327,7 +1327,7 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
             <button
               type="button"
               onClick={() => onNavigateView('workspace', 'structural-experiments')}
-              className="text-[11px] font-medium text-[#8B6D34] hover:text-[#3D3830] cursor-pointer"
+              className="text-[11px] font-bold text-[#8B6D34] hover:text-[#3D3830] cursor-pointer"
             >
               Open Sensitivity Workbench →
             </button>

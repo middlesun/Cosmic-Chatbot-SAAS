@@ -513,7 +513,7 @@ const WorkstationCanvas: React.FC<WorkstationCanvasProps> = ({ renderPanelConten
           <button
             type="button"
             onClick={() => openWorkspacesModal('presets')}
-            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-[#DED6C8] bg-[#FDFBF7] px-2.5 py-1.5 text-xs font-medium text-[#3D3830] hover:border-[#B8965A] transition-[border-color] duration-150 motion-reduce:transition-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A]"
+            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-[#DED6C8] bg-[#FDFBF7] px-2.5 py-1.5 text-xs font-bold text-[#3D3830] hover:border-[#B8965A] transition-[border-color] duration-150 motion-reduce:transition-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A]"
           >
             <Compass className="h-3.5 w-3.5 text-[#B8965A]" />
             <span>Presets</span>
@@ -541,7 +541,7 @@ const WorkstationCanvas: React.FC<WorkstationCanvasProps> = ({ renderPanelConten
                   disabled={isAtGridLimit}
                   onClick={() => setAddPanelOpen((prev) => !prev)}
                   aria-expanded={addPanelOpen}
-                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl bg-[#25221E] px-3 py-1.5 text-xs font-bold text-[#F4EFE6] hover:bg-[#332E28] disabled:opacity-45 disabled:cursor-not-allowed transition-[background-color] duration-150 motion-reduce:transition-none cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A]"
+                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl bg-[#25221E] px-3 py-1.5 text-xs font-extrabold text-[#F4EFE6] hover:bg-[#332E28] disabled:opacity-45 disabled:cursor-not-allowed transition-[background-color] duration-150 motion-reduce:transition-none cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A]"
                 >
                   <Plus className="h-3.5 w-3.5" />
                   <span>Add Panel</span>
@@ -600,10 +600,10 @@ const WorkstationCanvas: React.FC<WorkstationCanvasProps> = ({ renderPanelConten
               role="tab"
               aria-selected={isActive}
               onClick={() => setMobileActivePanelId(p.id)}
-              className={`shrink-0 min-h-[40px] rounded-full px-3.5 py-2 text-xs font-bold transition-[background-color,border-color,color] duration-150 motion-reduce:transition-none cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] focus-visible:ring-offset-1 focus-visible:ring-offset-[#FAF7F2] ${
+              className={`shrink-0 min-h-[40px] rounded-full px-3.5 py-2 text-xs transition-[background-color,border-color,color] duration-150 motion-reduce:transition-none cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] focus-visible:ring-offset-1 focus-visible:ring-offset-[#FAF7F2] ${
                 isActive
-                  ? 'bg-[#25221E] text-[#F4EFE6]'
-                  : 'border border-[#DED6C8] bg-[#FDFBF7] text-[#5C5449] hover:border-[#B8965A]'
+                  ? 'bg-[#25221E] font-extrabold text-[#F4EFE6]'
+                  : 'border border-[#DED6C8] bg-[#FDFBF7] font-bold text-[#5C5449] hover:border-[#B8965A]'
               }`}
             >
               <span className="ci-num">{idx + 1}.</span> {tabTitle}
@@ -800,7 +800,7 @@ const WorkstationCanvas: React.FC<WorkstationCanvasProps> = ({ renderPanelConten
                             disabled={colIdx === 0}
                             onClick={() => handleMoveColumnByStep(colIdx, -1)}
                             aria-label={`Move column ${colIdx + 1} left`}
-                            className="inline-flex h-[26px] w-[26px] items-center justify-center rounded-lg border border-[#DED6C8] bg-[#FDFBF7] text-[#5C5449] hover:border-[#B8965A] hover:text-[#3D3830] disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A]"
+                            className="inline-flex h-[26px] w-[26px] items-center justify-center rounded-lg border border-[#DED6C8] bg-[#FDFBF7] font-semibold text-[#5C5449] hover:border-[#B8965A] hover:text-[#3D3830] disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A]"
                           >
                             <ArrowLeft className="h-3 w-3" />
                           </button>
@@ -811,7 +811,7 @@ const WorkstationCanvas: React.FC<WorkstationCanvasProps> = ({ renderPanelConten
                             disabled={colIdx === state.columns.length - 1}
                             onClick={() => handleMoveColumnByStep(colIdx, 1)}
                             aria-label={`Move column ${colIdx + 1} right`}
-                            className="inline-flex h-[26px] w-[26px] items-center justify-center rounded-lg border border-[#DED6C8] bg-[#FDFBF7] text-[#5C5449] hover:border-[#B8965A] hover:text-[#3D3830] disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A]"
+                            className="inline-flex h-[26px] w-[26px] items-center justify-center rounded-lg border border-[#DED6C8] bg-[#FDFBF7] font-semibold text-[#5C5449] hover:border-[#B8965A] hover:text-[#3D3830] disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A]"
                           >
                             <ArrowRight className="h-3 w-3" />
                           </button>

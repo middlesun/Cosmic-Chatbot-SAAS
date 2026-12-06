@@ -834,7 +834,7 @@ export const FunctionalIntelligenceWorkspace: React.FC<
             <button
               type="button"
               onClick={() => setShowKundliPanel((v) => !v)}
-              className="inline-flex min-h-[36px] items-center justify-center gap-1.5 self-start rounded-xl border border-[#B8965A]/55 bg-[#332E28] px-3 py-1.5 text-xs font-medium text-[#F4EFE6] hover:border-[#B8965A] cursor-pointer"
+              className="inline-flex min-h-[36px] items-center justify-center gap-1.5 self-start rounded-xl border border-[#B8965A]/55 bg-[#332E28] px-3 py-1.5 text-xs font-bold text-[#F4EFE6] hover:border-[#B8965A] cursor-pointer"
             >
               <Compass className="h-3.5 w-3.5 text-[#B8965A]" />
               <span>{showKundliPanel ? 'Hide D1 Kundli Roles' : 'Show D1 Kundli Roles'}</span>
@@ -1050,7 +1050,7 @@ export const FunctionalIntelligenceWorkspace: React.FC<
               <button
                 type="button"
                 onClick={() => setRoleFilter('all')}
-                className="min-h-[36px] rounded-lg border border-[#DED6C8] bg-[#FDFBF7] px-3 py-1 text-[11px] font-medium text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
+                className="min-h-[36px] rounded-lg border border-[#DED6C8] bg-[#FDFBF7] px-3 py-1 text-[11px] font-semibold text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
               >
                 Show All 9 Grahas
               </button>
@@ -1076,9 +1076,9 @@ export const FunctionalIntelligenceWorkspace: React.FC<
                     onClick={() => setRoleFilter(isActive ? 'all' : bucketKey)}
                     className="w-full flex items-center justify-between gap-2 text-left cursor-pointer min-h-[32px]"
                   >
-                    <span className="text-xs font-semibold text-[#3D3830]">{meta.label}</span>
+                    <span className={`text-xs text-[#3D3830] ${isActive ? 'font-extrabold' : 'font-bold'}`}>{meta.label}</span>
                     <span
-                      className={`ci-num tabular-nums text-xs font-semibold ${
+                      className={`ci-num tabular-nums text-xs font-bold ${
                         meta.tone === 'support'
                           ? 'text-[#2D6A4F]'
                           : meta.tone === 'constraint'
@@ -1098,7 +1098,7 @@ export const FunctionalIntelligenceWorkspace: React.FC<
                           key={m.planet}
                           type="button"
                           onClick={() => onInspectEntity(m.entityRef)}
-                          className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-[#DED6C8] bg-[#FAF7F2] px-2 py-0.5 text-[11px] font-medium text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
+                          className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-[#DED6C8] bg-[#FAF7F2] px-2 py-0.5 text-[11px] font-bold text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
                         >
                           <span>{m.planet}</span>
                           {m.governedHouses.length > 0 && (
@@ -1177,7 +1177,7 @@ export const FunctionalIntelligenceWorkspace: React.FC<
                 <button
                   type="button"
                   onClick={() => onNavigateView('functional', 'functional-expression-pathways')}
-                  className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-[#DED6C8] bg-[#FDFBF7] px-2.5 py-1 text-[11px] font-medium text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
+                  className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-[#DED6C8] bg-[#FDFBF7] px-2.5 py-1 text-[11px] font-bold text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
                 >
                   <span>Full Topology &amp; Prerequisites</span>
                   <ArrowUpRight className="h-3 w-3 text-[#B8965A]" />
@@ -1230,7 +1230,7 @@ export const FunctionalIntelligenceWorkspace: React.FC<
                         <button
                           type="button"
                           onClick={() => onInspectEntity(ref)}
-                          className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-[#DED6C8] bg-[#F7F4EE] px-2.5 py-1 text-[11px] font-medium text-[#3D3830] hover:border-[#B8965A] cursor-pointer shrink-0"
+                          className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-[#DED6C8] bg-[#F7F4EE] px-2.5 py-1 text-[11px] font-bold text-[#3D3830] hover:border-[#B8965A] cursor-pointer shrink-0"
                         >
                           <span>Lineage</span>
                           <ArrowUpRight className="h-3 w-3 text-[#B8965A]" />
@@ -1293,7 +1293,7 @@ export const FunctionalIntelligenceWorkspace: React.FC<
                         <button
                           type="button"
                           onClick={() => onInspectEntity(normalizeEntityRef(refs[0]))}
-                          className="inline-flex min-h-[36px] items-center gap-1 text-[11px] font-medium text-[#8B6D34] hover:text-[#3D3830] cursor-pointer shrink-0 self-start"
+                          className="inline-flex min-h-[36px] items-center gap-1 text-[11px] font-bold text-[#8B6D34] hover:text-[#3D3830] cursor-pointer shrink-0 self-start"
                         >
                           <span>Inspect</span>
                           <ArrowUpRight className="h-3 w-3" />
@@ -1421,10 +1421,10 @@ export const FunctionalIntelligenceWorkspace: React.FC<
                           className="w-full py-3 text-left hover:bg-[#F7F4EE]/70 transition-colors cursor-pointer space-y-1"
                         >
                           <div className="flex items-center justify-between gap-2">
-                            <span className="font-semibold text-[#3D3830] min-w-0 truncate">
+                            <span className="font-bold text-[#3D3830] min-w-0 truncate">
                               {cleanRef(dc.sharedDependencyRef)}
                             </span>
-                            <span className="ci-num tabular-nums text-[11px] text-[#3D3830] whitespace-nowrap shrink-0">
+                            <span className="ci-num tabular-nums text-[11px] font-semibold text-[#3D3830] whitespace-nowrap shrink-0">
                               {share !== null ? `${Math.round(share * 100)}% share` : '—'} ·{' '}
                               <span
                                 className={
@@ -1591,7 +1591,7 @@ export const FunctionalIntelligenceWorkspace: React.FC<
                     <button
                       type="button"
                       onClick={() => onInspectEntity(normalizeEntityRef(rec.targetRef))}
-                      className="inline-flex min-h-[38px] items-center gap-1 rounded-lg border border-[#DED6C8] bg-[#FAF7F2] px-3 py-1.5 text-[11px] font-medium text-[#3D3830] hover:border-[#B8965A] cursor-pointer shrink-0 self-start"
+                      className="inline-flex min-h-[38px] items-center gap-1 rounded-lg border border-[#DED6C8] bg-[#FAF7F2] px-3 py-1.5 text-[11px] font-bold text-[#3D3830] hover:border-[#B8965A] cursor-pointer shrink-0 self-start"
                     >
                       <span>Inspect</span>
                       <ArrowUpRight className="h-3 w-3 text-[#B8965A]" />
@@ -1640,7 +1640,7 @@ export const FunctionalIntelligenceWorkspace: React.FC<
                       <button
                         type="button"
                         onClick={() => onInspectEntity(normalizeEntityRef(bn.limitingComponentRef))}
-                        className="min-h-[34px] text-[11px] font-medium text-[#8B6D34] hover:text-[#3D3830] cursor-pointer shrink-0"
+                        className="min-h-[34px] text-[11px] font-bold text-[#8B6D34] hover:text-[#3D3830] cursor-pointer shrink-0"
                       >
                         Inspect →
                       </button>

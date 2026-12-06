@@ -131,7 +131,7 @@ export const AvailabilityStateBadge: React.FC<AvailabilityStateBadgeProps> = ({
             e.stopPropagation();
             onRetry();
           }}
-          className="inline-flex items-center gap-1 rounded-md border border-[#9E4438]/30 bg-[#FDFBF7] px-1.5 py-0.5 text-[10.5px] font-medium text-[#9E4438] hover:bg-[#F1ECE3] transition-colors cursor-pointer"
+          className="inline-flex items-center gap-1 rounded-md border border-[#9E4438]/30 bg-[#FDFBF7] px-1.5 py-0.5 text-[10.5px] font-semibold text-[#9E4438] hover:bg-[#F1ECE3] transition-colors cursor-pointer"
         >
           <RefreshCw className="h-2.5 w-2.5" />
           <span>Retry</span>
@@ -192,7 +192,7 @@ export const AvailabilityStateBanner: React.FC<AvailabilityStateBannerProps> = (
           <button
             type="button"
             onClick={onRetry}
-            className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-xl bg-[#25221E] px-3.5 py-1.5 text-xs font-medium text-[#FAF7F2] hover:bg-[#332E28] transition-colors motion-reduce:transition-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A]"
+            className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-xl bg-[#25221E] px-3.5 py-1.5 text-xs font-extrabold text-[#FAF7F2] hover:bg-[#332E28] transition-colors motion-reduce:transition-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A]"
           >
             <RefreshCw className="h-3.5 w-3.5" />
             <span>{retryLabel}</span>

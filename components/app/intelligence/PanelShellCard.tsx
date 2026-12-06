@@ -249,7 +249,7 @@ const PanelShellCard: React.FC<PanelShellCardProps> = ({
                   }
                 }}
                 data-testid={`panel-binding-${panel.id}`}
-                className={`inline-flex items-center gap-1 rounded-lg px-2 py-0.5 ci-num text-[10.5px] font-semibold truncate max-w-full min-w-0 cursor-pointer transition-[background-color,color] duration-150 motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] ${
+                className={`inline-flex items-center gap-1 rounded-lg px-2 py-0.5 ci-num text-[10.5px] font-bold truncate max-w-full min-w-0 cursor-pointer transition-[background-color,color] duration-150 motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] ${
                   resolvedEntity.isDynamic
                     ? 'bg-[#B8965A]/15 text-[#7A5E21] hover:bg-[#B8965A]/25'
                     : 'bg-[#25221E]/8 text-[#3D3830] hover:bg-[#25221E]/14'
@@ -257,7 +257,7 @@ const PanelShellCard: React.FC<PanelShellCardProps> = ({
               >
                 <span className="truncate">{resolvedEntity.label}</span>
                 {resolvedEntity.detail && (
-                  <span className="opacity-75 font-medium truncate">· {resolvedEntity.detail}</span>
+                  <span className="opacity-75 font-semibold truncate">· {resolvedEntity.detail}</span>
                 )}
               </button>
             </Tooltip>
@@ -313,10 +313,10 @@ const PanelShellCard: React.FC<PanelShellCardProps> = ({
                   });
                   setEntityPickerOpen(false);
                 }}
-                className={`w-full text-left rounded-xl px-2.5 py-1.5 text-xs font-medium cursor-pointer ${
+                className={`w-full text-left rounded-xl px-2.5 py-1.5 text-xs cursor-pointer ${
                   panel.entityBinding.mode === 'synced'
-                    ? 'bg-[#25221E] text-[#F4EFE6]'
-                    : 'text-[#3D3830] hover:bg-[#F1ECE3]/75'
+                    ? 'bg-[#25221E] font-extrabold text-[#F4EFE6]'
+                    : 'font-bold text-[#3D3830] hover:bg-[#F1ECE3]/75'
                 }`}
               >
                 Synced with workspace
@@ -346,8 +346,8 @@ const PanelShellCard: React.FC<PanelShellCardProps> = ({
                         }}
                         className={`w-full flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-[11.5px] cursor-pointer ${
                           active
-                            ? 'bg-[#B8965A]/20 font-semibold text-[#3D3830]'
-                            : 'text-[#5C5449] hover:bg-[#F1ECE3]/75'
+                            ? 'bg-[#B8965A]/20 font-bold text-[#3D3830]'
+                            : 'font-semibold text-[#5C5449] hover:bg-[#F1ECE3]/75'
                         }`}
                       >
                         <span className="truncate">{DYNAMIC_ROLE_LABELS[roleKey]}</span>
@@ -387,10 +387,10 @@ const PanelShellCard: React.FC<PanelShellCardProps> = ({
                           });
                           setEntityPickerOpen(false);
                         }}
-                        className={`rounded-lg px-1.5 py-1 text-[10.5px] font-medium cursor-pointer ${
+                        className={`rounded-lg px-1.5 py-1 text-[10.5px] cursor-pointer ${
                           active
-                            ? 'bg-[#25221E] text-[#F4EFE6]'
-                            : 'border border-[#DED6C8] bg-[#FAF7F2] text-[#5C5449] hover:border-[#B8965A]'
+                            ? 'bg-[#25221E] font-extrabold text-[#F4EFE6]'
+                            : 'border border-[#DED6C8] bg-[#FAF7F2] font-semibold text-[#5C5449] hover:border-[#B8965A]'
                         }`}
                       >
                         {pl}
@@ -425,10 +425,10 @@ const PanelShellCard: React.FC<PanelShellCardProps> = ({
                           });
                           setEntityPickerOpen(false);
                         }}
-                        className={`rounded-lg px-1.5 py-1 text-[10.5px] font-medium ci-num cursor-pointer ${
+                        className={`rounded-lg px-1.5 py-1 text-[10.5px] ci-num cursor-pointer ${
                           active
-                            ? 'bg-[#25221E] text-[#F4EFE6]'
-                            : 'border border-[#DED6C8] bg-[#FAF7F2] text-[#5C5449] hover:border-[#B8965A]'
+                            ? 'bg-[#25221E] font-extrabold text-[#F4EFE6]'
+                            : 'border border-[#DED6C8] bg-[#FAF7F2] font-semibold text-[#5C5449] hover:border-[#B8965A]'
                         }`}
                       >
                         H{h}

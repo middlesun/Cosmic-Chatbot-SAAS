@@ -390,6 +390,7 @@ const IntelligenceViewRenderer: React.FC<IntelligenceViewRendererProps> = ({
             const route = sliceKeyToRoute('overview');
             onNavigateView(route.pillar, route.view);
           }}
+          className="inline-flex min-h-[38px] items-center rounded-xl border border-[#DED6C8] bg-[#FDFBF7] px-3.5 py-2 text-xs font-bold text-[#302E29] hover:border-[#B8965A] cursor-pointer"
         >
           Return to Overview
         </button>

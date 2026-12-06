@@ -692,7 +692,7 @@ const KundliChartCanvas: React.FC<KundliChartCanvasProps> = ({
               }}
               aria-label={`Enlarge and inspect ${title}`}
               title="Enlarge chart & inspect planets"
-              className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-[#3D3830]/12 bg-[#FDFBF7] text-[#716B60] hover:border-[#B8965A] hover:text-[#3D3830] transition-colors motion-reduce:transition-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A]"
+              className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-[#3D3830]/12 bg-[#FDFBF7] font-semibold text-[#716B60] hover:border-[#B8965A] hover:text-[#3D3830] transition-colors motion-reduce:transition-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A]"
             >
               <Maximize2 className="h-3.5 w-3.5" />
             </button>
@@ -1195,7 +1195,7 @@ const KundliChartCanvas: React.FC<KundliChartCanvasProps> = ({
             setZoomSelectedHouse(null);
             setZoomOpen(true);
           }}
-          className="mt-2 text-[10.5px] font-medium text-[#8B7355] hover:text-[#3D3830] transition-colors cursor-pointer"
+          className="mt-2 text-[10.5px] font-semibold text-[#8B7355] hover:text-[#3D3830] transition-colors cursor-pointer"
         >
           Tap chart to zoom &amp; inspect dense houses
         </button>
@@ -1241,7 +1241,7 @@ const KundliChartCanvas: React.FC<KundliChartCanvasProps> = ({
                     zoomTriggerRef.current?.focus();
                   }}
                   aria-label="Close enlarged chart"
-                  className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#DED6C8] bg-[#FDFBF7] text-[#5C5449] hover:border-[#B8965A] hover:text-[#3D3830] cursor-pointer"
+                  className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#DED6C8] bg-[#FDFBF7] font-semibold text-[#5C5449] hover:border-[#B8965A] hover:text-[#3D3830] cursor-pointer"
                 >
                   <X className="h-4 w-4" />
                 </button>
@@ -1277,7 +1277,7 @@ const KundliChartCanvas: React.FC<KundliChartCanvasProps> = ({
                         <button
                           type="button"
                           onClick={() => setZoomSelectedHouse(null)}
-                          className="text-[11px] font-medium text-[#8B7355] hover:text-[#3D3830] cursor-pointer"
+                          className="text-[11px] font-semibold text-[#8B7355] hover:text-[#3D3830] cursor-pointer"
                         >
                           Show all 12
                         </button>
@@ -1315,7 +1315,7 @@ const KundliChartCanvas: React.FC<KundliChartCanvasProps> = ({
                             }`}
                           >
                             <div className="flex items-center justify-between gap-2">
-                              <span className="font-mono text-[11px] font-semibold text-[#3D3830]">
+                              <span className="font-mono text-[11px] font-bold text-[#3D3830]">
                                 H{houseNum} · {KUNDLI_SIGN_NAMES_FULL[sIdx]}
                                 {isAscHouse ? ' (Asc)' : ''}
                               </span>
