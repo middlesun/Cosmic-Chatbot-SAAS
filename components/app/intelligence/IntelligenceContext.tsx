@@ -1,6 +1,13 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '../AuthContext';
+import type {
+  CompiledChartJson,
+  DailyTransitsPayload,
+  NatalTruthDossierClient,
+} from '../ChartViewer';
+import { PREVIEW_DAILY_TRANSITS } from '../previewFixtures';
 import {
+  getPreviewChartJson,
   getPreviewLineage,
   getPreviewSlice,
   getPreviewSummary,
@@ -30,6 +37,33 @@ import {
 
 const WORKSTATION_STATE_STORAGE_KEY = 'cc_ci_workstation_state_v1';
 const WORKSTATION_META_STORAGE_KEY = 'cc_ci_active_workspace_meta_v1';
+const CHART_STYLE_STORAGE_KEY = 'cc_ci_chart_style_v1';
+
+export interface CachedProfileChartEntry {
+  profileId: string;
+  chart: CompiledChartJson | null;
+  dailyTransits: DailyTransitsPayload | null;
+  gender: string | null;
+  dossier: NatalTruthDossierClient | null;
+  lifeContextCompleteness: number;
+  fetchedAt: string;
+}
+
+export interface ChartProvenanceAudit {
+  profileIdMatches: boolean;
+  chartAscendantSign: string | null;
+  summaryAscendantSign: string | null;
+  ascendantMatches: boolean | null;
+  ayanamsha: string;
+  providerLabel: string | null;
+  generatedAt: string | null;
+  nodeConvention: 'mean' | 'true' | 'unspecified';
+  nodeConventionExplicit: boolean;
+  activeHouseFrame: ChartIntelligenceHouseFrame;
+  houseFrameNote: string | null;
+  shadbalaNote: string;
+  provenanceMismatchNote: string | null;
+}
 
 interface StoredWorkspaceMeta {
   activeWorkspaceId: string | null;
@@ -183,6 +217,22 @@ interface IntelligenceContextValue {
   ) => Promise<WorkspaceMutationResult>;
   duplicateSavedWorkspace: (workspaceId: string) => Promise<WorkspaceMutationResult>;
   deleteSavedWorkspace: (workspaceId: string) => Promise<WorkspaceMutationResult>;
+
+  // Phase P3: Native Birth Chart (chart_json) Bridge & North/South Style Sync
+  chartStyle: 'north' | 'south';
+  setChartStyle: (style: 'north' | 'south') => void;
+  chartJson: CompiledChartJson | null;
+  chartJsonProfileId: string | null;
+  chartDailyTransits: DailyTransitsPayload | null;
+  chartProfileGender: string | null;
+  chartDossier: NatalTruthDossierClient | null;
+  chartLifeContextCompleteness: number;
+  loadingChartJson: boolean;
+  chartJsonError: string | null;
+  loadChartJson: (force?: boolean) => Promise<void>;
+  retryChartJson: () => Promise<void>;
+  updateCachedDossier: (profileId: string, nextDossier: NatalTruthDossierClient) => void;
+  chartProvenance: ChartProvenanceAudit | null;
 }
 
 const IntelligenceContext = createContext<IntelligenceContextValue | undefined>(undefined);
@@ -264,6 +314,29 @@ export const IntelligenceProvider: React.FC<{
       localStorage.setItem('cc_ci_workstation_mode', String(isWorkstationMode));
     } catch {}
   }, [isWorkstationMode]);
+
+  // ─── Phase P3: Synchronized Kundli Style & Lazy Per-Profile chart_json Cache ─
+  const [chartStyle, setChartStyleState] = useState<'north' | 'south'>(() => {
+    if (typeof window === 'undefined') return 'north';
+    try {
+      const saved = localStorage.getItem(CHART_STYLE_STORAGE_KEY);
+      if (saved === 'north' || saved === 'south') return saved;
+    } catch {}
+    return 'north';
+  });
+
+  const setChartStyle = useCallback((nextStyle: 'north' | 'south') => {
+    setChartStyleState(nextStyle);
+    try {
+      localStorage.setItem(CHART_STYLE_STORAGE_KEY, nextStyle);
+    } catch {}
+  }, []);
+
+  const chartCacheRef = useRef<Map<string, CachedProfileChartEntry>>(new Map());
+  const inFlightChartRef = useRef<Map<string, Promise<void>>>(new Map());
+  const [chartCacheVersion, setChartCacheVersion] = useState<number>(0);
+  const [loadingChartJson, setLoadingChartJson] = useState<boolean>(false);
+  const [chartJsonErrors, setChartJsonErrors] = useState<Record<string, string | null>>({});
 
   // ─── Phase 5: Workstation Layout & Account-Level Saved Workspaces ──────────
   const initialMeta = useMemo(() => readInitialWorkspaceMeta(), []);
@@ -1083,14 +1156,17 @@ export const IntelligenceProvider: React.FC<{
       });
       const json = await res.json().catch(() => ({}));
       if (res.ok) {
-        // Clear cached slices for this profile
+        // Clear cached slices & birth chart cache for this profile
         for (const key of Array.from(sliceCacheRef.current.keys())) {
           if (key.startsWith(`${activeProfileId}:`)) {
             sliceCacheRef.current.delete(key);
           }
         }
+        chartCacheRef.current.delete(activeProfileId);
         setSliceErrors({});
+        setChartJsonErrors((prev) => ({ ...prev, [activeProfileId]: null }));
         setCacheVersion((v) => v + 1);
+        setChartCacheVersion((v) => v + 1);
         setSummary(json as IntelligenceSummaryResponse);
         setSummaryError(null);
         setRefreshError(null);
@@ -1103,6 +1179,209 @@ export const IntelligenceProvider: React.FC<{
       setRefreshing(false);
     }
   }, [activeProfileId, getAccessToken, isLabMode, isPreviewMode, targetDate]);
+
+  const loadChartJson = useCallback(
+    async (force = false) => {
+      if (!activeProfileId) return;
+      if (!force && chartCacheRef.current.has(activeProfileId)) {
+        return;
+      }
+      if (force) {
+        chartCacheRef.current.delete(activeProfileId);
+        setChartCacheVersion((v) => v + 1);
+      }
+
+      if (isPreviewMode) {
+        chartCacheRef.current.set(activeProfileId, {
+          profileId: activeProfileId,
+          chart: getPreviewChartJson(activeProfileId),
+          dailyTransits: PREVIEW_DAILY_TRANSITS,
+          gender: activeProfileId === 'preview-prof-2' ? 'female' : 'male',
+          dossier: null,
+          lifeContextCompleteness: 80,
+          fetchedAt: new Date().toISOString(),
+        });
+        setChartJsonErrors((prev) => ({ ...prev, [activeProfileId]: null }));
+        setChartCacheVersion((v) => v + 1);
+        return;
+      }
+
+      const existingFlight = inFlightChartRef.current.get(activeProfileId);
+      if (existingFlight) return existingFlight;
+
+      const requestedProfileId = activeProfileId;
+      const task = (async () => {
+        setLoadingChartJson(true);
+        setChartJsonErrors((prev) => ({ ...prev, [requestedProfileId]: null }));
+        try {
+          const token = await getAccessToken();
+          if (!token) {
+            setChartJsonErrors((prev) => ({
+              ...prev,
+              [requestedProfileId]: 'Authentication session required to load the full birth chart.',
+            }));
+            return;
+          }
+          const res = await fetch(`/api/profiles/${encodeURIComponent(requestedProfileId)}`, {
+            headers: { Authorization: `Bearer ${token}` },
+          });
+          const json = await res.json().catch(() => ({}));
+          if (!res.ok) {
+            setChartJsonErrors((prev) => ({
+              ...prev,
+              [requestedProfileId]: json.error || `Unable to load birth chart (${res.status}).`,
+            }));
+            return;
+          }
+          const profilePayload = (json.profile || null) as {
+            id?: string;
+            chart_json?: CompiledChartJson | null;
+            gender?: string | null;
+            natal_truth_dossier_json?: NatalTruthDossierClient | null;
+            life_context_completeness?: number | null;
+          } | null;
+
+          chartCacheRef.current.set(requestedProfileId, {
+            profileId: requestedProfileId,
+            chart: profilePayload?.chart_json ?? null,
+            dailyTransits: (json.dailyTransits || null) as DailyTransitsPayload | null,
+            gender: profilePayload?.gender ?? null,
+            dossier: profilePayload?.natal_truth_dossier_json ?? null,
+            lifeContextCompleteness:
+              typeof profilePayload?.life_context_completeness === 'number'
+                ? profilePayload.life_context_completeness
+                : 0,
+            fetchedAt: new Date().toISOString(),
+          });
+          setChartJsonErrors((prev) => ({ ...prev, [requestedProfileId]: null }));
+          setChartCacheVersion((v) => v + 1);
+        } catch {
+          setChartJsonErrors((prev) => ({
+            ...prev,
+            [requestedProfileId]: 'Network error loading birth chart data.',
+          }));
+        } finally {
+          setLoadingChartJson(false);
+        }
+      })().finally(() => {
+        inFlightChartRef.current.delete(requestedProfileId);
+      });
+
+      inFlightChartRef.current.set(requestedProfileId, task);
+      return task;
+    },
+    [activeProfileId, getAccessToken, isPreviewMode]
+  );
+
+  const retryChartJson = useCallback(async () => {
+    await loadChartJson(true);
+  }, [loadChartJson]);
+
+  const updateCachedDossier = useCallback(
+    (profileId: string, nextDossier: NatalTruthDossierClient) => {
+      const existing = chartCacheRef.current.get(profileId);
+      if (!existing) return;
+      chartCacheRef.current.set(profileId, {
+        ...existing,
+        dossier: nextDossier,
+      });
+      setChartCacheVersion((v) => v + 1);
+    },
+    []
+  );
+
+  const activeChartEntry = useMemo(() => {
+    if (!activeProfileId) return null;
+    return chartCacheRef.current.get(activeProfileId) ?? null;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeProfileId, chartCacheVersion]);
+
+  const chartJson = activeChartEntry?.profileId === activeProfileId ? activeChartEntry.chart : null;
+  const chartJsonProfileId = activeChartEntry?.profileId ?? null;
+  const chartDailyTransits =
+    activeChartEntry?.profileId === activeProfileId ? activeChartEntry.dailyTransits : null;
+  const chartProfileGender =
+    activeChartEntry?.profileId === activeProfileId ? activeChartEntry.gender : null;
+  const chartDossier =
+    activeChartEntry?.profileId === activeProfileId ? activeChartEntry.dossier : null;
+  const chartLifeContextCompleteness =
+    activeChartEntry?.profileId === activeProfileId ? activeChartEntry.lifeContextCompleteness : 0;
+  const chartJsonError = activeProfileId ? chartJsonErrors[activeProfileId] ?? null : null;
+
+  const chartProvenance = useMemo<ChartProvenanceAudit | null>(() => {
+    if (!activeProfileId || !chartJson || chartJsonProfileId !== activeProfileId) {
+      return null;
+    }
+    const chartAsc = chartJson.planets?.find((p) => p.name === 'Ascendant')?.sign?.trim() || null;
+    const matchingSummary = summary && summary.profile?.id === activeProfileId ? summary : null;
+    const overviewAnchors =
+      matchingSummary?.overview && typeof matchingSummary.overview.anchors === 'object'
+        ? (matchingSummary.overview.anchors as Record<string, unknown>)
+        : null;
+    const summaryAscRaw =
+      overviewAnchors && typeof overviewAnchors.ascendant === 'object'
+        ? (overviewAnchors.ascendant as Record<string, unknown>).sign
+        : null;
+    const summaryAsc =
+      typeof summaryAscRaw === 'string' && summaryAscRaw.trim() ? summaryAscRaw.trim() : null;
+
+    const ascendantMatches =
+      chartAsc && summaryAsc
+        ? chartAsc.toLowerCase() === summaryAsc.toLowerCase()
+        : null;
+
+    const rawNodeConvention = matchingSummary?.bridge?.nodeConvention ?? 'unspecified';
+    const nodeConventionExplicit =
+      rawNodeConvention === 'mean' || rawNodeConvention === 'true';
+    const nodeConvention: 'mean' | 'true' | 'unspecified' = nodeConventionExplicit
+      ? rawNodeConvention
+      : 'mean';
+
+    const ayanamsha =
+      matchingSummary?.bridge?.ayanamsa || chartJson.meta?.ayanamsha || 'Lahiri Sidereal';
+
+    const houseFrameNote =
+      houseFrame === 'sripati'
+        ? 'CI analytics are viewing Sripati Bhava uneven mid-cusps; traditional Rashi Kundli diagrams stay sign-based (Whole-Sign).'
+        : houseFrame === 'placidus'
+        ? 'CI analytics are viewing KP Placidus cusps; traditional Rashi Kundli stays sign-based while the KP tab displays Placidus cuspal Sub-Lords.'
+        : null;
+
+    const shadbalaNote =
+      'Birth Chart Shadbala displays saved chart_json.shadbala snapshots; Chart Intelligence strength ranks run the Local V2 Canonical Engine.';
+
+    let provenanceMismatchNote: string | null = null;
+    if (ascendantMatches === false) {
+      provenanceMismatchNote = `Birth chart Lagna (${chartAsc}) differs from the cached CI summary Lagna (${summaryAsc}). Use Refresh Snapshot to synchronize both caches.`;
+    } else if (!isPreviewMode && matchingSummary?.profile?.updated_at && chartJson.meta?.generatedAt) {
+      const profileUpdatedMs = Date.parse(matchingSummary.profile.updated_at);
+      const chartGenMs = Date.parse(chartJson.meta.generatedAt);
+      if (
+        Number.isFinite(profileUpdatedMs) &&
+        Number.isFinite(chartGenMs) &&
+        profileUpdatedMs - chartGenMs > 60_000
+      ) {
+        provenanceMismatchNote =
+          'Profile birth metadata was updated after this chart snapshot was generated. Refresh if planetary degrees look outdated.';
+      }
+    }
+
+    return {
+      profileIdMatches: chartJsonProfileId === activeProfileId,
+      chartAscendantSign: chartAsc,
+      summaryAscendantSign: summaryAsc,
+      ascendantMatches,
+      ayanamsha,
+      providerLabel: chartJson.meta?.astrologyProviderLabel || chartJson.meta?.astrologyProvider || null,
+      generatedAt: chartJson.meta?.generatedAt || null,
+      nodeConvention,
+      nodeConventionExplicit,
+      activeHouseFrame: houseFrame,
+      houseFrameNote,
+      shadbalaNote,
+      provenanceMismatchNote,
+    };
+  }, [activeProfileId, chartJson, chartJsonProfileId, houseFrame, isPreviewMode, summary]);
 
   const openInspector = useCallback(
     async (entityRef: string) => {
@@ -1313,6 +1592,20 @@ export const IntelligenceProvider: React.FC<{
       renameSavedWorkspace,
       duplicateSavedWorkspace,
       deleteSavedWorkspace,
+      chartStyle,
+      setChartStyle,
+      chartJson,
+      chartJsonProfileId,
+      chartDailyTransits,
+      chartProfileGender,
+      chartDossier,
+      chartLifeContextCompleteness,
+      loadingChartJson,
+      chartJsonError,
+      loadChartJson,
+      retryChartJson,
+      updateCachedDossier,
+      chartProvenance,
     }),
     [
       profiles,
@@ -1381,6 +1674,20 @@ export const IntelligenceProvider: React.FC<{
       renameSavedWorkspace,
       duplicateSavedWorkspace,
       deleteSavedWorkspace,
+      chartStyle,
+      setChartStyle,
+      chartJson,
+      chartJsonProfileId,
+      chartDailyTransits,
+      chartProfileGender,
+      chartDossier,
+      chartLifeContextCompleteness,
+      loadingChartJson,
+      chartJsonError,
+      loadChartJson,
+      retryChartJson,
+      updateCachedDossier,
+      chartProvenance,
     ]
   );
 

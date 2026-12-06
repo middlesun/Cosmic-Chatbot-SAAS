@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowUpRight, Compass, Layers, ShieldAlert, ShieldCheck } from 'lucide-react';
+import { ArrowUpRight, Compass, Layers, Network, ShieldAlert, ShieldCheck } from 'lucide-react';
+import AnalyticalKundliPanel from '../AnalyticalKundliPanel';
 import AvailabilityStateBadge from '../AvailabilityStateBadge';
 import DependencyFlowView, {
   type DependencyFlowEdge,
@@ -12,7 +13,8 @@ import MultiaxisRadarChart, {
   type RadarAxisDef,
   type RadarEntitySeries,
 } from '../MultiaxisRadarChart';
-import { EntityExplorerArchetype } from '../PageArchetypeShells';
+import { BentoAccordion } from '../ui/BentoAccordion';
+import { SlidingSegmentedControl } from '../ui/SlidingSegmentedControl';
 import VectorAxisStrip, { type VectorAxisItem } from '../VectorAxisStrip';
 import { AHI_AXIS_META } from '../canonicalAxes';
 import {
@@ -70,6 +72,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
   const { getCachedSlice, loadSlice } = useIntelligence();
   const [selectedPillarHouse, setSelectedPillarHouse] = useState<number>(1);
   const [selectedAhiAxisId, setSelectedAhiAxisId] = useState<string>('AH-D01');
+  const [activeTriadRef, setActiveTriadRef] = useState<'udaya' | 'chandra' | 'surya'>('udaya');
 
   const needsAscSlice = activeDestId === 'sun-moon-ascendant-comparison';
   const needsPlanetsSlice =
@@ -457,67 +460,135 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
     />
   );
 
-  const heroBanner = (
-    <section className="rounded-3xl bg-gradient-to-br from-[#41372E] to-[#4E4237] p-5 sm:p-6 text-[#F4EFE6] space-y-4">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="space-y-1">
-          <p className="text-[11px] uppercase tracking-wider text-[#B8965A] font-medium">
-            <JyotishTerm term="Lagna">Lagna</JyotishTerm> Foundation · Structural Anchor (Not a Classical Planet)
-          </p>
-          <h2 className="ci-display tracking-tight text-2xl sm:text-3xl font-semibold">
-            {ascSign} Ascendant
-          </h2>
-          <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-xs text-[#F4EFE6]/75">
-            {ascDms} · {ascNakshatra} Pada {String(ascPada)} ·{' '}
-            <span className="font-sans">
-              <JyotishTerm term="Lagnesh">Lagnesh</JyotishTerm>: {lagneshName}
-            </span>
-          </p>
-        </div>
+  const lagneshHouseDisplay =
+    lagneshCtx.wholeSignHouse ?? asRec(lagneshFull?.positions).d1House ?? '—';
 
-        <div className="flex flex-wrap items-center gap-2">
-          {lagneshName !== '—' && (
+  const heroAndGlanceBento = (
+    <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1.28fr)_minmax(0,0.92fr)] gap-4 items-stretch">
+      <section className="rounded-3xl bg-gradient-to-br from-[#25221E] to-[#2F2B26] p-5 text-[#F4EFE6] flex flex-col justify-between gap-4 border border-[#3D3830]">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="space-y-1.5 min-w-0">
+            <p className="text-[11px] uppercase tracking-wider text-[#B8965A] font-semibold">
+              <JyotishTerm term="Lagna">Lagna</JyotishTerm> Foundation · Horizon Anchor
+            </p>
+            <h2 className="ci-serif-display tracking-tight text-2xl sm:text-[30px] font-semibold leading-tight text-[#F4EFE6]">
+              {ascSign} Ascendant
+            </h2>
+            <p className="ci-num tabular-nums text-xs text-[#F4EFE6]/80">
+              {ascDms} · {ascNakshatra} Pada {String(ascPada)} ·{' '}
+              <span className="font-sans text-[#F4EFE6]">
+                <JyotishTerm term="Lagnesh">Lagnesh</JyotishTerm>: {lagneshName}
+              </span>
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {lagneshName !== '—' && (
+              <button
+                type="button"
+                onClick={() => onInspectEntity(`planet:${lagneshName}`)}
+                className="whitespace-nowrap shrink-0 min-h-[38px] inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-medium text-[#F4EFE6] hover:border-[#B8965A]/60 transition-[border-color,background-color] duration-150 cursor-pointer"
+              >
+                <span>Inspect {lagneshName}</span>
+                <ArrowUpRight className="h-3.5 w-3.5 text-[#B8965A]" />
+              </button>
+            )}
             <button
               type="button"
-              onClick={() => onInspectEntity(`planet:${lagneshName}`)}
-              className="whitespace-nowrap shrink-0 min-h-[40px] inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3.5 py-2 text-xs font-medium text-[#F4EFE6] hover:border-[#B8965A]/55 cursor-pointer"
+              onClick={() => onInspectEntity('ascendant:Ascendant')}
+              className="whitespace-nowrap shrink-0 min-h-[38px] inline-flex items-center gap-1.5 rounded-xl border border-[#B8965A]/55 bg-[#B8965A]/15 px-3 py-1.5 text-xs font-medium text-[#F4EFE6] hover:bg-[#B8965A]/25 transition-[border-color,background-color] duration-150 cursor-pointer"
             >
-              <span>Inspect {lagneshName}</span>
+              <span>Lineage</span>
               <ArrowUpRight className="h-3.5 w-3.5 text-[#B8965A]" />
             </button>
-          )}
-          <button
-            type="button"
-            onClick={() => onInspectEntity('ascendant:Ascendant')}
-            className="whitespace-nowrap shrink-0 min-h-[40px] inline-flex items-center gap-1.5 rounded-xl border border-[#B8965A]/50 bg-[#B8965A]/15 px-3.5 py-2 text-xs font-medium text-[#F4EFE6] hover:bg-[#B8965A]/25 cursor-pointer"
-          >
-            <span>Inspect Lagna Lineage</span>
-            <ArrowUpRight className="h-3.5 w-3.5 text-[#B8965A]" />
-          </button>
+          </div>
         </div>
-      </div>
 
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs border-t border-white/10 pt-4">
-        <div>
-          <p className="text-[#F4EFE6]/60">Element &amp; Modality</p>
-          <p className="font-medium text-[#F4EFE6] mt-0.5 capitalize">
-            {signMeta ? `${signMeta.element} · ${signMeta.modality}` : '—'}
-          </p>
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs border-t border-white/10 pt-3.5">
+          <div>
+            <p className="text-[#F4EFE6]/60 text-[11px]">Element &amp; Modality</p>
+            <p className="font-medium text-[#F4EFE6] mt-0.5 capitalize">
+              {signMeta ? `${signMeta.element} · ${signMeta.modality}` : '—'}
+            </p>
+          </div>
+          <div>
+            <p className="text-[#F4EFE6]/60 text-[11px]">Nakshatra Lord</p>
+            <p className="font-medium text-[#F4EFE6] mt-0.5">{ascNakshatraLord}</p>
+          </div>
+          <div>
+            <p className="text-[#F4EFE6]/60 text-[11px]">KP Sub-Lord</p>
+            <p className="font-medium text-[#B8965A] mt-0.5">{ascSubLord}</p>
+          </div>
+          <div>
+            <p className="text-[#F4EFE6]/60 text-[11px]">Active Frame</p>
+            <p className="font-medium text-[#F4EFE6] mt-0.5 capitalize">{humanize(houseFrame)}</p>
+          </div>
         </div>
-        <div>
-          <p className="text-[#F4EFE6]/60">Nakshatra Lord</p>
-          <p className="font-medium text-[#F4EFE6] mt-0.5">{ascNakshatraLord}</p>
+      </section>
+
+      {/* Side-by-Side Ascendant at a Glance Summary KPI Bento */}
+      <section className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 flex flex-col justify-between gap-3">
+        <div className="flex items-center justify-between gap-2 border-b border-[#DED6C8]/80 pb-2.5">
+          <div>
+            <p className="text-[10.5px] uppercase tracking-wider font-semibold text-[#8B8275]">
+              Rising Architecture Snapshot
+            </p>
+            <h3 className="ci-display text-lg font-semibold text-[#3D3830]">
+              Ascendant at a Glance
+            </h3>
+          </div>
+          <span className="ci-num text-[11px] font-medium text-[#5C5449]">
+            H1 · {formatShortSign(ascSign)}
+          </span>
         </div>
-        <div>
-          <p className="text-[#F4EFE6]/60">KP Sub-Lord</p>
-          <p className="font-medium text-[#B8965A] mt-0.5">{ascSubLord}</p>
+
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 text-xs">
+          <div className="rounded-2xl bg-[#F7F4EE] border border-[#DED6C8]/60 p-3">
+            <p className="text-[10.5px] text-[#716B60]">Lagna Sign &amp; Deg</p>
+            <p className="ci-num tabular-nums font-semibold text-[#3D3830] mt-0.5">
+              {formatShortSign(ascSign)} · {ascDms}
+            </p>
+          </div>
+          <div className="rounded-2xl bg-[#F7F4EE] border border-[#DED6C8]/60 p-3">
+            <p className="text-[10.5px] text-[#716B60]">Lagnesh Placement</p>
+            <p className="ci-num tabular-nums font-semibold text-[#3D3830] mt-0.5">
+              {lagneshName} · H{String(lagneshHouseDisplay)}
+              {lagneshRatio != null ? ` (${lagneshRatio.toFixed(2)}×)` : ''}
+            </p>
+          </div>
+          <div className="rounded-2xl bg-[#F7F4EE] border border-[#DED6C8]/60 p-3">
+            <p className="text-[10.5px] text-[#716B60]">1H Bhavabala</p>
+            <p className="ci-num tabular-nums font-semibold text-[#3D3830] mt-0.5">
+              {h1Bhavabala.totalVirupas != null
+                ? `${Math.round(Number(h1Bhavabala.totalVirupas))} v`
+                : '—'}
+            </p>
+          </div>
+          <div className="rounded-2xl bg-[#F7F4EE] border border-[#DED6C8]/60 p-3">
+            <p className="text-[10.5px] text-[#716B60]">1H SAV Bindus</p>
+            <p
+              className={`ci-num tabular-nums font-semibold mt-0.5 ${
+                h1Ashtakavarga.savBindus != null && Number(h1Ashtakavarga.savBindus) >= 28
+                  ? 'text-[#2D6A4F]'
+                  : 'text-[#8B6D34]'
+              }`}
+            >
+              {h1Ashtakavarga.savBindus != null ? `${String(h1Ashtakavarga.savBindus)} pt` : '—'}
+            </p>
+          </div>
+          <div className="rounded-2xl bg-[#F7F4EE] border border-[#DED6C8]/60 p-3">
+            <p className="text-[10.5px] text-[#716B60]">KP Sub-Lord</p>
+            <p className="font-semibold text-[#8B6D34] mt-0.5">{ascSubLord}</p>
+          </div>
+          <div className="rounded-2xl bg-[#F7F4EE] border border-[#DED6C8]/60 p-3">
+            <p className="text-[10.5px] text-[#716B60]">Active House Frame</p>
+            <p className="font-semibold text-[#3D3830] mt-0.5 capitalize">
+              {humanize(houseFrame)}
+            </p>
+          </div>
         </div>
-        <div>
-          <p className="text-[#F4EFE6]/60">Active Frame</p>
-          <p className="font-medium text-[#F4EFE6] mt-0.5 capitalize">{humanize(houseFrame)}</p>
-        </div>
-      </div>
-    </section>
+      </section>
+    </div>
   );
 
   // ── 5. SUN–MOON–ASCENDANT COMPARISON (Threefold Reference Triad) ─────────────
@@ -534,6 +605,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
 
     const triad = [
       {
+        key: 'udaya' as const,
         title: 'Udaya Lagna (Ascendant)',
         subtitle: 'Life Vessel, Physical Path & Horizon Anchor',
         sign: String(ascAnchor.sign || ascSign),
@@ -542,6 +614,8 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
         lord: lagneshName,
         houseLabel: 'House 1 Reference',
         entityRef: 'ascendant:Ascendant',
+        contextNote:
+          'Primary somatic and circumferential horizon lens — anchors Bhavas H1–H12.',
         notes: [
           `KP Sub-Lord: ${ascSubLord}`,
           `1H SAV Bindus: ${h1Ashtakavarga.savBindus != null ? String(h1Ashtakavarga.savBindus) : '—'}`,
@@ -556,6 +630,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
         ],
       },
       {
+        key: 'chandra' as const,
         title: 'Chandra Lagna (Moon)',
         subtitle: 'Mental Processing, Emotions & Dasha Starting Point',
         sign: String(moonAnchor.sign || moonRef.moonSign || asRec(moonProfile?.positions).sign || '—'),
@@ -564,6 +639,8 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
         lord: String(moonRef.moonSignLord || getSignMeta(moonAnchor.sign)?.lord || '—'),
         houseLabel: `D1 House ${String(moonAnchor.house ?? asRec(moonProfile?.positions).d1House ?? '—')}`,
         entityRef: 'planet:Moon',
+        contextNote:
+          'Emotional receptivity, public resonance, and Vimshottari Mahadasha starting reference.',
         notes: [
           `Dignity: ${String(moonAnchor.dignity || asRec(moonProfile?.positions).d1Dignity || 'Baseline')}`,
           `Shadbala: ${asRec(moonProfile?.shadbala).bphsUncappedRatio != null ? `${Number(asRec(moonProfile?.shadbala).bphsUncappedRatio).toFixed(2)}× BPHS` : '—'}`,
@@ -571,6 +648,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
         ],
       },
       {
+        key: 'surya' as const,
         title: 'Surya Lagna (Sun)',
         subtitle: 'Core Vitality, Dharma Purpose & Authority Frame',
         sign: String(sunAnchor.sign || sunRef.sunSign || asRec(sunProfile?.positions).sign || '—'),
@@ -579,6 +657,8 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
         lord: String(sunRef.sunSignLord || getSignMeta(sunAnchor.sign)?.lord || '—'),
         houseLabel: `D1 House ${String(sunAnchor.house ?? asRec(sunProfile?.positions).d1House ?? '—')}`,
         entityRef: 'planet:Sun',
+        contextNote:
+          'Dharmic direction, authority stature, and paternal lineage reference — kept isolated from vote summing.',
         notes: [
           `Dignity: ${String(sunAnchor.dignity || asRec(sunProfile?.positions).d1Dignity || 'Baseline')}`,
           `Shadbala: ${asRec(sunProfile?.shadbala).bphsUncappedRatio != null ? `${Number(asRec(sunProfile?.shadbala).bphsUncappedRatio).toFixed(2)}× BPHS` : '—'}`,
@@ -590,59 +670,85 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
     const reinforcements = asArr<string>(refFrameworkComp.crossReferenceReinforcements);
     const contrasts = asArr<string>(refFrameworkComp.crossReferenceContrasts);
     const sharedMechs = asArr<string>(refFrameworkComp.sharedMechanisms);
+    const focusedTriad = triad.find((t) => t.key === activeTriadRef) || triad[0];
 
     return (
       <div className="space-y-5">
         {quickNav}
-        <div className="rounded-2xl border border-[#DED6C8] bg-[#EBE5DA]/60 px-4 py-3 text-xs text-[#716B60]">
-          <strong className="font-semibold text-[#302E29]">
-            {isLabMode ? 'Threefold Reference Isolation (AHL10):' : 'Threefold Reference Isolation:'}
-          </strong>{' '}
-          Sudarshan / Chandra Lagna and Surya Lagna provide distinct interpretive lenses alongside Udaya Lagna and are never counted as three independent votes or merged into a single score.
+        <div className="rounded-2xl border border-[#DED6C8] bg-[#EBE5DA]/60 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs text-[#716B60]">
+          <p className="max-w-3xl">
+            <strong className="font-semibold text-[#302E29]">
+              {isLabMode ? 'Threefold Reference Isolation (AHL10):' : 'Threefold Reference Isolation:'}
+            </strong>{' '}
+            Sudarshan / Chandra Lagna and Surya Lagna provide distinct interpretive lenses alongside Udaya Lagna and are never counted as three independent votes or merged into a single score.
+          </p>
+          <SlidingSegmentedControl
+            size="sm"
+            variant="oat-bar"
+            activeId={activeTriadRef}
+            onChange={(id) => setActiveTriadRef(id as 'udaya' | 'chandra' | 'surya')}
+            items={[
+              { id: 'udaya', label: 'Udaya Lagna' },
+              { id: 'chandra', label: 'Chandra Lagna' },
+              { id: 'surya', label: 'Surya Lagna' },
+            ]}
+          />
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-          {triad.map((item) => (
-            <button
-              key={item.entityRef}
-              type="button"
-              onClick={() => onInspectEntity(item.entityRef)}
-              className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 text-left hover:border-[#A68B5E] transition-colors cursor-pointer flex flex-col justify-between gap-3"
-            >
-              <div className="space-y-3 w-full">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0 flex-1">
-                    <p className="text-[11px] uppercase tracking-wider text-[#A68B5E] font-medium">
-                      {item.title}
-                    </p>
-                    <p className="text-[11px] text-[#716B60] mt-0.5">{item.subtitle}</p>
+          {triad.map((item) => {
+            const isSelected = item.key === focusedTriad.key;
+            return (
+              <button
+                key={item.entityRef}
+                type="button"
+                onClick={() => {
+                  setActiveTriadRef(item.key);
+                  onInspectEntity(item.entityRef);
+                }}
+                className={`rounded-3xl border p-5 text-left transition-[border-color,background-color] duration-150 cursor-pointer flex flex-col justify-between gap-3 ${
+                  isSelected
+                    ? 'border-[#B8965A] bg-[#FDFBF7]'
+                    : 'border-[#DED6C8] bg-[#FAF7F2] hover:border-[#B8965A]'
+                }`}
+              >
+                <div className="space-y-3 w-full">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[11px] uppercase tracking-wider text-[#A68B5E] font-medium">
+                        {item.title}
+                      </p>
+                      <p className="text-[11px] text-[#716B60] mt-0.5">{item.subtitle}</p>
+                    </div>
+                    <ArrowUpRight className="h-3.5 w-3.5 text-[#A68B5E] shrink-0" />
                   </div>
-                  <ArrowUpRight className="h-3.5 w-3.5 text-[#A68B5E] shrink-0" />
-                </div>
 
-                <div className="border-y border-[#DED6C8]/70 py-3">
-                  <p className="ci-display text-[24px] font-semibold text-[#302E29]">
-                    {formatShortSign(item.sign)} · {item.sign}
-                  </p>
-                  <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-xs text-[#716B60] mt-0.5">
-                    {item.dms} · {item.nakshatra} · {item.houseLabel}
-                  </p>
-                </div>
-
-                <div className="space-y-1 text-xs text-[#5C5449] w-full">
-                  <p>
-                    <span className="text-[#716B60]">Sign Ruler:</span>{' '}
-                    <strong className="text-[#302E29]">{item.lord}</strong>
-                  </p>
-                  {item.notes.map((n, i) => (
-                    <p key={i} className="text-[11.5px] text-[#716B60]">
-                      • {n}
+                  <div className="border-y border-[#DED6C8]/70 py-3">
+                    <p className="ci-display text-[24px] font-semibold text-[#302E29]">
+                      {formatShortSign(item.sign)} · {item.sign}
                     </p>
-                  ))}
+                    <p className="ci-num tabular-nums text-xs text-[#716B60] mt-0.5">
+                      {item.dms} · {item.nakshatra} · {item.houseLabel}
+                    </p>
+                  </div>
+
+                  <p className="text-[11.5px] text-[#5C5449] leading-relaxed">{item.contextNote}</p>
+
+                  <div className="space-y-1 text-xs text-[#5C5449] w-full">
+                    <p>
+                      <span className="text-[#716B60]">Sign Ruler:</span>{' '}
+                      <strong className="text-[#302E29]">{item.lord}</strong>
+                    </p>
+                    {item.notes.map((n, i) => (
+                      <p key={i} className="text-[11.5px] text-[#716B60]">
+                        • {n}
+                      </p>
+                    ))}
+                  </div>
                 </div>
-              </div>
-            </button>
-          ))}
+              </button>
+            );
+          })}
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -700,25 +806,9 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
     return (
       <div className="space-y-5">
         {quickNav}
-        <EntityExplorerArchetype
-          hero={heroBanner}
-          metadata={[
-            { label: 'Lagnesh', value: lagneshName },
-            { label: 'Placed Sign', value: String(lagneshCtx.sign || asRec(lagneshFull?.positions).sign || '—') },
-            {
-              label: 'Whole-Sign House',
-              value: lagneshCtx.wholeSignHouse != null ? `H${String(lagneshCtx.wholeSignHouse)}` : '—',
-              mono: true,
-            },
-            {
-              label: 'BPHS Ratio',
-              value: ratio != null ? `${ratio.toFixed(2)}×` : '—',
-              mono: true,
-              tone: ratio != null && ratio >= 1 ? 'support' : 'mixed',
-            },
-          ]}
-        >
-          <div className="space-y-5">
+        {heroAndGlanceBento}
+
+        <div className="space-y-5">
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
               <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3 text-xs">
                 <div className="flex items-center justify-between gap-2">
@@ -746,13 +836,13 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
                   </div>
                   <div className="rounded-2xl bg-[#F7F4EE] p-3">
                     <p className="text-[11px] text-[#716B60]">Whole-Sign / Bhava Chalit</p>
-                    <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums font-medium text-[#302E29] mt-0.5">
+                    <p className="ci-num tabular-nums font-medium text-[#302E29] mt-0.5">
                       H{String(lagneshCtx.wholeSignHouse ?? '—')} / H{String(lagneshCtx.bhavaChalitHouse ?? '—')}
                     </p>
                   </div>
                   <div className="rounded-2xl bg-[#F7F4EE] p-3">
                     <p className="text-[11px] text-[#716B60]">Shadbala vs BPHS Min</p>
-                    <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums font-medium text-[#302E29] mt-0.5">
+                    <p className="ci-num tabular-nums font-medium text-[#302E29] mt-0.5">
                       {totalRupas != null ? `${totalRupas.toFixed(2)}R` : ratio != null ? `${ratio.toFixed(2)}× BPHS` : '—'}
                       {surplus != null ? ` (${surplus >= 0 ? '+' : ''}${surplus.toFixed(2)}R)` : ''}
                     </p>
@@ -853,8 +943,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
                 />
               </div>
             )}
-          </div>
-        </EntityExplorerArchetype>
+        </div>
       </div>
     );
   }
@@ -879,7 +968,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
           <strong className="font-semibold text-[#302E29]">
             {isLabMode ? 'House 1 Deduplication Enforced (AHL08):' : 'House 1 Single-Count Principle:'}
           </strong>{' '}
-          House 1 acts simultaneously as a Kendra (Angle) and a Trikona (Trine) and is counted exactly once without double-crediting.
+          House 1 acts simultaneously as a Kendra (Angle) and a Trikona (Trine) and is counted exactly once without double-crediting. Click any pillar card or house on the Kundli below to synchronize.
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
@@ -893,140 +982,158 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
                 key={hNum}
                 type="button"
                 onClick={() => setSelectedPillarHouse(hNum)}
-                className={`rounded-2xl border p-3.5 text-left transition-colors cursor-pointer space-y-1.5 ${
+                className={`rounded-2xl border p-3.5 text-left transition-[border-color,background-color,color] duration-150 cursor-pointer space-y-1.5 ${
                   selected
-                    ? 'border-[#41372E] bg-[#41372E] text-[#F4EFE6]'
-                    : 'border-[#DED6C8] bg-[#FDFBF7] hover:border-[#A68B5E]'
+                    ? 'border-[#25221E] bg-[#25221E] text-[#F4EFE6]'
+                    : 'border-[#DED6C8] bg-[#FDFBF7] hover:border-[#B8965A]'
                 }`}
               >
-                <div className="flex items-center justify-between">
-                  <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-xs font-semibold text-[#B8965A]">
+                <div className="flex items-center justify-between gap-1">
+                  <span className="ci-num tabular-nums text-xs font-semibold text-[#B8965A]">
                     H{hNum}
                   </span>
-                  <span className={`text-[10px] ${selected ? 'text-[#F4EFE6]/70' : 'text-[#716B60]'}`}>
-                    {hNum === 1 ? 'Kendra+Trikona' : [4, 7, 10].includes(hNum) ? 'Kendra' : 'Trikona'}
+                  <span className={`text-[10px] ${selected ? 'text-[#F4EFE6]/75' : 'text-[#716B60]'}`}>
+                    {hNum === 1 ? 'K·T (1×)' : [4, 7, 10].includes(hNum) ? 'Kendra' : 'Trikona'}
                   </span>
                 </div>
-                <p className={`ci-display text-[15px] font-semibold ${selected ? 'text-[#F4EFE6]' : 'text-[#302E29]'}`}>
+                <p className={`ci-display text-[15px] font-semibold ${selected ? 'text-[#F4EFE6]' : 'text-[#3D3830]'}`}>
                   Lord: {String(p.lord || '—')}
                 </p>
-                <p className={`font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[11px] ${selected ? 'text-[#F4EFE6]/80' : 'text-[#716B60]'}`}>
+                <p className={`ci-num tabular-nums text-[11px] ${selected ? 'text-[#F4EFE6]/80' : 'text-[#716B60]'}`}>
                   {p.bhavabalaTotalVirupas != null ? `${Math.round(Number(p.bhavabalaTotalVirupas))}v` : '—'} ·{' '}
-                  <span className={selected ? 'text-[#82A58A]' : 'text-[#477D64]'}>+{supCount}</span> /{' '}
-                  <span className={selected ? 'text-[#E39A8E]' : 'text-[#A65349]'}>−{conCount}</span>
+                  <span className={selected ? 'text-[#82A58A]' : 'text-[#2D6A4F]'}>+{supCount}</span> /{' '}
+                  <span className={selected ? 'text-[#E39A8E]' : 'text-[#9E4438]'}>−{conCount}</span>
                 </p>
               </button>
             );
           })}
         </div>
 
-        {activePillar && (
-          <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-4 text-xs">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DED6C8] pb-3">
-              <div>
-                <h3 className="ci-display text-[18px] font-semibold text-[#302E29]">
-                  House {String(activePillar.houseNumber)} Architectural Pillar · Lord {String(activePillar.lord || '—')}
-                </h3>
-                <p className="text-[#716B60] capitalize">
-                  {humanize(activePillar.classification)} · Trust Ceiling:{' '}
-                  {formatTrustCeiling(activePillar.dependabilityCeiling || 'usable', Boolean(isLabMode))}
+        {/* Paired D1 Kundli (lordship-kendra lens) + Focused Pillar Detail Bento */}
+        <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1.08fr)_minmax(0,0.92fr)] gap-4 items-start">
+          <AnalyticalKundliPanel
+            initialLens="lordship-kendra"
+            defaultSelectedHouse={activePillar ? Number(activePillar.houseNumber) : selectedPillarHouse}
+            onSelectHouse={(hn) => {
+              if ([1, 4, 5, 7, 9, 10].includes(hn)) {
+                setSelectedPillarHouse(hn);
+              } else {
+                onInspectEntity(`house:${hn}`);
+              }
+            }}
+            onInspectEntity={onInspectEntity}
+            compact
+            title="D1 Kendra (1,4,7,10) · Trikona (1,5,9) & Lordship Map"
+          />
+
+          <div className="space-y-4">
+            {activePillar && (
+              <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-4 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DED6C8] pb-3">
+                  <div>
+                    <h3 className="ci-display text-[18px] font-semibold text-[#302E29]">
+                      House {String(activePillar.houseNumber)} Architectural Pillar · Lord {String(activePillar.lord || '—')}
+                    </h3>
+                    <p className="text-[#716B60] capitalize">
+                      {humanize(activePillar.classification)} · Trust Ceiling:{' '}
+                      {formatTrustCeiling(activePillar.dependabilityCeiling || 'usable', Boolean(isLabMode))}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => onInspectEntity(`house:${String(activePillar.houseNumber)}`)}
+                      className="rounded-xl border border-[#DED6C8] bg-[#F7F4EE] px-3 py-1.5 font-medium text-[#302E29] hover:border-[#B8965A] cursor-pointer"
+                    >
+                      Inspect H{String(activePillar.houseNumber)} ↗
+                    </button>
+                    {activePillar.lord && (
+                      <button
+                        type="button"
+                        onClick={() => onInspectEntity(`planet:${String(activePillar.lord)}`)}
+                        className="rounded-xl border border-[#DED6C8] bg-[#F7F4EE] px-3 py-1.5 font-medium text-[#302E29] hover:border-[#B8965A] cursor-pointer"
+                      >
+                        Inspect {String(activePillar.lord)} ↗
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div className="rounded-2xl bg-[#F7F4EE] p-3.5 space-y-1.5">
+                    <p className="font-semibold text-[#2D6A4F]">✓ Supporting Mechanisms</p>
+                    {asArr<string>(activePillar.supportingMechanisms).length === 0 ? (
+                      <p className="text-[#716B60]">Baseline structural neutrality</p>
+                    ) : (
+                      asArr<string>(activePillar.supportingMechanisms).map((s, i) => (
+                        <p key={i} className="text-[#302E29]">• {s}</p>
+                      ))
+                    )}
+                  </div>
+                  <div className="rounded-2xl bg-[#F7F4EE] p-3.5 space-y-1.5">
+                    <p className="font-semibold text-[#9E4438]">− Constraining Mechanisms</p>
+                    {asArr<string>(activePillar.constrainingMechanisms).length === 0 ? (
+                      <p className="text-[#716B60]">No major constraint flagged</p>
+                    ) : (
+                      asArr<string>(activePillar.constrainingMechanisms).map((c, i) => (
+                        <p key={i} className="text-[#302E29]">• {c}</p>
+                      ))
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-2.5 text-xs">
+              <h3 className="ci-display text-[16px] font-semibold text-[#302E29]">
+                Shared Kendra–Trikona Governance &amp; Exchanges
+              </h3>
+              {sharedGov.length === 0 && exchanges.length === 0 ? (
+                <p className="text-[#716B60]">Angles and trines are governed across separate planets.</p>
+              ) : (
+                <div className="space-y-1.5">
+                  {sharedGov.map((sg, idx) => (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() => sg.planet && onInspectEntity(`planet:${String(sg.planet)}`)}
+                      className="w-full rounded-xl bg-[#F7F4EE] px-3 py-2 text-left hover:bg-[#E9DDC7]/50 cursor-pointer flex items-center justify-between"
+                    >
+                      <span className="font-medium text-[#302E29]">
+                        {GRAHA_SYMBOLS[String(sg.planet)] || ''} {String(sg.planet)}
+                      </span>
+                      <span className="ci-num tabular-nums text-[#8B6D34] font-medium">
+                        Houses {asArr<number>(sg.houses).map((n) => `H${n}`).join(' & ')}
+                      </span>
+                    </button>
+                  ))}
+                  {exchanges.map((ex, i) => (
+                    <p key={i} className="rounded-xl bg-[#2D6A4F]/10 px-3 py-2 text-[#2D6A4F]">
+                      ✓ {ex}
+                    </p>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-2.5 text-xs">
+              <h3 className="ci-display text-[16px] font-semibold text-[#302E29]">
+                Inter-Pillar Aspects &amp; Network Summary
+              </h3>
+              {aspectRels.length > 0 ? (
+                <ul className="space-y-1.5 text-[#5C5449]">
+                  {aspectRels.slice(0, 5).map((rel, i) => (
+                    <li key={i} className="rounded-xl bg-[#F7F4EE] px-3 py-2">
+                      ◆ {rel}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-[#716B60]">
+                  Independently supported structures: {asArr(netSummary.independentlySupportedStructures).length} · Constrained pathways: {asArr(netSummary.constrainedPathways).length}
                 </p>
-              </div>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => onInspectEntity(`house:${String(activePillar.houseNumber)}`)}
-                  className="rounded-xl border border-[#DED6C8] bg-[#F7F4EE] px-3 py-1.5 font-medium text-[#302E29] hover:border-[#A68B5E] cursor-pointer"
-                >
-                  Inspect H{String(activePillar.houseNumber)} ↗
-                </button>
-                {activePillar.lord && (
-                  <button
-                    type="button"
-                    onClick={() => onInspectEntity(`planet:${String(activePillar.lord)}`)}
-                    className="rounded-xl border border-[#DED6C8] bg-[#F7F4EE] px-3 py-1.5 font-medium text-[#302E29] hover:border-[#A68B5E] cursor-pointer"
-                  >
-                    Inspect {String(activePillar.lord)} ↗
-                  </button>
-                )}
-              </div>
+              )}
             </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              <div className="rounded-2xl bg-[#F7F4EE] p-3.5 space-y-1.5">
-                <p className="font-semibold text-[#477D64]">✓ Supporting Mechanisms</p>
-                {asArr<string>(activePillar.supportingMechanisms).length === 0 ? (
-                  <p className="text-[#716B60]">Baseline structural neutrality</p>
-                ) : (
-                  asArr<string>(activePillar.supportingMechanisms).map((s, i) => (
-                    <p key={i} className="text-[#302E29]">• {s}</p>
-                  ))
-                )}
-              </div>
-              <div className="rounded-2xl bg-[#F7F4EE] p-3.5 space-y-1.5">
-                <p className="font-semibold text-[#A65349]">− Constraining Mechanisms</p>
-                {asArr<string>(activePillar.constrainingMechanisms).length === 0 ? (
-                  <p className="text-[#716B60]">No major constraint flagged</p>
-                ) : (
-                  asArr<string>(activePillar.constrainingMechanisms).map((c, i) => (
-                    <p key={i} className="text-[#302E29]">• {c}</p>
-                  ))
-                )}
-              </div>
-            </div>
-          </div>
-        )}
-
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-          <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-2.5">
-            <h3 className="ci-display text-[16px] font-semibold text-[#302E29]">
-              Shared Kendra–Trikona Governance &amp; Exchanges
-            </h3>
-            {sharedGov.length === 0 && exchanges.length === 0 ? (
-              <p className="text-[#716B60]">Angles and trines are governed across separate planets.</p>
-            ) : (
-              <div className="space-y-1.5">
-                {sharedGov.map((sg, idx) => (
-                  <button
-                    key={idx}
-                    type="button"
-                    onClick={() => sg.planet && onInspectEntity(`planet:${String(sg.planet)}`)}
-                    className="w-full rounded-xl bg-[#F7F4EE] px-3 py-2 text-left hover:bg-[#E9DDC7]/50 cursor-pointer flex items-center justify-between"
-                  >
-                    <span className="font-medium text-[#302E29]">
-                      {GRAHA_SYMBOLS[String(sg.planet)] || ''} {String(sg.planet)}
-                    </span>
-                    <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[#A68B5E]">
-                      Houses {asArr<number>(sg.houses).map((n) => `H${n}`).join(' & ')}
-                    </span>
-                  </button>
-                ))}
-                {exchanges.map((ex, i) => (
-                  <p key={i} className="rounded-xl bg-[#477D64]/10 px-3 py-2 text-[#477D64]">
-                    ✓ {ex}
-                  </p>
-                ))}
-              </div>
-            )}
-          </div>
-
-          <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-2.5">
-            <h3 className="ci-display text-[16px] font-semibold text-[#302E29]">
-              Inter-Pillar Aspects &amp; Network Summary
-            </h3>
-            {aspectRels.length > 0 ? (
-              <ul className="space-y-1.5 text-[#5C5449]">
-                {aspectRels.slice(0, 5).map((rel, i) => (
-                  <li key={i} className="rounded-xl bg-[#F7F4EE] px-3 py-2">
-                    ◆ {rel}
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="text-[#716B60]">
-                Independently supported structures: {asArr(netSummary.independentlySupportedStructures).length} · Constrained pathways: {asArr(netSummary.constrainedPathways).length}
-              </p>
-            )}
           </div>
         </div>
       </div>
@@ -1070,14 +1177,14 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
       <div className="space-y-5">
         {quickNav}
 
-        {/* Level 1 Dark Health Telemetry Anchor */}
-        <section className="rounded-3xl bg-gradient-to-br from-[#41372E] to-[#4E4237] p-5 sm:p-6 text-[#F4EFE6] space-y-4">
+        {/* Warm Obsidian Health Telemetry Anchor */}
+        <section className="rounded-3xl bg-gradient-to-br from-[#25221E] to-[#2F2B26] p-5 sm:p-6 text-[#F4EFE6] space-y-4 border border-[#3D3830]">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="space-y-1">
-              <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10.5px] uppercase tracking-wider text-[#B8965A]">
+              <p className="ci-num tabular-nums text-[10.5px] uppercase tracking-wider text-[#B8965A]">
                 8D Ascendant Health Index (AHI) · Non-Collapsed Resilience Vector
               </p>
-              <h2 className="ci-display tracking-tight text-2xl sm:text-3xl font-semibold">
+              <h2 className="ci-serif-display tracking-tight text-2xl sm:text-3xl font-semibold">
                 {ascSign} Lagna — Health &amp; Vulnerability Audit
               </h2>
               <p className="text-xs text-[#F4EFE6]/75">
@@ -1091,7 +1198,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
                 <button
                   type="button"
                   onClick={() => onInspectEntity(`planet:${lagneshName}`)}
-                  className="min-h-[40px] whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3.5 py-2 text-xs font-medium text-[#F4EFE6] hover:border-[#B8965A]/55 cursor-pointer"
+                  className="min-h-[38px] whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3.5 py-1.5 text-xs font-medium text-[#F4EFE6] hover:border-[#B8965A]/55 cursor-pointer"
                 >
                   <span>Inspect Lagnesh ({lagneshName})</span>
                   <ArrowUpRight className="h-3.5 w-3.5 text-[#B8965A]" />
@@ -1100,7 +1207,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
               <button
                 type="button"
                 onClick={() => onInspectEntity('house:1')}
-                className="min-h-[40px] whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 rounded-xl border border-[#B8965A]/50 bg-[#B8965A]/15 px-3.5 py-2 text-xs font-medium text-[#F4EFE6] hover:bg-[#B8965A]/25 cursor-pointer"
+                className="min-h-[38px] whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 rounded-xl border border-[#B8965A]/50 bg-[#B8965A]/15 px-3.5 py-1.5 text-xs font-medium text-[#F4EFE6] hover:bg-[#B8965A]/25 cursor-pointer"
               >
                 <span>Inspect House 1</span>
                 <ArrowUpRight className="h-3.5 w-3.5 text-[#B8965A]" />
@@ -1111,20 +1218,20 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs border-t border-white/10 pt-4">
             <div>
               <p className="text-[#F4EFE6]/60">1H Bhavabala</p>
-              <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-base font-semibold mt-0.5">
+              <p className="ci-num tabular-nums text-base font-semibold mt-0.5">
                 {h1Bhavabala.totalVirupas != null ? `${Math.round(Number(h1Bhavabala.totalVirupas))} v` : '—'}
               </p>
             </div>
             <div>
               <p className="text-[#F4EFE6]/60">1H SAV Bindus</p>
-              <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-base font-semibold text-[#82A58A] mt-0.5">
+              <p className="ci-num tabular-nums text-base font-semibold text-[#82A58A] mt-0.5">
                 {h1Ashtakavarga.savBindus != null ? `${String(h1Ashtakavarga.savBindus)} pt` : '—'}
               </p>
             </div>
             <div>
               <p className="text-[#F4EFE6]/60">Affliction Exposure (AH-D05)</p>
               <p
-                className={`font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-base font-semibold mt-0.5 ${
+                className={`ci-num tabular-nums text-base font-semibold mt-0.5 ${
                   exposureAxis?.value != null && exposureAxis.value >= 0.55
                     ? 'text-[#E39A8E]'
                     : 'text-[#82A58A]'
@@ -1277,8 +1384,8 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
                           {String(bd.ruleConvention || 'Sidereal division')}
                         </p>
                       </div>
-                      <div className="text-right font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums">
-                        <p className={sensitive ? 'text-[#A65349] font-semibold' : 'text-[#477D64] font-semibold'}>
+                      <div className="text-right ci-num tabular-nums">
+                        <p className={sensitive ? 'text-[#9E4438] font-semibold' : 'text-[#2D6A4F] font-semibold'}>
                           {dist != null ? `${dist.toFixed(2)}° to cusp` : '—'}
                         </p>
                         <p className="text-[10.5px] text-[#716B60]">
@@ -1438,54 +1545,166 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
     );
   }
 
-  // ── 1. ASCENDANT STRUCTURAL PROFILE (Default View — Zero 8D AHI duplication) ─
+  // ── 1. ASCENDANT STRUCTURAL PROFILE (Default View — Bento + Interactive Kundli) ─
   const totalChartBodies = Math.max(
     1,
     structureSummary.kendra.count + structureSummary.panapara.count + structureSummary.apoklima.count
   );
+  const profileAllPillars = [
+    ...kendraHouses,
+    ...trikonaHouses.filter((t) => Number(t.houseNumber) !== 1),
+  ].sort((a, b) => Number(a.houseNumber) - Number(b.houseNumber));
+  const activeProfilePillar =
+    profileAllPillars.find((p) => Number(p.houseNumber) === selectedPillarHouse) ||
+    profileAllPillars[0] ||
+    null;
 
   return (
     <div className="space-y-5">
       {quickNav}
-      <EntityExplorerArchetype
-        hero={heroBanner}
-        metadata={[
-          { label: 'Lagna Sign', value: ascSign },
-          { label: 'Degree', value: ascDms, mono: true },
-          { label: 'Lagnesh', value: lagneshName },
-          {
-            label: '1H Bhavabala',
-            value: h1Bhavabala.totalVirupas != null ? `${Math.round(Number(h1Bhavabala.totalVirupas))} v` : '—',
-            mono: true,
-          },
-          {
-            label: '1H SAV',
-            value: h1Ashtakavarga.savBindus != null ? `${String(h1Ashtakavarga.savBindus)} pt` : '—',
-            mono: true,
-          },
-        ]}
-      >
-        <div className="space-y-5">
-          {labAsc && labAsc.laboratoryActive === true && (
-            <LabAscendantOverlayStrip
-              ahiPresetA={typeof labAsc.ahiPresetA === 'number' ? labAsc.ahiPresetA : null}
-              ahiPresetB={typeof labAsc.ahiPresetB === 'number' ? labAsc.ahiPresetB : null}
-              oar09Delta={typeof labAsc.oar09Delta === 'number' ? labAsc.oar09Delta : null}
-              oarPins={asArr<string>(labAsc.oarPins)}
-              blockedReason={typeof labAsc.blockedReason === 'string' ? labAsc.blockedReason : null}
-              onInspectOar={onInspectEntity}
-            />
-          )}
+      {heroAndGlanceBento}
 
-          {/* Lagna–Lagnesh–Moon–Sun Kendra/Trikona Structural Network */}
-          <DependencyFlowView
-            title="Lagna–Lagnesh–Moon–Sun Kendra & Trikona Structural Network"
-            subtitle="Interactive architectural topology linking your Horizon Anchor, Lagnesh, Solar/Lunar anchors, and Angular/Trinal pillars"
-            nodes={structuralNetwork.nodes}
-            edges={structuralNetwork.edges}
-            isLabMode={Boolean(isLabMode)}
-            onSelectEntity={onInspectEntity}
+      <div className="space-y-5">
+        {labAsc && labAsc.laboratoryActive === true && (
+          <LabAscendantOverlayStrip
+            ahiPresetA={typeof labAsc.ahiPresetA === 'number' ? labAsc.ahiPresetA : null}
+            ahiPresetB={typeof labAsc.ahiPresetB === 'number' ? labAsc.ahiPresetB : null}
+            oar09Delta={typeof labAsc.oar09Delta === 'number' ? labAsc.oar09Delta : null}
+            oarPins={asArr<string>(labAsc.oarPins)}
+            blockedReason={typeof labAsc.blockedReason === 'string' ? labAsc.blockedReason : null}
+            onInspectOar={onInspectEntity}
           />
+        )}
+
+        {/* Critical Astrological Utility Bento: Authentic D1 Kundli (Kendra/Trikona/Lordship) + Pillar Selector */}
+        <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1.12fr)_minmax(0,0.88fr)] gap-4 items-start">
+          <AnalyticalKundliPanel
+            initialLens="lordship-kendra"
+            defaultSelectedHouse={selectedPillarHouse}
+            onSelectHouse={(hn) => {
+              if ([1, 4, 5, 7, 9, 10].includes(hn)) {
+                setSelectedPillarHouse(hn);
+              } else {
+                onInspectEntity(`house:${hn}`);
+              }
+            }}
+            onInspectEntity={onInspectEntity}
+            compact
+            title="D1 Kendra, Trikona & Lagna Lordship Map"
+          />
+
+          <section className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-4 text-xs">
+            <div className="flex flex-wrap items-start justify-between gap-2 border-b border-[#DED6C8]/80 pb-3">
+              <div>
+                <p className="text-[10.5px] uppercase tracking-wider font-semibold text-[#8B8275]">
+                  Angular (1,4,7,10) &amp; Trinal (1,5,9) Pillars
+                </p>
+                <h3 className="ci-display text-[18px] font-semibold text-[#3D3830]">
+                  Kendra &amp; Trikona Architecture
+                </h3>
+                <p className="text-[11px] text-[#716B60] mt-0.5">
+                  House 1 is counted once (K·T) without double-crediting. Click any pillar to sync with the chart.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => onNavigateView('ascendant', 'kendra-trikona-architecture')}
+                className="text-xs font-medium text-[#8B6D34] hover:text-[#3D3830] whitespace-nowrap cursor-pointer"
+              >
+                Full Pillar View →
+              </button>
+            </div>
+
+            {profileAllPillars.length > 0 && (
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                {profileAllPillars.map((p) => {
+                  const hNum = Number(p.houseNumber);
+                  const selected = activeProfilePillar && Number(activeProfilePillar.houseNumber) === hNum;
+                  const supCount = asArr(p.supportingMechanisms).length;
+                  const conCount = asArr(p.constrainingMechanisms).length;
+                  return (
+                    <button
+                      key={hNum}
+                      type="button"
+                      onClick={() => setSelectedPillarHouse(hNum)}
+                      className={`rounded-2xl border p-3 text-left transition-[border-color,background-color,color] duration-150 cursor-pointer space-y-1 ${
+                        selected
+                          ? 'border-[#25221E] bg-[#25221E] text-[#F4EFE6]'
+                          : 'border-[#DED6C8] bg-[#FAF7F2] hover:border-[#B8965A]'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="ci-num tabular-nums text-[11px] font-semibold text-[#B8965A]">
+                          H{hNum}
+                        </span>
+                        <span className={`text-[10px] ${selected ? 'text-[#F4EFE6]/75' : 'text-[#716B60]'}`}>
+                          {hNum === 1 ? 'K·T (1×)' : [4, 7, 10].includes(hNum) ? 'Kendra' : 'Trikona'}
+                        </span>
+                      </div>
+                      <p className={`font-semibold truncate ${selected ? 'text-[#F4EFE6]' : 'text-[#3D3830]'}`}>
+                        {String(p.lord || '—')}
+                      </p>
+                      <p className={`ci-num tabular-nums text-[10.5px] ${selected ? 'text-[#F4EFE6]/80' : 'text-[#716B60]'}`}>
+                        {p.bhavabalaTotalVirupas != null ? `${Math.round(Number(p.bhavabalaTotalVirupas))}v` : '—'} ·{' '}
+                        <span className={selected ? 'text-[#82A58A]' : 'text-[#2D6A4F]'}>+{supCount}</span>/
+                        <span className={selected ? 'text-[#E39A8E]' : 'text-[#9E4438]'}>−{conCount}</span>
+                      </p>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {activeProfilePillar && (
+              <div className="rounded-2xl border border-[#DED6C8]/80 bg-[#FAF7F2] p-3.5 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-semibold text-[#3D3830]">
+                    H{String(activeProfilePillar.houseNumber)} · Lord {String(activeProfilePillar.lord || '—')}
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => onInspectEntity(`house:${String(activeProfilePillar.houseNumber)}`)}
+                      className="text-[11px] font-medium text-[#8B6D34] hover:underline cursor-pointer"
+                    >
+                      Inspect H{String(activeProfilePillar.houseNumber)} ↗
+                    </button>
+                    {activeProfilePillar.lord && (
+                      <button
+                        type="button"
+                        onClick={() => onInspectEntity(`planet:${String(activeProfilePillar.lord)}`)}
+                        className="text-[11px] font-medium text-[#5C5449] hover:text-[#3D3830] cursor-pointer"
+                      >
+                        {String(activeProfilePillar.lord)} ↗
+                      </button>
+                    )}
+                  </div>
+                </div>
+                <p className="text-[11px] text-[#5C5449] leading-relaxed">
+                  {asArr<string>(activeProfilePillar.supportingMechanisms)[0] ||
+                    asArr<string>(activeProfilePillar.constrainingMechanisms)[0] ||
+                    'Primary horizon/pillar lordship channel evaluated in D1 whole-sign geometry.'}
+                </p>
+              </div>
+            )}
+
+            <BentoAccordion
+              title="Optional Topological Graph Trace (Lagna · Lagnesh · Sun · Moon)"
+              subtitle="Secondary box-and-arrow reference alongside D1 Kundli"
+              icon={Network}
+              defaultOpen={false}
+            >
+              <DependencyFlowView
+                title="Lagna–Lagnesh–Moon–Sun Kendra & Trikona Network"
+                subtitle="Architectural node-link trace preserved for reference"
+                nodes={structuralNetwork.nodes}
+                edges={structuralNetwork.edges}
+                isLabMode={Boolean(isLabMode)}
+                onSelectEntity={onInspectEntity}
+              />
+            </BentoAccordion>
+          </section>
+        </div>
 
           {/* Chart Structure: Angularity, Hemisphere & Planetary Sect Balance */}
           <section className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-4 text-xs">
@@ -1523,11 +1742,11 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
                     <div key={bucket.label} className="space-y-1">
                       <div className="flex items-center justify-between gap-2">
                         <span className="font-medium text-[#302E29]">{bucket.label}</span>
-                        <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums font-semibold text-[#302E29]">
+                        <span className="ci-num tabular-nums font-semibold text-[#302E29]">
                           {bucket.count}
                         </span>
                       </div>
-                      <div className="h-1.5 w-full rounded-full bg-[#EBE5DA] overflow-hidden">
+                      <div className="h-2 w-full rounded-full bg-[#EBE5DA] overflow-hidden">
                         <div className={`h-full rounded-full ${bucket.cls}`} style={{ width: `${Math.max(6, pct)}%` }} />
                       </div>
                       {bucket.planets.length > 0 && (
@@ -1558,7 +1777,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
                   <div className="rounded-xl border border-[#DED6C8] bg-[#FDFBF7] p-3 space-y-1.5">
                     <div className="flex items-center justify-between font-medium text-[#302E29]">
                       <span>Eastern (H10–H3) vs Western (H4–H9)</span>
-                      <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums">
+                      <span className="ci-num tabular-nums">
                         {structureSummary.eastern.count} : {structureSummary.western.count}
                       </span>
                     </div>
@@ -1570,7 +1789,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
                   <div className="rounded-xl border border-[#DED6C8] bg-[#FDFBF7] p-3 space-y-1.5">
                     <div className="flex items-center justify-between font-medium text-[#302E29]">
                       <span>Lower (H1–H6) vs Upper (H7–H12)</span>
-                      <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums">
+                      <span className="ci-num tabular-nums">
                         {structureSummary.lower.count} : {structureSummary.upper.count}
                       </span>
                     </div>
@@ -1590,7 +1809,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
                   <span className="ci-display text-[20px] font-semibold text-[#302E29] capitalize">
                     {humanize(structureSummary.chartSect)} Chart
                   </span>
-                  <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[11px] text-[#716B60]">
+                  <span className="ci-num tabular-nums text-[11px] text-[#716B60]">
                     Sun in H{structureSummary.sunHouse ?? '—'}
                   </span>
                 </div>
@@ -1647,13 +1866,13 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
                 </div>
                 <div className="rounded-2xl bg-[#F7F4EE] p-3">
                   <p className="text-[11px] text-[#716B60]">Whole-Sign / Bhava Chalit</p>
-                  <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums font-medium text-[#302E29] mt-0.5">
+                  <p className="ci-num tabular-nums font-medium text-[#302E29] mt-0.5">
                     H{String(lagneshCtx.wholeSignHouse ?? '—')} / H{String(lagneshCtx.bhavaChalitHouse ?? '—')}
                   </p>
                 </div>
                 <div className="rounded-2xl bg-[#F7F4EE] p-3">
                   <p className="text-[11px] text-[#716B60]">Shadbala vs BPHS Min</p>
-                  <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums font-medium text-[#302E29] mt-0.5">
+                  <p className="ci-num tabular-nums font-medium text-[#302E29] mt-0.5">
                     {lagneshTotalRupas != null
                       ? `${lagneshTotalRupas.toFixed(2)}R`
                       : lagneshRatio != null
@@ -1725,41 +1944,65 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
           {/* Sun-Moon-Ascendant Threefold Reference Triad */}
           <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3 text-xs">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="ci-display text-[17px] font-semibold text-[#302E29]">
-                Udaya · Chandra · Surya Reference Triad
-              </h3>
-              <span className="text-[11px] text-[#716B60]">
-                Distinct reference frames preserved without vote averaging
-              </span>
+              <div>
+                <h3 className="ci-display text-[17px] font-semibold text-[#302E29]">
+                  Udaya · Chandra · Surya Reference Triad
+                </h3>
+                <p className="text-[11px] text-[#716B60]">
+                  Distinct reference frames preserved without vote averaging (AHL10 isolation)
+                </p>
+              </div>
+              <SlidingSegmentedControl
+                size="sm"
+                variant="oat-bar"
+                activeId={activeTriadRef}
+                onChange={(id) => setActiveTriadRef(id as 'udaya' | 'chandra' | 'surya')}
+                items={[
+                  { id: 'udaya', label: 'Udaya' },
+                  { id: 'chandra', label: 'Chandra' },
+                  { id: 'surya', label: 'Surya' },
+                ]}
+              />
             </div>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-              {triadItems.map((item) => (
-                <button
-                  key={item.entityRef}
-                  type="button"
-                  onClick={() => onInspectEntity(item.entityRef)}
-                  className="rounded-2xl border border-[#DED6C8] bg-[#F7F4EE] p-4 text-left hover:border-[#A68B5E] transition-colors cursor-pointer space-y-1"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[10.5px] uppercase tracking-wider text-[#A68B5E] font-semibold">
-                      {item.title}
-                    </span>
-                    <ArrowUpRight className="h-3.5 w-3.5 text-[#A68B5E] shrink-0" />
-                  </div>
-                  <p className="ci-display text-[20px] font-semibold text-[#302E29]">
-                    {formatShortSign(item.sign)} · {item.sign}
-                  </p>
-                  <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[11px] text-[#716B60]">
-                    {item.dms} · {item.nakshatra} · {item.houseLabel}
-                  </p>
-                  <p className="text-[11px] text-[#5C5449]">Ruler: {item.lord}</p>
-                </button>
-              ))}
+              {triadItems.map((item) => {
+                const refKey = item.entityRef === 'ascendant:Ascendant' ? 'udaya' : item.entityRef === 'planet:Moon' ? 'chandra' : 'surya';
+                const highlighted = refKey === activeTriadRef;
+                return (
+                  <button
+                    key={item.entityRef}
+                    type="button"
+                    onClick={() => {
+                      setActiveTriadRef(refKey);
+                      onInspectEntity(item.entityRef);
+                    }}
+                    className={`rounded-2xl border p-4 text-left transition-[border-color,background-color] duration-150 cursor-pointer space-y-1 ${
+                      highlighted
+                        ? 'border-[#B8965A] bg-[#F1ECE3]/85'
+                        : 'border-[#DED6C8] bg-[#F7F4EE] hover:border-[#A68B5E]'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[10.5px] uppercase tracking-wider text-[#A68B5E] font-semibold">
+                        {item.title}
+                      </span>
+                      <ArrowUpRight className="h-3.5 w-3.5 text-[#A68B5E] shrink-0" />
+                    </div>
+                    <p className="ci-display text-[20px] font-semibold text-[#302E29]">
+                      {formatShortSign(item.sign)} · {item.sign}
+                    </p>
+                    <p className="ci-num tabular-nums text-[11px] text-[#716B60]">
+                      {item.dms} · {item.nakshatra} · {item.houseLabel}
+                    </p>
+                    <p className="text-[11px] text-[#5C5449]">Ruler: {item.lord}</p>
+                  </button>
+                );
+              })}
             </div>
             {(triadReinforcements.length > 0 || triadContrasts.length > 0) && (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
                 {triadReinforcements.length > 0 && (
-                  <div className="rounded-2xl bg-[#477D64]/[0.06] p-3 text-[11.5px] text-[#2D6A4F]">
+                  <div className="rounded-2xl bg-[#2D6A4F]/[0.06] p-3 text-[11.5px] text-[#2D6A4F]">
                     ✓ {triadReinforcements[0]}
                   </div>
                 )}
@@ -1780,13 +2023,12 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
             <button
               type="button"
               onClick={() => onNavigateView('ascendant', 'ascendant-health')}
-              className="min-h-[38px] whitespace-nowrap shrink-0 rounded-xl bg-[#41372E] px-3.5 py-1.5 font-medium text-[#F4EFE6] hover:bg-[#4E4237] cursor-pointer"
+              className="min-h-[38px] whitespace-nowrap shrink-0 rounded-xl bg-[#25221E] px-3.5 py-1.5 font-medium text-[#F4EFE6] hover:bg-[#38332C] transition-[background-color] duration-150 cursor-pointer"
             >
               Open 8D Ascendant Health →
             </button>
           </div>
         </div>
-      </EntityExplorerArchetype>
     </div>
   );
 };

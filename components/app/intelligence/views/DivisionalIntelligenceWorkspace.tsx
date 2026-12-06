@@ -1,7 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowUpRight, Layers, ShieldAlert } from 'lucide-react';
 import AnalyticalDataGrid, { BlockedCellValue, type AnalyticalGridColumn } from '../AnalyticalDataGrid';
+import AnalyticalKundliPanel from '../AnalyticalKundliPanel';
 import AvailabilityStateBadge from '../AvailabilityStateBadge';
+import BirthChartFullView from '../BirthChartFullView';
 import DiscreteHeatMatrix, {
   type HeatMatrixBadge,
   type HeatMatrixBadgeLegendItem,
@@ -10,6 +12,7 @@ import DiscreteHeatMatrix, {
 import DualChannelComparator from '../DualChannelComparator';
 import { useIntelligence } from '../IntelligenceContext';
 import { ComparativeMatrixArchetype } from '../PageArchetypeShells';
+import { SlidingSegmentedControl } from '../ui/SlidingSegmentedControl';
 import { humanizeCopyText } from '../humanizeIntelligence';
 import {
   formatShortSign,
@@ -142,6 +145,7 @@ export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWor
   const { activeProfileId, getCachedSlice, loadSlice, isLabMode, houseFrame } = useIntelligence();
   const [selectedScheme, setSelectedScheme] = useState<VimSchemeKey>('shodashavarga');
   const [shiftFilter, setShiftFilter] = useState<MatrixShiftFilter>('all');
+  const [divisionalViewMode, setDivisionalViewMode] = useState<'matrix' | 'single-chart' | 'all-16'>('matrix');
 
   const isConflictSlice = activeDestId === 'reinforcement-contradictions';
 
@@ -420,7 +424,7 @@ export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWor
     />
   );
 
-  // Level-1 Charcoal Observatory Anchor Strip
+  // Warm Obsidian Observatory Anchor Strip
   const observatoryHeader = (
     <div className="space-y-3">
       {houseFrame !== 'whole_sign' && (
@@ -428,13 +432,13 @@ export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWor
           <strong className="text-[#3D3830]">Sign-Frame Canonical:</strong> Divisional charts (D1–D60), Vargottama alignment, and Pushkara Navamsha zones follow sidereal Rashi longitudes and remain invariant under {humanize(houseFrame)} house cusps.
         </div>
       )}
-      <section className="rounded-3xl bg-gradient-to-br from-[#41372E] to-[#4E4237] p-5 sm:p-6 text-[#F4EFE6]">
+      <section className="rounded-3xl bg-gradient-to-br from-[#25221E] to-[#2F2B26] border border-[#3D3830] p-5 sm:p-6 text-[#F4EFE6]">
       <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#F4EFE6]/10 pb-4">
         <div className="space-y-1 min-w-0 flex-1">
-          <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[11px] uppercase tracking-wider text-[#B8965A]">
+          <p className="ci-num tabular-nums text-[11px] uppercase tracking-wider text-[#B8965A]">
             {isLabMode ? 'Cross-Divisional Varga Matrix · Zero Equal-Weight Voting' : 'Divisional Harmonics · D1 × D9 × D10'}
           </p>
-          <h2 className="ci-display text-2xl font-semibold tracking-tight text-[#F4EFE6]">
+          <h2 className="ci-serif-display text-2xl font-semibold tracking-tight text-[#F4EFE6]">
             Natal Promise vs. Navamsa &amp; Dashamsa Resilience
           </h2>
           <p className="text-xs text-[#F4EFE6]/75 max-w-2xl leading-relaxed">
@@ -453,12 +457,12 @@ export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWor
           ].map((stat) => (
             <div
               key={stat.label}
-              className="rounded-2xl border border-[#F4EFE6]/12 bg-[#41372E]/60 px-3 py-2.5 text-left"
+              className="rounded-2xl border border-[#F4EFE6]/12 bg-[#1A1815]/60 px-3 py-2.5 text-left"
             >
               <p className="text-[10px] uppercase tracking-wider text-[#F4EFE6]/60 whitespace-nowrap">
                 {stat.label}
               </p>
-              <p className={`mt-0.5 font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-lg font-semibold ${stat.tone}`}>
+              <p className={`mt-0.5 ci-num tabular-nums text-lg font-semibold ${stat.tone}`}>
                 {stat.val}
               </p>
             </div>
@@ -468,35 +472,21 @@ export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWor
 
       {/* Filter Strip inside Observatory Anchor */}
       <div className="pt-4 flex flex-wrap items-center justify-between gap-2.5">
-        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter planets by divisional shift">
-          {(
-            [
-              { id: 'all', label: `All 9 Grahas (${unifiedRows.length})` },
-              { id: 'vargottama', label: `Vargottama (${vargottamaList.length})` },
-              { id: 'pushkara', label: `Pushkara Navamsha (${pushkaraList.length})` },
-              { id: 'elevation', label: `D1→D9 Elevation (${elevationList.length})` },
-              { id: 'erosion', label: `D1→D9 Erosion (${erosionList.length})` },
-            ] as const
-          ).map((f) => {
-            const active = shiftFilter === f.id;
-            return (
-              <button
-                key={f.id}
-                type="button"
-                onClick={() => setShiftFilter(f.id)}
-                className={`min-h-[40px] rounded-xl px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
-                  active
-                    ? 'bg-[#B8965A] text-[#41372E] font-semibold'
-                    : 'border border-[#F4EFE6]/15 bg-[#F4EFE6]/5 text-[#F4EFE6]/80 hover:bg-[#F4EFE6]/12'
-                }`}
-              >
-                {f.label}
-              </button>
-            );
-          })}
-        </div>
-        <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[11px] text-[#F4EFE6]/65">
-          Click any planet cell or row to open Foundry lineage
+        <SlidingSegmentedControl
+          size="sm"
+          variant="dark-obsidian"
+          activeId={shiftFilter}
+          onChange={(id) => setShiftFilter(id as MatrixShiftFilter)}
+          items={[
+            { id: 'all', label: `All 9 Grahas (${unifiedRows.length})` },
+            { id: 'vargottama', label: `Vargottama (${vargottamaList.length})` },
+            { id: 'pushkara', label: `Pushkara (${pushkaraList.length})` },
+            { id: 'elevation', label: `D1→D9 Elevation (${elevationList.length})` },
+            { id: 'erosion', label: `D1→D9 Erosion (${erosionList.length})` },
+          ]}
+        />
+        <span className="ci-num tabular-nums text-[11px] text-[#F4EFE6]/65">
+          Click any planet cell or row to open Evidence lineage
         </span>
       </div>
     </section>
@@ -517,7 +507,7 @@ export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWor
               Outer natal standing (D1) compared neutrally against Navamsa (D9) and Dashamsa (D10) expression
             </p>
           </div>
-          <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[11px] text-[#716B60] shrink-0">
+          <span className="ci-num tabular-nums text-[11px] text-[#716B60] shrink-0">
             {elevationList.length + erosionList.length + vargottamaList.length} shifts flagged
           </span>
         </div>
@@ -539,7 +529,7 @@ export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWor
                     </span>
                     <ArrowUpRight className="h-3 w-3 text-[#B8965A]" />
                   </button>
-                  <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[11px] text-[#716B60]">
+                  <span className="ci-num tabular-nums text-[11px] text-[#716B60]">
                     {r.isVargottama
                       ? 'Vargottama'
                       : r.shiftKind === 'elevation'
@@ -574,7 +564,7 @@ export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWor
               CF05 Cross-Divisional Conflict Ledger
             </h3>
             <p className="text-[11.5px] text-[#716B60]">
-              Canonical <code className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[#302E29]">CF05</code> contrast records between D1 Rashi and D9/D10 frames
+              Canonical <code className="ci-num tabular-nums text-[#302E29]">CF05</code> contrast records between D1 Rashi and D9/D10 frames
             </p>
           </div>
           <button
@@ -739,14 +729,14 @@ export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWor
       render: (r) => {
         if (r.isNode) {
           return (
-            <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[11px] text-[#716B60]">
+            <span className="ci-num tabular-nums text-[11px] text-[#716B60]">
               N/A (Node)
             </span>
           );
         }
         if (r.vimshopakaRatio === null) return <BlockedCellValue />;
         return (
-          <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums font-semibold text-[#302E29]">
+          <span className="ci-num tabular-nums font-semibold text-[#302E29]">
             {Math.round(r.vimshopakaRatio * 100)}%
           </span>
         );
@@ -754,12 +744,65 @@ export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWor
     },
   ];
 
+  const divisionalViewModeBar = (
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <SlidingSegmentedControl
+        items={[
+          { id: 'matrix', label: 'CI Varga Convergence' },
+          { id: 'single-chart', label: 'Side-by-Side Vargas (D1–D60)' },
+          { id: 'all-16', label: 'All 16 Charts (Shodashvarga)' },
+        ]}
+        activeId={divisionalViewMode}
+        onChange={(id) =>
+          setDivisionalViewMode(id as 'matrix' | 'single-chart' | 'all-16')
+        }
+        size="sm"
+        variant="oat-bar"
+      />
+    </div>
+  );
+
+  if (divisionalViewMode === 'single-chart') {
+    return (
+      <div className="space-y-5">
+        {quickNav}
+        {divisionalViewModeBar}
+        <BirthChartFullView
+          key="single-chart"
+          initialVedicTab="chart"
+          initialVargaCode="D9"
+        />
+      </div>
+    );
+  }
+
+  if (divisionalViewMode === 'all-16') {
+    return (
+      <div className="space-y-5">
+        {quickNav}
+        {divisionalViewModeBar}
+        <BirthChartFullView
+          key="all-16"
+          initialVedicTab="vargas"
+          initialVargaCode="ALL"
+        />
+      </div>
+    );
+  }
+
   // ── REINFORCEMENT, VARGOTTAMA, PUSHKARA & CF05 CONTRASTS VIEW ─────────────────
   if (isConflictSlice) {
     return (
       <div className="space-y-5">
         {quickNav}
+        {divisionalViewModeBar}
         {observatoryHeader}
+
+        <AnalyticalKundliPanel
+          initialLens="divisional-reinforcement"
+          title="Synchronized D1 ↔ D9 / D10 Harmonic Charts"
+          onInspectEntity={onInspectEntity}
+        />
 
         {/* Vargottama & Pushkara Navamsha Highlights */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
@@ -856,6 +899,7 @@ export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWor
   return (
     <div className="space-y-5">
       {quickNav}
+      {divisionalViewModeBar}
       {observatoryHeader}
 
       <ComparativeMatrixArchetype
@@ -879,6 +923,13 @@ export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWor
           },
         ]}
       >
+        {/* Synchronized Paired D1 ↔ D9 / D10 Kundli Harmonics */}
+        <AnalyticalKundliPanel
+          initialLens="divisional-reinforcement"
+          title="Synchronized D1 ↔ D9 / D10 Harmonic Charts"
+          onInspectEntity={onInspectEntity}
+        />
+
         {/* 9-Planet × Divisional DiscreteHeatMatrix */}
         <DiscreteHeatMatrix
           title="9-Planet × Divisional Matrix (D1 | D9 | D10 & Available Vargas)"
@@ -914,22 +965,18 @@ export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWor
                 Weighted harmonic dignity across classical Parashari division groupings (scale / 20.0 · Shadow Nodes excluded)
               </p>
             </div>
-            <div className="flex flex-wrap items-center gap-1 bg-[#EBE5DA] p-1 rounded-xl">
-              {(['shadvarga', 'saptavargiya', 'dashavargiya', 'shodashavarga'] as const).map((sc) => (
-                <button
-                  key={sc}
-                  type="button"
-                  onClick={() => setSelectedScheme(sc)}
-                  className={`min-h-[36px] rounded-lg px-2.5 py-1 text-[11px] font-medium capitalize cursor-pointer ${
-                    selectedScheme === sc
-                      ? 'bg-[#41372E] text-[#F4EFE6] shadow-xs'
-                      : 'text-[#716B60] hover:text-[#302E29]'
-                  }`}
-                >
-                  {sc}
-                </button>
-              ))}
-            </div>
+            <SlidingSegmentedControl
+              size="sm"
+              variant="oat-bar"
+              activeId={selectedScheme}
+              onChange={(id) => setSelectedScheme(id as VimSchemeKey)}
+              items={[
+                { id: 'shadvarga', label: 'Shadvarga' },
+                { id: 'saptavargiya', label: 'Saptavargiya' },
+                { id: 'dashavargiya', label: 'Dashavargiya' },
+                { id: 'shodashavarga', label: 'Shodashvarga' },
+              ]}
+            />
           </div>
 
           {!hasSchemeData ? (
@@ -972,7 +1019,7 @@ export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWor
                         />
                       )}
                     </div>
-                    <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums font-semibold text-[#302E29] whitespace-nowrap shrink-0">
+                    <span className="ci-num tabular-nums font-semibold text-[#302E29] whitespace-nowrap shrink-0">
                       {total !== null ? `${total.toFixed(2)} / 20` : pct !== null ? `${pct}%` : '—'}
                     </span>
                   </button>
@@ -991,7 +1038,7 @@ export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWor
                 Shodashvarga (D1–D60) Availability &amp; Chart Snapshots
               </h3>
             </div>
-            <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[11px] text-[#716B60]">
+            <span className="ci-num tabular-nums text-[11px] text-[#716B60]">
               {returnedCount} / {SHODASHVARGA_CATALOG.length} active
             </span>
           </div>
@@ -1007,7 +1054,7 @@ export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWor
                     className="rounded-2xl border border-[#DED6C8] bg-[#EBE5DA]/45 p-3.5 space-y-1.5"
                   >
                     <div className="flex items-start justify-between gap-2">
-                      <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums font-semibold text-[#716B60] min-w-0 flex-1 leading-snug">
+                      <span className="ci-num tabular-nums font-semibold text-[#716B60] min-w-0 flex-1 leading-snug">
                         {cat.code} · {cat.name}
                       </span>
                       <AvailabilityStateBadge state="missing_input" label="Uncomputed" compact />
@@ -1023,7 +1070,7 @@ export const DivisionalIntelligenceWorkspace: React.FC<DivisionalIntelligenceWor
                   className="rounded-2xl border border-[#DED6C8] bg-[#F7F4EE] p-3.5 space-y-1.5"
                 >
                   <div className="flex items-start justify-between gap-2">
-                    <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums font-semibold text-[#B8965A] min-w-0 flex-1 leading-snug">
+                    <span className="ci-num tabular-nums font-semibold text-[#8B6D34] min-w-0 flex-1 leading-snug">
                       {cat.code} · {cat.name}
                     </span>
                     <span className="font-medium text-[#302E29] whitespace-nowrap shrink-0">

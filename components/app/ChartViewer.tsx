@@ -28,6 +28,7 @@ import {
   resolveCompleteVargas,
 } from '../../lib/chartMetaAndVarga';
 import { downloadChartJson, downloadChartPdf } from '../../lib/chartExport';
+import KundliChartCanvas, { KUNDLI_SIGN_NAMES_SHORT as SIGN_NAMES_SHORT } from './KundliChartCanvas';
 
 export interface PlanetPosition {
   name: string;
@@ -346,53 +347,7 @@ export interface CompiledChartJson {
   shadBalaSummary?: unknown;
 }
 
-const PLANET_CODE: Record<string, string> = {
-  Ascendant: 'As',
-  Sun: 'Su',
-  Moon: 'Mo',
-  Mars: 'Ma',
-  Mercury: 'Me',
-  Jupiter: 'Ju',
-  Venus: 'Ve',
-  Saturn: 'Sa',
-  Rahu: 'Ra',
-  Ketu: 'Ke',
-};
-
-const SIGN_NAMES_SHORT = ['Ari', 'Tau', 'Gem', 'Can', 'Leo', 'Vir', 'Lib', 'Sco', 'Sag', 'Cap', 'Aqu', 'Pis'];
 const ZODIAC_GLYPHS = ['♈', '♉', '♊', '♋', '♌', '♍', '♎', '♏', '♐', '♑', '♒', '♓'];
-
-// Center coordinates for houses 1..12 in North Indian 400x400 diamond chart
-const NORTH_HOUSE_POSITIONS: Record<number, { x: number; y: number; signX: number; signY: number }> = {
-  1: { x: 200, y: 112, signX: 200, signY: 165 },
-  2: { x: 100, y: 52, signX: 100, signY: 82 },
-  3: { x: 48, y: 102, signX: 80, signY: 102 },
-  4: { x: 108, y: 200, signX: 168, signY: 200 },
-  5: { x: 48, y: 298, signX: 80, signY: 298 },
-  6: { x: 100, y: 348, signX: 100, signY: 320 },
-  7: { x: 200, y: 292, signX: 200, signY: 238 },
-  8: { x: 300, y: 348, signX: 300, signY: 320 },
-  9: { x: 352, y: 298, signX: 320, signY: 298 },
-  10: { x: 292, y: 200, signX: 232, signY: 200 },
-  11: { x: 352, y: 102, signX: 320, signY: 102 },
-  12: { x: 300, y: 52, signX: 300, signY: 82 },
-};
-
-// South Indian 4x4 grid cell coordinates indexed by signIndex (0=Aries..11=Pisces)
-const SOUTH_SIGN_CELLS: Record<number, { col: number; row: number }> = {
-  11: { col: 0, row: 0 },
-  0: { col: 1, row: 0 },
-  1: { col: 2, row: 0 },
-  2: { col: 3, row: 0 },
-  3: { col: 3, row: 1 },
-  4: { col: 3, row: 2 },
-  5: { col: 3, row: 3 },
-  6: { col: 2, row: 3 },
-  7: { col: 1, row: 3 },
-  8: { col: 0, row: 3 },
-  9: { col: 0, row: 2 },
-  10: { col: 0, row: 1 },
-};
 
 const SHODASHVARGA_PLANET_COLS = [
   { name: 'Ascendant', short: 'Asc' },
@@ -453,6 +408,10 @@ interface ChartViewerProps {
   dailyTransits?: DailyTransitsPayload | null;
   initialMode?: AstrologyMode;
   initialVedicTab?: VedicTabId;
+  initialVargaCode?: string;
+  controlledChartStyle?: 'north' | 'south';
+  onChartStyleChange?: (style: 'north' | 'south') => void;
+  externalKey?: string;
   profileId?: string;
   gender?: string | null;
   dossier?: NatalTruthDossierClient | null;
@@ -472,293 +431,17 @@ function polarToXY(cx: number, cy: number, r: number, angleDeg: number): { x: nu
   };
 }
 
-interface KundliSvgProps {
-  chartStyle: 'north' | 'south';
-  title: string;
-  subtitle?: string;
-  centerTitle: string;
-  centerSub?: string;
-  ascendantSignIndex: number;
-  placements: Array<{ name: string; signIndex: number; house: number }>;
-  natalPlanets: PlanetPosition[];
-  compact?: boolean;
-}
-
-const KundliSvg: React.FC<KundliSvgProps> = ({
-  chartStyle,
-  title,
-  subtitle,
-  centerTitle,
-  centerSub,
-  ascendantSignIndex,
-  placements,
-  natalPlanets,
-  compact = false,
-}) => {
-  const retroSet = useMemo(() => {
-    const s = new Set<string>();
-    for (const p of natalPlanets) {
-      if (p.isRetrograde) s.add(p.name);
-    }
-    return s;
-  }, [natalPlanets]);
-
-  const byHouse = useMemo(() => {
-    const map: Record<number, string[]> = {};
-    for (let h = 1; h <= 12; h++) map[h] = [];
-    for (const pl of placements) {
-      if (pl.name === 'Ascendant') continue;
-      const code = `${PLANET_CODE[pl.name] || pl.name.slice(0, 2)}${retroSet.has(pl.name) ? '*' : ''}`;
-      if (map[pl.house]) map[pl.house].push(code);
-    }
-    return map;
-  }, [placements, retroSet]);
-
-  const bySign = useMemo(() => {
-    const map: Record<number, string[]> = {};
-    for (let s = 0; s < 12; s++) map[s] = [];
-    for (const pl of placements) {
-      const code =
-        pl.name === 'Ascendant'
-          ? 'Asc'
-          : `${PLANET_CODE[pl.name] || pl.name.slice(0, 2)}${retroSet.has(pl.name) ? '*' : ''}`;
-      if (map[pl.signIndex]) map[pl.signIndex].push(code);
-    }
-    return map;
-  }, [placements, retroSet]);
-
-  return (
-    <div
-      className={`rounded-2xl bg-[#FAF7F2] border border-[#3D3830]/12 ${
-        compact ? 'p-3.5 sm:p-4' : 'p-4 sm:p-5'
-      } flex flex-col items-center`}
-    >
-      <div className="w-full flex items-baseline justify-between gap-2 mb-3">
-        <h3 className={`font-serif font-medium text-[#3D3830] ${compact ? 'text-base' : 'text-lg sm:text-xl'}`}>
-          {title}
-        </h3>
-        {subtitle && (
-          <span className="text-[11px] font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[#8B7355] truncate">
-            {subtitle}
-          </span>
-        )}
-      </div>
-
-      {chartStyle === 'north' ? (
-        <svg
-          viewBox="0 0 400 400"
-          className={`w-full h-auto select-none ${compact ? 'max-w-[290px]' : 'max-w-[320px]'}`}
-          role="img"
-          aria-label={`North Indian ${title}`}
-        >
-          <rect
-            x="8"
-            y="8"
-            width="384"
-            height="384"
-            rx="14"
-            fill="#FDFBF7"
-            stroke="rgba(61,56,48,0.34)"
-            strokeWidth="1.4"
-          />
-          <line x1="8" y1="8" x2="392" y2="392" stroke="rgba(61,56,48,0.24)" strokeWidth="1" />
-          <line x1="392" y1="8" x2="8" y2="392" stroke="rgba(61,56,48,0.24)" strokeWidth="1" />
-          <polygon
-            points="200,8 392,200 200,392 8,200"
-            fill="none"
-            stroke="rgba(61,56,48,0.34)"
-            strokeWidth="1.3"
-          />
-
-          {Array.from({ length: 12 }, (_, idx) => {
-            const house = idx + 1;
-            const signNum = ((ascendantSignIndex + idx) % 12) + 1;
-            const pos = NORTH_HOUSE_POSITIONS[house];
-            const items = byHouse[house] || [];
-            const line1 = items.slice(0, 3).join(' ');
-            const line2 = items.slice(3).join(' ');
-            return (
-              <g key={house}>
-                <text
-                  x={pos.signX}
-                  y={pos.signY}
-                  textAnchor="middle"
-                  dominantBaseline="middle"
-                  fill="#8B7355"
-                  fontSize="11.5"
-                  fontWeight="600"
-                  fontFamily="'DM Sans', 'Plus Jakarta Sans', sans-serif"
-                >
-                  {signNum}
-                </text>
-                {line1 && (
-                  <text
-                    x={pos.x}
-                    y={line2 ? pos.y - 7 : pos.y}
-                    textAnchor="middle"
-                    dominantBaseline="middle"
-                    fill="#3D3830"
-                    fontSize="12.5"
-                    fontWeight="600"
-                    fontFamily="Plus Jakarta Sans, sans-serif"
-                  >
-                    {line1}
-                  </text>
-                )}
-                {line2 && (
-                  <text
-                    x={pos.x}
-                    y={pos.y + 10}
-                    textAnchor="middle"
-                    dominantBaseline="middle"
-                    fill="#3D3830"
-                    fontSize="12.5"
-                    fontWeight="600"
-                    fontFamily="Plus Jakarta Sans, sans-serif"
-                  >
-                    {line2}
-                  </text>
-                )}
-              </g>
-            );
-          })}
-        </svg>
-      ) : (
-        <svg
-          viewBox="0 0 400 400"
-          className={`w-full h-auto select-none ${compact ? 'max-w-[290px]' : 'max-w-[320px]'}`}
-          role="img"
-          aria-label={`South Indian ${title}`}
-        >
-          <rect
-            x="8"
-            y="8"
-            width="384"
-            height="384"
-            rx="14"
-            fill="#FDFBF7"
-            stroke="rgba(61,56,48,0.34)"
-            strokeWidth="1.4"
-          />
-          {[1, 2, 3].map((i) => (
-            <React.Fragment key={i}>
-              <line
-                x1={8 + i * 96}
-                y1={8}
-                x2={8 + i * 96}
-                y2={i === 2 ? 104 : 392}
-                stroke="rgba(61,56,48,0.22)"
-                strokeWidth="1"
-              />
-              <line
-                x1={8}
-                y1={8 + i * 96}
-                x2={i === 2 ? 104 : 392}
-                y2={8 + i * 96}
-                stroke="rgba(61,56,48,0.22)"
-                strokeWidth="1"
-              />
-            </React.Fragment>
-          ))}
-          <line x1="200" y1="304" x2="200" y2="392" stroke="rgba(61,56,48,0.22)" strokeWidth="1" />
-          <line x1="296" y1="200" x2="392" y2="200" stroke="rgba(61,56,48,0.22)" strokeWidth="1" />
-          <rect
-            x="104"
-            y="104"
-            width="192"
-            height="192"
-            fill="#F1ECE3"
-            stroke="rgba(61,56,48,0.25)"
-            strokeWidth="1"
-          />
-          <text
-            x="200"
-            y="192"
-            textAnchor="middle"
-            fill="#3D3830"
-            fontSize="16"
-            fontWeight="600"
-            fontFamily="Cormorant Garamond, serif"
-          >
-            {centerTitle}
-          </text>
-          {centerSub && (
-            <text
-              x="200"
-              y="214"
-              textAnchor="middle"
-              fill="#5C5449"
-              fontSize="11"
-              fontFamily="Plus Jakarta Sans, sans-serif"
-            >
-              {centerSub}
-            </text>
-          )}
-
-          {Object.entries(SOUTH_SIGN_CELLS).map(([sIdxStr, cell]) => {
-            const sIdx = Number(sIdxStr);
-            const x = 8 + cell.col * 96;
-            const y = 8 + cell.row * 96;
-            const items = bySign[sIdx] || [];
-            const isAsc = sIdx === ascendantSignIndex;
-            return (
-              <g key={sIdx}>
-                {isAsc && (
-                  <line
-                    x1={x}
-                    y1={y + 18}
-                    x2={x + 18}
-                    y2={y}
-                    stroke="#8B7355"
-                    strokeWidth="1.5"
-                  />
-                )}
-                <text
-                  x={x + 8}
-                  y={y + 18}
-                  fill="#8B7355"
-                  fontSize="9.5"
-                  fontWeight="600"
-                  fontFamily="'DM Sans', 'Plus Jakarta Sans', sans-serif"
-                >
-                  {SIGN_NAMES_SHORT[sIdx]}
-                </text>
-                <text
-                  x={x + 48}
-                  y={y + 54}
-                  textAnchor="middle"
-                  fill="#3D3830"
-                  fontSize="12"
-                  fontWeight="600"
-                >
-                  {items.slice(0, 3).join(' ')}
-                </text>
-                {items.length > 3 && (
-                  <text
-                    x={x + 48}
-                    y={y + 72}
-                    textAnchor="middle"
-                    fill="#3D3830"
-                    fontSize="12"
-                    fontWeight="600"
-                  >
-                    {items.slice(3).join(' ')}
-                  </text>
-                )}
-              </g>
-            );
-          })}
-        </svg>
-      )}
-    </div>
-  );
-};
+const KundliSvg = KundliChartCanvas;
 
 const ChartViewer: React.FC<ChartViewerProps> = ({
   chart,
   dailyTransits: propTransits,
   initialMode,
   initialVedicTab,
+  initialVargaCode,
+  controlledChartStyle,
+  onChartStyleChange,
+  externalKey,
   profileId,
   gender,
   dossier,
@@ -779,9 +462,23 @@ const ChartViewer: React.FC<ChartViewerProps> = ({
     }
   }, [auth?.astrologyMode, initialMode]);
 
-  const [chartStyle, setChartStyle] = useState<'north' | 'south'>('north');
-  const [selectedVargaCode, setSelectedVargaCode] = useState<string>('D9');
-  const [vedicTab, setVedicTab] = useState<VedicTabId>(initialVedicTab || 'chart');
+  const [internalChartStyle, setInternalChartStyle] = useState<'north' | 'south'>(
+    controlledChartStyle ?? 'north'
+  );
+  const chartStyle = controlledChartStyle ?? internalChartStyle;
+  const setChartStyle = (next: 'north' | 'south') => {
+    if (controlledChartStyle === undefined) {
+      setInternalChartStyle(next);
+    }
+    onChartStyleChange?.(next);
+  };
+
+  const [selectedVargaCode, setSelectedVargaCode] = useState<string>(
+    initialVargaCode && initialVargaCode !== 'ALL' ? initialVargaCode : 'D9'
+  );
+  const [vedicTab, setVedicTab] = useState<VedicTabId>(
+    initialVargaCode === 'ALL' ? 'vargas' : initialVedicTab || 'chart'
+  );
   const [westernTab, setWesternTab] = useState<WesternTabId>('chart');
   const [aspectFilter, setAspectFilter] = useState<'all' | 'Major' | 'Minor'>('all');
   const [downloadMenuOpen, setDownloadMenuOpen] = useState(false);
@@ -809,10 +506,15 @@ const ChartViewer: React.FC<ChartViewerProps> = ({
   }, [downloadMenuOpen]);
 
   useEffect(() => {
-    if (initialVedicTab) {
+    if (initialVargaCode === 'ALL') {
+      setVedicTab('vargas');
+    } else if (initialVargaCode) {
+      setSelectedVargaCode(initialVargaCode);
+      if (initialVedicTab) setVedicTab(initialVedicTab);
+    } else if (initialVedicTab) {
       setVedicTab(initialVedicTab);
     }
-  }, [initialVedicTab]);
+  }, [initialVedicTab, initialVargaCode]);
 
   const [expandedMD, setExpandedMD] = useState<string | null>(
     chart.vimshottari.currentStack?.mahadasha || null
@@ -822,6 +524,18 @@ const ChartViewer: React.FC<ChartViewerProps> = ({
       ? `${chart.vimshottari.currentStack.mahadasha}-${chart.vimshottari.currentStack.antardasha}`
       : null
   );
+
+  // Cleanly reset profile-local expansion state when switching profiles externally
+  useEffect(() => {
+    if (externalKey === undefined) return;
+    setExpandedMD(chart.vimshottari.currentStack?.mahadasha || null);
+    setExpandedAD(
+      chart.vimshottari.currentStack
+        ? `${chart.vimshottari.currentStack.mahadasha}-${chart.vimshottari.currentStack.antardasha}`
+        : null
+    );
+    setExportError(null);
+  }, [externalKey, chart.vimshottari.currentStack]);
 
   const [liveTransits, setLiveTransits] = useState<DailyTransitsPayload | null>(propTransits ?? null);
 

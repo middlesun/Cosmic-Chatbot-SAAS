@@ -1,4 +1,6 @@
-import { PREVIEW_PROFILES } from '../previewFixtures';
+import { computeAllVargasFromPlanets } from '../../../lib/chartMetaAndVarga';
+import type { CompiledChartJson, PlanetPosition } from '../ChartViewer';
+import { PREVIEW_CHART_JSON, PREVIEW_PROFILES } from '../previewFixtures';
 import type {
   BridgeProvenanceClient,
   ChartIntelligenceHouseFrame,
@@ -3827,3 +3829,301 @@ export function getPreviewLineage(
         ],
   };
 }
+
+// ─── Complete Taurus-Lagna Birth Chart Fixture for Priya Sharma (preview-prof-2) ───
+const PRIYA_NATAL_PLANETS: PlanetPosition[] = [
+  { name: 'Ascendant', longitude: 48.45, signIndex: 1, sign: 'Taurus', degreeInSign: 18.45, dms: '18°27′', nakshatra: 'Rohini', nakshatraLord: 'Moon', pada: 3, subLord: 'Saturn', subSubLord: 'Mercury', isRetrograde: false, house: 1, dignity: 'Own Sign' },
+  { name: 'Sun', longitude: 216.1833, signIndex: 7, sign: 'Scorpio', degreeInSign: 6.1833, dms: '06°11′', nakshatra: 'Anuradha', nakshatraLord: 'Saturn', pada: 1, subLord: 'Mercury', subSubLord: 'Venus', isRetrograde: false, house: 7, dignity: 'Friendly' },
+  { name: 'Moon', longitude: 82.1, signIndex: 2, sign: 'Gemini', degreeInSign: 22.1, dms: '22°06′', nakshatra: 'Punarvasu', nakshatraLord: 'Jupiter', pada: 1, subLord: 'Jupiter', subSubLord: 'Saturn', isRetrograde: false, house: 2, dignity: 'Neutral' },
+  { name: 'Mars', longitude: 104.25, signIndex: 3, sign: 'Cancer', degreeInSign: 14.25, dms: '14°15′', nakshatra: 'Pushya', nakshatraLord: 'Saturn', pada: 4, subLord: 'Moon', subSubLord: 'Mars', isRetrograde: false, house: 3, dignity: 'Debilitated' },
+  { name: 'Mercury', longitude: 199.4, signIndex: 6, sign: 'Libra', degreeInSign: 19.4, dms: '19°24′', nakshatra: 'Swati', nakshatraLord: 'Rahu', pada: 4, subLord: 'Saturn', subSubLord: 'Jupiter', isRetrograde: false, house: 6, dignity: 'Friendly' },
+  { name: 'Jupiter', longitude: 220.85, signIndex: 7, sign: 'Scorpio', degreeInSign: 10.85, dms: '10°51′', nakshatra: 'Anuradha', nakshatraLord: 'Saturn', pada: 3, subLord: 'Ketu', subSubLord: 'Venus', isRetrograde: false, house: 7, dignity: 'Friendly' },
+  { name: 'Venus', longitude: 192.6, signIndex: 6, sign: 'Libra', degreeInSign: 12.6, dms: '12°36′', nakshatra: 'Swati', nakshatraLord: 'Rahu', pada: 2, subLord: 'Saturn', subSubLord: 'Mercury', isRetrograde: true, house: 6, dignity: 'Swakshetra (Own Sign)' },
+  { name: 'Saturn', longitude: 311.3, signIndex: 10, sign: 'Aquarius', degreeInSign: 11.3, dms: '11°18′', nakshatra: 'Shatabhisha', nakshatraLord: 'Rahu', pada: 2, subLord: 'Jupiter', subSubLord: 'Saturn', isRetrograde: false, house: 10, dignity: 'Moolatrikona' },
+  { name: 'Rahu', longitude: 198.2, signIndex: 6, sign: 'Libra', degreeInSign: 18.2, dms: '18°12′', nakshatra: 'Swati', nakshatraLord: 'Rahu', pada: 4, subLord: 'Mercury', subSubLord: 'Venus', isRetrograde: true, house: 6, dignity: 'Neutral' },
+  { name: 'Ketu', longitude: 18.2, signIndex: 0, sign: 'Aries', degreeInSign: 18.2, dms: '18°12′', nakshatra: 'Bharani', nakshatraLord: 'Venus', pada: 2, subLord: 'Mercury', subSubLord: 'Venus', isRetrograde: true, house: 12, dignity: 'Neutral' },
+];
+
+export const PREVIEW_PRIYA_CHART_JSON: CompiledChartJson = {
+  meta: {
+    name: 'Priya Sharma (Preview Sample)',
+    birthDate: '1994-11-22',
+    birthTime: '16:40:00',
+    location: {
+      latitude: 28.6139,
+      longitude: 77.209,
+      timezoneOffset: 5.5,
+      locationLabel: 'Delhi, India',
+    },
+    ayanamsha: 'Lahiri (Chitrapaksha)',
+    generatedAt: '2026-11-17T00:00:00.000Z',
+  },
+  planets: PRIYA_NATAL_PLANETS,
+  vargas: computeAllVargasFromPlanets(PRIYA_NATAL_PLANETS),
+  kp: {
+    cusps: [
+      { house: 1, longitude: 48.45, signIndex: 1, sign: 'Taurus', degreeInSign: 18.45, dms: '18°27′00″', signLord: 'Venus', nakshatra: 'Rohini', starLord: 'Moon', subLord: 'Saturn' },
+      { house: 2, longitude: 76.2, signIndex: 2, sign: 'Gemini', degreeInSign: 16.2, dms: '16°12′00″', signLord: 'Mercury', nakshatra: 'Ardra', starLord: 'Rahu', subLord: 'Saturn' },
+      { house: 3, longitude: 103.8, signIndex: 3, sign: 'Cancer', degreeInSign: 13.8, dms: '13°48′00″', signLord: 'Moon', nakshatra: 'Pushya', starLord: 'Saturn', subLord: 'Venus' },
+      { house: 4, longitude: 132.5, signIndex: 4, sign: 'Leo', degreeInSign: 12.5, dms: '12°30′00″', signLord: 'Sun', nakshatra: 'Magha', starLord: 'Ketu', subLord: 'Rahu' },
+      { house: 5, longitude: 162.1, signIndex: 5, sign: 'Virgo', degreeInSign: 12.1, dms: '12°06′00″', signLord: 'Mercury', nakshatra: 'Hasta', starLord: 'Moon', subLord: 'Mercury' },
+      { house: 6, longitude: 194.4, signIndex: 6, sign: 'Libra', degreeInSign: 14.4, dms: '14°24′00″', signLord: 'Venus', nakshatra: 'Swati', starLord: 'Rahu', subLord: 'Jupiter' },
+      { house: 7, longitude: 228.45, signIndex: 7, sign: 'Scorpio', degreeInSign: 18.45, dms: '18°27′00″', signLord: 'Mars', nakshatra: 'Jyeshtha', starLord: 'Mercury', subLord: 'Ketu' },
+      { house: 8, longitude: 256.2, signIndex: 8, sign: 'Sagittarius', degreeInSign: 16.2, dms: '16°12′00″', signLord: 'Jupiter', nakshatra: 'Purva Ashadha', starLord: 'Venus', subLord: 'Moon' },
+      { house: 9, longitude: 283.8, signIndex: 9, sign: 'Capricorn', degreeInSign: 13.8, dms: '13°48′00″', signLord: 'Saturn', nakshatra: 'Shravana', starLord: 'Moon', subLord: 'Mars' },
+      { house: 10, longitude: 312.5, signIndex: 10, sign: 'Aquarius', degreeInSign: 12.5, dms: '12°30′00″', signLord: 'Saturn', nakshatra: 'Shatabhisha', starLord: 'Rahu', subLord: 'Jupiter' },
+      { house: 11, longitude: 342.1, signIndex: 11, sign: 'Pisces', degreeInSign: 12.1, dms: '12°06′00″', signLord: 'Jupiter', nakshatra: 'Uttara Bhadrapada', starLord: 'Saturn', subLord: 'Mercury' },
+      { house: 12, longitude: 14.4, signIndex: 0, sign: 'Aries', degreeInSign: 14.4, dms: '14°24′00″', signLord: 'Mars', nakshatra: 'Bharani', starLord: 'Venus', subLord: 'Venus' },
+    ],
+    significators: [
+      { planet: 'Sun', occupiesHouse: 7, ownsHouses: [4], starLord: 'Saturn', starLordOccupies: 10, starLordOwns: [9, 10], subLord: 'Mercury', signifiesHouses: [4, 7, 9, 10] },
+      { planet: 'Moon', occupiesHouse: 2, ownsHouses: [3], starLord: 'Jupiter', starLordOccupies: 7, starLordOwns: [8, 11], subLord: 'Jupiter', signifiesHouses: [2, 3, 7, 8, 11] },
+      { planet: 'Mars', occupiesHouse: 3, ownsHouses: [7, 12], starLord: 'Saturn', starLordOccupies: 10, starLordOwns: [9, 10], subLord: 'Moon', signifiesHouses: [3, 7, 9, 10, 12] },
+      { planet: 'Mercury', occupiesHouse: 6, ownsHouses: [2, 5], starLord: 'Rahu', starLordOccupies: 6, starLordOwns: [], subLord: 'Saturn', signifiesHouses: [2, 5, 6] },
+      { planet: 'Jupiter', occupiesHouse: 7, ownsHouses: [8, 11], starLord: 'Saturn', starLordOccupies: 10, starLordOwns: [9, 10], subLord: 'Ketu', signifiesHouses: [7, 8, 9, 10, 11] },
+      { planet: 'Venus', occupiesHouse: 6, ownsHouses: [1, 6], starLord: 'Rahu', starLordOccupies: 6, starLordOwns: [], subLord: 'Saturn', signifiesHouses: [1, 6] },
+      { planet: 'Saturn', occupiesHouse: 10, ownsHouses: [9, 10], starLord: 'Rahu', starLordOccupies: 6, starLordOwns: [], subLord: 'Jupiter', signifiesHouses: [6, 9, 10] },
+      { planet: 'Rahu', occupiesHouse: 6, ownsHouses: [], starLord: 'Rahu', starLordOccupies: 6, starLordOwns: [], subLord: 'Mercury', signifiesHouses: [2, 5, 6] },
+      { planet: 'Ketu', occupiesHouse: 12, ownsHouses: [], starLord: 'Venus', starLordOccupies: 6, starLordOwns: [1, 6], subLord: 'Mercury', signifiesHouses: [1, 6, 12] },
+    ],
+    rulingPlanets: {
+      dayLord: 'Mars',
+      lagnaSignLord: 'Venus',
+      lagnaStarLord: 'Moon',
+      lagnaSubLord: 'Saturn',
+      moonSignLord: 'Mercury',
+      moonStarLord: 'Jupiter',
+      moonSubLord: 'Jupiter',
+      uniqueRulingPlanets: ['Mars', 'Venus', 'Moon', 'Saturn', 'Mercury', 'Jupiter'],
+    },
+  },
+  jaimini: {
+    karakas: [
+      { code: 'AK', title: 'Atmakaraka (Soul)', planet: 'Moon', degreeInSign: 22.1, dms: '22°06′', sign: 'Gemini' },
+      { code: 'AmK', title: 'Amatyakaraka (Career)', planet: 'Mercury', degreeInSign: 19.4, dms: '19°24′', sign: 'Libra' },
+      { code: 'BK', title: 'Bhratrukaraka (Siblings/Mentor)', planet: 'Mars', degreeInSign: 14.25, dms: '14°15′', sign: 'Cancer' },
+      { code: 'MK', title: 'Matrukaraka (Mother/Home)', planet: 'Venus', degreeInSign: 12.6, dms: '12°36′', sign: 'Libra' },
+      { code: 'PK', title: 'Putrakaraka (Children/Intellect)', planet: 'Saturn', degreeInSign: 11.3, dms: '11°18′', sign: 'Aquarius' },
+      { code: 'GK', title: 'Gnatikaraka (Obstacles/Strife)', planet: 'Jupiter', degreeInSign: 10.85, dms: '10°51′', sign: 'Scorpio' },
+      { code: 'DK', title: 'Darakaraka (Spouse/Partnership)', planet: 'Sun', degreeInSign: 6.1833, dms: '06°11′', sign: 'Scorpio' },
+    ],
+    karakamshaSign: 'Aries',
+    arudhaPadas: [
+      { code: 'AL', house: 1, houseLord: 'Venus', lordSign: 'Libra', padaSignIndex: 2, padaSign: 'Gemini', padaHouseFromLagna: 2 },
+      { code: 'A2', house: 2, houseLord: 'Mercury', lordSign: 'Libra', padaSignIndex: 10, padaSign: 'Aquarius', padaHouseFromLagna: 10 },
+      { code: 'A7', house: 7, houseLord: 'Mars', lordSign: 'Cancer', padaSignIndex: 2, padaSign: 'Gemini', padaHouseFromLagna: 2 },
+      { code: 'A10', house: 10, houseLord: 'Saturn', lordSign: 'Aquarius', padaSignIndex: 10, padaSign: 'Aquarius', padaHouseFromLagna: 10 },
+      { code: 'UL', house: 12, houseLord: 'Mars', lordSign: 'Cancer', padaSignIndex: 5, padaSign: 'Virgo', padaHouseFromLagna: 5 },
+    ],
+    charaDasha: {
+      periods: [
+        { signIndex: 1, sign: 'Taurus', years: 5, startDate: '1994-11-22', endDate: '1999-11-22' },
+        { signIndex: 0, sign: 'Aries', years: 9, startDate: '1999-11-22', endDate: '2008-11-22' },
+        { signIndex: 11, sign: 'Pisces', years: 8, startDate: '2008-11-22', endDate: '2016-11-22' },
+        { signIndex: 10, sign: 'Aquarius', years: 11, startDate: '2016-11-22', endDate: '2027-11-22' },
+        { signIndex: 9, sign: 'Capricorn', years: 4, startDate: '2027-11-22', endDate: '2031-11-22' },
+      ],
+      currentPeriod: { signIndex: 10, sign: 'Aquarius', years: 11, startDate: '2016-11-22', endDate: '2027-11-22' },
+    },
+    argala: [
+      {
+        targetHouse: 1,
+        targetSign: 'Taurus',
+        supportingHouses: [
+          { house: 2, label: '2nd (Sustenance)', planets: ['Moon'] },
+          { house: 4, label: '4th (Home/Base)', planets: [] },
+          { house: 11, label: '11th (Gains)', planets: [] },
+        ],
+        obstructingHouses: [
+          { house: 12, label: '12th', planets: ['Ketu'] },
+          { house: 10, label: '10th', planets: ['Saturn'] },
+          { house: 3, label: '3rd', planets: ['Mars'] },
+        ],
+        netSupport: 'Balanced',
+      },
+      {
+        targetHouse: 10,
+        targetSign: 'Aquarius',
+        supportingHouses: [
+          { house: 11, label: '2nd (Sustenance)', planets: [] },
+          { house: 1, label: '4th (Home/Base)', planets: [] },
+          { house: 8, label: '11th (Gains)', planets: [] },
+        ],
+        obstructingHouses: [
+          { house: 9, label: '12th', planets: [] },
+          { house: 7, label: '10th', planets: ['Sun', 'Jupiter'] },
+          { house: 12, label: '3rd', planets: ['Ketu'] },
+        ],
+        netSupport: 'Balanced',
+      },
+    ],
+  },
+  ashtakavarga: {
+    // Indexed Aries..Pisces (0..11): Aries=H12(22), Taurus=H1(33), Gemini=H2(29), Cancer=H3(26), Leo=H4(31), Virgo=H5(28), Libra=H6(25), Scorpio=H7(30), Sagittarius=H8(23), Capricorn=H9(32), Aquarius=H10(35), Pisces=H11(31)
+    bhinna: {
+      Sun:     [3, 5, 4, 3, 5, 4, 3, 4, 3, 5, 6, 4],
+      Moon:    [3, 5, 4, 4, 4, 4, 4, 4, 3, 5, 5, 5],
+      Mars:    [3, 4, 4, 3, 4, 3, 3, 4, 3, 4, 5, 4],
+      Mercury: [4, 5, 5, 4, 5, 5, 4, 5, 3, 5, 5, 4],
+      Jupiter: [3, 6, 5, 5, 5, 4, 4, 5, 4, 5, 6, 5],
+      Venus:   [4, 5, 4, 4, 5, 5, 4, 5, 4, 4, 4, 5],
+      Saturn:  [2, 3, 3, 3, 3, 3, 3, 3, 3, 4, 4, 4],
+    },
+    sarva: [22, 33, 29, 26, 31, 28, 25, 30, 23, 32, 35, 31],
+    totalBindus: 345,
+  },
+  vimshottari: {
+    timeline: [
+      {
+        lord: 'Venus',
+        startDate: '2016-06-15',
+        endDate: '2036-06-15',
+        level: 'mahadasha',
+        children: [
+          {
+            lord: 'Moon',
+            startDate: '2025-10-01',
+            endDate: '2027-06-01',
+            level: 'antardasha',
+            children: [
+              { lord: 'Moon', startDate: '2025-10-01', endDate: '2025-11-20', level: 'pratyantardasha' },
+              { lord: 'Mars', startDate: '2026-10-20', endDate: '2026-12-28', level: 'pratyantardasha' },
+              { lord: 'Rahu', startDate: '2026-12-28', endDate: '2027-03-26', level: 'pratyantardasha' },
+              { lord: 'Jupiter', startDate: '2027-03-26', endDate: '2027-06-01', level: 'pratyantardasha' },
+            ],
+          },
+          {
+            lord: 'Mars',
+            startDate: '2027-06-01',
+            endDate: '2028-08-01',
+            level: 'antardasha',
+          },
+          {
+            lord: 'Rahu',
+            startDate: '2028-08-01',
+            endDate: '2031-08-01',
+            level: 'antardasha',
+          },
+        ],
+      },
+      {
+        lord: 'Sun',
+        startDate: '2036-06-15',
+        endDate: '2042-06-15',
+        level: 'mahadasha',
+      },
+      {
+        lord: 'Moon',
+        startDate: '2042-06-15',
+        endDate: '2052-06-15',
+        level: 'mahadasha',
+      },
+    ],
+    currentStack: {
+      mahadasha: 'Venus',
+      antardasha: 'Moon',
+      pratyantardasha: 'Mars',
+      mdStart: '2016-06-15',
+      mdEnd: '2036-06-15',
+      adStart: '2025-10-01',
+      adEnd: '2027-06-01',
+      pdStart: '2026-10-20',
+      pdEnd: '2026-12-28',
+      mdProgressPct: 52,
+      adProgressPct: 58,
+      mdSandhiWarning: false,
+      adSandhiWarning: false,
+    },
+  },
+  shadbala: {
+    planets: [
+      { planet: 'Jupiter', sthanaBala: 248.4, digBala: 41.2, kalaBala: 184.6, chestaBala: 52.3, naisargikaBala: 34.3, drikBala: 71.0, totalVirupas: 631.8, totalRupas: 10.53, requiredRupas: 6.5, ratio: 1.62, isStrong: true, ishtaPhala: 42.1, kashtaPhala: 14.5, strengthRank: 1 },
+      { planet: 'Saturn', sthanaBala: 214.0, digBala: 32.5, kalaBala: 112.0, chestaBala: 54.0, naisargikaBala: 8.6, drikBala: 31.9, totalVirupas: 453.0, totalRupas: 7.55, requiredRupas: 5.0, ratio: 1.51, isStrong: true, ishtaPhala: 38.4, kashtaPhala: 16.2, strengthRank: 2 },
+      { planet: 'Venus', sthanaBala: 205.2, digBala: 28.4, kalaBala: 96.5, chestaBala: 58.2, naisargikaBala: 42.9, drikBala: 14.0, totalVirupas: 445.2, totalRupas: 7.42, requiredRupas: 5.5, ratio: 1.35, isStrong: true, ishtaPhala: 44.0, kashtaPhala: 11.8, strengthRank: 3 },
+      { planet: 'Moon', sthanaBala: 188.0, digBala: 34.0, kalaBala: 118.4, chestaBala: 30.2, naisargikaBala: 51.4, drikBala: 13.6, totalVirupas: 435.6, totalRupas: 7.26, requiredRupas: 6.0, ratio: 1.21, isStrong: true, ishtaPhala: 33.6, kashtaPhala: 19.2, strengthRank: 4 },
+      { planet: 'Mercury', sthanaBala: 212.5, digBala: 29.8, kalaBala: 148.0, chestaBala: 41.5, naisargikaBala: 25.7, drikBala: 21.3, totalVirupas: 478.8, totalRupas: 7.98, requiredRupas: 7.0, ratio: 1.14, isStrong: true, ishtaPhala: 31.2, kashtaPhala: 22.0, strengthRank: 5 },
+      { planet: 'Sun', sthanaBala: 174.0, digBala: 36.2, kalaBala: 102.4, chestaBala: 30.0, naisargikaBala: 60.0, drikBala: 10.8, totalVirupas: 413.4, totalRupas: 6.89, requiredRupas: 6.5, ratio: 1.06, isStrong: true, ishtaPhala: 26.8, kashtaPhala: 25.4, strengthRank: 6 },
+      { planet: 'Mars', sthanaBala: 118.2, digBala: 24.5, kalaBala: 76.8, chestaBala: 29.4, naisargikaBala: 17.1, drikBala: 7.0, totalVirupas: 273.0, totalRupas: 4.55, requiredRupas: 5.0, ratio: 0.91, isStrong: false, ishtaPhala: 14.2, kashtaPhala: 38.6, strengthRank: 7 },
+    ],
+    strongestPlanet: 'Jupiter',
+    weakestPlanet: 'Mars',
+  },
+  panchang: {
+    vara: 'Tuesday (Mangalvara)',
+    tithi: { number: 20, name: 'Krishna Panchami', paksha: 'Krishna' },
+    yoga: { number: 12, name: 'Shukla' },
+    karana: 'Kaulava',
+    moonSign: 'Gemini',
+    sunSign: 'Scorpio',
+    nakshatra: 'Punarvasu',
+    pada: 1,
+    avakhada: {
+      varna: 'Vaishya',
+      vashya: 'Dwipada (Human)',
+      yoni: 'Marjara (Cat)',
+      gana: 'Deva',
+      nadi: 'Adi (Vata)',
+      tatva: 'Air (Vayu)',
+      paya: 'Silver',
+      yunja: 'Purva',
+      hansak: 'Vayu',
+      namakshar: 'Ke',
+    },
+  },
+  conditions: [
+    { planet: 'Sun', sign: 'Scorpio', house: 7, dignity: 'Friendly', isRetrograde: false, isCombust: false, isVargottama: false, baladiAvastha: 'Kumara (Youth)', jagradadiAvastha: 'Jagrat (Awake)', aspectsHouses: [1], conjunctWith: ['Jupiter'] },
+    { planet: 'Moon', sign: 'Gemini', house: 2, dignity: 'Neutral', isRetrograde: false, isCombust: false, isVargottama: false, baladiAvastha: 'Vriddha (Elder)', jagradadiAvastha: 'Swapna (Dreaming)', aspectsHouses: [8], conjunctWith: [] },
+    { planet: 'Mars', sign: 'Cancer', house: 3, dignity: 'Debilitated', isRetrograde: false, isCombust: false, isVargottama: false, baladiAvastha: 'Yuva (Adult)', jagradadiAvastha: 'Swapna (Dreaming)', aspectsHouses: [6, 9, 10], conjunctWith: [] },
+    { planet: 'Mercury', sign: 'Libra', house: 6, dignity: 'Friendly', isRetrograde: false, isCombust: false, isVargottama: false, baladiAvastha: 'Yuva (Adult)', jagradadiAvastha: 'Jagrat (Awake)', aspectsHouses: [12], conjunctWith: ['Venus', 'Rahu'] },
+    { planet: 'Jupiter', sign: 'Scorpio', house: 7, dignity: 'Friendly', isRetrograde: false, isCombust: false, isVargottama: false, baladiAvastha: 'Kumara (Youth)', jagradadiAvastha: 'Jagrat (Awake)', aspectsHouses: [11, 1, 3], conjunctWith: ['Sun'] },
+    { planet: 'Venus', sign: 'Libra', house: 6, dignity: 'Swakshetra (Own Sign)', isRetrograde: true, isCombust: false, isVargottama: false, baladiAvastha: 'Yuva (Adult)', jagradadiAvastha: 'Jagrat (Awake)', aspectsHouses: [12], conjunctWith: ['Mercury', 'Rahu'] },
+    { planet: 'Saturn', sign: 'Aquarius', house: 10, dignity: 'Moolatrikona', isRetrograde: false, isCombust: false, isVargottama: false, baladiAvastha: 'Kumara (Youth)', jagradadiAvastha: 'Jagrat (Awake)', aspectsHouses: [12, 4, 7], conjunctWith: [] },
+    { planet: 'Rahu', sign: 'Libra', house: 6, dignity: 'Neutral', isRetrograde: true, isCombust: false, isVargottama: false, baladiAvastha: 'Yuva (Adult)', jagradadiAvastha: 'Swapna (Dreaming)', aspectsHouses: [10, 12, 2], conjunctWith: ['Venus', 'Mercury'] },
+    { planet: 'Ketu', sign: 'Aries', house: 12, dignity: 'Neutral', isRetrograde: true, isCombust: false, isVargottama: false, baladiAvastha: 'Yuva (Adult)', jagradadiAvastha: 'Swapna (Dreaming)', aspectsHouses: [4, 6, 8], conjunctWith: [] },
+  ],
+  yogas: [
+    { name: 'Shasha Mahapurusha Yoga', category: 'Pancha Mahapurusha', planets: ['Saturn'], summary: 'Yogakaraka Saturn occupies Aquarius (Moolatrikona) in the 10th Kendra house, reinforcing career authority and endurance.' },
+    { name: 'Raja Yoga (Venus + Mercury)', category: 'Raja Yoga', planets: ['Venus', 'Mercury'], summary: 'Ascendant lord Venus conjoins 5th-lord Mercury in Libra (House 6), linking creative intelligence with service execution.' },
+  ],
+  lalKitab: {
+    planets: [
+      { planet: 'Sun', house: 7, sign: 'Scorpio', pakkaGhar: [1], karakaOf: 'Father, Soul, Authority', exaltedHouses: [1], debilitatedHouses: [7], status: 'Mixed', isSleeping: false, notes: 'Active with Jupiter in H7' },
+      { planet: 'Moon', house: 2, sign: 'Gemini', pakkaGhar: [4], karakaOf: 'Mother, Mind, Wealth', exaltedHouses: [2], debilitatedHouses: [8], status: 'Benefic', isSleeping: false, notes: 'In exalted house H2' },
+      { planet: 'Mars', house: 3, sign: 'Cancer', pakkaGhar: [3, 8], karakaOf: 'Courage, Siblings, Land', exaltedHouses: [10], debilitatedHouses: [4], status: 'Benefic', isSleeping: false, notes: 'In Pakka Ghar (H3)' },
+      { planet: 'Mercury', house: 6, sign: 'Libra', pakkaGhar: [7], karakaOf: 'Intellect, Speech, Trade', exaltedHouses: [6], debilitatedHouses: [12], status: 'Benefic', isSleeping: false, notes: 'In exalted house H6' },
+      { planet: 'Jupiter', house: 7, sign: 'Scorpio', pakkaGhar: [2, 5, 9, 11, 12], karakaOf: 'Wisdom, Dharma, Children', exaltedHouses: [4], debilitatedHouses: [10], status: 'Mixed', isSleeping: false, notes: 'Conjoined Sun in H7' },
+      { planet: 'Venus', house: 6, sign: 'Libra', pakkaGhar: [7], karakaOf: 'Spouse, Luxury, Beauty', exaltedHouses: [12], debilitatedHouses: [6], status: 'Mixed', isSleeping: false, notes: 'Own sign in Rashi; requires balanced routine' },
+      { planet: 'Saturn', house: 10, sign: 'Aquarius', pakkaGhar: [8, 10], karakaOf: 'Justice, Career, Endurance', exaltedHouses: [7], debilitatedHouses: [1], status: 'Benefic', isSleeping: false, notes: 'In Pakka Ghar (H10)' },
+      { planet: 'Rahu', house: 6, sign: 'Libra', pakkaGhar: [12], karakaOf: 'Diplomacy, Ambition', exaltedHouses: [3, 6], debilitatedHouses: [8, 9, 12], status: 'Benefic', isSleeping: false, notes: 'Strong competitive resilience in H6' },
+      { planet: 'Ketu', house: 12, sign: 'Aries', pakkaGhar: [6], karakaOf: 'Intuition, Liberation', exaltedHouses: [9, 12], debilitatedHouses: [3, 6], status: 'Benefic', isSleeping: false, notes: 'In exalted house H12' },
+    ],
+    isAndhiKundli: false,
+    isDharmiTewa: false,
+    sleepingHouses: [4, 5, 8, 9, 11],
+    karmicDebts: [
+      { name: 'Pitr Rina (Ancestral Debt)', indicator: 'Mercury or Rahu in House 6 / Venus aspecting 12th', active: false },
+      { name: 'Self / Swarup Rina', indicator: 'Saturn in 10th Moolatrikona', active: false },
+    ],
+    varshaphal: {
+      runningAge: 32,
+      cycleYear: 8,
+      placements: [
+        { natalHouse: 1, annualHouse: 1, planets: [] },
+        { natalHouse: 2, annualHouse: 4, planets: ['Moon'] },
+        { natalHouse: 3, annualHouse: 6, planets: ['Mars'] },
+        { natalHouse: 6, annualHouse: 12, planets: ['Venus', 'Mercury', 'Rahu'] },
+        { natalHouse: 7, annualHouse: 2, planets: ['Sun', 'Jupiter'] },
+        { natalHouse: 10, annualHouse: 10, planets: ['Saturn'] },
+        { natalHouse: 12, annualHouse: 8, planets: ['Ketu'] },
+      ],
+    },
+  },
+};
+
+export function getPreviewChartJson(profileId: string): CompiledChartJson {
+  if (profileId === 'preview-prof-2') {
+    return PREVIEW_PRIYA_CHART_JSON;
+  }
+  return PREVIEW_CHART_JSON;
+}
+

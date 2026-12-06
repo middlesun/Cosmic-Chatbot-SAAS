@@ -25,11 +25,13 @@ import { useAuth } from '../../AuthContext';
 import CustomDatePicker from '../../CustomDatePicker';
 import CustomSelect from '../../CustomSelect';
 import AnalyticalDataGrid, { BlockedCellValue, type AnalyticalGridColumn } from '../AnalyticalDataGrid';
+import AnalyticalKundliPanel from '../AnalyticalKundliPanel';
 import AvailabilityStateBadge from '../AvailabilityStateBadge';
 import DualChannelComparator from '../DualChannelComparator';
 import { useIntelligence } from '../IntelligenceContext';
 import MultiClockSwimlane, { type ClockLaneTrack, type TemporalWindowMarker } from '../MultiClockSwimlane';
 import { TemporalConvergenceArchetype } from '../PageArchetypeShells';
+import { SlidingSegmentedControl } from '../ui/SlidingSegmentedControl';
 import {
   formatShortSign,
   type ChartIntelligencePillarId,
@@ -45,7 +47,6 @@ import {
   asArr,
   asNum,
   asRec,
-  CategoryQuickTabs,
   cleanRef,
   humanize,
   JyotishTerm,
@@ -580,14 +581,6 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
     });
   }, [isLabMode, sensitivityReport.robustCoreTargetsWCore, t07Windows.candidateWindows, windows]);
 
-  const quickNav = (
-    <CategoryQuickTabs
-      items={TIMING_TABS}
-      activeViewId={activeDestId}
-      onNavigateView={onNavigateView}
-    />
-  );
-
   const isInputLimited = Boolean(t01ToT08Provenance.inputLimited);
   const precisionClassLabel = String(
     t01ToT08Provenance.precisionClass ||
@@ -603,11 +596,33 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
     activeStack.antardasha || '—'
   )} AD · ${String(activeStack.pratyantardasha || '—')} PD`;
 
+  const resolvedTimingTabId =
+    activeDestId === 'configuration-activation'
+      ? 'period-lord-deliverability'
+      : activeDestId === 'temporal-windows'
+      ? 'convergence-and-windows'
+      : activeDestId;
+
+  const quickNav = (
+    <div className="flex flex-wrap items-center justify-between gap-2.5">
+      <SlidingSegmentedControl
+        items={TIMING_TABS.map((t) => ({ id: t.view, label: t.label }))}
+        activeId={resolvedTimingTabId}
+        onChange={(id) => onNavigateView('timing', id as ChartIntelligenceViewId)}
+        size="sm"
+        variant="oat-bar"
+      />
+      <span className="ci-num text-[11px] text-[#716B60] whitespace-nowrap">
+        {referenceDateIso || 'Reference Instant'} · {stackSummaryLabel}
+      </span>
+    </div>
+  );
+
   const provenanceBar = (
-    <div className="rounded-2xl border border-[#DED6C8] bg-[#EBE5DA]/65 px-4 py-3 text-xs text-[#5C5449] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+    <div className="rounded-2xl border border-[#DED6C8] bg-[#F1ECE3]/75 px-4 py-3 text-xs text-[#5C5449] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
       <div className="min-w-0 flex-1 space-y-1">
         <div className="flex flex-wrap items-center gap-2">
-          <strong className="font-semibold text-[#302E29]">
+          <strong className="font-semibold text-[#3D3830]">
             {isLabMode
               ? 'Unified Deterministic T01–T08 Engine (Zero Event Probability %)'
               : 'Unified T01–T08 Timing Intelligence'}
@@ -639,7 +654,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
               'period:mahadasha'
             )
           }
-          className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl bg-[#4A453D] px-3 py-1.5 text-[11px] font-medium text-[#FAF7F2] hover:bg-[#38342E] transition-colors cursor-pointer whitespace-nowrap"
+          className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl bg-[#25221E] px-3 py-1.5 text-[11px] font-medium text-[#FAF7F2] hover:bg-[#332E28] transition-[background-color] duration-150 cursor-pointer whitespace-nowrap"
         >
           <MessageSquare className="h-3.5 w-3.5 text-[#B8965A]" />
           <span>Ask Astrologer about this period</span>
@@ -676,8 +691,8 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
   const configurationActivationSection = (
     <div className="space-y-4">
       <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
-        <div className="flex flex-wrap items-center gap-3 font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[11px] text-[#716B60]">
-          <span className="font-semibold text-[#302E29]">
+        <div className="flex flex-wrap items-center gap-3 ci-num text-[11px] text-[#716B60]">
+          <span className="font-semibold text-[#3D3830]">
             Configuration Activation ({configActivations.length})
           </span>
           <span>·</span>
@@ -686,23 +701,20 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
           </span>
           <span>·</span>
           <span>
-            Dormant: <strong className="text-[#302E29]">{dormantCarCount}</strong>
+            Dormant: <strong className="text-[#3D3830]">{dormantCarCount}</strong>
           </span>
         </div>
-        <div className="flex items-center gap-1 rounded-xl bg-[#EBE5DA] p-1">
-          {(['all', 'active', 'dormant'] as const).map((f) => (
-            <button
-              key={f}
-              type="button"
-              onClick={() => setCarFilter(f)}
-              className={`rounded-lg px-2.5 py-1 text-[11px] font-medium capitalize cursor-pointer ${
-                carFilter === f ? 'bg-[#FDFBF7] text-[#302E29] shadow-xs' : 'text-[#716B60]'
-              }`}
-            >
-              {f}
-            </button>
-          ))}
-        </div>
+        <SlidingSegmentedControl
+          items={[
+            { id: 'all', label: 'All' },
+            { id: 'active', label: 'Active' },
+            { id: 'dormant', label: 'Dormant' },
+          ]}
+          activeId={carFilter}
+          onChange={(id) => setCarFilter(id as 'all' | 'active' | 'dormant')}
+          size="sm"
+          variant="oat-bar"
+        />
       </div>
 
       {filteredCars.length > 0 && (
@@ -719,14 +731,14 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
               state === 'dormant'
                 ? 'text-[#716B60]'
                 : isDosha || state.includes('constrained') || state.includes('suppressed')
-                ? 'text-[#A65349]'
-                : 'text-[#477D64]';
+                ? 'text-[#9E4438]'
+                : 'text-[#2D6A4F]';
 
             return (
               <div
                 key={String(car.carId || idx)}
                 onClick={() => ref && onInspectEntity(ref)}
-                className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 hover:border-[#A68B5E] transition-colors cursor-pointer space-y-2.5"
+                className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 hover:border-[#B8965A] transition-[border-color] duration-150 cursor-pointer space-y-2.5"
               >
                 <div className="flex items-start justify-between gap-2">
                   <div>
@@ -2248,34 +2260,24 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
 
       {/* Shared Reference Horizon & T01 Dasha Year Convention Comparator */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 text-xs">
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] px-4 py-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] px-4 py-2">
           <span className="text-[#716B60]">Reference Horizon:</span>
-          <div className="flex items-center gap-1 rounded-xl bg-[#EBE5DA] p-1">
-            {(['current', '1y', '5y', 'full_md'] as const).map((preset) => (
-              <button
-                key={preset}
-                type="button"
-                onClick={() => setTimeHorizonPreset(preset)}
-                className={`rounded-lg px-2.5 py-1 text-[11px] font-medium cursor-pointer ${
-                  timeHorizonPreset === preset
-                    ? 'bg-[#FDFBF7] text-[#302E29] shadow-xs'
-                    : 'text-[#716B60] hover:text-[#302E29]'
-                }`}
-              >
-                {preset === 'current'
-                  ? 'Reference Date'
-                  : preset === '1y'
-                  ? 'Next 1 Year'
-                  : preset === '5y'
-                  ? 'Next 5 Years'
-                  : 'Full Mahadasha'}
-              </button>
-            ))}
-          </div>
+          <SlidingSegmentedControl
+            items={[
+              { id: 'current', label: 'Reference Date' },
+              { id: '1y', label: 'Next 1 Year' },
+              { id: '5y', label: 'Next 5 Years' },
+              { id: 'full_md', label: 'Full Mahadasha' },
+            ]}
+            activeId={timeHorizonPreset}
+            onChange={(id) => setTimeHorizonPreset(id as 'current' | '1y' | '5y' | 'full_md')}
+            size="sm"
+            variant="oat-bar"
+          />
         </div>
 
         {conventionOptions.length > 0 && (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] px-4 py-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] px-4 py-2">
             <div className="flex items-center gap-2 min-w-0">
               <Compass className="h-3.5 w-3.5 text-[#B8965A] shrink-0" />
               <span className="text-[#716B60] shrink-0">T01 Year Basis:</span>
@@ -2288,7 +2290,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
               />
             </div>
             {selectedConventionShift && (
-              <span className="ci-num tabular-nums text-[10.5px] text-[#8B6B35]">
+              <span className="ci-num text-[10.5px] text-[#8B6D34]">
                 Age-40 drift: {Number(selectedConventionShift.driftDaysFromSelectedAtAge40 ?? 0).toFixed(1)}d
               </span>
             )}
@@ -2298,24 +2300,32 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
 
       <TemporalConvergenceArchetype
         timeline={
-          <MultiClockSwimlane
-            referenceDateIso={referenceDateIso}
-            tracks={tracks}
-            windows={windowMarkers}
-            isLabMode={isLabMode}
-            clockRegistry={clockRegistry.map((c) => ({
-              clockId: String(c.clockId),
-              methodologyName: String(c.methodologyName || humanize(c.clockId)),
-              tradition: String(c.tradition || 'vedic'),
-              available: Boolean(c.available),
-              lineageRootFamily: String(c.lineageRootFamily || ''),
-              yearLengthConventionDays: asNum(c.yearLengthConventionDays),
-              roles: asArr<string>(c.roles),
-              maturityLevel: c.maturityLevel ? String(c.maturityLevel) : undefined,
-              applicabilityStatus: c.applicabilityStatus ? String(c.applicabilityStatus) : undefined,
-            }))}
-            onSelectTrack={(tr) => tr.entityRef && onInspectEntity(tr.entityRef)}
-          />
+          <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1.06fr)_minmax(340px,0.94fr)] gap-4 items-stretch">
+            <MultiClockSwimlane
+              referenceDateIso={referenceDateIso}
+              tracks={tracks}
+              windows={windowMarkers}
+              isLabMode={isLabMode}
+              clockRegistry={clockRegistry.map((c) => ({
+                clockId: String(c.clockId),
+                methodologyName: String(c.methodologyName || humanize(c.clockId)),
+                tradition: String(c.tradition || 'vedic'),
+                available: Boolean(c.available),
+                lineageRootFamily: String(c.lineageRootFamily || ''),
+                yearLengthConventionDays: asNum(c.yearLengthConventionDays),
+                roles: asArr<string>(c.roles),
+                maturityLevel: c.maturityLevel ? String(c.maturityLevel) : undefined,
+                applicabilityStatus: c.applicabilityStatus ? String(c.applicabilityStatus) : undefined,
+              }))}
+              onSelectTrack={(tr) => tr.entityRef && onInspectEntity(tr.entityRef)}
+            />
+            <AnalyticalKundliPanel
+              initialLens="timing-transit"
+              compact
+              title="Active Timing & Gochar Sky Map"
+              onInspectEntity={onInspectEntity}
+            />
+          </div>
         }
         metadata={[
           { label: 'Mahadasha', value: String(activeStack.mahadasha || '—') },

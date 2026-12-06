@@ -11,6 +11,7 @@ import { resolveDynamicEntity } from './dynamicEntityResolver';
 import { useIntelligence } from './IntelligenceContext';
 import PanelShellCard, { type PanelInstanceConfig } from './PanelShellCard';
 import { PANEL_REGISTRY } from './panelRegistry';
+import { SlidingSegmentedControl } from './ui/SlidingSegmentedControl';
 import {
   DEFAULT_WORKSTATION_STATE,
   describeWorkspaceLayout,
@@ -81,7 +82,6 @@ function computeDesktopGridClasses(columns: WorkstationColumn[]): {
     };
   }
 
-  // Proportional 12-column fallback for any custom width tuple (no inline styles)
   const total = columns.reduce((acc, c) => acc + Math.max(10, c.widthPct), 0) || 100;
   const spans = columns.map((c) => Math.max(2, Math.round((c.widthPct / total) * 12)));
   let sum = spans.reduce((a, b) => a + b, 0);
@@ -117,6 +117,8 @@ const WorkstationCanvas: React.FC<WorkstationCanvasProps> = ({ renderPanelConten
     openWorkspacesModal,
     summary,
     getCachedSlice,
+    chartStyle,
+    setChartStyle,
   } = useIntelligence();
 
   const [newPanelTypeId, setNewPanelTypeId] = useState<string>('planet-explorer');
@@ -136,7 +138,6 @@ const WorkstationCanvas: React.FC<WorkstationCanvasProps> = ({ renderPanelConten
     () => orderedPanels[0]?.id || ''
   );
 
-  // Keep mobileActivePanelId valid whenever a preset/saved workspace loads or panels are deleted
   useEffect(() => {
     if (orderedPanels.length === 0) return;
     if (!orderedPanels.some((p) => p.id === mobileActivePanelId)) {
@@ -180,7 +181,6 @@ const WorkstationCanvas: React.FC<WorkstationCanvasProps> = ({ renderPanelConten
         return JSON.parse(JSON.stringify(DEFAULT_WORKSTATION_STATE)) as WorkstationState;
       }
 
-      // Normalize remaining column widths back to 100%
       const sum = newColumns.reduce((acc, c) => acc + c.widthPct, 0) || 100;
       const normalizedCols = newColumns.map((col, idx) => {
         if (idx < newColumns.length - 1) {
@@ -219,7 +219,6 @@ const WorkstationCanvas: React.FC<WorkstationCanvasProps> = ({ renderPanelConten
           panelsById: { ...prev.panelsById, [newPanelId]: newPanel },
         };
       }
-      // Place into the column with fewest panels for balanced visual rhythm
       let shortestIdx = 0;
       for (let i = 1; i < prev.columns.length; i += 1) {
         if (prev.columns[i].panelIds.length < prev.columns[shortestIdx].panelIds.length) {
@@ -272,7 +271,6 @@ const WorkstationCanvas: React.FC<WorkstationCanvasProps> = ({ renderPanelConten
         .filter((id) => Boolean(prev.panelsById[id]));
       const nextPanels = { ...prev.panelsById };
 
-      // Ensure at least one panel per requested column
       while (allIds.length < widths.length) {
         const extraId = `panel-${Date.now()}-${allIds.length}`;
         const defaultType = allIds.length === 1 ? 'house-matrix' : 'timing-intelligence';
@@ -315,36 +313,47 @@ const WorkstationCanvas: React.FC<WorkstationCanvasProps> = ({ renderPanelConten
   return (
     <div className="space-y-4">
       {/* Workstation Top Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-[#DED6C8] bg-[#EBE5DA]/80 px-3.5 py-2.5">
-        <div className="flex flex-wrap items-center gap-2 min-w-0">
+      <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-3xl border border-[#DED6C8] bg-[#F1ECE3]/85 px-4 py-2.5">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
           <LayoutGrid className="h-4 w-4 text-[#B8965A] shrink-0" />
-          <span className="text-xs font-bold text-[#302E29] truncate max-w-[240px]">
+          <span className="text-xs font-bold text-[#3D3830] truncate max-w-[240px]">
             {activeWorkspaceName}
           </span>
-          {activeWorkspaceId && (
-            <span className="rounded-md bg-[#2D6A4F]/12 px-1.5 py-0.5 text-[10px] font-semibold text-[#2D6A4F]">
-              Saved
+          {(activeWorkspaceId || activePresetId || isWorkspaceDirty) && (
+            <span className="ci-num text-[11px] font-medium text-[#716B60]">
+              ·{' '}
+              {activeWorkspaceId ? (
+                <span className="text-[#2D6A4F]">Saved</span>
+              ) : activePresetId ? (
+                <span>Preset</span>
+              ) : null}
+              {isWorkspaceDirty && (
+                <span data-testid="workspace-dirty-badge" className="ml-1.5 text-[#8B6D34]">
+                  {activeWorkspaceId || activePresetId ? '· Modified' : 'Modified'}
+                </span>
+              )}
             </span>
           )}
-          {!activeWorkspaceId && activePresetId && (
-            <span className="rounded-md bg-[#41372E]/10 px-1.5 py-0.5 text-[10px] font-semibold text-[#5C5449]">
-              Preset
-            </span>
-          )}
-          {isWorkspaceDirty && (
-            <span
-              data-testid="workspace-dirty-badge"
-              className="rounded-md bg-[#B8965A]/20 px-1.5 py-0.5 text-[10px] font-semibold text-[#7A5E21]"
-            >
-              Modified
-            </span>
-          )}
-          <span className="hidden sm:inline text-[11px] text-[#716B60] tabular-nums">
+          <span className="hidden sm:inline ci-num text-[11px] text-[#716B60]">
             · {layoutSummary}
           </span>
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+          {/* Synchronized North / South Chart Style Control for all Mounted Kundli Panels */}
+          <SlidingSegmentedControl
+            size="sm"
+            variant="card-pill"
+            activeId={chartStyle}
+            onChange={(id) => {
+              if (id === 'north' || id === 'south') setChartStyle(id);
+            }}
+            items={[
+              { id: 'north', label: 'North' },
+              { id: 'south', label: 'South' },
+            ]}
+          />
+
           {/* Desktop Column Width Presets */}
           <div className="hidden lg:inline-flex items-center gap-0.5 rounded-xl border border-[#DED6C8] bg-[#FDFBF7] p-0.5 text-[11px]">
             {COLUMN_PRESETS.map((preset) => {
@@ -355,9 +364,9 @@ const WorkstationCanvas: React.FC<WorkstationCanvasProps> = ({ renderPanelConten
                   key={preset.key}
                   type="button"
                   onClick={() => applyColumnPreset(preset.widths)}
-                  className={`px-2 py-1 rounded-lg font-medium tabular-nums transition-colors cursor-pointer ${
+                  className={`px-2 py-1 rounded-lg font-medium ci-num transition-[background-color,color] duration-150 cursor-pointer ${
                     isSelected
-                      ? 'bg-[#41372E] text-[#F4EFE6]'
+                      ? 'bg-[#25221E] text-[#F4EFE6]'
                       : 'text-[#5C5449] hover:bg-[#EBE5DA]'
                   }`}
                 >
@@ -370,7 +379,7 @@ const WorkstationCanvas: React.FC<WorkstationCanvasProps> = ({ renderPanelConten
           <button
             type="button"
             onClick={() => openWorkspacesModal('presets')}
-            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-[#DED6C8] bg-[#FDFBF7] px-2.5 py-1.5 text-xs font-medium text-[#302E29] hover:border-[#B8965A] transition-colors cursor-pointer"
+            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-[#DED6C8] bg-[#FDFBF7] px-2.5 py-1.5 text-xs font-medium text-[#3D3830] hover:border-[#B8965A] transition-[border-color] duration-150 cursor-pointer"
           >
             <Compass className="h-3.5 w-3.5 text-[#B8965A]" />
             <span>Presets</span>
@@ -387,14 +396,14 @@ const WorkstationCanvas: React.FC<WorkstationCanvasProps> = ({ renderPanelConten
                 surface="elevated"
                 size="sm"
                 align="right"
-                triggerClassName="min-h-[36px] border-[#DED6C8] bg-[#FDFBF7] text-[#302E29]"
+                triggerClassName="min-h-[36px] border-[#DED6C8] bg-[#FDFBF7] text-[#3D3830]"
               />
             </div>
             <button
               type="button"
               disabled={orderedPanels.length >= 16}
               onClick={() => handleAddPanel(newPanelTypeId)}
-              className="inline-flex min-h-[36px] items-center gap-1 rounded-xl bg-[#41372E] px-3 py-1.5 text-xs font-semibold text-[#F4EFE6] hover:bg-[#302E29] disabled:opacity-45 transition-colors cursor-pointer whitespace-nowrap"
+              className="inline-flex min-h-[36px] items-center gap-1 rounded-xl bg-[#25221E] px-3 py-1.5 text-xs font-semibold text-[#F4EFE6] hover:bg-[#332E28] disabled:opacity-45 transition-[background-color] duration-150 cursor-pointer whitespace-nowrap"
             >
               <Plus className="h-3.5 w-3.5" />
               <span>Add Panel</span>
@@ -406,7 +415,7 @@ const WorkstationCanvas: React.FC<WorkstationCanvasProps> = ({ renderPanelConten
               type="button"
               onClick={resetWorkstationState}
               aria-label="Reset workstation layout"
-              className="inline-flex h-[36px] w-[36px] items-center justify-center rounded-xl border border-[#DED6C8] bg-[#FDFBF7] text-[#716B60] hover:border-[#B8965A] hover:text-[#302E29] transition-colors cursor-pointer"
+              className="inline-flex h-[36px] w-[36px] items-center justify-center rounded-xl border border-[#DED6C8] bg-[#FDFBF7] text-[#716B60] hover:border-[#B8965A] hover:text-[#3D3830] transition-[border-color,color] duration-150 cursor-pointer"
             >
               <RotateCcw className="h-3.5 w-3.5" />
             </button>
@@ -418,7 +427,7 @@ const WorkstationCanvas: React.FC<WorkstationCanvasProps> = ({ renderPanelConten
       <div
         role="tablist"
         aria-label="Active workstation panels"
-        className="lg:hidden flex items-center gap-1.5 overflow-x-auto pb-2 border-b border-[#DED6C8]"
+        className="lg:hidden flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-2 border-b border-[#DED6C8]"
       >
         {orderedPanels.map((p, idx) => {
           const meta = PANEL_REGISTRY[p.panelTypeId] || { shortTitle: `Panel ${idx + 1}`, title: `Panel ${idx + 1}` };
@@ -436,15 +445,15 @@ const WorkstationCanvas: React.FC<WorkstationCanvasProps> = ({ renderPanelConten
               role="tab"
               aria-selected={isActive}
               onClick={() => setMobileActivePanelId(p.id)}
-              className={`shrink-0 min-h-[40px] rounded-xl px-3 py-2 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+              className={`shrink-0 min-h-[40px] rounded-xl px-3 py-2 text-xs font-semibold transition-[background-color,border-color,color] duration-150 cursor-pointer whitespace-nowrap ${
                 isActive
-                  ? 'bg-[#41372E] text-[#F4EFE6]'
+                  ? 'bg-[#25221E] text-[#F4EFE6]'
                   : 'border border-[#DED6C8] bg-[#FDFBF7] text-[#5C5449] hover:border-[#B8965A]'
               }`}
             >
-              <span className="tabular-nums">{idx + 1}.</span> {meta.shortTitle}
+              <span className="ci-num">{idx + 1}.</span> {meta.shortTitle}
               {resolvedTag ? (
-                <span className={`ml-1 text-[10px] ${isActive ? 'text-[#E9DDC7]' : 'text-[#8B6B35]'}`}>
+                <span className={`ml-1 text-[10px] ${isActive ? 'text-[#B8965A]' : 'text-[#8B6D34]'}`}>
                   · {resolvedTag}
                 </span>
               ) : null}

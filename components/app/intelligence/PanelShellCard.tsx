@@ -18,6 +18,7 @@ import {
 } from './dynamicEntityResolver';
 import { useIntelligence } from './IntelligenceContext';
 import { PANEL_REGISTRY } from './panelRegistry';
+import { FloatingPopover } from './ui/FloatingPopover';
 import type { PanelInstanceConfig } from './workstationPresets';
 
 export type { PanelInstanceConfig };
@@ -148,59 +149,57 @@ const PanelShellCard: React.FC<PanelShellCardProps> = ({
       }`}
     >
       {/* Panel Header */}
-      <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 border-b border-[#DED6C8] bg-[#EBE5DA]/75 px-3.5 py-2.5">
-        <div className="flex flex-wrap items-center gap-1.5 min-w-0 flex-1">
-          {/* Panel Type Selector Dropdown */}
-          <div className="relative min-w-0">
-            <button
-              type="button"
-              onClick={() => {
-                setMenuOpen((prev) => !prev);
-                setEntityPickerOpen(false);
-              }}
-              className="inline-flex max-w-full items-center gap-1 text-xs font-bold text-[#302E29] hover:text-[#8B6B35] cursor-pointer"
-            >
-              <span className="truncate">{displayTitle}</span>
-              <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[#716B60]" />
-            </button>
-            {menuOpen && (
-              <>
-                <div
-                  aria-hidden="true"
-                  onClick={() => setMenuOpen(false)}
-                  className="fixed inset-0 z-20"
-                />
-                <div className="absolute left-0 mt-1.5 w-72 max-h-80 overflow-y-auto rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] shadow-xl py-1 z-30">
-                  {Object.values(PANEL_REGISTRY).map((meta) => (
-                    <button
-                      key={meta.id}
-                      type="button"
-                      onClick={() => {
-                        onUpdatePanel({
-                          ...panel,
-                          panelTypeId: meta.id,
-                          customTitle: undefined,
-                        });
-                        setMenuOpen(false);
-                      }}
-                      className={`w-full text-left px-3 py-2 text-xs flex flex-col gap-0.5 hover:bg-[#EBE5DA]/60 cursor-pointer ${
-                        panel.panelTypeId === meta.id
-                          ? 'font-bold text-[#302E29] bg-[#EBE5DA]/45'
-                          : 'text-[#5C5449]'
-                      }`}
-                    >
-                      <span>{meta.title}</span>
-                      <span className="text-[10px] font-normal text-[#716B60] leading-snug">
-                        {meta.description}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              </>
-            )}
-          </div>
+      <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 border-b border-[#DED6C8] bg-[#F1ECE3]/85 px-3.5 py-2.5">
+        <div className="flex flex-wrap items-center gap-2 min-w-0 flex-1">
+          {/* Panel Type Selector via FloatingPopover (Escape + viewport collision protected) */}
+          <FloatingPopover
+            isOpen={menuOpen}
+            onClose={() => setMenuOpen(false)}
+            align="left"
+            width="w-72"
+            trigger={
+              <button
+                type="button"
+                onClick={() => {
+                  setMenuOpen((prev) => !prev);
+                  setEntityPickerOpen(false);
+                }}
+                className="inline-flex max-w-full items-center gap-1 text-xs font-bold text-[#3D3830] hover:text-[#8B6D34] transition-[color] duration-150 cursor-pointer"
+              >
+                <span className="truncate">{displayTitle}</span>
+                <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[#716B60]" />
+              </button>
+            }
+          >
+            <div className="max-h-80 overflow-y-auto py-1">
+              {Object.values(PANEL_REGISTRY).map((meta) => (
+                <button
+                  key={meta.id}
+                  type="button"
+                  onClick={() => {
+                    onUpdatePanel({
+                      ...panel,
+                      panelTypeId: meta.id,
+                      customTitle: undefined,
+                    });
+                    setMenuOpen(false);
+                  }}
+                  className={`w-full text-left px-3 py-2 text-xs flex flex-col gap-0.5 hover:bg-[#F1ECE3]/75 transition-[background-color] duration-150 cursor-pointer ${
+                    panel.panelTypeId === meta.id
+                      ? 'font-bold text-[#3D3830] bg-[#F1ECE3]'
+                      : 'text-[#5C5449]'
+                  }`}
+                >
+                  <span>{meta.title}</span>
+                  <span className="text-[10px] font-normal text-[#716B60] leading-snug">
+                    {meta.description}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </FloatingPopover>
 
-          {/* Active Entity Binding Chip (Dynamic or Fixed) */}
+          {/* Active Entity Binding Readout */}
           {resolvedEntity && (
             <Tooltip
               content={
@@ -224,10 +223,10 @@ const PanelShellCard: React.FC<PanelShellCardProps> = ({
                   }
                 }}
                 data-testid={`panel-binding-${panel.id}`}
-                className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 tabular-nums text-[10px] font-semibold truncate max-w-[210px] cursor-pointer transition-colors ${
+                className={`inline-flex items-center gap-1 rounded-lg px-2 py-0.5 ci-num text-[10.5px] font-semibold truncate max-w-[210px] cursor-pointer transition-[background-color,color] duration-150 ${
                   resolvedEntity.isDynamic
-                    ? 'bg-[#B8965A]/18 text-[#7A5E21] hover:bg-[#B8965A]/28'
-                    : 'bg-[#41372E]/10 text-[#3D3830] hover:bg-[#41372E]/15'
+                    ? 'bg-[#B8965A]/15 text-[#7A5E21] hover:bg-[#B8965A]/25'
+                    : 'bg-[#25221E]/8 text-[#3D3830] hover:bg-[#25221E]/14'
                 }`}
               >
                 <span className="truncate">{resolvedEntity.label}</span>
@@ -239,182 +238,179 @@ const PanelShellCard: React.FC<PanelShellCardProps> = ({
           )}
 
           {filterSummary && (
-            <span className="hidden xl:inline-block rounded-md border border-[#DED6C8] bg-[#FAF7F2] px-1.5 py-0.5 text-[9.5px] font-medium text-[#716B60] capitalize truncate">
-              {filterSummary}
+            <span className="hidden xl:inline text-[10.5px] font-medium text-[#716B60] capitalize truncate">
+              · {filterSummary}
             </span>
           )}
         </div>
 
         {/* Panel Action Controls */}
         <div className="flex items-center gap-1 shrink-0">
-          {/* Dynamic / Fixed Entity Binding Picker */}
-          <div className="relative">
-            <Tooltip content="Configure dynamic or fixed entity binding" placement="bottom">
+          {/* Dynamic / Fixed Entity Binding Picker via FloatingPopover */}
+          <FloatingPopover
+            isOpen={entityPickerOpen}
+            onClose={() => setEntityPickerOpen(false)}
+            align="right"
+            width="w-64"
+            trigger={
+              <Tooltip content="Configure dynamic or fixed entity binding" placement="bottom">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEntityPickerOpen((prev) => !prev);
+                    setMenuOpen(false);
+                  }}
+                  aria-label="Configure entity binding"
+                  className={`inline-flex h-7 w-7 items-center justify-center rounded-lg border transition-[border-color,background-color,color] duration-150 cursor-pointer ${
+                    panel.entityBinding.mode === 'dynamic'
+                      ? 'border-[#B8965A]/60 bg-[#B8965A]/15 text-[#7A5E21]'
+                      : panel.entityBinding.mode === 'fixed'
+                      ? 'border-[#25221E]/35 bg-[#25221E]/10 text-[#3D3830]'
+                      : 'border-[#DED6C8] bg-transparent text-[#716B60] hover:text-[#3D3830]'
+                  }`}
+                >
+                  <SlidersHorizontal className="h-3.5 w-3.5" />
+                </button>
+              </Tooltip>
+            }
+          >
+            <div className="max-h-80 overflow-y-auto p-2 space-y-2">
               <button
                 type="button"
                 onClick={() => {
-                  setEntityPickerOpen((prev) => !prev);
-                  setMenuOpen(false);
+                  onUpdatePanel({
+                    ...panel,
+                    linkMode: 'synced',
+                    entityBinding: { mode: 'synced' },
+                  });
+                  setEntityPickerOpen(false);
                 }}
-                aria-label="Configure entity binding"
-                className={`inline-flex h-7 w-7 items-center justify-center rounded-lg border transition-colors cursor-pointer ${
-                  panel.entityBinding.mode === 'dynamic'
-                    ? 'border-[#B8965A]/60 bg-[#B8965A]/15 text-[#7A5E21]'
-                    : panel.entityBinding.mode === 'fixed'
-                    ? 'border-[#41372E]/35 bg-[#41372E]/10 text-[#302E29]'
-                    : 'border-[#DED6C8] bg-transparent text-[#716B60] hover:text-[#302E29]'
+                className={`w-full text-left rounded-xl px-2.5 py-1.5 text-xs font-medium cursor-pointer ${
+                  panel.entityBinding.mode === 'synced'
+                    ? 'bg-[#25221E] text-[#F4EFE6]'
+                    : 'text-[#3D3830] hover:bg-[#F1ECE3]/75'
                 }`}
               >
-                <SlidersHorizontal className="h-3.5 w-3.5" />
+                Synced with workspace
               </button>
-            </Tooltip>
 
-            {entityPickerOpen && (
-              <>
-                <div
-                  aria-hidden="true"
-                  onClick={() => setEntityPickerOpen(false)}
-                  className="fixed inset-0 z-20"
-                />
-                <div className="absolute right-0 mt-1.5 w-64 max-h-80 overflow-y-auto rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] shadow-xl p-2 space-y-2 z-30">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onUpdatePanel({
-                        ...panel,
-                        linkMode: 'synced',
-                        entityBinding: { mode: 'synced' },
-                      });
-                      setEntityPickerOpen(false);
-                    }}
-                    className={`w-full text-left rounded-xl px-2.5 py-1.5 text-xs font-medium cursor-pointer ${
-                      panel.entityBinding.mode === 'synced'
-                        ? 'bg-[#41372E] text-[#F4EFE6]'
-                        : 'text-[#3D3830] hover:bg-[#EBE5DA]/60'
-                    }`}
-                  >
-                    Synced with workspace
-                  </button>
-
-                  {DYNAMIC_ROLE_GROUPS.map((group) => (
-                    <div key={group.label} className="space-y-0.5 pt-1 border-t border-[#DED6C8]/70">
-                      <p className="px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#8B8275]">
-                        {group.label}
-                      </p>
-                      {group.roles.map((roleKey) => {
-                        const active =
-                          panel.entityBinding.mode === 'dynamic' &&
-                          panel.entityBinding.roleKey === roleKey;
-                        const preview = resolveDynamicEntity(roleKey, summary, getCachedSlice);
-                        return (
-                          <button
-                            key={roleKey}
-                            type="button"
-                            onClick={() => {
-                              onUpdatePanel({
-                                ...panel,
-                                linkMode: 'independent',
-                                entityBinding: { mode: 'dynamic', roleKey },
-                              });
-                              setEntityPickerOpen(false);
-                            }}
-                            className={`w-full flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-[11.5px] cursor-pointer ${
-                              active
-                                ? 'bg-[#B8965A]/20 font-semibold text-[#3D3830]'
-                                : 'text-[#5C5449] hover:bg-[#EBE5DA]/60'
-                            }`}
-                          >
-                            <span className="truncate">{DYNAMIC_ROLE_LABELS[roleKey]}</span>
-                            {preview && (
-                              <span className="shrink-0 text-[10px] font-semibold text-[#8B6B35]">
-                                {preview.label}
-                              </span>
-                            )}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  ))}
-
-                  <div className="space-y-1 pt-1 border-t border-[#DED6C8]/70">
-                    <p className="px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#8B8275]">
-                      Fixed Planet
-                    </p>
-                    <div className="grid grid-cols-3 gap-1 px-1">
-                      {FIXED_PLANETS.map((pl) => {
-                        const active =
-                          panel.entityBinding.mode === 'fixed' &&
-                          panel.entityBinding.entityRef === `planet:${pl}`;
-                        return (
-                          <button
-                            key={pl}
-                            type="button"
-                            onClick={() => {
-                              onUpdatePanel({
-                                ...panel,
-                                linkMode: 'independent',
-                                entityBinding: {
-                                  mode: 'fixed',
-                                  entityRef: `planet:${pl}`,
-                                  label: pl,
-                                },
-                              });
-                              setEntityPickerOpen(false);
-                            }}
-                            className={`rounded-lg px-1.5 py-1 text-[10.5px] font-medium cursor-pointer ${
-                              active
-                                ? 'bg-[#41372E] text-[#F4EFE6]'
-                                : 'border border-[#DED6C8] bg-[#FAF7F2] text-[#5C5449] hover:border-[#B8965A]'
-                            }`}
-                          >
-                            {pl}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  <div className="space-y-1 pt-1 border-t border-[#DED6C8]/70">
-                    <p className="px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#8B8275]">
-                      Fixed House
-                    </p>
-                    <div className="grid grid-cols-4 gap-1 px-1 pb-1">
-                      {FIXED_HOUSES.map((h) => {
-                        const active =
-                          panel.entityBinding.mode === 'fixed' &&
-                          panel.entityBinding.entityRef === `house:${h}`;
-                        return (
-                          <button
-                            key={h}
-                            type="button"
-                            onClick={() => {
-                              onUpdatePanel({
-                                ...panel,
-                                linkMode: 'independent',
-                                entityBinding: {
-                                  mode: 'fixed',
-                                  entityRef: `house:${h}`,
-                                  label: `House ${h}`,
-                                },
-                              });
-                              setEntityPickerOpen(false);
-                            }}
-                            className={`rounded-lg px-1.5 py-1 text-[10.5px] font-medium tabular-nums cursor-pointer ${
-                              active
-                                ? 'bg-[#41372E] text-[#F4EFE6]'
-                                : 'border border-[#DED6C8] bg-[#FAF7F2] text-[#5C5449] hover:border-[#B8965A]'
-                            }`}
-                          >
-                            H{h}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
+              {DYNAMIC_ROLE_GROUPS.map((group) => (
+                <div key={group.label} className="space-y-0.5 pt-1 border-t border-[#DED6C8]/70">
+                  <p className="px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#8B8275]">
+                    {group.label}
+                  </p>
+                  {group.roles.map((roleKey) => {
+                    const active =
+                      panel.entityBinding.mode === 'dynamic' &&
+                      panel.entityBinding.roleKey === roleKey;
+                    const preview = resolveDynamicEntity(roleKey, summary, getCachedSlice);
+                    return (
+                      <button
+                        key={roleKey}
+                        type="button"
+                        onClick={() => {
+                          onUpdatePanel({
+                            ...panel,
+                            linkMode: 'independent',
+                            entityBinding: { mode: 'dynamic', roleKey },
+                          });
+                          setEntityPickerOpen(false);
+                        }}
+                        className={`w-full flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-[11.5px] cursor-pointer ${
+                          active
+                            ? 'bg-[#B8965A]/20 font-semibold text-[#3D3830]'
+                            : 'text-[#5C5449] hover:bg-[#F1ECE3]/75'
+                        }`}
+                      >
+                        <span className="truncate">{DYNAMIC_ROLE_LABELS[roleKey]}</span>
+                        {preview && (
+                          <span className="shrink-0 text-[10px] font-semibold text-[#8B6D34]">
+                            {preview.label}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
                 </div>
-              </>
-            )}
-          </div>
+              ))}
+
+              <div className="space-y-1 pt-1 border-t border-[#DED6C8]/70">
+                <p className="px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#8B8275]">
+                  Fixed Planet
+                </p>
+                <div className="grid grid-cols-3 gap-1 px-1">
+                  {FIXED_PLANETS.map((pl) => {
+                    const active =
+                      panel.entityBinding.mode === 'fixed' &&
+                      panel.entityBinding.entityRef === `planet:${pl}`;
+                    return (
+                      <button
+                        key={pl}
+                        type="button"
+                        onClick={() => {
+                          onUpdatePanel({
+                            ...panel,
+                            linkMode: 'independent',
+                            entityBinding: {
+                              mode: 'fixed',
+                              entityRef: `planet:${pl}`,
+                              label: pl,
+                            },
+                          });
+                          setEntityPickerOpen(false);
+                        }}
+                        className={`rounded-lg px-1.5 py-1 text-[10.5px] font-medium cursor-pointer ${
+                          active
+                            ? 'bg-[#25221E] text-[#F4EFE6]'
+                            : 'border border-[#DED6C8] bg-[#FAF7F2] text-[#5C5449] hover:border-[#B8965A]'
+                        }`}
+                      >
+                        {pl}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="space-y-1 pt-1 border-t border-[#DED6C8]/70">
+                <p className="px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#8B8275]">
+                  Fixed House
+                </p>
+                <div className="grid grid-cols-4 gap-1 px-1 pb-1">
+                  {FIXED_HOUSES.map((h) => {
+                    const active =
+                      panel.entityBinding.mode === 'fixed' &&
+                      panel.entityBinding.entityRef === `house:${h}`;
+                    return (
+                      <button
+                        key={h}
+                        type="button"
+                        onClick={() => {
+                          onUpdatePanel({
+                            ...panel,
+                            linkMode: 'independent',
+                            entityBinding: {
+                              mode: 'fixed',
+                              entityRef: `house:${h}`,
+                              label: `House ${h}`,
+                            },
+                          });
+                          setEntityPickerOpen(false);
+                        }}
+                        className={`rounded-lg px-1.5 py-1 text-[10.5px] font-medium ci-num cursor-pointer ${
+                          active
+                            ? 'bg-[#25221E] text-[#F4EFE6]'
+                            : 'border border-[#DED6C8] bg-[#FAF7F2] text-[#5C5449] hover:border-[#B8965A]'
+                        }`}
+                      >
+                        H{h}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          </FloatingPopover>
 
           {/* Link / Unlink Mode Toggle */}
           <Tooltip
@@ -438,9 +434,9 @@ const PanelShellCard: React.FC<PanelShellCardProps> = ({
                 })
               }
               aria-label="Toggle panel sync mode"
-              className={`inline-flex h-7 w-7 items-center justify-center rounded-lg border transition-colors cursor-pointer ${
+              className={`inline-flex h-7 w-7 items-center justify-center rounded-lg border transition-[border-color,background-color,color] duration-150 cursor-pointer ${
                 panel.linkMode === 'synced'
-                  ? 'border-[#477D64]/40 bg-[#477D64]/10 text-[#2F5946]'
+                  ? 'border-[#2D6A4F]/40 bg-[#2D6A4F]/10 text-[#2D6A4F]'
                   : 'border-[#DED6C8] bg-transparent text-[#716B60]'
               }`}
             >
@@ -458,7 +454,7 @@ const PanelShellCard: React.FC<PanelShellCardProps> = ({
                 type="button"
                 onClick={onMoveLeft}
                 aria-label="Move panel left"
-                className="hidden lg:inline-flex h-7 w-7 items-center justify-center rounded-lg border border-[#DED6C8] text-[#716B60] hover:text-[#302E29] cursor-pointer"
+                className="hidden lg:inline-flex h-7 w-7 items-center justify-center rounded-lg border border-[#DED6C8] text-[#716B60] hover:text-[#3D3830] cursor-pointer"
               >
                 <ChevronLeft className="h-3.5 w-3.5" />
               </button>
@@ -471,7 +467,7 @@ const PanelShellCard: React.FC<PanelShellCardProps> = ({
                 type="button"
                 onClick={onMoveRight}
                 aria-label="Move panel right"
-                className="hidden lg:inline-flex h-7 w-7 items-center justify-center rounded-lg border border-[#DED6C8] text-[#716B60] hover:text-[#302E29] cursor-pointer"
+                className="hidden lg:inline-flex h-7 w-7 items-center justify-center rounded-lg border border-[#DED6C8] text-[#716B60] hover:text-[#3D3830] cursor-pointer"
               >
                 <ChevronRight className="h-3.5 w-3.5" />
               </button>
@@ -483,7 +479,7 @@ const PanelShellCard: React.FC<PanelShellCardProps> = ({
               type="button"
               onClick={onToggleExpand}
               aria-label={isExpanded ? 'Restore panel size' : 'Expand full width'}
-              className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-[#DED6C8] text-[#716B60] hover:text-[#302E29] cursor-pointer"
+              className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-[#DED6C8] text-[#716B60] hover:text-[#3D3830] cursor-pointer"
             >
               {isExpanded ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
             </button>
@@ -494,7 +490,7 @@ const PanelShellCard: React.FC<PanelShellCardProps> = ({
               type="button"
               onClick={onClose}
               aria-label="Close panel"
-              className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-[#DED6C8] text-[#716B60] hover:text-[#A65349] cursor-pointer"
+              className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-[#DED6C8] text-[#716B60] hover:text-[#9E4438] cursor-pointer"
             >
               <X className="h-3.5 w-3.5" />
             </button>

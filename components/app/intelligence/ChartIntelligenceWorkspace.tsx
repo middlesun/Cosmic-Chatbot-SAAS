@@ -1,6 +1,7 @@
-import React, { useCallback, useEffect, useMemo, useRef } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { MessageSquare } from 'lucide-react';
+import { MessageSquare, X } from 'lucide-react';
+import BirthChartFullView from './BirthChartFullView';
 import ContextualAnalyticalInspector from './ContextualAnalyticalInspector';
 import DiscoveryHighlightsStrip from './DiscoveryHighlightsStrip';
 import { IntelligenceProvider, useIntelligence } from './IntelligenceContext';
@@ -91,7 +92,27 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
     fontSizeMode,
     isWorkstationMode,
     workstationState,
+    chartStyle,
+    setChartStyle,
   } = useIntelligence();
+
+  const [birthChartModalOpen, setBirthChartModalOpen] = useState(false);
+
+  useEffect(() => {
+    if (!birthChartModalOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setBirthChartModalOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [birthChartModalOpen]);
+
+  const activeProfileMeta = useMemo(
+    () => profiles.find((p) => p.id === activeProfileId) || summary?.profile || null,
+    [profiles, activeProfileId, summary?.profile]
+  );
 
   // Resolve target category/view, restoring last destination when opening bare /app/intelligence
   let effectivePillarParam = pillarParam || routeCategoryCandidate;
@@ -364,6 +385,7 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
         activePillarId={activePillar.id}
         activeViewId={activeView.id}
         onNavigate={handleNavigateCategory}
+        onOpenBirthChart={() => setBirthChartModalOpen(true)}
       />
 
       <main className="flex-1 min-w-0 h-full min-h-0 overflow-y-auto bg-[#FAF7F2] px-3.5 py-3.5 sm:px-6 sm:py-4">
@@ -533,6 +555,90 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
       />
 
       <MyWorkspacesModal />
+
+      {birthChartModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-5"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="ci-birth-chart-modal-title"
+        >
+          <div
+            aria-hidden="true"
+            onClick={() => setBirthChartModalOpen(false)}
+            className="fixed inset-0 bg-[#3D3830]/45 backdrop-blur-[2px] transition-opacity"
+          />
+
+          <div className="relative z-10 flex h-full max-h-[90dvh] w-[96vw] max-w-[1380px] flex-col overflow-hidden rounded-3xl border border-[#DED6C8] bg-[#FAF7F2] text-[#3D3830] shadow-2xl">
+            <header className="shrink-0 flex flex-wrap items-center justify-between gap-3 border-b border-[#DED6C8] bg-[#F1ECE3]/90 backdrop-blur-md px-4 py-3 sm:px-6">
+              <div className="min-w-0 flex-1 space-y-0.5">
+                <p className="text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[#8B8275]">
+                  Complete Original Birth Chart Engine · D1–D60
+                </p>
+                <h2
+                  id="ci-birth-chart-modal-title"
+                  className="ci-serif-display text-xl sm:text-2xl font-semibold tracking-tight text-[#3D3830] truncate"
+                >
+                  {activeProfileMeta?.short_name?.trim() || activeProfileMeta?.name || 'Birth Chart'}
+                </h2>
+                {activeProfileMeta && (
+                  <p className="ci-num tabular-nums text-[11px] text-[#5C5449] truncate">
+                    {activeProfileMeta.birth_date} · {activeProfileMeta.birth_time} ·{' '}
+                    {activeProfileMeta.birth_city}
+                    {activeProfileMeta.birth_country ? `, ${activeProfileMeta.birth_country}` : ''}
+                  </p>
+                )}
+              </div>
+
+              <div className="flex items-center gap-2 shrink-0">
+                <div
+                  role="group"
+                  aria-label="Kundli diagram style"
+                  className="inline-flex items-center rounded-xl border border-[#DED6C8] bg-[#FDFBF7] p-0.5"
+                >
+                  <button
+                    type="button"
+                    aria-pressed={chartStyle === 'north'}
+                    onClick={() => setChartStyle('north')}
+                    className={`min-h-[34px] rounded-lg px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer ${
+                      chartStyle === 'north'
+                        ? 'bg-[#4A453D] text-[#FAF7F2]'
+                        : 'text-[#5C5449] hover:text-[#3D3830]'
+                    }`}
+                  >
+                    North
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={chartStyle === 'south'}
+                    onClick={() => setChartStyle('south')}
+                    className={`min-h-[34px] rounded-lg px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer ${
+                      chartStyle === 'south'
+                        ? 'bg-[#4A453D] text-[#FAF7F2]'
+                        : 'text-[#5C5449] hover:text-[#3D3830]'
+                    }`}
+                  >
+                    South
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setBirthChartModalOpen(false)}
+                  aria-label="Close Birth Chart modal"
+                  className="inline-flex h-[40px] w-[40px] items-center justify-center rounded-xl border border-[#DED6C8] bg-[#FDFBF7] text-[#5C5449] hover:border-[#A68B5E] hover:text-[#3D3830] transition-colors cursor-pointer"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            </header>
+
+            <div className="flex-1 min-h-0 overflow-y-auto px-3.5 py-4 sm:px-6 sm:py-5">
+              <BirthChartFullView initialVedicTab="chart" compactHeader />
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

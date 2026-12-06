@@ -1,10 +1,13 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { ArrowUpRight, Compass } from 'lucide-react';
+import AnalyticalKundliPanel from '../AnalyticalKundliPanel';
+import BirthChartFullView from '../BirthChartFullView';
 import DiscreteHeatMatrix, { type HeatMatrixBadge, type HeatMatrixCell } from '../DiscreteHeatMatrix';
 import GovernanceLordshipMap from '../GovernanceLordshipMap';
 import { humanizeCopyText } from '../humanizeIntelligence';
 import { useIntelligence } from '../IntelligenceContext';
 import { type ClockLaneTrack } from '../MultiClockSwimlane';
+import { SlidingSegmentedControl } from '../ui/SlidingSegmentedControl';
 import RankedBenchmarkStrip, {
   type RankedBenchmarkItem,
   type RankedExcludedItem,
@@ -62,6 +65,7 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
   } = useIntelligence();
   const effectiveLabMode = isLabMode ?? ctxLabMode;
   const activeDestId = destination?.id || 'chart-intelligence-overview';
+  const [overviewSubView, setOverviewSubView] = useState<'synthesis' | 'birth-chart'>('synthesis');
 
   const quickNav =
     destination?.categoryId === 'overview' ? (
@@ -72,6 +76,23 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
       />
     ) : null;
 
+  const overviewSubModeToggle = (
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <SlidingSegmentedControl
+        items={[
+          { id: 'synthesis', label: 'Analytical Synthesis' },
+          { id: 'birth-chart', label: 'Full Birth Chart (D1–D60)' },
+        ]}
+        activeId={overviewSubView}
+        onChange={(id) => setOverviewSubView(id as 'synthesis' | 'birth-chart')}
+        size="sm"
+        variant="oat-bar"
+      />
+      <span className="text-[11px] text-[#716B60] ci-num">
+        {bridge?.ayanamsa || 'Lahiri'} Sidereal · {overviewSubView === 'synthesis' ? 'Interactive Synthesis & Kundli' : 'Complete D1–D60 & Dashas'}
+      </span>
+    </div>
+  );
 
   // ── Flagship Chart Intelligence Overview ─────────────────────────────────────
   const anchors = asRec(data.anchors);
@@ -98,7 +119,6 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
     entityRef: iv.lord ? `planet:${String(iv.lord)}` : undefined,
   }));
 
-  // Default: Chart Intelligence Overview — 4-Band Flagship Investigative Command Center
   const shadbalaRankings = asArr(data.shadbalaRankings);
   const excludedNodes = asArr<string>(data.shadowNodesExcluded);
   const governanceHubs = asArr(data.structuralGovernanceHubs);
@@ -111,7 +131,6 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
   const footprintRows = asArr(data.planetHouseFootprintMatrix);
   const structProfile = asRec(data.chartStructureProfile);
 
-  // Build ranked capacity benchmark items + top capacity KPI
   const rankedCapacityItems: RankedBenchmarkItem[] = shadbalaRankings.map((row) => {
     const planet = String(row.planet || 'Planet');
     const ratio = asNum(row.bphsRatio ?? row.bphsUncappedRatio) ?? 0;
@@ -153,7 +172,6 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
       : 'Shadow Node — evaluated by dispositor & nodal axis, not Shadbala',
   }));
 
-  // Map planet -> occupied house for Governance Map placement readout
   const occupiedHouseByPlanet: Record<string, number | null> = {};
   for (const r of shadbalaRankings) {
     if (r.planet && r.house != null) {
@@ -168,7 +186,6 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
     }
   }
 
-  // Build 9x12 Planetary Influence Footprint Matrix
   const footprintRowHeaders = footprintRows.map((fp) => ({
     key: String(fp.planet),
     label: String(fp.planet),
@@ -208,7 +225,6 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
     }
   }
 
-  // Fallback outlier synthesis if older cached snapshot lacks rankedDiscoveries
   const rankedDiscoveries = (() => {
     if (rankedDiscoveriesRaw.length > 0) return rankedDiscoveriesRaw.slice(0, 5);
     const derived: AnyRec[] = [];
@@ -260,243 +276,264 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
   const secondaryDasha = tracks[1] ?? null;
   const thirdDasha = tracks[2] ?? null;
 
+  if (overviewSubView === 'birth-chart') {
+    return (
+      <div className="space-y-4">
+        {quickNav}
+        {overviewSubModeToggle}
+        <BirthChartFullView initialVedicTab="chart" />
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-5">
       {quickNav}
+      {overviewSubModeToggle}
 
-      {/* ══ BAND 1: OBSERVATORY NIGHT ANCHOR (#41372E → #4E4237) ══ */}
-      <section className="rounded-3xl bg-gradient-to-br from-[#41372E] to-[#4E4237] p-4 sm:p-6 text-[#F4EFE6] space-y-4 border border-[#302E29]/25">
-        {/* Top Ascendant Identity Row */}
-        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-white/10 pb-3.5">
-          <button
-            type="button"
-            onClick={() => onInspectEntity('ascendant:Ascendant')}
-            className="text-left group cursor-pointer space-y-1 min-w-0"
-          >
-            <p className="text-[10.5px] uppercase tracking-wider text-[#B8965A] font-semibold">
-              Observatory Anchor · {bridge?.ayanamsa || 'Lahiri'} Sidereal
-            </p>
-            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-              <h2 className="ci-display tracking-tight text-2xl sm:text-[30px] font-semibold text-[#F4EFE6] group-hover:text-[#B8965A] transition-colors">
-                {formatShortSign(asc.sign)} Lagna
-              </h2>
-              <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-xs text-[#F4EFE6]/80">
-                {String(asc.dms || '—')}
-              </span>
-              <span className="text-xs text-[#F4EFE6]/75">
-                · {String(asc.nakshatra || '—')}
-                {asc.pada != null ? ` P${String(asc.pada)}` : ''}
-              </span>
-            </div>
-            <p className="text-xs text-[#F4EFE6]/70">
-              Lagnesh:{' '}
-              <strong className="text-[#F4EFE6] font-semibold">
-                {String(asc.lagnesh || '—')}
-              </strong>{' '}
-              <span className="text-[#B8965A] ml-1 inline-flex items-center gap-0.5">
-                Inspect Ascendant <ArrowUpRight className="h-3 w-3" />
-              </span>
-            </p>
-          </button>
-
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => onNavigateView('ascendant', 'ascendant-profile')}
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-white/15 bg-[#41372E]/70 px-3 py-2 text-xs font-medium text-[#F4EFE6] hover:border-[#B8965A] transition-colors cursor-pointer whitespace-nowrap"
-            >
-              <span>Ascendant &amp; Lagnesh</span>
-              <ArrowUpRight className="h-3.5 w-3.5 text-[#B8965A]" />
-            </button>
-          </div>
-        </div>
-
-        {/* Clickable 3-Tile Anchor Strip: Sun · Moon · Active Mahadasha / Antardasha */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-          {/* Tile 1: Sun */}
-          <button
-            type="button"
-            onClick={() => onInspectEntity('planet:Sun')}
-            className="min-h-[44px] rounded-2xl border border-white/10 bg-[#41372E]/75 px-4 py-3 text-left hover:border-[#B8965A]/60 transition-colors cursor-pointer space-y-1"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-[#B8965A]">
-                ☉ Surya (Sun)
-              </span>
-              <ArrowUpRight className="h-3.5 w-3.5 text-[#F4EFE6]/50 shrink-0" />
-            </div>
-            <div className="flex items-baseline justify-between gap-2">
-              <span className="ci-display text-xl font-semibold text-[#F4EFE6]">
-                {formatShortSign(sun.sign)}
-              </span>
-              <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[11px] text-[#F4EFE6]/75">
-                H{String(sun.house ?? '—')} · {String(sun.dms || '—')}
-              </span>
-            </div>
-            <p className="text-[11px] text-[#F4EFE6]/65 truncate">
-              {String(sun.nakshatra || '—')} · {String(sun.dignity || 'Baseline')}
-            </p>
-          </button>
-
-          {/* Tile 2: Moon */}
-          <button
-            type="button"
-            onClick={() => onInspectEntity('planet:Moon')}
-            className="min-h-[44px] rounded-2xl border border-white/10 bg-[#41372E]/75 px-4 py-3 text-left hover:border-[#B8965A]/60 transition-colors cursor-pointer space-y-1"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-[#B8965A]">
-                ☽ Chandra (Moon)
-              </span>
-              <ArrowUpRight className="h-3.5 w-3.5 text-[#F4EFE6]/50 shrink-0" />
-            </div>
-            <div className="flex items-baseline justify-between gap-2">
-              <span className="ci-display text-xl font-semibold text-[#F4EFE6]">
-                {formatShortSign(moon.sign)}
-              </span>
-              <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[11px] text-[#F4EFE6]/75">
-                H{String(moon.house ?? '—')} · {String(moon.dms || '—')}
-              </span>
-            </div>
-            <p className="text-[11px] text-[#F4EFE6]/65 truncate">
-              {String(moon.nakshatra || '—')}
-              {moon.pada != null ? ` P${String(moon.pada)}` : ''} · {String(moon.dignity || 'Baseline')}
-            </p>
-          </button>
-
-          {/* Tile 3: Active Mahadasha / Antardasha Snapshot */}
-          <div className="rounded-2xl border border-white/10 bg-[#41372E]/75 px-4 py-3 flex flex-col justify-between gap-1.5">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-[#B8965A]">
-                <JyotishTerm term="Mahadasha">Active Dasha Stack</JyotishTerm>
-              </span>
+      {/* ══ BAND 1: MODULAR BENTO HERO (WARM OBSIDIAN ANCHOR + INTERACTIVE KUNDLI SURFACE) ══ */}
+      <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1.06fr)_minmax(340px,0.94fr)] gap-4 items-stretch">
+        {/* Left: Warm Obsidian Observational Anchor */}
+        <section className="rounded-3xl bg-gradient-to-br from-[#25221E] to-[#2F2B26] p-5 sm:p-6 text-[#F4EFE6] border border-[#3D3830]/25 flex flex-col justify-between gap-4">
+          <div className="space-y-4">
+            {/* Top Ascendant Identity Row */}
+            <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#F4EFE6]/10 pb-3.5">
               <button
                 type="button"
-                onClick={() => onNavigateView('timing', 'current-period-overview')}
-                className="text-[11px] font-medium text-[#B8965A] hover:text-[#F4EFE6] cursor-pointer whitespace-nowrap"
+                onClick={() => onInspectEntity('ascendant:Ascendant')}
+                className="text-left group cursor-pointer space-y-1 min-w-0"
               >
-                Timeline →
+                <p className="text-[10.5px] uppercase tracking-[0.09em] text-[#B8965A] font-semibold">
+                  Observatory Anchor · {bridge?.ayanamsa || 'Lahiri'} Sidereal
+                </p>
+                <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
+                  <h2 className="ci-serif-display tracking-tight text-2xl sm:text-[30px] font-semibold text-[#F4EFE6] group-hover:text-[#B8965A] transition-[color] duration-150">
+                    {formatShortSign(asc.sign)} Lagna
+                  </h2>
+                  <span className="ci-num text-xs text-[#F4EFE6]/80">
+                    {String(asc.dms || '—')}
+                  </span>
+                  <span className="text-xs text-[#F4EFE6]/70">
+                    · {String(asc.nakshatra || '—')}
+                    {asc.pada != null ? ` P${String(asc.pada)}` : ''}
+                  </span>
+                </div>
+                <p className="text-xs text-[#F4EFE6]/72">
+                  Lagnesh:{' '}
+                  <strong className="text-[#F4EFE6] font-semibold">
+                    {String(asc.lagnesh || '—')}
+                  </strong>{' '}
+                  <span className="text-[#B8965A] ml-1 inline-flex items-center gap-0.5">
+                    Inspect Ascendant <ArrowUpRight className="h-3 w-3" />
+                  </span>
+                </p>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onNavigateView('ascendant', 'ascendant-profile')}
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#F4EFE6]/15 bg-[#FAF7F2]/[0.06] px-3 py-1.5 text-xs font-medium text-[#F4EFE6] hover:border-[#B8965A] transition-[border-color] duration-150 cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <span>Ascendant &amp; Lagnesh</span>
+                <ArrowUpRight className="h-3.5 w-3.5 text-[#B8965A]" />
               </button>
             </div>
+
+            {/* Clickable 3-Tile Anchor Strip: Sun · Moon · Active Dasha Stack */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              {/* Tile 1: Sun */}
+              <button
+                type="button"
+                onClick={() => onInspectEntity('planet:Sun')}
+                className="min-h-[44px] rounded-2xl border border-[#F4EFE6]/10 bg-[#FAF7F2]/[0.05] px-3.5 py-2.5 text-left hover:border-[#B8965A]/55 transition-[border-color] duration-150 cursor-pointer space-y-1"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[10.5px] font-semibold uppercase tracking-wider text-[#B8965A]">
+                    ☉ Surya
+                  </span>
+                  <ArrowUpRight className="h-3 w-3 text-[#F4EFE6]/45 shrink-0" />
+                </div>
+                <div className="flex items-baseline justify-between gap-1.5">
+                  <span className="ci-display text-lg font-semibold text-[#F4EFE6]">
+                    {formatShortSign(sun.sign)}
+                  </span>
+                  <span className="ci-num text-[10.5px] text-[#F4EFE6]/72">
+                    H{String(sun.house ?? '—')} · {String(sun.dms || '—')}
+                  </span>
+                </div>
+                <p className="text-[10.5px] text-[#F4EFE6]/65 truncate">
+                  {String(sun.nakshatra || '—')} · {String(sun.dignity || 'Baseline')}
+                </p>
+              </button>
+
+              {/* Tile 2: Moon */}
+              <button
+                type="button"
+                onClick={() => onInspectEntity('planet:Moon')}
+                className="min-h-[44px] rounded-2xl border border-[#F4EFE6]/10 bg-[#FAF7F2]/[0.05] px-3.5 py-2.5 text-left hover:border-[#B8965A]/55 transition-[border-color] duration-150 cursor-pointer space-y-1"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[10.5px] font-semibold uppercase tracking-wider text-[#B8965A]">
+                    ☽ Chandra
+                  </span>
+                  <ArrowUpRight className="h-3 w-3 text-[#F4EFE6]/45 shrink-0" />
+                </div>
+                <div className="flex items-baseline justify-between gap-1.5">
+                  <span className="ci-display text-lg font-semibold text-[#F4EFE6]">
+                    {formatShortSign(moon.sign)}
+                  </span>
+                  <span className="ci-num text-[10.5px] text-[#F4EFE6]/72">
+                    H{String(moon.house ?? '—')} · {String(moon.dms || '—')}
+                  </span>
+                </div>
+                <p className="text-[10.5px] text-[#F4EFE6]/65 truncate">
+                  {String(moon.nakshatra || '—')}
+                  {moon.pada != null ? ` P${String(moon.pada)}` : ''} · {String(moon.dignity || 'Baseline')}
+                </p>
+              </button>
+
+              {/* Tile 3: Active Dasha Stack */}
+              <div className="rounded-2xl border border-[#F4EFE6]/10 bg-[#FAF7F2]/[0.05] px-3.5 py-2.5 flex flex-col justify-between gap-1.5">
+                <div className="flex items-center justify-between gap-1.5">
+                  <span className="text-[10.5px] font-semibold uppercase tracking-wider text-[#B8965A]">
+                    <JyotishTerm term="Mahadasha">Active Dasha</JyotishTerm>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => onNavigateView('timing', 'current-period-overview')}
+                    className="text-[10.5px] font-medium text-[#B8965A] hover:text-[#F4EFE6] cursor-pointer whitespace-nowrap"
+                  >
+                    Timeline →
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    primaryDasha?.entityRef
+                      ? onInspectEntity(primaryDasha.entityRef)
+                      : onNavigateView('timing', 'current-period-overview')
+                  }
+                  className="text-left group cursor-pointer space-y-1.5"
+                >
+                  <p className="ci-display text-[17px] font-semibold text-[#F4EFE6] group-hover:text-[#B8965A] transition-[color] duration-150 truncate">
+                    {String(stack.mahadasha || primaryDasha?.activeLabel || '—')} ·{' '}
+                    {String(stack.antardasha || secondaryDasha?.activeLabel || '—')}
+                    {(stack.pratyantardasha || thirdDasha?.activeLabel) &&
+                      ` · ${String(stack.pratyantardasha || thirdDasha?.activeLabel)}`}
+                  </p>
+                  {primaryDasha?.progressFraction != null ? (
+                    <div className="space-y-1">
+                      <div className="h-2 w-full rounded-full bg-[#F4EFE6]/12 overflow-hidden">
+                        <div
+                          className="h-full rounded-full bg-[#B8965A]"
+                          style={{
+                            width: `${Math.max(4, Math.min(100, Math.round(primaryDasha.progressFraction * 100)))}%`,
+                          }}
+                        />
+                      </div>
+                      <p className="ci-num text-[10px] text-[#F4EFE6]/65">
+                        MD {Math.round(primaryDasha.progressFraction * 100)}%
+                        {secondaryDasha?.progressFraction != null
+                          ? ` · AD ${Math.round(secondaryDasha.progressFraction * 100)}%`
+                          : ''}
+                      </p>
+                    </div>
+                  ) : (
+                    <p className="text-[10.5px] text-[#F4EFE6]/65">Inspect active period lord</p>
+                  )}
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Bottom 4 Dense Clickable KPI Readouts */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-[#F4EFE6]/10 rounded-2xl border border-[#F4EFE6]/10 bg-[#FAF7F2]/[0.04] overflow-hidden">
             <button
               type="button"
-              onClick={() =>
-                primaryDasha?.entityRef
-                  ? onInspectEntity(primaryDasha.entityRef)
-                  : onNavigateView('timing', 'current-period-overview')
-              }
-              className="text-left group cursor-pointer space-y-1.5"
+              onClick={() => onNavigateView('yogas', 'qualified-yoga-inventory')}
+              className="min-h-[54px] px-3 py-2.5 text-left hover:bg-[#FAF7F2]/[0.04] transition-[background-color] duration-150 cursor-pointer flex items-center justify-between gap-1.5"
             >
-              <p className="ci-display text-lg font-semibold text-[#F4EFE6] group-hover:text-[#B8965A] transition-colors truncate">
-                {String(stack.mahadasha || primaryDasha?.activeLabel || '—')} ·{' '}
-                {String(stack.antardasha || secondaryDasha?.activeLabel || '—')}
-                {(stack.pratyantardasha || thirdDasha?.activeLabel) &&
-                  ` · ${String(stack.pratyantardasha || thirdDasha?.activeLabel)}`}
-              </p>
-              {primaryDasha?.progressFraction != null ? (
-                <div className="space-y-1">
-                  <div className="h-1.5 w-full rounded-full bg-white/10 overflow-hidden">
-                    <div
-                      className="h-full rounded-full bg-[#B8965A]"
-                      style={{
-                        width: `${Math.max(4, Math.min(100, Math.round(primaryDasha.progressFraction * 100)))}%`,
-                      }}
-                    />
-                  </div>
-                  <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[10px] text-[#F4EFE6]/65">
-                    MD {Math.round(primaryDasha.progressFraction * 100)}% elapsed
-                    {secondaryDasha?.progressFraction != null
-                      ? ` · AD ${Math.round(secondaryDasha.progressFraction * 100)}%`
-                      : ''}
-                  </p>
-                </div>
-              ) : (
-                <p className="text-[11px] text-[#F4EFE6]/65">Click to inspect period lord</p>
-              )}
+              <div>
+                <p className="text-[9.5px] uppercase tracking-wider text-[#F4EFE6]/60">
+                  Qualified Yogas
+                </p>
+                <p className="ci-num text-lg font-bold text-[#82A58A]">
+                  {counts.qualifiedYogasCount != null ? String(counts.qualifiedYogasCount) : '—'}
+                </p>
+              </div>
+              <ArrowUpRight className="h-3.5 w-3.5 text-[#F4EFE6]/40 shrink-0" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onNavigateView('doshas', 'dosha-inventory')}
+              className="min-h-[54px] px-3 py-2.5 text-left hover:bg-[#FAF7F2]/[0.04] transition-[background-color] duration-150 cursor-pointer flex items-center justify-between gap-1.5"
+            >
+              <div>
+                <p className="text-[9.5px] uppercase tracking-wider text-[#F4EFE6]/60">
+                  Dosha / Friction
+                </p>
+                <p className="ci-num text-lg font-bold text-[#C47C6E]">
+                  {counts.qualifiedDoshasCount != null ? String(counts.qualifiedDoshasCount) : '—'}
+                </p>
+              </div>
+              <ArrowUpRight className="h-3.5 w-3.5 text-[#F4EFE6]/40 shrink-0" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onNavigateView('houses', 'house-overview')}
+              className="min-h-[54px] px-3 py-2.5 text-left hover:bg-[#FAF7F2]/[0.04] transition-[background-color] duration-150 cursor-pointer flex items-center justify-between gap-1.5"
+            >
+              <div className="min-w-0">
+                <p className="text-[9.5px] uppercase tracking-wider text-[#F4EFE6]/60 truncate">
+                  Peak SAV · Robust
+                </p>
+                <p className="ci-num text-lg font-bold text-[#F4EFE6] truncate">
+                  {strongestSavHouse.houseNumber != null
+                    ? `H${String(strongestSavHouse.houseNumber)} · ${String(strongestSavHouse.savBindus ?? '—')}p`
+                    : `${String(robustCounts.robustFindingsCount ?? '—')} Core`}
+                </p>
+              </div>
+              <ArrowUpRight className="h-3.5 w-3.5 text-[#F4EFE6]/40 shrink-0" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onNavigateView('planets', 'planet-by-planet-explorer')}
+              className="min-h-[54px] px-3 py-2.5 text-left hover:bg-[#FAF7F2]/[0.04] transition-[background-color] duration-150 cursor-pointer flex items-center justify-between gap-1.5"
+            >
+              <div className="min-w-0">
+                <p className="text-[9.5px] uppercase tracking-wider text-[#F4EFE6]/60 truncate">
+                  Top Capacity
+                </p>
+                <p className="ci-num text-base sm:text-lg font-bold text-[#B8965A] truncate">
+                  {topCapacityItem
+                    ? `${topCapacityItem.label} ${topCapacityItem.formattedValue}`
+                    : 'Explore'}
+                </p>
+              </div>
+              <ArrowUpRight className="h-3.5 w-3.5 text-[#F4EFE6]/40 shrink-0" />
             </button>
           </div>
-        </div>
+        </section>
 
-        {/* 4 Dense Clickable KPI Strips */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-white/10 rounded-2xl border border-white/10 bg-[#41372E]/60 overflow-hidden">
-          <button
-            type="button"
-            onClick={() => onNavigateView('yogas', 'qualified-yoga-inventory')}
-            className="min-h-[56px] px-3.5 py-2.5 text-left hover:bg-white/[0.04] transition-colors cursor-pointer flex items-center justify-between gap-2"
-          >
-            <div>
-              <p className="text-[10px] uppercase tracking-wider text-[#F4EFE6]/60">
-                Qualified Yogas
-              </p>
-              <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-lg font-bold text-[#82A58A]">
-                {counts.qualifiedYogasCount != null ? String(counts.qualifiedYogasCount) : '—'}
-              </p>
-            </div>
-            <ArrowUpRight className="h-3.5 w-3.5 text-[#F4EFE6]/45 shrink-0" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onNavigateView('doshas', 'dosha-inventory')}
-            className="min-h-[56px] px-3.5 py-2.5 text-left hover:bg-white/[0.04] transition-colors cursor-pointer flex items-center justify-between gap-2"
-          >
-            <div>
-              <p className="text-[10px] uppercase tracking-wider text-[#F4EFE6]/60">
-                Dosha / Friction
-              </p>
-              <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-lg font-bold text-[#C47C6E]">
-                {counts.qualifiedDoshasCount != null ? String(counts.qualifiedDoshasCount) : '—'}
-              </p>
-            </div>
-            <ArrowUpRight className="h-3.5 w-3.5 text-[#F4EFE6]/45 shrink-0" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onNavigateView('houses', 'house-overview')}
-            className="min-h-[56px] px-3.5 py-2.5 text-left hover:bg-white/[0.04] transition-colors cursor-pointer flex items-center justify-between gap-2"
-          >
-            <div className="min-w-0">
-              <p className="text-[10px] uppercase tracking-wider text-[#F4EFE6]/60 truncate">
-                Peak SAV · Robust
-              </p>
-              <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-lg font-bold text-[#F4EFE6] truncate">
-                {strongestSavHouse.houseNumber != null
-                  ? `H${String(strongestSavHouse.houseNumber)} · ${String(strongestSavHouse.savBindus ?? '—')}p`
-                  : `${String(robustCounts.robustFindingsCount ?? '—')} Core`}
-              </p>
-            </div>
-            <ArrowUpRight className="h-3.5 w-3.5 text-[#F4EFE6]/45 shrink-0" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onNavigateView('planets', 'planet-by-planet-explorer')}
-            className="min-h-[56px] px-3.5 py-2.5 text-left hover:bg-white/[0.04] transition-colors cursor-pointer flex items-center justify-between gap-2"
-          >
-            <div className="min-w-0">
-              <p className="text-[10px] uppercase tracking-wider text-[#F4EFE6]/60 truncate">
-                Top Capacity Graha
-              </p>
-              <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-lg font-bold text-[#B8965A] truncate">
-                {topCapacityItem
-                  ? `${topCapacityItem.label} ${topCapacityItem.formattedValue}`
-                  : 'Explore →'}
-              </p>
-            </div>
-            <ArrowUpRight className="h-3.5 w-3.5 text-[#F4EFE6]/45 shrink-0" />
-          </button>
-        </div>
-      </section>
+        {/* Right: Synchronized 10-Lens Analytical Kundli Surface */}
+        <AnalyticalKundliPanel
+          initialLens="standard"
+          compact
+          title="Interactive D1 Kundli & Lenses"
+          onInspectEntity={onInspectEntity}
+        />
+      </div>
 
       {/* ══ BAND 2: TWO-COLUMN COMPARATIVE CORE ══ */}
       <section className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
-        {/* Left: Ranked Planetary Capacity Strip */}
-        <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-4 sm:p-5 space-y-3">
+        <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-4 sm:p-5 space-y-3">
           {rankedCapacityItems.length > 0 ? (
             <RankedBenchmarkStrip
               title="Planetary Capacity Rankings"
-              subtitle="Shadbala relative to 1.00× BPHS minimum · Capacity measures delivery strength, not favourable outcome"
+              subtitle="Shadbala relative to 1.00× BPHS minimum · Capacity measures delivery strength, not outcome"
               items={rankedCapacityItems}
               threshold={{ value: 1.0, label: '1.00× BPHS Min' }}
               excludedItems={excludedTray}
@@ -507,7 +544,7 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
                 <button
                   type="button"
                   onClick={() => onNavigateView('planets', 'planet-by-planet-explorer')}
-                  className="text-xs font-medium text-[#A68B5E] hover:text-[#302E29] cursor-pointer shrink-0"
+                  className="text-xs font-medium text-[#8B6D34] hover:text-[#3D3830] cursor-pointer shrink-0"
                 >
                   Planet Explorer →
                 </button>
@@ -520,8 +557,7 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
           )}
         </div>
 
-        {/* Right: Interactive SVG Structural Governance & Lordship Map */}
-        <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-4 sm:p-5 space-y-3">
+        <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-4 sm:p-5 space-y-3">
           <GovernanceLordshipMap
             hubs={governanceHubs}
             savByHouse={savByHouse}
@@ -532,7 +568,7 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
               <button
                 type="button"
                 onClick={() => onNavigateView('structural', 'dominant-planetary-cores')}
-                className="text-xs font-medium text-[#A68B5E] hover:text-[#302E29] cursor-pointer shrink-0"
+                className="text-xs font-medium text-[#8B6D34] hover:text-[#3D3830] cursor-pointer shrink-0"
               >
                 Chart Structure →
               </button>
@@ -546,10 +582,10 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
                   onClick={() =>
                     onInspectEntity(`house:${String(strongestSavHouse.houseNumber)}`)
                   }
-                  className="pr-3 text-left hover:text-[#477D64] cursor-pointer"
+                  className="pr-3 text-left hover:text-[#2D6A4F] cursor-pointer"
                 >
                   <span className="block text-[#716B60]">Peak SAV House</span>
-                  <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums font-semibold text-[#477D64]">
+                  <span className="ci-num font-semibold text-[#2D6A4F]">
                     H{String(strongestSavHouse.houseNumber)} ·{' '}
                     {String(strongestSavHouse.savBindus ?? '—')} pt
                   </span>
@@ -561,10 +597,10 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
                   onClick={() =>
                     onInspectEntity(`house:${String(weakestSavHouse.houseNumber)}`)
                   }
-                  className="pl-3 text-left hover:text-[#A65349] cursor-pointer"
+                  className="pl-3 text-left hover:text-[#9E4438] cursor-pointer"
                 >
                   <span className="block text-[#716B60]">Lowest SAV House</span>
-                  <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums font-semibold text-[#A65349]">
+                  <span className="ci-num font-semibold text-[#9E4438]">
                     H{String(weakestSavHouse.houseNumber)} ·{' '}
                     {String(weakestSavHouse.savBindus ?? '—')} pt
                   </span>
@@ -578,7 +614,7 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
       {/* ══ BAND 3: STRUCTURAL FOOTPRINT & BALANCE ══ */}
       <section className="space-y-3">
         {footprintRows.length > 0 && (
-          <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-4 sm:p-5">
+          <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-4 sm:p-5">
             <DiscreteHeatMatrix
               title="9 × 12 Planetary Influence Footprint"
               subtitle="Simultaneous occupancy (O), Bhavesha governance (G), and Parashari Drishti (A) across the 12-house frame"
@@ -594,22 +630,20 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
           </div>
         )}
 
-        {/* Compact Structural Balance Strip */}
         {Object.keys(structProfile).length > 0 && (
-          <div className="grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-[#DED6C8] rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] overflow-hidden">
-            {/* Elements & Modalities */}
+          <div className="grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-[#DED6C8] rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] overflow-hidden">
             <button
               type="button"
               onClick={() =>
                 onNavigateView('signs-nakshatras', 'sign-occupancy-governance')
               }
-              className="p-4 text-left hover:bg-[#F7F4EE] transition-colors cursor-pointer space-y-2"
+              className="p-4 text-left hover:bg-[#F7F4EE] transition-[background-color] duration-150 cursor-pointer space-y-2"
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-[#302E29]">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-[#3D3830]">
                   Elements &amp; Modalities
                 </span>
-                <span className="text-[11px] font-medium text-[#A68B5E]">
+                <span className="text-[11px] font-medium text-[#8B6D34]">
                   Signs →
                 </span>
               </div>
@@ -620,50 +654,49 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
                   return (
                     <div key={el} className="border-t border-[#DED6C8] pt-1">
                       <span className="block capitalize text-[10px] text-[#716B60]">{el}</span>
-                      <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums font-bold text-[#302E29]">
+                      <span className="ci-num font-bold text-[#3D3830]">
                         {count}
                       </span>
                     </div>
                   );
                 })}
               </div>
-              <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[10.5px] text-[#716B60]">
+              <p className="ci-num text-[10.5px] text-[#716B60]">
                 Movable {asNum(asRec(modalitiesRec.movable).count) ?? 0} · Fixed{' '}
                 {asNum(asRec(modalitiesRec.fixed).count) ?? 0} · Dual{' '}
                 {asNum(asRec(modalitiesRec.dual).count) ?? 0}
               </p>
             </button>
 
-            {/* Hemisphere & Sect */}
             <button
               type="button"
               onClick={() => onNavigateView('houses', 'house-overview')}
-              className="p-4 text-left hover:bg-[#F7F4EE] transition-colors cursor-pointer space-y-2"
+              className="p-4 text-left hover:bg-[#F7F4EE] transition-[background-color] duration-150 cursor-pointer space-y-2"
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-[#302E29]">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-[#3D3830]">
                   Hemisphere &amp; Sect
                 </span>
-                <span className="text-[11px] font-medium text-[#A68B5E]">
+                <span className="text-[11px] font-medium text-[#8B6D34]">
                   Houses →
                 </span>
               </div>
               <div className="grid grid-cols-2 gap-2 text-[11px]">
                 <div>
                   <span className="text-[#716B60]">Chart Sect: </span>
-                  <strong className="capitalize text-[#302E29]">
+                  <strong className="capitalize text-[#3D3830]">
                     {humanize(sectRec.chartSect || 'day')}
                   </strong>
                 </div>
                 <div>
                   <span className="text-[#716B60]">Lagna: </span>
-                  <strong className="capitalize text-[#302E29]">
+                  <strong className="capitalize text-[#3D3830]">
                     {humanize(structProfile.lagnaElement || '—')} ·{' '}
                     {humanize(structProfile.lagnaModality || '—')}
                   </strong>
                 </div>
               </div>
-              <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[10.5px] text-[#716B60]">
+              <p className="ci-num text-[10.5px] text-[#716B60]">
                 East {asNum(asRec(hemispheresRec.easternH10ToH3).count) ?? asNum(hemispheresRec.easternH10ToH3) ?? 0} / West{' '}
                 {asNum(asRec(hemispheresRec.westernH4ToH9).count) ?? asNum(hemispheresRec.westernH4ToH9) ?? 0} · Upper{' '}
                 {asNum(asRec(hemispheresRec.upperHorizonH7ToH12).count) ?? asNum(hemispheresRec.upperHorizonH7ToH12) ?? 0} / Lower{' '}
@@ -671,23 +704,22 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
               </p>
             </button>
 
-            {/* Multi-Factor Robustness Standing */}
             <button
               type="button"
               onClick={() => onNavigateView('structural', 'dominant-planetary-cores')}
-              className="p-4 text-left hover:bg-[#F7F4EE] transition-colors cursor-pointer space-y-2"
+              className="p-4 text-left hover:bg-[#F7F4EE] transition-[background-color] duration-150 cursor-pointer space-y-2"
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-[#302E29]">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-[#3D3830]">
                   Robustness Standing
                 </span>
-                <span className="text-[11px] font-medium text-[#A68B5E]">
+                <span className="text-[11px] font-medium text-[#8B6D34]">
                   Structure →
                 </span>
               </div>
               <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-xs">
                 <span>
-                  <strong className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[#477D64]">
+                  <strong className="ci-num text-[#2D6A4F]">
                     {String(
                       robustMultiCounts.robustFindingsCount ??
                         robustCounts.robustFindingsCount ??
@@ -697,13 +729,13 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
                   <span className="text-[11px] text-[#716B60]">robust signals</span>
                 </span>
                 <span>
-                  <strong className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[#302E29]">
+                  <strong className="ci-num text-[#3D3830]">
                     {String(multiFactorRobust.redundancyPathwaysCount ?? 0)}
                   </strong>{' '}
                   <span className="text-[11px] text-[#716B60]">redundancy pathways</span>
                 </span>
               </div>
-              <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[10.5px] text-[#716B60]">
+              <p className="ci-num text-[10.5px] text-[#716B60]">
                 Emergent {String(multiFactorRobust.emergentPatternsCount ?? 0)} · Sensitivity shifts{' '}
                 {String(multiFactorRobust.sensitivityChangesCount ?? 0)}
               </p>
@@ -713,12 +745,12 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
       </section>
 
       {/* ══ BAND 4: CHART-SPECIFIC RANKED ANALYTICAL DISCOVERIES ══ */}
-      <section className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-4 sm:p-5 space-y-3">
+      <section className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-4 sm:p-5 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DED6C8] pb-2.5">
           <div className="flex items-center gap-2">
             <Compass className="h-4 w-4 text-[#B8965A]" />
             <div>
-              <h3 className="ci-display text-[18px] font-semibold tracking-tight text-[#302E29]">
+              <h3 className="ci-display text-[18px] font-semibold tracking-tight text-[#3D3830]">
                 Chart-Specific Ranked Analytical Discoveries
               </h3>
               <p className="text-[11.5px] text-[#716B60]">
@@ -730,14 +762,14 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
             <button
               type="button"
               onClick={() => onNavigateView('domains', 'life-domain-overview')}
-              className="font-medium text-[#A68B5E] hover:text-[#302E29] cursor-pointer"
+              className="font-medium text-[#8B6D34] hover:text-[#3D3830] cursor-pointer"
             >
               9 Life Domains ({domainPulse.length}) →
             </button>
             <button
               type="button"
               onClick={() => onNavigateView('evidence', 'conflict-reconciliation')}
-              className="font-medium text-[#A68B5E] hover:text-[#302E29] cursor-pointer"
+              className="font-medium text-[#8B6D34] hover:text-[#3D3830] cursor-pointer"
             >
               Highlights &amp; Contrasts →
             </button>
@@ -770,18 +802,18 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
                     className="min-w-0 flex-1 text-left group cursor-pointer space-y-0.5"
                   >
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[10.5px] font-bold text-[#B8965A]">
+                      <span className="ci-num text-[10.5px] font-bold text-[#B8965A]">
                         #0{idx + 1}
                       </span>
                       <span
                         className={`text-[10px] font-semibold uppercase tracking-wider ${
-                          isFriction ? 'text-[#A65349]' : 'text-[#477D64]'
+                          isFriction ? 'text-[#9E4438]' : 'text-[#2D6A4F]'
                         }`}
                       >
                         {kindStr}
                       </span>
                     </div>
-                    <p className="text-[13px] font-semibold text-[#302E29] group-hover:text-[#B8965A] transition-colors">
+                    <p className="text-[13px] font-semibold text-[#3D3830] group-hover:text-[#B8965A] transition-[color] duration-150">
                       {String(disc.title || 'Chart Signal')}
                     </p>
                     <p className="text-[12px] text-[#5C5449] leading-snug">
@@ -796,14 +828,14 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
                     <button
                       type="button"
                       onClick={() => onInspectEntity(ref)}
-                      className="min-h-[36px] rounded-lg border border-[#DED6C8] bg-[#FAF7F2] px-2.5 py-1.5 text-[11px] font-medium text-[#302E29] hover:border-[#B8965A] cursor-pointer whitespace-nowrap"
+                      className="min-h-[36px] rounded-xl border border-[#DED6C8] bg-[#FAF7F2] px-2.5 py-1.5 text-[11px] font-medium text-[#3D3830] hover:border-[#B8965A] transition-[border-color] duration-150 cursor-pointer whitespace-nowrap"
                     >
                       Inspect Lineage
                     </button>
                     <button
                       type="button"
                       onClick={() => onNavigateView(targetCat, targetView)}
-                      className="min-h-[36px] inline-flex items-center gap-1 rounded-lg bg-[#41372E] px-2.5 py-1.5 text-[11px] font-medium text-[#F4EFE6] hover:bg-[#302E29] cursor-pointer whitespace-nowrap"
+                      className="min-h-[36px] inline-flex items-center gap-1 rounded-xl bg-[#25221E] px-2.5 py-1.5 text-[11px] font-medium text-[#FAF7F2] hover:bg-[#332E28] transition-[background-color] duration-150 cursor-pointer whitespace-nowrap"
                     >
                       <span>Open View</span>
                       <ArrowUpRight className="h-3 w-3 text-[#B8965A]" />

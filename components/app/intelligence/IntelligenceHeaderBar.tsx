@@ -30,12 +30,14 @@ export interface IntelligenceHeaderBarProps {
   activePillarId: ChartIntelligenceCategoryId;
   activeViewId: ChartIntelligenceViewId;
   onNavigate: (pillarId: ChartIntelligenceCategoryId, viewId: ChartIntelligenceViewId) => void;
+  onOpenBirthChart?: () => void;
 }
 
 const IntelligenceHeaderBar: React.FC<IntelligenceHeaderBarProps> = ({
   activePillarId,
   activeViewId,
   onNavigate,
+  onOpenBirthChart,
 }) => {
   const {
     profiles,
@@ -235,6 +237,33 @@ const IntelligenceHeaderBar: React.FC<IntelligenceHeaderBarProps> = ({
               ))}
             </div>
           </FloatingPopover>
+
+          {onOpenBirthChart && (
+            <Tooltip
+              content="Open full original Birth Chart (D1–D60, KP, Dashas, Ashtakavarga, Shadbala, Jaimini)"
+              placement="bottom"
+            >
+              <button
+                type="button"
+                onClick={onOpenBirthChart}
+                disabled={!activeProfileId}
+                className="inline-flex min-h-[44px] sm:min-h-[38px] items-center gap-1.5 rounded-xl border border-[#DED6C8] bg-[#FDFBF7] px-2.5 sm:px-3 text-xs font-medium text-[#302E29] hover:border-[#A68B5E] disabled:opacity-45 disabled:cursor-not-allowed transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.75"
+                  className="h-3.5 w-3.5 shrink-0 text-[#B8965A]"
+                  aria-hidden="true"
+                >
+                  <rect x="3" y="3" width="18" height="18" rx="1.5" />
+                  <path d="M3 3L21 21M21 3L3 21M12 3L21 12L12 21L3 12Z" />
+                </svg>
+                <span>Birth Chart</span>
+              </button>
+            </Tooltip>
+          )}
 
           {/* My Workspaces (X / 20) & Presets Trigger */}
           <Tooltip

@@ -9,9 +9,12 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '../AuthContext';
+import AnalyticalKundliPanel from './AnalyticalKundliPanel';
+import BirthChartFullView from './BirthChartFullView';
 import ContextualAnalyticalInspector from './ContextualAnalyticalInspector';
 import { IntelligenceProvider, useIntelligence } from './IntelligenceContext';
 import IntelligenceViewRenderer from './IntelligenceViewRenderer';
+import { SlidingSegmentedControl } from './ui/SlidingSegmentedControl';
 import {
   ALL_INTELLIGENCE_VIEWS,
   type ChartIntelligenceHouseFrame,
@@ -50,6 +53,13 @@ const EXPLORER_TABS: readonly ExplorerTabDef[] = [
   {
     id: 'overview',
     label: 'Overview',
+    sliceKey: 'overview',
+    pillarId: 'overview',
+    viewId: 'chart-intelligence-overview',
+  },
+  {
+    id: 'birth_chart',
+    label: 'Birth Chart',
     sliceKey: 'overview',
     pillarId: 'overview',
     viewId: 'chart-intelligence-overview',
@@ -218,6 +228,7 @@ const EmbeddedChartExplorerInner: React.FC<InnerProps> = ({
   const [activeTabId, setActiveTabId] = useState<string>(() =>
     resolveInitialTabId({ initialEntityRef, initialSliceKey, initialPillarId })
   );
+  const [birthChartSubMode, setBirthChartSubMode] = useState<'analytical' | 'full'>('analytical');
   const [selectedViewOverride, setSelectedViewOverride] = useState<{
     pillarId: ChartIntelligencePillarId;
     viewId: ChartIntelligenceViewId;
@@ -339,13 +350,15 @@ const EmbeddedChartExplorerInner: React.FC<InnerProps> = ({
     );
   }, [activeTab.viewId, selectedViewOverride]);
 
+  const isBirthChartTab = activeTabId === 'birth_chart' && !selectedViewOverride;
+
   const effectiveSliceKey: ChartIntelligenceSliceKey =
     effectiveViewDef?.sliceKey || activeTab.sliceKey;
 
   useEffect(() => {
-    if (!profileId || effectiveSliceKey === 'overview') return;
+    if (!profileId || effectiveSliceKey === 'overview' || isBirthChartTab) return;
     void loadSlice(effectiveSliceKey);
-  }, [effectiveSliceKey, houseFrame, loadSlice, profileId, targetDate]);
+  }, [effectiveSliceKey, houseFrame, isBirthChartTab, loadSlice, profileId, targetDate]);
 
   const handleNavigateInExplorer = useCallback(
     (nextPillar: ChartIntelligencePillarId, nextView: ChartIntelligenceViewId) => {
@@ -401,19 +414,21 @@ const EmbeddedChartExplorerInner: React.FC<InnerProps> = ({
     activeSlice?.data ||
     (effectiveSliceKey === 'overview' && hasMatchingOverview && summary ? summary.overview : {});
 
-  const isLoading =
-    loadingProfiles ||
-    (!activeSlice &&
-      (loadingSlice || (effectiveSliceKey === 'overview' && loadingSummary && !hasMatchingOverview)));
+  const isLoading = isBirthChartTab
+    ? false
+    : loadingProfiles ||
+      (!activeSlice &&
+        (loadingSlice || (effectiveSliceKey === 'overview' && loadingSummary && !hasMatchingOverview)));
 
-  const sliceError =
-    effectiveSliceKey === 'overview'
-      ? !hasMatchingOverview
-        ? summaryError
-        : null
-      : !activeSlice
-      ? getSliceError(effectiveSliceKey)
-      : null;
+  const sliceError = isBirthChartTab
+    ? null
+    : effectiveSliceKey === 'overview'
+    ? !hasMatchingOverview
+      ? summaryError
+      : null
+    : !activeSlice
+    ? getSliceError(effectiveSliceKey)
+    : null;
 
   const fullWorkspaceHref = useMemo(() => {
     const pillar = effectiveViewDef?.categoryId || activeTab.pillarId;
@@ -484,40 +499,23 @@ const EmbeddedChartExplorerInner: React.FC<InnerProps> = ({
           </div>
         </div>
 
-        {/* House Frame Switcher + Segmented Slice Tabs */}
+        {/* House Frame Switcher + Sliding Segmented Section Tabs */}
         <div className="mt-3 flex flex-col gap-2">
           <div className="flex items-center justify-between gap-2 flex-wrap">
-            <div
-              role="group"
-              aria-label="House frame selector"
-              className="inline-flex items-center rounded-xl border border-[#3D3830]/12 bg-[#FAF7F2] p-0.5"
-            >
-              {HOUSE_FRAME_OPTIONS.map((opt) => {
-                const active = houseFrame === opt.value;
-                return (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => setHouseFrame(opt.value)}
-                    className={`min-h-[32px] rounded-lg px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
-                      active
-                        ? 'bg-[#4A453D] text-[#FAF7F2]'
-                        : 'text-[#5C5449] hover:text-[#3D3830]'
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                );
-              })}
-            </div>
+            <SlidingSegmentedControl
+              size="sm"
+              variant="card-pill"
+              activeId={houseFrame}
+              onChange={(id) => setHouseFrame(id as ChartIntelligenceHouseFrame)}
+              items={HOUSE_FRAME_OPTIONS.map((opt) => ({ id: opt.value, label: opt.label }))}
+            />
 
             {!isPreviewMode && (
               <button
                 type="button"
                 disabled={refreshing}
                 onClick={() => void refreshSnapshot()}
-                className="min-h-[32px] inline-flex items-center gap-1.5 rounded-lg border border-[#3D3830]/12 bg-[#FDFBF7] px-2.5 py-1 text-[11px] font-medium text-[#5C5449] hover:text-[#3D3830] disabled:opacity-50 cursor-pointer"
+                className="min-h-[32px] inline-flex items-center gap-1.5 rounded-xl border border-[#3D3830]/12 bg-[#FDFBF7] px-2.5 py-1 text-[11px] font-medium text-[#5C5449] hover:text-[#3D3830] disabled:opacity-50 cursor-pointer"
               >
                 <RefreshCw className={`h-3 w-3 ${refreshing ? 'animate-spin' : ''}`} />
                 <span>Refresh Snapshot</span>
@@ -525,32 +523,16 @@ const EmbeddedChartExplorerInner: React.FC<InnerProps> = ({
             )}
           </div>
 
-          <nav
-            aria-label="Explorer sections"
-            className="flex items-center gap-1 overflow-x-auto pb-0.5 -mx-1 px-1"
-          >
-            {EXPLORER_TABS.map((tab) => {
-              const isActive = activeTab.id === tab.id && !selectedViewOverride;
-              const isSameCategory = activeTab.id === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => {
-                    setActiveTabId(tab.id);
-                    setSelectedViewOverride(null);
-                  }}
-                  className={`min-h-[38px] sm:min-h-[34px] shrink-0 rounded-xl px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
-                    isActive || isSameCategory
-                      ? 'bg-[#3D3830] text-[#FAF7F2]'
-                      : 'border border-[#3D3830]/10 bg-[#FDFBF7] text-[#5C5449] hover:text-[#3D3830] hover:bg-[#EAE3D7]/60'
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              );
-            })}
-          </nav>
+          <SlidingSegmentedControl
+            size="sm"
+            variant="oat-bar"
+            activeId={activeTab.id}
+            onChange={(id) => {
+              setActiveTabId(id);
+              setSelectedViewOverride(null);
+            }}
+            items={EXPLORER_TABS.map((tab) => ({ id: tab.id, label: tab.label }))}
+          />
         </div>
       </header>
 
@@ -574,7 +556,7 @@ const EmbeddedChartExplorerInner: React.FC<InnerProps> = ({
         )}
 
         {entityVerifyError && (
-          <div className="rounded-2xl border border-[#7A3E36]/25 bg-[#7A3E36]/[0.06] px-3.5 py-2.5 text-xs text-[#7A3E36]">
+          <div className="rounded-2xl border border-[#9E4438]/25 bg-[#9E4438]/[0.06] px-3.5 py-2.5 text-xs text-[#9E4438]">
             {entityVerifyError}
           </div>
         )}
@@ -586,7 +568,31 @@ const EmbeddedChartExplorerInner: React.FC<InnerProps> = ({
           </div>
         )}
 
-        {isLoading ? (
+        {isBirthChartTab ? (
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <SlidingSegmentedControl
+                size="sm"
+                variant="oat-bar"
+                activeId={birthChartSubMode}
+                onChange={(id) => setBirthChartSubMode(id as 'analytical' | 'full')}
+                items={[
+                  { id: 'analytical', label: '10-Lens Analytical Kundli' },
+                  { id: 'full', label: 'Full Birth Chart (D1–D60)' },
+                ]}
+              />
+            </div>
+            {birthChartSubMode === 'analytical' ? (
+              <AnalyticalKundliPanel
+                initialLens="standard"
+                title="Interactive Kundli Overlays"
+                onInspectEntity={openInspector}
+              />
+            ) : (
+              <BirthChartFullView initialVedicTab="chart" compactHeader />
+            )}
+          </div>
+        ) : isLoading ? (
           <div className="space-y-3 py-2">
             <div className="h-28 animate-pulse rounded-2xl bg-[#EAE3D7]/80" />
             <div className="h-20 animate-pulse rounded-2xl bg-[#EAE3D7]/60" />

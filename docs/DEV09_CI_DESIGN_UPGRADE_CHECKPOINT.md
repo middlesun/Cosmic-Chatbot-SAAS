@@ -1,7 +1,7 @@
 # DEV09 — Chart Intelligence Design & Astrological Utility Upgrade Checkpoint
 
-> **Status:** Active Multi-Phase Program (`P0 = DONE`, `P1 = DONE`, `P2 = DONE`, Next: `P3`)  
-> **Scope Isolation:** Strictly confined to `components/app/intelligence/**`, additive shared Chart Viewer / Kundli primitives (`components/app/ChartViewer.tsx` exports & layout flexibility if needed in `P3` without altering standalone Birth Chart behavior), and `.ci-workspace` CSS inside `index.html`. Zero edits to `Chat`, `Reports`, `Landing`, `Admin`, `ProfileManager.tsx`, or backend astrological math/snapshot contracts unless additive metadata disclosure is explicitly scoped in `P3`.  
+> **Status:** Active Multi-Phase Program (`P0 = DONE`, `P1 = DONE`, `P2 = DONE`, `P3 = DONE`, `P4 = DONE`, `P5 = DONE`, `Gate = APPROVED`, `P6A = DONE`, Next: `P6B — Pillar Propagation Batch 2`)  
+> **Scope Isolation:** Strictly confined to `components/app/intelligence/**`, additive shared Chart Viewer / Kundli primitives (`components/app/KundliChartCanvas.tsx` and `components/app/ChartViewer.tsx` optional controlled props without altering standalone Birth Chart behavior), and `.ci-workspace` CSS inside `index.html`. Zero edits to `Chat`, `Reports`, `Landing`, `Admin`, `ProfileManager.tsx`, or backend astrological math/snapshot contracts.  
 > **Predecessor Checkpoint:** `/docs/DEV08_CHART_INTELLIGENCE_CHECKPOINT.md` (`DEV08-A` & `DEV08-B` invariants remain non-negotiable).
 
 ---
@@ -13,12 +13,12 @@
 | **P0** | Baseline Assessment, Reuse Inventory & Data Coverage Register | **DONE** | None | Audit only — zero `.ts/.tsx/.css/.html` edits; establish this checkpoint |
 | **P1** | Typography, Palette, Motion, CSS & Token Alignment | **DONE** | P0 DONE | Fix `index.html` `.ci-workspace` font override & CSS `zoom:`, Warm Obsidian `#25221E → #2F2B26`, `.ci-num` tabular open zeros, eliminate `transition-all` & `JetBrains_Mono`, normalize `intelligenceDesignTokens.ts` & shared primitives |
 | **P2** | Navigation, Shell Chrome, Responsive Sizing & Popover Hygiene | **DONE** | P1 DONE | Streamline `IntelligenceHeaderBar`, `TopAnalyticalNavMenu`, sub-tabs, popover Escape/outside-click/collision handling, font scaling without CSS `zoom` |
-| **P3** | Birth Chart Integration, Dual Provenance & Kundli Analytical Overlays | **PENDING** | P2 DONE | Full `ChartViewer` suite inside CI (dedicated pages + all-in-one-page Vargas), reusable North/South Indian Kundli (`KundliSvg`) analytical overlays, dual provenance disclosure (`Whole-Sign` vs `Sripati` vs `Placidus`, `OAR-10` node convention, `preview-prof-2` parity) |
-| **P4** | Bento Overview & Planetary Intelligence Showcase (`Saturn` Benchmark) | **PENDING** | P3 DONE | Apply 5-pillar bento visual constitution across `OverviewWorkspace` & `PlanetaryIntelligenceWorkspace` (`image_05f10291.png`, `image_ad6d517e.png`, `image_97b4057b.png`) |
-| **P5** | Shared Chart Primitives & Interactive Feedback Polish | **PENDING** | P4 DONE | Upgrade `MultiaxisRadarChart`, `RankedBenchmarkStrip`, `DiscreteHeatMatrix`, `AnalyticalDataGrid`, `DualChannelComparator`, `MultiClockSwimlane`, `DependencyFlowView` with restrained transitions & tooltips |
-| **Gate** | **Owner Review Gate (Required Before P6)** | **NOT_STARTED** | P1–P5 verified | Owner inspection of P1–P5 before upgrading remaining workspaces |
-| **P6A** | Ascendant, Houses, Signs & Nakshatras Workspaces | **PENDING** | Owner Review Gate | Kundli House 1 / 12-Bhava overlays, Sandhi/Gandanta arc polish, bento cards |
-| **P6B** | Yogas & Doshas, Functional, Structural & Relational Workspaces | **PENDING** | P6A DONE | Replace abstract/flat widgets with astrologer-legible Vedic views & Kundli ties |
+| **P3** | Birth Chart Integration, Dual Provenance & Kundli Analytical Overlays | **DONE** | P2 DONE | Extracted `KundliChartCanvas.tsx`, extended `ChartViewer.tsx` with optional controlled props, added `PREVIEW_PRIYA_CHART_JSON` (`preview-prof-2`), cached per-profile `chart_json` & `chartStyle` + `ChartProvenanceAudit` in `IntelligenceContext`, created `BirthChartFullView.tsx`, and wired CI Header modal, Overview sub-view, Divisional Single/All-16 views, and Chat `EmbeddedChartExplorer` `Birth Chart` tab |
+| **P4** | Traditional Chart Analytical Visualisation & Overlay System | **DONE** | P3 DONE | Extended `KundliChartCanvas.tsx` (100% backward-compatible overlay layers), created `kundliOverlayAdapter.ts` & `AnalyticalKundliPanel.tsx` (`Standard` + 10 authorized analytical lenses, North/South sync, `houseFrame` shift awareness, hover/click inspection, paired `D1 ↔ D9/D10`) |
+| **P5** | Five Representative Flagship Design Benchmarks | **DONE** | P4 DONE | Upgraded Overview, Saturn/Planetary Intelligence, Timing Intelligence, Multi-Panel Workstation & Integrated Birth Chart / Explorer benchmarks embedding `AnalyticalKundliPanel` & `SlidingSegmentedControl` |
+| **Gate** | **Owner Review Gate (Required Before P6)** | **APPROVED** | P1–P5 verified | Owner authorized **P6A — Pillar Propagation Batch 1 (Structural Core)** |
+| **P6A** | Batch 1 — Structural Core (Ascendant, Houses & Divisional) | **DONE** | Owner Review Gate | Upgraded `AscendantIntelligenceWorkspace`, `HouseIntelligenceWorkspace`, `DivisionalIntelligenceWorkspace`, plus bidirectional house sync in `AnalyticalKundliPanel` (`SignsNakshatrasWorkspace` carried into `P6B` per Batch 1 scope) |
+| **P6B** | Batch 2 — Signs/Nakshatras, Yogas & Doshas, Functional, Structural & Relational | **PENDING** | P6A DONE | Upgrade remaining structural/relational/yoga/signs workspaces (`SignsNakshatrasWorkspace`, `YogaDoshaWorkspace`, `FunctionalIntelligenceWorkspace`, `StructuralRelationalWorkspace`) |
 | **P6C** | Timing, Life Domains, Evidence, Comparison & Workstation Views | **PENDING** | P6B DONE | Wealth Matrix bento pattern (`image_6344df6d.png`), Dasha timelines, PAR ledger, compare & workstation |
 | **P7** | End-to-End Verification, Data Coverage Audit & Mobile Sign-Off | **PENDING** | P6C DONE | Confirm zero data-point loss (`Before` vs `After`), `tsc --noEmit`, `vite build`, 375px–1440px Playwright audit |
 
@@ -250,4 +250,176 @@ Verified directly from `intelligenceTypes.ts` and every workspace file under `co
 ### 10.4 P2 Verification Summary
 - **Static Type Check (`npm run lint` / `tsc --noEmit`):** **PASSED** (0 errors).
 - **Production Build (`npm run build` / `vite build`):** **PASSED** (`2945` modules built cleanly).
-- **Next Phase:** **P3 — Birth Chart Integration, Dual Provenance & Kundli Analytical Overlays** (awaiting explicit next-phase prompt).
+- **Next Phase:** **P3 — Birth Chart Integration, Dual Provenance & Kundli Analytical Overlays**.
+
+---
+
+## 11. Phase P3 Execution Log — Complete Original Birth Chart Integration
+
+### 11.1 Shared Engine Extraction & Controlled Compatibility
+- **Extracted `/components/app/KundliChartCanvas.tsx`:**
+  - Cleanly extracted `KundliSvg` (North Indian diamond and South Indian 4×4 Rashi grid) alongside `KUNDLI_PLANET_CODE`, `KUNDLI_SIGN_NAMES_SHORT`, `NORTH_HOUSE_POSITIONS`, and `SOUTH_SIGN_CELLS`.
+  - Added inert-by-default analytical hooks (`selectedHouse`, `selectedPlanet`, `onHouseClick`, `onPlanetClick`, `className`) for downstream CI overlays (`P4`/`P6A`) while preserving identical rendering when omitted.
+- **Extended `/components/app/ChartViewer.tsx`:**
+  - Aliased `const KundliSvg = KundliChartCanvas` so `ProfileManager.tsx` behavior and visuals remain 100% unchanged.
+  - Added optional controlled/deep-link props: `controlledChartStyle?: 'north' | 'south'`, `onChartStyleChange`, `initialVargaCode?: string` (including `'ALL'` → Shodashvarga grid), and `externalKey?: string` (cleanly resets profile-local Dasha expansion and export error state on profile switch).
+
+### 11.2 Preview Parity, Context Bridge & Provenance Disclosure
+- **Added `preview-prof-2` (Priya Sharma) Birth Chart Fixture (`/components/app/intelligence/intelligencePreviewFixture.ts`):**
+  - Constructed Taurus-Lagna `PREVIEW_PRIYA_CHART_JSON` (computed Vargas via `computeAllVargasFromPlanets`, KP cusps/significators, Jaimini, Ashtakavarga totaling 345 bindus matching SAV, Vimshottari `Venus -> Moon -> Mars`, Shadbala, Panchang, Conditions, Yogas, Lal Kitab) and exported `getPreviewChartJson(profileId)`.
+- **Extended `/components/app/intelligence/IntelligenceContext.tsx`:**
+  - Persisted synchronized `chartStyle` (`cc_ci_chart_style_v1`) across all CI Birth Chart views and modal headers.
+  - Added lazy per-profile `chart_json` cache (`chartCacheRef` + in-flight deduplication via `inFlightChartRef`) reading `/api/profiles/:id` in auth mode and `getPreviewChartJson(activeProfileId)` + `PREVIEW_DAILY_TRANSITS` in preview mode, with cache invalidation on `refreshSnapshot()` and `updateCachedDossier()`.
+  - Implemented `ChartProvenanceAudit` (`chartProvenance`) disclosing Ayanamsha, `Mean Node (OAR-10 default)` vs `True Node` (including implicit marker when `'unspecified'`), active CI house frame (`Whole-Sign`, `Sripati Bhava`, `KP Placidus`) caveat against sign-based Kundli, legacy `chart_json.shadbala` vs Local V2 Canonical Strength distinction, and cross-checked Lagna/timestamp mismatch warnings.
+- **Created `/components/app/intelligence/BirthChartFullView.tsx`:**
+  - Handles stale-chart guard on profile switches, loading skeletons, retryable errors, unactivated-profile guidance linking to `/app/profiles`, factual Provenance Disclosure Strip, and synchronized `<ChartViewer />`.
+
+### 11.3 Four Coordinated Birth Chart Entry Points
+1. **CI Header Quick-Access Modal (`IntelligenceHeaderBar.tsx` + `ChartIntelligenceWorkspace.tsx`):** Added `"Birth Chart"` button opening an accessible full-canvas dialog (`role="dialog"`, `aria-modal="true"`, `w-[96vw] max-w-[1380px] max-h-[90dvh]`, Escape & backdrop close, synchronized North/South toggle, active profile birth metadata).
+2. **Chart Overview (`views/OverviewWorkspace.tsx`):** Added `SlidingSegmentedControl` switching between `Analytical Synthesis` (all 4 bands preserved) and `Full Birth Chart (D1–D60)`.
+3. **Divisional Intelligence (`views/DivisionalIntelligenceWorkspace.tsx`):** Added `SlidingSegmentedControl` switching across `CI Matrix` (preserved with CF05/Vimshopaka/Shodashvarga availability), `Single & Paired Charts` (`initialVedicTab="chart"`, `initialVargaCode="D9"`), and `All 16 Charts (Shodashvarga)` (`initialVedicTab="vargas"`, `initialVargaCode="ALL"`).
+4. **Chat Embedded Explorer (`EmbeddedChartExplorer.tsx`):** Added `Birth Chart` tab right after `Overview` rendering `<BirthChartFullView initialVedicTab="chart" compactHeader />`.
+
+### 11.4 P3 Verification Summary
+- **Hygiene Check (`components/app/intelligence/`):** `grep -rnE "transition-all|JetBrains|monospace|zoom:|#1F2229|#292D36" components/app/intelligence/` returned **0 matches**.
+- **Static Type Check (`npm run lint` / `tsc --noEmit`):** **PASSED** (0 errors).
+- **Production Build (`npm run build` / `vite build`):** **PASSED** (compiled cleanly).
+- **Next Phase:** **P4 — Traditional Chart Analytical Visualisation & Overlay System** (stopped after P3 per phase gate).
+
+---
+
+## 12. Phase P4 Execution Log — Traditional Chart Analytical Visualisation & Overlay System
+
+### 12.1 Extended Canvas & New Analytical Overlay Modules
+1. **Extended `/components/app/KundliChartCanvas.tsx` (Strict Backward Compatibility):**
+   - Preserves the exact legacy SVG code path whenever `overlay` is omitted (`ProfileManager.tsx` and standalone `ChartViewer` Birth Chart rendering remain 100% unchanged).
+   - Added optional `KundliOverlayConfig` (`houseOverlays`, `planetOverlays`, `arcs`, `transitsByHouse`, `transitsBySign`, `hoveredHouse`, `hoveredPlanet`, `onHouseHover`, `onPlanetHover`), `maxWidthClass`, and `hideHeader`.
+   - Renders clean layered SVG geometry: heat/focus polygon washes -> traditional North/South grid -> quadratic Bezier directional `<path>` arcs curved toward chart center `(200, 200)` with unique per-instance `<marker>` arrowheads -> non-overlapping corner tags (`NORTH_HOUSE_TAG_POSITIONS` / South top-right) -> multi-row wrapped planet tokens with semantic condition dots & concise badges -> muted brass sky transit markers.
+2. **Created `/components/app/intelligence/kundliOverlayAdapter.ts`:**
+   - Pure deterministic adapter transforming authorized CI slices + `chartJson` + `resolveCompleteVargas` + `chartDailyTransits` into `Standard` + **10 Authorized Analytical Lenses** with zero invented composite scores, zero synthetic weights, and explicit `∅ N/A` isolation for Rahu/Ketu Shadbala.
+3. **Created `/components/app/intelligence/AnalyticalKundliPanel.tsx`:**
+   - Synchronizes with `IntelligenceContext` (`chartStyle` North/South toggle, `houseFrame` Whole-Sign / Sripati / KP Placidus shift tracking, lazy `loadChartJson()` and per-lens `loadSlice()`, `AvailabilityStateBadge` partial/retry states, `onInspectEntity` / `openInspector`).
+   - Supports responsive desktop button bar + mobile `FloatingPopover` lens switcher, touch-friendly 9-Graha quick-focus selector, Yoga/Dosha picker, `TactileSwitch` transit overlay toggle, synchronized `D1 ↔ D9/D10` hover, and live contextual inspector strip.
+
+### 12.2 Lens-to-Authorized-Dataset Mapping Table
+
+| Mode / Lens ID | Label | Authorized Slice / Data Sources Used | Visual Encoding & Epistemic Safeguard |
+|---|---|---|---|
+| `standard` | Standard Natal Kundli | `chartJson`, `planets`, `houses` | D1/active-frame placements; flags Sripati/KP frame shifts (`←D1#`) without mutating signs |
+| `planetary-health` | Planetary Health & Nodal Axis | `planets` (`phiDimensions` PH-D01..05, `competingInfluences`, `lunarNodes` NC-D01..07) | Shows `+S/−C` channel balance without single health score collapse; isolates Rahu/Ketu (`7D*`) |
+| `planetary-capacity` | Planetary Capacity (Shadbala) | `planets` (`shadbala.bphsUncappedRatio`, `totalRupas`), fallback `chartJson.shadbala` | Uncapped BPHS ratios (`1.73×`); Rahu/Ketu strictly show `∅` (`N/A in classical Shadbala`) |
+| `planetary-authority` | Dignity & Essential Condition | `planets` (`positions.d1Dignity`, `isVargottama`, `isGandanta`, `operating.isCombust`, `functionalOrientation.isYogakaraka`) | Concise status badges (`Ex`, `Mt`, `Own`, `Yk`, `Vg`, `Deb`, `C`, `Gd`) + full inspector list |
+| `house-strength` | House Strength & SAV Bindus | `houses` (`savBindus`, `bhavabalaRupas`, `bhavabalaVirupas`, `bhaveshaSubject`), fallback `chartJson.ashtakavarga` | SAV bindu shading (`≥30` Emerald, `26–29` Brass, `≤25` Terracotta) + corner bindu count |
+| `lordship-kendra` | Lordship & Kendra / Trikona | `houses` (`bhaveshaSubject`), `planets` (`functionalOrientation.governedHouses`, `houseFootprint.governedHouses`) | Kendra (`K`), Trikona (`T`), House 1 deduplicated (`K·T`); directional arcs from placed house → ruled houses |
+| `aspects` | Graha Drishti Sightlines | `planets` (`relationalSummary.grahaDrishtiEdges`, `houseFootprint.aspectedHouses`) | Solid `7th` opposition + dashed Brass special Drishti arcs (`Ma 4/8`, `Ju 5/9`, `Sa 3/10`, `Ra/Ke 5/9`) |
+| `dispositors` | Dispositor Chains & Exchanges | `dispositors` (`d1Dispositor.subjectDependencies`, `selfDispositedEntities`, `inParivartana`, `isInCycle`) | Directional Rashi dispositor arcs; isolates chain paths, self-disposited sinks (`Self`), and cycles (`Par`/`Cyc`) |
+| `yogas-doshas` | Yoga & Dosha Spotlight | `yogas_doshas` (`yogas[]`, `doshas[]`, `participants[]`, `qualificationState`) | Spotlights selected Yoga (Emerald) or Dosha (Terracotta) participants & houses; zero Yoga−Dosha subtraction |
+| `divisional-reinforcement` | Divisional Reinforcement (`D1 ↔ D9/D10`) | `vargas` (`d1VsD9Comparisons`, `divisions`), `resolveCompleteVargas(chartJson)` | Side-by-side paired Whole-Sign `D1` + `D9`/`D10` with `Vg` (Vargottama), `Pk` (Pushkara), & synchronized planet hover |
+| `timing-transit` | Active Periods & Gochar Transits | `temporal` (`activeStack`, `t02Periods`, `t03Transits.transitBodiesAtTarget`), fallback `chartJson.vimshottari` & `chartDailyTransits` | Tags active `MD`, `AD`, `PD` lords on natal D1 + optional toggleable `↗` sky Gochar markers |
+
+### 12.3 P4 Verification Summary
+- **Hygiene Check (`KundliChartCanvas.tsx`, `kundliOverlayAdapter.ts`, `AnalyticalKundliPanel.tsx`):** `0` occurrences of `transition-all`, `JetBrains`, `monospace`, `zoom:`, `#1F2229`, `#292D36`, or `border-l-4`.
+- **Static Type Check (`npm run lint` / `tsc --noEmit` & `lint_applet`):** **PASSED** (0 errors).
+- **Production Build (`npm run build` / `vite build` & `compile_applet`):** **PASSED**.
+- **Next Phase:** **P5 — Five Representative Flagship Design Benchmarks** (stopped cleanly after P4 per phase gate).
+
+---
+
+## 13. Phase P5 Execution & Benchmark Data Coverage Audit
+
+### 13.1 Five Flagship Benchmarks Upgraded (Strict Scope Enforcement)
+Zero edits were made to the remaining 11 pillars (`Ascendant`, `House`, `StructuralRelational`, `YogaDosha`, `LifeDomains`, `SignsNakshatras`, `Functional`, `Evidence`, `Workbench`, `Lab`), `Chat` (beyond `EmbeddedChartExplorer.tsx`), `Reports`, `Landing`, `Admin`, standalone `ProfileManager.tsx`, or backend calculations.
+
+1. **Benchmark 1 — Chart Intelligence Overview (`/components/app/intelligence/views/OverviewWorkspace.tsx`):**
+   - Replaced Band 1 `#41372E`/`#4E4237` surface with Warm Obsidian (`from-[#25221E] to-[#2F2B26]`) Observational Anchor (`Lagna` sign/DMS/Nakshatra/Pada/Lagnesh, `Sun`, `Moon`, active `MD/AD/PD` progress, 4 KPI strips) paired in a responsive split hero alongside `<AnalyticalKundliPanel initialLens="standard" compact title="Interactive D1 Kundli & Lenses" onInspectEntity={onInspectEntity} />`.
+   - Kept `SlidingSegmentedControl` switching `Analytical Synthesis` vs `Full Birth Chart (D1–D60)` (`BirthChartFullView`), tightened Bands 2–4 spacing (`rounded-3xl`), removed duplicated `tabular-nums`, normalized typography with `.ci-num`, and preserved 100% of fields (`rankedCapacityItems` + `excludedTray` for Rahu/Ketu, `GovernanceLordshipMap` + Peak/Lowest SAV, `9×12 DiscreteHeatMatrix`, 3-column Structural Balance Strip, `rankedDiscoveries`, and Lab Mode controls).
+
+2. **Benchmark 2 — Planetary Intelligence & Saturn Showcase (`/components/app/intelligence/PlanetaryIntelligenceWorkspace.tsx`):**
+   - Upgraded top jump navigation to `SlidingSegmentedControl`, compacted the 9-Graha selector rail into a responsive horizontal strip (`All 9 Matrix` + `Sun..Ketu` with dignity dots & BPHS ratios), and unified the Observatory Hero (`from-[#25221E] to-[#2F2B26]`) where `saturn-banner.jpg` renders **exclusively** for Saturn (`isSaturn && !saturnImgFailed`) while the other 8 Grahas render clean astronomical SVG geometry (zero image duplication).
+   - Paired the hero with a tight **2×3 `[Planet] at a Glance` bento card** bound strictly to authorized fields (`BPHS Capacity` / `∅ N/A (Chaya)` for Rahu/Ketu, `D1 Dignity & D9`, `Placement & Sub`, `BAV & Dispositor`, `Operating State`, `Governed & Delivery`).
+   - Added connected `SlidingSegmentedControl` (`card-pill`) directly beneath the hero switching `Overview` (default!), `5D Health & Radar`, `Aspects & Lordship`, `Divisional`, and `Operating & Trace`.
+   - Designed the Bento **Overview** tab with thick horizontal `5D PHI` / `7D NCI` bars + `.ci-num`, factual key-value `Dignity, Coordinates & Lordship` `<dl>`, embedded `<AnalyticalKundliPanel initialLens="aspects" defaultSelectedPlanet={activeRow.name} compact />`, `Dispositor Chain & Dependencies`, `Divisional Standing & Vimshopaka`, and collapsible `BentoAccordion` drawers for 6-Fold Shadbala Virupas & `ModificationLedgerView`.
+   - Preserved 100% of deep tabs (`5D Health & Radar`, `Aspects & Lordship`, `Divisional`, `Operating & Trace`), `All 9 Matrix` (`AnalyticalDataGrid`), `buildLabPlanetColumns`, `MultiaxisRadarChart` overlays (`max +2` planets), `RankedBenchmarkStrip`, `CapacityIntegrityScatterplot`, Authority (`10D PAI`), and Vulnerabilities & Resilience views.
+
+3. **Benchmark 3 — Timing Intelligence (`/components/app/intelligence/views/TimingIntelligenceWorkspace.tsx`):**
+   - Upgraded `TIMING_TABS` nav, `carFilter` (`All | Active | Dormant`), and `timeHorizonPreset` (`Reference Date | Next 1 Year | Next 5 Years | Full Mahadasha`) onto `SlidingSegmentedControl`.
+   - Paired `<MultiClockSwimlane />` side-by-side with `<AnalyticalKundliPanel initialLens="timing-transit" compact title="Active Timing & Gochar Sky Map" onInspectEntity={onInspectEntity} />` in a responsive 2-column bento inside `TemporalConvergenceArchetype`.
+   - Preserved 100% of T01–T08 projections, year-length convention selector (`365.2425` / `360` / `365.25`), `Acquire Live Transits` button, Transit Positions Grid, BAV/SAV bindings, 4-Layer Alignment, ELPR, MCCC/LOMO/LOCO, EPR/APR, `W_core`/`W_envelope`, and live T08 Historical Anchor + immutable Prospective PAR ledger routes.
+
+4. **Benchmark 4 — Multi-Panel Workstation (`/components/app/intelligence/WorkstationCanvas.tsx` & `/components/app/intelligence/PanelShellCard.tsx`):**
+   - Added synchronized `North | South` `SlidingSegmentedControl` in `WorkstationCanvas.tsx` toolbar bound to `chartStyle` / `setChartStyle` and unified Warm Obsidian `#25221E` buttons + `rounded-3xl` surfaces (eliminating `#41372E` and static pill clutter).
+   - Refactored both custom dropdown menus (`menuOpen` Panel Type Selector and `entityPickerOpen` Dynamic/Fixed Entity Binding Picker) in `PanelShellCard.tsx` onto `<FloatingPopover>` for automatic Escape-key closure, outside-click dismissal, and viewport collision clamping.
+
+5. **Benchmark 5 — Integrated Birth Chart & Analytical Exploration (`/components/app/intelligence/BirthChartFullView.tsx` & `/components/app/intelligence/EmbeddedChartExplorer.tsx`):**
+   - Added synchronized top `North | South` `SlidingSegmentedControl` and `rounded-3xl` polish to `BirthChartFullView.tsx`.
+   - Upgraded `EmbeddedChartExplorer.tsx` house frame controls and 9 section tabs onto `SlidingSegmentedControl`, and added a `10-Lens Analytical Kundli | Full Birth Chart (D1–D60)` toggle inside the `Birth Chart` tab so Chat citations open directly into either the interactive 10-lens Kundli overlay or the full D1–D60 Birth Chart.
+
+---
+
+### 13.2 Before-vs-After Data Coverage Audit (Section 6 Benchmarks)
+
+| Benchmark Area | Section 6 `Before` Data Requirements | `After` Verification Status | Epistemic & Zero-Fabrication Guard |
+|---|---|---|---|
+| **Overview (`OverviewWorkspace.tsx`)** | Lagna DMS/Nakshatra/Pada/Lagnesh, Sun, Moon, active MD/AD/PD progress, 4 KPI strips, `RankedBenchmarkStrip` + `Rahu/Ketu` excluded tray, `GovernanceLordshipMap` + Peak/Lowest SAV, `9×12 DiscreteHeatMatrix`, Balance Strip (Elements, Modalities, Hemispheres/Sect, Robustness), `rankedDiscoveries`, Full Birth Chart switcher | **100% Preserved + Enriched** w/ embedded `AnalyticalKundliPanel` | Zero composite strength/index invented; Rahu/Ketu isolated from BPHS ratio bar |
+| **Planetary (`PlanetaryIntelligenceWorkspace.tsx`)** | 9-Graha selector + Pin Compare (`max 3`), `RankedBenchmarkStrip`, Saturn hero (`saturn-banner.jpg` Saturn-only), `CapacityIntegrityScatterplot`, `5D PHI` (`PH-D01..05`) & `7D NCI` (`NC-D01..07`) radars + overlays, `VectorAxisStrip`, `DualChannelComparator`, 6-Fold Shadbala Virupas + Ishta/Kashta, Conditions/Avasthas, Master 9-Graha `AnalyticalDataGrid`, Authority `PAI_AUTH_A01`/`A02`, Vulnerabilities, Lab `PHI_C3`/`C5` & `OAR` pins | **100% Preserved + Re-architected** into bento Overview + connected tabs + embedded `AnalyticalKundliPanel` | Zero invented `"Overall Strength"` or fake divisional 0–100 bars; Rahu/Ketu strictly display `∅ N/A (Chaya)` for Shadbala/BAV |
+| **Timing (`TimingIntelligenceWorkspace.tsx`)** | `T01–T03` active MD/AD/PD stack, Year-length convention selector, `MultiClockSwimlane`, `Acquire Live Transits` CTA, Transit Positions Grid + SAV bindus, `T04–T05` Period Lord deliverability & config activation, `T06–T07` Convergence & Windows + ELPR/MCCC/EPR/APR, `T08` Anchor & Prospective PAR Ledger | **100% Preserved + Enriched** w/ paired `AnalyticalKundliPanel` (`timing-transit` lens) | Non-predictive epistemic note & confidence intervals untouched |
+| **Workstation (`WorkstationCanvas.tsx` + `PanelShellCard.tsx`)** | Up to 20 saved account layouts, presets, grid add/remove/resize/reorder, panel type picker, dynamic/fixed entity binding, `Reset to Default`, `Compare`, `Saved` controls | **100% Preserved + Upgraded** (`North/South` sync toggle + `FloatingPopover` collision/Escape safety) | Preserves all existing panel renderers & snapshot bindings |
+| **Birth Chart & Explorer (`BirthChartFullView.tsx` + `EmbeddedChartExplorer.tsx`)** | Provenance Disclosure Strip, full `ChartViewer` (`D1–D60`, `ALL` Shodashvarga, KP, Dashas, Jaimini, Shadbala, Lal Kitab, PDF/JSON/TXT exports), Chat explorer tabs + `Ask Cosmic Council` handoff | **100% Preserved + Upgraded** (`North/South` `SlidingSegmentedControl` + 10-Lens Kundli vs Full D1–D60 toggle in Chat Explorer) | Explicit Ayanamsha, OAR-10 Mean/True Node, House Frame & Legacy-vs-V2 Shadbala disclosure intact |
+
+---
+
+### 13.3 Phase P5 Verification & Owner Review Gate Status
+- **Global CI + Kundli Hygiene Grep (`components/app/intelligence/` & `KundliChartCanvas.tsx`):** `0` remaining matches for `transition-all`, `JetBrains`, `monospace`, `zoom:`, `#1F2229`, or `#292D36`.
+- **Single-Asset Guard (`saturn-banner.jpg`):** Exactly 1 reference (`PlanetaryIntelligenceWorkspace.tsx:1175`), strictly gated by `isSaturn && !saturnImgFailed`.
+- **Static Type Check (`lint_applet` / `tsc --noEmit`):** **PASSED** (0 errors).
+- **Production Bundle (`compile_applet` / `vite build`):** **PASSED** (`Build succeeded - the applet is compiled`).
+- **Live Browser Render Check:** Not executed in this sandbox (`chromium` / `google-chrome` / `playwright` not installed; only Node/npx present). Code-level compilation, TypeScript check, static hygiene, and reference alignment verified directly.
+- **Owner Review Gate:** **APPROVED** (authorized via Phase P6A prompt; P6A executed cleanly with hard stop prior to P6B).
+
+---
+
+## 14. Phase P6A Execution & Batch 1 Data Coverage Audit
+
+### 14.1 Batch 1 Structural Core Upgrades (Strict Scope Enforcement)
+Zero edits were made to P6B/P6C workspaces (`SignsNakshatrasWorkspace`, `YogaDoshaWorkspace`, `FunctionalIntelligenceWorkspace`, `StructuralRelationalWorkspace`, `LifeDomainsWorkspace`, `EvidenceReliabilityWorkspace`, `AnalyticalWorkbenchWorkspace`, `lab/*`), `Chat`, `Reports`, `Landing`, `Admin`, `ProfileManager.tsx`, or backend calculations.
+
+1. **Bidirectional Kundli House Selection Sync (`/components/app/intelligence/AnalyticalKundliPanel.tsx`):**
+   - Added a `useEffect` synchronizing `defaultSelectedHouse` prop updates into internal `selectedHouse` state and refined `handleHouseClick` so parent-controlled `onSelectHouse` directly selects any clicked North/South Indian Kundli house without inadvertently toggling to `null`.
+
+2. **Ascendant Intelligence (`/components/app/intelligence/views/AscendantIntelligenceWorkspace.tsx`):**
+   - Replaced the oversized full-width dark banner with `heroAndGlanceBento`: a compact **Warm Obsidian (`from-[#25221E] to-[#2F2B26]`) Observatory Hero** (`Lagna` sign/DMS/Nakshatra/Pada, Star Lord, `Lagnesh` sign/house/BPHS ratio, element/modality/direction/variegated notes) paired beside a structured **2×3 `Ascendant at a Glance` KPI bento card** (`Lagna Degree & Nakshatra`, `Lagnesh & BPHS Ratio`, `D1 vs D9 Alignment`, `Bhava Frame Margin`, `8D AHI Balance`, `Lab Diagnostics`).
+   - Replaced flat box-and-arrow `DependencyFlowView` from primary slots in both `ascendant-profile` and `kendra-trikona-architecture` with `<AnalyticalKundliPanel initialLens="lordship-kendra" ... />` (showing Kendra `1,4,7,10`, Trikona `1,5,9`, House 1 single-count `K·T (1×)` deduplication per **AHL08**, Lagnesh placement, and lordship arcs) paired alongside clickable H1–H10 pillar selectors; tucked `DependencyFlowView` inside a collapsible `<BentoAccordion>` so zero architectural topology data was removed.
+   - Upgraded the **Threefold Ascendant Triad** (`sun-moon-ascendant-comparison`) onto `SlidingSegmentedControl` (`Udaya Lagna | Chandra Lagna | Surya Lagna`, `activeTriadRef`), strictly preserving **AHL10 isolation** (no composite averaging or vote-summing across references).
+   - Converted `lagnesh-analysis` and `ascendant-health` onto Warm Obsidian + `.ci-num` styling while keeping the independent **8D AHI** radar (`MultiaxisRadarChart`), non-collapsed `VectorAxisStrip`, `DualChannelComparator`, Bhava-1 vs Lagnesh dual-frame cards (`d1`, `sripati`, `kp`), `LabAscendantOverlayStrip`, `AHI Preset A/B`, and `OAR-09` Lagnesh Shadbala gating disclosures intact.
+
+3. **House Intelligence (`/components/app/intelligence/views/HouseIntelligenceWorkspace.tsx`):**
+   - Added `renderInteractiveKundliHouseBento` across `house-overview`, `house-lord-analysis`, and `house-by-house-explorer`, pairing `<AnalyticalKundliPanel initialLens="house-strength" defaultSelectedHouse={activeHNum} onSelectHouse={(hn) => handleSelectHouse(hn, ...)} />` beside an interactive 12-house grid & live Bhava telemetry card (`Bhavesha`, `SAV Bindus`, `Bhavabala Virupas & Rank`, occupants, frame shifts) so clicking any North/South Kundli house updates the entire workspace bidirectionally.
+   - Upgraded `FRAME_OPTIONS` (`Whole-Sign | Sripati | KP Placidus`), `overviewViewMode`, and `explorerTab` onto `SlidingSegmentedControl`; standardized the House Inspection Tearsheet onto Warm Obsidian (`from-[#25221E] to-[#2F2B26]`) and `.ci-num`.
+   - Preserved 100% of fields: 6-component Bhavabala Virupas bars, `RankedBenchmarkStrip`, `AnalyticalDataGrid`, `CapacityIntegrityScatterplot`, `DiscreteHeatMatrix`, `ModificationLedgerView`, `activeHouseDomains`, `renderFrameShiftExplorer()`, Watchpoints filters, and Lab columns (`HS_NON_OVERLAP_352540`, `HS_COMB_6040`, `OAR-02/03/05/06/07`).
+
+4. **Divisional Intelligence (`/components/app/intelligence/views/DivisionalIntelligenceWorkspace.tsx`):**
+   - Refined the top `SlidingSegmentedControl` to **`CI Varga Convergence` | `Side-by-Side Vargas (D1–D60)` | `All 16 Charts (Shodashvarga)`**, plus Warm Obsidian Observatory header (`from-[#25221E] to-[#2F2B26]`), `shiftFilter` (`dark-obsidian`), and multi-scheme Vimshopaka selector (`oat-bar`).
+   - Embedded `<AnalyticalKundliPanel initialLens="divisional-reinforcement" />` (paired `D1 ↔ D9/D10` with `Vg`, `Pk`, and synchronized hover) in both `CI Varga Convergence` (`divisional-overview` / `d1-d9-comparison` / `divisional-matrix`) and `CF05 Cross-Divisional Conflict & Reinforcement` (`reinforcement-contradictions`).
+   - Preserved 100% of Varga Summary metrics, 9×D1–D16+ `DiscreteHeatMatrix`, D1 vs D9 dignity alignment table, Shodashvarga dignity distributions, Vimshopaka Bala percentages (with Rahu/Ketu `N/A`), and CF05 ledger.
+
+---
+
+### 14.2 Before-vs-After Data Coverage Audit (Batch 1 Pillars)
+
+| Pillar | Section 6 `Before` Data Requirements | `After` P6A Status | Epistemic & Zero-Fabrication Guard |
+|---|---|---|---|
+| **Ascendant (`AscendantIntelligenceWorkspace.tsx`)** | Lagna sign/degree/DMS/Nakshatra/Pada/Star Lord, Lagnesh sign/house/ratio, element/modality/direction/variegated notes, 8D AHI Radar & `VectorAxisStrip`, D1 vs D9 alignment, Benefic Protection vs Affliction (`DualChannelComparator`), Bhava-1 vs Lagnesh dual-frame (`d1`/`sripati`/`kp`), Kendra-Trikona dependency topology, Threefold Triad (`Udaya`/`Chandra`/`Surya`), Lab `AHI Preset A/B` & `OAR-09` | **100% Preserved + Enriched** w/ `heroAndGlanceBento`, embedded `AnalyticalKundliPanel` (`lordship-kendra`), collapsible `BentoAccordion` topology, & `SlidingSegmentedControl` Triad | Independent 8D AHI axes preserved; **AHL08** House 1 `K·T (1×)` deduplication preserved; **AHL10** zero triad averaging preserved |
+| **Houses (`HouseIntelligenceWorkspace.tsx`)** | 12-House Selector + Watchpoints/Frame-Shift filters, House Tearsheet (`Sign`, `Bhavesha` ratio, `SAV`, `Bhavabala Virupas`, 6-component bars, occupants, aspects, modifications), 3-Frame Comparator (`Whole-Sign`/`Sripati`/`KP Placidus` + cusp DMS/Sub-Lord + margins), 12-House `AnalyticalDataGrid`, `RankedBenchmarkStrip`, `CapacityIntegrityScatterplot`, `DiscreteHeatMatrix`, `activeHouseDomains`, Lab `HS_*` & `OAR-*` pins | **100% Preserved + Enriched** w/ bidirectional `AnalyticalKundliPanel` (`house-strength`) + 12-house interactive bento & `SlidingSegmentedControl` controls | Zero synthetic aggregate house score; Whole-Sign vs Sripati/KP frame shift attribution explicitly tagged |
+| **Divisional (`DivisionalIntelligenceWorkspace.tsx`)** | Varga Summary strip (`Vargottama`, `Pushkara Navamsa`, `D1→D9 Elevation`/`Erosion`), 9×D1–D16+ `DiscreteHeatMatrix`, D1 vs D9 Structural Alignment & Dignity Shift table, multi-scheme `Vimshopaka Bala %`, `CF05` Cross-Divisional Conflicts/Reinforcements, Single & Paired D1–D60 Birth Charts, All 16 Charts Shodashvarga | **100% Preserved + Enriched** w/ embedded `AnalyticalKundliPanel` (`divisional-reinforcement` paired `D1 ↔ D9/D10`) & refined `SlidingSegmentedControl` views | Rahu/Ketu Vimshopaka `N/A` isolation & zero synthetic divisional percentages preserved |
+
+---
+
+### 14.3 Phase P6A Verification Summary & Hard Stop
+- **Hygiene Check (4 P6A-Modified Files):** `grep -rnE "transition-all|JetBrains|monospace|zoom:|#1F2229|#292D36|border-l-4|tabular-nums tabular-nums|#41372E|#4E4237"` returned **0 matches**.
+- **Type Check (`lint_applet` / `tsc --noEmit`):** **PASSED** (0 errors).
+- **Production Bundle (`compile_applet` / `vite build`):** **PASSED** (`Build succeeded - the applet is compiled`).
+- **Live Browser Render Check:** Not executed in this sandbox (`chromium` / `google-chrome` / `playwright` unavailable).
+- **Next Phase:** **P6B — Pillar Propagation Batch 2** (`SignsNakshatrasWorkspace`, `YogaDoshaWorkspace`, `FunctionalIntelligenceWorkspace`, `StructuralRelationalWorkspace`). **HARD STOP ACTIVE — awaiting explicit Owner authorization before beginning P6B.**
+
+
+
