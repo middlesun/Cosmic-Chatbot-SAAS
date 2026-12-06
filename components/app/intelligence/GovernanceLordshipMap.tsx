@@ -148,16 +148,16 @@ const GovernanceLordshipMap: React.FC<GovernanceLordshipMapProps> = ({
       <div className="space-y-3">
         <div className="flex items-center justify-between gap-2 border-b border-[#DED6C8] pb-2.5">
           <div>
-            <h3 className="ci-display text-[17px] font-semibold text-[#302E29]">
+            <h3 className="ci-display text-[17px] font-semibold text-[#3D3830]">
               Structural Governance &amp; Lordship Map
             </h3>
-            <p className="text-[11.5px] text-[#716B60]">
+            <p className="text-[11.5px] text-[#8B8275]">
               Dual-house lordships, Lagnesh anchor &amp; Dusthana ties
             </p>
           </div>
           {headerAction}
         </div>
-        <p className="py-6 text-center text-xs text-[#716B60]">
+        <p className="py-6 text-center text-xs text-[#8B8275]">
           House lordship governance nodes are awaiting planetary orientation projection.
         </p>
       </div>
@@ -169,10 +169,10 @@ const GovernanceLordshipMap: React.FC<GovernanceLordshipMapProps> = ({
       {/* Header */}
       <div className="flex flex-wrap items-start justify-between gap-2 border-b border-[#DED6C8] pb-2.5">
         <div>
-          <h3 className="ci-display text-[17px] font-semibold tracking-tight text-[#302E29]">
+          <h3 className="ci-display text-[17px] font-semibold tracking-tight text-[#3D3830]">
             Structural Governance &amp; Lordship Map
           </h3>
-          <p className="text-[11.5px] text-[#716B60]">
+          <p className="text-[11.5px] text-[#8B8275]">
             Click any planet or house node to trace Bhavesha pathways &amp; Ashtakavarga support
           </p>
         </div>
@@ -193,7 +193,7 @@ const GovernanceLordshipMap: React.FC<GovernanceLordshipMapProps> = ({
             y={12}
             fontSize="9"
             fontWeight="700"
-            fill="#716B60"
+            fill="#8B8275"
             fontFamily="Plus Jakarta Sans, sans-serif"
             letterSpacing="0.06em"
           >
@@ -204,7 +204,7 @@ const GovernanceLordshipMap: React.FC<GovernanceLordshipMapProps> = ({
             y={12}
             fontSize="9"
             fontWeight="700"
-            fill="#716B60"
+            fill="#8B8275"
             fontFamily="Plus Jakarta Sans, sans-serif"
             letterSpacing="0.06em"
           >
@@ -224,11 +224,11 @@ const GovernanceLordshipMap: React.FC<GovernanceLordshipMapProps> = ({
                 (hoveredHouse !== null && hoveredHouse !== hNum);
 
               const stroke = hub.isLagnesh
-                ? '#41372E'
+                ? '#25221E'
                 : hub.isYogakaraka
-                ? '#477D64'
+                ? '#2D6A4F'
                 : isDusthana
-                ? '#A65349'
+                ? '#9E4438'
                 : '#B8965A';
 
               const cx1 = leftX + 68;
@@ -261,14 +261,14 @@ const GovernanceLordshipMap: React.FC<GovernanceLordshipMapProps> = ({
               (hoveredHouse !== null && !hub.governedHouses.includes(hoveredHouse));
 
             const boxStroke = hub.isLagnesh
-              ? '#41372E'
+              ? '#25221E'
               : hub.isYogakaraka
-              ? '#477D64'
+              ? '#2D6A4F'
               : active
               ? '#B8965A'
               : '#DED6C8';
             const boxFill = hub.isLagnesh
-              ? '#41372E'
+              ? '#25221E'
               : active
               ? '#EBE5DA'
               : '#FDFBF7';
@@ -306,7 +306,7 @@ const GovernanceLordshipMap: React.FC<GovernanceLordshipMapProps> = ({
                   y={py - 2}
                   fontSize="11.5"
                   fontWeight="700"
-                  fill={hub.isLagnesh ? '#F4EFE6' : '#302E29'}
+                  fill={hub.isLagnesh ? '#F4EFE6' : '#3D3830'}
                   fontFamily="Plus Jakarta Sans, sans-serif"
                 >
                   {PLANET_GLYPHS[hub.planet] || '●'} {hub.planet}
@@ -315,7 +315,7 @@ const GovernanceLordshipMap: React.FC<GovernanceLordshipMapProps> = ({
                   x={18}
                   y={py + 11}
                   fontSize="9"
-                  fill={hub.isLagnesh ? '#B8965A' : '#716B60'}
+                  fill={hub.isLagnesh ? '#B8965A' : '#8B8275'}
                   fontFamily="Plus Jakarta Sans, sans-serif"
                 >
                   {hub.badge}
@@ -325,7 +325,7 @@ const GovernanceLordshipMap: React.FC<GovernanceLordshipMapProps> = ({
                   cx={leftX}
                   cy={py}
                   r={3.5}
-                  fill={hub.isLagnesh ? '#B8965A' : '#302E29'}
+                  fill={hub.isLagnesh ? '#B8965A' : '#3D3830'}
                   stroke="#FAF7F2"
                   strokeWidth={1.2}
                 />
@@ -344,9 +344,9 @@ const GovernanceLordshipMap: React.FC<GovernanceLordshipMapProps> = ({
               (hoveredPlanet !== null && !house.governors.includes(hoveredPlanet));
 
             const dotFill = house.isDusthana
-              ? '#A65349'
+              ? '#9E4438'
               : house.isKendraTrikona
-              ? '#477D64'
+              ? '#2D6A4F'
               : '#B8965A';
 
             return (
@@ -376,7 +376,7 @@ const GovernanceLordshipMap: React.FC<GovernanceLordshipMapProps> = ({
                   fill={active ? '#EBE5DA' : '#FDFBF7'}
                   stroke={
                     active
-                      ? '#302E29'
+                      ? '#3D3830'
                       : house.isDusthana
                       ? '#C47C6E'
                       : '#DED6C8'
@@ -396,7 +396,7 @@ const GovernanceLordshipMap: React.FC<GovernanceLordshipMapProps> = ({
                   y={hy + 3.5}
                   fontSize="10.5"
                   fontWeight="700"
-                  fill={house.isDusthana ? '#A65349' : '#302E29'}
+                  fill={house.isDusthana ? '#9E4438' : '#3D3830'}
                   fontFamily="Plus Jakarta Sans, sans-serif"
                 >
                   H{house.hNum}
@@ -405,7 +405,7 @@ const GovernanceLordshipMap: React.FC<GovernanceLordshipMapProps> = ({
                   x={rightX + 38}
                   y={hy + 3.2}
                   fontSize="9"
-                  fill="#716B60"
+                  fill="#8B8275"
                   fontFamily="Plus Jakarta Sans, sans-serif"
                 >
                   {house.isDusthana
@@ -423,7 +423,7 @@ const GovernanceLordshipMap: React.FC<GovernanceLordshipMapProps> = ({
                     textAnchor="end"
                     fontSize="9.5"
                     fontWeight="600"
-                    fill={house.sav >= 30 ? '#477D64' : house.sav <= 23 ? '#A65349' : '#5C5449'}
+                    fill={house.sav >= 30 ? '#2D6A4F' : house.sav <= 23 ? '#9E4438' : '#5C5449'}
                     fontFamily="Plus Jakarta Sans, sans-serif"
                   >
                     {house.sav}p
@@ -436,10 +436,10 @@ const GovernanceLordshipMap: React.FC<GovernanceLordshipMapProps> = ({
       </div>
 
       {/* Compact Interactive Legend & Direct Chips */}
-      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#716B60]">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#8B8275]">
         <div className="flex flex-wrap items-center gap-3">
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2 w-4 rounded-sm bg-[#41372E]" />
+            <span className="h-2 w-4 rounded-sm bg-[#25221E]" />
             <span>Lagnesh</span>
           </span>
           <span className="inline-flex items-center gap-1.5">
@@ -447,14 +447,14 @@ const GovernanceLordshipMap: React.FC<GovernanceLordshipMapProps> = ({
             <span>Kendra / Trikona</span>
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-0.5 w-4 border-t-2 border-dashed border-[#A65349]" />
+            <span className="h-0.5 w-4 border-t-2 border-dashed border-[#9E4438]" />
             <span>Dusthana (H6/H8/H12)</span>
           </span>
         </div>
         <button
           type="button"
           onClick={() => onInspectEntity(normalizedHubs[0].entityRef)}
-          className="inline-flex items-center gap-1 font-medium text-[#302E29] hover:text-[#B8965A] cursor-pointer"
+          className="inline-flex items-center gap-1 font-medium text-[#3D3830] hover:text-[#B8965A] cursor-pointer"
         >
           <span>Inspect {normalizedHubs[0].planet}</span>
           <ArrowUpRight className="h-3 w-3" />

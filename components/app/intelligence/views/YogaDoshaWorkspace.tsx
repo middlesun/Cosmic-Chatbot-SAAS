@@ -1,6 +1,16 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowUpRight, CalendarClock, Layers, ShieldAlert } from 'lucide-react';
+import {
+  ArrowUpRight,
+  CalendarClock,
+  ChevronDown,
+  Compass,
+  Layers,
+  LayoutGrid,
+  ShieldAlert,
+  Table2,
+} from 'lucide-react';
 import AnalyticalDataGrid, { type AnalyticalGridColumn } from '../AnalyticalDataGrid';
+import AnalyticalKundliPanel from '../AnalyticalKundliPanel';
 import AvailabilityStateBadge from '../AvailabilityStateBadge';
 import DiscreteHeatMatrix, {
   type HeatMatrixBadge,
@@ -8,6 +18,9 @@ import DiscreteHeatMatrix, {
   type HeatMatrixCell,
 } from '../DiscreteHeatMatrix';
 import { useIntelligence } from '../IntelligenceContext';
+import { CI_SEMANTIC_PILLS } from '../intelligenceDesignTokens';
+import { BentoAccordion } from '../ui/BentoAccordion';
+import { SlidingSegmentedControl } from '../ui/SlidingSegmentedControl';
 import { LabConfigOverlayBadge } from '../lab/LabComparisonColumn';
 import ModificationLedgerView, { type ModificationFlowEntry } from '../ModificationLedgerView';
 import MultiClockSwimlane, {
@@ -137,6 +150,10 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
     'all'
   );
   const [selectedConfigId, setSelectedConfigId] = useState<string>('');
+  const [selectedDoshaId, setSelectedDoshaId] = useState<string>('');
+  const [hoveredConfigId, setHoveredConfigId] = useState<string | null>(null);
+  const [yogaViewMode, setYogaViewMode] = useState<'bento' | 'table'>('bento');
+  const [mobileKundliOpen, setMobileKundliOpen] = useState<boolean>(true);
   const [expandedUnresolvedId, setExpandedUnresolvedId] = useState<string | null>(null);
 
   const isModSlice =
@@ -281,12 +298,12 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
   const nonSubtractionBanner = (
     <div className="border-t border-b border-[#DED6C8] py-2.5 text-xs text-[#5C5449] flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
       <div className="min-w-0 flex-1 leading-relaxed">
-        <strong className="font-semibold text-[#302E29]">
+        <strong className="font-semibold text-[#3D3830]">
           {lab ? 'Strict Non-Subtraction Rule (I01):' : 'Independent Evaluation Rule:'}
         </strong>{' '}
         Yogas and Doshas are evaluated independently using 3-valued logic without cancelling one against the other.
       </div>
-      <span className="whitespace-nowrap shrink-0 font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10.5px] font-semibold text-[#302E29]">
+      <span className="whitespace-nowrap shrink-0 ci-num tabular-nums text-[10.5px] font-semibold text-[#3D3830]">
         Independent Axes · Never Subtracted
       </span>
     </div>
@@ -399,7 +416,7 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
   };
 
   // Helper to convert canonical Doshas directly into ModificationLedgerView entries
-  // Preserving 01 Original Condition -> I05 Cancellation / I06 Independent Support -> 05 Reconciled Residual (#41372E)
+  // Preserving 01 Original Condition -> I05 Cancellation / I06 Independent Support -> 05 Reconciled Residual (Warm Obsidian)
   const buildDoshaLedgerEntries = (list: AnyRec[]): ModificationFlowEntry[] => {
     const unresolvedReqs = asArr(modData.unresolvedRequirements);
     const cirRecords = asArr(conflictsData.cirRecords).filter((c) => Boolean(c.unresolved));
@@ -524,10 +541,10 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
       <div className="rounded-2xl border border-[#C47C6E]/60 bg-[#FDFBF7] p-4 sm:p-5 space-y-3 text-xs">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DED6C8] pb-2.5">
           <div>
-            <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10px] uppercase tracking-wider text-[#A65349]">
+            <p className="ci-num tabular-nums text-[10px] uppercase tracking-wider text-[#9E4438]">
               Unresolved Conditions &amp; Epistemic Caveats
             </p>
-            <h4 className="ci-display text-[17px] font-semibold text-[#302E29]">
+            <h4 className="ci-display text-[17px] font-semibold text-[#3D3830]">
               {String(targetDosha.name)}
             </h4>
           </div>
@@ -535,14 +552,14 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
             <button
               type="button"
               onClick={() => onNavigateView('evidence', 'conflict-reconciliation')}
-              className="min-h-[36px] rounded-lg border border-[#DED6C8] bg-[#FAF7F2] px-3 py-1 font-medium text-[#302E29] hover:border-[#B8965A] cursor-pointer"
+              className="min-h-[36px] rounded-lg border border-[#DED6C8] bg-[#FAF7F2] px-3 py-1 font-medium text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
             >
               Open Conflict Ledger ↗
             </button>
             <button
               type="button"
               onClick={() => setExpandedUnresolvedId(null)}
-              className="min-h-[36px] rounded-lg border border-[#DED6C8] px-2.5 py-1 text-[#716B60] hover:text-[#302E29] cursor-pointer"
+              className="min-h-[36px] rounded-lg border border-[#DED6C8] px-2.5 py-1 text-[#8B8275] hover:text-[#3D3830] cursor-pointer"
             >
               Close
             </button>
@@ -551,9 +568,9 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div className="space-y-1.5">
-            <p className="font-semibold text-[#A65349]">Condition Limitations ({lims.length})</p>
+            <p className="font-semibold text-[#9E4438]">Condition Limitations ({lims.length})</p>
             {lims.length === 0 ? (
-              <p className="text-[#716B60]">No configuration-specific limitations recorded.</p>
+              <p className="text-[#8B8275]">No configuration-specific limitations recorded.</p>
             ) : (
               <ul className="space-y-1 text-[#5C5449]">
                 {lims.map((l, idx) => (
@@ -563,11 +580,11 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
             )}
           </div>
           <div className="space-y-1.5">
-            <p className="font-semibold text-[#302E29]">
+            <p className="font-semibold text-[#3D3830]">
               Unresolved Chart Requirements &amp; CIRs ({unresolvedReqs.length + unresolvedCirs.length})
             </p>
             {unresolvedReqs.length === 0 && unresolvedCirs.length === 0 ? (
-              <p className="text-[#716B60]">No pending birth-boundary or frame conflicts.</p>
+              <p className="text-[#8B8275]">No pending birth-boundary or frame conflicts.</p>
             ) : (
               <ul className="space-y-1 text-[#5C5449]">
                 {unresolvedReqs.map((u, idx) => (
@@ -590,15 +607,21 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
   if (isModSlice) {
     const pmlEntries = buildPmlEntries(modData);
     const doshaEntries = buildDoshaLedgerEntries(doshas);
+    const activeModDoshaId =
+      doshas.find((d) => String(d.configurationId) === selectedDoshaId)?.configurationId
+        ? selectedDoshaId
+        : doshas[0]
+        ? String(doshas[0].configurationId)
+        : null;
 
     return (
       <div className="space-y-5">
         {quickNav}
 
         {/* Level-1 Observatory Header */}
-        <section className="rounded-2xl bg-gradient-to-br from-[#41372E] to-[#4E4237] text-[#F4EFE6] p-5 flex flex-wrap items-center justify-between gap-4">
+        <section className="rounded-3xl bg-gradient-to-br from-[#25221E] to-[#2F2B26] text-[#F4EFE6] border border-[#3D3830]/20 p-5 flex flex-wrap items-center justify-between gap-4">
           <div className="space-y-1 max-w-2xl">
-            <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10.5px] uppercase tracking-[0.14em] text-[#B8965A]">
+            <p className="ci-num tabular-nums text-[10.5px] uppercase tracking-[0.14em] text-[#B8965A]">
               {lab ? 'Neecha Bhanga & I05 / I06 Audit' : 'Mitigation & Residual Condition Audit'}
             </p>
             <h2 className="ci-display text-[21px] font-semibold text-[#F4EFE6]">
@@ -619,7 +642,7 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
             <button
               type="button"
               onClick={() => onNavigateView('timing', 'period-lord-deliverability')}
-              className="min-h-[40px] rounded-xl bg-[#B8965A] px-3.5 py-1.5 text-xs font-semibold text-[#41372E] hover:bg-[#C9A86B] cursor-pointer"
+              className="min-h-[40px] rounded-xl bg-[#B8965A] px-3.5 py-1.5 text-xs font-semibold text-[#25221E] hover:bg-[#C9A86B] cursor-pointer"
             >
               Period-Lord Activation →
             </button>
@@ -628,20 +651,55 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
 
         {isDoshaCategory && doshaEntries.length > 0 && (
           <div className="space-y-3">
-            <h3 className="ci-display text-[18px] font-semibold text-[#302E29]">
-              Dosha Cancellation, Compensation &amp; Reconciled Residuals ({doshaEntries.length})
-            </h3>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="ci-display text-[18px] font-semibold text-[#3D3830]">
+                Dosha Cancellation, Compensation &amp; Reconciled Residuals ({doshaEntries.length})
+              </h3>
+              <button
+                type="button"
+                onClick={() => setMobileKundliOpen((v) => !v)}
+                className="lg:hidden inline-flex min-h-[34px] items-center gap-1.5 rounded-xl border border-[#DED6C8] bg-[#FDFBF7] px-2.5 py-1 text-[11px] font-medium text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
+              >
+                <Compass className="h-3.5 w-3.5 text-[#B8965A]" />
+                <span>{mobileKundliOpen ? 'Hide Kundli' : 'Show Kundli'}</span>
+                <ChevronDown
+                  className={`h-3 w-3 text-[#8B8275] transition-transform ${
+                    mobileKundliOpen ? 'rotate-180' : ''
+                  }`}
+                />
+              </button>
+            </div>
             {renderUnresolvedPanel()}
-            <ModificationLedgerView
-              entries={doshaEntries}
-              isLabMode={lab}
-              onInspectEntity={onInspectEntity}
-            />
+            <div className="grid grid-cols-1 lg:grid-cols-[1.12fr_minmax(320px,0.88fr)] gap-4 items-start">
+              <ModificationLedgerView
+                entries={doshaEntries}
+                isLabMode={lab}
+                onInspectEntity={(ref) => {
+                  const cleanId = ref.replace(/^config:/i, '');
+                  if (doshas.some((d) => String(d.configurationId) === cleanId)) {
+                    setSelectedDoshaId(cleanId);
+                  }
+                  onInspectEntity(ref);
+                }}
+              />
+              <div className={mobileKundliOpen ? 'block lg:sticky lg:top-20' : 'hidden lg:block lg:sticky lg:top-20'}>
+                <AnalyticalKundliPanel
+                  initialLens="yogas-doshas"
+                  allowedLenses={['yogas-doshas', 'divisional-reinforcement', 'standard']}
+                  defaultSelectedYogaDoshaId={activeModDoshaId}
+                  hoveredYogaDoshaId={hoveredConfigId}
+                  hideInternalYogaDoshaPicker
+                  compact
+                  title="Dosha & Mitigation Chart Spotlight"
+                  onInspectEntity={onInspectEntity}
+                />
+              </div>
+            </div>
           </div>
         )}
 
         <div className="space-y-3">
-          <h3 className="ci-display text-[18px] font-semibold text-[#302E29]">
+          <h3 className="ci-display text-[18px] font-semibold text-[#3D3830]">
             Planetary &amp; Rule-Level Modification Trail ({pmlEntries.length})
           </h3>
           <ModificationLedgerView
@@ -714,20 +772,20 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DED6C8] pb-2.5">
             <div className="flex items-center gap-2">
               <CalendarClock className="h-4 w-4 text-[#B8965A]" />
-              <h3 className="ci-display text-[18px] font-semibold text-[#302E29]">
+              <h3 className="ci-display text-[18px] font-semibold text-[#3D3830]">
                 Active {isDoshaCategory ? 'Dosha' : 'Yoga'} Activation Windows ({listToShow.length})
               </h3>
             </div>
-            <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[11px] text-[#716B60]">
+            <span className="ci-num tabular-nums text-[11px] text-[#8B8275]">
               Ref date: {String(data.referenceDateIso || 'Today')} · {targetKind} engagement
             </span>
           </div>
 
           {listToShow.length === 0 ? (
             <div className="space-y-3">
-              <p className="text-[#716B60]">
+              <p className="text-[#8B8275]">
                 No direct Dasha-lord engagement matches triggered for {targetKind}s on{' '}
-                <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums">
+                <span className="ci-num tabular-nums">
                   {String(data.referenceDateIso || 'today')}
                 </span>
                 . Active {targetKind}s below remain natally dormant until engaged by upcoming Antardasha shifts:
@@ -740,8 +798,8 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
                     onClick={() => onInspectEntity(String(cfg.entityRef))}
                     className="w-full min-h-[44px] px-2 py-2.5 text-left hover:bg-[#FAF7F2] cursor-pointer flex items-center justify-between"
                   >
-                    <span className="font-medium text-[#302E29]">{String(cfg.name)}</span>
-                    <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[11px] text-[#716B60]">
+                    <span className="font-medium text-[#3D3830]">{String(cfg.name)}</span>
+                    <span className="ci-num tabular-nums text-[11px] text-[#8B8275]">
                       Dormant baseline ↗
                     </span>
                   </button>
@@ -764,12 +822,12 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
                     className="py-3 first:pt-1 hover:bg-[#FAF7F2] cursor-pointer space-y-1.5"
                   >
                     <div className="flex items-start justify-between gap-2">
-                      <p className="ci-display text-[16px] font-semibold text-[#302E29]">
+                      <p className="ci-display text-[16px] font-semibold text-[#3D3830]">
                         {String(act.name || act.configurationEntityId)}
                       </p>
                       <span
-                        className={`font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10.5px] font-semibold capitalize ${
-                          isDoshaCategory ? 'text-[#A65349]' : 'text-[#477D64]'
+                        className={`ci-num tabular-nums text-[10.5px] font-semibold capitalize ${
+                          isDoshaCategory ? 'text-[#9E4438]' : 'text-[#2D6A4F]'
                         }`}
                       >
                         {humanize(state)}
@@ -778,7 +836,7 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
                     <p className="text-[#5C5449] leading-snug">
                       {humanizeCopyText(String(act.rationale || ''), lab)}
                     </p>
-                    <div className="flex flex-wrap gap-2 font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[11px] text-[#716B60]">
+                    <div className="flex flex-wrap gap-2 ci-num tabular-nums text-[11px] text-[#8B8275]">
                       {lords.length > 0 && <span>Dasha Lords: {lords.join(', ')}</span>}
                       {transits.length > 0 && <span>· Gochar: {transits.join(', ')}</span>}
                     </div>
@@ -889,21 +947,21 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DED6C8] pb-2.5">
             <div className="flex items-center gap-2">
               <Layers className="h-4 w-4 text-[#B8965A]" />
-              <h3 className="ci-display text-[18px] font-semibold text-[#302E29]">
+              <h3 className="ci-display text-[18px] font-semibold text-[#3D3830]">
                 Shared Mechanism &amp; Deduplicated Clusters ({clusters.length})
               </h3>
             </div>
             <button
               type="button"
               onClick={() => onNavigateView('timing', 'period-lord-deliverability')}
-              className="text-xs font-medium text-[#B8965A] hover:text-[#302E29] cursor-pointer whitespace-nowrap shrink-0"
+              className="text-xs font-medium text-[#8B6D34] hover:text-[#3D3830] cursor-pointer whitespace-nowrap shrink-0"
             >
               Period-Lord Activation →
             </button>
           </div>
 
           {clusters.length === 0 ? (
-            <p className="text-[#716B60]">
+            <p className="text-[#8B8275]">
               Qualified configurations operate through distinct planetary groups without overlapping duplicate clusters.
             </p>
           ) : (
@@ -923,25 +981,25 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
                     className="py-3.5 first:pt-1 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                   >
                     <div className="space-y-1 min-w-0 flex-1">
-                      <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10.5px] uppercase text-[#B8965A]">
+                      <span className="ci-num tabular-nums text-[10.5px] uppercase text-[#8B6D34]">
                         {lab
                           ? `${String(cl.polarClass || 'yoga')} · ${String(
                               cl.sharedMechanismId || cl.clusterId
                             )}`
                           : `${humanize(cl.polarClass || 'yoga')} · Cluster ${idx + 1}`}
                       </span>
-                      <p className="ci-display text-[16px] font-semibold text-[#302E29]">
+                      <p className="ci-display text-[16px] font-semibold text-[#3D3830]">
                         {memberNames.length > 0 ? memberNames.join(' · ') : memberIds.join(' · ')}
                       </p>
                       {shared.length > 0 && (
-                        <div className="flex flex-wrap items-center gap-1.5 pt-0.5 text-[11px] text-[#716B60]">
+                        <div className="flex flex-wrap items-center gap-1.5 pt-0.5 text-[11px] text-[#8B8275]">
                           <span>Shared hubs:</span>
                           {shared.map((ent) => (
                             <button
                               key={ent}
                               type="button"
                               onClick={() => onInspectEntity(normalizeEntityRef(ent))}
-                              className="rounded border border-[#DED6C8] bg-[#FAF7F2] px-2 py-0.5 font-medium text-[#302E29] hover:border-[#B8965A] cursor-pointer"
+                              className="rounded border border-[#DED6C8] bg-[#FAF7F2] px-2 py-0.5 font-medium text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
                             >
                               {ent.replace(/^(planet|house|config):/, '')} ↗
                             </button>
@@ -953,7 +1011,7 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
                       <button
                         type="button"
                         onClick={() => onInspectEntity(`config:${primaryId}`)}
-                        className="min-h-[38px] shrink-0 inline-flex items-center gap-1 rounded-lg border border-[#DED6C8] bg-[#FAF7F2] px-3 py-1 font-medium text-[#302E29] hover:border-[#B8965A] cursor-pointer"
+                        className="min-h-[38px] shrink-0 inline-flex items-center gap-1 rounded-lg border border-[#DED6C8] bg-[#FAF7F2] px-3 py-1 font-medium text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
                       >
                         <span>Inspect Primary</span>
                         <ArrowUpRight className="h-3.5 w-3.5 text-[#B8965A]" />
@@ -968,17 +1026,17 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
 
         {coexistence.length > 0 && (
           <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3 text-xs">
-            <h3 className="ci-display text-[18px] font-semibold text-[#302E29]">
+            <h3 className="ci-display text-[18px] font-semibold text-[#3D3830]">
               Yoga–Dosha Coexistence Interactions ({coexistence.length})
             </h3>
             <div className="divide-y divide-[#DED6C8]">
               {coexistence.map((inter, idx) => (
                 <div key={String(inter.interactionId || idx)} className="py-3 first:pt-1 space-y-1">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <p className="font-semibold text-[#302E29]">
+                    <p className="font-semibold text-[#3D3830]">
                       {String(inter.yogaName || 'Yoga')} ↔ {String(inter.doshaName || 'Dosha')}
                     </p>
-                    <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10.5px] text-[#716B60] capitalize">
+                    <span className="ci-num tabular-nums text-[10.5px] text-[#8B8275] capitalize">
                       {asArr<string>(inter.mechanisms).map(humanize).join(' · ') ||
                         humanize(inter.channelBalanceStatus)}
                     </span>
@@ -1002,7 +1060,7 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
     );
   }
 
-  // ── D. DOSHA INVENTORY, CANCELLATION & RESIDUAL LEDGER ────────────────────────
+  // ── D. DOSHA INVENTORY, CANCELLATION & RESIDUAL LEDGER (Bento Master-Detail) ─
   if (isDoshaCategory) {
     const doshaEntries = buildDoshaLedgerEntries(filteredDoshas);
     const qualifiedDoshaCount = doshas.filter(
@@ -1015,17 +1073,22 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
       (sum, d) => sum + asArr<string>(d.limitations).length,
       0
     );
-    const primaryDosha = filteredDoshas[0] || doshas[0] || null;
+    const primaryDosha =
+      filteredDoshas.find((d) => String(d.configurationId) === selectedDoshaId) ||
+      filteredDoshas[0] ||
+      doshas[0] ||
+      null;
+    const activeDoshaId = primaryDosha ? String(primaryDosha.configurationId) : null;
 
     return (
       <div className="space-y-5">
         {quickNav}
 
-        {/* Level-1 Charcoal Observatory Dosha Residual Summary Band */}
-        <section className="rounded-2xl bg-gradient-to-br from-[#41372E] to-[#4E4237] text-[#F4EFE6] p-5 sm:p-6 space-y-4">
+        {/* Level-1 Warm Obsidian Observatory Dosha Residual Summary Band */}
+        <section className="rounded-3xl bg-gradient-to-br from-[#25221E] to-[#2F2B26] text-[#F4EFE6] border border-[#3D3830]/20 p-5 sm:p-6 space-y-4">
           <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#F4EFE6]/12 pb-4">
             <div className="space-y-1">
-              <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10.5px] uppercase tracking-[0.14em] text-[#B8965A]">
+              <p className="ci-num tabular-nums text-[10.5px] uppercase tracking-[0.14em] text-[#B8965A]">
                 {lab
                   ? 'Three-Valued Dosha Ledger · Pre-Modification Baseline Preserved'
                   : 'Dosha Severity, Mitigation & Reconciled Residuals'}
@@ -1049,7 +1112,7 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
               <button
                 type="button"
                 onClick={() => onNavigateView('evidence', 'conflict-reconciliation')}
-                className="min-h-[40px] inline-flex items-center gap-1.5 rounded-xl bg-[#B8965A] px-3.5 py-1.5 text-xs font-semibold text-[#41372E] hover:bg-[#C9A86B] cursor-pointer"
+                className="min-h-[40px] inline-flex items-center gap-1.5 rounded-xl bg-[#B8965A] px-3.5 py-1.5 text-xs font-semibold text-[#25221E] hover:bg-[#C9A86B] cursor-pointer"
               >
                 <span>Unresolved Conditions ({totalUnresolvedCount})</span>
                 <ArrowUpRight className="h-3.5 w-3.5" />
@@ -1057,33 +1120,33 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
             </div>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-            <div className="space-y-1">
-              <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
+            <div className="rounded-xl border border-[#F4EFE6]/10 bg-[#332E28]/60 px-3.5 py-2.5 space-y-1">
+              <p className="ci-num tabular-nums text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
                 Doshas Evaluated
               </p>
-              <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[22px] font-semibold text-[#F4EFE6]">
+              <p className="ci-num tabular-nums text-[22px] font-semibold text-[#F4EFE6]">
                 {doshas.length}
               </p>
             </div>
-            <div className="space-y-1">
-              <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
+            <div className="rounded-xl border border-[#F4EFE6]/10 bg-[#332E28]/60 px-3.5 py-2.5 space-y-1">
+              <p className="ci-num tabular-nums text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
                 Baseline Qualified
               </p>
-              <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[22px] font-semibold text-[#E28A7E]">
+              <p className="ci-num tabular-nums text-[22px] font-semibold text-[#E28A7E]">
                 {qualifiedDoshaCount}
               </p>
             </div>
-            <div className="space-y-1">
-              <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
+            <div className="rounded-xl border border-[#F4EFE6]/10 bg-[#332E28]/60 px-3.5 py-2.5 space-y-1">
+              <p className="ci-num tabular-nums text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
                 {lab ? 'I05 / I06 Mitigated' : 'Mitigated'}
               </p>
-              <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[22px] font-semibold text-[#B8965A]">
+              <p className="ci-num tabular-nums text-[22px] font-semibold text-[#B8965A]">
                 {mitigatedCount}
               </p>
             </div>
-            <div className="space-y-1">
-              <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
+            <div className="rounded-xl border border-[#F4EFE6]/10 bg-[#332E28]/60 px-3.5 py-2.5 space-y-1">
+              <p className="ci-num tabular-nums text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
                 Non-Subtraction Rule
               </p>
               <p className="text-xs font-medium text-[#F4EFE6]/85 pt-1">
@@ -1094,53 +1157,57 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
         </section>
 
         {/* Qualification Filter */}
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-[#DED6C8] bg-[#EBE5DA] p-1">
-            {(
-              [
-                { id: 'all', label: `All (${doshas.length})` },
-                {
-                  id: 'qualified',
-                  label: `Fully Qualified (${
-                    doshas.filter((d) => classifyQualification(d) === 'qualified').length
-                  })`,
-                },
-                {
-                  id: 'conditional',
-                  label: `Conditional (${
-                    doshas.filter((d) => classifyQualification(d) === 'conditional').length
-                  })`,
-                },
-                {
-                  id: 'negated',
-                  label: `Negated (${
-                    doshas.filter((d) => classifyQualification(d) === 'negated').length
-                  })`,
-                },
-              ] as const
-            ).map((f) => (
-              <button
-                key={f.id}
-                type="button"
-                onClick={() => setQualFilter(f.id)}
-                className={`min-h-[38px] rounded-lg px-3 py-1 text-xs font-medium cursor-pointer transition-colors ${
-                  qualFilter === f.id
-                    ? 'bg-[#41372E] text-[#F4EFE6]'
-                    : 'text-[#5C5449] hover:text-[#302E29]'
-                }`}
-              >
-                {f.label}
-              </button>
-            ))}
-          </div>
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          <SlidingSegmentedControl
+            size="sm"
+            variant="oat-bar"
+            activeId={qualFilter}
+            onChange={(id) =>
+              setQualFilter(id as 'all' | 'qualified' | 'conditional' | 'negated')
+            }
+            items={[
+              { id: 'all', label: `All (${doshas.length})` },
+              {
+                id: 'qualified',
+                label: `Qualified (${qualifiedDoshaCount})`,
+              },
+              {
+                id: 'conditional',
+                label: `Partial / Modified (${
+                  doshas.filter((d) => classifyQualification(d) === 'conditional').length
+                })`,
+              },
+              {
+                id: 'negated',
+                label: `Mitigated / Negated (${
+                  doshas.filter((d) => classifyQualification(d) === 'negated').length
+                })`,
+              },
+            ]}
+          />
 
-          <button
-            type="button"
-            onClick={() => onNavigateView('yogas', 'qualified-yoga-inventory')}
-            className="text-xs font-medium text-[#477D64] hover:text-[#302E29] cursor-pointer"
-          >
-            Inspect Independent Yogas ({yogas.length}) →
-          </button>
+          <div className="flex items-center gap-2 ml-auto">
+            <button
+              type="button"
+              onClick={() => setMobileKundliOpen((v) => !v)}
+              className="lg:hidden inline-flex min-h-[34px] items-center gap-1.5 rounded-xl border border-[#DED6C8] bg-[#FDFBF7] px-2.5 py-1 text-[11px] font-medium text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
+            >
+              <Compass className="h-3.5 w-3.5 text-[#B8965A]" />
+              <span>{mobileKundliOpen ? 'Hide Kundli' : 'Show Kundli'}</span>
+              <ChevronDown
+                className={`h-3 w-3 text-[#8B8275] transition-transform ${
+                  mobileKundliOpen ? 'rotate-180' : ''
+                }`}
+              />
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigateView('yogas', 'qualified-yoga-inventory')}
+              className="text-xs font-medium text-[#2D6A4F] hover:text-[#3D3830] cursor-pointer"
+            >
+              Inspect Independent Yogas ({yogas.length}) →
+            </button>
+          </div>
         </div>
 
         {nonSubtractionBanner}
@@ -1149,36 +1216,270 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
         {doshaEntries.length === 0 ? (
           <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-8 text-center space-y-2 text-xs">
             <AvailabilityStateBadge state="evaluated_absent" label="No Matching Dosha Conditions" />
-            <p className="text-[#716B60]">
+            <p className="text-[#8B8275]">
               No Dosha conditions match the active filter on this chart.
             </p>
           </div>
         ) : (
-          <div className="space-y-4">
-            <ModificationLedgerView
-              entries={doshaEntries}
-              isLabMode={lab}
-              onInspectEntity={onInspectEntity}
-            />
+          <div className="grid grid-cols-1 lg:grid-cols-[1.15fr_minmax(320px,0.85fr)] gap-4 items-start">
+            {/* Left/Main: Interactive Dosha Bento Master Cards + ModificationLedgerView */}
+            <div className="space-y-4">
+              <div className="space-y-3">
+                {filteredDoshas.map((d) => {
+                  const cfgId = String(d.configurationId || '');
+                  const isSelected = activeDoshaId === cfgId;
+                  const qual = classifyQualification(d);
+                  const hasI05 = Boolean(d.qualifiedCancellationApplied);
+                  const hasI06 = Boolean(d.hasIndependentCompensation);
+                  const parts = asArr(d.participants);
+                  const origCond = asRec(d.originalCondition);
+                  const resCond = asRec(d.residualCondition);
+                  const mitObj = asRec(d.mitigationCancellation);
+                  const indCompObj = asRec(d.independentCompensation);
+                  const lims = asArr<string>(d.limitations);
+                  const dsD02 = asArr(d.vector).find((v) => String(v.dimensionId) === 'DS-D02');
+                  const dsD07 = asArr(d.vector).find((v) => String(v.dimensionId) === 'DS-D07');
+                  const origRatio =
+                    asNum(dsD02?.scalarValue) ?? asNum(origCond.originalAfflictionPotencyRatio);
+                  const resRatio =
+                    asNum(dsD07?.scalarValue) ?? asNum(resCond.residualAfflictionScalar);
 
-            {configOverlays && (
-              <div className="space-y-2">
-                {filteredDoshas.map((d) => (
-                  <LabConfigOverlayBadge
-                    key={String(d.configurationId)}
-                    entry={configOverlays[String(d.entityRef)]}
-                    onInspectOar={onInspectEntity}
-                  />
-                ))}
+                  const statusPillCls =
+                    qual === 'negated'
+                      ? CI_SEMANTIC_PILLS.neutral
+                      : hasI05 || hasI06 || qual === 'conditional'
+                      ? CI_SEMANTIC_PILLS.mixed
+                      : CI_SEMANTIC_PILLS.constrained;
+
+                  const statusLabel =
+                    qual === 'negated'
+                      ? 'Cancelled / Mitigated'
+                      : hasI05 || hasI06 || qual === 'conditional'
+                      ? 'Partial / Modified'
+                      : 'Qualified / Active';
+
+                  return (
+                    <div
+                      key={cfgId}
+                      onMouseEnter={() => setHoveredConfigId(cfgId)}
+                      onMouseLeave={() => setHoveredConfigId(null)}
+                      onClick={() => setSelectedDoshaId(cfgId)}
+                      className={`rounded-2xl border bg-[#FDFBF7] p-4 space-y-3 text-xs transition-colors cursor-pointer ${
+                        isSelected
+                          ? 'border-[#B8965A] ring-1 ring-[#B8965A]/45'
+                          : 'border-[#DED6C8] hover:border-[#B8965A]/70'
+                      }`}
+                    >
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div className="space-y-0.5 min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <h3 className="ci-display text-[18px] font-semibold text-[#3D3830]">
+                              {String(d.name || cfgId)}
+                            </h3>
+                            <span
+                              className={`inline-flex items-center rounded-lg px-2 py-0.5 text-[10.5px] font-semibold ${statusPillCls}`}
+                            >
+                              {statusLabel}
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-[#8B8275] capitalize">
+                            {humanize(d.qualificationState)} · Residual: {humanize(d.residualStatus || 'preserved')}
+                          </p>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSelectedDoshaId(cfgId);
+                            onInspectEntity(String(d.entityRef || `config:${cfgId}`));
+                          }}
+                          className="min-h-[34px] inline-flex items-center gap-1 rounded-xl border border-[#DED6C8] bg-[#FAF7F2] px-2.5 py-1 text-[11px] font-medium text-[#3D3830] hover:border-[#B8965A] cursor-pointer shrink-0"
+                        >
+                          <span>Lineage</span>
+                          <ArrowUpRight className="h-3 w-3 text-[#B8965A]" />
+                        </button>
+                      </div>
+
+                      {/* Dual-Bar Original vs Residual Preserved */}
+                      {(origRatio != null || resRatio != null) && (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-0.5">
+                          <div className="space-y-1">
+                            <div className="flex items-center justify-between text-[11px]">
+                              <span className="text-[#8B8275]">01 Original Baseline</span>
+                              <span className="ci-num tabular-nums font-semibold text-[#9E4438]">
+                                {origRatio != null ? `${Math.round(origRatio * 100)}%` : '—'}
+                              </span>
+                            </div>
+                            <div className="h-2.5 rounded-full bg-[#ECE5D9] overflow-hidden">
+                              <div
+                                className="h-full rounded-full bg-[#9E4438]"
+                                style={{
+                                  width: `${Math.min(100, Math.max(6, Math.round((origRatio ?? 0) * 100)))}%`,
+                                }}
+                              />
+                            </div>
+                          </div>
+                          <div className="space-y-1">
+                            <div className="flex items-center justify-between text-[11px]">
+                              <span className="text-[#8B8275]">02 Reconciled Residual</span>
+                              <span className="ci-num tabular-nums font-semibold text-[#3D3830]">
+                                {resRatio != null ? `${Math.round(resRatio * 100)}%` : '—'}
+                              </span>
+                            </div>
+                            <div className="h-2.5 rounded-full bg-[#ECE5D9] overflow-hidden">
+                              <div
+                                className="h-full rounded-full bg-[#25221E]"
+                                style={{
+                                  width: `${Math.min(100, Math.max(6, Math.round((resRatio ?? 0) * 100)))}%`,
+                                }}
+                              />
+                            </div>
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Participants */}
+                      {parts.length > 0 && (
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {parts.map((p, pIdx) => {
+                            const name = participantName(p);
+                            const cap = planetCapacityMap.get(name);
+                            return (
+                              <button
+                                key={`${name}-${pIdx}`}
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onInspectEntity(participantEntityRef(p));
+                                }}
+                                className="inline-flex items-center gap-1 rounded-lg border border-[#DED6C8] bg-[#FAF7F2] px-2 py-0.5 text-[11px] font-medium text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
+                              >
+                                <span>{name}</span>
+                                {cap && cap.ratio !== null && (
+                                  <span className="ci-num tabular-nums text-[10px] text-[#8B8275]">
+                                    {cap.ratio.toFixed(2)}×
+                                  </span>
+                                )}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+
+                      {/* Collapsible Condition Lineage & Bhanga/I05/I06 Trace */}
+                      <div onClick={(e) => e.stopPropagation()}>
+                        <BentoAccordion
+                          title="Condition Lineage, Bhanga & Residual Trace"
+                          subtitle={
+                            hasI05 || hasI06
+                              ? 'Mitigation / independent support active without erasing baseline'
+                              : 'Baseline preserved unmitigated'
+                          }
+                          badge={
+                            lims.length > 0 ? (
+                              <span className="ci-num tabular-nums text-[10px] font-semibold text-[#9E4438]">
+                                {lims.length} caveat{lims.length === 1 ? '' : 's'}
+                              </span>
+                            ) : undefined
+                          }
+                        >
+                          <div className="space-y-2 text-[11.5px]">
+                            <p>
+                              <strong className="text-[#3D3830]">Original Baseline:</strong>{' '}
+                              {humanizeCopyText(
+                                String(
+                                  d.originalConditionSummary ||
+                                    'Pre-modification condition preserved transparently.'
+                                ),
+                                lab
+                              )}
+                            </p>
+                            {hasI05 && (
+                              <p className="text-[#2D6A4F]">
+                                <strong>{lab ? 'I05 Cancellation:' : 'Mitigation:'}</strong>{' '}
+                                {humanizeCopyText(
+                                  String(
+                                    mitObj.summary ||
+                                      mitObj.rationale ||
+                                      'Qualified mitigating factor moderates expression.'
+                                  ),
+                                  lab
+                                )}
+                              </p>
+                            )}
+                            {hasI06 && (
+                              <p className="text-[#8B6D34]">
+                                <strong>{lab ? 'I06 Compensation:' : 'Independent Support:'}</strong>{' '}
+                                {humanizeCopyText(
+                                  String(
+                                    indCompObj.summary ||
+                                      resCond.residualSummary ||
+                                      'Independent benefic support buffers downstream friction.'
+                                  ),
+                                  lab
+                                )}
+                              </p>
+                            )}
+                            {lims.length > 0 && (
+                              <div className="pt-1 border-t border-[#DED6C8]/70 space-y-0.5 text-[#9E4438]">
+                                {lims.map((l, lIdx) => (
+                                  <p key={lIdx}>▲ {humanizeCopyText(l, lab)}</p>
+                                ))}
+                              </div>
+                            )}
+                            {configOverlays && (
+                              <LabConfigOverlayBadge
+                                entry={configOverlays[String(d.entityRef)]}
+                                onInspectOar={onInspectEntity}
+                              />
+                            )}
+                          </div>
+                        </BentoAccordion>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
-            )}
+
+              <BentoAccordion
+                defaultOpen={false}
+                title="Full Canonical 01 → I05 / I06 → 05 Modification Audit Trail"
+                subtitle="Cross-step traceability ledger for all Dosha configurations"
+                badge={
+                  <span className="ci-num tabular-nums text-[10.5px] text-[#8B8275]">
+                    {doshaEntries.length} entries
+                  </span>
+                }
+              >
+                <ModificationLedgerView
+                  entries={doshaEntries}
+                  isLabMode={lab}
+                  onInspectEntity={onInspectEntity}
+                />
+              </BentoAccordion>
+            </div>
+
+            {/* Right/Anchored: Sticky Interactive Kundli Spotlight */}
+            <div className={mobileKundliOpen ? 'block lg:sticky lg:top-20' : 'hidden lg:block lg:sticky lg:top-20'}>
+              <AnalyticalKundliPanel
+                initialLens="yogas-doshas"
+                allowedLenses={['yogas-doshas', 'divisional-reinforcement', 'standard']}
+                defaultSelectedYogaDoshaId={activeDoshaId}
+                hoveredYogaDoshaId={hoveredConfigId}
+                hideInternalYogaDoshaPicker
+                compact
+                title="Dosha & Mitigation Chart Spotlight"
+                onInspectEntity={onInspectEntity}
+              />
+            </div>
           </div>
         )}
       </div>
     );
   }
 
-  // ── E. DEFAULT: YOGA QUALIFICATION TABLE + PLANET OVERLAP MATRIX + 7D TEARSHEET ─
+  // ── E. DEFAULT: YOGA MASTER-DETAIL BENTO + OVERLAP MATRIX + KUNDLI SPOTLIGHT ─
   const qualifiedCount = yogas.filter((y) => classifyQualification(y) === 'qualified').length;
   const conditionalCount = yogas.filter((y) => classifyQualification(y) === 'conditional').length;
   const negatedCount = yogas.filter((y) => classifyQualification(y) === 'negated').length;
@@ -1188,6 +1489,8 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
     filteredYogas[0] ||
     yogas[0] ||
     null;
+
+  const activeSpotlightYogaId = selectedYoga ? String(selectedYoga.configurationId) : null;
 
   const yogaAxes: VectorAxisItem[] = asArr(selectedYoga?.vector).map((slot) => ({
     id: String(slot.dimensionId),
@@ -1207,8 +1510,8 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
       sortValue: (r) => String(r.name),
       render: (r) => (
         <div className="min-w-[165px]">
-          <p className="font-semibold text-[#302E29] leading-snug">{String(r.name)}</p>
-          <p className="text-[10.5px] text-[#716B60] capitalize">
+          <p className="font-semibold text-[#3D3830] leading-snug">{String(r.name)}</p>
+          <p className="text-[10.5px] text-[#8B8275] capitalize">
             {humanize(r.category)} · {humanize(r.purityClass)}
           </p>
         </div>
@@ -1222,19 +1525,19 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
         const b = classifyQualification(r);
         return (
           <span
-            className={`font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[11px] font-semibold ${
+            className={`ci-num tabular-nums text-[11px] font-semibold ${
               b === 'qualified'
-                ? 'text-[#477D64]'
+                ? 'text-[#2D6A4F]'
                 : b === 'negated'
-                ? 'text-[#A65349]'
-                : 'text-[#B8965A]'
+                ? 'text-[#9E4438]'
+                : 'text-[#8B6D34]'
             }`}
           >
             {b === 'qualified'
-              ? '✓ Fully Qualified'
+              ? '✓ Qualified / Active'
               : b === 'negated'
               ? '✕ Negated'
-              : '◐ Conditional'}
+              : '◐ Partial / Modified'}
           </span>
         );
       },
@@ -1246,7 +1549,7 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
       numeric: true,
       sortValue: (r) => Number(r.conditionCoverageRatio ?? 0),
       render: (r) => (
-        <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[#302E29]">
+        <span className="ci-num tabular-nums text-[#3D3830]">
           {r.conditionCoverageRatio != null
             ? `${Math.round(Number(r.conditionCoverageRatio) * 100)}%`
             : '—'}
@@ -1266,7 +1569,7 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
         const v = asArr(r.vector).find((slot) => String(slot.dimensionId) === 'YS-D02');
         const n = asNum(v?.scalarValue);
         return (
-          <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[#302E29]">
+          <span className="ci-num tabular-nums text-[#3D3830]">
             {n != null ? `${Math.round(n * 100)}%` : '—'}
           </span>
         );
@@ -1290,11 +1593,11 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
                     e.stopPropagation();
                     onInspectEntity(participantEntityRef(p));
                   }}
-                  className="hover:text-[#B8965A] text-[#302E29] cursor-pointer"
+                  className="hover:text-[#B8965A] text-[#3D3830] cursor-pointer"
                 >
                   <span className="font-medium">{name}</span>
                   {cap && cap.ratio !== null && (
-                    <span className="ml-0.5 font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10px] text-[#716B60] tabular-nums">
+                    <span className="ml-0.5 ci-num tabular-nums text-[10px] text-[#8B8275]">
                       ({cap.ratio.toFixed(2)}×)
                     </span>
                   )}
@@ -1311,11 +1614,11 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
       render: (r) => {
         const cl = clusterByConfigId.get(String(r.configurationId));
         return cl ? (
-          <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[11px] text-[#B8965A]">
+          <span className="ci-num tabular-nums text-[11px] text-[#8B6D34]">
             {cl.clusterLabel}
           </span>
         ) : (
-          <span className="text-[11px] text-[#716B60]">Independent</span>
+          <span className="text-[11px] text-[#8B8275]">Independent</span>
         );
       },
     },
@@ -1325,250 +1628,423 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
     <div className="space-y-5">
       {quickNav}
 
-      {/* Level-1 Charcoal Observatory Yoga Summary Header */}
-      <section className="rounded-2xl bg-gradient-to-br from-[#41372E] to-[#4E4237] text-[#F4EFE6] p-5 sm:p-6 space-y-4">
+      {/* Level-1 Warm Obsidian Observatory Yoga Summary Header */}
+      <section className="rounded-3xl bg-gradient-to-br from-[#25221E] to-[#2F2B26] text-[#F4EFE6] border border-[#3D3830]/20 p-5 sm:p-6 space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#F4EFE6]/12 pb-4">
           <div className="space-y-1">
-            <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10.5px] uppercase tracking-[0.14em] text-[#B8965A]">
+            <p className="ci-num tabular-nums text-[10.5px] uppercase tracking-[0.14em] text-[#B8965A]">
               {lab
                 ? 'Three-Valued Yoga Qualification · Shared Cluster Audit'
                 : 'Yoga Qualification, Potency & Shared Participants'}
             </p>
             <h2 className="ci-display text-[22px] sm:text-[25px] font-semibold text-[#F4EFE6]">
-              Qualification Table &amp; Planet-Participation Overlap Map
+              Yoga Master-Detail Bento &amp; Chart Spotlight
             </h2>
           </div>
 
           <button
             type="button"
             onClick={() => onNavigateView('doshas', 'dosha-inventory')}
-            className="min-h-[40px] inline-flex items-center gap-1.5 rounded-xl border border-[#F4EFE6]/25 px-3.5 py-1.5 text-xs font-medium text-[#F4EFE6] hover:border-[#B8965A] cursor-pointer"
+            className="min-h-[40px] inline-flex items-center gap-1.5 rounded-xl border border-[#F4EFE6]/25 bg-[#332E28]/80 px-3.5 py-1.5 text-xs font-medium text-[#F4EFE6] hover:border-[#B8965A] cursor-pointer"
           >
             <span>Independent Dosha Trace ({doshas.length})</span>
             <ArrowUpRight className="h-3.5 w-3.5 text-[#E28A7E]" />
           </button>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-5 gap-4">
-          <div className="space-y-1">
-            <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 sm:gap-4">
+          <div className="rounded-xl border border-[#F4EFE6]/10 bg-[#332E28]/60 px-3.5 py-2.5 space-y-1">
+            <p className="ci-num tabular-nums text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
               Evaluated
             </p>
-            <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[22px] font-semibold text-[#F4EFE6]">
+            <p className="ci-num tabular-nums text-[22px] font-semibold text-[#F4EFE6]">
               {yogas.length}
             </p>
           </div>
-          <div className="space-y-1">
-            <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
+          <div className="rounded-xl border border-[#F4EFE6]/10 bg-[#332E28]/60 px-3.5 py-2.5 space-y-1">
+            <p className="ci-num tabular-nums text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
               Fully Qualified
             </p>
-            <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[22px] font-semibold text-[#82A58A]">
+            <p className="ci-num tabular-nums text-[22px] font-semibold text-[#82A58A]">
               {qualifiedCount}
             </p>
           </div>
-          <div className="space-y-1">
-            <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
-              Conditional
+          <div className="rounded-xl border border-[#F4EFE6]/10 bg-[#332E28]/60 px-3.5 py-2.5 space-y-1">
+            <p className="ci-num tabular-nums text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
+              Partial / Modified
             </p>
-            <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[22px] font-semibold text-[#B8965A]">
+            <p className="ci-num tabular-nums text-[22px] font-semibold text-[#B8965A]">
               {conditionalCount}
             </p>
           </div>
-          <div className="space-y-1">
-            <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
+          <div className="rounded-xl border border-[#F4EFE6]/10 bg-[#332E28]/60 px-3.5 py-2.5 space-y-1">
+            <p className="ci-num tabular-nums text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
               Negated
             </p>
-            <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[22px] font-semibold text-[#E28A7E]">
+            <p className="ci-num tabular-nums text-[22px] font-semibold text-[#E28A7E]">
               {negatedCount}
             </p>
           </div>
-          <div className="space-y-1 col-span-2 sm:col-span-1">
-            <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
+          <div className="rounded-xl border border-[#F4EFE6]/10 bg-[#332E28]/60 px-3.5 py-2.5 space-y-1 col-span-2 sm:col-span-1">
+            <p className="ci-num tabular-nums text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
               Overlap Clusters
             </p>
-            <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[22px] font-semibold text-[#F4EFE6]">
+            <p className="ci-num tabular-nums text-[22px] font-semibold text-[#F4EFE6]">
               {clusters.length}
             </p>
           </div>
         </div>
       </section>
 
-      {/* Qualification Filter Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div
-          role="tablist"
-          aria-label="Yoga qualification filter"
-          className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-[#DED6C8] bg-[#EBE5DA] p-1"
-        >
-          {(
-            [
-              { id: 'all', label: `All (${yogas.length})` },
-              { id: 'qualified', label: `Fully Qualified (${qualifiedCount})` },
-              { id: 'conditional', label: `Conditional (${conditionalCount})` },
-              { id: 'negated', label: `Negated (${negatedCount})` },
-            ] as const
-          ).map((f) => (
-            <button
-              key={f.id}
-              type="button"
-              role="tab"
-              aria-selected={qualFilter === f.id}
-              onClick={() => setQualFilter(f.id)}
-              className={`min-h-[38px] rounded-lg px-3 py-1 text-xs font-medium cursor-pointer transition-colors ${
-                qualFilter === f.id
-                  ? 'bg-[#41372E] text-[#F4EFE6]'
-                  : 'text-[#5C5449] hover:text-[#302E29]'
-              }`}
-            >
-              {f.label}
-            </button>
-          ))}
-        </div>
+      {/* Qualification Filter & Bento / Table Switcher */}
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
+        <SlidingSegmentedControl
+          size="sm"
+          variant="oat-bar"
+          activeId={qualFilter}
+          onChange={(id) =>
+            setQualFilter(id as 'all' | 'qualified' | 'conditional' | 'negated')
+          }
+          items={[
+            { id: 'all', label: `All (${yogas.length})` },
+            { id: 'qualified', label: `Qualified (${qualifiedCount})` },
+            { id: 'conditional', label: `Partial (${conditionalCount})` },
+            { id: 'negated', label: `Negated (${negatedCount})` },
+          ]}
+        />
 
-        <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10.5px] text-[#716B60]">
-          Click any row to inspect 7D vector &amp; lineage proof
-        </span>
+        <div className="flex flex-wrap items-center gap-2 ml-auto">
+          <button
+            type="button"
+            onClick={() => setMobileKundliOpen((v) => !v)}
+            className="lg:hidden inline-flex min-h-[34px] items-center gap-1.5 rounded-xl border border-[#DED6C8] bg-[#FDFBF7] px-2.5 py-1 text-[11px] font-medium text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
+          >
+            <Compass className="h-3.5 w-3.5 text-[#B8965A]" />
+            <span>{mobileKundliOpen ? 'Hide Kundli' : 'Show Kundli'}</span>
+            <ChevronDown
+              className={`h-3 w-3 text-[#8B8275] transition-transform ${
+                mobileKundliOpen ? 'rotate-180' : ''
+              }`}
+            />
+          </button>
+
+          <SlidingSegmentedControl
+            size="sm"
+            variant="oat-bar"
+            activeId={yogaViewMode}
+            onChange={(id) => setYogaViewMode(id as 'bento' | 'table')}
+            items={[
+              { id: 'bento', label: 'Bento Cards', icon: LayoutGrid },
+              { id: 'table', label: 'Comparison Table', icon: Table2 },
+            ]}
+          />
+        </div>
       </div>
 
       {nonSubtractionBanner}
 
-      {/* Sortable Yoga Qualification Table */}
-      <AnalyticalDataGrid
-        rows={filteredYogas}
-        columns={yogaTableColumns}
-        getRowKey={(r, i) => String(r.configurationId || i)}
-        onRowClick={(r) => {
-          setSelectedConfigId(String(r.configurationId));
-          onInspectEntity(String(r.entityRef));
-        }}
-        emptyTitle="No Matching Yogas"
-        emptyMessage="No Yoga combinations match the active qualification state filter."
-        caption="Yoga Qualification & Participant Capacity Ledger — click any row to inspect proof."
-      />
+      {/* Master-Detail Bento: Left Cards/Table + Right Sticky Kundli Spotlight */}
+      <div className="grid grid-cols-1 lg:grid-cols-[1.15fr_minmax(320px,0.85fr)] gap-4 items-start">
+        <div className="space-y-3">
+          {filteredYogas.length === 0 ? (
+            <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-8 text-center space-y-2 text-xs">
+              <AvailabilityStateBadge state="evaluated_absent" label="No Matching Yogas" />
+              <p className="text-[#8B8275]">
+                No Yoga combinations match the active qualification state filter.
+              </p>
+            </div>
+          ) : yogaViewMode === 'table' ? (
+            <AnalyticalDataGrid
+              rows={filteredYogas}
+              columns={yogaTableColumns}
+              getRowKey={(r, i) => String(r.configurationId || i)}
+              onRowClick={(r) => {
+                setSelectedConfigId(String(r.configurationId));
+                onInspectEntity(String(r.entityRef));
+              }}
+              emptyTitle="No Matching Yogas"
+              emptyMessage="No Yoga combinations match the active qualification state filter."
+              caption="Click any row to spotlight on Kundli and inspect 7D lineage proof."
+            />
+          ) : (
+            <div className="space-y-3">
+              {filteredYogas.map((y) => {
+                const cfgId = String(y.configurationId || '');
+                const isSelected = activeSpotlightYogaId === cfgId;
+                const qual = classifyQualification(y);
+                const covRatio = asNum(y.conditionCoverageRatio);
+                const potSlot = asArr(y.vector).find((s) => String(s.dimensionId) === 'YS-D02');
+                const potRatio = asNum(potSlot?.scalarValue);
+                const cl = clusterByConfigId.get(cfgId);
+                const parts = asArr(y.participants);
+                const cardAxes: VectorAxisItem[] = asArr(y.vector).map((slot) => ({
+                  id: String(slot.dimensionId),
+                  label: YS_DIM_LABELS[String(slot.dimensionId)] || String(slot.dimensionId),
+                  value: asNum(slot.scalarValue),
+                  state: (slot.measurementState as VectorAxisItem['state']) || 'measured',
+                  trustCeiling: String(slot.trustCeiling || 'usable'),
+                  polarity: String(slot.dimensionId) === 'YS-D07' ? 'neutral' : 'support',
+                  entityRef: String(y.entityRef),
+                }));
+
+                const qualPillCls =
+                  qual === 'qualified'
+                    ? CI_SEMANTIC_PILLS.supportive
+                    : qual === 'negated'
+                    ? CI_SEMANTIC_PILLS.constrained
+                    : CI_SEMANTIC_PILLS.mixed;
+
+                const qualPillLabel =
+                  qual === 'qualified'
+                    ? 'Qualified / Active'
+                    : qual === 'negated'
+                    ? 'Negated / Cancelled'
+                    : 'Partial / Modified';
+
+                return (
+                  <div
+                    key={cfgId}
+                    onMouseEnter={() => setHoveredConfigId(cfgId)}
+                    onMouseLeave={() => setHoveredConfigId(null)}
+                    onClick={() => setSelectedConfigId(cfgId)}
+                    className={`rounded-2xl border bg-[#FDFBF7] p-4 space-y-3 text-xs transition-colors cursor-pointer ${
+                      isSelected
+                        ? 'border-[#B8965A] ring-1 ring-[#B8965A]/45'
+                        : 'border-[#DED6C8] hover:border-[#B8965A]/70'
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div className="space-y-0.5 min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h3 className="ci-display text-[18px] font-semibold text-[#3D3830]">
+                            {String(y.name)}
+                          </h3>
+                          <span
+                            className={`inline-flex items-center rounded-lg px-2 py-0.5 text-[10.5px] font-semibold ${qualPillCls}`}
+                          >
+                            {qualPillLabel}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-[#8B8275] capitalize">
+                          {humanize(y.category)} · {humanize(y.purityClass)}
+                          {cl ? ` · ${cl.clusterLabel}` : ''}
+                        </p>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setSelectedConfigId(cfgId);
+                          onInspectEntity(String(y.entityRef));
+                        }}
+                        className="min-h-[34px] inline-flex items-center gap-1 rounded-xl border border-[#DED6C8] bg-[#FAF7F2] px-2.5 py-1 text-[11px] font-medium text-[#3D3830] hover:border-[#B8965A] cursor-pointer shrink-0"
+                      >
+                        <span>Proof</span>
+                        <ArrowUpRight className="h-3 w-3 text-[#B8965A]" />
+                      </button>
+                    </div>
+
+                    {y.structuralSignificance && (
+                      <p className="text-[#5C5449] leading-relaxed line-clamp-2">
+                        {humanizeCopyText(String(y.structuralSignificance), lab)}
+                      </p>
+                    )}
+
+                    {/* Thick Rounded Coverage & Potency Bars */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div className="space-y-1">
+                        <div className="flex items-center justify-between text-[11px]">
+                          <span className="text-[#8B8275]">Condition Coverage</span>
+                          <span className="ci-num tabular-nums font-semibold text-[#3D3830]">
+                            {covRatio != null ? `${Math.round(covRatio * 100)}%` : '—'}
+                          </span>
+                        </div>
+                        <div className="h-2.5 rounded-full bg-[#ECE5D9] overflow-hidden">
+                          <div
+                            className={`h-full rounded-full ${
+                              qual === 'negated'
+                                ? 'bg-[#9E4438]'
+                                : qual === 'conditional'
+                                ? 'bg-[#B8965A]'
+                                : 'bg-[#2D6A4F]'
+                            }`}
+                            style={{
+                              width: `${Math.min(100, Math.max(4, Math.round((covRatio ?? 0) * 100)))}%`,
+                            }}
+                          />
+                        </div>
+                      </div>
+                      <div className="space-y-1">
+                        <div className="flex items-center justify-between text-[11px]">
+                          <span className="text-[#8B8275]">Participant Potency</span>
+                          <span className="ci-num tabular-nums font-semibold text-[#3D3830]">
+                            {potRatio != null ? `${Math.round(potRatio * 100)}%` : '—'}
+                          </span>
+                        </div>
+                        <div className="h-2.5 rounded-full bg-[#ECE5D9] overflow-hidden">
+                          <div
+                            className="h-full rounded-full bg-[#25221E]"
+                            style={{
+                              width: `${Math.min(100, Math.max(4, Math.round((potRatio ?? 0) * 100)))}%`,
+                            }}
+                          />
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Participants */}
+                    {parts.length > 0 && (
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {parts.map((p, idx) => {
+                          const pName = participantName(p);
+                          const cap = planetCapacityMap.get(pName);
+                          return (
+                            <button
+                              key={`${pName}-${idx}`}
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onInspectEntity(participantEntityRef(p));
+                              }}
+                              className="inline-flex items-center gap-1 rounded-lg border border-[#DED6C8] bg-[#FAF7F2] px-2 py-0.5 text-[11px] font-medium text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
+                            >
+                              <span>{pName}</span>
+                              {cap && cap.ratio !== null && (
+                                <span className="ci-num tabular-nums text-[10px] text-[#8B8275]">
+                                  {cap.ratio.toFixed(2)}×
+                                </span>
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    {/* Collapsible Condition Lineage & 7D Vector Accordion */}
+                    <div onClick={(e) => e.stopPropagation()}>
+                      <BentoAccordion
+                        title="Condition Lineage, Qualifiers & 7D Profile"
+                        subtitle={`${parts.length} participating bodies · ${humanize(y.qualificationState)}`}
+                        badge={
+                          cl ? (
+                            <span className="ci-num tabular-nums text-[10px] font-semibold text-[#8B6D34]">
+                              {cl.clusterLabel}
+                            </span>
+                          ) : undefined
+                        }
+                      >
+                        <VectorAxisStrip
+                          compact
+                          axes={cardAxes}
+                          isLabMode={lab}
+                          onSelectAxis={() => onInspectEntity(String(y.entityRef))}
+                        />
+                        {(y.reinforcementSummary || y.residualSummary) && (
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 border-t border-[#DED6C8]/70">
+                            {y.reinforcementSummary && (
+                              <div>
+                                <p className="font-semibold text-[#2D6A4F]">Reinforcement</p>
+                                <p className="text-[#5C5449] mt-0.5">
+                                  {humanizeCopyText(String(y.reinforcementSummary), lab)}
+                                </p>
+                              </div>
+                            )}
+                            {y.residualSummary && (
+                              <div>
+                                <p className="font-semibold text-[#3D3830]">Residual Condition</p>
+                                <p className="text-[#5C5449] mt-0.5">
+                                  {humanizeCopyText(String(y.residualSummary), lab)}
+                                </p>
+                              </div>
+                            )}
+                          </div>
+                        )}
+                        {configOverlays && (
+                          <LabConfigOverlayBadge
+                            entry={configOverlays[String(y.entityRef)]}
+                            onInspectOar={onInspectEntity}
+                          />
+                        )}
+                      </BentoAccordion>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {/* Right/Anchored: Sticky Kundli Spotlight + Selected Yoga 7D Tearsheet */}
+        <div
+          className={
+            mobileKundliOpen
+              ? 'space-y-4 lg:sticky lg:top-20'
+              : 'hidden lg:block space-y-4 lg:sticky lg:top-20'
+          }
+        >
+          <AnalyticalKundliPanel
+            initialLens="yogas-doshas"
+            allowedLenses={['yogas-doshas', 'divisional-reinforcement', 'standard']}
+            defaultSelectedYogaDoshaId={activeSpotlightYogaId}
+            hoveredYogaDoshaId={hoveredConfigId}
+            hideInternalYogaDoshaPicker
+            compact
+            title="Yoga Chart Spotlight"
+            onInspectEntity={onInspectEntity}
+          />
+
+          {yogas.length > 0 && selectedYoga && (
+            <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-4 space-y-3 text-xs">
+              <div className="flex flex-wrap items-start justify-between gap-2 border-b border-[#DED6C8] pb-2.5">
+                <div>
+                  <p
+                    className={`ci-num tabular-nums text-[10.5px] uppercase tracking-wider font-semibold ${
+                      classifyQualification(selectedYoga) === 'negated'
+                        ? 'text-[#9E4438]'
+                        : classifyQualification(selectedYoga) === 'conditional'
+                        ? 'text-[#8B6D34]'
+                        : 'text-[#2D6A4F]'
+                    }`}
+                  >
+                    {classifyQualification(selectedYoga) === 'negated' ? '✕' : '✓'}{' '}
+                    {humanize(selectedYoga.category)} · {humanize(selectedYoga.qualificationState)}
+                  </p>
+                  <h3 className="ci-display text-[18px] font-semibold text-[#3D3830]">
+                    {String(selectedYoga.name)}
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onInspectEntity(String(selectedYoga.entityRef))}
+                  className="min-h-[34px] inline-flex items-center gap-1 rounded-xl border border-[#DED6C8] bg-[#FAF7F2] px-2.5 py-1 text-[11px] font-medium text-[#3D3830] hover:border-[#B8965A] cursor-pointer shrink-0"
+                >
+                  <span>Inspect Proof</span>
+                  <ArrowUpRight className="h-3 w-3 text-[#B8965A]" />
+                </button>
+              </div>
+
+              <VectorAxisStrip
+                compact
+                title={
+                  lab
+                    ? '7-Dimension Yoga Vector (YS-D01..YS-D07)'
+                    : '7-Dimension Yoga Profile'
+                }
+                axes={yogaAxes}
+                isLabMode={lab}
+                onSelectAxis={() => onInspectEntity(String(selectedYoga.entityRef))}
+              />
+            </div>
+          )}
+        </div>
+      </div>
 
       {/* Planet-Participation Overlap Matrix */}
       {buildOverlapMatrix()}
 
-      {/* Selected Yoga 7D Structural Vector Tearsheet */}
-      {yogas.length > 0 && selectedYoga && (
-        <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-4 text-xs">
-          <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#DED6C8] pb-3.5">
-            <div>
-              <p
-                className={`font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[11px] uppercase tracking-wider font-semibold ${
-                  classifyQualification(selectedYoga) === 'negated'
-                    ? 'text-[#A65349]'
-                    : classifyQualification(selectedYoga) === 'conditional'
-                    ? 'text-[#B8965A]'
-                    : 'text-[#477D64]'
-                }`}
-              >
-                {classifyQualification(selectedYoga) === 'negated' ? '✕' : '✓'}{' '}
-                {humanize(selectedYoga.category)} · {humanize(selectedYoga.qualificationState)} ·{' '}
-                {humanize(selectedYoga.purityClass)}
-              </p>
-              <h3 className="ci-display text-[22px] font-semibold text-[#302E29]">
-                {String(selectedYoga.name)}
-              </h3>
-              <p className="text-[#716B60] mt-0.5">
-                {String(selectedYoga.structuralSignificance || '')}
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => onInspectEntity(String(selectedYoga.entityRef))}
-              className="min-h-[40px] inline-flex items-center gap-1.5 rounded-xl border border-[#DED6C8] bg-[#FAF7F2] px-3.5 py-2 font-medium text-[#302E29] hover:border-[#B8965A] cursor-pointer shrink-0"
-            >
-              <span>Inspect Lineage Proof</span>
-              <ArrowUpRight className="h-3.5 w-3.5 text-[#B8965A]" />
-            </button>
-          </div>
-
-          <VectorAxisStrip
-            title={
-              lab
-                ? '7-Dimension Yoga Structural Vector (YS-D01..YS-D07)'
-                : '7-Dimension Yoga Structural Profile'
-            }
-            subtitle={
-              lab
-                ? '7 independent axes preserved · Canonical composite intentionally omitted'
-                : '7 independent qualities preserved side-by-side without flattening into a single score'
-            }
-            axes={yogaAxes}
-            isLabMode={lab}
-            onSelectAxis={() => onInspectEntity(String(selectedYoga.entityRef))}
-          />
-
-          <div className="divide-y divide-[#DED6C8] border-t border-[#DED6C8]">
-            {asArr(selectedYoga.participants).map((part, idx) => {
-              const ref = participantEntityRef(part);
-              const pName = participantName(part);
-              const cap = planetCapacityMap.get(pName);
-              const health = asRec(part.healthSnapshot ?? asRec(part.q02HealthRef));
-              return (
-                <button
-                  key={idx}
-                  type="button"
-                  onClick={() => onInspectEntity(ref)}
-                  className="w-full min-h-[44px] py-2.5 flex flex-wrap items-center justify-between gap-2 text-left hover:bg-[#FAF7F2] cursor-pointer"
-                >
-                  <div className="flex items-center gap-2">
-                    <span className="font-semibold text-[#302E29]">{pName}</span>
-                    <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10.5px] capitalize text-[#B8965A]">
-                      {humanize(part.role || part.participantRole || 'defining')}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-3 text-[11px] text-[#716B60]">
-                    {(part.dignityOrPlacementNote || health.d1DignityClass) && (
-                      <span>
-                        {String(part.dignityOrPlacementNote || health.d1DignityClass)}
-                      </span>
-                    )}
-                    {cap && cap.ratio !== null && (
-                      <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums font-semibold text-[#302E29] tabular-nums">
-                        {cap.ratio.toFixed(2)}× BPHS
-                      </span>
-                    )}
-                    <ArrowUpRight className="h-3.5 w-3.5 text-[#B8965A]" />
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-
-          {(selectedYoga.reinforcementSummary || selectedYoga.residualSummary) && (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 border-t border-[#DED6C8] pt-3">
-              {selectedYoga.reinforcementSummary && (
-                <div>
-                  <p className="font-semibold text-[#477D64]">Reinforcement</p>
-                  <p className="text-[#5C5449] mt-0.5">
-                    {humanizeCopyText(String(selectedYoga.reinforcementSummary), lab)}
-                  </p>
-                </div>
-              )}
-              {selectedYoga.residualSummary && (
-                <div>
-                  <p className="font-semibold text-[#302E29]">Residual Qualification</p>
-                  <p className="text-[#5C5449] mt-0.5">
-                    {humanizeCopyText(String(selectedYoga.residualSummary), lab)}
-                  </p>
-                </div>
-              )}
-            </div>
-          )}
-
-          {configOverlays && (
-            <LabConfigOverlayBadge
-              entry={configOverlays[String(selectedYoga.entityRef)]}
-              onInspectOar={onInspectEntity}
-            />
-          )}
-        </div>
-      )}
-
       {rejectedComparisons.length > 0 && (
-        <div className="border-t border-b border-[#DED6C8] py-3 flex items-start gap-2.5 text-xs text-[#716B60]">
+        <div className="border-t border-b border-[#DED6C8] py-3 flex items-start gap-2.5 text-xs text-[#8B8275]">
           <ShieldAlert className="h-4 w-4 text-[#B8965A] shrink-0 mt-0.5" />
           <span className="min-w-0 flex-1 leading-relaxed">
             {rejectedComparisons.length} cross-scale Yoga/Dosha subtraction comparison blocked automatically to preserve non-subtraction integrity.

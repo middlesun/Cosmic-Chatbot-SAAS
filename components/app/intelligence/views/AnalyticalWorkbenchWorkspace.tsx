@@ -32,6 +32,7 @@ import {
   formatTrustCeiling,
   humanizeCopyText,
 } from '../humanizeIntelligence';
+import { CI_OBSIDIAN, CI_SEMANTIC_PILLS } from '../intelligenceDesignTokens';
 import {
   formatShortSign,
   type ChartIntelligenceHouseFrame,
@@ -39,6 +40,8 @@ import {
   type ChartIntelligenceViewId,
   type IntelligenceViewDef,
 } from '../intelligenceTypes';
+import { BentoAccordion } from '../ui/BentoAccordion';
+import { SlidingSegmentedControl } from '../ui/SlidingSegmentedControl';
 import {
   asArr,
   asNum,
@@ -143,7 +146,9 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
   const [bookmarks, setBookmarks] = useState<LocalWorkspaceBookmark[]>(() => {
     try {
       const raw = localStorage.getItem(BOOKMARK_STORAGE_KEY);
-      return raw ? (JSON.parse(raw) as LocalWorkspaceBookmark[]) : [];
+      if (!raw) return [];
+      const parsed: unknown = JSON.parse(raw);
+      return Array.isArray(parsed) ? (parsed as LocalWorkspaceBookmark[]) : [];
     } catch {
       return [];
     }
@@ -221,7 +226,7 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
         render: (p) => {
           const pos = asRec(p.positions);
           return (
-            <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[11px] text-[#302E29]">
+            <span className="ci-num tabular-nums text-[11px] text-[#3D3830]">
               H{String(pos.d1House ?? '—')} / H{String(pos.sripatiHouse ?? '—')} / H{String(pos.kpHouse ?? '—')}
             </span>
           );
@@ -246,7 +251,7 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
         render: (p) => {
           const ori = asRec(p.functionalOrientation);
           return (
-            <span className="capitalize text-[#302E29]">
+            <span className="capitalize text-[#3D3830]">
               {ori.role ? humanize(ori.role) : p.kind === 'lunar_node' ? 'Nodal agent' : 'Functional'}
             </span>
           );
@@ -260,7 +265,7 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
           if (resps.length === 0) return <span className="text-[#8B8275]">Nodal / Secondary</span>;
           const statuses = Array.from(new Set(resps.map((r) => humanize(r.deliverabilityStatus))));
           return (
-            <span className="capitalize text-[#477D64]">
+            <span className="capitalize text-[#2D6A4F] font-medium">
               {statuses.slice(0, 2).join(', ')} ({resps.length})
             </span>
           );
@@ -270,17 +275,17 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
 
     return (
       <div className="space-y-3">
-        <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] px-4 py-3 text-xs text-[#716B60] flex flex-wrap items-center justify-between gap-2">
+        <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] px-4 py-3 text-xs text-[#8B8275] flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <Layers className="h-4 w-4 text-[#A68B5E]" />
+            <Layers className="h-4 w-4 text-[#B8965A]" />
             <span>
               {isLabMode ? (
                 <>
-                  Simultaneous multi-lens overlay uniting <strong className="text-[#302E29]">House Frames</strong>, <strong className="text-[#302E29]">Condition (PHI/NCI)</strong>, <strong className="text-[#302E29]">Functional Authority (PAI)</strong>, and <strong className="text-[#302E29]">Deliverability (K08)</strong> without collapsing metrics.
+                  Simultaneous multi-lens overlay uniting <strong className="text-[#3D3830]">House Frames</strong>, <strong className="text-[#3D3830]">Condition (PHI/NCI)</strong>, <strong className="text-[#3D3830]">Functional Authority (PAI)</strong>, and <strong className="text-[#3D3830]">Deliverability (K08)</strong> without collapsing metrics.
                 </>
               ) : (
                 <>
-                  Simultaneous multi-lens overlay uniting <strong className="text-[#302E29]">House Frames</strong>, <strong className="text-[#302E29]">Planetary Condition</strong>, <strong className="text-[#302E29]">Functional Authority</strong>, and <strong className="text-[#302E29]">Fulfillment Readiness</strong> without collapsing metrics.
+                  Simultaneous multi-lens overlay uniting <strong className="text-[#3D3830]">House Frames</strong>, <strong className="text-[#3D3830]">Planetary Condition</strong>, <strong className="text-[#3D3830]">Functional Authority</strong>, and <strong className="text-[#3D3830]">Fulfillment Readiness</strong> without collapsing metrics.
                 </>
               )}
             </span>
@@ -328,31 +333,27 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
         <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-4 text-xs">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2 min-w-0">
-              <GitCompareArrows className="h-4 w-4 text-[#A68B5E] shrink-0" />
-              <h2 className="ci-display text-[18px] font-semibold text-[#302E29]">
+              <GitCompareArrows className="h-4 w-4 text-[#B8965A] shrink-0" />
+              <h2 className="ci-display text-[18px] font-semibold text-[#3D3830]">
                 Side-by-Side Entity Comparison &amp; Frame Overlay
               </h2>
             </div>
-            <div className="flex items-center gap-1 rounded-xl bg-[#EBE5DA] p-1">
-              {(['planets', 'houses'] as const).map((k) => (
-                <button
-                  key={k}
-                  type="button"
-                  onClick={() => setCompareKind(k)}
-                  className={`rounded-lg px-3 py-1 font-medium capitalize cursor-pointer ${
-                    compareKind === k ? 'bg-[#FDFBF7] text-[#302E29] shadow-xs' : 'text-[#716B60]'
-                  }`}
-                >
-                  {k === 'planets' ? 'Compare Planets' : 'Compare Houses'}
-                </button>
-              ))}
-            </div>
+            <SlidingSegmentedControl
+              items={[
+                { id: 'planets', label: 'Compare Planets' },
+                { id: 'houses', label: 'Compare Houses' },
+              ]}
+              activeId={compareKind}
+              onChange={(id) => setCompareKind(id as 'planets' | 'houses')}
+              size="sm"
+              variant="oat-bar"
+            />
           </div>
 
           {comparedEntities.length > 0 && (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[#F7F4EE] px-3.5 py-2">
               <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-[11px] font-medium text-[#716B60]">
+                <span className="text-[11px] font-medium text-[#8B8275]">
                   Pinned across views ({comparedEntities.length}/3):
                 </span>
                 {comparedEntities.map((ref) => (
@@ -368,7 +369,7 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
                         setLeftHouse(ref.replace('house:', ''));
                       }
                     }}
-                    className="inline-flex items-center gap-1 rounded-lg border border-[#DED6C8] bg-[#FDFBF7] px-2 py-0.5 text-[11px] font-medium text-[#302E29] hover:border-[#A68B5E] cursor-pointer"
+                    className="inline-flex items-center gap-1 rounded-lg border border-[#DED6C8] bg-[#FDFBF7] px-2 py-0.5 text-[11px] font-medium text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
                   >
                     <span>{cleanRef(ref)}</span>
                     <span
@@ -378,7 +379,7 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
                         e.stopPropagation();
                         toggleComparedEntity(ref);
                       }}
-                      className="text-[#8B8275] hover:text-[#A65349] ml-0.5"
+                      className="text-[#8B8275] hover:text-[#9E4438] ml-0.5"
                     >
                       ×
                     </span>
@@ -388,7 +389,7 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
               <button
                 type="button"
                 onClick={clearComparedEntities}
-                className="text-[11px] font-medium text-[#A68B5E] hover:text-[#302E29] cursor-pointer"
+                className="text-[11px] font-medium text-[#8B6D34] hover:text-[#3D3830] cursor-pointer"
               >
                 Clear Pins
               </button>
@@ -487,158 +488,158 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
             })()}
 
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
-            {[pLeft, pRight].map((pl, slotIdx) => {
-              const name = pl ? String(pl.planet) : slotIdx === 0 ? leftPlanet : rightPlanet;
-              const pos = asRec(pl?.positions);
-              const ori = asRec(pl?.functionalOrientation);
-              const shad = asRec(pl?.shadbala);
-              const isNodeCard = pl?.kind === 'lunar_node';
-              const phi = isNodeCard ? asArr(pl?.dimensions) : asArr(pl?.phiDimensions);
-              const pai = asArr(pl?.paiVector);
-              const resps = findResps(name);
+              {[pLeft, pRight].map((pl, slotIdx) => {
+                const name = pl ? String(pl.planet) : slotIdx === 0 ? leftPlanet : rightPlanet;
+                const pos = asRec(pl?.positions);
+                const ori = asRec(pl?.functionalOrientation);
+                const shad = asRec(pl?.shadbala);
+                const isNodeCard = pl?.kind === 'lunar_node';
+                const phi = isNodeCard ? asArr(pl?.dimensions) : asArr(pl?.phiDimensions);
+                const pai = asArr(pl?.paiVector);
+                const resps = findResps(name);
 
-              return (
-                <div
-                  key={`${slotIdx}-${name}`}
-                  className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3.5"
-                >
-                  <div className="flex items-start justify-between gap-2 border-b border-[#DED6C8] pb-3">
-                    <div className="min-w-0 flex-1">
-                      <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[10.5px] font-semibold uppercase tracking-wide text-[#A68B5E]">
-                        {pl?.kind === 'lunar_node'
-                          ? isLabMode
-                            ? 'Lunar Node (7D NCI)'
-                            : 'Lunar Node'
-                          : isLabMode
-                          ? 'Classical Planet (5D PHI)'
-                          : 'Classical Planet'}
-                      </p>
-                      <h3 className="ci-display text-[20px] font-semibold text-[#302E29]">
-                        {GRAHA_SYMBOLS[name] || ''} {name}
-                      </h3>
-                      <p className="text-[#716B60]">
-                        {formatShortSign(pos.sign)} {String(pos.dms || '')} · H
-                        {String(pos.activeFrameHouse ?? pos.d1House ?? '—')} ·{' '}
-                        {String(pos.nakshatra || '—')}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => onInspectEntity(`planet:${name}`)}
-                      className="inline-flex items-center gap-1 rounded-xl border border-[#DED6C8] bg-[#F7F4EE] px-2.5 py-1.5 font-medium text-[#302E29] hover:border-[#A68B5E] cursor-pointer whitespace-nowrap shrink-0"
-                    >
-                      <span>Lineage</span>
-                      <ArrowUpRight className="h-3 w-3 text-[#A68B5E]" />
-                    </button>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-2.5">
-                    <div className="rounded-2xl bg-[#F7F4EE] p-3">
-                      <p className="text-[10.5px] text-[#716B60]">Functional Role</p>
-                      <p className="font-medium text-[#302E29] capitalize mt-0.5">
-                        {ori.role ? humanize(ori.role) : pl?.kind === 'lunar_node' ? 'Nodal Axis' : 'Evaluated'}
-                      </p>
-                    </div>
-                    <div className="rounded-2xl bg-[#F7F4EE] p-3">
-                      <p className="text-[10.5px] text-[#716B60]">D1 Dignity / D9</p>
-                      <p className="font-medium text-[#302E29] capitalize mt-0.5">
-                        {pos.d1Dignity ? humanize(pos.d1Dignity) : '—'}
-                        {pos.d9Sign ? ` / ${formatShortSign(pos.d9Sign)}` : ''}
-                      </p>
-                    </div>
-                    <div className="rounded-2xl bg-[#F7F4EE] p-3">
-                      <p className="text-[10.5px] text-[#716B60]">Shadbala (BPHS Ratio)</p>
-                      <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums font-semibold text-[#302E29] mt-0.5">
-                        {(shad.bphsUncappedRatio ?? shad.bphsRatio) != null
-                          ? `${Number(shad.bphsUncappedRatio ?? shad.bphsRatio).toFixed(2)}×`
-                          : pl?.kind === 'lunar_node'
-                          ? isLabMode
-                            ? 'N/A (Node)'
-                            : 'Not Measured'
-                          : '—'}
-                      </p>
-                    </div>
-                    <div className="rounded-2xl bg-[#F7F4EE] p-3">
-                      <p className="text-[10.5px] text-[#716B60]">Trust / Links</p>
-                      <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums font-medium text-[#302E29] mt-0.5">
-                        {formatTrustCeiling(pl?.trustCeiling || pl?.reliabilityCeiling || 'usable', isLabMode)} ·{' '}
-                        {String(pl?.k07LinkedCirsCount ?? 0)} {isLabMode ? 'CIRs' : 'contrasts'}
-                      </p>
-                    </div>
-                  </div>
-
-                  {phi.length > 0 && (
-                    <div className="space-y-1.5">
-                      <p className="font-semibold text-[#302E29]">
-                        {isNodeCard
-                          ? isLabMode
-                            ? 'NCI Vector Dimensions'
-                            : 'Nodal Condition Dimensions'
-                          : isLabMode
-                          ? 'PHI Vector Dimensions'
-                          : 'Planetary Health Dimensions'}
-                      </p>
-                      <div className="flex flex-wrap gap-1.5 font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[10.5px]">
-                        {phi.map((d) => {
-                          const dimId = normalizeCanonicalAxisId(String(d.dimensionId));
-                          const dimLabel = isLabMode
-                            ? dimId
-                            : (isNodeCard ? NCI_DIMENSION_LABELS[dimId] : PHI_DIMENSION_LABELS[dimId]) ||
-                              resolveCanonicalAxisLabel(dimId, String(d.dimensionKey || dimId));
-                          return (
-                            <span
-                              key={dimId}
-                              className="rounded-lg border border-[#DED6C8] bg-[#FAF7F2] px-2 py-1"
-                            >
-                              {dimLabel}: {d.scalarValue != null ? Number(d.scalarValue).toFixed(2) : '∅'}
-                            </span>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  )}
-
-                  {pai.length > 0 && (
-                    <div className="space-y-1.5">
-                      <p className="font-semibold text-[#302E29]">
-                        {isLabMode ? 'Authority (PAI) Snapshot' : 'Functional Authority Snapshot'}
-                      </p>
-                      <div className="flex flex-wrap gap-1.5 font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[10.5px]">
-                        {pai.slice(0, 5).map((d) => {
-                          const dimId = String(d.dimensionId);
-                          const dimLabel = isLabMode
-                            ? dimId
-                            : PAI_DIMENSION_LABELS[dimId] || resolveCanonicalAxisLabel(dimId, String(d.dimensionKey || dimId));
-                          return (
-                            <span
-                              key={dimId}
-                              className="rounded-lg border border-[#DED6C8] bg-[#FAF7F2] px-2 py-1"
-                            >
-                              {dimLabel}: {d.scalarValue != null ? Number(d.scalarValue).toFixed(2) : '∅'}
-                            </span>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  )}
-
-                  {resps.length > 0 && (
-                    <div className="border-t border-[#DED6C8] pt-2.5 space-y-1">
-                      <p className="font-semibold text-[#302E29]">
-                        {isLabMode
-                          ? `K08 Responsibilities (${resps.length})`
-                          : `Functional Responsibilities (${resps.length})`}
-                      </p>
-                      {resps.slice(0, 3).map((r) => (
-                        <p key={String(r.responsibilityId)} className="text-[11px] text-[#5C5449] capitalize">
-                          • {humanize(r.responsibilityKind)} → {cleanRef(r.targetFunctionRef)} ({humanize(r.deliverabilityStatus)})
+                return (
+                  <div
+                    key={`${slotIdx}-${name}`}
+                    className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3.5"
+                  >
+                    <div className="flex items-start justify-between gap-2 border-b border-[#DED6C8] pb-3">
+                      <div className="min-w-0 flex-1">
+                        <p className="ci-num text-[10.5px] font-semibold uppercase tracking-wide text-[#8B6D34]">
+                          {pl?.kind === 'lunar_node'
+                            ? isLabMode
+                              ? 'Lunar Node (7D NCI)'
+                              : 'Lunar Node'
+                            : isLabMode
+                            ? 'Classical Planet (5D PHI)'
+                            : 'Classical Planet'}
                         </p>
-                      ))}
+                        <h3 className="ci-display text-[20px] font-semibold text-[#3D3830]">
+                          {GRAHA_SYMBOLS[name] || ''} {name}
+                        </h3>
+                        <p className="text-[#8B8275]">
+                          {formatShortSign(pos.sign)} {String(pos.dms || '')} · H
+                          {String(pos.activeFrameHouse ?? pos.d1House ?? '—')} ·{' '}
+                          {String(pos.nakshatra || '—')}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => onInspectEntity(`planet:${name}`)}
+                        className="inline-flex items-center gap-1 rounded-xl border border-[#DED6C8] bg-[#F7F4EE] px-2.5 py-1.5 font-medium text-[#3D3830] hover:border-[#B8965A] cursor-pointer whitespace-nowrap shrink-0"
+                      >
+                        <span>Lineage</span>
+                        <ArrowUpRight className="h-3 w-3 text-[#B8965A]" />
+                      </button>
                     </div>
-                  )}
-                </div>
-              );
-            })}
+
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <div className="rounded-2xl bg-[#F7F4EE] p-3">
+                        <p className="text-[10.5px] text-[#8B8275]">Functional Role</p>
+                        <p className="font-medium text-[#3D3830] capitalize mt-0.5">
+                          {ori.role ? humanize(ori.role) : pl?.kind === 'lunar_node' ? 'Nodal Axis' : 'Evaluated'}
+                        </p>
+                      </div>
+                      <div className="rounded-2xl bg-[#F7F4EE] p-3">
+                        <p className="text-[10.5px] text-[#8B8275]">D1 Dignity / D9</p>
+                        <p className="font-medium text-[#3D3830] capitalize mt-0.5">
+                          {pos.d1Dignity ? humanize(pos.d1Dignity) : '—'}
+                          {pos.d9Sign ? ` / ${formatShortSign(pos.d9Sign)}` : ''}
+                        </p>
+                      </div>
+                      <div className="rounded-2xl bg-[#F7F4EE] p-3">
+                        <p className="text-[10.5px] text-[#8B8275]">Shadbala (BPHS Ratio)</p>
+                        <p className="ci-num tabular-nums font-semibold text-[#3D3830] mt-0.5">
+                          {(shad.bphsUncappedRatio ?? shad.bphsRatio) != null
+                            ? `${Number(shad.bphsUncappedRatio ?? shad.bphsRatio).toFixed(2)}×`
+                            : pl?.kind === 'lunar_node'
+                            ? isLabMode
+                              ? 'N/A (Node)'
+                              : 'Not Measured'
+                            : '—'}
+                        </p>
+                      </div>
+                      <div className="rounded-2xl bg-[#F7F4EE] p-3">
+                        <p className="text-[10.5px] text-[#8B8275]">Trust / Links</p>
+                        <p className="ci-num tabular-nums font-medium text-[#3D3830] mt-0.5">
+                          {formatTrustCeiling(pl?.trustCeiling || pl?.reliabilityCeiling || 'usable', isLabMode)} ·{' '}
+                          {String(pl?.k07LinkedCirsCount ?? 0)} {isLabMode ? 'CIRs' : 'contrasts'}
+                        </p>
+                      </div>
+                    </div>
+
+                    {phi.length > 0 && (
+                      <div className="space-y-1.5">
+                        <p className="font-semibold text-[#3D3830]">
+                          {isNodeCard
+                            ? isLabMode
+                              ? 'NCI Vector Dimensions'
+                              : 'Nodal Condition Dimensions'
+                            : isLabMode
+                            ? 'PHI Vector Dimensions'
+                            : 'Planetary Health Dimensions'}
+                        </p>
+                        <div className="flex flex-wrap gap-1.5 ci-num tabular-nums text-[10.5px]">
+                          {phi.map((d) => {
+                            const dimId = normalizeCanonicalAxisId(String(d.dimensionId));
+                            const dimLabel = isLabMode
+                              ? dimId
+                              : (isNodeCard ? NCI_DIMENSION_LABELS[dimId] : PHI_DIMENSION_LABELS[dimId]) ||
+                                resolveCanonicalAxisLabel(dimId, String(d.dimensionKey || dimId));
+                            return (
+                              <span
+                                key={dimId}
+                                className="rounded-lg border border-[#DED6C8] bg-[#FAF7F2] px-2 py-1 text-[#3D3830]"
+                              >
+                                {dimLabel}: {d.scalarValue != null ? Number(d.scalarValue).toFixed(2) : '∅'}
+                              </span>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+
+                    {pai.length > 0 && (
+                      <div className="space-y-1.5">
+                        <p className="font-semibold text-[#3D3830]">
+                          {isLabMode ? 'Authority (PAI) Snapshot' : 'Functional Authority Snapshot'}
+                        </p>
+                        <div className="flex flex-wrap gap-1.5 ci-num tabular-nums text-[10.5px]">
+                          {pai.slice(0, 5).map((d) => {
+                            const dimId = String(d.dimensionId);
+                            const dimLabel = isLabMode
+                              ? dimId
+                              : PAI_DIMENSION_LABELS[dimId] || resolveCanonicalAxisLabel(dimId, String(d.dimensionKey || dimId));
+                            return (
+                              <span
+                                key={dimId}
+                                className="rounded-lg border border-[#DED6C8] bg-[#FAF7F2] px-2 py-1 text-[#3D3830]"
+                              >
+                                {dimLabel}: {d.scalarValue != null ? Number(d.scalarValue).toFixed(2) : '∅'}
+                              </span>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+
+                    {resps.length > 0 && (
+                      <div className="border-t border-[#DED6C8] pt-2.5 space-y-1">
+                        <p className="font-semibold text-[#3D3830]">
+                          {isLabMode
+                            ? `K08 Responsibilities (${resps.length})`
+                            : `Functional Responsibilities (${resps.length})`}
+                        </p>
+                        {resps.slice(0, 3).map((r) => (
+                          <p key={String(r.responsibilityId)} className="text-[11px] text-[#5C5449] capitalize">
+                            • {humanize(r.responsibilityKind)} → {cleanRef(r.targetFunctionRef)} ({humanize(r.deliverabilityStatus)})
+                          </p>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           </div>
         ) : (
@@ -656,10 +657,10 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
                 >
                   <div className="flex items-start justify-between gap-2 border-b border-[#DED6C8] pb-3">
                     <div className="min-w-0 flex-1">
-                      <h3 className="ci-display text-[20px] font-semibold text-[#302E29]">
+                      <h3 className="ci-display text-[20px] font-semibold text-[#3D3830]">
                         House H{num} ({formatShortSign(hs?.wholeSignName)})
                       </h3>
-                      <p className="text-[#716B60] capitalize">
+                      <p className="text-[#8B8275] capitalize">
                         Bhavesha: {String(hs?.bhaveshaSubject || '—')} (in H
                         {String(hs?.bhaveshaPlacedInHouse ?? '—')}) · {humanize(hs?.deliverabilityStatus)}
                       </p>
@@ -667,29 +668,29 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
                     <button
                       type="button"
                       onClick={() => onInspectEntity(`house:${num}`)}
-                      className="inline-flex items-center gap-1 rounded-xl border border-[#DED6C8] bg-[#F7F4EE] px-2.5 py-1.5 font-medium text-[#302E29] hover:border-[#A68B5E] cursor-pointer whitespace-nowrap shrink-0"
+                      className="inline-flex items-center gap-1 rounded-xl border border-[#DED6C8] bg-[#F7F4EE] px-2.5 py-1.5 font-medium text-[#3D3830] hover:border-[#B8965A] cursor-pointer whitespace-nowrap shrink-0"
                     >
                       <span>Lineage</span>
-                      <ArrowUpRight className="h-3 w-3 text-[#A68B5E]" />
+                      <ArrowUpRight className="h-3 w-3 text-[#B8965A]" />
                     </button>
                   </div>
 
                   <div className="grid grid-cols-3 gap-2">
                     <div className="rounded-2xl bg-[#F7F4EE] p-3">
-                      <p className="text-[10.5px] text-[#716B60]">SAV Bindus</p>
-                      <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums font-semibold text-[#302E29] mt-0.5">
+                      <p className="text-[10.5px] text-[#8B8275]">SAV Bindus</p>
+                      <p className="ci-num tabular-nums font-semibold text-[#3D3830] mt-0.5">
                         {hs?.savBindus != null ? `${String(hs.savBindus)} pt` : '—'}
                       </p>
                     </div>
                     <div className="rounded-2xl bg-[#F7F4EE] p-3">
-                      <p className="text-[10.5px] text-[#716B60]">Bhavabala</p>
-                      <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums font-semibold text-[#302E29] mt-0.5">
+                      <p className="text-[10.5px] text-[#8B8275]">Bhavabala</p>
+                      <p className="ci-num tabular-nums font-semibold text-[#3D3830] mt-0.5">
                         {hs?.bhavabalaRupas != null ? `${Number(hs.bhavabalaRupas).toFixed(2)} R` : '—'}
                       </p>
                     </div>
                     <div className="rounded-2xl bg-[#F7F4EE] p-3">
-                      <p className="text-[10.5px] text-[#716B60]">Occupants</p>
-                      <p className="font-medium text-[#302E29] mt-0.5 truncate">
+                      <p className="text-[10.5px] text-[#8B8275]">Occupants</p>
+                      <p className="font-medium text-[#3D3830] mt-0.5 truncate">
                         {occs.length > 0 ? occs.join(', ') : 'Empty'}
                       </p>
                     </div>
@@ -789,10 +790,10 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
         <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-4 text-xs">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
             <div className="min-w-0 flex-1">
-              <h2 className="ci-display text-[18px] font-semibold text-[#302E29]">
+              <h2 className="ci-display text-[18px] font-semibold text-[#3D3830]">
                 Provenance &amp; Rule Lineage Explorer ({traceItems.length} Entities)
               </h2>
-              <p className="text-[#716B60] mt-0.5">
+              <p className="text-[#8B8275] mt-0.5">
                 {isLabMode
                   ? 'Trace any planet, house, configuration, or conflict record directly back to its underlying K01–K09 rule lineage.'
                   : 'Trace any planet, house, yoga, dosha, or contrast directly back to its underlying astrological rules.'}
@@ -806,24 +807,27 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
                 value={traceSearch}
                 onChange={(e) => setTraceSearch(e.target.value)}
                 placeholder="Search findings or entities..."
-                className="w-full rounded-xl border border-[#DED6C8] bg-[#FAF7F2] pl-8 pr-3 py-2 text-xs text-[#302E29] placeholder:text-[#8B8275] focus:outline-none focus:border-[#A68B5E]"
+                className="w-full rounded-xl border border-[#DED6C8] bg-[#FAF7F2] pl-8 pr-3 py-2 text-xs text-[#3D3830] placeholder:text-[#8B8275] focus:outline-none focus:border-[#B8965A]"
               />
             </div>
           </div>
 
-          <div className="flex flex-wrap gap-1 bg-[#EBE5DA] p-1 rounded-xl w-fit">
-            {(['all', 'planets', 'houses', 'configs', 'conflicts'] as const).map((k) => (
-              <button
-                key={k}
-                type="button"
-                onClick={() => setTraceFilterKind(k)}
-                className={`rounded-lg px-2.5 py-1 text-[11px] font-medium capitalize cursor-pointer ${
-                  traceFilterKind === k ? 'bg-[#FDFBF7] text-[#302E29] shadow-xs' : 'text-[#716B60]'
-                }`}
-              >
-                {k}
-              </button>
-            ))}
+          <div className="w-fit max-w-full">
+            <SlidingSegmentedControl
+              items={[
+                { id: 'all', label: 'All' },
+                { id: 'planets', label: 'Planets' },
+                { id: 'houses', label: 'Houses' },
+                { id: 'configs', label: 'Configs' },
+                { id: 'conflicts', label: 'Conflicts' },
+              ]}
+              activeId={traceFilterKind}
+              onChange={(id) =>
+                setTraceFilterKind(id as 'all' | 'planets' | 'houses' | 'configs' | 'conflicts')
+              }
+              size="sm"
+              variant="oat-bar"
+            />
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -832,16 +836,16 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
                 key={item.id}
                 type="button"
                 onClick={() => onInspectEntity(item.ref)}
-                className="rounded-2xl border border-[#DED6C8] bg-[#F7F4EE] p-3.5 text-left hover:border-[#A68B5E] transition-colors cursor-pointer flex items-start justify-between gap-2"
+                className="rounded-2xl border border-[#DED6C8] bg-[#F7F4EE] p-3.5 text-left hover:border-[#B8965A] transition-colors cursor-pointer flex items-start justify-between gap-2"
               >
                 <div className="min-w-0 flex-1">
-                  <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10.5px] font-semibold text-[#A68B5E]">
+                  <p className="ci-num tabular-nums text-[10.5px] font-semibold text-[#8B6D34]">
                     {item.stage}
                   </p>
-                  <p className="font-semibold text-[#302E29] truncate">{item.title}</p>
+                  <p className="font-semibold text-[#3D3830] truncate">{item.title}</p>
                   <p className="text-[11px] text-[#5C5449] mt-0.5 line-clamp-2">{item.summary}</p>
                 </div>
-                <ArrowUpRight className="h-3.5 w-3.5 text-[#A68B5E] shrink-0 mt-1" />
+                <ArrowUpRight className="h-3.5 w-3.5 text-[#B8965A] shrink-0 mt-1" />
               </button>
             ))}
           </div>
@@ -851,8 +855,8 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
         <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-4 text-xs">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
-              <Bookmark className="h-4 w-4 text-[#A68B5E] shrink-0" />
-              <h3 className="ci-display text-[17px] font-semibold text-[#302E29]">
+              <Bookmark className="h-4 w-4 text-[#B8965A] shrink-0" />
+              <h3 className="ci-display text-[17px] font-semibold text-[#3D3830]">
                 Session Bookmarks &amp; Shareable Analysis Link
               </h3>
             </div>
@@ -871,9 +875,9 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
                   // Clipboard unavailable
                 }
               }}
-              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-[#DED6C8] bg-[#F7F4EE] px-3 py-1.5 font-medium text-[#302E29] hover:border-[#A68B5E] cursor-pointer whitespace-nowrap shrink-0"
+              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-[#DED6C8] bg-[#F7F4EE] px-3 py-1.5 font-medium text-[#3D3830] hover:border-[#B8965A] cursor-pointer whitespace-nowrap shrink-0"
             >
-              {copiedUrl ? <Check className="h-3.5 w-3.5 text-[#477D64]" /> : <Copy className="h-3.5 w-3.5 text-[#A68B5E]" />}
+              {copiedUrl ? <Check className="h-3.5 w-3.5 text-[#2D6A4F]" /> : <Copy className="h-3.5 w-3.5 text-[#B8965A]" />}
               <span>{copiedUrl ? 'Copied Analysis URL' : 'Copy Current View URL'}</span>
             </button>
           </div>
@@ -884,7 +888,7 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
               value={bookmarkTitle}
               onChange={(e) => setBookmarkTitle(e.target.value)}
               placeholder={`Bookmark "${profiles.find((p) => p.id === activeProfileId)?.name || 'Chart'}" (${humanize(houseFrame)} · ${targetDate})`}
-              className="flex-1 rounded-xl border border-[#DED6C8] bg-[#FAF7F2] px-3 py-2 text-xs text-[#302E29] placeholder:text-[#8B8275] focus:outline-none focus:border-[#A68B5E]"
+              className="flex-1 rounded-xl border border-[#DED6C8] bg-[#FAF7F2] px-3 py-2 text-xs text-[#3D3830] placeholder:text-[#8B8275] focus:outline-none focus:border-[#B8965A]"
             />
             <button
               type="button"
@@ -911,7 +915,7 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
                 }
                 setBookmarkTitle('');
               }}
-              className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl bg-[#4A453D] px-4 py-2 font-medium text-[#FAF7F2] hover:bg-[#38342E] cursor-pointer whitespace-nowrap shrink-0"
+              className={`inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl px-4 py-2 font-medium cursor-pointer whitespace-nowrap shrink-0 ${CI_OBSIDIAN.pillButtonCls}`}
             >
               <Bookmark className="h-3.5 w-3.5" />
               <span>Save Browser Bookmark</span>
@@ -926,8 +930,8 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
                   className="rounded-2xl border border-[#DED6C8] bg-[#F7F4EE] p-3.5 flex items-center justify-between gap-2"
                 >
                   <div className="min-w-0">
-                    <p className="font-semibold text-[#302E29] truncate">{bm.label}</p>
-                    <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[10.5px] text-[#716B60]">
+                    <p className="font-semibold text-[#3D3830] truncate">{bm.label}</p>
+                    <p className="ci-num tabular-nums text-[10.5px] text-[#8B8275]">
                       {humanize(bm.houseFrame)} · {bm.targetDate} · saved {bm.createdAtIso}
                     </p>
                   </div>
@@ -938,7 +942,7 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
                         setHouseFrame(bm.houseFrame);
                         onNavigateView('overview', 'chart-intelligence-overview');
                       }}
-                      className="rounded-lg border border-[#DED6C8] bg-[#FDFBF7] px-2.5 py-1 text-[11px] font-medium text-[#302E29] hover:border-[#A68B5E] cursor-pointer"
+                      className="rounded-lg border border-[#DED6C8] bg-[#FDFBF7] px-2.5 py-1 text-[11px] font-medium text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
                     >
                       Restore Frame
                     </button>
@@ -954,7 +958,7 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
                           // Ignore quota errors
                         }
                       }}
-                      className="rounded-lg p-1.5 text-[#8B8275] hover:text-[#A65349] cursor-pointer"
+                      className="rounded-lg p-1.5 text-[#8B8275] hover:text-[#9E4438] cursor-pointer"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
@@ -1043,12 +1047,12 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
         <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-5 text-xs">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
-              <FlaskConical className="h-4 w-4 text-[#A68B5E] shrink-0" />
+              <FlaskConical className="h-4 w-4 text-[#B8965A] shrink-0" />
               <div className="min-w-0">
-                <h2 className="ci-display text-[19px] font-semibold text-[#302E29]">
+                <h2 className="ci-display text-[19px] font-semibold text-[#3D3830]">
                   Sensitivity Workbench &amp; Structural Experiments
                 </h2>
-                <p className="text-[11px] text-[#716B60]">
+                <p className="text-[11px] text-[#8B8275]">
                   Compare house-frame shifts, strict vs. comprehensive Yoga thresholds, node conventions, and deterministic birth-time stress scenarios without altering your natal chart.
                 </p>
               </div>
@@ -1061,37 +1065,26 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
             <div className="rounded-2xl border border-[#DED6C8] bg-[#F7F4EE] p-4 space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <SlidersHorizontal className="h-3.5 w-3.5 text-[#A68B5E]" />
-                  <p className="font-semibold text-[#302E29]">House Frame Overlay Switcher</p>
+                  <SlidersHorizontal className="h-3.5 w-3.5 text-[#B8965A]" />
+                  <p className="font-semibold text-[#3D3830]">House Frame Overlay Switcher</p>
                 </div>
-                <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[10.5px] text-[#716B60]">
+                <span className="ci-num tabular-nums text-[10.5px] text-[#8B8275]">
                   {shiftedPlanetCount === 0
                     ? 'All 9 invariant'
                     : `${shiftedPlanetCount} shifted · ${9 - shiftedPlanetCount} invariant`}
                 </span>
               </div>
-              <div className="flex flex-wrap gap-1.5">
-                {(
-                  [
-                    { id: 'whole_sign', label: 'Whole-Sign (Rashi)' },
-                    { id: 'sripati', label: 'Sripati Bhava' },
-                    { id: 'placidus', label: 'KP Placidus' },
-                  ] as const
-                ).map((fr) => (
-                  <button
-                    key={fr.id}
-                    type="button"
-                    onClick={() => setHouseFrame(fr.id)}
-                    className={`min-h-[38px] rounded-xl px-3 py-1.5 font-medium cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
-                      houseFrame === fr.id
-                        ? 'bg-[#3D3830] text-[#FAF7F2]'
-                        : 'border border-[#DED6C8] bg-[#FDFBF7] text-[#5C5449] hover:border-[#A68B5E]'
-                    }`}
-                  >
-                    {fr.label}
-                  </button>
-                ))}
-              </div>
+              <SlidingSegmentedControl
+                items={[
+                  { id: 'whole_sign', label: 'Whole-Sign (Rashi)' },
+                  { id: 'sripati', label: 'Sripati Bhava' },
+                  { id: 'placidus', label: 'KP Placidus' },
+                ]}
+                activeId={houseFrame}
+                onChange={(id) => setHouseFrame(id as ChartIntelligenceHouseFrame)}
+                size="sm"
+                variant="oat-bar"
+              />
               <p className="text-[11px] text-[#5C5449]">
                 {houseFrame === 'whole_sign'
                   ? `Baseline Rashi Whole-Sign frame active. ${shiftedPlanetCount} planet(s) shift houses when switching to Sripati or KP Placidus.`
@@ -1102,39 +1095,28 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
             {/* Strict vs Comprehensive Qualification Toggle + Live Yoga Diff */}
             <div className="rounded-2xl border border-[#DED6C8] bg-[#F7F4EE] p-4 space-y-3">
               <div className="flex items-center justify-between gap-2">
-                <p className="font-semibold text-[#302E29]">
+                <p className="font-semibold text-[#3D3830]">
                   {isLabMode ? 'Yoga Qualification Policy (QS06)' : 'Strict vs. Comprehensive Yoga Filter'}
                 </p>
-                <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[10.5px] text-[#716B60]">
+                <span className="ci-num tabular-nums text-[10.5px] text-[#8B8275]">
                   {strictYogas.length}/{yogas.length} unconditional
                 </span>
               </div>
-              <div className="flex flex-wrap gap-1.5">
-                {(
-                  [
-                    { id: 'comprehensive', label: `Comprehensive (${yogas.length})` },
-                    {
-                      id: 'strict',
-                      label: isLabMode
-                        ? `Strict Verified (${strictYogas.length})`
-                        : `Unconditional Only (${strictYogas.length})`,
-                    },
-                  ] as const
-                ).map((mode) => (
-                  <button
-                    key={mode.id}
-                    type="button"
-                    onClick={() => setStrictFilterPreview(mode.id)}
-                    className={`min-h-[38px] rounded-xl px-3 py-1.5 font-medium cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
-                      strictFilterPreview === mode.id
-                        ? 'bg-[#3D3830] text-[#FAF7F2]'
-                        : 'border border-[#DED6C8] bg-[#FDFBF7] text-[#5C5449] hover:border-[#A68B5E]'
-                    }`}
-                  >
-                    {mode.label}
-                  </button>
-                ))}
-              </div>
+              <SlidingSegmentedControl
+                items={[
+                  { id: 'comprehensive', label: `Comprehensive (${yogas.length})` },
+                  {
+                    id: 'strict',
+                    label: isLabMode
+                      ? `Strict Verified (${strictYogas.length})`
+                      : `Unconditional Only (${strictYogas.length})`,
+                  },
+                ]}
+                activeId={strictFilterPreview}
+                onChange={(id) => setStrictFilterPreview(id as 'comprehensive' | 'strict')}
+                size="sm"
+                variant="oat-bar"
+              />
               <p className="text-[11px] text-[#5C5449]">
                 {strictFilterPreview === 'strict'
                   ? `${strictYogas.length} Yoga(s) hold unconditionally without caveats; ${conditionalOnlyYogas.length} conditional item(s) filtered out.`
@@ -1148,17 +1130,17 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
             <div className="rounded-2xl border border-[#DED6C8] bg-[#FAF7F2] p-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h3 className="ci-display text-[16px] font-semibold text-[#302E29]">
+                  <h3 className="ci-display text-[16px] font-semibold text-[#3D3830]">
                     3-Frame House Comparison: Whole-Sign vs. Sripati vs. KP Placidus
                   </h3>
-                  <p className="text-[11px] text-[#716B60]">
+                  <p className="text-[11px] text-[#8B8275]">
                     Planets highlighted in warm amber shift house cusps between systems; invariant placements remain identical across all three frames.
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={() => onNavigateView('houses', 'house-overview')}
-                  className="text-[11px] font-medium text-[#A68B5E] hover:text-[#302E29] cursor-pointer whitespace-nowrap shrink-0"
+                  className="text-[11px] font-medium text-[#8B6D34] hover:text-[#3D3830] cursor-pointer whitespace-nowrap shrink-0"
                 >
                   Open House Profiles →
                 </button>
@@ -1166,16 +1148,16 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[540px] border-collapse text-left text-[11.5px]">
                   <thead>
-                    <tr className="border-b border-[#DED6C8] text-[10.5px] uppercase tracking-wider text-[#716B60]">
+                    <tr className="border-b border-[#DED6C8] text-[10.5px] uppercase tracking-wider text-[#8B8275]">
                       <th className="py-2 pr-3 font-medium">Planet</th>
                       <th className="py-2 px-2 font-medium">Rashi &amp; Deg</th>
-                      <th className={`py-2 px-2 font-medium ${houseFrame === 'whole_sign' ? 'text-[#302E29]' : ''}`}>
+                      <th className={`py-2 px-2 font-medium ${houseFrame === 'whole_sign' ? 'text-[#3D3830]' : ''}`}>
                         Whole-Sign
                       </th>
-                      <th className={`py-2 px-2 font-medium ${houseFrame === 'sripati' ? 'text-[#302E29]' : ''}`}>
+                      <th className={`py-2 px-2 font-medium ${houseFrame === 'sripati' ? 'text-[#3D3830]' : ''}`}>
                         Sripati
                       </th>
-                      <th className={`py-2 px-2 font-medium ${houseFrame === 'placidus' ? 'text-[#302E29]' : ''}`}>
+                      <th className={`py-2 px-2 font-medium ${houseFrame === 'placidus' ? 'text-[#3D3830]' : ''}`}>
                         KP Placidus
                       </th>
                       <th className="py-2 pl-2 font-medium">Sensitivity Status</th>
@@ -1190,23 +1172,23 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
                           !row.invariant ? 'bg-[#B8965A]/[0.08]' : ''
                         }`}
                       >
-                        <td className="py-2 pr-3 font-medium text-[#302E29] whitespace-nowrap">
+                        <td className="py-2 pr-3 font-medium text-[#3D3830] whitespace-nowrap">
                           {GRAHA_SYMBOLS[row.planet] || ''} {row.planet}
                         </td>
-                        <td className="py-2 px-2 font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[#5C5449] whitespace-nowrap">
+                        <td className="py-2 px-2 ci-num tabular-nums text-[#5C5449] whitespace-nowrap">
                           {row.sign} {row.dms}
                         </td>
-                        <td className={`py-2 px-2 font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums ${houseFrame === 'whole_sign' ? 'font-semibold text-[#302E29]' : 'text-[#5C5449]'}`}>
+                        <td className={`py-2 px-2 ci-num tabular-nums ${houseFrame === 'whole_sign' ? 'font-semibold text-[#3D3830]' : 'text-[#5C5449]'}`}>
                           {row.d1H !== null ? `H${row.d1H}` : '—'}
                         </td>
-                        <td className={`py-2 px-2 font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums ${houseFrame === 'sripati' ? 'font-semibold text-[#302E29]' : row.srH !== row.d1H ? 'font-semibold text-[#8C6226]' : 'text-[#5C5449]'}`}>
+                        <td className={`py-2 px-2 ci-num tabular-nums ${houseFrame === 'sripati' ? 'font-semibold text-[#3D3830]' : row.srH !== row.d1H ? 'font-semibold text-[#8B6D34]' : 'text-[#5C5449]'}`}>
                           {row.srH !== null ? `H${row.srH}` : '—'}
                         </td>
-                        <td className={`py-2 px-2 font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums ${houseFrame === 'placidus' ? 'font-semibold text-[#302E29]' : row.kpH !== row.d1H ? 'font-semibold text-[#8C6226]' : 'text-[#5C5449]'}`}>
+                        <td className={`py-2 px-2 ci-num tabular-nums ${houseFrame === 'placidus' ? 'font-semibold text-[#3D3830]' : row.kpH !== row.d1H ? 'font-semibold text-[#8B6D34]' : 'text-[#5C5449]'}`}>
                           {row.kpH !== null ? `H${row.kpH}` : '—'}
                         </td>
                         <td className="py-2 pl-2">
-                          <span className={row.invariant ? 'text-[#2D6A4F] font-medium' : 'text-[#8C6226] font-semibold'}>
+                          <span className={row.invariant ? 'text-[#2D6A4F] font-medium' : 'text-[#8B6D34] font-semibold'}>
                             {row.shiftSummary}
                           </span>
                         </td>
@@ -1222,13 +1204,13 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
           {yogas.length > 0 && (
             <div className="rounded-2xl border border-[#DED6C8] bg-[#FAF7F2] p-4 space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="font-semibold text-[#302E29]">
+                <p className="font-semibold text-[#3D3830]">
                   {strictFilterPreview === 'strict'
                     ? `Unconditional Yogas Active (${displayedYogas.length})`
                     : `All Preserved Yogas & Conditional Formations (${displayedYogas.length})`}
                 </p>
                 {strictFilterPreview === 'strict' && conditionalOnlyYogas.length > 0 && (
-                  <span className="text-[11px] text-[#7A3E36]">
+                  <span className="text-[11px] text-[#9E4438]">
                     Excluded when strict: {conditionalOnlyYogas.map((y) => String(y.name)).join(', ')}
                   </span>
                 )}
@@ -1241,15 +1223,15 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
                       key={String(y.configurationId || idx)}
                       type="button"
                       onClick={() => onInspectEntity(String(y.entityRef || `config:${String(y.configurationId)}`))}
-                      className="rounded-xl border border-[#DED6C8] bg-[#FDFBF7] px-3.5 py-2.5 text-left hover:border-[#A68B5E] cursor-pointer flex items-start justify-between gap-2"
+                      className="rounded-xl border border-[#DED6C8] bg-[#FDFBF7] px-3.5 py-2.5 text-left hover:border-[#B8965A] cursor-pointer flex items-start justify-between gap-2"
                     >
                       <div className="min-w-0">
-                        <p className="font-medium text-[#302E29] truncate">{String(y.name)}</p>
-                        <p className="text-[11px] text-[#716B60] capitalize mt-0.5">
+                        <p className="font-medium text-[#3D3830] truncate">{String(y.name)}</p>
+                        <p className="text-[11px] text-[#8B8275] capitalize mt-0.5">
                           {humanize(y.qualificationState)} · {isStrict ? 'Passes unconditional check' : 'Conditional caveat retained'}
                         </p>
                       </div>
-                      <ArrowUpRight className="h-3.5 w-3.5 text-[#A68B5E] shrink-0 mt-0.5" />
+                      <ArrowUpRight className="h-3.5 w-3.5 text-[#B8965A] shrink-0 mt-0.5" />
                     </button>
                   );
                 })}
@@ -1262,35 +1244,28 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
         <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-4 text-xs">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
-              <h3 className="ci-display text-[18px] font-semibold text-[#302E29]">
+              <h3 className="ci-display text-[18px] font-semibold text-[#3D3830]">
                 {isLabMode
                   ? 'Q08 / QS01–QS06 Structural & Birth-Time Sensitivity Scenarios'
                   : 'Birth-Time & Methodological Sensitivity Scenarios'}
               </h3>
-              <p className="text-[11px] text-[#716B60] mt-0.5">
+              <p className="text-[11px] text-[#8B8275] mt-0.5">
                 Deterministic what-if sensitivity scenarios tested against your chart—showing which placements stay invariant vs. shift under ±time offsets, node conventions, and Shadbala thresholds.
               </p>
             </div>
-            <div className="flex items-center gap-1 rounded-xl bg-[#EBE5DA] p-1 self-start sm:self-auto">
-              {(
-                [
-                  { id: 'all', label: `All (${q08Scenarios.length})` },
-                  { id: 'birth_time', label: 'Birth-Time' },
-                  { id: 'methodological', label: 'Method & Thresholds' },
-                ] as const
-              ).map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setScenarioFilter(tab.id)}
-                  className={`min-h-[34px] rounded-lg px-2.5 py-1 text-[11px] font-medium cursor-pointer whitespace-nowrap shrink-0 ${
-                    scenarioFilter === tab.id ? 'bg-[#FDFBF7] text-[#302E29] shadow-xs' : 'text-[#716B60]'
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              ))}
-            </div>
+            <SlidingSegmentedControl
+              items={[
+                { id: 'all', label: `All (${q08Scenarios.length})` },
+                { id: 'birth_time', label: 'Birth-Time' },
+                { id: 'methodological', label: 'Method & Thresholds' },
+              ]}
+              activeId={scenarioFilter}
+              onChange={(id) =>
+                setScenarioFilter(id as 'all' | 'birth_time' | 'methodological')
+              }
+              size="sm"
+              variant="oat-bar"
+            />
           </div>
 
           {/* Mean vs True Node & Sun 6.5R vs 5.0R Parity Strip */}
@@ -1305,19 +1280,23 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
                   <button
                     type="button"
                     onClick={() => onInspectEntity('planet:Rahu')}
-                    className="rounded-2xl border border-[#DED6C8] bg-[#F7F4EE] p-4 text-left hover:border-[#A68B5E] cursor-pointer space-y-1.5"
+                    className="rounded-2xl border border-[#DED6C8] bg-[#F7F4EE] p-4 text-left hover:border-[#B8965A] cursor-pointer space-y-1.5"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-semibold text-[#302E29]">
+                      <span className="font-semibold text-[#3D3830]">
                         {isLabMode ? 'QS02: Mean vs. True Node Convention' : 'Mean vs. True Lunar Node Check'}
                       </span>
-                      <span className={`font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[10.5px] font-semibold ${sameSign && sameNak ? 'text-[#2D6A4F]' : 'text-[#8C6226]'}`}>
+                      <span
+                        className={`ci-num tabular-nums rounded-md px-2 py-0.5 text-[10.5px] font-semibold ${
+                          sameSign && sameNak ? CI_SEMANTIC_PILLS.supportive : CI_SEMANTIC_PILLS.mixed
+                        }`}
+                      >
                         {mvt.deltaDeg != null ? `Δ ${Number(mvt.deltaDeg).toFixed(2)}°` : 'Checked'}
                       </span>
                     </div>
                     <p className="text-[11px] text-[#5C5449]">
-                      Sign invariance: <strong className="text-[#302E29]">{sameSign ? 'Invariant' : 'Shifts'}</strong> · Nakshatra invariance:{' '}
-                      <strong className="text-[#302E29]">{sameNak ? 'Invariant' : 'Shifts'}</strong>
+                      Sign invariance: <strong className="text-[#3D3830]">{sameSign ? 'Invariant' : 'Shifts'}</strong> · Nakshatra invariance:{' '}
+                      <strong className="text-[#3D3830]">{sameNak ? 'Invariant' : 'Shifts'}</strong>
                     </p>
                   </button>
                 );
@@ -1327,13 +1306,13 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
                 <button
                   type="button"
                   onClick={() => onInspectEntity('planet:Sun')}
-                  className="rounded-2xl border border-[#DED6C8] bg-[#F7F4EE] p-4 text-left hover:border-[#A68B5E] cursor-pointer space-y-1.5"
+                  className="rounded-2xl border border-[#DED6C8] bg-[#F7F4EE] p-4 text-left hover:border-[#B8965A] cursor-pointer space-y-1.5"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-semibold text-[#302E29]">
+                    <span className="font-semibold text-[#3D3830]">
                       {isLabMode ? 'QS03 / Issue #5: Sun Shadbala 6.5R vs. 5.0R' : 'Sun Strength Threshold Parity (6.5R vs. 5.0R)'}
                     </span>
-                    <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[10.5px] font-semibold text-[#302E29]">
+                    <span className="ci-num tabular-nums text-[10.5px] font-semibold text-[#3D3830]">
                       {sunShad.totalRupas != null ? `${Number(sunShad.totalRupas).toFixed(2)} R` : 'Evaluated'}
                     </span>
                   </div>
@@ -1371,24 +1350,24 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div>
-                        <p className="font-semibold text-[#302E29]">
+                        <p className="font-semibold text-[#3D3830]">
                           {humanizeCopyText(String(sc.scenarioLabel || humanize(sc.scenarioId)), isLabMode)}
                         </p>
-                        <p className="text-[10.5px] text-[#716B60] capitalize">
+                        <p className="text-[10.5px] text-[#8B8275] capitalize">
                           {humanize(sc.scenarioKind || 'sensitivity_probe')}
                           {sc.exploratoryOnly ? ' · Exploratory Boundary Probe' : ''}
                         </p>
                       </div>
                       <span
-                        className={`font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[10.5px] font-semibold whitespace-nowrap shrink-0 ${
-                          totalChanges === 0 ? 'text-[#2D6A4F]' : 'text-[#8C6226]'
+                        className={`ci-num tabular-nums rounded-md px-2 py-0.5 text-[10.5px] font-semibold whitespace-nowrap shrink-0 ${
+                          totalChanges === 0 ? CI_SEMANTIC_PILLS.supportive : CI_SEMANTIC_PILLS.mixed
                         }`}
                       >
                         {totalChanges === 0 ? 'Invariant (0 shifts)' : `${totalChanges} shift${totalChanges === 1 ? '' : 's'}`}
                       </span>
                     </div>
 
-                    <div className="flex flex-wrap gap-x-3 gap-y-1 font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[10.5px] text-[#5C5449]">
+                    <div className="flex flex-wrap gap-x-3 gap-y-1 ci-num tabular-nums text-[10.5px] text-[#5C5449]">
                       <span>Signs: {signCnt}</span>
                       <span>Houses: {houseCnt}</span>
                       <span>Nakshatra/Pada: {nakCnt}</span>
@@ -1403,7 +1382,7 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
                             key={`ch-${cIdx}`}
                             type="button"
                             onClick={() => ch.subject && onInspectEntity(`planet:${String(ch.subject)}`)}
-                            className="rounded-md border border-[#DED6C8] bg-[#FDFBF7] px-2 py-0.5 text-[10.5px] text-[#302E29] hover:border-[#A68B5E] cursor-pointer"
+                            className="rounded-md border border-[#DED6C8] bg-[#FDFBF7] px-2 py-0.5 text-[10.5px] text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
                           >
                             {String(ch.subject)}: H{String(ch.baselineHouse)}→H{String(ch.scenarioHouse)}
                           </button>
@@ -1413,7 +1392,7 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
                             key={`nk-${nIdx}`}
                             type="button"
                             onClick={() => nk.subject && onInspectEntity(`planet:${String(nk.subject)}`)}
-                            className="rounded-md border border-[#DED6C8] bg-[#FDFBF7] px-2 py-0.5 text-[10.5px] text-[#302E29] hover:border-[#A68B5E] cursor-pointer"
+                            className="rounded-md border border-[#DED6C8] bg-[#FDFBF7] px-2 py-0.5 text-[10.5px] text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
                           >
                             {String(nk.subject)}: {String(nk.baseline)} → {String(nk.scenario)}
                           </button>
@@ -1430,8 +1409,8 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
                     )}
 
                     {affectedDomains.length > 0 && (
-                      <p className="text-[11px] text-[#716B60] capitalize">
-                        Sensitive Domains: <strong className="text-[#302E29]">{affectedDomains.map(humanize).join(', ')}</strong>
+                      <p className="text-[11px] text-[#8B8275] capitalize">
+                        Sensitive Domains: <strong className="text-[#3D3830]">{affectedDomains.map(humanize).join(', ')}</strong>
                       </p>
                     )}
                   </div>
@@ -1439,54 +1418,65 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
               })}
             </div>
           ) : (
-            <p className="text-[#716B60]">
+            <p className="text-[#8B8275]">
               All evaluated birth-time and convention sensitivity checks are loaded in the Dependability &amp; Sensitivity audit.
             </p>
           )}
 
           {/* Methodological Isolation & Boundary Margins */}
           {(methodRecords.length > 0 || boundaryEntries.length > 0) && (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
-              {methodRecords.map((rec, idx) => (
-                <div key={`mr-${idx}`} className="rounded-2xl border border-[#DED6C8] bg-[#FAF7F2] p-3.5 space-y-1">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-semibold text-[#302E29]">
-                      {humanizeCopyText(String(rec.topic || 'Methodological Isolation'), isLabMode)}
-                    </span>
-                    <span className={`text-[10.5px] font-medium ${rec.flipsClassificationOrThreshold ? 'text-[#8C6226]' : 'text-[#2D6A4F]'}`}>
-                      {rec.flipsClassificationOrThreshold ? 'Shifts Lens' : 'Invariant'}
-                    </span>
+            <BentoAccordion
+              title="Methodological Isolation & Cusp Margins"
+              subtitle="Cross-system variance and boundary proximity entries"
+              icon={SlidersHorizontal}
+              defaultOpen
+            >
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {methodRecords.map((rec, idx) => (
+                  <div key={`mr-${idx}`} className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-3.5 space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-[#3D3830]">
+                        {humanizeCopyText(String(rec.topic || 'Methodological Isolation'), isLabMode)}
+                      </span>
+                      <span
+                        className={`rounded-md px-2 py-0.5 text-[10.5px] font-medium ${
+                          rec.flipsClassificationOrThreshold ? CI_SEMANTIC_PILLS.mixed : CI_SEMANTIC_PILLS.supportive
+                        }`}
+                      >
+                        {rec.flipsClassificationOrThreshold ? 'Shifts Lens' : 'Invariant'}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-[#5C5449]">
+                      {humanizeCopyText(String(rec.observedVariants || rec.caveatPreserved || ''), isLabMode)}
+                    </p>
                   </div>
-                  <p className="text-[11px] text-[#5C5449]">
-                    {humanizeCopyText(String(rec.observedVariants || rec.caveatPreserved || ''), isLabMode)}
-                  </p>
-                </div>
-              ))}
-              {boundaryEntries.slice(0, 4).map((be, idx) => (
-                <button
-                  key={`be-${idx}`}
-                  type="button"
-                  onClick={() => be.subject && onInspectEntity(normalizeEntityRef(be.subject))}
-                  className="rounded-2xl border border-[#DED6C8] bg-[#FAF7F2] p-3.5 text-left hover:border-[#A68B5E] cursor-pointer space-y-1"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-semibold text-[#302E29]">
-                      Cusp Margin: {cleanRef(be.subject || be.label || `Anchor ${idx + 1}`)}
-                    </span>
-                    <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[10.5px] text-[#A68B5E]">
-                      {be.marginToSignBoundaryDeg != null
-                        ? `${Number(be.marginToSignBoundaryDeg).toFixed(2)}° sign`
-                        : be.marginDeg != null
-                        ? `${Number(be.marginDeg).toFixed(2)}°`
-                        : 'Checked'}
-                    </span>
-                  </div>
-                  <p className="text-[11px] text-[#5C5449]">
-                    {humanizeCopyText(String(be.riskSummary || be.summary || be.sensitivityClass || ''), isLabMode)}
-                  </p>
-                </button>
-              ))}
-            </div>
+                ))}
+                {boundaryEntries.slice(0, 4).map((be, idx) => (
+                  <button
+                    key={`be-${idx}`}
+                    type="button"
+                    onClick={() => be.subject && onInspectEntity(normalizeEntityRef(be.subject))}
+                    className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-3.5 text-left hover:border-[#B8965A] cursor-pointer space-y-1"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-[#3D3830]">
+                        Cusp Margin: {cleanRef(be.subject || be.label || `Anchor ${idx + 1}`)}
+                      </span>
+                      <span className="ci-num tabular-nums text-[10.5px] font-semibold text-[#8B6D34]">
+                        {be.marginToSignBoundaryDeg != null
+                          ? `${Number(be.marginToSignBoundaryDeg).toFixed(2)}° sign`
+                          : be.marginDeg != null
+                          ? `${Number(be.marginDeg).toFixed(2)}°`
+                          : 'Checked'}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-[#5C5449]">
+                      {humanizeCopyText(String(be.riskSummary || be.summary || be.sensitivityClass || ''), isLabMode)}
+                    </p>
+                  </button>
+                ))}
+              </div>
+            </BentoAccordion>
           )}
 
           {/* K08 Stress Tests & K06 Alternative Pathways */}
@@ -1494,7 +1484,7 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
               {stressScenarios.map((sc, idx) => (
                 <div key={`st-${idx}`} className="rounded-2xl bg-[#F7F4EE] p-3.5 space-y-1">
-                  <p className="font-semibold text-[#302E29]">
+                  <p className="font-semibold text-[#3D3830]">
                     Stress Test: {String(sc.scenarioName || sc.label || humanize(sc.scenarioId))}
                   </p>
                   <p className="text-[11px] text-[#5C5449]">
@@ -1525,7 +1515,7 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
             </div>
           )}
 
-          <div className="rounded-2xl border border-dashed border-[#A68B5E]/45 bg-[#FAF7F2] px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+          <div className="rounded-2xl border border-dashed border-[#B8965A]/45 bg-[#FAF7F2] px-4 py-3 flex flex-wrap items-center justify-between gap-2">
             <span className="text-[#5C5449]">
               Arbitrary live birth-time rectification editing is intentionally deferred to protect immutable natal chart truth; use the verified sensitivity scenarios above to inspect ±time stability.
             </span>
@@ -1596,17 +1586,17 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
       <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-4 text-xs">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
-            <Bookmark className="h-4 w-4 text-[#A68B5E] shrink-0" />
-            <h3 className="ci-display text-[17px] font-semibold text-[#302E29]">
+            <Bookmark className="h-4 w-4 text-[#B8965A] shrink-0" />
+            <h3 className="ci-display text-[17px] font-semibold text-[#3D3830]">
               Local Session Bookmarks &amp; Deep Link
             </h3>
           </div>
           <button
             type="button"
             onClick={handleCopyShareUrl}
-            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-[#DED6C8] bg-[#F7F4EE] px-3 py-1.5 font-medium text-[#302E29] hover:border-[#A68B5E] cursor-pointer whitespace-nowrap shrink-0"
+            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-[#DED6C8] bg-[#F7F4EE] px-3 py-1.5 font-medium text-[#3D3830] hover:border-[#B8965A] cursor-pointer whitespace-nowrap shrink-0"
           >
-            {copiedUrl ? <Check className="h-3.5 w-3.5 text-[#477D64]" /> : <Copy className="h-3.5 w-3.5 text-[#A68B5E]" />}
+            {copiedUrl ? <Check className="h-3.5 w-3.5 text-[#2D6A4F]" /> : <Copy className="h-3.5 w-3.5 text-[#B8965A]" />}
             <span>{copiedUrl ? 'Copied Analysis URL' : 'Copy Current View URL'}</span>
           </button>
         </div>
@@ -1617,12 +1607,12 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
             value={bookmarkTitle}
             onChange={(e) => setBookmarkTitle(e.target.value)}
             placeholder={`Bookmark "${activeProfile?.name || 'Chart'}" (${humanize(houseFrame)} · ${targetDate})`}
-            className="flex-1 rounded-xl border border-[#DED6C8] bg-[#FAF7F2] px-3 py-2 text-xs text-[#302E29] placeholder:text-[#8B8275] focus:outline-none focus:border-[#A68B5E]"
+            className="flex-1 rounded-xl border border-[#DED6C8] bg-[#FAF7F2] px-3 py-2 text-xs text-[#3D3830] placeholder:text-[#8B8275] focus:outline-none focus:border-[#B8965A]"
           />
           <button
             type="button"
             onClick={handleSaveBookmark}
-            className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl bg-[#4A453D] px-4 py-2 font-medium text-[#FAF7F2] hover:bg-[#38342E] cursor-pointer whitespace-nowrap shrink-0"
+            className={`inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl px-4 py-2 font-medium cursor-pointer whitespace-nowrap shrink-0 ${CI_OBSIDIAN.pillButtonCls}`}
           >
             <Bookmark className="h-3.5 w-3.5" />
             <span>Save Browser Bookmark</span>
@@ -1639,8 +1629,8 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
                 className="rounded-2xl border border-[#DED6C8] bg-[#F7F4EE] p-3.5 flex items-center justify-between gap-2"
               >
                 <div className="min-w-0">
-                  <p className="font-semibold text-[#302E29] truncate">{bm.label}</p>
-                  <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[10.5px] text-[#716B60]">
+                  <p className="font-semibold text-[#3D3830] truncate">{bm.label}</p>
+                  <p className="ci-num tabular-nums text-[10.5px] text-[#8B8275]">
                     {humanize(bm.houseFrame)} · {bm.targetDate} · saved {bm.createdAtIso}
                   </p>
                 </div>
@@ -1651,7 +1641,7 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
                       setHouseFrame(bm.houseFrame);
                       onNavigateView('overview', 'chart-intelligence-overview');
                     }}
-                    className="rounded-lg border border-[#DED6C8] bg-[#FDFBF7] px-2.5 py-1 text-[11px] font-medium text-[#302E29] hover:border-[#A68B5E] cursor-pointer"
+                    className="rounded-lg border border-[#DED6C8] bg-[#FDFBF7] px-2.5 py-1 text-[11px] font-medium text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
                   >
                     Restore Frame
                   </button>
@@ -1659,7 +1649,7 @@ export const AnalyticalWorkbenchWorkspace: React.FC<AnalyticalWorkbenchWorkspace
                     type="button"
                     aria-label="Delete bookmark"
                     onClick={() => persistBookmarks(bookmarks.filter((x) => x.id !== bm.id))}
-                    className="rounded-lg p-1.5 text-[#8B8275] hover:text-[#A65349] cursor-pointer"
+                    className="rounded-lg p-1.5 text-[#8B8275] hover:text-[#9E4438] cursor-pointer"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>

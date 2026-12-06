@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight,
   GitBranch,
@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 
 import { humanizeCopyText } from './humanizeIntelligence';
+import { SlidingSegmentedControl } from './ui/SlidingSegmentedControl';
 
 export interface DependencyFlowNode {
   id: string;
@@ -60,8 +61,8 @@ interface PositionedNode {
 const EDGE_COLOR: Record<NonNullable<DependencyFlowEdge['kind']>, string> = {
   primary: '#B8965A',
   mutual: '#8D829F',
-  backup: '#477D64',
-  bottleneck: '#A65349',
+  backup: '#2D6A4F',
+  bottleneck: '#9E4438',
   aspect: '#718B9B',
   stellar: '#A68B5E',
 };
@@ -90,6 +91,17 @@ const DependencyFlowView: React.FC<DependencyFlowViewProps> = ({
   const [dragOrigin, setDragOrigin] = useState<{ x: number; y: number } | null>(null);
   const [expandedModal, setExpandedModal] = useState(false);
   const [mobileMode, setMobileMode] = useState<'chain' | 'graph'>('chain');
+
+  useEffect(() => {
+    if (!expandedModal) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setExpandedModal(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [expandedModal]);
 
   const groupedByTier = useMemo(() => {
     const map = new Map<number, DependencyFlowNode[]>();
@@ -280,18 +292,18 @@ const DependencyFlowView: React.FC<DependencyFlowViewProps> = ({
   };
 
   const chainSummaryBar = focusedNode ? (
-    <div className="border-t border-[#DED6C8] bg-[#41372E] text-[#F4EFE6] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+    <div className="border-t border-[#DED6C8] bg-gradient-to-r from-[#25221E] to-[#2F2B26] text-[#F4EFE6] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
       <div className="min-w-0 flex-1 space-y-1">
-        <div className="flex flex-wrap items-center gap-1.5 font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[11px]">
+        <div className="flex flex-wrap items-center gap-1.5 ci-num tabular-nums text-[11px]">
           <span className="text-[#B8965A] uppercase tracking-wider">Chain Trace</span>
           <span className="text-[#F4EFE6]/50">·</span>
-          <span className="text-[#F4EFE6]/80 tabular-nums">
+          <span className="text-[#F4EFE6]/80">
             {upstreamIds.size} upstream
           </span>
           <span className="text-[#F4EFE6]/50">→</span>
           <span className="font-semibold text-[#F4EFE6]">{focusedNode.label}</span>
           <span className="text-[#F4EFE6]/50">→</span>
-          <span className="text-[#F4EFE6]/80 tabular-nums">
+          <span className="text-[#F4EFE6]/80">
             {downstreamIds.size} downstream
           </span>
         </div>
@@ -314,7 +326,7 @@ const DependencyFlowView: React.FC<DependencyFlowViewProps> = ({
           <button
             type="button"
             onClick={() => onSelectEntity(focusedNode.entityRef)}
-            className="min-h-[34px] rounded-lg bg-[#B8965A] px-3 py-1 text-[11px] font-semibold text-[#41372E] hover:bg-[#C9A86B] cursor-pointer"
+            className="min-h-[34px] rounded-lg bg-[#B8965A] px-3 py-1 text-[11px] font-semibold text-[#25221E] hover:bg-[#C9A86B] cursor-pointer"
           >
             Inspect Lineage ↗
           </button>
@@ -326,7 +338,7 @@ const DependencyFlowView: React.FC<DependencyFlowViewProps> = ({
   const renderSvgTopology = (tall = false) => (
     <div className="rounded-2xl border border-[#DED6C8] bg-[#FAF7F2] overflow-hidden">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DED6C8] bg-[#FDFBF7] px-3 py-2">
-        <span className="text-[11px] font-medium text-[#716B60]">
+        <span className="text-[11px] font-medium text-[#8B8275]">
           {focusedNode
             ? `Focused: ${focusedNode.label} (${connectedSet.size} nodes in active chain)`
             : 'Click any node to highlight upstream & downstream chain and open Inspector'}
@@ -337,7 +349,7 @@ const DependencyFlowView: React.FC<DependencyFlowViewProps> = ({
             type="button"
             onClick={() => setZoom((z) => Math.max(0.7, Number((z - 0.15).toFixed(2))))}
             aria-label="Zoom out topology graph"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#DED6C8] bg-[#F7F4EE] text-[#302E29] hover:border-[#B8965A] cursor-pointer"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#DED6C8] bg-[#F7F4EE] text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
           >
             <ZoomOut className="h-3.5 w-3.5" />
           </button>
@@ -345,7 +357,7 @@ const DependencyFlowView: React.FC<DependencyFlowViewProps> = ({
             type="button"
             onClick={() => setZoom((z) => Math.min(1.8, Number((z + 0.15).toFixed(2))))}
             aria-label="Zoom in topology graph"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#DED6C8] bg-[#F7F4EE] text-[#302E29] hover:border-[#B8965A] cursor-pointer"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#DED6C8] bg-[#F7F4EE] text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
           >
             <ZoomIn className="h-3.5 w-3.5" />
           </button>
@@ -353,7 +365,7 @@ const DependencyFlowView: React.FC<DependencyFlowViewProps> = ({
             type="button"
             onClick={resetViewport}
             aria-label="Reset topology view"
-            className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#DED6C8] bg-[#F7F4EE] px-2.5 text-[11px] font-medium text-[#302E29] hover:border-[#B8965A] cursor-pointer"
+            className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#DED6C8] bg-[#F7F4EE] px-2.5 text-[11px] font-medium text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
           >
             <RotateCcw className="h-3 w-3" />
             <span>Reset</span>
@@ -363,7 +375,7 @@ const DependencyFlowView: React.FC<DependencyFlowViewProps> = ({
               type="button"
               onClick={() => setExpandedModal(true)}
               aria-label="Expand topology graph full screen"
-              className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#DED6C8] bg-[#F7F4EE] px-2.5 text-[11px] font-medium text-[#302E29] hover:border-[#B8965A] cursor-pointer"
+              className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#DED6C8] bg-[#F7F4EE] px-2.5 text-[11px] font-medium text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
             >
               <Maximize2 className="h-3 w-3" />
               <span className="hidden sm:inline">Expand</span>
@@ -420,7 +432,7 @@ const DependencyFlowView: React.FC<DependencyFlowViewProps> = ({
                 textAnchor="middle"
                 fontSize="10"
                 fontWeight={600}
-                fill="#716B60"
+                fill="#8B8275"
                 fontFamily="Plus Jakarta Sans, sans-serif"
               >
                 {tier === 0 ? 'BASIN / CORE' : `HOP ${tier}`}
@@ -487,18 +499,18 @@ const DependencyFlowView: React.FC<DependencyFlowViewProps> = ({
             const isDownstream = downstreamIds.has(node.id);
 
             const stroke = node.isBottleneck
-              ? '#A65349'
+              ? '#9E4438'
               : node.isCycleMember
               ? '#8D829F'
               : node.hasDisjointBackup
-              ? '#477D64'
+              ? '#2D6A4F'
               : '#B8965A';
             const fill = isFocused
-              ? '#41372E'
+              ? '#25221E'
               : isUpstream || isDownstream
               ? '#EFE7D8'
               : '#FDFBF7';
-            const textFill = isFocused ? '#F4EFE6' : '#302E29';
+            const textFill = isFocused ? '#F4EFE6' : '#3D3830';
             const subTextFill = isFocused ? '#B8965A' : stroke;
 
             return (
@@ -577,7 +589,7 @@ const DependencyFlowView: React.FC<DependencyFlowViewProps> = ({
     <div className="divide-y divide-[#DED6C8] border-t border-b border-[#DED6C8]">
       {groupedByTier.map(([tier, tierNodes]) => (
         <div key={tier} className="py-3 space-y-2">
-          <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10.5px] uppercase tracking-wider text-[#716B60]">
+          <p className="ci-num tabular-nums text-[10.5px] uppercase tracking-wider text-[#8B8275]">
             {tier === 0
               ? 'Tier 0 · Terminal Basin / Core Anchor'
               : `Tier ${tier} · ${tier}-Hop Pathway`}
@@ -595,14 +607,14 @@ const DependencyFlowView: React.FC<DependencyFlowViewProps> = ({
                   onClick={() => handleNodeActivate(node)}
                   className={`min-h-[48px] rounded-xl border px-3.5 py-2.5 text-left transition-colors cursor-pointer ${
                     isFocused
-                      ? 'border-[#41372E] bg-[#41372E] text-[#F4EFE6]'
+                      ? 'border-[#25221E] bg-[#25221E] text-[#F4EFE6]'
                       : isUpstream || isDownstream
-                      ? 'border-[#B8965A] bg-[#EFE7D8]/70 text-[#302E29]'
+                      ? 'border-[#B8965A] bg-[#EFE7D8]/70 text-[#3D3830]'
                       : node.isBottleneck
-                      ? 'border-[#C47C6E]/60 bg-[#FDFBF7] hover:border-[#A65349] text-[#302E29]'
+                      ? 'border-[#9E4438]/40 bg-[#FDFBF7] hover:border-[#9E4438] text-[#3D3830]'
                       : node.isCycleMember
-                      ? 'border-[#8D829F]/60 bg-[#FDFBF7] hover:border-[#8D829F] text-[#302E29]'
-                      : 'border-[#DED6C8] bg-[#FDFBF7] hover:border-[#B8965A] text-[#302E29]'
+                      ? 'border-[#8D829F]/60 bg-[#FDFBF7] hover:border-[#8D829F] text-[#3D3830]'
+                      : 'border-[#DED6C8] bg-[#FDFBF7] hover:border-[#B8965A] text-[#3D3830]'
                   } ${isDimmed ? 'opacity-45' : 'opacity-100'}`}
                 >
                   <div className="flex items-center justify-between gap-2">
@@ -616,14 +628,14 @@ const DependencyFlowView: React.FC<DependencyFlowViewProps> = ({
                             }`}
                           />
                           <span
-                            className={isFocused ? 'text-[#F4EFE6]/80' : 'text-[#716B60]'}
+                            className={isFocused ? 'text-[#F4EFE6]/80' : 'text-[#8B8275]'}
                           >
                             {node.targetLabel}
                           </span>
                         </>
                       )}
                     </span>
-                    <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10.5px] shrink-0">
+                    <span className="ci-num tabular-nums text-[10.5px] shrink-0">
                       {isFocused
                         ? 'FOCUSED'
                         : isUpstream
@@ -642,7 +654,7 @@ const DependencyFlowView: React.FC<DependencyFlowViewProps> = ({
                   {node.note && (
                     <p
                       className={`mt-1 text-[11px] leading-snug line-clamp-2 ${
-                        isFocused ? 'text-[#F4EFE6]/75' : 'text-[#716B60]'
+                        isFocused ? 'text-[#F4EFE6]/75' : 'text-[#8B8275]'
                       }`}
                     >
                       {humanizeCopyText(node.note, isLabMode)}
@@ -661,14 +673,14 @@ const DependencyFlowView: React.FC<DependencyFlowViewProps> = ({
     <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-4 sm:p-5 space-y-4">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <div>
-          <h3 className="ci-display text-[18px] font-semibold tracking-tight text-[#302E29]">
+          <h3 className="ci-display text-[18px] font-semibold tracking-tight text-[#3D3830]">
             {title}
           </h3>
-          <p className="text-xs text-[#716B60]">{subtitle}</p>
+          <p className="text-xs text-[#8B8275]">{subtitle}</p>
         </div>
 
         {/* Categorical Edge & Node Legend */}
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[#716B60]">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[#8B8275]">
           {edgeKindsPresent.map((k) => (
             <span key={k} className="inline-flex items-center gap-1.5">
               <svg width="18" height="8" aria-hidden="true">
@@ -698,7 +710,7 @@ const DependencyFlowView: React.FC<DependencyFlowViewProps> = ({
 
       {cycles.length > 0 && (
         <div className="space-y-1.5">
-          <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10.5px] uppercase tracking-wider text-[#716B60]">
+          <p className="ci-num tabular-nums text-[10.5px] uppercase tracking-wider text-[#8B8275]">
             {isLabMode
               ? `Tarjan Strongly Connected Cycle Basins (${cycles.length})`
               : `Mutual Exchange Loops (${cycles.length})`}
@@ -707,11 +719,11 @@ const DependencyFlowView: React.FC<DependencyFlowViewProps> = ({
             {cycles.map((c) => (
               <div
                 key={c.id}
-                className="inline-flex items-center gap-2 rounded-xl border border-[#8D829F]/40 bg-[#F7F4EE] px-3 py-1.5 text-xs text-[#302E29]"
+                className="inline-flex items-center gap-2 rounded-xl border border-[#8D829F]/40 bg-[#F7F4EE] px-3 py-1.5 text-xs text-[#3D3830]"
               >
                 <RefreshCw className="h-3.5 w-3.5 text-[#8D829F] shrink-0" />
                 <span className="font-medium">{c.label}:</span>
-                <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[11px] text-[#716B60]">
+                <span className="ci-num tabular-nums text-[11px] text-[#8B8275]">
                   {c.members.join(' ⇄ ')}
                 </span>
               </div>
@@ -723,35 +735,19 @@ const DependencyFlowView: React.FC<DependencyFlowViewProps> = ({
       {/* < 640px Mobile Segmented View Switcher: Crisp Chain List vs Topology Graph */}
       {nodes.length > 0 && (
         <div className="sm:hidden flex items-center justify-between gap-2 pt-1">
-          <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10px] uppercase tracking-wider text-[#716B60]">
+          <span className="ci-num tabular-nums text-[10px] uppercase tracking-wider text-[#8B8275]">
             View Mode
           </span>
-          <div className="inline-flex rounded-xl border border-[#DED6C8] bg-[#EBE5DA] p-0.5">
-            <button
-              type="button"
-              onClick={() => setMobileMode('chain')}
-              className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-medium cursor-pointer ${
-                mobileMode === 'chain'
-                  ? 'bg-[#41372E] text-[#F4EFE6]'
-                  : 'text-[#5C5449]'
-              }`}
-            >
-              <ListTree className="h-3.5 w-3.5" />
-              <span>Chain List</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setMobileMode('graph')}
-              className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-medium cursor-pointer ${
-                mobileMode === 'graph'
-                  ? 'bg-[#41372E] text-[#F4EFE6]'
-                  : 'text-[#5C5449]'
-              }`}
-            >
-              <GitBranch className="h-3.5 w-3.5" />
-              <span>Graph</span>
-            </button>
-          </div>
+          <SlidingSegmentedControl
+            size="sm"
+            variant="oat-bar"
+            activeId={mobileMode}
+            onChange={(id) => setMobileMode(id as 'chain' | 'graph')}
+            items={[
+              { id: 'chain', label: 'Chain List', icon: ListTree },
+              { id: 'graph', label: 'Graph', icon: GitBranch },
+            ]}
+          />
         </div>
       )}
 
@@ -769,7 +765,7 @@ const DependencyFlowView: React.FC<DependencyFlowViewProps> = ({
       )}
 
       {groupedByTier.length === 0 ? (
-        <p className="text-xs text-[#716B60]">No directed dependency hops to display.</p>
+        <p className="text-xs text-[#8B8275]">No directed dependency hops to display.</p>
       ) : (
         <div className={mobileMode === 'chain' ? 'block' : 'hidden sm:block'}>
           {renderTierChainList()}
@@ -786,15 +782,15 @@ const DependencyFlowView: React.FC<DependencyFlowViewProps> = ({
         >
           <div className="flex items-center justify-between gap-3 pb-3 border-b border-[#DED6C8]">
             <div>
-              <h3 className="ci-display text-lg font-semibold text-[#302E29]">
+              <h3 className="ci-display text-lg font-semibold text-[#3D3830]">
                 {title}
               </h3>
-              <p className="text-xs text-[#716B60]">{subtitle}</p>
+              <p className="text-xs text-[#8B8275]">{subtitle}</p>
             </div>
             <button
               type="button"
               onClick={() => setExpandedModal(false)}
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[#DED6C8] bg-[#FDFBF7] px-3.5 py-1.5 text-xs font-medium text-[#302E29] cursor-pointer"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[#DED6C8] bg-[#FDFBF7] px-3.5 py-1.5 text-xs font-medium text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
             >
               <Minimize2 className="h-3.5 w-3.5" />
               <span>Close</span>

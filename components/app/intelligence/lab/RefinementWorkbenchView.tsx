@@ -10,12 +10,14 @@ import {
   XCircle,
 } from 'lucide-react';
 import { useIntelligence } from '../IntelligenceContext';
+import { CI_OBSIDIAN } from '../intelligenceDesignTokens';
 import type {
   IntelligenceViewDef,
   LabProviderDiffReportClient,
   OarDiagnosticProbeClient,
   ZeroVsNullAuditClient,
 } from '../intelligenceTypes';
+import { SlidingSegmentedControl } from '../ui/SlidingSegmentedControl';
 import { LabExpTag } from './LabComparisonColumn';
 import { LabOarDiagnosticPin } from './LabOarDiagnosticPin';
 
@@ -40,7 +42,7 @@ const SEVERITY_BADGE: Record<
   },
   blocked_missing_inputs: {
     label: 'Blocked / Missing Inputs',
-    className: 'border-[#7A3E36]/35 bg-[#7A3E36]/[0.07] text-[#7A3E36]',
+    className: 'border-[#9E4438]/35 bg-[#9E4438]/[0.08] text-[#9E4438]',
   },
   informational: {
     label: 'Informational / Dormant',
@@ -127,17 +129,16 @@ export const RefinementWorkbenchView: React.FC<{
             </span>
           </div>
           <p className="text-[#5D3A58]/90 leading-relaxed max-w-3xl">
-            Evaluates live sensitivity probes across{' '}
-            <code className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif]">OAR-01</code>–
-            <code className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif]">OAR-10</code>, zero-vs-null structural audits, mathematical floor calibration deltas, and zero-API-call Canonical Strength vs AstroWay / FreeAstroAPI / Legacy reconciliation.
+            Evaluates live sensitivity probes across <code className="ci-num font-semibold">OAR-01</code>–
+            <code className="ci-num font-semibold">OAR-10</code>, zero-vs-null structural audits, mathematical floor calibration deltas, and zero-API-call Canonical Strength vs AstroWay / FreeAstroAPI / Legacy reconciliation.
           </p>
         </div>
 
-        <div className="flex flex-wrap gap-2 font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[11px] shrink-0">
+        <div className="flex flex-wrap gap-2 ci-num tabular-nums text-[11px] shrink-0">
           <span className="rounded-xl border border-[#5D3A58]/40 bg-[#FDFBF7] px-3 py-1.5">
             Active OAR: <strong>{counts.active}</strong>
           </span>
-          <span className="rounded-xl border border-[#7A3E36]/30 bg-[#FDFBF7] px-3 py-1.5 text-[#7A3E36]">
+          <span className="rounded-xl border border-[#9E4438]/30 bg-[#FDFBF7] px-3 py-1.5 text-[#9E4438]">
             Blocked: <strong>{counts.blocked}</strong>
           </span>
           <span className="rounded-xl border border-[#3D3830]/15 bg-[#FDFBF7] px-3 py-1.5 text-[#5C5449]">
@@ -147,27 +148,18 @@ export const RefinementWorkbenchView: React.FC<{
       </div>
 
       {/* Sub-navigation Tabs */}
-      <div className="flex flex-wrap items-center gap-1.5 rounded-2xl bg-[#EBE5DA] p-1 w-fit text-xs">
-        {(
-          [
+      <div className="w-fit max-w-full">
+        <SlidingSegmentedControl
+          items={[
             { id: 'oar', label: `OAR-01..10 Issues (${oarDiagnostics.length})` },
             { id: 'mathematical-refinement', label: 'Math Refinements & Zero-vs-Null' },
             { id: 'provider-diff', label: 'Cross-Provider Diff' },
-          ] as const
-        ).map((tab) => (
-          <button
-            key={tab.id}
-            type="button"
-            onClick={() => setActiveTab(tab.id)}
-            className={`whitespace-nowrap shrink-0 rounded-xl px-3 py-1.5 font-medium transition-colors cursor-pointer ${
-              activeTab === tab.id
-                ? 'bg-[#FDFBF7] text-[#5D3A58] shadow-xs'
-                : 'text-[#5C5449] hover:text-[#302E29]'
-            }`}
-          >
-            {tab.label}
-          </button>
-        ))}
+          ]}
+          activeId={activeTab}
+          onChange={(id) => setActiveTab(id as LabRefinementTab)}
+          size="md"
+          variant="oat-bar"
+        />
       </div>
 
       {/* TAB 1: OAR-01..10 ISSUES */}
@@ -177,29 +169,22 @@ export const RefinementWorkbenchView: React.FC<{
             <h3 className="ci-display text-2xl font-medium text-[#3D3830]">
               Open Analytical Refinements (OAR-01..OAR-10)
             </h3>
-            <div className="flex flex-wrap gap-1 rounded-xl bg-[#F1ECE3] p-1 text-xs">
-              {(
-                [
-                  { id: 'all', label: `All (${oarDiagnostics.length})` },
-                  { id: 'active_on_chart', label: `Active (${counts.active})` },
-                  { id: 'blocked_missing_inputs', label: `Blocked (${counts.blocked})` },
-                  { id: 'informational', label: `Dormant (${counts.info})` },
-                ] as const
-              ).map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setSeverityFilter(tab.id)}
-                  className={`rounded-lg px-2.5 py-1 font-medium transition-colors cursor-pointer ${
-                    severityFilter === tab.id
-                      ? 'bg-[#FDFBF7] text-[#5D3A58] shadow-xs'
-                      : 'text-[#5C5449] hover:text-[#3D3830]'
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              ))}
-            </div>
+            <SlidingSegmentedControl
+              items={[
+                { id: 'all', label: `All (${oarDiagnostics.length})` },
+                { id: 'active_on_chart', label: `Active (${counts.active})` },
+                { id: 'blocked_missing_inputs', label: `Blocked (${counts.blocked})` },
+                { id: 'informational', label: `Dormant (${counts.info})` },
+              ]}
+              activeId={severityFilter}
+              onChange={(id) =>
+                setSeverityFilter(
+                  id as 'all' | 'active_on_chart' | 'blocked_missing_inputs' | 'informational'
+                )
+              }
+              size="sm"
+              variant="oat-bar"
+            />
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
@@ -219,7 +204,7 @@ export const RefinementWorkbenchView: React.FC<{
                             onInspectOar={onInspectEntity}
                             compact={false}
                           />
-                          <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[10px] text-[#8B8275]">
+                          <span className="ci-num text-[10px] text-[#8B8275]">
                             {oar.affectedFamilies.join(' · ')}
                           </span>
                         </div>
@@ -228,7 +213,7 @@ export const RefinementWorkbenchView: React.FC<{
                         </h4>
                       </div>
                       <span
-                        className={`rounded-md border px-2 py-0.5 font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[10px] font-medium whitespace-nowrap shrink-0 ${sev.className}`}
+                        className={`rounded-md border px-2 py-0.5 text-[10px] font-medium whitespace-nowrap shrink-0 ${sev.className}`}
                       >
                         {sev.label}
                       </span>
@@ -242,7 +227,7 @@ export const RefinementWorkbenchView: React.FC<{
                     </div>
 
                     {oar.beforeAfterDelta && (
-                      <div className="rounded-2xl border border-[#3D3830]/10 bg-[#FAF7F2] p-3 font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10px] space-y-1">
+                      <div className="rounded-2xl border border-[#3D3830]/10 bg-[#FAF7F2] p-3 ci-num tabular-nums text-[10px] space-y-1">
                         <div className="flex items-center justify-between gap-2 text-[#5C5449]">
                           <span className="truncate">{oar.beforeAfterDelta.baselineLabel}</span>
                           <strong>{oar.beforeAfterDelta.baselineValue?.toFixed(4) ?? 'null'}</strong>
@@ -270,7 +255,7 @@ export const RefinementWorkbenchView: React.FC<{
                           key={ref}
                           type="button"
                           onClick={() => onInspectEntity(ref)}
-                          className="rounded-lg border border-[#3D3830]/15 bg-[#FAF7F2] px-2 py-1 font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[10px] text-[#3D3830] hover:border-[#4A453D] cursor-pointer"
+                          className="rounded-lg border border-[#3D3830]/15 bg-[#FAF7F2] px-2 py-1 ci-num text-[10px] text-[#3D3830] hover:border-[#25221E] cursor-pointer"
                         >
                           {ref}
                         </button>
@@ -279,7 +264,7 @@ export const RefinementWorkbenchView: React.FC<{
                     <button
                       type="button"
                       onClick={() => onInspectEntity(`oar:${oar.issueId}`)}
-                      className="inline-flex items-center gap-1 rounded-xl border border-dashed border-[#5D3A58]/50 bg-[#F6EEF4] px-2.5 py-1.5 font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[10px] font-medium text-[#5D3A58] hover:border-[#5D3A58] cursor-pointer whitespace-nowrap shrink-0"
+                      className="inline-flex items-center gap-1 rounded-xl border border-dashed border-[#5D3A58]/50 bg-[#F6EEF4] px-2.5 py-1.5 text-[10.5px] font-medium text-[#5D3A58] hover:border-[#5D3A58] cursor-pointer whitespace-nowrap shrink-0"
                     >
                       <span>Inspect OAR Lineage</span>
                       <ArrowUpRight className="h-3 w-3" />
@@ -300,17 +285,17 @@ export const RefinementWorkbenchView: React.FC<{
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#3D3830]/10 pb-3">
               <div className="flex items-center gap-2">
                 <SlidersHorizontal className="h-4 w-4 text-[#5D3A58]" />
-                <h3 className="ci-display text-xl font-semibold text-[#302E29]">
+                <h3 className="ci-display text-xl font-semibold text-[#3D3830]">
                   Zero-vs-Null Structural Audits ({zeroVsNullAudits.length})
                 </h3>
               </div>
-              <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[10.5px] text-[#5D3A58]">
+              <span className="text-[10.5px] font-medium text-[#5D3A58]">
                 Distinguishes true arithmetic 0 from blocked / not_applicable / missing
               </span>
             </div>
 
             {zeroVsNullAudits.length === 0 ? (
-              <p className="text-[#716B60]">No zero-vs-null audit probes returned in slice payload.</p>
+              <p className="text-[#8B8275]">No zero-vs-null audit probes returned in slice payload.</p>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 {zeroVsNullAudits.map((aud) => (
@@ -319,16 +304,16 @@ export const RefinementWorkbenchView: React.FC<{
                     className={`rounded-2xl border p-4 space-y-1.5 ${
                       aud.distinctionVerified
                         ? 'border-[#2D6A4F]/30 bg-[#2D6A4F]/[0.04]'
-                        : 'border-[#7A3E36]/35 bg-[#7A3E36]/[0.05]'
+                        : 'border-[#9E4438]/35 bg-[#9E4438]/[0.05]'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[10.5px] font-semibold text-[#302E29]">
+                      <span className="ci-num text-[10.5px] font-semibold text-[#3D3830]">
                         {aud.auditId} · {aud.family} · {aud.subjectRef}
                       </span>
                       <span
                         className={`inline-flex items-center gap-1 font-medium ${
-                          aud.distinctionVerified ? 'text-[#2D6A4F]' : 'text-[#7A3E36]'
+                          aud.distinctionVerified ? 'text-[#2D6A4F]' : 'text-[#9E4438]'
                         }`}
                       >
                         {aud.distinctionVerified ? (
@@ -339,12 +324,12 @@ export const RefinementWorkbenchView: React.FC<{
                         <span>{aud.distinctionVerified ? 'VERIFIED' : 'REVIEW'}</span>
                       </span>
                     </div>
-                    <p className="font-medium text-[#302E29]">{aud.title}</p>
+                    <p className="font-medium text-[#3D3830]">{aud.title}</p>
                     <p className="text-[11px] text-[#5C5449]">
-                      <strong className="text-[#302E29]">Zero:</strong> {aud.zeroBehaviorExpected} ·{' '}
-                      <strong className="text-[#302E29]">Null:</strong> {aud.nullBehaviorExpected}
+                      <strong className="text-[#3D3830]">Zero:</strong> {aud.zeroBehaviorExpected} ·{' '}
+                      <strong className="text-[#3D3830]">Null:</strong> {aud.nullBehaviorExpected}
                     </p>
-                    {aud.notes && <p className="text-[11px] text-[#716B60]">{aud.notes}</p>}
+                    {aud.notes && <p className="text-[11px] text-[#8B8275]">{aud.notes}</p>}
                   </div>
                 ))}
               </div>
@@ -354,11 +339,11 @@ export const RefinementWorkbenchView: React.FC<{
           {/* Calibration Sensitivities */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             <section className="rounded-3xl border border-[#3D3830]/15 bg-[#FDFBF7] p-5 space-y-3">
-              <h3 className="ci-display text-[17px] font-semibold text-[#302E29]">
+              <h3 className="ci-display text-[17px] font-semibold text-[#3D3830]">
                 PHI Floor &amp; Sun Threshold Sensitivities ({phiSensitivity.length})
               </h3>
               <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[11px]">
+                <table className="w-full text-left border-collapse ci-num tabular-nums text-[11px]">
                   <thead className="text-[10px] uppercase text-[#8B8275] border-b border-[#3D3830]/10">
                     <tr>
                       <th className="py-2 pr-3">Planet</th>
@@ -370,7 +355,7 @@ export const RefinementWorkbenchView: React.FC<{
                   <tbody className="divide-y divide-[#3D3830]/10">
                     {phiSensitivity.map((p) => (
                       <tr key={String(p.planet)}>
-                        <td className="py-1.5 pr-3 font-sans font-medium text-[#302E29]">{String(p.planet)}</td>
+                        <td className="py-1.5 pr-3 font-sans font-medium text-[#3D3830]">{String(p.planet)}</td>
                         <td className="py-1.5 px-2 text-right">
                           {p.phiC3Hyb50 != null ? Number(p.phiC3Hyb50).toFixed(3) : 'null'}
                         </td>
@@ -389,15 +374,15 @@ export const RefinementWorkbenchView: React.FC<{
 
             <section className="rounded-3xl border border-[#3D3830]/15 bg-[#FDFBF7] p-5 space-y-3">
               <div className="flex items-center justify-between gap-2">
-                <h3 className="ci-display text-[17px] font-semibold text-[#302E29]">
+                <h3 className="ci-display text-[17px] font-semibold text-[#3D3830]">
                   House Overlap &amp; AHI OAR-09 Deltas
                 </h3>
-                <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[10.5px] text-[#5D3A58]">
+                <span className="ci-num tabular-nums text-[10.5px] font-medium text-[#5D3A58]">
                   AHI OAR-09 Δ: {calSummary.ahiOar09Delta != null ? Number(calSummary.ahiOar09Delta).toFixed(4) : '—'}
                 </span>
               </div>
               <div className="overflow-x-auto max-h-64 overflow-y-auto">
-                <table className="w-full text-left border-collapse font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[11px]">
+                <table className="w-full text-left border-collapse ci-num tabular-nums text-[11px]">
                   <thead className="text-[10px] uppercase text-[#8B8275] border-b border-[#3D3830]/10">
                     <tr>
                       <th className="py-2 pr-3">House</th>
@@ -409,7 +394,7 @@ export const RefinementWorkbenchView: React.FC<{
                   <tbody className="divide-y divide-[#3D3830]/10">
                     {houseSensitivity.map((h) => (
                       <tr key={String(h.houseNumber)}>
-                        <td className="py-1.5 pr-3 font-medium text-[#302E29]">H{String(h.houseNumber)}</td>
+                        <td className="py-1.5 pr-3 font-medium text-[#3D3830]">H{String(h.houseNumber)}</td>
                         <td className="py-1.5 px-2 text-right">
                           {h.hsNonOverlap352540 != null ? Number(h.hsNonOverlap352540).toFixed(3) : 'null'}
                         </td>
@@ -433,13 +418,13 @@ export const RefinementWorkbenchView: React.FC<{
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
               {carryForwardRegister.length > 0 && (
                 <section className="rounded-3xl border border-[#3D3830]/15 bg-[#FDFBF7] p-5 space-y-2.5">
-                  <h3 className="ci-display text-[16px] font-semibold text-[#302E29]">
+                  <h3 className="ci-display text-[16px] font-semibold text-[#3D3830]">
                     Carry-Forward Issue Register ({carryForwardRegister.length})
                   </h3>
                   <div className="space-y-2">
                     {carryForwardRegister.slice(0, 6).map((cf, idx) => (
                       <div key={idx} className="rounded-xl bg-[#FAF7F2] p-3">
-                        <p className="font-semibold text-[#302E29]">{String(cf.title || cf.id || `Item ${idx + 1}`)}</p>
+                        <p className="font-semibold text-[#3D3830]">{String(cf.title || cf.id || `Item ${idx + 1}`)}</p>
                         <p className="text-[11px] text-[#5C5449]">{String(cf.summary || cf.status || '')}</p>
                       </div>
                     ))}
@@ -449,14 +434,14 @@ export const RefinementWorkbenchView: React.FC<{
 
               {modelApprovalRegister.length > 0 && (
                 <section className="rounded-3xl border border-[#3D3830]/15 bg-[#FDFBF7] p-5 space-y-2.5">
-                  <h3 className="ci-display text-[16px] font-semibold text-[#302E29]">
+                  <h3 className="ci-display text-[16px] font-semibold text-[#3D3830]">
                     Model Release Governance ({modelApprovalRegister.length})
                   </h3>
                   <div className="space-y-2">
                     {modelApprovalRegister.slice(0, 6).map((ma, idx) => (
                       <div key={idx} className="rounded-xl bg-[#FAF7F2] p-3 flex items-center justify-between gap-2">
-                        <span className="font-medium text-[#302E29]">{String(ma.modelFamily || ma.id || `Family ${idx + 1}`)}</span>
-                        <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[10px] text-[#7A3E36]">
+                        <span className="font-medium text-[#3D3830]">{String(ma.modelFamily || ma.id || `Family ${idx + 1}`)}</span>
+                        <span className="ci-num text-[10px] font-semibold text-[#9E4438]">
                           {String(ma.status || 'not_authorized')}
                         </span>
                       </div>
@@ -489,7 +474,7 @@ export const RefinementWorkbenchView: React.FC<{
               type="button"
               onClick={handleRunProviderDiff}
               disabled={diffLoading}
-              className="inline-flex min-h-[40px] items-center gap-2 rounded-xl bg-[#4A453D] px-4 py-2 text-xs font-medium text-[#FAF7F2] hover:bg-[#38342E] disabled:opacity-60 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              className={`inline-flex min-h-[40px] items-center gap-2 rounded-xl px-4 py-2 text-xs font-medium disabled:opacity-60 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${CI_OBSIDIAN.pillButtonCls}`}
             >
               {diffLoading ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -501,14 +486,14 @@ export const RefinementWorkbenchView: React.FC<{
           </div>
 
           {diffError && (
-            <div className="rounded-2xl border border-[#7A3E36]/25 bg-[#7A3E36]/[0.05] p-3 text-[#7A3E36]">
+            <div className="rounded-2xl border border-[#9E4438]/25 bg-[#9E4438]/[0.06] p-3 text-[#9E4438]">
               {diffError}
             </div>
           )}
 
           {providerDiff && (
             <div className="space-y-4">
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[11px]">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-[11px]">
                 <div className="rounded-2xl border border-[#3D3830]/10 bg-[#FAF7F2] p-3">
                   <p className="text-[10px] uppercase text-[#8B8275]">Local V2 Canonical</p>
                   <p className="mt-1 font-semibold text-[#2D6A4F]">
@@ -540,7 +525,7 @@ export const RefinementWorkbenchView: React.FC<{
               {providerDiff.canonicalStrengthSummary && (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
                   <div className="rounded-2xl border border-[#3D3830]/10 bg-[#FAF7F2] p-4 space-y-1.5">
-                    <p className="font-semibold text-[#302E29]">
+                    <p className="font-semibold text-[#3D3830]">
                       Issue #1 — House 1 Sripati vs AstroWay Placidus Midpoint Swing
                     </p>
                     {(() => {
@@ -548,7 +533,7 @@ export const RefinementWorkbenchView: React.FC<{
                         providerDiff.canonicalStrengthSummary.houseGeometrySummary
                           .sripatiVsAstroWayHouse1Swing;
                       return (
-                        <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[11px] text-[#5C5449]">
+                        <p className="ci-num tabular-nums text-[11px] text-[#5C5449]">
                           Sripati H1: {sw.sripatiSign || '—'} ({sw.sripatiLord || '—'}) vs AstroWay Madhya:{' '}
                           {sw.astroWayPlacidusMidpointSign || '—'} ({sw.astroWayPlacidusMidpointLord || '—'}) · Swing:{' '}
                           {sw.bhavadhipatiSwingVirupas != null
@@ -564,7 +549,7 @@ export const RefinementWorkbenchView: React.FC<{
                       <p className="font-semibold text-[#3D3830]">
                         Issue #5 — Sun Minimum Requirement (BPHS 6.5R vs Modern 5.0R)
                       </p>
-                      <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[11px] text-[#5C5449]">
+                      <p className="ci-num tabular-nums text-[11px] text-[#5C5449]">
                         Sun Rupas: {providerDiff.shadbalaReconciliation.sunThresholdInvestigation.providerSunRupas ?? '—'} ·
                         Ratio @5.0R: {providerDiff.shadbalaReconciliation.sunThresholdInvestigation.ratioAt5_0Threshold ?? '—'} ·
                         Ratio @6.5R: {providerDiff.shadbalaReconciliation.sunThresholdInvestigation.ratioAt6_5Threshold ?? '—'} ·
@@ -586,10 +571,10 @@ export const RefinementWorkbenchView: React.FC<{
                         <th className="px-3.5 py-2.5 border-b border-[#3D3830]/10 text-right">Delta (Prov − Local)</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-[#3D3830]/10 font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums">
+                    <tbody className="divide-y divide-[#3D3830]/10 ci-num tabular-nums">
                       {providerDiff.shadbalaReconciliation.perPlanet.map((row) => (
                         <tr key={row.planet} className="hover:bg-[#FAF7F2]">
-                          <td className="px-3.5 py-2 font-sans font-medium text-[#302E29]">{row.planet}</td>
+                          <td className="px-3.5 py-2 font-sans font-medium text-[#3D3830]">{row.planet}</td>
                           <td className="px-3.5 py-2 text-right text-[#5C5449]">
                             {row.provider
                               ? `${row.provider.totalVirupas.toFixed(1)} V (${row.provider.rupas.toFixed(2)} R)`
@@ -624,8 +609,8 @@ export const RefinementWorkbenchView: React.FC<{
                         className="rounded-2xl border border-[#3D3830]/10 bg-[#FAF7F2] p-3 space-y-1"
                       >
                         <div className="flex items-center justify-between gap-2">
-                          <span className="font-medium text-[#302E29]">{iss.title}</span>
-                          <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[9px] text-[#5D3A58] shrink-0">
+                          <span className="font-medium text-[#3D3830]">{iss.title}</span>
+                          <span className="ci-num text-[9.5px] font-medium text-[#5D3A58] shrink-0">
                             {iss.disposition}
                           </span>
                         </div>

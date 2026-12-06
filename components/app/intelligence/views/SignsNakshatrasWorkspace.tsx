@@ -1,9 +1,12 @@
-import React, { useEffect, useMemo } from 'react';
-import { ArrowUpRight, Compass, Star } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { ArrowUpRight, Compass, Eye, EyeOff, Layers, Sparkles, Star } from 'lucide-react';
 import AnalyticalDataGrid, { type AnalyticalGridColumn } from '../AnalyticalDataGrid';
+import AnalyticalKundliPanel from '../AnalyticalKundliPanel';
 import AvailabilityStateBadge from '../AvailabilityStateBadge';
 import { useIntelligence } from '../IntelligenceContext';
+import { CI_BAR_TOKENS, CI_SEMANTIC_PILLS } from '../intelligenceDesignTokens';
 import { ComparativeMatrixArchetype } from '../PageArchetypeShells';
+import { SlidingSegmentedControl } from '../ui/SlidingSegmentedControl';
 import {
   formatShortSign,
   type ChartIntelligencePillarId,
@@ -40,6 +43,207 @@ const SIGNS_TABS: Array<{
   { pillar: 'signs-nakshatras', view: 'degree-boundary-analysis', label: 'Degree & Boundaries' },
 ];
 
+const CANONICAL_NAKSHATRAS = [
+  'Ashwini',
+  'Bharani',
+  'Krittika',
+  'Rohini',
+  'Mrigashirsha',
+  'Ardra',
+  'Punarvasu',
+  'Pushya',
+  'Ashlesha',
+  'Magha',
+  'Purva Phalguni',
+  'Uttara Phalguni',
+  'Hasta',
+  'Chitra',
+  'Swati',
+  'Vishakha',
+  'Anuradha',
+  'Jyeshtha',
+  'Moola',
+  'Purva Ashadha',
+  'Uttara Ashadha',
+  'Shravana',
+  'Dhanishtha',
+  'Shatabhisha',
+  'Purva Bhadrapada',
+  'Uttara Bhadrapada',
+  'Revati',
+] as const;
+
+const NAKSHATRA_ALIASES: Record<string, string> = {
+  aswini: 'ashwini',
+  mrigashira: 'mrigashirsha',
+  mrigasira: 'mrigashirsha',
+  ardhra: 'ardra',
+  pushyami: 'pushya',
+  aslesha: 'ashlesha',
+  makha: 'magha',
+  pubba: 'purvaphalguni',
+  uttara: 'uttaraphalguni',
+  chitta: 'chitra',
+  visakha: 'vishakha',
+  jyestha: 'jyeshtha',
+  mula: 'moola',
+  poorvashadha: 'purvaashadha',
+  purvashadha: 'purvaashadha',
+  uttarashada: 'uttaraashadha',
+  uttarashadha: 'uttaraashadha',
+  sravana: 'shravana',
+  dhanishta: 'dhanishtha',
+  satabhisha: 'shatabhisha',
+  shatataraka: 'shatabhisha',
+  purvabhadra: 'purvabhadrapada',
+  poorvabhadrapada: 'purvabhadrapada',
+  uttarabhadra: 'uttarabhadrapada',
+};
+
+function normalizeNakshatraKey(raw: string): string {
+  const compact = raw.toLowerCase().replace(/[^a-z]/g, '');
+  return NAKSHATRA_ALIASES[compact] || compact;
+}
+
+const NAKSHATRA_INDEX_BY_KEY = new Map<string, number>(
+  CANONICAL_NAKSHATRAS.map((name, idx) => [normalizeNakshatraKey(name), idx])
+);
+
+function getNakshatraIndex(raw: unknown): number {
+  const str = String(raw || '').trim();
+  if (!str || str === '—') return -1;
+  const idx = NAKSHATRA_INDEX_BY_KEY.get(normalizeNakshatraKey(str));
+  return idx === undefined ? -1 : idx;
+}
+
+interface TaraMeta {
+  num: number;
+  name: string;
+  polarity: 'baseline' | 'supportive' | 'caution';
+  polarityLabel: string;
+  cue: string;
+  pillCls: string;
+}
+
+const NAVATARA_CYCLE: readonly TaraMeta[] = [
+  {
+    num: 1,
+    name: 'Janma',
+    polarity: 'baseline',
+    polarityLabel: 'Baseline Anchor',
+    cue: 'Core identity & heightened sensitivity',
+    pillCls: CI_SEMANTIC_PILLS.neutral,
+  },
+  {
+    num: 2,
+    name: 'Sampat',
+    polarity: 'supportive',
+    polarityLabel: 'Supportive',
+    cue: 'Resource flow & constructive build',
+    pillCls: CI_SEMANTIC_PILLS.supportive,
+  },
+  {
+    num: 3,
+    name: 'Vipat',
+    polarity: 'caution',
+    polarityLabel: 'Caution',
+    cue: 'Friction testing pacing & judgment',
+    pillCls: CI_SEMANTIC_PILLS.constrained,
+  },
+  {
+    num: 4,
+    name: 'Kshema',
+    polarity: 'supportive',
+    polarityLabel: 'Supportive',
+    cue: 'Well-being, recovery & steadiness',
+    pillCls: CI_SEMANTIC_PILLS.supportive,
+  },
+  {
+    num: 5,
+    name: 'Pratyak',
+    polarity: 'caution',
+    polarityLabel: 'Caution',
+    cue: 'Resistance prompting structural review',
+    pillCls: CI_SEMANTIC_PILLS.constrained,
+  },
+  {
+    num: 6,
+    name: 'Sadhaka',
+    polarity: 'supportive',
+    polarityLabel: 'Supportive',
+    cue: 'Focused execution & skill mastery',
+    pillCls: CI_SEMANTIC_PILLS.supportive,
+  },
+  {
+    num: 7,
+    name: 'Vadha',
+    polarity: 'caution',
+    polarityLabel: 'High Caution',
+    cue: 'Acute strain; demands deliberate restraint',
+    pillCls: CI_SEMANTIC_PILLS.constrained,
+  },
+  {
+    num: 8,
+    name: 'Mitra',
+    polarity: 'supportive',
+    polarityLabel: 'Supportive',
+    cue: 'Cooperative alignment & ease',
+    pillCls: CI_SEMANTIC_PILLS.supportive,
+  },
+  {
+    num: 9,
+    name: 'Ati Mitra',
+    polarity: 'supportive',
+    polarityLabel: 'Supportive',
+    cue: 'Deep affinity & effortless support',
+    pillCls: CI_SEMANTIC_PILLS.supportive,
+  },
+];
+
+const ELEMENT_FILL: Record<string, string> = {
+  Fire: 'bg-[#9E4438]',
+  Earth: 'bg-[#B8965A]',
+  Air: 'bg-[#2D6A4F]',
+  Water: 'bg-[#46637A]',
+};
+
+const MODALITY_FILL: Record<string, string> = {
+  Movable: 'bg-[#25221E]',
+  Fixed: 'bg-[#B8965A]',
+  Dual: 'bg-[#2D6A4F]',
+};
+
+const TRIPARTITE_GOALS = [
+  {
+    id: 'Dharma',
+    subtitle: 'Purpose & Direction',
+    element: 'Fire',
+    houses: [1, 5, 9],
+    fillCls: 'bg-[#9E4438]',
+  },
+  {
+    id: 'Artha',
+    subtitle: 'Resources & Craft',
+    element: 'Earth',
+    houses: [2, 6, 10],
+    fillCls: 'bg-[#B8965A]',
+  },
+  {
+    id: 'Kama',
+    subtitle: 'Exchange & Aspiration',
+    element: 'Air',
+    houses: [3, 7, 11],
+    fillCls: 'bg-[#2D6A4F]',
+  },
+  {
+    id: 'Moksha',
+    subtitle: 'Depth & Integration',
+    element: 'Water',
+    houses: [4, 8, 12],
+    fillCls: 'bg-[#46637A]',
+  },
+] as const;
+
 function isWaterSign(sign: string): boolean {
   return ['Cancer', 'Scorpio', 'Pisces'].includes(sign);
 }
@@ -55,6 +259,11 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
 }) => {
   const activeDestId = destination?.id || 'sign-occupancy-governance';
   const { getCachedSlice, loadSlice, houseFrame } = useIntelligence();
+
+  const [triplicityMode, setTriplicityMode] = useState<'rashi' | 'bhava'>('rashi');
+  const [navataraFilter, setNavataraFilter] = useState<'all' | 'supportive' | 'caution'>('all');
+  const [boundaryFilter, setBoundaryFilter] = useState<'all' | 'flagged' | 'clear'>('all');
+  const [showSignKundli, setShowSignKundli] = useState(false);
 
   const isBoundaryView = activeDestId === 'degree-boundary-analysis';
 
@@ -165,7 +374,14 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
     }
 
     return rows;
-  }, [ascData.ascendant, data.divisions, isBoundaryView, planetsData.classicalPlanets, planetsData.lunarNodes, planetsData.relationalSummary]);
+  }, [
+    ascData.ascendant,
+    data.divisions,
+    isBoundaryView,
+    planetsData.classicalPlanets,
+    planetsData.lunarNodes,
+    planetsData.relationalSummary,
+  ]);
 
   interface BoundaryAuditRow extends AnyRec {
     entityRef: string;
@@ -186,7 +402,6 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
     status: string;
   }
 
-  // Compute unified boundary rows across all views (for Sandhi / Gandanta Boundary Strip)
   const boundaryAuditRows = useMemo<BoundaryAuditRow[]>(() => {
     const rawMap = asRec(depData.boundarySensitivityMap);
     const mapPayload = asRec(rawMap.boundarySensitivityMap);
@@ -259,6 +474,14 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
     [boundaryAuditRows]
   );
 
+  const watchOrFlaggedCount = useMemo(
+    () =>
+      boundaryAuditRows.filter(
+        (r) => r.gandantaZone || r.sandhiFlag || r.status === 'caution_zone'
+      ).length,
+    [boundaryAuditRows]
+  );
+
   const quickNav = (
     <CategoryQuickTabs
       items={SIGNS_TABS}
@@ -268,124 +491,177 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
   );
 
   // Visual 0°–30° Sandhi / Gandanta Boundary Sensitivity Strip
-  const renderBoundarySensitivityStrip = (maxItems?: number) => {
-    const items = maxItems ? sortedByTightestBoundary.slice(0, maxItems) : sortedByTightestBoundary;
+  const renderBoundarySensitivityStrip = (maxItems?: number, allowFilter = false) => {
+    const baseItems = maxItems
+      ? sortedByTightestBoundary.slice(0, maxItems)
+      : sortedByTightestBoundary;
+
+    const items = allowFilter
+      ? baseItems.filter((row) => {
+          if (boundaryFilter === 'flagged') {
+            return row.gandantaZone || row.sandhiFlag || row.status === 'caution_zone';
+          }
+          if (boundaryFilter === 'clear') {
+            return row.status === 'clear_interior';
+          }
+          return true;
+        })
+      : baseItems;
+
     return (
       <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-4 text-xs">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0 flex-1 space-y-1">
             <div className="flex items-center gap-2">
-              <Compass className="h-4 w-4 text-[#A68B5E] shrink-0" />
-              <h3 className="ci-display text-[17px] font-semibold text-[#302E29]">
+              <Compass className="h-4 w-4 text-[#B8965A] shrink-0" />
+              <h3 className="ci-display text-[17px] font-semibold text-[#3D3830]">
                 <JyotishTerm term="Sandhi">Sandhi</JyotishTerm> &amp;{' '}
                 <JyotishTerm term="Gandanta">Gandanta</JyotishTerm> Boundary Sensitivity Strip
               </h3>
             </div>
-            <p className="text-[#716B60] leading-relaxed">
-              Sign-edge margins across the <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[#302E29]">00°00′–30°00′</span>{' '}
-              Rashi arc. Shaded edge zones mark Rashi Sandhi (<span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums">&lt;1.50°</span>) and Water–Fire Gandanta junctions (<span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums">3.33°</span>).
+            <p className="text-[#8B8275] leading-relaxed">
+              Sign-edge margins across the{' '}
+              <span className="ci-num tabular-nums text-[#3D3830]">00°00′–30°00′</span> Rashi arc.
+              Shaded edge zones mark Rashi Sandhi (
+              <span className="ci-num tabular-nums">&lt;1.50°</span>) and Water–Fire Gandanta
+              junctions (<span className="ci-num tabular-nums">3.33°</span>).
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-3 shrink-0">
-            <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[11px] font-semibold text-[#302E29]">
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            <span
+              className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold ci-num tabular-nums ${
+                sensitiveBoundaryCount > 0
+                  ? CI_SEMANTIC_PILLS.constrained
+                  : CI_SEMANTIC_PILLS.supportive
+              }`}
+            >
               {sensitiveBoundaryCount} edge {sensitiveBoundaryCount === 1 ? 'flag' : 'flags'}
             </span>
+            {allowFilter && (
+              <SlidingSegmentedControl
+                size="sm"
+                variant="oat-bar"
+                activeId={boundaryFilter}
+                onChange={(id) => setBoundaryFilter(id as 'all' | 'flagged' | 'clear')}
+                items={[
+                  { id: 'all', label: 'All', badge: sortedByTightestBoundary.length },
+                  { id: 'flagged', label: 'Edge Watch', badge: watchOrFlaggedCount },
+                  {
+                    id: 'clear',
+                    label: 'Clear',
+                    badge: sortedByTightestBoundary.length - watchOrFlaggedCount,
+                  },
+                ]}
+              />
+            )}
             {maxItems && (
               <button
                 type="button"
                 onClick={() => onNavigateView('signs-nakshatras', 'degree-boundary-analysis')}
-                className="inline-flex items-center gap-1 rounded-xl border border-[#DED6C8] bg-[#F7F4EE] px-3 py-1.5 text-[11px] font-medium text-[#302E29] hover:border-[#A68B5E] cursor-pointer whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-1 rounded-xl border border-[#DED6C8] bg-[#F7F4EE] px-3 py-1.5 text-[11px] font-medium text-[#3D3830] hover:border-[#B8965A] transition-colors cursor-pointer whitespace-nowrap shrink-0"
               >
                 <span>Full Degree Audit</span>
-                <ArrowUpRight className="h-3 w-3 text-[#A68B5E]" />
+                <ArrowUpRight className="h-3 w-3 text-[#8B6D34]" />
               </button>
             )}
           </div>
         </div>
 
         <div className="space-y-2">
-          {items.map((row) => {
-            const deg = asNum(row.degreeInSign);
-            const pct = deg !== null ? Math.max(1.5, Math.min(98.5, (deg / 30) * 100)) : 50;
-            const edge = asNum(row.nearestEdge);
-            const isAlert = row.gandantaZone || row.sandhiFlag;
-            const isCaution = !isAlert && edge !== null && edge < 3.5;
-            const markerColor = isAlert
-              ? 'bg-[#7A3E36]'
-              : isCaution
-              ? 'bg-[#A68B5E]'
-              : 'bg-[#2D6A4F]';
-            const statusText = row.gandantaZone
-              ? 'Gandanta Zone'
-              : row.sandhiFlag
-              ? 'Rashi Sandhi'
-              : isCaution
-              ? 'Near Edge'
-              : 'Clear Interior';
-            const statusColor = isAlert
-              ? 'text-[#7A3E36]'
-              : isCaution
-              ? 'text-[#8B6B2E]'
-              : 'text-[#2D6A4F]';
+          {items.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-[#DED6C8] bg-[#F7F4EE]/60 px-4 py-5 text-center text-[#8B8275]">
+              No bodies match this boundary filter.
+            </div>
+          ) : (
+            items.map((row) => {
+              const deg = asNum(row.degreeInSign);
+              const pct = deg !== null ? Math.max(1.5, Math.min(98.5, (deg / 30) * 100)) : 50;
+              const edge = asNum(row.nearestEdge);
+              const isAlert = row.gandantaZone || row.sandhiFlag;
+              const isCaution = !isAlert && edge !== null && edge < 3.5;
+              const markerColor = isAlert
+                ? 'bg-[#9E4438]'
+                : isCaution
+                ? 'bg-[#B8965A]'
+                : 'bg-[#2D6A4F]';
+              const statusText = row.gandantaZone
+                ? 'Gandanta Zone'
+                : row.sandhiFlag
+                ? 'Rashi Sandhi'
+                : isCaution
+                ? 'Near Edge'
+                : 'Clear Interior';
+              const statusPillCls = isAlert
+                ? CI_SEMANTIC_PILLS.constrained
+                : isCaution
+                ? CI_SEMANTIC_PILLS.mixed
+                : CI_SEMANTIC_PILLS.supportive;
 
-            return (
-              <button
-                key={String(row.entityRef)}
-                type="button"
-                onClick={() => onInspectEntity(String(row.entityRef))}
-                className="w-full rounded-2xl border border-[#DED6C8]/80 bg-[#F7F4EE]/75 px-3.5 py-2.5 text-left hover:border-[#A68B5E] transition-colors cursor-pointer"
-              >
-                <div className="grid grid-cols-1 md:grid-cols-[185px_1fr_170px] items-center gap-2.5">
-                  <div className="flex items-center justify-between md:justify-start gap-2 min-w-0">
-                    <span className="font-semibold text-[#302E29] truncate">
-                      {GRAHA_SYMBOLS[String(row.shortName)] || ''} {String(row.shortName)}
-                    </span>
-                    <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[11px] text-[#5C5449] shrink-0">
-                      {formatShortSign(row.sign)} {String(row.dms)}
-                    </span>
-                  </div>
-
-                  {/* 0°–30° Visual Arc Strip */}
-                  <div className="relative h-4 flex items-center">
-                    <div className="relative h-2 w-full rounded-full bg-[#EAE3D7] overflow-hidden">
-                      {/* Left Sandhi / Gandanta Zone */}
-                      <div
-                        className={`absolute inset-y-0 left-0 ${
-                          isFireSign(String(row.sign)) ? 'bg-[#7A3E36]/20 w-[11.1%]' : 'bg-[#A68B5E]/25 w-[5%]'
-                        }`}
-                      />
-                      {/* Right Sandhi / Gandanta Zone */}
-                      <div
-                        className={`absolute inset-y-0 right-0 ${
-                          isWaterSign(String(row.sign)) ? 'bg-[#7A3E36]/20 w-[11.1%]' : 'bg-[#A68B5E]/25 w-[5%]'
-                        }`}
-                      />
+              return (
+                <button
+                  key={String(row.entityRef)}
+                  type="button"
+                  onClick={() => onInspectEntity(String(row.entityRef))}
+                  className="w-full rounded-2xl border border-[#DED6C8]/85 bg-[#F7F4EE]/75 px-3.5 py-2.5 text-left hover:border-[#B8965A] transition-colors cursor-pointer"
+                >
+                  <div className="grid grid-cols-1 md:grid-cols-[195px_1fr_195px] items-center gap-2.5">
+                    <div className="flex items-center justify-between md:justify-start gap-2 min-w-0">
+                      <span className="font-semibold text-[#3D3830] truncate">
+                        {GRAHA_SYMBOLS[String(row.shortName)] || ''} {String(row.shortName)}
+                      </span>
+                      <span className="ci-num tabular-nums text-[11px] text-[#5C5449] shrink-0">
+                        {formatShortSign(row.sign)} {String(row.dms)}
+                      </span>
                     </div>
-                    {deg !== null && (
-                      <span
-                        className={`absolute top-1/2 -translate-y-1/2 -translate-x-1/2 h-3 w-3 rounded-full border-2 border-[#FDFBF7] shadow-xs ${markerColor}`}
-                        style={{ left: `${pct}%` }}
-                      />
-                    )}
-                  </div>
 
-                  <div className="flex items-center justify-between md:justify-end gap-2.5 shrink-0">
-                    <span className={`text-[11px] font-medium ${statusColor}`}>{statusText}</span>
-                    <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[11px] font-semibold text-[#302E29]">
-                      {edge !== null ? `${edge.toFixed(2)}°` : '—'}
-                    </span>
-                    <ArrowUpRight className="h-3 w-3 text-[#A68B5E]" />
+                    {/* 0°–30° Visual Arc Strip */}
+                    <div className="relative h-4 flex items-center">
+                      <div className={`relative w-full ${CI_BAR_TOKENS.trackCls}`}>
+                        <div
+                          className={`absolute inset-y-0 left-0 ${
+                            isFireSign(String(row.sign))
+                              ? 'bg-[#9E4438]/22 w-[11.1%]'
+                              : 'bg-[#B8965A]/25 w-[5%]'
+                          }`}
+                        />
+                        <div
+                          className={`absolute inset-y-0 right-0 ${
+                            isWaterSign(String(row.sign))
+                              ? 'bg-[#9E4438]/22 w-[11.1%]'
+                              : 'bg-[#B8965A]/25 w-[5%]'
+                          }`}
+                        />
+                      </div>
+                      {deg !== null && (
+                        <span
+                          className={`absolute top-1/2 -translate-y-1/2 -translate-x-1/2 h-3.5 w-3.5 rounded-full border-2 border-[#FDFBF7] shadow-xs ${markerColor}`}
+                          style={{ left: `${pct}%` }}
+                        />
+                      )}
+                    </div>
+
+                    <div className="flex items-center justify-between md:justify-end gap-2 shrink-0">
+                      <span
+                        className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10.5px] font-medium ${statusPillCls}`}
+                      >
+                        {statusText}
+                      </span>
+                      <span className="ci-num tabular-nums text-[11px] font-semibold text-[#3D3830] min-w-[42px] text-right">
+                        {edge !== null ? `${edge.toFixed(2)}°` : '—'}
+                      </span>
+                      <ArrowUpRight className="h-3 w-3 text-[#8B6D34]" />
+                    </div>
                   </div>
-                </div>
-                {row.depBoundaryLabel && row.depMargin !== null && (
-                  <p className="mt-1 text-[10.5px] text-[#716B60] font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums">
-                    {row.depBoundaryLabel} · effective margin {row.depMargin.toFixed(2)}°
-                    {row.depBound !== null ? ` (±${row.depBound.toFixed(2)}° uncertainty)` : ''}
-                  </p>
-                )}
-              </button>
-            );
-          })}
+                  {row.depBoundaryLabel && row.depMargin !== null && (
+                    <p className="mt-1 text-[10.5px] text-[#8B8275] ci-num tabular-nums">
+                      {row.depBoundaryLabel} · effective margin {row.depMargin.toFixed(2)}°
+                      {row.depBound !== null ? ` (±${row.depBound.toFixed(2)}° uncertainty)` : ''}
+                    </p>
+                  )}
+                </button>
+              );
+            })
+          )}
         </div>
       </div>
     );
@@ -402,7 +678,7 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
         sticky: true,
         sortValue: (r) => String(r.name),
         render: (r) => (
-          <span className="font-medium text-[#302E29]">
+          <span className="font-medium text-[#3D3830]">
             {GRAHA_SYMBOLS[String(r.shortName)] || ''} {String(r.name)}
           </span>
         ),
@@ -412,7 +688,7 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
         label: 'Rashi & Degree',
         sortValue: (r) => asNum(r.degreeInSign),
         render: (r) => (
-          <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums">
+          <span className="ci-num tabular-nums text-[#3D3830]">
             {formatShortSign(r.sign)} {String(r.dms)}
           </span>
         ),
@@ -423,7 +699,7 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
         render: (r) => (
           <span>
             {String(r.nakshatra)} ·{' '}
-            <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums">P{String(r.pada)}</span>
+            <span className="ci-num tabular-nums">P{String(r.pada)}</span>
           </span>
         ),
       },
@@ -438,8 +714,8 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
           if (e === null) return '—';
           return (
             <span
-              className={`font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums font-semibold ${
-                e < 1.5 ? 'text-[#7A3E36]' : e < 3.5 ? 'text-[#8B6B2E]' : 'text-[#2D6A4F]'
+              className={`ci-num tabular-nums font-semibold ${
+                e < 1.5 ? 'text-[#9E4438]' : e < 3.5 ? 'text-[#8B6D34]' : 'text-[#2D6A4F]'
               }`}
             >
               {e.toFixed(2)}°
@@ -471,9 +747,21 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
             );
           }
           if (r.status === 'caution_zone') {
-            return <span className="text-[#8B6B2E] font-medium">Near Sign Edge</span>;
+            return (
+              <span
+                className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10.5px] font-medium ${CI_SEMANTIC_PILLS.mixed}`}
+              >
+                Near Sign Edge
+              </span>
+            );
           }
-          return <span className="text-[#2D6A4F] font-medium">✓ Clear Interior</span>;
+          return (
+            <span
+              className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10.5px] font-medium ${CI_SEMANTIC_PILLS.supportive}`}
+            >
+              Clear Interior
+            </span>
+          );
         },
       },
     ];
@@ -503,17 +791,27 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
             },
           ]}
         >
-          {renderBoundarySensitivityStrip()}
+          {renderBoundarySensitivityStrip(undefined, true)}
 
-          <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3 text-xs">
-            <div className="flex items-center gap-2">
-              <Compass className="h-4 w-4 text-[#A68B5E]" />
-              <h3 className="ci-display text-[17px] font-semibold text-[#302E29]">
-                Ascendant Cusp &amp; Junction Margins
-              </h3>
+          <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3.5 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Compass className="h-4 w-4 text-[#B8965A]" />
+                <h3 className="ci-display text-[17px] font-semibold text-[#3D3830]">
+                  Ascendant Cusp &amp; Junction Margins
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => onInspectEntity('ascendant:Ascendant')}
+                className="inline-flex items-center gap-1 rounded-xl border border-[#DED6C8] bg-[#F7F4EE] px-2.5 py-1 text-[11px] font-medium text-[#3D3830] hover:border-[#B8965A] transition-colors cursor-pointer"
+              >
+                <span>Inspect Lagna Lineage</span>
+                <ArrowUpRight className="h-3 w-3 text-[#8B6D34]" />
+              </button>
             </div>
             {boundaryDistances.length === 0 ? (
-              <p className="text-[#716B60]">
+              <p className="text-[#8B8275]">
                 Ascendant boundary distance profile verified clear of immediate cusp transitions.
               </p>
             ) : (
@@ -522,26 +820,60 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
                   const dist = asNum(bd.nearestBoundaryDistanceDeg);
                   const margin = asNum(bd.boundaryMarginDeg);
                   const isWatch = dist !== null && dist < 1.5;
+                  const isNear = !isWatch && dist !== null && dist < 3.5;
+                  const safetyPct = dist !== null ? Math.min(100, Math.max(6, (dist / 15) * 100)) : 50;
                   return (
-                    <div
+                    <button
                       key={idx}
+                      type="button"
                       onClick={() => onInspectEntity('ascendant:Ascendant')}
-                      className="rounded-2xl bg-[#F7F4EE] p-3.5 hover:bg-[#E9DDC7]/50 cursor-pointer space-y-1 flex flex-col justify-between"
+                      className="rounded-2xl border border-[#DED6C8]/80 bg-[#F7F4EE] p-3.5 hover:border-[#B8965A] transition-colors cursor-pointer space-y-2 text-left flex flex-col justify-between"
                     >
-                      <p className="font-semibold text-[#302E29] capitalize leading-snug">
-                        {humanize(bd.boundaryKind)}
-                      </p>
+                      <div className="flex items-start justify-between gap-2">
+                        <p className="font-semibold text-[#3D3830] capitalize leading-snug">
+                          {humanize(bd.boundaryKind)}
+                        </p>
+                        <span
+                          className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-medium shrink-0 ${
+                            isWatch
+                              ? CI_SEMANTIC_PILLS.constrained
+                              : isNear
+                              ? CI_SEMANTIC_PILLS.mixed
+                              : CI_SEMANTIC_PILLS.supportive
+                          }`}
+                        >
+                          {isWatch ? 'Sensitive' : isNear ? 'Watch' : 'Clear'}
+                        </span>
+                      </div>
                       <p
-                        className={`font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-sm font-semibold ${
-                          isWatch ? 'text-[#7A3E36]' : 'text-[#2D6A4F]'
+                        className={`ci-num tabular-nums text-base font-semibold ${
+                          isWatch
+                            ? 'text-[#9E4438]'
+                            : isNear
+                            ? 'text-[#8B6D34]'
+                            : 'text-[#2D6A4F]'
                         }`}
                       >
                         {dist !== null ? `${dist.toFixed(2)}°` : '—'}
                       </p>
-                      <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[11px] text-[#716B60]">
-                        {margin !== null ? `Margin: ${margin.toFixed(2)}°` : humanize(bd.stabilityAssessment)}
+                      <div className={CI_BAR_TOKENS.trackCls}>
+                        <div
+                          className={`h-full rounded-full ${
+                            isWatch
+                              ? CI_BAR_TOKENS.fillConstrainedCls
+                              : isNear
+                              ? CI_BAR_TOKENS.fillModerateCls
+                              : CI_BAR_TOKENS.fillStrongCls
+                          }`}
+                          style={{ width: `${safetyPct}%` }}
+                        />
+                      </div>
+                      <p className="ci-num tabular-nums text-[11px] text-[#8B8275]">
+                        {margin !== null
+                          ? `Effective Margin: ${margin.toFixed(2)}°`
+                          : humanize(bd.stabilityAssessment)}
                       </p>
-                    </div>
+                    </button>
                   );
                 })}
               </div>
@@ -563,6 +895,8 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
   // ── 2. NAKSHATRA DISTRIBUTION ────────────────────────────────────────────────
   if (activeDestId === 'nakshatra-distribution') {
     const moonRow = placementRows.find((r) => r.name === 'Moon');
+    const moonNakshatraIdx = moonRow ? getNakshatraIndex(moonRow.nakshatra) : -1;
+
     const byLord = new Map<string, AnyRec[]>();
     const byPada = new Map<number, AnyRec[]>([
       [1, []],
@@ -581,11 +915,63 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
       }
     }
 
-    const padaDescriptions: Record<number, string> = {
-      1: 'Dharma · Initiative & Identity',
-      2: 'Artha · Material Anchoring',
-      3: 'Kama · Curiosity & Exchange',
-      4: 'Moksha · Depth & Synthesis',
+    interface NavataraRow extends AnyRec {
+      entityRef: string;
+      name: string;
+      shortName: string;
+      nakshatra: string;
+      pada: string | number;
+      nakIndex: number;
+      offset: number | null;
+      paryaya: number | null;
+      tara: TaraMeta | null;
+    }
+
+    const navataraRows: NavataraRow[] = placementRows.map((row) => {
+      const idx = getNakshatraIndex(row.nakshatra);
+      const base = {
+        ...row,
+        entityRef: String(row.entityRef || `planet:${String(row.shortName || row.name || '')}`),
+        name: String(row.name || row.shortName || 'Body'),
+        shortName: String(row.shortName || row.name || 'Body'),
+        nakshatra: String(row.nakshatra || '—'),
+        pada: (row.pada as string | number) ?? '—',
+      };
+      if (moonNakshatraIdx < 0 || idx < 0) {
+        return {
+          ...base,
+          nakIndex: idx,
+          offset: null,
+          paryaya: null,
+          tara: null,
+        };
+      }
+      const offset = (idx - moonNakshatraIdx + 27) % 27;
+      const taraIdx = offset % 9;
+      const paryaya = Math.floor(offset / 9) + 1;
+      return {
+        ...base,
+        nakIndex: idx,
+        offset,
+        paryaya,
+        tara: NAVATARA_CYCLE[taraIdx],
+      };
+    });
+
+    const supportiveTaraCount = navataraRows.filter((r) => r.tara?.polarity === 'supportive').length;
+    const cautionTaraCount = navataraRows.filter((r) => r.tara?.polarity === 'caution').length;
+
+    const filteredNavataraRows = navataraRows.filter((r) => {
+      if (navataraFilter === 'supportive') return r.tara?.polarity === 'supportive';
+      if (navataraFilter === 'caution') return r.tara?.polarity === 'caution';
+      return true;
+    });
+
+    const padaDescriptions: Record<number, { title: string; cue: string; fillCls: string }> = {
+      1: { title: 'Dharma', cue: 'Initiative & Identity', fillCls: 'bg-[#9E4438]' },
+      2: { title: 'Artha', cue: 'Material Anchoring', fillCls: 'bg-[#B8965A]' },
+      3: { title: 'Kama', cue: 'Curiosity & Exchange', fillCls: 'bg-[#2D6A4F]' },
+      4: { title: 'Moksha', cue: 'Depth & Synthesis', fillCls: 'bg-[#25221E]' },
     };
 
     const nakCols: AnalyticalGridColumn<AnyRec>[] = [
@@ -595,7 +981,7 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
         sticky: true,
         sortValue: (r) => String(r.name),
         render: (r) => (
-          <span className="font-medium text-[#302E29]">
+          <span className="font-medium text-[#3D3830]">
             {GRAHA_SYMBOLS[String(r.shortName)] || ''} {String(r.name)}
           </span>
         ),
@@ -605,7 +991,7 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
         label: 'Nakshatra',
         sortValue: (r) => String(r.nakshatra),
         render: (r) => (
-          <span className="font-medium text-[#302E29]">{String(r.nakshatra || '—')}</span>
+          <span className="font-medium text-[#3D3830]">{String(r.nakshatra || '—')}</span>
         ),
       },
       {
@@ -614,11 +1000,7 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
         align: 'right',
         numeric: true,
         sortValue: (r) => Number(r.pada ?? 0),
-        render: (r) => (
-          <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums">
-            P{String(r.pada ?? '—')}
-          </span>
-        ),
+        render: (r) => <span className="ci-num tabular-nums">P{String(r.pada ?? '—')}</span>,
       },
       {
         key: 'nakLord',
@@ -636,7 +1018,7 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
         key: 'signHouse',
         label: 'Rashi & House',
         render: (r) => (
-          <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[#716B60]">
+          <span className="ci-num tabular-nums text-[#8B8275]">
             {formatShortSign(r.sign)} · H{String(r.house ?? '—')} ({String(r.dms)})
           </span>
         ),
@@ -648,29 +1030,171 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
         {quickNav}
 
         {moonRow && (
-          <section className="rounded-3xl bg-gradient-to-br from-[#41372E] to-[#4E4237] p-5 sm:p-6 text-[#F4EFE6] flex flex-wrap items-center justify-between gap-4">
-            <div className="space-y-1 min-w-0 flex-1">
-              <p className="text-[11px] uppercase tracking-wider text-[#B8965A]">
-                <JyotishTerm term="Nakshatra">Janma Nakshatra</JyotishTerm> · Lunar Mansion &amp; Vimshottari Starting Clock
-              </p>
-              <h2 className="ci-display text-2xl sm:text-3xl font-semibold leading-tight">
-                {String(moonRow.nakshatra)} · Pada {String(moonRow.pada)}
-              </h2>
-              <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-xs text-[#F4EFE6]/75">
-                Moon in {String(moonRow.sign)} ({String(moonRow.dms)}) · Star Lord:{' '}
-                {String(moonRow.nakshatraLord)} · KP Sub-Lord: {String(moonRow.kpSubLord)}
-              </p>
+          <section className="rounded-3xl bg-gradient-to-br from-[#25221E] to-[#2F2B26] border border-[#3D3830]/20 p-5 sm:p-6 text-[#F4EFE6] space-y-4">
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div className="space-y-1 min-w-0 flex-1">
+                <p className="text-[11px] uppercase tracking-[0.09em] text-[#B8965A] font-semibold">
+                  <JyotishTerm term="Nakshatra">Janma Nakshatra</JyotishTerm> · Lunar Mansion &amp;
+                  Vimshottari Anchor
+                </p>
+                <h2 className="ci-display text-2xl sm:text-3xl font-semibold leading-tight text-[#F4EFE6]">
+                  {String(moonRow.nakshatra)} · Pada {String(moonRow.pada)}
+                </h2>
+                <p className="ci-num tabular-nums text-xs text-[#F4EFE6]/75">
+                  Moon in {String(moonRow.sign)} ({String(moonRow.dms)})
+                  {moonNakshatraIdx >= 0 ? ` · Mansion #${moonNakshatraIdx + 1} of 27` : ''}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => onInspectEntity('planet:Moon')}
+                className="whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 rounded-xl border border-[#B8965A]/50 bg-[#332E28]/80 px-3.5 py-2 text-xs font-medium text-[#F4EFE6] hover:bg-[#332E28] hover:border-[#B8965A] transition-colors cursor-pointer"
+              >
+                <span>Inspect Moon Lineage</span>
+                <ArrowUpRight className="h-3.5 w-3.5 text-[#B8965A]" />
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={() => onInspectEntity('planet:Moon')}
-              className="whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 rounded-xl border border-[#B8965A]/50 bg-[#B8965A]/15 px-3.5 py-2 text-xs font-medium text-[#F4EFE6] hover:bg-[#B8965A]/25 cursor-pointer"
-            >
-              <span>Inspect Moon Lineage</span>
-              <ArrowUpRight className="h-3.5 w-3.5 text-[#B8965A]" />
-            </button>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+              <div className="rounded-xl border border-[#F4EFE6]/10 bg-[#332E28]/60 px-3 py-2">
+                <p className="text-[10px] uppercase tracking-wider text-[#F4EFE6]/60">Star Lord</p>
+                <p className="mt-0.5 font-semibold text-[#F4EFE6]">
+                  {GRAHA_SYMBOLS[String(moonRow.nakshatraLord)] || ''} {String(moonRow.nakshatraLord)}
+                </p>
+              </div>
+              <div className="rounded-xl border border-[#F4EFE6]/10 bg-[#332E28]/60 px-3 py-2">
+                <p className="text-[10px] uppercase tracking-wider text-[#F4EFE6]/60">KP Sub-Lord</p>
+                <p className="mt-0.5 font-semibold text-[#F4EFE6]">
+                  {GRAHA_SYMBOLS[String(moonRow.kpSubLord)] || ''} {String(moonRow.kpSubLord)}
+                </p>
+              </div>
+              <div className="rounded-xl border border-[#F4EFE6]/10 bg-[#332E28]/60 px-3 py-2">
+                <p className="text-[10px] uppercase tracking-wider text-[#F4EFE6]/60">
+                  Supportive Taras
+                </p>
+                <p className="mt-0.5 font-semibold ci-num tabular-nums text-[#8FD1AE]">
+                  {supportiveTaraCount} bodies
+                </p>
+              </div>
+              <div className="rounded-xl border border-[#F4EFE6]/10 bg-[#332E28]/60 px-3 py-2">
+                <p className="text-[10px] uppercase tracking-wider text-[#F4EFE6]/60">
+                  Caution Taras
+                </p>
+                <p className="mt-0.5 font-semibold ci-num tabular-nums text-[#E6A49B]">
+                  {cautionTaraCount} bodies
+                </p>
+              </div>
+            </div>
           </section>
         )}
+
+        {/* Navatara / Tarabala Cycle relative to Moon */}
+        <section className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-4 text-xs">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="space-y-1 min-w-0 flex-1">
+              <div className="flex items-center gap-2">
+                <Sparkles className="h-4 w-4 text-[#B8965A] shrink-0" />
+                <h3 className="ci-display text-[17px] font-semibold text-[#3D3830]">
+                  Navatara &amp; Tarabala Resonance (Relative to Moon)
+                </h3>
+              </div>
+              <p className="text-[#8B8275] leading-relaxed">
+                Nine-star cyclic classification counted from Moon&apos;s{' '}
+                <strong className="font-medium text-[#3D3830]">
+                  {moonRow ? String(moonRow.nakshatra) : 'Janma Nakshatra'}
+                </strong>{' '}
+                across the 3 Paryaya cycles (Stars 1–9, 10–18, 19–27).
+              </p>
+            </div>
+            {moonNakshatraIdx >= 0 && (
+              <SlidingSegmentedControl
+                size="sm"
+                variant="oat-bar"
+                activeId={navataraFilter}
+                onChange={(id) => setNavataraFilter(id as 'all' | 'supportive' | 'caution')}
+                items={[
+                  { id: 'all', label: 'All Bodies', badge: navataraRows.length },
+                  { id: 'supportive', label: 'Supportive', badge: supportiveTaraCount },
+                  { id: 'caution', label: 'Caution', badge: cautionTaraCount },
+                ]}
+              />
+            )}
+          </div>
+
+          {moonNakshatraIdx < 0 ? (
+            <div className="rounded-2xl border border-[#DED6C8] bg-[#F7F4EE] p-4 text-[#8B8275]">
+              Moon&apos;s Nakshatra index is not yet resolved; Navatara cycle calculations will
+              appear once planetary positions finish loading.
+            </div>
+          ) : (
+            <>
+              <div className="flex flex-wrap gap-1.5 pb-1">
+                {NAVATARA_CYCLE.map((t) => (
+                  <span
+                    key={t.num}
+                    className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10.5px] font-medium ${t.pillCls}`}
+                  >
+                    <span className="ci-num tabular-nums font-semibold">{t.num}.</span>
+                    <span>{t.name}</span>
+                  </span>
+                ))}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                {filteredNavataraRows.map((row) => (
+                  <button
+                    key={String(row.entityRef)}
+                    type="button"
+                    onClick={() => onInspectEntity(String(row.entityRef))}
+                    className="rounded-2xl border border-[#DED6C8]/85 bg-[#F7F4EE]/80 p-3.5 text-left hover:border-[#B8965A] transition-colors cursor-pointer space-y-2 flex flex-col justify-between"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="font-semibold text-[#3D3830] truncate">
+                          {GRAHA_SYMBOLS[String(row.shortName)] || ''} {String(row.name)}
+                        </p>
+                        <p className="text-[11px] text-[#8B8275] truncate">
+                          {String(row.nakshatra)} ·{' '}
+                          <span className="ci-num tabular-nums">P{String(row.pada)}</span>
+                        </p>
+                      </div>
+                      {row.tara ? (
+                        <span
+                          className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10.5px] font-medium shrink-0 ${row.tara.pillCls}`}
+                        >
+                          {row.tara.polarityLabel}
+                        </span>
+                      ) : (
+                        <span
+                          className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10.5px] font-medium shrink-0 ${CI_SEMANTIC_PILLS.neutral}`}
+                        >
+                          Unresolved
+                        </span>
+                      )}
+                    </div>
+
+                    {row.tara && (
+                      <div className="space-y-1 pt-1 border-t border-[#DED6C8]/60">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-semibold text-[#3D3830]">
+                            <span className="ci-num tabular-nums text-[#8B6D34]">
+                              Tara {row.tara.num}
+                            </span>{' '}
+                            · {row.tara.name}
+                          </span>
+                          <span className="ci-num tabular-nums text-[10.5px] text-[#8B8275]">
+                            Paryaya {row.paryaya} (#{(row.offset ?? 0) + 1})
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-[#5C5449] leading-snug">{row.tara.cue}</p>
+                      </div>
+                    )}
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+        </section>
 
         <AnalyticalDataGrid
           rows={placementRows}
@@ -681,23 +1205,44 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
         />
 
         {/* Pada Quarter Distribution */}
-        <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3 text-xs">
-          <h3 className="ci-display text-[17px] font-semibold text-[#302E29]">
-            Navamsa Pada Quarter Distribution (P1–P4)
-          </h3>
+        <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3.5 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="ci-display text-[17px] font-semibold text-[#3D3830]">
+              Navamsa Pada Quarter Distribution (P1–P4)
+            </h3>
+            <span className="ci-num tabular-nums text-[11px] text-[#8B8275]">
+              {placementRows.length} bodies mapped
+            </span>
+          </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             {([1, 2, 3, 4] as const).map((pNum) => {
               const members = byPada.get(pNum) || [];
+              const pct =
+                placementRows.length > 0
+                  ? Math.round((members.length / placementRows.length) * 100)
+                  : 0;
+              const desc = padaDescriptions[pNum];
               return (
-                <div key={pNum} className="rounded-2xl bg-[#F7F4EE] p-3.5 space-y-1.5">
+                <div
+                  key={pNum}
+                  className="rounded-2xl border border-[#DED6C8]/80 bg-[#F7F4EE] p-3.5 space-y-2"
+                >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-semibold text-[#302E29]">Pada {pNum}</span>
-                    <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[11px] font-semibold text-[#A68B5E]">
-                      {members.length}
+                    <span className="font-semibold text-[#3D3830]">
+                      Pada {pNum} · {desc.title}
+                    </span>
+                    <span className="ci-num tabular-nums text-[11px] font-semibold text-[#8B6D34]">
+                      {members.length} ({pct}%)
                     </span>
                   </div>
-                  <p className="text-[11px] text-[#716B60]">{padaDescriptions[pNum]}</p>
-                  <div className="flex flex-wrap gap-x-2.5 gap-y-1 pt-0.5">
+                  <div className={CI_BAR_TOKENS.trackCls}>
+                    <div
+                      className={`h-full rounded-full ${desc.fillCls}`}
+                      style={{ width: `${Math.max(members.length > 0 ? 8 : 0, pct)}%` }}
+                    />
+                  </div>
+                  <p className="text-[11px] text-[#8B8275]">{desc.cue}</p>
+                  <div className="flex flex-wrap gap-1.5 pt-0.5">
                     {members.length === 0 ? (
                       <span className="text-[11px] text-[#8B8275]">None</span>
                     ) : (
@@ -706,7 +1251,7 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
                           key={String(m.entityRef)}
                           type="button"
                           onClick={() => onInspectEntity(String(m.entityRef))}
-                          className="text-[11px] font-medium text-[#302E29] underline decoration-[#DED6C8] underline-offset-2 hover:text-[#A68B5E] cursor-pointer"
+                          className="rounded-lg border border-[#DED6C8] bg-[#FDFBF7] px-2 py-0.5 text-[11px] font-medium text-[#3D3830] hover:border-[#B8965A] transition-colors cursor-pointer"
                         >
                           {String(m.shortName)}
                         </button>
@@ -719,20 +1264,21 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
           </div>
         </div>
 
-        <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3 text-xs">
+        <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3.5 text-xs">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <Star className="h-4 w-4 text-[#A68B5E]" />
-              <h3 className="ci-display text-[17px] font-semibold text-[#302E29]">
+              <Star className="h-4 w-4 text-[#B8965A]" />
+              <h3 className="ci-display text-[17px] font-semibold text-[#3D3830]">
                 Stellar Lord Clusterings
               </h3>
             </div>
             <button
               type="button"
               onClick={() => onNavigateView('relational', 'dispositor-networks')}
-              className="text-xs font-medium text-[#A68B5E] hover:text-[#302E29] cursor-pointer"
+              className="inline-flex items-center gap-1 text-xs font-medium text-[#8B6D34] hover:text-[#3D3830] transition-colors cursor-pointer"
             >
-              Inspect Dispositor &amp; KP Sub-Lord Chains →
+              <span>Inspect Dispositor &amp; KP Sub-Lord Chains</span>
+              <ArrowUpRight className="h-3.5 w-3.5" />
             </button>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
@@ -741,20 +1287,32 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
               .map(([lord, members]) => (
                 <div
                   key={lord}
-                  onClick={() => onInspectEntity(`planet:${lord}`)}
-                  className="rounded-2xl bg-[#F7F4EE] p-3.5 hover:bg-[#E9DDC7]/50 cursor-pointer space-y-1.5"
+                  className="rounded-2xl border border-[#DED6C8]/80 bg-[#F7F4EE] p-3.5 space-y-2"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-semibold text-[#302E29] min-w-0 flex-1 truncate">
-                      {GRAHA_SYMBOLS[lord] || ''} {lord} Star Rule
-                    </span>
-                    <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[11px] text-[#A68B5E] whitespace-nowrap shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => onInspectEntity(`planet:${lord}`)}
+                      className="font-semibold text-[#3D3830] hover:text-[#8B6D34] transition-colors min-w-0 truncate text-left cursor-pointer"
+                    >
+                      {GRAHA_SYMBOLS[lord] || ''} {lord} Star Rule ↗
+                    </button>
+                    <span className="ci-num tabular-nums text-[11px] font-semibold text-[#8B6D34] whitespace-nowrap shrink-0">
                       {members.length} {members.length === 1 ? 'body' : 'bodies'}
                     </span>
                   </div>
-                  <p className="text-[11.5px] text-[#716B60]">
-                    {members.map((m) => `${String(m.shortName)} (${String(m.nakshatra)})`).join(' · ')}
-                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {members.map((m) => (
+                      <button
+                        key={String(m.entityRef)}
+                        type="button"
+                        onClick={() => onInspectEntity(String(m.entityRef))}
+                        className="rounded-lg border border-[#DED6C8] bg-[#FDFBF7] px-2 py-0.5 text-[11px] text-[#3D3830] hover:border-[#B8965A] transition-colors cursor-pointer"
+                      >
+                        {String(m.shortName)} ({String(m.nakshatra)})
+                      </button>
+                    ))}
+                  </div>
                 </div>
               ))}
           </div>
@@ -775,6 +1333,12 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
     const members = placementRows.filter((r) => getSignMeta(r.sign)?.modality === mod);
     return { label: mod, members };
   });
+
+  const maxElementCount = Math.max(1, ...elementCounts.map((e) => e.members.length));
+  const maxModalityCount = Math.max(1, ...modalityCounts.map((m) => m.members.length));
+
+  const dominantElement = [...elementCounts].sort((a, b) => b.members.length - a.members.length)[0];
+  const dominantModality = [...modalityCounts].sort((a, b) => b.members.length - a.members.length)[0];
 
   // Merge structural.chartStructureProfile with deterministic placement fallback
   const sp = asRec(structuralData.chartStructureProfile);
@@ -803,13 +1367,18 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
   const kendraPlanets =
     asArr<string>(kendraRec.planets).length > 0 ? asArr<string>(kendraRec.planets) : fallbackKendra;
   const panaparaPlanets =
-    asArr<string>(panaparaRec.planets).length > 0 ? asArr<string>(panaparaRec.planets) : fallbackPanapara;
+    asArr<string>(panaparaRec.planets).length > 0
+      ? asArr<string>(panaparaRec.planets)
+      : fallbackPanapara;
   const apoklimaPlanets =
-    asArr<string>(apoklimaRec.planets).length > 0 ? asArr<string>(apoklimaRec.planets) : fallbackApoklima;
+    asArr<string>(apoklimaRec.planets).length > 0
+      ? asArr<string>(apoklimaRec.planets)
+      : fallbackApoklima;
 
   const kendraCount = Number(kendraRec.count ?? ang.kendraCount ?? kendraPlanets.length);
   const panaparaCount = Number(panaparaRec.count ?? ang.panapharaCount ?? panaparaPlanets.length);
   const apoklimaCount = Number(apoklimaRec.count ?? ang.apoklimaCount ?? apoklimaPlanets.length);
+  const totalAngularCount = Math.max(1, kendraCount + panaparaCount + apoklimaCount);
 
   const eastCount = Number(
     eastRec.count ??
@@ -846,47 +1415,208 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
       ? asArr<string>(sect.nocturnalPlanets)
       : ['Moon', 'Venus', 'Mars'];
 
+  const triplicityRows = TRIPARTITE_GOALS.map((goal) => {
+    const members =
+      triplicityMode === 'rashi'
+        ? placementRows.filter((r) => getSignMeta(r.sign)?.element === goal.element)
+        : classicalRows.filter((r) => (goal.houses as readonly number[]).includes(Number(r.house)));
+    const denom = triplicityMode === 'rashi' ? placementRows.length : classicalRows.length;
+    const pct = denom > 0 ? Math.round((members.length / denom) * 100) : 0;
+    return {
+      ...goal,
+      members,
+      denom,
+      pct,
+    };
+  });
+
+  const renderProportionStatus = (count: number, maxInGroup: number) => {
+    if (count === 0) {
+      return (
+        <span
+          className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-medium ${CI_SEMANTIC_PILLS.neutral}`}
+        >
+          Unoccupied
+        </span>
+      );
+    }
+    if (count === maxInGroup && count >= 3) {
+      return (
+        <span
+          className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-medium ${CI_SEMANTIC_PILLS.supportive}`}
+        >
+          Primary Focus
+        </span>
+      );
+    }
+    return (
+      <span
+        className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-medium ${CI_SEMANTIC_PILLS.mixed}`}
+      >
+        Active
+      </span>
+    );
+  };
+
   return (
     <div className="space-y-5">
       {quickNav}
 
+      {/* Warm Obsidian Signs & Temperament Hero */}
+      <section className="rounded-3xl bg-gradient-to-br from-[#25221E] to-[#2F2B26] border border-[#3D3830]/20 p-5 sm:p-6 text-[#F4EFE6] space-y-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="space-y-1 min-w-0 flex-1">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.09em] text-[#B8965A]">
+              Rashi Architecture · Elements, Modalities &amp; Governance
+            </p>
+            <h2 className="ci-display text-2xl sm:text-3xl font-semibold text-[#F4EFE6] leading-tight">
+              Sidereal Sign &amp; Temperament Distribution
+            </h2>
+            <p className="text-xs text-[#F4EFE6]/72 leading-relaxed max-w-2xl">
+              Evaluates natal emphasis across the four Tattvas, three Gunas, Purushartha
+              triplicities, angularity quadrants, and twelve Rashi lordships.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowSignKundli((v) => !v)}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[#B8965A]/50 bg-[#332E28]/80 px-3.5 py-2 text-xs font-medium text-[#F4EFE6] hover:bg-[#332E28] hover:border-[#B8965A] transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+          >
+            {showSignKundli ? (
+              <>
+                <EyeOff className="h-3.5 w-3.5 text-[#B8965A]" />
+                <span>Hide Chart Reference</span>
+              </>
+            ) : (
+              <>
+                <Eye className="h-3.5 w-3.5 text-[#B8965A]" />
+                <span>Show Chart Reference</span>
+              </>
+            )}
+          </button>
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+          <div className="rounded-xl border border-[#F4EFE6]/10 bg-[#332E28]/60 px-3 py-2">
+            <p className="text-[10px] uppercase tracking-wider text-[#F4EFE6]/60">Dominant Tattva</p>
+            <p className="mt-0.5 font-semibold text-[#F4EFE6]">
+              {dominantElement ? dominantElement.label : '—'}{' '}
+              <span className="ci-num tabular-nums text-[#B8965A]">
+                ({dominantElement?.members.length ?? 0})
+              </span>
+            </p>
+          </div>
+          <div className="rounded-xl border border-[#F4EFE6]/10 bg-[#332E28]/60 px-3 py-2">
+            <p className="text-[10px] uppercase tracking-wider text-[#F4EFE6]/60">
+              Dominant Modality
+            </p>
+            <p className="mt-0.5 font-semibold text-[#F4EFE6]">
+              {dominantModality ? dominantModality.label : '—'}{' '}
+              <span className="ci-num tabular-nums text-[#B8965A]">
+                ({dominantModality?.members.length ?? 0})
+              </span>
+            </p>
+          </div>
+          <div className="rounded-xl border border-[#F4EFE6]/10 bg-[#332E28]/60 px-3 py-2">
+            <p className="text-[10px] uppercase tracking-wider text-[#F4EFE6]/60">Chart Sect</p>
+            <p className="mt-0.5 font-semibold text-[#F4EFE6] capitalize">
+              {String(computedSect).includes('diurnal')
+                ? 'Diurnal (Day)'
+                : String(computedSect).includes('nocturnal')
+                ? 'Nocturnal (Night)'
+                : humanize(computedSect)}
+            </p>
+          </div>
+          <div className="rounded-xl border border-[#F4EFE6]/10 bg-[#332E28]/60 px-3 py-2">
+            <p className="text-[10px] uppercase tracking-wider text-[#F4EFE6]/60">Edge Flags</p>
+            <p className="mt-0.5 font-semibold ci-num tabular-nums text-[#F4EFE6]">
+              {sensitiveBoundaryCount} / {placementRows.length}
+            </p>
+          </div>
+        </div>
+      </section>
+
       {houseFrame !== 'whole_sign' && (
         <div className="rounded-2xl border border-[#DED6C8] bg-[#F1ECE3]/70 px-4 py-2.5 text-xs text-[#5C5449]">
-          <strong className="text-[#3D3830]">Sign-Frame Canonical:</strong> Sidereal Rashis, planetary degrees, Nakshatra padas, and 12-sign lords remain Rashi-canonical, while house placements (H1–H12) and hemisphere counts reflect the active {humanize(houseFrame)} frame.
+          <strong className="text-[#3D3830]">Sign-Frame Canonical:</strong> Sidereal Rashis,
+          planetary degrees, Nakshatra padas, and 12-sign lords remain Rashi-canonical, while house
+          placements (H1–H12) and hemisphere counts reflect the active {humanize(houseFrame)} frame.
         </div>
       )}
 
+      {showSignKundli && (
+        <AnalyticalKundliPanel
+          title="Natal Sign & Planet Occupancy Lens"
+          initialLens="standard"
+          allowedLenses={['standard', 'lordship-kendra', 'dispositors']}
+          onInspectEntity={onInspectEntity}
+        />
+      )}
+
+      {/* Comparative Vertical Columns + Detailed Elements & Modalities */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
-        <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3">
-          <h3 className="ci-display text-[17px] font-semibold text-[#302E29]">
-            Elemental Balance (Tattva Distribution)
-          </h3>
-          <div className="space-y-2.5">
+        <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-4">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="ci-display text-[17px] font-semibold text-[#3D3830]">
+              Elemental Balance (Tattva Distribution)
+            </h3>
+            <span className="ci-num tabular-nums text-[11px] text-[#8B8275]">
+              {placementRows.length} bodies
+            </span>
+          </div>
+
+          {/* Vertical Pillar Proportion Preview */}
+          <div className="grid grid-cols-4 gap-2.5 rounded-2xl border border-[#DED6C8]/75 bg-[#F7F4EE]/80 p-3.5">
+            {elementCounts.map((ec) => {
+              const heightPct = Math.round((ec.members.length / maxElementCount) * 100);
+              return (
+                <div key={ec.label} className="flex flex-col items-center gap-1.5">
+                  <span className="ci-num tabular-nums text-[11px] font-semibold text-[#3D3830]">
+                    {ec.members.length}
+                  </span>
+                  <div className="h-16 w-full max-w-[34px] rounded-xl bg-[#ECE5D9] flex items-end overflow-hidden p-0.5">
+                    <div
+                      className={`w-full rounded-lg ${ELEMENT_FILL[ec.label] || 'bg-[#25221E]'}`}
+                      style={{ height: `${Math.max(ec.members.length > 0 ? 18 : 0, heightPct)}%` }}
+                    />
+                  </div>
+                  <span className="text-[11px] font-medium text-[#5C5449]">{ec.label}</span>
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="space-y-3">
             {elementCounts.map((ec) => {
               const pct =
-                placementRows.length > 0 ? Math.round((ec.members.length / placementRows.length) * 100) : 0;
+                placementRows.length > 0
+                  ? Math.round((ec.members.length / placementRows.length) * 100)
+                  : 0;
               return (
-                <div key={ec.label} className="space-y-1">
+                <div key={ec.label} className="space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-medium text-[#302E29]">{ec.label}</span>
-                    <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[#716B60] whitespace-nowrap shrink-0">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="font-semibold text-[#3D3830]">{ec.label}</span>
+                      {renderProportionStatus(ec.members.length, maxElementCount)}
+                    </div>
+                    <span className="ci-num tabular-nums text-[#5C5449] whitespace-nowrap shrink-0">
                       {ec.members.length} / {placementRows.length} ({pct}%)
                     </span>
                   </div>
-                  <div className="h-2 w-full rounded-full bg-[#EBE5DA] overflow-hidden">
+                  <div className={CI_BAR_TOKENS.trackCls}>
                     <div
-                      className="h-full rounded-full bg-[#A68B5E]"
+                      className={`h-full rounded-full ${ELEMENT_FILL[ec.label] || 'bg-[#25221E]'}`}
                       style={{ width: `${Math.max(ec.members.length > 0 ? 6 : 0, pct)}%` }}
                     />
                   </div>
                   {ec.members.length > 0 && (
-                    <div className="flex flex-wrap gap-x-2.5 gap-y-1 pt-0.5">
+                    <div className="flex flex-wrap gap-1.5 pt-0.5">
                       {ec.members.map((m) => (
                         <button
                           key={String(m.entityRef)}
                           type="button"
                           onClick={() => onInspectEntity(String(m.entityRef))}
-                          className="text-[11px] text-[#302E29] underline decoration-[#DED6C8] underline-offset-2 hover:text-[#A68B5E] cursor-pointer"
+                          className="rounded-lg border border-[#DED6C8] bg-[#F7F4EE] px-2 py-0.5 text-[11px] font-medium text-[#3D3830] hover:border-[#B8965A] transition-colors cursor-pointer"
                         >
                           {String(m.shortName)} ({formatShortSign(m.sign)})
                         </button>
@@ -899,36 +1629,68 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
           </div>
         </div>
 
-        <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3">
-          <h3 className="ci-display text-[17px] font-semibold text-[#302E29]">
-            Modality Distribution (Chara · Sthira · Dwiswabhava)
-          </h3>
-          <div className="space-y-2.5">
+        <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-4">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="ci-display text-[17px] font-semibold text-[#3D3830]">
+              Modality Distribution (Chara · Sthira · Dwiswabhava)
+            </h3>
+            <span className="ci-num tabular-nums text-[11px] text-[#8B8275]">
+              {placementRows.length} bodies
+            </span>
+          </div>
+
+          {/* Vertical Pillar Proportion Preview */}
+          <div className="grid grid-cols-3 gap-3 rounded-2xl border border-[#DED6C8]/75 bg-[#F7F4EE]/80 p-3.5">
+            {modalityCounts.map((mc) => {
+              const heightPct = Math.round((mc.members.length / maxModalityCount) * 100);
+              return (
+                <div key={mc.label} className="flex flex-col items-center gap-1.5">
+                  <span className="ci-num tabular-nums text-[11px] font-semibold text-[#3D3830]">
+                    {mc.members.length}
+                  </span>
+                  <div className="h-16 w-full max-w-[38px] rounded-xl bg-[#ECE5D9] flex items-end overflow-hidden p-0.5">
+                    <div
+                      className={`w-full rounded-lg ${MODALITY_FILL[mc.label] || 'bg-[#25221E]'}`}
+                      style={{ height: `${Math.max(mc.members.length > 0 ? 18 : 0, heightPct)}%` }}
+                    />
+                  </div>
+                  <span className="text-[11px] font-medium text-[#5C5449]">{mc.label}</span>
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="space-y-3">
             {modalityCounts.map((mc) => {
               const pct =
-                placementRows.length > 0 ? Math.round((mc.members.length / placementRows.length) * 100) : 0;
+                placementRows.length > 0
+                  ? Math.round((mc.members.length / placementRows.length) * 100)
+                  : 0;
               return (
-                <div key={mc.label} className="space-y-1">
+                <div key={mc.label} className="space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-medium text-[#302E29]">{mc.label}</span>
-                    <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[#716B60] whitespace-nowrap shrink-0">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="font-semibold text-[#3D3830]">{mc.label}</span>
+                      {renderProportionStatus(mc.members.length, maxModalityCount)}
+                    </div>
+                    <span className="ci-num tabular-nums text-[#5C5449] whitespace-nowrap shrink-0">
                       {mc.members.length} / {placementRows.length} ({pct}%)
                     </span>
                   </div>
-                  <div className="h-2 w-full rounded-full bg-[#EBE5DA] overflow-hidden">
+                  <div className={CI_BAR_TOKENS.trackCls}>
                     <div
-                      className="h-full rounded-full bg-[#718B9B]"
+                      className={`h-full rounded-full ${MODALITY_FILL[mc.label] || 'bg-[#25221E]'}`}
                       style={{ width: `${Math.max(mc.members.length > 0 ? 6 : 0, pct)}%` }}
                     />
                   </div>
                   {mc.members.length > 0 && (
-                    <div className="flex flex-wrap gap-x-2.5 gap-y-1 pt-0.5">
+                    <div className="flex flex-wrap gap-1.5 pt-0.5">
                       {mc.members.map((m) => (
                         <button
                           key={String(m.entityRef)}
                           type="button"
                           onClick={() => onInspectEntity(String(m.entityRef))}
-                          className="text-[11px] text-[#302E29] underline decoration-[#DED6C8] underline-offset-2 hover:text-[#A68B5E] cursor-pointer"
+                          className="rounded-lg border border-[#DED6C8] bg-[#F7F4EE] px-2 py-0.5 text-[11px] font-medium text-[#3D3830] hover:border-[#B8965A] transition-colors cursor-pointer"
                         >
                           {String(m.shortName)} ({formatShortSign(m.sign)})
                         </button>
@@ -942,97 +1704,269 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
         </div>
       </div>
 
+      {/* Purushartha Triplicities (Dharma · Artha · Kama · Moksha) */}
+      <section className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3.5 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <Layers className="h-4 w-4 text-[#B8965A]" />
+            <div>
+              <h3 className="ci-display text-[17px] font-semibold text-[#3D3830]">
+                Purushartha Triplicities (Dharma · Artha · Kama · Moksha)
+              </h3>
+              <p className="text-[11px] text-[#8B8275]">
+                {triplicityMode === 'rashi'
+                  ? 'Grouped by Rashi Trikona (Fire 1·5·9, Earth 2·6·10, Air 3·7·11, Water 4·8·12).'
+                  : 'Grouped by Bhava Trikona (H1/5/9 Dharma, H2/6/10 Artha, H3/7/11 Kama, H4/8/12 Moksha).'}
+              </p>
+            </div>
+          </div>
+          <SlidingSegmentedControl
+            size="sm"
+            variant="oat-bar"
+            activeId={triplicityMode}
+            onChange={(id) => setTriplicityMode(id as 'rashi' | 'bhava')}
+            items={[
+              { id: 'rashi', label: 'By Rashi Trikona' },
+              { id: 'bhava', label: 'By Bhava Trikona' },
+            ]}
+          />
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          {triplicityRows.map((tr) => (
+            <div
+              key={tr.id}
+              className="rounded-2xl border border-[#DED6C8]/80 bg-[#F7F4EE] p-3.5 space-y-2"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <p className="font-semibold text-[#3D3830]">{tr.id} Trikona</p>
+                  <p className="text-[10.5px] text-[#8B8275]">{tr.subtitle}</p>
+                </div>
+                <span className="ci-num tabular-nums text-[11px] font-semibold text-[#8B6D34]">
+                  {tr.members.length}/{tr.denom}
+                </span>
+              </div>
+              <div className={CI_BAR_TOKENS.trackCls}>
+                <div
+                  className={`h-full rounded-full ${tr.fillCls}`}
+                  style={{ width: `${Math.max(tr.members.length > 0 ? 8 : 0, tr.pct)}%` }}
+                />
+              </div>
+              <div className="flex flex-wrap gap-1.5 pt-0.5">
+                {tr.members.length === 0 ? (
+                  <span className="text-[11px] text-[#8B8275]">Unoccupied</span>
+                ) : (
+                  tr.members.map((m) => (
+                    <button
+                      key={String(m.entityRef)}
+                      type="button"
+                      onClick={() => onInspectEntity(String(m.entityRef))}
+                      className="rounded-lg border border-[#DED6C8] bg-[#FDFBF7] px-2 py-0.5 text-[11px] font-medium text-[#3D3830] hover:border-[#B8965A] transition-colors cursor-pointer"
+                    >
+                      {String(m.shortName)}
+                    </button>
+                  ))
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+
       {/* Hemisphere, Angularity & Planetary Sect Balance */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
-        <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-2.5">
+        <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3">
           <div className="flex items-center justify-between gap-2">
-            <p className="text-[11px] uppercase tracking-wider text-[#A68B5E] font-semibold">
+            <p className="text-[11px] uppercase tracking-[0.09em] text-[#8B6D34] font-semibold">
               Angular Emphasis
             </p>
             <button
               type="button"
               onClick={() => onNavigateView('ascendant', 'ascendant-profile')}
-              className="text-[11px] font-medium text-[#A68B5E] hover:text-[#302E29] cursor-pointer"
+              className="text-[11px] font-medium text-[#8B6D34] hover:text-[#3D3830] transition-colors cursor-pointer"
             >
               Ascendant Profile →
             </button>
           </div>
-          <div className="space-y-1.5 font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums">
-            <p className="flex justify-between gap-2">
-              <span className="font-sans text-[#716B60]">Kendra (1,4,7,10):</span>
-              <strong className="text-[#302E29] text-right">
-                {kendraCount} {kendraPlanets.length > 0 ? `(${kendraPlanets.join(', ')})` : ''}
-              </strong>
-            </p>
-            <p className="flex justify-between gap-2">
-              <span className="font-sans text-[#716B60]">Panapara (2,5,8,11):</span>
-              <strong className="text-[#302E29] text-right">
-                {panaparaCount} {panaparaPlanets.length > 0 ? `(${panaparaPlanets.join(', ')})` : ''}
-              </strong>
-            </p>
-            <p className="flex justify-between gap-2">
-              <span className="font-sans text-[#716B60]">Apoklima (3,6,9,12):</span>
-              <strong className="text-[#302E29] text-right">
-                {apoklimaCount} {apoklimaPlanets.length > 0 ? `(${apoklimaPlanets.join(', ')})` : ''}
-              </strong>
-            </p>
+          <div className="space-y-2.5">
+            {[
+              {
+                label: 'Kendra (1,4,7,10)',
+                count: kendraCount,
+                planets: kendraPlanets,
+                fill: CI_BAR_TOKENS.fillStrongCls,
+              },
+              {
+                label: 'Panapara (2,5,8,11)',
+                count: panaparaCount,
+                planets: panaparaPlanets,
+                fill: CI_BAR_TOKENS.fillModerateCls,
+              },
+              {
+                label: 'Apoklima (3,6,9,12)',
+                count: apoklimaCount,
+                planets: apoklimaPlanets,
+                fill: CI_BAR_TOKENS.fillObsidianCls,
+              },
+            ].map((q) => {
+              const pct = Math.round((q.count / totalAngularCount) * 100);
+              return (
+                <div key={q.label} className="space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[#5C5449]">{q.label}</span>
+                    <span className="ci-num tabular-nums font-semibold text-[#3D3830]">
+                      {q.count} ({pct}%)
+                    </span>
+                  </div>
+                  <div className={CI_BAR_TOKENS.trackCls}>
+                    <div
+                      className={`h-full rounded-full ${q.fill}`}
+                      style={{ width: `${Math.max(q.count > 0 ? 8 : 0, pct)}%` }}
+                    />
+                  </div>
+                  {q.planets.length > 0 && (
+                    <div className="flex flex-wrap gap-1 pt-0.5">
+                      {q.planets.map((pl) => (
+                        <button
+                          key={pl}
+                          type="button"
+                          onClick={() => onInspectEntity(`planet:${pl}`)}
+                          className="rounded-md border border-[#DED6C8] bg-[#F7F4EE] px-1.5 py-0.5 text-[10.5px] font-medium text-[#3D3830] hover:border-[#B8965A] transition-colors cursor-pointer"
+                        >
+                          {pl}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3">
+          <p className="text-[11px] uppercase tracking-[0.09em] text-[#8B6D34] font-semibold">
+            Hemisphere Distribution
+          </p>
+          <div className="space-y-3.5 ci-num tabular-nums">
+            <div className="space-y-1.5">
+              <div className="flex justify-between gap-2">
+                <span className="font-sans text-[#5C5449]">
+                  Eastern (H10–H3) / Western (H4–H9)
+                </span>
+                <strong className="text-[#3D3830]">
+                  {eastCount} / {westCount}
+                </strong>
+              </div>
+              <div className={`${CI_BAR_TOKENS.trackCls} flex`}>
+                <div
+                  className="h-full bg-[#2D6A4F]"
+                  style={{
+                    width: `${
+                      eastCount + westCount > 0
+                        ? Math.round((eastCount / (eastCount + westCount)) * 100)
+                        : 50
+                    }%`,
+                  }}
+                />
+                <div
+                  className="h-full bg-[#25221E]"
+                  style={{
+                    width: `${
+                      eastCount + westCount > 0
+                        ? 100 - Math.round((eastCount / (eastCount + westCount)) * 100)
+                        : 50
+                    }%`,
+                  }}
+                />
+              </div>
+            </div>
+            <div className="space-y-1.5">
+              <div className="flex justify-between gap-2">
+                <span className="font-sans text-[#5C5449]">
+                  Lower (H1–H6) / Upper (H7–H12)
+                </span>
+                <strong className="text-[#3D3830]">
+                  {lowerCount} / {upperCount}
+                </strong>
+              </div>
+              <div className={`${CI_BAR_TOKENS.trackCls} flex`}>
+                <div
+                  className="h-full bg-[#B8965A]"
+                  style={{
+                    width: `${
+                      lowerCount + upperCount > 0
+                        ? Math.round((lowerCount / (lowerCount + upperCount)) * 100)
+                        : 50
+                    }%`,
+                  }}
+                />
+                <div
+                  className="h-full bg-[#46637A]"
+                  style={{
+                    width: `${
+                      lowerCount + upperCount > 0
+                        ? 100 - Math.round((lowerCount / (lowerCount + upperCount)) * 100)
+                        : 50
+                    }%`,
+                  }}
+                />
+              </div>
+            </div>
           </div>
         </div>
 
         <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-2.5">
-          <p className="text-[11px] uppercase tracking-wider text-[#A68B5E] font-semibold">
-            Hemisphere Distribution
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-[11px] uppercase tracking-[0.09em] text-[#8B6D34] font-semibold">
+              Planetary Sect Balance
+            </p>
+            <span
+              className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10.5px] font-medium ${CI_SEMANTIC_PILLS.mixed}`}
+            >
+              Sun H{sunHouseNum !== null ? sunHouseNum : '—'}
+            </span>
+          </div>
+          <p className="ci-display text-[17px] font-semibold text-[#3D3830] capitalize">
+            {humanize(computedSect)}
           </p>
-          <div className="space-y-2.5 font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums">
+          <div className="space-y-2 pt-0.5">
             <div>
-              <div className="flex justify-between gap-2 mb-1">
-                <span className="font-sans text-[#716B60]">Eastern (H10–H3) / Western (H4–H9):</span>
-                <strong className="text-[#302E29]">
-                  {eastCount} / {westCount}
-                </strong>
-              </div>
-              <div className="h-1.5 w-full rounded-full bg-[#EBE5DA] overflow-hidden flex">
-                <div
-                  className="h-full bg-[#2D6A4F]"
-                  style={{
-                    width: `${eastCount + westCount > 0 ? Math.round((eastCount / (eastCount + westCount)) * 100) : 50}%`,
-                  }}
-                />
+              <p className="text-[10.5px] uppercase tracking-wider text-[#8B8275] mb-1">
+                Diurnal Alignment
+              </p>
+              <div className="flex flex-wrap gap-1">
+                {diurnalPlanets.map((pl) => (
+                  <button
+                    key={pl}
+                    type="button"
+                    onClick={() => onInspectEntity(`planet:${pl}`)}
+                    className="rounded-md border border-[#DED6C8] bg-[#F7F4EE] px-2 py-0.5 text-[11px] font-medium text-[#3D3830] hover:border-[#B8965A] transition-colors cursor-pointer"
+                  >
+                    {GRAHA_SYMBOLS[pl] || ''} {pl}
+                  </button>
+                ))}
               </div>
             </div>
             <div>
-              <div className="flex justify-between gap-2 mb-1">
-                <span className="font-sans text-[#716B60]">Lower (H1–H6) / Upper (H7–H12):</span>
-                <strong className="text-[#302E29]">
-                  {lowerCount} / {upperCount}
-                </strong>
-              </div>
-              <div className="h-1.5 w-full rounded-full bg-[#EBE5DA] overflow-hidden flex">
-                <div
-                  className="h-full bg-[#A68B5E]"
-                  style={{
-                    width: `${lowerCount + upperCount > 0 ? Math.round((lowerCount / (lowerCount + upperCount)) * 100) : 50}%`,
-                  }}
-                />
+              <p className="text-[10.5px] uppercase tracking-wider text-[#8B8275] mb-1">
+                Nocturnal Alignment
+              </p>
+              <div className="flex flex-wrap gap-1">
+                {nocturnalPlanets.map((pl) => (
+                  <button
+                    key={pl}
+                    type="button"
+                    onClick={() => onInspectEntity(`planet:${pl}`)}
+                    className="rounded-md border border-[#DED6C8] bg-[#F7F4EE] px-2 py-0.5 text-[11px] font-medium text-[#3D3830] hover:border-[#B8965A] transition-colors cursor-pointer"
+                  >
+                    {GRAHA_SYMBOLS[pl] || ''} {pl}
+                  </button>
+                ))}
               </div>
             </div>
           </div>
-        </div>
-
-        <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-2">
-          <p className="text-[11px] uppercase tracking-wider text-[#A68B5E] font-semibold">
-            Planetary Sect Balance
-          </p>
-          <p className="ci-display text-[17px] font-semibold text-[#302E29] capitalize">
-            {humanize(computedSect)}
-          </p>
-          <p className="text-[#716B60] leading-relaxed">
-            Sun in House{' '}
-            <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[#302E29] font-medium">
-              {sunHouseNum !== null ? sunHouseNum : '—'}
-            </span>{' '}
-            · Diurnal: {diurnalPlanets.join(', ')} · Nocturnal: {nocturnalPlanets.join(', ')}
-          </p>
         </div>
       </div>
 
@@ -1040,10 +1974,22 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
       {renderBoundarySensitivityStrip(4)}
 
       {/* 12-Rashi Governance Grid */}
-      <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3 text-xs">
-        <h3 className="ci-display text-[17px] font-semibold text-[#302E29]">
-          Twelve Rashis — Sign Lords &amp; Natal Occupancy
-        </h3>
+      <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3.5 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="ci-display text-[17px] font-semibold text-[#3D3830]">
+            Twelve Rashis — Sign Lords &amp; Natal Occupancy
+          </h3>
+          <span className="ci-num tabular-nums text-[11px] text-[#8B8275]">
+            {
+              ZODIAC_SIGNS.filter((sign) =>
+                placementRows.some(
+                  (r) => String(r.sign).toLowerCase() === sign.name.toLowerCase()
+                )
+              ).length
+            }{' '}
+            / 12 occupied
+          </span>
+        </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
           {ZODIAC_SIGNS.map((sign) => {
             const occupants = placementRows.filter(
@@ -1054,38 +2000,44 @@ export const SignsNakshatrasWorkspace: React.FC<SignsNakshatrasWorkspaceProps> =
                 key={sign.name}
                 className={`rounded-2xl border p-3.5 space-y-2 ${
                   occupants.length > 0
-                    ? 'border-[#A68B5E]/45 bg-[#F7F4EE]'
+                    ? 'border-[#B8965A]/45 bg-[#F7F4EE]'
                     : 'border-[#DED6C8] bg-[#FDFBF7]'
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="ci-display text-[14px] font-semibold text-[#302E29] min-w-0 flex-1 truncate">
+                  <span className="ci-display text-[15px] font-semibold text-[#3D3830] min-w-0 flex-1 truncate">
                     {sign.name}
                   </span>
-                  <span className="text-[10.5px] text-[#716B60] whitespace-nowrap shrink-0">
+                  <span
+                    className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-medium whitespace-nowrap shrink-0 ${
+                      occupants.length > 0
+                        ? CI_SEMANTIC_PILLS.mixed
+                        : CI_SEMANTIC_PILLS.neutral
+                    }`}
+                  >
                     {sign.element} · {sign.modality}
                   </span>
                 </div>
                 <button
                   type="button"
                   onClick={() => onInspectEntity(`planet:${sign.lord}`)}
-                  className="text-[11px] text-[#A68B5E] hover:text-[#302E29] cursor-pointer"
+                  className="text-[11px] font-medium text-[#8B6D34] hover:text-[#3D3830] transition-colors cursor-pointer"
                 >
                   Lord: {GRAHA_SYMBOLS[sign.lord] || ''} {sign.lord} ↗
                 </button>
                 <div className="flex flex-wrap gap-1.5 pt-0.5">
                   {occupants.length === 0 ? (
-                    <span className="text-[11px] text-[#716B60]/75">Unoccupied</span>
+                    <span className="text-[11px] text-[#8B8275]">Unoccupied</span>
                   ) : (
                     occupants.map((occ) => (
                       <button
                         key={String(occ.entityRef)}
                         type="button"
                         onClick={() => onInspectEntity(String(occ.entityRef))}
-                        className="inline-flex items-center gap-1 rounded-lg border border-[#DED6C8] bg-[#FDFBF7] px-2 py-0.5 text-[11px] font-medium text-[#302E29] hover:border-[#A68B5E] cursor-pointer"
+                        className="inline-flex items-center gap-1 rounded-lg border border-[#DED6C8] bg-[#FDFBF7] px-2 py-0.5 text-[11px] font-medium text-[#3D3830] hover:border-[#B8965A] transition-colors cursor-pointer"
                       >
                         <span>{String(occ.shortName)}</span>
-                        <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[10px] text-[#716B60]">
+                        <span className="ci-num tabular-nums text-[10px] text-[#8B8275]">
                           {String(occ.dms)}
                         </span>
                       </button>

@@ -47,7 +47,15 @@ export const SlidingSegmentedControl: React.FC<SlidingSegmentedControlProps> = (
   useEffect(() => {
     updateIndicator();
     window.addEventListener('resize', updateIndicator);
-    return () => window.removeEventListener('resize', updateIndicator);
+    let observer: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined' && containerRef.current) {
+      observer = new ResizeObserver(() => updateIndicator());
+      observer.observe(containerRef.current);
+    }
+    return () => {
+      window.removeEventListener('resize', updateIndicator);
+      observer?.disconnect();
+    };
   }, [activeId, items]);
 
   const handleKeyDown = (e: React.KeyboardEvent, index: number) => {
@@ -71,7 +79,7 @@ export const SlidingSegmentedControl: React.FC<SlidingSegmentedControlProps> = (
   const containerClasses = {
     'oat-bar': 'bg-[#F1ECE3] p-1 rounded-2xl border border-[#DED6C8]/80 shadow-xs',
     'card-pill': 'bg-[#FAF7F2] p-1.5 rounded-2xl border border-[#DED6C8]',
-    'dark-obsidian': 'bg-gradient-to-r from-[#25221E] to-[#2F2B26] p-1 rounded-2xl border border-[#41372E]',
+    'dark-obsidian': 'bg-gradient-to-r from-[#25221E] to-[#2F2B26] p-1 rounded-2xl border border-[#25221E]',
   }[variant];
 
   const itemSizeClasses = {

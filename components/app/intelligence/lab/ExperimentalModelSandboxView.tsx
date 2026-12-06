@@ -1,11 +1,13 @@
 import React, { useMemo, useState } from 'react';
-import { CheckCircle2, FlaskConical, ShieldAlert, SlidersHorizontal, XCircle } from 'lucide-react';
+import { CheckCircle2, ShieldAlert, SlidersHorizontal, XCircle } from 'lucide-react';
 import AnalyticalDataGrid, { BlockedCellValue, type AnalyticalGridColumn } from '../AnalyticalDataGrid';
 import EpistemicBadgeInline from '../EpistemicBadgeInline';
 import type {
   LabExperimentalModelsEvaluationClient,
   ZeroVsNullAuditClient,
 } from '../intelligenceTypes';
+import { SlidingSegmentedControl } from '../ui/SlidingSegmentedControl';
+import { TactileSwitch } from '../ui/TactileSwitch';
 import { LabExpTag } from './LabComparisonColumn';
 import { LabOarDiagnosticPin } from './LabOarDiagnosticPin';
 
@@ -52,6 +54,8 @@ const FAMILY_FILTERS = [
   { id: 'DSI', label: 'DSI (Dosha)' },
   { id: 'HOUSE_STRENGTH', label: 'House Strength' },
 ] as const;
+
+const SANDBOX_PLANETS = ['Sun', 'Moon', 'Mars', 'Mercury', 'Jupiter', 'Venus', 'Saturn'] as const;
 
 export const ExperimentalModelSandboxView: React.FC<{
   data: AnyRec;
@@ -119,7 +123,9 @@ export const ExperimentalModelSandboxView: React.FC<{
       0.1 * (rem / baseRem),
     ];
 
-    const baseline = activePhiEval.phiC3Hyb50 ?? hyb50Client([d1, d2Base, d3Base, d4, d5], [0.3, 0.25, 0.2, 0.15, 0.1]).hyb50;
+    const baseline =
+      activePhiEval.phiC3Hyb50 ??
+      hyb50Client([d1, d2Base, d3Base, d4, d5], [0.3, 0.25, 0.2, 0.15, 0.1]).hyb50;
     const probed = hyb50Client([d1, d2Probe, d3Probe, d4, d5], weights);
     return {
       blocked: false as const,
@@ -136,15 +142,27 @@ export const ExperimentalModelSandboxView: React.FC<{
     const ahi = evaluation?.ahi;
     if (!ahi) return null;
     const c = ahi.coreInputs;
-    if (c.ahD01SafetyMargin == null || c.ahD02LagneshPhiA01 == null || c.ahD03H1NonOverlap == null || c.ahD04AlignPathways == null || c.ahD05KendraTrikona == null) {
+    if (
+      c.ahD01SafetyMargin == null ||
+      c.ahD02LagneshPhiA01 == null ||
+      c.ahD03H1NonOverlap == null ||
+      c.ahD04AlignPathways == null ||
+      c.ahD05KendraTrikona == null
+    ) {
       return { blocked: true as const, reason: ahi.blockedReason };
     }
     const reinf = 0.5 * c.ahD05KendraTrikona + 0.5 * (c.ahD08Resilience ?? 0);
     const coreWeights =
       ahiPreset === 'A' ? [0.25, 0.4, 0.2, 0.15] : [0.25, 0.35, 0.2, 0.2];
     const core = isolateAhD01
-      ? hyb50Client([c.ahD02LagneshPhiA01, c.ahD03H1NonOverlap, c.ahD04AlignPathways], [0.5333, 0.2667, 0.2]).hyb50
-      : hyb50Client([c.ahD01SafetyMargin, c.ahD02LagneshPhiA01, c.ahD03H1NonOverlap, c.ahD04AlignPathways], coreWeights).hyb50;
+      ? hyb50Client(
+          [c.ahD02LagneshPhiA01, c.ahD03H1NonOverlap, c.ahD04AlignPathways],
+          [0.5333, 0.2667, 0.2]
+        ).hyb50
+      : hyb50Client(
+          [c.ahD01SafetyMargin, c.ahD02LagneshPhiA01, c.ahD03H1NonOverlap, c.ahD04AlignPathways],
+          coreWeights
+        ).hyb50;
     const probed = 0.7 * core + 0.3 * reinf;
     const base = ahi.ahiPresetA ?? probed;
     return {
@@ -163,15 +181,11 @@ export const ExperimentalModelSandboxView: React.FC<{
       sortValue: (m) => String(m.modelId || ''),
       render: (m) => (
         <div className="space-y-0.5">
-          <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] font-semibold text-[#5D3A58]">
-            {String(m.modelId)}
-          </span>
+          <span className="ci-num font-semibold text-[#5D3A58]">{String(m.modelId)}</span>
           <div className="flex items-center gap-1">
             <LabExpTag label={String(m.familyKey || 'EXP')} />
             {m.isRecommendedExperimental && (
-              <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[9px] text-[#5D3A58]">
-                ★ Primary Exp
-              </span>
+              <span className="text-[9.5px] font-semibold text-[#5D3A58]">★ Primary Exp</span>
             )}
           </div>
         </div>
@@ -183,7 +197,7 @@ export const ExperimentalModelSandboxView: React.FC<{
       render: (m) => (
         <div className="max-w-xs space-y-0.5">
           <p className="font-medium text-[#3D3830]">{String(m.label || m.modelId)}</p>
-          <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[10px] text-[#5C5449] break-words">
+          <p className="ci-num text-[10px] text-[#5C5449] break-words">
             {String(m.formulaSummary || '')}
           </p>
         </div>
@@ -224,18 +238,14 @@ export const ExperimentalModelSandboxView: React.FC<{
       label: 'Graha',
       sticky: true,
       sortValue: (r) => r.planet,
-      render: (r) => (
-        <span className="font-medium text-[#3D3830]">{r.planet}</span>
-      ),
+      render: (r) => <span className="font-medium text-[#3D3830]">{r.planet}</span>,
     },
     {
       key: 'canonical',
       label: 'Canonical PHI',
       align: 'right',
       render: () => (
-        <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[10px] text-[#8B8275]">
-          null (locked)
-        </span>
+        <span className="ci-num text-[10px] text-[#8B8275]">null (locked)</span>
       ),
     },
     {
@@ -246,7 +256,9 @@ export const ExperimentalModelSandboxView: React.FC<{
       sortValue: (r) => r.phiC3Hyb50,
       render: (r) =>
         r.phiC3Hyb50 != null ? (
-          <span className="text-[#5D3A58] font-medium">{r.phiC3Hyb50.toFixed(4)}</span>
+          <span className="ci-num tabular-nums text-[#5D3A58] font-medium">
+            {r.phiC3Hyb50.toFixed(4)}
+          </span>
         ) : (
           <BlockedCellValue label="null (No Shadbala)" />
         ),
@@ -259,7 +271,7 @@ export const ExperimentalModelSandboxView: React.FC<{
       sortValue: (r) => r.phiC5FlrHyb,
       render: (r) =>
         r.phiC5FlrHyb != null ? (
-          <span className="text-[#5D3A58]">
+          <span className="ci-num tabular-nums text-[#5D3A58]">
             {r.phiC5FlrHyb.toFixed(4)}
             {r.floorDelta != null && r.floorDelta !== 0 ? ` (+${r.floorDelta.toFixed(4)})` : ''}
           </span>
@@ -271,7 +283,7 @@ export const ExperimentalModelSandboxView: React.FC<{
       key: 'dims',
       label: '5D Inputs (D1..D5)',
       render: (r) => (
-        <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10px] text-[#5C5449]">
+        <span className="ci-num tabular-nums text-[10px] text-[#5C5449]">
           {[
             r.dimensions['PH-D01'],
             r.dimensions['PH-D02'],
@@ -292,7 +304,7 @@ export const ExperimentalModelSandboxView: React.FC<{
       render: (r) => {
         const pai = evaluation?.paiBySubject?.[r.planet];
         return (
-          <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[11px] text-[#5D3A58]">
+          <span className="ci-num tabular-nums text-[11px] text-[#5D3A58]">
             {pai?.paiAuthA01 != null ? pai.paiAuthA01.toFixed(4) : '∅'} /{' '}
             {pai?.paiInfA02 != null ? pai.paiInfA02.toFixed(4) : '∅'}
           </span>
@@ -309,7 +321,7 @@ export const ExperimentalModelSandboxView: React.FC<{
       sticky: true,
       sortValue: (h) => h.houseNumber,
       render: (h) => (
-        <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] font-semibold text-[#8B7355]">
+        <span className="ci-num font-semibold text-[#8B6D34]">
           H{h.houseNumber} ({h.lordPlanet || '—'})
         </span>
       ),
@@ -318,7 +330,7 @@ export const ExperimentalModelSandboxView: React.FC<{
       key: 'canonical',
       label: 'Canonical House',
       align: 'right',
-      render: () => <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[10px] text-[#8B8275]">null</span>,
+      render: () => <span className="ci-num text-[10px] text-[#8B8275]">null</span>,
     },
     {
       key: 'sav',
@@ -334,7 +346,8 @@ export const ExperimentalModelSandboxView: React.FC<{
       align: 'right',
       numeric: true,
       sortValue: (h) => h.bhavabalaVirupas,
-      render: (h) => (h.bhavabalaVirupas != null ? `${Math.round(h.bhavabalaVirupas)} v` : <BlockedCellValue label="null" />),
+      render: (h) =>
+        h.bhavabalaVirupas != null ? `${Math.round(h.bhavabalaVirupas)} v` : <BlockedCellValue label="null" />,
     },
     {
       key: 'hsPrimary',
@@ -345,7 +358,7 @@ export const ExperimentalModelSandboxView: React.FC<{
       render: (h) => {
         const val = houseScheme === 'non_overlap' ? h.hsNonOverlap352540 : h.hsComb6040;
         return val != null ? (
-          <span className="text-[#5D3A58] font-medium">{val.toFixed(4)}</span>
+          <span className="ci-num tabular-nums text-[#5D3A58] font-medium">{val.toFixed(4)}</span>
         ) : (
           <BlockedCellValue label="null" />
         );
@@ -359,7 +372,7 @@ export const ExperimentalModelSandboxView: React.FC<{
       sortValue: (h) => h.delta6040MinusNonOverlap,
       render: (h) =>
         h.delta6040MinusNonOverlap != null ? (
-          <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[11px] text-[#5D3A58]">
+          <span className="ci-num tabular-nums text-[11px] text-[#5D3A58]">
             {h.delta6040MinusNonOverlap >= 0 ? '+' : ''}
             {h.delta6040MinusNonOverlap.toFixed(4)}
           </span>
@@ -382,9 +395,9 @@ export const ExperimentalModelSandboxView: React.FC<{
           </div>
           <p className="text-[#5D3A58]/90 leading-relaxed max-w-3xl">
             Evaluates all 9 candidate scalar models from the DEV08-A quarantine register alongside live chart vectors.
-            Every canonical consumer composite remains strictly locked (<code className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif]">canonicalComposite* = null</code>,{' '}
-            <code className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif]">compositeAuthorized = false</code>,{' '}
-            <code className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif]">empiricalStatus = not_validated</code>).
+            Every canonical consumer composite remains strictly locked (<code className="ci-num">canonicalComposite* = null</code>,{' '}
+            <code className="ci-num">compositeAuthorized = false</code>,{' '}
+            <code className="ci-num">empiricalStatus = not_validated</code>).
           </p>
         </div>
         <EpistemicBadgeInline category="experimental" labelOverride="EXP · NOT VALIDATED" />
@@ -396,7 +409,7 @@ export const ExperimentalModelSandboxView: React.FC<{
           <div className="flex items-center gap-2">
             <SlidersHorizontal className="h-4 w-4 text-[#5D3A58]" />
             <h3 className="ci-display text-2xl font-medium text-[#3D3830]">
-              Interactive Weight & Parameter Sensitivity Simulator
+              Interactive Weight &amp; Parameter Sensitivity Simulator
             </h3>
           </div>
           <LabExpTag label="LIVE VECTOR PROBE" />
@@ -407,29 +420,20 @@ export const ExperimentalModelSandboxView: React.FC<{
           <div className="rounded-2xl border border-[#3D3830]/12 bg-[#FAF7F2] p-4 space-y-3.5 text-xs">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="font-semibold text-[#3D3830]">PHI_C3_HYB50 vs PHI_C5_FLRHYB Probe</span>
-              <div className="flex flex-wrap gap-1">
-                {['Sun', 'Moon', 'Mars', 'Mercury', 'Jupiter', 'Venus', 'Saturn'].map((pl) => (
-                  <button
-                    key={pl}
-                    type="button"
-                    onClick={() => setSelectedPlanet(pl)}
-                    className={`rounded-md px-2 py-1 text-[11px] font-medium transition-colors cursor-pointer ${
-                      selectedPlanet === pl
-                        ? 'bg-[#5D3A58] text-[#FAF7F2]'
-                        : 'bg-[#F1ECE3] text-[#5C5449] hover:text-[#3D3830]'
-                    }`}
-                  >
-                    {pl.slice(0, 3)}
-                  </button>
-                ))}
-              </div>
+              <SlidingSegmentedControl
+                items={SANDBOX_PLANETS.map((pl) => ({ id: pl, label: pl.slice(0, 3) }))}
+                activeId={selectedPlanet}
+                onChange={setSelectedPlanet}
+                size="sm"
+                variant="oat-bar"
+              />
             </div>
 
             <div className="space-y-2.5">
               <div>
                 <div className="flex items-center justify-between text-[11px] text-[#5C5449] mb-1">
                   <span>PH-D01 Intrinsic Weight (Baseline 0.30 vs Alt 0.25)</span>
-                  <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums font-semibold text-[#5D3A58]">
+                  <span className="ci-num tabular-nums font-semibold text-[#5D3A58]">
                     {phD01Weight.toFixed(2)}
                   </span>
                 </div>
@@ -447,42 +451,34 @@ export const ExperimentalModelSandboxView: React.FC<{
 
               <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                 <span className="text-[11px] text-[#5C5449]">OAR-02 Debilitation Floor:</span>
-                <div className="inline-flex rounded-lg bg-[#F1ECE3] p-0.5">
-                  {([0, 0.05] as const).map((flr) => (
-                    <button
-                      key={flr}
-                      type="button"
-                      onClick={() => setDebilFloor(flr)}
-                      className={`rounded-md px-2.5 py-1 font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[10px] cursor-pointer ${
-                        debilFloor === flr ? 'bg-[#5D3A58] text-[#FAF7F2]' : 'text-[#5C5449]'
-                      }`}
-                    >
-                      {flr.toFixed(2)} ({flr === 0 ? 'C3' : 'C5'})
-                    </button>
-                  ))}
-                </div>
+                <SlidingSegmentedControl
+                  items={[
+                    { id: '0', label: '0.00 (C3)' },
+                    { id: '0.05', label: '0.05 (C5)' },
+                  ]}
+                  activeId={String(debilFloor)}
+                  onChange={(id) => setDebilFloor(id === '0.05' ? 0.05 : 0)}
+                  size="sm"
+                  variant="oat-bar"
+                />
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-[11px] text-[#5C5449]">OAR-03 PH-D03 Combustion Heuristic:</span>
-                <div className="inline-flex rounded-lg bg-[#F1ECE3] p-0.5">
-                  {(['baseline', 'strict'] as const).map((m) => (
-                    <button
-                      key={m}
-                      type="button"
-                      onClick={() => setPhD03Mode(m)}
-                      className={`rounded-md px-2.5 py-1 text-[10px] capitalize cursor-pointer ${
-                        phD03Mode === m ? 'bg-[#5D3A58] text-[#FAF7F2]' : 'text-[#5C5449]'
-                      }`}
-                    >
-                      {m === 'baseline' ? '0.90/0.45/0.20' : '0.75/0.30/0.10'}
-                    </button>
-                  ))}
-                </div>
+                <SlidingSegmentedControl
+                  items={[
+                    { id: 'baseline', label: '0.90/0.45/0.20' },
+                    { id: 'strict', label: '0.75/0.30/0.10' },
+                  ]}
+                  activeId={phD03Mode}
+                  onChange={(id) => setPhD03Mode(id as 'baseline' | 'strict')}
+                  size="sm"
+                  variant="oat-bar"
+                />
               </div>
             </div>
 
-            <div className="rounded-xl border border-dashed border-[#5D3A58]/40 bg-[#F6EEF4] p-3 font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[11px] text-[#5D3A58]">
+            <div className="rounded-xl border border-dashed border-[#5D3A58]/40 bg-[#F6EEF4] p-3 ci-num tabular-nums text-[11px] text-[#5D3A58]">
               {!phiProbeResult || phiProbeResult.blocked ? (
                 <p>
                   {selectedPlanet}: Canonical = null · EXP = ∅ blocked ({phiProbeResult?.reason || 'Missing PH-D01 Shadbala'})
@@ -505,77 +501,55 @@ export const ExperimentalModelSandboxView: React.FC<{
           {/* AHI & House Strength Probes */}
           <div className="rounded-2xl border border-[#3D3830]/12 bg-[#FAF7F2] p-4 space-y-3.5 text-xs">
             <span className="font-semibold text-[#3D3830] block">
-              AHI_HIER_CHYB_7030 (OAR-04 / OAR-09) & House Strength (OAR-08)
+              AHI_HIER_CHYB_7030 (OAR-04 / OAR-09) &amp; House Strength (OAR-08)
             </span>
 
             <div className="space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-[11px] text-[#5C5449]">OAR-09 Core Weight Preset:</span>
-                <div className="inline-flex rounded-lg bg-[#F1ECE3] p-0.5">
-                  <button
-                    type="button"
-                    onClick={() => setAhiPreset('A')}
-                    className={`rounded-md px-2.5 py-1 font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[10px] cursor-pointer ${
-                      ahiPreset === 'A' ? 'bg-[#5D3A58] text-[#FAF7F2]' : 'text-[#5C5449]'
-                    }`}
-                  >
-                    [0.25, 0.40, 0.20, 0.15]
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setAhiPreset('B')}
-                    className={`rounded-md px-2.5 py-1 font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[10px] cursor-pointer ${
-                      ahiPreset === 'B' ? 'bg-[#5D3A58] text-[#FAF7F2]' : 'text-[#5C5449]'
-                    }`}
-                  >
-                    [0.25, 0.35, 0.20, 0.20]
-                  </button>
-                </div>
+                <SlidingSegmentedControl
+                  items={[
+                    { id: 'A', label: '[0.25, 0.40, 0.20, 0.15]' },
+                    { id: 'B', label: '[0.25, 0.35, 0.20, 0.20]' },
+                  ]}
+                  activeId={ahiPreset}
+                  onChange={(id) => setAhiPreset(id as 'A' | 'B')}
+                  size="sm"
+                  variant="oat-bar"
+                />
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-[11px] text-[#5C5449]">OAR-04 Isolate AH-D01 Boundary Safety:</span>
-                <button
-                  type="button"
-                  onClick={() => setIsolateAhD01((v) => !v)}
-                  className={`rounded-md px-2.5 py-1 font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[10px] cursor-pointer border ${
-                    isolateAhD01
-                      ? 'border-[#5D3A58] bg-[#5D3A58] text-[#FAF7F2]'
-                      : 'border-[#3D3830]/15 bg-[#FDFBF7] text-[#5C5449]'
-                  }`}
-                >
-                  {isolateAhD01 ? 'AH-D01 Isolated' : 'AH-D01 Included'}
-                </button>
+                <TactileSwitch
+                  checked={isolateAhD01}
+                  onChange={setIsolateAhD01}
+                  variant="lab-plum"
+                  size="sm"
+                  label={isolateAhD01 ? 'AH-D01 Isolated' : 'AH-D01 Included'}
+                />
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-[11px] text-[#5C5449]">OAR-08 House Table Formula:</span>
-                <div className="inline-flex rounded-lg bg-[#F1ECE3] p-0.5">
-                  <button
-                    type="button"
-                    onClick={() => setHouseScheme('non_overlap')}
-                    className={`rounded-md px-2.5 py-1 font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[10px] cursor-pointer ${
-                      houseScheme === 'non_overlap' ? 'bg-[#5D3A58] text-[#FAF7F2]' : 'text-[#5C5449]'
-                    }`}
-                  >
-                    35 / 25 / 40 (Primary)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setHouseScheme('comb_6040')}
-                    className={`rounded-md px-2.5 py-1 font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[10px] cursor-pointer ${
-                      houseScheme === 'comb_6040' ? 'bg-[#5D3A58] text-[#FAF7F2]' : 'text-[#5C5449]'
-                    }`}
-                  >
-                    60 / 40 (Overlap)
-                  </button>
-                </div>
+                <SlidingSegmentedControl
+                  items={[
+                    { id: 'non_overlap', label: '35 / 25 / 40 (Primary)' },
+                    { id: 'comb_6040', label: '60 / 40 (Overlap)' },
+                  ]}
+                  activeId={houseScheme}
+                  onChange={(id) => setHouseScheme(id as 'non_overlap' | 'comb_6040')}
+                  size="sm"
+                  variant="oat-bar"
+                />
               </div>
             </div>
 
-            <div className="rounded-xl border border-dashed border-[#5D3A58]/40 bg-[#F6EEF4] p-3 font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[11px] text-[#5D3A58]">
+            <div className="rounded-xl border border-dashed border-[#5D3A58]/40 bg-[#F6EEF4] p-3 ci-num tabular-nums text-[11px] text-[#5D3A58]">
               {!ahiProbeResult || ahiProbeResult.blocked ? (
-                <p>AHI Probe: Canonical = null · EXP = ∅ blocked ({ahiProbeResult?.reason || 'Missing Lagnesh Shadbala'})</p>
+                <p>
+                  AHI Probe: Canonical = null · EXP = ∅ blocked ({ahiProbeResult?.reason || 'Missing Lagnesh Shadbala'})
+                </p>
               ) : (
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span>
@@ -598,7 +572,7 @@ export const ExperimentalModelSandboxView: React.FC<{
         <section className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="ci-display text-2xl font-medium text-[#3D3830]">
-              Live Chart Planetary & Nodal Sandbox Evaluations
+              Live Chart Planetary &amp; Nodal Sandbox Evaluations
             </h3>
             <LabExpTag label="PHI + PAI + NCI" />
           </div>
@@ -626,7 +600,7 @@ export const ExperimentalModelSandboxView: React.FC<{
                       7D Nodal Vector preserved · Convention: {n.nodeConvention} · Shadbala Fabricated: false
                     </p>
                   </div>
-                  <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[11px] text-[#5D3A58] shrink-0">
+                  <span className="ci-num text-[11px] font-medium text-[#5D3A58] shrink-0">
                     Canonical: null
                   </span>
                 </div>
@@ -644,7 +618,7 @@ export const ExperimentalModelSandboxView: React.FC<{
               Live Chart House Strength Sandbox (HS_NON_OVERLAP_35_25_40 vs HS_COMB_6040)
             </h3>
             {evaluation?.houseParetoGroupIds?.[0] && (
-              <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[11px] text-[#5D3A58]">
+              <span className="ci-num tabular-nums text-[11px] font-medium text-[#5D3A58]">
                 Q07 Pareto Top: [{evaluation.houseParetoGroupIds[0].join(', ')}]
               </span>
             )}
@@ -682,7 +656,7 @@ export const ExperimentalModelSandboxView: React.FC<{
                       {y.blockedReason || `YS-D02=${y.dimensions.ysD02RawRatio ?? '∅'} · YS-D07=${y.dimensions.ysD07Distinct ?? 'null'}`}
                     </p>
                   </div>
-                  <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[11px] font-semibold text-[#5D3A58] shrink-0">
+                  <span className="ci-num tabular-nums text-[11px] font-semibold text-[#5D3A58] shrink-0">
                     {y.ysiGatedHyb50 != null ? y.ysiGatedHyb50.toFixed(4) : '∅ null'}
                   </span>
                 </div>
@@ -713,7 +687,7 @@ export const ExperimentalModelSandboxView: React.FC<{
                         Status: {d.residualStatus} · Orig={d.origNorm ?? 'null'} · Probe(m=0.40)={d.residualNormPartialProbeM40 ?? 'null'}
                       </p>
                     </div>
-                    <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[11px] font-semibold text-[#5D3A58] shrink-0">
+                    <span className="ci-num tabular-nums text-[11px] font-semibold text-[#5D3A58] shrink-0">
                       Res: {d.residualNormM0 != null ? d.residualNormM0.toFixed(4) : '∅ null'}
                     </span>
                   </div>
@@ -741,16 +715,16 @@ export const ExperimentalModelSandboxView: React.FC<{
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="space-y-0.5">
-                    <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[10px] text-[#5D3A58]">
+                    <span className="ci-num text-[10px] font-medium text-[#5D3A58]">
                       {audit.auditId} · {audit.family}
                     </span>
                     <h4 className="font-medium text-[#3D3830]">{audit.title}</h4>
                   </div>
                   <span
-                    className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[10px] whitespace-nowrap shrink-0 ${
+                    className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-semibold whitespace-nowrap shrink-0 ${
                       audit.distinctionVerified
                         ? 'bg-[#2D6A4F]/10 text-[#2D6A4F]'
-                        : 'bg-[#7A3E36]/10 text-[#7A3E36]'
+                        : 'bg-[#9E4438]/10 text-[#9E4438]'
                     }`}
                   >
                     {audit.distinctionVerified ? (
@@ -767,7 +741,7 @@ export const ExperimentalModelSandboxView: React.FC<{
                 <p className="text-[11px] text-[#5C5449]">
                   <strong>Missing null:</strong> {audit.nullBehaviorExpected}
                 </p>
-                <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[10px] text-[#5D3A58] bg-[#F6EEF4] rounded-lg px-2.5 py-1.5">
+                <p className="text-[10.5px] text-[#5D3A58] bg-[#F6EEF4] rounded-lg px-2.5 py-1.5">
                   {audit.notes}
                 </p>
               </div>
@@ -782,21 +756,14 @@ export const ExperimentalModelSandboxView: React.FC<{
           <h3 className="ci-display text-2xl font-medium text-[#3D3830]">
             DEV08-A Experimental Mathematical Model Register ({filteredModels.length})
           </h3>
-          <div className="flex flex-wrap gap-1 rounded-xl bg-[#F1ECE3] p-1">
-            {FAMILY_FILTERS.map((f) => (
-              <button
-                key={f.id}
-                type="button"
-                onClick={() => setFamilyFilter(f.id)}
-                className={`rounded-lg px-2 py-1 text-[11px] font-medium transition-colors cursor-pointer ${
-                  familyFilter === f.id
-                    ? 'bg-[#FDFBF7] text-[#5D3A58] shadow-xs'
-                    : 'text-[#5C5449] hover:text-[#3D3830]'
-                }`}
-              >
-                {f.label}
-              </button>
-            ))}
+          <div className="max-w-full">
+            <SlidingSegmentedControl
+              items={FAMILY_FILTERS.map((f) => ({ id: f.id, label: f.label }))}
+              activeId={familyFilter}
+              onChange={setFamilyFilter}
+              size="sm"
+              variant="oat-bar"
+            />
           </div>
         </div>
 

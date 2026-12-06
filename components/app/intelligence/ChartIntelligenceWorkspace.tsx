@@ -11,6 +11,7 @@ import MyWorkspacesModal from './MyWorkspacesModal';
 import type { PanelInstanceConfig } from './PanelShellCard';
 import WorkstationCanvas from './WorkstationCanvas';
 import { computeAnalyticalDiscoveries } from './discoveryEngine';
+import { SlidingSegmentedControl } from './ui/SlidingSegmentedControl';
 import {
   ALL_INTELLIGENCE_VIEWS,
   INTELLIGENCE_PILLARS,
@@ -327,7 +328,7 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
               <button
                 type="button"
                 onClick={() => void retrySlice(sliceKey)}
-                className="rounded-lg border border-[#DED6C8] bg-[#FDFBF7] px-2.5 py-1 text-[11px] font-medium text-[#302E29] hover:border-[#B8965A] cursor-pointer"
+                className="rounded-lg border border-[#DED6C8] bg-[#FDFBF7] px-2.5 py-1 text-[11px] font-medium text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
               >
                 Retry Panel
               </button>
@@ -591,36 +592,18 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
               </div>
 
               <div className="flex items-center gap-2 shrink-0">
-                <div
-                  role="group"
-                  aria-label="Kundli diagram style"
-                  className="inline-flex items-center rounded-xl border border-[#DED6C8] bg-[#FDFBF7] p-0.5"
-                >
-                  <button
-                    type="button"
-                    aria-pressed={chartStyle === 'north'}
-                    onClick={() => setChartStyle('north')}
-                    className={`min-h-[34px] rounded-lg px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer ${
-                      chartStyle === 'north'
-                        ? 'bg-[#4A453D] text-[#FAF7F2]'
-                        : 'text-[#5C5449] hover:text-[#3D3830]'
-                    }`}
-                  >
-                    North
-                  </button>
-                  <button
-                    type="button"
-                    aria-pressed={chartStyle === 'south'}
-                    onClick={() => setChartStyle('south')}
-                    className={`min-h-[34px] rounded-lg px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer ${
-                      chartStyle === 'south'
-                        ? 'bg-[#4A453D] text-[#FAF7F2]'
-                        : 'text-[#5C5449] hover:text-[#3D3830]'
-                    }`}
-                  >
-                    South
-                  </button>
-                </div>
+                <SlidingSegmentedControl
+                  size="sm"
+                  variant="oat-bar"
+                  activeId={chartStyle}
+                  onChange={(id) => {
+                    if (id === 'north' || id === 'south') setChartStyle(id);
+                  }}
+                  items={[
+                    { id: 'north', label: 'North' },
+                    { id: 'south', label: 'South' },
+                  ]}
+                />
 
                 <button
                   type="button"

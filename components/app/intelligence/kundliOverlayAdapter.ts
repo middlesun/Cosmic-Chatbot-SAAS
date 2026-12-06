@@ -237,6 +237,7 @@ export interface BuildKundliOverlayParams {
   selectedYogaDoshaId?: string | null;
   pairedDivision?: 'D9' | 'D10';
   showTransits?: boolean;
+  showD9InYogaDosha?: boolean;
 }
 
 const NINE_GRAHAS = [
@@ -311,6 +312,7 @@ export function buildKundliOverlayForLens(
     selectedYogaDoshaId,
     pairedDivision = 'D9',
     showTransits = true,
+    showD9InYogaDosha = false,
   } = params;
 
   const lens =
@@ -1182,8 +1184,10 @@ export function buildKundliOverlayForLens(
         .map((p) => asRec(p))
         .filter((p): p is Record<string, unknown> => Boolean(p))
         .map((p) => ({
-          subject: String(p.subject || ''),
-          role: String(p.role || ''),
+          subject: String(p.subject || p.planet || p.entityId || '')
+            .replace(/^(planet|house|config):/i, '')
+            .trim(),
+          role: String(p.role || p.participantRole || ''),
           note: String(p.dignityOrPlacementNote || ''),
         })),
       summary:
@@ -1202,7 +1206,7 @@ export function buildKundliOverlayForLens(
     }
 
     const picked =
-      yogaDoshaOptions.find((o) => o.id === selectedYogaDoshaId) ||
+      yogaDoshaOptions.find((o) => o.id === selectedYogaDoshaId || o.entityRef === selectedYogaDoshaId) ||
       yogaDoshaOptions.find((o) => o.qualificationState === 'qualified') ||
       yogaDoshaOptions[0] ||
       null;
@@ -1211,6 +1215,7 @@ export function buildKundliOverlayForLens(
       resolvedYogaDoshaId = picked.id;
       const participantNames = new Set(picked.participants.map((p) => p.subject));
       const cfgTone: KundliOverlayTone = picked.kind === 'yoga' ? 'support' : 'friction';
+      const strokeAccent = picked.kind === 'yoga' ? '#2D6A4F' : '#9E4438';
 
       for (const name of NINE_GRAHAS) {
         if (participantNames.has(name)) {
@@ -1227,14 +1232,110 @@ export function buildKundliOverlayForLens(
             houseOverlays[h] = {
               fillColor:
                 picked.kind === 'yoga'
-                  ? 'rgba(45, 106, 79, 0.13)'
-                  : 'rgba(158, 68, 56, 0.12)',
+                  ? 'rgba(45, 106, 79, 0.14)'
+                  : 'rgba(158, 68, 56, 0.13)',
+              strokeColor: strokeAccent,
+              strokeWidth: 1.5,
               cornerTag: `H${h}`,
               cornerTagTone: cfgTone,
             };
           }
+          if (planetDetails[name]) {
+            planetDetails[name].facts.push({
+              label: picked.kind === 'yoga' ? 'Yoga Role' : 'Dosha Role',
+              value: `${picked.name}${pInfo?.role ? ` (${pInfo.role.replace(/_/g, ' ')})` : ''}`,
+              tone: cfgTone,
+            });
+          }
         } else {
           planetOverlays[name] = { dimmed: true };
+        }
+      }
+
+      // Optional D9 harmonic check spotlighting participating planets in Navamsha
+      if (showD9InYogaDosha) {
+        const d9Div = vargasResolved?.D9;
+        const sliceDivs = asArr(vargasSliceData?.divisions).map((r) => asRec(r)!).filter(Boolean);
+        const sliceD9 = sliceDivs.find((d) => String(d.division || '').toUpperCase() === 'D9');
+        const d9AscSignIndex =
+          typeof d9Div?.ascendantSignIndex === 'number'
+            ? d9Div.ascendantSignIndex
+            : asNum(sliceD9?.ascendantSignIndex) ??
+              normSignIndex(
+                typeof sliceD9?.ascendantSign === 'string' ? sliceD9.ascendantSign : null,
+                ascendantSignIndex
+              );
+        const d9PlacementsRaw =
+          d9Div?.placements && d9Div.placements.length > 0
+            ? d9Div.placements
+            : asArr(sliceD9?.placements)
+                .map((p) => asRec(p))
+                .filter((p): p is Record<string, unknown> => Boolean(p))
+                .map((p) => {
+                  const pName = String(p.name || p.planet || '');
+                  const sIdx =
+                    asNum(p.signIndex) ??
+                    normSignIndex(typeof p.sign === 'string' ? p.sign : null, 0);
+                  return {
+                    name: pName,
+                    signIndex: sIdx,
+                    sign: VEDIC_SIGNS[sIdx],
+                    house: houseFromSign(sIdx, d9AscSignIndex),
+                  };
+                });
+
+        if (d9PlacementsRaw.length > 0) {
+          const d9PlanetOverlays: Record<string, KundliPlanetOverlay> = {};
+          const d9HouseOverlays: Record<number, KundliHouseOverlay> = {};
+          for (const name of NINE_GRAHAS) {
+            if (participantNames.has(name)) {
+              const pInfo = picked.participants.find((p) => p.subject === name);
+              const d9Pl = d9PlacementsRaw.find((p) => p.name === name);
+              d9PlanetOverlays[name] = {
+                dotTone: cfgTone,
+                highlighted: true,
+                badgeText: picked.kind === 'yoga' ? 'Yog' : 'Dsh',
+                badgeTone: cfgTone,
+                tooltip: `${name} in D9 ${d9Pl ? VEDIC_SIGNS[d9Pl.signIndex] : ''} · ${
+                  pInfo?.role || picked.name
+                }`,
+              };
+              if (d9Pl?.house) {
+                d9HouseOverlays[d9Pl.house] = {
+                  fillColor:
+                    picked.kind === 'yoga'
+                      ? 'rgba(45, 106, 79, 0.14)'
+                      : 'rgba(158, 68, 56, 0.13)',
+                  strokeColor: strokeAccent,
+                  strokeWidth: 1.5,
+                  cornerTag: `H${d9Pl.house}`,
+                  cornerTagTone: cfgTone,
+                };
+              }
+            } else {
+              d9PlanetOverlays[name] = { dimmed: true };
+            }
+          }
+
+          pairedDivisional = {
+            code: 'D9',
+            title: 'Navamsha (D9) Harmonic',
+            subtitle: `${VEDIC_SIGNS[d9AscSignIndex]} Lagna`,
+            centerTitle: 'D9',
+            centerSub: 'Navamsha',
+            ascendantSignIndex: d9AscSignIndex,
+            placements: [
+              { name: 'Ascendant', signIndex: d9AscSignIndex, house: 1 },
+              ...d9PlacementsRaw
+                .filter((p) => p.name !== 'Ascendant')
+                .map((p) => ({ name: p.name, signIndex: p.signIndex, house: p.house })),
+            ],
+            overlay: {
+              houseOverlays: d9HouseOverlays,
+              planetOverlays: d9PlanetOverlays,
+              hoveredPlanet,
+            },
+          };
         }
       }
 

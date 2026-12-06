@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowUpRight, RefreshCw, ShieldCheck } from 'lucide-react';
+import { ArrowUpRight, ChevronDown, Compass, RefreshCw, ShieldCheck } from 'lucide-react';
 import Tooltip from '../Tooltip';
 import AnalyticalDataGrid, { type AnalyticalGridColumn } from './AnalyticalDataGrid';
+import AnalyticalKundliPanel from './AnalyticalKundliPanel';
 import AvailabilityStateBadge from './AvailabilityStateBadge';
 import DependencyFlowView, {
   type DependencyCycleHub,
@@ -19,6 +20,9 @@ import { RelationalTopologyArchetype } from './PageArchetypeShells';
 import { humanizeCopyText } from './humanizeIntelligence';
 import VectorAxisStrip, { type VectorAxisItem } from './VectorAxisStrip';
 import { PAI_DIMENSION_LABELS as PAI_DIM_LABELS } from './canonicalAxes';
+import { BentoAccordion } from './ui/BentoAccordion';
+import { SlidingSegmentedControl } from './ui/SlidingSegmentedControl';
+import { CategoryQuickTabs } from './views/sharedHelpers';
 import {
   formatShortSign,
   JYOTISH_TERM_GLOSSARY,
@@ -72,7 +76,7 @@ const STRUCTURAL_VIEWS: Array<{ id: ChartIntelligenceViewId; label: string }> = 
 ];
 
 const RELATIONAL_VIEWS: Array<{ id: ChartIntelligenceViewId; label: string }> = [
-  { id: 'planetary-relationship-matrix', label: '9×9 Interaction Matrix & Aspects' },
+  { id: 'planetary-relationship-matrix', label: '9×9 Matrix & Aspects' },
   { id: 'dispositor-networks', label: 'Dispositors & Stellar' },
   { id: 'influence-footprints', label: '9×12 & 12×12 Matrices' },
 ];
@@ -236,6 +240,12 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
   >('all');
   const [selectedHimEdge, setSelectedHimEdge] = useState<AnyRec | null>(null);
 
+  // Interactive Kundli synchronization state
+  const [hoveredKundliPlanet, setHoveredKundliPlanet] = useState<string | null>(null);
+  const [lockedKundliPlanet, setLockedKundliPlanet] = useState<string | null>(null);
+  const [lockedKundliHouse, setLockedKundliHouse] = useState<number | null>(null);
+  const [mobileKundliOpen, setMobileKundliOpen] = useState<boolean>(true);
+
   // Extract normalized datasets
   const relSummary = useMemo(() => {
     const dRel = asRec(dispositorsData.relationalSummary);
@@ -290,53 +300,57 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
   }, [structuralData.authorityConcentration]);
 
   // Quick Category Navigation Bar
+  const canonicalActiveDestId =
+    activeDestId === 'structural-authority' ||
+    activeDestId === 'dependency-concentration' ||
+    activeDestId === 'emergent-chart-patterns'
+      ? 'dominant-planetary-cores'
+      : activeDestId === 'alternative-pathways' ||
+        activeDestId === 'structural-resilience' ||
+        activeDestId === 'structural-experiments'
+      ? 'criticality-bottlenecks'
+      : activeDestId === 'aspect-intelligence'
+      ? 'planetary-relationship-matrix'
+      : activeDestId === 'dependency-chains' ||
+        activeDestId === 'stellar-lord-dependencies'
+      ? 'dispositor-networks'
+      : activeDestId === 'cross-house-relationships'
+      ? 'influence-footprints'
+      : activeDestId;
+
+  const targetCategoryPillar: ChartIntelligencePillarId = isStructuralCategory
+    ? 'structural'
+    : 'relational';
+
   const quickNavBar = (
-    <div className="border-b border-[#DED6C8] pb-2.5 flex flex-wrap items-center justify-between gap-2">
-      <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 sm:pb-0">
-        <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10.5px] font-semibold uppercase tracking-wider text-[#716B60] pr-1 whitespace-nowrap">
-          {isStructuralCategory ? 'Structural:' : 'Relational:'}
+    <div className="border-b border-[#DED6C8] pb-3 flex flex-wrap items-center justify-between gap-2.5">
+      <CategoryQuickTabs
+        items={(isStructuralCategory ? STRUCTURAL_VIEWS : RELATIONAL_VIEWS).map((v) => ({
+          pillar: targetCategoryPillar,
+          view: v.id,
+          label: v.label,
+        }))}
+        activeViewId={canonicalActiveDestId}
+        onNavigateView={onNavigateView}
+      />
+      <div className="flex items-center gap-2 ml-auto">
+        <button
+          type="button"
+          onClick={() => setMobileKundliOpen((v) => !v)}
+          className="xl:hidden inline-flex min-h-[34px] items-center gap-1.5 rounded-xl border border-[#DED6C8] bg-[#FDFBF7] px-2.5 py-1 text-[11px] font-medium text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
+        >
+          <Compass className="h-3.5 w-3.5 text-[#B8965A]" />
+          <span>{mobileKundliOpen ? 'Hide Kundli' : 'Show Kundli'}</span>
+          <ChevronDown
+            className={`h-3 w-3 text-[#8B8275] transition-transform ${
+              mobileKundliOpen ? 'rotate-180' : ''
+            }`}
+          />
+        </button>
+        <span className="ci-num tabular-nums text-[10.5px] uppercase tracking-wider text-[#8B8275] whitespace-nowrap shrink-0">
+          Independent Axes · Non-Collapsed
         </span>
-        {(isStructuralCategory ? STRUCTURAL_VIEWS : RELATIONAL_VIEWS).map((v) => {
-          const canonicalActiveId =
-            activeDestId === 'structural-authority' ||
-            activeDestId === 'dependency-concentration' ||
-            activeDestId === 'emergent-chart-patterns'
-              ? 'dominant-planetary-cores'
-              : activeDestId === 'alternative-pathways' ||
-                activeDestId === 'structural-resilience' ||
-                activeDestId === 'structural-experiments'
-              ? 'criticality-bottlenecks'
-              : activeDestId === 'aspect-intelligence'
-              ? 'planetary-relationship-matrix'
-              : activeDestId === 'dependency-chains' ||
-                activeDestId === 'stellar-lord-dependencies'
-              ? 'dispositor-networks'
-              : activeDestId === 'cross-house-relationships'
-              ? 'influence-footprints'
-              : activeDestId;
-          const active = v.id === canonicalActiveId;
-          const targetPillar: ChartIntelligencePillarId = isStructuralCategory
-            ? 'structural'
-            : 'relational';
-          return (
-            <button
-              key={v.id}
-              type="button"
-              onClick={() => onNavigateView(targetPillar, v.id)}
-              className={`min-h-[38px] rounded-xl px-3 py-1.5 text-[12px] font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-                active
-                  ? 'bg-[#41372E] text-[#F4EFE6]'
-                  : 'border border-[#DED6C8] bg-[#FDFBF7] text-[#5C5449] hover:border-[#B8965A] hover:text-[#302E29]'
-              }`}
-            >
-              {v.label}
-            </button>
-          );
-        })}
       </div>
-      <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10.5px] uppercase tracking-wider text-[#716B60] whitespace-nowrap shrink-0">
-        Independent Axes · Non-Collapsed
-      </span>
     </div>
   );
 
@@ -592,11 +606,11 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
       <div className="space-y-5">
         {quickNavBar}
 
-        {/* Level-1 Observatory Charcoal Concentration & Multi-Factor Cohesion Anchor */}
-        <section className="rounded-2xl bg-gradient-to-br from-[#41372E] to-[#4E4237] text-[#F4EFE6] p-5 sm:p-6 space-y-4">
+        {/* Level-1 Observatory Warm Obsidian Concentration & Multi-Factor Cohesion Anchor */}
+        <section className="rounded-3xl bg-gradient-to-br from-[#25221E] to-[#2F2B26] text-[#F4EFE6] border border-[#3D3830]/20 p-5 sm:p-6 space-y-4">
           <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#F4EFE6]/12 pb-4">
             <div className="space-y-1">
-              <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10.5px] uppercase tracking-[0.14em] text-[#B8965A]">
+              <p className="ci-num tabular-nums text-[10.5px] uppercase tracking-[0.14em] text-[#B8965A]">
                 {isLabMode
                   ? 'Topological Cohesion · Herfindahl Concentration (C = Σpᵢ²)'
                   : 'Structural Cores & Chart Cohesion Summary'}
@@ -615,19 +629,19 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
             <button
               type="button"
               onClick={() => onNavigateView('structural', 'criticality-bottlenecks')}
-              className="min-h-[40px] inline-flex items-center gap-1.5 rounded-xl border border-[#B8965A]/55 bg-[#B8965A]/15 px-3.5 py-1.5 text-xs font-medium text-[#F4EFE6] hover:bg-[#B8965A]/25 cursor-pointer"
+              className="min-h-[40px] inline-flex items-center gap-1.5 rounded-xl border border-[#B8965A]/55 bg-[#332E28]/85 px-3.5 py-1.5 text-xs font-medium text-[#F4EFE6] hover:border-[#B8965A] hover:bg-[#332E28] transition-colors cursor-pointer"
             >
               <span>Bottlenecks &amp; Backup Routes ({bottlenecks.length})</span>
               <ArrowUpRight className="h-3.5 w-3.5 text-[#B8965A]" />
             </button>
           </div>
 
-          <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
-            <div className="space-y-1">
-              <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
+          <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4">
+            <div className="rounded-xl border border-[#F4EFE6]/10 bg-[#332E28]/60 px-3.5 py-2.5 space-y-1">
+              <p className="ci-num tabular-nums text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
                 D1 Herfindahl DCI
               </p>
-              <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[22px] font-semibold text-[#F4EFE6]">
+              <p className="ci-num tabular-nums text-[22px] font-semibold text-[#F4EFE6]">
                 {d1Dci != null ? d1Dci.toFixed(2) : '—'}
               </p>
               <p className="text-[11px] text-[#F4EFE6]/70">
@@ -635,11 +649,11 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
               </p>
             </div>
 
-            <div className="space-y-1">
-              <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
+            <div className="rounded-xl border border-[#F4EFE6]/10 bg-[#332E28]/60 px-3.5 py-2.5 space-y-1">
+              <p className="ci-num tabular-nums text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
                 D9 Herfindahl DCI
               </p>
-              <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[22px] font-semibold text-[#F4EFE6]">
+              <p className="ci-num tabular-nums text-[22px] font-semibold text-[#F4EFE6]">
                 {d9Dci != null ? d9Dci.toFixed(2) : '—'}
               </p>
               <p className="text-[11px] text-[#F4EFE6]/70">
@@ -649,11 +663,11 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
               </p>
             </div>
 
-            <div className="space-y-1">
-              <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
+            <div className="rounded-xl border border-[#F4EFE6]/10 bg-[#332E28]/60 px-3.5 py-2.5 space-y-1">
+              <p className="ci-num tabular-nums text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
                 Self-Disposited
               </p>
-              <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[22px] font-semibold text-[#B8965A]">
+              <p className="ci-num tabular-nums text-[22px] font-semibold text-[#B8965A]">
                 {selfDisposited.length}
               </p>
               <p className="text-[11px] text-[#F4EFE6]/70 truncate">
@@ -661,21 +675,21 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
               </p>
             </div>
 
-            <div className="space-y-1">
-              <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
+            <div className="rounded-xl border border-[#F4EFE6]/10 bg-[#332E28]/60 px-3.5 py-2.5 space-y-1">
+              <p className="ci-num tabular-nums text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
                 Redundancy Routes
               </p>
-              <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[22px] font-semibold text-[#82A58A]">
+              <p className="ci-num tabular-nums text-[22px] font-semibold text-[#82A58A]">
                 {String(spRobust.redundancyPathwaysCount ?? alternativePathways.length)}
               </p>
               <p className="text-[11px] text-[#F4EFE6]/70">Disjoint backup paths</p>
             </div>
 
-            <div className="space-y-1 col-span-2 lg:col-span-1">
-              <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
+            <div className="rounded-xl border border-[#F4EFE6]/10 bg-[#332E28]/60 px-3.5 py-2.5 space-y-1 col-span-2 lg:col-span-1">
+              <p className="ci-num tabular-nums text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
                 Multi-Factor Cohesion
               </p>
-              <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[22px] font-semibold text-[#F4EFE6]">
+              <p className="ci-num tabular-nums text-[22px] font-semibold text-[#F4EFE6]">
                 {String(spRobustCounts.robustFindingsCount ?? 0)}
                 <span className="text-xs font-normal text-[#F4EFE6]/65">
                   {' '}
@@ -688,6 +702,102 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
             </div>
           </div>
         </section>
+
+        {/* Bento: Interactive Dispositor Kundli Lens + Collective Core Basins */}
+        <div className="grid grid-cols-1 xl:grid-cols-[minmax(320px,0.9fr)_1.1fr] gap-4 items-start">
+          <div className={mobileKundliOpen ? 'block xl:sticky xl:top-20' : 'hidden xl:block xl:sticky xl:top-20'}>
+            <AnalyticalKundliPanel
+              initialLens="dispositors"
+              allowedLenses={['dispositors', 'lordship-kendra', 'standard']}
+              hoveredPlanetExternal={hoveredKundliPlanet}
+              defaultSelectedPlanet={lockedKundliPlanet}
+              compact
+              title="D1 Dispositor Basins & Cores"
+              onSelectPlanet={(p) => setLockedKundliPlanet(p)}
+              onInspectEntity={onInspectEntity}
+            />
+          </div>
+
+          <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DED6C8] pb-2.5">
+              <h3 className="ci-display text-[18px] font-semibold text-[#3D3830]">
+                Collective Core Basins ({cores.length})
+              </h3>
+              <span className="ci-num tabular-nums text-[10.5px] text-[#8B8275]">
+                Hover or click a basin to spotlight its planets on the Kundli
+              </span>
+            </div>
+
+            {cores.length === 0 ? (
+              <p className="text-xs text-[#8B8275]">
+                No multi-planet mutual cycle or self-disposited anchor recorded on this chart.
+              </p>
+            ) : (
+              <div className="divide-y divide-[#DED6C8]">
+                {cores.map((c, idx) => {
+                  const members = asArr<string>(c.memberEntities);
+                  const inbound = asArr<string>(c.externalInboundDependents);
+                  const primaryMember = members[0] ? cleanEntityLabel(members[0]) : null;
+                  return (
+                    <div
+                      key={String(c.coreId || idx)}
+                      onMouseEnter={() => primaryMember && setHoveredKundliPlanet(primaryMember)}
+                      onMouseLeave={() => setHoveredKundliPlanet(null)}
+                      onClick={() => primaryMember && setLockedKundliPlanet(primaryMember)}
+                      className="py-3.5 first:pt-1 last:pb-1 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs rounded-xl px-2 -mx-2 hover:bg-[#FAF7F2] transition-colors cursor-pointer"
+                    >
+                      <div className="space-y-1 min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h4 className="ci-display text-[17px] font-semibold text-[#3D3830]">
+                            {members.map(cleanEntityLabel).join(' ⇄ ')}
+                          </h4>
+                          <span className="ci-num tabular-nums text-[10.5px] uppercase text-[#2D6A4F] font-semibold">
+                            ✓ {members.length > 1 ? 'Closed Cycle' : 'Terminal Sink'}
+                          </span>
+                          <span className="text-[#DED6C8]">·</span>
+                          <span className="text-[11px] uppercase tracking-wider text-[#8B8275]">
+                            {humanize(c.coreType)}
+                          </span>
+                        </div>
+                        <p className="text-[#5C5449] leading-relaxed">
+                          {humanizeCopyText(String(c.conditionSummary || ''), isLabMode)}
+                        </p>
+                        {inbound.length > 0 && (
+                          <p className="text-[11px] text-[#8B8275]">
+                            Inbound feeders: {inbound.map(cleanEntityLabel).join(' · ')}
+                          </p>
+                        )}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                        {members.map((m) => {
+                          const lbl = cleanEntityLabel(m);
+                          return (
+                            <button
+                              key={m}
+                              type="button"
+                              onMouseEnter={(e) => {
+                                e.stopPropagation();
+                                setHoveredKundliPlanet(lbl);
+                              }}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setLockedKundliPlanet(lbl);
+                                onInspectEntity(normalizeEntityRef(m));
+                              }}
+                              className="min-h-[36px] rounded-lg border border-[#DED6C8] bg-[#FAF7F2] px-2.5 py-1 font-medium text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
+                            >
+                              {lbl} ↗
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
 
         <RelationalTopologyArchetype
           graph={
@@ -706,86 +816,20 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
             />
           }
           secondary={
-            <div className="space-y-6">
-              {/* Level-2/3 Hairline Collective Cores Ledger */}
-              <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DED6C8] pb-2.5">
-                  <h3 className="ci-display text-[18px] font-semibold text-[#302E29]">
-                    Collective Core Basins ({cores.length})
-                  </h3>
-                  <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10.5px] text-[#716B60]">
-                    Individual metrics preserved without recursive amplification
-                  </span>
-                </div>
-
-                {cores.length === 0 ? (
-                  <p className="text-xs text-[#716B60]">
-                    No multi-planet mutual cycle or self-disposited anchor recorded on this chart.
-                  </p>
-                ) : (
-                  <div className="divide-y divide-[#DED6C8]">
-                    {cores.map((c, idx) => {
-                      const members = asArr<string>(c.memberEntities);
-                      const inbound = asArr<string>(c.externalInboundDependents);
-                      return (
-                        <div
-                          key={String(c.coreId || idx)}
-                          className="py-3.5 first:pt-1 last:pb-1 flex flex-col lg:flex-row lg:items-center justify-between gap-3 text-xs"
-                        >
-                          <div className="space-y-1 min-w-0 flex-1">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <h4 className="ci-display text-[17px] font-semibold text-[#302E29]">
-                                {members.map(cleanEntityLabel).join(' ⇄ ')}
-                              </h4>
-                              <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10.5px] uppercase text-[#477D64]">
-                                ✓ {members.length > 1 ? 'Closed Cycle' : 'Terminal Sink'}
-                              </span>
-                              <span className="text-[#DED6C8]">·</span>
-                              <span className="text-[11px] uppercase tracking-wider text-[#716B60]">
-                                {humanize(c.coreType)}
-                              </span>
-                            </div>
-                            <p className="text-[#5C5449] leading-relaxed">
-                              {humanizeCopyText(String(c.conditionSummary || ''), isLabMode)}
-                            </p>
-                            {inbound.length > 0 && (
-                              <p className="text-[11px] text-[#716B60]">
-                                Inbound feeders: {inbound.map(cleanEntityLabel).join(' · ')}
-                              </p>
-                            )}
-                          </div>
-                          <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                            {members.map((m) => (
-                              <button
-                                key={m}
-                                type="button"
-                                onClick={() => onInspectEntity(normalizeEntityRef(m))}
-                                className="min-h-[36px] rounded-lg border border-[#DED6C8] bg-[#FAF7F2] px-2.5 py-1 font-medium text-[#302E29] hover:border-[#B8965A] cursor-pointer"
-                              >
-                                {cleanEntityLabel(m)} ↗
-                              </button>
-                            ))}
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-
+            <div className="space-y-5">
               {/* Governing Authority Distribution (Herfindahl C) */}
               {authorityConcentrations.length > 0 && (
                 <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-4">
                   <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-[#DED6C8] pb-2.5">
                     <div>
-                      <h2 className="ci-display text-[18px] font-semibold text-[#302E29]">
+                      <h2 className="ci-display text-[18px] font-semibold text-[#3D3830]">
                         Governing Authority Concentration Across Structural Scopes
                       </h2>
-                      <p className="text-xs text-[#716B60]">
+                      <p className="text-xs text-[#8B8275]">
                         Neutral Herfindahl concentration (C = Σpᵢ²) showing hub distribution without ranking chart quality.
                       </p>
                     </div>
-                    <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10.5px] text-[#716B60]">
+                    <span className="ci-num tabular-nums text-[10.5px] text-[#8B8275]">
                       Neutral Structural Importance
                     </span>
                   </div>
@@ -808,12 +852,12 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
                         <div key={scopeKey} className="space-y-3">
                           <div className="flex items-start justify-between gap-2">
                             <div>
-                              <h3 className="ci-display text-[16px] font-semibold text-[#302E29]">
+                              <h3 className="ci-display text-[16px] font-semibold text-[#3D3830]">
                                 {meta.title}
                               </h3>
-                              <p className="text-[11px] text-[#716B60]">{meta.subtitle}</p>
+                              <p className="text-[11px] text-[#8B8275]">{meta.subtitle}</p>
                             </div>
-                            <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[11px] font-semibold text-[#302E29] shrink-0">
+                            <span className="ci-num tabular-nums text-[11px] font-semibold text-[#3D3830] shrink-0">
                               {typeof scopeRec.effectiveHubsCount === 'number'
                                 ? `${scopeRec.effectiveHubsCount.toFixed(1)} hubs`
                                 : ''}
@@ -821,27 +865,33 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
                             </span>
                           </div>
 
-                          <div className="space-y-2">
+                          <div className="space-y-2.5">
                             {shares.slice(0, 6).map((sh) => {
                               const pct = Math.round(Number(sh.share ?? 0) * 100);
+                              const lbl = String(sh.label || cleanEntityLabel(sh.entityId));
                               return (
                                 <button
                                   key={String(sh.entityId)}
                                   type="button"
-                                  onClick={() => onInspectEntity(normalizeEntityRef(sh.entityId))}
+                                  onMouseEnter={() => setHoveredKundliPlanet(cleanEntityLabel(sh.entityId))}
+                                  onMouseLeave={() => setHoveredKundliPlanet(null)}
+                                  onClick={() => {
+                                    setLockedKundliPlanet(cleanEntityLabel(sh.entityId));
+                                    onInspectEntity(normalizeEntityRef(sh.entityId));
+                                  }}
                                   className="w-full text-left space-y-1 group cursor-pointer"
                                 >
                                   <div className="flex items-center justify-between text-xs">
-                                    <span className="font-medium text-[#302E29] group-hover:text-[#B8965A]">
-                                      {String(sh.label || cleanEntityLabel(sh.entityId))}
+                                    <span className="font-medium text-[#3D3830] group-hover:text-[#B8965A]">
+                                      {lbl}
                                     </span>
-                                    <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[#716B60]">
+                                    <span className="ci-num tabular-nums text-[#8B8275]">
                                       {pct}% ({String(sh.rawCount ?? 0)})
                                     </span>
                                   </div>
-                                  <div className="h-2 w-full rounded-full bg-[#EBE5DA] overflow-hidden">
+                                  <div className="h-2.5 w-full rounded-full bg-[#ECE5D9] overflow-hidden">
                                     <div
-                                      className="h-full rounded-full bg-[#41372E] group-hover:bg-[#B8965A] transition-colors"
+                                      className="h-full rounded-full bg-[#25221E] group-hover:bg-[#B8965A] transition-colors"
                                       style={{ width: `${Math.min(100, Math.max(4, pct))}%` }}
                                     />
                                   </div>
@@ -852,13 +902,13 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
 
                           {topHubs.length > 0 && (
                             <div className="flex flex-wrap items-center gap-1.5 border-t border-[#DED6C8] pt-2 text-[11px]">
-                              <span className="text-[#716B60]">Top hubs:</span>
+                              <span className="text-[#8B8275]">Top hubs:</span>
                               {topHubs.map((hub) => (
                                 <button
                                   key={hub}
                                   type="button"
                                   onClick={() => onInspectEntity(normalizeEntityRef(hub))}
-                                  className="rounded-lg border border-[#DED6C8] bg-[#FAF7F2] px-2 py-0.5 font-medium text-[#302E29] hover:border-[#B8965A] cursor-pointer"
+                                  className="rounded-lg border border-[#DED6C8] bg-[#FAF7F2] px-2 py-0.5 font-medium text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
                                 >
                                   {cleanEntityLabel(hub)} ↗
                                 </button>
@@ -877,14 +927,14 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
                 <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3">
                   <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-[#DED6C8] pb-2.5">
                     <div>
-                      <h2 className="ci-display text-[18px] font-semibold text-[#302E29]">
+                      <h2 className="ci-display text-[18px] font-semibold text-[#3D3830]">
                         Emergent Topological Patterns ({activePatterns.length} Active)
                       </h2>
-                      <p className="text-xs text-[#716B60]">
+                      <p className="text-xs text-[#8B8275]">
                         Whole-chart architectural descriptors derived from dependency, divisional, and house clustering.
                       </p>
                     </div>
-                    <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10.5px] text-[#716B60]">
+                    <span className="ci-num tabular-nums text-[10.5px] text-[#8B8275]">
                       Non-predictive descriptors
                     </span>
                   </div>
@@ -899,10 +949,10 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
                         >
                           <div className="space-y-1 min-w-0 flex-1">
                             <div className="flex items-center gap-2">
-                              <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[11px] font-semibold text-[#477D64]">
+                              <span className="ci-num tabular-nums text-[11px] font-semibold text-[#2D6A4F]">
                                 ✓ ACTIVE
                               </span>
-                              <h3 className="ci-display text-[16px] font-semibold text-[#302E29]">
+                              <h3 className="ci-display text-[16px] font-semibold text-[#3D3830]">
                                 {String(p.label || p.patternId)}
                               </h3>
                             </div>
@@ -920,7 +970,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
                                   key={ent}
                                   type="button"
                                   onClick={() => onInspectEntity(normalizeEntityRef(ent))}
-                                  className="min-h-[34px] rounded-lg border border-[#DED6C8] bg-[#FAF7F2] px-2.5 py-1 font-medium text-[#302E29] hover:border-[#B8965A] cursor-pointer"
+                                  className="min-h-[34px] rounded-lg border border-[#DED6C8] bg-[#FAF7F2] px-2.5 py-1 font-medium text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
                                 >
                                   {cleanEntityLabel(ent)} ↗
                                 </button>
@@ -933,7 +983,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
                     {inactivePatterns.map((p, idx) => (
                       <div
                         key={`inact-${String(p.patternId || idx)}`}
-                        className="py-2.5 text-xs text-[#716B60] flex flex-col sm:flex-row sm:items-center justify-between gap-1"
+                        className="py-2.5 text-xs text-[#8B8275] flex flex-col sm:flex-row sm:items-center justify-between gap-1"
                       >
                         <span className="font-medium text-[#5C5449]">
                           · {String(p.label || humanize(p.patternId))} (Evaluated Non-Triggered)
@@ -952,15 +1002,15 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
                 <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-4 text-xs">
                   <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-[#DED6C8] pb-2.5">
                     <div>
-                      <h2 className="ci-display text-[18px] font-semibold text-[#302E29]">
+                      <h2 className="ci-display text-[18px] font-semibold text-[#3D3830]">
                         Chart Structural Balance, Angularity &amp; Sect Profile
                       </h2>
-                      <p className="text-xs text-[#716B60]">
+                      <p className="text-xs text-[#8B8275]">
                         Elemental temperament, sign modalities, house cadence, hemisphere weight, and chart sect preserved uncollapsed.
                       </p>
                     </div>
                     {structProfile.lagnaElement && (
-                      <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[11px] font-medium text-[#B8965A] capitalize">
+                      <span className="ci-num tabular-nums text-[11px] font-medium text-[#8B6D34] capitalize">
                         Lagna: {String(structProfile.lagnaElement)} ·{' '}
                         {String(structProfile.lagnaModality || '—')}
                       </span>
@@ -968,8 +1018,8 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
                   </div>
 
                   <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
-                    <div className="space-y-2 border-b md:border-b-0 md:border-r border-[#DED6C8] pb-3 md:pb-0 md:pr-4">
-                      <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10.5px] font-semibold uppercase tracking-wider text-[#B8965A]">
+                    <div className="space-y-2.5 border-b md:border-b-0 md:border-r border-[#DED6C8] pb-3 md:pb-0 md:pr-4">
+                      <p className="ci-num tabular-nums text-[10.5px] font-semibold uppercase tracking-wider text-[#8B6D34]">
                         Elements (Tattvas)
                       </p>
                       {(['fire', 'earth', 'air', 'water'] as const).map((el) => {
@@ -979,13 +1029,19 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
                         return (
                           <div key={el} className="space-y-1">
                             <div className="flex items-center justify-between">
-                              <span className="font-medium capitalize text-[#302E29]">{el}</span>
-                              <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums font-semibold text-[#302E29]">
+                              <span className="font-medium capitalize text-[#3D3830]">{el}</span>
+                              <span className="ci-num tabular-nums font-semibold text-[#3D3830]">
                                 {count}
                               </span>
                             </div>
+                            <div className="h-2.5 rounded-full bg-[#ECE5D9] overflow-hidden">
+                              <div
+                                className="h-full rounded-full bg-[#25221E]"
+                                style={{ width: `${Math.min(100, (count / 9) * 100)}%` }}
+                              />
+                            </div>
                             {pls.length > 0 && (
-                              <p className="text-[11px] text-[#716B60]">
+                              <p className="text-[11px] text-[#8B8275]">
                                 {pls.map((pl, pIdx) => (
                                   <React.Fragment key={pl}>
                                     {pIdx > 0 && ' · '}
@@ -1005,8 +1061,8 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
                       })}
                     </div>
 
-                    <div className="space-y-2 border-b md:border-b-0 lg:border-r border-[#DED6C8] pb-3 md:pb-0 lg:pr-4">
-                      <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10.5px] font-semibold uppercase tracking-wider text-[#B8965A]">
+                    <div className="space-y-2.5 border-b md:border-b-0 lg:border-r border-[#DED6C8] pb-3 md:pb-0 lg:pr-4">
+                      <p className="ci-num tabular-nums text-[10.5px] font-semibold uppercase tracking-wider text-[#8B6D34]">
                         Modalities (Gunas)
                       </p>
                       {(
@@ -1022,21 +1078,27 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
                         return (
                           <div key={mod.key} className="space-y-1">
                             <div className="flex items-center justify-between">
-                              <span className="font-medium text-[#302E29]">{mod.label}</span>
-                              <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums font-semibold text-[#302E29]">
+                              <span className="font-medium text-[#3D3830]">{mod.label}</span>
+                              <span className="ci-num tabular-nums font-semibold text-[#3D3830]">
                                 {count}
                               </span>
                             </div>
+                            <div className="h-2.5 rounded-full bg-[#ECE5D9] overflow-hidden">
+                              <div
+                                className="h-full rounded-full bg-[#B8965A]"
+                                style={{ width: `${Math.min(100, (count / 9) * 100)}%` }}
+                              />
+                            </div>
                             {pls.length > 0 && (
-                              <p className="text-[11px] text-[#716B60]">{pls.join(' · ')}</p>
+                              <p className="text-[11px] text-[#8B8275]">{pls.join(' · ')}</p>
                             )}
                           </div>
                         );
                       })}
                     </div>
 
-                    <div className="space-y-2 border-b md:border-b-0 md:border-r border-[#DED6C8] pb-3 md:pb-0 md:pr-4">
-                      <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10.5px] font-semibold uppercase tracking-wider text-[#B8965A]">
+                    <div className="space-y-2.5 border-b md:border-b-0 md:border-r border-[#DED6C8] pb-3 md:pb-0 md:pr-4">
+                      <p className="ci-num tabular-nums text-[10.5px] font-semibold uppercase tracking-wider text-[#8B6D34]">
                         House Angularity
                       </p>
                       {(
@@ -1052,13 +1114,19 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
                         return (
                           <div key={ang.key} className="space-y-1">
                             <div className="flex items-center justify-between">
-                              <span className="font-medium text-[#302E29]">{ang.label}</span>
-                              <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums font-semibold text-[#302E29]">
+                              <span className="font-medium text-[#3D3830]">{ang.label}</span>
+                              <span className="ci-num tabular-nums font-semibold text-[#3D3830]">
                                 {count}
                               </span>
                             </div>
+                            <div className="h-2.5 rounded-full bg-[#ECE5D9] overflow-hidden">
+                              <div
+                                className="h-full rounded-full bg-[#2D6A4F]"
+                                style={{ width: `${Math.min(100, (count / 9) * 100)}%` }}
+                              />
+                            </div>
                             {pls.length > 0 && (
-                              <p className="text-[11px] text-[#716B60]">{pls.join(' · ')}</p>
+                              <p className="text-[11px] text-[#8B8275]">{pls.join(' · ')}</p>
                             )}
                           </div>
                         );
@@ -1066,13 +1134,13 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
                     </div>
 
                     <div className="space-y-2">
-                      <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10.5px] font-semibold uppercase tracking-wider text-[#B8965A]">
+                      <p className="ci-num tabular-nums text-[10.5px] font-semibold uppercase tracking-wider text-[#8B6D34]">
                         Hemispheres &amp; Sect
                       </p>
-                      <div className="space-y-1.5 font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums">
+                      <div className="space-y-1.5 ci-num tabular-nums">
                         <div className="flex justify-between">
-                          <span className="text-[#716B60]">East / West:</span>
-                          <strong className="text-[#302E29]">
+                          <span className="text-[#8B8275]">East / West:</span>
+                          <strong className="text-[#3D3830]">
                             {Number(
                               asRec(spHemispheres.easternH10ToH3).count ??
                                 spHemispheres.easternCount ??
@@ -1087,8 +1155,8 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
                           </strong>
                         </div>
                         <div className="flex justify-between">
-                          <span className="text-[#716B60]">Upper / Lower:</span>
-                          <strong className="text-[#302E29]">
+                          <span className="text-[#8B8275]">Upper / Lower:</span>
+                          <strong className="text-[#3D3830]">
                             {Number(
                               asRec(spHemispheres.upperHorizonH7ToH12).count ??
                                 spHemispheres.upperCount ??
@@ -1104,7 +1172,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
                         </div>
                       </div>
                       <div className="border-t border-[#DED6C8] pt-2">
-                        <p className="font-semibold text-[#302E29] capitalize">
+                        <p className="font-semibold text-[#3D3830] capitalize">
                           Sect: {humanize(spSect.chartSect || 'evaluated')} (Sun H
                           {String(spSect.sunHouse ?? '—')})
                         </p>
@@ -1116,27 +1184,40 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
 
               {/* 10D PAI Vectors */}
               {allGrahas.length > 0 && (
-                <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3">
-                  <h3 className="ci-display text-[18px] font-semibold text-[#302E29]">
-                    {isLabMode
+                <BentoAccordion
+                  defaultOpen
+                  title={
+                    isLabMode
                       ? '10D Planetary Authority Vectors (PAI)'
-                      : 'Planetary Authority Profiles'}
-                  </h3>
+                      : 'Planetary Authority Profiles'
+                  }
+                  subtitle="Independent 10-axis structural vectors per Graha without composite score flattening"
+                  badge={
+                    <span className="ci-num tabular-nums text-[10.5px] font-semibold text-[#8B8275]">
+                      {allGrahas.length} Grahas
+                    </span>
+                  }
+                >
                   <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                     {allGrahas.map((p) => (
                       <div
                         key={String(p.entityRef)}
+                        onMouseEnter={() => setHoveredKundliPlanet(String(p.planet))}
+                        onMouseLeave={() => setHoveredKundliPlanet(null)}
                         className="border-t border-[#DED6C8] pt-3 space-y-2"
                       >
                         <div className="flex items-center justify-between text-xs">
                           <button
                             type="button"
-                            onClick={() => onInspectEntity(String(p.entityRef))}
-                            className="ci-display text-[15px] font-semibold text-[#302E29] hover:text-[#B8965A] cursor-pointer"
+                            onClick={() => {
+                              setLockedKundliPlanet(String(p.planet));
+                              onInspectEntity(String(p.entityRef));
+                            }}
+                            className="ci-display text-[15px] font-semibold text-[#3D3830] hover:text-[#B8965A] cursor-pointer"
                           >
                             {String(p.planet)} ↗
                           </button>
-                          <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10.5px] text-[#716B60]">
+                          <span className="ci-num tabular-nums text-[10.5px] text-[#8B8275]">
                             {p.kind === 'lunar_node' ? 'Lunar Node' : 'Classical Graha'}
                           </span>
                         </div>
@@ -1158,7 +1239,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
                       </div>
                     ))}
                   </div>
-                </div>
+                </BentoAccordion>
               )}
             </div>
           }
@@ -1183,10 +1264,10 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
         sticky: true,
         sortValue: (r) => cleanEntityLabel(r.criticalTargetEntityId),
         render: (r) => (
-          <span className="font-semibold text-[#302E29]">
+          <span className="font-semibold text-[#3D3830]">
             {cleanEntityLabel(r.criticalTargetEntityId)}
             {Boolean(r.isMandatoryDominator) && (
-              <span className="ml-1.5 font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10.5px] text-[#A65349]">
+              <span className="ml-1.5 ci-num tabular-nums text-[10.5px] text-[#9E4438]">
                 ▲ Mandatory
               </span>
             )}
@@ -1211,7 +1292,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
         numeric: true,
         sortValue: (r) => Number(r.counterfactualReachabilityDrop ?? 0),
         render: (r) => (
-          <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[#A65349]">
+          <span className="ci-num tabular-nums text-[#9E4438]">
             {String(r.baselineReachableCount ?? 0)} → {String(r.constrainedReachableCount ?? 0)} (−
             {String(r.counterfactualReachabilityDrop ?? 0)})
           </span>
@@ -1224,7 +1305,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
         numeric: true,
         sortValue: (r) => Number(r.alternativeDisjointPaths ?? 0),
         render: (r) => (
-          <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[#477D64]">
+          <span className="ci-num tabular-nums text-[#2D6A4F]">
             {String(r.alternativeDisjointPaths ?? 0)} routes
           </span>
         ),
@@ -1319,56 +1400,75 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
         {quickNavBar}
 
         {/* Level-1 Observatory Strip */}
-        <section className="rounded-2xl bg-gradient-to-br from-[#41372E] to-[#4E4237] text-[#F4EFE6] p-5 grid grid-cols-2 sm:grid-cols-4 gap-4">
-          <div className="space-y-1">
-            <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
+        <section className="rounded-3xl bg-gradient-to-br from-[#25221E] to-[#2F2B26] text-[#F4EFE6] border border-[#3D3830]/20 p-5 grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
+          <div className="rounded-xl border border-[#F4EFE6]/10 bg-[#332E28]/60 px-3.5 py-2.5 space-y-1">
+            <p className="ci-num tabular-nums text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
               Bottlenecks (▲)
             </p>
-            <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[24px] font-semibold text-[#E28A7E]">
+            <p className="ci-num tabular-nums text-[24px] font-semibold text-[#E28A7E]">
               {bottlenecks.length}
             </p>
           </div>
-          <div className="space-y-1">
-            <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
+          <div className="rounded-xl border border-[#F4EFE6]/10 bg-[#332E28]/60 px-3.5 py-2.5 space-y-1">
+            <p className="ci-num tabular-nums text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
               Criticality Probes
             </p>
-            <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[24px] font-semibold text-[#F4EFE6]">
+            <p className="ci-num tabular-nums text-[24px] font-semibold text-[#F4EFE6]">
               {criticalityProfile.length}
             </p>
           </div>
-          <div className="space-y-1">
-            <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
+          <div className="rounded-xl border border-[#F4EFE6]/10 bg-[#332E28]/60 px-3.5 py-2.5 space-y-1">
+            <p className="ci-num tabular-nums text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
               Disjoint Backups (✓)
             </p>
-            <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[24px] font-semibold text-[#82A58A]">
+            <p className="ci-num tabular-nums text-[24px] font-semibold text-[#82A58A]">
               {alternativePathways.length}
             </p>
           </div>
-          <div className="space-y-1">
-            <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
+          <div className="rounded-xl border border-[#F4EFE6]/10 bg-[#332E28]/60 px-3.5 py-2.5 space-y-1">
+            <p className="ci-num tabular-nums text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
               Resilience Domains
             </p>
-            <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[24px] font-semibold text-[#B8965A]">
+            <p className="ci-num tabular-nums text-[24px] font-semibold text-[#B8965A]">
               {resilienceRecords.length}
             </p>
           </div>
         </section>
 
-        <DependencyFlowView
-          title="Criticality Cores, Bottleneck Exposure & Disjoint Backup Pathways"
-          subtitle="Traces single-conduit chokepoints alongside vertex-disjoint alternative pathways (dashed green). Click any node to trace chains."
-          nodes={Array.from(bnNodeMap.values())}
-          edges={bnEdges.length > 0 ? bnEdges : undefined}
-          isLabMode={isLabMode}
-          onSelectEntity={onInspectEntity}
-        />
+        {/* Bento: Sticky Bottleneck Kundli Lens + Directed Bottleneck/Backup Topology */}
+        <div className="grid grid-cols-1 xl:grid-cols-[minmax(320px,0.88fr)_1.12fr] gap-4 items-start">
+          <div className={mobileKundliOpen ? 'block xl:sticky xl:top-20' : 'hidden xl:block xl:sticky xl:top-20'}>
+            <AnalyticalKundliPanel
+              initialLens="dispositors"
+              allowedLenses={['dispositors', 'lordship-kendra', 'standard']}
+              hoveredPlanetExternal={hoveredKundliPlanet}
+              defaultSelectedPlanet={lockedKundliPlanet}
+              compact
+              title="Bottleneck & Conduit Kundli Map"
+              onSelectPlanet={(p) => setLockedKundliPlanet(p)}
+              onInspectEntity={onInspectEntity}
+            />
+          </div>
+
+          <DependencyFlowView
+            title="Criticality Cores, Bottleneck Exposure & Disjoint Backup Pathways"
+            subtitle="Traces single-conduit chokepoints alongside vertex-disjoint alternative pathways (dashed green). Click any node to trace chains."
+            nodes={Array.from(bnNodeMap.values())}
+            edges={bnEdges.length > 0 ? bnEdges : undefined}
+            isLabMode={isLabMode}
+            onSelectEntity={onInspectEntity}
+          />
+        </div>
 
         {criticalityProfile.length > 0 && (
           <AnalyticalDataGrid
             rows={criticalityProfile}
             columns={critColumns}
             getRowKey={(r, i) => String(r.recordId || i)}
-            onRowClick={(r) => onInspectEntity(normalizeEntityRef(r.criticalTargetEntityId))}
+            onRowClick={(r) => {
+              setLockedKundliPlanet(cleanEntityLabel(r.criticalTargetEntityId));
+              onInspectEntity(normalizeEntityRef(r.criticalTargetEntityId));
+            }}
             caption={
               isLabMode
                 ? 'Counterfactual structural consequence (Δ = baseline reachable minus constrained reachable) without assuming weakest-link collapse.'
@@ -1381,52 +1481,58 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
         <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-5">
           {bottlenecks.length > 0 && (
             <div className="space-y-3">
-              <h2 className="ci-display text-[18px] font-semibold text-[#302E29]">
+              <h2 className="ci-display text-[18px] font-semibold text-[#3D3830]">
                 Single-Point Bottlenecks &amp; Upstream Backing
               </h2>
               <div className="divide-y divide-[#DED6C8]">
-                {bottlenecks.map((bn, idx) => (
-                  <div
-                    key={String(bn.bottleneckId || idx)}
-                    className="py-3.5 first:pt-1 flex flex-col sm:flex-row sm:items-start justify-between gap-3 text-xs"
-                  >
-                    <div className="space-y-1 min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10.5px] uppercase text-[#A65349]">
-                          ▲ {humanize(bn.bottleneckType)} Bottleneck
-                        </span>
-                        <h3 className="ci-display text-[16px] font-semibold text-[#302E29]">
-                          {cleanEntityLabel(bn.targetEntityId)} via{' '}
-                          {cleanEntityLabel(bn.limitingNodeEntityId)}
-                        </h3>
-                      </div>
-                      <p className="text-[#5C5449] leading-relaxed">
-                        {humanizeCopyText(String(bn.limitingFactor || ''), isLabMode)}
-                      </p>
-                      {asArr<string>(bn.upstreamStrengths).length > 0 && (
-                        <p className="text-[#477D64]">
-                          ✓ Upstream Strengths: {asArr<string>(bn.upstreamStrengths).join(' · ')}
-                        </p>
-                      )}
-                      {asArr<string>(bn.alternativePathways).length > 0 && (
-                        <p className="text-[#716B60]">
-                          Backup Pathways: {asArr<string>(bn.alternativePathways).join(' · ')}
-                        </p>
-                      )}
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onInspectEntity(
-                          normalizeEntityRef(bn.limitingNodeEntityId || bn.targetEntityId)
-                        )
-                      }
-                      className="min-h-[38px] shrink-0 rounded-lg border border-[#DED6C8] bg-[#FAF7F2] px-3 py-1.5 font-medium text-[#302E29] hover:border-[#A65349] cursor-pointer"
+                {bottlenecks.map((bn, idx) => {
+                  const limiter = cleanEntityLabel(bn.limitingNodeEntityId || bn.targetEntityId);
+                  return (
+                    <div
+                      key={String(bn.bottleneckId || idx)}
+                      onMouseEnter={() => setHoveredKundliPlanet(limiter)}
+                      onMouseLeave={() => setHoveredKundliPlanet(null)}
+                      className="py-3.5 first:pt-1 flex flex-col sm:flex-row sm:items-start justify-between gap-3 text-xs rounded-xl px-2 -mx-2 hover:bg-[#FAF7F2] transition-colors"
                     >
-                      Inspect ↗
-                    </button>
-                  </div>
-                ))}
+                      <div className="space-y-1 min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="ci-num tabular-nums text-[10.5px] uppercase text-[#9E4438]">
+                            ▲ {humanize(bn.bottleneckType)} Bottleneck
+                          </span>
+                          <h3 className="ci-display text-[16px] font-semibold text-[#3D3830]">
+                            {cleanEntityLabel(bn.targetEntityId)} via{' '}
+                            {cleanEntityLabel(bn.limitingNodeEntityId)}
+                          </h3>
+                        </div>
+                        <p className="text-[#5C5449] leading-relaxed">
+                          {humanizeCopyText(String(bn.limitingFactor || ''), isLabMode)}
+                        </p>
+                        {asArr<string>(bn.upstreamStrengths).length > 0 && (
+                          <p className="text-[#2D6A4F]">
+                            ✓ Upstream Strengths: {asArr<string>(bn.upstreamStrengths).join(' · ')}
+                          </p>
+                        )}
+                        {asArr<string>(bn.alternativePathways).length > 0 && (
+                          <p className="text-[#8B8275]">
+                            Backup Pathways: {asArr<string>(bn.alternativePathways).join(' · ')}
+                          </p>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setLockedKundliPlanet(limiter);
+                          onInspectEntity(
+                            normalizeEntityRef(bn.limitingNodeEntityId || bn.targetEntityId)
+                          );
+                        }}
+                        className="min-h-[38px] shrink-0 rounded-lg border border-[#DED6C8] bg-[#FAF7F2] px-3 py-1.5 font-medium text-[#3D3830] hover:border-[#9E4438] cursor-pointer"
+                      >
+                        Inspect ↗
+                      </button>
+                    </div>
+                  );
+                })}
               </div>
             </div>
           )}
@@ -1434,16 +1540,16 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
           {/* Vertex-Disjoint Alternative Pathways */}
           <div className="space-y-3 border-t border-[#DED6C8] pt-4">
             <div>
-              <h2 className="ci-display text-[18px] font-semibold text-[#302E29]">
+              <h2 className="ci-display text-[18px] font-semibold text-[#3D3830]">
                 Redundancy &amp; Vertex-Disjoint Alternative Pathways
               </h2>
-              <p className="text-xs text-[#716B60]">
+              <p className="text-xs text-[#8B8275]">
                 Distinguishes independent backup routes from shared-lineage duplication.
               </p>
             </div>
 
             {alternativePathways.length === 0 ? (
-              <p className="text-xs text-[#716B60]">
+              <p className="text-xs text-[#8B8275]">
                 No independent redundancy pathways reported on this snapshot.
               </p>
             ) : (
@@ -1452,20 +1558,26 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
                   const repPaths = asArr<string[]>(ap.representativePaths);
                   const isRedundant =
                     String(ap.classification) === 'independent_redundant_routes';
+                  const srcLbl = cleanEntityLabel(ap.sourceEntityId);
                   return (
-                    <div key={idx} className="py-3.5 first:pt-1 space-y-2.5 text-xs">
+                    <div
+                      key={idx}
+                      onMouseEnter={() => setHoveredKundliPlanet(srcLbl)}
+                      onMouseLeave={() => setHoveredKundliPlanet(null)}
+                      className="py-3.5 first:pt-1 space-y-2.5 text-xs"
+                    >
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex flex-wrap items-center gap-2">
-                          <h3 className="ci-display text-[16px] font-semibold text-[#302E29]">
-                            {cleanEntityLabel(ap.sourceEntityId)} →{' '}
+                          <h3 className="ci-display text-[16px] font-semibold text-[#3D3830]">
+                            {srcLbl} →{' '}
                             {cleanEntityLabel(ap.targetEntityId)}
                           </h3>
-                          <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10.5px] uppercase text-[#716B60]">
+                          <span className="ci-num tabular-nums text-[10.5px] uppercase text-[#8B8275]">
                             {humanize(ap.classification)}
                           </span>
                         </div>
                         {isRedundant ? (
-                          <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[11px] font-semibold text-[#477D64]">
+                          <span className="ci-num tabular-nums text-[11px] font-semibold text-[#2D6A4F]">
                             ✓ {String(ap.vertexDisjointPathCount ?? 2)} Disjoint Routes
                           </span>
                         ) : (
@@ -1483,7 +1595,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
                             key={pIdx}
                             className="flex flex-wrap items-center gap-1.5 border border-[#DED6C8] rounded-xl bg-[#FAF7F2] px-3 py-2"
                           >
-                            <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10.5px] text-[#477D64] mr-1">
+                            <span className="ci-num tabular-nums text-[10.5px] text-[#2D6A4F] mr-1">
                               Route {pIdx + 1}:
                             </span>
                             {asArr<string>(pathArr).map((hop, hIdx) => (
@@ -1491,8 +1603,11 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
                                 {hIdx > 0 && <span className="text-[#B8965A]">→</span>}
                                 <button
                                   type="button"
-                                  onClick={() => onInspectEntity(normalizeEntityRef(hop))}
-                                  className="font-medium text-[#302E29] hover:text-[#B8965A] cursor-pointer"
+                                  onClick={() => {
+                                    setLockedKundliPlanet(cleanEntityLabel(hop));
+                                    onInspectEntity(normalizeEntityRef(hop));
+                                  }}
+                                  className="font-medium text-[#3D3830] hover:text-[#B8965A] cursor-pointer"
                                 >
                                   {cleanEntityLabel(hop)}
                                 </button>
@@ -1512,10 +1627,10 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
           {resilienceRecords.length > 0 && (
             <div className="space-y-3 border-t border-[#DED6C8] pt-4">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <h2 className="ci-display text-[18px] font-semibold text-[#302E29]">
+                <h2 className="ci-display text-[18px] font-semibold text-[#3D3830]">
                   Architectural Resilience Across Structural Domains
                 </h2>
-                <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[11px] font-medium text-[#477D64]">
+                <span className="ci-num tabular-nums text-[11px] font-medium text-[#2D6A4F]">
                   Constraints Preserved · Non-Collapsed
                 </span>
               </div>
@@ -1534,16 +1649,16 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div>
-                          <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10.5px] uppercase text-[#716B60]">
+                          <span className="ci-num tabular-nums text-[10.5px] uppercase text-[#8B8275]">
                             {humanize(rec.domain)} · Redundancy {String(rec.redundancyCount ?? 0)}
                           </span>
-                          <h3 className="ci-display text-[16px] font-semibold text-[#302E29] capitalize">
+                          <h3 className="ci-display text-[16px] font-semibold text-[#3D3830] capitalize">
                             {humanize(assessment)}
                           </h3>
                         </div>
                         <span
-                          className={`font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[11px] font-semibold ${
-                            isMulti ? 'text-[#477D64]' : 'text-[#B8965A]'
+                          className={`ci-num tabular-nums text-[11px] font-semibold ${
+                            isMulti ? 'text-[#2D6A4F]' : 'text-[#8B6D34]'
                           }`}
                         >
                           {isMulti ? '✓ Multi-Channel' : '◐ Partial'}
@@ -1551,18 +1666,18 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
                       </div>
 
                       {supPaths.length > 0 && (
-                        <p className="text-[#477D64]">
-                          ✓ Supporting: <span className="text-[#302E29]">{supPaths.join(' · ')}</span>
+                        <p className="text-[#2D6A4F]">
+                          ✓ Supporting: <span className="text-[#3D3830]">{supPaths.join(' · ')}</span>
                         </p>
                       )}
                       {conPaths.length > 0 && (
-                        <p className="text-[#A65349]">
+                        <p className="text-[#9E4438]">
                           ▲ Preserved Constraints:{' '}
-                          <span className="text-[#302E29]">{conPaths.join(' · ')}</span>
+                          <span className="text-[#3D3830]">{conPaths.join(' · ')}</span>
                         </p>
                       )}
                       {compDetails.length > 0 && (
-                        <p className="text-[11px] text-[#716B60]">
+                        <p className="text-[11px] text-[#8B8275]">
                           {humanizeCopyText(compDetails.join(' · '), isLabMode)}
                         </p>
                       )}
@@ -1805,9 +1920,9 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
         sticky: true,
         sortValue: (r) => String(r.source),
         render: (r) => (
-          <span className="font-semibold text-[#302E29]">
+          <span className="font-semibold text-[#3D3830]">
             {String(r.source)}{' '}
-            <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[11px] text-[#716B60]">
+            <span className="ci-num tabular-nums text-[11px] text-[#8B8275]">
               (H{String(r.sourceHouse ?? '—')})
             </span>
           </span>
@@ -1822,8 +1937,8 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
           const isSpecial = !dt.includes('7th');
           return (
             <span
-              className={`font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[11px] ${
-                isSpecial ? 'text-[#8D829F] font-semibold' : 'text-[#302E29]'
+              className={`ci-num tabular-nums text-[11px] ${
+                isSpecial ? 'text-[#8D829F] font-semibold' : 'text-[#3D3830]'
               }`}
             >
               {humanize(dt)}
@@ -1836,12 +1951,12 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
         label: 'Target',
         sortValue: (r) => String(r.target),
         render: (r) => (
-          <span className="font-medium text-[#302E29]">
+          <span className="font-medium text-[#3D3830]">
             {r.targetKind === 'house'
               ? `House ${String(r.target).replace(/^H/, '')}`
               : String(r.target)}{' '}
             {r.targetKind === 'planet' && r.targetHouse != null && (
-              <span className="text-[11px] text-[#716B60]">(in H{String(r.targetHouse)})</span>
+              <span className="text-[11px] text-[#8B8275]">(in H{String(r.targetHouse)})</span>
             )}
           </span>
         ),
@@ -1850,7 +1965,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
         key: 'kind',
         label: 'Channel',
         render: (r) => (
-          <span className="capitalize text-[#716B60]">
+          <span className="capitalize text-[#8B8275]">
             {r.targetKind === 'house' ? 'Planet → House' : 'Planet → Planet'}
           </span>
         ),
@@ -1898,34 +2013,23 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
         {/* Unified 9×9 Planet-to-Planet Matrix Controls */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#DED6C8] pb-3 text-xs">
           <div>
-            <h2 className="ci-display text-[20px] font-semibold text-[#302E29]">
+            <h2 className="ci-display text-[20px] font-semibold text-[#3D3830]">
               9×9 Planet-to-Planet Interaction Matrix
             </h2>
-            <p className="text-[#716B60]">
+            <p className="text-[#8B8275]">
               Filter across Drishti aspects, conjunctions, sign/star dispositors, Panchadha Maitri, and classical afflictions.
             </p>
           </div>
-          <div className="flex items-center gap-1.5">
-            {(
-              [
-                { id: 'all9', label: 'All 9 Grahas (9×9)' },
-                { id: 'classical7', label: 'Classical 7×7' },
-              ] as const
-            ).map((opt) => (
-              <button
-                key={opt.id}
-                type="button"
-                onClick={() => setPlanetMatrixScope(opt.id)}
-                className={`min-h-[38px] rounded-xl px-3 py-1 font-medium cursor-pointer ${
-                  planetMatrixScope === opt.id
-                    ? 'bg-[#41372E] text-[#F4EFE6]'
-                    : 'border border-[#DED6C8] bg-[#FDFBF7] text-[#5C5449] hover:border-[#B8965A]'
-                }`}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
+          <SlidingSegmentedControl
+            size="sm"
+            variant="oat-bar"
+            activeId={planetMatrixScope}
+            onChange={(id) => setPlanetMatrixScope(id as 'all9' | 'classical7')}
+            items={[
+              { id: 'all9', label: 'All 9 Grahas (9×9)' },
+              { id: 'classical7', label: 'Classical 7×7' },
+            ]}
+          />
         </div>
 
         <DiscreteHeatMatrix
@@ -1934,7 +2038,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
               ? 'All Planetary Interactions (Simultaneous Multi-Layer)'
               : `${PLANET_MATRIX_LAYERS.find((l) => l.id === planetMatrixLayer)?.label || ''} Matrix`
           }
-          subtitle="Click any pairing cell to inspect all 5 relationship channels side-by-side."
+          subtitle="Click any pairing cell to inspect all 5 relationship channels side-by-side and spotlight on the Kundli."
           cornerLabel="Source ↓ / Target →"
           rowHeaders={grahas.map((g) => ({ key: g, label: g }))}
           colHeaders={headers}
@@ -1957,7 +2061,9 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
           onCellClick={(cell) => {
             if (cell.rowKey !== cell.colKey) {
               setSelectedPlanetPair({ source: cell.rowKey, target: cell.colKey });
+              setLockedKundliPlanet(cell.rowKey);
             } else {
+              setLockedKundliPlanet(cell.rowKey);
               onInspectEntity(`planet:${cell.rowKey}`);
             }
           }}
@@ -1965,10 +2071,10 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
 
         {/* Selected Pair Multi-Channel Detail Strip */}
         {selectedPlanetPair && selectedInter && (
-          <div className="rounded-2xl bg-[#41372E] text-[#F4EFE6] p-4 sm:p-5 space-y-3 text-xs">
+          <div className="rounded-3xl bg-gradient-to-br from-[#25221E] to-[#2F2B26] text-[#F4EFE6] border border-[#3D3830]/20 p-4 sm:p-5 space-y-3 text-xs">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#F4EFE6]/12 pb-3">
               <div>
-                <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10px] uppercase tracking-wider text-[#B8965A]">
+                <p className="ci-num tabular-nums text-[10px] uppercase tracking-wider text-[#B8965A]">
                   Planetary Pair Audit
                 </p>
                 <h3 className="ci-display text-[19px] font-semibold text-[#F4EFE6]">
@@ -1978,15 +2084,21 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
               <div className="flex flex-wrap gap-2">
                 <button
                   type="button"
-                  onClick={() => onInspectEntity(`planet:${selectedPlanetPair.source}`)}
-                  className="min-h-[38px] rounded-lg border border-[#F4EFE6]/25 px-3 py-1 font-medium text-[#F4EFE6] hover:border-[#B8965A] cursor-pointer"
+                  onClick={() => {
+                    setLockedKundliPlanet(selectedPlanetPair.source);
+                    onInspectEntity(`planet:${selectedPlanetPair.source}`);
+                  }}
+                  className="min-h-[38px] rounded-xl border border-[#F4EFE6]/25 px-3 py-1 font-medium text-[#F4EFE6] hover:border-[#B8965A] cursor-pointer"
                 >
                   Inspect {selectedPlanetPair.source} ↗
                 </button>
                 <button
                   type="button"
-                  onClick={() => onInspectEntity(`planet:${selectedPlanetPair.target}`)}
-                  className="min-h-[38px] rounded-lg bg-[#B8965A] px-3 py-1 font-semibold text-[#41372E] hover:bg-[#C9A86B] cursor-pointer"
+                  onClick={() => {
+                    setLockedKundliPlanet(selectedPlanetPair.target);
+                    onInspectEntity(`planet:${selectedPlanetPair.target}`);
+                  }}
+                  className="min-h-[38px] rounded-xl bg-[#B8965A] px-3 py-1 font-semibold text-[#25221E] hover:bg-[#C9A86B] cursor-pointer"
                 >
                   Inspect {selectedPlanetPair.target} ↗
                 </button>
@@ -1995,7 +2107,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
               <div className="space-y-0.5">
-                <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10px] uppercase text-[#F4EFE6]/60">
+                <p className="ci-num tabular-nums text-[10px] uppercase text-[#F4EFE6]/60">
                   Aspects (Drishti)
                 </p>
                 <p className="font-medium text-[#F4EFE6]">
@@ -2005,7 +2117,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
                 </p>
               </div>
               <div className="space-y-0.5">
-                <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10px] uppercase text-[#F4EFE6]/60">
+                <p className="ci-num tabular-nums text-[10px] uppercase text-[#F4EFE6]/60">
                   Conjunction
                 </p>
                 <p className="font-medium text-[#F4EFE6]">
@@ -2019,7 +2131,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
                 </p>
               </div>
               <div className="space-y-0.5">
-                <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10px] uppercase text-[#F4EFE6]/60">
+                <p className="ci-num tabular-nums text-[10px] uppercase text-[#F4EFE6]/60">
                   Dispositor Link
                 </p>
                 <p className="font-medium text-[#F4EFE6] capitalize">
@@ -2029,7 +2141,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
                 </p>
               </div>
               <div className="space-y-0.5">
-                <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10px] uppercase text-[#F4EFE6]/60">
+                <p className="ci-num tabular-nums text-[10px] uppercase text-[#F4EFE6]/60">
                   Panchadha Maitri
                 </p>
                 <p className="font-medium text-[#F4EFE6]">
@@ -2041,7 +2153,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
                 </p>
               </div>
               <div className="space-y-0.5">
-                <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10px] uppercase text-[#F4EFE6]/60">
+                <p className="ci-num tabular-nums text-[10px] uppercase text-[#F4EFE6]/60">
                   Afflictions
                 </p>
                 <p
@@ -2061,7 +2173,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
         {parivartanaPairs.length > 0 && (
           <div className="border-t border-b border-[#DED6C8] py-3 text-xs flex flex-wrap items-center justify-between gap-2">
             <span>
-              <strong className="text-[#302E29]">
+              <strong className="text-[#3D3830]">
                 <JyotishTerm term="Parivartana">Parivartana</JyotishTerm> Mutual Sign Exchanges:
               </strong>{' '}
               {parivartanaPairs.map((pair) => asArr<string>(pair).join(' ⇄ ')).join(' · ')}
@@ -2069,61 +2181,68 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
           </div>
         )}
 
-        {/* Parashari Graha Drishti Aspects Table & Graph */}
-        <div className="space-y-4 pt-2">
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-            <span>
-              <strong className="font-semibold text-[#302E29]">
-                Parashari <JyotishTerm term="Graha Drishti">Graha Drishti</JyotishTerm>:
-              </strong>{' '}
-              Full 7th sight plus special aspects (Saturn 3rd/10th · Mars 4th/8th · Jupiter 5th/9th).
-            </span>
-            <div className="flex flex-wrap gap-1.5">
-              {(
-                [
+        {/* Bento: Interactive Graha Drishti Kundli Lens + Parashari Aspects Table */}
+        <div className="grid grid-cols-1 xl:grid-cols-[minmax(320px,0.88fr)_1.12fr] gap-4 items-start pt-2">
+          <div className={mobileKundliOpen ? 'block xl:sticky xl:top-20' : 'hidden xl:block xl:sticky xl:top-20'}>
+            <AnalyticalKundliPanel
+              initialLens="aspects"
+              allowedLenses={['aspects', 'dispositors', 'lordship-kendra']}
+              defaultSelectedPlanet={selectedPlanetPair?.source ?? lockedKundliPlanet}
+              hoveredPlanetExternal={hoveredKundliPlanet}
+              compact
+              title="Graha Drishti & Pair Spotlight"
+              onSelectPlanet={(p) => setLockedKundliPlanet(p)}
+              onInspectEntity={onInspectEntity}
+            />
+          </div>
+
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span>
+                <strong className="font-semibold text-[#3D3830]">
+                  Parashari <JyotishTerm term="Graha Drishti">Graha Drishti</JyotishTerm>:
+                </strong>{' '}
+                Full 7th sight plus special aspects (Saturn 3rd/10th · Mars 4th/8th · Jupiter 5th/9th).
+              </span>
+              <SlidingSegmentedControl
+                size="sm"
+                variant="oat-bar"
+                activeId={aspectFilter}
+                onChange={(id) =>
+                  setAspectFilter(id as 'all' | 'special' | 'planet_targets' | 'house_targets')
+                }
+                items={[
                   { id: 'all', label: `All (${rawAspects.length})` },
                   { id: 'special', label: 'Special Drishti' },
                   { id: 'planet_targets', label: 'To Planets' },
                   { id: 'house_targets', label: 'To Houses' },
-                ] as const
-              ).map((f) => (
-                <button
-                  key={f.id}
-                  type="button"
-                  onClick={() => setAspectFilter(f.id)}
-                  className={`min-h-[36px] rounded-xl px-3 py-1 font-medium cursor-pointer ${
-                    aspectFilter === f.id
-                      ? 'bg-[#41372E] text-[#F4EFE6]'
-                      : 'border border-[#DED6C8] bg-[#FDFBF7] text-[#5C5449] hover:text-[#302E29]'
-                  }`}
-                >
-                  {f.label}
-                </button>
-              ))}
+                ]}
+              />
             </div>
-          </div>
 
-          <AnalyticalDataGrid
-            rows={filteredAspects}
-            columns={aspectColumns}
-            getRowKey={(r, i) => String(r.relationshipId || i)}
-            onRowClick={(r) =>
-              onInspectEntity(String(r.targetEntityRef || `planet:${String(r.source)}`))
-            }
-            caption="Click any aspect row to inspect target lineage."
-          />
-
-          {aspectNodes.length > 0 && (
-            <DependencyFlowView
-              title="Inter-Planetary Graha Drishti Sightlines"
-              subtitle="Violet arrows denote special aspects (3/10, 4/8, 5/9); slate-blue dashed arrows denote 7th full aspects."
-              nodes={aspectNodes}
-              edges={aspectEdges}
-              isLabMode={isLabMode}
-              onSelectEntity={onInspectEntity}
+            <AnalyticalDataGrid
+              rows={filteredAspects}
+              columns={aspectColumns}
+              getRowKey={(r, i) => String(r.relationshipId || i)}
+              onRowClick={(r) => {
+                setLockedKundliPlanet(String(r.source));
+                onInspectEntity(String(r.targetEntityRef || `planet:${String(r.source)}`));
+              }}
+              caption="Click any aspect row to spotlight casting Drishti and inspect target lineage."
             />
-          )}
+          </div>
         </div>
+
+        {aspectNodes.length > 0 && (
+          <DependencyFlowView
+            title="Inter-Planetary Graha Drishti Sightlines"
+            subtitle="Violet arrows denote special aspects (3/10, 4/8, 5/9); slate-blue dashed arrows denote 7th full aspects."
+            nodes={aspectNodes}
+            edges={aspectEdges}
+            isLabMode={isLabMode}
+            onSelectEntity={onInspectEntity}
+          />
+        )}
       </div>
     );
   }
@@ -2243,7 +2362,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
         label: 'Planet',
         sticky: true,
         sortValue: (r) => String(r.subject),
-        render: (r) => <span className="font-semibold text-[#302E29]">{String(r.subject)}</span>,
+        render: (r) => <span className="font-semibold text-[#3D3830]">{String(r.subject)}</span>,
       },
       {
         key: 'signDisp',
@@ -2264,7 +2383,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
         numeric: true,
         sortValue: (r) => Number(r.hopsToTerminalBasin ?? 0),
         render: (r) => (
-          <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums">
+          <span className="ci-num tabular-nums">
             {String(r.hopsToTerminalBasin ?? 0)}
           </span>
         ),
@@ -2276,7 +2395,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
         numeric: true,
         sortValue: (r) => Number(r.totalUpstreamDependentCount ?? 0),
         render: (r) => (
-          <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums">
+          <span className="ci-num tabular-nums">
             {String(r.totalUpstreamDependentCount ?? 0)}
           </span>
         ),
@@ -2294,7 +2413,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
         label: 'Graha',
         sticky: true,
         sortValue: (r) => String(r.planet),
-        render: (r) => <span className="font-semibold text-[#302E29]">{String(r.planet)}</span>,
+        render: (r) => <span className="font-semibold text-[#3D3830]">{String(r.planet)}</span>,
       },
       {
         key: 'sign',
@@ -2313,7 +2432,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
         label: 'Nakshatra (Star) Lord',
         sortValue: (r) => String(r.nakshatraLord || ''),
         render: (r) => (
-          <span className="font-medium text-[#302E29]">
+          <span className="font-medium text-[#3D3830]">
             {String(r.nakshatraLord || r.kpStarLord || '—')}
           </span>
         ),
@@ -2328,7 +2447,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
         label: 'KP Sub-Lord',
         sortValue: (r) => String(r.kpSubLord || ''),
         render: (r) => (
-          <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[11px] text-[#8D829F] font-semibold">
+          <span className="ci-num tabular-nums text-[11px] text-[#8D829F] font-semibold">
             {String(r.kpSubLord || '—')}
           </span>
         ),
@@ -2341,22 +2460,16 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
 
         {/* Frame & Network Layer Overlays Bar */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#DED6C8] pb-3 text-xs">
-          <div className="flex flex-wrap items-center gap-1.5">
-            {(['D1', 'D9'] as const).map((fr) => (
-              <button
-                key={fr}
-                type="button"
-                onClick={() => setDispositorFrame(fr)}
-                className={`min-h-[38px] rounded-xl px-3 py-1 font-medium cursor-pointer ${
-                  dispositorFrame === fr
-                    ? 'bg-[#41372E] text-[#F4EFE6]'
-                    : 'border border-[#DED6C8] bg-[#FDFBF7] text-[#5C5449] hover:border-[#B8965A]'
-                }`}
-              >
-                {fr === 'D1' ? 'D1 Rashi Dispositors' : 'D9 Navamsa Summary'}
-              </button>
-            ))}
-          </div>
+          <SlidingSegmentedControl
+            size="sm"
+            variant="oat-bar"
+            activeId={dispositorFrame}
+            onChange={(id) => setDispositorFrame(id as 'D1' | 'D9')}
+            items={[
+              { id: 'D1', label: 'D1 Rashi Dispositors' },
+              { id: 'D9', label: 'D9 Navamsa Summary' },
+            ]}
+          />
 
           <div className="flex flex-wrap items-center gap-2">
             <button
@@ -2364,7 +2477,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
               onClick={() => setShowAspectOverlay((v) => !v)}
               className={`min-h-[38px] rounded-xl border px-3 py-1 font-medium cursor-pointer transition-colors ${
                 showAspectOverlay
-                  ? 'border-[#718B9B] bg-[#718B9B]/15 text-[#302E29]'
+                  ? 'border-[#718B9B] bg-[#718B9B]/15 text-[#3D3830]'
                   : 'border-[#DED6C8] bg-[#FDFBF7] text-[#5C5449] hover:border-[#B8965A]'
               }`}
             >
@@ -2375,7 +2488,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
               onClick={() => setShowStellarOverlay((v) => !v)}
               className={`min-h-[38px] rounded-xl border px-3 py-1 font-medium cursor-pointer transition-colors ${
                 showStellarOverlay
-                  ? 'border-[#B8965A] bg-[#B8965A]/15 text-[#302E29]'
+                  ? 'border-[#B8965A] bg-[#B8965A]/15 text-[#3D3830]'
                   : 'border-[#DED6C8] bg-[#FDFBF7] text-[#5C5449] hover:border-[#B8965A]'
               }`}
             >
@@ -2394,9 +2507,9 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
 
         <RelationalTopologyArchetype
           summaryStrip={
-            <section className="rounded-2xl bg-gradient-to-br from-[#41372E] to-[#4E4237] text-[#F4EFE6] p-5 grid grid-cols-2 lg:grid-cols-4 gap-4">
-              <div className="space-y-1">
-                <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
+            <section className="rounded-3xl bg-gradient-to-br from-[#25221E] to-[#2F2B26] text-[#F4EFE6] border border-[#3D3830]/20 p-5 grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+              <div className="rounded-xl border border-[#F4EFE6]/10 bg-[#332E28]/60 px-3.5 py-2.5 space-y-1">
+                <p className="ci-num tabular-nums text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
                   Final <JyotishTerm term="Dispositor">Dispositor</JyotishTerm> Basin
                 </p>
                 <p className="ci-display text-[21px] font-semibold text-[#F4EFE6] leading-tight">
@@ -2405,51 +2518,66 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
                     : 'Distributed'}
                 </p>
               </div>
-              <div className="space-y-1">
-                <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
+              <div className="rounded-xl border border-[#F4EFE6]/10 bg-[#332E28]/60 px-3.5 py-2.5 space-y-1">
+                <p className="ci-num tabular-nums text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
                   <JyotishTerm term="Parivartana">Parivartana</JyotishTerm> Pairs
                 </p>
-                <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[22px] font-semibold text-[#B8965A]">
+                <p className="ci-num tabular-nums text-[22px] font-semibold text-[#B8965A]">
                   {parivartana.length}
                 </p>
               </div>
-              <div className="space-y-1">
-                <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
+              <div className="rounded-xl border border-[#F4EFE6]/10 bg-[#332E28]/60 px-3.5 py-2.5 space-y-1">
+                <p className="ci-num tabular-nums text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
                   {isLabMode ? 'Tarjan Cycles' : 'Closed Cycle Basins'}
                 </p>
-                <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[22px] font-semibold text-[#F4EFE6]">
+                <p className="ci-num tabular-nums text-[22px] font-semibold text-[#F4EFE6]">
                   {cycles.length}
                 </p>
               </div>
-              <div className="space-y-1">
-                <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
+              <div className="rounded-xl border border-[#F4EFE6]/10 bg-[#332E28]/60 px-3.5 py-2.5 space-y-1">
+                <p className="ci-num tabular-nums text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
                   {isLabMode
                     ? `Herfindahl DCI (${dispositorFrame})`
                     : `Concentration (${dispositorFrame})`}
                 </p>
-                <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[22px] font-semibold text-[#F4EFE6]">
+                <p className="ci-num tabular-nums text-[22px] font-semibold text-[#F4EFE6]">
                   {typeof activeFrameObj.dci === 'number' ? activeFrameObj.dci.toFixed(2) : '—'}
                 </p>
               </div>
             </section>
           }
           graph={
-            <DependencyFlowView
-              title={`${dispositorFrame} Dispositor, Aspect & Stellar Dependency Network`}
-              subtitle="Click any planet to highlight full upstream & downstream dependency chains and open Inspector."
-              nodes={nodes}
-              edges={graphEdges}
-              cycles={cycleHubs}
-              isLabMode={isLabMode}
-              onSelectEntity={onInspectEntity}
-            />
+            <div className="grid grid-cols-1 xl:grid-cols-[minmax(320px,0.88fr)_1.12fr] gap-4 items-start">
+              <div className={mobileKundliOpen ? 'block xl:sticky xl:top-20' : 'hidden xl:block xl:sticky xl:top-20'}>
+                <AnalyticalKundliPanel
+                  initialLens="dispositors"
+                  allowedLenses={['dispositors', 'lordship-kendra', 'aspects']}
+                  hoveredPlanetExternal={hoveredKundliPlanet}
+                  defaultSelectedPlanet={lockedKundliPlanet}
+                  compact
+                  title="Rashi Dispositor & Parivartana Lens"
+                  onSelectPlanet={(p) => setLockedKundliPlanet(p)}
+                  onInspectEntity={onInspectEntity}
+                />
+              </div>
+
+              <DependencyFlowView
+                title={`${dispositorFrame} Dispositor, Aspect & Stellar Dependency Network`}
+                subtitle="Click any planet to highlight full upstream & downstream dependency chains and open Inspector."
+                nodes={nodes}
+                edges={graphEdges}
+                cycles={cycleHubs}
+                isLabMode={isLabMode}
+                onSelectEntity={onInspectEntity}
+              />
+            </div>
           }
           secondary={
             safeguards.length > 0 ? (
               <div className="border-t border-b border-[#DED6C8] py-3 text-xs text-[#5C5449] flex items-start gap-2">
-                <ShieldCheck className="h-4 w-4 text-[#477D64] shrink-0 mt-0.5" />
+                <ShieldCheck className="h-4 w-4 text-[#2D6A4F] shrink-0 mt-0.5" />
                 <div>
-                  <span className="font-semibold text-[#302E29]">
+                  <span className="font-semibold text-[#3D3830]">
                     Non-Recursive Safeguards Active:
                   </span>{' '}
                   {safeguards
@@ -2465,8 +2593,11 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
           rows={subjects}
           columns={chainColumns}
           getRowKey={(r) => String(r.subject)}
-          onRowClick={(r) => onInspectEntity(String(r.entityRef || `planet:${String(r.subject)}`))}
-          caption="Click any row to inspect planetary dependency lineage."
+          onRowClick={(r) => {
+            setLockedKundliPlanet(String(r.subject));
+            onInspectEntity(String(r.entityRef || `planet:${String(r.subject)}`));
+          }}
+          caption="Click any row to spotlight dispositor link on Kundli and inspect planetary lineage."
         />
 
         {stellarDeps.length > 0 && (
@@ -2474,7 +2605,10 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
             rows={stellarDeps}
             columns={stellarColumns}
             getRowKey={(r) => String(r.planet)}
-            onRowClick={(r) => onInspectEntity(String(r.entityRef || `planet:${String(r.planet)}`))}
+            onRowClick={(r) => {
+              setLockedKundliPlanet(String(r.planet));
+              onInspectEntity(String(r.entityRef || `planet:${String(r.planet)}`));
+            }}
             caption="Nakshatra (Star Lord) + KP Sub-Lord + Sign Dispositor dependency relay table."
           />
         )}
@@ -2620,116 +2754,139 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
 
       {/* 12×12 Directional House Interconnection Matrix (HIM) */}
       <div className="space-y-4">
-        <section className="rounded-2xl bg-gradient-to-br from-[#41372E] to-[#4E4237] text-[#F4EFE6] p-5 grid grid-cols-1 sm:grid-cols-3 gap-4 items-center">
-          <div className="space-y-1">
-            <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
-              {isLabMode ? 'Non-Zero HIM Links' : 'Active House Connections'}
-            </p>
-            <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[26px] font-semibold text-[#B8965A]">
-              {String(himSummary.nonZeroHimEdgesCount ?? himEdges.length)}
-            </p>
+        <div className="grid grid-cols-1 xl:grid-cols-[minmax(320px,0.88fr)_1.12fr] gap-4 items-start">
+          <div className={mobileKundliOpen ? 'block xl:sticky xl:top-20' : 'hidden xl:block xl:sticky xl:top-20'}>
+            <AnalyticalKundliPanel
+              initialLens="lordship-kendra"
+              allowedLenses={['lordship-kendra', 'house-strength', 'dispositors']}
+              defaultSelectedHouse={selectedHimEdge ? Number(selectedHimEdge.fromHouse) : lockedKundliHouse}
+              defaultSelectedPlanet={selectedFootprintPlanet}
+              hoveredPlanetExternal={hoveredKundliPlanet}
+              compact
+              title="Bhava Sambandha & Lordship Lens"
+              onSelectHouse={(h) => setLockedKundliHouse(h)}
+              onSelectPlanet={(p) => setSelectedFootprintPlanet(p)}
+              onInspectEntity={onInspectEntity}
+            />
           </div>
-          <div className="sm:col-span-2 space-y-1.5">
-            <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
-              Top Connected Houses (Bhava Sambandha Hubs)
-            </p>
-            <div className="flex flex-wrap gap-2">
-              {topConnectedHouses.length === 0 ? (
-                <span className="text-xs text-[#F4EFE6]/70">No dominant house hubs ranked yet.</span>
-              ) : (
-                topConnectedHouses.map((tc) => (
+
+          <div className="space-y-4">
+            <section className="rounded-3xl bg-gradient-to-br from-[#25221E] to-[#2F2B26] text-[#F4EFE6] border border-[#3D3830]/20 p-5 grid grid-cols-1 sm:grid-cols-3 gap-4 items-center">
+              <div className="rounded-xl border border-[#F4EFE6]/10 bg-[#332E28]/60 px-3.5 py-2.5 space-y-1">
+                <p className="ci-num tabular-nums text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
+                  {isLabMode ? 'Non-Zero HIM Links' : 'Active House Connections'}
+                </p>
+                <p className="ci-num tabular-nums text-[26px] font-semibold text-[#B8965A]">
+                  {String(himSummary.nonZeroHimEdgesCount ?? himEdges.length)}
+                </p>
+              </div>
+              <div className="sm:col-span-2 space-y-1.5">
+                <p className="ci-num tabular-nums text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
+                  Top Connected Houses (Bhava Sambandha Hubs)
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {topConnectedHouses.length === 0 ? (
+                    <span className="text-xs text-[#F4EFE6]/70">No dominant house hubs ranked yet.</span>
+                  ) : (
+                    topConnectedHouses.map((tc) => (
+                      <button
+                        key={String(tc.houseNumber)}
+                        type="button"
+                        onClick={() => {
+                          setLockedKundliHouse(Number(tc.houseNumber));
+                          onInspectEntity(`house:${String(tc.houseNumber)}`);
+                        }}
+                        className="min-h-[36px] inline-flex items-center gap-1.5 rounded-xl border border-[#F4EFE6]/20 bg-[#332E28]/80 px-3 py-1 text-xs font-medium text-[#F4EFE6] hover:border-[#B8965A] cursor-pointer"
+                      >
+                        <span className="ci-num tabular-nums font-semibold text-[#B8965A]">
+                          H{String(tc.houseNumber)}
+                        </span>
+                        <span className="text-[#F4EFE6]/75 ci-num tabular-nums">
+                          ({String(tc.connectedHouseCount)} links)
+                        </span>
+                      </button>
+                    ))
+                  )}
+                </div>
+              </div>
+            </section>
+
+            {selectedHimEdge && (
+              <div className="rounded-2xl border border-[#B8965A]/60 bg-[#FDFBF7] p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
+                <div className="space-y-1">
+                  <p className="ci-display text-[16px] font-semibold text-[#3D3830]">
+                    House {String(selectedHimEdge.fromHouse)} → House {String(selectedHimEdge.toHouse)}
+                  </p>
+                  <p className="text-[#5C5449]">
+                    {asArr<string>(selectedHimEdge.connectionTypes).length > 0
+                      ? `Mechanisms: ${asArr<string>(selectedHimEdge.connectionTypes)
+                          .map(humanize)
+                          .join(' · ')}`
+                      : 'No direct Bhava Sambandha channel between this house pair.'}
+                    {asArr<string>(selectedHimEdge.viaEntities).length > 0 &&
+                      ` · Via ${asArr<string>(selectedHimEdge.viaEntities)
+                        .map(cleanEntityLabel)
+                        .join(', ')}`}
+                  </p>
+                </div>
+                <div className="flex gap-2">
                   <button
-                    key={String(tc.houseNumber)}
                     type="button"
-                    onClick={() => onInspectEntity(`house:${String(tc.houseNumber)}`)}
-                    className="min-h-[36px] inline-flex items-center gap-1.5 rounded-xl border border-[#F4EFE6]/20 bg-[#F4EFE6]/10 px-3 py-1 text-xs font-medium text-[#F4EFE6] hover:border-[#B8965A] cursor-pointer"
+                    onClick={() => onInspectEntity(`house:${String(selectedHimEdge.fromHouse)}`)}
+                    className="min-h-[36px] rounded-lg border border-[#DED6C8] bg-[#FAF7F2] px-3 py-1 font-medium text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
                   >
-                    <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums font-semibold text-[#B8965A]">
-                      H{String(tc.houseNumber)}
-                    </span>
-                    <span className="text-[#F4EFE6]/75 tabular-nums">
-                      ({String(tc.connectedHouseCount)} links)
-                    </span>
+                    Inspect H{String(selectedHimEdge.fromHouse)} ↗
                   </button>
-                ))
-              )}
-            </div>
-          </div>
-        </section>
+                  <button
+                    type="button"
+                    onClick={() => onInspectEntity(`house:${String(selectedHimEdge.toHouse)}`)}
+                    className="min-h-[36px] rounded-lg border border-[#DED6C8] bg-[#FAF7F2] px-3 py-1 font-medium text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
+                  >
+                    Inspect H{String(selectedHimEdge.toHouse)} ↗
+                  </button>
+                </div>
+              </div>
+            )}
 
-        <DiscreteHeatMatrix
-          title={
-            isLabMode
-              ? '12×12 Directional House Interconnection Matrix (HIM)'
-              : '12×12 House Interconnection Matrix'
-          }
-          subtitle="Filter by Lordship, Parivartana Exchange, Aspect, Occupation, or Yoga participation — click any cell to inspect."
-          cornerLabel="From ↓ / To →"
-          rowHeaders={houseHeaders}
-          colHeaders={houseHeaders}
-          cells={himCells}
-          maxValue={3}
-          enableLayerFilter
-          layerOptions={HIM_LAYER_OPTIONS}
-          activeLayer={himLayer}
-          onLayerChange={(id) =>
-            setHimLayer(id as 'all' | 'lordship' | 'exchange' | 'aspect' | 'occupation' | 'yoga')
-          }
-          selectedCellKey={
-            selectedHimEdge
-              ? `H${String(selectedHimEdge.fromHouse)}::H${String(selectedHimEdge.toHouse)}`
-              : null
-          }
-          onCellClick={(cell) => {
-            const edge = himEdgeMap.get(`${cell.rowKey}::${cell.colKey}`);
-            setSelectedHimEdge(
-              edge || {
-                fromHouse: Number(cell.rowKey.replace('H', '')),
-                toHouse: Number(cell.colKey.replace('H', '')),
-                connectionTypes: [],
-                viaEntities: [],
+            <DiscreteHeatMatrix
+              title={
+                isLabMode
+                  ? '12×12 Directional House Interconnection Matrix (HIM)'
+                  : '12×12 House Interconnection Matrix'
               }
-            );
-            if (cell.entityRef) onInspectEntity(cell.entityRef);
-          }}
-        />
-
-        {selectedHimEdge && (
-          <div className="rounded-2xl border border-[#B8965A]/60 bg-[#FDFBF7] p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
-            <div className="space-y-1">
-              <p className="ci-display text-[16px] font-semibold text-[#302E29]">
-                House {String(selectedHimEdge.fromHouse)} → House {String(selectedHimEdge.toHouse)}
-              </p>
-              <p className="text-[#5C5449]">
-                {asArr<string>(selectedHimEdge.connectionTypes).length > 0
-                  ? `Mechanisms: ${asArr<string>(selectedHimEdge.connectionTypes)
-                      .map(humanize)
-                      .join(' · ')}`
-                  : 'No direct Bhava Sambandha channel between this house pair.'}
-                {asArr<string>(selectedHimEdge.viaEntities).length > 0 &&
-                  ` · Via ${asArr<string>(selectedHimEdge.viaEntities)
-                    .map(cleanEntityLabel)
-                    .join(', ')}`}
-              </p>
-            </div>
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={() => onInspectEntity(`house:${String(selectedHimEdge.fromHouse)}`)}
-                className="min-h-[36px] rounded-lg border border-[#DED6C8] bg-[#FAF7F2] px-3 py-1 font-medium text-[#302E29] hover:border-[#B8965A] cursor-pointer"
-              >
-                Inspect H{String(selectedHimEdge.fromHouse)} ↗
-              </button>
-              <button
-                type="button"
-                onClick={() => onInspectEntity(`house:${String(selectedHimEdge.toHouse)}`)}
-                className="min-h-[36px] rounded-lg border border-[#DED6C8] bg-[#FAF7F2] px-3 py-1 font-medium text-[#302E29] hover:border-[#B8965A] cursor-pointer"
-              >
-                Inspect H{String(selectedHimEdge.toHouse)} ↗
-              </button>
-            </div>
+              subtitle="Filter by Lordship, Parivartana Exchange, Aspect, Occupation, or Yoga participation — click any cell to inspect."
+              cornerLabel="From ↓ / To →"
+              rowHeaders={houseHeaders}
+              colHeaders={houseHeaders}
+              cells={himCells}
+              maxValue={3}
+              enableLayerFilter
+              layerOptions={HIM_LAYER_OPTIONS}
+              activeLayer={himLayer}
+              onLayerChange={(id) =>
+                setHimLayer(id as 'all' | 'lordship' | 'exchange' | 'aspect' | 'occupation' | 'yoga')
+              }
+              selectedCellKey={
+                selectedHimEdge
+                  ? `H${String(selectedHimEdge.fromHouse)}::H${String(selectedHimEdge.toHouse)}`
+                  : null
+              }
+              onCellClick={(cell) => {
+                const edge = himEdgeMap.get(`${cell.rowKey}::${cell.colKey}`);
+                setSelectedHimEdge(
+                  edge || {
+                    fromHouse: Number(cell.rowKey.replace('H', '')),
+                    toHouse: Number(cell.colKey.replace('H', '')),
+                    connectionTypes: [],
+                    viaEntities: [],
+                  }
+                );
+                setLockedKundliHouse(Number(cell.rowKey.replace('H', '')));
+                if (cell.entityRef) onInspectEntity(cell.entityRef);
+              }}
+            />
           </div>
-        )}
+        </div>
       </div>
 
       {/* 9×12 Planet × House Structural Footprint Matrix */}
@@ -2749,6 +2906,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
           }
           onCellClick={(cell) => {
             setSelectedFootprintPlanet(cell.rowKey);
+            setLockedKundliPlanet(cell.rowKey);
             if (cell.entityRef) onInspectEntity(cell.entityRef);
           }}
         />
@@ -2757,10 +2915,10 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
           <div className="border-t border-b border-[#DED6C8] py-3.5 space-y-2.5 text-xs">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <h3 className="ci-display text-[17px] font-semibold text-[#302E29]">
+                <h3 className="ci-display text-[17px] font-semibold text-[#3D3830]">
                   {String(activeFpDetail.planet)} — House Reach Summary
                 </h3>
-                <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[11px] text-[#716B60] tabular-nums">
+                <span className="ci-num tabular-nums text-[11px] text-[#8B8275]">
                   {String(activeFpDetail.uniqueConnectedD1Count ?? 0)} D1 connected ·{' '}
                   {String(activeFpDetail.indirectReachabilityCount ?? 0)} indirect links
                 </span>
@@ -2768,32 +2926,32 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
               <button
                 type="button"
                 onClick={() => onInspectEntity(`planet:${String(activeFpDetail.planet)}`)}
-                className="min-h-[36px] inline-flex items-center gap-1 rounded-lg border border-[#DED6C8] bg-[#FDFBF7] px-3 py-1 font-medium text-[#302E29] hover:border-[#B8965A] cursor-pointer"
+                className="min-h-[36px] inline-flex items-center gap-1 rounded-lg border border-[#DED6C8] bg-[#FDFBF7] px-3 py-1 font-medium text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
               >
                 <span>Inspect {String(activeFpDetail.planet)}</span>
                 <ArrowUpRight className="h-3.5 w-3.5 text-[#B8965A]" />
               </button>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 font-['Plus_Jakarta_Sans',sans-serif] tabular-nums">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 ci-num tabular-nums">
               <div>
-                <span className="text-[#716B60] font-sans">Occupied: </span>
-                <strong className="text-[#302E29]">
+                <span className="text-[#8B8275] font-sans">Occupied: </span>
+                <strong className="text-[#3D3830]">
                   {asArr<number>(activeFpDetail.occupiedHouses)
                     .map((h) => `H${h}`)
                     .join(', ') || 'None'}
                 </strong>
               </div>
               <div>
-                <span className="text-[#716B60] font-sans">Governed: </span>
-                <strong className="text-[#302E29]">
+                <span className="text-[#8B8275] font-sans">Governed: </span>
+                <strong className="text-[#3D3830]">
                   {asArr<number>(activeFpDetail.governedHouses)
                     .map((h) => `H${h}`)
                     .join(', ') || 'None (Node)'}
                 </strong>
               </div>
               <div>
-                <span className="text-[#716B60] font-sans">Aspected: </span>
-                <strong className="text-[#302E29]">
+                <span className="text-[#8B8275] font-sans">Aspected: </span>
+                <strong className="text-[#3D3830]">
                   {asArr<number>(activeFpDetail.aspectedHouses)
                     .map((h) => `H${h}`)
                     .join(', ') || 'None'}
@@ -2804,7 +2962,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
         )}
 
         {cores.length > 0 && (
-          <div className="flex items-center justify-between gap-2 text-xs text-[#716B60] pt-1">
+          <div className="flex items-center justify-between gap-2 text-xs text-[#8B8275] pt-1">
             <span>
               <RefreshCw className="inline h-3.5 w-3.5 mr-1 text-[#8D829F]" />
               Cross-house pathways integrate with {cores.length} planetary core basin(s) and{' '}
@@ -2813,7 +2971,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
             <button
               type="button"
               onClick={() => onNavigateView('structural', 'criticality-bottlenecks')}
-              className="font-medium text-[#B8965A] hover:text-[#302E29] cursor-pointer shrink-0"
+              className="font-medium text-[#8B6D34] hover:text-[#3D3830] cursor-pointer shrink-0"
             >
               Inspect Bottlenecks →
             </button>

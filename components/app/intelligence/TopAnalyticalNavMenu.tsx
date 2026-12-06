@@ -129,7 +129,7 @@ export const TopAnalyticalNavMenu: React.FC<TopAnalyticalNavMenuProps> = ({
       onClose={() => setIsOpen(false)}
       trigger={triggerButton}
       align="left"
-      width="w-[360px] sm:w-[400px]"
+      width="w-[min(92vw,360px)] sm:w-[400px]"
       autoCloseOnSelect={false}
     >
       <div className="sticky top-0 z-10 border-b border-[#DED6C8] bg-[#EBE5DA] p-3">
@@ -189,7 +189,7 @@ export const TopAnalyticalNavMenu: React.FC<TopAnalyticalNavMenuProps> = ({
                           isActive
                             ? isLab
                               ? 'bg-[#5D3A58] text-[#FAF7F2] font-bold shadow-xs'
-                              : 'bg-[#41372E] text-[#F4EFE6] font-bold shadow-xs'
+                              : 'bg-[#25221E] text-[#F4EFE6] font-bold shadow-xs'
                             : isLab
                             ? 'text-[#5D3A58] hover:bg-[#F6EEF4]'
                             : 'text-[#302E29] hover:bg-[#EBE5DA]/75'

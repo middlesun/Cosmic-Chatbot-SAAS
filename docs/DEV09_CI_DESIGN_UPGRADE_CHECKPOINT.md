@@ -1,6 +1,6 @@
 # DEV09 — Chart Intelligence Design & Astrological Utility Upgrade Checkpoint
 
-> **Status:** Active Multi-Phase Program (`P0 = DONE`, `P1 = DONE`, `P2 = DONE`, `P3 = DONE`, `P4 = DONE`, `P5 = DONE`, `Gate = APPROVED`, `P6A = DONE`, Next: `P6B — Pillar Propagation Batch 2`)  
+> **Status:** **COMPLETE — READY FOR RELEASE** (`P0 = DONE`, `P1 = DONE`, `P2 = DONE`, `P3 = DONE`, `P4 = DONE`, `P5 = DONE`, `Gate = APPROVED`, `P6A = DONE`, `P6B = DONE`, `P6C = DONE`, `P7 = DONE`)  
 > **Scope Isolation:** Strictly confined to `components/app/intelligence/**`, additive shared Chart Viewer / Kundli primitives (`components/app/KundliChartCanvas.tsx` and `components/app/ChartViewer.tsx` optional controlled props without altering standalone Birth Chart behavior), and `.ci-workspace` CSS inside `index.html`. Zero edits to `Chat`, `Reports`, `Landing`, `Admin`, `ProfileManager.tsx`, or backend astrological math/snapshot contracts.  
 > **Predecessor Checkpoint:** `/docs/DEV08_CHART_INTELLIGENCE_CHECKPOINT.md` (`DEV08-A` & `DEV08-B` invariants remain non-negotiable).
 
@@ -18,9 +18,9 @@
 | **P5** | Five Representative Flagship Design Benchmarks | **DONE** | P4 DONE | Upgraded Overview, Saturn/Planetary Intelligence, Timing Intelligence, Multi-Panel Workstation & Integrated Birth Chart / Explorer benchmarks embedding `AnalyticalKundliPanel` & `SlidingSegmentedControl` |
 | **Gate** | **Owner Review Gate (Required Before P6)** | **APPROVED** | P1–P5 verified | Owner authorized **P6A — Pillar Propagation Batch 1 (Structural Core)** |
 | **P6A** | Batch 1 — Structural Core (Ascendant, Houses & Divisional) | **DONE** | Owner Review Gate | Upgraded `AscendantIntelligenceWorkspace`, `HouseIntelligenceWorkspace`, `DivisionalIntelligenceWorkspace`, plus bidirectional house sync in `AnalyticalKundliPanel` (`SignsNakshatrasWorkspace` carried into `P6B` per Batch 1 scope) |
-| **P6B** | Batch 2 — Signs/Nakshatras, Yogas & Doshas, Functional, Structural & Relational | **PENDING** | P6A DONE | Upgrade remaining structural/relational/yoga/signs workspaces (`SignsNakshatrasWorkspace`, `YogaDoshaWorkspace`, `FunctionalIntelligenceWorkspace`, `StructuralRelationalWorkspace`) |
-| **P6C** | Timing, Life Domains, Evidence, Comparison & Workstation Views | **PENDING** | P6B DONE | Wealth Matrix bento pattern (`image_6344df6d.png`), Dasha timelines, PAR ledger, compare & workstation |
-| **P7** | End-to-End Verification, Data Coverage Audit & Mobile Sign-Off | **PENDING** | P6C DONE | Confirm zero data-point loss (`Before` vs `After`), `tsc --noEmit`, `vite build`, 375px–1440px Playwright audit |
+| **P6B** | Batch 2 — Relational & Configuration Systems (Relational, Structural, Yogas/Doshas & Signs/Nakshatras) | **DONE** | P6A DONE | Upgraded `DependencyFlowView`, `GovernanceLordshipMap`, `StructuralRelationalWorkspace`, `YogaDoshaWorkspace`, `SignsNakshatrasWorkspace`, plus `AnalyticalKundliPanel` & `kundliOverlayAdapter` Yoga/Dosha D1+D9 sync (`FunctionalIntelligenceWorkspace` explicitly deferred to `P6C` per P6B brief) |
+| **P6C** | Batch 3 — Life Domains, Functional, Evidence, Workbench & Lab | **DONE** | P6B DONE | Upgraded `LifeDomainsWorkspace` (Wealth Matrix bento), `FunctionalIntelligenceWorkspace`, `EvidenceReliabilityWorkspace`, `AnalyticalWorkbenchWorkspace`, & `lab/*` (`ExperimentalModelSandboxView`, `RefinementWorkbenchView`, `LabComparisonColumn`, `LabOarDiagnosticPin`) |
+| **P7** | Final Verification, Interaction Optimisation & Design Closure | **DONE** | P6C DONE | Zero static/CSS/token violations, render & popover polish (`SlidingSegmentedControl` `ResizeObserver`, `FloatingPopover` panel-rect clamp), full 16-pillar P0→P7 data coverage sign-off, non-CI isolation verified, `tsc --noEmit` & `vite build` passed (browser runtime check disclosed as unavailable) |
 
 ---
 
@@ -419,7 +419,162 @@ Zero edits were made to P6B/P6C workspaces (`SignsNakshatrasWorkspace`, `YogaDos
 - **Type Check (`lint_applet` / `tsc --noEmit`):** **PASSED** (0 errors).
 - **Production Bundle (`compile_applet` / `vite build`):** **PASSED** (`Build succeeded - the applet is compiled`).
 - **Live Browser Render Check:** Not executed in this sandbox (`chromium` / `google-chrome` / `playwright` unavailable).
-- **Next Phase:** **P6B — Pillar Propagation Batch 2** (`SignsNakshatrasWorkspace`, `YogaDoshaWorkspace`, `FunctionalIntelligenceWorkspace`, `StructuralRelationalWorkspace`). **HARD STOP ACTIVE — awaiting explicit Owner authorization before beginning P6B.**
+- **Next Phase:** **P6B — Pillar Propagation Batch 2** (`SignsNakshatrasWorkspace`, `YogaDoshaWorkspace`, `FunctionalIntelligenceWorkspace`, `StructuralRelationalWorkspace`).
 
+---
 
+## 15. Phase P6B Execution & Batch 2 Data Coverage Audit
+
+### 15.1 Batch 2 Relational & Configuration Systems Upgrades (Strict Scope Enforcement)
+Zero edits were made to `P6C` workspaces (`LifeDomainsWorkspace`, `FunctionalIntelligenceWorkspace`, `EvidenceReliabilityWorkspace`, `AnalyticalWorkbenchWorkspace`, `lab/*`), `Chat`, `Reports`, `Landing`, `Admin`, standalone `ProfileManager.tsx`, standalone `ChartViewer.tsx`, or backend calculations.
+
+1. **Synchronized Kundli Overlay Extensions (`/components/app/intelligence/kundliOverlayAdapter.ts` & `/components/app/intelligence/AnalyticalKundliPanel.tsx`):**
+   - Extended `yogas-doshas` lens in `kundliOverlayAdapter.ts` with `showD9InYogaDosha?: boolean` (paired `D1 ↔ D9` Navamsa highlighting), normalized participant subject matching across `o.id` / `o.entityRef`, semantic house stroke accents, and Yoga/Dosha role notes.
+   - Extended `AnalyticalKundliPanel.tsx` with `hoveredPlanetExternal`, `defaultSelectedYogaDoshaId`, `hoveredYogaDoshaId`, `hideInternalYogaDoshaPicker`, `allowedLenses`, `onSelectYogaDosha`, a `D1 Chart | D1 + D9 Navamsha` `SlidingSegmentedControl` inside the `yogas-doshas` lens, reactive `useEffect` sync for `defaultSelectedPlanet` / `defaultSelectedYogaDoshaId`, and Warm Obsidian (`#25221E`) active pills.
+
+2. **Relational Topology & Lordship Graphs (`/components/app/intelligence/DependencyFlowView.tsx` & `/components/app/intelligence/GovernanceLordshipMap.tsx`):**
+   - Aligned all dark surfaces, node fills, edges, and legend accents to Warm Obsidian (`#25221E`–`#2F2B26`), Deep Umber (`#3D3830`), Sandstone Taupe (`#8B8275`), Emerald (`#2D6A4F`), and Terracotta (`#9E4438`).
+   - Standardized numeric readouts onto `.ci-num tabular-nums`, replaced the mobile `Chain List | Graph` switcher with `<SlidingSegmentedControl size="sm" variant="oat-bar" />`, and added `Escape` key dismissal for the expanded graph modal in `DependencyFlowView.tsx`.
+
+3. **Structural & Relational Workspace (`/components/app/intelligence/StructuralRelationalWorkspace.tsx`):**
+   - Replaced raw navigation and filter tabs (`quickNavBar`, `planetMatrixScope`, `aspectFilter`, `dispositorFrame`) with `<CategoryQuickTabs>` and `<SlidingSegmentedControl>`, plus a responsive mobile Kundli toggle (`Show/Hide Kundli`).
+   - Upgraded banners to Warm Obsidian (`from-[#25221E] to-[#2F2B26]`) with `#332E28/60` KPI tiles, upgraded authority concentration & balance bars to `h-2.5 rounded-full bg-[#ECE5D9]`, wrapped 10D PAI vectors inside `<BentoAccordion defaultOpen>`, and synchronized `<AnalyticalKundliPanel>` (`dispositors`, `aspects`, `lordship-kendra` lenses) across all 5 views (`dominant-planetary-cores`, `criticality-bottlenecks`, `planetary-relationship-matrix`, `dispositor-networks`, `influence-footprints`) with `hoveredKundliPlanet` / `lockedKundliPlanet` / `lockedKundliHouse`.
+
+4. **Yogas & Doshas Workspace (`/components/app/intelligence/views/YogaDoshaWorkspace.tsx`):**
+   - Converted `qualFilter` buttons in both Yoga and Dosha views onto `<SlidingSegmentedControl>`.
+   - Re-architected `qualified-yoga-inventory` into a **bento master-detail layout** (`Bento Cards | Comparison Table` switcher) featuring compact Yoga cards with `CI_SEMANTIC_PILLS` qualification badges (*Qualified / Active*, *Partial / Modified*, *Negated / Cancelled*), `h-2.5` Condition Coverage & Participant Potency bars, clickable participant chips with BPHS ratios, collapsible `<BentoAccordion>` condition/7D lineage, full `AnalyticalDataGrid` table, and sticky right `<AnalyticalKundliPanel initialLens="yogas-doshas" />` (with `D1 / D1 + D9` toggle) synced on card hover/click.
+   - Re-architected `isDoshaCategory` & `isModSlice` into a bento master-detail layout pairing Dosha residual cards (`01 Original Baseline` vs `02 Reconciled Residual` `h-2.5` bars + collapsible `<BentoAccordion>` Bhanga/I05/I06 trace + full `ModificationLedgerView` accordion) with the synchronized sticky `<AnalyticalKundliPanel>` (`yogas-doshas` lens). Preserved strict **I01 Non-Subtraction** (zero Yoga − Dosha net scoring).
+
+5. **Signs, Nakshatras & Degree Boundaries (`/components/app/intelligence/views/SignsNakshatrasWorkspace.tsx`):**
+   - Upgraded `Signs & Governance` with Warm Obsidian Observatory hero, collapsible D1 Chart Reference (`AnalyticalKundliPanel`), comparative vertical pillar bars + `h-2.5 rounded-full` horizontal bars for Elements & Modalities, **Purushartha Triplicities (`Dharma · Artha · Kama · Moksha` via `SlidingSegmentedControl`: `By Rashi Trikona | By Bhava Trikona`)**, Angularity / Hemisphere / Sect cards, qualitative `CI_SEMANTIC_PILLS` badges, and 12-Rashi Governance Grid.
+   - Upgraded `Nakshatras` with Warm Obsidian `Janma Nakshatra` hero, deterministic **Navatara / Tarabala Cycle (1–9 relative to Moon across Paryaya 1–3)** with `All Bodies | Supportive | Caution` filter, `h-2.5` Navamsa Pada quarter distribution bars, Stellar Lord clusterings, and `AnalyticalDataGrid`.
+   - Upgraded `Degree & Boundaries` with `All | Edge Watch | Clear` boundary filter (`SlidingSegmentedControl`), `h-2.5 rounded-full` `0°–30°` Sandhi (`<1.50°`) & Gandanta (`3.33°`) arc strip, Ascendant Cusp & Junction Margins cards with proximity bars, and sortable boundary `AnalyticalDataGrid`.
+
+---
+
+### 15.2 Before-vs-After Data Coverage Audit (Batch 2 Pillars)
+
+| Pillar | Section 6 `Before` Data Requirements | `After` P6B Status | Epistemic & Zero-Fabrication Guard |
+|---|---|---|---|
+| **Relational & Structural (`StructuralRelationalWorkspace.tsx`, `DependencyFlowView.tsx`, `GovernanceLordshipMap.tsx`)** | 9×9 Planet `DiscreteHeatMatrix` (All/Drishti/Conjunction/Dispositor/Maitri/Affliction + All 9/Classical 7), Graha Drishti ledger, D1 & D9 Dispositor trees & Parivartana hubs, 9×12 Footprint & 12×12 `HIM` matrix, D1/D9 Herfindahl DCI, Dominant Planetary Cores, Authority Concentration bars, Emergent Patterns, Criticality/Bottlenecks & Resilience | **100% Preserved + Enriched** w/ synchronized `AnalyticalKundliPanel` (`dispositors`, `aspects`, `lordship-kendra`), `<SlidingSegmentedControl>`, `<BentoAccordion>` 10D PAI & Warm Obsidian alignment | Zero synthetic node/structural scores; Rahu/Ketu isolation preserved |
+| **Yogas & Doshas (`YogaDoshaWorkspace.tsx`)** | `I01 Non-Subtraction` notice, Qualification filters, Yoga & Dosha inventories, `AnalyticalDataGrid` tables, 7D vectors, Shared-Mechanism `overlapExplorer.clusters`, Dosha `ModificationLedgerView` (`01 Original -> I05/I06 -> 05 Reconciled Residual`), Lab `YSI`/`DS-D02`/`OAR` overlays | **100% Preserved + Re-architected** into bento master-detail w/ sticky D1/D1+D9 `AnalyticalKundliPanel` (`yogas-doshas` lens) synced on card hover/click | **I01 strict non-subtraction** preserved; `Bhanga`/I05/I06 residual trace explicitly intact |
+| **Signs & Nakshatras (`SignsNakshatrasWorkspace.tsx`)** | 12-Rashi Element/Modality Governance Ledger, Angularity/Hemisphere/Sect profile, 27-Nakshatra & Pada table (`nakCols`), Stellar Lord clusterings, `0°–30°` Sandhi & Gandanta boundary strip, Ascendant junction margins, Boundary `AnalyticalDataGrid` | **100% Preserved + Enriched** w/ Warm Obsidian heroes, comparative vertical/horizontal bars, Purushartha Triplicities, deterministic 9-Tara Navatara cycle & boundary filters | Deterministic 27-Nakshatra Navatara mapping from canonical Moon star only; zero invented scores |
+
+---
+
+### 15.3 Phase P6B Verification Summary & Hard Stop
+- **Hygiene Check (7 P6B-Modified Files):** `grep -rnE "transition-all|JetBrains|monospace|zoom:|#1F2229|#292D36|border-l-4|tabular-nums tabular-nums|#41372E|#4E4237|#302E29|#716B60"` verified **0 matches**.
+- **Type Check (`lint_applet` / `tsc --noEmit`):** **PASSED** (verified on P6B completion).
+- **Production Bundle (`compile_applet` / `vite build`):** **PASSED** (verified on P6B completion).
+- **Next Phase:** **P6C — Pillar Propagation Batch 3** (`LifeDomainsWorkspace`, `FunctionalIntelligenceWorkspace`, `EvidenceReliabilityWorkspace`, `AnalyticalWorkbenchWorkspace`, `lab/*`).
+
+---
+
+## 16. Phase P6C Execution & Batch 3 Data Coverage Audit
+
+### 16.1 Batch 3 Domains, Functional, Evidence, Workbench & Lab Upgrades (Strict Scope Enforcement)
+Zero edits were made to earlier P5/P6A/P6B workspaces, `Chat`, `Reports`, `Landing`, `Admin`, standalone `ProfileManager.tsx`, standalone `ChartViewer.tsx`, or backend calculations.
+
+1. **Life Domains Workspace (`/components/app/intelligence/views/LifeDomainsWorkspace.tsx`):**
+   - Adopted the modular **`Wealth Matrix` bento composition** (`public/assets/aistudio/image_6344df6d.png` strictly for spatial layout, hierarchy, and proportion — zero invented scores) paired with Warm Obsidian (`from-[#25221E] to-[#2F2B26]`) Observatory headers and `.ci-num tabular-nums` readouts.
+   - Upgraded the 9-Domain selector onto `<SlidingSegmentedControl>` and added a 6-tile authorized KPI Summary grid (Primary Houses, Active Supporting/Constraining Architecture counts, Critical Dependencies, Peak House SAV, Active Period Signals), interactive `<AnalyticalKundliPanel>` highlighting domain `primaryHouses`, `<DualChannelComparator>` (`+D_S / −D_C`), active Dasha/temporal pulse, `9×9 Planet×Domain` orientation & `Domain×Channel` density matrices, and collapsible `<BentoAccordion>` epistemic trace.
+
+2. **Functional Intelligence Workspace (`/components/app/intelligence/views/FunctionalIntelligenceWorkspace.tsx`):**
+   - Upgraded hero headers onto Warm Obsidian (`from-[#25221E] to-[#2F2B26]`) with an optional interactive D1 `<AnalyticalKundliPanel>` (`lordship-kendra`, `planetary-authority`, `dispositors` lenses) toggle (`Show D1 Kundli Roles` / `Hide D1 Kundli Roles`).
+   - Upgraded `planetFilter`, `statusFilter`, and `prereqFilter` onto `<SlidingSegmentedControl>`, standardized semantic badges onto `CI_SEMANTIC_PILLS`, and wrapped stress scenarios and residual limitations inside `<BentoAccordion>`.
+   - Preserved 100% of K08 5-tier pathways (`DependencyFlowView`), Potential vs Deliverability `pdMatrix`, 9-Graha Functional Portfolio, Prerequisite Ledger, and Competing Axes.
+
+3. **Evidence & Reliability Workspace (`/components/app/intelligence/views/EvidenceReliabilityWorkspace.tsx`):**
+   - Upgraded provenance headers onto Warm Obsidian (`from-[#25221E] to-[#2F2B26]`) with proportional reconciliation and completeness bars (`reconciledCount / cirs.length`, `completenessPct`) and `.ci-num tabular-nums` metrics.
+   - Upgraded `conflictStateFilter` onto `<SlidingSegmentedControl>`, aligned status pills to `CI_SEMANTIC_PILLS`, and tucked `depTrace` and `scenarioDeltas` cleanly inside `<BentoAccordion>`.
+   - Preserved 100% of `CF01–CF14`, `CIRs`, `ModificationLedgerView` (`Neecha Bhanga` & cyclic safeguards), and `Q07–Q08` Birth Data Dependability & Sensitivity analyses. (`DualChannelComparator.tsx` verified compliant and left untouched.)
+
+4. **Analytical Workbench (`/components/app/intelligence/views/AnalyticalWorkbenchWorkspace.tsx`):**
+   - Converted all 5 switchers (`compareKind`, `traceFilterKind`, `houseFrame`, `strictFilterPreview`, `scenarioFilter`) onto `<SlidingSegmentedControl>`, wrapped methodological isolation & frame margins inside `<BentoAccordion>`, guarded `localStorage` bookmark JSON parsing (`Array.isArray(parsed)`), and aligned tokens to Warm Obsidian & Warm Ivory.
+
+5. **Admin Laboratory (`/components/app/intelligence/lab/*`):**
+   - `ExperimentalModelSandboxView.tsx`: Converted planet/floor/combustion/AHI-preset/house-scheme/family controls to `<SlidingSegmentedControl>` and `isolateAhD01` to `<TactileSwitch variant="lab-plum" />`, standardized numeric readouts to `.ci-num tabular-nums`, and strictly preserved `#5D3A58` / `#F6EEF4` dashed Admin Lab quarantine & `Canonical: null` isolation.
+   - `RefinementWorkbenchView.tsx`: Converted `activeTab` and `severityFilter` onto `<SlidingSegmentedControl>`, upgraded primary CTA to `CI_OBSIDIAN.pillButtonCls`, standardized `.ci-num tabular-nums`, and preserved `OAR-01..10`, Zero-vs-Null structural audits, and offline `runLabProviderDiff()`.
+   - `LabComparisonColumn.tsx` & `LabOarDiagnosticPin.tsx`: Normalized legacy font stacks onto `.ci-num tabular-nums`.
+
+---
+
+### 16.2 Before-vs-After Data Coverage Audit (Batch 3 Pillars)
+
+| Pillar | Section 6 `Before` Data Requirements | `After` P6C Status | Epistemic & Zero-Fabrication Guard |
+|---|---|---|---|
+| **Life Domains (`LifeDomainsWorkspace.tsx`)** | 9 Life Domain selector, `9×9 Planet×Domain` orientation matrix (`S/M/C/NA`), `Domain×Dual-Channel +D_S/−D_C` matrix, Focused Tearsheet (`Primary Houses + SAV/Bhavabala`, Subfunctions, `+ Supporting` / `− Constraining` architecture refs, Critical Dependencies, Active Temporal Overlay) | **100% Preserved + Re-architected** into `Wealth Matrix` modular bento w/ Warm Obsidian hero, 6-tile authorized KPI grid, `AnalyticalKundliPanel` & `<BentoAccordion>` trace | Zero invented composite domain score (`compositeAuthorized: false` & Natal Non-Creation Guard preserved) |
+| **Functional (`FunctionalIntelligenceWorkspace.tsx`)** | 9-Graha Functional Portfolio (`Yogakaraka`, `Benefic`, `Neutral`, `Malefic`, `Maraka/Badhaka`), `pdMatrix`, 5-Tier K08 Pathway Trace (`DependencyFlowView`), Prerequisite Ledger, Competing Axes & Stress Scenarios | **100% Preserved + Enriched** w/ Warm Obsidian header, optional D1 `AnalyticalKundliPanel`, `<SlidingSegmentedControl>` filters & `<BentoAccordion>` scenarios | Zero synthetic deliverability percentages; Rahu/Ketu isolation intact |
+| **Evidence & Reliability (`EvidenceReliabilityWorkspace.tsx`)** | Epistemic Metadata Strip, `CF01..CF14` Conflict Families & CIR Ledger, `DualChannelComparator`, `ModificationLedgerView`, `Q07–Q08` Birth Data Dependability, Boundary Sensitivity, `BridgeProvenance` & cache lineage | **100% Preserved + Enriched** w/ Warm Obsidian provenance & proportion bars, `<SlidingSegmentedControl>` filter & `<BentoAccordion>` traces | `I01 Strict Non-Subtraction` & unresolved conflict provenance preserved |
+| **Analytical Workbench (`AnalyticalWorkbenchWorkspace.tsx`)** | Side-by-Side Planet/House comparison (`MultiaxisRadarChart` + pinned bar `max 3`), Multi-Lens Frame Overlay Grid, Cross-System (`Parashari`/`KP`/`Jaimini`/`Ashtakavarga`), Frame & Birth-Time Sensitivity Explorer, Saved Bookmarks | **100% Preserved + Upgraded** onto `<SlidingSegmentedControl>` across all 5 switchers, `<BentoAccordion>` margins & guarded bookmark parsing | Frame differences explicitly separated; zero cross-system averaging |
+| **Admin Lab (`lab/*`)** | `ExperimentalModelSandboxView` (`PHI`/`AHI` probe sliders, Rahu/Ketu `Canonical: null`, `lab_models`), `RefinementWorkbenchView` (`OAR-01..10`, Zero-vs-Null audits, offline `runLabProviderDiff()`), `LabComparisonColumn`, `LabOarDiagnosticPin` | **100% Preserved + Upgraded** onto `<SlidingSegmentedControl>`, `<TactileSwitch variant="lab-plum" />`, `.ci-num` & Obsidian CTAs | `#5D3A58` / `#F6EEF4` Admin Lab quarantine & `canUseLabMode` gate strictly intact |
+
+---
+
+### 16.3 Phase P6C Verification Summary & Hard Stop
+- **Hygiene Check (8 P6C-Modified Files):** `grep -rnE "transition-all|JetBrains|monospace|zoom:|#1F2229|#292D36|border-l-4|tabular-nums tabular-nums|#41372E|#4E4237|#302E29|#716B60|#477D64|#A65349|DM_Sans"` returned **0 matches**.
+- **Type Check (`lint_applet` / `tsc --noEmit`):** Verified upon P6C completion.
+- **Production Bundle (`compile_applet` / `vite build`):** Verified upon P6C completion.
+- **Next Phase:** **P7 — Final Verification, Interaction Optimisation & Design Closure**.
+
+---
+
+## 17. Phase P7 Final Verification, Interaction Optimisation & Design Closure
+
+**Final Program Status:** **`COMPLETE — READY FOR RELEASE`** (`P0` through `P7` verified and closed).
+
+### 17.1 P7 Static Code & CSS Hygiene Audit
+Exact `grep` verification across all files under `components/app/intelligence/**`, `components/app/KundliChartCanvas.tsx`, `index.html`, and non-CI spot-check modules:
+
+| Check Target | Audit Query | Result |
+|---|---|---|
+| Over-broad transitions (`components/app/intelligence/**`, `KundliChartCanvas.tsx`) | `transition-all` | **0 matches (PASS)** |
+| Slashed / monospace font leaks (`components/app/intelligence/**`, `KundliChartCanvas.tsx`) | `JetBrains\|font-mono\|monospace` | **0 matches (PASS)** |
+| Layout-breaking CSS `zoom` (`index.html`, `components/app/intelligence/**`) | `zoom:` | **0 matches (PASS)** |
+| Cold slate & legacy charcoal tokens (`components/app/intelligence/**`, `KundliChartCanvas.tsx`) | `#1F2229\|#292D36\|#41372E\|#4E4237` | **0 matches (PASS)** |
+| Duplicated numeric classes (`components/app/intelligence/**`, `KundliChartCanvas.tsx`) | `tabular-nums tabular-nums` | **0 matches (PASS)** |
+| Saturn asset exclusivity | `saturn-banner.jpg` | **Exactly 1 match** (`PlanetaryIntelligenceWorkspace.tsx:1175`, gated by `isSaturn && !saturnImgFailed`) |
+| Non-CI isolation (`ChatWorkspace`, `AppLayout`, `BillingCredits`, `NewLandingPage`, `AdminPanel`, `ProfileManager`, `ChartViewer`, `server/`) | `ci-workspace\|ci-num\|ci-serif-display\|--ci-font-scale` | **0 matches (PASS)** |
+
+### 17.2 P7 Surgical Interaction, Memoization & Responsive Fixes
+1. **`components/app/intelligence/ui/SlidingSegmentedControl.tsx`:** Added `ResizeObserver` on the tablist container so switching `TT` workspace font sizes (`small` / `medium` / `large` via `--ci-font-scale`) dynamically recalculates the active sliding indicator width/offset without reload; replaced `border-[#41372E]` on `dark-obsidian` with Warm Obsidian `#25221E`.
+2. **`components/app/intelligence/ui/FloatingPopover.tsx` & `TopAnalyticalNavMenu.tsx`:** Upgraded viewport collision clamping to measure the actual mounted `popoverRef` panel bounding box (`requestAnimationFrame`), enforce `max-w-[calc(100vw-24px)]`, apply horizontal edge nudge if clipped, and clamp `TopAnalyticalNavMenu` popover width to `w-[min(92vw,360px)] sm:w-[400px]` for `375px` viewports.
+3. **`components/app/intelligence/AnalyticalKundliPanel.tsx`:** Memoized `handleInspect`, `handlePlanetClick`, and `handleHouseClick` with `useCallback` and passed stable React state setters (`setHoveredHouse`, `setHoveredPlanet`) into `chartOverlayProps` and `pairedOverlayProps` to avoid wasted canvas/inspector re-renders across lens and hover changes.
+4. **`components/app/intelligence/ChartIntelligenceWorkspace.tsx`:** Replaced the raw North/South buttons in the Birth Chart modal header with `<SlidingSegmentedControl size="sm" variant="oat-bar" />` and normalized panel retry button ink to `#3D3830`.
+5. **`ContextualAnalyticalInspector.tsx`, `ModificationLedgerView.tsx`, `CapacityIntegrityScatterplot.tsx`, `IntelligenceHeaderBar.tsx`:** Cleaned every remaining `#41372E` / `#4E4237` reference onto Warm Obsidian `#25221E` / `#2F2B26` / `#332E28` and eliminated all duplicated `tabular-nums tabular-nums` utility strings.
+6. **`localStorage` Safety Verification:** Verified all 5 CI keys (`cc_ci_chart_style_v1`, `cc_ci_font_size`, `cc_ci_workstation_mode`, `cc_ci_last_route_v1`, `cc_ci_workstation_state_v1` / `cc_ci_active_workspace_meta_v1` / workbench bookmarks) wrap both reads and writes in `try/catch` with strict schema/enum validation so blocked storage or corrupt JSON safely falls back to defaults.
+
+### 17.3 Final 16-Pillar Data Coverage Sign-Off (`P0 Before` → `P7 Complete`)
+
+| # | Pillar | Workspace Module(s) | Status | Verified Preservation & Upgrade Notes |
+|---|---|---|---|---|
+| 1 | `overview` | `OverviewWorkspace.tsx` | **PASS** | Split Warm Obsidian Observatory Anchor + interactive `AnalyticalKundliPanel` (`standard`), `RankedBenchmarkStrip` + Rahu/Ketu tray, `GovernanceLordshipMap`, `9×12 DiscreteHeatMatrix`, Balance Strip, `rankedDiscoveries`, Full Birth Chart switcher. |
+| 2 | `ascendant` | `AscendantIntelligenceWorkspace.tsx` | **PASS** | Warm Obsidian hero + 2×3 `At a Glance` bento, independent **8D AHI** radar (`MultiaxisRadarChart` + `VectorAxisStrip`), `AnalyticalKundliPanel` (`lordship-kendra`, **AHL08** House 1 `K·T (1×)`), `DualChannelComparator`, `Udaya/Chandra/Surya` triad (**AHL10** isolated), Lab `OAR-09`. |
+| 3 | `planets` | `PlanetaryIntelligenceWorkspace.tsx` | **PASS** | 9-Graha selector + Pin Compare (`max 3`), Saturn-only hero image, 2×3 bento glance, connected `SlidingSegmentedControl` tabs, **5D PHI** / **7D NCI** radars & horizontal bars, `CapacityIntegrityScatterplot`, 6-fold Shadbala, Avasthas, Master `AnalyticalDataGrid`, embedded `AnalyticalKundliPanel`, Lab `PHI_*`/`PAI_*`/`OAR-01..08`. |
+| 4 | `houses` | `HouseIntelligenceWorkspace.tsx` | **PASS** | Bidirectional `AnalyticalKundliPanel` (`house-strength`) synced to 12-house bento grid, 6-component `Bhavabala` Virupas, `SAV`, 3-Frame (`Whole-Sign`/`Sripati`/`KP Placidus`) comparator, 12-House `AnalyticalDataGrid`, Lab `HS_*` & `OAR-*`. |
+| 5 | `signs-nakshatras` | `SignsNakshatrasWorkspace.tsx` | **PASS** | 12-Sign Element/Modality/Purushartha Triplicities (`Dharma/Artha/Kama/Moksha`), Angularity/Hemisphere/Sect, deterministic 9-Tara `Navatara` cycle, 27-Nakshatra & Pada `AnalyticalDataGrid`, `0°–30°` Sandhi (`<1.50°`) & Gandanta (`3.33°`) boundary strip. |
+| 6 | `yogas` | `YogaDoshaWorkspace.tsx` | **PASS** | Master-detail bento + `AnalyticalDataGrid` synced to sticky `AnalyticalKundliPanel` (`yogas-doshas` + `D1`/`D1+D9`), qualification filters, 7D axes, `overlapExplorer.clusters`, Lab `YSI`/`OAR` pins; **I01 strict non-subtraction** intact. |
+| 7 | `doshas` | `YogaDoshaWorkspace.tsx` | **PASS** | Master-detail Dosha cards (`01 Original` vs `02 Residual`) synced to sticky `AnalyticalKundliPanel`, collapsible `Bhanga`/I05/I06 traces, full `ModificationLedgerView`, Lab `DS-D02` pins. |
+| 8 | `relational` | `StructuralRelationalWorkspace.tsx`, `DependencyFlowView.tsx` | **PASS** | 9×9 Planet `DiscreteHeatMatrix` (`All 9`/`Classical 7`), Graha Drishti ledger, D1/D9 Dispositor trees & Parivartana hubs, 9×12 Footprint & 12×12 `HIM`, synchronized `AnalyticalKundliPanel`. |
+| 9 | `functional` | `FunctionalIntelligenceWorkspace.tsx` | **PASS** | 9-Graha Functional Portfolio, `pdMatrix`, 5-tier K08 Pathway Trace (`DependencyFlowView`), optional D1 `AnalyticalKundliPanel`, Prerequisite Ledger, Competing Axes & `<BentoAccordion>` stress scenarios. |
+| 10 | `structural` | `StructuralRelationalWorkspace.tsx`, `GovernanceLordshipMap.tsx` | **PASS** | D1/D9 Herfindahl `DCI`, Dominant Planetary Cores (`DependencyFlowView`), Authority Concentration (`C = Σpᵢ²`), Emergent Patterns, Balance Strip, Criticality & Resilience records. |
+| 11 | `divisional` | `DivisionalIntelligenceWorkspace.tsx` | **PASS** | `CI Varga Convergence`, `Side-by-Side Vargas (D1–D60)`, `All 16 Charts (Shodashvarga)` views, paired `D1 ↔ D9/D10` `AnalyticalKundliPanel`, 9×D1–D16+ `DiscreteHeatMatrix`, multi-scheme Vimshopaka (Rahu/Ketu `N/A`), `CF05` ledger. |
+| 12 | `evidence` | `EvidenceReliabilityWorkspace.tsx` | **PASS** | Warm Obsidian epistemic metadata + proportional reconciliation/completeness bars, `CF01..CF14` & `CIR` ledger, `DualChannelComparator`, `ModificationLedgerView`, `Q07–Q08` Dependability, Boundary Sensitivity & cache lineage. |
+| 13 | `timing` | `TimingIntelligenceWorkspace.tsx`, `MultiClockSwimlane.tsx` | **PASS** | `T01–T03` `MD/AD/PD` stack, year-length convention selector, `MultiClockSwimlane` paired w/ `AnalyticalKundliPanel` (`timing-transit`), `Acquire Live Transits` + Gochar grid, `T04–T07` ELPR/MCCC/EPR/APR, `T08` Historical Anchor & immutable Prospective PAR ledger. |
+| 14 | `domains` | `LifeDomainsWorkspace.tsx` | **PASS** | `Wealth Matrix` modular bento composition (`image_6344df6d.png` layout only) w/ 9-Domain `SlidingSegmentedControl`, 6-tile authorized KPI strip, interactive `AnalyticalKundliPanel`, `DualChannelComparator`, `9×9` Orientation & Density matrices; zero invented domain scores. |
+| 15 | `workbench` | `AnalyticalWorkbenchWorkspace.tsx`, `WorkstationCanvas.tsx`, `PanelShellCard.tsx` | **PASS** | Side-by-side Planet/House compare (`max 3`), Multi-Lens Frame Grid, Cross-System, Frame & Birth-Time Sensitivity (`SlidingSegmentedControl` on all 5 switchers), Workstation multi-column canvas w/ North/South sync & `FloatingPopover` menus, up to 20 saved account workspaces. |
+| 16 | `lab` | `lab/ExperimentalModelSandboxView.tsx`, `lab/RefinementWorkbenchView.tsx`, `lab/LabComparisonColumn.tsx`, `lab/LabOarDiagnosticPin.tsx` | **PASS** | Strictly gated by `canUseLabMode`, dashed `#5D3A58`/`#F6EEF4` Admin Lab quarantine preserved, `PHI`/`AHI` probe controls, Rahu/Ketu `Canonical: null` isolation, `OAR-01..10`, Zero-vs-Null audits, offline `runLabProviderDiff()`. |
+| + | **Birth Chart & Chat Explorer** | `KundliChartCanvas.tsx`, `ChartViewer.tsx`, `BirthChartFullView.tsx`, `EmbeddedChartExplorer.tsx` | **PASS** | Full D1–D60, KP, Vimshottari, Jaimini, Ashtakavarga, Shadbala, Lal Kitab, PDF/JSON/TXT export + dual provenance disclosure strip + `PREVIEW_PRIYA_CHART_JSON` parity (`preview-prof-2`) + Chat `Birth Chart` tab w/ `10-Lens Analytical Kundli | Full Birth Chart (D1–D60)`. |
+
+### 17.4 Non-Regression Boundary & Build Verification
+- **Strict Boundary Verification:** Zero functional changes to Chat messaging/orchestration (`EmbeddedChartExplorer.tsx` only added an isolated Chart Intelligence sub-tab), Reports, Landing, Admin, standalone `ProfileManager.tsx`, standalone `ChartViewer.tsx` legacy behavior (aliases `KundliChartCanvas` with all new props optional), or backend astrological math/database schemas.
+- **TypeScript Verification (`npm run lint` / `tsc --noEmit` & `lint_applet`):** **PASSED** (0 errors).
+- **Production Bundle (`npm run build` / `vite build` & `compile_applet`):** **PASSED** cleanly.
+- **Live Browser / Runtime Viewport Disclosure:** Automated headless browser visual verification (`playwright` / `chromium`) is **not installed** in this sandbox environment (`npx --no-install playwright --version` unavailable), so live rendered screenshots at `375px` / `768px` / `1440px` were not executed. All responsive grid breakpoints, touch-target sizes (`min-h-[38px..44px]`), `FloatingPopover` clamping, `SlidingSegmentedControl` `ResizeObserver`, static hygiene scans, and compilation were verified statically in source.
+
+### 17.5 Architecture & Maintainer Handover Guide
+- **Design Tokens & CSS:** Never introduce `zoom:` or `transition-all` inside `.ci-workspace`; extend `components/app/intelligence/intelligenceDesignTokens.ts` (`CI_OBSIDIAN`, `CI_SURFACES`, `CI_SEMANTIC_PILLS`, `CI_BAR_TOKENS`) and keep numeric readouts on `.ci-num tabular-nums` inside `.ci-workspace` (`index.html`).
+- **Interactive Primitives:** Use `components/app/intelligence/ui/{SlidingSegmentedControl, TactileSwitch, FloatingPopover, BentoAccordion}` for all segmented tabs, toggles, popovers, and disclosures so keyboard navigation, Escape closure, reduced-motion handling, and viewport clamping remain automatic.
+- **Kundli & Birth Chart Shared Canvas:** `components/app/KundliChartCanvas.tsx` drives both standalone `ChartViewer.tsx` (without `overlay`) and CI `AnalyticalKundliPanel.tsx` (with `kundliOverlayAdapter.ts` 10-lens overlays). Always preserve backward compatibility for callers omitting `overlay`.
+- **Epistemic Non-Negotiables:** Maintain `DEV08` + `DEV09` invariants (`compositeAuthorized: false`, **I01 non-subtraction**, **AHL08** House 1 `1×` deduplication, **AHL10** triad non-averaging, Rahu/Ketu `null` Shadbala/BAV isolation, and Admin Lab `#5D3A58` quarantine).
 

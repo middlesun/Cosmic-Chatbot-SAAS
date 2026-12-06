@@ -180,15 +180,15 @@ const ModificationLedgerView: React.FC<ModificationLedgerViewProps> = ({
               {/* 01 Original Condition */}
               <div className="rounded-xl border border-dashed border-[#C47C6E]/55 bg-[#F7F4EE] p-3.5 flex flex-col gap-1.5">
                 <div className="flex items-center justify-between gap-1 text-[10.5px] font-semibold uppercase tracking-wider text-[#716B60]">
-                  <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[#A65349]">
+                  <span className="ci-num tabular-nums text-[#9E4438]">
                     {stepLabels[0].num}
                   </span>
                   {!compact && <ArrowRight className="hidden lg:block h-3 w-3 text-[#C9C3B8]" />}
                 </div>
-                <p className="text-[12px] font-semibold text-[#302E29] leading-snug">
+                <p className="text-[12px] font-semibold text-[#3D3830] leading-snug">
                   {stepLabels[0].label}
                 </p>
-                <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[11.5px] font-medium text-[#A65349] capitalize">
+                <p className="ci-num tabular-nums text-[11.5px] font-medium text-[#9E4438] capitalize">
                   {entry.originalCondition.numericValue != null
                     ? `${Math.round(entry.originalCondition.numericValue * 100)}% · `
                     : ''}
@@ -211,8 +211,8 @@ const ModificationLedgerView: React.FC<ModificationLedgerViewProps> = ({
               >
                 <div className="flex items-center justify-between gap-1 text-[10.5px] font-semibold uppercase tracking-wider text-[#716B60]">
                   <span
-                    className={`font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums ${
-                      step2Applied ? 'text-[#477D64]' : 'text-[#716B60]'
+                    className={`ci-num tabular-nums ${
+                      step2Applied ? 'text-[#2D6A4F]' : 'text-[#8B8275]'
                     }`}
                   >
                     {stepLabels[1].num}
@@ -255,8 +255,8 @@ const ModificationLedgerView: React.FC<ModificationLedgerViewProps> = ({
               >
                 <div className="flex items-center justify-between gap-1 text-[10.5px] font-semibold uppercase tracking-wider text-[#716B60]">
                   <span
-                    className={`font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums ${
-                      step3Applied ? 'text-[#B99A53]' : 'text-[#716B60]'
+                    className={`ci-num tabular-nums ${
+                      step3Applied ? 'text-[#B8965A]' : 'text-[#8B8275]'
                     }`}
                   >
                     {stepLabels[2].num}
@@ -290,7 +290,7 @@ const ModificationLedgerView: React.FC<ModificationLedgerViewProps> = ({
               {/* 04 Remaining Constraints */}
               <div className="rounded-xl border border-[#DED6C8] bg-[#F7F4EE] p-3.5 flex flex-col gap-1.5">
                 <div className="flex items-center justify-between gap-1 text-[10.5px] font-semibold uppercase tracking-wider text-[#716B60]">
-                  <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[#C47C6E]">
+                  <span className="ci-num tabular-nums text-[#9E4438]">
                     {stepLabels[3].num}
                   </span>
                   {!compact && <ArrowRight className="hidden lg:block h-3 w-3 text-[#C9C3B8]" />}
@@ -316,13 +316,13 @@ const ModificationLedgerView: React.FC<ModificationLedgerViewProps> = ({
               <div
                 className={`rounded-xl border p-3.5 flex flex-col gap-1.5 ${
                   isObservatoryResidual
-                    ? 'border-[#4E4237] bg-[#41372E] text-[#F4EFE6]'
+                    ? 'border-[#332E28] bg-[#25221E] text-[#F4EFE6]'
                     : `bg-[#FDFBF7] ${mechTone.border}`
                 }`}
               >
                 <div className="flex items-center justify-between gap-1 text-[10.5px] font-semibold uppercase tracking-wider">
                   <span
-                    className={`font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums ${
+                    className={`ci-num tabular-nums ${
                       isObservatoryResidual ? 'text-[#B8965A]' : mechTone.cls
                     }`}
                   >
@@ -331,13 +331,13 @@ const ModificationLedgerView: React.FC<ModificationLedgerViewProps> = ({
                 </div>
                 <p
                   className={`text-[12px] font-semibold leading-snug ${
-                    isObservatoryResidual ? 'text-[#F4EFE6]' : 'text-[#302E29]'
+                    isObservatoryResidual ? 'text-[#F4EFE6]' : 'text-[#3D3830]'
                   }`}
                 >
                   {stepLabels[4].label}
                 </p>
                 <p
-                  className={`font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[11.5px] font-semibold capitalize ${
+                  className={`ci-num tabular-nums text-[11.5px] font-semibold capitalize ${
                     isObservatoryResidual ? 'text-[#B8965A]' : mechTone.cls
                   }`}
                 >

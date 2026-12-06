@@ -9,17 +9,21 @@ import {
   ShieldCheck,
   X,
 } from 'lucide-react';
+import AnalyticalKundliPanel from '../AnalyticalKundliPanel';
 import AvailabilityStateBadge, { AvailabilityStateBanner } from '../AvailabilityStateBadge';
 import DiscreteHeatMatrix, { type HeatMatrixCell } from '../DiscreteHeatMatrix';
 import DualChannelComparator from '../DualChannelComparator';
 import { useIntelligence } from '../IntelligenceContext';
 import { LifeDomainMatrixArchetype } from '../PageArchetypeShells';
 import { humanizeCopyText } from '../humanizeIntelligence';
+import { CI_OBSIDIAN, CI_SEMANTIC_PILLS } from '../intelligenceDesignTokens';
 import type {
   ChartIntelligencePillarId,
   ChartIntelligenceViewId,
   IntelligenceViewDef,
 } from '../intelligenceTypes';
+import { BentoAccordion } from '../ui/BentoAccordion';
+import { SlidingSegmentedControl } from '../ui/SlidingSegmentedControl';
 import {
   asArr,
   asNum,
@@ -106,6 +110,20 @@ const LENS_TO_DOMAIN_ID: Readonly<Record<string, string>> = {
   creativity: 'creativity',
   social_influence: 'social_influence',
 };
+
+function domainStatusPillTone(status: string): string {
+  const s = status.toLowerCase();
+  if (s.includes('support') || s.includes('strong') || s.includes('active') || s.includes('high')) {
+    return CI_SEMANTIC_PILLS.supportive;
+  }
+  if (s.includes('blocked') || s.includes('strained') || s.includes('constrained')) {
+    return CI_SEMANTIC_PILLS.constrained;
+  }
+  if (s.includes('mixed') || s.includes('effort') || s.includes('moderate') || s.includes('conditional')) {
+    return CI_SEMANTIC_PILLS.mixed;
+  }
+  return CI_SEMANTIC_PILLS.neutral;
+}
 
 export const LifeDomainsWorkspace: React.FC<LifeDomainsWorkspaceProps> = ({
   destination,
@@ -312,6 +330,17 @@ export const LifeDomainsWorkspace: React.FC<LifeDomainsWorkspaceProps> = ({
     return { rows, cols, cells };
   }, [isLabMode, orderedDomains]);
 
+  const domainSegmentItems = useMemo(
+    () => [
+      { id: 'all', label: 'All 9 Overview', badge: orderedDomains.length },
+      ...orderedDomains.map((d) => ({
+        id: String(d.domainId),
+        label: String(d.title || humanize(d.domainId)),
+      })),
+    ],
+    [orderedDomains]
+  );
+
   const renderFocusedDomainTearsheet = (dom: AnyRec) => {
     const id = String(dom.domainId || '');
     const sup = asArr<string>(dom.supportingArchitectureRefs);
@@ -325,67 +354,66 @@ export const LifeDomainsWorkspace: React.FC<LifeDomainsWorkspaceProps> = ({
     const primaryHouses = DOMAIN_PRIMARY_HOUSES[id] || [];
 
     return (
-      <section className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] overflow-hidden space-y-5 pb-5">
-        {/* Level-1 Charcoal Observatory Tearsheet Header */}
-        <div className="bg-gradient-to-br from-[#41372E] to-[#4E4237] p-5 sm:p-6 text-[#F4EFE6] space-y-3">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div className="space-y-1 min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-                <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10.5px] uppercase tracking-wider text-[#B8965A]">
-                  {isLabMode ? 'K08 Domain Tearsheet' : 'Life Domain Tearsheet'} · {humanize(id)}
-                </span>
-                <span className="text-[11px] font-medium text-[#82A58A]">
-                  ✓ Natal Non-Creation Guard
-                </span>
+      <section className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-4 sm:p-5 space-y-5">
+        {/* Wealth-Matrix Inspired Modular Bento Header: Left Warm Obsidian Hero + Right Authorized KPI Grid */}
+        <div className="grid grid-cols-1 xl:grid-cols-[1.05fr_1.15fr] gap-4 items-stretch">
+          {/* Left Warm Obsidian Domain Hero */}
+          <div
+            className={`rounded-2xl ${CI_OBSIDIAN.gradientCls} border border-[#3D3830]/20 p-5 text-[#F4EFE6] flex flex-col justify-between gap-4`}
+          >
+            <div className="space-y-2.5">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div className="space-y-1 min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                    <span className="ci-num tabular-nums text-[10.5px] font-semibold uppercase tracking-[0.09em] text-[#B8965A]">
+                      {isLabMode ? 'K08 Domain Tearsheet' : 'Life Domain Tearsheet'} · {humanize(id)}
+                    </span>
+                    <span className="text-[11px] font-medium text-[#82A58A]">
+                      ✓ Natal Non-Creation Guard
+                    </span>
+                  </div>
+                  <h2 className="ci-serif-display text-2xl sm:text-3xl font-semibold tracking-tight text-[#F4EFE6]">
+                    {String(dom.title)}
+                  </h2>
+                  <p className="text-xs text-[#F4EFE6]/78 leading-relaxed">
+                    {humanizeCopyText(
+                      String(dom.subtitle || DOMAIN_LENS_SUBTITLES[id] || ''),
+                      isLabMode
+                    )}
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => onInspectEntity(String(dom.entityRef))}
+                    className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-[#B8965A]/55 bg-[#332E28] px-3 py-1.5 text-xs font-medium text-[#F4EFE6] hover:border-[#B8965A] cursor-pointer whitespace-nowrap"
+                  >
+                    <span>Inspect Lineage</span>
+                    <ArrowUpRight className="h-3.5 w-3.5 text-[#B8965A]" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleSelectDomain(null)}
+                    className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-[#F4EFE6]/20 bg-[#FAF7F2]/[0.06] px-2.5 py-1.5 text-xs text-[#F4EFE6]/85 hover:text-[#F4EFE6] cursor-pointer"
+                    aria-label="Close domain tearsheet"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                    <span>All 9</span>
+                  </button>
+                </div>
               </div>
-              <h2 className="ci-display text-2xl sm:text-3xl font-semibold tracking-tight text-[#F4EFE6]">
-                {String(dom.title)}
-              </h2>
-              <p className="text-xs text-[#F4EFE6]/78 leading-relaxed">
-                {humanizeCopyText(
-                  String(dom.subtitle || DOMAIN_LENS_SUBTITLES[id] || ''),
-                  isLabMode
-                )}
-              </p>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={() => onInspectEntity(String(dom.entityRef))}
-                className="inline-flex min-h-[38px] items-center gap-1 rounded-xl border border-[#B8965A]/60 bg-[#B8965A]/15 px-3 py-1.5 text-xs font-medium text-[#F4EFE6] hover:bg-[#B8965A]/25 cursor-pointer whitespace-nowrap"
-              >
-                <span>Inspect Lineage</span>
-                <ArrowUpRight className="h-3.5 w-3.5 text-[#B8965A]" />
-              </button>
-              <button
-                type="button"
-                onClick={() => handleSelectDomain(null)}
-                className="inline-flex min-h-[38px] items-center gap-1 rounded-xl border border-[#F4EFE6]/20 bg-[#FAF7F2]/[0.06] px-2.5 py-1.5 text-xs text-[#F4EFE6]/85 hover:text-[#F4EFE6] cursor-pointer"
-                aria-label="Close domain tearsheet"
-              >
-                <X className="h-3.5 w-3.5" />
-                <span>All 9</span>
-              </button>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-[#F4EFE6]/12 text-[11px]">
-            <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums rounded-lg border border-[#F4EFE6]/15 bg-[#FAF7F2]/[0.06] px-2.5 py-1 text-[#F4EFE6]">
-              Natal: {humanize(dom.natalDeliverabilityStatus)}
-            </span>
-            <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums rounded-lg border border-[#F4EFE6]/15 bg-[#FAF7F2]/[0.06] px-2.5 py-1 text-[#B8965A]">
-              Snapshot: {humanize(temp.dynamicTemporalQualification)}
-            </span>
             {primaryHouses.length > 0 && (
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-[#F4EFE6]/60">Primary Houses:</span>
+              <div className="flex flex-wrap items-center gap-1.5 pt-3 border-t border-[#F4EFE6]/12 text-[11px]">
+                <span className="text-[#F4EFE6]/65 mr-1">Primary Houses:</span>
                 {primaryHouses.map((h) => (
                   <button
                     key={h}
                     type="button"
                     onClick={() => onInspectEntity(`house:${h}`)}
-                    className="min-h-[30px] rounded-md border border-[#F4EFE6]/20 bg-[#FAF7F2]/[0.08] px-2 py-0.5 font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[10.5px] font-medium text-[#F4EFE6] hover:border-[#B8965A] cursor-pointer"
+                    className="min-h-[30px] rounded-lg border border-[#F4EFE6]/18 bg-[#332E28] px-2.5 py-0.5 ci-num tabular-nums text-[11px] font-medium text-[#F4EFE6] hover:border-[#B8965A] cursor-pointer"
                   >
                     H{h}
                   </button>
@@ -393,208 +421,307 @@ export const LifeDomainsWorkspace: React.FC<LifeDomainsWorkspaceProps> = ({
               </div>
             )}
           </div>
-        </div>
 
-        <div className="px-5 sm:px-6 space-y-5">
-          {/* Uncollapsed Dual Channel Comparator */}
-          <DualChannelComparator
-            mode="support_constraint"
-            isLabMode={isLabMode}
-            title={
-              isLabMode
-                ? 'Natal Supporting (D_S) vs. Constraining (D_C) Architecture'
-                : 'Supporting Pathways vs. Constraining Pressures (Uncollapsed)'
-            }
-            supportLabel={isLabMode ? 'Supporting Pathways (D_S)' : 'Supporting Pathways'}
-            supportValue={sup.length}
-            supportSummary={humanizeCopyText(sup.join(' · ') || 'Baseline neutral', isLabMode)}
-            constraintLabel={isLabMode ? 'Constraining Pressures (D_C)' : 'Constraining Pressures'}
-            constraintValue={con.length}
-            constraintSummary={humanizeCopyText(
-              con.join(' · ') || 'No primary structural blockers',
-              isLabMode
-            )}
-            maxValue={Math.max(3, sup.length, con.length)}
-            prerequisites={crit.map(cleanRef)}
-          />
-
-          {/* Subfunctions Breakdown */}
-          <div className="space-y-2.5">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DED6C8] pb-2">
-              <h3 className="ci-display text-[17px] font-semibold text-[#302E29]">
-                Domain Subfunction Breakdown
-              </h3>
-              <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[11px] text-[#716B60]">
-                {subfns.length} {subfns.length === 1 ? 'Subfunction' : 'Subfunctions'}
+          {/* Right 6-Tile Authorized Summary Grid (Zero Synthetic Scores) */}
+          <div className="rounded-2xl border border-[#DED6C8] bg-[#FAF7F2] p-4 flex flex-col justify-between gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[10.5px] font-semibold uppercase tracking-[0.09em] text-[#8B8275]">
+                Domain Summary · Uncollapsed Channels
+              </span>
+              <span className="ci-num tabular-nums text-[11px] text-[#8B8275]">
+                {String(data.referenceDateIso || 'Natal Baseline')}
               </span>
             </div>
-            {subfns.length === 0 ? (
-              <p className="text-xs text-[#716B60]">
-                Subfunction granularity summarized under primary domain pathways above.
-              </p>
-            ) : (
-              <div className="divide-y divide-[#DED6C8] border-b border-[#DED6C8]">
-                {subfns.map((sf, idx) => {
-                  const houses = asArr<number>(sf.primaryHouses);
-                  return (
-                    <div
-                      key={String(sf.subfunctionId || idx)}
-                      className="py-3.5 grid grid-cols-1 md:grid-cols-12 gap-3 text-xs"
-                    >
-                      <div className="md:col-span-5 space-y-1">
-                        <p className="font-semibold text-[#302E29] text-sm leading-snug">
-                          {String(sf.label)}
-                        </p>
-                        <p className="text-[11px] text-[#716B60] capitalize">
-                          Possibility: {humanize(sf.possibilitySupport)} · Delivery:{' '}
-                          {humanize(sf.deliverabilityStatus)}
-                        </p>
-                        {houses.length > 0 && (
-                          <div className="flex flex-wrap gap-1 pt-0.5">
-                            {houses.map((h) => (
-                              <button
-                                key={h}
-                                type="button"
-                                onClick={() => onInspectEntity(`house:${h}`)}
-                                className="min-h-[28px] rounded-md border border-[#DED6C8] bg-[#FAF7F2] px-2 py-0.5 font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[10px] font-medium text-[#302E29] hover:border-[#B8965A] cursor-pointer"
-                              >
-                                H{h}
-                              </button>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                      <div className="md:col-span-7 space-y-1.5 text-[11.5px]">
-                        <p className="text-[#477D64]">
-                          <span className="font-semibold">+ Support:</span>{' '}
-                          {humanizeCopyText(
-                            String(sf.supportChannelSummary || 'Structural support baseline'),
-                            isLabMode
-                          )}
-                        </p>
-                        <p className="text-[#A65349]">
-                          <span className="font-semibold">− Constraint:</span>{' '}
-                          {humanizeCopyText(
-                            String(sf.constraintChannelSummary || 'No acute friction noted'),
-                            isLabMode
-                          )}
-                        </p>
-                      </div>
-                    </div>
-                  );
-                })}
+
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+              <div className="rounded-xl border border-[#DED6C8] bg-[#FDFBF7] px-3 py-2.5 space-y-1">
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-[#8B8275]">
+                  Natal Delivery
+                </p>
+                <p className="text-xs font-semibold text-[#3D3830] capitalize leading-snug">
+                  {humanize(dom.natalDeliverabilityStatus)}
+                </p>
               </div>
-            )}
-          </div>
 
-          {/* Architecture & Critical Carriers Hairline Ledger */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-            <div className="rounded-2xl border border-[#DED6C8] bg-[#FAF7F2] p-4 space-y-2">
-              <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10.5px] uppercase tracking-wider text-[#477D64]">
-                Supporting Architecture ({sup.length})
-              </p>
-              <ul className="space-y-1 text-[#302E29]">
-                {sup.length > 0 ? (
-                  sup.map((s, i) => (
-                    <li key={i} className="flex items-start gap-1.5">
-                      <span className="text-[#477D64]">+</span>
-                      <span>{humanizeCopyText(s, isLabMode)}</span>
-                    </li>
-                  ))
-                ) : (
-                  <li className="text-[#716B60]">Baseline neutral architectural backing.</li>
-                )}
-              </ul>
-            </div>
-
-            <div className="rounded-2xl border border-[#DED6C8] bg-[#FAF7F2] p-4 space-y-2">
-              <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10.5px] uppercase tracking-wider text-[#A65349]">
-                Constraining Pressures ({con.length})
-              </p>
-              <ul className="space-y-1 text-[#302E29]">
-                {con.length > 0 ? (
-                  con.map((c, i) => (
-                    <li key={i} className="flex items-start gap-1.5">
-                      <span className="text-[#A65349]">−</span>
-                      <span>{humanizeCopyText(c, isLabMode)}</span>
-                    </li>
-                  ))
-                ) : (
-                  <li className="text-[#716B60]">No primary constraining blockers flagged.</li>
-                )}
-              </ul>
-            </div>
-          </div>
-
-          {/* Temporal Activation Pulse & Analytical Trace */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
-            <div className="rounded-2xl bg-gradient-to-br from-[#41372E] to-[#4E4237] p-4 text-[#F4EFE6] space-y-2.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[10.5px] font-semibold uppercase tracking-wider text-[#B8965A] min-w-0 flex-1">
-                  Temporal Activation Pulse · {String(data.referenceDateIso || '')}
-                </span>
-                <span className="text-[11px] capitalize text-[#F4EFE6]/80 whitespace-nowrap shrink-0">
+              <div className="rounded-xl border border-[#DED6C8] bg-[#FDFBF7] px-3 py-2.5 space-y-1">
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-[#8B8275]">
+                  Timing Pulse
+                </p>
+                <p className="text-xs font-semibold text-[#8B6D34] capitalize leading-snug">
                   {humanize(temp.dynamicTemporalQualification)}
-                </span>
-              </div>
-              <div className="space-y-1.5 text-[11.5px]">
-                <p className="text-[#82A58A]">
-                  ✓ Support Signals: {activeSup.join(' · ') || 'Baseline dormant'}
                 </p>
-                <p className="text-[#E5988B]">
-                  − Constraint Signals: {activeCon.join(' · ') || 'No acute temporal strain'}
-                </p>
-                {activeTransits.length > 0 && (
-                  <p className="text-[#F4EFE6]/75">Transits: {activeTransits.join(' · ')}</p>
-                )}
               </div>
-            </div>
 
-            <div className="rounded-2xl border border-[#DED6C8] bg-[#FAF7F2] p-4 space-y-2">
-              <p className="font-semibold text-[#302E29]">Step-by-Step Analytical Trace</p>
-              <ol className="space-y-1.5 text-[11.5px] text-[#5C5449]">
-                <li>
-                  <strong className="text-[#302E29]">1. Natal Resilience:</strong>{' '}
-                  {humanizeCopyText(
-                    String(
-                      dom.structuralResilienceNote ||
-                        'Evaluated independently of active timing.'
-                    ),
-                    isLabMode
-                  )}
-                </li>
-                <li>
-                  <strong className="text-[#302E29]">2. Critical Carriers:</strong>{' '}
-                  {crit.length > 0 ? (
-                    <span className="inline-flex flex-wrap gap-1.5">
-                      {crit.map((c) => (
-                        <button
-                          key={c}
-                          type="button"
-                          onClick={() => onInspectEntity(normalizeEntityRef(c))}
-                          className="underline decoration-[#B8965A]/70 hover:text-[#302E29] cursor-pointer"
-                        >
-                          {cleanRef(c)}
-                        </button>
-                      ))}
-                    </span>
-                  ) : (
-                    'Distributed across primary house lords'
-                  )}
-                </li>
-                <li>
-                  <strong className="text-[#302E29]">3. Constitutional Health Lens:</strong>{' '}
-                  <button
-                    type="button"
-                    onClick={() => onNavigateView('ascendant', 'ascendant-health')}
-                    className="underline decoration-[#B8965A]/70 text-[#8B6B35] hover:text-[#302E29] cursor-pointer"
-                  >
-                    Open Ascendant &amp; Vitality Cross-Link (H1 / H6 / H8 / Surya) →
-                  </button>
-                </li>
-              </ol>
+              <div className="rounded-xl border border-[#DED6C8] bg-[#FDFBF7] px-3 py-2.5 space-y-1">
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-[#8B8275]">
+                  + Supporting
+                </p>
+                <p className="ci-num tabular-nums text-base font-semibold text-[#2D6A4F]">
+                  {sup.length} <span className="text-[11px] font-normal text-[#5C5449]">paths</span>
+                </p>
+              </div>
+
+              <div className="rounded-xl border border-[#DED6C8] bg-[#FDFBF7] px-3 py-2.5 space-y-1">
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-[#8B8275]">
+                  − Constraining
+                </p>
+                <p className="ci-num tabular-nums text-base font-semibold text-[#9E4438]">
+                  {con.length} <span className="text-[11px] font-normal text-[#5C5449]">pressures</span>
+                </p>
+              </div>
+
+              <div className="rounded-xl border border-[#DED6C8] bg-[#FDFBF7] px-3 py-2.5 space-y-1">
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-[#8B8275]">
+                  Subfunctions
+                </p>
+                <p className="ci-num tabular-nums text-base font-semibold text-[#3D3830]">
+                  {subfns.length} <span className="text-[11px] font-normal text-[#5C5449]">tracks</span>
+                </p>
+              </div>
+
+              <div className="rounded-xl border border-[#DED6C8] bg-[#FDFBF7] px-3 py-2.5 space-y-1">
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-[#8B8275]">
+                  Key Houses
+                </p>
+                <p className="ci-num tabular-nums text-xs font-semibold text-[#3D3830] leading-snug">
+                  {primaryHouses.length > 0 ? primaryHouses.map((h) => `H${h}`).join(' · ') : '—'}
+                </p>
+              </div>
             </div>
           </div>
+        </div>
+
+        {/* Middle Bento Row: Analytical Kundli Key House Lens + Uncollapsed Dual Channel Comparator & Architecture */}
+        <div className="grid grid-cols-1 xl:grid-cols-[minmax(320px,0.95fr)_1.05fr] gap-4 items-start">
+          <AnalyticalKundliPanel
+            initialLens="house-strength"
+            allowedLenses={['house-strength', 'lordship-kendra', 'standard']}
+            defaultSelectedHouse={primaryHouses[0] ?? 1}
+            compact
+            title={`${String(dom.title)} — Key House Lens`}
+            onInspectEntity={onInspectEntity}
+          />
+
+          <div className="space-y-4">
+            <DualChannelComparator
+              mode="support_constraint"
+              isLabMode={isLabMode}
+              title={
+                isLabMode
+                  ? 'Natal Supporting (D_S) vs. Constraining (D_C) Architecture'
+                  : 'Supporting Pathways vs. Constraining Pressures (Uncollapsed)'
+              }
+              supportLabel={isLabMode ? 'Supporting Pathways (D_S)' : 'Supporting Pathways'}
+              supportValue={sup.length}
+              supportSummary={humanizeCopyText(sup.join(' · ') || 'Baseline neutral', isLabMode)}
+              constraintLabel={isLabMode ? 'Constraining Pressures (D_C)' : 'Constraining Pressures'}
+              constraintValue={con.length}
+              constraintSummary={humanizeCopyText(
+                con.join(' · ') || 'No primary structural blockers',
+                isLabMode
+              )}
+              maxValue={Math.max(3, sup.length, con.length)}
+              prerequisites={crit.map(cleanRef)}
+            />
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 text-xs">
+              <div className="rounded-2xl border border-[#DED6C8] bg-[#FAF7F2] p-4 space-y-2">
+                <p className="ci-num tabular-nums text-[10.5px] font-semibold uppercase tracking-wider text-[#2D6A4F]">
+                  Supporting Architecture ({sup.length})
+                </p>
+                <ul className="space-y-1.5 text-[#3D3830]">
+                  {sup.length > 0 ? (
+                    sup.map((s, i) => (
+                      <li key={i} className="flex items-start gap-1.5">
+                        <span className="text-[#2D6A4F] font-semibold">+</span>
+                        <span>{humanizeCopyText(s, isLabMode)}</span>
+                      </li>
+                    ))
+                  ) : (
+                    <li className="text-[#8B8275]">Baseline neutral architectural backing.</li>
+                  )}
+                </ul>
+              </div>
+
+              <div className="rounded-2xl border border-[#DED6C8] bg-[#FAF7F2] p-4 space-y-2">
+                <p className="ci-num tabular-nums text-[10.5px] font-semibold uppercase tracking-wider text-[#9E4438]">
+                  Constraining Pressures ({con.length})
+                </p>
+                <ul className="space-y-1.5 text-[#3D3830]">
+                  {con.length > 0 ? (
+                    con.map((c, i) => (
+                      <li key={i} className="flex items-start gap-1.5">
+                        <span className="text-[#9E4438] font-semibold">−</span>
+                        <span>{humanizeCopyText(c, isLabMode)}</span>
+                      </li>
+                    ))
+                  ) : (
+                    <li className="text-[#8B8275]">No primary constraining blockers flagged.</li>
+                  )}
+                </ul>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Subfunctions Breakdown */}
+        <div className="rounded-2xl border border-[#DED6C8] bg-[#FAF7F2] p-4 sm:p-5 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DED6C8] pb-2">
+            <h3 className="ci-display text-[17px] font-semibold text-[#3D3830]">
+              Domain Subfunction Breakdown
+            </h3>
+            <span className="ci-num tabular-nums text-[11px] font-medium text-[#8B8275]">
+              {subfns.length} {subfns.length === 1 ? 'Subfunction' : 'Subfunctions'}
+            </span>
+          </div>
+          {subfns.length === 0 ? (
+            <p className="text-xs text-[#8B8275]">
+              Subfunction granularity summarized under primary domain pathways above.
+            </p>
+          ) : (
+            <div className="divide-y divide-[#DED6C8]">
+              {subfns.map((sf, idx) => {
+                const houses = asArr<number>(sf.primaryHouses);
+                return (
+                  <div
+                    key={String(sf.subfunctionId || idx)}
+                    className="py-3.5 first:pt-1.5 last:pb-1 grid grid-cols-1 md:grid-cols-12 gap-3 text-xs"
+                  >
+                    <div className="md:col-span-5 space-y-1.5">
+                      <p className="font-semibold text-[#3D3830] text-sm leading-snug">
+                        {String(sf.label)}
+                      </p>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span
+                          className={`inline-flex items-center rounded-md px-2 py-0.5 text-[10px] font-medium capitalize ${domainStatusPillTone(
+                            String(sf.deliverabilityStatus || '')
+                          )}`}
+                        >
+                          {humanize(sf.deliverabilityStatus)}
+                        </span>
+                        <span className="text-[11px] text-[#8B8275] capitalize">
+                          Possibility: {humanize(sf.possibilitySupport)}
+                        </span>
+                      </div>
+                      {houses.length > 0 && (
+                        <div className="flex flex-wrap gap-1 pt-0.5">
+                          {houses.map((h) => (
+                            <button
+                              key={h}
+                              type="button"
+                              onClick={() => onInspectEntity(`house:${h}`)}
+                              className="min-h-[28px] rounded-md border border-[#DED6C8] bg-[#FDFBF7] px-2 py-0.5 ci-num tabular-nums text-[10px] font-medium text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
+                            >
+                              H{h}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                    <div className="md:col-span-7 space-y-1.5 text-[11.5px]">
+                      <p className="text-[#2D6A4F]">
+                        <span className="font-semibold">+ Support:</span>{' '}
+                        {humanizeCopyText(
+                          String(sf.supportChannelSummary || 'Structural support baseline'),
+                          isLabMode
+                        )}
+                      </p>
+                      <p className="text-[#9E4438]">
+                        <span className="font-semibold">− Constraint:</span>{' '}
+                        {humanizeCopyText(
+                          String(sf.constraintChannelSummary || 'No acute friction noted'),
+                          isLabMode
+                        )}
+                      </p>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {/* Bottom Bento Row: Warm Obsidian Temporal Activation Pulse + Collapsible Step-by-Step Analytical Trace */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start text-xs">
+          <div
+            className={`rounded-2xl ${CI_OBSIDIAN.gradientCls} border border-[#3D3830]/20 p-4 sm:p-5 text-[#F4EFE6] space-y-2.5`}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="ci-num tabular-nums text-[10.5px] font-semibold uppercase tracking-wider text-[#B8965A] min-w-0 flex-1">
+                Temporal Activation Pulse · {String(data.referenceDateIso || 'Natal Baseline')}
+              </span>
+              <span className="text-[11px] capitalize text-[#F4EFE6]/80 whitespace-nowrap shrink-0">
+                {humanize(temp.dynamicTemporalQualification)}
+              </span>
+            </div>
+            <div className="space-y-1.5 text-[11.5px]">
+              <p className="text-[#82A58A]">
+                ✓ Support Signals: {activeSup.join(' · ') || 'Baseline dormant'}
+              </p>
+              <p className="text-[#E5988B]">
+                − Constraint Signals: {activeCon.join(' · ') || 'No acute temporal strain'}
+              </p>
+              {activeTransits.length > 0 && (
+                <p className="text-[#F4EFE6]/78">Transits: {activeTransits.join(' · ')}</p>
+              )}
+            </div>
+          </div>
+
+          <BentoAccordion
+            title="Step-by-Step Analytical Trace"
+            subtitle="Natal resilience, critical carriers & constitutional cross-link"
+            icon={Compass}
+            defaultOpen
+            badge={
+              crit.length > 0 ? (
+                <span className="ci-num tabular-nums rounded-md bg-[#F1ECE3] px-2 py-0.5 text-[10px] font-semibold text-[#5C5449]">
+                  {crit.length} carriers
+                </span>
+              ) : undefined
+            }
+          >
+            <ol className="space-y-2 text-[11.5px] text-[#5C5449]">
+              <li>
+                <strong className="text-[#3D3830]">1. Natal Resilience:</strong>{' '}
+                {humanizeCopyText(
+                  String(
+                    dom.structuralResilienceNote ||
+                      'Evaluated independently of active timing.'
+                  ),
+                  isLabMode
+                )}
+              </li>
+              <li>
+                <strong className="text-[#3D3830]">2. Critical Carriers:</strong>{' '}
+                {crit.length > 0 ? (
+                  <span className="inline-flex flex-wrap gap-1.5">
+                    {crit.map((c) => (
+                      <button
+                        key={c}
+                        type="button"
+                        onClick={() => onInspectEntity(normalizeEntityRef(c))}
+                        className="underline decoration-[#B8965A]/70 hover:text-[#3D3830] cursor-pointer"
+                      >
+                        {cleanRef(c)}
+                      </button>
+                    ))}
+                  </span>
+                ) : (
+                  'Distributed across primary house lords'
+                )}
+              </li>
+              <li>
+                <strong className="text-[#3D3830]">3. Constitutional Health Lens:</strong>{' '}
+                <button
+                  type="button"
+                  onClick={() => onNavigateView('ascendant', 'ascendant-health')}
+                  className="underline decoration-[#B8965A]/70 text-[#8B6D34] hover:text-[#3D3830] cursor-pointer"
+                >
+                  Open Ascendant &amp; Vitality Cross-Link (H1 / H6 / H8 / Surya) →
+                </button>
+              </li>
+            </ol>
+          </BentoAccordion>
         </div>
       </section>
     );
@@ -608,16 +735,18 @@ export const LifeDomainsWorkspace: React.FC<LifeDomainsWorkspaceProps> = ({
         onNavigateView={onNavigateView}
       />
 
-      {/* Level-1 Charcoal Observatory Anchor Header */}
-      <section className="rounded-3xl border border-[#4E4237] bg-gradient-to-br from-[#41372E] to-[#4E4237] p-4 sm:p-5 text-[#F4EFE6] space-y-3">
+      {/* Warm Obsidian Anchor Header */}
+      <section
+        className={`rounded-3xl border border-[#3D3830]/20 ${CI_OBSIDIAN.gradientCls} p-4 sm:p-5 text-[#F4EFE6] space-y-3`}
+      >
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="space-y-1 min-w-0 flex-1">
-            <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10.5px] uppercase tracking-wider text-[#B8965A]">
+            <p className="ci-num tabular-nums text-[10.5px] font-semibold uppercase tracking-[0.09em] text-[#B8965A]">
               {isLabMode
                 ? 'K08 Canonical Life Domains Matrix'
                 : 'Life Domains · Supporting vs. Constraining'}
             </p>
-            <h2 className="ci-display text-xl sm:text-2xl font-semibold tracking-tight text-[#F4EFE6]">
+            <h2 className="ci-serif-display text-xl sm:text-2xl font-semibold tracking-tight text-[#F4EFE6]">
               All Nine Life Domains — Uncollapsed Dual Channels
             </h2>
             <p className="text-xs text-[#F4EFE6]/78 leading-relaxed max-w-3xl">
@@ -626,13 +755,13 @@ export const LifeDomainsWorkspace: React.FC<LifeDomainsWorkspaceProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums rounded-xl border border-[#F4EFE6]/15 bg-[#FAF7F2]/[0.06] px-3 py-1.5 text-xs text-[#F4EFE6]">
+            <span className="ci-num tabular-nums rounded-xl border border-[#F4EFE6]/15 bg-[#332E28] px-3 py-1.5 text-xs text-[#F4EFE6]">
               {orderedDomains.length} / 9 K08 Domains
             </span>
             <button
               type="button"
               onClick={() => onNavigateView('ascendant', 'ascendant-health')}
-              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#B8965A]/60 bg-[#B8965A]/15 px-3 py-1.5 text-xs font-medium text-[#F4EFE6] hover:bg-[#B8965A]/25 cursor-pointer"
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#B8965A]/55 bg-[#332E28] px-3 py-1.5 text-xs font-medium text-[#F4EFE6] hover:border-[#B8965A] cursor-pointer"
             >
               <HeartPulse className="h-3.5 w-3.5 text-[#B8965A]" />
               <span>Health &amp; Vitality Cross-Lens</span>
@@ -641,45 +770,34 @@ export const LifeDomainsWorkspace: React.FC<LifeDomainsWorkspaceProps> = ({
         </div>
       </section>
 
-      {/* Focused Switcher Ribbon across all 9 canonical K08 domains */}
-      <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-3.5 space-y-2">
-        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#716B60]">
-          <span className="font-medium text-[#302E29]">
-            {isLabMode
-              ? `Open K08 Tearsheet (${orderedDomains.length} Canonical Domains):`
-              : `Open Domain Tearsheet (${orderedDomains.length} Core Life Areas):`}
-          </span>
-          {selectedDomainId && (
-            <button
-              type="button"
-              onClick={() => handleSelectDomain(null)}
-              className="min-h-[32px] text-[#8B6B35] hover:text-[#302E29] font-medium cursor-pointer"
-            >
-              Show Comparative 9-Domain Overview
-            </button>
-          )}
-        </div>
-        <div className="flex flex-wrap gap-1.5">
-          {orderedDomains.map((d) => {
-            const dId = String(d.domainId);
-            const isSelected = selectedDomainId === dId;
-            return (
+      {/* Focused Switcher Ribbon across all 9 canonical K08 domains using SlidingSegmentedControl */}
+      {orderedDomains.length > 0 && (
+        <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-3.5 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#8B8275]">
+            <span className="font-semibold text-[#3D3830]">
+              {isLabMode
+                ? `Open K08 Tearsheet (${orderedDomains.length} Canonical Domains):`
+                : `Open Domain Tearsheet (${orderedDomains.length} Core Life Areas):`}
+            </span>
+            {selectedDomainId && (
               <button
-                key={dId}
                 type="button"
-                onClick={() => handleSelectDomain(isSelected ? null : dId)}
-                className={`min-h-[36px] sm:min-h-[32px] rounded-xl px-3 py-1 text-xs font-medium transition-colors cursor-pointer ${
-                  isSelected
-                    ? 'bg-[#41372E] text-[#F4EFE6]'
-                    : 'border border-[#DED6C8] bg-[#FAF7F2] text-[#5C5449] hover:border-[#B8965A] hover:text-[#302E29]'
-                }`}
+                onClick={() => handleSelectDomain(null)}
+                className="min-h-[30px] text-[#8B6D34] hover:text-[#3D3830] font-medium cursor-pointer"
               >
-                {String(d.title)}
+                Show Comparative 9-Domain Overview
               </button>
-            );
-          })}
+            )}
+          </div>
+          <SlidingSegmentedControl
+            items={domainSegmentItems}
+            activeId={selectedDomainId || 'all'}
+            onChange={(id) => handleSelectDomain(id === 'all' ? null : id)}
+            size="sm"
+            variant="oat-bar"
+          />
         </div>
-      </div>
+      )}
 
       {/* Special Sub-Lens Disclosure: Health & Vitality (Non-Medical Constitutional Cross-Link) */}
       {presetLens === 'health' && (
@@ -702,7 +820,7 @@ export const LifeDomainsWorkspace: React.FC<LifeDomainsWorkspaceProps> = ({
                 >
                   <div className="space-y-1.5">
                     <div className="flex items-start justify-between gap-2">
-                      <span className="inline-flex items-start gap-1.5 font-semibold text-[#302E29] min-w-0 flex-1 leading-snug">
+                      <span className="inline-flex items-start gap-1.5 font-semibold text-[#3D3830] min-w-0 flex-1 leading-snug">
                         <HeartPulse className="h-3.5 w-3.5 text-[#B8965A] shrink-0 mt-0.5" />
                         <span>
                           House {hNum} (
@@ -714,19 +832,19 @@ export const LifeDomainsWorkspace: React.FC<LifeDomainsWorkspaceProps> = ({
                           )
                         </span>
                       </span>
-                      <ArrowUpRight className="h-3.5 w-3.5 text-[#716B60] shrink-0 mt-0.5" />
+                      <ArrowUpRight className="h-3.5 w-3.5 text-[#8B8275] shrink-0 mt-0.5" />
                     </div>
-                    <p className="text-[11px] text-[#716B60]">
+                    <p className="text-[11px] text-[#8B8275]">
                       Sign: {String(hRec?.wholeSignName || '—')} · Lord:{' '}
                       {String(hRec?.bhaveshaSubject || '—')}
                     </p>
                   </div>
                   <div className="space-y-0.5">
-                    <p className="text-[#302E29] capitalize font-medium">
+                    <p className="text-[#3D3830] capitalize font-medium">
                       {hRec ? humanize(hRec.deliverabilityStatus) : 'Loading house indicator…'}
                     </p>
                     {hRec?.savBindus != null && (
-                      <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[11px] text-[#477D64]">
+                      <p className="ci-num tabular-nums text-[11px] text-[#2D6A4F]">
                         SAV: {String(hRec.savBindus)} pt · {String(hRec.bhavabalaVirupas ?? '—')}v
                       </p>
                     )}
@@ -742,13 +860,13 @@ export const LifeDomainsWorkspace: React.FC<LifeDomainsWorkspaceProps> = ({
             >
               <div className="space-y-1.5">
                 <div className="flex items-start justify-between gap-2">
-                  <span className="inline-flex items-start gap-1.5 font-semibold text-[#302E29] min-w-0 flex-1 leading-snug">
+                  <span className="inline-flex items-start gap-1.5 font-semibold text-[#3D3830] min-w-0 flex-1 leading-snug">
                     <Compass className="h-3.5 w-3.5 text-[#B8965A] shrink-0 mt-0.5" />
                     <span>Surya (Vitality Karaka)</span>
                   </span>
-                  <ArrowUpRight className="h-3.5 w-3.5 text-[#716B60] shrink-0 mt-0.5" />
+                  <ArrowUpRight className="h-3.5 w-3.5 text-[#8B8275] shrink-0 mt-0.5" />
                 </div>
-                <p className="text-[11px] text-[#716B60]">
+                <p className="text-[11px] text-[#8B8275]">
                   {String(asRec(sunRecord?.positions || sunRecord?.positional).sign || '—')} · House{' '}
                   {String(
                     asRec(sunRecord?.positions || sunRecord?.positional).d1House ||
@@ -758,16 +876,19 @@ export const LifeDomainsWorkspace: React.FC<LifeDomainsWorkspaceProps> = ({
                 </p>
               </div>
               <div className="space-y-0.5">
-                <p className="text-[#302E29] capitalize font-medium">
+                <p className="text-[#3D3830] capitalize font-medium">
                   {String(
                     asRec(sunRecord?.positions || sunRecord?.positional).d1Dignity ||
                       asRec(sunRecord?.positional).dignity ||
                       'Loading solar baseline…'
                   )}
                 </p>
-                <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[11px] text-[#716B60]">
+                <p className="ci-num tabular-nums text-[11px] text-[#8B8275]">
                   BPHS Ratio:{' '}
-                  {asNum(asRec(sunRecord?.shadbala || sunRecord?.strength).bphsUncappedRatio ?? asRec(sunRecord?.strength).shadbalaBphsRatio)?.toFixed(2) ?? '—'}
+                  {asNum(
+                    asRec(sunRecord?.shadbala || sunRecord?.strength).bphsUncappedRatio ??
+                      asRec(sunRecord?.strength).shadbalaBphsRatio
+                  )?.toFixed(2) ?? '—'}
                   ×
                 </p>
               </div>
@@ -782,20 +903,23 @@ export const LifeDomainsWorkspace: React.FC<LifeDomainsWorkspaceProps> = ({
           <div className="flex items-start gap-2.5 min-w-0 flex-1">
             <Home className="h-4 w-4 text-[#B8965A] shrink-0 mt-0.5" />
             <div className="space-y-0.5 min-w-0">
-              <p className="font-semibold text-[#302E29]">
+              <p className="font-semibold text-[#3D3830]">
                 Property, Fixed Assets &amp; Relocation Mapping (H4 + H12 + H9)
               </p>
-              <p className="text-[#716B60]">
-                Combines <strong className="text-[#302E29]">Home &amp; Relocation (residence)</strong>{' '}
+              <p className="text-[#8B8275]">
+                Combines <strong className="text-[#3D3830]">Home &amp; Relocation (residence)</strong>{' '}
                 for real estate &amp; foreign-travel shifts with{' '}
-                <strong className="text-[#302E29]">Wealth &amp; Resources (wealth)</strong> for
+                <strong className="text-[#3D3830]">Wealth &amp; Resources (wealth)</strong> for
                 capital accumulation.
                 {housesByNum.get(4) ? (
                   <>
                     {' '}
                     H4 ({String(housesByNum.get(4)?.wholeSignName)}):{' '}
-                    {String(housesByNum.get(4)?.bhavabalaVirupas ?? '—')}v ·{' '}
-                    {String(housesByNum.get(4)?.savBindus ?? '—')} SAV.
+                    <span className="ci-num tabular-nums">
+                      {String(housesByNum.get(4)?.bhavabalaVirupas ?? '—')}v ·{' '}
+                      {String(housesByNum.get(4)?.savBindus ?? '—')} SAV
+                    </span>
+                    .
                   </>
                 ) : null}
               </p>
@@ -806,7 +930,7 @@ export const LifeDomainsWorkspace: React.FC<LifeDomainsWorkspaceProps> = ({
             <button
               type="button"
               onClick={() => onInspectEntity('house:4')}
-              className="min-h-[34px] rounded-lg border border-[#DED6C8] bg-[#FDFBF7] px-2.5 py-1 font-medium text-[#302E29] hover:border-[#B8965A] cursor-pointer"
+              className="min-h-[34px] rounded-lg border border-[#DED6C8] bg-[#FDFBF7] px-2.5 py-1 font-medium text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
             >
               Inspect H4 →
             </button>
@@ -839,18 +963,18 @@ export const LifeDomainsWorkspace: React.FC<LifeDomainsWorkspaceProps> = ({
               {secondaryPropertyWealthDomain && presetLens === 'property' && (
                 <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-4 space-y-2 text-xs">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-semibold text-[#302E29]">
+                    <span className="font-semibold text-[#3D3830]">
                       Complementary Capital Channel: {String(secondaryPropertyWealthDomain.title)}
                     </span>
                     <button
                       type="button"
                       onClick={() => handleSelectDomain('wealth')}
-                      className="text-[#8B6B35] hover:text-[#302E29] font-medium cursor-pointer"
+                      className="text-[#8B6D34] hover:text-[#3D3830] font-medium cursor-pointer"
                     >
                       Open Wealth Tearsheet →
                     </button>
                   </div>
-                  <p className="text-[#716B60]">
+                  <p className="text-[#8B8275]">
                     Natal: {humanize(secondaryPropertyWealthDomain.natalDeliverabilityStatus)} ·{' '}
                     {String(secondaryPropertyWealthDomain.structuralResilienceNote || '')}
                   </p>
@@ -898,11 +1022,11 @@ export const LifeDomainsWorkspace: React.FC<LifeDomainsWorkspaceProps> = ({
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DED6C8] pb-2">
             <div className="flex items-center gap-2 min-w-0 flex-1">
               <Layers className="h-4 w-4 text-[#B8965A] shrink-0" />
-              <h3 className="ci-display text-[18px] font-semibold text-[#302E29]">
+              <h3 className="ci-display text-[18px] font-semibold text-[#3D3830]">
                 All Nine K08 Life Domains — Comparative Overview
               </h3>
             </div>
-            <span className="inline-flex items-center gap-1 text-xs text-[#477D64] whitespace-nowrap shrink-0">
+            <span className="inline-flex items-center gap-1 text-xs text-[#2D6A4F] whitespace-nowrap shrink-0">
               <ShieldCheck className="h-3.5 w-3.5" />
               <span>Zero Net Collapse</span>
             </span>
@@ -923,20 +1047,20 @@ export const LifeDomainsWorkspace: React.FC<LifeDomainsWorkspaceProps> = ({
                   key={id}
                   className={`rounded-2xl border p-4 sm:p-5 transition-colors flex flex-col justify-between gap-3 ${
                     isFocused
-                      ? 'border-[#41372E] bg-[#EBE5DA]/55'
+                      ? 'border-[#25221E] bg-[#EBE5DA]/55'
                       : 'border-[#DED6C8] bg-[#FDFBF7] hover:border-[#B8965A]/70'
                   }`}
                 >
                   <div className="space-y-2.5">
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0 flex-1">
-                        <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10px] uppercase tracking-wider text-[#8B6B35]">
+                        <p className="ci-num tabular-nums text-[10px] font-semibold uppercase tracking-wider text-[#8B6D34]">
                           {humanize(id)} · {subCount} {subCount === 1 ? 'Subfn' : 'Subfns'}
                         </p>
-                        <h4 className="ci-display text-lg font-semibold tracking-tight text-[#302E29] leading-snug">
+                        <h4 className="ci-display text-lg font-semibold tracking-tight text-[#3D3830] leading-snug">
                           {String(dom.title)}
                         </h4>
-                        <p className="text-[11px] text-[#716B60] mt-0.5">
+                        <p className="text-[11px] text-[#8B8275] mt-0.5">
                           {DOMAIN_LENS_SUBTITLES[id] || humanizeCopyText(String(dom.subtitle || ''), isLabMode)}
                         </p>
                       </div>
@@ -958,13 +1082,17 @@ export const LifeDomainsWorkspace: React.FC<LifeDomainsWorkspaceProps> = ({
                             key={h}
                             type="button"
                             onClick={() => onInspectEntity(`house:${h}`)}
-                            className="min-h-[26px] rounded-md border border-[#DED6C8] bg-[#FAF7F2] px-1.5 py-0.5 font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[10px] font-medium text-[#302E29] hover:border-[#B8965A] cursor-pointer"
+                            className="min-h-[26px] rounded-md border border-[#DED6C8] bg-[#FAF7F2] px-1.5 py-0.5 ci-num tabular-nums text-[10px] font-medium text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
                           >
                             H{h}
                           </button>
                         ))}
                       </div>
-                      <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10px] capitalize text-[#5C5449]">
+                      <span
+                        className={`rounded-md px-2 py-0.5 text-[10px] font-medium capitalize ${domainStatusPillTone(
+                          String(dom.natalDeliverabilityStatus || '')
+                        )}`}
+                      >
                         {humanize(dom.natalDeliverabilityStatus)}
                       </span>
                     </div>
@@ -987,7 +1115,7 @@ export const LifeDomainsWorkspace: React.FC<LifeDomainsWorkspaceProps> = ({
                   </div>
 
                   <div className="flex items-center justify-between gap-2 pt-1 border-t border-[#DED6C8]/60 text-[11px]">
-                    <span className="text-[#716B60] capitalize truncate">
+                    <span className="text-[#8B8275] capitalize truncate">
                       Snapshot: {humanize(temp.dynamicTemporalQualification)}
                     </span>
                     <button
@@ -995,8 +1123,8 @@ export const LifeDomainsWorkspace: React.FC<LifeDomainsWorkspaceProps> = ({
                       onClick={() => handleSelectDomain(isFocused ? null : id)}
                       className={`min-h-[34px] rounded-lg px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer shrink-0 ${
                         isFocused
-                          ? 'bg-[#41372E] text-[#F4EFE6]'
-                          : 'border border-[#DED6C8] bg-[#FAF7F2] text-[#302E29] hover:border-[#B8965A]'
+                          ? CI_OBSIDIAN.pillButtonCls
+                          : 'border border-[#DED6C8] bg-[#FAF7F2] text-[#3D3830] hover:border-[#B8965A]'
                       }`}
                     >
                       {isFocused ? 'Tearsheet Open' : 'Open Tearsheet'}
@@ -1012,11 +1140,11 @@ export const LifeDomainsWorkspace: React.FC<LifeDomainsWorkspaceProps> = ({
             <div className="rounded-2xl border border-[#DED6C8] bg-[#FAF7F2] p-4 sm:p-5 flex flex-col justify-between gap-3 text-xs">
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1.5 font-semibold text-[#302E29] text-sm">
+                  <span className="inline-flex items-center gap-1.5 font-semibold text-[#3D3830] text-sm">
                     <Plane className="h-4 w-4 text-[#B8965A]" />
                     <span>Travel, Foreign Links &amp; Relocation (H4 · H12 · H9)</span>
                   </span>
-                  <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10.5px] text-[#8B6B35]">
+                  <span className="ci-num tabular-nums text-[10.5px] font-medium text-[#8B6D34]">
                     residence subfunction
                   </span>
                 </div>
@@ -1030,14 +1158,14 @@ export const LifeDomainsWorkspace: React.FC<LifeDomainsWorkspaceProps> = ({
                 <button
                   type="button"
                   onClick={() => handleSelectDomain('residence')}
-                  className="min-h-[36px] rounded-lg bg-[#41372E] px-3 py-1.5 text-[11px] font-medium text-[#F4EFE6] hover:bg-[#4E4237] cursor-pointer"
+                  className={`min-h-[36px] rounded-lg px-3 py-1.5 text-[11px] font-medium cursor-pointer ${CI_OBSIDIAN.pillButtonCls}`}
                 >
                   Open Residence &amp; Travel Tearsheet
                 </button>
                 <button
                   type="button"
                   onClick={() => onInspectEntity('house:12')}
-                  className="min-h-[36px] rounded-lg border border-[#DED6C8] bg-[#FDFBF7] px-2.5 py-1.5 text-[11px] font-medium text-[#302E29] hover:border-[#B8965A] cursor-pointer"
+                  className="min-h-[36px] rounded-lg border border-[#DED6C8] bg-[#FDFBF7] px-2.5 py-1.5 text-[11px] font-medium text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
                 >
                   Inspect H12 →
                 </button>
@@ -1047,11 +1175,11 @@ export const LifeDomainsWorkspace: React.FC<LifeDomainsWorkspaceProps> = ({
             <div className="rounded-2xl border border-[#DED6C8] bg-[#FAF7F2] p-4 sm:p-5 flex flex-col justify-between gap-3 text-xs">
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1.5 font-semibold text-[#302E29] text-sm">
-                    <HeartPulse className="h-4 w-4 text-[#477D64]" />
+                  <span className="inline-flex items-center gap-1.5 font-semibold text-[#3D3830] text-sm">
+                    <HeartPulse className="h-4 w-4 text-[#2D6A4F]" />
                     <span>Constitutional Vitality Cross-Link (Non-Diagnostic)</span>
                   </span>
-                  <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10.5px] text-[#477D64]">
+                  <span className="ci-num tabular-nums text-[10.5px] font-medium text-[#2D6A4F]">
                     H1 · H6 · H8 · Sun
                   </span>
                 </div>
@@ -1063,14 +1191,14 @@ export const LifeDomainsWorkspace: React.FC<LifeDomainsWorkspaceProps> = ({
                 <button
                   type="button"
                   onClick={() => onNavigateView('ascendant', 'ascendant-health')}
-                  className="min-h-[36px] rounded-lg bg-[#41372E] px-3 py-1.5 text-[11px] font-medium text-[#F4EFE6] hover:bg-[#4E4237] cursor-pointer"
+                  className={`min-h-[36px] rounded-lg px-3 py-1.5 text-[11px] font-medium cursor-pointer ${CI_OBSIDIAN.pillButtonCls}`}
                 >
                   Open Ascendant Health Lens
                 </button>
                 <button
                   type="button"
                   onClick={() => onNavigateView('domains', 'health-vitality')}
-                  className="min-h-[36px] rounded-lg border border-[#DED6C8] bg-[#FDFBF7] px-2.5 py-1.5 text-[11px] font-medium text-[#302E29] hover:border-[#B8965A] cursor-pointer"
+                  className="min-h-[36px] rounded-lg border border-[#DED6C8] bg-[#FDFBF7] px-2.5 py-1.5 text-[11px] font-medium text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
                 >
                   Open Vitality Sub-View →
                 </button>

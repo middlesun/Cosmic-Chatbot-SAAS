@@ -2,11 +2,13 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowUpRight,
+  Compass,
   GitBranch,
   Layers,
   ShieldCheck,
 } from 'lucide-react';
 import AnalyticalDataGrid, { type AnalyticalGridColumn } from '../AnalyticalDataGrid';
+import AnalyticalKundliPanel from '../AnalyticalKundliPanel';
 import AvailabilityStateBadge from '../AvailabilityStateBadge';
 import CapacityIntegrityScatterplot, { type ScatterPoint } from '../CapacityIntegrityScatterplot';
 import DependencyFlowView, {
@@ -30,6 +32,9 @@ import {
   formatFingerprintBadge,
   humanizeCopyText,
 } from '../humanizeIntelligence';
+import { CI_OBSIDIAN, CI_SEMANTIC_PILLS } from '../intelligenceDesignTokens';
+import { BentoAccordion } from '../ui/BentoAccordion';
+import { SlidingSegmentedControl } from '../ui/SlidingSegmentedControl';
 import {
   asArr,
   asNum,
@@ -221,6 +226,7 @@ export const FunctionalIntelligenceWorkspace: React.FC<
   const [prereqFilter, setPrereqFilter] = useState<
     'all' | 'met' | 'conditionally_met' | 'blocked' | 'unresolved'
   >('all');
+  const [showKundliPanel, setShowKundliPanel] = useState<boolean>(false);
 
   // Always silently load planets slice so KP sub-lords, natural vs functional orientation, and nodal metadata enrich both tabs
   const planetsSlice = getCachedSlice('planets');
@@ -409,7 +415,6 @@ export const FunctionalIntelligenceWorkspace: React.FC<
   }, [planetFilter, roleFilter, statusFilter, unifiedNineGrahaRows]);
 
   // Build 5-Tier Multi-Stage K08 Deliverability & Pathway Trace (DependencyFlowView)
-  // Tier 0: House Lordship / Mandatory Carrier -> Tier 1: Condition & Pathway Mechanism -> Tier 2: Dispositor / KP Sub-Lord Gate -> Tier 3: Prerequisite & Bottleneck Gate -> Tier 4: Domain / Alternative Backup Outcome
   const { flowNodes, flowEdges } = useMemo(() => {
     const nodes: DependencyFlowNode[] = [];
     const edges: DependencyFlowEdge[] = [];
@@ -560,7 +565,6 @@ export const FunctionalIntelligenceWorkspace: React.FC<
       }
     });
 
-    // Fallback when expressionPathways empty
     if (nodes.length === 0) {
       fingerprints.slice(0, 4).forEach((f, i) => {
         const ref = asArr<string>(f.evidenceRefs)[0] || 'ascendant:Ascendant';
@@ -613,7 +617,6 @@ export const FunctionalIntelligenceWorkspace: React.FC<
       const carrierRow = roleLookup.get(cleanRef(primaryRef).toLowerCase());
       const bn = bnByTarget.get(targetRef.toLowerCase());
 
-      // Check pathwayOverlaps for whether an independent redundant backup exists
       const relatedOverlaps = pathwayOverlaps.filter(
         (ov) => String(ov.pathwayAId) === epId || String(ov.pathwayBId) === epId
       );
@@ -718,7 +721,6 @@ export const FunctionalIntelligenceWorkspace: React.FC<
       };
     });
 
-    // If no expressionPathways, surface bottleneck-centered modification traces so the ledger is never dead
     if (entries.length === 0 && bottlenecks.length > 0) {
       return bottlenecks.map((bn, idx) => ({
         id: `k08-bn-${idx}`,
@@ -764,7 +766,7 @@ export const FunctionalIntelligenceWorkspace: React.FC<
     />
   );
 
-  // Level-1 Charcoal Observatory Anchor Header
+  // Warm Obsidian Anchor Header
   const independentRedundantCount = pathwayOverlaps.filter((ov) =>
     Boolean(ov.independentRedundancyContributed)
   ).length;
@@ -772,15 +774,17 @@ export const FunctionalIntelligenceWorkspace: React.FC<
     roleBucketCounts.yoga_karaka + roleBucketCounts.functional_benefic;
 
   const observatoryHeader = (
-    <section className="rounded-3xl border border-[#4E4237] bg-gradient-to-br from-[#41372E] to-[#4E4237] p-4 sm:p-5 text-[#F4EFE6] space-y-3">
+    <section
+      className={`rounded-3xl border border-[#3D3830]/20 ${CI_OBSIDIAN.gradientCls} p-4 sm:p-5 text-[#F4EFE6] space-y-3`}
+    >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-1 min-w-0 flex-1">
-          <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10.5px] uppercase tracking-wider text-[#B8965A]">
+          <p className="ci-num tabular-nums text-[10.5px] font-semibold uppercase tracking-[0.09em] text-[#B8965A]">
             {isLabMode
               ? 'K08 Natal Functional Roles & Deliverability Observatory'
               : 'Functional Roles & Pathway Deliverability'}
           </p>
-          <h2 className="ci-display text-xl sm:text-2xl font-semibold tracking-tight text-[#F4EFE6]">
+          <h2 className="ci-serif-display text-xl sm:text-2xl font-semibold tracking-tight text-[#F4EFE6]">
             {activeViewId === 'responsibility-matrix' || activeViewId === 'potential-vs-deliverability'
               ? 'Lagna Functional Roles vs. Natural Beneficence'
               : 'Natal Expression Pathways, Bottlenecks & Redundancy'}
@@ -790,37 +794,59 @@ export const FunctionalIntelligenceWorkspace: React.FC<
           </p>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 w-full lg:w-auto shrink-0">
-          <div className="rounded-xl border border-[#F4EFE6]/12 bg-[#FAF7F2]/[0.05] px-3 py-2">
-            <p className="text-[10px] uppercase tracking-wider text-[#F4EFE6]/60">9 Grahas</p>
-            <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-sm font-semibold text-[#F4EFE6]">
-              {unifiedNineGrahaRows.length} Mapped
-            </p>
+        <div className="flex flex-col items-stretch lg:items-end gap-2 w-full lg:w-auto shrink-0">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 w-full lg:w-auto">
+            <div className="rounded-xl border border-[#F4EFE6]/12 bg-[#332E28] px-3 py-2">
+              <p className="text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">9 Grahas</p>
+              <p className="ci-num tabular-nums text-sm font-semibold text-[#F4EFE6]">
+                {unifiedNineGrahaRows.length} Mapped
+              </p>
+            </div>
+            <div className="rounded-xl border border-[#F4EFE6]/12 bg-[#332E28] px-3 py-2">
+              <p className="text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">Func. Support</p>
+              <p className="ci-num tabular-nums text-sm font-semibold text-[#82A58A]">
+                {beneficOrYogakarakaCount} Grahas
+              </p>
+            </div>
+            <div className="rounded-xl border border-[#F4EFE6]/12 bg-[#332E28] px-3 py-2">
+              <p className="text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">Pathways</p>
+              <p className="ci-num tabular-nums text-sm font-semibold text-[#B8965A]">
+                {expressionPathways.length} Active
+              </p>
+            </div>
+            <div className="rounded-xl border border-[#F4EFE6]/12 bg-[#332E28] px-3 py-2">
+              <p className="text-[10px] uppercase tracking-wider text-[#F4EFE6]/65">
+                {bottlenecks.length > 0 ? 'Bottlenecks' : 'Alt Backups'}
+              </p>
+              <p className="ci-num tabular-nums text-sm font-semibold text-[#E5988B]">
+                {bottlenecks.length} · {independentRedundantCount} Backup
+              </p>
+            </div>
           </div>
-          <div className="rounded-xl border border-[#F4EFE6]/12 bg-[#FAF7F2]/[0.05] px-3 py-2">
-            <p className="text-[10px] uppercase tracking-wider text-[#F4EFE6]/60">Func. Support</p>
-            <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-sm font-semibold text-[#82A58A]">
-              {beneficOrYogakarakaCount} Grahas
-            </p>
-          </div>
-          <div className="rounded-xl border border-[#F4EFE6]/12 bg-[#FAF7F2]/[0.05] px-3 py-2">
-            <p className="text-[10px] uppercase tracking-wider text-[#F4EFE6]/60">Pathways</p>
-            <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-sm font-semibold text-[#B8965A]">
-              {expressionPathways.length} Active
-            </p>
-          </div>
-          <div className="rounded-xl border border-[#F4EFE6]/12 bg-[#FAF7F2]/[0.05] px-3 py-2">
-            <p className="text-[10px] uppercase tracking-wider text-[#F4EFE6]/60">
-              {bottlenecks.length > 0 ? 'Bottlenecks' : 'Alt Backups'}
-            </p>
-            <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-sm font-semibold text-[#E5988B]">
-              {bottlenecks.length} · {independentRedundantCount} Backup
-            </p>
-          </div>
+
+          <button
+            type="button"
+            onClick={() => setShowKundliPanel((v) => !v)}
+            className="inline-flex min-h-[36px] items-center justify-center gap-1.5 self-start lg:self-end rounded-xl border border-[#B8965A]/55 bg-[#332E28] px-3 py-1.5 text-xs font-medium text-[#F4EFE6] hover:border-[#B8965A] cursor-pointer"
+          >
+            <Compass className="h-3.5 w-3.5 text-[#B8965A]" />
+            <span>{showKundliPanel ? 'Hide D1 Kundli Roles' : 'Show D1 Kundli Roles'}</span>
+          </button>
         </div>
       </div>
     </section>
   );
+
+  const optionalKundliOverlay = showKundliPanel ? (
+    <AnalyticalKundliPanel
+      initialLens="lordship-kendra"
+      allowedLenses={['lordship-kendra', 'planetary-authority', 'dispositors']}
+      defaultSelectedPlanet={planetFilter !== 'All' ? planetFilter : undefined}
+      compact
+      title="D1 Kundli Lordship & Planetary Authority Lens"
+      onInspectEntity={onInspectEntity}
+    />
+  ) : null;
 
   // ── 1. RESPONSIBILITY MATRIX, LAGNA FUNCTIONAL ROLES & POTENTIAL VS DELIVERABILITY ──
   if (
@@ -870,8 +896,8 @@ export const FunctionalIntelligenceWorkspace: React.FC<
         sortValue: (r) => NINE_GRAHAS_ORDER.indexOf(r.planet as (typeof NINE_GRAHAS_ORDER)[number]),
         render: (r) => (
           <div className="space-y-0.5 min-w-[130px]">
-            <span className="font-semibold text-[#302E29]">{r.planet}</span>
-            <p className="text-[10.5px] text-[#716B60]">{r.naturalNature}</p>
+            <span className="font-semibold text-[#3D3830]">{r.planet}</span>
+            <p className="text-[10.5px] text-[#8B8275]">{r.naturalNature}</p>
           </div>
         ),
       },
@@ -883,20 +909,22 @@ export const FunctionalIntelligenceWorkspace: React.FC<
           const meta = ROLE_BUCKET_META[r.bucket];
           const badgeCls =
             meta.tone === 'support'
-              ? 'border-[#477D64]/35 bg-[#477D64]/10 text-[#2F5946]'
+              ? CI_SEMANTIC_PILLS.supportive
               : meta.tone === 'mixed'
-              ? 'border-[#B8965A]/45 bg-[#B8965A]/12 text-[#7A5E21]'
-              : 'border-[#A65349]/35 bg-[#A65349]/10 text-[#A65349]';
+              ? CI_SEMANTIC_PILLS.mixed
+              : CI_SEMANTIC_PILLS.constrained;
           return (
             <div className="space-y-1">
               <div className="flex flex-wrap items-center gap-1">
                 <span
-                  className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[10.5px] font-semibold ${badgeCls}`}
+                  className={`inline-flex items-center rounded-md px-2 py-0.5 text-[10.5px] font-semibold ${badgeCls}`}
                 >
                   {meta.short}
                 </span>
                 {r.isSecondaryMaraka && r.bucket !== 'maraka_badhaka' && (
-                  <span className="inline-flex items-center rounded-md border border-[#A65349]/30 bg-[#FAF7F2] px-1.5 py-0.5 text-[10px] font-medium text-[#A65349]">
+                  <span
+                    className={`inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-medium ${CI_SEMANTIC_PILLS.constrained}`}
+                  >
                     Maraka / Kendra Caveat
                   </span>
                 )}
@@ -912,14 +940,14 @@ export const FunctionalIntelligenceWorkspace: React.FC<
         sortValue: (r) => r.governedHouses[0] ?? 99,
         render: (r) => (
           <div className="space-y-0.5">
-            <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[11px] font-medium text-[#302E29]">
+            <span className="ci-num tabular-nums text-[11px] font-medium text-[#3D3830]">
               {r.governedHouses.length > 0
                 ? r.governedHouses.map((h) => `H${h}`).join(' · ')
                 : r.isNode
                 ? 'Nodal Axis'
                 : '—'}
             </span>
-            <p className="text-[10.5px] text-[#716B60] truncate max-w-[180px]">
+            <p className="text-[10.5px] text-[#8B8275] truncate max-w-[180px]">
               {r.targetResponsibility}
             </p>
           </div>
@@ -933,10 +961,10 @@ export const FunctionalIntelligenceWorkspace: React.FC<
         sortValue: (r) => r.shadbalaBphsRatio ?? -1,
         render: (r) => (
           <div className="text-right space-y-0.5">
-            <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[11px] font-medium text-[#302E29]">
+            <p className="ci-num tabular-nums text-[11px] font-medium text-[#3D3830]">
               {r.shadbalaBphsRatio !== null ? `${r.shadbalaBphsRatio.toFixed(2)}× BPHS` : 'N/A (Node)'}
             </p>
-            <p className="text-[10.5px] text-[#716B60]">
+            <p className="text-[10.5px] text-[#8B8275]">
               {r.d1Sign} {r.d1House ? `· H${r.d1House}` : ''} ({r.d1Dignity})
             </p>
           </div>
@@ -948,11 +976,11 @@ export const FunctionalIntelligenceWorkspace: React.FC<
         sortValue: (r) => r.dispositor,
         render: (r) => (
           <div className="space-y-0.5 text-[11px]">
-            <p className="text-[#302E29]">
+            <p className="text-[#3D3830]">
               Disp: <span className="font-medium">{r.dispositor}</span>
               {r.inCycle ? (isLabMode ? ' (SCC)' : ' (Cycle)') : ''}
             </p>
-            <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10.5px] text-[#716B60]">
+            <p className="ci-num tabular-nums text-[10.5px] text-[#8B8275]">
               KP Sub: {r.kpSubLord}
             </p>
           </div>
@@ -964,17 +992,17 @@ export const FunctionalIntelligenceWorkspace: React.FC<
         sortValue: (r) => r.deliverabilityStatus,
         render: (r) => {
           const tone = statusTone(r.deliverabilityStatus);
+          const pillCls =
+            tone === 'support'
+              ? CI_SEMANTIC_PILLS.supportive
+              : tone === 'mixed'
+              ? CI_SEMANTIC_PILLS.mixed
+              : tone === 'constraint'
+              ? CI_SEMANTIC_PILLS.constrained
+              : CI_SEMANTIC_PILLS.neutral;
           return (
             <span
-              className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[10.5px] font-medium capitalize ${
-                tone === 'support'
-                  ? 'border-[#477D64]/30 bg-[#477D64]/10 text-[#2F5946]'
-                  : tone === 'mixed'
-                  ? 'border-[#B8965A]/40 bg-[#B8965A]/12 text-[#7A5E21]'
-                  : tone === 'constraint'
-                  ? 'border-[#A65349]/30 bg-[#A65349]/10 text-[#A65349]'
-                  : 'border-[#DED6C8] bg-[#F7F4EE] text-[#716B60]'
-              }`}
+              className={`inline-flex items-center rounded-md px-2 py-0.5 text-[10.5px] font-medium capitalize ${pillCls}`}
             >
               {humanize(r.deliverabilityStatus)}
             </span>
@@ -983,19 +1011,30 @@ export const FunctionalIntelligenceWorkspace: React.FC<
       },
     ];
 
+    const planetSegmentItems = [
+      { id: 'All', label: 'All' },
+      ...NINE_GRAHAS_ORDER.map((pl) => ({ id: pl, label: pl })),
+    ];
+
+    const readinessSegmentItems = [
+      { id: 'all', label: `All (${unifiedNineGrahaRows.length})` },
+      ...distinctStatuses.map((st) => ({ id: st, label: humanize(st) })),
+    ];
+
     return (
       <div className="space-y-5">
         {quickNav}
         {observatoryHeader}
+        {optionalKundliOverlay}
 
         {/* Level-2 Functional Role Classification Buckets across all 9 Grahas */}
         <section className="space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h3 className="ci-display text-lg font-semibold text-[#302E29]">
+              <h3 className="ci-display text-lg font-semibold text-[#3D3830]">
                 9-Graha Functional Classification (Ascendant-Specific)
               </h3>
-              <p className="text-[11.5px] text-[#716B60]">
+              <p className="text-[11.5px] text-[#8B8275]">
                 Select any role bucket to filter the portfolio below, or click a planet chip to inspect full entity lineage.
               </p>
             </div>
@@ -1003,7 +1042,7 @@ export const FunctionalIntelligenceWorkspace: React.FC<
               <button
                 type="button"
                 onClick={() => setRoleFilter('all')}
-                className="min-h-[36px] rounded-lg border border-[#DED6C8] bg-[#FDFBF7] px-3 py-1 text-[11px] font-medium text-[#302E29] hover:border-[#B8965A] cursor-pointer"
+                className="min-h-[36px] rounded-lg border border-[#DED6C8] bg-[#FDFBF7] px-3 py-1 text-[11px] font-medium text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
               >
                 Show All 9 Grahas
               </button>
@@ -1020,7 +1059,7 @@ export const FunctionalIntelligenceWorkspace: React.FC<
                   key={bucketKey}
                   className={`rounded-2xl border p-3.5 transition-colors space-y-2 ${
                     isActive
-                      ? 'border-[#41372E] bg-[#EBE5DA]/65'
+                      ? 'border-[#25221E] bg-[#EBE5DA]/65'
                       : 'border-[#DED6C8] bg-[#FDFBF7]'
                   }`}
                 >
@@ -1029,21 +1068,21 @@ export const FunctionalIntelligenceWorkspace: React.FC<
                     onClick={() => setRoleFilter(isActive ? 'all' : bucketKey)}
                     className="w-full flex items-center justify-between gap-2 text-left cursor-pointer min-h-[32px]"
                   >
-                    <span className="text-xs font-semibold text-[#302E29]">{meta.label}</span>
+                    <span className="text-xs font-semibold text-[#3D3830]">{meta.label}</span>
                     <span
-                      className={`font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-xs font-semibold ${
+                      className={`ci-num tabular-nums text-xs font-semibold ${
                         meta.tone === 'support'
-                          ? 'text-[#477D64]'
+                          ? 'text-[#2D6A4F]'
                           : meta.tone === 'constraint'
-                          ? 'text-[#A65349]'
-                          : 'text-[#8B6B35]'
+                          ? 'text-[#9E4438]'
+                          : 'text-[#8B6D34]'
                       }`}
                     >
                       {members.length}
                     </span>
                   </button>
                   {members.length === 0 ? (
-                    <p className="text-[11px] text-[#716B60]">None for this Lagna</p>
+                    <p className="text-[11px] text-[#8B8275]">None for this Lagna</p>
                   ) : (
                     <div className="flex flex-wrap gap-1.5">
                       {members.map((m) => (
@@ -1051,11 +1090,11 @@ export const FunctionalIntelligenceWorkspace: React.FC<
                           key={m.planet}
                           type="button"
                           onClick={() => onInspectEntity(m.entityRef)}
-                          className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-[#DED6C8] bg-[#FAF7F2] px-2 py-0.5 text-[11px] font-medium text-[#302E29] hover:border-[#B8965A] cursor-pointer"
+                          className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-[#DED6C8] bg-[#FAF7F2] px-2 py-0.5 text-[11px] font-medium text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
                         >
                           <span>{m.planet}</span>
                           {m.governedHouses.length > 0 && (
-                            <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10px] text-[#716B60]">
+                            <span className="ci-num tabular-nums text-[10px] text-[#8B8275]">
                               H{m.governedHouses.join('/')}
                             </span>
                           )}
@@ -1077,50 +1116,23 @@ export const FunctionalIntelligenceWorkspace: React.FC<
           ]}
           controls={
             <div className="flex flex-col gap-2 w-full">
-              <div className="flex flex-wrap items-center gap-1">
-                {(['All', ...NINE_GRAHAS_ORDER] as const).map((pl) => (
-                  <button
-                    key={pl}
-                    type="button"
-                    onClick={() => setPlanetFilter(pl)}
-                    className={`min-h-[36px] sm:min-h-[30px] rounded-lg px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer ${
-                      planetFilter === pl
-                        ? 'bg-[#41372E] text-[#F4EFE6]'
-                        : 'border border-[#DED6C8] bg-[#FAF7F2] text-[#716B60] hover:text-[#302E29]'
-                    }`}
-                  >
-                    {pl}
-                  </button>
-                ))}
-              </div>
+              <SlidingSegmentedControl
+                items={planetSegmentItems}
+                activeId={planetFilter}
+                onChange={setPlanetFilter}
+                size="sm"
+                variant="oat-bar"
+              />
               {distinctStatuses.length > 1 && (
-                <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                  <span className="text-[#716B60]">Readiness:</span>
-                  <button
-                    type="button"
-                    onClick={() => setStatusFilter('all')}
-                    className={`min-h-[32px] rounded-lg px-2 py-0.5 capitalize cursor-pointer ${
-                      statusFilter === 'all'
-                        ? 'bg-[#EBE5DA] text-[#302E29] font-medium'
-                        : 'text-[#716B60] hover:text-[#302E29]'
-                    }`}
-                  >
-                    All ({unifiedNineGrahaRows.length})
-                  </button>
-                  {distinctStatuses.map((st) => (
-                    <button
-                      key={st}
-                      type="button"
-                      onClick={() => setStatusFilter(st)}
-                      className={`min-h-[32px] rounded-lg px-2 py-0.5 capitalize cursor-pointer ${
-                        statusFilter === st
-                          ? 'bg-[#EBE5DA] text-[#302E29] font-medium'
-                          : 'text-[#716B60] hover:text-[#302E29]'
-                      }`}
-                    >
-                      {humanize(st)}
-                    </button>
-                  ))}
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[11px] font-medium text-[#8B8275]">Readiness:</span>
+                  <SlidingSegmentedControl
+                    items={readinessSegmentItems}
+                    activeId={statusFilter}
+                    onChange={setStatusFilter}
+                    size="sm"
+                    variant="card-pill"
+                  />
                 </div>
               )}
             </div>
@@ -1141,17 +1153,17 @@ export const FunctionalIntelligenceWorkspace: React.FC<
             <div className="space-y-2.5 pt-2">
               <div className="flex flex-wrap items-end justify-between gap-2 border-b border-[#DED6C8] pb-2">
                 <div>
-                  <h3 className="ci-display text-[17px] font-semibold text-[#302E29]">
+                  <h3 className="ci-display text-[17px] font-semibold text-[#3D3830]">
                     Potential vs. Deliverability Trace (5-Stage K08 Audit)
                   </h3>
-                  <p className="text-[11.5px] text-[#716B60]">
+                  <p className="text-[11.5px] text-[#8B8275]">
                     Traces how innate promise passes through Dispositor, KP Sub-Lord, and Bottleneck gates into deliverable outcomes.
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={() => onNavigateView('functional', 'functional-expression-pathways')}
-                  className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-[#DED6C8] bg-[#FDFBF7] px-2.5 py-1 text-[11px] font-medium text-[#302E29] hover:border-[#B8965A] cursor-pointer"
+                  className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-[#DED6C8] bg-[#FDFBF7] px-2.5 py-1 text-[11px] font-medium text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
                 >
                   <span>Full Topology &amp; Prerequisites</span>
                   <ArrowUpRight className="h-3 w-3 text-[#B8965A]" />
@@ -1190,13 +1202,13 @@ export const FunctionalIntelligenceWorkspace: React.FC<
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div>
-                          <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10px] uppercase tracking-wider text-[#B8965A]">
+                          <p className="ci-num tabular-nums text-[10px] font-semibold uppercase tracking-wider text-[#B8965A]">
                             {String(entry.quadrant || humanize(entry.potentialTier))}
                           </p>
-                          <h3 className="ci-display text-lg font-semibold text-[#302E29]">
+                          <h3 className="ci-display text-lg font-semibold text-[#3D3830]">
                             {String(entry.label || cleanRef(entry.targetRef))}
                           </h3>
-                          <p className="text-xs text-[#716B60] capitalize">
+                          <p className="text-xs text-[#8B8275] capitalize">
                             Potential: {humanize(entry.potentialTier)} · Delivery:{' '}
                             {humanize(entry.deliverabilityStatus)}
                           </p>
@@ -1204,7 +1216,7 @@ export const FunctionalIntelligenceWorkspace: React.FC<
                         <button
                           type="button"
                           onClick={() => onInspectEntity(ref)}
-                          className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-[#DED6C8] bg-[#F7F4EE] px-2.5 py-1 text-[11px] font-medium text-[#302E29] hover:border-[#B8965A] cursor-pointer shrink-0"
+                          className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-[#DED6C8] bg-[#F7F4EE] px-2.5 py-1 text-[11px] font-medium text-[#3D3830] hover:border-[#B8965A] cursor-pointer shrink-0"
                         >
                           <span>Lineage</span>
                           <ArrowUpRight className="h-3 w-3 text-[#B8965A]" />
@@ -1240,7 +1252,7 @@ export const FunctionalIntelligenceWorkspace: React.FC<
 
           {fingerprints.length > 0 && (
             <div className="border-t border-[#DED6C8] pt-4 space-y-2.5">
-              <h3 className="ci-display text-[17px] font-semibold text-[#302E29]">
+              <h3 className="ci-display text-[17px] font-semibold text-[#3D3830]">
                 {isLabMode ? 'Natal Deliverability Fingerprints (NDS)' : 'Natal Deliverability Highlights'}
               </h3>
               <div className="divide-y divide-[#DED6C8] border-y border-[#DED6C8]">
@@ -1252,14 +1264,14 @@ export const FunctionalIntelligenceWorkspace: React.FC<
                       className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
                     >
                       <div className="space-y-0.5 min-w-0 flex-1">
-                        <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10.5px] font-semibold text-[#477D64]">
+                        <span className="ci-num tabular-nums text-[10.5px] font-semibold text-[#2D6A4F]">
                           {formatFingerprintBadge(
                             fp.fingerprintId ? String(fp.fingerprintId) : undefined,
                             idx,
                             isLabMode
                           )}
                         </span>
-                        <p className="text-[#302E29] leading-relaxed">
+                        <p className="text-[#3D3830] leading-relaxed">
                           {humanizeCopyText(String(fp.summary || ''), isLabMode)}
                         </p>
                       </div>
@@ -1267,7 +1279,7 @@ export const FunctionalIntelligenceWorkspace: React.FC<
                         <button
                           type="button"
                           onClick={() => onInspectEntity(normalizeEntityRef(refs[0]))}
-                          className="inline-flex min-h-[36px] items-center gap-1 text-[11px] font-medium text-[#8B6B35] hover:text-[#302E29] cursor-pointer shrink-0 self-start sm:self-center"
+                          className="inline-flex min-h-[36px] items-center gap-1 text-[11px] font-medium text-[#8B6D34] hover:text-[#3D3830] cursor-pointer shrink-0 self-start sm:self-center"
                         >
                           <span>Inspect</span>
                           <ArrowUpRight className="h-3 w-3" />
@@ -1291,36 +1303,45 @@ export const FunctionalIntelligenceWorkspace: React.FC<
     (rec) => prereqFilter === 'all' || String(rec.qualificationStatus) === prereqFilter
   );
 
+  const prereqSegmentItems = [
+    { id: 'all', label: `All (${prereqRecords.length})` },
+    { id: 'met', label: 'Met' },
+    { id: 'conditionally_met', label: 'Conditional' },
+    { id: 'blocked', label: 'Blocked' },
+    { id: 'unresolved', label: 'Unresolved' },
+  ];
+
   return (
     <div className="space-y-5">
       {quickNav}
       {observatoryHeader}
+      {optionalKundliOverlay}
 
       <RelationalTopologyArchetype
         summaryStrip={
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-3.5 flex flex-col justify-between">
-              <p className="text-[11px] uppercase tracking-wider text-[#716B60]">Expression Pathways</p>
-              <p className="mt-1 font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-2xl font-bold text-[#302E29]">
+              <p className="text-[11px] uppercase tracking-wider text-[#8B8275]">Expression Pathways</p>
+              <p className="mt-1 ci-num tabular-nums text-2xl font-bold text-[#3D3830]">
                 {expressionPathways.length}
               </p>
             </div>
             <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-3.5 flex flex-col justify-between">
-              <p className="text-[11px] uppercase tracking-wider text-[#716B60]">Independent Backups</p>
-              <p className="mt-1 font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-2xl font-bold text-[#477D64]">
+              <p className="text-[11px] uppercase tracking-wider text-[#8B8275]">Independent Backups</p>
+              <p className="mt-1 ci-num tabular-nums text-2xl font-bold text-[#2D6A4F]">
                 {independentRedundantCount}
-                <span className="text-xs font-normal text-[#716B60]"> / {pathwayOverlaps.length}</span>
+                <span className="text-xs font-normal text-[#8B8275]"> / {pathwayOverlaps.length}</span>
               </p>
             </div>
             <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-3.5 flex flex-col justify-between">
-              <p className="text-[11px] uppercase tracking-wider text-[#716B60]">Shared Bottlenecks</p>
-              <p className="mt-1 font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-2xl font-bold text-[#A65349]">
+              <p className="text-[11px] uppercase tracking-wider text-[#8B8275]">Shared Bottlenecks</p>
+              <p className="mt-1 ci-num tabular-nums text-2xl font-bold text-[#9E4438]">
                 {bottlenecks.length}
               </p>
             </div>
             <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-3.5 flex flex-col justify-between">
-              <p className="text-[11px] uppercase tracking-wider text-[#716B60]">Shared Dependencies</p>
-              <p className="mt-1 font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-2xl font-bold text-[#8B6B35]">
+              <p className="text-[11px] uppercase tracking-wider text-[#8B8275]">Shared Dependencies</p>
+              <p className="mt-1 ci-num tabular-nums text-2xl font-bold text-[#8B6D34]">
                 {dependencyConcentrations.length}
               </p>
             </div>
@@ -1343,10 +1364,10 @@ export const FunctionalIntelligenceWorkspace: React.FC<
               <section className="space-y-2.5">
                 <div className="flex flex-wrap items-end justify-between gap-2 border-b border-[#DED6C8] pb-2">
                   <div>
-                    <h3 className="ci-display text-lg font-semibold text-[#302E29]">
+                    <h3 className="ci-display text-lg font-semibold text-[#3D3830]">
                       Deliverability &amp; Alternative Pathway Ledger
                     </h3>
-                    <p className="text-[11.5px] text-[#716B60]">
+                    <p className="text-[11.5px] text-[#8B8275]">
                       Preserves Potential, Dispositor/KP backing, Alternative Backup Pathways, and Bottleneck constraints simultaneously.
                     </p>
                   </div>
@@ -1364,15 +1385,15 @@ export const FunctionalIntelligenceWorkspace: React.FC<
               <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-4 sm:p-5 space-y-3 text-xs">
                 <div className="flex items-center gap-2">
                   <Layers className="h-4 w-4 text-[#B8965A]" />
-                  <h3 className="ci-display text-[17px] font-semibold text-[#302E29]">
+                  <h3 className="ci-display text-[17px] font-semibold text-[#3D3830]">
                     Shared Dependency Concentration
                   </h3>
                 </div>
-                <p className="text-[#716B60]">
+                <p className="text-[#8B8275]">
                   Highlights single planets carrying multiple domains simultaneously (critical single-point vs. backed-up hubs).
                 </p>
                 {dependencyConcentrations.length === 0 ? (
-                  <p className="text-[#716B60]">No single-planet bottlenecks dominate across domains.</p>
+                  <p className="text-[#8B8275]">No single-planet bottlenecks dominate across domains.</p>
                 ) : (
                   <div className="divide-y divide-[#DED6C8] border-t border-[#DED6C8]">
                     {dependencyConcentrations.map((dc, i) => {
@@ -1386,21 +1407,21 @@ export const FunctionalIntelligenceWorkspace: React.FC<
                           className="w-full py-3 text-left hover:bg-[#F7F4EE]/70 transition-colors cursor-pointer space-y-1"
                         >
                           <div className="flex items-center justify-between gap-2">
-                            <span className="font-semibold text-[#302E29] min-w-0 truncate">
+                            <span className="font-semibold text-[#3D3830] min-w-0 truncate">
                               {cleanRef(dc.sharedDependencyRef)}
                             </span>
-                            <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[11px] text-[#302E29] whitespace-nowrap shrink-0">
+                            <span className="ci-num tabular-nums text-[11px] text-[#3D3830] whitespace-nowrap shrink-0">
                               {share !== null ? `${Math.round(share * 100)}% share` : '—'} ·{' '}
                               <span
                                 className={
-                                  dc.replaceableByAlternative ? 'text-[#477D64]' : 'text-[#A65349]'
+                                  dc.replaceableByAlternative ? 'text-[#2D6A4F]' : 'text-[#9E4438]'
                                 }
                               >
                                 {dc.replaceableByAlternative ? 'Backup exists' : 'Critical carrier'}
                               </span>
                             </span>
                           </div>
-                          <p className="text-[#716B60] capitalize">
+                          <p className="text-[#8B8275] capitalize">
                             Domains: {doms.map(humanize).join(' · ') || '—'}
                           </p>
                         </button>
@@ -1412,18 +1433,18 @@ export const FunctionalIntelligenceWorkspace: React.FC<
 
               <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-4 sm:p-5 space-y-3 text-xs">
                 <div className="flex items-center gap-2">
-                  <GitBranch className="h-4 w-4 text-[#477D64]" />
-                  <h3 className="ci-display text-[17px] font-semibold text-[#302E29]">
+                  <GitBranch className="h-4 w-4 text-[#2D6A4F]" />
+                  <h3 className="ci-display text-[17px] font-semibold text-[#3D3830]">
                     Pathway Redundancy &amp; Overlap Audit
                   </h3>
                 </div>
-                <p className="text-[#716B60]">
+                <p className="text-[#8B8275]">
                   {isLabMode
                     ? 'Jaccard evidence overlap distinguishes genuine independent backup routes from apparent duplicates.'
                     : 'Evidence overlap analysis distinguishes genuine independent backup routes from apparent duplicates.'}
                 </p>
                 {pathwayOverlaps.length === 0 ? (
-                  <p className="text-[#716B60]">No high-overlap pathway pairs flagged.</p>
+                  <p className="text-[#8B8275]">No high-overlap pathway pairs flagged.</p>
                 ) : (
                   <div className="divide-y divide-[#DED6C8] border-t border-[#DED6C8]">
                     {pathwayOverlaps.map((ov, i) => {
@@ -1431,24 +1452,24 @@ export const FunctionalIntelligenceWorkspace: React.FC<
                       return (
                         <div key={i} className="py-3 space-y-1">
                           <div className="flex flex-wrap items-center justify-between gap-2">
-                            <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[11px] font-semibold text-[#302E29] min-w-0">
+                            <span className="ci-num tabular-nums text-[11px] font-semibold text-[#3D3830] min-w-0">
                               {isLabMode
                                 ? `${String(ov.pathwayAId)} ↔ ${String(ov.pathwayBId)}`
                                 : `${cleanRef(ov.pathwayAId)} ↔ ${cleanRef(ov.pathwayBId)}`}
                             </span>
-                            <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[11px] text-[#8B6B35] whitespace-nowrap shrink-0">
+                            <span className="ci-num tabular-nums text-[11px] text-[#8B6D34] whitespace-nowrap shrink-0">
                               {isLabMode
                                 ? `Jaccard: ${jacc !== null ? jacc.toFixed(2) : '—'}`
                                 : `Overlap: ${jacc !== null ? `${Math.round(jacc * 100)}%` : '—'}`}
                             </span>
                           </div>
-                          <p className="text-[#716B60] capitalize">
+                          <p className="text-[#8B8275] capitalize">
                             Kind: {humanize(ov.alternativeKind)} ·{' '}
                             <span
                               className={
                                 ov.independentRedundancyContributed
-                                  ? 'text-[#477D64] font-medium'
-                                  : 'text-[#8B6B35]'
+                                  ? 'text-[#2D6A4F] font-medium'
+                                  : 'text-[#8B6D34]'
                               }
                             >
                               {ov.independentRedundancyContributed
@@ -1492,46 +1513,31 @@ export const FunctionalIntelligenceWorkspace: React.FC<
           { label: 'Bottlenecks', value: String(bottlenecks.length), mono: true },
         ]}
         controls={
-          <div className="flex flex-wrap items-center gap-1.5 text-xs">
-            {(
-              [
-                { id: 'all', label: `All (${prereqRecords.length})` },
-                { id: 'met', label: 'Met' },
-                { id: 'conditionally_met', label: 'Conditional' },
-                { id: 'blocked', label: 'Blocked' },
-                { id: 'unresolved', label: 'Unresolved' },
-              ] as const
-            ).map((f) => (
-              <button
-                key={f.id}
-                type="button"
-                onClick={() => setPrereqFilter(f.id)}
-                className={`min-h-[36px] sm:min-h-[30px] rounded-lg px-3 py-1 font-medium transition-colors cursor-pointer ${
-                  prereqFilter === f.id
-                    ? 'bg-[#41372E] text-[#F4EFE6]'
-                    : 'border border-[#DED6C8] bg-[#FAF7F2] text-[#716B60] hover:text-[#302E29]'
-                }`}
-              >
-                {f.label}
-              </button>
-            ))}
-          </div>
+          <SlidingSegmentedControl
+            items={prereqSegmentItems}
+            activeId={prereqFilter}
+            onChange={(id) =>
+              setPrereqFilter(id as 'all' | 'met' | 'conditionally_met' | 'blocked' | 'unresolved')
+            }
+            size="sm"
+            variant="oat-bar"
+          />
         }
       >
         {/* Prerequisite Ledger */}
         <section className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-4 sm:p-5 space-y-3 text-xs">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="ci-display text-[18px] font-semibold text-[#302E29]">
+            <h3 className="ci-display text-[18px] font-semibold text-[#3D3830]">
               Deliverability Prerequisite Ledger
             </h3>
-            <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10.5px] text-[#716B60]">
+            <span className="ci-num tabular-nums text-[10.5px] text-[#8B8275]">
               {isLabMode
                 ? 'Temporal gating deferred to K09'
                 : 'Timing evaluated separately in Timing Intelligence'}
             </span>
           </div>
           {filteredPrereqs.length === 0 ? (
-            <p className="text-[#716B60]">No prerequisites match the selected filter.</p>
+            <p className="text-[#8B8275]">No prerequisites match the selected filter.</p>
           ) : (
             <div className="divide-y divide-[#DED6C8] border-t border-[#DED6C8]">
               {filteredPrereqs.map((rec, idx) => {
@@ -1549,7 +1555,7 @@ export const FunctionalIntelligenceWorkspace: React.FC<
                   >
                     <div className="space-y-1 min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-semibold text-[#302E29] text-sm">
+                        <span className="font-semibold text-[#3D3830] text-sm">
                           {String(rec.label || rec.targetRef)}
                         </span>
                         <AvailabilityStateBadge
@@ -1557,7 +1563,7 @@ export const FunctionalIntelligenceWorkspace: React.FC<
                           label={humanize(st)}
                           compact
                         />
-                        <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10.5px] text-[#716B60]">
+                        <span className="ci-num tabular-nums text-[10.5px] text-[#8B8275]">
                           {humanize(rec.componentRole)} · {cleanRef(rec.targetRef)}
                         </span>
                       </div>
@@ -1568,7 +1574,7 @@ export const FunctionalIntelligenceWorkspace: React.FC<
                     <button
                       type="button"
                       onClick={() => onInspectEntity(normalizeEntityRef(rec.targetRef))}
-                      className="inline-flex min-h-[38px] items-center gap-1 rounded-lg border border-[#DED6C8] bg-[#FAF7F2] px-3 py-1.5 text-[11px] font-medium text-[#302E29] hover:border-[#B8965A] cursor-pointer shrink-0 self-start sm:self-center"
+                      className="inline-flex min-h-[38px] items-center gap-1 rounded-lg border border-[#DED6C8] bg-[#FAF7F2] px-3 py-1.5 text-[11px] font-medium text-[#3D3830] hover:border-[#B8965A] cursor-pointer shrink-0 self-start sm:self-center"
                     >
                       <span>Inspect</span>
                       <ArrowUpRight className="h-3 w-3 text-[#B8965A]" />
@@ -1583,13 +1589,13 @@ export const FunctionalIntelligenceWorkspace: React.FC<
         {/* Functional Bottlenecks (DM03/DM04) */}
         <section className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-4 sm:p-5 space-y-3 text-xs">
           <div className="flex items-center gap-2">
-            <AlertTriangle className="h-4 w-4 text-[#A65349]" />
-            <h3 className="ci-display text-[18px] font-semibold text-[#302E29]">
+            <AlertTriangle className="h-4 w-4 text-[#9E4438]" />
+            <h3 className="ci-display text-[18px] font-semibold text-[#3D3830]">
               Structural Bottlenecks &amp; Limiting Carriers
             </h3>
           </div>
           {bottlenecks.length === 0 ? (
-            <p className="text-[#716B60]">
+            <p className="text-[#8B8275]">
               No structural delivery bottlenecks detected across primary pathways.
             </p>
           ) : (
@@ -1600,16 +1606,16 @@ export const FunctionalIntelligenceWorkspace: React.FC<
                 return (
                   <div
                     key={String(bn.bottleneckId || idx)}
-                    className="rounded-2xl border border-[#A65349]/35 bg-[#FAF7F2] p-4 space-y-2.5"
+                    className="rounded-2xl border border-[#9E4438]/30 bg-[#FAF7F2] p-4 space-y-2.5"
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div>
-                        <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10.5px] text-[#A65349]">
+                        <p className="ci-num tabular-nums text-[10.5px] font-medium text-[#9E4438]">
                           {isLabMode
                             ? `${String(bn.bottleneckId)} · ${String(bn.mathMechanism || 'DM03')} · ${cleanRef(bn.targetFunctionRef)}`
                             : cleanRef(bn.targetFunctionRef)}
                         </p>
-                        <h4 className="font-semibold text-[#302E29] text-sm mt-0.5">
+                        <h4 className="font-semibold text-[#3D3830] text-sm mt-0.5">
                           Limiting Carrier: {cleanRef(bn.limitingComponentRef)} (
                           {humanize(bn.limitingRole)})
                         </h4>
@@ -1617,7 +1623,7 @@ export const FunctionalIntelligenceWorkspace: React.FC<
                       <button
                         type="button"
                         onClick={() => onInspectEntity(normalizeEntityRef(bn.limitingComponentRef))}
-                        className="min-h-[34px] text-[11px] font-medium text-[#8B6B35] hover:text-[#302E29] cursor-pointer shrink-0"
+                        className="min-h-[34px] text-[11px] font-medium text-[#8B6D34] hover:text-[#3D3830] cursor-pointer shrink-0"
                       >
                         Inspect →
                       </button>
@@ -1626,17 +1632,17 @@ export const FunctionalIntelligenceWorkspace: React.FC<
                       {humanizeCopyText(String(bn.qualificationBasis || ''), isLabMode)}
                     </p>
                     {bn.residualConstraintNote && (
-                      <p className="rounded-xl border border-[#DED6C8] bg-[#FDFBF7] px-3 py-2 text-[#302E29]">
+                      <p className="rounded-xl border border-[#DED6C8] bg-[#FDFBF7] px-3 py-2 text-[#3D3830]">
                         {humanizeCopyText(String(bn.residualConstraintNote), isLabMode)}
                       </p>
                     )}
                     {upstream.length > 0 && (
-                      <p className="text-[11px] text-[#477D64]">
+                      <p className="text-[11px] text-[#2D6A4F]">
                         ✓ Upstream Strengths Preserved: {upstream.join(' · ')}
                       </p>
                     )}
                     {alts.length > 0 && (
-                      <p className="text-[11px] text-[#716B60]">
+                      <p className="text-[11px] text-[#8B8275]">
                         Alternative Routes: {alts.map(cleanRef).join(', ')}
                       </p>
                     )}
@@ -1648,10 +1654,10 @@ export const FunctionalIntelligenceWorkspace: React.FC<
         </section>
 
         {/* Competing Axes + Stress Scenarios & Residual Limitations */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
           {competingAxes.length > 0 && (
             <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-4 sm:p-5 space-y-3 text-xs">
-              <h3 className="ci-display text-[17px] font-semibold text-[#302E29]">
+              <h3 className="ci-display text-[17px] font-semibold text-[#3D3830]">
                 Preserved Competing Axes (Uncollapsed)
               </h3>
               <div className="space-y-3">
@@ -1676,19 +1682,25 @@ export const FunctionalIntelligenceWorkspace: React.FC<
             </div>
           )}
 
-          <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-4 sm:p-5 space-y-3 text-xs">
-            <div className="flex items-center gap-2">
-              <ShieldCheck className="h-4 w-4 text-[#B8965A]" />
-              <h3 className="ci-display text-[17px] font-semibold text-[#302E29]">
-                Stress Scenarios &amp; Residual Limitations
-              </h3>
-            </div>
+          <BentoAccordion
+            title="Stress Scenarios & Residual Limitations"
+            subtitle="Structural pressure probes and remaining analytical bounds"
+            icon={ShieldCheck}
+            defaultOpen
+            badge={
+              stressScenarios.length + residualLimitations.length > 0 ? (
+                <span className="ci-num tabular-nums rounded-md bg-[#F1ECE3] px-2 py-0.5 text-[10px] font-semibold text-[#5C5449]">
+                  {stressScenarios.length + residualLimitations.length} items
+                </span>
+              ) : undefined
+            }
+          >
             {stressScenarios.map((sc, idx) => (
               <div
                 key={idx}
-                className="rounded-xl border border-[#DED6C8] bg-[#FAF7F2] p-3.5 space-y-1"
+                className="rounded-xl border border-[#DED6C8] bg-[#FDFBF7] p-3.5 space-y-1"
               >
-                <p className="font-semibold text-[#302E29]">
+                <p className="font-semibold text-[#3D3830]">
                   {String(sc.label || sc.scenarioId)}
                 </p>
                 <p className="text-[#5C5449]">
@@ -1697,7 +1709,7 @@ export const FunctionalIntelligenceWorkspace: React.FC<
               </div>
             ))}
             {residualLimitations.length > 0 && (
-              <ul className="space-y-1.5 pt-1 text-[#716B60]">
+              <ul className="space-y-1.5 pt-1 text-[#8B8275]">
                 {residualLimitations.map((lim, i) => (
                   <li key={i} className="flex items-start gap-2">
                     <span className="text-[#B8965A]">•</span>
@@ -1706,7 +1718,7 @@ export const FunctionalIntelligenceWorkspace: React.FC<
                 ))}
               </ul>
             )}
-          </div>
+          </BentoAccordion>
         </div>
       </EvidenceAuditArchetype>
     </div>

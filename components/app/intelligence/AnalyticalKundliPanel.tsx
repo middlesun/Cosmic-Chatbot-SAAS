@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ChevronDown,
   Compass,
@@ -25,11 +25,17 @@ import { TactileSwitch } from './ui/TactileSwitch';
 export interface AnalyticalKundliPanelProps {
   initialLens?: KundliAnalyticalLensId;
   defaultSelectedPlanet?: string | null;
+  hoveredPlanetExternal?: string | null;
   defaultSelectedHouse?: number | null;
+  defaultSelectedYogaDoshaId?: string | null;
+  hoveredYogaDoshaId?: string | null;
+  hideInternalYogaDoshaPicker?: boolean;
+  allowedLenses?: KundliAnalyticalLensId[];
   compact?: boolean;
   title?: string;
   onSelectPlanet?: (planetName: string) => void;
   onSelectHouse?: (houseNumber: number) => void;
+  onSelectYogaDosha?: (id: string) => void;
   onInspectEntity?: (entityRef: string) => void;
   className?: string;
 }
@@ -53,11 +59,17 @@ const FACT_TONE_CLASS: Record<KundliOverlayTone, string> = {
 const AnalyticalKundliPanel: React.FC<AnalyticalKundliPanelProps> = ({
   initialLens = 'standard',
   defaultSelectedPlanet = null,
+  hoveredPlanetExternal = null,
   defaultSelectedHouse = null,
+  defaultSelectedYogaDoshaId = null,
+  hoveredYogaDoshaId = null,
+  hideInternalYogaDoshaPicker = false,
+  allowedLenses,
   compact = false,
   title = 'Analytical Kundli Surface',
   onSelectPlanet,
   onSelectHouse,
+  onSelectYogaDosha,
   onInspectEntity,
   className = '',
 }) => {
@@ -84,8 +96,11 @@ const AnalyticalKundliPanel: React.FC<AnalyticalKundliPanelProps> = ({
   const [hoveredPlanet, setHoveredPlanet] = useState<string | null>(null);
   const [selectedHouse, setSelectedHouse] = useState<number | null>(defaultSelectedHouse);
   const [hoveredHouse, setHoveredHouse] = useState<number | null>(null);
-  const [selectedYogaDoshaId, setSelectedYogaDoshaId] = useState<string | null>(null);
+  const [selectedYogaDoshaId, setSelectedYogaDoshaId] = useState<string | null>(
+    defaultSelectedYogaDoshaId
+  );
   const [pairedDivision, setPairedDivision] = useState<'D9' | 'D10'>('D9');
+  const [showD9InYogaDosha, setShowD9InYogaDosha] = useState<boolean>(false);
   const [showTransits, setShowTransits] = useState<boolean>(true);
   const [mobileLensMenuOpen, setMobileLensMenuOpen] = useState<boolean>(false);
 
@@ -94,15 +109,27 @@ const AnalyticalKundliPanel: React.FC<AnalyticalKundliPanelProps> = ({
   }, [initialLens]);
 
   useEffect(() => {
+    if (defaultSelectedPlanet !== undefined) {
+      setSelectedPlanet(defaultSelectedPlanet);
+    }
+  }, [defaultSelectedPlanet]);
+
+  useEffect(() => {
     if (defaultSelectedHouse !== undefined) {
       setSelectedHouse(defaultSelectedHouse);
     }
   }, [defaultSelectedHouse]);
 
+  useEffect(() => {
+    if (defaultSelectedYogaDoshaId !== undefined) {
+      setSelectedYogaDoshaId(defaultSelectedYogaDoshaId);
+    }
+  }, [defaultSelectedYogaDoshaId]);
+
   // Reset yoga/dosha selection cleanly when switching profiles
   useEffect(() => {
-    setSelectedYogaDoshaId(null);
-  }, [activeProfileId]);
+    setSelectedYogaDoshaId(defaultSelectedYogaDoshaId ?? null);
+  }, [activeProfileId, defaultSelectedYogaDoshaId]);
 
   // Ensure chartJson is fetched lazily when mounted
   useEffect(() => {
@@ -116,7 +143,7 @@ const AnalyticalKundliPanel: React.FC<AnalyticalKundliPanelProps> = ({
     [activeLens]
   );
 
-  // Lazy-fetch only the authorized slices required by the active lens
+  // Lazy-fetch only the authorized slices required by the active lens (+ vargas when D9 yoga/dosha is toggled)
   useEffect(() => {
     if (!activeProfileId) return;
     for (const sliceKey of activeLensDef.requiredSlices) {
@@ -124,7 +151,10 @@ const AnalyticalKundliPanel: React.FC<AnalyticalKundliPanelProps> = ({
         void loadSlice(sliceKey);
       }
     }
-  }, [activeLensDef.requiredSlices, activeProfileId, getCachedSlice, getSliceError, loadSlice]);
+    if (activeLens === 'yogas-doshas' && showD9InYogaDosha && !getCachedSlice('vargas') && !getSliceError('vargas')) {
+      void loadSlice('vargas');
+    }
+  }, [activeLens, activeLensDef.requiredSlices, activeProfileId, getCachedSlice, getSliceError, loadSlice, showD9InYogaDosha]);
 
   const slicesBundle = useMemo(
     () => ({
@@ -158,6 +188,9 @@ const AnalyticalKundliPanel: React.FC<AnalyticalKundliPanelProps> = ({
     );
   }, [activeLensDef.requiredSlices, getCachedSlice, getSliceError]);
 
+  const effectiveHoveredPlanet = hoveredPlanet ?? hoveredPlanetExternal;
+  const effectiveYogaDoshaId = hoveredYogaDoshaId ?? selectedYogaDoshaId;
+
   const adapter = useMemo(
     () =>
       buildKundliOverlayForLens({
@@ -167,54 +200,69 @@ const AnalyticalKundliPanel: React.FC<AnalyticalKundliPanelProps> = ({
         slices: slicesBundle,
         dailyTransits: chartDailyTransits,
         selectedPlanet,
-        hoveredPlanet,
+        hoveredPlanet: effectiveHoveredPlanet,
         selectedHouse,
         hoveredHouse,
-        selectedYogaDoshaId,
+        selectedYogaDoshaId: effectiveYogaDoshaId,
         pairedDivision,
         showTransits,
+        showD9InYogaDosha,
       }),
     [
       activeLens,
       chartDailyTransits,
       chartJson,
+      effectiveHoveredPlanet,
+      effectiveYogaDoshaId,
       houseFrame,
       hoveredHouse,
-      hoveredPlanet,
       pairedDivision,
       selectedHouse,
       selectedPlanet,
-      selectedYogaDoshaId,
+      showD9InYogaDosha,
       showTransits,
       slicesBundle,
     ]
   );
 
-  const handleInspect = (entityRef: string) => {
-    if (onInspectEntity) {
-      onInspectEntity(entityRef);
-    } else {
-      openInspector(entityRef);
-    }
-  };
+  const handleInspect = useCallback(
+    (entityRef: string) => {
+      if (onInspectEntity) {
+        onInspectEntity(entityRef);
+      } else {
+        openInspector(entityRef);
+      }
+    },
+    [onInspectEntity, openInspector]
+  );
 
-  const handlePlanetClick = (planetName: string) => {
-    setSelectedPlanet((prev) => (prev === planetName ? null : planetName));
-    setSelectedHouse(null);
-    onSelectPlanet?.(planetName);
-  };
+  const handlePlanetClick = useCallback(
+    (planetName: string) => {
+      setSelectedHouse(null);
+      if (onSelectPlanet) {
+        setSelectedPlanet(planetName);
+        onSelectPlanet(planetName);
+        return;
+      }
+      setSelectedPlanet((prev) => (prev === planetName ? null : planetName));
+    },
+    [onSelectPlanet]
+  );
 
-  const handleHouseClick = (houseNumber: number) => {
-    setSelectedPlanet(null);
-    if (onSelectHouse) {
-      setSelectedHouse(houseNumber);
-      onSelectHouse(houseNumber);
-      return;
-    }
-    setSelectedHouse((prev) => (prev === houseNumber ? null : houseNumber));
-  };
+  const handleHouseClick = useCallback(
+    (houseNumber: number) => {
+      setSelectedPlanet(null);
+      if (onSelectHouse) {
+        setSelectedHouse(houseNumber);
+        onSelectHouse(houseNumber);
+        return;
+      }
+      setSelectedHouse((prev) => (prev === houseNumber ? null : houseNumber));
+    },
+    [onSelectHouse]
+  );
 
-  const activeInspectedPlanetName = hoveredPlanet || selectedPlanet || adapter.resolvedFocusedPlanet;
+  const activeInspectedPlanetName = effectiveHoveredPlanet || selectedPlanet || adapter.resolvedFocusedPlanet;
   const activeInspectedHouseNum = !activeInspectedPlanetName ? hoveredHouse || selectedHouse : null;
 
   const activePlanetDetail = activeInspectedPlanetName
@@ -241,8 +289,8 @@ const AnalyticalKundliPanel: React.FC<AnalyticalKundliPanelProps> = ({
   const chartOverlayProps = useMemo(
     () => ({
       ...adapter.overlay,
-      onHouseHover: (house: number | null) => setHoveredHouse(house),
-      onPlanetHover: (planet: string | null) => setHoveredPlanet(planet),
+      onHouseHover: setHoveredHouse,
+      onPlanetHover: setHoveredPlanet,
     }),
     [adapter.overlay]
   );
@@ -251,7 +299,7 @@ const AnalyticalKundliPanel: React.FC<AnalyticalKundliPanelProps> = ({
     if (!adapter.pairedDivisional) return undefined;
     return {
       ...adapter.pairedDivisional.overlay,
-      onPlanetHover: (planet: string | null) => setHoveredPlanet(planet),
+      onPlanetHover: setHoveredPlanet,
     };
   }, [adapter.pairedDivisional]);
 
@@ -330,84 +378,95 @@ const AnalyticalKundliPanel: React.FC<AnalyticalKundliPanelProps> = ({
       </div>
 
       {/* Lens Switcher: Mobile Popover + Desktop Clean Button Matrix */}
-      <div className="sm:hidden">
-        <FloatingPopover
-          isOpen={mobileLensMenuOpen}
-          onClose={() => setMobileLensMenuOpen(false)}
-          width="w-[min(90vw,340px)]"
-          trigger={
-            <button
-              type="button"
-              onClick={() => setMobileLensMenuOpen((o) => !o)}
-              className="w-full min-h-[40px] flex items-center justify-between gap-2 rounded-xl border border-[#DED6C8] bg-[#FDFBF7] px-3 py-2 text-xs font-medium text-[#3D3830] cursor-pointer"
+      {(() => {
+        const visibleLenses =
+          allowedLenses && allowedLenses.length > 0
+            ? KUNDLI_LENS_CATALOG.filter((l) => allowedLenses.includes(l.id))
+            : KUNDLI_LENS_CATALOG;
+        if (visibleLenses.length <= 1) return null;
+        return (
+          <>
+            <div className="sm:hidden">
+              <FloatingPopover
+                isOpen={mobileLensMenuOpen}
+                onClose={() => setMobileLensMenuOpen(false)}
+                width="w-[min(90vw,340px)]"
+                trigger={
+                  <button
+                    type="button"
+                    onClick={() => setMobileLensMenuOpen((o) => !o)}
+                    className="w-full min-h-[40px] flex items-center justify-between gap-2 rounded-xl border border-[#DED6C8] bg-[#FDFBF7] px-3 py-2 text-xs font-medium text-[#3D3830] cursor-pointer"
+                  >
+                    <span className="flex items-center gap-2 truncate">
+                      <Layers className="h-3.5 w-3.5 text-[#B8965A] shrink-0" />
+                      <span className="truncate">Lens: {activeLensDef.label}</span>
+                    </span>
+                    <ChevronDown className="h-4 w-4 text-[#8B8275] shrink-0" />
+                  </button>
+                }
+              >
+                <div className="max-h-[340px] overflow-y-auto p-1.5 space-y-1">
+                  {visibleLenses.map((lensItem) => {
+                    const isCurrent = lensItem.id === activeLens;
+                    return (
+                      <button
+                        key={lensItem.id}
+                        type="button"
+                        role="option"
+                        aria-selected={isCurrent}
+                        onClick={() => {
+                          setActiveLens(lensItem.id);
+                          setMobileLensMenuOpen(false);
+                        }}
+                        className={`w-full text-left rounded-xl px-3 py-2 transition-[background-color,color] duration-150 cursor-pointer ${
+                          isCurrent
+                            ? 'bg-[#25221E] text-[#FAF7F2]'
+                            : 'text-[#3D3830] hover:bg-[#F1ECE3]'
+                        }`}
+                      >
+                        <p className="text-xs font-semibold">{lensItem.label}</p>
+                        <p
+                          className={`text-[10.5px] mt-0.5 ${
+                            isCurrent ? 'text-[#EAE3D7]' : 'text-[#8B8275]'
+                          }`}
+                        >
+                          {lensItem.jyotishTerms}
+                        </p>
+                      </button>
+                    );
+                  })}
+                </div>
+              </FloatingPopover>
+            </div>
+
+            <div
+              role="tablist"
+              aria-label="Analytical Kundli Lenses"
+              className="hidden sm:flex flex-wrap items-center gap-1.5"
             >
-              <span className="flex items-center gap-2 truncate">
-                <Layers className="h-3.5 w-3.5 text-[#B8965A] shrink-0" />
-                <span className="truncate">Lens: {activeLensDef.label}</span>
-              </span>
-              <ChevronDown className="h-4 w-4 text-[#8B8275] shrink-0" />
-            </button>
-          }
-        >
-          <div className="max-h-[340px] overflow-y-auto p-1.5 space-y-1">
-            {KUNDLI_LENS_CATALOG.map((lensItem) => {
-              const isCurrent = lensItem.id === activeLens;
-              return (
-                <button
-                  key={lensItem.id}
-                  type="button"
-                  role="option"
-                  aria-selected={isCurrent}
-                  onClick={() => {
-                    setActiveLens(lensItem.id);
-                    setMobileLensMenuOpen(false);
-                  }}
-                  className={`w-full text-left rounded-xl px-3 py-2 transition-[background-color,color] duration-150 cursor-pointer ${
-                    isCurrent
-                      ? 'bg-[#3D3830] text-[#FAF7F2]'
-                      : 'text-[#3D3830] hover:bg-[#F1ECE3]'
-                  }`}
-                >
-                  <p className="text-xs font-semibold">{lensItem.label}</p>
-                  <p
-                    className={`text-[10.5px] mt-0.5 ${
-                      isCurrent ? 'text-[#EAE3D7]' : 'text-[#8B8275]'
+              {visibleLenses.map((lensItem) => {
+                const isCurrent = lensItem.id === activeLens;
+                return (
+                  <button
+                    key={lensItem.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={isCurrent}
+                    onClick={() => setActiveLens(lensItem.id)}
+                    className={`min-h-[32px] rounded-xl px-2.5 py-1 text-[11.5px] font-medium border transition-[background-color,color,border-color] duration-150 cursor-pointer ${
+                      isCurrent
+                        ? 'bg-[#25221E] text-[#FAF7F2] border-[#25221E]'
+                        : 'bg-[#FDFBF7] text-[#5C5449] border-[#DED6C8] hover:border-[#B8965A] hover:text-[#3D3830]'
                     }`}
                   >
-                    {lensItem.jyotishTerms}
-                  </p>
-                </button>
-              );
-            })}
-          </div>
-        </FloatingPopover>
-      </div>
-
-      <div
-        role="tablist"
-        aria-label="Analytical Kundli Lenses"
-        className="hidden sm:flex flex-wrap items-center gap-1.5"
-      >
-        {KUNDLI_LENS_CATALOG.map((lensItem) => {
-          const isCurrent = lensItem.id === activeLens;
-          return (
-            <button
-              key={lensItem.id}
-              type="button"
-              role="tab"
-              aria-selected={isCurrent}
-              onClick={() => setActiveLens(lensItem.id)}
-              className={`min-h-[32px] rounded-xl px-2.5 py-1 text-[11.5px] font-medium border transition-[background-color,color,border-color] duration-150 cursor-pointer ${
-                isCurrent
-                  ? 'bg-[#3D3830] text-[#FAF7F2] border-[#3D3830]'
-                  : 'bg-[#FDFBF7] text-[#5C5449] border-[#DED6C8] hover:border-[#B8965A] hover:text-[#3D3830]'
-              }`}
-            >
-              {lensItem.shortLabel}
-            </button>
-          );
-        })}
-      </div>
+                    {lensItem.shortLabel}
+                  </button>
+                );
+              })}
+            </div>
+          </>
+        );
+      })()}
 
       {/* 1-Line Dynamic Analytical Question + Any Slice/Chart Status Notice */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-0.5">
@@ -444,8 +503,29 @@ const AnalyticalKundliPanel: React.FC<AnalyticalKundliPanelProps> = ({
         </div>
       </div>
 
+      {/* Yoga/Dosha D1 vs D1+D9 Pairing Sub-Control */}
+      {activeLens === 'yogas-doshas' && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#DED6C8] bg-[#F1ECE3]/65 px-3.5 py-2">
+          <span className="text-[11.5px] text-[#5C5449]">
+            {activeYogaDosha
+              ? `Spotlighting ${activeYogaDosha.name}`
+              : 'Hover or click a Yoga/Dosha row to spotlight participants'}
+          </span>
+          <SlidingSegmentedControl
+            size="sm"
+            variant="card-pill"
+            activeId={showD9InYogaDosha ? 'd1-d9' : 'd1'}
+            onChange={(id) => setShowD9InYogaDosha(id === 'd1-d9')}
+            items={[
+              { id: 'd1', label: 'D1 Chart' },
+              { id: 'd1-d9', label: 'D1 + D9 Navamsha' },
+            ]}
+          />
+        </div>
+      )}
+
       {/* Divisional Pairing Sub-Control (D9 vs D10) */}
-      {adapter.pairedDivisional && (
+      {adapter.pairedDivisional && activeLens === 'divisional-reinforcement' && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#DED6C8] bg-[#F1ECE3]/65 px-3.5 py-2">
           <span className="text-[11.5px] text-[#5C5449]">
             Synchronized harmonic pairing — hover any planet to cross-check placement across both charts.
@@ -658,8 +738,10 @@ const AnalyticalKundliPanel: React.FC<AnalyticalKundliPanelProps> = ({
               </div>
             )}
 
-            {/* Yoga / Dosha Picker */}
-            {activeLens === 'yogas-doshas' && adapter.yogaDoshaOptions.length > 0 && (
+            {/* Yoga / Dosha Picker (shown unless parent master-detail handles selection) */}
+            {activeLens === 'yogas-doshas' &&
+              !hideInternalYogaDoshaPicker &&
+              adapter.yogaDoshaOptions.length > 0 && (
               <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-3 space-y-2">
                 <span className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#8B8275]">
                   Select Configuration to Spotlight
@@ -672,7 +754,10 @@ const AnalyticalKundliPanel: React.FC<AnalyticalKundliPanelProps> = ({
                       <button
                         key={opt.id}
                         type="button"
-                        onClick={() => setSelectedYogaDoshaId(opt.id)}
+                        onClick={() => {
+                          setSelectedYogaDoshaId(opt.id);
+                          onSelectYogaDosha?.(opt.id);
+                        }}
                         className={`w-full text-left rounded-xl px-2.5 py-2 border transition-[background-color,border-color] duration-150 cursor-pointer ${
                           isPicked
                             ? 'bg-[#F1ECE3] border-[#B8965A]'

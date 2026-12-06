@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowUpRight,
   CheckCircle2,
+  Compass,
   GitMerge,
   Scale,
   ShieldAlert,
@@ -22,11 +23,18 @@ import {
   humanizeCopyText,
 } from '../humanizeIntelligence';
 import {
+  CI_BAR_TOKENS,
+  CI_OBSIDIAN,
+  CI_SEMANTIC_PILLS,
+} from '../intelligenceDesignTokens';
+import {
   type BridgeProvenanceClient,
   type ChartIntelligencePillarId,
   type ChartIntelligenceViewId,
   type IntelligenceViewDef,
 } from '../intelligenceTypes';
+import { BentoAccordion } from '../ui/BentoAccordion';
+import { SlidingSegmentedControl } from '../ui/SlidingSegmentedControl';
 import {
   asArr,
   asNum,
@@ -317,10 +325,49 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
 
     const visibleCirs = showAllCirs ? filteredCirs : filteredCirs.slice(0, 20);
     const unresolvedCount = cirs.filter((c) => Boolean(c.unresolved)).length;
+    const reconciledCount = Math.max(0, cirs.length - unresolvedCount);
+    const reconciledRatioPct =
+      cirs.length > 0 ? Math.round((reconciledCount / cirs.length) * 100) : 100;
 
     return (
       <div className="space-y-6">
         {quickNav}
+
+        {/* Warm Obsidian Evidence Ledger Hero */}
+        <section
+          className={`rounded-3xl border border-[#3D3830]/20 ${CI_OBSIDIAN.gradientCls} p-4 sm:p-5 text-[#F4EFE6] space-y-3`}
+        >
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="space-y-1 min-w-0 flex-1">
+              <p className="ci-num tabular-nums text-[10.5px] font-semibold uppercase tracking-[0.09em] text-[#B8965A]">
+                {isLabMode
+                  ? 'K07 Conflict Reconciliation & PML Integrity'
+                  : 'Evidence Ledger · Contrasts & Modifications'}
+              </p>
+              <h2 className="ci-serif-display text-xl sm:text-2xl font-semibold tracking-tight text-[#F4EFE6]">
+                Uncollapsed Contrasts &amp; Preserved Structural Tension
+              </h2>
+              <p className="text-xs text-[#F4EFE6]/78 leading-relaxed max-w-3xl">
+                Opposing astrological poles remain visible side by side. Classical cancellations and independent compensations are audited explicitly without erasing underlying baseline conditions.
+              </p>
+            </div>
+
+            <div className="rounded-2xl border border-[#F4EFE6]/12 bg-[#332E28] px-3.5 py-2.5 min-w-[200px] space-y-1.5 shrink-0">
+              <div className="flex items-center justify-between gap-2 text-[10.5px]">
+                <span className="uppercase tracking-wider text-[#F4EFE6]/65">Reconciled Ratio</span>
+                <span className="ci-num tabular-nums font-semibold text-[#82A58A]">
+                  {reconciledCount}/{cirs.length} ({reconciledRatioPct}%)
+                </span>
+              </div>
+              <div className="h-2 rounded-full bg-[#25221E] overflow-hidden">
+                <div
+                  className="h-full rounded-full bg-[#2D6A4F] transition-[width] duration-300"
+                  style={{ width: `${reconciledRatioPct}%` }}
+                />
+              </div>
+            </div>
+          </div>
+        </section>
 
         <EvidenceAuditArchetype
           metadata={[
@@ -332,33 +379,30 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
             { label: 'Preserved Axes', value: String(competingAxes.length), mono: true },
             { label: 'Triggered on Chart', value: String(cirs.length), mono: true },
             { label: 'Preserved Unresolved', value: String(unresolvedCount), mono: true, tone: 'mixed' },
-            { label: 'Reconciled', value: String(cirs.length - unresolvedCount), mono: true, tone: 'support' },
+            { label: 'Reconciled', value: String(reconciledCount), mono: true, tone: 'support' },
             { label: 'Modification Rules', value: String(pmlEntries.length), mono: true },
             { label: 'Bottlenecks', value: String(bottlenecks.length), mono: true, tone: 'constraint' },
           ]}
           controls={
             <div className="flex flex-wrap items-center justify-between gap-2 w-full">
-              <div className="flex items-center gap-1 bg-[#EBE5DA] p-1 rounded-xl">
-                {(['all', 'unresolved', 'reconciled'] as const).map((st) => (
-                  <button
-                    key={st}
-                    type="button"
-                    onClick={() => setConflictStateFilter(st)}
-                    className={`rounded-lg px-2.5 py-1 text-[11px] font-medium capitalize cursor-pointer ${
-                      conflictStateFilter === st
-                        ? 'bg-[#FDFBF7] text-[#302E29] shadow-xs'
-                        : 'text-[#716B60]'
-                    }`}
-                  >
-                    {st}
-                  </button>
-                ))}
-              </div>
+              <SlidingSegmentedControl
+                items={[
+                  { id: 'all', label: `All (${cirs.length})` },
+                  { id: 'unresolved', label: `Unresolved (${unresolvedCount})` },
+                  { id: 'reconciled', label: `Reconciled (${reconciledCount})` },
+                ]}
+                activeId={conflictStateFilter}
+                onChange={(id) =>
+                  setConflictStateFilter(id as 'all' | 'unresolved' | 'reconciled')
+                }
+                size="sm"
+                variant="oat-bar"
+              />
               {conflictFamilyFilter !== 'all' && (
                 <button
                   type="button"
                   onClick={() => setConflictFamilyFilter('all')}
-                  className="rounded-lg border border-[#DED6C8] bg-[#FDFBF7] px-2.5 py-1 text-[11px] font-medium text-[#302E29] hover:border-[#A68B5E] cursor-pointer"
+                  className="min-h-[34px] rounded-xl border border-[#DED6C8] bg-[#FDFBF7] px-3 py-1 text-[11px] font-medium text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
                 >
                   Clear{' '}
                   {isLabMode
@@ -371,28 +415,24 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
           }
         >
           {/* Epistemic Dual-Channel Banner */}
-          <div className="rounded-2xl border border-[#DED6C8] bg-[#EBE5DA]/65 px-4 py-3 text-xs text-[#716B60] flex flex-wrap items-center justify-between gap-2.5">
+          <div className="rounded-2xl border border-[#DED6C8] bg-[#F1ECE3]/75 px-4 py-3 text-xs text-[#5C5449] flex flex-wrap items-center justify-between gap-2.5">
             <span className="min-w-0 flex-1 leading-relaxed">
-              <strong className="font-semibold text-[#302E29]">
+              <strong className="font-semibold text-[#3D3830]">
                 Uncollapsed Dual-Channel Epistemic Integrity:
               </strong>{' '}
               {isLabMode ? (
                 <>
                   Supporting pathways (
-                  <code className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] font-semibold text-[#302E29]">
-                    +D_S
-                  </code>
-                  ) and constraining friction (
-                  <code className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] font-semibold text-[#302E29]">
-                    −D_C
-                  </code>
-                  ) are always displayed side by side and never collapsed into a single blended score.
+                  <code className="ci-num font-semibold text-[#3D3830]">+D_S</code>) and
+                  constraining friction (
+                  <code className="ci-num font-semibold text-[#3D3830]">−D_C</code>) are always
+                  displayed side by side and never collapsed into a single blended score.
                 </>
               ) : (
                 'Supporting pathways and constraining pressures are always displayed side by side and never collapsed into a single blended score.'
               )}
             </span>
-            <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[11px] font-medium text-[#302E29] whitespace-nowrap shrink-0">
+            <span className="ci-num tabular-nums text-[11px] font-semibold text-[#3D3830] whitespace-nowrap shrink-0">
               Clusters: {conflictClusters.length}
             </span>
           </div>
@@ -400,7 +440,7 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
           {/* K08 Preserved Competing Structural Axes */}
           {competingAxes.length > 0 && (
             <div className="space-y-3">
-              <h3 className="ci-display text-[17px] font-semibold text-[#302E29]">
+              <h3 className="ci-display text-[17px] font-semibold text-[#3D3830]">
                 {isLabMode
                   ? `K08 Preserved Competing Structural Axes (${competingAxes.length})`
                   : `Preserved Competing Structural Axes (${competingAxes.length})`}
@@ -414,13 +454,13 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
                     <div
                       key={idx}
                       onClick={() => onInspectEntity(ref)}
-                      className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 hover:border-[#A68B5E] cursor-pointer space-y-3"
+                      className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 hover:border-[#B8965A] cursor-pointer space-y-3"
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="ci-display text-[15px] font-semibold text-[#302E29] min-w-0 flex-1">
+                        <span className="ci-display text-[15px] font-semibold text-[#3D3830] min-w-0 flex-1">
                           {cleanRef(ax.targetRef || ax.label || `Axis ${idx + 1}`)}
                         </span>
-                        <ArrowUpRight className="h-3.5 w-3.5 text-[#A68B5E] shrink-0" />
+                        <ArrowUpRight className="h-3.5 w-3.5 text-[#B8965A] shrink-0" />
                       </div>
                       <DualChannelComparator
                         mode="support_constraint"
@@ -442,12 +482,13 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
               </div>
             </div>
           )}
+
           {/* 14-Family Taxonomy Explorer Strip */}
           <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3 text-xs">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <Scale className="h-4 w-4 text-[#A68B5E]" />
-                <h3 className="ci-display text-[16px] font-semibold text-[#302E29]">
+                <Scale className="h-4 w-4 text-[#B8965A]" />
+                <h3 className="ci-display text-[16px] font-semibold text-[#3D3830]">
                   {isLabMode
                     ? '14-Family Conflict Taxonomy (CF01–CF14)'
                     : '14-Family Conflict & Contrast Ledger'}
@@ -457,7 +498,7 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
                 <button
                   type="button"
                   onClick={() => onNavigateView('doshas', 'cancellation-mitigation')}
-                  className="text-[11px] font-medium text-[#A68B5E] hover:text-[#302E29] cursor-pointer whitespace-nowrap"
+                  className="text-[11px] font-medium text-[#8B6D34] hover:text-[#3D3830] cursor-pointer whitespace-nowrap"
                 >
                   Open Mitigation Audit →
                 </button>
@@ -481,15 +522,23 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
                       onClick={() => setConflictFamilyFilter(active ? 'all' : fam.id)}
                       className={`w-full h-full rounded-2xl border p-2.5 text-left transition-colors cursor-pointer ${
                         active
-                          ? 'border-[#37342E] bg-[#37342E] text-[#F7F4EE]'
+                          ? 'border-[#25221E] bg-[#25221E] text-[#F4EFE6]'
                           : count > 0
-                          ? 'border-[#A68B5E]/60 bg-[#F7F4EE] text-[#302E29] hover:border-[#37342E]'
+                          ? 'border-[#B8965A]/55 bg-[#F7F4EE] text-[#3D3830] hover:border-[#25221E]'
                           : 'border-[#DED6C8] bg-[#FAF7F2] text-[#8B8275]'
                       }`}
                     >
-                      <div className="flex items-center justify-between gap-1 font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[10.5px]">
+                      <div className="flex items-center justify-between gap-1 ci-num tabular-nums text-[10.5px]">
                         <span>{isLabMode ? fam.id : `Theme ${famIdx + 1}`}</span>
-                        <span className={active ? 'text-[#B8965A]' : count > 0 ? 'text-[#A68B5E] font-semibold' : ''}>
+                        <span
+                          className={
+                            active
+                              ? 'text-[#B8965A] font-semibold'
+                              : count > 0
+                              ? 'text-[#8B6D34] font-semibold'
+                              : ''
+                          }
+                        >
                           {count}
                         </span>
                       </div>
@@ -504,7 +553,7 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
           </div>
 
           {filteredCirs.length === 0 ? (
-            <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-8 text-center text-xs text-[#716B60]">
+            <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-8 text-center text-xs text-[#8B8275]">
               {isLabMode
                 ? 'No Conflict Intelligence Records match the active family/state filter on this chart.'
                 : 'No chart contrasts match the active filter.'}
@@ -523,20 +572,20 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
                       className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-4 space-y-2.5 text-xs"
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums font-medium text-[#A68B5E] min-w-0 flex-1 truncate">
+                        <span className="ci-num tabular-nums font-semibold text-[#8B6D34] min-w-0 flex-1 truncate">
                           {isLabMode
                             ? `${cirId} · ${String(cir.familyId)}`
                             : formatConflictFamilyLabel(cir.familyId, false)}
                         </span>
                         <span
-                          className={`font-medium whitespace-nowrap shrink-0 ${
-                            cir.unresolved ? 'text-[#7A5E21]' : 'text-[#477D64]'
+                          className={`rounded-md px-2 py-0.5 text-[10.5px] font-medium whitespace-nowrap shrink-0 ${
+                            cir.unresolved ? CI_SEMANTIC_PILLS.mixed : CI_SEMANTIC_PILLS.supportive
                           }`}
                         >
                           {cir.unresolved ? '◐ Preserved Unresolved' : '✓ Reconciled'}
                         </span>
                       </div>
-                      <p className="ci-display text-[14px] font-semibold text-[#302E29] leading-snug">
+                      <p className="ci-display text-[14px] font-semibold text-[#3D3830] leading-snug">
                         {humanizeCopyText(cir.proposition, isLabMode)}
                       </p>
                       <DualChannelComparator
@@ -550,9 +599,9 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
                         constraintSummary={humanizeCopyText(cir.poleB || '—', isLabMode)}
                       />
                       {(rer || matrix || involved.length > 0) && (
-                        <div className="border-t border-[#DED6C8] pt-2 text-[11px] text-[#716B60] space-y-1.5">
+                        <div className="border-t border-[#DED6C8] pt-2 text-[11px] text-[#8B8275] space-y-1.5">
                           {(rer || matrix) && (
-                            <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] font-medium text-[#302E29]">
+                            <p className="font-semibold text-[#3D3830]">
                               {isLabMode
                                 ? rer
                                   ? `${String(rer.mechanismId)} · ${String(rer.mechanismName)}`
@@ -565,7 +614,7 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
                             </p>
                           )}
                           {(rer?.rationale || matrix?.rationale) && (
-                            <p className="leading-snug">
+                            <p className="leading-snug text-[#5C5449]">
                               {humanizeCopyText(rer?.rationale || matrix?.rationale, isLabMode)}
                             </p>
                           )}
@@ -576,10 +625,10 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
                                   key={ent}
                                   type="button"
                                   onClick={() => onInspectEntity(normalizeEntityRef(ent))}
-                                  className="inline-flex items-center gap-1 rounded-md border border-[#DED6C8] bg-[#F7F4EE] px-2 py-0.5 text-[10.5px] font-medium text-[#302E29] hover:border-[#A68B5E] cursor-pointer"
+                                  className="inline-flex items-center gap-1 rounded-md border border-[#DED6C8] bg-[#F7F4EE] px-2 py-0.5 text-[10.5px] font-medium text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
                                 >
                                   <span>{cleanRef(ent)}</span>
-                                  <ArrowUpRight className="h-2.5 w-2.5 text-[#A68B5E]" />
+                                  <ArrowUpRight className="h-2.5 w-2.5 text-[#B8965A]" />
                                 </button>
                               ))}
                             </div>
@@ -596,7 +645,7 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
                   <button
                     type="button"
                     onClick={() => setShowAllCirs((prev) => !prev)}
-                    className="rounded-xl border border-[#DED6C8] bg-[#FDFBF7] px-4 py-2 text-xs font-medium text-[#302E29] hover:bg-[#EBE5DA] cursor-pointer"
+                    className="rounded-xl border border-[#DED6C8] bg-[#FDFBF7] px-4 py-2 text-xs font-medium text-[#3D3830] hover:bg-[#EBE5DA] cursor-pointer"
                   >
                     {showAllCirs ? 'Show first 20 contrasts' : `Show all ${filteredCirs.length} contrasts`}
                   </button>
@@ -607,9 +656,9 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
 
           {/* Modification Ledger (Neecha Bhanga, I05 vs I06 & Cyclic Guards) */}
           <div className="space-y-4 pt-4 border-t border-[#DED6C8]">
-            <div className="rounded-2xl border border-[#DED6C8] bg-[#EBE5DA]/65 px-4 py-3 text-xs text-[#716B60] flex flex-wrap items-center justify-between gap-2.5">
+            <div className="rounded-2xl border border-[#DED6C8] bg-[#F1ECE3]/75 px-4 py-3 text-xs text-[#5C5449] flex flex-wrap items-center justify-between gap-2.5">
               <div className="min-w-0 flex-1 leading-relaxed">
-                <strong className="font-semibold text-[#302E29]">
+                <strong className="font-semibold text-[#3D3830]">
                   <JyotishTerm term="Neecha Bhanga">Neecha Bhanga</JyotishTerm>{' '}
                   {isLabMode ? '& I05 vs I06 Modification Audit:' : '& Mitigation Audit:'}
                 </strong>{' '}
@@ -617,7 +666,7 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
                   ? 'I05 Cancellation mitigates the afflicted foundation while retaining the original condition visibly; I06 adds separate benefic support without erasing residual watchpoints.'
                   : 'Classical cancellation softens a challenging placement while preserving the original condition visibly; independent benefic support offers a second pathway without erasing residual watchpoints.'}
               </div>
-              <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[11px] font-medium text-[#302E29] whitespace-nowrap shrink-0">
+              <span className="ci-num tabular-nums text-[11px] font-semibold text-[#3D3830] whitespace-nowrap shrink-0">
                 Entries: {pmlEntries.length}
               </span>
             </div>
@@ -633,8 +682,8 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
                 {Object.keys(nbAudit).length > 0 && (
                   <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-2.5">
                     <div className="flex items-center gap-2">
-                      <GitMerge className="h-4 w-4 text-[#A68B5E]" />
-                      <h3 className="ci-display text-[16px] font-semibold text-[#302E29]">
+                      <GitMerge className="h-4 w-4 text-[#B8965A]" />
+                      <h3 className="ci-display text-[16px] font-semibold text-[#3D3830]">
                         Neecha Bhanga Structural Verification
                       </h3>
                     </div>
@@ -648,7 +697,7 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
                     {asArr(nbAudit.records ?? nbAudit.items).length > 0 && (
                       <div className="space-y-1.5">
                         {asArr(nbAudit.records ?? nbAudit.items).map((r, idx) => (
-                          <div key={idx} className="rounded-xl bg-[#F7F4EE] px-3 py-2 text-[#302E29]">
+                          <div key={idx} className="rounded-xl bg-[#F7F4EE] px-3 py-2 text-[#3D3830]">
                             {cleanRef(r.subject || r.entityId)} · {humanize(r.status || r.qualificationStatus)}
                           </div>
                         ))}
@@ -660,14 +709,14 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
                 {(cyclicSafeguards.length > 0 || unresolvedReqs.length > 0 || cfgIntegrity.length > 0) && (
                   <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-2.5">
                     <div className="flex items-center gap-2">
-                      <ShieldCheck className="h-4 w-4 text-[#477D64]" />
-                      <h3 className="ci-display text-[16px] font-semibold text-[#302E29]">
+                      <ShieldCheck className="h-4 w-4 text-[#2D6A4F]" />
+                      <h3 className="ci-display text-[16px] font-semibold text-[#3D3830]">
                         Cyclic Safeguards &amp; Unresolved Requirements
                       </h3>
                     </div>
                     {cyclicSafeguards.map((cg, idx) => (
                       <div key={`cg-${idx}`} className="rounded-xl bg-[#F7F4EE] p-2.5 text-[#5C5449]">
-                        <strong className="text-[#302E29]">Cycle Guard:</strong>{' '}
+                        <strong className="text-[#3D3830]">Cycle Guard:</strong>{' '}
                         {humanizeCopyText(
                           cg.summary ||
                             cg.note ||
@@ -679,13 +728,13 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
                       </div>
                     ))}
                     {unresolvedReqs.map((ur, idx) => (
-                      <div key={`ur-${idx}`} className="rounded-xl bg-[#C47C6E]/[0.07] p-2.5 text-[#A65349]">
+                      <div key={`ur-${idx}`} className="rounded-xl bg-[#9E4438]/[0.08] p-2.5 text-[#9E4438]">
                         <strong>Unresolved:</strong>{' '}
                         {humanizeCopyText(ur.summary || ur.reason || humanize(ur.requirementId), isLabMode)}
                       </div>
                     ))}
                     {cfgIntegrity.slice(0, 4).map((ci, idx) => (
-                      <div key={`ci-${idx}`} className="rounded-xl bg-[#F7F4EE] p-2.5 text-[#302E29]">
+                      <div key={`ci-${idx}`} className="rounded-xl bg-[#F7F4EE] p-2.5 text-[#3D3830]">
                         Config Integrity: {cleanRef(ci.configurationId)} — {humanize(ci.integrityStatus)}
                       </div>
                     ))}
@@ -783,6 +832,7 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
   );
 
   const completeness = asNum(manifest.completenessRatio ?? bridgeData?.datasetReadiness?.completenessRatio);
+  const completenessPct = completeness !== null ? Math.round(completeness * 100) : null;
   const missingKeys = asArr<string>(manifest.missingKeys ?? bridgeData?.missingInputs);
   const countsByStatus = asRec(manifest.countsByStatus);
 
@@ -798,6 +848,46 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
   return (
     <div className="space-y-5">
       {quickNav}
+
+      {/* Warm Obsidian Dependability Summary Banner */}
+      <section
+        className={`rounded-3xl border border-[#3D3830]/20 ${CI_OBSIDIAN.gradientCls} p-4 sm:p-5 text-[#F4EFE6] space-y-3`}
+      >
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="space-y-1 min-w-0 flex-1">
+            <p className="ci-num tabular-nums text-[10.5px] font-semibold uppercase tracking-[0.09em] text-[#B8965A]">
+              {isLabMode
+                ? 'Q07–Q08 Epistemic Dependability & Convention Audit'
+                : 'Dependability & Sensitivity Audit'}
+            </p>
+            <h2 className="ci-serif-display text-xl sm:text-2xl font-semibold tracking-tight text-[#F4EFE6]">
+              Perturbation Stability, Boundary Margins &amp; Provenance
+            </h2>
+            <p className="text-xs text-[#F4EFE6]/78 leading-relaxed max-w-3xl">
+              Audits birth-time sensitivity, cusp margins, Shadbala source provenance, and methodological conventions separately so uncertain signals stay flagged transparently.
+            </p>
+          </div>
+
+          {completenessPct !== null && (
+            <div className="rounded-2xl border border-[#F4EFE6]/12 bg-[#332E28] px-3.5 py-2.5 min-w-[200px] space-y-1.5 shrink-0">
+              <div className="flex items-center justify-between gap-2 text-[10.5px]">
+                <span className="uppercase tracking-wider text-[#F4EFE6]/65">Dataset Completeness</span>
+                <span className="ci-num tabular-nums font-semibold text-[#82A58A]">
+                  {completenessPct}%
+                </span>
+              </div>
+              <div className="h-2 rounded-full bg-[#25221E] overflow-hidden">
+                <div
+                  className={`h-full rounded-full transition-[width] duration-300 ${
+                    completenessPct >= 90 ? 'bg-[#2D6A4F]' : 'bg-[#B8965A]'
+                  }`}
+                  style={{ width: `${Math.min(100, Math.max(0, completenessPct))}%` }}
+                />
+              </div>
+            </div>
+          )}
+        </div>
+      </section>
 
       <EvidenceAuditArchetype
         metadata={[
@@ -822,9 +912,9 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
           },
           {
             label: 'Completeness',
-            value: completeness !== null ? `${Math.round(completeness * 100)}%` : '—',
+            value: completenessPct !== null ? `${completenessPct}%` : '—',
             mono: true,
-            tone: completeness !== null && completeness >= 0.9 ? 'support' : 'mixed',
+            tone: completenessPct !== null && completenessPct >= 90 ? 'support' : 'mixed',
           },
           { label: 'Missing Inputs', value: String(missingKeys.length), mono: true },
           {
@@ -868,10 +958,10 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
         <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-4 text-xs">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0 flex-1">
-              <h3 className="ci-display text-[18px] font-semibold text-[#302E29]">
+              <h3 className="ci-display text-[18px] font-semibold text-[#3D3830]">
                 Birth-Data Dependability &amp; Source Provenance
               </h3>
-              <p className="text-[#716B60] mt-0.5 leading-relaxed">
+              <p className="text-[#8B8275] mt-0.5 leading-relaxed">
                 {humanizeCopyText(
                   integrityOuter.summary ||
                     timeInterval.basis ||
@@ -899,18 +989,37 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
             />
           </div>
 
+          {completenessPct !== null && (
+            <div className="rounded-2xl border border-[#DED6C8] bg-[#FAF7F2] px-4 py-3 space-y-1.5">
+              <div className="flex items-center justify-between text-[11px]">
+                <span className="font-medium text-[#3D3830]">Foundational Dataset Coverage</span>
+                <span className="ci-num tabular-nums font-semibold text-[#2D6A4F]">
+                  {completenessPct}% verified
+                </span>
+              </div>
+              <div className={CI_BAR_TOKENS.trackCls}>
+                <div
+                  className={`h-full rounded-full transition-[width] duration-300 ${
+                    completenessPct >= 90 ? CI_BAR_TOKENS.fillStrongCls : CI_BAR_TOKENS.fillModerateCls
+                  }`}
+                  style={{ width: `${Math.min(100, Math.max(0, completenessPct))}%` }}
+                />
+              </div>
+            </div>
+          )}
+
           {/* Provenance & Precision Grid */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             <div className="rounded-2xl bg-[#F7F4EE] p-3.5 space-y-1">
-              <p className="text-[11px] text-[#716B60]">Minimum &amp; Full Readiness</p>
-              <p className="font-semibold text-[#302E29]">
+              <p className="text-[11px] text-[#8B8275]">Minimum &amp; Full Readiness</p>
+              <p className="font-semibold text-[#3D3830]">
                 {manifest.minimumChartReady !== false ? 'Core Ready' : 'Incomplete'} ·{' '}
                 {manifest.comprehensiveReady !== false ? 'Comprehensive Ready' : 'Partial'}
               </p>
             </div>
             <div className="rounded-2xl bg-[#F7F4EE] p-3.5 space-y-1">
-              <p className="text-[11px] text-[#716B60]">Birth-Time Precision Window</p>
-              <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums font-semibold text-[#302E29]">
+              <p className="text-[11px] text-[#8B8275]">Birth-Time Precision Window</p>
+              <p className="ci-num tabular-nums font-semibold text-[#3D3830]">
                 {timeInterval.known
                   ? `${String(timeInterval.minusMinutes ?? -5)}m / +${String(
                       timeInterval.plusMinutes ?? 5
@@ -921,8 +1030,8 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
               </p>
             </div>
             <div className="rounded-2xl bg-[#F7F4EE] p-3.5 space-y-1">
-              <p className="text-[11px] text-[#716B60]">Shadbala &amp; Node Convention</p>
-              <p className="font-semibold text-[#302E29] capitalize">
+              <p className="text-[11px] text-[#8B8275]">Shadbala &amp; Node Convention</p>
+              <p className="font-semibold text-[#3D3830] capitalize">
                 {bridgeData?.canonicalStrengthStatus === 'verified_local'
                   ? 'Verified Local Engine'
                   : humanize(bridgeData?.canonicalStrengthStatus || 'Calculated')}{' '}
@@ -930,8 +1039,8 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
               </p>
             </div>
             <div className="rounded-2xl bg-[#F7F4EE] p-3.5 space-y-1">
-              <p className="text-[11px] text-[#716B60]">Coordinate Scope</p>
-              <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums font-semibold text-[#302E29]">
+              <p className="text-[11px] text-[#8B8275]">Coordinate Scope</p>
+              <p className="ci-num tabular-nums font-semibold text-[#3D3830]">
                 {locUncertainty.radiusKm !== undefined && locUncertainty.radiusKm !== null
                   ? `~${String(locUncertainty.radiusKm)} km radius`
                   : humanize(locUncertainty.status || 'resolved')}
@@ -948,22 +1057,22 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
           )}
 
           {Object.keys(countsByStatus).length > 0 && (
-            <div className="flex flex-wrap items-center gap-4 border-t border-[#DED6C8] pt-3 text-[#716B60]">
-              <span className="font-medium text-[#302E29]">Dataset Status:</span>
+            <div className="flex flex-wrap items-center gap-4 border-t border-[#DED6C8] pt-3 text-[#8B8275]">
+              <span className="font-medium text-[#3D3830]">Dataset Status:</span>
               {Object.entries(countsByStatus).map(([k, v]) => (
-                <span key={k} className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums">
-                  {humanize(k)}: <strong className="text-[#302E29]">{String(v)}</strong>
+                <span key={k} className="ci-num tabular-nums">
+                  {humanize(k)}: <strong className="text-[#3D3830]">{String(v)}</strong>
                 </span>
               ))}
             </div>
           )}
 
           {missingKeys.length > 0 && (
-            <div className="rounded-2xl border border-[#7A3E36]/30 bg-[#7A3E36]/[0.06] p-3.5 space-y-1">
-              <p className="font-semibold text-[#7A3E36]">
+            <div className="rounded-2xl border border-[#9E4438]/30 bg-[#9E4438]/[0.06] p-3.5 space-y-1">
+              <p className="font-semibold text-[#9E4438]">
                 {isLabMode ? 'Missing Foundational Keys' : 'Missing Chart Inputs'}
               </p>
-              <p className="text-[#716B60]">
+              <p className="text-[#8B8275]">
                 {missingKeys.map((k) => formatSourceDataset(k, isLabMode)).join(' · ')}
               </p>
             </div>
@@ -973,13 +1082,13 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
           {boundaryEntries.length > 0 && (
             <div className="space-y-2 border-t border-[#DED6C8] pt-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="font-semibold text-[#302E29]">
+                <p className="font-semibold text-[#3D3830]">
                   Cusp &amp; Boundary Sensitivity Margins ({boundaryEntries.length})
                 </p>
                 <button
                   type="button"
                   onClick={() => onNavigateView('signs-nakshatras', 'degree-boundary-analysis')}
-                  className="text-[11px] font-medium text-[#A68B5E] hover:text-[#302E29] cursor-pointer"
+                  className="text-[11px] font-medium text-[#8B6D34] hover:text-[#3D3830] cursor-pointer"
                 >
                   Inspect Full Sandhi / Gandanta Strip →
                 </button>
@@ -995,16 +1104,16 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
                       key={idx}
                       type="button"
                       onClick={() => onInspectEntity(ref)}
-                      className="rounded-2xl border border-transparent bg-[#F7F4EE] p-3.5 text-left hover:border-[#A68B5E] cursor-pointer space-y-1"
+                      className="rounded-2xl border border-[#DED6C8]/70 bg-[#F7F4EE] p-3.5 text-left hover:border-[#B8965A] cursor-pointer space-y-1"
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="font-semibold text-[#302E29] truncate">
+                        <span className="font-semibold text-[#3D3830] truncate">
                           {String(sc.subject || sc.label || sc.dimension || `Point ${idx + 1}`)}
                           {sc.currentValue ? ` · ${String(sc.currentValue)}` : ''}
                         </span>
                         <span
-                          className={`font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[11px] font-semibold shrink-0 ${
-                            isExposed ? 'text-[#7A3E36]' : 'text-[#2D6A4F]'
+                          className={`ci-num tabular-nums rounded-md px-2 py-0.5 text-[10.5px] font-semibold shrink-0 ${
+                            isExposed ? CI_SEMANTIC_PILLS.constrained : CI_SEMANTIC_PILLS.supportive
                           }`}
                         >
                           {margin !== null
@@ -1034,10 +1143,12 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
           )}
 
           {depTrace.length > 0 && (
-            <div className="space-y-2 border-t border-[#DED6C8] pt-3">
-              <p className="font-semibold text-[#302E29]">
-                Dependency Reliability Trace ({depTrace.length})
-              </p>
+            <BentoAccordion
+              title={`Dependency Reliability Trace (${depTrace.length})`}
+              subtitle="Per-input dependability propagation into analytical claims"
+              icon={Compass}
+              defaultOpen
+            >
               <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
                 {depTrace.slice(0, 6).map((tr, idx) => {
                   const targetRef = tr.targetId ? normalizeEntityRef(tr.targetId) : null;
@@ -1045,11 +1156,11 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
                     <div
                       key={idx}
                       onClick={targetRef ? () => onInspectEntity(targetRef) : undefined}
-                      className={`rounded-xl bg-[#F7F4EE] px-3 py-2 text-[#5C5449] ${
-                        targetRef ? 'hover:bg-[#E9DDC7]/45 cursor-pointer' : ''
+                      className={`rounded-xl border border-[#DED6C8] bg-[#FDFBF7] px-3 py-2 text-[#5C5449] ${
+                        targetRef ? 'hover:border-[#B8965A] cursor-pointer' : ''
                       }`}
                     >
-                      <strong className="text-[#302E29]">
+                      <strong className="text-[#3D3830]">
                         {tr.targetName
                           ? String(tr.targetName)
                           : tr.step
@@ -1069,14 +1180,14 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
                   );
                 })}
               </div>
-            </div>
+            </BentoAccordion>
           )}
 
           {bridgeData && bridgeData.caveats.length > 0 && (
             <div className="border-t border-[#DED6C8] pt-3 space-y-1.5">
               {bridgeData.caveats.map((c, idx) => (
-                <p key={idx} className="flex items-start gap-2 text-[#716B60]">
-                  <ShieldAlert className="h-3.5 w-3.5 text-[#A68B5E] shrink-0 mt-0.5" />
+                <p key={idx} className="flex items-start gap-2 text-[#8B8275]">
+                  <ShieldAlert className="h-3.5 w-3.5 text-[#B8965A] shrink-0 mt-0.5" />
                   <span>{humanizeCopyText(c, isLabMode)}</span>
                 </p>
               ))}
@@ -1090,17 +1201,17 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <CheckCircle2 className="h-4 w-4 text-[#2D6A4F]" />
-                <h3 className="ci-display text-[17px] font-semibold text-[#302E29]">
+                <h3 className="ci-display text-[17px] font-semibold text-[#3D3830]">
                   Perturbation-Stable Robust Core
                 </h3>
               </div>
               {robustDisplayCount !== null && (
-                <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[11px] font-semibold text-[#2D6A4F]">
+                <span className="ci-num tabular-nums rounded-md px-2 py-0.5 text-[10.5px] font-semibold bg-[rgba(45,106,79,0.10)] text-[#2D6A4F]">
                   {robustDisplayCount} invariant
                 </span>
               )}
             </div>
-            <p className="text-[#716B60]">
+            <p className="text-[#8B8275]">
               Sign placements, nakshatras, and configurations that remain unchanged across ±birth-time tolerances and alternative house frames.
             </p>
             {robustItems.length > 0 ? (
@@ -1111,7 +1222,7 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
                     <li
                       key={idx}
                       onClick={ref ? () => onInspectEntity(ref) : undefined}
-                      className={`rounded-xl bg-[#2D6A4F]/[0.06] px-3 py-2 text-[#302E29] ${
+                      className={`rounded-xl bg-[#2D6A4F]/[0.06] px-3 py-2 text-[#3D3830] ${
                         ref ? 'hover:bg-[#2D6A4F]/[0.12] cursor-pointer' : ''
                       }`}
                     >
@@ -1130,7 +1241,7 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
               <p className="rounded-xl bg-[#F7F4EE] p-3 text-[#5C5449]">
                 {humanizeCopyText(
                   robustVsCompOuter.summary ||
-                    dualViews.divergenceSummary ||
+                    robustVsComp.divergenceSummary ||
                     'All primary Lahiri D1 placements and Lagna core verified stable.',
                   isLabMode
                 )}
@@ -1141,18 +1252,18 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
           <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-3">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <ShieldAlert className="h-4 w-4 text-[#A68B5E]" />
-                <h3 className="ci-display text-[17px] font-semibold text-[#302E29]">
+                <ShieldAlert className="h-4 w-4 text-[#B8965A]" />
+                <h3 className="ci-display text-[17px] font-semibold text-[#3D3830]">
                   {isLabMode
                     ? 'Conditional & Boundary-Sensitive (Buckets B/C)'
                     : 'Conditional & Boundary-Sensitive Signals'}
                 </h3>
               </div>
-              <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[11px] font-semibold text-[#8B6B2E]">
+              <span className="ci-num tabular-nums rounded-md px-2 py-0.5 text-[10.5px] font-semibold bg-[rgba(184,150,90,0.15)] text-[#8B6D34]">
                 {conditionalDisplayCount} flagged
               </span>
             </div>
-            <p className="text-[#716B60]">
+            <p className="text-[#8B8275]">
               Findings sensitive to house-frame selection, cusp proximity, Mean vs. True node convention, or Shadbala threshold parity.
             </p>
             {conditionalItems.length > 0 || deltaEntries.length > 0 ? (
@@ -1168,7 +1279,7 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
                       }`}
                     >
                       ◐{' '}
-                      <strong className="text-[#302E29]">
+                      <strong className="text-[#3D3830]">
                         {String(item.title || item.label || `Item ${idx + 1}`)}:
                       </strong>{' '}
                       {humanizeCopyText(
@@ -1184,7 +1295,7 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
                     className="rounded-xl bg-[#F7F4EE] px-3 py-2 flex items-center justify-between gap-2 text-[#5C5449]"
                   >
                     <span className="capitalize min-w-0 flex-1">{humanize(k)}</span>
-                    <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums font-semibold text-[#8B6B2E] whitespace-nowrap shrink-0">
+                    <span className="ci-num tabular-nums font-semibold text-[#8B6D34] whitespace-nowrap shrink-0">
                       {String(v)} delta
                     </span>
                   </li>
@@ -1205,15 +1316,15 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
         <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-4 text-xs">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <SlidersHorizontal className="h-4 w-4 text-[#A68B5E]" />
-              <h3 className="ci-display text-[17px] font-semibold text-[#302E29]">
+              <SlidersHorizontal className="h-4 w-4 text-[#B8965A]" />
+              <h3 className="ci-display text-[17px] font-semibold text-[#3D3830]">
                 Methodological Convergence &amp; Convention Separation
               </h3>
             </div>
             <button
               type="button"
               onClick={() => onNavigateView('workspace', 'structural-experiments')}
-              className="text-[11px] font-medium text-[#A68B5E] hover:text-[#302E29] cursor-pointer"
+              className="text-[11px] font-medium text-[#8B6D34] hover:text-[#3D3830] cursor-pointer"
             >
               Open Sensitivity Workbench →
             </button>
@@ -1231,19 +1342,19 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             <div className="rounded-2xl bg-[#F7F4EE] p-4 space-y-1">
-              <p className="font-semibold text-[#302E29]">House Frame Isolation</p>
+              <p className="font-semibold text-[#3D3830]">House Frame Isolation</p>
               <p className="text-[#5C5449]">
                 Switch between Whole-Sign, Sripati Bhava Chalit, and KP Placidus using the top workspace selector without blending cusp shifts.
               </p>
             </div>
             <div className="rounded-2xl bg-[#F7F4EE] p-4 space-y-1">
-              <p className="font-semibold text-[#302E29]">Mean vs. True Nodes</p>
+              <p className="font-semibold text-[#3D3830]">Mean vs. True Nodes</p>
               <p className="text-[#5C5449]">
                 Mean &amp; True Rahu/Ketu boundary divergence is audited whenever either node falls within ±1.5° of a sign or nakshatra cusp.
               </p>
             </div>
             <div className="rounded-2xl bg-[#F7F4EE] p-4 space-y-1">
-              <p className="font-semibold text-[#302E29]">Sun Shadbala (5.0R vs 6.5R)</p>
+              <p className="font-semibold text-[#3D3830]">Sun Shadbala (5.0R vs 6.5R)</p>
               <p className="text-[#5C5449]">
                 Both Modern 5.0 Rupas and classical BPHS 6.5 Rupas ratios are preserved side by side in Planetary Intelligence.
               </p>
@@ -1252,22 +1363,24 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
 
           {methodRecords.length > 0 && (
             <div className="space-y-2 pt-2 border-t border-[#DED6C8]">
-              <p className="font-semibold text-[#302E29]">
+              <p className="font-semibold text-[#3D3830]">
                 Methodological vs. Computational Audit ({methodRecords.length})
               </p>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
                 {methodRecords.map((rec, idx) => (
                   <div key={idx} className="rounded-2xl bg-[#F7F4EE] p-3.5 space-y-1">
                     <div className="flex items-center justify-between gap-2">
-                      <p className="font-semibold text-[#302E29]">
+                      <p className="font-semibold text-[#3D3830]">
                         {humanizeCopyText(
                           String(rec.topic || rec.dimension || rec.label || `Check ${idx + 1}`),
                           isLabMode
                         )}
                       </p>
                       <span
-                        className={`text-[10.5px] font-medium shrink-0 ${
-                          rec.flipsClassificationOrThreshold ? 'text-[#8B6B2E]' : 'text-[#2D6A4F]'
+                        className={`rounded-md px-2 py-0.5 text-[10.5px] font-medium shrink-0 ${
+                          rec.flipsClassificationOrThreshold
+                            ? CI_SEMANTIC_PILLS.mixed
+                            : CI_SEMANTIC_PILLS.supportive
                         }`}
                       >
                         {rec.flipsClassificationOrThreshold ? 'Varies by Convention' : 'Invariant'}
@@ -1280,7 +1393,7 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
                       )}
                     </p>
                     {rec.caveatPreserved && (
-                      <p className="text-[11px] text-[#716B60]">
+                      <p className="text-[11px] text-[#8B8275]">
                         {humanizeCopyText(String(rec.caveatPreserved), isLabMode)}
                       </p>
                     )}
@@ -1291,32 +1404,34 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
           )}
 
           {scenarioDeltas.length > 0 && (
-            <div className="space-y-2 pt-2 border-t border-[#DED6C8]">
-              <p className="font-semibold text-[#302E29]">
-                Evaluated Stress Scenarios ({scenarioDeltas.length})
-              </p>
+            <BentoAccordion
+              title={`Evaluated Stress Scenarios (${scenarioDeltas.length})`}
+              subtitle="Domain invariance and proposition deltas across ±birth-time stress runs"
+              icon={SlidersHorizontal}
+              defaultOpen
+            >
               <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
                 {scenarioDeltas.slice(0, 6).map((sc, idx) => {
                   const changes = asRec(sc.analyticalChanges);
                   const totalChanges = asNum(changes.totalPropositionChanges) ?? 0;
                   return (
-                    <div key={idx} className="rounded-2xl bg-[#F7F4EE] p-3.5 space-y-1">
+                    <div key={idx} className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-3.5 space-y-1">
                       <div className="flex items-center justify-between gap-2">
-                        <p className="font-semibold text-[#302E29]">
+                        <p className="font-semibold text-[#3D3830]">
                           {humanizeCopyText(
                             String(sc.scenarioLabel || sc.label || sc.scenarioId || `Scenario ${idx + 1}`),
                             isLabMode
                           )}
                         </p>
                         <span
-                          className={`font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[10.5px] font-semibold shrink-0 ${
-                            totalChanges === 0 ? 'text-[#2D6A4F]' : 'text-[#8B6B2E]'
+                          className={`ci-num tabular-nums rounded-md px-2 py-0.5 text-[10.5px] font-semibold shrink-0 ${
+                            totalChanges === 0 ? CI_SEMANTIC_PILLS.supportive : CI_SEMANTIC_PILLS.mixed
                           }`}
                         >
                           {totalChanges === 0 ? '0 shifts (Invariant)' : `${totalChanges} shift(s)`}
                         </span>
                       </div>
-                      <p className="text-[11px] text-[#716B60]">
+                      <p className="text-[11px] text-[#8B8275]">
                         Affected domains:{' '}
                         {asArr<string>(sc.affectedDomains).length > 0
                           ? asArr<string>(sc.affectedDomains).map(humanize).join(', ')
@@ -1326,7 +1441,7 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
                   );
                 })}
               </div>
-            </div>
+            </BentoAccordion>
           )}
         </div>
       </EvidenceAuditArchetype>

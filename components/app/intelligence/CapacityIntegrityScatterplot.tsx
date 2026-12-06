@@ -227,8 +227,8 @@ const CapacityIntegrityScatterplot: React.FC<CapacityIntegrityScatterplotProps> 
                   onClick={() => setActivePresetId(preset.id)}
                   className={`min-h-[34px] rounded-lg px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer ${
                     active
-                      ? 'bg-[#41372E] text-[#F4EFE6]'
-                      : 'text-[#716B60] hover:text-[#302E29]'
+                      ? 'bg-[#25221E] text-[#F4EFE6]'
+                      : 'text-[#8B8275] hover:text-[#3D3830]'
                   }`}
                 >
                   {preset.label}
@@ -240,23 +240,23 @@ const CapacityIntegrityScatterplot: React.FC<CapacityIntegrityScatterplotProps> 
       </div>
 
       {/* Legend strip */}
-      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#716B60]">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#8B8275]">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-          <span className="inline-flex items-center gap-1 text-[#477D64]">
+          <span className="inline-flex items-center gap-1 text-[#2D6A4F]">
             <span>✓</span> Strong Support
           </span>
           <span className="inline-flex items-center gap-1 text-[#8B6B35]">
             <span>◐</span> Mixed / Conditional
           </span>
-          <span className="inline-flex items-center gap-1 text-[#A65349]">
+          <span className="inline-flex items-center gap-1 text-[#9E4438]">
             <span>▲</span> Constraint / Pressure
           </span>
           <span className="inline-flex items-center gap-1 text-[#5C536B]">
             <span>◆</span> Structural Focus
           </span>
           {pinnedInPlotCount > 0 && (
-            <span className="inline-flex items-center gap-1.5 font-medium text-[#302E29]">
-              <span className="inline-block h-2.5 w-2.5 rounded-full border-2 border-[#41372E] bg-[#B8965A]" />
+            <span className="inline-flex items-center gap-1.5 font-medium text-[#3D3830]">
+              <span className="inline-block h-2.5 w-2.5 rounded-full border-2 border-[#25221E] bg-[#B8965A]" />
               <span>Pinned to Compare ({pinnedInPlotCount})</span>
             </span>
           )}
@@ -497,7 +497,7 @@ const CapacityIntegrityScatterplot: React.FC<CapacityIntegrityScatterplotProps> 
                         cy={cy}
                         r={12}
                         fill="none"
-                        stroke="#41372E"
+                        stroke="#25221E"
                         strokeWidth={1.75}
                       />
                     </>
@@ -525,7 +525,7 @@ const CapacityIntegrityScatterplot: React.FC<CapacityIntegrityScatterplotProps> 
                     textAnchor="middle"
                     fontSize={isHover || isPinned ? '12.5' : '12'}
                     fontWeight={700}
-                    fill={isPinned ? '#41372E' : '#302E29'}
+                    fill={isPinned ? '#25221E' : '#3D3830'}
                     fontFamily="Plus Jakarta Sans, sans-serif"
                   >
                     {pt.shortLabel || pt.label}
@@ -545,7 +545,7 @@ const CapacityIntegrityScatterplot: React.FC<CapacityIntegrityScatterplotProps> 
                   {comparedEntities.includes(hoveredPoint.entityRef) ? ' · Pinned' : ''}
                   {hoveredPoint.categoryLabel ? ` · ${hoveredPoint.categoryLabel}` : ''}
                 </span>
-                <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[#302E29]">
+                <span className="ci-num tabular-nums text-[#3D3830]">
                   {effXLabel}: {hoveredPoint.px.toFixed(2)} · {effYLabel}: {hoveredPoint.py.toFixed(2)}
                 </span>
               </>

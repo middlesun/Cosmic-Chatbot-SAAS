@@ -353,13 +353,13 @@ const IntelligenceHeaderBar: React.FC<IntelligenceHeaderBarProps> = ({
               onClick={() => setIsWorkstationMode(!isWorkstationMode)}
               className={`inline-flex min-h-[44px] sm:min-h-[38px] items-center gap-1.5 rounded-xl border px-3 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
                 isWorkstationMode
-                  ? 'border-[#41372E] bg-[#41372E] text-[#F4EFE6]'
-                  : 'border-[#DED6C8] bg-[#FDFBF7] text-[#302E29] hover:border-[#A68B5E]'
+                  ? 'border-[#25221E] bg-[#25221E] text-[#F4EFE6]'
+                  : 'border-[#DED6C8] bg-[#FDFBF7] text-[#3D3830] hover:border-[#A68B5E]'
               }`}
             >
               <LayoutGrid className="h-3.5 w-3.5 shrink-0" />
               <span>Workstation</span>
-              <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10px] opacity-85">
+              <span className="ci-num tabular-nums text-[10px] opacity-85">
                 {isWorkstationMode ? 'ON' : 'OFF'}
               </span>
             </button>
