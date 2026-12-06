@@ -70,13 +70,49 @@
         code, pre {
             font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
         }
-        .ci-workspace, .ci-workspace code, .ci-workspace pre, .ci-display, .ci-num {
-            font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif !important;
-            font-variant-numeric: tabular-nums lining-nums !important;
+        .ci-workspace code, .ci-workspace pre {
+            font-family: 'Plus Jakarta Sans', 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+            font-variant-numeric: tabular-nums lining-nums;
+            font-feature-settings: "zero" 0;
         }
-        .ci-workspace.ci-font-size-small { zoom: 1; }
-        .ci-workspace.ci-font-size-medium { zoom: 1.15; }
-        .ci-workspace.ci-font-size-large { zoom: 1.30; }
+        /* Zoom-free Chart Intelligence text scale (TT Small / Medium / Large) */
+        .ci-workspace {
+            --ci-font-scale: 1;
+            font-size: calc(14px * var(--ci-font-scale));
+        }
+        .ci-workspace.ci-font-size-small { --ci-font-scale: 1; }
+        .ci-workspace.ci-font-size-medium { --ci-font-scale: 1.08; }
+        .ci-workspace.ci-font-size-large { --ci-font-scale: 1.16; }
+        .ci-workspace:is(.ci-font-size-medium, .ci-font-size-large) .text-\[9\.5px\] {
+            font-size: calc(9.5px * var(--ci-font-scale));
+        }
+        .ci-workspace:is(.ci-font-size-medium, .ci-font-size-large) .text-\[10px\] {
+            font-size: calc(10px * var(--ci-font-scale));
+        }
+        .ci-workspace:is(.ci-font-size-medium, .ci-font-size-large) .text-\[10\.5px\] {
+            font-size: calc(10.5px * var(--ci-font-scale));
+        }
+        .ci-workspace:is(.ci-font-size-medium, .ci-font-size-large) .text-\[11px\] {
+            font-size: calc(11px * var(--ci-font-scale));
+        }
+        .ci-workspace:is(.ci-font-size-medium, .ci-font-size-large) .text-\[11\.5px\] {
+            font-size: calc(11.5px * var(--ci-font-scale));
+        }
+        .ci-workspace:is(.ci-font-size-medium, .ci-font-size-large) .text-xs {
+            font-size: calc(0.75rem * var(--ci-font-scale));
+        }
+        .ci-workspace:is(.ci-font-size-medium, .ci-font-size-large) .text-\[13px\] {
+            font-size: calc(13px * var(--ci-font-scale));
+        }
+        .ci-workspace:is(.ci-font-size-medium, .ci-font-size-large) .text-sm {
+            font-size: calc(0.875rem * var(--ci-font-scale));
+        }
+        .ci-workspace:is(.ci-font-size-medium, .ci-font-size-large) .text-base {
+            font-size: calc(1rem * var(--ci-font-scale));
+        }
+        .ci-workspace:is(.ci-font-size-medium, .ci-font-size-large) .text-lg {
+            font-size: calc(1.125rem * var(--ci-font-scale));
+        }
         :root {
             --celestial-sand: #F7F3EF;
             --celestial-parchment: #FDFCFB;
@@ -146,20 +182,35 @@
 
         /* Chart Intelligence Workspace Typography Scope */
         .ci-workspace {
+            --ci-obsidian-start: #25221E;
+            --ci-obsidian-end: #2F2B26;
+            --ci-obsidian-elevated: #332E28;
+            --ci-obsidian-ink: #F4EFE6;
+            --ci-brass: #B8965A;
             font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
-            background-color: #F7F4EE;
-            color: #302E29;
+            background-color: #FAF7F2;
+            color: #3D3830;
             -webkit-font-smoothing: antialiased;
             -moz-osx-font-smoothing: grayscale;
         }
+        .ci-workspace .ci-serif-display,
+        .ci-serif-display {
+            font-family: 'Cormorant Garamond', Georgia, serif;
+            font-variant-numeric: lining-nums;
+            letter-spacing: -0.01em;
+        }
+        .ci-workspace .ci-display,
         .ci-display {
             font-family: 'Plus Jakarta Sans', 'DM Sans', sans-serif;
             font-variant-numeric: tabular-nums lining-nums;
+            font-feature-settings: "zero" 0;
             letter-spacing: -0.015em;
         }
+        .ci-workspace .ci-num,
         .ci-num {
-            font-family: 'DM Sans', 'Plus Jakarta Sans', sans-serif;
+            font-family: 'Plus Jakarta Sans', 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif;
             font-variant-numeric: tabular-nums lining-nums;
+            font-feature-settings: "zero" 0;
         }
 
         .luxury-gradient {
@@ -367,6 +418,31 @@
         [class*="from-[#1F2229]"]::-webkit-scrollbar-thumb:hover,
         [class*="from-[#1F2229]"] *::-webkit-scrollbar-thumb:hover {
             background-color: #636978;
+        }
+        /* Warm Obsidian Dark Scrollbars strictly inside Chart Intelligence */
+        .ci-workspace .observatory-dark-scroll,
+        .ci-workspace .observatory-dark-scroll *,
+        .ci-workspace [class*="from-[#25221E]"],
+        .ci-workspace [class*="from-[#25221E]"] * {
+            scrollbar-color: #5C5449 #25221E;
+        }
+        .ci-workspace .observatory-dark-scroll::-webkit-scrollbar-track,
+        .ci-workspace .observatory-dark-scroll *::-webkit-scrollbar-track,
+        .ci-workspace [class*="from-[#25221E]"]::-webkit-scrollbar-track,
+        .ci-workspace [class*="from-[#25221E]"] *::-webkit-scrollbar-track {
+            background: #25221E;
+        }
+        .ci-workspace .observatory-dark-scroll::-webkit-scrollbar-thumb,
+        .ci-workspace .observatory-dark-scroll *::-webkit-scrollbar-thumb,
+        .ci-workspace [class*="from-[#25221E]"]::-webkit-scrollbar-thumb,
+        .ci-workspace [class*="from-[#25221E]"] *::-webkit-scrollbar-thumb {
+            background-color: #5C5449;
+        }
+        .ci-workspace .observatory-dark-scroll::-webkit-scrollbar-thumb:hover,
+        .ci-workspace .observatory-dark-scroll *::-webkit-scrollbar-thumb:hover,
+        .ci-workspace [class*="from-[#25221E]"]::-webkit-scrollbar-thumb:hover,
+        .ci-workspace [class*="from-[#25221E]"] *::-webkit-scrollbar-thumb:hover {
+            background-color: #786E61;
         }
 
         .no-scrollbar::-webkit-scrollbar { display: none; width: 0; height: 0; }

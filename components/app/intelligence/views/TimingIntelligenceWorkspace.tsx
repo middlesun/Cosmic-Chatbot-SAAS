@@ -820,10 +820,10 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
         {provenanceBar}
 
         {/* Dark Observatory Adjudication Header Card */}
-        <section className="rounded-3xl bg-gradient-to-br from-[#1F2229] to-[#292D36] p-5 sm:p-6 text-[#F4EFE6] space-y-4">
+        <section className="rounded-3xl bg-gradient-to-br from-[#25221E] to-[#2F2B26] border border-[#3D3830]/20 p-5 sm:p-6 text-[#F4EFE6] space-y-4">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="space-y-1">
-              <p className="font-['JetBrains_Mono',monospace] tabular-nums text-[10.5px] uppercase tracking-wider text-[#B8965A]">
+              <p className="ci-num tabular-nums text-[10.5px] uppercase tracking-wider text-[#B8965A]">
                 T08 Temporal Evaluation &amp; Adjudication · {String(t08Adjudication.asOfEvaluationDateIso || referenceDateIso)}
               </p>
               <h2 className="ci-display text-2xl font-semibold tracking-tight text-[#F4EFE6]">
@@ -834,10 +834,10 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
               </p>
             </div>
             <div className="flex flex-wrap gap-2 text-[11px]">
-              <span className="rounded-xl border border-[#F4EFE6]/15 bg-[#FAF7F2]/[0.06] px-3 py-1.5 font-['JetBrains_Mono',monospace] tabular-nums">
+              <span className="rounded-xl border border-[#F4EFE6]/15 bg-[#FAF7F2]/[0.06] px-3 py-1.5 ci-num tabular-nums">
                 Precision Ceiling: {humanize(t08Adjudication.precisionCeiling || 'monthly')}
               </span>
-              <span className="rounded-xl border border-[#B8965A]/45 bg-[#B8965A]/15 px-3 py-1.5 font-['JetBrains_Mono',monospace] tabular-nums text-[#F4EFE6]">
+              <span className="rounded-xl border border-[#B8965A]/45 bg-[#B8965A]/15 px-3 py-1.5 ci-num tabular-nums text-[#F4EFE6]">
                 Mode: {humanize(t08Adjudication.evaluationMode || 'blind_predictive')}
               </span>
               <span className="rounded-xl border border-[#F4EFE6]/15 bg-[#FAF7F2]/[0.06] px-3 py-1.5">
@@ -875,7 +875,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                   className="rounded-xl border border-[#DED6C8] bg-[#FAF7F2] px-3 py-2 flex items-center justify-between gap-2"
                 >
                   <span className="text-[#5C5449] capitalize">{humanize(key)}</span>
-                  <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[10.5px] font-medium text-[#302E29] capitalize">
+                  <span className="ci-num tabular-nums text-[10.5px] font-medium text-[#302E29] capitalize">
                     {humanize(val)}
                   </span>
                 </div>
@@ -907,7 +907,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
               </div>
               <div className="rounded-2xl bg-[#F7F4EE] p-3 space-y-1">
                 <p className="font-semibold text-[#302E29]">3. Chronological Span Core</p>
-                <p className="font-['JetBrains_Mono',monospace] tabular-nums text-[11px] text-[#5C5449]">
+                <p className="ci-num tabular-nums text-[11px] text-[#5C5449]">
                   W_core: {String(chronoCore.wCoreStartUtcIso || '').slice(0, 10) || '—'} →{' '}
                   {String(chronoCore.wCoreEndUtcExclusiveIso || '').slice(0, 10) || '—'} · W_envelope:{' '}
                   {String(chronoCore.wEnvelopeStartUtcIso || '').slice(0, 10) || '—'} →{' '}
@@ -930,7 +930,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                   <div key={String(sf.familyId || idx)} className="rounded-2xl bg-[#F7F4EE] p-3 space-y-1">
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-semibold text-[#302E29]">{String(sf.title || humanize(sf.familyId))}</span>
-                      <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[10.5px] text-[#8B6B35] capitalize">
+                      <span className="ci-num tabular-nums text-[10.5px] text-[#8B6B35] capitalize">
                         {humanize(sf.stabilityStatus)}
                       </span>
                     </div>
@@ -1081,7 +1081,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                             {humanize(a.domain)} · {a.eventKind === 'non_event' ? 'Non-Event' : 'Event'}
                           </span>
                         </div>
-                        <p className="font-['JetBrains_Mono',monospace] tabular-nums text-[10.5px] text-[#716B60]">
+                        <p className="ci-num tabular-nums text-[10.5px] text-[#716B60]">
                           {a.occurredOnIso.slice(0, 10)} · {humanize(a.datePrecision)}
                         </p>
                       </div>
@@ -1154,12 +1154,12 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                         <div className="flex flex-wrap items-start justify-between gap-2">
                           <div>
                             <p className="font-semibold text-[#302E29]">{sr.propositionStatement}</p>
-                            <p className="font-['JetBrains_Mono',monospace] tabular-nums text-[10.5px] text-[#716B60] mt-0.5">
+                            <p className="ci-num tabular-nums text-[10.5px] text-[#716B60] mt-0.5">
                               Window: {sr.validFromIso.slice(0, 10)} → {sr.validToIso.slice(0, 10)} ·{' '}
                               {humanize(sr.adjudicatedVerdict)} ({humanize(sr.precisionTier)})
                             </p>
                           </div>
-                          <span className="rounded-lg border border-[#B8965A]/40 bg-[#FDFBF7] px-2 py-0.5 font-['JetBrains_Mono',monospace] text-[10px] text-[#8B6B35]">
+                          <span className="rounded-lg border border-[#B8965A]/40 bg-[#FDFBF7] px-2 py-0.5 ci-num text-[10px] text-[#8B6B35]">
                             hash {sr.sealedRecordHash.slice(0, 10)}…
                           </span>
                         </div>
@@ -1171,14 +1171,14 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                                 <CheckCircle2 className="h-3.5 w-3.5" />
                                 Outcome Appendix: {humanize(appendix.evaluation.classification)}
                               </span>
-                              <span className="font-['JetBrains_Mono',monospace] text-[10px] text-[#5C5449]">
+                              <span className="ci-num text-[10px] text-[#5C5449]">
                                 Hash Integrity:{' '}
                                 {appendix.evaluation.sealedHashVerifiedIntact ? 'Intact' : 'Mismatch'}
                               </span>
                             </div>
                             <p className="text-[#302E29]">{appendix.evaluation.summary}</p>
                             {appendix.actualDateIso && (
-                              <p className="font-['JetBrains_Mono',monospace] text-[10px] text-[#716B60]">
+                              <p className="ci-num text-[10px] text-[#716B60]">
                                 Actual Date: {appendix.actualDateIso.slice(0, 10)}
                               </p>
                             )}
@@ -1281,10 +1281,10 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
         {provenanceBar}
 
         {/* T06 Multi-Method Convergence Observatory Card */}
-        <section className="rounded-3xl bg-gradient-to-br from-[#1F2229] to-[#292D36] p-5 sm:p-6 text-[#F4EFE6] space-y-4">
+        <section className="rounded-3xl bg-gradient-to-br from-[#25221E] to-[#2F2B26] border border-[#3D3830]/20 p-5 sm:p-6 text-[#F4EFE6] space-y-4">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="space-y-1">
-              <p className="font-['JetBrains_Mono',monospace] tabular-nums text-[10.5px] uppercase tracking-wider text-[#B8965A]">
+              <p className="ci-num tabular-nums text-[10.5px] uppercase tracking-wider text-[#B8965A]">
                 T06 Multi-Method Convergence &amp; LOMO/LOCO Stress Verification
               </p>
               <h2 className="ci-display text-2xl font-semibold tracking-tight text-[#F4EFE6]">
@@ -1297,7 +1297,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                 )}
               </p>
             </div>
-            <div className="flex flex-wrap gap-2 text-[11px] font-['JetBrains_Mono',monospace] tabular-nums">
+            <div className="flex flex-wrap gap-2 text-[11px] ci-num tabular-nums">
               <span className="rounded-xl border border-[#F4EFE6]/15 bg-[#FAF7F2]/[0.06] px-3 py-1.5">
                 Clocks: {String(mccd.uniqueSupportingClockCount ?? 0)}
               </span>
@@ -1327,7 +1327,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                   >
                     <div className="flex items-start justify-between gap-2">
                       <span className="font-semibold text-[#F4EFE6]">{String(m.displayName)}</span>
-                      <span className="font-['JetBrains_Mono',monospace] text-[10px] text-[#B8965A]">
+                      <span className="ci-num text-[10px] text-[#B8965A]">
                         {String(m.maturityLevel || 'M3')}
                       </span>
                     </div>
@@ -1423,7 +1423,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
           <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-2.5">
             <div className="flex items-center justify-between gap-2">
-              <span className="font-['JetBrains_Mono',monospace] text-[10.5px] uppercase tracking-wider text-[#B8965A]">
+              <span className="ci-num text-[10.5px] uppercase tracking-wider text-[#B8965A]">
                 Event Proposition (EPR)
               </span>
               <AvailabilityStateBadge state="evaluated_absent" label="Zero % Probability" compact />
@@ -1440,7 +1440,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
 
           <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-2.5">
             <div className="flex items-center justify-between gap-2">
-              <span className="font-['JetBrains_Mono',monospace] text-[10.5px] uppercase tracking-wider text-[#2D6A4F]">
+              <span className="ci-num text-[10.5px] uppercase tracking-wider text-[#2D6A4F]">
                 Action Proposition (APR)
               </span>
               <span className="text-[11px] font-medium text-[#2D6A4F] capitalize">
@@ -1478,7 +1478,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div>
-                        <p className="font-['JetBrains_Mono',monospace] tabular-nums text-[10.5px] text-[#B8965A]">
+                        <p className="ci-num tabular-nums text-[10.5px] text-[#B8965A]">
                           {startD} → {endD} ({String(cw.durationDays ?? '—')}d) · {humanize(cw.windowKind)}
                         </p>
                         <h4 className="ci-display text-[17px] font-semibold text-[#302E29] mt-0.5">
@@ -1490,7 +1490,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                       </span>
                     </div>
 
-                    <div className="grid grid-cols-3 gap-2 rounded-xl bg-[#FDFBF7] border border-[#DED6C8] p-2.5 text-[10.5px] font-['JetBrains_Mono',monospace] tabular-nums">
+                    <div className="grid grid-cols-3 gap-2 rounded-xl bg-[#FDFBF7] border border-[#DED6C8] p-2.5 text-[10.5px] ci-num tabular-nums">
                       <div>
                         <span className="text-[#8B8275] block">Support</span>
                         <strong className="text-[#2D6A4F]">{String(fp.supportBreadth ?? 0)} sigs</strong>
@@ -1585,7 +1585,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                         {humanize(entry.regime)} · {humanize(entry.practicalReadiness)}
                       </span>
                     </div>
-                    <p className="font-['JetBrains_Mono',monospace] tabular-nums text-[10.5px] text-[#716B60]">
+                    <p className="ci-num tabular-nums text-[10.5px] text-[#716B60]">
                       {String(entry.startUtcIso || '').slice(0, 10)} → {String(entry.endUtcExclusiveIso || '').slice(0, 10)}
                     </p>
                     {entry.temporalOpportunityCostNote && (
@@ -1682,7 +1682,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                   <div key={idx} className="rounded-2xl bg-[#F7F4EE] p-3.5 space-y-1">
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-semibold text-[#302E29]">{heading}</span>
-                      <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[10.5px] text-[#A68B5E]">
+                      <span className="ci-num tabular-nums text-[10.5px] text-[#A68B5E]">
                         {days != null ? `${String(days)}d · ` : ''}{humanize(pp.persistenceKind)}
                       </span>
                     </div>
@@ -1737,7 +1737,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
         <section className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-4 text-xs">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DED6C8] pb-3">
             <div>
-              <p className="font-['JetBrains_Mono',monospace] text-[10.5px] uppercase tracking-wider text-[#B8965A]">
+              <p className="ci-num text-[10.5px] uppercase tracking-wider text-[#B8965A]">
                 T04 Three-Valued Activation Engine (true / false / unknown)
               </p>
               <h3 className="ci-display text-[19px] font-semibold text-[#302E29]">
@@ -1763,7 +1763,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                     <span className="font-semibold text-[#302E29]">
                       {cleanRef(rec.subjectRef)} ({humanize(rec.subjectType)})
                     </span>
-                    <span className="font-['JetBrains_Mono',monospace] text-[10.5px] font-semibold uppercase text-[#8B6B35]">
+                    <span className="ci-num text-[10.5px] font-semibold uppercase text-[#8B6B35]">
                       {String(rec.expressionResult || 'unknown')} · {humanize(rec.activationStatus)}
                     </span>
                   </div>
@@ -1822,7 +1822,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
         <section className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-5 space-y-4 text-xs">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DED6C8] pb-3">
             <div>
-              <p className="font-['JetBrains_Mono',monospace] text-[10.5px] uppercase tracking-wider text-[#B8965A]">
+              <p className="ci-num text-[10.5px] uppercase tracking-wider text-[#B8965A]">
                 T05 Emergent Life Phases (ELPR) &amp; Structural Turnover
               </p>
               <h3 className="ci-display text-[19px] font-semibold text-[#302E29]">
@@ -1849,7 +1849,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                   >
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <div>
-                        <p className="font-['JetBrains_Mono',monospace] tabular-nums text-[10.5px] text-[#B8965A]">
+                        <p className="ci-num tabular-nums text-[10.5px] text-[#B8965A]">
                           {String(ph.startUtcIso || '').slice(0, 10)} → {String(ph.endUtcExclusiveIso || '').slice(0, 10)} (
                           {String(ph.durationDays ?? '—')}d) · {humanize(ph.archetype)}
                         </p>
@@ -1982,10 +1982,10 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                             <>
                               Transiting <strong>{formatShortSign(skyMatch.sign)}</strong>
                               {skyHouse != null && (
-                                <span className="font-['JetBrains_Mono',monospace] tabular-nums"> · Natal H{String(skyHouse)}</span>
+                                <span className="ci-num tabular-nums"> · Natal H{String(skyHouse)}</span>
                               )}
                               {skySav != null && (
-                                <span className="font-['JetBrains_Mono',monospace] tabular-nums"> · {String(skySav)} SAV pt</span>
+                                <span className="ci-num tabular-nums"> · {String(skySav)} SAV pt</span>
                               )}
                               {skyRetro != null && (
                                 <span className="text-[#716B60]"> · {skyRetro ? 'Retrograde' : 'Direct'}</span>
@@ -2186,7 +2186,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
       label: 'Sign & Deg',
       render: (t) =>
         t.sign ? (
-          <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[#302E29]">
+          <span className="ci-num tabular-nums text-[#302E29]">
             {formatShortSign(t.sign)}
             {t.degreeInSign != null
               ? ` ${Number(t.degreeInSign).toFixed(1)}°`
@@ -2207,7 +2207,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
       render: (t) => {
         const h = t.natalWholeSignHouse ?? t.houseFromLagna;
         return h != null ? (
-          <span className="font-['JetBrains_Mono',monospace] tabular-nums">H{String(h)}</span>
+          <span className="ci-num tabular-nums">H{String(h)}</span>
         ) : (
           <BlockedCellValue label="Off-Line" />
         );
@@ -2225,7 +2225,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
       render: (t) => {
         const s = t.savBindusInOccupiedSign ?? t.savBindus;
         return s != null ? (
-          <span className="font-['JetBrains_Mono',monospace] tabular-nums">{String(s)} pt</span>
+          <span className="ci-num tabular-nums">{String(s)} pt</span>
         ) : (
           <BlockedCellValue label="Offline" />
         );
@@ -2288,7 +2288,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
               />
             </div>
             {selectedConventionShift && (
-              <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[10.5px] text-[#8B6B35]">
+              <span className="ci-num tabular-nums text-[10.5px] text-[#8B6B35]">
                 Age-40 drift: {Number(selectedConventionShift.driftDaysFromSelectedAtAge40 ?? 0).toFixed(1)}d
               </span>
             )}
@@ -2342,7 +2342,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                     T02 Period Authority De-Duplication &amp; Structural Turnover
                   </h3>
                   {t02Periods.periodAuthorityConcentrationPac != null && (
-                    <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[11px] text-[#8B6B35]">
+                    <span className="ci-num tabular-nums text-[11px] text-[#8B6B35]">
                       PAC Concentration: {Number(t02Periods.periodAuthorityConcentrationPac).toFixed(2)} ·
                       Collapsed Duplicates: {String(dedupAudit.collapsedDuplicateMechanismCount ?? 0)}
                     </span>
@@ -2354,7 +2354,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                     <span className="text-[#302E29] font-medium">
                       {String(structuralTurnover.horizonDescription)}
                     </span>
-                    <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[#5C5449]">
+                    <span className="ci-num tabular-nums text-[#5C5449]">
                       Persistence J={Number(structuralTurnover.jaccardSimilarityJ ?? 0).toFixed(2)} · Turnover U=
                       {Number(structuralTurnover.structuralTurnoverU ?? 0).toFixed(2)}
                     </span>
@@ -2470,7 +2470,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                           </p>
                         )}
                       </div>
-                      <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[#8B8275] shrink-0">
+                      <span className="ci-num tabular-nums text-[#8B8275] shrink-0">
                         {String(t.transitionUtc || '').slice(0, 10)}
                       </span>
                     </div>
@@ -2494,7 +2494,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                 </div>
                 <p className="text-[#5C5449] max-w-2xl leading-relaxed">
                   Deterministic ephemeris computes sky positions offline without surprise external API calls. Trigger a live snapshot fetch when you need live outer-planet coordinates for{' '}
-                  <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[#302E29]">{referenceDateIso}</span>.
+                  <span className="ci-num tabular-nums text-[#302E29]">{referenceDateIso}</span>.
                 </p>
               </div>
               <button
@@ -2547,7 +2547,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                             <span className="font-semibold text-[#302E29]">
                               {String(ep.planet)} · {humanize(ep.phaseAtTargetInstant)}
                             </span>
-                            <span className="font-['JetBrains_Mono',monospace] text-[10px] text-[#8B6B35]">
+                            <span className="ci-num text-[10px] text-[#8B6B35]">
                               {String(ep.retrogradeStationUtcIso || '').slice(0, 10)} → {String(ep.directStationUtcIso || '').slice(0, 10)}
                             </span>
                           </div>
@@ -2573,7 +2573,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                             Contributors: {asArr<string>(b.contributorPlanetsPresent).join(', ') || 'SAV baseline'}
                           </p>
                         </div>
-                        <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[11px] font-medium text-[#2D6A4F] shrink-0">
+                        <span className="ci-num tabular-nums text-[11px] font-medium text-[#2D6A4F] shrink-0">
                           BAV {String(b.bavBindus ?? '—')}/8 · SAV {String(b.savTotalBindus ?? '—')}
                         </span>
                       </div>
@@ -2663,7 +2663,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                           <span className="font-semibold text-[#302E29]">
                             Tr. {String(ti.transitingPlanet)} → Natal {cleanRef(ti.natalTargetRef)}
                           </span>
-                          <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[10.5px] text-[#A68B5E]">
+                          <span className="ci-num tabular-nums text-[10.5px] text-[#A68B5E]">
                             orb {ti.orbOffsetDeg != null ? `${Number(ti.orbOffsetDeg).toFixed(1)}°` : '—'} ·{' '}
                             {humanize(ti.phaseDirection)}
                           </span>
@@ -2716,7 +2716,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                             compact
                           />
                         </div>
-                        <p className="font-['JetBrains_Mono',monospace] tabular-nums text-[10.5px] text-[#716B60]">
+                        <p className="ci-num tabular-nums text-[10.5px] text-[#716B60]">
                           {humanize(clk.tradition)} · root: {humanize(clk.lineageRootFamily)}
                           {clk.yearLengthConventionDays ? ` · ${Number(clk.yearLengthConventionDays).toFixed(2)}d` : ''}
                         </p>
@@ -2793,7 +2793,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
                             <span className="font-semibold text-[#302E29] capitalize">
                               {humanize(conv.clockA)} ↔ {humanize(conv.clockB)}
                             </span>
-                            <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[#2D6A4F] font-semibold">
+                            <span className="ci-num tabular-nums text-[#2D6A4F] font-semibold">
                               {isLabMode ? 'Jaccard' : 'Overlap'} {jPct}% ({String(conv.intersectionCount ?? 0)}/{String(conv.unionCount ?? 0)})
                             </span>
                           </div>

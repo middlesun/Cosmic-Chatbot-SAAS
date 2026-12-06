@@ -57,10 +57,10 @@ const MultiClockSwimlane: React.FC<MultiClockSwimlaneProps> = ({
   const futureClocks = clockRegistry.filter((c) => !c.available);
 
   return (
-    <div className="rounded-3xl bg-gradient-to-br from-[#1F2229] to-[#292D36] p-5 sm:p-6 text-[#F4EFE6] space-y-5">
+    <div className="rounded-3xl bg-gradient-to-br from-[#25221E] to-[#2F2B26] border border-[#3D3830]/20 p-5 sm:p-6 text-[#F4EFE6] space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <p className="font-['JetBrains_Mono',monospace] tabular-nums text-[11px] uppercase tracking-wider text-[#B8965A] font-medium">
+          <p className="ci-num tabular-nums text-[11px] uppercase tracking-wider text-[#B8965A] font-medium">
             Unified Temporal Clocks · Target {referenceDateIso}
           </p>
           <h3 className="ci-display text-xl font-semibold tracking-tight">
@@ -100,7 +100,7 @@ const MultiClockSwimlane: React.FC<MultiClockSwimlaneProps> = ({
               <span className="h-1.5 w-1.5 rounded-full bg-[#2D6A4F]" />
               <span>{clk.methodologyName}</span>
               {clk.yearLengthConventionDays && (
-                <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[10px] text-[#F4EFE6]/65">
+                <span className="ci-num tabular-nums text-[10px] text-[#F4EFE6]/65">
                   · {clk.yearLengthConventionDays.toFixed(2)}d
                 </span>
               )}
@@ -140,7 +140,7 @@ const MultiClockSwimlane: React.FC<MultiClockSwimlaneProps> = ({
                   </span>
                   <span className="font-medium text-[#F4EFE6] truncate">{track.activeLabel}</span>
                 </div>
-                <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[11px] text-[#F4EFE6]/75 shrink-0">
+                <span className="ci-num tabular-nums text-[11px] text-[#F4EFE6]/75 shrink-0">
                   {track.startIso
                     ? `${track.startIso.slice(0, 10)} → ${track.endIso?.slice(0, 10) || '—'}`
                     : pct !== null
@@ -149,10 +149,10 @@ const MultiClockSwimlane: React.FC<MultiClockSwimlaneProps> = ({
                 </span>
               </div>
 
-              <div className="mt-2 relative h-2 w-full rounded-full bg-white/10 overflow-hidden">
+              <div className="mt-2 relative h-2.5 w-full rounded-full bg-white/10 overflow-hidden">
                 {pct !== null ? (
                   <div
-                    className={`h-full rounded-full transition-all duration-300 ${barColor}`}
+                    className={`h-full rounded-full transition-[width] duration-300 ${barColor}`}
                     style={{ width: `${pct}%` }}
                   />
                 ) : (
@@ -204,38 +204,38 @@ const MultiClockSwimlane: React.FC<MultiClockSwimlaneProps> = ({
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="font-medium text-[#F4EFE6] truncate">{w.label}</span>
-                    <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[10px] text-[#B8965A] shrink-0">
+                    <span className="ci-num tabular-nums text-[10px] text-[#B8965A] shrink-0">
                       {isLabMode ? w.kind : isCore ? 'Consistent Core' : 'Extended Window'} · {w.rangeLabel}
                     </span>
                   </div>
 
                   {/* Diverging dual-channel bars around center baseline */}
-                  <div className="space-y-1">
+                  <div className="space-y-1.5">
                     <div className="flex items-center gap-2">
-                      <span className="w-11 font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10px] text-[#7DD3A8]">
+                      <span className="w-11 ci-num tabular-nums text-[10px] text-[#7DD3A8]">
                         {isLabMode ? '+T_S' : '+Sup'}
                       </span>
-                      <div className="flex-1 h-2 rounded-xs bg-white/10 overflow-hidden">
+                      <div className="flex-1 h-2.5 rounded-full bg-white/10 overflow-hidden">
                         <div
-                          className="h-full bg-[#2D6A4F]"
+                          className="h-full rounded-full bg-[#2D6A4F]"
                           style={{ width: `${sPct}%` }}
                         />
                       </div>
-                      <span className="w-12 text-right font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[10px] text-[#F4EFE6]/75">
+                      <span className="w-12 text-right ci-num tabular-nums text-[10px] text-[#F4EFE6]/75">
                         {hasSupScore ? `${sPct}%` : supCnt !== null ? `${supCnt} sig` : '—'}
                       </span>
                     </div>
                     <div className="flex items-center gap-2">
-                      <span className="w-11 font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10px] text-[#E5988B]">
+                      <span className="w-11 ci-num tabular-nums text-[10px] text-[#E5988B]">
                         {isLabMode ? '−T_C' : '−Con'}
                       </span>
-                      <div className="flex-1 h-2 rounded-xs bg-white/10 overflow-hidden">
+                      <div className="flex-1 h-2.5 rounded-full bg-white/10 overflow-hidden">
                         <div
-                          className="h-full bg-[#7A3E36]"
+                          className="h-full rounded-full bg-[#9E4438]"
                           style={{ width: `${cPct}%` }}
                         />
                       </div>
-                      <span className="w-12 text-right font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[10px] text-[#F4EFE6]/75">
+                      <span className="w-12 text-right ci-num tabular-nums text-[10px] text-[#F4EFE6]/75">
                         {hasConScore ? `${cPct}%` : conCnt !== null ? `${conCnt} sig` : '—'}
                       </span>
                     </div>
@@ -263,7 +263,7 @@ const MultiClockSwimlane: React.FC<MultiClockSwimlaneProps> = ({
               <span key={clk.clockId} className="inline-flex items-center gap-1 text-[#F4EFE6]/75">
                 <span>{clk.methodologyName}</span>
                 {(clk.maturityLevel || clk.applicabilityStatus) && (
-                  <span className="font-['JetBrains_Mono',monospace] tabular-nums text-[9.5px] text-[#B8965A]">
+                  <span className="ci-num tabular-nums text-[9.5px] text-[#B8965A]">
                     ({[clk.maturityLevel, clk.applicabilityStatus?.replace(/_/g, ' ')].filter(Boolean).join(' · ')})
                   </span>
                 )}

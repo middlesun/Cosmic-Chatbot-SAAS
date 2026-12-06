@@ -18,9 +18,9 @@ const CATEGORY_ICONS = {
 };
 
 const POLARITY_STYLES = {
-  support: 'border-[#477D64]/30 bg-[#477D64]/[0.06] text-[#2F5946]',
-  constraint: 'border-[#A65349]/30 bg-[#A65349]/[0.06] text-[#A65349]',
-  mixed: 'border-[#B8965A]/30 bg-[#B8965A]/[0.06] text-[#8B6B35]',
+  support: 'border-[#2D6A4F]/25 bg-[rgba(45,106,79,0.08)] text-[#2D6A4F]',
+  constraint: 'border-[#9E4438]/25 bg-[rgba(158,68,56,0.08)] text-[#9E4438]',
+  mixed: 'border-[#B8965A]/30 bg-[rgba(184,150,90,0.12)] text-[#8B6D34]',
 };
 
 const DiscoveryHighlightsStrip: React.FC<DiscoveryHighlightsStripProps> = ({
@@ -31,20 +31,20 @@ const DiscoveryHighlightsStrip: React.FC<DiscoveryHighlightsStripProps> = ({
   if (!discoveries || discoveries.length === 0) return null;
 
   return (
-    <div className="space-y-2">
-      <div className="flex items-center justify-between">
+    <div className="space-y-2.5">
+      <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5">
           <Sparkles className="h-4 w-4 text-[#B8965A]" />
-          <h2 className="text-xs font-bold uppercase tracking-wider text-[#302E29]">
+          <h2 className="text-xs font-bold uppercase tracking-wider text-[#3D3830]">
             Deterministic Analytical Discoveries
           </h2>
         </div>
-        <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10.5px] text-[#716B60]">
+        <span className="ci-num tabular-nums text-[10.5px] text-[#8B8275]">
           Derived strictly from verified engine outputs
         </span>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3.5">
         {discoveries.map((card) => {
           const Icon = CATEGORY_ICONS[card.category] || Compass;
           const styleCls = POLARITY_STYLES[card.polarity] || POLARITY_STYLES.mixed;
@@ -52,7 +52,7 @@ const DiscoveryHighlightsStrip: React.FC<DiscoveryHighlightsStripProps> = ({
           return (
             <div
               key={card.id}
-              className={`rounded-2xl border p-3.5 flex flex-col justify-between gap-3 transition-all hover:shadow-sm ${styleCls}`}
+              className={`rounded-2xl border p-4 flex flex-col justify-between gap-3 transition-[border-color,box-shadow] duration-200 hover:shadow-sm ${styleCls}`}
             >
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between gap-2">
@@ -61,13 +61,13 @@ const DiscoveryHighlightsStrip: React.FC<DiscoveryHighlightsStripProps> = ({
                     <span className="truncate">{card.category}</span>
                   </span>
                   {card.metric && (
-                    <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums rounded-md bg-[#FDFBF7]/80 px-2 py-0.5 text-[11px] font-bold text-[#302E29] border border-[#DED6C8]">
+                    <span className="ci-num tabular-nums rounded-md bg-[#FDFBF7]/90 px-2 py-0.5 text-[11px] font-bold text-[#3D3830] border border-[#3D3830]/12">
                       {card.metric}
                     </span>
                   )}
                 </div>
 
-                <h3 className="text-[13px] font-bold text-[#302E29] leading-snug">
+                <h3 className="text-[13px] font-bold text-[#3D3830] leading-snug">
                   {card.title}
                 </h3>
                 <p className="text-[11.5px] text-[#5C5449] leading-relaxed line-clamp-2">
@@ -75,25 +75,25 @@ const DiscoveryHighlightsStrip: React.FC<DiscoveryHighlightsStripProps> = ({
                 </p>
               </div>
 
-              <div className="flex items-center justify-between pt-1 border-t border-[#DED6C8]/60 text-xs">
+              <div className="flex items-center justify-between pt-1.5 border-t border-[#3D3830]/10 text-xs">
                 {card.entityRef && onInspectEntity ? (
                   <button
                     type="button"
                     onClick={() => onInspectEntity(card.entityRef!)}
-                    className="font-semibold text-[#302E29] hover:text-[#B8965A] inline-flex items-center gap-1 cursor-pointer"
+                    className="font-semibold text-[#3D3830] hover:text-[#B8965A] inline-flex items-center gap-1 cursor-pointer"
                   >
                     <span>Inspect Entity</span>
                     <ArrowUpRight className="h-3 w-3" />
                   </button>
                 ) : (
-                  <span className="text-[10.5px] text-[#716B60]">Verified Output</span>
+                  <span className="text-[10.5px] text-[#8B8275]">Verified Output</span>
                 )}
 
                 {card.targetViewId && onNavigateView && (
                   <button
                     type="button"
                     onClick={() => onNavigateView(card.targetViewId!)}
-                    className="font-semibold text-[#B8965A] hover:text-[#302E29] inline-flex items-center gap-1 cursor-pointer"
+                    className="font-semibold text-[#8B6D34] hover:text-[#3D3830] inline-flex items-center gap-1 cursor-pointer"
                   >
                     <span>View Tool</span>
                     <ArrowUpRight className="h-3 w-3" />

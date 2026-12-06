@@ -8,11 +8,11 @@ export interface ArchetypeMetadataItem {
 }
 
 const TONE_CLS: Record<NonNullable<ArchetypeMetadataItem['tone']>, string> = {
-  default: 'text-[#302E29]',
-  support: 'text-[#477D64]',
-  mixed: 'text-[#7A5E21]',
-  constraint: 'text-[#A65349]',
-  info: 'text-[#718B9B]',
+  default: 'text-[#3D3830]',
+  support: 'text-[#2D6A4F]',
+  mixed: 'text-[#8B6D34]',
+  constraint: 'text-[#9E4438]',
+  info: 'text-[#5C5449]',
 };
 
 export const ArchetypeMetadataStrip: React.FC<{
@@ -22,19 +22,19 @@ export const ArchetypeMetadataStrip: React.FC<{
   if (items.length === 0) return null;
   return (
     <div
-      className={`flex flex-wrap items-center gap-x-3.5 gap-y-1 border-b border-[#DED6C8] pb-2 text-[12px] text-[#716B60] ${className}`}
+      className={`flex flex-wrap items-center gap-x-3.5 gap-y-1 border-b border-[#3D3830]/12 pb-2 text-[12px] text-[#5C5449] ${className}`}
     >
       {items.map((item, idx) => (
         <React.Fragment key={`${item.label}-${idx}`}>
           {idx > 0 && (
-            <span aria-hidden="true" className="text-[#C9C3B8]">
+            <span aria-hidden="true" className="text-[#8B8275]/55">
               ·
             </span>
           )}
           <span className="inline-flex items-baseline gap-1.5 whitespace-nowrap">
             <span>{item.label}:</span>
             <span
-              className={`font-semibold ${item.mono ? "font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums" : ''} ${
+              className={`font-semibold ${item.mono ? 'ci-num tabular-nums' : ''} ${
                 TONE_CLS[item.tone || 'default']
               }`}
             >

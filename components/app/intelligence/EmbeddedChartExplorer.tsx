@@ -453,7 +453,7 @@ const EmbeddedChartExplorerInner: React.FC<InnerProps> = ({
               {displayProfileName}
             </h2>
 
-            <p className="font-['JetBrains_Mono',monospace] tabular-nums text-[10.5px] text-[#8B8275] truncate">
+            <p className="ci-num tabular-nums text-[10.5px] text-[#8B8275] truncate">
               {activeProfileMeta
                 ? `${activeProfileMeta.birth_date} · ${activeProfileMeta.birth_city}${
                     resolvedChartVersion ? ` · ${resolvedChartVersion.slice(0, 26)}` : ''

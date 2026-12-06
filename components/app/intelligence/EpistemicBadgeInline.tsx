@@ -25,7 +25,7 @@ function getEpistemicSpecs(isLabMode: boolean): Record<EpistemicCategoryCode, Ep
     description:
       'Directly measured from verified sidereal birth-instant coordinates or deterministic local math.',
     containerClass:
-      'border border-[#2D6A4F]/30 bg-[#E8F0EC] text-[#2D6A4F]',
+      'border border-[#2D6A4F]/25 bg-[rgba(45,106,79,0.10)] text-[#2D6A4F]',
   },
   classical: {
     glyph: '◆',
@@ -34,7 +34,7 @@ function getEpistemicSpecs(isLabMode: boolean): Record<EpistemicCategoryCode, Ep
     description:
       'Evaluated deterministically using codified Parashari, KP, or Jaimini classical criteria.',
     containerClass:
-      'border border-[#8B6926]/25 bg-[#F1ECE3] text-[#5C5449]',
+      'border border-[#3D3830]/14 bg-[#F1ECE3] text-[#5C5449]',
   },
     a08_vector: {
       glyph: '◐',
@@ -43,7 +43,7 @@ function getEpistemicSpecs(isLabMode: boolean): Record<EpistemicCategoryCode, Ep
       description:
         'Preserved as unaveraged multi-axis dimensions; never collapsed into a single composite score.',
       containerClass:
-        'border border-[#B8965A]/40 bg-[#F7F0E2] text-[#7D5E22]',
+        'border border-[#B8965A]/35 bg-[rgba(184,150,90,0.15)] text-[#8B6D34]',
     },
     experimental: {
       glyph: 'EXP',
@@ -62,7 +62,7 @@ function getEpistemicSpecs(isLabMode: boolean): Record<EpistemicCategoryCode, Ep
       description:
         'Evaluated using transparent rules with independent axes preserved.',
       containerClass:
-        'border border-[#2D6A4F]/30 bg-[#E8F0EC] text-[#2D6A4F]',
+        'border border-[#2D6A4F]/25 bg-[rgba(45,106,79,0.10)] text-[#2D6A4F]',
     },
     blocked: {
       glyph: '∅',
@@ -84,7 +84,7 @@ function getEpistemicSpecs(isLabMode: boolean): Record<EpistemicCategoryCode, Ep
       description:
         'Usable with explicit sensitivity notes (such as node convention, boundary proximity, or partial inputs).',
       containerClass:
-        'border border-[#9A6B2F]/35 bg-[#F8F1E3] text-[#7A531E]',
+        'border border-[#B8965A]/35 bg-[rgba(184,150,90,0.15)] text-[#8B6D34]',
     },
   };
 }
@@ -136,7 +136,7 @@ const EpistemicBadgeInline: React.FC<EpistemicBadgeInlineProps> = ({
         >
           <span
             aria-hidden="true"
-            className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[10px] font-semibold tracking-tight shrink-0"
+            className="ci-num text-[10px] font-semibold tracking-tight shrink-0"
           >
             {spec.glyph}
           </span>

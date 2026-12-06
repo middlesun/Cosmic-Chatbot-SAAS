@@ -156,8 +156,8 @@ export const CategoryQuickTabs: React.FC<{
           onClick={() => onNavigateView(item.pillar, item.view)}
           className={`whitespace-nowrap shrink-0 rounded-xl px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
             active
-              ? 'bg-[#37342E] text-[#F7F4EE]'
-              : 'border border-[#DED6C8] bg-[#FDFBF7] text-[#716B60] hover:border-[#A68B5E] hover:text-[#302E29]'
+              ? 'bg-[#25221E] text-[#FAF7F2]'
+              : 'border border-[#3D3830]/12 bg-[#FDFBF7] text-[#5C5449] hover:border-[#B8965A] hover:text-[#3D3830]'
           }`}
         >
           {item.label}

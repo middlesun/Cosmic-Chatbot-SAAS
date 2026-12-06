@@ -109,40 +109,40 @@ const VectorAxisStrip: React.FC<VectorAxisStripProps> = ({
           const activeSegments = hasNumeric ? Math.max(1, Math.round(normalized * 5)) : 0;
 
           const barColor = isMissing
-            ? 'bg-[#C9C3B8]'
+            ? 'bg-[#D6CEC2]'
             : isEvaluatedNonScalar
             ? isProvisional
-              ? 'bg-[#B99A53]'
-              : 'bg-[#8D829F]'
+              ? 'bg-[#B8965A]'
+              : 'bg-[#5D3A58]/70'
             : axis.polarity === 'constraint'
             ? normalized >= 0.55
-              ? 'bg-[#A65349]'
+              ? 'bg-[#9E4438]'
               : normalized >= 0.35
-              ? 'bg-[#C47C6E]'
-              : 'bg-[#477D64]'
+              ? 'bg-[#B8965A]'
+              : 'bg-[#2D6A4F]'
             : isProvisional
-            ? 'bg-[#B99A53]'
+            ? 'bg-[#B8965A]'
             : normalized >= 0.7
-            ? 'bg-[#477D64]'
+            ? 'bg-[#2D6A4F]'
             : normalized >= 0.45
-            ? 'bg-[#82A58A]'
-            : 'bg-[#C47C6E]';
+            ? 'bg-[#5E8D74]'
+            : 'bg-[#9E4438]';
 
           const valueColor = isMissing
-            ? 'text-[#716B60]'
+            ? 'text-[#8B8275]'
             : isProvisional
-            ? 'text-[#7A5E21]'
+            ? 'text-[#8B6D34]'
             : axis.polarity === 'constraint'
             ? normalized >= 0.55
-              ? 'text-[#A65349]'
+              ? 'text-[#9E4438]'
               : normalized < 0.35
-              ? 'text-[#477D64]'
-              : 'text-[#7A5E21]'
+              ? 'text-[#2D6A4F]'
+              : 'text-[#8B6D34]'
             : normalized >= 0.7
-            ? 'text-[#477D64]'
+            ? 'text-[#2D6A4F]'
             : normalized < 0.4
-            ? 'text-[#A65349]'
-            : 'text-[#302E29]';
+            ? 'text-[#9E4438]'
+            : 'text-[#3D3830]';
 
           const humanName = resolveHumanAxisName(axis);
           const cleanDetail = axis.detail ? humanizeCopyText(axis.detail, isLabMode) : '';
@@ -173,25 +173,25 @@ const VectorAxisStrip: React.FC<VectorAxisStripProps> = ({
                       }
                     : undefined
                 }
-                className={`group w-full min-h-[44px] rounded-2xl border p-3 text-left transition-colors ${
+                className={`group w-full min-h-[44px] rounded-2xl border p-3.5 text-left transition-colors ${
                   isMissing
-                    ? 'border-[#C9C3B8] bg-[#EBE5DA]/55'
+                    ? 'border-[#3D3830]/15 bg-[#F1ECE3]/70'
                     : axis.polarity === 'constraint' && normalized >= 0.55
-                    ? 'border-[#A65349]/40 bg-[#A65349]/[0.04] hover:border-[#A65349]'
-                    : 'border-[#DED6C8] bg-[#F7F4EE]/75 hover:border-[#A68B5E] hover:bg-[#FDFBF7]'
+                    ? 'border-[#9E4438]/30 bg-[rgba(158,68,56,0.06)] hover:border-[#9E4438]/55'
+                    : 'border-[#3D3830]/12 bg-[#F7F4EE]/85 hover:border-[#B8965A] hover:bg-[#FDFBF7]'
                 } ${onSelectAxis ? 'cursor-pointer' : 'cursor-default'}`}
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0 flex-1">
-                    <p className="text-[12px] font-semibold text-[#302E29] leading-snug break-words">
+                    <p className="text-[12px] font-semibold text-[#3D3830] leading-snug break-words">
                       {humanName}
                     </p>
                     {(isLabMode || axis.polarity === 'constraint') && (
-                      <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[9.5px] text-[#716B60] mt-0.5">
+                      <p className="ci-num tabular-nums text-[9.5px] text-[#8B8275] mt-0.5">
                         {isLabMode ? axis.id : ''}
                         {isLabMode && axis.polarity === 'constraint' ? ' · ' : ''}
                         {axis.polarity === 'constraint' ? (
-                          <span className="text-[#A65349]">Constraint Load</span>
+                          <span className="text-[#9E4438]">Constraint Load</span>
                         ) : null}
                       </p>
                     )}
@@ -199,7 +199,7 @@ const VectorAxisStrip: React.FC<VectorAxisStripProps> = ({
 
                   <div className="flex items-center gap-1 shrink-0">
                     <span
-                      className={`font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[12.5px] font-semibold ${valueColor} text-right leading-tight`}
+                      className={`ci-num tabular-nums text-[12.5px] font-semibold ${valueColor} text-right leading-tight`}
                     >
                       {isMissing
                         ? axis.state === 'not_applicable'
@@ -210,7 +210,7 @@ const VectorAxisStrip: React.FC<VectorAxisStripProps> = ({
                         : axis.displayValue || (isLabMode ? 'A08' : 'Evaluated')}
                     </span>
                     {onSelectAxis && (
-                      <ArrowUpRight className="h-3 w-3 text-[#A68B5E] opacity-55 group-hover:opacity-100 shrink-0" />
+                      <ArrowUpRight className="h-3 w-3 text-[#B8965A] opacity-60 group-hover:opacity-100 shrink-0" />
                     )}
                   </div>
                 </div>
@@ -221,17 +221,17 @@ const VectorAxisStrip: React.FC<VectorAxisStripProps> = ({
                     {[1, 2, 3, 4, 5].map((step) => (
                       <div
                         key={step}
-                        className={`h-1.5 rounded-full transition-colors ${
-                          step <= activeSegments ? barColor : 'bg-[#DED6C8]/80'
+                        className={`h-2 rounded-full transition-colors ${
+                          step <= activeSegments ? barColor : 'bg-[#ECE5D9]'
                         }`}
                       />
                     ))}
                   </div>
                 ) : (
-                  <div className="mt-2.5 h-1.5 w-full rounded-full bg-[#DED6C8]/80 overflow-hidden">
+                  <div className="mt-2.5 h-2 w-full rounded-full bg-[#ECE5D9] overflow-hidden">
                     {hasNumeric && (
                       <div
-                        className={`h-full rounded-full transition-all duration-300 ${barColor}`}
+                        className={`h-full rounded-full transition-[width] duration-300 ${barColor}`}
                         style={{ width: `${Math.max(4, pct)}%` }}
                       />
                     )}
@@ -259,8 +259,8 @@ const VectorAxisStrip: React.FC<VectorAxisStripProps> = ({
                       compact
                     />
                   ) : (
-                    <span className="inline-flex items-center gap-1 text-[#477D64] font-medium">
-                      <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif]">✓</span>
+                    <span className="inline-flex items-center gap-1 text-[#2D6A4F] font-medium">
+                      <span className="ci-num">✓</span>
                       <span>
                         {isEvaluatedNonScalar
                           ? isLabMode
@@ -274,7 +274,7 @@ const VectorAxisStrip: React.FC<VectorAxisStripProps> = ({
                   )}
 
                   {axis.trustCeiling && (
-                    <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[10px] text-[#716B60] truncate max-w-[85px]">
+                    <span className="ci-num text-[10px] text-[#8B8275] truncate max-w-[85px]">
                       {formatTrustCeiling(axis.trustCeiling, isLabMode)}
                     </span>
                   )}

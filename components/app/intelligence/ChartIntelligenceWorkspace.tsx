@@ -352,10 +352,10 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
 
   return (
     <div
-      className={`ci-workspace ci-font-size-${fontSizeMode} h-full min-h-0 flex flex-col bg-[#F7F4EE] text-[#302E29] overflow-hidden`}
+      className={`ci-workspace ci-font-size-${fontSizeMode} h-full min-h-0 flex flex-col bg-[#FAF7F2] text-[#3D3830] overflow-hidden`}
     >
       {isPreviewMode && (
-        <div className="shrink-0 border-b border-[#A68B5E]/25 bg-[#E9DDC7]/60 px-4 py-1.5 text-center text-xs text-[#716B60]">
+        <div className="shrink-0 border-b border-[#B8965A]/25 bg-[#F1ECE3]/85 px-4 py-1.5 text-center text-xs text-[#5C5449]">
           Preview Sample Chart — Switch between sample profiles or test Investigative Presets. Sign in to save custom workspaces.
         </div>
       )}
@@ -366,7 +366,7 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
         onNavigate={handleNavigateCategory}
       />
 
-      <main className="flex-1 min-w-0 h-full min-h-0 overflow-y-auto bg-[#F7F4EE] px-3.5 py-3.5 sm:px-6 sm:py-4">
+      <main className="flex-1 min-w-0 h-full min-h-0 overflow-y-auto bg-[#FAF7F2] px-3.5 py-3.5 sm:px-6 sm:py-4">
         <div
           className={`mx-auto ${
             isWorkstationMode ? 'max-w-[1480px]' : 'max-w-[1360px]'
@@ -374,12 +374,12 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
         >
           {/* Compact Active View Heading */}
           {!isWorkstationMode && (
-            <div className="flex flex-wrap items-end justify-between gap-2.5 border-b border-[#DED6C8]/80 pb-2.5">
+            <div className="flex flex-wrap items-end justify-between gap-2.5 border-b border-[#3D3830]/12 pb-3">
               <div className="min-w-0 flex-1 space-y-0.5">
-                <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#716B60]">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8B8275]">
                   {activePillar.label} / {activeView.label}
                 </p>
-                <h1 className="ci-display text-[22px] sm:text-[26px] font-semibold tracking-tight text-[#302E29] leading-tight [text-wrap:balance]">
+                <h1 className="ci-serif-display text-[25px] sm:text-[30px] font-semibold tracking-tight text-[#3D3830] leading-tight [text-wrap:balance]">
                   {activeView.title}
                 </h1>
                 <p className="text-[12.5px] text-[#5C5449] leading-snug max-w-3xl">
@@ -414,7 +414,7 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
                       }
                       navigate(`/app/chat?${query.toString()}`);
                     }}
-                    className="min-h-[34px] inline-flex items-center gap-1.5 rounded-xl border border-[#DED6C8] bg-[#FDFBF7] px-3 py-1.5 text-[11px] font-medium text-[#302E29] hover:border-[#B8965A] hover:bg-[#F1ECE3] transition-colors cursor-pointer"
+                    className="min-h-[34px] inline-flex items-center gap-1.5 rounded-xl border border-[#3D3830]/15 bg-[#FDFBF7] px-3 py-1.5 text-[11px] font-medium text-[#3D3830] hover:border-[#B8965A] hover:bg-[#F1ECE3] transition-colors cursor-pointer"
                   >
                     <MessageSquare className="h-3.5 w-3.5 text-[#B8965A]" />
                     <span>Ask in Chat</span>
@@ -422,7 +422,7 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
                 )}
 
                 {effectiveLabMode && summary?.cache && (
-                  <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10.5px] font-medium text-[#716B60] shrink-0">
+                  <p className="ci-num tabular-nums text-[10.5px] font-medium text-[#8B8275] shrink-0">
                     {summary.cache.engineBundleVersion}
                   </p>
                 )}
@@ -465,38 +465,38 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
               </div>
             </div>
           ) : viewFatalError ? (
-            <div className="rounded-3xl border border-[#A65349]/25 bg-[#FDFBF7] p-6 space-y-3">
+            <div className="rounded-3xl border border-[#9E4438]/25 bg-[#FDFBF7] p-6 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="space-y-1">
-                  <p className="text-[11px] font-semibold uppercase tracking-wider text-[#A65349]">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-[#9E4438]">
                     Request Failed
                   </p>
-                  <h3 className="ci-display text-xl font-semibold text-[#302E29]">
+                  <h3 className="ci-serif-display text-2xl font-semibold text-[#3D3830]">
                     Unable to Load Analytical Data
                   </h3>
                 </div>
                 <button
                   type="button"
                   onClick={handleRetryActiveView}
-                  className="rounded-xl bg-[#37342E] px-4 py-2 text-xs font-medium text-[#F7F4EE] hover:bg-[#302E29] transition-colors cursor-pointer"
+                  className="rounded-xl bg-[#25221E] px-4 py-2 text-xs font-medium text-[#FAF7F2] hover:bg-[#332E28] transition-colors cursor-pointer"
                 >
                   Retry
                 </button>
               </div>
-              <p className="text-xs text-[#716B60]">{viewFatalError}</p>
+              <p className="text-xs text-[#5C5449]">{viewFatalError}</p>
             </div>
           ) : !loadingProfiles && profiles.length === 0 ? (
-            <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-6 space-y-3">
-              <h3 className="ci-display text-xl font-semibold text-[#302E29]">
+            <div className="rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] p-6 space-y-3">
+              <h3 className="ci-serif-display text-2xl font-semibold text-[#3D3830]">
                 No Saved Birth Profiles Available
               </h3>
-              <p className="text-xs text-[#716B60]">
+              <p className="text-xs text-[#5C5449]">
                 Create or activate a birth profile in Profiles before opening Chart Intelligence.
               </p>
               <button
                 type="button"
                 onClick={() => navigate('/app/profiles')}
-                className="rounded-xl bg-[#37342E] px-4 py-2 text-xs font-medium text-[#F7F4EE] hover:bg-[#302E29] transition-colors cursor-pointer"
+                className="rounded-xl bg-[#25221E] px-4 py-2 text-xs font-medium text-[#FAF7F2] hover:bg-[#332E28] transition-colors cursor-pointer"
               >
                 Open Profiles
               </button>

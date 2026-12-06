@@ -61,10 +61,10 @@ const DEFAULT_LAYER_OPTIONS: HeatMatrixLayerOption[] = [
 ];
 
 const BADGE_STYLE: Record<NonNullable<HeatMatrixBadge['tone']>, string> = {
-  support: 'bg-[#477D64] text-[#FAF7F2]',
-  structural: 'bg-[#41372E] text-[#F4EFE6]',
+  support: 'bg-[#2D6A4F] text-[#FAF7F2]',
+  structural: 'bg-[#25221E] text-[#F4EFE6]',
   neutral: 'bg-[#B8965A] text-[#FAF7F2]',
-  constraint: 'bg-[#A65349] text-[#FAF7F2]',
+  constraint: 'bg-[#9E4438] text-[#FAF7F2]',
 };
 
 function stepStyle(
@@ -73,34 +73,34 @@ function stepStyle(
   polarity: 'support' | 'constraint' | 'neutral' | 'structural'
 ): string {
   if (value === null || !Number.isFinite(value)) {
-    return 'bg-[#EAE3D7] text-[#716B60]';
+    return 'bg-[#EAE3D7] text-[#5C5449]';
   }
   const ratio = maxValue > 0 ? Math.max(0, Math.min(1, value / maxValue)) : 0;
   if (ratio <= 0.02) {
-    return 'bg-[#F7F4EE] text-[#716B60]/70';
+    return 'bg-[#F7F4EE] text-[#8B8275]';
   }
   if (ratio <= 0.34) {
-    if (polarity === 'constraint') return 'bg-[#C47C6E]/20 text-[#A65349]';
-    if (polarity === 'support') return 'bg-[#82A58A]/25 text-[#35634D]';
-    if (polarity === 'structural') return 'bg-[#8D829F]/20 text-[#5C536B]';
-    return 'bg-[#E9DDC7]/65 text-[#302E29]';
+    if (polarity === 'constraint') return 'bg-[rgba(158,68,56,0.14)] text-[#9E4438]';
+    if (polarity === 'support') return 'bg-[rgba(45,106,79,0.14)] text-[#2D6A4F]';
+    if (polarity === 'structural') return 'bg-[#5D3A58]/15 text-[#5D3A58]';
+    return 'bg-[rgba(184,150,90,0.18)] text-[#3D3830]';
   }
   if (ratio <= 0.67) {
-    if (polarity === 'constraint') return 'bg-[#C47C6E]/60 text-[#302E29]';
-    if (polarity === 'support') return 'bg-[#82A58A]/70 text-[#1F3A2D]';
-    if (polarity === 'structural') return 'bg-[#8D829F]/55 text-[#FDFBF7]';
-    return 'bg-[#B99A53]/55 text-[#302E29]';
+    if (polarity === 'constraint') return 'bg-[#9E4438]/55 text-[#3D3830]';
+    if (polarity === 'support') return 'bg-[#2D6A4F]/55 text-[#1F3A2D]';
+    if (polarity === 'structural') return 'bg-[#5D3A58]/55 text-[#FDFBF7]';
+    return 'bg-[#B8965A]/55 text-[#3D3830]';
   }
   if (polarity === 'constraint') {
-    return 'bg-[#A65349] text-[#FAF7F2]';
+    return 'bg-[#9E4438] text-[#FAF7F2]';
   }
   if (polarity === 'support') {
-    return 'bg-[#477D64] text-[#FAF7F2]';
+    return 'bg-[#2D6A4F] text-[#FAF7F2]';
   }
   if (polarity === 'structural') {
-    return 'bg-[#8D829F] text-[#FAF7F2]';
+    return 'bg-[#5D3A58] text-[#FAF7F2]';
   }
-  return 'bg-[#A68B5E] text-[#FAF7F2]';
+  return 'bg-[#B8965A] text-[#FAF7F2]';
 }
 
 const DiscreteHeatMatrix: React.FC<DiscreteHeatMatrixProps> = ({
@@ -210,8 +210,8 @@ const DiscreteHeatMatrix: React.FC<DiscreteHeatMatrixProps> = ({
                       onClick={() => handleLayerSelect(opt.id)}
                       className={`min-h-[32px] rounded-lg px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer ${
                         isActive
-                          ? 'bg-[#41372E] text-[#F4EFE6]'
-                          : 'text-[#716B60] hover:text-[#302E29]'
+                          ? 'bg-[#25221E] text-[#FAF7F2]'
+                          : 'text-[#5C5449] hover:text-[#3D3830]'
                       }`}
                     >
                       {opt.label}
@@ -272,17 +272,17 @@ const DiscreteHeatMatrix: React.FC<DiscreteHeatMatrixProps> = ({
       {rowHeaders.length > 0 && (
         <div className="sm:hidden space-y-2.5 px-1">
           <div className="flex items-center justify-between gap-2">
-            <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10px] uppercase tracking-wider text-[#716B60]">
+            <span className="ci-num tabular-nums text-[10px] uppercase tracking-wider text-[#8B8275]">
               Mobile View
             </span>
-            <div className="inline-flex rounded-lg border border-[#DED6C8] bg-[#F7F4EE] p-0.5">
+            <div className="inline-flex rounded-lg border border-[#3D3830]/14 bg-[#F7F4EE] p-0.5">
               <button
                 type="button"
                 onClick={() => setMobileViewMode('focus')}
                 className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 min-h-[36px] text-[11px] font-medium cursor-pointer ${
                   mobileViewMode === 'focus'
-                    ? 'bg-[#41372E] text-[#F4EFE6]'
-                    : 'text-[#716B60]'
+                    ? 'bg-[#25221E] text-[#FAF7F2]'
+                    : 'text-[#5C5449]'
                 }`}
               >
                 <Rows3 className="w-3.5 h-3.5" />
@@ -293,8 +293,8 @@ const DiscreteHeatMatrix: React.FC<DiscreteHeatMatrixProps> = ({
                 onClick={() => setMobileViewMode('grid')}
                 className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 min-h-[36px] text-[11px] font-medium cursor-pointer ${
                   mobileViewMode === 'grid'
-                    ? 'bg-[#41372E] text-[#F4EFE6]'
-                    : 'text-[#716B60]'
+                    ? 'bg-[#25221E] text-[#FAF7F2]'
+                    : 'text-[#5C5449]'
                 }`}
               >
                 <Grid3X3 className="w-3.5 h-3.5" />
@@ -315,8 +315,8 @@ const DiscreteHeatMatrix: React.FC<DiscreteHeatMatrixProps> = ({
                       onClick={() => setMobileRowKey(row.key)}
                       className={`shrink-0 min-h-[44px] rounded-xl border px-3 py-1.5 text-xs font-medium cursor-pointer transition-colors ${
                         isFocused
-                          ? 'bg-[#41372E] border-[#41372E] text-[#F4EFE6]'
-                          : 'bg-[#FAF7F2] border-[#DED6C8] text-[#302E29]'
+                          ? 'bg-[#25221E] border-[#25221E] text-[#FAF7F2]'
+                          : 'bg-[#FAF7F2] border-[#3D3830]/14 text-[#3D3830]'
                       }`}
                     >
                       {row.label}
@@ -367,7 +367,7 @@ const DiscreteHeatMatrix: React.FC<DiscreteHeatMatrixProps> = ({
                             visibleBadges.map((b, idx) => (
                               <span
                                 key={`${b.code}-${idx}`}
-                                className={`inline-flex h-6 min-w-[24px] items-center justify-center rounded px-1.5 font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[11px] font-bold ${
+                                className={`inline-flex h-6 min-w-[24px] items-center justify-center rounded px-1.5 ci-num tabular-nums text-[11px] font-bold ${
                                   BADGE_STYLE[b.tone || 'neutral']
                                 }`}
                               >
@@ -375,13 +375,13 @@ const DiscreteHeatMatrix: React.FC<DiscreteHeatMatrixProps> = ({
                               </span>
                             ))
                           ) : (
-                            <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-xs text-[#8B8275]">
+                            <span className="ci-num tabular-nums text-xs text-[#8B8275]">
                               ·
                             </span>
                           )
                         ) : (
                           <span
-                            className={`inline-flex min-w-[38px] items-center justify-center rounded px-2 py-0.5 font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[11px] font-semibold ${stepStyle(
+                            className={`inline-flex min-w-[38px] items-center justify-center rounded px-2 py-0.5 ci-num tabular-nums text-[11px] font-semibold ${stepStyle(
                               cell.value,
                               maxValue,
                               cell.polarity || 'neutral'
@@ -431,8 +431,8 @@ const DiscreteHeatMatrix: React.FC<DiscreteHeatMatrixProps> = ({
             return (
               <div
                 key={col.key}
-                className={`px-1.5 py-2 text-center font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10px] font-semibold truncate transition-colors ${
-                  colActive ? 'bg-[#E9DDC7] text-[#302E29]' : 'bg-[#F7F4EE] text-[#716B60]'
+                className={`px-1.5 py-2 text-center ci-num tabular-nums text-[10px] font-semibold truncate transition-colors ${
+                  colActive ? 'bg-[#F1ECE3] text-[#3D3830]' : 'bg-[#F7F4EE] text-[#5C5449]'
                 }`}
               >
                 {col.label}
@@ -511,9 +511,9 @@ const DiscreteHeatMatrix: React.FC<DiscreteHeatMatrixProps> = ({
                         onMouseEnter={() => setHovered({ rowKey: row.key, colKey: col.key })}
                         onMouseLeave={() => setHovered(null)}
                         onClick={() => handleCellActivate(cell)}
-                        className={`w-full min-h-[38px] px-1 py-1 text-center font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[11px] font-medium transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] flex items-center justify-center gap-0.5 flex-wrap ${tone} ${
+                        className={`w-full min-h-[38px] px-1 py-1 text-center ci-num tabular-nums text-[11px] font-medium transition-[colors,box-shadow] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] flex items-center justify-center gap-0.5 flex-wrap ${tone} ${
                           isSelected
-                            ? 'ring-2 ring-inset ring-[#41372E] bg-[#EBE5DA]/60'
+                            ? 'ring-2 ring-inset ring-[#25221E] bg-[#F1ECE3]/75'
                             : isExactCell
                             ? 'ring-2 ring-inset ring-[#B8965A]'
                             : isCrosshair

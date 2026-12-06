@@ -50,20 +50,20 @@ const SERIES_STYLES: Record<
   }
 > = {
   charcoal: {
-    stroke: '#41372E',
-    fill: '#477D64',
-    fillOpacity: 0.13,
-    dotFill: '#41372E',
-    swatchCls: 'bg-[#41372E]',
-    valueCls: 'text-[#302E29]',
+    stroke: '#25221E',
+    fill: '#2D6A4F',
+    fillOpacity: 0.14,
+    dotFill: '#25221E',
+    swatchCls: 'bg-[#25221E]',
+    valueCls: 'text-[#3D3830]',
   },
   support: {
-    stroke: '#477D64',
-    fill: '#477D64',
+    stroke: '#2D6A4F',
+    fill: '#2D6A4F',
     fillOpacity: 0.16,
-    dotFill: '#477D64',
-    swatchCls: 'bg-[#477D64]',
-    valueCls: 'text-[#2F5946]',
+    dotFill: '#2D6A4F',
+    swatchCls: 'bg-[#2D6A4F]',
+    valueCls: 'text-[#2D6A4F]',
   },
   bronze: {
     stroke: '#B8965A',
@@ -72,16 +72,16 @@ const SERIES_STYLES: Record<
     dotFill: '#B8965A',
     dash: '5 3',
     swatchCls: 'bg-[#B8965A]',
-    valueCls: 'text-[#8B6B35]',
+    valueCls: 'text-[#8B6D34]',
   },
   slate: {
-    stroke: '#5C6E7C',
-    fill: '#5C6E7C',
+    stroke: '#5C5449',
+    fill: '#5C5449',
     fillOpacity: 0.11,
-    dotFill: '#5C6E7C',
+    dotFill: '#5C5449',
     dash: '2 3',
-    swatchCls: 'bg-[#5C6E7C]',
-    valueCls: 'text-[#485763]',
+    swatchCls: 'bg-[#5C5449]',
+    valueCls: 'text-[#5C5449]',
   },
 };
 
@@ -256,22 +256,22 @@ const MultiaxisRadarChart: React.FC<MultiaxisRadarChartProps> = ({
     <div className="space-y-3">
       {/* Header Row */}
       {(title || subtitle || dimensionTag || headerAction) && (
-        <div className="flex flex-wrap items-start justify-between gap-2 border-b border-[#DED6C8] pb-2.5">
+        <div className="flex flex-wrap items-start justify-between gap-2 border-b border-[#3D3830]/12 pb-2.5">
           <div className="space-y-0.5 min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               {dimensionTag && (
-                <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10px] font-semibold uppercase tracking-wider text-[#B8965A]">
+                <span className="ci-num tabular-nums text-[10px] font-semibold uppercase tracking-wider text-[#B8965A]">
                   {dimensionTag}
                 </span>
               )}
               {title && (
-                <h4 className="ci-display text-[17px] font-semibold tracking-tight text-[#302E29]">
+                <h4 className="ci-display text-[17px] font-semibold tracking-tight text-[#3D3830]">
                   {title}
                 </h4>
               )}
             </div>
             {subtitle && (
-              <p className="text-[11.5px] leading-snug text-[#716B60]">{subtitle}</p>
+              <p className="text-[11.5px] leading-snug text-[#5C5449]">{subtitle}</p>
             )}
           </div>
           {headerAction && <div className="shrink-0">{headerAction}</div>}
@@ -291,20 +291,20 @@ const MultiaxisRadarChart: React.FC<MultiaxisRadarChartProps> = ({
                   <button
                     type="button"
                     onClick={() => onInspectEntity(s.entityRef!)}
-                    className="font-semibold text-[#302E29] hover:text-[#B8965A] underline decoration-[#DED6C8] underline-offset-4 cursor-pointer"
+                    className="font-semibold text-[#3D3830] hover:text-[#B8965A] underline decoration-[#3D3830]/20 underline-offset-4 cursor-pointer"
                   >
                     {s.label}
                   </button>
                 ) : (
-                  <span className="font-semibold text-[#302E29]">{s.label}</span>
+                  <span className="font-semibold text-[#3D3830]">{s.label}</span>
                 )}
                 {s.subtitle && (
-                  <span className="text-[11px] text-[#716B60]">{s.subtitle}</span>
+                  <span className="text-[11px] text-[#8B8275]">{s.subtitle}</span>
                 )}
               </div>
             ))}
           </div>
-          <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10px] text-[#716B60]">
+          <span className="ci-num tabular-nums text-[10px] text-[#8B8275]">
             Independent axes · No composite avg
           </span>
         </div>
@@ -327,7 +327,7 @@ const MultiaxisRadarChart: React.FC<MultiaxisRadarChartProps> = ({
           }`}
         >
           {/* SVG Observatory Polygon */}
-          <div className="relative flex items-center justify-center rounded-2xl border border-[#DED6C8] bg-[#FAF7F2] p-2">
+          <div className="relative flex items-center justify-center rounded-2xl border border-[#3D3830]/12 bg-[#FAF7F2] p-2">
             <svg
               viewBox={`${-padX} ${-padY} ${size + padX * 2} ${size + padY * 2}`}
               role="img"
@@ -342,7 +342,7 @@ const MultiaxisRadarChart: React.FC<MultiaxisRadarChartProps> = ({
                   key={rNorm}
                   points={pts}
                   fill="none"
-                  stroke={rNorm === 0.5 ? '#C9BFA9' : '#DED6C8'}
+                  stroke={rNorm === 0.5 ? 'rgba(61, 56, 48, 0.22)' : 'rgba(61, 56, 48, 0.12)'}
                   strokeWidth={rNorm === 1 ? 1.15 : 0.85}
                   strokeDasharray={rNorm === 0.5 ? '3 3' : undefined}
                 />
@@ -513,10 +513,10 @@ const MultiaxisRadarChart: React.FC<MultiaxisRadarChartProps> = ({
                         <circle
                           cx={v.pos.x}
                           cy={v.pos.y}
-                          r={isSelected ? 4.8 : 3.6}
+                          r={isSelected ? 5 : 4}
                           fill={dotColor}
                           stroke="#FDFBF7"
-                          strokeWidth={1.4}
+                          strokeWidth={1.5}
                         />
                       </g>
                     );
@@ -527,7 +527,7 @@ const MultiaxisRadarChart: React.FC<MultiaxisRadarChartProps> = ({
           </div>
 
           {/* External Tabular-Nums Axis Readout Strip (Hairline-separated, zero boxed clutter) */}
-          <div className="divide-y divide-[#DED6C8] border-t border-b border-[#DED6C8]">
+          <div className="divide-y divide-[#3D3830]/12 border-t border-b border-[#3D3830]/12">
             {axes.map((ax) => {
               const isSelected = activeAxis?.id === ax.id;
               const isConstraint = ax.polarity === 'constraint';
@@ -539,8 +539,8 @@ const MultiaxisRadarChart: React.FC<MultiaxisRadarChartProps> = ({
                   className={`w-full min-h-[44px] px-2.5 py-2 text-left transition-colors cursor-pointer flex items-center justify-between gap-3 ${
                     isSelected
                       ? isConstraint
-                        ? 'bg-[#A65349]/[0.07] border-l-2 border-l-[#A65349]'
-                        : 'bg-[#EBE5DA]/75 border-l-2 border-l-[#B8965A]'
+                        ? 'bg-[rgba(158,68,56,0.08)] border-l-2 border-l-[#9E4438]'
+                        : 'bg-[#F1ECE3]/85 border-l-2 border-l-[#B8965A]'
                       : 'hover:bg-[#F7F4EE]'
                   }`}
                 >
@@ -549,20 +549,20 @@ const MultiaxisRadarChart: React.FC<MultiaxisRadarChartProps> = ({
                       <span
                         className={`text-xs leading-snug ${
                           isSelected
-                            ? 'font-bold text-[#302E29]'
-                            : 'font-medium text-[#302E29]'
+                            ? 'font-bold text-[#3D3830]'
+                            : 'font-medium text-[#3D3830]'
                         }`}
                       >
                         {ax.label}
                       </span>
                       {isConstraint && (
-                        <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[9.5px] uppercase tracking-wider text-[#A65349]">
+                        <span className="ci-num tabular-nums text-[9.5px] uppercase tracking-wider text-[#9E4438]">
                           Exposure
                         </span>
                       )}
                     </div>
                     {isSelected && ax.description && (
-                      <p className="mt-0.5 text-[11px] leading-snug text-[#716B60]">
+                      <p className="mt-0.5 text-[11px] leading-snug text-[#5C5449]">
                         {ax.description}
                       </p>
                     )}
@@ -581,20 +581,20 @@ const MultiaxisRadarChart: React.FC<MultiaxisRadarChartProps> = ({
                         ? 'text-[#8B8275]'
                         : isConstraint && typeof raw === 'number'
                         ? raw >= 0.55
-                          ? 'text-[#A65349]'
+                          ? 'text-[#9E4438]'
                           : raw < 0.35
-                          ? 'text-[#477D64]'
-                          : 'text-[#7A5E21]'
+                          ? 'text-[#2D6A4F]'
+                          : 'text-[#8B6D34]'
                         : style.valueCls;
                       return (
                         <div key={`${ax.id}-${s.id}`} className="text-right">
                           {visibleSeries.length > 1 && (
-                            <span className="block text-[9.5px] font-medium text-[#716B60] leading-none mb-0.5">
+                            <span className="block text-[9.5px] font-medium text-[#8B8275] leading-none mb-0.5">
                               {s.label.slice(0, 6)}
                             </span>
                           )}
                           <span
-                            className={`font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[12.5px] font-semibold ${valueColorCls}`}
+                            className={`ci-num tabular-nums text-[12.5px] font-semibold ${valueColorCls}`}
                           >
                             {formatted}
                           </span>

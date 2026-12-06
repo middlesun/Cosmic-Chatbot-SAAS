@@ -1199,7 +1199,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
         {/* ══ 2. TOP COMPARATIVE QUADRANT: ACTIVE OBSERVATORY IDENTITY + CAPACITY-INTEGRITY SCATTER ══ */}
         <section className="grid grid-cols-1 xl:grid-cols-[minmax(320px,0.92fr)_1.08fr] gap-4 items-stretch">
           {/* Left: Compact Observatory Night Banner for Active Planet */}
-          <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#41372E] to-[#4E4237] text-[#F4EFE6] border border-[#302E29]/25 p-5 flex flex-col justify-between gap-4">
+          <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#25221E] to-[#2F2B26] text-[#F4EFE6] border border-[#3D3830]/20 p-5 flex flex-col justify-between gap-4">
             {isSaturn && !saturnImgFailed ? (
               <>
                 <img
@@ -1207,11 +1207,11 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                   alt="Saturn cosmic observatory banner with aged brass ring lighting"
                   referrerPolicy="no-referrer"
                   onError={() => setSaturnImgFailed(true)}
-                  className="absolute inset-0 h-full w-full object-cover object-right opacity-85 pointer-events-none select-none"
+                  className="absolute inset-0 h-full w-full object-cover object-right opacity-80 pointer-events-none select-none"
                 />
                 <div
                   aria-hidden="true"
-                  className="absolute inset-0 bg-gradient-to-r from-[#41372E] via-[#41372E]/90 to-[#4E4237]/40 pointer-events-none"
+                  className="absolute inset-0 bg-gradient-to-r from-[#25221E] via-[#25221E]/88 to-[#2F2B26]/38 pointer-events-none"
                 />
               </>
             ) : (
@@ -1243,11 +1243,11 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                     <span className="text-3xl text-[#B8965A]" aria-hidden="true">
                       {glyphInfo.symbol}
                     </span>
-                    <h2 className="ci-display text-2xl sm:text-[28px] font-semibold tracking-tight text-[#F4EFE6]">
+                    <h2 className="ci-serif-display text-2xl sm:text-[30px] font-semibold tracking-tight text-[#F4EFE6]">
                       {activeRow.name}
                     </h2>
                   </div>
-                  <p className="mt-1 text-xs text-[#F4EFE6]/75 leading-relaxed">
+                  <p className="mt-1 text-xs text-[#F4EFE6]/78 leading-relaxed">
                     {glyphInfo.tagline}
                   </p>
                 </div>
@@ -1255,7 +1255,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                 <button
                   type="button"
                   onClick={() => onInspectEntity(activeRow.entityRef)}
-                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#B8965A]/55 bg-[#41372E]/80 px-3 py-2 text-xs font-medium text-[#F4EFE6] hover:border-[#B8965A] cursor-pointer shrink-0 whitespace-nowrap"
+                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#B8965A]/55 bg-[#332E28]/85 px-3 py-2 text-xs font-medium text-[#F4EFE6] hover:border-[#B8965A] hover:bg-[#332E28] transition-colors cursor-pointer shrink-0 whitespace-nowrap"
                 >
                   <span>Inspect</span>
                   <ArrowUpRight className="h-3.5 w-3.5 text-[#B8965A]" />
@@ -1263,28 +1263,28 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
               </div>
 
               <div className="grid grid-cols-2 gap-2.5 pt-1">
-                <div className="rounded-xl border border-white/10 bg-[#41372E]/75 px-3 py-2">
-                  <p className="text-[10px] text-[#F4EFE6]/60">D1 Position</p>
+                <div className="rounded-xl border border-[#F4EFE6]/12 bg-[#332E28]/78 px-3 py-2 backdrop-blur-[2px]">
+                  <p className="text-[10px] text-[#F4EFE6]/65">D1 Position</p>
                   <p className="ci-display text-[15px] font-semibold text-[#F4EFE6]">
                     {activeRow.fullSign} · H{activeRow.house ?? '—'}
                   </p>
-                  <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[10.5px] text-[#B8965A]">
+                  <p className="ci-num tabular-nums text-[10.5px] text-[#B8965A]">
                     {activeRow.dms} · KP {activeRow.kpSubLord}
                   </p>
                 </div>
 
-                <div className="rounded-xl border border-white/10 bg-[#41372E]/75 px-3 py-2">
-                  <p className="text-[10px] text-[#F4EFE6]/60">
+                <div className="rounded-xl border border-[#F4EFE6]/12 bg-[#332E28]/78 px-3 py-2 backdrop-blur-[2px]">
+                  <p className="text-[10px] text-[#F4EFE6]/65">
                     {activeRow.isNode ? 'Nodal Model' : 'Shadbala vs BPHS'}
                   </p>
-                  <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[15px] font-semibold text-[#F4EFE6]">
+                  <p className="ci-num tabular-nums text-[15px] font-semibold text-[#F4EFE6]">
                     {activeRow.isNode
                       ? 'Node N/A'
                       : activeRow.shadbalaRupas != null
                       ? `${activeRow.shadbalaRupas.toFixed(2)} R`
                       : 'Unavailable'}
                   </p>
-                  <p className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums text-[10.5px] text-[#B8965A]">
+                  <p className="ci-num tabular-nums text-[10.5px] text-[#B8965A]">
                     {activeRow.isNode
                       ? `${String(activeRow.raw.nodeCalculationConvention || 'mean')} node`
                       : activeRow.bphsRatio != null
@@ -1293,32 +1293,32 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                   </p>
                 </div>
 
-                <div className="rounded-xl border border-white/10 bg-[#41372E]/75 px-3 py-2">
-                  <p className="text-[10px] text-[#F4EFE6]/60">Nakshatra &amp; Pada</p>
+                <div className="rounded-xl border border-[#F4EFE6]/12 bg-[#332E28]/78 px-3 py-2 backdrop-blur-[2px]">
+                  <p className="text-[10px] text-[#F4EFE6]/65">Nakshatra &amp; Pada</p>
                   <p className="text-[13px] font-semibold text-[#F4EFE6] truncate">
                     {activeRow.nakshatra}
                     {activeRow.pada != null ? ` P${activeRow.pada}` : ''}
                   </p>
-                  <p className="text-[10.5px] text-[#F4EFE6]/70 truncate">
+                  <p className="text-[10.5px] text-[#F4EFE6]/72 truncate">
                     Star Lord: {activeRow.nakshatraLord}
                   </p>
                 </div>
 
-                <div className="rounded-xl border border-white/10 bg-[#41372E]/75 px-3 py-2">
-                  <p className="text-[10px] text-[#F4EFE6]/60">Dignity &amp; D9</p>
+                <div className="rounded-xl border border-[#F4EFE6]/12 bg-[#332E28]/78 px-3 py-2 backdrop-blur-[2px]">
+                  <p className="text-[10px] text-[#F4EFE6]/65">Dignity &amp; D9</p>
                   <p className="text-[13px] font-semibold text-[#F4EFE6] truncate">
                     {activeRow.dignity}
                   </p>
-                  <p className="text-[10.5px] text-[#F4EFE6]/70 truncate">
+                  <p className="text-[10.5px] text-[#F4EFE6]/72 truncate">
                     D9 {activeRow.d9Sign} ({activeRow.d9Dignity})
                   </p>
                 </div>
               </div>
             </div>
 
-            <div className="relative z-10 flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-2.5 text-[11px] text-[#F4EFE6]/70">
+            <div className="relative z-10 flex flex-wrap items-center justify-between gap-2 border-t border-[#F4EFE6]/12 pt-2.5 text-[11px] text-[#F4EFE6]/72">
               <span>Role: {activeRow.role}</span>
-              <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums tabular-nums">
+              <span className="ci-num tabular-nums">
                 {activeRow.isNode
                   ? 'Rahu/Ketu isolated from PHI'
                   : `+${activeRow.supportingCount ?? 0} Support · −${activeRow.constrainingCount ?? 0} Strain`}

@@ -41,17 +41,17 @@ export interface RankedBenchmarkStripProps {
 }
 
 const POLARITY_FILL: Record<NonNullable<RankedBenchmarkItem['polarity']>, string> = {
-  support: 'bg-[#477D64]',
+  support: 'bg-[#2D6A4F]',
   mixed: 'bg-[#B8965A]',
-  constraint: 'bg-[#A65349]',
+  constraint: 'bg-[#9E4438]',
   neutral: 'bg-[#5C5449]',
 };
 
 const POLARITY_TEXT: Record<NonNullable<RankedBenchmarkItem['polarity']>, string> = {
-  support: 'text-[#2F5946]',
-  mixed: 'text-[#8B6B35]',
-  constraint: 'text-[#A65349]',
-  neutral: 'text-[#302E29]',
+  support: 'text-[#2D6A4F]',
+  mixed: 'text-[#8B6D34]',
+  constraint: 'text-[#9E4438]',
+  neutral: 'text-[#3D3830]',
 };
 
 const RankedBenchmarkStrip: React.FC<RankedBenchmarkStripProps> = ({
@@ -85,21 +85,21 @@ const RankedBenchmarkStrip: React.FC<RankedBenchmarkStripProps> = ({
   return (
     <div className="space-y-2.5">
       {(title || subtitle || headerAction) && (
-        <div className="flex flex-wrap items-end justify-between gap-2 border-b border-[#DED6C8] pb-2">
+        <div className="flex flex-wrap items-end justify-between gap-2 border-b border-[#3D3830]/12 pb-2">
           <div>
             {title && (
-              <h3 className="ci-display text-[17px] font-semibold tracking-tight text-[#302E29]">
+              <h3 className="ci-display text-[17px] font-semibold tracking-tight text-[#3D3830]">
                 {title}
               </h3>
             )}
             {subtitle && (
-              <p className="text-[11.5px] text-[#716B60]">{subtitle}</p>
+              <p className="text-[11.5px] text-[#5C5449]">{subtitle}</p>
             )}
           </div>
           <div className="flex items-center gap-3">
             {threshold && (
-              <span className="inline-flex items-center gap-1.5 font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10.5px] text-[#716B60]">
-                <span className="inline-block h-3 w-px border-l border-dashed border-[#302E29]" />
+              <span className="inline-flex items-center gap-1.5 ci-num tabular-nums text-[10.5px] text-[#5C5449]">
+                <span className="inline-block h-3 w-px border-l border-dashed border-[#3D3830]" />
                 {threshold.label}
               </span>
             )}
@@ -146,12 +146,12 @@ const RankedBenchmarkStrip: React.FC<RankedBenchmarkStripProps> = ({
                     onInspectEntity ? 'cursor-pointer' : 'cursor-default'
                   }`}
                 >
-                  <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-xs font-semibold text-[#8B8275] w-6 shrink-0">
+                  <span className="ci-num tabular-nums text-xs font-semibold text-[#8B8275] w-6 shrink-0">
                     {String(idx + 1).padStart(2, '0')}
                   </span>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5">
-                      <span className="text-[14px] font-bold text-[#302E29] group-hover:text-[#B8965A] truncate">
+                      <span className="text-[14px] font-bold text-[#3D3830] group-hover:text-[#B8965A] truncate">
                         {item.label}
                       </span>
                       {onInspectEntity && (
@@ -171,9 +171,9 @@ const RankedBenchmarkStrip: React.FC<RankedBenchmarkStripProps> = ({
                   className="relative flex-1 min-w-[140px] h-7 flex items-center cursor-pointer"
                   onClick={() => onInspectEntity?.(item.entityRef)}
                 >
-                  <div className="relative w-full h-2 rounded-full bg-[#EBE5DA] overflow-visible">
+                  <div className="relative w-full h-2.5 rounded-full bg-[#ECE5D9] overflow-visible">
                     <div
-                      className={`h-full rounded-full transition-all ${POLARITY_FILL[polarity]}`}
+                      className={`h-full rounded-full transition-[width] duration-300 ${POLARITY_FILL[polarity]}`}
                       style={{ width: `${pct.toFixed(1)}%` }}
                     />
                     {thresholdPct !== null && (
@@ -186,7 +186,7 @@ const RankedBenchmarkStrip: React.FC<RankedBenchmarkStripProps> = ({
                           placement="top"
                           className="h-full px-1 items-center cursor-help"
                         >
-                          <span className="block h-full w-[2px] bg-[#302E29]/80 shadow-sm" />
+                          <span className="block h-full w-[2px] bg-[#3D3830]/80 shadow-sm" />
                         </Tooltip>
                       </div>
                     )}
@@ -197,12 +197,12 @@ const RankedBenchmarkStrip: React.FC<RankedBenchmarkStripProps> = ({
                 <div className="flex items-center gap-3 shrink-0 ml-auto">
                   <div className="text-right min-w-[88px]">
                     <div
-                      className={`font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-base sm:text-lg font-bold leading-tight ${POLARITY_TEXT[polarity]}`}
+                      className={`ci-num tabular-nums text-base sm:text-lg font-bold leading-tight ${POLARITY_TEXT[polarity]}`}
                     >
                       {item.formattedValue}
                     </div>
                     {item.secondaryMetric && (
-                      <div className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[11px] font-semibold text-[#5C5449] leading-tight mt-0.5">
+                      <div className="ci-num tabular-nums text-[11px] font-semibold text-[#5C5449] leading-tight mt-0.5">
                         {item.secondaryMetric}
                       </div>
                     )}
@@ -223,8 +223,8 @@ const RankedBenchmarkStrip: React.FC<RankedBenchmarkStripProps> = ({
                         }
                         className={`min-h-[40px] min-w-[40px] sm:min-h-[34px] sm:min-w-[34px] inline-flex items-center justify-center rounded-lg border transition-colors cursor-pointer ${
                           isPinned
-                            ? 'bg-[#41372E] border-[#41372E] text-[#F4EFE6]'
-                            : 'bg-transparent border-[#DED6C8] text-[#5C5449] hover:border-[#B8965A] hover:text-[#302E29]'
+                            ? 'bg-[#25221E] border-[#25221E] text-[#FAF7F2]'
+                            : 'bg-transparent border-[#3D3830]/15 text-[#5C5449] hover:border-[#B8965A] hover:text-[#3D3830]'
                         }`}
                       >
                         <Pin className="w-4 h-4" />
@@ -240,14 +240,14 @@ const RankedBenchmarkStrip: React.FC<RankedBenchmarkStripProps> = ({
 
       {/* Dedicated Shadow Node / Not Applicable Footer Tray */}
       {excludedItems.length > 0 && (
-        <div className="rounded-xl border border-[#DED6C8] bg-[#F7F4EE]/80 px-3 py-2.5 space-y-1.5">
+        <div className="rounded-xl border border-[#3D3830]/12 bg-[#F1ECE3]/65 px-3 py-2.5 space-y-1.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <AvailabilityStateBadge state="not_applicable" label={excludedLabel} compact />
-            <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10px] text-[#716B60]">
+            <span className="ci-num tabular-nums text-[10px] text-[#8B8275]">
               Explicit null · Never coerced to 0
             </span>
           </div>
-          <div className="divide-y divide-[#DED6C8]/80">
+          <div className="divide-y divide-[#3D3830]/10">
             {excludedItems.map((ex) => (
               <div
                 key={ex.id}
@@ -258,17 +258,17 @@ const RankedBenchmarkStrip: React.FC<RankedBenchmarkStripProps> = ({
                     type="button"
                     onClick={() => onInspectEntity?.(ex.entityRef)}
                     disabled={!onInspectEntity}
-                    className={`font-semibold text-[#302E29] ${
+                    className={`font-semibold text-[#3D3830] ${
                       onInspectEntity
-                        ? 'hover:text-[#B8965A] underline decoration-[#DED6C8] underline-offset-4 cursor-pointer'
+                        ? 'hover:text-[#B8965A] underline decoration-[#3D3830]/20 underline-offset-4 cursor-pointer'
                         : ''
                     }`}
                   >
                     {ex.label}
                   </button>
-                  <span className="text-[11px] text-[#716B60]">{ex.reason}</span>
+                  <span className="text-[11px] text-[#5C5449]">{ex.reason}</span>
                 </div>
-                <span className="font-['Plus_Jakarta_Sans',sans-serif] tabular-nums text-[11px] text-[#8B8275]">
+                <span className="ci-num tabular-nums text-[11px] text-[#8B8275]">
                   N/A
                 </span>
               </div>

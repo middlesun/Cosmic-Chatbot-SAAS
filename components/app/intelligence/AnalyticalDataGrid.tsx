@@ -227,12 +227,12 @@ function AnalyticalDataGrid<T>({
   const showColSelectorBtn = enableColumnSelector && columns.length > 3;
 
   return (
-    <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] overflow-hidden">
+    <div className="rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] overflow-hidden">
       {(caption || (lenses && lenses.length > 0) || showColSelectorBtn || sortRules.length > 0 || selectedRows.length > 0) && (
-        <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[#DED6C8] px-4 py-3 sm:px-5">
+        <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[#3D3830]/12 px-4 py-3 sm:px-5">
           <div className="min-w-0 space-y-0.5">
             {caption && (
-              <p className="text-xs font-medium text-[#716B60]">{caption}</p>
+              <p className="text-xs font-medium text-[#5C5449]">{caption}</p>
             )}
             {sortRules.length > 0 && (
               <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[#716B60]">
@@ -297,7 +297,7 @@ function AnalyticalDataGrid<T>({
                     >
                       <span>{lens.label}</span>
                       {typeof lens.count === 'number' && (
-                        <span className="ml-1.5 font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10px] text-[#716B60]">
+                        <span className="ml-1.5 ci-num tabular-nums text-[10px] text-[#716B60]">
                           {lens.count}
                         </span>
                       )}
@@ -317,7 +317,7 @@ function AnalyticalDataGrid<T>({
                 >
                   <Columns3 className="h-3.5 w-3.5 text-[#716B60]" />
                   <span>Columns</span>
-                  <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums text-[10px] text-[#716B60]">
+                  <span className="ci-num tabular-nums text-[10px] text-[#716B60]">
                     {visibleColumns.length}/{columns.length}
                   </span>
                 </button>
@@ -371,7 +371,7 @@ function AnalyticalDataGrid<T>({
                                 checked={checked}
                                 disabled={locked}
                                 onChange={() => !locked && toggleColumnVisibility(col.key)}
-                                className="h-3.5 w-3.5 accent-[#37342E]"
+                                className="h-3.5 w-3.5 accent-[#25221E]"
                               />
                               <span className="truncate text-[#302E29]">{col.label}</span>
                             </span>
@@ -440,7 +440,7 @@ function AnalyticalDataGrid<T>({
                       <td
                         key={getRowKey(r, idx)}
                         className={`px-3 py-2 ${
-                          col.numeric ? "font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums" : ''
+                          col.numeric ? "ci-num tabular-nums" : ''
                         }`}
                       >
                         {col.render(r)}
@@ -511,7 +511,7 @@ function AnalyticalDataGrid<T>({
                                 <ArrowDown className="h-3 w-3 text-[#A68B5E]" />
                               )}
                               {sortRules.length > 1 && (
-                                <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[9px] text-[#A68B5E]">
+                                <span className="ci-num text-[9px] text-[#A68B5E]">
                                   {sortRuleIndex + 1}
                                 </span>
                               )}
@@ -573,7 +573,7 @@ function AnalyticalDataGrid<T>({
                           checked={isSelected}
                           onChange={() => toggleRowSelection(rowKey)}
                           aria-label={`Select row ${rowIdx + 1} for inline comparison`}
-                          className="h-3.5 w-3.5 accent-[#37342E] cursor-pointer"
+                          className="h-3.5 w-3.5 accent-[#25221E] cursor-pointer"
                         />
                       </td>
                     )}
@@ -590,7 +590,7 @@ function AnalyticalDataGrid<T>({
                         <td
                           key={col.key}
                           className={`h-[42px] px-3.5 py-2 align-middle ${alignClass} ${
-                            col.numeric ? "font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] tabular-nums" : ''
+                            col.numeric ? "ci-num tabular-nums" : ''
                           } ${
                             isSticky
                               ? `sticky ${showSelection ? 'left-9' : 'left-0'} z-10 border-r border-[#DED6C8]/60 font-medium text-[#302E29] ${

@@ -27,24 +27,24 @@ const STATE_SPECS: Record<SevenStateAvailability, StateSpec> = {
     label: 'Evaluated · Not Present',
     shortLabel: 'Not Present',
     description: 'Checked deterministically on this chart and confirmed absent (not missing data).',
-    cellClass: 'border border-[#DED6C8] bg-[#F7F4EE] text-[#718B9B]',
-    bannerClass: 'border-[#718B9B]/30 bg-[#718B9B]/[0.06] text-[#302E29]',
+    cellClass: 'border border-[#3D3830]/14 bg-[#F1ECE3] text-[#5C5449]',
+    bannerClass: 'border-[#3D3830]/15 bg-[#F1ECE3]/80 text-[#3D3830]',
   },
   not_applicable: {
     glyph: 'N/A',
     label: 'Not Applicable',
     shortLabel: 'N/A',
     description: 'This classical rule or metric does not apply to this entity class (e.g., lunar nodes do not use Shadbala).',
-    cellClass: 'border border-[#DED6C8] bg-[#EBE5DA]/80 text-[#716B60]',
-    bannerClass: 'border-[#DED6C8] bg-[#EBE5DA]/60 text-[#302E29]',
+    cellClass: 'border border-[#3D3830]/14 bg-[#F1ECE3] text-[#8B8275]',
+    bannerClass: 'border-[#3D3830]/14 bg-[#F1ECE3]/75 text-[#3D3830]',
   },
   missing_input: {
     glyph: '∅',
     label: 'Missing Input',
     shortLabel: 'Missing',
     description: 'Required birth coordinate or ephemeris layer is unavailable; never coerced to zero.',
-    cellClass: 'border border-[#C9C3B8] bg-[#EAE3D7] text-[#716B60]',
-    bannerClass: 'border-[#C9C3B8] bg-[#EAE3D7]/70 text-[#302E29]',
+    cellClass: 'border border-[#3D3830]/18 bg-[#EAE3D7] text-[#5C5449]',
+    bannerClass: 'border-[#3D3830]/18 bg-[#EAE3D7]/70 text-[#3D3830]',
     hatched: true,
   },
   blocked: {
@@ -52,8 +52,8 @@ const STATE_SPECS: Record<SevenStateAvailability, StateSpec> = {
     label: 'Blocked by Prerequisite',
     shortLabel: 'Blocked',
     description: 'Evaluation halted because a required structural prerequisite or mathematical gate was not met.',
-    cellClass: 'border border-[#C47C6E]/45 bg-[#C47C6E]/[0.09] text-[#A65349]',
-    bannerClass: 'border-[#A65349]/30 bg-[#A65349]/[0.06] text-[#302E29]',
+    cellClass: 'border border-[#9E4438]/30 bg-[rgba(158,68,56,0.10)] text-[#9E4438]',
+    bannerClass: 'border-[#9E4438]/28 bg-[rgba(158,68,56,0.08)] text-[#3D3830]',
     hatched: true,
   },
   provisional: {
@@ -61,24 +61,24 @@ const STATE_SPECS: Record<SevenStateAvailability, StateSpec> = {
     label: 'Provisional · Sensitive',
     shortLabel: 'Provisional',
     description: 'Computed from partial inputs or near a sign/cusp sensitivity margin; verify birth-time tolerance.',
-    cellClass: 'border border-[#B99A53]/40 bg-[#B99A53]/[0.12] text-[#7A5E21]',
-    bannerClass: 'border-[#B99A53]/35 bg-[#B99A53]/[0.08] text-[#302E29]',
+    cellClass: 'border border-[#B8965A]/35 bg-[rgba(184,150,90,0.15)] text-[#8B6D34]',
+    bannerClass: 'border-[#B8965A]/32 bg-[rgba(184,150,90,0.10)] text-[#3D3830]',
   },
   failed_retry: {
     glyph: '!',
     label: 'Evaluation Failed',
     shortLabel: 'Retry',
     description: 'This data slice encountered a transient computation or loading failure.',
-    cellClass: 'border border-[#A65349]/45 bg-[#A65349]/[0.12] text-[#A65349]',
-    bannerClass: 'border-[#A65349]/35 bg-[#A65349]/[0.08] text-[#302E29]',
+    cellClass: 'border border-[#9E4438]/35 bg-[rgba(158,68,56,0.12)] text-[#9E4438]',
+    bannerClass: 'border-[#9E4438]/32 bg-[rgba(158,68,56,0.09)] text-[#3D3830]',
   },
   deferred: {
     glyph: '…',
     label: 'Deferred Scope',
     shortLabel: 'Deferred',
     description: 'Interactive view staged over live baseline slices; dedicated deeper module scheduled in an upcoming release.',
-    cellClass: 'border border-[#8D829F]/40 bg-[#8D829F]/[0.10] text-[#5C536B]',
-    bannerClass: 'border-[#8D829F]/35 bg-[#8D829F]/[0.08] text-[#302E29]',
+    cellClass: 'border border-[#5D3A58]/28 bg-[#5D3A58]/[0.08] text-[#5D3A58]',
+    bannerClass: 'border-[#5D3A58]/25 bg-[#5D3A58]/[0.07] text-[#3D3830]',
   },
 };
 
@@ -117,7 +117,7 @@ export const AvailabilityStateBadge: React.FC<AvailabilityStateBadgeProps> = ({
         >
           <span
             aria-hidden="true"
-            className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[10px] font-semibold"
+            className="ci-num text-[10px] font-semibold"
           >
             {spec.glyph}
           </span>
@@ -131,7 +131,7 @@ export const AvailabilityStateBadge: React.FC<AvailabilityStateBadgeProps> = ({
             e.stopPropagation();
             onRetry();
           }}
-          className="inline-flex items-center gap-1 rounded-md border border-[#A65349]/35 bg-[#FDFBF7] px-1.5 py-0.5 text-[10.5px] font-medium text-[#A65349] hover:bg-[#EBE5DA] transition-colors cursor-pointer"
+          className="inline-flex items-center gap-1 rounded-md border border-[#9E4438]/30 bg-[#FDFBF7] px-1.5 py-0.5 text-[10.5px] font-medium text-[#9E4438] hover:bg-[#F1ECE3] transition-colors cursor-pointer"
         >
           <RefreshCw className="h-2.5 w-2.5" />
           <span>Retry</span>
@@ -170,18 +170,18 @@ export const AvailabilityStateBanner: React.FC<AvailabilityStateBannerProps> = (
     >
       <div className="space-y-1 min-w-0">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-xs font-semibold">
+          <span className="ci-num text-xs font-semibold">
             {spec.glyph}
           </span>
-          <p className="text-[13px] font-semibold text-[#302E29]">
+          <p className="text-[13px] font-semibold text-[#3D3830]">
             {title || spec.label}
           </p>
         </div>
-        <p className="text-xs text-[#716B60] leading-relaxed">
+        <p className="text-xs text-[#5C5449] leading-relaxed">
           {message || spec.description}
         </p>
         {items && items.length > 0 && (
-          <p className="font-['DM_Sans','Plus_Jakarta_Sans',sans-serif] text-[11px] text-[#716B60] pt-0.5">
+          <p className="ci-num text-[11px] text-[#5C5449] pt-0.5">
             {items.join(' · ')}
           </p>
         )}
@@ -191,7 +191,7 @@ export const AvailabilityStateBanner: React.FC<AvailabilityStateBannerProps> = (
         <button
           type="button"
           onClick={onRetry}
-          className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-xl bg-[#37342E] px-3.5 py-1.5 text-xs font-medium text-[#F7F4EE] hover:bg-[#302E29] transition-colors cursor-pointer self-start sm:self-center"
+          className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-xl bg-[#25221E] px-3.5 py-1.5 text-xs font-medium text-[#FAF7F2] hover:bg-[#332E28] transition-colors cursor-pointer self-start sm:self-center"
         >
           <RefreshCw className="h-3.5 w-3.5" />
           <span>{retryLabel}</span>
