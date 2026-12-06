@@ -16,6 +16,18 @@ export interface PanelTypeMetadata {
 }
 
 export const PANEL_REGISTRY: Record<string, PanelTypeMetadata> = {
+  'birth-chart': {
+    id: 'birth-chart',
+    title: 'Birth Chart (D1–D60)',
+    shortTitle: 'Birth Chart',
+    category: 'birth-chart',
+    sliceKeys: [],
+    destinationViewId: 'birth-chart-full',
+    rendererViewId: 'birth-chart',
+    description:
+      'Complete original Kundli (North & South), D1–D60 divisional charts, KP, Dashas, Ashtakavarga, Shadbala, Jaimini, Lal Kitab & Western wheel.',
+    minWidthTier: 'medium',
+  },
   'chart-overview': {
     id: 'chart-overview',
     title: 'Chart Overview',

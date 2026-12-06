@@ -24,6 +24,7 @@ import type {
 } from '../intelligenceTypes';
 import { BentoAccordion } from '../ui/BentoAccordion';
 import { SlidingSegmentedControl } from '../ui/SlidingSegmentedControl';
+import { useContainerBreakpoint } from '../ui/useContainerBreakpoint';
 import {
   asArr,
   asNum,
@@ -139,6 +140,7 @@ export const LifeDomainsWorkspace: React.FC<LifeDomainsWorkspaceProps> = ({
     focusedDomain: ctxFocusedDomain,
     setFocusedDomain,
   } = useIntelligence();
+  const { ref: containerRef, isAtLeast } = useContainerBreakpoint<HTMLDivElement>();
   const activeViewId = destination?.id || 'life-domain-overview';
   const presetLens = String(destination?.presetLens || '').toLowerCase();
 
@@ -354,16 +356,16 @@ export const LifeDomainsWorkspace: React.FC<LifeDomainsWorkspaceProps> = ({
     const primaryHouses = DOMAIN_PRIMARY_HOUSES[id] || [];
 
     return (
-      <section className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-4 sm:p-5 space-y-5">
+      <section className="min-w-0 rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] ci-cq-card-pad space-y-5">
         {/* Wealth-Matrix Inspired Modular Bento Header: Left Warm Obsidian Hero + Right Authorized KPI Grid */}
-        <div className="grid grid-cols-1 xl:grid-cols-[1.05fr_1.15fr] gap-4 items-stretch">
+        <div className="ci-cq-grid-2-asym gap-4 items-stretch">
           {/* Left Warm Obsidian Domain Hero */}
           <div
-            className={`rounded-2xl ${CI_OBSIDIAN.gradientCls} border border-[#3D3830]/20 p-5 text-[#F4EFE6] flex flex-col justify-between gap-4`}
+            className={`min-w-0 rounded-2xl ${CI_OBSIDIAN.gradientCls} border border-[#3D3830]/20 ci-cq-card-pad text-[#F4EFE6] flex flex-col justify-between gap-4`}
           >
-            <div className="space-y-2.5">
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <div className="space-y-1 min-w-0 flex-1">
+            <div className="space-y-2.5 min-w-0">
+              <div className="ci-cq-split-header" data-align="start">
+                <div className="ci-cq-split-header-main space-y-1 min-w-0">
                   <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
                     <span className="ci-num tabular-nums text-[10.5px] font-semibold uppercase tracking-[0.09em] text-[#B8965A]">
                       {isLabMode ? 'K08 Domain Tearsheet' : 'Life Domain Tearsheet'} · {humanize(id)}
@@ -372,7 +374,7 @@ export const LifeDomainsWorkspace: React.FC<LifeDomainsWorkspaceProps> = ({
                       ✓ Natal Non-Creation Guard
                     </span>
                   </div>
-                  <h2 className="ci-serif-display text-2xl sm:text-3xl font-semibold tracking-tight text-[#F4EFE6]">
+                  <h2 className="ci-serif-display ci-cq-title-xl font-semibold tracking-tight text-[#F4EFE6]">
                     {String(dom.title)}
                   </h2>
                   <p className="text-xs text-[#F4EFE6]/78 leading-relaxed">
@@ -383,7 +385,7 @@ export const LifeDomainsWorkspace: React.FC<LifeDomainsWorkspaceProps> = ({
                   </p>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                <div className="ci-cq-split-header-actions flex flex-wrap items-center gap-1.5 shrink-0">
                   <button
                     type="button"
                     onClick={() => onInspectEntity(String(dom.entityRef))}
@@ -423,7 +425,7 @@ export const LifeDomainsWorkspace: React.FC<LifeDomainsWorkspaceProps> = ({
           </div>
 
           {/* Right 6-Tile Authorized Summary Grid (Zero Synthetic Scores) */}
-          <div className="rounded-2xl border border-[#DED6C8] bg-[#FAF7F2] p-4 flex flex-col justify-between gap-3">
+          <div className="min-w-0 rounded-2xl border border-[#DED6C8] bg-[#FAF7F2] p-4 flex flex-col justify-between gap-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-[10.5px] font-semibold uppercase tracking-[0.09em] text-[#8B8275]">
                 Domain Summary · Uncollapsed Channels
@@ -433,7 +435,7 @@ export const LifeDomainsWorkspace: React.FC<LifeDomainsWorkspaceProps> = ({
               </span>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+            <div className="ci-cq-grid-kpi gap-2.5">
               <div className="rounded-xl border border-[#DED6C8] bg-[#FDFBF7] px-3 py-2.5 space-y-1">
                 <p className="text-[10px] font-semibold uppercase tracking-wider text-[#8B8275]">
                   Natal Delivery
@@ -492,7 +494,7 @@ export const LifeDomainsWorkspace: React.FC<LifeDomainsWorkspaceProps> = ({
         </div>
 
         {/* Middle Bento Row: Analytical Kundli Key House Lens + Uncollapsed Dual Channel Comparator & Architecture */}
-        <div className="grid grid-cols-1 xl:grid-cols-[minmax(320px,0.95fr)_1.05fr] gap-4 items-start">
+        <div className="ci-cq-grid-2-asym gap-4 items-start">
           <AnalyticalKundliPanel
             initialLens="house-strength"
             allowedLenses={['house-strength', 'lordship-kendra', 'standard']}
@@ -502,7 +504,7 @@ export const LifeDomainsWorkspace: React.FC<LifeDomainsWorkspaceProps> = ({
             onInspectEntity={onInspectEntity}
           />
 
-          <div className="space-y-4">
+          <div className="space-y-4 min-w-0">
             <DualChannelComparator
               mode="support_constraint"
               isLabMode={isLabMode}
@@ -524,7 +526,7 @@ export const LifeDomainsWorkspace: React.FC<LifeDomainsWorkspaceProps> = ({
               prerequisites={crit.map(cleanRef)}
             />
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 text-xs">
+            <div className="ci-cq-grid-2 gap-3.5 text-xs">
               <div className="rounded-2xl border border-[#DED6C8] bg-[#FAF7F2] p-4 space-y-2">
                 <p className="ci-num tabular-nums text-[10.5px] font-semibold uppercase tracking-wider text-[#2D6A4F]">
                   Supporting Architecture ({sup.length})
@@ -565,7 +567,7 @@ export const LifeDomainsWorkspace: React.FC<LifeDomainsWorkspaceProps> = ({
         </div>
 
         {/* Subfunctions Breakdown */}
-        <div className="rounded-2xl border border-[#DED6C8] bg-[#FAF7F2] p-4 sm:p-5 space-y-2.5">
+        <div className="min-w-0 rounded-2xl border border-[#DED6C8] bg-[#FAF7F2] ci-cq-card-pad space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DED6C8] pb-2">
             <h3 className="ci-display text-[17px] font-semibold text-[#3D3830]">
               Domain Subfunction Breakdown
@@ -585,9 +587,9 @@ export const LifeDomainsWorkspace: React.FC<LifeDomainsWorkspaceProps> = ({
                 return (
                   <div
                     key={String(sf.subfunctionId || idx)}
-                    className="py-3.5 first:pt-1.5 last:pb-1 grid grid-cols-1 md:grid-cols-12 gap-3 text-xs"
+                    className="py-3.5 first:pt-1.5 last:pb-1 ci-cq-grid-2-wide gap-3 text-xs"
                   >
-                    <div className="md:col-span-5 space-y-1.5">
+                    <div className="min-w-0 space-y-1.5">
                       <p className="font-semibold text-[#3D3830] text-sm leading-snug">
                         {String(sf.label)}
                       </p>
@@ -618,7 +620,7 @@ export const LifeDomainsWorkspace: React.FC<LifeDomainsWorkspaceProps> = ({
                         </div>
                       )}
                     </div>
-                    <div className="md:col-span-7 space-y-1.5 text-[11.5px]">
+                    <div className="min-w-0 space-y-1.5 text-[11.5px]">
                       <p className="text-[#2D6A4F]">
                         <span className="font-semibold">+ Support:</span>{' '}
                         {humanizeCopyText(
@@ -642,9 +644,9 @@ export const LifeDomainsWorkspace: React.FC<LifeDomainsWorkspaceProps> = ({
         </div>
 
         {/* Bottom Bento Row: Warm Obsidian Temporal Activation Pulse + Collapsible Step-by-Step Analytical Trace */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start text-xs">
+        <div className="ci-cq-chart-pair gap-4 items-start text-xs">
           <div
-            className={`rounded-2xl ${CI_OBSIDIAN.gradientCls} border border-[#3D3830]/20 p-4 sm:p-5 text-[#F4EFE6] space-y-2.5`}
+            className={`min-w-0 rounded-2xl ${CI_OBSIDIAN.gradientCls} border border-[#3D3830]/20 ci-cq-card-pad text-[#F4EFE6] space-y-2.5`}
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="ci-num tabular-nums text-[10.5px] font-semibold uppercase tracking-wider text-[#B8965A] min-w-0 flex-1">
@@ -728,25 +730,31 @@ export const LifeDomainsWorkspace: React.FC<LifeDomainsWorkspaceProps> = ({
   };
 
   return (
-    <div className="space-y-5">
+    <div ref={containerRef} className="ci-cq min-w-0 space-y-5">
       <CategoryQuickTabs
         items={DOMAIN_TABS}
         activeViewId={activeViewId}
         onNavigateView={onNavigateView}
       />
 
-      {/* Warm Obsidian Anchor Header */}
+      {/* Warm Obsidian Anchor Header — stacks cleanly below wide (<768px) container width so title never squeezes word-by-word */}
       <section
-        className={`rounded-3xl border border-[#3D3830]/20 ${CI_OBSIDIAN.gradientCls} p-4 sm:p-5 text-[#F4EFE6] space-y-3`}
+        className={`min-w-0 rounded-3xl border border-[#3D3830]/20 ${CI_OBSIDIAN.gradientCls} ci-cq-card-pad text-[#F4EFE6] space-y-3`}
       >
-        <div className="flex flex-wrap items-start justify-between gap-3">
+        <div
+          className={`flex gap-3 ${
+            isAtLeast('wide')
+              ? 'flex-row items-start justify-between'
+              : 'flex-col items-stretch'
+          }`}
+        >
           <div className="space-y-1 min-w-0 flex-1">
             <p className="ci-num tabular-nums text-[10.5px] font-semibold uppercase tracking-[0.09em] text-[#B8965A]">
               {isLabMode
                 ? 'K08 Canonical Life Domains Matrix'
                 : 'Life Domains · Supporting vs. Constraining'}
             </p>
-            <h2 className="ci-serif-display text-xl sm:text-2xl font-semibold tracking-tight text-[#F4EFE6]">
+            <h2 className="ci-serif-display ci-cq-title-xl font-semibold tracking-tight text-[#F4EFE6] leading-tight">
               All Nine Life Domains — Uncollapsed Dual Channels
             </h2>
             <p className="text-xs text-[#F4EFE6]/78 leading-relaxed max-w-3xl">
@@ -754,16 +762,20 @@ export const LifeDomainsWorkspace: React.FC<LifeDomainsWorkspaceProps> = ({
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <span className="ci-num tabular-nums rounded-xl border border-[#F4EFE6]/15 bg-[#332E28] px-3 py-1.5 text-xs text-[#F4EFE6]">
+          <div
+            className={`flex flex-wrap items-center gap-2 ${
+              isAtLeast('wide') ? 'shrink-0 justify-end' : ''
+            }`}
+          >
+            <span className="ci-num tabular-nums rounded-full border border-[#F4EFE6]/15 bg-[#332E28] px-3 py-1.5 text-xs text-[#F4EFE6] whitespace-nowrap">
               {orderedDomains.length} / 9 K08 Domains
             </span>
             <button
               type="button"
               onClick={() => onNavigateView('ascendant', 'ascendant-health')}
-              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#B8965A]/55 bg-[#332E28] px-3 py-1.5 text-xs font-medium text-[#F4EFE6] hover:border-[#B8965A] cursor-pointer"
+              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-[#B8965A]/55 bg-[#332E28] px-3.5 py-1.5 text-xs font-medium text-[#F4EFE6] hover:border-[#B8965A] cursor-pointer whitespace-nowrap"
             >
-              <HeartPulse className="h-3.5 w-3.5 text-[#B8965A]" />
+              <HeartPulse className="h-3.5 w-3.5 text-[#B8965A] shrink-0" />
               <span>Health &amp; Vitality Cross-Lens</span>
             </button>
           </div>
@@ -772,7 +784,7 @@ export const LifeDomainsWorkspace: React.FC<LifeDomainsWorkspaceProps> = ({
 
       {/* Focused Switcher Ribbon across all 9 canonical K08 domains using SlidingSegmentedControl */}
       {orderedDomains.length > 0 && (
-        <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-3.5 space-y-2.5">
+        <div className="min-w-0 rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-3.5 space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#8B8275]">
             <span className="font-semibold text-[#3D3830]">
               {isLabMode
@@ -795,6 +807,9 @@ export const LifeDomainsWorkspace: React.FC<LifeDomainsWorkspaceProps> = ({
             onChange={(id) => handleSelectDomain(id === 'all' ? null : id)}
             size="sm"
             variant="oat-bar"
+            shape="pill"
+            layout="scroll"
+            ariaLabel="Life domain tearsheet selector"
           />
         </div>
       )}
@@ -808,7 +823,7 @@ export const LifeDomainsWorkspace: React.FC<LifeDomainsWorkspaceProps> = ({
             message="Health & Vitality spans House 1 (Tanu/Lagna), House 6 (recovery routines), House 8 (resilience), and Surya (vitality karaka) alongside Ascendant Health Intelligence. Zero medical diagnoses or longevity guarantees are implied."
           />
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3.5 text-xs">
+          <div className="ci-cq-grid-4 gap-3.5 text-xs">
             {[1, 6, 8].map((hNum) => {
               const hRec = housesByNum.get(hNum);
               return (
@@ -899,8 +914,8 @@ export const LifeDomainsWorkspace: React.FC<LifeDomainsWorkspaceProps> = ({
 
       {/* Special Sub-Lens Disclosure: Property, Assets & Relocation */}
       {presetLens === 'property' && (
-        <div className="rounded-2xl border border-[#DED6C8] bg-[#F7F4EE] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
-          <div className="flex items-start gap-2.5 min-w-0 flex-1">
+        <div className="min-w-0 rounded-2xl border border-[#DED6C8] bg-[#F7F4EE] p-4 ci-cq-split-header text-xs">
+          <div className="ci-cq-split-header-main flex items-start gap-2.5 min-w-0 flex-1">
             <Home className="h-4 w-4 text-[#B8965A] shrink-0 mt-0.5" />
             <div className="space-y-0.5 min-w-0">
               <p className="font-semibold text-[#3D3830]">
@@ -1032,7 +1047,7 @@ export const LifeDomainsWorkspace: React.FC<LifeDomainsWorkspaceProps> = ({
             </span>
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-4">
+          <div className="ci-cq-grid-3 gap-4">
             {orderedDomains.map((dom) => {
               const id = String(dom.domainId);
               const sup = asArr<string>(dom.supportingArchitectureRefs);
@@ -1045,7 +1060,7 @@ export const LifeDomainsWorkspace: React.FC<LifeDomainsWorkspaceProps> = ({
               return (
                 <div
                   key={id}
-                  className={`rounded-2xl border p-4 sm:p-5 transition-colors flex flex-col justify-between gap-3 ${
+                  className={`min-w-0 rounded-2xl border ci-cq-card-pad transition-colors flex flex-col justify-between gap-3 ${
                     isFocused
                       ? 'border-[#25221E] bg-[#EBE5DA]/55'
                       : 'border-[#DED6C8] bg-[#FDFBF7] hover:border-[#B8965A]/70'
@@ -1136,12 +1151,12 @@ export const LifeDomainsWorkspace: React.FC<LifeDomainsWorkspaceProps> = ({
           </div>
 
           {/* Dedicated Cross-Domain Sub-Lens Cards: Travel & Relocation + Constitutional Health & Vitality */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 pt-1">
-            <div className="rounded-2xl border border-[#DED6C8] bg-[#FAF7F2] p-4 sm:p-5 flex flex-col justify-between gap-3 text-xs">
+          <div className="ci-cq-chart-pair gap-4 pt-1">
+            <div className="min-w-0 rounded-2xl border border-[#DED6C8] bg-[#FAF7F2] ci-cq-card-pad flex flex-col justify-between gap-3 text-xs">
               <div className="space-y-1.5">
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5 font-semibold text-[#3D3830] text-sm">
-                    <Plane className="h-4 w-4 text-[#B8965A]" />
+                    <Plane className="h-4 w-4 text-[#B8965A] shrink-0" />
                     <span>Travel, Foreign Links &amp; Relocation (H4 · H12 · H9)</span>
                   </span>
                   <span className="ci-num tabular-nums text-[10.5px] font-medium text-[#8B6D34]">
@@ -1172,11 +1187,11 @@ export const LifeDomainsWorkspace: React.FC<LifeDomainsWorkspaceProps> = ({
               </div>
             </div>
 
-            <div className="rounded-2xl border border-[#DED6C8] bg-[#FAF7F2] p-4 sm:p-5 flex flex-col justify-between gap-3 text-xs">
+            <div className="min-w-0 rounded-2xl border border-[#DED6C8] bg-[#FAF7F2] ci-cq-card-pad flex flex-col justify-between gap-3 text-xs">
               <div className="space-y-1.5">
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5 font-semibold text-[#3D3830] text-sm">
-                    <HeartPulse className="h-4 w-4 text-[#2D6A4F]" />
+                    <HeartPulse className="h-4 w-4 text-[#2D6A4F] shrink-0" />
                     <span>Constitutional Vitality Cross-Link (Non-Diagnostic)</span>
                   </span>
                   <span className="ci-num tabular-nums text-[10.5px] font-medium text-[#2D6A4F]">

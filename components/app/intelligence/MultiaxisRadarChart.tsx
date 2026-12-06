@@ -253,11 +253,11 @@ const MultiaxisRadarChart: React.FC<MultiaxisRadarChartProps> = ({
   }
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-3 min-w-0">
       {/* Header Row */}
       {(title || subtitle || dimensionTag || headerAction) && (
-        <div className="flex flex-wrap items-start justify-between gap-2 border-b border-[#3D3830]/12 pb-2.5">
-          <div className="space-y-0.5 min-w-0">
+        <div className="ci-cq-split-header border-b border-[#3D3830]/12 pb-2.5" data-align="start">
+          <div className="ci-cq-split-header-main space-y-0.5 min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               {dimensionTag && (
                 <span className="ci-num tabular-nums text-[10px] font-semibold uppercase tracking-wider text-[#B8965A]">
@@ -274,7 +274,7 @@ const MultiaxisRadarChart: React.FC<MultiaxisRadarChartProps> = ({
               <p className="text-[11.5px] leading-snug text-[#5C5449]">{subtitle}</p>
             )}
           </div>
-          {headerAction && <div className="shrink-0">{headerAction}</div>}
+          {headerAction && <div className="ci-cq-split-header-actions shrink-0">{headerAction}</div>}
         </div>
       )}
 
@@ -320,20 +320,18 @@ const MultiaxisRadarChart: React.FC<MultiaxisRadarChartProps> = ({
         </div>
       ) : (
         <div
-          className={`grid gap-4 items-center ${
-            compact
-              ? 'grid-cols-1'
-              : 'grid-cols-1 md:grid-cols-[minmax(250px,320px)_1fr]'
+          className={`gap-4 items-center min-w-0 ${
+            compact ? 'grid grid-cols-1' : 'ci-cq-chart-pair'
           }`}
         >
           {/* SVG Observatory Polygon */}
-          <div className="relative flex items-center justify-center rounded-2xl border border-[#3D3830]/12 bg-[#FAF7F2] p-2">
+          <div className="relative min-w-0 flex items-center justify-center rounded-2xl border border-[#3D3830]/12 bg-[#FAF7F2] p-2">
             <svg
               viewBox={`${-padX} ${-padY} ${size + padX * 2} ${size + padY * 2}`}
               role="img"
               aria-label={title || `${axes.length}-axis multi-dimensional profile`}
-              className={`w-full h-auto select-none ${
-                compact ? 'max-w-[280px]' : 'max-w-[356px]'
+              className={`w-full h-auto mx-auto select-none ${
+                compact ? 'max-w-[280px]' : 'max-w-[340px]'
               }`}
             >
               {/* Concentric rings */}
@@ -402,7 +400,7 @@ const MultiaxisRadarChart: React.FC<MultiaxisRadarChartProps> = ({
                       x={lblPos.x}
                       y={lblPos.y + dy}
                       textAnchor={textAnchor}
-                      fontSize={compact ? '9.5' : '10'}
+                      fontSize={compact ? '10.5' : '11'}
                       fontWeight={isSelected || constraintElevated ? 700 : 600}
                       fill={
                         constraintElevated || (isConstraint && isSelected)
@@ -527,7 +525,7 @@ const MultiaxisRadarChart: React.FC<MultiaxisRadarChartProps> = ({
           </div>
 
           {/* External Tabular-Nums Axis Readout Strip (Hairline-separated, zero boxed clutter) */}
-          <div className="divide-y divide-[#3D3830]/12 border-t border-b border-[#3D3830]/12">
+          <div className="min-w-0 divide-y divide-[#3D3830]/12 border-t border-b border-[#3D3830]/12">
             {axes.map((ax) => {
               const isSelected = activeAxis?.id === ax.id;
               const isConstraint = ax.polarity === 'constraint';

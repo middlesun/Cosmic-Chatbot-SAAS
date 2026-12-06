@@ -1,5 +1,6 @@
 import React from 'react';
 import { AvailabilityStateBanner } from './AvailabilityStateBadge';
+import BirthChartFullView from './BirthChartFullView';
 import EpistemicBadgeInline from './EpistemicBadgeInline';
 import PlanetaryIntelligenceWorkspace from './PlanetaryIntelligenceWorkspace';
 import StructuralRelationalWorkspace from './StructuralRelationalWorkspace';
@@ -61,6 +62,10 @@ const IntelligenceViewRenderer: React.FC<IntelligenceViewRendererProps> = ({
   onInspectEntity,
   onNavigateView,
 }) => {
+  if (destination?.categoryId === 'birth-chart' || viewId === 'birth-chart') {
+    return <BirthChartFullView initialVedicTab="chart" />;
+  }
+
   if (data.insufficientInputs) {
     const missing = asArr<string>(data.missingInputs);
     return (

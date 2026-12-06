@@ -57,17 +57,17 @@ const MultiClockSwimlane: React.FC<MultiClockSwimlaneProps> = ({
   const futureClocks = clockRegistry.filter((c) => !c.available);
 
   return (
-    <div className="rounded-3xl bg-gradient-to-br from-[#25221E] to-[#2F2B26] border border-[#3D3830]/20 p-5 sm:p-6 text-[#F4EFE6] space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
+    <div className="min-w-0 rounded-3xl bg-gradient-to-br from-[#25221E] to-[#2F2B26] border border-[#3D3830]/20 ci-cq-card-pad text-[#F4EFE6] space-y-5">
+      <div className="ci-cq-split-header">
+        <div className="ci-cq-split-header-main min-w-0">
           <p className="ci-num tabular-nums text-[11px] uppercase tracking-wider text-[#B8965A] font-medium">
             Unified Temporal Clocks · Target {referenceDateIso}
           </p>
-          <h3 className="ci-display text-xl font-semibold tracking-tight">
+          <h3 className="ci-display ci-cq-title-xl font-semibold tracking-tight">
             Active Period Stack &amp; Multi-Clock Convergence Ribbon
           </h3>
         </div>
-        <div className="flex flex-wrap items-center gap-3 text-[11px] text-[#F4EFE6]/75">
+        <div className="ci-cq-split-header-actions flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[11px] text-[#F4EFE6]/75">
           <span className="inline-flex items-center gap-1.5">
             <span className="h-2 w-2 rounded-full bg-[#2D6A4F]" />
             <span>{isLabMode ? 'T_S(t) Support' : 'Supporting Timing'}</span>
@@ -95,7 +95,7 @@ const MultiClockSwimlane: React.FC<MultiClockSwimlaneProps> = ({
           {activeClocks.map((clk) => (
             <span
               key={clk.clockId}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#B8965A]/45 bg-[#B8965A]/12 px-2.5 py-1 text-[#F4EFE6]"
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#B8965A]/45 bg-[#B8965A]/12 px-2.5 py-1 text-[#F4EFE6]"
             >
               <span className="h-1.5 w-1.5 rounded-full bg-[#2D6A4F]" />
               <span>{clk.methodologyName}</span>
@@ -133,12 +133,12 @@ const MultiClockSwimlane: React.FC<MultiClockSwimlaneProps> = ({
                 onSelectTrack ? 'cursor-pointer' : 'cursor-default'
               }`}
             >
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                <div className="flex items-center gap-2 min-w-0">
+              <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs min-w-0">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
                   <span className="text-[10px] uppercase tracking-wider text-[#B8965A] shrink-0">
                     {track.clockName}
                   </span>
-                  <span className="font-medium text-[#F4EFE6] truncate">{track.activeLabel}</span>
+                  <span className="font-medium text-[#F4EFE6] break-words">{track.activeLabel}</span>
                 </div>
                 <span className="ci-num tabular-nums text-[11px] text-[#F4EFE6]/75 shrink-0">
                   {track.startIso
@@ -173,7 +173,7 @@ const MultiClockSwimlane: React.FC<MultiClockSwimlaneProps> = ({
               ? 'W_core (Shaded) vs W_envelope (Dashed)'
               : 'Consistent Core (Shaded) vs Extended Window (Dashed)'}
           </p>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div className="ci-cq-grid-2 gap-3">
             {windows.map((w) => {
               const hasSupScore = w.supportScore !== null && Number.isFinite(w.supportScore);
               const hasConScore = w.constraintScore !== null && Number.isFinite(w.constraintScore);

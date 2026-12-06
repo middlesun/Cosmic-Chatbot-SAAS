@@ -66,11 +66,11 @@ export const BirthChartFullView: React.FC<BirthChartFullViewProps> = ({
 
   if (loadingChartJson || (!hasEntryForActiveProfile && !chartJsonError)) {
     return (
-      <div className={`space-y-4 ${className}`} aria-busy="true" aria-label="Loading Birth Chart">
+      <div className={`ci-cq space-y-4 min-w-0 ${className}`} aria-busy="true" aria-label="Loading Birth Chart">
         <div className="h-14 animate-pulse rounded-2xl bg-[#EBE5DA]/80" />
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          <div className="h-[340px] animate-pulse rounded-3xl bg-[#EBE5DA]/75" />
-          <div className="h-[340px] animate-pulse rounded-3xl bg-[#EBE5DA]/60" />
+        <div className="ci-cq-chart-pair gap-4">
+          <div className="h-[320px] animate-pulse rounded-3xl bg-[#EBE5DA]/75" />
+          <div className="h-[320px] animate-pulse rounded-3xl bg-[#EBE5DA]/60" />
         </div>
         <div className="h-44 animate-pulse rounded-3xl bg-[#EBE5DA]/50" />
       </div>
@@ -141,16 +141,16 @@ export const BirthChartFullView: React.FC<BirthChartFullViewProps> = ({
   }
 
   return (
-    <div className={`space-y-4 min-w-0 ${className}`}>
+    <div className={`ci-cq space-y-4 min-w-0 ${className}`}>
       {/* Factual Provenance, Convention Disclosure & Synchronized North/South Bar */}
       <section
         aria-label="Chart provenance and computation conventions"
         className={`rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] ${
-          compactHeader ? 'px-4 py-3' : 'px-5 py-3.5'
-        } text-xs text-[#5C5449] space-y-2`}
+          compactHeader ? 'px-3.5 py-2.5' : 'ci-cq-card-header-pad'
+        } text-xs text-[#5C5449] space-y-2 min-w-0`}
       >
-        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 min-w-0">
+        <div className="ci-cq-split-header">
+          <div className="ci-cq-split-header-main flex flex-wrap items-center gap-x-2 gap-y-1">
             <span className="inline-flex items-center gap-1.5 font-semibold text-[#3D3830]">
               <Info className="h-3.5 w-3.5 text-[#B8965A] shrink-0" />
               <span>Chart Provenance</span>
@@ -197,15 +197,17 @@ export const BirthChartFullView: React.FC<BirthChartFullViewProps> = ({
             )}
           </div>
 
-          <div className="flex items-center gap-3 shrink-0">
+          <div className="ci-cq-split-header-actions shrink-0">
             {!compactHeader && chartProvenance?.providerLabel && (
-              <span className="ci-num text-[11px] text-[#8B8275] hidden sm:inline">
+              <span className="ci-num text-[11px] text-[#8B8275] ci-cq-hide-narrow">
                 Engine: {chartProvenance.providerLabel}
               </span>
             )}
             <SlidingSegmentedControl
               size="sm"
               variant="oat-bar"
+              shape="pill"
+              ariaLabel="Chart layout style"
               activeId={chartStyle}
               onChange={(id) => {
                 if (id === 'north' || id === 'south') setChartStyle(id);

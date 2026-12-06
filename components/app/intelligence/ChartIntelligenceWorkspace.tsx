@@ -167,15 +167,19 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
     setSearchParams(next, { replace: true });
   }, [activeProfileId, deepLinkedEntityRef, openInspector, searchParams, setSearchParams]);
 
-  // Trigger slice fetch for standard single-view mode (overview is served by fetchSummary)
+  const isBirthChartView =
+    activeView.categoryId === 'birth-chart' || activeView.rendererViewId === 'birth-chart';
+
+  // Trigger slice fetch for standard single-view mode (overview is served by fetchSummary; birth-chart loads chart_json directly)
   useEffect(() => {
     if (!activeProfileId || isWorkstationMode) return;
-    if (activeView.sliceKey === 'overview') return;
+    if (isBirthChartView || activeView.sliceKey === 'overview') return;
     void loadSlice(activeView.sliceKey);
   }, [
     activeProfileId,
     activeView.sliceKey,
     houseFrame,
+    isBirthChartView,
     isLabMode,
     isWorkstationMode,
     loadSlice,
@@ -247,12 +251,16 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
 
   const isLoadingView = isWorkstationMode
     ? loadingProfiles || (!hasMatchingOverview && loadingSummary)
+    : isBirthChartView
+    ? loadingProfiles
     : loadingProfiles ||
       (!activeSlice && (loadingSlice || (activeView.sliceKey === 'overview' && loadingSummary)));
 
   const activeSliceError = getSliceError(activeView.sliceKey);
   const viewFatalError = isWorkstationMode
     ? profilesError || (!hasMatchingOverview ? summaryError : null)
+    : isBirthChartView
+    ? profilesError
     : profilesError ||
       (activeView.sliceKey === 'overview'
         ? !hasMatchingOverview
@@ -290,6 +298,9 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
   const renderPanelContent = useCallback(
     (panel: PanelInstanceConfig) => {
       const meta = PANEL_REGISTRY[panel.panelTypeId] || PANEL_REGISTRY['planetary-strength'];
+      if (panel.panelTypeId === 'birth-chart' || meta.rendererViewId === 'birth-chart') {
+        return <BirthChartFullView initialVedicTab="chart" compactHeader />;
+      }
       const sliceKey = meta.sliceKeys[0] || 'planets';
       const destination = resolvePanelDestination(panel);
 
@@ -599,6 +610,8 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
                 <SlidingSegmentedControl
                   size="sm"
                   variant="oat-bar"
+                  shape="pill"
+                  ariaLabel="Chart layout style"
                   activeId={chartStyle}
                   onChange={(id) => {
                     if (id === 'north' || id === 'south') setChartStyle(id);
@@ -620,7 +633,7 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
               </div>
             </header>
 
-            <div className="flex-1 min-h-0 overflow-y-auto px-3.5 py-4 sm:px-6 sm:py-5">
+            <div className="ci-cq flex-1 min-h-0 overflow-y-auto px-3.5 py-4 sm:px-6 sm:py-5">
               <BirthChartFullView initialVedicTab="chart" compactHeader />
             </div>
           </div>

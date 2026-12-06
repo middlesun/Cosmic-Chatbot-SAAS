@@ -2,6 +2,7 @@ import React from 'react';
 import { ArrowUpRight, Pin } from 'lucide-react';
 import Tooltip from '../Tooltip';
 import AvailabilityStateBadge from './AvailabilityStateBadge';
+import { useContainerBreakpoint } from './ui/useContainerBreakpoint';
 
 export interface RankedBenchmarkItem {
   id: string;
@@ -67,6 +68,8 @@ const RankedBenchmarkStrip: React.FC<RankedBenchmarkStripProps> = ({
   onInspectEntity,
   headerAction,
 }) => {
+  const { ref: containerRef, isNarrowOrBelow } = useContainerBreakpoint<HTMLDivElement>();
+
   const effectiveMax = React.useMemo(() => {
     if (typeof maxScale === 'number' && maxScale > 0) return maxScale;
     const itemMax = items.reduce(
@@ -83,10 +86,10 @@ const RankedBenchmarkStrip: React.FC<RankedBenchmarkStripProps> = ({
       : null;
 
   return (
-    <div className="space-y-2.5">
+    <div ref={containerRef} className="space-y-2.5 min-w-0">
       {(title || subtitle || headerAction) && (
-        <div className="flex flex-wrap items-end justify-between gap-2 border-b border-[#3D3830]/12 pb-2">
-          <div>
+        <div className="ci-cq-split-header border-b border-[#3D3830]/12 pb-2" data-align="end">
+          <div className="ci-cq-split-header-main min-w-0">
             {title && (
               <h3 className="ci-display text-[17px] font-semibold tracking-tight text-[#3D3830]">
                 {title}
@@ -96,7 +99,7 @@ const RankedBenchmarkStrip: React.FC<RankedBenchmarkStripProps> = ({
               <p className="text-[11.5px] text-[#5C5449]">{subtitle}</p>
             )}
           </div>
-          <div className="flex items-center gap-3">
+          <div className="ci-cq-split-header-actions flex flex-wrap items-center gap-3">
             {threshold && (
               <span className="inline-flex items-center gap-1.5 ci-num tabular-nums text-[10.5px] text-[#5C5449]">
                 <span className="inline-block h-3 w-px border-l border-dashed border-[#3D3830]" />
@@ -133,24 +136,26 @@ const RankedBenchmarkStrip: React.FC<RankedBenchmarkStripProps> = ({
             return (
               <div
                 key={item.id}
-                className={`group flex flex-wrap sm:flex-nowrap items-center gap-3 py-3 px-2 transition-colors min-h-[48px] ${
-                  isPinned ? 'bg-[#EBE5DA]/55' : 'hover:bg-[#F7F4EE]'
-                }`}
+                className={`group grid items-center py-3 px-2 transition-colors min-h-[48px] min-w-0 ${
+                  isNarrowOrBelow
+                    ? 'grid-cols-[minmax(0,1fr)_auto] gap-x-2.5 gap-y-1.5'
+                    : 'grid-cols-[minmax(120px,34%)_minmax(0,1fr)_auto] gap-3'
+                } ${isPinned ? 'bg-[#EBE5DA]/55' : 'hover:bg-[#F7F4EE]'}`}
               >
                 {/* Rank + Entity Name */}
                 <button
                   type="button"
                   onClick={() => onInspectEntity?.(item.entityRef)}
                   disabled={!onInspectEntity}
-                  className={`flex items-center gap-3 min-w-[150px] sm:w-[220px] shrink-0 text-left ${
+                  className={`flex items-center gap-2.5 min-w-0 text-left ${
                     onInspectEntity ? 'cursor-pointer' : 'cursor-default'
                   }`}
                 >
-                  <span className="ci-num tabular-nums text-xs font-semibold text-[#8B8275] w-6 shrink-0">
+                  <span className="ci-num tabular-nums text-xs font-semibold text-[#8B8275] w-5 shrink-0">
                     {String(idx + 1).padStart(2, '0')}
                   </span>
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex items-center gap-1.5 min-w-0">
                       <span className="text-[14px] font-bold text-[#3D3830] group-hover:text-[#B8965A] truncate">
                         {item.label}
                       </span>
@@ -168,7 +173,9 @@ const RankedBenchmarkStrip: React.FC<RankedBenchmarkStripProps> = ({
 
                 {/* Horizontal Bar + Threshold Marker */}
                 <div
-                  className="relative flex-1 min-w-[140px] h-7 flex items-center cursor-pointer"
+                  className={`relative min-w-0 flex items-center cursor-pointer ${
+                    isNarrowOrBelow ? 'col-span-2 order-3 h-5 pl-7' : 'h-7'
+                  }`}
                   onClick={() => onInspectEntity?.(item.entityRef)}
                 >
                   <div className="relative w-full h-2.5 rounded-full bg-[#ECE5D9] overflow-visible">
@@ -194,10 +201,16 @@ const RankedBenchmarkStrip: React.FC<RankedBenchmarkStripProps> = ({
                 </div>
 
                 {/* Right-Aligned Tabular Values + Compare Pin */}
-                <div className="flex items-center gap-3 shrink-0 ml-auto">
-                  <div className="text-right min-w-[88px]">
+                <div
+                  className={`flex items-center gap-2 shrink-0 ${
+                    isNarrowOrBelow ? 'order-2' : ''
+                  }`}
+                >
+                  <div className="text-right">
                     <div
-                      className={`ci-num tabular-nums text-base sm:text-lg font-bold leading-tight ${POLARITY_TEXT[polarity]}`}
+                      className={`ci-num tabular-nums font-bold leading-tight ${
+                        isNarrowOrBelow ? 'text-[15px]' : 'text-lg'
+                      } ${POLARITY_TEXT[polarity]}`}
                     >
                       {item.formattedValue}
                     </div>
@@ -221,13 +234,13 @@ const RankedBenchmarkStrip: React.FC<RankedBenchmarkStripProps> = ({
                             ? `Remove ${item.label} from comparison`
                             : `Pin ${item.label} to compare`
                         }
-                        className={`min-h-[40px] min-w-[40px] sm:min-h-[34px] sm:min-w-[34px] inline-flex items-center justify-center rounded-lg border transition-colors cursor-pointer ${
+                        className={`min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-xl border transition-colors cursor-pointer ${
                           isPinned
                             ? 'bg-[#25221E] border-[#25221E] text-[#FAF7F2]'
                             : 'bg-transparent border-[#3D3830]/15 text-[#5C5449] hover:border-[#B8965A] hover:text-[#3D3830]'
                         }`}
                       >
-                        <Pin className="w-4 h-4" />
+                        <Pin className="w-3.5 h-3.5" />
                       </button>
                     </Tooltip>
                   )}

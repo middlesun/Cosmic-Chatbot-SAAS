@@ -1,4 +1,6 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { Maximize2, X } from 'lucide-react';
 
 export const KUNDLI_PLANET_CODE: Record<string, string> = {
   Ascendant: 'As',
@@ -72,6 +74,11 @@ export interface KundliPlacementInput {
 export interface KundliPlanetMeta {
   name: string;
   isRetrograde?: boolean;
+  dms?: string;
+  nakshatra?: string;
+  pada?: number;
+  sign?: string;
+  dignity?: string;
 }
 
 export type KundliOverlayTone = 'neutral' | 'support' | 'brass' | 'friction' | 'muted';
@@ -148,7 +155,32 @@ export interface KundliChartCanvasProps {
   overlay?: KundliOverlayConfig;
   maxWidthClass?: string;
   hideHeader?: boolean;
+  enableZoom?: boolean;
   className?: string;
+}
+
+const KUNDLI_SIGN_NAMES_FULL = [
+  'Aries',
+  'Taurus',
+  'Gemini',
+  'Cancer',
+  'Leo',
+  'Virgo',
+  'Libra',
+  'Scorpio',
+  'Sagittarius',
+  'Capricorn',
+  'Aquarius',
+  'Pisces',
+] as const;
+
+function chunkPlacedTokens<T>(items: T[], maxPerRow: number): T[][] {
+  if (items.length === 0) return [];
+  const rows: T[][] = [];
+  for (let i = 0; i < items.length; i += maxPerRow) {
+    rows.push(items.slice(i, i + maxPerRow));
+  }
+  return rows;
 }
 
 interface PlacedToken {
@@ -252,10 +284,34 @@ const KundliChartCanvas: React.FC<KundliChartCanvasProps> = ({
   overlay,
   maxWidthClass,
   hideHeader = false,
+  enableZoom = false,
   className = '',
 }) => {
   const rawUid = React.useId();
   const markerPrefix = useMemo(() => rawUid.replace(/[^a-zA-Z0-9_-]/g, ''), [rawUid]);
+  const [zoomOpen, setZoomOpen] = useState(false);
+  const [zoomSelectedHouse, setZoomSelectedHouse] = useState<number | null>(null);
+  const zoomTriggerRef = useRef<HTMLButtonElement | null>(null);
+
+  useEffect(() => {
+    if (!zoomOpen) return;
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setZoomOpen(false);
+        zoomTriggerRef.current?.focus();
+      }
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [zoomOpen]);
+
+  const planetMetaMap = useMemo(() => {
+    const m = new Map<string, KundliPlanetMeta>();
+    for (const p of natalPlanets) {
+      m.set(p.name, p);
+    }
+    return m;
+  }, [natalPlanets]);
 
   const retroSet = useMemo(() => {
     const s = new Set<string>();
@@ -315,7 +371,8 @@ const KundliChartCanvas: React.FC<KundliChartCanvasProps> = ({
   const hasPlanetHook = typeof onPlanetClick === 'function' || typeof overlay?.onPlanetHover === 'function';
   const isOverlayActive = Boolean(overlay);
 
-  const svgWidthClass = maxWidthClass || (compact ? 'max-w-[290px]' : 'max-w-[320px]');
+  const svgWidthClass = maxWidthClass || (compact ? 'max-w-[340px]' : 'max-w-[380px]');
+  const canClickCanvasToZoom = enableZoom && !hasHouseHook && !hasPlanetHook && !isOverlayActive;
 
   // Legacy fast path when no analytical overlay is requested (preserves standalone ProfileManager 100%)
   const renderPlanetRow = (
@@ -594,25 +651,51 @@ const KundliChartCanvas: React.FC<KundliChartCanvasProps> = ({
     );
   };
 
+  const denseHouseCount = useMemo(() => {
+    let maxInHouse = 0;
+    for (let h = 1; h <= 12; h += 1) {
+      const count = byHouse[h]?.length || 0;
+      if (count > maxInHouse) maxInHouse = count;
+    }
+    return maxInHouse;
+  }, [byHouse]);
+
   return (
     <div
       className={`rounded-2xl bg-[#FAF7F2] border border-[#3D3830]/12 ${
-        compact ? 'p-3.5 sm:p-4' : 'p-4 sm:p-5'
-      } flex flex-col items-center ${className}`.trim()}
+        compact ? 'ci-cq-kundli-pad-compact' : 'ci-cq-kundli-pad'
+      } flex flex-col items-center min-w-0 w-full ${className}`.trim()}
     >
       {!hideHeader && (
-        <div className="w-full flex items-baseline justify-between gap-2 mb-3">
-          <h3
-            className={`font-cc-display font-medium text-[#3D3830] ${
-              compact ? 'text-base' : 'text-lg sm:text-xl'
-            }`}
-          >
-            {title}
-          </h3>
-          {subtitle && (
-            <span className="text-[11px] font-mono text-[#8B7355] truncate">
-              {subtitle}
-            </span>
+        <div className="w-full flex items-center justify-between gap-2 mb-2.5 min-w-0">
+          <div className="min-w-0 flex items-baseline gap-x-2 gap-y-0.5 flex-wrap">
+            <h3
+              className={`font-cc-display font-medium text-[#3D3830] truncate ${
+                compact ? 'text-[15px] leading-snug' : 'ci-cq-kundli-title'
+              }`}
+            >
+              {title}
+            </h3>
+            {subtitle && (
+              <span className="text-[11px] font-mono text-[#8B7355] truncate">
+                {subtitle}
+              </span>
+            )}
+          </div>
+          {enableZoom && (
+            <button
+              ref={zoomTriggerRef}
+              type="button"
+              onClick={() => {
+                setZoomSelectedHouse(null);
+                setZoomOpen(true);
+              }}
+              aria-label={`Enlarge and inspect ${title}`}
+              title="Enlarge chart & inspect planets"
+              className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-[#3D3830]/12 bg-[#FDFBF7] text-[#716B60] hover:border-[#B8965A] hover:text-[#3D3830] transition-colors motion-reduce:transition-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A]"
+            >
+              <Maximize2 className="h-3.5 w-3.5" />
+            </button>
           )}
         </div>
       )}
@@ -620,9 +703,19 @@ const KundliChartCanvas: React.FC<KundliChartCanvasProps> = ({
       {chartStyle === 'north' ? (
         <svg
           viewBox="0 0 400 400"
-          className={`w-full h-auto select-none ${svgWidthClass}`}
+          className={`w-full h-auto select-none ${svgWidthClass} ${
+            canClickCanvasToZoom ? 'cursor-zoom-in' : ''
+          }`}
           role="img"
           aria-label={`North Indian ${title}`}
+          onClick={
+            canClickCanvasToZoom
+              ? () => {
+                  setZoomSelectedHouse(null);
+                  setZoomOpen(true);
+                }
+              : undefined
+          }
         >
           {isOverlayActive && (
             <defs>
@@ -724,9 +817,15 @@ const KundliChartCanvas: React.FC<KundliChartCanvasProps> = ({
             const transits =
               overlay?.transitsByHouse?.[house] || overlay?.transitsBySign?.[signIndex] || [];
 
+            const isTriangle = [2, 3, 5, 6, 8, 9, 11, 12].includes(house);
+
             if (!isOverlayActive) {
-              const line1 = items.slice(0, 3);
-              const line2 = items.slice(3);
+              // Keep planet labels at legible visual scale (~10.5px-11px+ even in 260-300px containers)
+              const maxPerLine = isTriangle ? (items.length >= 3 ? 2 : 2) : 3;
+              const rows = chunkPlacedTokens(items, maxPerLine);
+              const labelFontSize = rows.length >= 3 ? '13' : '14.5';
+              const rowStep = rows.length >= 3 ? 14.5 : 17;
+              const startY = pos.y - ((rows.length - 1) * rowStep) / 2;
               return (
                 <g key={house}>
                   <text
@@ -735,34 +834,28 @@ const KundliChartCanvas: React.FC<KundliChartCanvasProps> = ({
                     textAnchor="middle"
                     dominantBaseline="middle"
                     fill={isSelected ? '#3D3830' : '#8B7355'}
-                    fontSize="11.5"
+                    fontSize="13"
                     fontWeight={isSelected ? '700' : '600'}
                     fontFamily="var(--cc-font-body)"
                     pointerEvents="none"
                   >
                     {signNum}
                   </text>
-                  {line1.length > 0 &&
-                    renderPlanetRow(
-                      line1,
-                      pos.x,
-                      line2.length > 0 ? pos.y - 7 : pos.y,
-                      '12.5',
-                      'var(--cc-font-body)'
-                    )}
-                  {line2.length > 0 &&
-                    renderPlanetRow(
-                      line2,
-                      pos.x,
-                      pos.y + 10,
-                      '12.5',
-                      'var(--cc-font-body)'
-                    )}
+                  {rows.map((rowTokens, rIdx) => (
+                    <React.Fragment key={`nr-${house}-${rIdx}`}>
+                      {renderPlanetRow(
+                        rowTokens,
+                        pos.x,
+                        startY + rIdx * rowStep,
+                        labelFontSize,
+                        'var(--cc-font-body)'
+                      )}
+                    </React.Fragment>
+                  ))}
                 </g>
               );
             }
 
-            const isTriangle = [2, 3, 5, 6, 8, 9, 11, 12].includes(house);
             return (
               <g key={house}>
                 <text
@@ -820,9 +913,19 @@ const KundliChartCanvas: React.FC<KundliChartCanvasProps> = ({
       ) : (
         <svg
           viewBox="0 0 400 400"
-          className={`w-full h-auto select-none ${svgWidthClass}`}
+          className={`w-full h-auto select-none ${svgWidthClass} ${
+            canClickCanvasToZoom ? 'cursor-zoom-in' : ''
+          }`}
           role="img"
           aria-label={`South Indian ${title}`}
+          onClick={
+            canClickCanvasToZoom
+              ? () => {
+                  setZoomSelectedHouse(null);
+                  setZoomOpen(true);
+                }
+              : undefined
+          }
         >
           {isOverlayActive && (
             <defs>
@@ -940,10 +1043,10 @@ const KundliChartCanvas: React.FC<KundliChartCanvasProps> = ({
           />
           <text
             x="200"
-            y="192"
+            y="191"
             textAnchor="middle"
             fill="#3D3830"
-            fontSize="16"
+            fontSize="17.5"
             fontWeight="600"
             fontFamily="var(--cc-font-display)"
             pointerEvents="none"
@@ -956,7 +1059,7 @@ const KundliChartCanvas: React.FC<KundliChartCanvasProps> = ({
               y="214"
               textAnchor="middle"
               fill="#5C5449"
-              fontSize="11"
+              fontSize="12.5"
               fontFamily="var(--cc-font-body)"
               pointerEvents="none"
             >
@@ -978,8 +1081,11 @@ const KundliChartCanvas: React.FC<KundliChartCanvasProps> = ({
               overlay?.transitsBySign?.[sIdx] || overlay?.transitsByHouse?.[house] || [];
 
             if (!isOverlayActive) {
-              const line1 = items.slice(0, 3);
-              const line2 = items.slice(3);
+              const rows = chunkPlacedTokens(items, items.length <= 4 ? 2 : 3);
+              const labelFontSize = rows.length >= 3 ? '13' : '14';
+              const rowStep = rows.length >= 3 ? 16 : 19;
+              const baseCenterY = rows.length >= 3 ? y + 58 : y + 56;
+              const startY = baseCenterY - ((rows.length - 1) * rowStep) / 2;
               return (
                 <g key={sIdx}>
                   {isAsc && (
@@ -994,18 +1100,27 @@ const KundliChartCanvas: React.FC<KundliChartCanvasProps> = ({
                     />
                   )}
                   <text
-                    x={x + 8}
+                    x={isAsc ? x + 16 : x + 8}
                     y={y + 18}
                     fill="#8B7355"
-                    fontSize="9.5"
+                    fontSize="11.5"
                     fontWeight="600"
                     fontFamily="var(--cc-font-body)"
                     pointerEvents="none"
                   >
                     {KUNDLI_SIGN_NAMES_SHORT[sIdx]}
                   </text>
-                  {line1.length > 0 && renderPlanetRow(line1, x + 48, y + 54, '12')}
-                  {line2.length > 0 && renderPlanetRow(line2, x + 48, y + 72, '12')}
+                  {rows.map((rowTokens, rIdx) => (
+                    <React.Fragment key={`sr-${sIdx}-${rIdx}`}>
+                      {renderPlanetRow(
+                        rowTokens,
+                        x + 48,
+                        startY + rIdx * rowStep,
+                        labelFontSize,
+                        'var(--cc-font-body)'
+                      )}
+                    </React.Fragment>
+                  ))}
                 </g>
               );
             }
@@ -1073,6 +1188,187 @@ const KundliChartCanvas: React.FC<KundliChartCanvasProps> = ({
           })}
         </svg>
       )}
+      {enableZoom && denseHouseCount >= 4 && !hideHeader && (
+        <button
+          type="button"
+          onClick={() => {
+            setZoomSelectedHouse(null);
+            setZoomOpen(true);
+          }}
+          className="mt-2 text-[10.5px] font-medium text-[#8B7355] hover:text-[#3D3830] transition-colors cursor-pointer"
+        >
+          Tap chart to zoom &amp; inspect dense houses
+        </button>
+      )}
+
+      {enableZoom &&
+        zoomOpen &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[80] flex items-center justify-center p-3 sm:p-6"
+            role="dialog"
+            aria-modal="true"
+            aria-label={`${title} enlarged view and placement details`}
+          >
+            <div
+              aria-hidden="true"
+              onClick={() => {
+                setZoomOpen(false);
+                zoomTriggerRef.current?.focus();
+              }}
+              className="fixed inset-0 bg-[#3D3830]/50 backdrop-blur-[2px]"
+            />
+            <div className="relative z-10 flex max-h-[90dvh] w-full max-w-[920px] flex-col overflow-hidden rounded-3xl border border-[#DED6C8] bg-[#FAF7F2] text-[#3D3830] shadow-2xl">
+              <header className="flex items-center justify-between gap-3 border-b border-[#DED6C8] bg-[#F1ECE3]/90 px-4 py-3 sm:px-6">
+                <div className="min-w-0">
+                  <p className="text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[#8B8275]">
+                    {chartStyle === 'north' ? 'North Indian Diamond' : 'South Indian Grid'} · Tap any house to filter
+                  </p>
+                  <h3 className="font-cc-display text-xl sm:text-2xl font-semibold text-[#3D3830] truncate">
+                    {title}
+                    {subtitle ? (
+                      <span className="ml-2 text-xs font-mono font-normal text-[#8B7355]">
+                        {subtitle}
+                      </span>
+                    ) : null}
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setZoomOpen(false);
+                    zoomTriggerRef.current?.focus();
+                  }}
+                  aria-label="Close enlarged chart"
+                  className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#DED6C8] bg-[#FDFBF7] text-[#5C5449] hover:border-[#B8965A] hover:text-[#3D3830] cursor-pointer"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </header>
+              <div className="ci-cq flex-1 min-h-0 overflow-y-auto p-4 sm:p-6">
+                <div className="ci-cq-chart-pair gap-5 items-start">
+                  <KundliChartCanvas
+                    chartStyle={chartStyle}
+                    title={title}
+                    subtitle={subtitle}
+                    centerTitle={centerTitle}
+                    centerSub={centerSub}
+                    ascendantSignIndex={ascendantSignIndex}
+                    placements={placements}
+                    natalPlanets={natalPlanets}
+                    selectedHouse={zoomSelectedHouse}
+                    onHouseClick={(h) =>
+                      setZoomSelectedHouse((prev) => (prev === h ? null : h))
+                    }
+                    maxWidthClass="max-w-[460px]"
+                    hideHeader
+                    className="bg-[#FDFBF7]"
+                  />
+
+                  <div className="rounded-2xl border border-[#3D3830]/12 bg-[#FDFBF7] p-4 space-y-2.5 min-w-0">
+                    <div className="flex items-center justify-between gap-2 border-b border-[#3D3830]/10 pb-2">
+                      <h4 className="font-cc-display text-base font-semibold text-[#3D3830]">
+                        {zoomSelectedHouse
+                          ? `House ${zoomSelectedHouse} Placements`
+                          : 'House & Planetary Placements'}
+                      </h4>
+                      {zoomSelectedHouse !== null && (
+                        <button
+                          type="button"
+                          onClick={() => setZoomSelectedHouse(null)}
+                          className="text-[11px] font-medium text-[#8B7355] hover:text-[#3D3830] cursor-pointer"
+                        >
+                          Show all 12
+                        </button>
+                      )}
+                    </div>
+                    <div className="space-y-1.5 max-h-[400px] overflow-y-auto pr-1 text-xs">
+                      {Array.from({ length: 12 }, (_, idx) => {
+                        const houseNum = idx + 1;
+                        if (zoomSelectedHouse !== null && zoomSelectedHouse !== houseNum) {
+                          return null;
+                        }
+                        const sIdx = (ascendantSignIndex + idx) % 12;
+                        const houseTokens = byHouse[houseNum] || [];
+                        const isAscHouse = houseNum === 1;
+                        if (
+                          zoomSelectedHouse === null &&
+                          houseTokens.length === 0 &&
+                          !isAscHouse
+                        ) {
+                          return null;
+                        }
+                        return (
+                          <button
+                            key={houseNum}
+                            type="button"
+                            onClick={() =>
+                              setZoomSelectedHouse((prev) =>
+                                prev === houseNum ? null : houseNum
+                              )
+                            }
+                            className={`w-full text-left rounded-xl border px-3 py-2 transition-colors cursor-pointer ${
+                              zoomSelectedHouse === houseNum
+                                ? 'border-[#B8965A] bg-[#F1ECE3]/85'
+                                : 'border-[#3D3830]/10 bg-[#FAF7F2] hover:border-[#B8965A]/50'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-mono text-[11px] font-semibold text-[#3D3830]">
+                                H{houseNum} · {KUNDLI_SIGN_NAMES_FULL[sIdx]}
+                                {isAscHouse ? ' (Asc)' : ''}
+                              </span>
+                              <span className="font-mono text-[10.5px] text-[#8B8275]">
+                                {houseTokens.length}{' '}
+                                {houseTokens.length === 1 ? 'planet' : 'planets'}
+                              </span>
+                            </div>
+                            {houseTokens.length > 0 ? (
+                              <div className="mt-1.5 flex flex-wrap gap-1.5">
+                                {houseTokens.map((tok) => {
+                                  const meta = planetMetaMap.get(tok.name);
+                                  const isRetro = retroSet.has(tok.name);
+                                  return (
+                                    <span
+                                      key={tok.name}
+                                      className="inline-flex items-center gap-1 rounded-lg border border-[#3D3830]/10 bg-[#FDFBF7] px-2 py-0.5 text-[11px] text-[#3D3830]"
+                                    >
+                                      <span className="font-semibold">
+                                        {tok.name}
+                                        {isRetro ? ' (R)' : ''}
+                                      </span>
+                                      {meta?.dms && (
+                                        <span className="font-mono text-[10px] text-[#8B7355]">
+                                          {meta.dms}
+                                        </span>
+                                      )}
+                                      {meta?.nakshatra && (
+                                        <span className="text-[10px] text-[#716B60]">
+                                          · {meta.nakshatra}
+                                          {meta.pada ? ` P${meta.pada}` : ''}
+                                        </span>
+                                      )}
+                                    </span>
+                                  );
+                                })}
+                              </div>
+                            ) : (
+                              <p className="mt-1 text-[11px] text-[#8B8275]">
+                                Unoccupied{isAscHouse ? ' · Ascendant anchor' : ''}
+                              </p>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 };

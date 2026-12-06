@@ -30,21 +30,23 @@ const DiscoveryHighlightsStrip: React.FC<DiscoveryHighlightsStripProps> = ({
 }) => {
   if (!discoveries || discoveries.length === 0) return null;
 
+  const gridClass = discoveries.length === 3 ? 'ci-cq-grid-3' : 'ci-cq-grid-4';
+
   return (
-    <div className="space-y-2.5">
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5">
-          <Sparkles className="h-4 w-4 text-[#B8965A]" />
+    <div className="space-y-2.5 min-w-0">
+      <div className="ci-cq-split-header">
+        <div className="ci-cq-split-header-main flex items-center gap-1.5 min-w-0">
+          <Sparkles className="h-4 w-4 text-[#B8965A] shrink-0" />
           <h2 className="text-xs font-bold uppercase tracking-wider text-[#3D3830]">
             Deterministic Analytical Discoveries
           </h2>
         </div>
-        <span className="ci-num tabular-nums text-[10.5px] text-[#8B8275]">
+        <span className="ci-cq-split-header-actions ci-num tabular-nums text-[10.5px] text-[#8B8275]">
           Derived strictly from verified engine outputs
         </span>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3.5">
+      <div className={`${gridClass} gap-3.5`}>
         {discoveries.map((card) => {
           const Icon = CATEGORY_ICONS[card.category] || Compass;
           const styleCls = POLARITY_STYLES[card.polarity] || POLARITY_STYLES.mixed;
@@ -52,16 +54,16 @@ const DiscoveryHighlightsStrip: React.FC<DiscoveryHighlightsStripProps> = ({
           return (
             <div
               key={card.id}
-              className={`rounded-2xl border p-4 flex flex-col justify-between gap-3 transition-[border-color,box-shadow] duration-200 hover:shadow-sm ${styleCls}`}
+              className={`min-w-0 rounded-2xl border p-4 flex flex-col justify-between gap-3 transition-[border-color,box-shadow] duration-200 hover:shadow-sm ${styleCls}`}
             >
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider">
+              <div className="space-y-1.5 min-w-0">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider min-w-0">
                     <Icon className="h-3.5 w-3.5 shrink-0" />
                     <span className="truncate">{card.category}</span>
                   </span>
                   {card.metric && (
-                    <span className="ci-num tabular-nums rounded-md bg-[#FDFBF7]/90 px-2 py-0.5 text-[11px] font-bold text-[#3D3830] border border-[#3D3830]/12">
+                    <span className="ci-num tabular-nums rounded-full bg-[#FDFBF7]/90 px-2.5 py-0.5 text-[11px] font-bold text-[#3D3830] border border-[#3D3830]/12 shrink-0">
                       {card.metric}
                     </span>
                   )}

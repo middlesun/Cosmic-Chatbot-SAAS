@@ -1,6 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import AvailabilityStateBadge from './AvailabilityStateBadge';
 import { useOptionalIntelligence } from './IntelligenceContext';
+import { SlidingSegmentedControl } from './ui/SlidingSegmentedControl';
+import { useContainerBreakpoint } from './ui/useContainerBreakpoint';
 
 export interface ScatterPoint {
   id: string;
@@ -117,6 +119,7 @@ const CapacityIntegrityScatterplot: React.FC<CapacityIntegrityScatterplotProps> 
   comparedEntityRefs: comparedProp,
   onSelectEntity,
 }) => {
+  const { ref: containerRef, isCompact } = useContainerBreakpoint<HTMLDivElement>();
   const intelCtx = useOptionalIntelligence();
   const comparedEntities = useMemo(
     () => comparedProp ?? intelCtx?.comparedEntities ?? [],
@@ -140,6 +143,7 @@ const CapacityIntegrityScatterplot: React.FC<CapacityIntegrityScatterplotProps> 
     validPresets[0]?.id || axisPresets?.[0]?.id || ''
   );
   const [hoveredId, setHoveredId] = useState<string | null>(null);
+  const [selectedPointId, setSelectedPointId] = useState<string | null>(null);
 
   const activePreset = useMemo(() => {
     if (validPresets.length > 0) {
@@ -195,15 +199,16 @@ const CapacityIntegrityScatterplot: React.FC<CapacityIntegrityScatterplotProps> 
   const tx = toSvgX(effXThreshold);
   const ty = toSvgY(effYThreshold);
 
-  const hoveredPoint = plotted.find((p) => p.id === hoveredId) || null;
+  const activePointId = hoveredId ?? selectedPointId;
+  const hoveredPoint = plotted.find((p) => p.id === activePointId) || null;
   const pinnedInPlotCount = plotted.filter((p) =>
     comparedEntities.includes(p.entityRef)
   ).length;
 
   return (
-    <div className="border-t border-b border-[#DED6C8] bg-[#FDFBF7] py-4 space-y-3">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="space-y-0.5">
+    <div ref={containerRef} className="min-w-0 border-t border-b border-[#DED6C8] bg-[#FDFBF7] py-4 space-y-3">
+      <div className="ci-cq-split-header" data-align="start">
+        <div className="ci-cq-split-header-main space-y-0.5 min-w-0">
           <h3 className="ci-display text-[17px] font-semibold tracking-tight text-[#302E29]">
             {title}
           </h3>
@@ -211,30 +216,20 @@ const CapacityIntegrityScatterplot: React.FC<CapacityIntegrityScatterplotProps> 
         </div>
 
         {validPresets.length > 1 && (
-          <div
-            role="tablist"
-            aria-label="Scatterplot axis pair"
-            className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-[#DED6C8] bg-[#F7F4EE] p-1"
-          >
-            {validPresets.map((preset) => {
-              const active = preset.id === activePreset?.id;
-              return (
-                <button
-                  key={preset.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => setActivePresetId(preset.id)}
-                  className={`min-h-[34px] rounded-lg px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer ${
-                    active
-                      ? 'bg-[#25221E] text-[#F4EFE6]'
-                      : 'text-[#8B8275] hover:text-[#3D3830]'
-                  }`}
-                >
-                  {preset.label}
-                </button>
-              );
-            })}
+          <div className="ci-cq-split-header-actions min-w-0 max-w-full">
+            <SlidingSegmentedControl
+              items={validPresets.map((preset) => ({
+                id: preset.id,
+                label: preset.label,
+              }))}
+              activeId={activePreset?.id || validPresets[0].id}
+              onChange={(id) => setActivePresetId(id)}
+              size="sm"
+              variant="oat-bar"
+              shape="pill"
+              layout="scroll"
+              ariaLabel="Scatterplot axis pair"
+            />
           </div>
         )}
       </div>
@@ -353,45 +348,45 @@ const CapacityIntegrityScatterplot: React.FC<CapacityIntegrityScatterplotProps> 
               x={padL + plotW - 8}
               y={padT + 16}
               textAnchor="end"
-              fontSize="11.5"
+              fontSize={isCompact ? '12.5' : '11.5'}
               fill="#477D64"
               fontFamily="var(--cc-font-body)"
               fontWeight={600}
             >
-              High Capacity · High Integrity
+              {isCompact ? 'High · High' : 'High Capacity · High Integrity'}
             </text>
             <text
               x={padL + plotW - 8}
               y={padT + plotH - 10}
               textAnchor="end"
-              fontSize="11.5"
+              fontSize={isCompact ? '12.5' : '11.5'}
               fill="#8B6B35"
               fontFamily="var(--cc-font-body)"
               fontWeight={600}
             >
-              Powerful · Constrained Delivery
+              {isCompact ? 'High · Constrained' : 'Powerful · Constrained Delivery'}
             </text>
             <text
               x={padL + 8}
               y={padT + 16}
               textAnchor="start"
-              fontSize="11.5"
+              fontSize={isCompact ? '12.5' : '11.5'}
               fill="#5C6E7C"
               fontFamily="var(--cc-font-body)"
               fontWeight={600}
             >
-              Modest Capacity · Protected
+              {isCompact ? 'Modest · Protected' : 'Modest Capacity · Protected'}
             </text>
             <text
               x={padL + 8}
               y={padT + plotH - 10}
               textAnchor="start"
-              fontSize="11.5"
+              fontSize={isCompact ? '12.5' : '11.5'}
               fill="#A65349"
               fontFamily="var(--cc-font-body)"
               fontWeight={600}
             >
-              Low Capacity · Fragile
+              {isCompact ? 'Low · Fragile' : 'Low Capacity · Fragile'}
             </text>
 
             {/* Axis numbers */}
@@ -469,10 +464,14 @@ const CapacityIntegrityScatterplot: React.FC<CapacityIntegrityScatterplotProps> 
                   onMouseLeave={() => setHoveredId(null)}
                   onFocus={() => setHoveredId(pt.id)}
                   onBlur={() => setHoveredId(null)}
-                  onClick={() => onSelectEntity?.(pt.entityRef)}
+                  onClick={() => {
+                    setSelectedPointId(pt.id);
+                    onSelectEntity?.(pt.entityRef);
+                  }}
                   onKeyDown={(e) => {
                     if (onSelectEntity && (e.key === 'Enter' || e.key === ' ')) {
                       e.preventDefault();
+                      setSelectedPointId(pt.id);
                       onSelectEntity(pt.entityRef);
                     }
                   }}
@@ -523,7 +522,7 @@ const CapacityIntegrityScatterplot: React.FC<CapacityIntegrityScatterplotProps> 
                     x={cx}
                     y={labelY}
                     textAnchor="middle"
-                    fontSize={isHover || isPinned ? '12.5' : '12'}
+                    fontSize={isCompact ? '13.5' : isHover || isPinned ? '12.5' : '12'}
                     fontWeight={700}
                     fill={isPinned ? '#25221E' : '#3D3830'}
                     fontFamily="var(--cc-font-body)"

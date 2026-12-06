@@ -480,7 +480,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
       sticky: true,
       sortValue: (r) => r.name,
       render: (r) => (
-        <div className="flex items-center justify-between gap-2 min-w-[130px]">
+        <div className="flex items-center justify-between gap-2 min-w-0 whitespace-nowrap">
           <span className="font-semibold text-[#3D3830]">
             <span className="mr-1.5 text-[#A68B5E]">{GRAHA_GLYPHS[r.name]?.symbol || '●'}</span>
             {r.name}
@@ -951,7 +951,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
           const isPinned = comparedEntities.includes(r.entityRef);
           const isCurrent = r.name === activeRow.name;
           return (
-            <div className="flex items-center justify-between gap-2 min-w-[140px]">
+            <div className="flex items-center justify-between gap-2 min-w-0 whitespace-nowrap">
               <span className={`font-semibold ${isCurrent ? 'text-[#8B6D34]' : 'text-[#3D3830]'}`}>
                 <span className="mr-1.5 text-[#A68B5E]">{GRAHA_GLYPHS[r.name]?.symbol || '●'}</span>
                 {r.name}
@@ -1097,7 +1097,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
     const overviewBars = activeRow.isNode ? nciAxes : phiAxes;
 
     return (
-      <div className="space-y-4">
+      <div className="ci-cq min-w-0 space-y-4">
         {viewJumpStrip}
 
         {/* ══ 1. COMPACT SINGLE-ROW 9-GRAHA SELECTOR BAR ══ */}
@@ -1155,20 +1155,22 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
           </div>
 
           {comparedEntities.length > 0 && (
-            <button
-              type="button"
-              onClick={() => onNavigateView('workspace', 'compare-entities')}
-              className="hidden md:inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-[#B8965A]/50 bg-[#FAF7F2] px-2.5 py-1 text-[11px] font-semibold text-[#3D3830] hover:border-[#3D3830] cursor-pointer shrink-0 whitespace-nowrap"
-            >
-              Compare ({comparedEntities.length}/3) →
-            </button>
+            <span className="ci-cq-hide-narrow shrink-0">
+              <button
+                type="button"
+                onClick={() => onNavigateView('workspace', 'compare-entities')}
+                className="inline-flex min-h-[36px] items-center gap-1 rounded-full border border-[#B8965A]/50 bg-[#FAF7F2] px-3 py-1 text-[11px] font-semibold text-[#3D3830] hover:border-[#3D3830] cursor-pointer whitespace-nowrap"
+              >
+                Compare ({comparedEntities.length}/3) →
+              </button>
+            </span>
           )}
         </section>
 
         {/* ══ 2. HERO SPLIT ROW: WARM OBSIDIAN PLANET BANNER + 2×3 AT-A-GLANCE BENTO ══ */}
-        <section className="grid grid-cols-1 xl:grid-cols-[minmax(0,1.08fr)_minmax(340px,0.92fr)] gap-4 items-stretch">
+        <section className="ci-cq-grid-2-asym gap-4 items-stretch min-w-0">
           {/* Left: Planetary Hero Banner (Saturn photo ONLY for Saturn; Warm Obsidian vector for others) */}
-          <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#25221E] to-[#2F2B26] text-[#F4EFE6] border border-[#3D3830]/25 p-5 sm:p-6 flex flex-col justify-between gap-4">
+          <div className="min-w-0 relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#25221E] to-[#2F2B26] text-[#F4EFE6] border border-[#3D3830]/25 ci-cq-card-pad flex flex-col justify-between gap-4">
             {isSaturn && !saturnImgFailed ? (
               <>
                 <img
@@ -1208,17 +1210,17 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                   : `${glyphInfo.sanskrit} · ${activeRow.role}`}
               </p>
               <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                <span className="text-3xl sm:text-4xl text-[#B8965A]" aria-hidden="true">
+                <span className="text-3xl text-[#B8965A]" aria-hidden="true">
                   {glyphInfo.symbol}
                 </span>
-                <h2 className="ci-serif-display text-3xl sm:text-[34px] font-semibold tracking-tight text-[#F4EFE6]">
+                <h2 className="ci-serif-display ci-cq-title-xl font-semibold tracking-tight text-[#F4EFE6]">
                   {activeRow.name}
                 </h2>
                 <span className="text-xs text-[#F4EFE6]/72 ci-num">
                   {activeRow.fullSign} {activeRow.dms} · House {activeRow.house ?? '—'}
                 </span>
               </div>
-              <p className="text-xs sm:text-[13px] text-[#F4EFE6]/78 leading-relaxed">
+              <p className="text-[12.5px] text-[#F4EFE6]/78 leading-relaxed">
                 {glyphInfo.tagline}
               </p>
             </div>
@@ -1258,9 +1260,9 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
           </div>
 
           {/* Right: 2×3 "Planet at a Glance" Bento Card (100% Real Authorized Fields) */}
-          <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-4 sm:p-5 flex flex-col justify-between gap-3">
-            <div className="flex items-center justify-between gap-2">
-              <div>
+          <div className="min-w-0 rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] ci-cq-card-pad flex flex-col justify-between gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="min-w-0">
                 <h3 className="ci-display text-[17px] font-semibold text-[#3D3830]">
                   {activeRow.name} at a Glance
                 </h3>
@@ -1268,12 +1270,12 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                   Six uncollapsed structural baselines · zero synthetic scores
                 </p>
               </div>
-              <span className="ci-num text-[11px] font-medium text-[#8B6D34] capitalize">
+              <span className="ci-num text-[11px] font-medium text-[#8B6D34] capitalize shrink-0">
                 {activeRow.trustCeiling}
               </span>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 flex-1">
+            <div className="ci-cq-grid-kpi gap-2.5 flex-1">
               {/* Cell 1: BPHS Capacity */}
               <div className="rounded-2xl bg-[#FAF7F2] border border-[#DED6C8]/80 px-3 py-2.5 flex flex-col justify-between gap-1">
                 <span className="text-[10px] uppercase tracking-wider text-[#716B60]">
@@ -1396,28 +1398,33 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
         </section>
 
         {/* ══ 3. CONNECTED INTEGRATED TAB STRIP ══ */}
-        <section className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] overflow-hidden">
-          <div className="border-b border-[#DED6C8] bg-[#F1ECE3]/75 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
-            <SlidingSegmentedControl
-              items={EXPLORER_SUBTABS.map((t) => ({ id: t.id, label: t.label }))}
-              activeId={explorerTab}
-              onChange={(id) => setExplorerTab(id as ExplorerSubtabId)}
-              size="sm"
-              variant="card-pill"
-            />
+        <section className="min-w-0 rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] overflow-hidden">
+          <div className="border-b border-[#DED6C8] bg-[#F1ECE3]/75 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 min-w-0">
+            <div className="min-w-0 max-w-full">
+              <SlidingSegmentedControl
+                items={EXPLORER_SUBTABS.map((t) => ({ id: t.id, label: t.label }))}
+                activeId={explorerTab}
+                onChange={(id) => setExplorerTab(id as ExplorerSubtabId)}
+                size="sm"
+                variant="card-pill"
+                shape="pill"
+                layout="scroll"
+                ariaLabel="Planet explorer sections"
+              />
+            </div>
             <span className="ci-num text-[11px] text-[#716B60]">
               {activeRow.name} · {activeRow.isNode ? '7D NCI Axes' : '5D PHI Axes'} · {pmlEntries.length} PML trace{pmlEntries.length === 1 ? '' : 's'}
             </span>
           </div>
 
-          <div className="p-4 sm:p-6 space-y-5">
+          <div className="ci-cq-card-pad space-y-5 min-w-0">
             {/* ── TAB 1: MODULAR BENTO OVERVIEW (MATCHES BENCHMARK STANDARD) ── */}
             {explorerTab === 'overview' && (
-              <div className="space-y-5">
+              <div className="space-y-5 min-w-0">
                 {/* Bento Row A: Confidence Bars + Factual Qualitative Placement */}
-                <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1.06fr)_minmax(0,0.94fr)] gap-4 items-stretch">
+                <div className="ci-cq-grid-2-asym gap-4 items-stretch">
                   {/* Thick Horizontal Dimensional Bars */}
-                  <div className="rounded-2xl border border-[#DED6C8] bg-[#FAF7F2] p-4 sm:p-5 flex flex-col justify-between gap-4">
+                  <div className="min-w-0 rounded-2xl border border-[#DED6C8] bg-[#FAF7F2] ci-cq-card-pad flex flex-col justify-between gap-4">
                     <div className="flex items-start justify-between gap-2">
                       <div>
                         <h4 className="ci-display text-[17px] font-semibold text-[#3D3830]">
@@ -1501,7 +1508,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                   </div>
 
                   {/* Clean Factual Dignity & Placement Key-Value Card */}
-                  <div className="rounded-2xl border border-[#DED6C8] bg-[#FAF7F2] p-4 sm:p-5 flex flex-col justify-between gap-3">
+                  <div className="min-w-0 rounded-2xl border border-[#DED6C8] bg-[#FAF7F2] ci-cq-card-pad flex flex-col justify-between gap-3">
                     <div className="flex items-start justify-between gap-2">
                       <div>
                         <h4 className="ci-display text-[17px] font-semibold text-[#3D3830]">
@@ -1578,7 +1585,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                 </div>
 
                 {/* Bento Row B: Synchronized Analytical Kundli + Key Dispositors & Divisional Standing */}
-                <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1.08fr)_minmax(0,0.92fr)] gap-4 items-start">
+                <div className="ci-cq-grid-2-asym gap-4 items-start">
                   {/* Left: Interactive 10-Lens Kundli focused on Active Planet */}
                   <AnalyticalKundliPanel
                     key={`planet-kundli-${activeRow.name}`}
@@ -1595,9 +1602,9 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                   />
 
                   {/* Right: Key Relationships / Dispositors + Divisional Standing Strip */}
-                  <div className="space-y-4">
+                  <div className="space-y-4 min-w-0">
                     {/* Dispositors & Key Dependencies */}
-                    <div className="rounded-2xl border border-[#DED6C8] bg-[#FAF7F2] p-4 sm:p-5 space-y-3">
+                    <div className="min-w-0 rounded-2xl border border-[#DED6C8] bg-[#FAF7F2] ci-cq-card-pad space-y-3">
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2">
                           <GitBranch className="h-4 w-4 text-[#B8965A]" />
@@ -1669,7 +1676,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                     </div>
 
                     {/* Divisional Standing & Harmonic Placement */}
-                    <div className="rounded-2xl border border-[#DED6C8] bg-[#FAF7F2] p-4 sm:p-5 space-y-3">
+                    <div className="min-w-0 rounded-2xl border border-[#DED6C8] bg-[#FAF7F2] ci-cq-card-pad space-y-3">
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2">
                           <Layers className="h-4 w-4 text-[#B8965A]" />
@@ -1712,7 +1719,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                       )}
 
                       {divisionalPlacements.length > 0 ? (
-                        <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
+                        <div className="ci-cq-grid-western-big4 gap-2">
                           {divisionalPlacements.slice(0, 8).map((dp) => (
                             <div
                               key={dp.division}
@@ -1767,7 +1774,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                       </div>
 
                       {sixFoldRows.length > 0 ? (
-                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                        <div className="ci-cq-grid-kpi gap-2">
                           {sixFoldRows.map((sf) => {
                             const pct =
                               sf.val != null && sf.max > 0
@@ -1818,8 +1825,8 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
 
             {/* ── TAB 2: 5D HEALTH & MULTI-PLANET RADAR + SCATTER QUADRANT ── */}
             {explorerTab === 'health' && (
-              <div className="space-y-5">
-                <div className="grid grid-cols-1 lg:grid-cols-[minmax(320px,1.02fr)_1fr] gap-5 items-start">
+              <div className="space-y-5 min-w-0">
+                <div className="ci-cq-chart-pair gap-5 items-start">
                   <MultiaxisRadarChart
                     dimensionTag={primaryRadar.dimensionTag}
                     title={
@@ -2004,7 +2011,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                   <p className="text-[11px] font-semibold uppercase tracking-wider text-[#716B60]">
                     12-House Occupancy, Governance &amp; Parashari Aspect Footprint
                   </p>
-                  <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+                  <div className="ci-cq-grid-6-auto gap-2">
                     {Array.from({ length: 12 }, (_, idx) => {
                       const h = idx + 1;
                       const cell = asArr(activeFpRow?.houses).find((c) => Number(c.houseNumber) === h);
@@ -2054,7 +2061,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                         : 'No discrete house-lordship responsibility profiles projected for this planet.'}
                     </p>
                   ) : (
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                    <div className="ci-cq-grid-2 gap-2.5">
                       {activeRow.responsibilities.map((r, idx) => (
                         <button
                           key={String(r.responsibilityId || idx)}
@@ -2083,7 +2090,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
             {explorerTab === 'divisional' && (
               <div className="text-xs space-y-3">
                 {vargaRow ? (
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div className="ci-cq-grid-kpi gap-3">
                     <div className="rounded-2xl border border-[#DED6C8] bg-[#FAF7F2] p-3.5">
                       <p className="text-[#716B60]">D1 → D9 Shift</p>
                       <p className="font-semibold text-[#3D3830] mt-0.5">
@@ -2114,7 +2121,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                   </p>
                 )}
                 {divisionalPlacements.length > 0 && (
-                  <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-2">
+                  <div className="ci-cq-grid-6-auto gap-2">
                     {divisionalPlacements.map((dp) => (
                       <div
                         key={dp.division}
@@ -2134,7 +2141,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
             {/* ── TAB 5: OPERATING CONDITION, MODIFICATION TRACE & SENSITIVITY ── */}
             {explorerTab === 'modifications' && (
               <div className="space-y-4 text-xs">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="ci-cq-grid-2 gap-3">
                   <div className="rounded-2xl border border-[#DED6C8] bg-[#FAF7F2] p-3.5 space-y-1">
                     <p className="font-semibold text-[#3D3830]">Epistemic Rules Enforced</p>
                     <p className="text-[#716B60]">
@@ -2165,7 +2172,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                           : '—'}
                       </span>
                     </div>
-                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                    <div className="ci-cq-grid-kpi gap-2">
                       {sixFoldRows.map((sf) => {
                         const pct =
                           sf.val != null && sf.max > 0
@@ -2211,7 +2218,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
         </section>
 
         {/* ══ 4. BOTTOM COMPARATIVE MATRIX (9-PLANET SORTABLE TABLE SYNCED WITH INSPECTOR) ══ */}
-        <section className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-4 sm:p-5 space-y-3">
+        <section className="min-w-0 rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] ci-cq-card-pad space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 className="ci-display text-[18px] font-semibold tracking-tight text-[#3D3830]">
@@ -2255,7 +2262,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
     const isAuthority = activeDestId === 'authority-influence-rankings';
 
     return (
-      <div className="space-y-5">
+      <div className="ci-cq min-w-0 space-y-5">
         {viewJumpStrip}
 
         {isAuthority ? (
@@ -2282,7 +2289,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                   </button>
                 )}
               </div>
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              <div className="ci-cq-chart-pair gap-4">
                 {normalizedRows.all.map((p) => {
                   const isPinned = comparedEntities.includes(p.entityRef);
                   const disablePin = !isPinned && comparedEntities.length >= 3;
@@ -2437,7 +2444,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                   Highlights planets supported by D9 Navamsa elevation, Own Sign anchors, or benefic protection.
                 </p>
               </div>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+              <div className="ci-cq-grid-2 gap-3.5">
                 {normalizedRows.classical.map((p) => {
                   const divScore = p.phiMap['PH-D05']?.val;
                   return (
@@ -2489,7 +2496,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
   const vargottamaCount = normalizedRows.classical.filter((r) => r.isVargottama).length;
 
   return (
-    <div className="space-y-5">
+    <div className="ci-cq min-w-0 space-y-5">
       {viewJumpStrip}
 
       <ComparativeMatrixArchetype
@@ -2505,21 +2512,26 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
           },
         ]}
         controls={
-          <div className="flex flex-wrap items-center justify-between gap-2 w-full">
-            <SlidingSegmentedControl
-              items={[
-                { id: 'multidimensional', label: 'Multidimensional Condition' },
-                { id: 'authority', label: 'Authority & Influence' },
-                { id: 'deliverability', label: 'Functional Deliverability' },
-                { id: 'classical', label: 'Classical Placements & Dignities' },
-              ]}
-              activeId={matrixLens}
-              onChange={(id) =>
-                setMatrixLens(id as 'multidimensional' | 'authority' | 'deliverability' | 'classical')
-              }
-              size="sm"
-              variant="oat-bar"
-            />
+          <div className="flex flex-wrap items-center justify-between gap-2 w-full min-w-0">
+            <div className="min-w-0 max-w-full">
+              <SlidingSegmentedControl
+                items={[
+                  { id: 'multidimensional', label: 'Multidimensional Condition' },
+                  { id: 'authority', label: 'Authority & Influence' },
+                  { id: 'deliverability', label: 'Functional Deliverability' },
+                  { id: 'classical', label: 'Classical Placements & Dignities' },
+                ]}
+                activeId={matrixLens}
+                onChange={(id) =>
+                  setMatrixLens(id as 'multidimensional' | 'authority' | 'deliverability' | 'classical')
+                }
+                size="sm"
+                variant="oat-bar"
+                shape="pill"
+                layout="scroll"
+                ariaLabel="Planetary comparison matrix lens"
+              />
+            </div>
             {comparedEntities.length > 0 && (
               <button
                 type="button"
@@ -2557,7 +2569,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
         />
 
         {activeRow && (
-          <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-4 sm:p-5 space-y-4">
+          <div className="min-w-0 rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] ci-cq-card-pad space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-1.5">
                 {normalizedRows.all.map((p) => (
@@ -2741,7 +2753,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
           }));
 
           return (
-            <section className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-4 sm:p-5">
+            <section className="min-w-0 rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] ci-cq-card-pad">
               <RankedBenchmarkStrip
                 title="Shadbala, Ashtakavarga & Vimshopaka Capacity Rankings"
                 subtitle="Classical 7 Grahas ranked against 1.00× BPHS Rupa minimum; Lunar Nodes isolated cleanly below."

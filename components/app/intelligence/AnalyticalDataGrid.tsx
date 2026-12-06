@@ -216,9 +216,9 @@ function AnalyticalDataGrid<T>({
   const showColSelectorBtn = enableColumnSelector && columns.length > 3;
 
   return (
-    <div className="rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] overflow-hidden">
+    <div className="min-w-0 max-w-full rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] overflow-hidden">
       {(caption || (lenses && lenses.length > 0) || showColSelectorBtn || sortRules.length > 0 || selectedRows.length > 0) && (
-        <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[#3D3830]/12 px-4 py-3 sm:px-5">
+        <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[#3D3830]/12 ci-cq-card-header-pad">
           <div className="min-w-0 space-y-0.5">
             {caption && (
               <p className="text-xs font-medium text-[#5C5449]">{caption}</p>
@@ -244,7 +244,7 @@ function AnalyticalDataGrid<T>({
                 >
                   Reset
                 </button>
-                <span className="hidden sm:inline text-[#C9C3B8]">· Shift+Click header for tie-break sort</span>
+                <span className="ci-cq-hide-narrow text-[#C9C3B8]">· Shift+Click header for tie-break sort</span>
               </div>
             )}
           </div>
@@ -370,7 +370,7 @@ function AnalyticalDataGrid<T>({
 
       {/* Inline Side-by-Side Comparison Strip (2+ Selected Entities) */}
       {showCompareDrawer && selectedRows.length >= 2 && (
-        <div className="border-b border-[#A68B5E]/40 bg-[#E9DDC7]/35 px-4 py-3.5 sm:px-5 space-y-2.5">
+        <div className="border-b border-[#A68B5E]/40 bg-[#E9DDC7]/35 ci-cq-card-header-pad space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <GitCompare className="h-4 w-4 text-[#A68B5E]" />
@@ -391,7 +391,7 @@ function AnalyticalDataGrid<T>({
             </button>
           </div>
 
-          <div className="overflow-x-auto rounded-2xl border border-[#DED6C8] bg-[#FDFBF7]">
+          <div className="ci-cq-table-scroll rounded-2xl border border-[#DED6C8] bg-[#FDFBF7]">
             <table className="w-full border-collapse text-left text-xs">
               <thead>
                 <tr className="bg-[#F7F4EE] border-b border-[#DED6C8]">
@@ -440,7 +440,7 @@ function AnalyticalDataGrid<T>({
           <p className="text-xs text-[#716B60]">{emptyMessage}</p>
         </div>
       ) : (
-        <div className="overflow-x-auto">
+        <div className="ci-cq-table-scroll">
           <table className="w-full border-collapse text-left text-xs">
             <thead className="bg-[#F7F4EE] text-[10.5px] uppercase tracking-wider text-[#716B60]">
               <tr>

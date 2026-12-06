@@ -29,10 +29,25 @@ import {
   type IntelligencePillarDef,
 } from './intelligenceTypes';
 
+const KundliDiamondNavIcon: React.FC<{ className?: string }> = ({ className }) => (
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.75"
+    className={className}
+    aria-hidden="true"
+  >
+    <rect x="3" y="3" width="18" height="18" rx="1.5" />
+    <path d="M3 3L21 21M21 3L3 21M12 3L21 12L12 21L3 12Z" />
+  </svg>
+);
+
 const CATEGORY_ICONS: Record<
   ChartIntelligenceCategoryId,
   React.ComponentType<{ className?: string }>
 > = {
+  'birth-chart': KundliDiamondNavIcon,
   overview: Compass,
   ascendant: Sun,
   planets: Orbit,
@@ -92,7 +107,9 @@ export const TopAnalyticalNavMenu: React.FC<TopAnalyticalNavMenuProps> = ({
   );
 
   const activePillar =
-    visiblePillars.find((p) => p.id === activePillarId) || visiblePillars[0];
+    visiblePillars.find((p) => p.id === activePillarId) ||
+    visiblePillars.find((p) => p.id === 'overview') ||
+    visiblePillars[0];
   const activeView =
     activePillar?.views.find((v) => v.id === activeViewId) || activePillar?.views[0];
 
@@ -228,7 +245,7 @@ export const TopAnalyticalNavMenu: React.FC<TopAnalyticalNavMenuProps> = ({
                             ? 'bg-white/15 text-white'
                             : 'bg-[#DED6C8]/50 text-[#716B60]'
                         }`}>
-                          {pillar.label.split(' ')[0]}
+                          {pillar.id === 'birth-chart' ? 'Kundli' : pillar.label.split(' ')[0]}
                         </span>
                       </button>
                     );

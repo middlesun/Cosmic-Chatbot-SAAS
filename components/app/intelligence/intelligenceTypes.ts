@@ -19,6 +19,7 @@ export type ChartIntelligenceSliceKey =
   | 'lab_refinements';
 
 export type ChartIntelligenceCategoryId =
+  | 'birth-chart'
   | 'overview'
   | 'ascendant'
   | 'planets'
@@ -36,7 +37,7 @@ export type ChartIntelligenceCategoryId =
   | 'workspace'
   | 'laboratory';
 
-/** Backward-compatible pillar identifier union (supports 16 categories + legacy 7-pillar slugs) */
+/** Backward-compatible pillar identifier union (supports 17 categories + legacy 7-pillar slugs) */
 export type ChartIntelligencePillarId =
   | ChartIntelligenceCategoryId
   | 'entities'
@@ -45,6 +46,7 @@ export type ChartIntelligencePillarId =
   | 'temporal';
 
 export type LegacyIntelligenceRendererViewId =
+  | 'birth-chart'
   | 'synthesis'
   | 'dependability'
   | 'planets'
@@ -105,6 +107,55 @@ export interface IntelligencePillarDef {
 }
 
 export const INTELLIGENCE_PILLARS: readonly IntelligencePillarDef[] = [
+  {
+    id: 'birth-chart',
+    label: 'Birth Chart',
+    subtitle: 'Complete Kundli, D1–D60 divisional charts, Dashas, KP, Ashtakavarga & Western wheel',
+    views: [
+      {
+        id: 'birth-chart-full',
+        pillarId: 'birth-chart',
+        categoryId: 'birth-chart',
+        label: 'Full Birth Chart (D1–D60)',
+        title: 'Full Birth Chart (D1–D60)',
+        plainEnglish:
+          'Complete original Kundli in North & South styles, all 16 Shodashvarga divisional charts, KP cusps, Vimshottari & Chara Dashas, Ashtakavarga, Shadbala, Jaimini, Lal Kitab, Western Tropical wheel, and PDF/JSON exports',
+        sliceKey: 'overview',
+        rendererViewId: 'birth-chart',
+        archetype: 'overview',
+        availability: 'active',
+        jyotishAliases: [
+          'Kundli',
+          'Kundali',
+          'Janma Patrika',
+          'Lagna',
+          'Rashi',
+          'Navamsa',
+          'Shodashvarga',
+          'D1–D60',
+          'D1',
+          'D9',
+          'D10',
+          'D60',
+          'Bhava Chalit',
+          'KP',
+          'Ashtakavarga',
+          'Sarvashtakavarga',
+          'Shadbala',
+          'Jaimini',
+          'Karakamsha',
+          'Swamsa',
+          'Lal Kitab',
+          'Varshaphal',
+          'Vimshottari',
+          'Dashas',
+          'Western',
+          'Tropical',
+          'PDF Export',
+        ],
+      },
+    ],
+  },
   {
     id: 'overview',
     label: 'Overview',
@@ -929,7 +980,10 @@ export const ALL_INTELLIGENCE_VIEWS: readonly IntelligenceViewDef[] =
 const LEGACY_VIEW_ROUTE_MAP: Readonly<
   Record<string, { categoryId: ChartIntelligenceCategoryId; viewId: string }>
 > = {
-  // Legacy DEV08-B 7-pillar slugs
+  // Legacy DEV08-B 7-pillar slugs & explicit overview/birth-chart anchors
+  overview: { categoryId: 'overview', viewId: 'chart-intelligence-overview' },
+  'birth-chart': { categoryId: 'birth-chart', viewId: 'birth-chart-full' },
+  kundli: { categoryId: 'birth-chart', viewId: 'birth-chart-full' },
   synthesis: { categoryId: 'overview', viewId: 'chart-intelligence-overview' },
   dependability: { categoryId: 'evidence', viewId: 'birth-data-dependability' },
   planets: { categoryId: 'planets', viewId: 'planetary-comparison-matrix' },
@@ -1005,6 +1059,7 @@ const LEGACY_VIEW_ROUTE_MAP: Readonly<
 };
 
 const LEGACY_PILLAR_ROUTE_MAP: Readonly<Record<string, ChartIntelligenceCategoryId>> = {
+  kundli: 'birth-chart',
   entities: 'planets',
   configurations: 'yogas',
   deliverability: 'functional',
@@ -1071,7 +1126,13 @@ export function resolvePillarAndView(
     }
   }
 
-  return { pillar: availablePillars[0], view: availablePillars[0].views[0] };
+  // Bare /app/intelligence MUST explicitly default to Overview (not INTELLIGENCE_PILLARS[0], which is Birth Chart)
+  const defaultOverviewPillar =
+    availablePillars.find((p) => p.id === 'overview') || availablePillars[0];
+  const defaultOverviewView =
+    defaultOverviewPillar.views.find((v) => v.id === 'chart-intelligence-overview') ||
+    defaultOverviewPillar.views[0];
+  return { pillar: defaultOverviewPillar, view: defaultOverviewView };
 }
 
 export type EpistemicCategoryCode =
@@ -1274,9 +1335,14 @@ export function formatNumber(val: unknown, decimals = 2): string {
 export function sliceKeyToRoute(
   key: ChartIntelligenceSliceKey
 ): { pillar: ChartIntelligenceCategoryId; view: ChartIntelligenceViewId } {
+  if (key === 'overview') {
+    return { pillar: 'overview', view: 'chart-intelligence-overview' };
+  }
   const mapped = LEGACY_VIEW_ROUTE_MAP[key];
   if (mapped) return { pillar: mapped.categoryId, view: mapped.viewId };
-  const found = ALL_INTELLIGENCE_VIEWS.find((v) => v.sliceKey === key);
+  const found = ALL_INTELLIGENCE_VIEWS.find(
+    (v) => v.categoryId !== 'birth-chart' && v.sliceKey === key
+  );
   if (found) return { pillar: found.categoryId, view: found.id };
   return { pillar: 'overview', view: 'chart-intelligence-overview' };
 }

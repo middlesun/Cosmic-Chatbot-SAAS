@@ -1,13 +1,11 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { ArrowUpRight, Compass } from 'lucide-react';
 import AnalyticalKundliPanel from '../AnalyticalKundliPanel';
-import BirthChartFullView from '../BirthChartFullView';
 import DiscreteHeatMatrix, { type HeatMatrixBadge, type HeatMatrixCell } from '../DiscreteHeatMatrix';
 import GovernanceLordshipMap from '../GovernanceLordshipMap';
 import { humanizeCopyText } from '../humanizeIntelligence';
 import { useIntelligence } from '../IntelligenceContext';
 import { type ClockLaneTrack } from '../MultiClockSwimlane';
-import { SlidingSegmentedControl } from '../ui/SlidingSegmentedControl';
 import RankedBenchmarkStrip, {
   type RankedBenchmarkItem,
   type RankedExcludedItem,
@@ -65,7 +63,6 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
   } = useIntelligence();
   const effectiveLabMode = isLabMode ?? ctxLabMode;
   const activeDestId = destination?.id || 'chart-intelligence-overview';
-  const [overviewSubView, setOverviewSubView] = useState<'synthesis' | 'birth-chart'>('synthesis');
 
   const quickNav =
     destination?.categoryId === 'overview' ? (
@@ -76,21 +73,30 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
       />
     ) : null;
 
-  const overviewSubModeToggle = (
+  const birthChartCrossLinkBar = (
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <SlidingSegmentedControl
-        items={[
-          { id: 'synthesis', label: 'Analytical Synthesis' },
-          { id: 'birth-chart', label: 'Full Birth Chart (D1–D60)' },
-        ]}
-        activeId={overviewSubView}
-        onChange={(id) => setOverviewSubView(id as 'synthesis' | 'birth-chart')}
-        size="sm"
-        variant="oat-bar"
-      />
       <span className="text-[11px] text-[#716B60] ci-num">
-        {bridge?.ayanamsa || 'Lahiri'} Sidereal · {overviewSubView === 'synthesis' ? 'Interactive Synthesis & Kundli' : 'Complete D1–D60 & Dashas'}
+        {bridge?.ayanamsa || 'Lahiri'} Sidereal · Interactive Synthesis &amp; Kundli
       </span>
+      <button
+        type="button"
+        onClick={() => onNavigateView('birth-chart', 'birth-chart-full')}
+        className="inline-flex min-h-[32px] items-center gap-1.5 rounded-full border border-[#DED6C8] bg-[#FDFBF7] px-3 py-1 text-[11.5px] font-semibold text-[#302E29] hover:border-[#B8965A] hover:bg-[#F1ECE3] transition-colors motion-reduce:transition-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A]"
+      >
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.75"
+          className="h-3.5 w-3.5 shrink-0 text-[#B8965A]"
+          aria-hidden="true"
+        >
+          <rect x="3" y="3" width="18" height="18" rx="1.5" />
+          <path d="M3 3L21 21M21 3L3 21M12 3L21 12L12 21L3 12Z" />
+        </svg>
+        <span>Open Full Birth Chart</span>
+        <ArrowUpRight className="h-3.5 w-3.5 text-[#8B7355] shrink-0" />
+      </button>
     </div>
   );
 
@@ -276,38 +282,28 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
   const secondaryDasha = tracks[1] ?? null;
   const thirdDasha = tracks[2] ?? null;
 
-  if (overviewSubView === 'birth-chart') {
-    return (
-      <div className="space-y-4">
-        {quickNav}
-        {overviewSubModeToggle}
-        <BirthChartFullView initialVedicTab="chart" />
-      </div>
-    );
-  }
-
   return (
-    <div className="space-y-5">
+    <div className="ci-cq min-w-0 space-y-5">
       {quickNav}
-      {overviewSubModeToggle}
+      {birthChartCrossLinkBar}
 
       {/* ══ BAND 1: MODULAR BENTO HERO (WARM OBSIDIAN ANCHOR + INTERACTIVE KUNDLI SURFACE) ══ */}
-      <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1.06fr)_minmax(340px,0.94fr)] gap-4 items-stretch">
+      <div className="ci-cq-grid-2-asym gap-4 items-stretch">
         {/* Left: Warm Obsidian Observational Anchor */}
-        <section className="rounded-3xl bg-gradient-to-br from-[#25221E] to-[#2F2B26] p-5 sm:p-6 text-[#F4EFE6] border border-[#3D3830]/25 flex flex-col justify-between gap-4">
-          <div className="space-y-4">
+        <section className="min-w-0 rounded-3xl bg-gradient-to-br from-[#25221E] to-[#2F2B26] ci-cq-card-pad text-[#F4EFE6] border border-[#3D3830]/25 flex flex-col justify-between gap-4">
+          <div className="space-y-4 min-w-0">
             {/* Top Ascendant Identity Row */}
-            <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#F4EFE6]/10 pb-3.5">
+            <div className="ci-cq-split-header border-b border-[#F4EFE6]/10 pb-3.5" data-align="start">
               <button
                 type="button"
                 onClick={() => onInspectEntity('ascendant:Ascendant')}
-                className="text-left group cursor-pointer space-y-1 min-w-0"
+                className="ci-cq-split-header-main text-left group cursor-pointer space-y-1 min-w-0"
               >
                 <p className="text-[10.5px] uppercase tracking-[0.09em] text-[#B8965A] font-semibold">
                   Observatory Anchor · {bridge?.ayanamsa || 'Lahiri'} Sidereal
                 </p>
                 <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
-                  <h2 className="ci-serif-display tracking-tight text-2xl sm:text-[30px] font-semibold text-[#F4EFE6] group-hover:text-[#B8965A] transition-[color] duration-150">
+                  <h2 className="ci-serif-display ci-cq-title-xl tracking-tight font-semibold text-[#F4EFE6] group-hover:text-[#B8965A] transition-[color] duration-150">
                     {formatShortSign(asc.sign)} Lagna
                   </h2>
                   <span className="ci-num text-xs text-[#F4EFE6]/80">
@@ -340,7 +336,7 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
             </div>
 
             {/* Clickable 3-Tile Anchor Strip: Sun · Moon · Active Dasha Stack */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <div className="ci-cq-grid-kpi gap-2.5">
               {/* Tile 1: Sun */}
               <button
                 type="button"
@@ -447,11 +443,11 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
           </div>
 
           {/* Bottom 4 Dense Clickable KPI Readouts */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-[#F4EFE6]/10 rounded-2xl border border-[#F4EFE6]/10 bg-[#FAF7F2]/[0.04] overflow-hidden">
+          <div className="ci-cq-grid-western-big4 gap-px bg-[#F4EFE6]/10 rounded-2xl border border-[#F4EFE6]/10 overflow-hidden">
             <button
               type="button"
               onClick={() => onNavigateView('yogas', 'qualified-yoga-inventory')}
-              className="min-h-[54px] px-3 py-2.5 text-left hover:bg-[#FAF7F2]/[0.04] transition-[background-color] duration-150 cursor-pointer flex items-center justify-between gap-1.5"
+              className="min-h-[54px] bg-[#2A2622] px-3 py-2.5 text-left hover:bg-[#332E29] transition-[background-color] duration-150 cursor-pointer flex items-center justify-between gap-1.5 min-w-0"
             >
               <div>
                 <p className="text-[9.5px] uppercase tracking-wider text-[#F4EFE6]/60">
@@ -467,10 +463,10 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
             <button
               type="button"
               onClick={() => onNavigateView('doshas', 'dosha-inventory')}
-              className="min-h-[54px] px-3 py-2.5 text-left hover:bg-[#FAF7F2]/[0.04] transition-[background-color] duration-150 cursor-pointer flex items-center justify-between gap-1.5"
+              className="min-h-[54px] bg-[#2A2622] px-3 py-2.5 text-left hover:bg-[#332E29] transition-[background-color] duration-150 cursor-pointer flex items-center justify-between gap-1.5 min-w-0"
             >
-              <div>
-                <p className="text-[9.5px] uppercase tracking-wider text-[#F4EFE6]/60">
+              <div className="min-w-0">
+                <p className="text-[9.5px] uppercase tracking-wider text-[#F4EFE6]/60 truncate">
                   Dosha / Friction
                 </p>
                 <p className="ci-num text-lg font-bold text-[#C47C6E]">
@@ -483,7 +479,7 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
             <button
               type="button"
               onClick={() => onNavigateView('houses', 'house-overview')}
-              className="min-h-[54px] px-3 py-2.5 text-left hover:bg-[#FAF7F2]/[0.04] transition-[background-color] duration-150 cursor-pointer flex items-center justify-between gap-1.5"
+              className="min-h-[54px] bg-[#2A2622] px-3 py-2.5 text-left hover:bg-[#332E29] transition-[background-color] duration-150 cursor-pointer flex items-center justify-between gap-1.5 min-w-0"
             >
               <div className="min-w-0">
                 <p className="text-[9.5px] uppercase tracking-wider text-[#F4EFE6]/60 truncate">
@@ -501,13 +497,13 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
             <button
               type="button"
               onClick={() => onNavigateView('planets', 'planet-by-planet-explorer')}
-              className="min-h-[54px] px-3 py-2.5 text-left hover:bg-[#FAF7F2]/[0.04] transition-[background-color] duration-150 cursor-pointer flex items-center justify-between gap-1.5"
+              className="min-h-[54px] bg-[#2A2622] px-3 py-2.5 text-left hover:bg-[#332E29] transition-[background-color] duration-150 cursor-pointer flex items-center justify-between gap-1.5 min-w-0"
             >
               <div className="min-w-0">
                 <p className="text-[9.5px] uppercase tracking-wider text-[#F4EFE6]/60 truncate">
                   Top Capacity
                 </p>
-                <p className="ci-num text-base sm:text-lg font-bold text-[#B8965A] truncate">
+                <p className="ci-num text-[15px] font-bold text-[#B8965A] truncate">
                   {topCapacityItem
                     ? `${topCapacityItem.label} ${topCapacityItem.formattedValue}`
                     : 'Explore'}
@@ -528,8 +524,8 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
       </div>
 
       {/* ══ BAND 2: TWO-COLUMN COMPARATIVE CORE ══ */}
-      <section className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
-        <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-4 sm:p-5 space-y-3">
+      <section className="ci-cq-chart-pair gap-4 items-start">
+        <div className="min-w-0 rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] ci-cq-card-pad space-y-3">
           {rankedCapacityItems.length > 0 ? (
             <RankedBenchmarkStrip
               title="Planetary Capacity Rankings"
@@ -557,7 +553,7 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
           )}
         </div>
 
-        <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-4 sm:p-5 space-y-3">
+        <div className="min-w-0 rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] ci-cq-card-pad space-y-3">
           <GovernanceLordshipMap
             hubs={governanceHubs}
             savByHouse={savByHouse}
@@ -612,9 +608,9 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
       </section>
 
       {/* ══ BAND 3: STRUCTURAL FOOTPRINT & BALANCE ══ */}
-      <section className="space-y-3">
+      <section className="space-y-3 min-w-0">
         {footprintRows.length > 0 && (
-          <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-4 sm:p-5">
+          <div className="min-w-0 rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] ci-cq-card-pad">
             <DiscreteHeatMatrix
               title="9 × 12 Planetary Influence Footprint"
               subtitle="Simultaneous occupancy (O), Bhavesha governance (G), and Parashari Drishti (A) across the 12-house frame"
@@ -631,13 +627,13 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
         )}
 
         {Object.keys(structProfile).length > 0 && (
-          <div className="grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-[#DED6C8] rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] overflow-hidden">
+          <div className="ci-cq-grid-3 gap-px bg-[#DED6C8] rounded-3xl border border-[#DED6C8] overflow-hidden">
             <button
               type="button"
               onClick={() =>
                 onNavigateView('signs-nakshatras', 'sign-occupancy-governance')
               }
-              className="p-4 text-left hover:bg-[#F7F4EE] transition-[background-color] duration-150 cursor-pointer space-y-2"
+              className="min-w-0 bg-[#FDFBF7] p-4 text-left hover:bg-[#F7F4EE] transition-[background-color] duration-150 cursor-pointer space-y-2"
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[11px] font-bold uppercase tracking-wider text-[#3D3830]">
@@ -671,7 +667,7 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
             <button
               type="button"
               onClick={() => onNavigateView('houses', 'house-overview')}
-              className="p-4 text-left hover:bg-[#F7F4EE] transition-[background-color] duration-150 cursor-pointer space-y-2"
+              className="min-w-0 bg-[#FDFBF7] p-4 text-left hover:bg-[#F7F4EE] transition-[background-color] duration-150 cursor-pointer space-y-2"
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[11px] font-bold uppercase tracking-wider text-[#3D3830]">
@@ -681,7 +677,7 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
                   Houses →
                 </span>
               </div>
-              <div className="grid grid-cols-2 gap-2 text-[11px]">
+              <div className="ci-cq-grid-2-compact gap-2 text-[11px]">
                 <div>
                   <span className="text-[#716B60]">Chart Sect: </span>
                   <strong className="capitalize text-[#3D3830]">
@@ -707,7 +703,7 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
             <button
               type="button"
               onClick={() => onNavigateView('structural', 'dominant-planetary-cores')}
-              className="p-4 text-left hover:bg-[#F7F4EE] transition-[background-color] duration-150 cursor-pointer space-y-2"
+              className="min-w-0 bg-[#FDFBF7] p-4 text-left hover:bg-[#F7F4EE] transition-[background-color] duration-150 cursor-pointer space-y-2"
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[11px] font-bold uppercase tracking-wider text-[#3D3830]">
@@ -745,8 +741,8 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
       </section>
 
       {/* ══ BAND 4: CHART-SPECIFIC RANKED ANALYTICAL DISCOVERIES ══ */}
-      <section className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-4 sm:p-5 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DED6C8] pb-2.5">
+      <section className="min-w-0 rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] ci-cq-card-pad space-y-3">
+        <div className="ci-cq-split-header border-b border-[#DED6C8] pb-2.5">
           <div className="flex items-center gap-2">
             <Compass className="h-4 w-4 text-[#B8965A]" />
             <div>
@@ -794,12 +790,12 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
               return (
                 <div
                   key={String(disc.id || disc.discoveryId || idx)}
-                  className="py-3 first:pt-1 last:pb-1 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+                  className="py-3 first:pt-1 last:pb-1 ci-cq-split-header"
                 >
                   <button
                     type="button"
                     onClick={() => onInspectEntity(ref)}
-                    className="min-w-0 flex-1 text-left group cursor-pointer space-y-0.5"
+                    className="ci-cq-split-header-main min-w-0 flex-1 text-left group cursor-pointer space-y-0.5"
                   >
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="ci-num text-[10.5px] font-bold text-[#B8965A]">
@@ -824,7 +820,7 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
                     </p>
                   </button>
 
-                  <div className="flex items-center gap-2 shrink-0">
+                  <div className="ci-cq-split-header-actions flex flex-wrap items-center gap-2 shrink-0">
                     <button
                       type="button"
                       onClick={() => onInspectEntity(ref)}

@@ -342,6 +342,290 @@
             }
         }
 
+        /* Phase P4: Birth Chart & ChartViewer Container-Query Rules (@container ci-panel) */
+        .ci-cq-chart-pair,
+        .ci-cq-varga-grid,
+        .ci-cq-grid-2-wide,
+        .ci-cq-grid-2-compact,
+        .ci-cq-grid-3-tight,
+        .ci-cq-grid-4,
+        .ci-cq-grid-6-auto,
+        .ci-cq-grid-7-kp,
+        .ci-cq-grid-12-sav,
+        .ci-cq-grid-varsha,
+        .ci-cq-grid-avakhada,
+        .ci-cq-grid-dasha-3,
+        .ci-cq-grid-telemetry-split,
+        .ci-cq-grid-telemetry-tiles,
+        .ci-cq-grid-western-big4,
+        .ci-cq-grid-western-planets {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr);
+            min-width: 0;
+        }
+        .ci-cq-chart-pair > *,
+        .ci-cq-varga-grid > *,
+        .ci-cq-grid-2-wide > *,
+        .ci-cq-grid-2-compact > *,
+        .ci-cq-grid-3-tight > *,
+        .ci-cq-grid-4 > *,
+        .ci-cq-grid-6-auto > *,
+        .ci-cq-grid-7-kp > *,
+        .ci-cq-grid-12-sav > *,
+        .ci-cq-grid-varsha > *,
+        .ci-cq-grid-avakhada > *,
+        .ci-cq-grid-dasha-3 > *,
+        .ci-cq-grid-telemetry-split > *,
+        .ci-cq-grid-telemetry-tiles > *,
+        .ci-cq-grid-western-big4 > *,
+        .ci-cq-grid-western-planets > * {
+            min-width: 0;
+        }
+        .ci-cq-grid-6-auto,
+        .ci-cq-grid-7-kp,
+        .ci-cq-grid-avakhada,
+        .ci-cq-grid-telemetry-tiles,
+        .ci-cq-grid-western-big4,
+        .ci-cq-grid-varsha {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        .ci-cq-grid-12-sav {
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+        .ci-cq-toolbar {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.625rem;
+            min-width: 0;
+        }
+        .ci-cq-card-pad {
+            padding: 0.875rem;
+        }
+        .ci-cq-card-header-pad {
+            padding: 0.875rem 1rem;
+        }
+        .ci-cq-title-xl {
+            font-size: 1.1875rem;
+            line-height: 1.25;
+        }
+        .ci-cq-title-dasha {
+            font-size: 1rem;
+            line-height: 1.25;
+        }
+        .ci-cq-select-varga {
+            width: 100%;
+            min-width: 0;
+        }
+        .ci-cq-hide-narrow {
+            display: none;
+        }
+        .ci-cq-kundli-pad {
+            padding: 0.75rem;
+        }
+        .ci-cq-kundli-pad-compact {
+            padding: 0.625rem;
+        }
+        .ci-cq-kundli-title {
+            font-size: 1rem;
+            line-height: 1.3;
+        }
+        .ci-cq-dasha-pad {
+            padding: 0.75rem 0.875rem;
+        }
+        .ci-cq-dasha-pd-pad {
+            padding: 0.5rem 0.25rem 0.5rem 0.75rem;
+        }
+
+        @container ci-panel (min-width: 340px) {
+            .ci-cq-grid-2-compact {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+            .ci-cq-grid-dasha-3 {
+                grid-template-columns: repeat(3, minmax(0, 1fr));
+            }
+            .ci-cq-grid-12-sav {
+                grid-template-columns: repeat(4, minmax(0, 1fr));
+            }
+            .ci-cq-grid-varsha {
+                grid-template-columns: repeat(3, minmax(0, 1fr));
+            }
+        }
+        @container ci-panel (min-width: 420px) {
+            .ci-cq-grid-3-tight {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+            .ci-cq-grid-6-auto,
+            .ci-cq-grid-avakhada {
+                grid-template-columns: repeat(3, minmax(0, 1fr));
+            }
+        }
+        @container ci-panel (min-width: 440px) {
+            .ci-cq-varga-grid,
+            .ci-cq-grid-4 {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+            .ci-cq-grid-7-kp {
+                grid-template-columns: repeat(4, minmax(0, 1fr));
+            }
+            .ci-cq-title-dasha {
+                font-size: 1.25rem;
+            }
+            .ci-cq-dasha-pad {
+                padding: 0.875rem 1.25rem;
+            }
+            .ci-cq-dasha-pd-pad {
+                padding: 0.5rem 0.75rem 0.5rem 1.5rem;
+            }
+        }
+        @container ci-panel (min-width: 480px) {
+            .ci-cq-card-pad {
+                padding: 1.25rem;
+            }
+            .ci-cq-card-header-pad {
+                padding: 1rem 1.25rem;
+            }
+            .ci-cq-select-varga {
+                width: 14rem;
+            }
+            .ci-cq-grid-varsha,
+            .ci-cq-grid-western-big4 {
+                grid-template-columns: repeat(4, minmax(0, 1fr));
+            }
+            .ci-cq-kundli-pad {
+                padding: 1rem;
+            }
+            .ci-cq-kundli-pad-compact {
+                padding: 0.875rem;
+            }
+            .ci-cq-kundli-title {
+                font-size: 1.125rem;
+            }
+        }
+        @container ci-panel (min-width: 520px) {
+            .ci-cq-title-xl {
+                font-size: 1.5rem;
+            }
+            .ci-cq-hide-narrow {
+                display: inline;
+            }
+            .ci-cq-grid-12-sav {
+                grid-template-columns: repeat(6, minmax(0, 1fr));
+            }
+            .ci-cq-grid-telemetry-tiles {
+                grid-template-columns: repeat(4, minmax(0, 1fr));
+            }
+        }
+        @container ci-panel (min-width: 600px) {
+            .ci-cq-grid-3-tight {
+                grid-template-columns: repeat(3, minmax(0, 1fr));
+            }
+        }
+        @container ci-panel (min-width: 640px) {
+            .ci-cq-grid-2-wide {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+        }
+        @container ci-panel (min-width: 680px) {
+            .ci-cq-chart-pair {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+            .ci-cq-card-pad {
+                padding: 1.5rem;
+            }
+            .ci-cq-card-header-pad {
+                padding: 1rem 1.5rem;
+            }
+            .ci-cq-kundli-pad {
+                padding: 1.25rem;
+            }
+            .ci-cq-kundli-title {
+                font-size: 1.25rem;
+            }
+            .ci-cq-dasha-pad {
+                padding: 1rem 1.5rem;
+            }
+        }
+        @container ci-panel (min-width: 740px) {
+            .ci-cq-grid-6-auto {
+                grid-template-columns: repeat(6, minmax(0, 1fr));
+            }
+            .ci-cq-grid-telemetry-split {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+            .ci-cq-grid-telemetry-split > .ci-cq-grid-telemetry-tiles {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+        }
+        @container ci-panel (min-width: 760px) {
+            .ci-cq-varga-grid {
+                grid-template-columns: repeat(3, minmax(0, 1fr));
+            }
+            .ci-cq-grid-7-kp {
+                grid-template-columns: repeat(7, minmax(0, 1fr));
+            }
+        }
+        @container ci-panel (min-width: 820px) {
+            .ci-cq-grid-4 {
+                grid-template-columns: repeat(4, minmax(0, 1fr));
+            }
+        }
+        @container ci-panel (min-width: 860px) {
+            .ci-cq-grid-western-planets {
+                grid-template-columns: minmax(0, 8fr) minmax(0, 4fr);
+            }
+        }
+        @container ci-panel (min-width: 980px) {
+            .ci-cq-toolbar {
+                flex-wrap: nowrap;
+            }
+        }
+        @container ci-panel (min-width: 1080px) {
+            .ci-cq-varga-grid {
+                grid-template-columns: repeat(4, minmax(0, 1fr));
+            }
+        }
+
+        /* Localized horizontal scroll wrappers with subtle right-edge fade + sticky left entity column */
+        .ci-cq-table-scroll {
+            position: relative;
+            overflow-x: auto;
+            max-width: 100%;
+            min-width: 0;
+            -webkit-overflow-scrolling: touch;
+            background-image:
+                linear-gradient(to right, #FDFBF7, #FDFBF7),
+                linear-gradient(to right, #FDFBF7, #FDFBF7),
+                linear-gradient(to right, rgba(61, 56, 48, 0.11), rgba(61, 56, 48, 0)),
+                linear-gradient(to left, rgba(61, 56, 48, 0.11), rgba(61, 56, 48, 0));
+            background-position: left center, right center, left center, right center;
+            background-repeat: no-repeat;
+            background-color: #FDFBF7;
+            background-size: 20px 100%, 20px 100%, 14px 100%, 14px 100%;
+            background-attachment: local, local, scroll, scroll;
+        }
+        .ci-cq-sticky-col {
+            position: sticky;
+            left: 0;
+            z-index: 2;
+            background-color: #FDFBF7;
+            box-shadow: 4px 0 8px -5px rgba(61, 56, 48, 0.16), inset -1px 0 0 rgba(61, 56, 48, 0.08);
+        }
+        .ci-cq-sticky-col-head {
+            position: sticky;
+            left: 0;
+            z-index: 3;
+            background-color: #FDFBF7;
+            box-shadow: 4px 0 8px -5px rgba(61, 56, 48, 0.16), inset -1px 0 0 rgba(61, 56, 48, 0.08);
+        }
+        .ci-cq-sticky-col-head-oat {
+            background-color: #FAF7F2;
+        }
+        tr:hover > .ci-cq-sticky-col {
+            background-color: #F6F2EB;
+        }
+
         @keyframes ciPopoverIn {
             from { opacity: 0; transform: scale(0.96); }
             to { opacity: 1; transform: scale(1); }

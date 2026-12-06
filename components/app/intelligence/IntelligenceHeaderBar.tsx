@@ -202,7 +202,11 @@ const IntelligenceHeaderBar: React.FC<IntelligenceHeaderBarProps> = ({
           {/* Birth Chart Shortcut (compact icon on <sm, labeled button on >=sm) */}
           {onOpenBirthChart && (
             <Tooltip
-              content="Open full original Birth Chart (D1–D60, KP, Dashas, Ashtakavarga, Shadbala, Jaimini)"
+              content={
+                activePillarId === 'birth-chart'
+                  ? 'Open Birth Chart in a pop-out modal overlay'
+                  : 'Quick-peek full Birth Chart (D1–D60, KP, Dashas, Ashtakavarga, Shadbala, Jaimini)'
+              }
               placement="bottom"
             >
               <button
@@ -210,7 +214,11 @@ const IntelligenceHeaderBar: React.FC<IntelligenceHeaderBarProps> = ({
                 onClick={onOpenBirthChart}
                 disabled={!activeProfileId}
                 aria-label="Open full Birth Chart"
-                className="inline-flex h-[38px] w-[38px] sm:w-auto shrink-0 items-center justify-center gap-1.5 rounded-xl border border-[#DED6C8] bg-[#FDFBF7] px-0 sm:px-3 text-xs font-medium text-[#302E29] hover:border-[#A68B5E] disabled:opacity-45 disabled:cursor-not-allowed transition-colors motion-reduce:transition-none cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A]"
+                className={`inline-flex h-[38px] w-[38px] sm:w-auto shrink-0 items-center justify-center gap-1.5 rounded-xl border px-0 sm:px-3 text-xs font-medium disabled:opacity-45 disabled:cursor-not-allowed transition-colors motion-reduce:transition-none cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] ${
+                  activePillarId === 'birth-chart' && !isWorkstationMode
+                    ? 'border-[#B8965A]/75 bg-[#F1ECE3] text-[#302E29]'
+                    : 'border-[#DED6C8] bg-[#FDFBF7] text-[#302E29] hover:border-[#A68B5E]'
+                }`}
               >
                 <svg
                   viewBox="0 0 24 24"

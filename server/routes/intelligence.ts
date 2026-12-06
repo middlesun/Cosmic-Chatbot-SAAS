@@ -1253,6 +1253,7 @@ const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const ALLOWED_WORKSPACE_PANEL_TYPES = new Set<string>([
+  'birth-chart',
   'chart-overview',
   'ascendant-profile',
   'ascendant-health',

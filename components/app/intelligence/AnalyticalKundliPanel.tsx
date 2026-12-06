@@ -1,9 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  ChevronDown,
   Compass,
   ExternalLink,
-  Layers,
   Loader2,
   RotateCcw,
 } from 'lucide-react';
@@ -18,9 +16,9 @@ import {
   KUNDLI_LENS_CATALOG,
   type KundliAnalyticalLensId,
 } from './kundliOverlayAdapter';
-import { FloatingPopover } from './ui/FloatingPopover';
 import { SlidingSegmentedControl } from './ui/SlidingSegmentedControl';
 import { TactileSwitch } from './ui/TactileSwitch';
+import { useContainerBreakpoint } from './ui/useContainerBreakpoint';
 
 export interface AnalyticalKundliPanelProps {
   initialLens?: KundliAnalyticalLensId;
@@ -99,10 +97,10 @@ const AnalyticalKundliPanel: React.FC<AnalyticalKundliPanelProps> = ({
   const [selectedYogaDoshaId, setSelectedYogaDoshaId] = useState<string | null>(
     defaultSelectedYogaDoshaId
   );
+  const { ref: containerRef, tier, isCompact } = useContainerBreakpoint<HTMLElement>();
   const [pairedDivision, setPairedDivision] = useState<'D9' | 'D10'>('D9');
   const [showD9InYogaDosha, setShowD9InYogaDosha] = useState<boolean>(false);
   const [showTransits, setShowTransits] = useState<boolean>(true);
-  const [mobileLensMenuOpen, setMobileLensMenuOpen] = useState<boolean>(false);
 
   useEffect(() => {
     setActiveLens(initialLens);
@@ -312,17 +310,20 @@ const AnalyticalKundliPanel: React.FC<AnalyticalKundliPanelProps> = ({
 
   return (
     <section
+      ref={containerRef}
       aria-label={title}
-      className={`rounded-3xl bg-[#FAF7F2] border border-[#3D3830]/14 ${
-        compact ? 'p-4 sm:p-5' : 'p-4 sm:p-6'
-      } space-y-4 ${className}`.trim()}
+      className={`ci-cq min-w-0 rounded-3xl bg-[#FAF7F2] border border-[#3D3830]/14 ci-cq-card-pad space-y-4 ${className}`.trim()}
     >
       {/* Top Header Row: Title + Frame Provenance + Synchronized North/South Switcher */}
-      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-        <div className="min-w-0 space-y-1">
+      <div className="ci-cq-split-header" data-align="start">
+        <div className="ci-cq-split-header-main min-w-0 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
             <Compass className="h-4 w-4 text-[#B8965A] shrink-0" />
-            <h2 className="font-cc-display text-lg sm:text-xl font-medium text-[#3D3830] tracking-[-0.01em]">
+            <h2
+              className={`font-cc-display font-medium text-[#3D3830] tracking-[-0.01em] ${
+                isCompact ? 'text-[17px]' : 'text-xl'
+              }`}
+            >
               {title}
             </h2>
             {isLoadingRequiredSlices && (
@@ -347,7 +348,7 @@ const AnalyticalKundliPanel: React.FC<AnalyticalKundliPanelProps> = ({
           </p>
         </div>
 
-        <div className="flex items-center gap-2 self-start shrink-0">
+        <div className="ci-cq-split-header-actions flex flex-wrap items-center gap-2 shrink-0">
           {(selectedPlanet || selectedHouse) && (
             <button
               type="button"
@@ -355,7 +356,7 @@ const AnalyticalKundliPanel: React.FC<AnalyticalKundliPanelProps> = ({
                 setSelectedPlanet(null);
                 setSelectedHouse(null);
               }}
-              className="inline-flex items-center gap-1 rounded-xl border border-[#DED6C8] bg-[#FDFBF7] px-2.5 py-1.5 text-[11px] font-medium text-[#5C5449] hover:text-[#3D3830] hover:border-[#B8965A] transition-[color,border-color] duration-150 cursor-pointer"
+              className="inline-flex min-h-[34px] items-center gap-1 rounded-full border border-[#DED6C8] bg-[#FDFBF7] px-3 py-1 text-[11px] font-medium text-[#5C5449] hover:text-[#3D3830] hover:border-[#B8965A] transition-[color,border-color] duration-150 cursor-pointer"
               title="Reset focused planet or house"
             >
               <RotateCcw className="h-3 w-3" />
@@ -365,6 +366,8 @@ const AnalyticalKundliPanel: React.FC<AnalyticalKundliPanelProps> = ({
           <SlidingSegmentedControl
             size="sm"
             variant="oat-bar"
+            shape="pill"
+            ariaLabel="Chart layout style"
             activeId={chartStyle}
             onChange={(id) => {
               if (id === 'north' || id === 'south') setChartStyle(id);
@@ -377,103 +380,54 @@ const AnalyticalKundliPanel: React.FC<AnalyticalKundliPanelProps> = ({
         </div>
       </div>
 
-      {/* Lens Switcher: Mobile Popover + Desktop Clean Button Matrix */}
+      {/* Container-Responsive Lens Switcher (2-col <360px, 3-col 360-519px, clean pill wrap >=520px) */}
       {(() => {
         const visibleLenses =
           allowedLenses && allowedLenses.length > 0
             ? KUNDLI_LENS_CATALOG.filter((l) => allowedLenses.includes(l.id))
             : KUNDLI_LENS_CATALOG;
         if (visibleLenses.length <= 1) return null;
+        const lensContainerCls = isCompact
+          ? 'grid grid-cols-2 gap-1.5'
+          : tier === 'narrow'
+          ? 'grid grid-cols-3 gap-1.5'
+          : 'flex flex-wrap items-center gap-1.5';
         return (
-          <>
-            <div className="sm:hidden">
-              <FloatingPopover
-                isOpen={mobileLensMenuOpen}
-                onClose={() => setMobileLensMenuOpen(false)}
-                width="w-[min(90vw,340px)]"
-                trigger={
-                  <button
-                    type="button"
-                    onClick={() => setMobileLensMenuOpen((o) => !o)}
-                    className="w-full min-h-[40px] flex items-center justify-between gap-2 rounded-xl border border-[#DED6C8] bg-[#FDFBF7] px-3 py-2 text-xs font-medium text-[#3D3830] cursor-pointer"
-                  >
-                    <span className="flex items-center gap-2 truncate">
-                      <Layers className="h-3.5 w-3.5 text-[#B8965A] shrink-0" />
-                      <span className="truncate">Lens: {activeLensDef.label}</span>
-                    </span>
-                    <ChevronDown className="h-4 w-4 text-[#8B8275] shrink-0" />
-                  </button>
-                }
-              >
-                <div className="max-h-[340px] overflow-y-auto p-1.5 space-y-1">
-                  {visibleLenses.map((lensItem) => {
-                    const isCurrent = lensItem.id === activeLens;
-                    return (
-                      <button
-                        key={lensItem.id}
-                        type="button"
-                        role="option"
-                        aria-selected={isCurrent}
-                        onClick={() => {
-                          setActiveLens(lensItem.id);
-                          setMobileLensMenuOpen(false);
-                        }}
-                        className={`w-full text-left rounded-xl px-3 py-2 transition-[background-color,color] duration-150 cursor-pointer ${
-                          isCurrent
-                            ? 'bg-[#25221E] text-[#FAF7F2]'
-                            : 'text-[#3D3830] hover:bg-[#F1ECE3]'
-                        }`}
-                      >
-                        <p className="text-xs font-semibold">{lensItem.label}</p>
-                        <p
-                          className={`text-[10.5px] mt-0.5 ${
-                            isCurrent ? 'text-[#EAE3D7]' : 'text-[#8B8275]'
-                          }`}
-                        >
-                          {lensItem.jyotishTerms}
-                        </p>
-                      </button>
-                    );
-                  })}
-                </div>
-              </FloatingPopover>
-            </div>
-
-            <div
-              role="tablist"
-              aria-label="Analytical Kundli Lenses"
-              className="hidden sm:flex flex-wrap items-center gap-1.5"
-            >
-              {visibleLenses.map((lensItem) => {
-                const isCurrent = lensItem.id === activeLens;
-                return (
-                  <button
-                    key={lensItem.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={isCurrent}
-                    onClick={() => setActiveLens(lensItem.id)}
-                    className={`min-h-[32px] rounded-xl px-2.5 py-1 text-[11.5px] font-medium border transition-[background-color,color,border-color] duration-150 cursor-pointer ${
-                      isCurrent
-                        ? 'bg-[#25221E] text-[#FAF7F2] border-[#25221E]'
-                        : 'bg-[#FDFBF7] text-[#5C5449] border-[#DED6C8] hover:border-[#B8965A] hover:text-[#3D3830]'
-                    }`}
-                  >
-                    {lensItem.shortLabel}
-                  </button>
-                );
-              })}
-            </div>
-          </>
+          <div
+            role="tablist"
+            aria-label="Analytical Kundli Lenses"
+            className={lensContainerCls}
+          >
+            {visibleLenses.map((lensItem) => {
+              const isCurrent = lensItem.id === activeLens;
+              return (
+                <button
+                  key={lensItem.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={isCurrent}
+                  title={`${lensItem.label} — ${lensItem.jyotishTerms}`}
+                  onClick={() => setActiveLens(lensItem.id)}
+                  className={`min-h-[34px] min-w-0 rounded-full px-3 py-1 text-[11.5px] font-medium border transition-[background-color,color,border-color] duration-150 cursor-pointer truncate text-center ${
+                    isCurrent
+                      ? 'bg-[#25221E] text-[#FAF7F2] border-[#25221E]'
+                      : 'bg-[#FDFBF7] text-[#5C5449] border-[#DED6C8] hover:border-[#B8965A] hover:text-[#3D3830]'
+                  }`}
+                >
+                  {lensItem.shortLabel}
+                </button>
+              );
+            })}
+          </div>
         );
       })()}
 
       {/* 1-Line Dynamic Analytical Question + Any Slice/Chart Status Notice */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-0.5">
-        <p className="text-xs text-[#5C5449] leading-relaxed">
+      <div className="ci-cq-split-header pt-0.5">
+        <p className="ci-cq-split-header-main text-xs text-[#5C5449] leading-relaxed min-w-0">
           {activeLensDef.questionCaption}
         </p>
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="ci-cq-split-header-actions flex items-center gap-2 shrink-0">
           {chartJsonError && (
             <AvailabilityStateBadge
               state="failed_retry"
@@ -514,6 +468,8 @@ const AnalyticalKundliPanel: React.FC<AnalyticalKundliPanelProps> = ({
           <SlidingSegmentedControl
             size="sm"
             variant="card-pill"
+            shape="pill"
+            ariaLabel="Yoga and Dosha chart pairing"
             activeId={showD9InYogaDosha ? 'd1-d9' : 'd1'}
             onChange={(id) => setShowD9InYogaDosha(id === 'd1-d9')}
             items={[
@@ -533,6 +489,8 @@ const AnalyticalKundliPanel: React.FC<AnalyticalKundliPanelProps> = ({
           <SlidingSegmentedControl
             size="sm"
             variant="card-pill"
+            shape="pill"
+            ariaLabel="Paired divisional chart"
             activeId={pairedDivision}
             onChange={(id) => {
               if (id === 'D9' || id === 'D10') setPairedDivision(id);
@@ -547,8 +505,8 @@ const AnalyticalKundliPanel: React.FC<AnalyticalKundliPanelProps> = ({
 
       {/* Main Analytical Surface: Dual Paired Charts OR Single Chart + Contextual Inspector */}
       {adapter.pairedDivisional ? (
-        <div className="space-y-4">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
+        <div className="space-y-4 min-w-0">
+          <div className="ci-cq-chart-pair gap-4 items-start">
             <KundliChartCanvas
               chartStyle={chartStyle}
               title="Rashi (D1)"
@@ -563,6 +521,7 @@ const AnalyticalKundliPanel: React.FC<AnalyticalKundliPanelProps> = ({
               onHouseClick={(h) => handleHouseClick(h)}
               onPlanetClick={(p) => handlePlanetClick(p)}
               overlay={chartOverlayProps}
+              enableZoom
               maxWidthClass="max-w-[380px]"
               className="bg-[#FDFBF7] border-[#DED6C8]"
             />
@@ -578,6 +537,7 @@ const AnalyticalKundliPanel: React.FC<AnalyticalKundliPanelProps> = ({
               selectedPlanet={selectedPlanet}
               onPlanetClick={(p) => handlePlanetClick(p)}
               overlay={pairedOverlayProps}
+              enableZoom
               maxWidthClass="max-w-[380px]"
               className="bg-[#FDFBF7] border-[#DED6C8]"
             />
@@ -609,9 +569,9 @@ const AnalyticalKundliPanel: React.FC<AnalyticalKundliPanelProps> = ({
           )}
 
           {/* Bottom Inspector Readout in Paired Mode */}
-          <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-4 ci-cq-split-header">
             {activePlanetDetail ? (
-              <div className="space-y-1.5 min-w-0">
+              <div className="ci-cq-split-header-main space-y-1.5 min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
                   <h3 className="font-cc-display text-base font-semibold text-[#3D3830]">
                     {activePlanetDetail.planet}
@@ -632,7 +592,7 @@ const AnalyticalKundliPanel: React.FC<AnalyticalKundliPanelProps> = ({
                 </div>
               </div>
             ) : (
-              <p className="text-xs text-[#5C5449] leading-relaxed">
+              <p className="ci-cq-split-header-main text-xs text-[#5C5449] leading-relaxed min-w-0">
                 {adapter.summaryNote} Hover or tap any Graha in either chart to compare D1 and {pairedDivision} standing side by side.
               </p>
             )}
@@ -640,7 +600,7 @@ const AnalyticalKundliPanel: React.FC<AnalyticalKundliPanelProps> = ({
               <button
                 type="button"
                 onClick={() => handleInspect(activePlanetDetail.entityRef)}
-                className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-[#DED6C8] bg-[#FAF7F2] px-3 py-1.5 text-[11.5px] font-medium text-[#3D3830] hover:border-[#B8965A] transition-[border-color] duration-150 cursor-pointer self-start sm:self-center"
+                className="ci-cq-split-header-actions inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-[#DED6C8] bg-[#FAF7F2] px-3 py-1.5 text-[11.5px] font-medium text-[#3D3830] hover:border-[#B8965A] transition-[border-color] duration-150 cursor-pointer"
               >
                 <span>Open Full Lineage</span>
                 <ExternalLink className="h-3 w-3 text-[#8B8275]" />
@@ -649,9 +609,9 @@ const AnalyticalKundliPanel: React.FC<AnalyticalKundliPanelProps> = ({
           </div>
         </div>
       ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1.12fr)_minmax(290px,0.88fr)] gap-4 items-start">
+        <div className="ci-cq-grid-2-asym gap-4 items-start min-w-0">
           {/* Left: Interactive Kundli SVG + Compact Legend */}
-          <div className="space-y-2.5">
+          <div className="space-y-2.5 min-w-0">
             <KundliChartCanvas
               chartStyle={chartStyle}
               title={`D1 · ${frameDisplayLabel}`}
@@ -666,6 +626,7 @@ const AnalyticalKundliPanel: React.FC<AnalyticalKundliPanelProps> = ({
               onHouseClick={(h) => handleHouseClick(h)}
               onPlanetClick={(p) => handlePlanetClick(p)}
               overlay={chartOverlayProps}
+              enableZoom
               maxWidthClass={compact ? 'max-w-[350px]' : 'max-w-[420px]'}
               className="bg-[#FDFBF7] border-[#DED6C8]"
             />
@@ -696,7 +657,7 @@ const AnalyticalKundliPanel: React.FC<AnalyticalKundliPanelProps> = ({
           </div>
 
           {/* Right: Lens Sub-Controls & Contextual Evidence Inspector */}
-          <div className="space-y-3">
+          <div className="space-y-3 min-w-0">
             {/* Touch-friendly quick Graha focus bar for arc/link lenses */}
             {needsQuickPlanetSelector && (
               <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-3 space-y-2">
