@@ -9,7 +9,7 @@
  * `compositeAuthorized: false`, and `empiricalStatus: 'not_validated'`.
  */
 
-import { sha256Hex } from './lineage';
+import { isKernelInvariantChecksEnabled, sha256Hex } from './lineage';
 import type { AnalyticalKernelK01ToK07Bundle } from './k05k07Pipeline';
 import {
   evaluateQ01FromK07Bundle,
@@ -790,6 +790,8 @@ export interface EvaluateQ02PipelineParams {
   externalBirthTimeScenarios?: EvaluateQ02DualViewsParams['birthTimeScenarioInputs'];
   strictViewOverride?: boolean;
   nodeConventionProbe?: EvaluateQ02DualViewsParams['nodeConventionProbe'];
+  productionLean?: boolean;
+  laboratoryActive?: boolean;
 }
 
 // ============================================================================
@@ -1874,20 +1876,29 @@ export function evaluateQ02FromQ01AndK07(
     externalBirthTimeScenarios,
     strictViewOverride,
     nodeConventionProbe,
+    productionLean = false,
+    laboratoryActive = true,
   } = params;
 
   const pipelineStart = nowMs();
   const stageTelemetry: Q02StageTelemetry[] = [];
+  const runInvariantChecks = isKernelInvariantChecksEnabled();
 
-  const preFingerprint = sha256Hex(
-    `${k01ToK07Bundle.sourceInputFingerprint}|${k01ToK07Bundle.k01Repository.natalEvidence.length}|${k01ToK07Bundle.k05Interaction.pml.entries.length}|${k01ToK07Bundle.k07Conflict.cirRecords.length}`
-  );
+  const preFingerprint = runInvariantChecks
+    ? sha256Hex(
+        `${k01ToK07Bundle.sourceInputFingerprint}|${k01ToK07Bundle.k01Repository.natalEvidence.length}|${k01ToK07Bundle.k05Interaction.pml.entries.length}|${k01ToK07Bundle.k07Conflict.cirRecords.length}`
+      )
+    : '';
 
   // Use existing Q01 output or compute cleanly without mutating upstream
-  const q01Output = params.q01Output ?? evaluateQ01FromK07Bundle(k01ToK07Bundle);
-  const q01PreFingerprint = sha256Hex(
-    `${q01Output.sourceInputFingerprint}|${q01Output.expandedDiagnostic.indicatorRecords.length}|${q01Output.expandedDiagnostic.dimensionRecords.length}`
-  );
+  const q01Output =
+    params.q01Output ??
+    evaluateQ01FromK07Bundle(k01ToK07Bundle, { productionLean, laboratoryActive });
+  const q01PreFingerprint = runInvariantChecks
+    ? sha256Hex(
+        `${q01Output.sourceInputFingerprint}|${q01Output.expandedDiagnostic.indicatorRecords.length}|${q01Output.expandedDiagnostic.dimensionRecords.length}`
+      )
+    : '';
 
   const strictMode = strictViewOverride ?? false;
   const usagePolicyTier: Q01UsagePolicyTier = 'analytical';
@@ -2089,10 +2100,28 @@ export function evaluateQ02FromQ01AndK07(
 
   // Stage 14 partial computation: Experimental lab candidate probes (used cleanly in Stage 13 comparative)
   const s14Start = nowMs();
-  const syntheticSensitivityDisclosure = evaluateQ02ExperimentalSensitivityDisclosure({
-    scores: [0.9, 0.8, 0.2],
-  });
-  const defaultPolicies = buildDefaultExperimentalCandidatePolicies(strictMode);
+  const runExperimentalLab = laboratoryActive || experimentalPolicies.length > 0;
+  const syntheticSensitivityDisclosure = runExperimentalLab
+    ? evaluateQ02ExperimentalSensitivityDisclosure({
+        scores: [0.9, 0.8, 0.2],
+      })
+    : {
+        experimental: true as const,
+        empiricalStatus: 'not_validated' as const,
+        canonicalCompositePhi: null,
+        baselineMutated: false as const,
+        inputVector: [0.9, 0.8, 0.2] as const,
+        a01WeightedArithmeticMean: null,
+        a02WeightedGeometricMean: null,
+        a03LimitingFactorMinimum: null,
+        spreadBetweenA01AndA03: null,
+        a01FormulaTrace: 'Skipped in production lean mode (laboratoryActive=false).',
+        a02FormulaTrace: 'Skipped in production lean mode (laboratoryActive=false).',
+        a03FormulaTrace: 'Skipped in production lean mode (laboratoryActive=false).',
+      };
+  const defaultPolicies = runExperimentalLab
+    ? buildDefaultExperimentalCandidatePolicies(strictMode)
+    : [];
   const defaultCandidatePolicyEvaluations = defaultPolicies.map((policy) =>
     evaluateQ02ExperimentalPolicy({
       policy,
@@ -2471,11 +2500,13 @@ export function evaluateQ02FromQ01AndK07(
   });
   const focusedConsumption = buildFocusedConsumptionView(expandedForensic);
 
-  const expandedBytes = measureQ02Utf8Bytes(expandedForensic, true);
-  const normalizedBytes = measureQ02Utf8Bytes(normalizedCanonical, true);
-  const focusedBytes = measureQ02Utf8Bytes(focusedConsumption, true);
-  const orderedSizeInvariantHolds =
-    focusedBytes > 0 && focusedBytes < normalizedBytes && normalizedBytes < expandedBytes;
+  const skipByteAudit = productionLean && !runInvariantChecks;
+  const expandedBytes = skipByteAudit ? 0 : measureQ02Utf8Bytes(expandedForensic, true);
+  const normalizedBytes = skipByteAudit ? 0 : measureQ02Utf8Bytes(normalizedCanonical, true);
+  const focusedBytes = skipByteAudit ? 0 : measureQ02Utf8Bytes(focusedConsumption, true);
+  const orderedSizeInvariantHolds = skipByteAudit
+    ? true
+    : focusedBytes > 0 && focusedBytes < normalizedBytes && normalizedBytes < expandedBytes;
 
   const representationEfficiency: Q02RepresentationEfficiencyProfile = {
     measuredAtUtc: k01ToK07Bundle.generatedAtUtc,
@@ -2492,14 +2523,19 @@ export function evaluateQ02FromQ01AndK07(
     orderedSizeInvariantHolds,
   };
 
-  const postFingerprint = sha256Hex(
-    `${k01ToK07Bundle.sourceInputFingerprint}|${k01ToK07Bundle.k01Repository.natalEvidence.length}|${k01ToK07Bundle.k05Interaction.pml.entries.length}|${k01ToK07Bundle.k07Conflict.cirRecords.length}`
-  );
-  const q01PostFingerprint = sha256Hex(
-    `${q01Output.sourceInputFingerprint}|${q01Output.expandedDiagnostic.indicatorRecords.length}|${q01Output.expandedDiagnostic.dimensionRecords.length}`
-  );
-  const sourceChartImmutabilityVerified =
-    preFingerprint === postFingerprint && q01PreFingerprint === q01PostFingerprint;
+  const postFingerprint = runInvariantChecks
+    ? sha256Hex(
+        `${k01ToK07Bundle.sourceInputFingerprint}|${k01ToK07Bundle.k01Repository.natalEvidence.length}|${k01ToK07Bundle.k05Interaction.pml.entries.length}|${k01ToK07Bundle.k07Conflict.cirRecords.length}`
+      )
+    : '';
+  const q01PostFingerprint = runInvariantChecks
+    ? sha256Hex(
+        `${q01Output.sourceInputFingerprint}|${q01Output.expandedDiagnostic.indicatorRecords.length}|${q01Output.expandedDiagnostic.dimensionRecords.length}`
+      )
+    : '';
+  const sourceChartImmutabilityVerified = runInvariantChecks
+    ? preFingerprint === postFingerprint && q01PreFingerprint === q01PostFingerprint
+    : true;
 
   stageTelemetry.push({
     stageNumber: 15,

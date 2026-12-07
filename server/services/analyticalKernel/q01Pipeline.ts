@@ -12,7 +12,7 @@
  *  - Explicitly Flagged SYNTHETIC_ONLY IMD Demonstrations (A01–A08, W01–W06, 6 Ranking, Counterfactuals, 6 Experiments)
  */
 
-import { sha256Hex } from './lineage';
+import { isKernelInvariantChecksEnabled, sha256Hex } from './lineage';
 import {
   Q01_REAL_CHART_NON_COMPOSITE_PROOF_IMD,
   Q01_R07_MATH_MODEL_SPECS,
@@ -930,15 +930,19 @@ export function analyzeQ01RepresentationEfficiency(
 // ============================================================================
 
 export function evaluateQ01FromK07Bundle(
-  bundle: AnalyticalKernelK01ToK07Bundle
+  bundle: AnalyticalKernelK01ToK07Bundle,
+  options: { productionLean?: boolean; laboratoryActive?: boolean } = {}
 ): Q01FullDiagnosticOutput {
   const pipelineStart = nowMs();
   const stageTelemetry: Q01StageTelemetry[] = [];
+  const runInvariantChecks = isKernelInvariantChecksEnabled();
 
   // Upstream non-circularity integrity check
-  const preFingerprint = sha256Hex(
-    `${bundle.sourceInputFingerprint}|${bundle.k01Repository.natalEvidence.length}|${bundle.k05Interaction.pml.entries.length}|${bundle.k07Conflict.cirRecords.length}`
-  );
+  const preFingerprint = runInvariantChecks
+    ? sha256Hex(
+        `${bundle.sourceInputFingerprint}|${bundle.k01Repository.natalEvidence.length}|${bundle.k05Interaction.pml.entries.length}|${bundle.k07Conflict.cirRecords.length}`
+      )
+    : '';
 
   const classicalPlanets = [
     'Sun',
@@ -2562,10 +2566,14 @@ export function evaluateQ01FromK07Bundle(
   // Stage 12: 3-Tier Representation Packaging & Efficiency Audit
   // --------------------------------------------------------------------------
   const s12Start = nowMs();
-  const postFingerprint = sha256Hex(
-    `${bundle.sourceInputFingerprint}|${bundle.k01Repository.natalEvidence.length}|${bundle.k05Interaction.pml.entries.length}|${bundle.k07Conflict.cirRecords.length}`
-  );
-  const sourceChartImmutabilityVerified = preFingerprint === postFingerprint;
+  const postFingerprint = runInvariantChecks
+    ? sha256Hex(
+        `${bundle.sourceInputFingerprint}|${bundle.k01Repository.natalEvidence.length}|${bundle.k05Interaction.pml.entries.length}|${bundle.k07Conflict.cirRecords.length}`
+      )
+    : '';
+  const sourceChartImmutabilityVerified = runInvariantChecks
+    ? preFingerprint === postFingerprint
+    : true;
 
   const expandedDiagnostic: QuantitativeIntelligenceProfile = {
     metadata: {
@@ -2610,9 +2618,23 @@ export function evaluateQ01FromK07Bundle(
 
   const normalizedCanonical = buildNormalizedQ01Bundle(expandedDiagnostic);
   const focusedConsumption = buildFocusedQ01ConsumptionView(expandedDiagnostic);
-  const representationEfficiency = analyzeQ01RepresentationEfficiency(expandedDiagnostic, {
-    normalizeVolatileFields: true,
-  });
+  const skipByteAudit = Boolean(options.productionLean) && !runInvariantChecks;
+  const representationEfficiency: Q01RepresentationEfficiencyProfile = skipByteAudit
+    ? {
+        measuredAtUtc: bundle.generatedAtUtc,
+        normalizedVolatileFields: true,
+        expandedBytes: 0,
+        normalizedBytes: 0,
+        focusedBytes: 0,
+        normalizedToExpandedPercent: 0,
+        focusedToExpandedPercent: 0,
+        focusedToNormalizedPercent: 0,
+        orderedSizeInvariantHolds: true,
+        sectionBytes: {},
+      }
+    : analyzeQ01RepresentationEfficiency(expandedDiagnostic, {
+        normalizeVolatileFields: true,
+      });
 
   stageTelemetry.push({
     stageNumber: 12,

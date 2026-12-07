@@ -19,7 +19,7 @@
  * Zero LLM calls, zero live API calls, zero DB writes, zero upstream mutation.
  */
 
-import { sha256Hex } from './lineage';
+import { fastIdHex } from './lineage';
 import type { AnalyticalKernelK01ToK07Bundle } from './k05k07Pipeline';
 import type { K05ConfigurationIntegrityRecord, ThreeValuedLogicValue } from './k05Types';
 import type { NigChartFrame, NigEdgeMethodology } from './k04Types';
@@ -1133,7 +1133,7 @@ export function buildSharedConfigurationFoundation(
     );
     const sharedMechKey = matchedK06Cluster
       ? matchedK06Cluster.clusterId
-      : `mech_${sha256Hex(`${polarClass}|${desc.chartFrame}|${allParticipantEntityIds.join(',')}`).slice(0, 14)}`;
+      : `mech_${fastIdHex(`${polarClass}|${desc.chartFrame}|${allParticipantEntityIds.join(',')}`).slice(0, 14)}`;
 
     // Evidence lineage & dependability (§32)
     const allEvIds = dedupeSorted([
@@ -1359,7 +1359,7 @@ export function buildSharedConfigurationFoundation(
         ),
         provisionalEvidenceIds: provisionalEvIds,
         unaffectedVerifiedEvidenceIds: unaffectedVerifiedEvIds,
-        q01DependabilityProfileId: `dep_cfg_${sha256Hex(desc.configurationId).slice(0, 14)}`,
+        q01DependabilityProfileId: `dep_cfg_${fastIdHex(desc.configurationId).slice(0, 14)}`,
         limitations,
       },
       sourceEvidenceIds: allEvIds,

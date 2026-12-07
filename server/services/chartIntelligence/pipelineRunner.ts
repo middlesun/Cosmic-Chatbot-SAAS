@@ -38,7 +38,7 @@ import {
   type T07WindowsAndPursuitResult,
   type T08TemporalAdjudicationResult,
 } from '../analyticalKernel';
-import { sha256Hex } from '../analyticalKernel/lineage';
+import { isKernelInvariantChecksEnabled, sha256Hex } from '../analyticalKernel/lineage';
 import { computeDeterministicSiderealPlanets, type PlanetPosition } from '../jyotishMath';
 import { prepareLayerCAnalyticalInput, type LayerCAnalyticalInput } from '../v2Engine/layerCContract';
 import type { CompiledV2FoundationalChartResult } from '../v2Engine/types';
@@ -166,8 +166,15 @@ export function buildDeterministicTransitSnapshotForDate(
  * Strictly invariant across `targetDateIso` changes.
  */
 export function runChartIntelligenceNatalPipeline(
-  profile: SavedProfileBridgeInput
+  profile: SavedProfileBridgeInput,
+  options?: {
+    productionLean?: boolean;
+    laboratoryActive?: boolean;
+  }
 ): ChartIntelligenceNatalBundle {
+  const invariantChecks = isKernelInvariantChecksEnabled();
+  const productionLean = options?.productionLean ?? !invariantChecks;
+  const laboratoryActive = options?.laboratoryActive ?? invariantChecks;
   const computedAtUtc = new Date().toISOString();
   const bridge = bridgeSavedProfileToV2Chart(profile);
   const compiledChart = bridge.compiledFoundationalChart;
@@ -203,21 +210,33 @@ export function runChartIntelligenceNatalPipeline(
   }
 
   const layerCInput = prepareLayerCAnalyticalInput(compiledChart);
-  const k01ToK04Bundle = buildAnalyticalKernelK03K04Bundle(layerCInput);
-  const k01ToK07 = evaluateK05ToK07FromK04Bundle(k01ToK04Bundle);
-  const q01 = evaluateQ01FromK07Bundle(k01ToK07);
+  const k01ToK04Bundle = buildAnalyticalKernelK03K04Bundle(layerCInput, {
+    productionLean,
+  });
+  const k01ToK07 = evaluateK05ToK07FromK04Bundle(k01ToK04Bundle, {
+    productionLean,
+  });
+  const q01 = evaluateQ01FromK07Bundle(k01ToK07, {
+    productionLean,
+    laboratoryActive,
+  });
   const q02 = evaluateQ02FromQ01AndK07({
     k01ToK07Bundle: k01ToK07,
     q01Output: q01,
+    productionLean,
+    laboratoryActive,
   });
   const combinedQ03Q04 = evaluateQ03Q04CombinedPackage(k01ToK07, q02, {
-    q03Options: { angularUncertaintyEnvelopeDeg: 0.1 },
-    q04Options: {},
+    q03Options: { angularUncertaintyEnvelopeDeg: 0.1, productionLean, laboratoryActive },
+    q04Options: { productionLean, laboratoryActive },
   });
   const q03 = combinedQ03Q04.q03.diagnostic;
   const q04 = combinedQ03Q04.q04.diagnostic;
 
-  const q05q06 = evaluateQ05Q06CombinedPackage(k01ToK07, q02, q03, q04, {});
+  const q05q06 = evaluateQ05Q06CombinedPackage(k01ToK07, q02, q03, q04, {
+    productionLean,
+    laboratoryActive,
+  });
   const q07q08 = evaluateQ07Q08CombinedPackage({
     k01ToK07Bundle: k01ToK07,
     q02Output: q02,
@@ -230,6 +249,7 @@ export function runChartIntelligenceNatalPipeline(
       scenarios: {
         budget: { maxScenarios: 20 },
       },
+      productionLean,
     },
   });
 

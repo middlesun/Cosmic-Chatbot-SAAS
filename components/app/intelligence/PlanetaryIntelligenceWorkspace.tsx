@@ -41,6 +41,7 @@ import {
   formatShortSign,
   type ChartIntelligenceHouseFrame,
   type ChartIntelligencePillarId,
+  type ChartIntelligenceSliceKey,
   type ChartIntelligenceViewId,
   type IntelligenceViewDef,
   type LabPlanetOverlayEntryClient,
@@ -133,7 +134,8 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
     activeProfileId,
     targetDate,
     getCachedSlice,
-    loadSlice,
+    loadSlicesBatch,
+    preparingState,
     comparedEntities,
     toggleComparedEntity,
   } = useIntelligence();
@@ -249,18 +251,22 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
 
   // Auto-load auxiliary slices when entering Planet-by-Planet Explorer or Authority tab
   useEffect(() => {
+    if (preparingState?.active) return;
     if (
       activeDestId !== 'planet-by-planet-explorer' &&
       activeDestId !== 'authority-influence-rankings'
     ) {
       return;
     }
-    if (!getCachedSlice('dispositors', sliceOpts)) void loadSlice('dispositors', false, sliceOpts);
-    if (activeDestId === 'planet-by-planet-explorer') {
-      if (!getCachedSlice('modifications', sliceOpts)) void loadSlice('modifications', false, sliceOpts);
-      if (!getCachedSlice('vargas', sliceOpts)) void loadSlice('vargas', false, sliceOpts);
+    const candidates: ChartIntelligenceSliceKey[] =
+      activeDestId === 'planet-by-planet-explorer'
+        ? ['dispositors', 'modifications', 'vargas']
+        : ['dispositors'];
+    const needed = candidates.filter((sk) => !getCachedSlice(sk, sliceOpts));
+    if (needed.length > 0) {
+      void loadSlicesBatch(needed, sliceOpts);
     }
-  }, [activeDestId, getCachedSlice, loadSlice, sliceOpts]);
+  }, [activeDestId, getCachedSlice, loadSlicesBatch, preparingState?.active, sliceOpts]);
 
   const dispositorsSlice = getCachedSlice('dispositors', sliceOpts)?.data ?? null;
   const modificationsSlice = getCachedSlice('modifications', sliceOpts)?.data ?? null;

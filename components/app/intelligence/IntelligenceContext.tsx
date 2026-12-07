@@ -85,6 +85,41 @@ export interface SliceQueryOptions {
   targetDate?: string;
 }
 
+export interface SnapshotPreparingState {
+  active: boolean;
+  code: string;
+  message: string;
+  retryAfterMs: number;
+  source: 'bootstrap' | 'slice' | 'batch';
+}
+
+const MAX_BATCH_SLICE_KEYS = 6;
+
+function parseSnapshotPendingPayload(
+  status: number,
+  json: unknown,
+  source: 'bootstrap' | 'slice' | 'batch'
+): SnapshotPreparingState | null {
+  const rec = json && typeof json === 'object' ? (json as Record<string, unknown>) : null;
+  if (
+    status === 202 ||
+    rec?.status === 'preparing' ||
+    rec?.code === 'SNAPSHOT_PENDING'
+  ) {
+    return {
+      active: true,
+      code: typeof rec?.code === 'string' ? rec.code : 'SNAPSHOT_PENDING',
+      message:
+        typeof rec?.message === 'string' && rec.message.trim()
+          ? rec.message
+          : 'Chart intelligence snapshot is being prepared.',
+      retryAfterMs: typeof rec?.retryAfterMs === 'number' ? rec.retryAfterMs : 2000,
+      source,
+    };
+  }
+  return null;
+}
+
 function readInitialWorkstationState(): WorkstationState {
   if (typeof window === 'undefined') return DEFAULT_WORKSTATION_STATE;
   try {
@@ -148,6 +183,9 @@ interface IntelligenceContextValue {
   error: string | null;
   profilesError: string | null;
   summaryError: string | null;
+  preparingState: SnapshotPreparingState | null;
+  hasBootstrappedCurrentConfig: boolean;
+  setActiveViewSliceKey: (sliceKey: ChartIntelligenceSliceKey) => void;
   getSliceError: (
     sliceKey: ChartIntelligenceSliceKey,
     options?: SliceQueryOptions
@@ -162,8 +200,13 @@ interface IntelligenceContextValue {
     force?: boolean,
     options?: SliceQueryOptions
   ) => Promise<void>;
+  loadSlicesBatch: (
+    sliceKeys: ChartIntelligenceSliceKey[],
+    options?: SliceQueryOptions & { force?: boolean }
+  ) => Promise<void>;
   retryProfiles: () => Promise<void>;
   retrySummary: () => Promise<void>;
+  checkSnapshotReady: () => Promise<void>;
   retrySlice: (
     sliceKey: ChartIntelligenceSliceKey,
     options?: SliceQueryOptions
@@ -263,8 +306,9 @@ export const IntelligenceProvider: React.FC<{
   initialProfileId?: string;
   initialTargetDate?: string;
   initialHouseFrame?: ChartIntelligenceHouseFrame;
+  initialSliceKey?: ChartIntelligenceSliceKey;
   children: React.ReactNode;
-}> = ({ initialProfileId, initialTargetDate, initialHouseFrame, children }) => {
+}> = ({ initialProfileId, initialTargetDate, initialHouseFrame, initialSliceKey, children }) => {
   const { appUser, isPreviewMode, getAccessToken } = useAuth();
   const canUseLabMode = Boolean(appUser?.is_admin && !isPreviewMode);
 
@@ -283,13 +327,19 @@ export const IntelligenceProvider: React.FC<{
   const [profilesError, setProfilesError] = useState<string | null>(null);
   const [summaryError, setSummaryError] = useState<string | null>(null);
   const [refreshError, setRefreshError] = useState<string | null>(null);
+  const [preparingState, setPreparingState] = useState<SnapshotPreparingState | null>(null);
   const [sliceErrors, setSliceErrors] = useState<Record<string, string | null>>({});
   const [summary, setSummary] = useState<IntelligenceSummaryResponse | null>(null);
+  const [bootstrappedConfigKey, setBootstrappedConfigKey] = useState<string>('');
 
   // Client-side Map cache keyed by `${profileId}:${sliceKey}:${targetDate}:${houseFrame}:${isLabMode}`
   const sliceCacheRef = useRef<Map<string, IntelligenceSliceResponse>>(new Map());
   const [cacheVersion, setCacheVersion] = useState<number>(0);
   const profilesRef = useRef<IntelligenceProfileMeta[]>([]);
+  const activeViewSliceKeyRef = useRef<ChartIntelligenceSliceKey>(initialSliceKey || 'overview');
+  const setActiveViewSliceKey = useCallback((sliceKey: ChartIntelligenceSliceKey) => {
+    activeViewSliceKeyRef.current = sliceKey;
+  }, []);
   const inFlightSummaryRef = useRef<Map<string, Promise<void>>>(new Map());
   const inFlightSliceRef = useRef<Map<string, Promise<void>>>(new Map());
 
@@ -891,30 +941,6 @@ export const IntelligenceProvider: React.FC<{
     setComparedEntitiesState([]);
   }, []);
 
-  // Clear stale summary and profile-local focus when switching profiles.
-  // Saved workspace layout & dynamic bindings remain strictly profile-independent!
-  useEffect(() => {
-    setSummary((prev) => {
-      if (!activeProfileId) return null;
-      if (prev?.profile?.id && prev.profile.id !== activeProfileId) return null;
-      return prev;
-    });
-    setSummaryError(null);
-    setRefreshError(null);
-    if (prevProfileIdRef.current !== activeProfileId) {
-      prevProfileIdRef.current = activeProfileId;
-      setFocusedHouse(null);
-      setFocusedDomain(null);
-    }
-  }, [activeProfileId]);
-
-  // Contextual Inspector state
-  const [activeInspectorRef, setActiveInspectorRef] = useState<string | null>(null);
-  const [inspectorOpen, setInspectorOpen] = useState<boolean>(false);
-  const [inspectorLoading, setInspectorLoading] = useState<boolean>(false);
-  const [inspectorError, setInspectorError] = useState<string | null>(null);
-  const [inspectorData, setInspectorData] = useState<LineageInspectionPayloadClient | null>(null);
-
   const isLabMode = canUseLabMode && isLabModeState;
 
   const setIsLabMode = useCallback(
@@ -927,6 +953,31 @@ export const IntelligenceProvider: React.FC<{
     },
     [canUseLabMode]
   );
+
+  // Clear stale summary, preparing state, and profile-local focus when config/profile changes.
+  // Saved workspace layout & dynamic bindings remain strictly profile-independent!
+  useEffect(() => {
+    setSummary((prev) => {
+      if (!activeProfileId) return null;
+      if (prev?.profile?.id && prev.profile.id !== activeProfileId) return null;
+      return prev;
+    });
+    setSummaryError(null);
+    setRefreshError(null);
+    setPreparingState(null);
+    if (prevProfileIdRef.current !== activeProfileId) {
+      prevProfileIdRef.current = activeProfileId;
+      setFocusedHouse(null);
+      setFocusedDomain(null);
+    }
+  }, [activeProfileId, targetDate, houseFrame, isLabMode]);
+
+  // Contextual Inspector state
+  const [activeInspectorRef, setActiveInspectorRef] = useState<string | null>(null);
+  const [inspectorOpen, setInspectorOpen] = useState<boolean>(false);
+  const [inspectorLoading, setInspectorLoading] = useState<boolean>(false);
+  const [inspectorError, setInspectorError] = useState<string | null>(null);
+  const [inspectorData, setInspectorData] = useState<LineageInspectionPayloadClient | null>(null);
 
   // Sync external initialProfileId / initialTargetDate / initialHouseFrame if provided
   useEffect(() => {
@@ -1001,103 +1052,145 @@ export const IntelligenceProvider: React.FC<{
     void loadProfiles();
   }, [loadProfiles]);
 
-  // 2. Load Summary whenever profile / date / houseFrame / labMode changes
-  const fetchSummary = useCallback(async () => {
-    if (!activeProfileId) return;
-    const currentProfile = profilesRef.current.find((p) => p.id === activeProfileId);
+  const activeConfigKey = activeProfileId
+    ? `${activeProfileId}:${targetDate}:${houseFrame}:${isLabMode}`
+    : '';
+  const hasBootstrappedCurrentConfig = Boolean(
+    activeConfigKey && bootstrappedConfigKey === activeConfigKey
+  );
 
-    if (isPreviewMode && currentProfile) {
-      const previewSummary = getPreviewSummary(currentProfile, targetDate, houseFrame);
-      setSummary(previewSummary);
-      const overviewKey = `${activeProfileId}:overview:${targetDate}:${houseFrame}:${isLabMode}`;
-      sliceCacheRef.current.set(overviewKey, {
-        profileId: activeProfileId,
-        sliceKey: 'overview',
-        houseFrame,
-        targetDateIso: targetDate,
-        laboratoryActive: previewSummary.laboratoryActive,
-        cache: previewSummary.cache,
-        epistemic: {
-          epistemicCategory: 'classical',
-          epistemicLabel: 'Analytical Synthesis',
-          measurementState: 'measured',
-          trustCeiling: 'usable',
-          empiricalStatus: 'not_validated',
-          compositeAuthorized: false,
-          conventionTags: [],
-          caveats: [],
-        },
-        data: previewSummary.overview,
-      });
-      setCacheVersion((v) => v + 1);
-      setSummaryError(null);
-      return;
-    }
+  // 2. Bootstrap Summary + Initial Slice in 1 roundtrip whenever profile / date / houseFrame / labMode changes
+  const fetchBootstrap = useCallback(
+    async (sliceKeyOverride?: ChartIntelligenceSliceKey) => {
+      if (!activeProfileId) return;
+      const currentProfile = profilesRef.current.find((p) => p.id === activeProfileId);
+      const targetSliceKey = sliceKeyOverride || activeViewSliceKeyRef.current || 'overview';
+      const summaryKey = `${activeProfileId}:${targetDate}:${houseFrame}:${isLabMode}`;
 
-    const summaryKey = `${activeProfileId}:${targetDate}:${houseFrame}:${isLabMode}`;
-    const existingFlight = inFlightSummaryRef.current.get(summaryKey);
-    if (existingFlight) return existingFlight;
-
-    const task = (async () => {
-      setLoadingSummary(true);
-      setSummaryError(null);
-      try {
-        const token = await getAccessToken();
-        if (!token) return;
-        const labQuery = isLabMode ? '&labMode=true' : '';
-        const res = await fetch(
-          `/api/intelligence/profiles/${activeProfileId}/summary?targetDateIso=${encodeURIComponent(
-            targetDate
-          )}&houseFrame=${encodeURIComponent(houseFrame)}${labQuery}`,
-          { headers: { Authorization: `Bearer ${token}` } }
-        );
-        const json = await res.json().catch(() => ({}));
-        if (!res.ok) {
-          setSummaryError(json.error || `Unable to load analytical summary (${res.status}).`);
-        } else {
-          const summaryPayload = json as IntelligenceSummaryResponse;
-          setSummary(summaryPayload);
-          if (summaryPayload?.overview) {
-            const overviewKey = `${activeProfileId}:overview:${targetDate}:${houseFrame}:${isLabMode}`;
-            sliceCacheRef.current.set(overviewKey, {
-              profileId: activeProfileId,
-              sliceKey: 'overview',
-              houseFrame,
-              targetDateIso: targetDate,
-              laboratoryActive: summaryPayload.laboratoryActive,
-              cache: summaryPayload.cache,
-              epistemic: {
-                epistemicCategory: 'classical',
-                epistemicLabel: 'Analytical Synthesis',
-                measurementState: 'measured',
-                trustCeiling: 'usable',
-                empiricalStatus: 'not_validated',
-                compositeAuthorized: false,
-                conventionTags: [],
-                caveats: [],
-              },
-              data: summaryPayload.overview,
-            });
-            setCacheVersion((v) => v + 1);
-          }
-          setSummaryError(null);
+      if (isPreviewMode && currentProfile) {
+        const previewSummary = getPreviewSummary(currentProfile, targetDate, houseFrame);
+        setSummary(previewSummary);
+        const overviewKey = `${activeProfileId}:overview:${targetDate}:${houseFrame}:${isLabMode}`;
+        sliceCacheRef.current.set(overviewKey, {
+          profileId: activeProfileId,
+          sliceKey: 'overview',
+          houseFrame,
+          targetDateIso: targetDate,
+          laboratoryActive: previewSummary.laboratoryActive,
+          cache: previewSummary.cache,
+          epistemic: {
+            epistemicCategory: 'classical',
+            epistemicLabel: 'Analytical Synthesis',
+            measurementState: 'measured',
+            trustCeiling: 'usable',
+            empiricalStatus: 'not_validated',
+            compositeAuthorized: false,
+            conventionTags: [],
+            caveats: [],
+          },
+          data: previewSummary.overview,
+        });
+        if (targetSliceKey !== 'overview') {
+          const sliceKeyCache = `${activeProfileId}:${targetSliceKey}:${targetDate}:${houseFrame}:${isLabMode}`;
+          sliceCacheRef.current.set(
+            sliceKeyCache,
+            getPreviewSlice(currentProfile, targetSliceKey, houseFrame, targetDate)
+          );
         }
-      } catch {
-        setSummaryError('Network error loading analytical summary.');
-      } finally {
-        setLoadingSummary(false);
+        setPreparingState(null);
+        setSummaryError(null);
+        setBootstrappedConfigKey(summaryKey);
+        setCacheVersion((v) => v + 1);
+        return;
       }
-    })().finally(() => {
-      inFlightSummaryRef.current.delete(summaryKey);
-    });
 
-    inFlightSummaryRef.current.set(summaryKey, task);
-    return task;
-  }, [activeProfileId, getAccessToken, houseFrame, isLabMode, isPreviewMode, targetDate]);
+      const existingFlight = inFlightSummaryRef.current.get(summaryKey);
+      if (existingFlight) return existingFlight;
+
+      const task = (async () => {
+        setLoadingSummary(true);
+        setSummaryError(null);
+        try {
+          const token = await getAccessToken();
+          if (!token) return;
+          const labQuery = isLabMode ? '&labMode=true' : '';
+          const res = await fetch(
+            `/api/intelligence/profiles/${activeProfileId}/bootstrap?sliceKey=${encodeURIComponent(
+              targetSliceKey
+            )}&targetDateIso=${encodeURIComponent(
+              targetDate
+            )}&houseFrame=${encodeURIComponent(houseFrame)}${labQuery}`,
+            { headers: { Authorization: `Bearer ${token}` } }
+          );
+          const json = await res.json().catch(() => ({}));
+          const pending = parseSnapshotPendingPayload(res.status, json, 'bootstrap');
+          if (pending) {
+            setPreparingState(pending);
+            setSummaryError(null);
+            return;
+          }
+          if (!res.ok) {
+            setSummaryError(json.error || `Unable to load analytical summary (${res.status}).`);
+          } else {
+            const bootstrapPayload = json as IntelligenceSummaryResponse & {
+              initialSlice?: IntelligenceSliceResponse | null;
+            };
+            setPreparingState(null);
+            setSummary(bootstrapPayload);
+            if (bootstrapPayload?.overview) {
+              const overviewKey = `${activeProfileId}:overview:${targetDate}:${houseFrame}:${isLabMode}`;
+              const overviewEpistemic =
+                bootstrapPayload.initialSlice?.sliceKey === 'overview' &&
+                bootstrapPayload.initialSlice.epistemic
+                  ? bootstrapPayload.initialSlice.epistemic
+                  : {
+                      epistemicCategory: 'classical' as const,
+                      epistemicLabel: 'Analytical Synthesis',
+                      measurementState: 'measured' as const,
+                      trustCeiling: 'usable' as const,
+                      empiricalStatus: 'not_validated' as const,
+                      compositeAuthorized: false as const,
+                      conventionTags: [],
+                      caveats: [],
+                    };
+              sliceCacheRef.current.set(overviewKey, {
+                profileId: activeProfileId,
+                sliceKey: 'overview',
+                houseFrame,
+                targetDateIso: targetDate,
+                laboratoryActive: bootstrapPayload.laboratoryActive,
+                cache: bootstrapPayload.cache,
+                epistemic: overviewEpistemic,
+                data: bootstrapPayload.overview,
+              });
+            }
+            if (bootstrapPayload?.initialSlice?.sliceKey) {
+              const initialKey = `${activeProfileId}:${bootstrapPayload.initialSlice.sliceKey}:${targetDate}:${houseFrame}:${isLabMode}`;
+              sliceCacheRef.current.set(initialKey, bootstrapPayload.initialSlice);
+              setSliceErrors((prev) => ({ ...prev, [initialKey]: null }));
+            }
+            setBootstrappedConfigKey(summaryKey);
+            setCacheVersion((v) => v + 1);
+            setSummaryError(null);
+          }
+        } catch {
+          setSummaryError('Network error loading analytical summary.');
+        } finally {
+          setLoadingSummary(false);
+        }
+      })().finally(() => {
+        inFlightSummaryRef.current.delete(summaryKey);
+      });
+
+      inFlightSummaryRef.current.set(summaryKey, task);
+      return task;
+    },
+    [activeProfileId, getAccessToken, houseFrame, isLabMode, isPreviewMode, targetDate]
+  );
 
   useEffect(() => {
-    void fetchSummary();
-  }, [fetchSummary]);
+    void fetchBootstrap();
+  }, [fetchBootstrap]);
 
   const makeCacheKey = useCallback(
     (sliceKey: ChartIntelligenceSliceKey, options?: SliceQueryOptions) => {
@@ -1176,12 +1269,19 @@ export const IntelligenceProvider: React.FC<{
             { headers: { Authorization: `Bearer ${token}` } }
           );
           const json = await res.json().catch(() => ({}));
+          const pending = parseSnapshotPendingPayload(res.status, json, 'slice');
+          if (pending) {
+            setPreparingState(pending);
+            setSliceErrors((prev) => ({ ...prev, [key]: null }));
+            return;
+          }
           if (!res.ok) {
             setSliceErrors((prev) => ({
               ...prev,
               [key]: json.error || `Unable to load ${sliceKey} analytical slice (${res.status}).`,
             }));
           } else {
+            setPreparingState(null);
             sliceCacheRef.current.set(key, json as IntelligenceSliceResponse);
             setCacheVersion((v) => v + 1);
             setSliceErrors((prev) => ({ ...prev, [key]: null }));
@@ -1201,13 +1301,170 @@ export const IntelligenceProvider: React.FC<{
     [activeProfileId, getAccessToken, houseFrame, isLabMode, isPreviewMode, makeCacheKey, targetDate]
   );
 
+  const loadSlicesBatch = useCallback(
+    async (
+      sliceKeys: ChartIntelligenceSliceKey[],
+      options?: SliceQueryOptions & { force?: boolean }
+    ) => {
+      if (!activeProfileId || sliceKeys.length === 0) return;
+      const effDate = options?.targetDate || targetDate;
+      const effFrame = options?.houseFrame || houseFrame;
+      const force = Boolean(options?.force);
+
+      const deduped: ChartIntelligenceSliceKey[] = [];
+      const seen = new Set<ChartIntelligenceSliceKey>();
+      for (const sk of sliceKeys) {
+        if (!seen.has(sk)) {
+          seen.add(sk);
+          deduped.push(sk);
+        }
+      }
+
+      const inFlightToAwait: Promise<void>[] = [];
+      const missingKeys: ChartIntelligenceSliceKey[] = [];
+      for (const sk of deduped) {
+        const key = makeCacheKey(sk, { targetDate: effDate, houseFrame: effFrame });
+        if (force) {
+          sliceCacheRef.current.delete(key);
+        } else if (sliceCacheRef.current.has(key)) {
+          continue;
+        }
+        const existing = inFlightSliceRef.current.get(key);
+        if (existing) {
+          inFlightToAwait.push(existing);
+          continue;
+        }
+        missingKeys.push(sk);
+      }
+
+      if (force) {
+        setCacheVersion((v) => v + 1);
+      }
+
+      if (missingKeys.length === 0) {
+        if (inFlightToAwait.length > 0) {
+          await Promise.all(inFlightToAwait);
+        }
+        return;
+      }
+
+      const currentProfile = profilesRef.current.find((p) => p.id === activeProfileId);
+      if (isPreviewMode && currentProfile) {
+        const clearedErrors: Record<string, string | null> = {};
+        for (const sk of missingKeys) {
+          const key = makeCacheKey(sk, { targetDate: effDate, houseFrame: effFrame });
+          sliceCacheRef.current.set(key, getPreviewSlice(currentProfile, sk, effFrame, effDate));
+          clearedErrors[key] = null;
+        }
+        setSliceErrors((prev) => ({ ...prev, ...clearedErrors }));
+        setCacheVersion((v) => v + 1);
+        if (inFlightToAwait.length > 0) {
+          await Promise.all(inFlightToAwait);
+        }
+        return;
+      }
+
+      const chunks: ChartIntelligenceSliceKey[][] = [];
+      for (let i = 0; i < missingKeys.length; i += MAX_BATCH_SLICE_KEYS) {
+        chunks.push(missingKeys.slice(i, i + MAX_BATCH_SLICE_KEYS));
+      }
+
+      const chunkTasks = chunks.map((chunk) => {
+        const chunkKeys = chunk.map((sk) =>
+          makeCacheKey(sk, { targetDate: effDate, houseFrame: effFrame })
+        );
+        const clearedErrors: Record<string, string | null> = {};
+        for (const k of chunkKeys) clearedErrors[k] = null;
+        setSliceErrors((prev) => ({ ...prev, ...clearedErrors }));
+
+        const task = (async () => {
+          setLoadingSlice(true);
+          try {
+            const token = await getAccessToken();
+            if (!token) return;
+            const res = await fetch(
+              `/api/intelligence/profiles/${activeProfileId}/slices/batch`,
+              {
+                method: 'POST',
+                headers: {
+                  'Content-Type': 'application/json',
+                  Authorization: `Bearer ${token}`,
+                },
+                body: JSON.stringify({
+                  slices: chunk,
+                  houseFrame: effFrame,
+                  targetDateIso: effDate,
+                  labMode: isLabMode,
+                }),
+              }
+            );
+            const json = await res.json().catch(() => ({}));
+            const pending = parseSnapshotPendingPayload(res.status, json, 'batch');
+            if (pending) {
+              setPreparingState(pending);
+              return;
+            }
+            if (!res.ok) {
+              const errMsg =
+                json.error || `Unable to load analytical slices (${res.status}).`;
+              const errPatch: Record<string, string | null> = {};
+              for (const k of chunkKeys) errPatch[k] = errMsg;
+              setSliceErrors((prev) => ({ ...prev, ...errPatch }));
+              return;
+            }
+            setPreparingState(null);
+            const results = (json.results || {}) as Record<string, IntelligenceSliceResponse>;
+            const successPatch: Record<string, string | null> = {};
+            for (const sk of chunk) {
+              const k = makeCacheKey(sk, { targetDate: effDate, houseFrame: effFrame });
+              if (results[sk]) {
+                sliceCacheRef.current.set(k, results[sk]);
+                successPatch[k] = null;
+              }
+            }
+            setSliceErrors((prev) => ({ ...prev, ...successPatch }));
+            setCacheVersion((v) => v + 1);
+          } catch {
+            const errPatch: Record<string, string | null> = {};
+            for (const k of chunkKeys) {
+              errPatch[k] = 'Network error loading analytical views.';
+            }
+            setSliceErrors((prev) => ({ ...prev, ...errPatch }));
+          } finally {
+            setLoadingSlice(false);
+          }
+        })().finally(() => {
+          for (const k of chunkKeys) {
+            inFlightSliceRef.current.delete(k);
+          }
+        });
+
+        for (const k of chunkKeys) {
+          inFlightSliceRef.current.set(k, task);
+        }
+        return task;
+      });
+
+      await Promise.all([...inFlightToAwait, ...chunkTasks]);
+    },
+    [activeProfileId, getAccessToken, houseFrame, isLabMode, isPreviewMode, makeCacheKey, targetDate]
+  );
+
   const retryProfiles = useCallback(async () => {
     await loadProfiles();
   }, [loadProfiles]);
 
   const retrySummary = useCallback(async () => {
-    await fetchSummary();
-  }, [fetchSummary]);
+    await fetchBootstrap();
+  }, [fetchBootstrap]);
+
+  const checkSnapshotReady = useCallback(async () => {
+    setPreparingState(null);
+    setSummaryError(null);
+    if (!hasBootstrappedCurrentConfig) {
+      await fetchBootstrap();
+    }
+  }, [fetchBootstrap, hasBootstrappedCurrentConfig]);
 
   const retrySlice = useCallback(
     async (sliceKey: ChartIntelligenceSliceKey, options?: SliceQueryOptions) => {
@@ -1244,9 +1501,13 @@ export const IntelligenceProvider: React.FC<{
         chartCacheRef.current.delete(activeProfileId);
         setSliceErrors({});
         setChartJsonErrors((prev) => ({ ...prev, [activeProfileId]: null }));
+        setPreparingState(null);
         setCacheVersion((v) => v + 1);
         setChartCacheVersion((v) => v + 1);
         setSummary(json as IntelligenceSummaryResponse);
+        if (activeConfigKey) {
+          setBootstrappedConfigKey(activeConfigKey);
+        }
         setSummaryError(null);
         setRefreshError(null);
       } else {
@@ -1257,7 +1518,7 @@ export const IntelligenceProvider: React.FC<{
     } finally {
       setRefreshing(false);
     }
-  }, [activeProfileId, getAccessToken, isLabMode, isPreviewMode, targetDate]);
+  }, [activeConfigKey, activeProfileId, getAccessToken, isLabMode, isPreviewMode, targetDate]);
 
   const loadChartJson = useCallback(
     async (force = false) => {
@@ -1623,12 +1884,17 @@ export const IntelligenceProvider: React.FC<{
       error: combinedError,
       profilesError,
       summaryError,
+      preparingState,
+      hasBootstrappedCurrentConfig,
+      setActiveViewSliceKey,
       getSliceError,
       summary,
       getCachedSlice,
       loadSlice,
+      loadSlicesBatch,
       retryProfiles,
       retrySummary,
+      checkSnapshotReady,
       retrySlice,
       refreshSnapshot,
       activeInspectorRef,
@@ -1709,12 +1975,17 @@ export const IntelligenceProvider: React.FC<{
       combinedError,
       profilesError,
       summaryError,
+      preparingState,
+      hasBootstrappedCurrentConfig,
+      setActiveViewSliceKey,
       getSliceError,
       summary,
       getCachedSlice,
       loadSlice,
+      loadSlicesBatch,
       retryProfiles,
       retrySummary,
+      checkSnapshotReady,
       retrySlice,
       refreshSnapshot,
       activeInspectorRef,

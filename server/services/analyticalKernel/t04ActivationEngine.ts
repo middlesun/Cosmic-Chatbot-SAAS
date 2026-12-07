@@ -19,7 +19,7 @@
 
 import type { AnalyticalKernelK01ToK07Bundle } from './k05k07Pipeline';
 import { K08_DOMAIN_IDS, type K08CompleteDeliverabilityResult, type K08DomainId } from './k08Types';
-import { sha256Hex } from './lineage';
+import { fastIdHex } from './lineage';
 import { assertRegisteredR01Rule } from './r01QualificationRegistry';
 import { getR03InteractionRule } from './r03InteractionRegistry';
 import { assertRegisteredR05Rule } from './r05DeliverabilityRegistry';
@@ -128,7 +128,7 @@ export function evaluateQualificationExpression(
 }
 
 function stableId(prefix: string, ...parts: Array<string | number | null | undefined>): string {
-  return `${prefix}_${sha256Hex(parts.map((p) => String(p ?? '')).join('|')).slice(0, 20)}`;
+  return `${prefix}_${fastIdHex(parts.map((p) => String(p ?? '')).join('|')).slice(0, 20)}`;
 }
 
 function resolveDomainHint(targetFunctionRef: string): K08DomainId {

@@ -8,7 +8,7 @@
  * qualified projections) and §21 (collective planetary cores via Tarjan SCC without recursive amplification).
  */
 
-import { sha256Hex } from './lineage';
+import { fastIdHex } from './lineage';
 import { evaluateRuleMathModel } from './ruleRegistry';
 import type { K04RelationalIntelligenceResult } from './k03k04Pipeline';
 import type { NigRelationshipEdge, NigRelationshipFamily } from './k04Types';
@@ -342,7 +342,7 @@ export function buildCollectivePlanetaryCores(
       );
 
     cores.push({
-      coreId: `core_${sha256Hex(scc.members.join('|')).slice(0, 12)}`,
+      coreId: `core_${fastIdHex(scc.members.join('|')).slice(0, 12)}`,
       sccId: scc.sccId,
       coreType: scc.members.length === 2 ? 'mutual_exchange' : 'circular_dispositor_chain',
       memberEntities: [...scc.members],

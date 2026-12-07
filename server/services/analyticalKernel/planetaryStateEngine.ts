@@ -16,7 +16,7 @@
 import {
   createEvidenceImpactContract,
   EvidenceValidationError,
-  sha256Hex,
+  fastIdHex,
 } from './lineage';
 import {
   assertRegisteredRule,
@@ -216,7 +216,7 @@ function buildOverlapMetadataIndex(
       }
     }
     component.sort();
-    const groupId = `ovg_${sha256Hex(component.join('|')).slice(0, 16)}`;
+    const groupId = `ovg_${fastIdHex(component.join('|')).slice(0, 16)}`;
     for (const id of component) {
       groupIdByEvidence.set(id, groupId);
     }
@@ -470,7 +470,7 @@ export function evaluateK02PlanetaryStates(
     }): RuleExecutionRecord => {
       const execKey = `${params.rule.ruleId}@${params.rule.version}:${subject}:${params.status}:${params.sourceEvidenceIds.join(',')}`;
       const rec: RuleExecutionRecord = {
-        executionId: `rex_${sha256Hex(execKey).slice(0, 20)}`,
+        executionId: `rex_${fastIdHex(execKey).slice(0, 20)}`,
         ruleId: params.rule.ruleId,
         ruleVersion: params.rule.version,
         subject,
@@ -1947,7 +1947,7 @@ export function evaluateK02PlanetaryStates(
     const conflictRule = assertRegisteredRule('K02_OVERLAY_CONFLICT_DETECTION');
     const conflicts: ConflictOverlayItem[] = [];
     const addConflict = (item: Omit<ConflictOverlayItem, 'conflictId' | 'ruleId'>) => {
-      const cid = `conf_${sha256Hex(`${subject}:${item.conflictType}:${item.evidenceIds.join(',')}`).slice(0, 16)}`;
+      const cid = `conf_${fastIdHex(`${subject}:${item.conflictType}:${item.evidenceIds.join(',')}`).slice(0, 16)}`;
       conflicts.push({
         conflictId: cid,
         ruleId: conflictRule.ruleId,
@@ -2108,7 +2108,7 @@ export function evaluateK02PlanetaryStates(
     const modRule = assertRegisteredRule('K02_OVERLAY_MODIFICATION_CATALOG');
     const modifiers: ModificationOverlayItem[] = [];
     const addModifier = (item: Omit<ModificationOverlayItem, 'modifierId' | 'ruleId' | 'evidenceIds' | 'pendingResolutionBy'>) => {
-      const mid = `mod_${sha256Hex(`${subject}:${item.modifierType}:${item.sourceEvidenceIds.join(',')}`).slice(0, 16)}`;
+      const mid = `mod_${fastIdHex(`${subject}:${item.modifierType}:${item.sourceEvidenceIds.join(',')}`).slice(0, 16)}`;
       modifiers.push({
         modifierId: mid,
         ruleId: modRule.ruleId,

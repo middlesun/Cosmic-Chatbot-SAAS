@@ -131,6 +131,20 @@ export interface DailyTransitsPayload {
   westernPlanets?: WesternPlanetPosition[];
 }
 
+const DAILY_TRANSITS_CLIENT_CACHE_TTL_MS = 5 * 60 * 1000;
+
+interface CachedDailyTransitsEntry {
+  data: DailyTransitsPayload | null;
+  expiresAt: number;
+}
+
+const dailyTransitsClientCache = new Map<string, CachedDailyTransitsEntry>();
+const inFlightDailyTransitsRequests = new Map<string, Promise<DailyTransitsPayload | null>>();
+
+function getTodayUtcDateKey(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
 export interface CompiledChartJson {
   meta: {
     name: string;
@@ -596,22 +610,63 @@ const ChartViewer: React.FC<ChartViewerProps> = ({
   };
 
   useEffect(() => {
+    const utcDateKey = getTodayUtcDateKey();
     if (propTransits) {
       setLiveTransits(propTransits);
+      const expiresAt = Date.now() + DAILY_TRANSITS_CLIENT_CACHE_TTL_MS;
+      dailyTransitsClientCache.set(utcDateKey, { data: propTransits, expiresAt });
+      if (propTransits.transitDate) {
+        dailyTransitsClientCache.set(propTransits.transitDate, { data: propTransits, expiresAt });
+      }
       return;
     }
     if (isPreviewMode) return;
+
+    const cached = dailyTransitsClientCache.get(utcDateKey);
+    if (cached && Date.now() < cached.expiresAt) {
+      if (cached.data) {
+        setLiveTransits(cached.data);
+      }
+      return;
+    }
+
     let active = true;
     (async () => {
       try {
-        const token = await getAccessToken();
-        if (!token || !active) return;
-        const res = await fetch('/api/transits/today', {
-          headers: { Authorization: `Bearer ${token}` },
-        });
-        if (res.ok && active) {
-          const data = await res.json();
-          setLiveTransits(data);
+        let pending = inFlightDailyTransitsRequests.get(utcDateKey);
+        if (!pending) {
+          pending = (async () => {
+            try {
+              const token = await getAccessToken();
+              if (!token) return null;
+              const res = await fetch('/api/transits/today', {
+                headers: { Authorization: `Bearer ${token}` },
+              });
+              if (!res.ok) {
+                dailyTransitsClientCache.set(utcDateKey, {
+                  data: null,
+                  expiresAt: Date.now() + DAILY_TRANSITS_CLIENT_CACHE_TTL_MS,
+                });
+                return null;
+              }
+              const data = (await res.json()) as DailyTransitsPayload;
+              dailyTransitsClientCache.set(utcDateKey, {
+                data,
+                expiresAt: Date.now() + DAILY_TRANSITS_CLIENT_CACHE_TTL_MS,
+              });
+              return data;
+            } catch {
+              return null;
+            } finally {
+              inFlightDailyTransitsRequests.delete(utcDateKey);
+            }
+          })();
+          inFlightDailyTransitsRequests.set(utcDateKey, pending);
+        }
+
+        const resolved = await pending;
+        if (resolved && active) {
+          setLiveTransits(resolved);
         }
       } catch {
         // Silent fallback if transits temporarily unavailable

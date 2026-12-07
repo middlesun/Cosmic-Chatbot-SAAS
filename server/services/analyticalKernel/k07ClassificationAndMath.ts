@@ -13,7 +13,7 @@
  *  - Root-vs-dependent conflict dependency linking (`CDG` edges without inflating evidence counts)
  */
 
-import { sha256Hex } from './lineage';
+import { fastIdHex } from './lineage';
 import { evaluateRuleMathModel } from './ruleRegistry';
 import {
   buildPackage05RecordId,
@@ -348,7 +348,7 @@ export function detectAndClassifyK07Conflicts(
 
   for (const c of sortedCandidates) {
     const natural = `${k01.sourceChart.inputFingerprint}|${c.primaryConflictFamily}|${c.propositionRef}|${c.candidateKey}`;
-    const conflictId = `cir_${sha256Hex(natural).slice(0, 24)}`;
+    const conflictId = `cir_${fastIdHex(natural).slice(0, 24)}`;
     conflictIdByCandidateKey.set(c.candidateKey, conflictId);
     if (c.rootGroupKey && !conflictIdByRootKey.has(c.rootGroupKey)) {
       conflictIdByRootKey.set(c.rootGroupKey, conflictId);
@@ -407,7 +407,7 @@ export function detectAndClassifyK07Conflicts(
         rootIdByDependentId.set(childId, rootList);
 
         conflictDependencyLinks.push({
-          linkId: `cdg_${sha256Hex(`${parentId}->${childId}`).slice(0, 20)}`,
+          linkId: `cdg_${fastIdHex(`${parentId}->${childId}`).slice(0, 20)}`,
           rootConflictId: parentId,
           dependentConflictId: childId,
           propagationMechanism: c.propagationMechanism ?? 'structural_or_dependency_propagation',

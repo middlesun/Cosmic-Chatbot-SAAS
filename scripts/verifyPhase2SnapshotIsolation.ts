@@ -121,7 +121,7 @@ function createSimulatedSupabaseClient(db: SimulatedDb) {
             natal_cache_identity_hash: row.natal_cache_identity_hash,
             engine_bundle_version: row.engine_bundle_version,
             dataset_provenance_json: row.dataset_provenance_json,
-            lineage_entry: idx[entityRef] ?? null,
+            lineage_entry: '__codec' in idx ? idx : idx[entityRef] ?? null,
             updated_at: row.updated_at,
           },
         ];

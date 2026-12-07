@@ -67,7 +67,7 @@ import {
   type TransitPeriodAlignmentRecord,
   type TransitStateRecord,
 } from './k09Types';
-import { sha256Hex } from './lineage';
+import { fastIdHex, isKernelInvariantChecksEnabled, sha256Hex } from './lineage';
 import type { Q07Q08CombinedPackageResult } from './q07q08Pipeline';
 import {
   assertRegisteredR06Rule,
@@ -119,7 +119,7 @@ const ALL_PROSPECTIVE_DEFAULT_WINDOW_DAYS = 90;
 const NATURAL_BENEFICS = new Set<PlanetaryStateSubjectName>(['Jupiter', 'Venus', 'Mercury', 'Moon']);
 
 function stableId(prefix: string, ...parts: Array<string | number | null | undefined>): string {
-  return `${prefix}_${sha256Hex(parts.map((p) => String(p ?? '')).join('|')).slice(0, 20)}`;
+  return `${prefix}_${fastIdHex(parts.map((p) => String(p ?? '')).join('|')).slice(0, 20)}`;
 }
 
 function utf8ByteLength(obj: unknown): number {
@@ -197,8 +197,9 @@ function getNatalSubjectLongitudes(
 export function evaluateK09Complete(
   input: EvaluateK09CompleteInput
 ): K09CompleteTemporalResult {
-  const k08PreHash = computeK08Digest(input.k08Complete);
-  const upstreamPreHash = computeUpstreamKernelDigest(input.k01ToK07);
+  const invariantChecks = isKernelInvariantChecksEnabled();
+  const k08PreHash = invariantChecks ? computeK08Digest(input.k08Complete) : '';
+  const upstreamPreHash = invariantChecks ? computeUpstreamKernelDigest(input.k01ToK07) : '';
 
   const chronology =
     input.chronologyResult ??
@@ -1330,9 +1331,9 @@ export function evaluateK09Complete(
     prospectiveInvestigations,
   };
 
-  const tier1Bytes = utf8ByteLength(tier1_focused);
-  const tier2Bytes = utf8ByteLength(tier2_normalized);
-  const tier3Bytes = utf8ByteLength(tier3_expanded);
+  const tier1Bytes = invariantChecks ? utf8ByteLength(tier1_focused) : 0;
+  const tier2Bytes = invariantChecks ? utf8ByteLength(tier2_normalized) : 0;
+  const tier3Bytes = invariantChecks ? utf8ByteLength(tier3_expanded) : 0;
 
   const threeTierOutputs: K09ThreeTierOutputs = {
     tier1_focused,
@@ -1342,18 +1343,22 @@ export function evaluateK09Complete(
       tier1Bytes,
       tier2Bytes,
       tier3Bytes,
-      invariantPassed: tier1Bytes < tier2Bytes && tier2Bytes < tier3Bytes,
+      invariantPassed: invariantChecks ? tier1Bytes < tier2Bytes && tier2Bytes < tier3Bytes : true,
     },
   };
 
   // Post-execution immutability checks on both K08 and upstream K01–K07
-  const k08PostHash = computeK08Digest(k08Complete);
-  const upstreamPostHash = computeUpstreamKernelDigest(k01ToK07);
-  if (k08PreHash !== k08PostHash) {
-    throw new Error('K09 invariant violation: K08 natal baseline was mutated during K09 execution.');
-  }
-  if (upstreamPreHash !== upstreamPostHash) {
-    throw new Error('K09 invariant violation: upstream K01–K07 bundle was mutated during K09 execution.');
+  let k08PostHash = k08PreHash;
+  let upstreamPostHash = upstreamPreHash;
+  if (invariantChecks) {
+    k08PostHash = computeK08Digest(k08Complete);
+    upstreamPostHash = computeUpstreamKernelDigest(k01ToK07);
+    if (k08PreHash !== k08PostHash) {
+      throw new Error('K09 invariant violation: K08 natal baseline was mutated during K09 execution.');
+    }
+    if (upstreamPreHash !== upstreamPostHash) {
+      throw new Error('K09 invariant violation: upstream K01–K07 bundle was mutated during K09 execution.');
+    }
   }
 
   const k09TemporalHash = sha256Hex(

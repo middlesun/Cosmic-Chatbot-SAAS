@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { MessageSquare, X } from 'lucide-react';
+import { Clock, MessageSquare, RefreshCw, X } from 'lucide-react';
 import type { VedicTabId } from '../ChartViewer';
 import BirthChartFullView from './BirthChartFullView';
 import ContextualAnalyticalInspector from './ContextualAnalyticalInspector';
@@ -87,12 +87,17 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
     error,
     profilesError,
     summaryError,
+    preparingState,
+    hasBootstrappedCurrentConfig,
+    setActiveViewSliceKey,
     getSliceError,
     summary,
     getCachedSlice,
     loadSlice,
+    loadSlicesBatch,
     retryProfiles,
     retrySummary,
+    checkSnapshotReady,
     retrySlice,
     activeInspectorRef,
     inspectorOpen,
@@ -209,19 +214,29 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
   const rawTabParam = searchParams.get('tab');
   const activeBirthChartTab: VedicTabId = isValidVedicTab(rawTabParam) ? rawTabParam : 'chart';
 
-  // Trigger slice fetch for standard single-view mode (overview is served by fetchSummary; birth-chart loads chart_json directly)
+  useEffect(() => {
+    const nextSliceKey: ChartIntelligenceSliceKey =
+      isWorkstationMode || isBirthChartView ? 'overview' : activeView.sliceKey;
+    setActiveViewSliceKey(nextSliceKey);
+  }, [activeView.sliceKey, isBirthChartView, isWorkstationMode, setActiveViewSliceKey]);
+
+  // Trigger slice fetch for standard single-view mode once initial bootstrap for current config completes
   useEffect(() => {
     if (!activeProfileId || isWorkstationMode) return;
     if (isBirthChartView || activeView.sliceKey === 'overview') return;
+    if (preparingState?.active) return;
+    if (!hasBootstrappedCurrentConfig) return;
     void loadSlice(activeView.sliceKey);
   }, [
     activeProfileId,
     activeView.sliceKey,
+    hasBootstrappedCurrentConfig,
     houseFrame,
     isBirthChartView,
     isLabMode,
     isWorkstationMode,
     loadSlice,
+    preparingState?.active,
     targetDate,
   ]);
 
@@ -280,6 +295,21 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
         ) {
           addReq(resolvedView.sliceKey, effFrame, effDate);
         }
+        if (resolvedView.sliceKey === 'houses') {
+          addReq('planets', effFrame, effDate);
+          addReq('modifications', effFrame, effDate);
+          addReq('domains', effFrame, effDate);
+          addReq('structural', effFrame, effDate);
+        } else if (
+          resolvedView.id === 'planet-by-planet-explorer' ||
+          resolvedView.id === 'authority-influence-rankings'
+        ) {
+          addReq('dispositors', effFrame, effDate);
+          if (resolvedView.id === 'planet-by-planet-explorer') {
+            addReq('modifications', effFrame, effDate);
+            addReq('vargas', effFrame, effDate);
+          }
+        }
       }
     }
     return Array.from(reqMap.entries())
@@ -293,14 +323,52 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
 
   useEffect(() => {
     if (!activeProfileId || !isWorkstationMode || neededWorkstationSliceRequests.length === 0) return;
+    if (preparingState?.active) return;
+
+    const missingByGroup = new Map<
+      string,
+      {
+        houseFrame: ChartIntelligenceHouseFrame;
+        targetDate: string;
+        sliceKeys: ChartIntelligenceSliceKey[];
+      }
+    >();
+
     for (const req of neededWorkstationSliceRequests) {
-      void loadSlice(req.sliceKey, false, {
-        houseFrame: req.houseFrame,
-        targetDate: req.targetDate,
+      const opts = { houseFrame: req.houseFrame, targetDate: req.targetDate };
+      if (getCachedSlice(req.sliceKey, opts)) continue;
+      const groupKey = `${req.houseFrame}::${req.targetDate}`;
+      let group = missingByGroup.get(groupKey);
+      if (!group) {
+        group = {
+          houseFrame: req.houseFrame,
+          targetDate: req.targetDate,
+          sliceKeys: [],
+        };
+        missingByGroup.set(groupKey, group);
+      }
+      if (!group.sliceKeys.includes(req.sliceKey)) {
+        group.sliceKeys.push(req.sliceKey);
+      }
+    }
+
+    for (const group of missingByGroup.values()) {
+      void loadSlicesBatch(group.sliceKeys, {
+        houseFrame: group.houseFrame,
+        targetDate: group.targetDate,
       });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeProfileId, houseFrame, isLabMode, isWorkstationMode, loadSlice, neededSlicesKey, targetDate]);
+  }, [
+    activeProfileId,
+    houseFrame,
+    isLabMode,
+    isWorkstationMode,
+    loadSlicesBatch,
+    neededSlicesKey,
+    preparingState?.active,
+    targetDate,
+  ]);
 
   const handleNavigateView = useCallback(
     (nextPillar: ChartIntelligencePillarId, nextView: ChartIntelligenceViewId) => {
@@ -473,7 +541,11 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
     activeSlice?.data ||
     (activeView.sliceKey === 'overview' && hasMatchingOverview && summary ? summary.overview : {});
 
-  const isLoadingView = isWorkstationMode
+  const isPreparingSnapshot = Boolean(preparingState?.active);
+
+  const isLoadingView = isPreparingSnapshot
+    ? false
+    : isWorkstationMode
     ? loadingProfiles || (!hasMatchingOverview && loadingSummary)
     : isBirthChartView
     ? loadingProfiles
@@ -481,7 +553,9 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
       (!activeSlice && (loadingSlice || (activeView.sliceKey === 'overview' && loadingSummary)));
 
   const activeSliceError = getSliceError(activeView.sliceKey);
-  const viewFatalError = isWorkstationMode
+  const viewFatalError = isPreparingSnapshot
+    ? profilesError
+    : isWorkstationMode
     ? profilesError || (!hasMatchingOverview ? summaryError : null)
     : isBirthChartView
     ? profilesError
@@ -494,7 +568,7 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
         ? activeSliceError
         : null);
 
-  const bannerError = !viewFatalError ? error : null;
+  const bannerError = !viewFatalError && !isPreparingSnapshot ? error : null;
 
   const handleRetryActiveView = useCallback(() => {
     if (profilesError) {
@@ -698,6 +772,51 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
                 </div>
               );
             }
+              if (preparingState?.active) {
+                return (
+                  <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-4 space-y-2.5">
+                    <div className="flex items-center gap-2 text-[#3D3830]">
+                      <Clock className="h-4 w-4 text-[#B8965A]" />
+                      <p className="text-xs font-semibold">Preparing Chart Intelligence</p>
+                    </div>
+                    <p className="text-[11px] text-[#5C5449] leading-relaxed">
+                      {preparingState.message}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => void checkSnapshotReady()}
+                      className="rounded-lg bg-[#4A453D] px-3 py-1.5 text-[11px] font-semibold text-[#FAF7F2] hover:bg-[#38342E] cursor-pointer"
+                    >
+                      Check again
+                    </button>
+                  </div>
+                );
+              }
+              return (
+                <div className="space-y-3 py-4">
+                  <div className="h-24 animate-pulse rounded-2xl bg-[#EBE5DA]/80" />
+                  <div className="h-16 animate-pulse rounded-2xl bg-[#EBE5DA]/60" />
+                </div>
+              );
+            }
+            return (
+              <IntelligenceViewRenderer
+                viewId={resolvedView.rendererViewId}
+                destination={resolvedView}
+                sliceKey="overview"
+                data={overriddenOverview.data}
+                epistemic={overriddenOverview.epistemic}
+                bridge={activeBridge}
+                houseFrame={effFrame}
+                isLabMode={effectiveLabMode}
+                panelContext={panelContext}
+                onInspectEntity={openInspector}
+                onNavigateView={onPanelNavigate}
+              />
+            );
+          }
+
+          if (!hasMatchingOverview || !summary) {
             return (
               <div className="space-y-3 py-4">
                 <div className="h-24 animate-pulse rounded-2xl bg-[#EBE5DA]/80" />
@@ -710,8 +829,8 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
               viewId={resolvedView.rendererViewId}
               destination={resolvedView}
               sliceKey="overview"
-              data={overriddenOverview.data}
-              epistemic={overriddenOverview.epistemic}
+              data={summary.overview}
+              epistemic={null}
               bridge={activeBridge}
               houseFrame={effFrame}
               isLabMode={effectiveLabMode}
@@ -722,7 +841,44 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
           );
         }
 
-        if (!hasMatchingOverview || !summary) {
+        const panelSlice = getCachedSlice(sliceKey, sliceOpts);
+        const panelError = getSliceError(sliceKey, sliceOpts);
+
+        if (!panelSlice) {
+          if (panelError) {
+            return (
+              <div className="rounded-2xl border border-[#A65349]/25 bg-[#FAF7F2] p-4 space-y-2">
+                <p className="text-xs font-medium text-[#A65349]">{panelError}</p>
+                <button
+                  type="button"
+                  onClick={() => void retrySlice(sliceKey, sliceOpts)}
+                  className="rounded-lg border border-[#DED6C8] bg-[#FDFBF7] px-2.5 py-1 text-[11px] font-semibold text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
+                >
+                  Retry Panel
+                </button>
+              </div>
+            );
+          }
+          if (preparingState?.active) {
+            return (
+              <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] p-4 space-y-2.5">
+                <div className="flex items-center gap-2 text-[#3D3830]">
+                  <Clock className="h-4 w-4 text-[#B8965A]" />
+                  <p className="text-xs font-semibold">Preparing Chart Intelligence</p>
+                </div>
+                <p className="text-[11px] text-[#5C5449] leading-relaxed">
+                  {preparingState.message}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => void checkSnapshotReady()}
+                  className="rounded-lg bg-[#4A453D] px-3 py-1.5 text-[11px] font-semibold text-[#FAF7F2] hover:bg-[#38342E] cursor-pointer"
+                >
+                  Check again
+                </button>
+              </div>
+            );
+          }
           return (
             <div className="space-y-3 py-4">
               <div className="h-24 animate-pulse rounded-2xl bg-[#EBE5DA]/80" />
@@ -730,48 +886,6 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
             </div>
           );
         }
-        return (
-          <IntelligenceViewRenderer
-            viewId={resolvedView.rendererViewId}
-            destination={resolvedView}
-            sliceKey="overview"
-            data={summary.overview}
-            epistemic={null}
-            bridge={activeBridge}
-            houseFrame={effFrame}
-            isLabMode={effectiveLabMode}
-            panelContext={panelContext}
-            onInspectEntity={openInspector}
-            onNavigateView={onPanelNavigate}
-          />
-        );
-      }
-
-      const panelSlice = getCachedSlice(sliceKey, sliceOpts);
-      const panelError = getSliceError(sliceKey, sliceOpts);
-
-      if (!panelSlice) {
-        if (panelError) {
-          return (
-            <div className="rounded-2xl border border-[#A65349]/25 bg-[#FAF7F2] p-4 space-y-2">
-              <p className="text-xs font-medium text-[#A65349]">{panelError}</p>
-              <button
-                type="button"
-                onClick={() => void retrySlice(sliceKey, sliceOpts)}
-                className="rounded-lg border border-[#DED6C8] bg-[#FDFBF7] px-2.5 py-1 text-[11px] font-semibold text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
-              >
-                Retry Panel
-              </button>
-            </div>
-          );
-        }
-        return (
-          <div className="space-y-3 py-4">
-            <div className="h-24 animate-pulse rounded-2xl bg-[#EBE5DA]/80" />
-            <div className="h-16 animate-pulse rounded-2xl bg-[#EBE5DA]/60" />
-          </div>
-        );
-      }
 
       return (
         <IntelligenceViewRenderer
@@ -791,6 +905,7 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
     },
     [
       activeBridge,
+      checkSnapshotReady,
       effectiveLabMode,
       focusPanelTemporarily,
       getCachedSlice,
@@ -799,6 +914,7 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
       hasMatchingOverview,
       houseFrame,
       openInspector,
+      preparingState,
       retrySlice,
       summary,
       targetDate,
@@ -916,7 +1032,39 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
             </div>
           )}
 
-          {isLoadingView ? (
+          {isPreparingSnapshot && !viewFatalError ? (
+            <div className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] p-6 sm:p-8 shadow-sm">
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                <div className="flex items-start gap-3.5 max-w-2xl">
+                  <div className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border border-[#DED6C8] bg-[#F1ECE3] text-[#B8965A]">
+                    <Clock className="h-5 w-5" />
+                  </div>
+                  <div className="space-y-1.5">
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8B8275]">
+                      Observatory Preparation
+                    </p>
+                    <h3 className="ci-serif-display text-2xl font-semibold text-[#3D3830]">
+                      Preparing Chart Intelligence
+                    </h3>
+                    <p className="text-xs sm:text-[13px] text-[#5C5449] leading-relaxed">
+                      {preparingState?.message || 'Chart intelligence snapshot is being prepared.'}{' '}
+                      Your planetary anchors, divisional harmonies, and timing cycles will appear here once ready.
+                    </p>
+                  </div>
+                </div>
+                <div className="shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => void checkSnapshotReady()}
+                    className="inline-flex items-center gap-2 rounded-xl bg-[#4A453D] px-4 py-2.5 text-xs font-semibold text-[#FAF7F2] hover:bg-[#38342E] transition-colors cursor-pointer"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" />
+                    <span>Check again</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          ) : isLoadingView ? (
             <div className="ci-cq space-y-4">
               <div className="h-40 w-full animate-pulse motion-reduce:animate-none rounded-3xl bg-[#EBE5DA]/80" />
               <div className="ci-cq-grid-3 gap-4">
@@ -1082,7 +1230,11 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
 };
 
 const ChartIntelligenceWorkspace: React.FC = () => {
-  const { profileId } = useParams<{ profileId?: string }>();
+  const { profileId, pillar: pillarParam, view: viewParam } = useParams<{
+    profileId?: string;
+    pillar?: string;
+    view?: string;
+  }>();
   const [searchParams] = useSearchParams();
 
   // Distinguish /app/intelligence/:categorySlug (including legacy category aliases) from /app/intelligence/:profileId
@@ -1092,6 +1244,40 @@ const ChartIntelligenceWorkspace: React.FC = () => {
   const initialProfileId =
     (!isCategorySlug && profileId) || searchParams.get('profileId') || undefined;
   const routeCategoryCandidate = isCategorySlug ? normalizedSegment : undefined;
+
+  let effectivePillarParam = pillarParam || routeCategoryCandidate;
+  let effectiveViewParam = viewParam;
+  if (!effectivePillarParam && !effectiveViewParam) {
+    try {
+      const saved = localStorage.getItem(LAST_ROUTE_STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved) as { pillar?: string; view?: string };
+        if (parsed?.pillar && parsed?.view) {
+          effectivePillarParam = parsed.pillar;
+          effectiveViewParam = parsed.view;
+        }
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }
+
+  let initialWorkstationMode = false;
+  try {
+    initialWorkstationMode = localStorage.getItem('cc_ci_workstation_mode') === 'true';
+  } catch {
+    initialWorkstationMode = false;
+  }
+
+  const { view: initialView } = resolvePillarAndView(
+    effectivePillarParam,
+    effectiveViewParam,
+    false
+  );
+  const initialIsBirthChart =
+    initialView.categoryId === 'birth-chart' || initialView.rendererViewId === 'birth-chart';
+  const initialSliceKey: ChartIntelligenceSliceKey =
+    initialWorkstationMode || initialIsBirthChart ? 'overview' : initialView.sliceKey;
 
   const rawDate = searchParams.get('targetDateIso');
   const initialTargetDate =
@@ -1108,6 +1294,7 @@ const ChartIntelligenceWorkspace: React.FC = () => {
       initialProfileId={initialProfileId}
       initialTargetDate={initialTargetDate}
       initialHouseFrame={initialHouseFrame}
+      initialSliceKey={initialSliceKey}
     >
       <WorkspaceShellInner routeCategoryCandidate={routeCategoryCandidate} />
     </IntelligenceProvider>

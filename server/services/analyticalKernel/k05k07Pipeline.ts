@@ -486,6 +486,10 @@ export function evaluateK05ToK07FromK04Bundle(
     ],
   };
 
+  const k03Pass1Authority = options.productionLean
+    ? { ...k04Bundle.k03Pass1Authority, cearRecords: [] }
+    : k04Bundle.k03Pass1Authority;
+
   return {
     pipelineVersion: K05_K07_PIPELINE_VERSION,
     representationTier: 'expanded_diagnostic',
@@ -493,7 +497,7 @@ export function evaluateK05ToK07FromK04Bundle(
     sourceInputFingerprint: k04Bundle.sourceInputFingerprint,
     k01Repository: k04Bundle.k01Repository,
     k02State: k04Bundle.k02State,
-    k03Pass1Authority: k04Bundle.k03Pass1Authority,
+    k03Pass1Authority,
     k04Relational: k04Bundle.k04Relational,
     k03RelationalContextBridge: k04Bundle.k03RelationalContextBridge,
     k03Authority: k04Bundle.k03Authority,

@@ -10,7 +10,7 @@
  * validation for IndexDefinition (IMD) contracts.
  */
 
-import { sha256Hex } from './lineage';
+import { fastIdHex } from './lineage';
 import {
   DEFAULT_NOT_VALIDATED_USAGE_ELIGIBILITY,
   evaluateR08UsagePolicyEligibility,
@@ -1563,7 +1563,7 @@ export function buildQ01DeterministicRecordId(
   parts: ReadonlyArray<string | number | boolean | null | undefined>
 ): string {
   const key = parts.map((p) => String(p ?? '').trim().toLowerCase()).join('|');
-  return `${prefix}_${sha256Hex(key).slice(0, 24)}`;
+  return `${prefix}_${fastIdHex(key).slice(0, 24)}`;
 }
 
 export interface Q01EvaluatorLink {

@@ -20,7 +20,7 @@
 import { normalizeDeg, VIMSHOTTARI_ORDER } from '../jyotishMath';
 import type { AnalyticalKernelK01ToK07Bundle } from './k05k07Pipeline';
 import type { K08CompleteDeliverabilityResult } from './k08Types';
-import { sha256Hex } from './lineage';
+import { fastIdHex, sha256Hex } from './lineage';
 import type { Q07Q08CombinedPackageResult } from './q07q08Pipeline';
 import { assertRegisteredR06Rule } from './r06TemporalRegistry';
 import {
@@ -93,7 +93,7 @@ const NATURAL_ENEMIES: Readonly<Record<string, readonly string[]>> = {
 };
 
 function stableId(prefix: string, ...parts: Array<string | number | null | undefined>): string {
-  return `${prefix}_${sha256Hex(parts.map((p) => String(p ?? '')).join('|')).slice(0, 20)}`;
+  return `${prefix}_${fastIdHex(parts.map((p) => String(p ?? '')).join('|')).slice(0, 20)}`;
 }
 
 export function resolveTargetInstantMs(referenceDateIso: string, targetUtcIso?: string): {

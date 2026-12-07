@@ -19,7 +19,7 @@ import type { AnalyticalKernelK01ToK07Bundle } from './k05k07Pipeline';
 import type { K08CompleteDeliverabilityResult } from './k08Types';
 import { resolveTargetInstantMs } from './k09ChronologyAndActivation';
 import type { K09ChronologyAndActivationResult } from './k09Types';
-import { sha256Hex } from './lineage';
+import { fastIdHex, sha256Hex } from './lineage';
 import { assertRegisteredR06Rule, computeTemporalIntervalOverlap } from './r06TemporalRegistry';
 import {
   DASHA_YEAR_CONVENTIONS,
@@ -43,7 +43,7 @@ const MS_PER_DAY = 86_400_000;
 const UNIX_EPOCH_JD_UT = 2440587.5;
 
 function stableId(prefix: string, ...parts: Array<string | number | null | undefined>): string {
-  return `${prefix}_${sha256Hex(parts.map((p) => String(p ?? '')).join('|')).slice(0, 20)}`;
+  return `${prefix}_${fastIdHex(parts.map((p) => String(p ?? '')).join('|')).slice(0, 20)}`;
 }
 
 /**

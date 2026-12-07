@@ -65,8 +65,8 @@ const DOMAIN_LABELS: Readonly<Record<K08DomainId, { title: string; subtitle: str
   spirituality: { title: 'Contemplation & Inner Path', subtitle: '9th & 12th houses, Ketu/Jupiter synthesis & detachment' },
 };
 
-function safeArray<T>(val: readonly T[] | undefined | null): T[] {
-  return Array.isArray(val) ? [...val] : [];
+function safeArray<T = unknown>(val: unknown): T[] {
+  return Array.isArray(val) ? ([...val] as T[]) : [];
 }
 
 function asRecord(val: unknown): Record<string, unknown> | null {
@@ -646,6 +646,189 @@ function projectDependabilitySlice(engine: ChartIntelligenceEngineResult): Proje
   const projections = q07q08?.projections;
   const manifest = compiledChart?.manifest;
 
+  const slimProposition = (p: Record<string, unknown>) => ({
+    propositionId: p.propositionId,
+    title: p.title,
+    domain: p.domain,
+    indexFamily: p.indexFamily,
+    subjectEntityId: p.subjectEntityId,
+    statement: p.statement,
+    bucket: p.bucket,
+    dependabilityClass: p.dependabilityClass,
+    coverageLevel: p.coverageLevel,
+  });
+
+  const rawEvidenceExp = asRecord(
+    (projections?.evidence_dependability_explorer.payload as Record<string, unknown> | undefined)
+      ?.evidenceLineageDependability
+  );
+  const evidenceDependabilityExplorer = Object.keys(rawEvidenceExp).length > 0
+    ? {
+        evidenceLineageDependability: {
+          carryForwardRequirementId: rawEvidenceExp.carryForwardRequirementId ?? 'Q02-R05',
+          provisionalRootEvidenceIds: safeArray(rawEvidenceExp.provisionalRootEvidenceIds),
+          downgradedDependentFindingIds: safeArray(rawEvidenceExp.downgradedDependentFindingIds),
+          unaffectedIndependentFindingIds: safeArray(rawEvidenceExp.unaffectedIndependentFindingIds),
+          independentD1LongitudesPreservedUsable: Boolean(
+            rawEvidenceExp.independentD1LongitudesPreservedUsable ?? true
+          ),
+          globalTaintBlocked: true,
+          recordsCount: Object.keys(asRecord(rawEvidenceExp.recordsByFindingId)).length,
+          summaryNotes: safeArray(rawEvidenceExp.summaryNotes),
+          empiricalStatus: rawEvidenceExp.empiricalStatus ?? 'not_validated',
+        },
+      }
+    : null;
+
+  const rawBoundaryMap = asRecord(
+    (projections?.boundary_sensitivity_map.payload as Record<string, unknown> | undefined)
+      ?.boundarySensitivityMap
+  );
+  const boundarySensitivityMap = Object.keys(rawBoundaryMap).length > 0
+    ? {
+        boundarySensitivityMap: {
+          countsByClassification: rawBoundaryMap.countsByClassification ?? {},
+          countsByDomain: rawBoundaryMap.countsByDomain ?? {},
+          exposedSubjects: safeArray(rawBoundaryMap.exposedSubjects),
+          unboundedSubjects: safeArray(rawBoundaryMap.unboundedSubjects),
+          positiveMarginSubjects: safeArray(rawBoundaryMap.positiveMarginSubjects),
+          universalTimeToDegFactorBlocked: true,
+          entries: safeArray<Record<string, unknown>>(rawBoundaryMap.entries).map((entry) => ({
+            entryId: entry.entryId,
+            subject: entry.subject,
+            entityId: entry.entityId,
+            boundaryDomain: entry.boundaryDomain,
+            currentValue: entry.currentValue,
+            currentLongitudeDeg: entry.currentLongitudeDeg,
+            nearestBoundaryDeg: entry.nearestBoundaryDeg,
+            boundaryLabel: entry.boundaryLabel,
+            circularDistanceDeg: entry.circularDistanceDeg,
+            uncertaintyBoundDeg: entry.uncertaintyBoundDeg,
+            uncertaintyBoundSource: entry.uncertaintyBoundSource,
+            boundaryMarginDeg: entry.boundaryMarginDeg,
+            classification: entry.classification,
+          })),
+        },
+      }
+    : null;
+
+  const rawStress = asRecord(
+    (projections?.natal_chart_stress_testing_results.payload as Record<string, unknown> | undefined)
+      ?.stressTesting
+  );
+  const stressTestingResults = Object.keys(rawStress).length > 0
+    ? {
+        stressTesting: {
+          sharedBaselineCacheFingerprint: rawStress.sharedBaselineCacheFingerprint ?? null,
+          scenariosEvaluatedCount: rawStress.scenariosEvaluatedCount ?? 0,
+          scenarioDeltas: safeArray(rawStress.scenarioDeltas),
+          budgetRespected: true,
+          continuousInvarianceClaimBlockedWithoutBoundedProof: true,
+          empiricalStatus: rawStress.empiricalStatus ?? 'not_validated',
+        },
+      }
+    : null;
+
+  const rawRobust = asRecord(
+    (projections?.robust_natal_core.payload as Record<string, unknown> | undefined)?.robustNatalCore
+  );
+  const robustNatalCore = Object.keys(rawRobust).length > 0
+    ? {
+        robustNatalCore: {
+          coreId: rawRobust.coreId ?? null,
+          chartVersion: rawRobust.chartVersion ?? null,
+          replacesNatalChart: false,
+          countsByBucket: rawRobust.countsByBucket ?? {},
+          bucketA_robust_core: safeArray<Record<string, unknown>>(
+            rawRobust.bucketA_robust_core
+          ).map(slimProposition),
+          bucketB_stable_and_conditional: safeArray<Record<string, unknown>>(
+            rawRobust.bucketB_stable_and_conditional
+          ).map(slimProposition),
+          bucketC_sensitive: safeArray<Record<string, unknown>>(
+            rawRobust.bucketC_sensitive
+          ).map(slimProposition),
+          bucketD_indeterminate: safeArray<Record<string, unknown>>(
+            rawRobust.bucketD_indeterminate
+          ).map(slimProposition),
+          empiricalStatus: rawRobust.empiricalStatus ?? 'not_validated',
+        },
+      }
+    : null;
+
+  const rawCond = asRecord(projections?.conditional_and_sensitive_findings.payload);
+  const conditionalAndSensitiveFindings = Object.keys(rawCond).length > 0
+    ? {
+        bucketB_stable_and_conditional: safeArray<Record<string, unknown>>(
+          rawCond.bucketB_stable_and_conditional
+        ).map(slimProposition),
+        bucketC_sensitive: safeArray<Record<string, unknown>>(rawCond.bucketC_sensitive).map(
+          slimProposition
+        ),
+        bucketD_indeterminate: safeArray<Record<string, unknown>>(
+          rawCond.bucketD_indeterminate
+        ).map(slimProposition),
+      }
+    : null;
+
+  const rawMeth = asRecord(
+    (projections?.methodological_stability_explorer.payload as Record<string, unknown> | undefined)
+      ?.methodologicalVsComputational
+  );
+  const methodologicalStabilityExplorer = Object.keys(rawMeth).length > 0
+    ? {
+        methodologicalVsComputational: {
+          countsByCategory: rawMeth.countsByCategory ?? {},
+          issueRegisterCaveatsPreserved: safeArray(rawMeth.issueRegisterCaveatsPreserved),
+          unaveragedVariantsPreserved: true,
+          empiricalStatus: rawMeth.empiricalStatus ?? 'not_validated',
+          records: safeArray<Record<string, unknown>>(rawMeth.records).map((r) => ({
+            recordId: r.recordId,
+            topic: r.topic,
+            category: r.category,
+            affectedEntities: safeArray(r.affectedEntities),
+            affectedDimensions: safeArray(r.affectedDimensions),
+            flipsClassificationOrThreshold: Boolean(r.flipsClassificationOrThreshold),
+            isComputationalError: Boolean(r.isComputationalError),
+            caveatPreserved: r.caveatPreserved ?? '',
+          })),
+        },
+      }
+    : null;
+
+  const rawDual = asRecord(
+    (projections?.robust_vs_comprehensive_comparison.payload as Record<string, unknown> | undefined)
+      ?.dualViews
+  );
+  const robustView = asRecord(rawDual.robustView);
+  const compView = asRecord(rawDual.comprehensiveView);
+  const robustCount = safeArray(robustView.includedPropositionIds).length;
+  const compCount = safeArray(compView.includedPropositionIds).length;
+  const robustVsComprehensiveComparison = Object.keys(rawDual).length > 0
+    ? {
+        dualViews: {
+          divergenceSummary:
+            typeof rawDual.divergenceSummary === 'string' && rawDual.divergenceSummary
+              ? rawDual.divergenceSummary
+              : `Strict robust view preserves ${robustCount} core anchor(s); comprehensive view preserves all ${compCount} evaluated findings side by side.`,
+          robustView: {
+            viewId: robustView.viewId ?? 'q08_robust_view',
+            inclusionPolicy: robustView.inclusionPolicy ?? 'bucket_A_and_verified_B_only',
+            includedCount: robustCount,
+            withheldCount: safeArray(robustView.withheldFromPrimaryClaimIds).length,
+          },
+          comprehensiveView: {
+            viewId: compView.viewId ?? 'q08_comprehensive_view',
+            inclusionPolicy: compView.inclusionPolicy ?? 'all_A_B_C_D_with_explicit_dependability',
+            includedCount: compCount,
+          },
+          divergencesCount: safeArray(rawDual.divergences).length,
+          autoOverrideBlocked: true,
+          empiricalStatus: rawDual.empiricalStatus ?? 'not_validated',
+        },
+      }
+    : null;
+
   return {
     epistemic: wrapWithEpistemicEnvelope(
       {
@@ -673,16 +856,21 @@ function projectDependabilitySlice(engine: ChartIntelligenceEngineResult): Proje
           }
         : null,
       birthDataIntegrityProfile: projections?.birth_data_integrity_profile.payload ?? null,
-      evidenceDependabilityExplorer: projections?.evidence_dependability_explorer.payload ?? null,
-      boundarySensitivityMap: projections?.boundary_sensitivity_map.payload ?? null,
-      stressTestingResults: projections?.natal_chart_stress_testing_results.payload ?? null,
-      robustNatalCore: projections?.robust_natal_core.payload ?? null,
-      conditionalAndSensitiveFindings:
-        projections?.conditional_and_sensitive_findings.payload ?? null,
-      methodologicalStabilityExplorer: projections?.methodological_stability_explorer.payload ?? null,
-      dependencyReliabilityTrace: projections?.dependency_reliability_trace.payload ?? null,
-      robustVsComprehensiveComparison:
-        projections?.robust_vs_comprehensive_comparison.payload ?? null,
+      evidenceDependabilityExplorer,
+      boundarySensitivityMap,
+      stressTestingResults,
+      robustNatalCore,
+      conditionalAndSensitiveFindings,
+      methodologicalStabilityExplorer,
+      dependencyReliabilityTrace: q08Proj
+        ? {
+            recordsCount: safeArray(q08Proj.dependencyReliability).length,
+            preservedByRobustAlternativeCount: safeArray<Record<string, unknown>>(
+              q08Proj.dependencyReliability
+            ).filter((r) => Boolean(r.preservedByRobustAlternative)).length,
+          }
+        : null,
+      robustVsComprehensiveComparison,
       q08Summary: q08Proj
         ? {
             overallComparisonTrustCeiling:
@@ -962,17 +1150,6 @@ function projectPlanetsSlice(
           detailSummary,
           trustCeiling: d.trustCeiling,
           indicatorCount: d.indicatorSummaries.length,
-          indicators: d.indicatorSummaries.map((ind) => ({
-            key: ind.indicatorKey,
-            property: ind.property,
-            scaleType: ind.scaleType,
-            unit: ind.unit,
-            isCardinalized: ind.isCardinalized,
-            normalizationMethodId: ind.normalizationMethodId,
-            measurementState: ind.measurementState,
-            rawValue: ind.rawValue,
-            normalizedValue: ind.normalizedValue,
-          })),
         };
       }) ?? [];
 
@@ -1097,7 +1274,16 @@ function projectPlanetsSlice(
             indirectReachabilityCount: p08Fp.counts.qualifiedIndirectRelationships,
           }
         : null,
-      structuralCentrality: q04Forensic?.structuralCentrality ?? null,
+      structuralCentrality: q04Forensic?.structuralCentrality
+        ? {
+            dispositorOutDegree: q04Forensic.structuralCentrality.degreeMeasurements.outDegree,
+            dispositorInDegree: q04Forensic.structuralCentrality.degreeMeasurements.inDegree,
+            reachabilityShare: q04Forensic.structuralCentrality.degreeMeasurements.normalizedDegree,
+            relationshipFamilyDiversityCount:
+              q04Forensic.structuralCentrality.relationshipFamilyDiversityCount,
+            trustCeiling: q04Forensic.structuralCentrality.trustCeiling,
+          }
+        : null,
       experimentalSandboxNotes: laboratoryActive
         ? q02Forensic?.contributionTraces ?? null
         : null,
@@ -1211,7 +1397,9 @@ function projectPlanetsSlice(
       jointNodalAxisSummary: q02?.expandedForensic.jointNodalAxisSummary ?? null,
       authorityDistribution: q04?.normalizedCanonical.authorityDistribution ?? null,
       compatibleRankingsSummary: {
-        phiRankings: q02?.expandedForensic.comparativeIntelligence ?? null,
+        phiRankingsCount: q02?.expandedForensic.comparativeIntelligence
+          ? Object.keys(q02.expandedForensic.comparativeIntelligence).length
+          : 0,
         paiRankingsCount: q04?.expandedForensic.compatibleRankings?.length ?? 0,
       },
       canonicalStrengthSummary: canonicalStrength?.focused_consumption ?? null,
@@ -1734,7 +1922,8 @@ function projectStructuralSlice(
             })),
           }
         : null,
-      structuralFindings: k06?.findings ?? [],
+      structuralFindingsCount: k06?.findings?.length ?? 0,
+      structuralFindings: [],
       chartStructureProfile: buildChartStructureProfile(engine, houseFrame),
     },
   };
@@ -1877,6 +2066,28 @@ function projectModificationsSlice(engine: ChartIntelligenceEngineResult): Proje
   const { k01ToK07 } = engine;
   const k05 = k01ToK07?.k05Interaction;
 
+  const slimPmlEntries = (k05?.pml.entries ?? []).map((entry) => ({
+    modificationId: entry.modificationId,
+    ruleId: entry.ruleRef?.ruleId ?? null,
+    mechanism: entry.mechanism,
+    mechanismType: entry.mechanism,
+    targetEntity: entry.targetEntity ? { id: entry.targetEntity.id } : undefined,
+    targetEntityId: entry.targetEntity?.id ?? null,
+    originalState: entry.originalState,
+    resultingState: entry.resultingState,
+    appliedModification: entry.appliedModification
+      ? { summary: entry.appliedModification.summary }
+      : undefined,
+    residualState: entry.residualState,
+    evidenceCount:
+      Array.isArray(entry.qualifyingEvidenceIds) && entry.qualifyingEvidenceIds.length > 0
+        ? entry.qualifyingEvidenceIds.length
+        : Array.isArray(entry.originalEvidenceIds)
+        ? entry.originalEvidenceIds.length
+        : 0,
+    evidenceIds: [],
+  }));
+
   return {
     epistemic: wrapWithEpistemicEnvelope(
       {
@@ -1893,9 +2104,10 @@ function projectModificationsSlice(engine: ChartIntelligenceEngineResult): Proje
       }
     ),
     data: {
-      pmlEntries: k05?.pml.entries ?? [],
+      pmlEntries: slimPmlEntries,
       neechaBhangaAudit: k05?.neechaBhangaAudit ?? null,
-      configurationIntegrityRecords: k05?.configurationIntegrityRecords ?? [],
+      configurationIntegrityRecordsCount: k05?.configurationIntegrityRecords?.length ?? 0,
+      configurationIntegrityRecords: [],
       cyclicDispositorSafeguards: k05?.dependencyTransmissionRecords.cyclicDispositorSafeguards ?? [],
       unresolvedRequirements: k05?.unresolvedRequirements ?? [],
     },
@@ -1905,6 +2117,15 @@ function projectModificationsSlice(engine: ChartIntelligenceEngineResult): Proje
 function projectConflictsSlice(engine: ChartIntelligenceEngineResult): ProjectedSlicePayload {
   const { k01ToK07 } = engine;
   const k07 = k01ToK07?.k07Conflict;
+
+  const slimReconciliationRecords = (k07?.reconciliationExecutionRecords ?? []).map((rec) => ({
+    id: rec.id,
+    conflictRef: rec.conflictRef,
+    mechanismId: rec.mechanismId,
+    mechanismName: rec.mechanismName,
+    executionStatus: rec.executionStatus,
+    rationale: rec.rationale,
+  }));
 
   return {
     epistemic: wrapWithEpistemicEnvelope(
@@ -1934,13 +2155,14 @@ function projectConflictsSlice(engine: ChartIntelligenceEngineResult): Projected
         unresolved: cir.reconciliationStatus === 'unresolved',
         reconciliationRefs: cir.reconciliationRefs,
       })),
-      reconciliationRecords: k07?.reconciliationExecutionRecords ?? [],
+      reconciliationRecords: slimReconciliationRecords,
       fourAxisStatusDistribution: k07?.fourAxisStatusDistribution ?? null,
       activeNcsFingerprints: Object.values(k07?.natalConflictSignature?.fingerprints ?? {}).filter(
         (f) => f.active
       ),
       conflictClusters: k07?.conflictDependencyGraph?.clusters ?? [],
-      conflictResolutionMatrix: k07?.conflictResolutionMatrix ?? [],
+      conflictResolutionMatrixCount: k07?.conflictResolutionMatrix?.length ?? 0,
+      conflictResolutionMatrix: [],
     },
   };
 }

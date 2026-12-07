@@ -19,7 +19,7 @@
  * Zero LLM calls, zero live API calls, zero DB writes, zero upstream mutation.
  */
 
-import { sha256Hex } from './lineage';
+import { fastIdHex } from './lineage';
 import type { AnalyticalKernelK01ToK07Bundle } from './k05k07Pipeline';
 import type { ThreeValuedLogicValue } from './k05Types';
 import type { K07ConflictFamilyId } from './k07Types';
@@ -1769,7 +1769,7 @@ export function evaluateQ05Q06CoexistenceAndConflicts(params: {
       ]);
 
       interactions.push({
-        interactionId: `coex_${sha256Hex(`${yId}::${dId}`).slice(0, 14)}`,
+        interactionId: `coex_${fastIdHex(`${yId}::${dId}`).slice(0, 14)}`,
         yogaConfigurationId: yId,
         yogaName: yogaProf.name,
         doshaConfigurationId: dId,
@@ -2022,7 +2022,7 @@ export function evaluateQ05Q06ComparativeRankings(params: {
   // Record explicit cross-family / incompatible rejection audit when both Yogas and Doshas or mixed frames exist (§31, YD-L18)
   if (yConfigs.length > 0 && dConfigs.length > 0) {
     rejectedComparisons.push({
-      rejectionId: `rej_mixed_yoga_dosha_${sha256Hex(foundation.chartVersion).slice(0, 10)}`,
+      rejectionId: `rej_mixed_yoga_dosha_${fastIdHex(foundation.chartVersion).slice(0, 10)}`,
       candidateConfigIds: [yConfigs[0].configurationId, dConfigs[0].configurationId],
       attemptedModeOrBasis: 'combined_yoga_vs_dosha_universal_ranking',
       reasonCode: 'mixed_yoga_and_dosha',
@@ -2034,7 +2034,7 @@ export function evaluateQ05Q06ComparativeRankings(params: {
   const framesSeen = Array.from(new Set(foundation.configurations.map((c) => c.chartFrame)));
   if (framesSeen.length > 1) {
     rejectedComparisons.push({
-      rejectionId: `rej_cross_frame_${sha256Hex(framesSeen.join('|')).slice(0, 10)}`,
+      rejectionId: `rej_cross_frame_${fastIdHex(framesSeen.join('|')).slice(0, 10)}`,
       candidateConfigIds: foundation.configurations.map((c) => c.configurationId),
       attemptedModeOrBasis: 'cross_frame_sidereal_vs_tropical_ranking',
       reasonCode: 'incompatible_frame_or_family',
@@ -2098,7 +2098,7 @@ export function assertCompatibleConfigurationComparison(params: {
     return {
       compatible: false,
       rejection: {
-        rejectionId: `rej_${sha256Hex(configs.map((c) => c.configurationId).join('|')).slice(0, 10)}`,
+        rejectionId: `rej_${fastIdHex(configs.map((c) => c.configurationId).join('|')).slice(0, 10)}`,
         candidateConfigIds: configs.map((c) => c.configurationId),
         attemptedModeOrBasis: basis,
         reasonCode: 'mixed_yoga_and_dosha',
@@ -2111,7 +2111,7 @@ export function assertCompatibleConfigurationComparison(params: {
     return {
       compatible: false,
       rejection: {
-        rejectionId: `rej_${sha256Hex(frames.join('|')).slice(0, 10)}`,
+        rejectionId: `rej_${fastIdHex(frames.join('|')).slice(0, 10)}`,
         candidateConfigIds: configs.map((c) => c.configurationId),
         attemptedModeOrBasis: basis,
         reasonCode: 'incompatible_frame_or_family',
@@ -2126,7 +2126,7 @@ export function assertCompatibleConfigurationComparison(params: {
     return {
       compatible: false,
       rejection: {
-        rejectionId: `rej_prop_${sha256Hex(basis).slice(0, 10)}`,
+        rejectionId: `rej_prop_${fastIdHex(basis).slice(0, 10)}`,
         candidateConfigIds: configs.map((c) => c.configurationId),
         attemptedModeOrBasis: basis,
         reasonCode: 'incompatible_measurement_property',
@@ -2949,6 +2949,7 @@ export interface EvaluateQ05Q06DimensionsAndComparisonParams {
     usagePolicyTier?: Q01UsagePolicyTier;
     explicitPartialMitigationMByConfigId?: Readonly<Record<string, { policyId: string; m: number }>>;
     experimentalRequests?: readonly Q05Q06ExperimentalPolicyRequest[];
+    laboratoryActive?: boolean;
   };
 }
 
@@ -2998,50 +2999,58 @@ export function evaluateQ05Q06DimensionsAndComparison(
     k01ToK07Bundle,
   });
 
+  const laboratoryActive =
+    options.laboratoryActive ??
+    (Boolean(options.experimentalRequests && options.experimentalRequests.length > 0) || true);
   // Execute default baseline non-aggregatable A08 runs + any caller-supplied experimental runs
-  const defaultRequests: Q05Q06ExperimentalPolicyRequest[] = [
-    ...(Object.keys(yogaProfiles)[0]
-      ? [
-          {
-            indexTarget: 'YSI' as const,
-            policyId: 'ysi_exp_non_aggregatable_a08',
-            configurationId: Object.keys(yogaProfiles)[0],
-            strictNonProvisional,
-          },
-          {
-            indexTarget: 'YSI' as const,
-            policyId: 'ysi_exp_limiting_factor_a03',
-            configurationId: Object.keys(yogaProfiles)[0],
-            includeContributionTrace: true,
-            strictNonProvisional,
-          },
-        ]
-      : []),
-    ...(Object.keys(doshaProfiles)[0]
-      ? [
-          {
-            indexTarget: 'DSI' as const,
-            policyId: 'dsi_exp_non_aggregatable_a08',
-            configurationId: Object.keys(doshaProfiles)[0],
-            strictNonProvisional,
-          },
-        ]
-      : []),
-  ];
+  const defaultRequests: Q05Q06ExperimentalPolicyRequest[] = laboratoryActive
+    ? [
+        ...(Object.keys(yogaProfiles)[0]
+          ? [
+              {
+                indexTarget: 'YSI' as const,
+                policyId: 'ysi_exp_non_aggregatable_a08',
+                configurationId: Object.keys(yogaProfiles)[0],
+                strictNonProvisional,
+              },
+              {
+                indexTarget: 'YSI' as const,
+                policyId: 'ysi_exp_limiting_factor_a03',
+                configurationId: Object.keys(yogaProfiles)[0],
+                includeContributionTrace: true,
+                strictNonProvisional,
+              },
+            ]
+          : []),
+        ...(Object.keys(doshaProfiles)[0]
+          ? [
+              {
+                indexTarget: 'DSI' as const,
+                policyId: 'dsi_exp_non_aggregatable_a08',
+                configurationId: Object.keys(doshaProfiles)[0],
+                strictNonProvisional,
+              },
+            ]
+          : []),
+      ]
+    : [];
 
   const requestedExperiments =
     options.experimentalRequests && options.experimentalRequests.length > 0
       ? options.experimentalRequests
       : defaultRequests;
 
-  const experimentalEvaluations = requestedExperiments.map((req) =>
-    evaluateQ05Q06ExperimentalPolicy({
-      request: req,
-      foundation,
-      yogaProfiles,
-      doshaProfiles,
-    })
-  );
+  const experimentalEvaluations =
+    requestedExperiments.length > 0
+      ? requestedExperiments.map((req) =>
+          evaluateQ05Q06ExperimentalPolicy({
+            request: req,
+            foundation,
+            yogaProfiles,
+            doshaProfiles,
+          })
+        )
+      : [];
 
   const rankings = evaluateQ05Q06ComparativeRankings({
     foundation,

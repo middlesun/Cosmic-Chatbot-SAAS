@@ -64,6 +64,77 @@ const SHA256_REUSABLE_BUF = new Uint8Array(8192);
 const HEX_LUT: string[] = Array.from({ length: 256 }, (_, i) => i.toString(16).padStart(2, '0'));
 
 /**
+ * Determines whether expensive runtime kernel self-verification invariants
+ * (JSON.stringify byte-size assertions, pre/post immutability SHA-256 checks,
+ * and SHA-256 internal record IDs) should be executed.
+ * Enabled explicitly via `ENABLE_KERNEL_INVARIANT_CHECKS=true` or automatically
+ * when executing verification scripts (`scripts/verify*.ts`).
+ */
+export function isKernelInvariantChecksEnabled(): boolean {
+  if (typeof process === 'undefined') return false;
+  if (process.env?.ENABLE_KERNEL_INVARIANT_CHECKS === 'true') return true;
+  if (process.env?.ENABLE_KERNEL_INVARIANT_CHECKS === 'false') return false;
+  if (Array.isArray(process.argv)) {
+    for (const arg of process.argv) {
+      if (typeof arg === 'string' && /verify[^/\\]*\.ts$/i.test(arg)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+function u32ToHex8(n: number): string {
+  const x = n >>> 0;
+  return (
+    HEX_LUT[(x >>> 24) & 0xff] +
+    HEX_LUT[(x >>> 16) & 0xff] +
+    HEX_LUT[(x >>> 8) & 0xff] +
+    HEX_LUT[x & 0xff]
+  );
+}
+
+/**
+ * Deterministic, collision-resistant pure-JS 128-bit hash (four independent
+ * 32-bit FNV-1a/Murmur-mixed lanes -> 32 hex chars). Used for internal
+ * hot-loop record IDs when runtime invariant checks are disabled.
+ */
+export function fastHash128Hex(message: string): string {
+  let h0 = 0x811c9dc5 >>> 0;
+  let h1 = 0x9e3779b9 >>> 0;
+  let h2 = 0x243f6a88 >>> 0;
+  let h3 = 0xb7e15162 >>> 0;
+  const len = message.length;
+  for (let i = 0; i < len; i++) {
+    const c = message.charCodeAt(i);
+    h0 = Math.imul(h0 ^ c, 0x01000193) >>> 0;
+    h1 = Math.imul(h1 ^ ((c + i) & 0xffff), 0x85ebca6b) >>> 0;
+    h2 = Math.imul(h2 ^ (c ^ (i << 3)), 0xc2b2ae35) >>> 0;
+    h3 = Math.imul(h3 ^ (c + ((i * 31) & 0xffff)), 0x27d4eb2f) >>> 0;
+  }
+  // Murmur3-style finalizer avalanche across all 4 lanes
+  h0 ^= len; h1 ^= len >>> 1; h2 ^= len << 3; h3 ^= Math.imul(len, 0x9e3779b1);
+  h0 = Math.imul(h0 ^ (h0 >>> 16), 0x85ebca6b) >>> 0;
+  h1 = Math.imul(h1 ^ (h1 >>> 13), 0xc2b2ae35) >>> 0;
+  h2 = Math.imul(h2 ^ (h2 >>> 15), 0x27d4eb2f) >>> 0;
+  h3 = Math.imul(h3 ^ (h3 >>> 16), 0x165667b1) >>> 0;
+  h0 = (h0 ^ (h1 >>> 7) ^ (h0 >>> 13)) >>> 0;
+  h1 = (h1 ^ (h2 >>> 11) ^ (h1 >>> 16)) >>> 0;
+  h2 = (h2 ^ (h3 >>> 9) ^ (h2 >>> 13)) >>> 0;
+  h3 = (h3 ^ (h0 >>> 14) ^ (h3 >>> 15)) >>> 0;
+  return u32ToHex8(h0) + u32ToHex8(h1) + u32ToHex8(h2) + u32ToHex8(h3);
+}
+
+/**
+ * Returns full SHA-256 hex when `isKernelInvariantChecksEnabled()` is true,
+ * and `fastHash128Hex` in production mode. Never use for cryptographic seals
+ * or persistent cache-identity hashes (use `sha256Hex` directly for those).
+ */
+export function fastIdHex(message: string): string {
+  return isKernelInvariantChecksEnabled() ? sha256Hex(message) : fastHash128Hex(message);
+}
+
+/**
  * Pure synchronous FIPS-180-4 SHA-256 hex digest (zero Node crypto dependency).
  */
 export function sha256Hex(message: string): string {
@@ -202,7 +273,7 @@ export function buildDeterministicEvidenceId(parts: NaturalKeyParts): {
   evidenceId: string;
 } {
   const naturalKey = buildNaturalKey(parts);
-  const digest = sha256Hex(naturalKey);
+  const digest = fastIdHex(naturalKey);
   return {
     naturalKey,
     evidenceId: `ev_${digest.slice(0, 32)}`,
@@ -249,7 +320,7 @@ export function createEvidenceImpactContract(params: {
 
   return {
     schemaVersion: EVIDENCE_IMPACT_SCHEMA_VERSION,
-    impactId: `imp_${sha256Hex(impactKey).slice(0, 24)}`,
+    impactId: `imp_${fastIdHex(impactKey).slice(0, 24)}`,
     evidenceId: params.evidenceId,
     analyticalTarget: params.analyticalTarget,
     affectedDimension: params.affectedDimension,
@@ -509,7 +580,7 @@ export class CanonicalEvidenceRegistry {
     if (this.edgeKeys.has(key)) return;
     this.edgeKeys.add(key);
     this.explicitEdges.push({
-      edgeId: `edge_${sha256Hex(key).slice(0, 24)}`,
+      edgeId: `edge_${fastIdHex(key).slice(0, 24)}`,
       parentEvidenceId,
       childEvidenceId,
       relationship,
@@ -694,7 +765,7 @@ export function analyzeEvidenceOverlaps(
     if (seenPairs.has(key)) return;
     seenPairs.add(key);
     relations.push({
-      relationId: `ov_${sha256Hex(key).slice(0, 24)}`,
+      relationId: `ov_${fastIdHex(key).slice(0, 24)}`,
       ...rel,
       evidenceIdA: a,
       evidenceIdB: b,

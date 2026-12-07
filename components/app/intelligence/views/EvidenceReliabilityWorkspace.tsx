@@ -250,7 +250,10 @@ export const EvidenceReliabilityWorkspace: React.FC<EvidenceReliabilityWorkspace
         entityLabel: cleanRef(targetEntityId) || `Subject ${idx + 1}`,
         mechanismLabel: formatMechanismLabel(ruleId || rawMech, isLabMode),
         mechanismType,
-        evidenceCount: evidenceIds.length,
+        evidenceCount:
+          typeof entry.evidenceCount === 'number' && Number.isFinite(entry.evidenceCount)
+            ? entry.evidenceCount
+            : evidenceIds.length,
         originalCondition: {
           statusLabel: humanizeCopyText(originalText, isLabMode),
           summary: isLabMode ? `Baseline preserved (${targetEntityId})` : 'Baseline preserved without subtraction',

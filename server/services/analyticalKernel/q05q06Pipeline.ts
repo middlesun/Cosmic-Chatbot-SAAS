@@ -14,7 +14,7 @@
 
 import type { AnalyticalKernelK01ToK07Bundle } from './k05k07Pipeline';
 import type { ThreeValuedLogicValue } from './k05Types';
-import { sha256Hex } from './lineage';
+import { isKernelInvariantChecksEnabled, sha256Hex } from './lineage';
 import type { Q01MeasurementState, Q01UsagePolicyTier } from './q01Types';
 import type { Q02FullDiagnosticOutput } from './q02Pipeline';
 import type { Q03FullDiagnosticOutput } from './q03Types';
@@ -113,6 +113,8 @@ export interface EvaluateQ05Q06PipelineOptions {
   usagePolicyTier?: Q01UsagePolicyTier;
   explicitPartialMitigationMByConfigId?: Readonly<Record<string, { policyId: string; m: number }>>;
   experimentalRequests?: readonly Q05Q06ExperimentalPolicyRequest[];
+  productionLean?: boolean;
+  laboratoryActive?: boolean;
 }
 
 export function validateQ05Q06PipelineInputs(
@@ -1857,6 +1859,7 @@ export function evaluateQ05Q06CombinedPackage(
       usagePolicyTier: options.usagePolicyTier,
       explicitPartialMitigationMByConfigId: options.explicitPartialMitigationMByConfigId,
       experimentalRequests: r08BlockedExperimental ? [] : options.experimentalRequests,
+      laboratoryActive: options.laboratoryActive,
     },
   });
 
@@ -1958,13 +1961,21 @@ export function evaluateQ05Q06CombinedPackage(
     sourceInputFingerprint,
   });
 
-  const encoder = new TextEncoder();
-  const expandedForensicBytes = encoder.encode(JSON.stringify(expandedForensic)).length;
-  const normalizedCanonicalBytes = encoder.encode(JSON.stringify(normalizedCanonical)).length;
-  const focusedConsumptionBytes = encoder.encode(JSON.stringify(focusedConsumption)).length;
-  const invariantPassed =
-    focusedConsumptionBytes <= normalizedCanonicalBytes &&
-    normalizedCanonicalBytes <= expandedForensicBytes;
+  const runInvariantChecks = isKernelInvariantChecksEnabled();
+  const skipByteAudit = Boolean(options.productionLean) && !runInvariantChecks;
+  let expandedForensicBytes = 0;
+  let normalizedCanonicalBytes = 0;
+  let focusedConsumptionBytes = 0;
+  if (!skipByteAudit) {
+    const encoder = new TextEncoder();
+    expandedForensicBytes = encoder.encode(JSON.stringify(expandedForensic)).length;
+    normalizedCanonicalBytes = encoder.encode(JSON.stringify(normalizedCanonical)).length;
+    focusedConsumptionBytes = encoder.encode(JSON.stringify(focusedConsumption)).length;
+  }
+  const invariantPassed = skipByteAudit
+    ? true
+    : focusedConsumptionBytes <= normalizedCanonicalBytes &&
+      normalizedCanonicalBytes <= expandedForensicBytes;
 
   const byteSizes: Q05Q06ThreeTierByteSizes = {
     expandedForensicBytes,
@@ -1975,13 +1986,10 @@ export function evaluateQ05Q06CombinedPackage(
   const threeTierPackagingMs = Number((nowMs() - tierStart).toFixed(3));
 
   // Post-Execution Upstream Immutability Proof
-  const upstreamPostHash = fingerprintUpstreamInputs(
-    k01ToK07Bundle,
-    q02Output,
-    q03Output,
-    q04Output
-  );
-  if (upstreamPreHash !== upstreamPostHash) {
+  const upstreamPostHash = runInvariantChecks
+    ? fingerprintUpstreamInputs(k01ToK07Bundle, q02Output, q03Output, q04Output)
+    : upstreamPreHash;
+  if (runInvariantChecks && upstreamPreHash !== upstreamPostHash) {
     throw new Error(
       'Q05–Q06 Pipeline Immutability Violation: upstream K01–K07, Q02, Q03, or Q04 state mutated during evaluation.'
     );

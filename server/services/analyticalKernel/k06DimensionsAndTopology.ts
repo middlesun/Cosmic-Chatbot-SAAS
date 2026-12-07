@@ -21,7 +21,7 @@
  */
 
 import { getDignity, SIGNS } from '../jyotishMath';
-import { sha256Hex } from './lineage';
+import { fastIdHex } from './lineage';
 import { evaluateRuleMathModel } from './ruleRegistry';
 import type { AnalyticalKernelK03AuthorityResult } from './k03Types';
 import type { K04RelationalIntelligenceResult } from './k03k04Pipeline';
@@ -721,7 +721,7 @@ export function computeS03ToS06DependencyTopology(params: {
         : 'indirect';
 
       criticalDependencies.push({
-        recordId: `crit_${sha256Hex(`${sampleUpstream}|${targetId}`).slice(0, 14)}`,
+        recordId: `crit_${fastIdHex(`${sampleUpstream}|${targetId}`).slice(0, 14)}`,
         subjectEntityId: sampleUpstream,
         criticalTargetEntityId: targetId,
         dependencyClass: depClass,
@@ -894,7 +894,7 @@ export function computeS03ToS06DependencyTopology(params: {
       );
       if (compCfg) {
         bottlenecks.push({
-          bottleneckId: `btn_cfg_${sha256Hex(compCfg.configurationEntityId).slice(0, 10)}`,
+          bottleneckId: `btn_cfg_${fastIdHex(compCfg.configurationEntityId).slice(0, 10)}`,
           bottleneckType: 'configurational',
           targetEntityId: compCfg.configurationEntityId,
           limitingNodeEntityId: compCfg.participantCondition.compromisedParticipantIds[0] ?? null,
@@ -913,7 +913,7 @@ export function computeS03ToS06DependencyTopology(params: {
         );
         bottlenecks.push({
           bottleneckId: qualifiedUncompromised
-            ? `btn_cfg_${sha256Hex(qualifiedUncompromised.configurationEntityId).slice(0, 10)}`
+            ? `btn_cfg_${fastIdHex(qualifiedUncompromised.configurationEntityId).slice(0, 10)}`
             : 'btn_cfg_none_detected',
           bottleneckType: 'configurational',
           targetEntityId: qualifiedUncompromised?.configurationEntityId ?? 'configuration:none',
@@ -1272,7 +1272,7 @@ export function computeS09ConfigurationArchitecture(params: {
       existing.memberNames.push(qcfg.name);
     } else {
       clustersByKey.set(coreKey, {
-        clusterId: `ycluster_${sha256Hex(coreKey).slice(0, 10)}`,
+        clusterId: `ycluster_${fastIdHex(coreKey).slice(0, 10)}`,
         sharedCoreEntities: coreKey.split('|').filter(Boolean),
         memberConfigurationIds: [qcfg.configurationEntityId],
         memberNames: [qcfg.name],
@@ -1342,7 +1342,7 @@ export function computeS10ToS13AndCompetingAxes(params: {
         ? 'relational'
         : 'local';
     reinforcementRecords.push({
-      reinforcementId: `s10_${sha256Hex(`${r.recordId}|${category}`).slice(0, 14)}`,
+      reinforcementId: `s10_${fastIdHex(`${r.recordId}|${category}`).slice(0, 14)}`,
       targetEntityId: r.targetEntity.id,
       propositionScope: `planetary_condition:${r.targetEntity.name}:vedic_lahiri`,
       category,
@@ -1355,7 +1355,7 @@ export function computeS10ToS13AndCompetingAxes(params: {
   for (const cfg of k05Result.configurationIntegrityRecords) {
     if (cfg.qualification.result === true) {
       reinforcementRecords.push({
-        reinforcementId: `s10_cfg_${sha256Hex(cfg.configurationEntityId).slice(0, 12)}`,
+        reinforcementId: `s10_cfg_${fastIdHex(cfg.configurationEntityId).slice(0, 12)}`,
         targetEntityId: cfg.configurationEntityId,
         propositionScope: `configuration_manifestation:${cfg.name}`,
         category: 'configurational',
@@ -1371,7 +1371,7 @@ export function computeS10ToS13AndCompetingAxes(params: {
   const constraints: StructuralConstraintRecord[] = [];
   for (const att of k05Result.attenuationRecords) {
     constraints.push({
-      constraintId: `s11_${sha256Hex(att.recordId).slice(0, 14)}`,
+      constraintId: `s11_${fastIdHex(att.recordId).slice(0, 14)}`,
       targetEntityId: att.targetEntity.id,
       scope:
         att.attenuationKind === 'enemy_maitri_or_malefic_conjunction'
@@ -1386,7 +1386,7 @@ export function computeS10ToS13AndCompetingAxes(params: {
   for (const cyc of k05Result.dependencyTransmissionRecords.cyclicDispositorSafeguards) {
     for (const m of cyc.members) {
       constraints.push({
-        constraintId: `s11_dep_${sha256Hex(`${cyc.sccId}|${m}`).slice(0, 12)}`,
+        constraintId: `s11_dep_${fastIdHex(`${cyc.sccId}|${m}`).slice(0, 12)}`,
         targetEntityId: m,
         scope: 'dependency',
         sourceLimitation: 'cyclic_dispositor_scc_unresolved_transmission',

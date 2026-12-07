@@ -18,6 +18,7 @@ import {
   formatShortSign,
   type ChartIntelligenceHouseFrame,
   type ChartIntelligencePillarId,
+  type ChartIntelligenceSliceKey,
   type ChartIntelligenceViewId,
   type IntelligenceViewDef,
   type LabHouseOverlayEntryClient,
@@ -103,7 +104,8 @@ export const HouseIntelligenceWorkspace: React.FC<HouseIntelligenceWorkspaceProp
     comparedEntities,
     toggleComparedEntity,
     getCachedSlice,
-    loadSlice,
+    loadSlicesBatch,
+    preparingState,
   } = useIntelligence();
   const effectiveHouseFrame = panelContext?.effectiveHouseFrame ?? houseFrame;
   const effectiveTargetDate = panelContext?.effectiveTargetDate ?? targetDate;
@@ -159,11 +161,15 @@ export const HouseIntelligenceWorkspace: React.FC<HouseIntelligenceWorkspaceProp
 
   // Hydrate companion slices for House Lord Capacity, Planet Frame-Shifts, Aspect Load, Modifications & Domains
   useEffect(() => {
-    if (!getCachedSlice('planets', sliceOpts)) void loadSlice('planets', false, sliceOpts);
-    if (!getCachedSlice('modifications', sliceOpts)) void loadSlice('modifications', false, sliceOpts);
-    if (!getCachedSlice('domains', sliceOpts)) void loadSlice('domains', false, sliceOpts);
-    if (!getCachedSlice('structural', sliceOpts)) void loadSlice('structural', false, sliceOpts);
-  }, [getCachedSlice, loadSlice, sliceOpts]);
+    if (preparingState?.active) return;
+    const needed: ChartIntelligenceSliceKey[] = [];
+    for (const sk of ['planets', 'modifications', 'domains', 'structural'] as const) {
+      if (!getCachedSlice(sk, sliceOpts)) needed.push(sk);
+    }
+    if (needed.length > 0) {
+      void loadSlicesBatch(needed, sliceOpts);
+    }
+  }, [getCachedSlice, loadSlicesBatch, preparingState?.active, sliceOpts]);
 
   const planetsSlice = asRec(getCachedSlice('planets', sliceOpts)?.data);
   const modificationsSlice = asRec(getCachedSlice('modifications', sliceOpts)?.data);

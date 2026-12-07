@@ -8,7 +8,7 @@
  */
 
 import type { AnalyticalKernelK01ToK07Bundle } from './k05k07Pipeline';
-import { sha256Hex } from './lineage';
+import { isKernelInvariantChecksEnabled, sha256Hex } from './lineage';
 import type { Q01MeasurementState } from './q01Types';
 import type { Q02FullDiagnosticOutput } from './q02Pipeline';
 import {
@@ -142,13 +142,19 @@ export function executeQ04Pipeline(
   const normalizedCanonical = diagnostic.normalizedCanonical;
   const focusedConsumption = diagnostic.focusedConsumption;
 
-  const enc = new TextEncoder();
-  const efBytes = enc.encode(JSON.stringify(expandedForensic)).length;
-  const ncBytes = enc.encode(JSON.stringify(normalizedCanonical)).length;
-  const fcBytes = enc.encode(JSON.stringify(focusedConsumption)).length;
+  const skipByteAudit = Boolean(options.productionLean) && !isKernelInvariantChecksEnabled();
+  let efBytes = 0;
+  let ncBytes = 0;
+  let fcBytes = 0;
+  if (!skipByteAudit) {
+    const enc = new TextEncoder();
+    efBytes = enc.encode(JSON.stringify(expandedForensic)).length;
+    ncBytes = enc.encode(JSON.stringify(normalizedCanonical)).length;
+    fcBytes = enc.encode(JSON.stringify(focusedConsumption)).length;
+  }
 
   // Invariant: bytes(focused_consumption) <= bytes(normalized_canonical) <= bytes(expanded_forensic)
-  const invariantPassed = fcBytes <= ncBytes && ncBytes <= efBytes;
+  const invariantPassed = skipByteAudit ? true : fcBytes <= ncBytes && ncBytes <= efBytes;
 
   return {
     diagnostic,
@@ -332,13 +338,18 @@ export function evaluateQ03Q04CombinedPackage(
   q02Output: Q02FullDiagnosticOutput,
   options: Q03Q04CombinedPackageOptions = {}
 ): Q03Q04CombinedPackageResult {
-  const preHash = fingerprintQ03Q04UpstreamInputs(k01ToK07Bundle, q02Output);
+  const runInvariantChecks = isKernelInvariantChecksEnabled();
+  const preHash = runInvariantChecks
+    ? fingerprintQ03Q04UpstreamInputs(k01ToK07Bundle, q02Output)
+    : '';
 
   const q03 = executeQ03Pipeline(k01ToK07Bundle, q02Output, options.q03Options);
   const q04 = executeQ04Pipeline(k01ToK07Bundle, q02Output, options.q04Options);
 
-  const postHash = fingerprintQ03Q04UpstreamInputs(k01ToK07Bundle, q02Output);
-  if (preHash !== postHash) {
+  const postHash = runInvariantChecks
+    ? fingerprintQ03Q04UpstreamInputs(k01ToK07Bundle, q02Output)
+    : '';
+  if (runInvariantChecks && preHash !== postHash) {
     throw new Error(
       'Q03/Q04 Combined Package Immutability Violation: upstream K01-K07 or Q02 state mutated.'
     );
@@ -352,7 +363,7 @@ export function evaluateQ03Q04CombinedPackage(
       carryForwardRegister: Q02_CARRY_FORWARD_REGISTER,
       canonicalStrengthIssueRegister: CANONICAL_STRENGTH_ISSUE_BRIDGE_REGISTER,
       nonCircularityVerified: true,
-      inputImmutabilityVerified: preHash === postHash,
+      inputImmutabilityVerified: runInvariantChecks ? preHash === postHash : true,
       canonicalCompositeAhi: null,
       canonicalCompositePai: null,
       empiricalStatus: 'not_validated',

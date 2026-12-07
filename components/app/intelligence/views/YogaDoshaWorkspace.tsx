@@ -427,7 +427,10 @@ export const YogaDoshaWorkspace: React.FC<YogaDoshaWorkspaceProps> = ({
           lab
         ),
         mechanismType: mechType,
-        evidenceCount: asArr(entry.evidenceIds).length || undefined,
+        evidenceCount:
+          (typeof entry.evidenceCount === 'number' && Number.isFinite(entry.evidenceCount)
+            ? entry.evidenceCount
+            : asArr(entry.evidenceIds).length) || undefined,
         onInspectEvidence: () => onInspectEntity(normalizeEntityRef(rawTargetId)),
         originalCondition: {
           statusLabel: origState.status

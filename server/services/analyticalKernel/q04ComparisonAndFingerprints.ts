@@ -13,7 +13,7 @@
  */
 
 import type { AnalyticalKernelK01ToK07Bundle } from './k05k07Pipeline';
-import { sha256Hex } from './lineage';
+import { isKernelInvariantChecksEnabled, sha256Hex } from './lineage';
 import {
   evaluateQ01Completeness,
   evaluateQ01Dependability,
@@ -1460,6 +1460,8 @@ export function evaluateQ04ExperimentalPaiModel(params: {
 export interface EvaluateQ04PipelineOptions extends EvaluateQ04PaD09Options {
   strictViewDefault?: boolean;
   experimentalRequests?: readonly Q04ExperimentalPaiModelRequest[];
+  productionLean?: boolean;
+  laboratoryActive?: boolean;
 }
 
 export interface Q04ExtendedOutput extends Q04FullDiagnosticOutput {
@@ -1604,6 +1606,7 @@ function buildViewBundleForStrictness(params: {
     Record<Q04PlanetarySubject, Q04CounterfactualCustomExperimentSpec[]>
   >;
   experimentalRequests?: readonly Q04ExperimentalPaiModelRequest[];
+  laboratoryActive?: boolean;
 }): {
   normalizedCanonical: Q04NormalizedCanonicalProfile;
   profilesBySubject: Record<Q04PlanetarySubject, Q04PlanetaryAuthorityProfile>;
@@ -1627,6 +1630,7 @@ function buildViewBundleForStrictness(params: {
     usagePolicyTier,
     customCounterfactualExperiments,
     experimentalRequests,
+    laboratoryActive = true,
   } = params;
 
   const opts: EvaluateQ04Options = {
@@ -1834,6 +1838,8 @@ function buildViewBundleForStrictness(params: {
     const reqs =
       experimentalRequests && experimentalRequests.length > 0
         ? experimentalRequests
+        : laboratoryActive === false
+        ? []
         : buildDefaultQ04ExperimentalPaiRequests(subject);
     const experimentalEvaluations = reqs.map((req) =>
       evaluateQ04ExperimentalPaiModel({
@@ -2421,10 +2427,13 @@ export function evaluateQ04PlanetaryAuthorityEngine(
   options: EvaluateQ04PipelineOptions = {}
 ): Q04ExtendedOutput {
   ensureQ04RegistryRegistered();
+  const runInvariantChecks = isKernelInvariantChecksEnabled();
 
-  const preFingerprint = sha256Hex(
-    `${k01ToK07Bundle.sourceInputFingerprint}|${k01ToK07Bundle.k01Repository.natalEvidence.length}|${k01ToK07Bundle.k05Interaction.pml.entries.length}|${k01ToK07Bundle.k07Conflict.cirRecords.length}|${q02Output.sourceInputFingerprint}`
-  );
+  const preFingerprint = runInvariantChecks
+    ? sha256Hex(
+        `${k01ToK07Bundle.sourceInputFingerprint}|${k01ToK07Bundle.k01Repository.natalEvidence.length}|${k01ToK07Bundle.k05Interaction.pml.entries.length}|${k01ToK07Bundle.k07Conflict.cirRecords.length}|${q02Output.sourceInputFingerprint}`
+      )
+    : '';
 
   const usagePolicyTier = options.usagePolicyTier ?? 'analytical';
   const strictViewDefault = options.strictViewDefault ?? false;
@@ -2436,6 +2445,7 @@ export function evaluateQ04PlanetaryAuthorityEngine(
     usagePolicyTier,
     customCounterfactualExperiments: options.customCounterfactualExperiments,
     experimentalRequests: options.experimentalRequests,
+    laboratoryActive: options.laboratoryActive,
   });
 
   const strictBundle = buildViewBundleForStrictness({
@@ -2445,6 +2455,7 @@ export function evaluateQ04PlanetaryAuthorityEngine(
     usagePolicyTier,
     customCounterfactualExperiments: options.customCounterfactualExperiments,
     experimentalRequests: options.experimentalRequests,
+    laboratoryActive: options.laboratoryActive,
   });
 
   const primaryBundle = strictViewDefault ? strictBundle : compBundle;
@@ -2470,11 +2481,13 @@ export function evaluateQ04PlanetaryAuthorityEngine(
     primaryBundle.experimentalEvaluationsBySubject
   );
 
-  const postFingerprint = sha256Hex(
-    `${k01ToK07Bundle.sourceInputFingerprint}|${k01ToK07Bundle.k01Repository.natalEvidence.length}|${k01ToK07Bundle.k05Interaction.pml.entries.length}|${k01ToK07Bundle.k07Conflict.cirRecords.length}|${q02Output.sourceInputFingerprint}`
-  );
-  if (preFingerprint !== postFingerprint) {
-    throw new Error('Q04 Immutability Violation (PAL25): upstream bundle changed during evaluation.');
+  if (runInvariantChecks) {
+    const postFingerprint = sha256Hex(
+      `${k01ToK07Bundle.sourceInputFingerprint}|${k01ToK07Bundle.k01Repository.natalEvidence.length}|${k01ToK07Bundle.k05Interaction.pml.entries.length}|${k01ToK07Bundle.k07Conflict.cirRecords.length}|${q02Output.sourceInputFingerprint}`
+    );
+    if (preFingerprint !== postFingerprint) {
+      throw new Error('Q04 Immutability Violation (PAL25): upstream bundle changed during evaluation.');
+    }
   }
 
   return {

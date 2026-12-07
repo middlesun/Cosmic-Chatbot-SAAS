@@ -12,7 +12,7 @@
 
 import type { CanonicalBhavabalaCompilationResult } from '../v2Engine/canonicalStrength/bhavabala/bhavabalaCompiler';
 import type { AnalyticalKernelK01ToK07Bundle } from './k05k07Pipeline';
-import { sha256Hex } from './lineage';
+import { isKernelInvariantChecksEnabled, sha256Hex } from './lineage';
 import {
   evaluateQ01Completeness,
   evaluateQ01Dependability,
@@ -1029,6 +1029,8 @@ export interface EvaluateQ03PipelineOptions {
   usagePolicyTier?: Q01UsagePolicyTier;
   /** Optional extra experimental AHI model requests to run inside the sandbox lab. */
   experimentalRequests?: readonly Q03ExperimentalAhiModelRequest[];
+  productionLean?: boolean;
+  laboratoryActive?: boolean;
 }
 
 function buildNormalizedViewForStrictness(params: {
@@ -1929,13 +1931,19 @@ export function evaluateQ03FoundationalHealthPhase2(
   const usagePolicyTier = options.usagePolicyTier ?? 'analytical';
   const strictViewDefault = options.strictViewDefault ?? false;
 
+  const runInvariantChecks = isKernelInvariantChecksEnabled();
+
   // Snapshot upstream fingerprints before running Q03 to verify immutability (AH-A33)
-  const preK01Fingerprint = sha256Hex(
-    `${k01ToK07Bundle.sourceInputFingerprint}|${k01ToK07Bundle.k01Repository.natalEvidence.length}|${k01ToK07Bundle.k05Interaction.pml.entries.length}|${k01ToK07Bundle.k07Conflict.cirRecords.length}`
-  );
-  const preQ02Fingerprint = sha256Hex(
-    `${q02Output.sourceInputFingerprint}|${q02Output.expandedForensic.planetaryHealthProfiles.Mars.metadata.entityId}|${q02Output.canonicalCompositePhi}`
-  );
+  const preK01Fingerprint = runInvariantChecks
+    ? sha256Hex(
+        `${k01ToK07Bundle.sourceInputFingerprint}|${k01ToK07Bundle.k01Repository.natalEvidence.length}|${k01ToK07Bundle.k05Interaction.pml.entries.length}|${k01ToK07Bundle.k07Conflict.cirRecords.length}`
+      )
+    : '';
+  const preQ02Fingerprint = runInvariantChecks
+    ? sha256Hex(
+        `${q02Output.sourceInputFingerprint}|${q02Output.expandedForensic.planetaryHealthProfiles.Mars.metadata.entityId}|${q02Output.canonicalCompositePhi}`
+      )
+    : '';
 
   // Dual Views: Comprehensive & Strict
   const compRun = buildNormalizedViewForStrictness({
@@ -2024,6 +2032,8 @@ export function evaluateQ03FoundationalHealthPhase2(
   const expRequests =
     options.experimentalRequests && options.experimentalRequests.length > 0
       ? options.experimentalRequests
+      : options.laboratoryActive === false
+      ? []
       : buildDefaultQ03ExperimentalRequests(strictViewDefault);
   const experimentalEvaluations = expRequests.map((req) =>
     evaluateQ03ExperimentalAhiModel(
@@ -2221,14 +2231,16 @@ export function evaluateQ03FoundationalHealthPhase2(
   };
 
   // Verify upstream immutability
-  const postK01Fingerprint = sha256Hex(
-    `${k01ToK07Bundle.sourceInputFingerprint}|${k01ToK07Bundle.k01Repository.natalEvidence.length}|${k01ToK07Bundle.k05Interaction.pml.entries.length}|${k01ToK07Bundle.k07Conflict.cirRecords.length}`
-  );
-  const postQ02Fingerprint = sha256Hex(
-    `${q02Output.sourceInputFingerprint}|${q02Output.expandedForensic.planetaryHealthProfiles.Mars.metadata.entityId}|${q02Output.canonicalCompositePhi}`
-  );
-  if (preK01Fingerprint !== postK01Fingerprint || preQ02Fingerprint !== postQ02Fingerprint) {
-    throw new Error('Q03 Epistemic Violation: Upstream K01-K07 or Q02 state mutated during Q03 execution.');
+  if (runInvariantChecks) {
+    const postK01Fingerprint = sha256Hex(
+      `${k01ToK07Bundle.sourceInputFingerprint}|${k01ToK07Bundle.k01Repository.natalEvidence.length}|${k01ToK07Bundle.k05Interaction.pml.entries.length}|${k01ToK07Bundle.k07Conflict.cirRecords.length}`
+    );
+    const postQ02Fingerprint = sha256Hex(
+      `${q02Output.sourceInputFingerprint}|${q02Output.expandedForensic.planetaryHealthProfiles.Mars.metadata.entityId}|${q02Output.canonicalCompositePhi}`
+    );
+    if (preK01Fingerprint !== postK01Fingerprint || preQ02Fingerprint !== postQ02Fingerprint) {
+      throw new Error('Q03 Epistemic Violation: Upstream K01-K07 or Q02 state mutated during Q03 execution.');
+    }
   }
 
   return {

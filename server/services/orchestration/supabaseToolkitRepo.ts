@@ -18,7 +18,12 @@ import type {
 import {
   buildAllNatalSlicesMap,
   buildLineageIndex,
+  buildMultiFrameSlicesMap,
   CHART_INTELLIGENCE_BUNDLE_VERSION,
+  compressFrameSlicesMapForStorage,
+  compressJsonForStorage,
+  compressSliceMapForStorage,
+  extractNatalTemporalCore,
   projectChartIntelligenceSlice,
 } from '../chartIntelligence';
 
@@ -142,28 +147,55 @@ export function createSupabaseToolkitRepository(
             data: v.data,
           };
         }
+        const frameSlices = buildMultiFrameSlicesMap(snapshot.engineResult);
+        const natalTemporalCore = extractNatalTemporalCore(snapshot.natalBundle);
         const lineageIndex = buildLineageIndex(snapshot.engineResult);
-        await supabaseAdmin.from('profile_analytical_snapshots').upsert(
-          {
-            profile_id: snapshot.profileId,
-            user_id: snapshot.ownerUserId,
-            natal_cache_identity_hash: snapshot.natalBundle.natalCacheIdentityHash,
-            engine_bundle_version: CHART_INTELLIGENCE_BUNDLE_VERSION,
-            bridge_status: snapshot.bridgeStatus,
-            dataset_provenance_json: {
-              profileUpdatedAt: snapshot.chartVersion,
-              bridgeReport: snapshot.bridgeReport,
-              lazyBridgeOrigin: 'o01_o12_orchestrator',
-            },
-            summary_projection_json: overviewProjection.data,
-            slices_json: natalSlicesSerializable,
-            lineage_index_json: lineageIndex,
-            updated_at: new Date().toISOString(),
+
+        const [
+          compressedSlices,
+          compressedFrameSlices,
+          compressedLineage,
+          compressedTemporalCore,
+        ] = await Promise.all([
+          compressSliceMapForStorage(natalSlicesSerializable),
+          compressFrameSlicesMapForStorage(frameSlices),
+          compressJsonForStorage(lineageIndex),
+          compressJsonForStorage(natalTemporalCore),
+        ]);
+
+        const basePayload = {
+          profile_id: snapshot.profileId,
+          user_id: snapshot.ownerUserId,
+          natal_cache_identity_hash: snapshot.natalBundle.natalCacheIdentityHash,
+          engine_bundle_version: CHART_INTELLIGENCE_BUNDLE_VERSION,
+          bridge_status: snapshot.bridgeStatus,
+          dataset_provenance_json: {
+            profileUpdatedAt: snapshot.chartVersion,
+            bridgeReport: snapshot.bridgeReport,
+            lazyBridgeOrigin: 'o01_o12_orchestrator',
           },
-          {
+          summary_projection_json: overviewProjection.data,
+          slices_json: compressedSlices,
+          lineage_index_json: compressedLineage,
+          updated_at: new Date().toISOString(),
+        };
+
+        const fullPayload = {
+          ...basePayload,
+          frame_slices_json: compressedFrameSlices,
+          natal_temporal_core_json: compressedTemporalCore,
+        };
+
+        const { error } = await supabaseAdmin
+          .from('profile_analytical_snapshots')
+          .upsert(fullPayload, {
             onConflict: 'profile_id,natal_cache_identity_hash,engine_bundle_version',
-          }
-        );
+          });
+        if (error && (error.code === '42703' || /column .* does not exist/i.test(String(error.message || '')))) {
+          await supabaseAdmin.from('profile_analytical_snapshots').upsert(basePayload, {
+            onConflict: 'profile_id,natal_cache_identity_hash,engine_bundle_version',
+          });
+        }
       } catch {
         // Non-fatal persistence — never interrupt live consultation flow
       }

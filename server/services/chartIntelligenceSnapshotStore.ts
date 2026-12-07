@@ -14,6 +14,10 @@ import { getSupabaseAdmin } from '../lib/supabaseAdmin';
 import { logger } from '../lib/logger';
 import {
   CHART_INTELLIGENCE_BUNDLE_VERSION,
+  compressFrameSlicesMapForStorage,
+  compressJsonForStorage,
+  compressSliceMapForStorage,
+  decompressJsonFromStorage,
   getCachedLineageEntry,
   getCachedNatalTemporalCore,
   getCachedSelectiveSlice,
@@ -181,6 +185,20 @@ export async function persistSnapshotToSupabase(
   const supabaseAdmin = resolveSnapshotSupabase();
   if (!supabaseAdmin) return;
 
+  const [
+    compressedSlices,
+    compressedFrameSlices,
+    compressedLineage,
+    compressedTemporalCore,
+  ] = await Promise.all([
+    compressSliceMapForStorage(record.natalSlices ?? {}),
+    compressFrameSlicesMapForStorage(record.frameSlices ?? {}),
+    compressJsonForStorage(record.lineageIndex ?? {}),
+    record.natalTemporalCore
+      ? compressJsonForStorage(record.natalTemporalCore)
+      : Promise.resolve(null),
+  ]);
+
   const basePayload = {
     profile_id: record.profileId,
     user_id: userId,
@@ -192,15 +210,15 @@ export async function persistSnapshotToSupabase(
       bridgeReport: record.bridgeReport,
     },
     summary_projection_json: record.summaryProjection,
-    slices_json: record.natalSlices,
-    lineage_index_json: record.lineageIndex,
+    slices_json: compressedSlices,
+    lineage_index_json: compressedLineage,
     updated_at: record.updatedAtUtc,
   };
 
   const fullPayload = {
     ...basePayload,
-    frame_slices_json: record.frameSlices ?? {},
-    natal_temporal_core_json: record.natalTemporalCore ?? null,
+    frame_slices_json: compressedFrameSlices,
+    natal_temporal_core_json: compressedTemporalCore,
   };
 
   try {
@@ -371,7 +389,8 @@ export async function loadNatalSliceSelectively(
       if (!provCheck.fresh || !provCheck.bridgeReport) return null;
 
       // For alternate frames, only accept slice_payload if it came from frame_slices_json or if slice isn't frame-dependent.
-      const parsedSlice = toSerializedSlice(row.slice_payload);
+      const decodedSlice = await decompressJsonFromStorage(row.slice_payload);
+      const parsedSlice = toSerializedSlice(decodedSlice);
       if (!parsedSlice) return null;
 
       const record: CachedSelectiveSliceRecord = {
@@ -438,7 +457,8 @@ export async function loadNatalSliceSelectively(
       houseFrame === 'whole_sign'
         ? slicesObj[sliceKey]
         : frameSlicesObj?.[houseFrame]?.[sliceKey] ?? slicesObj[sliceKey];
-    const parsedSlice = toSerializedSlice(rawSlice);
+    const decodedSlice = await decompressJsonFromStorage(rawSlice);
+    const parsedSlice = toSerializedSlice(decodedSlice);
     if (!parsedSlice) return null;
 
     const record: CachedSelectiveSliceRecord = {
@@ -652,7 +672,18 @@ export async function loadLineageEntrySelectively(
       const provCheck = isProvenanceFresh(row.dataset_provenance_json, profileUpdatedAt);
       if (!provCheck.fresh) return null;
 
-      const rawEntry = row.lineage_entry as LineageInspectionPayload;
+      const decodedPayload = await decompressJsonFromStorage<unknown>(row.lineage_entry);
+      let rawEntry: LineageInspectionPayload | undefined;
+      if (decodedPayload && typeof decodedPayload === 'object' && !Array.isArray(decodedPayload)) {
+        const obj = decodedPayload as Record<string, unknown>;
+        if ('entityRef' in obj && 'displayName' in obj) {
+          rawEntry = obj as unknown as LineageInspectionPayload;
+        } else {
+          rawEntry = obj[entityRef] as LineageInspectionPayload | undefined;
+        }
+      }
+      if (!rawEntry) return null;
+
       const sanitized: LineageInspectionPayload = {
         ...rawEntry,
         dependabilityAndCaveats: {
@@ -694,10 +725,10 @@ export async function loadLineageEntrySelectively(
     const provCheck = isProvenanceFresh(fallbackRes.data.dataset_provenance_json, profileUpdatedAt);
     if (!provCheck.fresh) return null;
 
-    const indexObj = (fallbackRes.data.lineage_index_json ?? {}) as Record<
-      string,
-      LineageInspectionPayload | undefined
-    >;
+    const indexObj =
+      (await decompressJsonFromStorage<Record<string, LineageInspectionPayload | undefined>>(
+        fallbackRes.data.lineage_index_json
+      )) ?? {};
     const rawEntry = indexObj[entityRef];
     if (!rawEntry) return null;
 
@@ -796,7 +827,7 @@ export async function loadNatalTemporalCoreSelectively(
     const provCheck = isProvenanceFresh(row.dataset_provenance_json, profileUpdatedAt);
     if (!provCheck.fresh) return null;
 
-    const core = row.natal_temporal_core_json as NatalTemporalCore | null;
+    const core = await decompressJsonFromStorage<NatalTemporalCore>(row.natal_temporal_core_json);
     if (
       !core ||
       core.schemaVersion !== 'natal_temporal_core.1.0' ||
@@ -880,6 +911,14 @@ export async function loadTemporalSnapshotColumns(
     if (!data) return null;
 
     const row = data as unknown as Record<string, unknown>;
+    const [decodedTemporalSlice, decodedDomainsSlice] = await Promise.all([
+      req.selectTemporalSlice
+        ? decompressJsonFromStorage(row.temporal_slice_json)
+        : Promise.resolve(null),
+      req.selectDomainsSlice
+        ? decompressJsonFromStorage(row.domains_slice_json)
+        : Promise.resolve(null),
+    ]);
     return {
       natalCacheIdentityHash: String(row.natal_cache_identity_hash),
       targetDateIso: String(row.target_date_iso),
@@ -891,10 +930,10 @@ export async function loadTemporalSnapshotColumns(
         ? { overviewTiming: (row.overview_timing_json as OverviewTimingOverlay | null) ?? null }
         : {}),
       ...(req.selectTemporalSlice
-        ? { temporalSlice: toSerializedSlice(row.temporal_slice_json) }
+        ? { temporalSlice: toSerializedSlice(decodedTemporalSlice) }
         : {}),
       ...(req.selectDomainsSlice
-        ? { domainsSlice: toSerializedSlice(row.domains_slice_json) }
+        ? { domainsSlice: toSerializedSlice(decodedDomainsSlice) }
         : {}),
       ...(req.selectTimingRadar
         ? { timingRadar: (row.timing_radar_json as Record<string, unknown> | null) ?? null }
@@ -973,10 +1012,14 @@ export async function upsertTemporalSnapshotToSupabase(params: {
     updated_at: nowIso,
   };
   if (params.temporalSlice !== undefined) {
-    rowPayload.temporal_slice_json = params.temporalSlice;
+    rowPayload.temporal_slice_json = params.temporalSlice
+      ? await compressJsonForStorage(params.temporalSlice)
+      : null;
   }
   if (params.domainsSlice !== undefined) {
-    rowPayload.domains_slice_json = params.domainsSlice;
+    rowPayload.domains_slice_json = params.domainsSlice
+      ? await compressJsonForStorage(params.domainsSlice)
+      : null;
   }
   if (params.overviewTiming !== undefined) {
     rowPayload.overview_timing_json = params.overviewTiming;

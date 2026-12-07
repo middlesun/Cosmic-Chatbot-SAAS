@@ -24,13 +24,17 @@ import {
   buildLineageIndex,
   buildMultiFrameSlicesMap,
   CHART_INTELLIGENCE_BUNDLE_VERSION,
+  compressFrameSlicesMapForStorage,
+  compressJsonForStorage,
+  compressSliceMapForStorage,
+  decompressJsonFromStorage,
   extractNatalTemporalCore,
   FRAME_DEPENDENT_SLICE_KEYS,
   projectChartIntelligenceSlice,
   projectOverviewTimingOverlay,
   runChartIntelligenceNatalPipeline,
   runChartIntelligenceTemporalStage,
-  type PreProjectedFrameSlices,
+  type CompressedJsonEnvelope,
   type SavedProfileBridgeInput,
 } from '../server/services/chartIntelligence';
 import { computeTemporalSnapshotExpiresAtIso } from '../server/services/chartIntelligenceSnapshotStore';
@@ -149,10 +153,10 @@ function parseCliArgs(argv: string[]): CliOptions {
   return { dryRun, profileId, limit, batchSize };
 }
 
-function buildSnapshotArtifactsForProfile(
+async function buildSnapshotArtifactsForProfile(
   row: BackfillProfileRow,
   todayIso: string
-): {
+): Promise<{
   needsChartEnrich: boolean;
   needsDossier: boolean;
   enrichedChart: CompiledChartData;
@@ -167,10 +171,10 @@ function buildSnapshotArtifactsForProfile(
     bridge_status: string;
     dataset_provenance_json: Record<string, unknown>;
     summary_projection_json: Record<string, unknown>;
-    slices_json: Record<string, Record<string, unknown>>;
-    frame_slices_json: PreProjectedFrameSlices;
-    natal_temporal_core_json: Record<string, unknown>;
-    lineage_index_json: Record<string, unknown>;
+    slices_json: Record<string, CompressedJsonEnvelope>;
+    frame_slices_json: Record<string, Record<string, CompressedJsonEnvelope>>;
+    natal_temporal_core_json: CompressedJsonEnvelope;
+    lineage_index_json: CompressedJsonEnvelope;
     updated_at: string;
   };
   temporalSnapshotPayload: {
@@ -180,14 +184,14 @@ function buildSnapshotArtifactsForProfile(
     target_date_iso: string;
     house_frame: 'whole_sign';
     transit_variant_key: string;
-    temporal_slice_json: Record<string, unknown>;
-    domains_slice_json: Record<string, unknown>;
+    temporal_slice_json: CompressedJsonEnvelope;
+    domains_slice_json: CompressedJsonEnvelope;
     overview_timing_json: Record<string, unknown>;
     timing_radar_json: Record<string, unknown>;
     expires_at: string;
     updated_at: string;
   };
-} {
+}> {
   if (!row.chart_json || !Array.isArray(row.chart_json.planets) || row.chart_json.planets.length === 0) {
     throw new Error(`Profile ${row.id} is missing valid chart_json.planets`);
   }
@@ -282,6 +286,28 @@ function buildSnapshotArtifactsForProfile(
     transitsDate: todayIso,
   });
 
+  const [
+    compressedSlices,
+    compressedFrameSlices,
+    compressedTemporalCore,
+    compressedLineageIndex,
+    compressedTemporalSlice,
+    compressedDomainsSlice,
+  ] = await Promise.all([
+    compressSliceMapForStorage(natalSlicesSerializable),
+    compressFrameSlicesMapForStorage(frameSlices),
+    compressJsonForStorage(natalTemporalCore),
+    compressJsonForStorage(lineageIndex),
+    compressJsonForStorage({
+      epistemic: temporalProj.epistemic,
+      data: temporalProj.data,
+    }),
+    compressJsonForStorage({
+      epistemic: domainsProj.epistemic,
+      data: domainsProj.data,
+    }),
+  ]);
+
   return {
     needsChartEnrich: enriched.wasEnriched,
     needsDossier,
@@ -300,10 +326,10 @@ function buildSnapshotArtifactsForProfile(
         bridgeReport: engine.bridge.bridgeReport,
       },
       summary_projection_json: overviewProjection.data,
-      slices_json: natalSlicesSerializable,
-      frame_slices_json: frameSlices,
-      natal_temporal_core_json: natalTemporalCore as unknown as Record<string, unknown>,
-      lineage_index_json: lineageIndex as unknown as Record<string, unknown>,
+      slices_json: compressedSlices,
+      frame_slices_json: compressedFrameSlices,
+      natal_temporal_core_json: compressedTemporalCore,
+      lineage_index_json: compressedLineageIndex,
       updated_at: nowIso,
     },
     temporalSnapshotPayload: {
@@ -313,14 +339,8 @@ function buildSnapshotArtifactsForProfile(
       target_date_iso: todayIso,
       house_frame: 'whole_sign',
       transit_variant_key: 'deterministic_local',
-      temporal_slice_json: {
-        epistemic: temporalProj.epistemic,
-        data: temporalProj.data,
-      },
-      domains_slice_json: {
-        epistemic: domainsProj.epistemic,
-        data: domainsProj.data,
-      },
+      temporal_slice_json: compressedTemporalSlice,
+      domains_slice_json: compressedDomainsSlice,
       overview_timing_json: overviewTiming as unknown as Record<string, unknown>,
       timing_radar_json: timingRadar as unknown as Record<string, unknown>,
       expires_at: computeTemporalSnapshotExpiresAtIso(todayIso),
@@ -329,7 +349,7 @@ function buildSnapshotArtifactsForProfile(
   };
 }
 
-function runOfflineFixtureDryRun(todayIso: string): BackfillStats {
+async function runOfflineFixtureDryRun(todayIso: string): Promise<BackfillStats> {
   const fixturePath = path.resolve(
     process.cwd(),
     'scripts/fixtures/charts/chris-4-birth-chart_8e64429a.json'
@@ -361,7 +381,7 @@ function runOfflineFixtureDryRun(todayIso: string): BackfillStats {
     natal_dossier_version: 0,
   };
 
-  const artifacts = buildSnapshotArtifactsForProfile(fixtureProfile, todayIso);
+  const artifacts = await buildSnapshotArtifactsForProfile(fixtureProfile, todayIso);
   const sliceCount = Object.keys(artifacts.snapshotPayload.slices_json).length;
   const expectedSliceCount = 12;
   if (sliceCount !== expectedSliceCount) {
@@ -374,7 +394,11 @@ function runOfflineFixtureDryRun(todayIso: string): BackfillStats {
     throw new Error('Dry-run snapshot summary_projection_json is empty');
   }
 
-  const lineageKeys = Object.keys(artifacts.snapshotPayload.lineage_index_json || {});
+  const decodedLineage =
+    (await decompressJsonFromStorage<Record<string, unknown>>(
+      artifacts.snapshotPayload.lineage_index_json
+    )) ?? {};
+  const lineageKeys = Object.keys(decodedLineage);
   if (lineageKeys.length === 0 || !lineageKeys.includes('planet:Sun')) {
     throw new Error('Dry-run snapshot lineage_index_json missing primary planet:Sun entry');
   }
@@ -389,18 +413,32 @@ function runOfflineFixtureDryRun(todayIso: string): BackfillStats {
       throw new Error(`Missing pre-projected frame_slices_json.${frame}`);
     }
     for (const fk of FRAME_DEPENDENT_SLICE_KEYS) {
-      if (!frameObj[fk]?.data || !frameObj[fk]?.epistemic) {
+      const decodedSlice = await decompressJsonFromStorage<{
+        data?: Record<string, unknown>;
+        epistemic?: Record<string, unknown>;
+      }>(frameObj[fk]);
+      if (!decodedSlice?.data || !decodedSlice?.epistemic) {
         throw new Error(`Missing frame_slices_json.${frame}.${fk}`);
       }
     }
   }
 
-  const natalCoreBytes = Buffer.byteLength(
-    JSON.stringify(artifacts.snapshotPayload.natal_temporal_core_json),
-    'utf8'
+  const decodedCore = await decompressJsonFromStorage(
+    artifacts.snapshotPayload.natal_temporal_core_json
   );
+  const natalCoreBytes = Buffer.byteLength(JSON.stringify(decodedCore), 'utf8');
   if (natalCoreBytes >= 256_000) {
     throw new Error(`Expected natal_temporal_core_json < 250 KB (256,000 B), got ${natalCoreBytes} B`);
+  }
+
+  const compressedSnapshotBytes = Buffer.byteLength(
+    JSON.stringify(artifacts.snapshotPayload),
+    'utf8'
+  );
+  if (compressedSnapshotBytes > 460_800) {
+    throw new Error(
+      `Expected compressed snapshotPayload <= 450 KB (460,800 B), got ${compressedSnapshotBytes} B`
+    );
   }
 
   if (
@@ -423,6 +461,7 @@ function runOfflineFixtureDryRun(todayIso: string): BackfillStats {
       (f) => `${f}:${Object.keys(artifacts.snapshotPayload.frame_slices_json[f] || {}).length}`
     ),
     natalTemporalCoreBytes: natalCoreBytes,
+    compressedSnapshotBytes,
     lineageKeyCount: lineageKeys.length,
     persistedHimKeys: himKeys.length,
   });
@@ -450,7 +489,7 @@ async function main() {
       console.warn(
         '[backfillSnapshots] SUPABASE_URL/SUPABASE_SERVICE_ROLE_KEY not configured; running --dry-run offline fixture validation.'
       );
-      const stats = runOfflineFixtureDryRun(todayIso);
+      const stats = await runOfflineFixtureDryRun(todayIso);
       console.log('[backfillSnapshots] Summary:', JSON.stringify(stats));
       return;
     }
@@ -519,7 +558,7 @@ async function main() {
 
       stats.processed += 1;
       try {
-        const artifacts = buildSnapshotArtifactsForProfile(row, todayIso);
+        const artifacts = await buildSnapshotArtifactsForProfile(row, todayIso);
         const willRepair = artifacts.needsChartEnrich || artifacts.needsDossier;
 
         if (willRepair) {

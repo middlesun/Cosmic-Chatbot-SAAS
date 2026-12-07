@@ -67,7 +67,7 @@ import {
   type Q03LagneshConditionDimension,
   type Q03LagneshConditionRelationClass,
 } from './q03Types';
-import { sha256Hex } from './lineage';
+import { fastIdHex } from './lineage';
 import type {
   CanonicalEvidenceObject,
   EvidenceEntityRef,
@@ -181,7 +181,7 @@ export function isClassicalPlanetName(
 }
 
 export function buildStableQ03Id(prefix: string, parts: Array<string | number>): string {
-  return `${prefix}_${sha256Hex(parts.map((p) => String(p)).join('|')).slice(0, 16)}`;
+  return `${prefix}_${fastIdHex(parts.map((p) => String(p)).join('|')).slice(0, 16)}`;
 }
 
 export function makeCatalogFallbackSpec(

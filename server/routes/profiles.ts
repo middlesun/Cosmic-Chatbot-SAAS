@@ -633,6 +633,10 @@ router.get('/:id', requireAuth, async (req: AuthenticatedRequest, res) => {
     }
   }
 
+  if (includeChart && Boolean(profilePayload.is_activated) && Boolean(profilePayload.chart_json)) {
+    res.setHeader('Cache-Control', 'private, max-age=60');
+  }
+
   res.json({ profile: profilePayload, dailyTransits });
 });
 

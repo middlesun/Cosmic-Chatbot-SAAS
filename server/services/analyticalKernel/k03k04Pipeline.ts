@@ -98,6 +98,7 @@ export interface BuildK03K04BundleOptions {
   k04Options?: EvaluateK04RelationalOptions;
   k03Pass2Options?: Omit<EvaluateK03ContextualAuthorityOptions, 'relationalContext'>;
   relationalContextFrame?: CanonicalEvidenceFrame;
+  productionLean?: boolean;
 }
 
 export interface K01ToK04StageTelemetry {

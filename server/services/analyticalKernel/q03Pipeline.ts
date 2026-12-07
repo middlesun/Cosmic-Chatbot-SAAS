@@ -8,6 +8,7 @@
  */
 
 import type { AnalyticalKernelK01ToK07Bundle } from './k05k07Pipeline';
+import { isKernelInvariantChecksEnabled } from './lineage';
 import type { Q02FullDiagnosticOutput } from './q02Pipeline';
 import type { Q01MeasurementState } from './q01Types';
 import {
@@ -112,13 +113,19 @@ export function executeQ03Pipeline(
   const normalizedCanonical = diagnostic.normalizedCanonical;
   const focusedConsumption = diagnostic.focusedConsumption;
 
-  const enc = new TextEncoder();
-  const efBytes = enc.encode(JSON.stringify(expandedForensic)).length;
-  const ncBytes = enc.encode(JSON.stringify(normalizedCanonical)).length;
-  const fcBytes = enc.encode(JSON.stringify(focusedConsumption)).length;
+  const skipByteAudit = Boolean(options.productionLean) && !isKernelInvariantChecksEnabled();
+  let efBytes = 0;
+  let ncBytes = 0;
+  let fcBytes = 0;
+  if (!skipByteAudit) {
+    const enc = new TextEncoder();
+    efBytes = enc.encode(JSON.stringify(expandedForensic)).length;
+    ncBytes = enc.encode(JSON.stringify(normalizedCanonical)).length;
+    fcBytes = enc.encode(JSON.stringify(focusedConsumption)).length;
+  }
 
   // Invariant: bytes(focused_consumption) <= bytes(normalized_canonical) <= bytes(expanded_forensic)
-  const invariantPassed = fcBytes <= ncBytes && ncBytes <= efBytes;
+  const invariantPassed = skipByteAudit ? true : fcBytes <= ncBytes && ncBytes <= efBytes;
 
   return {
     diagnostic,

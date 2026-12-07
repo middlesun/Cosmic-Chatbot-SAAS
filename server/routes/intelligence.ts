@@ -32,6 +32,7 @@ import {
   ENTITY_REF_CONTRACT_VERSION,
   extractNatalTemporalCore,
   getCachedNatalBundle,
+  getCachedSnapshotRecord,
   getCachedTemporalResult,
   invalidateProfileChartIntelligenceCache,
   isAdminOnlySlice,
@@ -50,6 +51,8 @@ import {
   setCachedNatalTemporalCore,
   setCachedSnapshotRecord,
   setCachedTemporalResult,
+  wrapWithEpistemicEnvelope,
+  type BridgeProvenanceReport,
   type ChartIntelligenceCacheMeta,
   type ChartIntelligenceEngineResult,
   type ChartIntelligenceHouseFrame,
@@ -588,6 +591,331 @@ export async function resolveNatalAndTemporalBundle(
   return promise;
 }
 
+const MAX_BATCH_SLICE_KEYS = 6;
+
+interface ChartIntelligenceSliceResponsePayload {
+  profileId: string;
+  sliceKey: ChartIntelligenceSliceKey;
+  targetDateIso: string;
+  houseFrame: ChartIntelligenceHouseFrame;
+  laboratoryActive: boolean;
+  epistemic: EpistemicEnvelope;
+  cache: ChartIntelligenceCacheMeta;
+  data: Record<string, unknown>;
+}
+
+function isCloudflareWorkerRuntime(): boolean {
+  return process.env.CLOUDFLARE_WORKER === '1';
+}
+
+function hasWarmNatalSnapshotOrCache(profileId: string, profileUpdatedAt: string): boolean {
+  return Boolean(
+    getCachedNatalBundle(profileId, profileUpdatedAt, CHART_INTELLIGENCE_BUNDLE_VERSION) ||
+      getCachedSnapshotRecord(profileId, profileUpdatedAt, CHART_INTELLIGENCE_BUNDLE_VERSION)
+  );
+}
+
+function sendSnapshotPending202(res: Response): void {
+  res.setHeader('Cache-Control', 'no-store');
+  res.status(202).json({
+    status: 'preparing',
+    code: 'SNAPSHOT_PENDING',
+    message: 'Chart intelligence snapshot is being prepared.',
+    retryAfterMs: 2000,
+  });
+}
+
+function buildFallbackOverviewEpistemic(
+  bridgeReport: BridgeProvenanceReport,
+  houseFrame: ChartIntelligenceHouseFrame
+): EpistemicEnvelope {
+  return wrapWithEpistemicEnvelope(
+    {
+      isMultidimensionalVector: true,
+      hasMethodologicalCaveat:
+        houseFrame !== 'whole_sign' || bridgeReport.bridgeStatus !== 'full_canonical',
+    },
+    {
+      conventionTags: [
+        `houseFrame:${houseFrame}`,
+        `ayanamsa:${bridgeReport.ayanamsa}`,
+        `node:${bridgeReport.nodeConvention}`,
+        `strength:${bridgeReport.canonicalStrengthStatus}`,
+      ],
+      caveats: bridgeReport.caveats,
+    }
+  );
+}
+
+async function tryResolveSummarySelectively(params: {
+  profileMeta: ChartIntelligenceProfileMeta & { user_id: string };
+  access: ReturnType<typeof resolveChartIntelligenceAccess>;
+  laboratoryActive: boolean;
+  houseFrame: ChartIntelligenceHouseFrame;
+  targetDateIso: string;
+  todayIso: string;
+}): Promise<{
+  summary: ChartIntelligenceSummaryResponse;
+  overviewEpistemic: EpistemicEnvelope;
+} | null> {
+  const { profileMeta, access, laboratoryActive, houseFrame, targetDateIso, todayIso } = params;
+  const profileUpdatedAt = String(profileMeta.updated_at || '');
+
+  const overviewSnap = await loadOverviewSnapshotSelectively(
+    profileMeta.id,
+    profileMeta.user_id,
+    profileUpdatedAt,
+    houseFrame
+  );
+  if (!overviewSnap || !overviewSnap.header.bridgeReport) {
+    return null;
+  }
+
+  const overviewEpistemic = buildFallbackOverviewEpistemic(
+    overviewSnap.header.bridgeReport,
+    houseFrame
+  );
+
+  if (targetDateIso === todayIso) {
+    return {
+      overviewEpistemic,
+      summary: {
+        profile: profileMeta,
+        access,
+        laboratoryActive,
+        bridge: overviewSnap.header.bridgeReport,
+        cache: {
+          engineBundleVersion: overviewSnap.header.engineBundleVersion,
+          natalCacheIdentityHash: overviewSnap.header.natalCacheIdentityHash,
+          temporalCacheIdentityHash: 'snapshot_overview',
+          cacheTier: overviewSnap.cacheTier,
+          natalReusedFromCache: true,
+          computedAtUtc: overviewSnap.header.updatedAtUtc,
+        },
+        canonicalComposites: DEFAULT_CANONICAL_COMPOSITES,
+        overview: overviewSnap.overviewData,
+      },
+    };
+  }
+
+  const overlayRes = await resolveSelectiveOverviewTimingOverlay({
+    profileMeta,
+    natalCacheIdentityHash: overviewSnap.header.natalCacheIdentityHash,
+    targetDateIso,
+  });
+  if (!overlayRes) {
+    return null;
+  }
+
+  return {
+    overviewEpistemic,
+    summary: {
+      profile: profileMeta,
+      access,
+      laboratoryActive,
+      bridge: overviewSnap.header.bridgeReport,
+      cache: {
+        engineBundleVersion: overviewSnap.header.engineBundleVersion,
+        natalCacheIdentityHash: overviewSnap.header.natalCacheIdentityHash,
+        temporalCacheIdentityHash: overlayRes.temporalCacheIdentityHash,
+        cacheTier:
+          overviewSnap.cacheTier === 'memory_hit' && overlayRes.cacheTier === 'memory_hit'
+            ? 'memory_hit'
+            : 'supabase_hit',
+        natalReusedFromCache: true,
+        computedAtUtc: overviewSnap.header.updatedAtUtc,
+      },
+      canonicalComposites: DEFAULT_CANONICAL_COMPOSITES,
+      overview: applyOverviewTimingOverlay(overviewSnap.overviewData, overlayRes.overlay),
+    },
+  };
+}
+
+async function tryResolveSliceSelectively(params: {
+  profileMeta: ChartIntelligenceProfileMeta & { user_id: string };
+  sliceKey: ChartIntelligenceSliceKey;
+  houseFrame: ChartIntelligenceHouseFrame;
+  targetDateIso: string;
+  todayIso: string;
+  laboratoryActive: boolean;
+  getTransit?: () => Promise<DailyTransitVariant>;
+  getHeader?: () => Promise<Awaited<ReturnType<typeof loadSnapshotMetaHeader>>>;
+}): Promise<ChartIntelligenceSliceResponsePayload | null> {
+  const {
+    profileMeta,
+    sliceKey,
+    houseFrame,
+    targetDateIso,
+    todayIso,
+    laboratoryActive,
+    getTransit,
+    getHeader,
+  } = params;
+
+  const isTemporalSlice = sliceKey === 'domains' || sliceKey === 'temporal';
+  const isLabModifiedSlice =
+    laboratoryActive &&
+    (sliceKey === 'planets' ||
+      sliceKey === 'ascendant' ||
+      sliceKey === 'houses' ||
+      sliceKey === 'yogas_doshas');
+
+  if (isTemporalSlice && !isAdminOnlySlice(sliceKey)) {
+    const transit = getTransit ? await getTransit() : await resolveDailyTransitVariant(targetDateIso);
+    const header = getHeader
+      ? await getHeader()
+      : await loadSnapshotMetaHeader(profileMeta.id, profileMeta.user_id, profileMeta.updated_at);
+
+    if (header) {
+      const memEngine = getCachedTemporalResult(
+        header.natalCacheIdentityHash,
+        targetDateIso,
+        transit.variantKey
+      );
+      if (memEngine) {
+        const projected = projectChartIntelligenceSlice(memEngine, sliceKey, {
+          houseFrame,
+          laboratoryActive,
+        });
+        return {
+          profileId: profileMeta.id,
+          sliceKey,
+          targetDateIso,
+          houseFrame,
+          laboratoryActive,
+          epistemic: projected.epistemic,
+          cache: {
+            engineBundleVersion: header.engineBundleVersion,
+            natalCacheIdentityHash: header.natalCacheIdentityHash,
+            temporalCacheIdentityHash: memEngine.temporalCacheIdentityHash,
+            cacheTier: 'memory_hit',
+            natalReusedFromCache: true,
+            computedAtUtc: memEngine.computedAtUtc,
+          },
+          data: projected.data,
+        };
+      }
+
+      const cachedTemporalRow = await loadTemporalSnapshotColumns({
+        profileId: profileMeta.id,
+        userId: profileMeta.user_id,
+        profileUpdatedAt: profileMeta.updated_at,
+        natalCacheIdentityHash: header.natalCacheIdentityHash,
+        targetDateIso,
+        houseFrame: 'whole_sign',
+        transitVariantKey: transit.variantKey,
+        selectTemporalSlice: sliceKey === 'temporal',
+        selectDomainsSlice: sliceKey === 'domains',
+      });
+      const cachedSlicePayload =
+        sliceKey === 'temporal'
+          ? cachedTemporalRow?.temporalSlice
+          : cachedTemporalRow?.domainsSlice;
+
+      if (cachedSlicePayload) {
+        return {
+          profileId: profileMeta.id,
+          sliceKey,
+          targetDateIso,
+          houseFrame,
+          laboratoryActive,
+          epistemic: cachedSlicePayload.epistemic,
+          cache: {
+            engineBundleVersion: header.engineBundleVersion,
+            natalCacheIdentityHash: header.natalCacheIdentityHash,
+            temporalCacheIdentityHash: `temporal_snapshot:${targetDateIso}:${transit.variantKey}`,
+            cacheTier: 'supabase_hit',
+            natalReusedFromCache: true,
+            computedAtUtc: cachedTemporalRow!.updatedAtUtc,
+          },
+          data: cachedSlicePayload.data,
+        };
+      }
+
+      const fromCore = await resolveTemporalEngineFromCore({
+        profileMeta,
+        targetDateIso,
+        preResolvedTransit: transit,
+      });
+      if (fromCore) {
+        const projected = projectChartIntelligenceSlice(fromCore.engine, sliceKey, {
+          houseFrame,
+          laboratoryActive,
+        });
+        return {
+          profileId: profileMeta.id,
+          sliceKey,
+          targetDateIso,
+          houseFrame,
+          laboratoryActive,
+          epistemic: projected.epistemic,
+          cache: fromCore.cacheMeta,
+          data: projected.data,
+        };
+      }
+    }
+    return null;
+  }
+
+  const canServeFromSnapshot =
+    !isAdminOnlySlice(sliceKey) && !isTemporalSlice && !isLabModifiedSlice;
+  if (!canServeFromSnapshot) {
+    return null;
+  }
+
+  const selectiveSlice = await loadNatalSliceSelectively(
+    profileMeta.id,
+    profileMeta.user_id,
+    profileMeta.updated_at,
+    sliceKey,
+    houseFrame
+  );
+  if (!selectiveSlice) {
+    return null;
+  }
+
+  let sliceData: Record<string, unknown> | null = selectiveSlice.record.slice.data;
+  let cacheTier: 'memory_hit' | 'supabase_hit' = selectiveSlice.cacheTier;
+  let temporalCacheIdentityHash = 'snapshot_natal';
+
+  if (sliceKey === 'overview' && targetDateIso !== todayIso) {
+    const overlayRes = await resolveSelectiveOverviewTimingOverlay({
+      profileMeta,
+      natalCacheIdentityHash: selectiveSlice.record.natalCacheIdentityHash,
+      targetDateIso,
+    });
+    if (!overlayRes) {
+      sliceData = null;
+    } else {
+      sliceData = applyOverviewTimingOverlay(sliceData, overlayRes.overlay);
+      temporalCacheIdentityHash = overlayRes.temporalCacheIdentityHash;
+      if (overlayRes.cacheTier === 'supabase_hit') cacheTier = 'supabase_hit';
+    }
+  }
+
+  if (!sliceData) {
+    return null;
+  }
+
+  return {
+    profileId: profileMeta.id,
+    sliceKey,
+    targetDateIso,
+    houseFrame,
+    laboratoryActive,
+    epistemic: selectiveSlice.record.slice.epistemic,
+    cache: {
+      engineBundleVersion: selectiveSlice.record.engineBundleVersion,
+      natalCacheIdentityHash: selectiveSlice.record.natalCacheIdentityHash,
+      temporalCacheIdentityHash,
+      cacheTier,
+      natalReusedFromCache: true,
+      computedAtUtc: selectiveSlice.record.updatedAtUtc,
+    },
+    data: sliceData,
+  };
+}
+
 function sendRateLimitedIfExceeded(req: AuthenticatedRequest, res: Response): boolean {
   const userId = req.appUser?.id;
   if (!userId) return false;
@@ -672,63 +1000,25 @@ router.get('/profiles/:profileId/summary', requireAuth, async (req: Authenticate
     const todayIso = new Date().toISOString().slice(0, 10);
 
     // Read-first selective snapshot path for ANY houseFrame and ANY targetDateIso
-    const overviewSnap = await loadOverviewSnapshotSelectively(
-      profileMeta.id,
-      req.appUser.id,
-      profileUpdatedAt,
-      houseFrame
-    );
-    if (overviewSnap && overviewSnap.header.bridgeReport) {
+    const selective = await tryResolveSummarySelectively({
+      profileMeta,
+      access,
+      laboratoryActive,
+      houseFrame,
+      targetDateIso,
+      todayIso,
+    });
+    if (selective) {
       if (targetDateIso === todayIso) {
-        const payload: ChartIntelligenceSummaryResponse = {
-          profile: profileMeta,
-          access,
-          laboratoryActive,
-          bridge: overviewSnap.header.bridgeReport,
-          cache: {
-            engineBundleVersion: overviewSnap.header.engineBundleVersion,
-            natalCacheIdentityHash: overviewSnap.header.natalCacheIdentityHash,
-            temporalCacheIdentityHash: 'snapshot_overview',
-            cacheTier: overviewSnap.cacheTier,
-            natalReusedFromCache: true,
-            computedAtUtc: overviewSnap.header.updatedAtUtc,
-          },
-          canonicalComposites: DEFAULT_CANONICAL_COMPOSITES,
-          overview: overviewSnap.overviewData,
-        };
-        res.json(payload);
-        return;
+        res.setHeader('Cache-Control', 'private, max-age=60');
       }
+      res.json(selective.summary);
+      return;
+    }
 
-      // Non-today targetDateIso: overlay selective overviewTiming from temporal cache or NatalTemporalCore
-      const overlayRes = await resolveSelectiveOverviewTimingOverlay({
-        profileMeta,
-        natalCacheIdentityHash: overviewSnap.header.natalCacheIdentityHash,
-        targetDateIso,
-      });
-      if (overlayRes) {
-        const payload: ChartIntelligenceSummaryResponse = {
-          profile: profileMeta,
-          access,
-          laboratoryActive,
-          bridge: overviewSnap.header.bridgeReport,
-          cache: {
-            engineBundleVersion: overviewSnap.header.engineBundleVersion,
-            natalCacheIdentityHash: overviewSnap.header.natalCacheIdentityHash,
-            temporalCacheIdentityHash: overlayRes.temporalCacheIdentityHash,
-            cacheTier:
-              overviewSnap.cacheTier === 'memory_hit' && overlayRes.cacheTier === 'memory_hit'
-                ? 'memory_hit'
-                : 'supabase_hit',
-            natalReusedFromCache: true,
-            computedAtUtc: overviewSnap.header.updatedAtUtc,
-          },
-          canonicalComposites: DEFAULT_CANONICAL_COMPOSITES,
-          overview: applyOverviewTimingOverlay(overviewSnap.overviewData, overlayRes.overlay),
-        };
-        res.json(payload);
-        return;
-      }
+    if (isCloudflareWorkerRuntime() && !hasWarmNatalSnapshotOrCache(profileMeta.id, profileUpdatedAt)) {
+      sendSnapshotPending202(res);
+      return;
     }
 
     const { engine, cacheMeta } = await resolveNatalAndTemporalBundle(profileMeta, targetDateIso);
@@ -746,11 +1036,161 @@ router.get('/profiles/:profileId/summary', requireAuth, async (req: Authenticate
       canonicalComposites: DEFAULT_CANONICAL_COMPOSITES,
       overview: overviewSlice.data,
     };
+    if (targetDateIso === todayIso) {
+      res.setHeader('Cache-Control', 'private, max-age=60');
+    }
     res.json(payload);
   } catch (err) {
     logger.error('[intelligence] Summary route error', { error: err });
     res.status(500).json({
       error: err instanceof Error ? err.message : 'Failed to compute Chart Intelligence summary',
+    });
+  }
+});
+
+// ─── 2b. GET /api/intelligence/profiles/:profileId/bootstrap ─────────────────
+router.get('/profiles/:profileId/bootstrap', requireAuth, async (req: AuthenticatedRequest, res) => {
+  if (!req.appUser) {
+    res.status(401).json({ error: 'Authentication required' });
+    return;
+  }
+  if (sendRateLimitedIfExceeded(req, res)) return;
+
+  const rawSliceKey = typeof req.query?.sliceKey === 'string' ? req.query.sliceKey.trim() : '';
+  const sliceKey = rawSliceKey ? parseSliceKey(rawSliceKey) : 'overview';
+  if (!sliceKey) {
+    res.status(400).json({ error: 'Unknown Chart Intelligence slice key' });
+    return;
+  }
+
+  if (isAdminOnlySlice(sliceKey) && !req.appUser.is_admin) {
+    res.status(403).json({
+      error: 'Laboratory diagnostics are restricted to platform administrators.',
+    });
+    return;
+  }
+
+  const access = resolveChartIntelligenceAccess(req.appUser);
+  const laboratoryActive = resolveLaboratoryFlag(req);
+  const houseFrame = parseHouseFrame(req.query?.houseFrame);
+  const targetDateIso = normalizeTargetDateIso(
+    typeof req.query?.targetDateIso === 'string' ? req.query.targetDateIso : undefined
+  );
+
+  try {
+    const profileOutcome = await fetchProfileAccessOutcome(paramStr(req.params.profileId), req.appUser.id);
+    if (profileOutcome.status === 'forbidden') {
+      res.status(403).json({ error: 'Access denied: you do not own this chart profile.' });
+      return;
+    }
+    if (profileOutcome.status === 'not_found') {
+      res.status(404).json({ error: 'Profile not found' });
+      return;
+    }
+    const profileMeta = profileOutcome.profile;
+    const profileUpdatedAt = String(profileMeta.updated_at || '');
+    const todayIso = new Date().toISOString().slice(0, 10);
+    const isTemporalSlice = sliceKey === 'domains' || sliceKey === 'temporal';
+
+    const selectiveOverviewPromise = tryResolveSummarySelectively({
+      profileMeta,
+      access,
+      laboratoryActive,
+      houseFrame,
+      targetDateIso,
+      todayIso,
+    });
+
+    const selectiveInitialSlicePromise =
+      sliceKey === 'overview'
+        ? Promise.resolve(null)
+        : tryResolveSliceSelectively({
+            profileMeta,
+            sliceKey,
+            houseFrame,
+            targetDateIso,
+            todayIso,
+            laboratoryActive,
+          });
+
+    const [selectiveSummary, selectiveInitialSlice] = await Promise.all([
+      selectiveOverviewPromise,
+      selectiveInitialSlicePromise,
+    ]);
+
+    if (selectiveSummary && (sliceKey === 'overview' || selectiveInitialSlice)) {
+      const initialSlice: ChartIntelligenceSliceResponsePayload =
+        sliceKey === 'overview'
+          ? {
+              profileId: profileMeta.id,
+              sliceKey: 'overview',
+              targetDateIso,
+              houseFrame,
+              laboratoryActive,
+              epistemic: selectiveSummary.overviewEpistemic,
+              cache: selectiveSummary.summary.cache,
+              data: selectiveSummary.summary.overview,
+            }
+          : selectiveInitialSlice!;
+
+      if (!isTemporalSlice && !isAdminOnlySlice(sliceKey) && targetDateIso === todayIso) {
+        res.setHeader('Cache-Control', 'private, max-age=60');
+      }
+
+      res.json({
+        ...selectiveSummary.summary,
+        initialSlice,
+      });
+      return;
+    }
+
+    if (isCloudflareWorkerRuntime() && !hasWarmNatalSnapshotOrCache(profileMeta.id, profileUpdatedAt)) {
+      sendSnapshotPending202(res);
+      return;
+    }
+
+    const { engine, cacheMeta } = await resolveNatalAndTemporalBundle(profileMeta, targetDateIso);
+    const overviewSlice = projectChartIntelligenceSlice(engine, 'overview', {
+      houseFrame,
+      laboratoryActive,
+    });
+    const projectedInitialSlice =
+      sliceKey === 'overview'
+        ? overviewSlice
+        : projectChartIntelligenceSlice(engine, sliceKey, {
+            houseFrame,
+            laboratoryActive,
+          });
+
+    const initialSlice: ChartIntelligenceSliceResponsePayload = {
+      profileId: profileMeta.id,
+      sliceKey,
+      targetDateIso,
+      houseFrame,
+      laboratoryActive,
+      epistemic: projectedInitialSlice.epistemic,
+      cache: cacheMeta,
+      data: projectedInitialSlice.data,
+    };
+
+    if (!isTemporalSlice && !isAdminOnlySlice(sliceKey) && targetDateIso === todayIso) {
+      res.setHeader('Cache-Control', 'private, max-age=60');
+    }
+
+    res.json({
+      profile: profileMeta,
+      access,
+      laboratoryActive,
+      bridge: engine.bridge.bridgeReport,
+      cache: cacheMeta,
+      canonicalComposites: DEFAULT_CANONICAL_COMPOSITES,
+      overview: overviewSlice.data,
+      initialSlice,
+    });
+  } catch (err) {
+    logger.error('[intelligence] Bootstrap route error', { sliceKey, error: err });
+    res.status(500).json({
+      error: err instanceof Error ? err.message : 'Failed to bootstrap Chart Intelligence workspace',
     });
   }
 });
@@ -799,168 +1239,26 @@ router.get(
 
       const todayIso = new Date().toISOString().slice(0, 10);
       const isTemporalSlice = sliceKey === 'domains' || sliceKey === 'temporal';
-      const isLabModifiedSlice =
-        laboratoryActive &&
-        (sliceKey === 'planets' ||
-          sliceKey === 'ascendant' ||
-          sliceKey === 'houses' ||
-          sliceKey === 'yogas_doshas');
 
-      // Temporal slices ('temporal' | 'domains'): check temporal cache -> NatalTemporalCore -> fallback
-      if (isTemporalSlice && !isAdminOnlySlice(sliceKey)) {
-        const transit = await resolveDailyTransitVariant(targetDateIso);
-        const header = await loadSnapshotMetaHeader(
-          profileMeta.id,
-          req.appUser.id,
-          profileMeta.updated_at
-        );
-        if (header) {
-          const memEngine = getCachedTemporalResult(
-            header.natalCacheIdentityHash,
-            targetDateIso,
-            transit.variantKey
-          );
-          if (memEngine) {
-            const projected = projectChartIntelligenceSlice(memEngine, sliceKey, {
-              houseFrame,
-              laboratoryActive,
-            });
-            res.json({
-              profileId: profileMeta.id,
-              sliceKey,
-              targetDateIso,
-              houseFrame,
-              laboratoryActive,
-              epistemic: projected.epistemic,
-              cache: {
-                engineBundleVersion: header.engineBundleVersion,
-                natalCacheIdentityHash: header.natalCacheIdentityHash,
-                temporalCacheIdentityHash: memEngine.temporalCacheIdentityHash,
-                cacheTier: 'memory_hit',
-                natalReusedFromCache: true,
-                computedAtUtc: memEngine.computedAtUtc,
-              },
-              data: projected.data,
-            });
-            return;
-          }
-
-          const cachedTemporalRow = await loadTemporalSnapshotColumns({
-            profileId: profileMeta.id,
-            userId: req.appUser.id,
-            profileUpdatedAt: profileMeta.updated_at,
-            natalCacheIdentityHash: header.natalCacheIdentityHash,
-            targetDateIso,
-            houseFrame: 'whole_sign',
-            transitVariantKey: transit.variantKey,
-            selectTemporalSlice: sliceKey === 'temporal',
-            selectDomainsSlice: sliceKey === 'domains',
-          });
-          const cachedSlicePayload =
-            sliceKey === 'temporal'
-              ? cachedTemporalRow?.temporalSlice
-              : cachedTemporalRow?.domainsSlice;
-
-          if (cachedSlicePayload) {
-            res.json({
-              profileId: profileMeta.id,
-              sliceKey,
-              targetDateIso,
-              houseFrame,
-              laboratoryActive,
-              epistemic: cachedSlicePayload.epistemic,
-              cache: {
-                engineBundleVersion: header.engineBundleVersion,
-                natalCacheIdentityHash: header.natalCacheIdentityHash,
-                temporalCacheIdentityHash: `temporal_snapshot:${targetDateIso}:${transit.variantKey}`,
-                cacheTier: 'supabase_hit',
-                natalReusedFromCache: true,
-                computedAtUtc: cachedTemporalRow!.updatedAtUtc,
-              },
-              data: cachedSlicePayload.data,
-            });
-            return;
-          }
-
-          const fromCore = await resolveTemporalEngineFromCore({
-            profileMeta,
-            targetDateIso,
-            preResolvedTransit: transit,
-          });
-          if (fromCore) {
-            const projected = projectChartIntelligenceSlice(fromCore.engine, sliceKey, {
-              houseFrame,
-              laboratoryActive,
-            });
-            res.json({
-              profileId: profileMeta.id,
-              sliceKey,
-              targetDateIso,
-              houseFrame,
-              laboratoryActive,
-              epistemic: projected.epistemic,
-              cache: fromCore.cacheMeta,
-              data: projected.data,
-            });
-            return;
-          }
+      const selectiveSlice = await tryResolveSliceSelectively({
+        profileMeta,
+        sliceKey,
+        houseFrame,
+        targetDateIso,
+        todayIso,
+        laboratoryActive,
+      });
+      if (selectiveSlice) {
+        if (!isTemporalSlice && !isAdminOnlySlice(sliceKey)) {
+          res.setHeader('Cache-Control', 'private, max-age=60');
         }
+        res.json(selectiveSlice);
+        return;
       }
 
-      // Natal slices across ALL houseFrames ('whole_sign' | 'sripati' | 'placidus') and ANY targetDateIso
-      const canServeFromSnapshot =
-        !isAdminOnlySlice(sliceKey) && !isTemporalSlice && !isLabModifiedSlice;
-
-      if (canServeFromSnapshot) {
-        const selectiveSlice = await loadNatalSliceSelectively(
-          profileMeta.id,
-          req.appUser.id,
-          profileMeta.updated_at,
-          sliceKey,
-          houseFrame
-        );
-        if (selectiveSlice) {
-          let sliceData = selectiveSlice.record.slice.data;
-          let cacheTier: 'memory_hit' | 'supabase_hit' = selectiveSlice.cacheTier;
-          let temporalCacheIdentityHash = 'snapshot_natal';
-
-          if (sliceKey === 'overview' && targetDateIso !== todayIso) {
-            const overlayRes = await resolveSelectiveOverviewTimingOverlay({
-              profileMeta,
-              natalCacheIdentityHash: selectiveSlice.record.natalCacheIdentityHash,
-              targetDateIso,
-            });
-            if (!overlayRes) {
-              // Fall through to full calculation if temporal core is not yet backfilled
-              sliceData = null as unknown as Record<string, unknown>;
-            } else {
-              sliceData = applyOverviewTimingOverlay(sliceData, overlayRes.overlay);
-              temporalCacheIdentityHash = overlayRes.temporalCacheIdentityHash;
-              if (overlayRes.cacheTier === 'supabase_hit') cacheTier = 'supabase_hit';
-            }
-          }
-
-          if (sliceData) {
-            res.json({
-              profileId: profileMeta.id,
-              sliceKey,
-              targetDateIso,
-              houseFrame,
-              laboratoryActive,
-              epistemic: selectiveSlice.record.slice.epistemic,
-              cache: {
-                engineBundleVersion: selectiveSlice.record.engineBundleVersion,
-                natalCacheIdentityHash: selectiveSlice.record.natalCacheIdentityHash,
-                temporalCacheIdentityHash,
-                cacheTier,
-                natalReusedFromCache: true,
-                computedAtUtc: selectiveSlice.record.updatedAtUtc,
-              },
-              data: sliceData,
-            });
-            return;
-          }
-        }
+      if (isCloudflareWorkerRuntime() && !hasWarmNatalSnapshotOrCache(profileMeta.id, profileMeta.updated_at)) {
+        sendSnapshotPending202(res);
+        return;
       }
 
       const { engine, cacheMeta } = await resolveNatalAndTemporalBundle(profileMeta, targetDateIso);
@@ -969,6 +1267,9 @@ router.get(
         laboratoryActive,
       });
 
+      if (!isTemporalSlice && !isAdminOnlySlice(sliceKey)) {
+        res.setHeader('Cache-Control', 'private, max-age=60');
+      }
       res.json({
         profileId: profileMeta.id,
         sliceKey,
@@ -987,6 +1288,152 @@ router.get(
     }
   }
 );
+
+// ─── 3b. POST /api/intelligence/profiles/:profileId/slices/batch ─────────────
+router.post('/profiles/:profileId/slices/batch', requireAuth, async (req: AuthenticatedRequest, res) => {
+  if (!req.appUser) {
+    res.status(401).json({ error: 'Authentication required' });
+    return;
+  }
+  if (sendRateLimitedIfExceeded(req, res)) return;
+
+  const body = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, unknown>;
+  if (!Array.isArray(body.slices) || body.slices.length === 0) {
+    res.status(400).json({ error: 'slices must be a non-empty array of Chart Intelligence slice keys.' });
+    return;
+  }
+
+  const uniqueSlices: ChartIntelligenceSliceKey[] = [];
+  const seenSlices = new Set<ChartIntelligenceSliceKey>();
+  for (const rawItem of body.slices) {
+    const parsed = parseSliceKey(rawItem);
+    if (!parsed) {
+      res.status(400).json({
+        error: `Unknown Chart Intelligence slice key: ${String(rawItem).slice(0, 40)}`,
+      });
+      return;
+    }
+    if (!seenSlices.has(parsed)) {
+      seenSlices.add(parsed);
+      uniqueSlices.push(parsed);
+      if (uniqueSlices.length >= MAX_BATCH_SLICE_KEYS) break;
+    }
+  }
+
+  if (uniqueSlices.some((sk) => isAdminOnlySlice(sk)) && !req.appUser.is_admin) {
+    res.status(403).json({
+      error: 'Laboratory diagnostics are restricted to platform administrators.',
+    });
+    return;
+  }
+
+  const houseFrame = parseHouseFrame(body.houseFrame);
+  const targetDateIso = normalizeTargetDateIso(
+    typeof body.targetDateIso === 'string' ? body.targetDateIso : undefined
+  );
+  const laboratoryActive = resolveLaboratoryFlag(req);
+
+  try {
+    const profileOutcome = await fetchProfileAccessOutcome(paramStr(req.params.profileId), req.appUser.id);
+    if (profileOutcome.status === 'forbidden') {
+      res.status(403).json({ error: 'Access denied: you do not own this chart profile.' });
+      return;
+    }
+    if (profileOutcome.status === 'not_found') {
+      res.status(404).json({ error: 'Profile not found' });
+      return;
+    }
+    const profileMeta = profileOutcome.profile;
+    const todayIso = new Date().toISOString().slice(0, 10);
+
+    let sharedTransitPromise: Promise<DailyTransitVariant> | null = null;
+    const getTransit = () => {
+      if (!sharedTransitPromise) {
+        sharedTransitPromise = resolveDailyTransitVariant(targetDateIso);
+      }
+      return sharedTransitPromise;
+    };
+
+    let sharedHeaderPromise: Promise<Awaited<ReturnType<typeof loadSnapshotMetaHeader>>> | null = null;
+    const getHeader = () => {
+      if (!sharedHeaderPromise) {
+        sharedHeaderPromise = loadSnapshotMetaHeader(
+          profileMeta.id,
+          profileMeta.user_id,
+          profileMeta.updated_at
+        );
+      }
+      return sharedHeaderPromise;
+    };
+
+    const selectiveEntries = await Promise.all(
+      uniqueSlices.map(async (sliceKey) => {
+        const hit = await tryResolveSliceSelectively({
+          profileMeta,
+          sliceKey,
+          houseFrame,
+          targetDateIso,
+          todayIso,
+          laboratoryActive,
+          getTransit,
+          getHeader,
+        });
+        return { sliceKey, hit };
+      })
+    );
+
+    const results: Record<string, ChartIntelligenceSliceResponsePayload> = {};
+    const missedSlices: ChartIntelligenceSliceKey[] = [];
+    for (const entry of selectiveEntries) {
+      if (entry.hit) {
+        results[entry.sliceKey] = entry.hit;
+      } else {
+        missedSlices.push(entry.sliceKey);
+      }
+    }
+
+    if (missedSlices.length > 0) {
+      if (isCloudflareWorkerRuntime() && !hasWarmNatalSnapshotOrCache(profileMeta.id, profileMeta.updated_at)) {
+        sendSnapshotPending202(res);
+        return;
+      }
+
+      const preResolvedTransit = sharedTransitPromise ? await sharedTransitPromise : undefined;
+      const { engine, cacheMeta } = await resolveNatalAndTemporalBundle(profileMeta, targetDateIso, {
+        preResolvedTransit,
+      });
+
+      for (const sliceKey of missedSlices) {
+        const projected = projectChartIntelligenceSlice(engine, sliceKey, {
+          houseFrame,
+          laboratoryActive,
+        });
+        results[sliceKey] = {
+          profileId: profileMeta.id,
+          sliceKey,
+          targetDateIso,
+          houseFrame,
+          laboratoryActive,
+          epistemic: projected.epistemic,
+          cache: cacheMeta,
+          data: projected.data,
+        };
+      }
+    }
+
+    res.json({
+      profileId: profileMeta.id,
+      houseFrame,
+      targetDateIso,
+      results,
+    });
+  } catch (err) {
+    logger.error('[intelligence] Batch slice route error', { slices: uniqueSlices, error: err });
+    res.status(500).json({
+      error: err instanceof Error ? err.message : 'Failed to batch-project Chart Intelligence slices',
+    });
+  }
+});
 
 // ─── 4. GET /api/intelligence/profiles/:profileId/lineage ────────────────────
 router.get('/profiles/:profileId/lineage', requireAuth, async (req: AuthenticatedRequest, res) => {

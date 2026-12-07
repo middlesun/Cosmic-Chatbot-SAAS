@@ -15,7 +15,7 @@
  */
 
 import type { AnalyticalKernelK01ToK07Bundle } from './k05k07Pipeline';
-import { sha256Hex } from './lineage';
+import { fastIdHex, isKernelInvariantChecksEnabled, sha256Hex } from './lineage';
 import type { Q07HouseNumber } from './q07Types';
 import type { Q07Q08CombinedPackageResult } from './q07q08Pipeline';
 import type { Q08DependencyReliabilityRecord, Q08RobustCoreBucketId } from './q08Types';
@@ -93,7 +93,7 @@ function computeBaselineNatalSnapshotHash(input: EvaluateK08CoreInput): string {
 }
 
 function stableId(prefix: string, ...parts: Array<string | number | null | undefined>): string {
-  return `${prefix}_${sha256Hex(parts.map((p) => String(p ?? '')).join('|')).slice(0, 20)}`;
+  return `${prefix}_${fastIdHex(parts.map((p) => String(p ?? '')).join('|')).slice(0, 20)}`;
 }
 
 function mapHouseNumberToDefaultFunctionalTarget(house: number): {
@@ -1185,9 +1185,12 @@ export function evaluateK08CoreDeliverability(
     unresolvedTargetRefs: Array.from(unresolvedTargetSet),
   };
 
-  const upstreamPostHash = computeBaselineNatalSnapshotHash(input);
-  if (upstreamPostHash !== upstreamPreHash) {
-    throw new Error('K08CoreDeliverability violated upstream natal immutability invariant.');
+  let upstreamPostHash = upstreamPreHash;
+  if (isKernelInvariantChecksEnabled()) {
+    upstreamPostHash = computeBaselineNatalSnapshotHash(input);
+    if (upstreamPostHash !== upstreamPreHash) {
+      throw new Error('K08CoreDeliverability violated upstream natal immutability invariant.');
+    }
   }
 
   const k08CoreHash = sha256Hex(

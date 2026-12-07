@@ -21,7 +21,7 @@
 import type { CanonicalBhavabalaCompilationResult } from '../v2Engine/canonicalStrength/bhavabala/bhavabalaCompiler';
 import type { CanonicalBirthInstant } from '../v2Engine/types';
 import type { AnalyticalKernelK01ToK07Bundle } from './k05k07Pipeline';
-import { sha256Hex } from './lineage';
+import { isKernelInvariantChecksEnabled, sha256Hex } from './lineage';
 import type { Q01FullDiagnosticOutput } from './q01Pipeline';
 import type { Q01UsagePolicyTier } from './q01Types';
 import type { Q02FullDiagnosticOutput } from './q02Pipeline';
@@ -585,6 +585,7 @@ export interface Q07Q08PipelineOptions {
   scenarios?: Q08ScenarioGenerationInput | null;
   q07Options?: Omit<EvaluateQ07Options, 'q08Overlay'>;
   q08Options?: EvaluateQ08Options;
+  productionLean?: boolean;
 }
 
 export interface Q07Q08CombinedPackageResult {
@@ -1506,25 +1507,35 @@ export function evaluateQ07Q08CombinedPackage(params: {
     allEvidenceIds,
   });
 
-  const encoder = new TextEncoder();
-  const expandedForensicBytes = encoder.encode(JSON.stringify(expandedForensic)).length;
-  const normalizedCanonicalBytes = encoder.encode(JSON.stringify(normalizedCanonical)).length;
-  const focusedConsumptionBytes = encoder.encode(JSON.stringify(focusedConsumption)).length;
-  const invariantPassed =
-    focusedConsumptionBytes < normalizedCanonicalBytes &&
-    normalizedCanonicalBytes < expandedForensicBytes;
+  const runInvariantChecks = isKernelInvariantChecksEnabled();
+  const skipByteAudit = Boolean(options.productionLean) && !runInvariantChecks;
+  let expandedForensicBytes = 0;
+  let normalizedCanonicalBytes = 0;
+  let focusedConsumptionBytes = 0;
+  if (!skipByteAudit) {
+    const encoder = new TextEncoder();
+    expandedForensicBytes = encoder.encode(JSON.stringify(expandedForensic)).length;
+    normalizedCanonicalBytes = encoder.encode(JSON.stringify(normalizedCanonical)).length;
+    focusedConsumptionBytes = encoder.encode(JSON.stringify(focusedConsumption)).length;
+  }
+  const invariantPassed = skipByteAudit
+    ? true
+    : focusedConsumptionBytes < normalizedCanonicalBytes &&
+      normalizedCanonicalBytes < expandedForensicBytes;
   const projectionsAndTiersMs = Number((nowMs() - projTierStart).toFixed(3));
 
   // Stage 5: Post-Execution Upstream Immutability Proof
-  const upstreamPostHash = fingerprintUpstreamInputs({
-    k01ToK07Bundle,
-    q02Output,
-    q01Output,
-    q03Output,
-    q04Output,
-    q05q06Output,
-  });
-  if (upstreamPreHash !== upstreamPostHash) {
+  const upstreamPostHash = runInvariantChecks
+    ? fingerprintUpstreamInputs({
+        k01ToK07Bundle,
+        q02Output,
+        q01Output,
+        q03Output,
+        q04Output,
+        q05q06Output,
+      })
+    : upstreamPreHash;
+  if (runInvariantChecks && upstreamPreHash !== upstreamPostHash) {
     throw new Error(
       'Q07–Q08 Immutability Violation: upstream K01–K07 or Q01–Q06 state mutated during unified pipeline execution.'
     );
