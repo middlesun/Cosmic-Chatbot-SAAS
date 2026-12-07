@@ -1,0 +1,1025 @@
+/**
+ * Selective Snapshot Store & Temporal Cache Persistence (DEV08-B Phase 2)
+ *
+ * Centralizes all Supabase reads/writes and PostgREST RPCs for:
+ *  1. `profile_analytical_snapshots` (selective summary, RPC slice, RPC lineage, compact NatalTemporalCore)
+ *  2. `profile_temporal_snapshots` (column-selected date/frame/transit cache + bounded TTL cleanup)
+ *
+ * Kept outside `server/services/chartIntelligence/` so the analytical kernel remains 100% pure
+ * and free of Node/Supabase bindings, while avoiding circular imports between `intelligence.ts`
+ * and `timingRadar.ts`.
+ */
+
+import { getSupabaseAdmin } from '../lib/supabaseAdmin';
+import { logger } from '../lib/logger';
+import {
+  CHART_INTELLIGENCE_BUNDLE_VERSION,
+  getCachedLineageEntry,
+  getCachedNatalTemporalCore,
+  getCachedSelectiveSlice,
+  getCachedSnapshotRecord,
+  resolveLazyHimLineageEntry,
+  setCachedLineageEntry,
+  setCachedNatalTemporalCore,
+  setCachedSelectiveSlice,
+  type BridgeProvenanceReport,
+  type CachedSelectiveSliceRecord,
+  type ChartIntelligenceHouseFrame,
+  type ChartIntelligenceSnapshotRecord,
+  type EpistemicEnvelope,
+  type LineageInspectionPayload,
+  type NatalTemporalCore,
+  type OverviewTimingOverlay,
+  type PreProjectedFrameKey,
+  type ProjectedSliceSerialized,
+} from './chartIntelligence';
+
+export type SnapshotCacheTier = 'memory_hit' | 'supabase_hit';
+
+export interface SnapshotMetaHeader {
+  profileId: string;
+  userId: string;
+  natalCacheIdentityHash: string;
+  engineBundleVersion: string;
+  bridgeStatus: string;
+  bridgeReport: BridgeProvenanceReport | null;
+  profileUpdatedAt: string;
+  updatedAtUtc: string;
+}
+
+export interface SelectiveOverviewResult {
+  overviewData: Record<string, unknown>;
+  header: SnapshotMetaHeader;
+  cacheTier: SnapshotCacheTier;
+}
+
+export interface SelectiveSliceResult {
+  record: CachedSelectiveSliceRecord;
+  cacheTier: SnapshotCacheTier;
+}
+
+export interface SelectiveLineageResult {
+  lineage: LineageInspectionPayload;
+  cacheTier: SnapshotCacheTier;
+}
+
+export interface SelectiveTemporalCoreResult {
+  core: NatalTemporalCore;
+  header: SnapshotMetaHeader;
+  cacheTier: SnapshotCacheTier;
+}
+
+export interface TemporalSnapshotColumnsRequest {
+  profileId: string;
+  userId: string;
+  profileUpdatedAt: string;
+  natalCacheIdentityHash?: string;
+  targetDateIso: string;
+  houseFrame: ChartIntelligenceHouseFrame;
+  transitVariantKey: string;
+  selectOverviewTiming?: boolean;
+  selectTemporalSlice?: boolean;
+  selectDomainsSlice?: boolean;
+  selectTimingRadar?: boolean;
+}
+
+export interface TemporalSnapshotColumnsResult {
+  natalCacheIdentityHash: string;
+  targetDateIso: string;
+  houseFrame: ChartIntelligenceHouseFrame;
+  transitVariantKey: string;
+  expiresAtUtc: string;
+  updatedAtUtc: string;
+  overviewTiming?: OverviewTimingOverlay | null;
+  temporalSlice?: ProjectedSliceSerialized | null;
+  domainsSlice?: ProjectedSliceSerialized | null;
+  timingRadar?: Record<string, unknown> | null;
+}
+
+const TEMPORAL_TODAY_TTL_MS = 12 * 60 * 60 * 1000;
+const TEMPORAL_OTHER_DAY_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const EXPIRED_CLEANUP_INTERVAL_MS = 5 * 60 * 1000;
+const EXPIRED_CLEANUP_BATCH_LIMIT = 25;
+
+let lastExpiredCleanupAtMs = 0;
+let testSupabaseOverride: ReturnType<typeof getSupabaseAdmin> | null = null;
+
+export function setSnapshotStoreSupabaseOverrideForTest(
+  client: ReturnType<typeof getSupabaseAdmin> | null
+): void {
+  testSupabaseOverride = client;
+}
+
+function resolveSnapshotSupabase(): ReturnType<typeof getSupabaseAdmin> {
+  return testSupabaseOverride ?? getSupabaseAdmin();
+}
+
+function isMissingColumnError(err: { code?: string; message?: string } | null | undefined): boolean {
+  if (!err) return false;
+  return err.code === '42703' || /column .* does not exist/i.test(String(err.message || ''));
+}
+
+function isMissingFunctionError(err: { code?: string; message?: string } | null | undefined): boolean {
+  if (!err) return false;
+  return (
+    err.code === '42883' ||
+    err.code === 'PGRST202' ||
+    /could not find the function/i.test(String(err.message || '')) ||
+    /function .* does not exist/i.test(String(err.message || ''))
+  );
+}
+
+function isMissingTableError(err: { code?: string; message?: string } | null | undefined): boolean {
+  if (!err) return false;
+  return (
+    err.code === '42P01' ||
+    err.code === 'PGRST205' ||
+    /relation .* does not exist/i.test(String(err.message || '')) ||
+    /could not find the table/i.test(String(err.message || ''))
+  );
+}
+
+function isProvenanceFresh(provRaw: unknown, profileUpdatedAt: string): {
+  fresh: boolean;
+  savedUpdatedAt: string;
+  bridgeReport: BridgeProvenanceReport | null;
+} {
+  const prov = (provRaw && typeof provRaw === 'object' ? provRaw : {}) as Record<string, unknown>;
+  const savedUpdatedAt = typeof prov.profileUpdatedAt === 'string' ? prov.profileUpdatedAt : '';
+  const bridgeReport =
+    prov.bridgeReport && typeof prov.bridgeReport === 'object'
+      ? (prov.bridgeReport as BridgeProvenanceReport)
+      : null;
+  if (profileUpdatedAt && savedUpdatedAt && savedUpdatedAt !== profileUpdatedAt) {
+    return { fresh: false, savedUpdatedAt, bridgeReport };
+  }
+  return { fresh: Boolean(bridgeReport), savedUpdatedAt, bridgeReport };
+}
+
+function toSerializedSlice(raw: unknown): ProjectedSliceSerialized | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const candidate = raw as { epistemic?: unknown; data?: unknown };
+  if (
+    !candidate.epistemic ||
+    typeof candidate.epistemic !== 'object' ||
+    !candidate.data ||
+    typeof candidate.data !== 'object'
+  ) {
+    return null;
+  }
+  return {
+    epistemic: candidate.epistemic as EpistemicEnvelope,
+    data: candidate.data as Record<string, unknown>,
+  };
+}
+
+export async function persistSnapshotToSupabase(
+  userId: string,
+  profileUpdatedAt: string,
+  record: ChartIntelligenceSnapshotRecord
+): Promise<void> {
+  const supabaseAdmin = resolveSnapshotSupabase();
+  if (!supabaseAdmin) return;
+
+  const basePayload = {
+    profile_id: record.profileId,
+    user_id: userId,
+    natal_cache_identity_hash: record.natalCacheIdentityHash,
+    engine_bundle_version: record.engineBundleVersion,
+    bridge_status: record.bridgeStatus,
+    dataset_provenance_json: {
+      profileUpdatedAt,
+      bridgeReport: record.bridgeReport,
+    },
+    summary_projection_json: record.summaryProjection,
+    slices_json: record.natalSlices,
+    lineage_index_json: record.lineageIndex,
+    updated_at: record.updatedAtUtc,
+  };
+
+  const fullPayload = {
+    ...basePayload,
+    frame_slices_json: record.frameSlices ?? {},
+    natal_temporal_core_json: record.natalTemporalCore ?? null,
+  };
+
+  try {
+    let { error } = await supabaseAdmin
+      .from('profile_analytical_snapshots')
+      .upsert(fullPayload, {
+        onConflict: 'profile_id,natal_cache_identity_hash,engine_bundle_version',
+      });
+
+    if (error && isMissingColumnError(error)) {
+      logger.warn('[intelligence] Migration 028 columns missing on persist; falling back to 025 columns', {
+        profileId: record.profileId,
+        code: error.code,
+      });
+      const retry = await supabaseAdmin
+        .from('profile_analytical_snapshots')
+        .upsert(basePayload, {
+          onConflict: 'profile_id,natal_cache_identity_hash,engine_bundle_version',
+        });
+      error = retry.error;
+    }
+
+    if (error) {
+      logger.error('[intelligence] Failed to persist analytical snapshot', {
+        profileId: record.profileId,
+        code: error.code,
+        message: error.message,
+        missingSnapshotsTable: isMissingTableError(error),
+      });
+    }
+  } catch (err) {
+    logger.warn('[intelligence] Non-fatal snapshot persistence error', {
+      profileId: record.profileId,
+      error: err,
+    });
+  }
+}
+
+export async function loadSnapshotMetaHeader(
+  profileId: string,
+  userId: string,
+  profileUpdatedAt: string
+): Promise<SnapshotMetaHeader | null> {
+  const memSnapshot = getCachedSnapshotRecord(
+    profileId,
+    profileUpdatedAt,
+    CHART_INTELLIGENCE_BUNDLE_VERSION
+  );
+  if (memSnapshot) {
+    return {
+      profileId: memSnapshot.profileId,
+      userId: memSnapshot.userId,
+      natalCacheIdentityHash: memSnapshot.natalCacheIdentityHash,
+      engineBundleVersion: memSnapshot.engineBundleVersion,
+      bridgeStatus: memSnapshot.bridgeStatus,
+      bridgeReport: memSnapshot.bridgeReport,
+      profileUpdatedAt,
+      updatedAtUtc: memSnapshot.updatedAtUtc,
+    };
+  }
+
+  const supabaseAdmin = resolveSnapshotSupabase();
+  if (!supabaseAdmin) return null;
+
+  try {
+    const { data, error } = await supabaseAdmin
+      .from('profile_analytical_snapshots')
+      .select(
+        'profile_id, user_id, natal_cache_identity_hash, engine_bundle_version, bridge_status, dataset_provenance_json, updated_at'
+      )
+      .eq('profile_id', profileId)
+      .eq('user_id', userId)
+      .eq('engine_bundle_version', CHART_INTELLIGENCE_BUNDLE_VERSION)
+      .order('updated_at', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    if (error) {
+      if (isMissingTableError(error)) {
+        logger.error('[intelligence] profile_analytical_snapshots table missing (apply migration 025)', {
+          profileId,
+          code: error.code,
+        });
+      }
+      return null;
+    }
+    if (!data) return null;
+
+    const provCheck = isProvenanceFresh(data.dataset_provenance_json, profileUpdatedAt);
+    if (!provCheck.fresh) return null;
+
+    return {
+      profileId: String(data.profile_id),
+      userId: String(data.user_id),
+      natalCacheIdentityHash: String(data.natal_cache_identity_hash),
+      engineBundleVersion: String(data.engine_bundle_version),
+      bridgeStatus: String(data.bridge_status || 'bridged'),
+      bridgeReport: provCheck.bridgeReport,
+      profileUpdatedAt: provCheck.savedUpdatedAt || profileUpdatedAt,
+      updatedAtUtc: String(data.updated_at || new Date().toISOString()),
+    };
+  } catch (err) {
+    logger.warn('[intelligence] Failed loading snapshot header', { profileId, error: err });
+    return null;
+  }
+}
+
+export async function loadNatalSliceSelectively(
+  profileId: string,
+  userId: string,
+  profileUpdatedAt: string,
+  sliceKey: string,
+  houseFrame: ChartIntelligenceHouseFrame
+): Promise<SelectiveSliceResult | null> {
+  const memSnapshot = getCachedSnapshotRecord(
+    profileId,
+    profileUpdatedAt,
+    CHART_INTELLIGENCE_BUNDLE_VERSION
+  );
+  if (memSnapshot) {
+    const frameMap =
+      houseFrame === 'sripati' || houseFrame === 'placidus'
+        ? memSnapshot.frameSlices?.[houseFrame as PreProjectedFrameKey]
+        : undefined;
+    const rawSlice = frameMap?.[sliceKey] ?? (houseFrame === 'whole_sign' ? memSnapshot.natalSlices?.[sliceKey] : null);
+    const parsedSlice = toSerializedSlice(rawSlice);
+    if (parsedSlice) {
+      return {
+        record: {
+          natalCacheIdentityHash: memSnapshot.natalCacheIdentityHash,
+          engineBundleVersion: memSnapshot.engineBundleVersion,
+          bridgeReport: memSnapshot.bridgeReport,
+          updatedAtUtc: memSnapshot.updatedAtUtc,
+          slice: parsedSlice,
+        },
+        cacheTier: 'memory_hit',
+      };
+    }
+  }
+
+  const memSelective = getCachedSelectiveSlice(
+    profileId,
+    profileUpdatedAt,
+    CHART_INTELLIGENCE_BUNDLE_VERSION,
+    sliceKey,
+    houseFrame
+  );
+  if (memSelective) {
+    return { record: memSelective, cacheTier: 'memory_hit' };
+  }
+
+  const supabaseAdmin = resolveSnapshotSupabase();
+  if (!supabaseAdmin) return null;
+
+  try {
+    const rpcRes = await supabaseAdmin.rpc('get_natal_snapshot_slice', {
+      p_profile_id: profileId,
+      p_user_id: userId,
+      p_bundle_version: CHART_INTELLIGENCE_BUNDLE_VERSION,
+      p_slice_key: sliceKey,
+      p_house_frame: houseFrame,
+    });
+
+    if (!rpcRes.error) {
+      const row = Array.isArray(rpcRes.data) ? rpcRes.data[0] : rpcRes.data;
+      if (!row) return null;
+      const provCheck = isProvenanceFresh(row.dataset_provenance_json, profileUpdatedAt);
+      if (!provCheck.fresh || !provCheck.bridgeReport) return null;
+
+      // For alternate frames, only accept slice_payload if it came from frame_slices_json or if slice isn't frame-dependent.
+      const parsedSlice = toSerializedSlice(row.slice_payload);
+      if (!parsedSlice) return null;
+
+      const record: CachedSelectiveSliceRecord = {
+        natalCacheIdentityHash: String(row.natal_cache_identity_hash),
+        engineBundleVersion: String(row.engine_bundle_version),
+        bridgeReport: provCheck.bridgeReport,
+        updatedAtUtc: String(row.updated_at || new Date().toISOString()),
+        slice: parsedSlice,
+      };
+      setCachedSelectiveSlice(profileId, profileUpdatedAt, sliceKey, houseFrame, record);
+      return { record, cacheTier: 'supabase_hit' };
+    }
+
+    if (!isMissingFunctionError(rpcRes.error)) {
+      logger.warn('[intelligence] get_natal_snapshot_slice RPC error', {
+        profileId,
+        sliceKey,
+        houseFrame,
+        code: rpcRes.error.code,
+        message: rpcRes.error.message,
+      });
+      return null;
+    }
+
+    // Graceful TypeScript fallback when migration 028 RPCs are not yet applied
+    const selectCols =
+      houseFrame === 'whole_sign'
+        ? 'natal_cache_identity_hash, engine_bundle_version, dataset_provenance_json, slices_json, updated_at'
+        : 'natal_cache_identity_hash, engine_bundle_version, dataset_provenance_json, slices_json, frame_slices_json, updated_at';
+
+    let fallbackRes = await supabaseAdmin
+      .from('profile_analytical_snapshots')
+      .select(selectCols)
+      .eq('profile_id', profileId)
+      .eq('user_id', userId)
+      .eq('engine_bundle_version', CHART_INTELLIGENCE_BUNDLE_VERSION)
+      .order('updated_at', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    if (fallbackRes.error && isMissingColumnError(fallbackRes.error)) {
+      if (houseFrame !== 'whole_sign') {
+        return null;
+      }
+      fallbackRes = await supabaseAdmin
+        .from('profile_analytical_snapshots')
+        .select('natal_cache_identity_hash, engine_bundle_version, dataset_provenance_json, slices_json, updated_at')
+        .eq('profile_id', profileId)
+        .eq('user_id', userId)
+        .eq('engine_bundle_version', CHART_INTELLIGENCE_BUNDLE_VERSION)
+        .order('updated_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+    }
+
+    if (fallbackRes.error || !fallbackRes.data) return null;
+    const row = fallbackRes.data as unknown as Record<string, unknown>;
+    const provCheck = isProvenanceFresh(row.dataset_provenance_json, profileUpdatedAt);
+    if (!provCheck.fresh || !provCheck.bridgeReport) return null;
+
+    const frameSlicesObj = (row.frame_slices_json ?? {}) as Record<string, Record<string, unknown>>;
+    const slicesObj = (row.slices_json ?? {}) as Record<string, unknown>;
+    const rawSlice =
+      houseFrame === 'whole_sign'
+        ? slicesObj[sliceKey]
+        : frameSlicesObj?.[houseFrame]?.[sliceKey] ?? slicesObj[sliceKey];
+    const parsedSlice = toSerializedSlice(rawSlice);
+    if (!parsedSlice) return null;
+
+    const record: CachedSelectiveSliceRecord = {
+      natalCacheIdentityHash: String(row.natal_cache_identity_hash),
+      engineBundleVersion: String(row.engine_bundle_version),
+      bridgeReport: provCheck.bridgeReport,
+      updatedAtUtc: String(row.updated_at || new Date().toISOString()),
+      slice: parsedSlice,
+    };
+    setCachedSelectiveSlice(profileId, profileUpdatedAt, sliceKey, houseFrame, record);
+    return { record, cacheTier: 'supabase_hit' };
+  } catch (err) {
+    logger.warn('[intelligence] Unexpected selective slice fetch failure', {
+      profileId,
+      sliceKey,
+      houseFrame,
+      error: err,
+    });
+    return null;
+  }
+}
+
+export async function loadOverviewSnapshotSelectively(
+  profileId: string,
+  userId: string,
+  profileUpdatedAt: string,
+  houseFrame: ChartIntelligenceHouseFrame
+): Promise<SelectiveOverviewResult | null> {
+  if (houseFrame !== 'whole_sign') {
+    const sliceRes = await loadNatalSliceSelectively(
+      profileId,
+      userId,
+      profileUpdatedAt,
+      'overview',
+      houseFrame
+    );
+    if (!sliceRes) return null;
+    return {
+      overviewData: sliceRes.record.slice.data,
+      header: {
+        profileId,
+        userId,
+        natalCacheIdentityHash: sliceRes.record.natalCacheIdentityHash,
+        engineBundleVersion: sliceRes.record.engineBundleVersion,
+        bridgeStatus: sliceRes.record.bridgeReport.bridgeStatus,
+        bridgeReport: sliceRes.record.bridgeReport,
+        profileUpdatedAt,
+        updatedAtUtc: sliceRes.record.updatedAtUtc,
+      },
+      cacheTier: sliceRes.cacheTier,
+    };
+  }
+
+  const memSnapshot = getCachedSnapshotRecord(
+    profileId,
+    profileUpdatedAt,
+    CHART_INTELLIGENCE_BUNDLE_VERSION
+  );
+  if (memSnapshot?.summaryProjection && Object.keys(memSnapshot.summaryProjection).length > 0) {
+    return {
+      overviewData: memSnapshot.summaryProjection,
+      header: {
+        profileId: memSnapshot.profileId,
+        userId: memSnapshot.userId,
+        natalCacheIdentityHash: memSnapshot.natalCacheIdentityHash,
+        engineBundleVersion: memSnapshot.engineBundleVersion,
+        bridgeStatus: memSnapshot.bridgeStatus,
+        bridgeReport: memSnapshot.bridgeReport,
+        profileUpdatedAt,
+        updatedAtUtc: memSnapshot.updatedAtUtc,
+      },
+      cacheTier: 'memory_hit',
+    };
+  }
+
+  const memSlice = getCachedSelectiveSlice(
+    profileId,
+    profileUpdatedAt,
+    CHART_INTELLIGENCE_BUNDLE_VERSION,
+    'overview',
+    'whole_sign'
+  );
+  if (memSlice) {
+    return {
+      overviewData: memSlice.slice.data,
+      header: {
+        profileId,
+        userId,
+        natalCacheIdentityHash: memSlice.natalCacheIdentityHash,
+        engineBundleVersion: memSlice.engineBundleVersion,
+        bridgeStatus: memSlice.bridgeReport.bridgeStatus,
+        bridgeReport: memSlice.bridgeReport,
+        profileUpdatedAt,
+        updatedAtUtc: memSlice.updatedAtUtc,
+      },
+      cacheTier: 'memory_hit',
+    };
+  }
+
+  const supabaseAdmin = resolveSnapshotSupabase();
+  if (!supabaseAdmin) return null;
+
+  try {
+    const { data, error } = await supabaseAdmin
+      .from('profile_analytical_snapshots')
+      .select(
+        'profile_id, user_id, natal_cache_identity_hash, engine_bundle_version, bridge_status, dataset_provenance_json, summary_projection_json, updated_at'
+      )
+      .eq('profile_id', profileId)
+      .eq('user_id', userId)
+      .eq('engine_bundle_version', CHART_INTELLIGENCE_BUNDLE_VERSION)
+      .order('updated_at', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    if (error || !data) return null;
+    const provCheck = isProvenanceFresh(data.dataset_provenance_json, profileUpdatedAt);
+    if (!provCheck.fresh || !provCheck.bridgeReport) return null;
+    const summaryData = (data.summary_projection_json ?? null) as Record<string, unknown> | null;
+    if (!summaryData || Object.keys(summaryData).length === 0) return null;
+
+    return {
+      overviewData: summaryData,
+      header: {
+        profileId: String(data.profile_id),
+        userId: String(data.user_id),
+        natalCacheIdentityHash: String(data.natal_cache_identity_hash),
+        engineBundleVersion: String(data.engine_bundle_version),
+        bridgeStatus: String(data.bridge_status || provCheck.bridgeReport.bridgeStatus),
+        bridgeReport: provCheck.bridgeReport,
+        profileUpdatedAt: provCheck.savedUpdatedAt || profileUpdatedAt,
+        updatedAtUtc: String(data.updated_at || new Date().toISOString()),
+      },
+      cacheTier: 'supabase_hit',
+    };
+  } catch (err) {
+    logger.warn('[intelligence] Unexpected selective overview fetch failure', { profileId, error: err });
+    return null;
+  }
+}
+
+export async function loadLineageEntrySelectively(
+  profileId: string,
+  userId: string,
+  profileUpdatedAt: string,
+  entityRef: string
+): Promise<SelectiveLineageResult | null> {
+  if (entityRef.startsWith('oar:')) {
+    return null;
+  }
+
+  if (entityRef.startsWith('him:')) {
+    const lazy = resolveLazyHimLineageEntry(null, entityRef);
+    return lazy
+      ? {
+          lineage: {
+            ...lazy,
+            dependabilityAndCaveats: {
+              ...lazy.dependabilityAndCaveats,
+              oarRefs: [],
+            },
+          },
+          cacheTier: 'memory_hit',
+        }
+      : null;
+  }
+
+  const memSnapshot = getCachedSnapshotRecord(
+    profileId,
+    profileUpdatedAt,
+    CHART_INTELLIGENCE_BUNDLE_VERSION
+  );
+  const memFromSnapshot = memSnapshot?.lineageIndex?.[entityRef];
+  if (memFromSnapshot) {
+    return {
+      lineage: {
+        ...memFromSnapshot,
+        dependabilityAndCaveats: {
+          ...memFromSnapshot.dependabilityAndCaveats,
+          oarRefs: [],
+        },
+      },
+      cacheTier: 'memory_hit',
+    };
+  }
+
+  const memLineage = getCachedLineageEntry(
+    profileId,
+    profileUpdatedAt,
+    CHART_INTELLIGENCE_BUNDLE_VERSION,
+    entityRef
+  );
+  if (memLineage) {
+    return { lineage: memLineage, cacheTier: 'memory_hit' };
+  }
+
+  const supabaseAdmin = resolveSnapshotSupabase();
+  if (!supabaseAdmin) return null;
+
+  try {
+    const rpcRes = await supabaseAdmin.rpc('get_natal_snapshot_lineage_entry', {
+      p_profile_id: profileId,
+      p_user_id: userId,
+      p_bundle_version: CHART_INTELLIGENCE_BUNDLE_VERSION,
+      p_entity_ref: entityRef,
+    });
+
+    if (!rpcRes.error) {
+      const row = Array.isArray(rpcRes.data) ? rpcRes.data[0] : rpcRes.data;
+      if (!row || !row.lineage_entry) return null;
+      const provCheck = isProvenanceFresh(row.dataset_provenance_json, profileUpdatedAt);
+      if (!provCheck.fresh) return null;
+
+      const rawEntry = row.lineage_entry as LineageInspectionPayload;
+      const sanitized: LineageInspectionPayload = {
+        ...rawEntry,
+        dependabilityAndCaveats: {
+          ...rawEntry.dependabilityAndCaveats,
+          oarRefs: [],
+        },
+      };
+      setCachedLineageEntry(
+        profileId,
+        profileUpdatedAt,
+        CHART_INTELLIGENCE_BUNDLE_VERSION,
+        entityRef,
+        sanitized
+      );
+      return { lineage: sanitized, cacheTier: 'supabase_hit' };
+    }
+
+    if (!isMissingFunctionError(rpcRes.error)) {
+      logger.warn('[intelligence] get_natal_snapshot_lineage_entry RPC error', {
+        profileId,
+        entityRef,
+        code: rpcRes.error.code,
+      });
+      return null;
+    }
+
+    // Graceful fallback when migration 028 RPC is not yet deployed
+    const fallbackRes = await supabaseAdmin
+      .from('profile_analytical_snapshots')
+      .select('dataset_provenance_json, lineage_index_json')
+      .eq('profile_id', profileId)
+      .eq('user_id', userId)
+      .eq('engine_bundle_version', CHART_INTELLIGENCE_BUNDLE_VERSION)
+      .order('updated_at', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    if (fallbackRes.error || !fallbackRes.data) return null;
+    const provCheck = isProvenanceFresh(fallbackRes.data.dataset_provenance_json, profileUpdatedAt);
+    if (!provCheck.fresh) return null;
+
+    const indexObj = (fallbackRes.data.lineage_index_json ?? {}) as Record<
+      string,
+      LineageInspectionPayload | undefined
+    >;
+    const rawEntry = indexObj[entityRef];
+    if (!rawEntry) return null;
+
+    const sanitized: LineageInspectionPayload = {
+      ...rawEntry,
+      dependabilityAndCaveats: {
+        ...rawEntry.dependabilityAndCaveats,
+        oarRefs: [],
+      },
+    };
+    setCachedLineageEntry(
+      profileId,
+      profileUpdatedAt,
+      CHART_INTELLIGENCE_BUNDLE_VERSION,
+      entityRef,
+      sanitized
+    );
+    return { lineage: sanitized, cacheTier: 'supabase_hit' };
+  } catch (err) {
+    logger.warn('[intelligence] Unexpected selective lineage fetch failure', {
+      profileId,
+      entityRef,
+      error: err,
+    });
+    return null;
+  }
+}
+
+export async function loadNatalTemporalCoreSelectively(
+  profileId: string,
+  userId: string,
+  profileUpdatedAt: string
+): Promise<SelectiveTemporalCoreResult | null> {
+  const memSnapshot = getCachedSnapshotRecord(
+    profileId,
+    profileUpdatedAt,
+    CHART_INTELLIGENCE_BUNDLE_VERSION
+  );
+  const memCore =
+    memSnapshot?.natalTemporalCore ??
+    getCachedNatalTemporalCore(profileId, profileUpdatedAt, CHART_INTELLIGENCE_BUNDLE_VERSION);
+
+  if (memCore) {
+    const header = memSnapshot
+      ? {
+          profileId: memSnapshot.profileId,
+          userId: memSnapshot.userId,
+          natalCacheIdentityHash: memSnapshot.natalCacheIdentityHash,
+          engineBundleVersion: memSnapshot.engineBundleVersion,
+          bridgeStatus: memSnapshot.bridgeStatus,
+          bridgeReport: memSnapshot.bridgeReport,
+          profileUpdatedAt,
+          updatedAtUtc: memSnapshot.updatedAtUtc,
+        }
+      : {
+          profileId: memCore.profileId,
+          userId,
+          natalCacheIdentityHash: memCore.natalCacheIdentityHash,
+          engineBundleVersion: memCore.engineBundleVersion,
+          bridgeStatus: memCore.bridgeReport.bridgeStatus,
+          bridgeReport: memCore.bridgeReport,
+          profileUpdatedAt: memCore.profileUpdatedAt || profileUpdatedAt,
+          updatedAtUtc: memCore.computedAtUtc,
+        };
+    return { core: memCore, header, cacheTier: 'memory_hit' };
+  }
+
+  const supabaseAdmin = resolveSnapshotSupabase();
+  if (!supabaseAdmin) return null;
+
+  try {
+    const { data, error } = await supabaseAdmin
+      .from('profile_analytical_snapshots')
+      .select(
+        'profile_id, user_id, natal_cache_identity_hash, engine_bundle_version, bridge_status, dataset_provenance_json, natal_temporal_core_json, updated_at'
+      )
+      .eq('profile_id', profileId)
+      .eq('user_id', userId)
+      .eq('engine_bundle_version', CHART_INTELLIGENCE_BUNDLE_VERSION)
+      .order('updated_at', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    if (error) {
+      if (!isMissingColumnError(error) && !isMissingTableError(error)) {
+        logger.warn('[intelligence] Failed loading natal_temporal_core_json', {
+          profileId,
+          code: error.code,
+        });
+      }
+      return null;
+    }
+    if (!data) return null;
+
+    const row = data as unknown as Record<string, unknown>;
+    const provCheck = isProvenanceFresh(row.dataset_provenance_json, profileUpdatedAt);
+    if (!provCheck.fresh) return null;
+
+    const core = row.natal_temporal_core_json as NatalTemporalCore | null;
+    if (
+      !core ||
+      core.schemaVersion !== 'natal_temporal_core.1.0' ||
+      core.natalCacheIdentityHash !== String(row.natal_cache_identity_hash)
+    ) {
+      return null;
+    }
+
+    setCachedNatalTemporalCore(core);
+
+    return {
+      core,
+      header: {
+        profileId: String(row.profile_id),
+        userId: String(row.user_id),
+        natalCacheIdentityHash: String(row.natal_cache_identity_hash),
+        engineBundleVersion: String(row.engine_bundle_version),
+        bridgeStatus: String(row.bridge_status || core.bridgeReport.bridgeStatus),
+        bridgeReport: provCheck.bridgeReport ?? core.bridgeReport,
+        profileUpdatedAt: provCheck.savedUpdatedAt || profileUpdatedAt,
+        updatedAtUtc: String(row.updated_at || core.computedAtUtc),
+      },
+      cacheTier: 'supabase_hit',
+    };
+  } catch (err) {
+    logger.warn('[intelligence] Unexpected natalTemporalCore fetch error', { profileId, error: err });
+    return null;
+  }
+}
+
+export async function loadTemporalSnapshotColumns(
+  req: TemporalSnapshotColumnsRequest
+): Promise<TemporalSnapshotColumnsResult | null> {
+  const supabaseAdmin = resolveSnapshotSupabase();
+  if (!supabaseAdmin) return null;
+
+  let activeHash = req.natalCacheIdentityHash || '';
+  if (!activeHash) {
+    const header = await loadSnapshotMetaHeader(req.profileId, req.userId, req.profileUpdatedAt);
+    if (!header) return null;
+    activeHash = header.natalCacheIdentityHash;
+  }
+
+  const cols = [
+    'natal_cache_identity_hash',
+    'target_date_iso',
+    'house_frame',
+    'transit_variant_key',
+    'expires_at',
+    'updated_at',
+  ];
+  if (req.selectOverviewTiming) cols.push('overview_timing_json');
+  if (req.selectTemporalSlice) cols.push('temporal_slice_json');
+  if (req.selectDomainsSlice) cols.push('domains_slice_json');
+  if (req.selectTimingRadar) cols.push('timing_radar_json');
+
+  try {
+    const nowIso = new Date().toISOString();
+    const { data, error } = await supabaseAdmin
+      .from('profile_temporal_snapshots')
+      .select(cols.join(', '))
+      .eq('profile_id', req.profileId)
+      .eq('user_id', req.userId)
+      .eq('natal_cache_identity_hash', activeHash)
+      .eq('target_date_iso', req.targetDateIso)
+      .eq('house_frame', req.houseFrame)
+      .eq('transit_variant_key', req.transitVariantKey)
+      .gt('expires_at', nowIso)
+      .maybeSingle();
+
+    if (error) {
+      if (!isMissingTableError(error)) {
+        logger.warn('[intelligence] Failed reading profile_temporal_snapshots', {
+          profileId: req.profileId,
+          code: error.code,
+          message: error.message,
+        });
+      }
+      return null;
+    }
+    if (!data) return null;
+
+    const row = data as unknown as Record<string, unknown>;
+    return {
+      natalCacheIdentityHash: String(row.natal_cache_identity_hash),
+      targetDateIso: String(row.target_date_iso),
+      houseFrame: String(row.house_frame) as ChartIntelligenceHouseFrame,
+      transitVariantKey: String(row.transit_variant_key),
+      expiresAtUtc: String(row.expires_at),
+      updatedAtUtc: String(row.updated_at || nowIso),
+      ...(req.selectOverviewTiming
+        ? { overviewTiming: (row.overview_timing_json as OverviewTimingOverlay | null) ?? null }
+        : {}),
+      ...(req.selectTemporalSlice
+        ? { temporalSlice: toSerializedSlice(row.temporal_slice_json) }
+        : {}),
+      ...(req.selectDomainsSlice
+        ? { domainsSlice: toSerializedSlice(row.domains_slice_json) }
+        : {}),
+      ...(req.selectTimingRadar
+        ? { timingRadar: (row.timing_radar_json as Record<string, unknown> | null) ?? null }
+        : {}),
+    };
+  } catch (err) {
+    logger.warn('[intelligence] Unexpected temporal snapshot lookup failure', {
+      profileId: req.profileId,
+      error: err,
+    });
+    return null;
+  }
+}
+
+export function computeTemporalSnapshotExpiresAtIso(targetDateIso: string, nowMs = Date.now()): string {
+  const todayIso = new Date(nowMs).toISOString().slice(0, 10);
+  const ttlMs = targetDateIso === todayIso ? TEMPORAL_TODAY_TTL_MS : TEMPORAL_OTHER_DAY_TTL_MS;
+  return new Date(nowMs + ttlMs).toISOString();
+}
+
+async function maybeCleanupExpiredTemporalSnapshots(nowMs: number): Promise<void> {
+  if (nowMs - lastExpiredCleanupAtMs < EXPIRED_CLEANUP_INTERVAL_MS) return;
+  lastExpiredCleanupAtMs = nowMs;
+
+  const supabaseAdmin = resolveSnapshotSupabase();
+  if (!supabaseAdmin) return;
+
+  try {
+    const nowIso = new Date(nowMs).toISOString();
+    const { data, error } = await supabaseAdmin
+      .from('profile_temporal_snapshots')
+      .select('id')
+      .lt('expires_at', nowIso)
+      .limit(EXPIRED_CLEANUP_BATCH_LIMIT);
+
+    if (error || !data || data.length === 0) return;
+    const ids = (data as Array<{ id: string }>).map((r) => r.id).filter(Boolean);
+    if (ids.length === 0) return;
+
+    await supabaseAdmin
+      .from('profile_temporal_snapshots')
+      .delete()
+      .in('id', ids);
+  } catch {
+    // Non-fatal best-effort opportunistic TTL sweep
+  }
+}
+
+export async function upsertTemporalSnapshotToSupabase(params: {
+  profileId: string;
+  userId: string;
+  natalCacheIdentityHash: string;
+  targetDateIso: string;
+  houseFrame: ChartIntelligenceHouseFrame;
+  transitVariantKey: string;
+  temporalSlice?: ProjectedSliceSerialized | null;
+  domainsSlice?: ProjectedSliceSerialized | null;
+  overviewTiming?: OverviewTimingOverlay | null;
+  timingRadar?: Record<string, unknown> | null;
+}): Promise<void> {
+  const supabaseAdmin = resolveSnapshotSupabase();
+  if (!supabaseAdmin) return;
+
+  const nowMs = Date.now();
+  const nowIso = new Date(nowMs).toISOString();
+  const expiresAtIso = computeTemporalSnapshotExpiresAtIso(params.targetDateIso, nowMs);
+
+  const rowPayload: Record<string, unknown> = {
+    profile_id: params.profileId,
+    user_id: params.userId,
+    natal_cache_identity_hash: params.natalCacheIdentityHash,
+    target_date_iso: params.targetDateIso,
+    house_frame: params.houseFrame,
+    transit_variant_key: params.transitVariantKey,
+    expires_at: expiresAtIso,
+    updated_at: nowIso,
+  };
+  if (params.temporalSlice !== undefined) {
+    rowPayload.temporal_slice_json = params.temporalSlice;
+  }
+  if (params.domainsSlice !== undefined) {
+    rowPayload.domains_slice_json = params.domainsSlice;
+  }
+  if (params.overviewTiming !== undefined) {
+    rowPayload.overview_timing_json = params.overviewTiming;
+  }
+  if (params.timingRadar !== undefined) {
+    rowPayload.timing_radar_json = params.timingRadar;
+  }
+
+  try {
+    const { error } = await supabaseAdmin
+      .from('profile_temporal_snapshots')
+      .upsert(rowPayload, {
+        onConflict:
+          'profile_id,natal_cache_identity_hash,target_date_iso,house_frame,transit_variant_key',
+      });
+
+    if (error && !isMissingTableError(error)) {
+      logger.warn('[intelligence] Failed upserting profile_temporal_snapshots', {
+        profileId: params.profileId,
+        code: error.code,
+        message: error.message,
+      });
+    }
+
+    await maybeCleanupExpiredTemporalSnapshots(nowMs);
+  } catch (err) {
+    logger.warn('[intelligence] Non-fatal temporal snapshot upsert error', {
+      profileId: params.profileId,
+      error: err,
+    });
+  }
+}
+
+export function extractFrameOverviewFromOverviewTiming(
+  overviewData: Record<string, unknown>,
+  timingOverlay: OverviewTimingOverlay | null | undefined
+): Record<string, unknown> {
+  if (!timingOverlay) return overviewData;
+  return {
+    ...overviewData,
+    temporalFingerprints: timingOverlay.temporalFingerprints,
+    activeDashaStack: timingOverlay.activeDashaStack,
+    activeIntervals: timingOverlay.activeIntervals,
+    domainPulse: timingOverlay.domainPulse,
+  };
+}

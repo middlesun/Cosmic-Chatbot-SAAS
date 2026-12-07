@@ -108,10 +108,10 @@ router.get('/', requireAuth, async (req: AuthenticatedRequest, res) => {
   const targetMeta =
     (requestedProfileId ? list.find((p) => p.id === requestedProfileId) : null) || list[0];
 
-  const { data: targetChartRow } = await supabaseAdmin
+  const { data: targetMetaRow } = await supabaseAdmin
     .from('profiles')
     .select(
-      'id, user_id, name, short_name, is_default, birth_date, birth_time, birth_city, birth_state, birth_country, latitude, longitude, timezone_offset, is_activated, updated_at, chart_json'
+      'id, user_id, name, short_name, is_default, birth_date, birth_time, birth_city, birth_state, birth_country, latitude, longitude, timezone_offset, is_activated, updated_at'
     )
     .eq('id', targetMeta.id)
     .eq('user_id', req.appUser.id)
@@ -126,102 +126,7 @@ router.get('/', requireAuth, async (req: AuthenticatedRequest, res) => {
     birth_city: p.birth_city,
   }));
 
-  let resolvedChartJson = (targetChartRow?.chart_json as CompiledChartData | null) ?? null;
-  let lazyCompiled = false;
-  let compilationSource: 'stored' | 'live_lazy_compiled' | 'local_deterministic_fallback' = 'stored';
-
-  if (targetChartRow && !resolvedChartJson && targetChartRow.birth_date) {
-    if (isAstrologyApiConfigured() && targetChartRow.birth_city) {
-      try {
-        const compiled = await compileBirthChart({
-          name: targetChartRow.name,
-          birthDate: targetChartRow.birth_date,
-          birthTime: targetChartRow.birth_time || '12:00:00',
-          birthCity: targetChartRow.birth_city,
-          birthState: targetChartRow.birth_state || null,
-          birthCountry: targetChartRow.birth_country || '',
-          latitude: targetChartRow.latitude ?? null,
-          longitude: targetChartRow.longitude ?? null,
-          timezoneOffset: targetChartRow.timezone_offset ?? null,
-        });
-        await supabaseAdmin
-          .from('profiles')
-          .update({
-            latitude: compiled.location.latitude,
-            longitude: compiled.location.longitude,
-            timezone_offset: compiled.location.timezoneOffset,
-            chart_json: compiled.chartJson,
-            chart_text_context: compiled.chartTextContext,
-            is_activated: true,
-            activated_at: new Date().toISOString(),
-            updated_at: new Date().toISOString(),
-          })
-          .eq('id', targetChartRow.id)
-          .eq('user_id', req.appUser.id);
-        resolvedChartJson = compiled.chartJson;
-        targetChartRow.chart_json = compiled.chartJson as unknown as typeof targetChartRow.chart_json;
-        targetChartRow.is_activated = true;
-        lazyCompiled = true;
-        compilationSource = 'live_lazy_compiled';
-      } catch {
-        // Fall through cleanly to local deterministic fallback
-      }
-    }
-
-    if (!resolvedChartJson) {
-      try {
-        let lat = targetChartRow.latitude ?? null;
-        let lon = targetChartRow.longitude ?? null;
-        let tz = targetChartRow.timezone_offset ?? null;
-        if (
-          (lat === null || lon === null || !Number.isFinite(Number(lat)) || !Number.isFinite(Number(lon))) &&
-          targetChartRow.birth_city &&
-          targetChartRow.birth_country
-        ) {
-          const geo = await geocodeBirthLocation(
-            targetChartRow.birth_city,
-            targetChartRow.birth_state || null,
-            targetChartRow.birth_country,
-            targetChartRow.birth_date,
-            targetChartRow.birth_time || '12:00:00'
-          );
-          lat = geo.latitude;
-          lon = geo.longitude;
-          tz = geo.timezoneOffset;
-        }
-        if (
-          hasMinimalBirthCoordinates({
-            birthDate: targetChartRow.birth_date,
-            latitude: lat,
-            longitude: lon,
-          })
-        ) {
-          const localCompiled = compileBirthChartLocalDeterministicFallback({
-            name: targetChartRow.name,
-            birthDate: targetChartRow.birth_date,
-            birthTime: targetChartRow.birth_time || '12:00:00',
-            birthCity: targetChartRow.birth_city || '',
-            birthState: targetChartRow.birth_state || null,
-            birthCountry: targetChartRow.birth_country || '',
-            latitude: lat,
-            longitude: lon,
-            timezoneOffset: tz,
-            mode,
-          });
-          resolvedChartJson = localCompiled.chartJson;
-          targetChartRow.latitude = localCompiled.location.latitude;
-          targetChartRow.longitude = localCompiled.location.longitude;
-          targetChartRow.timezone_offset = localCompiled.location.timezoneOffset;
-          lazyCompiled = true;
-          compilationSource = 'local_deterministic_fallback';
-        }
-      } catch {
-        // Non-fatal: report uncompiled state below
-      }
-    }
-  }
-
-  if (!targetChartRow || !resolvedChartJson) {
+  if (!targetMetaRow) {
     res.json({
       hasActivatedProfile: false,
       profiles: serializedProfiles,
@@ -230,6 +135,112 @@ router.get('/', requireAuth, async (req: AuthenticatedRequest, res) => {
     return;
   }
 
+  let lazyCompiled = false;
+  let compilationSource: 'stored' | 'live_lazy_compiled' | 'local_deterministic_fallback' = 'stored';
+
+  const lazyLoadOrCompileChartJson = async (): Promise<CompiledChartData | null> => {
+    const { data: chartRow } = await supabaseAdmin
+      .from('profiles')
+      .select('chart_json')
+      .eq('id', targetMetaRow.id)
+      .eq('user_id', req.appUser!.id)
+      .maybeSingle();
+
+    let resolvedChartJson = (chartRow?.chart_json as CompiledChartData | null) ?? null;
+
+    if (!resolvedChartJson && targetMetaRow.birth_date) {
+      if (isAstrologyApiConfigured() && targetMetaRow.birth_city) {
+        try {
+          const compiled = await compileBirthChart({
+            name: targetMetaRow.name,
+            birthDate: targetMetaRow.birth_date,
+            birthTime: targetMetaRow.birth_time || '12:00:00',
+            birthCity: targetMetaRow.birth_city,
+            birthState: targetMetaRow.birth_state || null,
+            birthCountry: targetMetaRow.birth_country || '',
+            latitude: targetMetaRow.latitude ?? null,
+            longitude: targetMetaRow.longitude ?? null,
+            timezoneOffset: targetMetaRow.timezone_offset ?? null,
+          });
+          await supabaseAdmin
+            .from('profiles')
+            .update({
+              latitude: compiled.location.latitude,
+              longitude: compiled.location.longitude,
+              timezone_offset: compiled.location.timezoneOffset,
+              chart_json: compiled.chartJson,
+              chart_text_context: compiled.chartTextContext,
+              is_activated: true,
+              activated_at: new Date().toISOString(),
+              updated_at: new Date().toISOString(),
+            })
+            .eq('id', targetMetaRow.id)
+            .eq('user_id', req.appUser!.id);
+          resolvedChartJson = compiled.chartJson;
+          targetMetaRow.is_activated = true;
+          lazyCompiled = true;
+          compilationSource = 'live_lazy_compiled';
+        } catch {
+          // Fall through cleanly to local deterministic fallback
+        }
+      }
+
+      if (!resolvedChartJson) {
+        try {
+          let lat = targetMetaRow.latitude ?? null;
+          let lon = targetMetaRow.longitude ?? null;
+          let tz = targetMetaRow.timezone_offset ?? null;
+          if (
+            (lat === null || lon === null || !Number.isFinite(Number(lat)) || !Number.isFinite(Number(lon))) &&
+            targetMetaRow.birth_city &&
+            targetMetaRow.birth_country
+          ) {
+            const geo = await geocodeBirthLocation(
+              targetMetaRow.birth_city,
+              targetMetaRow.birth_state || null,
+              targetMetaRow.birth_country,
+              targetMetaRow.birth_date,
+              targetMetaRow.birth_time || '12:00:00'
+            );
+            lat = geo.latitude;
+            lon = geo.longitude;
+            tz = geo.timezoneOffset;
+          }
+          if (
+            hasMinimalBirthCoordinates({
+              birthDate: targetMetaRow.birth_date,
+              latitude: lat,
+              longitude: lon,
+            })
+          ) {
+            const localCompiled = compileBirthChartLocalDeterministicFallback({
+              name: targetMetaRow.name,
+              birthDate: targetMetaRow.birth_date,
+              birthTime: targetMetaRow.birth_time || '12:00:00',
+              birthCity: targetMetaRow.birth_city || '',
+              birthState: targetMetaRow.birth_state || null,
+              birthCountry: targetMetaRow.birth_country || '',
+              latitude: lat,
+              longitude: lon,
+              timezoneOffset: tz,
+              mode,
+            });
+            resolvedChartJson = localCompiled.chartJson;
+            targetMetaRow.latitude = localCompiled.location.latitude;
+            targetMetaRow.longitude = localCompiled.location.longitude;
+            targetMetaRow.timezone_offset = localCompiled.location.timezoneOffset;
+            lazyCompiled = true;
+            compilationSource = 'local_deterministic_fallback';
+          }
+        } catch {
+          // Non-fatal: report uncompiled state below
+        }
+      }
+    }
+
+    return resolvedChartJson;
+  };
+
   const referenceDateIso =
     typeof req.query.referenceDateIso === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(req.query.referenceDateIso.trim())
       ? req.query.referenceDateIso.trim()
@@ -237,12 +248,27 @@ router.get('/', requireAuth, async (req: AuthenticatedRequest, res) => {
   const includeProse = req.query.includeProse === 'true';
 
   try {
+    let prefetchedChartJson: CompiledChartData | null = null;
+    if (mode === 'western' || !targetMetaRow.is_activated) {
+      prefetchedChartJson = await lazyLoadOrCompileChartJson();
+      if (!prefetchedChartJson) {
+        res.json({
+          hasActivatedProfile: false,
+          profiles: serializedProfiles,
+          radar: null,
+        });
+        return;
+      }
+    }
+
     const radar = await buildTimingRadarForProfile({
       profileId: targetMeta.id,
       profileName: targetMeta.name,
-      chartJson: resolvedChartJson,
+      chartJson: prefetchedChartJson,
+      userId: req.appUser.id,
+      loadFallbackChartJson: prefetchedChartJson ? undefined : lazyLoadOrCompileChartJson,
       mode,
-      profileMeta: targetChartRow as unknown as Record<string, unknown>,
+      profileMeta: targetMetaRow as unknown as Record<string, unknown>,
       referenceDateIso,
       includeProse,
     });
@@ -256,6 +282,14 @@ router.get('/', requireAuth, async (req: AuthenticatedRequest, res) => {
       radar,
     });
   } catch (err) {
+    if (err instanceof Error && err.message.startsWith('MISSING_CHART_FALLBACK')) {
+      res.json({
+        hasActivatedProfile: false,
+        profiles: serializedProfiles,
+        radar: null,
+      });
+      return;
+    }
     res.status(500).json({
       error: err instanceof Error ? err.message : 'Unable to compile Timing Radar',
     });

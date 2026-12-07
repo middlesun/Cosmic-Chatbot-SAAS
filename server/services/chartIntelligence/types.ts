@@ -200,6 +200,151 @@ export interface ChartIntelligenceLabPayload {
   refinementRegister: readonly Dev08aRefinementIssueEntry[];
 }
 
+export const FRAME_DEPENDENT_SLICE_KEYS = [
+  'overview',
+  'planets',
+  'ascendant',
+  'houses',
+  'structural',
+] as const;
+
+export type PreProjectedFrameKey = 'sripati' | 'placidus';
+
+export interface ProjectedSliceSerialized {
+  epistemic: EpistemicEnvelope;
+  data: Record<string, unknown>;
+}
+
+export type PreProjectedFrameSlices = Partial<
+  Record<PreProjectedFrameKey, Record<string, ProjectedSliceSerialized>>
+>;
+
+export interface OverviewTimingOverlay {
+  temporalFingerprints: Array<{ id: string; summary: string }>;
+  activeDashaStack: Record<string, unknown> | null;
+  activeIntervals: Array<{
+    intervalId: string;
+    level: string;
+    lord: string;
+    startUtc: string;
+    endUtcExclusive: string;
+    progressFraction: number;
+  }>;
+  domainPulse: Array<{
+    domainId: string;
+    entityRef: string;
+    label: string;
+    natalDeliverabilityStatus: string;
+    dynamicTemporalQualification: string;
+  }>;
+}
+
+export interface NatalTemporalCore {
+  schemaVersion: 'natal_temporal_core.1.0';
+  engineBundleVersion: string;
+  profileId: string;
+  profileUpdatedAt: string;
+  natalCacheIdentityHash: string;
+  computedAtUtc: string;
+  bridgeReport: BridgeProvenanceReport;
+  ascendantSign: string;
+  moonSign: string;
+  counts: {
+    natalEvidenceLength: number;
+    k03CearLength: number;
+    k05PmlLength: number;
+    k06FindingsLength: number;
+    k07CirLength: number;
+    q08ScenariosLength: number;
+    k08ResponsibilitiesLength: number;
+  };
+  k01: {
+    sourceInputFingerprint: string;
+    minimumChartReady: boolean;
+    canonicalBirthInstant: Record<string, unknown>;
+    temporalEvidence: Array<Record<string, unknown>>;
+    natalEvidenceCore: Array<Record<string, unknown>>;
+    lineageByRoot: Array<[string, string[]]>;
+    partialOverlapEvidenceIds: string[];
+  };
+  k02: {
+    ascendantSignD1: string | null;
+    subjectTrust: Record<string, PropagatedTrustLevel | null>;
+    phiSlim: Array<Record<string, unknown>>;
+  };
+  k03: {
+    functionalOrientationProfiles: Record<string, Record<string, unknown>>;
+  };
+  k04: {
+    chartIdHash: string;
+    nonEvidenceNodeTuples: Array<[string, string, string, string]>;
+    vedicEvidenceNodeCount: number;
+    edgeTuples: Array<[string, string, string, string, string]>;
+    configurationParticipants: Array<Record<string, unknown>>;
+  };
+  k05: {
+    targetProfilesList: Array<Record<string, unknown>>;
+    qualificationEvaluations: Array<Record<string, unknown>>;
+  };
+  k06: {
+    collectivePlanetaryCores: Array<Record<string, unknown>>;
+  };
+  k08: {
+    schemaVersion: string;
+    engineVersion: string;
+    registryVersion: string;
+    chartVersion: string;
+    sourceInputFingerprint: string;
+    baselineChartHash: string;
+    k08CoreHash: string;
+    k08CompleteHash: string;
+    independentFromTemporalDasha: true;
+    usagePolicyTier: string;
+    empiricalStatus: string;
+    compositeAuthorized: false;
+    responsibilityIdOrder: string[];
+    responsibilityProfilesByPlanet: Record<string, Array<Record<string, unknown>>>;
+    configurationDeliverabilityRecords: Array<Record<string, unknown>>;
+    houseDeliverabilityProfiles: Record<string, Record<string, unknown>>;
+    prerequisiteLedger: Record<string, unknown>;
+    bottlenecks: Array<Record<string, unknown>>;
+    dependencyConcentrations: Array<Record<string, unknown>>;
+    periodLordNatalDossiers: Record<string, Record<string, unknown>>;
+    domainDeliverability: Record<string, Record<string, unknown>>;
+    domainPlanetMatrix: Array<Record<string, unknown>>;
+    functionalExpressionPathways: Array<Record<string, unknown>>;
+    natalDeliverabilitySignature: {
+      fingerprints: Array<{ fingerprintId: string; active: boolean }>;
+      competingAxesPreserved: Array<{ simultaneousCompetingForces: boolean }>;
+    };
+    threeTierOutputs: {
+      tier1_focused: Record<string, unknown>;
+      byteSizes: {
+        tier1Bytes: number;
+        tier2Bytes: number;
+        tier3Bytes: number;
+        invariantPassed: boolean;
+      };
+    };
+    lawsEnforced: string[];
+    r05RulesExecuted: string[];
+  };
+  q07q08: {
+    cacheIdentityHash: string;
+    chartVersion: string;
+    usagePolicyTier: string;
+    q08RunId: string;
+    bdiProfileId: string;
+    plausibleTimeKnown: boolean;
+    boundaryExposedEntries: Array<Record<string, unknown>>;
+    robustCoreProps: Array<{
+      subjectEntityId: string;
+      dependabilityClass: string;
+      bucket: string;
+    }>;
+  };
+}
+
 export interface ChartIntelligenceSnapshotRecord {
   profileId: string;
   userId: string;
@@ -209,6 +354,8 @@ export interface ChartIntelligenceSnapshotRecord {
   bridgeReport: BridgeProvenanceReport;
   summaryProjection: Record<string, unknown>;
   natalSlices: Record<string, Record<string, unknown>>;
+  frameSlices?: PreProjectedFrameSlices;
+  natalTemporalCore?: NatalTemporalCore | null;
   lineageIndex: Record<string, LineageInspectionPayload>;
   updatedAtUtc: string;
 }

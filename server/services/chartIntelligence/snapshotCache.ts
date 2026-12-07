@@ -10,7 +10,14 @@
  */
 
 import type { ChartIntelligenceEngineResult, ChartIntelligenceNatalBundle } from './pipelineRunner';
-import type { ChartIntelligenceSnapshotRecord } from './types';
+import type {
+  BridgeProvenanceReport,
+  ChartIntelligenceHouseFrame,
+  ChartIntelligenceSnapshotRecord,
+  LineageInspectionPayload,
+  NatalTemporalCore,
+  ProjectedSliceSerialized,
+} from './types';
 
 interface TimedCacheEntry<T> {
   value: T;
@@ -18,17 +25,34 @@ interface TimedCacheEntry<T> {
   profileId: string;
 }
 
+export interface CachedSelectiveSliceRecord {
+  natalCacheIdentityHash: string;
+  engineBundleVersion: string;
+  bridgeReport: BridgeProvenanceReport;
+  updatedAtUtc: string;
+  slice: ProjectedSliceSerialized;
+}
+
 const NATAL_BUNDLE_TTL_MS = 10 * 60 * 1000;
 const SNAPSHOT_RECORD_TTL_MS = 10 * 60 * 1000;
 const TEMPORAL_RESULT_TTL_MS = 5 * 60 * 1000;
+const SELECTIVE_SLICE_TTL_MS = 10 * 60 * 1000;
+const NATAL_TEMPORAL_CORE_TTL_MS = 10 * 60 * 1000;
+const LINEAGE_ENTRY_TTL_MS = 10 * 60 * 1000;
 
 const MAX_NATAL_BUNDLES = 32;
 const MAX_SNAPSHOT_RECORDS = 48;
 const MAX_TEMPORAL_RESULTS = 96;
+const MAX_SELECTIVE_SLICES = 256;
+const MAX_NATAL_TEMPORAL_CORES = 64;
+const MAX_LINEAGE_ENTRIES = 256;
 
 const natalBundleCache = new Map<string, TimedCacheEntry<ChartIntelligenceNatalBundle>>();
 const snapshotRecordCache = new Map<string, TimedCacheEntry<ChartIntelligenceSnapshotRecord>>();
 const temporalResultCache = new Map<string, TimedCacheEntry<ChartIntelligenceEngineResult>>();
+const selectiveSliceCache = new Map<string, TimedCacheEntry<CachedSelectiveSliceRecord>>();
+const natalTemporalCoreCache = new Map<string, TimedCacheEntry<NatalTemporalCore>>();
+const lineageEntryCache = new Map<string, TimedCacheEntry<LineageInspectionPayload>>();
 
 function readFromLru<T>(cache: Map<string, TimedCacheEntry<T>>, key: string): T | null {
   const entry = cache.get(key);
@@ -80,6 +104,25 @@ export function buildTemporalMemoryKey(
   temporalVariantKey = 'default'
 ): string {
   return `${natalCacheIdentityHash}::${targetDateIso}::${temporalVariantKey}`;
+}
+
+export function buildSelectiveSliceMemoryKey(
+  profileId: string,
+  profileUpdatedAt: string,
+  engineBundleVersion: string,
+  sliceKey: string,
+  houseFrame: ChartIntelligenceHouseFrame
+): string {
+  return `${profileId}::${profileUpdatedAt || '0'}::${engineBundleVersion}::${houseFrame}::${sliceKey}`;
+}
+
+export function buildLineageEntryMemoryKey(
+  profileId: string,
+  profileUpdatedAt: string,
+  engineBundleVersion: string,
+  entityRef: string
+): string {
+  return `${profileId}::${profileUpdatedAt || '0'}::${engineBundleVersion}::${entityRef}`;
 }
 
 export function getCachedNatalBundle(
@@ -137,6 +180,9 @@ export function setCachedSnapshotRecord(
     SNAPSHOT_RECORD_TTL_MS,
     MAX_SNAPSHOT_RECORDS
   );
+  if (record.natalTemporalCore) {
+    setCachedNatalTemporalCore(record.natalTemporalCore);
+  }
 }
 
 export function getCachedTemporalResult(
@@ -169,6 +215,105 @@ export function setCachedTemporalResult(
   );
 }
 
+export function getCachedSelectiveSlice(
+  profileId: string,
+  profileUpdatedAt: string,
+  engineBundleVersion: string,
+  sliceKey: string,
+  houseFrame: ChartIntelligenceHouseFrame
+): CachedSelectiveSliceRecord | null {
+  return readFromLru(
+    selectiveSliceCache,
+    buildSelectiveSliceMemoryKey(profileId, profileUpdatedAt, engineBundleVersion, sliceKey, houseFrame)
+  );
+}
+
+export function setCachedSelectiveSlice(
+  profileId: string,
+  profileUpdatedAt: string,
+  sliceKey: string,
+  houseFrame: ChartIntelligenceHouseFrame,
+  record: CachedSelectiveSliceRecord
+): void {
+  const key = buildSelectiveSliceMemoryKey(
+    profileId,
+    profileUpdatedAt,
+    record.engineBundleVersion,
+    sliceKey,
+    houseFrame
+  );
+  writeToLru(
+    selectiveSliceCache,
+    key,
+    record,
+    profileId,
+    SELECTIVE_SLICE_TTL_MS,
+    MAX_SELECTIVE_SLICES
+  );
+}
+
+export function getCachedNatalTemporalCore(
+  profileId: string,
+  profileUpdatedAt: string,
+  engineBundleVersion: string
+): NatalTemporalCore | null {
+  return readFromLru(
+    natalTemporalCoreCache,
+    buildNatalMemoryKey(profileId, profileUpdatedAt, engineBundleVersion)
+  );
+}
+
+export function setCachedNatalTemporalCore(core: NatalTemporalCore): void {
+  const key = buildNatalMemoryKey(
+    core.profileId,
+    core.profileUpdatedAt,
+    core.engineBundleVersion
+  );
+  writeToLru(
+    natalTemporalCoreCache,
+    key,
+    core,
+    core.profileId,
+    NATAL_TEMPORAL_CORE_TTL_MS,
+    MAX_NATAL_TEMPORAL_CORES
+  );
+}
+
+export function getCachedLineageEntry(
+  profileId: string,
+  profileUpdatedAt: string,
+  engineBundleVersion: string,
+  entityRef: string
+): LineageInspectionPayload | null {
+  return readFromLru(
+    lineageEntryCache,
+    buildLineageEntryMemoryKey(profileId, profileUpdatedAt, engineBundleVersion, entityRef)
+  );
+}
+
+export function setCachedLineageEntry(
+  profileId: string,
+  profileUpdatedAt: string,
+  engineBundleVersion: string,
+  entityRef: string,
+  entry: LineageInspectionPayload
+): void {
+  const key = buildLineageEntryMemoryKey(
+    profileId,
+    profileUpdatedAt,
+    engineBundleVersion,
+    entityRef
+  );
+  writeToLru(
+    lineageEntryCache,
+    key,
+    entry,
+    profileId,
+    LINEAGE_ENTRY_TTL_MS,
+    MAX_LINEAGE_ENTRIES
+  );
+}
+
 export function invalidateProfileChartIntelligenceCache(profileId: string): void {
   for (const [key, entry] of natalBundleCache.entries()) {
     if (entry.profileId === profileId) natalBundleCache.delete(key);
@@ -178,5 +323,14 @@ export function invalidateProfileChartIntelligenceCache(profileId: string): void
   }
   for (const [key, entry] of temporalResultCache.entries()) {
     if (entry.profileId === profileId) temporalResultCache.delete(key);
+  }
+  for (const [key, entry] of selectiveSliceCache.entries()) {
+    if (entry.profileId === profileId) selectiveSliceCache.delete(key);
+  }
+  for (const [key, entry] of natalTemporalCoreCache.entries()) {
+    if (entry.profileId === profileId) natalTemporalCoreCache.delete(key);
+  }
+  for (const [key, entry] of lineageEntryCache.entries()) {
+    if (entry.profileId === profileId) lineageEntryCache.delete(key);
   }
 }

@@ -13,6 +13,7 @@ import {
 } from '../services/analyticalKernel';
 import {
   ADMIN_ONLY_SLICE_KEYS,
+  applyOverviewTimingOverlay,
   assertAdminLaboratoryAccess,
   authorizeEntityRefAccess,
   buildAllNatalSlicesMap,
@@ -21,26 +22,32 @@ import {
   buildLabProviderDiffReport,
   buildLayerAFromCachedAstroWayCalls,
   buildLineageIndex,
+  buildMultiFrameSlicesMap,
+  buildTemporalLineageIndex,
   CHART_INTELLIGENCE_BUNDLE_VERSION,
   CHART_INTELLIGENCE_HOUSE_FRAMES,
   CHART_INTELLIGENCE_SLICE_KEYS,
   deriveIntelligenceChartVersion,
   doesChartVersionMatch,
   ENTITY_REF_CONTRACT_VERSION,
+  extractNatalTemporalCore,
   getCachedNatalBundle,
-  getCachedSnapshotRecord,
   getCachedTemporalResult,
   invalidateProfileChartIntelligenceCache,
   isAdminOnlySlice,
   normalizeTargetDateIso,
   projectChartIntelligenceSlice,
+  projectOverviewTimingOverlay,
   resolveChartIntelligenceAccess,
   resolveDeterministicEntityRefBundle,
   resolveEntityRefNavigation,
+  resolveLazyHimLineageEntry,
   resolveLineageEntity,
   runChartIntelligenceNatalPipeline,
   runChartIntelligenceTemporalStage,
+  runTemporalStageFromCore,
   setCachedNatalBundle,
+  setCachedNatalTemporalCore,
   setCachedSnapshotRecord,
   setCachedTemporalResult,
   type ChartIntelligenceCacheMeta,
@@ -53,8 +60,21 @@ import {
   type ChartIntelligenceSnapshotRecord,
   type ChartIntelligenceSummaryResponse,
   type EpistemicEnvelope,
+  type LineageInspectionPayload,
+  type OverviewTimingOverlay,
   type SavedProfileBridgeInput,
 } from '../services/chartIntelligence';
+import {
+  loadLineageEntrySelectively,
+  loadNatalSliceSelectively,
+  loadNatalTemporalCoreSelectively,
+  loadOverviewSnapshotSelectively,
+  loadSnapshotMetaHeader,
+  loadTemporalSnapshotColumns,
+  persistSnapshotToSupabase,
+  upsertTemporalSnapshotToSupabase,
+} from '../services/chartIntelligenceSnapshotStore';
+import { projectTimingRadarFromEngine } from '../services/timingRadar';
 import {
   listResumableAstroWaySessions,
   loadAstroWayBatchSession,
@@ -244,141 +264,179 @@ async function resolveDailyTransitVariant(targetDateIso: string): Promise<DailyT
   };
 }
 
-async function persistSnapshotToSupabase(
-  userId: string,
-  profileUpdatedAt: string,
-  record: ChartIntelligenceSnapshotRecord
-): Promise<void> {
-  const supabaseAdmin = getSupabaseAdmin();
-  if (!supabaseAdmin) return;
+function scheduleTemporalBundlePersistence(params: {
+  engine: ChartIntelligenceEngineResult;
+  profileName: string;
+  userId: string;
+  variantKey: string;
+}): void {
+  const { engine, profileName, userId, variantKey } = params;
+  const temporalProj = projectChartIntelligenceSlice(engine, 'temporal', {
+    houseFrame: 'whole_sign',
+    laboratoryActive: false,
+  });
+  const domainsProj = projectChartIntelligenceSlice(engine, 'domains', {
+    houseFrame: 'whole_sign',
+    laboratoryActive: false,
+  });
+  const overviewTiming = projectOverviewTimingOverlay(engine);
+  const transitsDate = variantKey.startsWith('daily_api_')
+    ? variantKey.replace('daily_api_', '')
+    : engine.targetDateIso;
+  const timingRadar = projectTimingRadarFromEngine({
+    engine,
+    profileName,
+    transitsDate,
+  }) as unknown as Record<string, unknown>;
 
-  try {
-    const { error } = await supabaseAdmin
-      .from('profile_analytical_snapshots')
-      .upsert(
-        {
-          profile_id: record.profileId,
-          user_id: userId,
-          natal_cache_identity_hash: record.natalCacheIdentityHash,
-          engine_bundle_version: record.engineBundleVersion,
-          bridge_status: record.bridgeStatus,
-          dataset_provenance_json: {
-            profileUpdatedAt,
-            bridgeReport: record.bridgeReport,
-          },
-          summary_projection_json: record.summaryProjection,
-          slices_json: record.natalSlices,
-          lineage_index_json: record.lineageIndex,
-          updated_at: record.updatedAtUtc,
-        },
-        {
-          onConflict: 'profile_id,natal_cache_identity_hash,engine_bundle_version',
-        }
-      );
-    if (error) {
-      logger.error('[intelligence] Failed to persist analytical snapshot', {
-        profileId: record.profileId,
-        code: error.code,
-        message: error.message,
-        missingSnapshotsTable: error.code === '42P01',
-      });
-    }
-  } catch (err) {
-    logger.warn('[intelligence] Non-fatal snapshot persistence error', {
-      profileId: record.profileId,
-      error: err,
-    });
-  }
-}
-
-async function loadSnapshotFromSupabase(
-  profileId: string,
-  userId: string,
-  profileUpdatedAt: string
-): Promise<ChartIntelligenceSnapshotRecord | null> {
-  const supabaseAdmin = getSupabaseAdmin();
-  if (!supabaseAdmin) return null;
-
-  try {
-    const { data, error } = await supabaseAdmin
-      .from('profile_analytical_snapshots')
-      .select(
-        'profile_id, user_id, natal_cache_identity_hash, engine_bundle_version, bridge_status, dataset_provenance_json, summary_projection_json, slices_json, lineage_index_json, updated_at'
-      )
-      .eq('profile_id', profileId)
-      .eq('user_id', userId)
-      .eq('engine_bundle_version', CHART_INTELLIGENCE_BUNDLE_VERSION)
-      .order('updated_at', { ascending: false })
-      .limit(1)
-      .maybeSingle();
-
-    if (error) {
-      if (error.code === '42P01') {
-        logger.error('[intelligence] profile_analytical_snapshots table missing (apply migration 025)', {
-          profileId,
-          code: error.code,
-          message: error.message,
-        });
-      } else {
-        logger.warn('[intelligence] Failed to load analytical snapshot from Supabase', {
-          profileId,
-          code: error.code,
-          message: error.message,
-        });
-      }
-      return null;
-    }
-
-    if (!data) return null;
-    const prov = (data.dataset_provenance_json ?? {}) as Record<string, unknown>;
-    const savedUpdatedAt = typeof prov.profileUpdatedAt === 'string' ? prov.profileUpdatedAt : '';
-    if (profileUpdatedAt && savedUpdatedAt && savedUpdatedAt !== profileUpdatedAt) {
-      return null;
-    }
-
-    const record: ChartIntelligenceSnapshotRecord = {
-      profileId: String(data.profile_id),
-      userId: String(data.user_id),
-      natalCacheIdentityHash: String(data.natal_cache_identity_hash),
-      engineBundleVersion: String(data.engine_bundle_version),
-      bridgeStatus: data.bridge_status as ChartIntelligenceSnapshotRecord['bridgeStatus'],
-      bridgeReport: prov.bridgeReport as ChartIntelligenceSnapshotRecord['bridgeReport'],
-      summaryProjection: (data.summary_projection_json ?? {}) as Record<string, unknown>,
-      natalSlices: (data.slices_json ?? {}) as Record<string, Record<string, unknown>>,
-      lineageIndex: (data.lineage_index_json ?? {}) as ChartIntelligenceSnapshotRecord['lineageIndex'],
-      updatedAtUtc: String(data.updated_at || new Date().toISOString()),
-    };
-
-    if (record.bridgeReport) {
-      setCachedSnapshotRecord(profileUpdatedAt, record);
-      return record;
-    }
-    return null;
-  } catch (err) {
-    logger.warn('[intelligence] Unexpected snapshot read failure', {
-      profileId,
-      error: err,
-    });
-    return null;
-  }
-}
-
-async function getOrLoadSnapshotRecord(
-  profileId: string,
-  userId: string,
-  profileUpdatedAt: string
-): Promise<{ record: ChartIntelligenceSnapshotRecord | null; cacheTier: 'memory_hit' | 'supabase_hit' }> {
-  const memSnapshot = getCachedSnapshotRecord(
-    profileId,
-    profileUpdatedAt,
-    CHART_INTELLIGENCE_BUNDLE_VERSION
+  scheduleBackgroundTask(() =>
+    upsertTemporalSnapshotToSupabase({
+      profileId: engine.profileId,
+      userId,
+      natalCacheIdentityHash: engine.natalCacheIdentityHash,
+      targetDateIso: engine.targetDateIso,
+      houseFrame: 'whole_sign',
+      transitVariantKey: variantKey,
+      temporalSlice: {
+        epistemic: temporalProj.epistemic,
+        data: temporalProj.data,
+      },
+      domainsSlice: {
+        epistemic: domainsProj.epistemic,
+        data: domainsProj.data,
+      },
+      overviewTiming,
+      timingRadar,
+    })
   );
-  if (memSnapshot) {
-    return { record: memSnapshot, cacheTier: 'memory_hit' };
+}
+
+async function resolveTemporalEngineFromCore(params: {
+  profileMeta: ChartIntelligenceProfileMeta & { user_id: string };
+  targetDateIso: string;
+  preResolvedTransit?: DailyTransitVariant;
+}): Promise<{
+  engine: ChartIntelligenceEngineResult;
+  cacheMeta: ChartIntelligenceCacheMeta;
+  variantKey: string;
+} | null> {
+  const { profileMeta, targetDateIso } = params;
+  const profileUpdatedAt = String(profileMeta.updated_at || '');
+  const transit = params.preResolvedTransit ?? (await resolveDailyTransitVariant(targetDateIso));
+
+  const coreRes = await loadNatalTemporalCoreSelectively(
+    profileMeta.id,
+    profileMeta.user_id,
+    profileUpdatedAt
+  );
+  if (!coreRes) return null;
+
+  const { core, cacheTier: coreCacheTier } = coreRes;
+  const cachedEngine = getCachedTemporalResult(
+    core.natalCacheIdentityHash,
+    targetDateIso,
+    transit.variantKey
+  );
+  if (cachedEngine) {
+    return {
+      engine: cachedEngine,
+      variantKey: transit.variantKey,
+      cacheMeta: {
+        engineBundleVersion: CHART_INTELLIGENCE_BUNDLE_VERSION,
+        natalCacheIdentityHash: cachedEngine.natalCacheIdentityHash,
+        temporalCacheIdentityHash: cachedEngine.temporalCacheIdentityHash,
+        cacheTier: 'memory_hit',
+        natalReusedFromCache: true,
+        computedAtUtc: cachedEngine.computedAtUtc,
+      },
+    };
   }
 
-  const record = await loadSnapshotFromSupabase(profileId, userId, profileUpdatedAt);
-  return { record, cacheTier: 'supabase_hit' };
+  const engine = runTemporalStageFromCore(core, {
+    targetDateIso,
+    transitSnapshot: transit.transitSnapshot,
+    suppliedDailyPlanets: transit.suppliedDailyPlanets,
+    suppliedProviderSource: transit.suppliedProviderSource,
+  });
+  setCachedTemporalResult(engine, transit.variantKey);
+
+  scheduleTemporalBundlePersistence({
+    engine,
+    profileName: profileMeta.name,
+    userId: profileMeta.user_id,
+    variantKey: transit.variantKey,
+  });
+
+  return {
+    engine,
+    variantKey: transit.variantKey,
+    cacheMeta: {
+      engineBundleVersion: CHART_INTELLIGENCE_BUNDLE_VERSION,
+      natalCacheIdentityHash: engine.natalCacheIdentityHash,
+      temporalCacheIdentityHash: engine.temporalCacheIdentityHash,
+      cacheTier: coreCacheTier === 'memory_hit' ? 'memory_hit' : 'supabase_hit',
+      natalReusedFromCache: true,
+      computedAtUtc: engine.computedAtUtc,
+    },
+  };
+}
+
+async function resolveSelectiveOverviewTimingOverlay(params: {
+  profileMeta: ChartIntelligenceProfileMeta & { user_id: string };
+  natalCacheIdentityHash: string;
+  targetDateIso: string;
+}): Promise<{
+  overlay: OverviewTimingOverlay;
+  temporalCacheIdentityHash: string;
+  cacheTier: 'memory_hit' | 'supabase_hit';
+} | null> {
+  const { profileMeta, natalCacheIdentityHash, targetDateIso } = params;
+  const profileUpdatedAt = String(profileMeta.updated_at || '');
+  const transit = await resolveDailyTransitVariant(targetDateIso);
+
+  const memEngine = getCachedTemporalResult(
+    natalCacheIdentityHash,
+    targetDateIso,
+    transit.variantKey
+  );
+  if (memEngine) {
+    return {
+      overlay: projectOverviewTimingOverlay(memEngine),
+      temporalCacheIdentityHash: memEngine.temporalCacheIdentityHash,
+      cacheTier: 'memory_hit',
+    };
+  }
+
+  const temporalRow = await loadTemporalSnapshotColumns({
+    profileId: profileMeta.id,
+    userId: profileMeta.user_id,
+    profileUpdatedAt,
+    natalCacheIdentityHash,
+    targetDateIso,
+    houseFrame: 'whole_sign',
+    transitVariantKey: transit.variantKey,
+    selectOverviewTiming: true,
+  });
+  if (temporalRow?.overviewTiming) {
+    return {
+      overlay: temporalRow.overviewTiming,
+      temporalCacheIdentityHash: `temporal_snapshot:${targetDateIso}:${transit.variantKey}`,
+      cacheTier: 'supabase_hit',
+    };
+  }
+
+  const fromCore = await resolveTemporalEngineFromCore({
+    profileMeta,
+    targetDateIso,
+    preResolvedTransit: transit,
+  });
+  if (!fromCore) return null;
+
+  return {
+    overlay: projectOverviewTimingOverlay(fromCore.engine),
+    temporalCacheIdentityHash: fromCore.engine.temporalCacheIdentityHash,
+    cacheTier: fromCore.cacheMeta.cacheTier === 'memory_hit' ? 'memory_hit' : 'supabase_hit',
+  };
 }
 
 const inFlightNatalTemporalBundles = new Map<
@@ -476,6 +534,8 @@ export async function resolveNatalAndTemporalBundle(
           data: v.data,
         };
       }
+      const frameSlices = buildMultiFrameSlicesMap(engine);
+      const natalTemporalCore = extractNatalTemporalCore(natalBundle);
       const lineageIndex = buildLineageIndex(engine);
 
       const snapshotRecord: ChartIntelligenceSnapshotRecord = {
@@ -487,14 +547,23 @@ export async function resolveNatalAndTemporalBundle(
         bridgeReport: engine.bridge.bridgeReport,
         summaryProjection: overviewProjection.data,
         natalSlices: natalSlicesSerializable,
+        frameSlices,
+        natalTemporalCore,
         lineageIndex,
         updatedAtUtc: new Date().toISOString(),
       };
 
+      setCachedNatalTemporalCore(natalTemporalCore);
       setCachedSnapshotRecord(profileUpdatedAt, snapshotRecord);
       scheduleBackgroundTask(() =>
         persistSnapshotToSupabase(rowOrMeta.user_id, profileUpdatedAt, snapshotRecord)
       );
+      scheduleTemporalBundlePersistence({
+        engine,
+        profileName: rowOrMeta.name,
+        userId: rowOrMeta.user_id,
+        variantKey,
+      });
     }
 
     return {
@@ -602,29 +671,60 @@ router.get('/profiles/:profileId/summary', requireAuth, async (req: Authenticate
     const profileUpdatedAt = String(profileMeta.updated_at || '');
     const todayIso = new Date().toISOString().slice(0, 10);
 
-    // Check fast snapshot cache when inspecting today's default date and Whole-Sign frame
-    if (targetDateIso === todayIso && houseFrame === 'whole_sign') {
-      const { record: snapshot, cacheTier } = await getOrLoadSnapshotRecord(
-        profileMeta.id,
-        req.appUser.id,
-        profileUpdatedAt
-      );
-      if (snapshot) {
+    // Read-first selective snapshot path for ANY houseFrame and ANY targetDateIso
+    const overviewSnap = await loadOverviewSnapshotSelectively(
+      profileMeta.id,
+      req.appUser.id,
+      profileUpdatedAt,
+      houseFrame
+    );
+    if (overviewSnap && overviewSnap.header.bridgeReport) {
+      if (targetDateIso === todayIso) {
         const payload: ChartIntelligenceSummaryResponse = {
           profile: profileMeta,
           access,
           laboratoryActive,
-          bridge: snapshot.bridgeReport,
+          bridge: overviewSnap.header.bridgeReport,
           cache: {
-            engineBundleVersion: snapshot.engineBundleVersion,
-            natalCacheIdentityHash: snapshot.natalCacheIdentityHash,
+            engineBundleVersion: overviewSnap.header.engineBundleVersion,
+            natalCacheIdentityHash: overviewSnap.header.natalCacheIdentityHash,
             temporalCacheIdentityHash: 'snapshot_overview',
-            cacheTier,
+            cacheTier: overviewSnap.cacheTier,
             natalReusedFromCache: true,
-            computedAtUtc: snapshot.updatedAtUtc,
+            computedAtUtc: overviewSnap.header.updatedAtUtc,
           },
           canonicalComposites: DEFAULT_CANONICAL_COMPOSITES,
-          overview: snapshot.summaryProjection,
+          overview: overviewSnap.overviewData,
+        };
+        res.json(payload);
+        return;
+      }
+
+      // Non-today targetDateIso: overlay selective overviewTiming from temporal cache or NatalTemporalCore
+      const overlayRes = await resolveSelectiveOverviewTimingOverlay({
+        profileMeta,
+        natalCacheIdentityHash: overviewSnap.header.natalCacheIdentityHash,
+        targetDateIso,
+      });
+      if (overlayRes) {
+        const payload: ChartIntelligenceSummaryResponse = {
+          profile: profileMeta,
+          access,
+          laboratoryActive,
+          bridge: overviewSnap.header.bridgeReport,
+          cache: {
+            engineBundleVersion: overviewSnap.header.engineBundleVersion,
+            natalCacheIdentityHash: overviewSnap.header.natalCacheIdentityHash,
+            temporalCacheIdentityHash: overlayRes.temporalCacheIdentityHash,
+            cacheTier:
+              overviewSnap.cacheTier === 'memory_hit' && overlayRes.cacheTier === 'memory_hit'
+                ? 'memory_hit'
+                : 'supabase_hit',
+            natalReusedFromCache: true,
+            computedAtUtc: overviewSnap.header.updatedAtUtc,
+          },
+          canonicalComposites: DEFAULT_CANONICAL_COMPOSITES,
+          overview: applyOverviewTimingOverlay(overviewSnap.overviewData, overlayRes.overlay),
         };
         res.json(payload);
         return;
@@ -705,50 +805,161 @@ router.get(
           sliceKey === 'ascendant' ||
           sliceKey === 'houses' ||
           sliceKey === 'yogas_doshas');
-      const isFrameDependentSlice =
-        houseFrame !== 'whole_sign' &&
-        (sliceKey === 'overview' ||
-          sliceKey === 'planets' ||
-          sliceKey === 'ascendant' ||
-          sliceKey === 'houses' ||
-          sliceKey === 'structural');
-      const isStaleOverviewDate = sliceKey === 'overview' && targetDateIso !== todayIso;
 
-      const canServeFromSnapshot =
-        !isAdminOnlySlice(sliceKey) &&
-        !isTemporalSlice &&
-        !isLabModifiedSlice &&
-        !isFrameDependentSlice &&
-        !isStaleOverviewDate;
-
-      if (canServeFromSnapshot) {
-        const { record: snapshot, cacheTier } = await getOrLoadSnapshotRecord(
+      // Temporal slices ('temporal' | 'domains'): check temporal cache -> NatalTemporalCore -> fallback
+      if (isTemporalSlice && !isAdminOnlySlice(sliceKey)) {
+        const transit = await resolveDailyTransitVariant(targetDateIso);
+        const header = await loadSnapshotMetaHeader(
           profileMeta.id,
           req.appUser.id,
           profileMeta.updated_at
         );
-        const cachedSlice = snapshot?.natalSlices?.[sliceKey] as
-          | { epistemic?: Record<string, unknown>; data?: Record<string, unknown> }
-          | undefined;
-        if (snapshot && cachedSlice?.data && cachedSlice?.epistemic) {
-          res.json({
-            profileId: profileMeta.id,
-            sliceKey,
+        if (header) {
+          const memEngine = getCachedTemporalResult(
+            header.natalCacheIdentityHash,
             targetDateIso,
-            houseFrame,
-            laboratoryActive,
-            epistemic: cachedSlice.epistemic,
-            cache: {
-              engineBundleVersion: snapshot.engineBundleVersion,
-              natalCacheIdentityHash: snapshot.natalCacheIdentityHash,
-              temporalCacheIdentityHash: 'snapshot_natal',
-              cacheTier,
-              natalReusedFromCache: true,
-              computedAtUtc: snapshot.updatedAtUtc,
-            },
-            data: cachedSlice.data,
+            transit.variantKey
+          );
+          if (memEngine) {
+            const projected = projectChartIntelligenceSlice(memEngine, sliceKey, {
+              houseFrame,
+              laboratoryActive,
+            });
+            res.json({
+              profileId: profileMeta.id,
+              sliceKey,
+              targetDateIso,
+              houseFrame,
+              laboratoryActive,
+              epistemic: projected.epistemic,
+              cache: {
+                engineBundleVersion: header.engineBundleVersion,
+                natalCacheIdentityHash: header.natalCacheIdentityHash,
+                temporalCacheIdentityHash: memEngine.temporalCacheIdentityHash,
+                cacheTier: 'memory_hit',
+                natalReusedFromCache: true,
+                computedAtUtc: memEngine.computedAtUtc,
+              },
+              data: projected.data,
+            });
+            return;
+          }
+
+          const cachedTemporalRow = await loadTemporalSnapshotColumns({
+            profileId: profileMeta.id,
+            userId: req.appUser.id,
+            profileUpdatedAt: profileMeta.updated_at,
+            natalCacheIdentityHash: header.natalCacheIdentityHash,
+            targetDateIso,
+            houseFrame: 'whole_sign',
+            transitVariantKey: transit.variantKey,
+            selectTemporalSlice: sliceKey === 'temporal',
+            selectDomainsSlice: sliceKey === 'domains',
           });
-          return;
+          const cachedSlicePayload =
+            sliceKey === 'temporal'
+              ? cachedTemporalRow?.temporalSlice
+              : cachedTemporalRow?.domainsSlice;
+
+          if (cachedSlicePayload) {
+            res.json({
+              profileId: profileMeta.id,
+              sliceKey,
+              targetDateIso,
+              houseFrame,
+              laboratoryActive,
+              epistemic: cachedSlicePayload.epistemic,
+              cache: {
+                engineBundleVersion: header.engineBundleVersion,
+                natalCacheIdentityHash: header.natalCacheIdentityHash,
+                temporalCacheIdentityHash: `temporal_snapshot:${targetDateIso}:${transit.variantKey}`,
+                cacheTier: 'supabase_hit',
+                natalReusedFromCache: true,
+                computedAtUtc: cachedTemporalRow!.updatedAtUtc,
+              },
+              data: cachedSlicePayload.data,
+            });
+            return;
+          }
+
+          const fromCore = await resolveTemporalEngineFromCore({
+            profileMeta,
+            targetDateIso,
+            preResolvedTransit: transit,
+          });
+          if (fromCore) {
+            const projected = projectChartIntelligenceSlice(fromCore.engine, sliceKey, {
+              houseFrame,
+              laboratoryActive,
+            });
+            res.json({
+              profileId: profileMeta.id,
+              sliceKey,
+              targetDateIso,
+              houseFrame,
+              laboratoryActive,
+              epistemic: projected.epistemic,
+              cache: fromCore.cacheMeta,
+              data: projected.data,
+            });
+            return;
+          }
+        }
+      }
+
+      // Natal slices across ALL houseFrames ('whole_sign' | 'sripati' | 'placidus') and ANY targetDateIso
+      const canServeFromSnapshot =
+        !isAdminOnlySlice(sliceKey) && !isTemporalSlice && !isLabModifiedSlice;
+
+      if (canServeFromSnapshot) {
+        const selectiveSlice = await loadNatalSliceSelectively(
+          profileMeta.id,
+          req.appUser.id,
+          profileMeta.updated_at,
+          sliceKey,
+          houseFrame
+        );
+        if (selectiveSlice) {
+          let sliceData = selectiveSlice.record.slice.data;
+          let cacheTier: 'memory_hit' | 'supabase_hit' = selectiveSlice.cacheTier;
+          let temporalCacheIdentityHash = 'snapshot_natal';
+
+          if (sliceKey === 'overview' && targetDateIso !== todayIso) {
+            const overlayRes = await resolveSelectiveOverviewTimingOverlay({
+              profileMeta,
+              natalCacheIdentityHash: selectiveSlice.record.natalCacheIdentityHash,
+              targetDateIso,
+            });
+            if (!overlayRes) {
+              // Fall through to full calculation if temporal core is not yet backfilled
+              sliceData = null as unknown as Record<string, unknown>;
+            } else {
+              sliceData = applyOverviewTimingOverlay(sliceData, overlayRes.overlay);
+              temporalCacheIdentityHash = overlayRes.temporalCacheIdentityHash;
+              if (overlayRes.cacheTier === 'supabase_hit') cacheTier = 'supabase_hit';
+            }
+          }
+
+          if (sliceData) {
+            res.json({
+              profileId: profileMeta.id,
+              sliceKey,
+              targetDateIso,
+              houseFrame,
+              laboratoryActive,
+              epistemic: selectiveSlice.record.slice.epistemic,
+              cache: {
+                engineBundleVersion: selectiveSlice.record.engineBundleVersion,
+                natalCacheIdentityHash: selectiveSlice.record.natalCacheIdentityHash,
+                temporalCacheIdentityHash,
+                cacheTier,
+                natalReusedFromCache: true,
+                computedAtUtc: selectiveSlice.record.updatedAtUtc,
+              },
+              data: sliceData,
+            });
+            return;
+          }
         }
       }
 
@@ -815,21 +1026,53 @@ router.get('/profiles/:profileId/lineage', requireAuth, async (req: Authenticate
     }
     const profileMeta = profileOutcome.profile;
 
+    const todayIso = new Date().toISOString().slice(0, 10);
+    const isTemporalLineageRef =
+      entityRef.startsWith('period:') ||
+      entityRef.startsWith('transit:') ||
+      entityRef.startsWith('phase:') ||
+      entityRef.startsWith('window:');
+
     if (!laboratoryActive && !entityRef.startsWith('oar:')) {
-      const { record: snapshot } = await getOrLoadSnapshotRecord(
-        profileMeta.id,
-        req.appUser.id,
-        profileMeta.updated_at
-      );
-      if (snapshot?.lineageIndex) {
-        const fastLineage = resolveLineageEntity(snapshot.lineageIndex, entityRef, {
-          laboratoryActive: false,
-        });
-        if (fastLineage) {
+      if (entityRef.startsWith('him:')) {
+        const lazyHim = resolveLazyHimLineageEntry(null, entityRef);
+        if (lazyHim) {
           res.json({
             profileId: profileMeta.id,
             laboratoryActive: false,
-            lineage: fastLineage,
+            lineage: lazyHim,
+          });
+          return;
+        }
+      } else if (isTemporalLineageRef && targetDateIso !== todayIso) {
+        const fromCore = await resolveTemporalEngineFromCore({
+          profileMeta,
+          targetDateIso,
+        });
+        if (fromCore) {
+          const temporalIdx = buildTemporalLineageIndex(fromCore.engine);
+          const dynamicLineage = temporalIdx[entityRef] ?? null;
+          if (dynamicLineage) {
+            res.json({
+              profileId: profileMeta.id,
+              laboratoryActive: false,
+              lineage: dynamicLineage,
+            });
+            return;
+          }
+        }
+      } else {
+        const selectiveLineage = await loadLineageEntrySelectively(
+          profileMeta.id,
+          req.appUser.id,
+          profileMeta.updated_at,
+          entityRef
+        );
+        if (selectiveLineage) {
+          res.json({
+            profileId: profileMeta.id,
+            laboratoryActive: false,
+            lineage: selectiveLineage.lineage,
           });
           return;
         }
@@ -944,87 +1187,256 @@ async function handleResolveEntityRefRequest(
     const todayIso = new Date().toISOString().slice(0, 10);
     const isTemporalSlice =
       navTarget.sliceKey === 'domains' || navTarget.sliceKey === 'temporal';
-    const isFrameDependentSlice =
-      houseFrame !== 'whole_sign' &&
-      (navTarget.sliceKey === 'overview' ||
-        navTarget.sliceKey === 'planets' ||
-        navTarget.sliceKey === 'ascendant' ||
-        navTarget.sliceKey === 'houses' ||
-        navTarget.sliceKey === 'structural');
+    const isTemporalLineageRef =
+      navTarget.canonicalUri.startsWith('period:') ||
+      navTarget.canonicalUri.startsWith('transit:') ||
+      navTarget.canonicalUri.startsWith('phase:') ||
+      navTarget.canonicalUri.startsWith('window:');
 
-    if (
-      !requestedLabMode &&
-      !isAdminOnlySlice(navTarget.sliceKey) &&
-      !isTemporalSlice &&
-      !isFrameDependentSlice &&
-      targetDateIso === todayIso
-    ) {
-      const { record: snapshot, cacheTier } = await getOrLoadSnapshotRecord(
-        profileMeta.id,
-        req.appUser.id,
-        profileMeta.updated_at
-      );
-      const cachedSlice = snapshot?.natalSlices?.[navTarget.sliceKey] as
-        | { epistemic?: EpistemicEnvelope; data?: Record<string, unknown> }
-        | undefined;
-      if (snapshot && cachedSlice?.data && cachedSlice?.epistemic) {
-        const actualChartVersion = deriveIntelligenceChartVersion({
-          natalCacheIdentityHash: snapshot.natalCacheIdentityHash,
-          engineBundleVersion: snapshot.engineBundleVersion,
-          profileUpdatedAt: profileMeta.updated_at,
-        });
-        if (
-          !doesChartVersionMatch({
-            expectedChartVersion,
-            actualChartVersion,
-            natalCacheIdentityHash: snapshot.natalCacheIdentityHash,
-            engineBundleVersion: snapshot.engineBundleVersion,
-          })
-        ) {
-          res.status(409).json({
-            error: `Expected chartVersion "${expectedChartVersion}", but current server chartVersion is "${actualChartVersion}".`,
-            code: 'CHART_VERSION_MISMATCH',
-            actualChartVersion,
+    if (!requestedLabMode && !isAdminOnlySlice(navTarget.sliceKey)) {
+      if (isTemporalSlice) {
+        const transit = await resolveDailyTransitVariant(targetDateIso);
+        const header = await loadSnapshotMetaHeader(
+          profileMeta.id,
+          req.appUser.id,
+          profileMeta.updated_at
+        );
+        if (header && header.bridgeReport) {
+          const actualChartVersion = deriveIntelligenceChartVersion({
+            natalCacheIdentityHash: header.natalCacheIdentityHash,
+            engineBundleVersion: header.engineBundleVersion,
+            profileUpdatedAt: profileMeta.updated_at,
           });
-          return;
-        }
-        const fastLineage = snapshot.lineageIndex
-          ? resolveLineageEntity(snapshot.lineageIndex, navTarget.canonicalUri, {
-              laboratoryActive: false,
+          if (
+            !doesChartVersionMatch({
+              expectedChartVersion,
+              actualChartVersion,
+              natalCacheIdentityHash: header.natalCacheIdentityHash,
+              engineBundleVersion: header.engineBundleVersion,
             })
-          : null;
-        res.json({
-          contractVersion: ENTITY_REF_CONTRACT_VERSION,
-          profileId: profileMeta.id,
-          chartVersion: actualChartVersion,
-          natalCacheIdentityHash: snapshot.natalCacheIdentityHash,
-          engineBundleVersion: snapshot.engineBundleVersion,
-          houseFrame,
-          targetDateIso,
-          laboratoryActive: false,
-          entityRef: navTarget.canonicalUri,
-          resolved: navTarget,
-          epistemic: cachedSlice.epistemic,
-          bridge: snapshot.bridgeReport,
-          cache: {
-            engineBundleVersion: snapshot.engineBundleVersion,
-            natalCacheIdentityHash: snapshot.natalCacheIdentityHash,
-            temporalCacheIdentityHash: 'snapshot_natal',
-            cacheTier,
-            natalReusedFromCache: true,
-            computedAtUtc: snapshot.updatedAtUtc,
-          },
-          sliceData: cachedSlice.data,
-          lineage: fastLineage,
-          deepLinkUrl: buildEntityRefDeepLinkUrl({
-            profileId: profileMeta.id,
-            target: navTarget,
+          ) {
+            res.status(409).json({
+              error: `Expected chartVersion "${expectedChartVersion}", but current server chartVersion is "${actualChartVersion}".`,
+              code: 'CHART_VERSION_MISMATCH',
+              actualChartVersion,
+            });
+            return;
+          }
+
+          let slicePayload: { epistemic: EpistemicEnvelope; data: Record<string, unknown> } | null = null;
+          let temporalCacheIdentityHash = `temporal_snapshot:${targetDateIso}:${transit.variantKey}`;
+          let cacheTier: 'memory_hit' | 'supabase_hit' = 'supabase_hit';
+          let engineForLineage: ChartIntelligenceEngineResult | null = getCachedTemporalResult(
+            header.natalCacheIdentityHash,
             targetDateIso,
-            houseFrame,
-          }),
-          llmCalls: 0,
-        });
-        return;
+            transit.variantKey
+          );
+
+          if (engineForLineage) {
+            const projected = projectChartIntelligenceSlice(engineForLineage, navTarget.sliceKey, {
+              houseFrame,
+              laboratoryActive: false,
+            });
+            slicePayload = { epistemic: projected.epistemic, data: projected.data };
+            temporalCacheIdentityHash = engineForLineage.temporalCacheIdentityHash;
+            cacheTier = 'memory_hit';
+          } else {
+            const temporalRow = await loadTemporalSnapshotColumns({
+              profileId: profileMeta.id,
+              userId: req.appUser.id,
+              profileUpdatedAt: profileMeta.updated_at,
+              natalCacheIdentityHash: header.natalCacheIdentityHash,
+              targetDateIso,
+              houseFrame: 'whole_sign',
+              transitVariantKey: transit.variantKey,
+              selectTemporalSlice: navTarget.sliceKey === 'temporal',
+              selectDomainsSlice: navTarget.sliceKey === 'domains',
+            });
+            const rowSlice =
+              navTarget.sliceKey === 'temporal'
+                ? temporalRow?.temporalSlice
+                : temporalRow?.domainsSlice;
+            if (rowSlice) {
+              slicePayload = rowSlice;
+            } else {
+              const fromCore = await resolveTemporalEngineFromCore({
+                profileMeta,
+                targetDateIso,
+                preResolvedTransit: transit,
+              });
+              if (fromCore) {
+                engineForLineage = fromCore.engine;
+                const projected = projectChartIntelligenceSlice(fromCore.engine, navTarget.sliceKey, {
+                  houseFrame,
+                  laboratoryActive: false,
+                });
+                slicePayload = { epistemic: projected.epistemic, data: projected.data };
+                temporalCacheIdentityHash = fromCore.engine.temporalCacheIdentityHash;
+                cacheTier =
+                  fromCore.cacheMeta.cacheTier === 'memory_hit' ? 'memory_hit' : 'supabase_hit';
+              }
+            }
+          }
+
+          if (slicePayload) {
+            let fastLineage: LineageInspectionPayload | null = null;
+            if (isTemporalLineageRef) {
+              if (!engineForLineage && targetDateIso === todayIso) {
+                const rpcLineage = await loadLineageEntrySelectively(
+                  profileMeta.id,
+                  req.appUser.id,
+                  profileMeta.updated_at,
+                  navTarget.canonicalUri
+                );
+                fastLineage = rpcLineage?.lineage ?? null;
+              }
+              if (!fastLineage) {
+                if (!engineForLineage) {
+                  const fromCore = await resolveTemporalEngineFromCore({
+                    profileMeta,
+                    targetDateIso,
+                    preResolvedTransit: transit,
+                  });
+                  engineForLineage = fromCore?.engine ?? null;
+                }
+                if (engineForLineage) {
+                  fastLineage = buildTemporalLineageIndex(engineForLineage)[navTarget.canonicalUri] ?? null;
+                }
+              }
+            } else {
+              const rpcLineage = await loadLineageEntrySelectively(
+                profileMeta.id,
+                req.appUser.id,
+                profileMeta.updated_at,
+                navTarget.canonicalUri
+              );
+              fastLineage = rpcLineage?.lineage ?? null;
+            }
+
+            res.json({
+              contractVersion: ENTITY_REF_CONTRACT_VERSION,
+              profileId: profileMeta.id,
+              chartVersion: actualChartVersion,
+              natalCacheIdentityHash: header.natalCacheIdentityHash,
+              engineBundleVersion: header.engineBundleVersion,
+              houseFrame,
+              targetDateIso,
+              laboratoryActive: false,
+              entityRef: navTarget.canonicalUri,
+              resolved: navTarget,
+              epistemic: slicePayload.epistemic,
+              bridge: header.bridgeReport,
+              cache: {
+                engineBundleVersion: header.engineBundleVersion,
+                natalCacheIdentityHash: header.natalCacheIdentityHash,
+                temporalCacheIdentityHash,
+                cacheTier,
+                natalReusedFromCache: true,
+                computedAtUtc: header.updatedAtUtc,
+              },
+              sliceData: slicePayload.data,
+              lineage: fastLineage,
+              deepLinkUrl: buildEntityRefDeepLinkUrl({
+                profileId: profileMeta.id,
+                target: navTarget,
+                targetDateIso,
+                houseFrame,
+              }),
+              llmCalls: 0,
+            });
+            return;
+          }
+        }
+      } else {
+        const selectiveSlice = await loadNatalSliceSelectively(
+          profileMeta.id,
+          req.appUser.id,
+          profileMeta.updated_at,
+          navTarget.sliceKey,
+          houseFrame
+        );
+        if (selectiveSlice) {
+          const actualChartVersion = deriveIntelligenceChartVersion({
+            natalCacheIdentityHash: selectiveSlice.record.natalCacheIdentityHash,
+            engineBundleVersion: selectiveSlice.record.engineBundleVersion,
+            profileUpdatedAt: profileMeta.updated_at,
+          });
+          if (
+            !doesChartVersionMatch({
+              expectedChartVersion,
+              actualChartVersion,
+              natalCacheIdentityHash: selectiveSlice.record.natalCacheIdentityHash,
+              engineBundleVersion: selectiveSlice.record.engineBundleVersion,
+            })
+          ) {
+            res.status(409).json({
+              error: `Expected chartVersion "${expectedChartVersion}", but current server chartVersion is "${actualChartVersion}".`,
+              code: 'CHART_VERSION_MISMATCH',
+              actualChartVersion,
+            });
+            return;
+          }
+
+          let sliceData: Record<string, unknown> | null = selectiveSlice.record.slice.data;
+          let temporalCacheIdentityHash = 'snapshot_natal';
+          let cacheTier: 'memory_hit' | 'supabase_hit' = selectiveSlice.cacheTier;
+
+          if (navTarget.sliceKey === 'overview' && targetDateIso !== todayIso) {
+            const overlayRes = await resolveSelectiveOverviewTimingOverlay({
+              profileMeta,
+              natalCacheIdentityHash: selectiveSlice.record.natalCacheIdentityHash,
+              targetDateIso,
+            });
+            if (overlayRes) {
+              sliceData = applyOverviewTimingOverlay(sliceData, overlayRes.overlay);
+              temporalCacheIdentityHash = overlayRes.temporalCacheIdentityHash;
+              if (overlayRes.cacheTier === 'supabase_hit') cacheTier = 'supabase_hit';
+            } else {
+              sliceData = null;
+            }
+          }
+
+          if (sliceData) {
+            const selectiveLineage = await loadLineageEntrySelectively(
+              profileMeta.id,
+              req.appUser.id,
+              profileMeta.updated_at,
+              navTarget.canonicalUri
+            );
+            res.json({
+              contractVersion: ENTITY_REF_CONTRACT_VERSION,
+              profileId: profileMeta.id,
+              chartVersion: actualChartVersion,
+              natalCacheIdentityHash: selectiveSlice.record.natalCacheIdentityHash,
+              engineBundleVersion: selectiveSlice.record.engineBundleVersion,
+              houseFrame,
+              targetDateIso,
+              laboratoryActive: false,
+              entityRef: navTarget.canonicalUri,
+              resolved: navTarget,
+              epistemic: selectiveSlice.record.slice.epistemic,
+              bridge: selectiveSlice.record.bridgeReport,
+              cache: {
+                engineBundleVersion: selectiveSlice.record.engineBundleVersion,
+                natalCacheIdentityHash: selectiveSlice.record.natalCacheIdentityHash,
+                temporalCacheIdentityHash,
+                cacheTier,
+                natalReusedFromCache: true,
+                computedAtUtc: selectiveSlice.record.updatedAtUtc,
+              },
+              sliceData,
+              lineage: selectiveLineage?.lineage ?? null,
+              deepLinkUrl: buildEntityRefDeepLinkUrl({
+                profileId: profileMeta.id,
+                target: navTarget,
+                targetDateIso,
+                houseFrame,
+              }),
+              llmCalls: 0,
+            });
+            return;
+          }
+        }
       }
     }
 

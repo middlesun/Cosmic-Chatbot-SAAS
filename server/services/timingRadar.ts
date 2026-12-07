@@ -1,10 +1,16 @@
+import { scheduleBackgroundTask } from '../lib/backgroundTask';
 import {
+  CHART_INTELLIGENCE_BUNDLE_VERSION,
   deriveIntelligenceChartVersion,
   getCachedNatalBundle,
+  getCachedNatalTemporalCore,
   getCachedTemporalResult,
   normalizeTargetDateIso,
+  projectChartIntelligenceSlice,
+  projectOverviewTimingOverlay,
   runChartIntelligenceNatalPipeline,
   runChartIntelligenceTemporalStage,
+  runTemporalStageFromCore,
   setCachedNatalBundle,
   setCachedTemporalResult,
   type ChartIntelligenceEngineResult,
@@ -12,6 +18,12 @@ import {
   type SavedProfileBridgeInput,
   type T01ToT08ProvenanceDisclosure,
 } from './chartIntelligence';
+import {
+  loadNatalTemporalCoreSelectively,
+  loadSnapshotMetaHeader,
+  loadTemporalSnapshotColumns,
+  upsertTemporalSnapshotToSupabase,
+} from './chartIntelligenceSnapshotStore';
 import { enrichCompiledChart, type CompiledChartData } from './chartCompiler';
 import { getOrFetchDailyTransits, isAstrologyApiConfigured } from './astrologyApi';
 import {
@@ -998,10 +1010,79 @@ export function projectTimingRadarFromEngine(params: {
   };
 }
 
+function scheduleRadarTemporalSnapshotUpsert(params: {
+  engine: ChartIntelligenceEngineResult;
+  projected: Omit<TimingRadarSnapshot, 'dailyBrief' | 'monthlyBrief' | 'proseSource'>;
+  userId: string;
+  variantKey: string;
+}): void {
+  const { engine, projected, userId, variantKey } = params;
+  const temporalProj = projectChartIntelligenceSlice(engine, 'temporal', {
+    houseFrame: 'whole_sign',
+    laboratoryActive: false,
+  });
+  const domainsProj = projectChartIntelligenceSlice(engine, 'domains', {
+    houseFrame: 'whole_sign',
+    laboratoryActive: false,
+  });
+  const overviewTiming = projectOverviewTimingOverlay(engine);
+
+  scheduleBackgroundTask(() =>
+    upsertTemporalSnapshotToSupabase({
+      profileId: engine.profileId,
+      userId,
+      natalCacheIdentityHash: engine.natalCacheIdentityHash,
+      targetDateIso: engine.targetDateIso,
+      houseFrame: 'whole_sign',
+      transitVariantKey: variantKey,
+      temporalSlice: {
+        epistemic: temporalProj.epistemic,
+        data: temporalProj.data,
+      },
+      domainsSlice: {
+        epistemic: domainsProj.epistemic,
+        data: domainsProj.data,
+      },
+      overviewTiming,
+      timingRadar: projected as unknown as Record<string, unknown>,
+    })
+  );
+}
+
+async function finalizeRadarResponse(params: {
+  projected: Omit<TimingRadarSnapshot, 'dailyBrief' | 'monthlyBrief' | 'proseSource'>;
+  profileId: string;
+  profileName: string;
+  referenceDateIso: string;
+  includeProse: boolean;
+}): Promise<TimingRadarSnapshot> {
+  const { projected } = params;
+  const { dailyBrief, monthlyBrief, proseSource } = await generateCachedBriefs({
+    profileId: params.profileId,
+    profileName: params.profileName,
+    ascendantSign: projected.ascendantSign,
+    moonSign: projected.moonSign,
+    referenceDateIso: params.referenceDateIso,
+    ladder: projected.dashaLadder,
+    shifts: projected.slowPlanetShifts,
+    includeProse: params.includeProse,
+  });
+
+  return {
+    ...projected,
+    profileName: params.profileName,
+    dailyBrief,
+    monthlyBrief,
+    proseSource,
+  };
+}
+
 export async function buildTimingRadarForProfile(params: {
   profileId: string;
   profileName: string;
-  chartJson: CompiledChartData;
+  chartJson?: CompiledChartData | null;
+  userId?: string;
+  loadFallbackChartJson?: () => Promise<CompiledChartData | null>;
   mode?: 'vedic' | 'western';
   profileMeta?: Partial<SavedProfileBridgeInput> | null;
   referenceDateIso?: string;
@@ -1009,28 +1090,40 @@ export async function buildTimingRadarForProfile(params: {
 }): Promise<TimingRadarSnapshot> {
   const referenceDateIso = normalizeTargetDateIso(params.referenceDateIso);
   const includeProse = params.includeProse === true;
+  const profileUpdatedAt = String(params.profileMeta?.updated_at || '');
+  const bundleVersion = CHART_INTELLIGENCE_BUNDLE_VERSION;
 
-  const bridgeInput = buildBridgeInputFromRadarParams(params);
-  const profileUpdatedAt = String(bridgeInput.updated_at || '');
-  const bundleVersion = 'chart_intelligence.dev08b.1.1';
-
-  let natalBundle = getCachedNatalBundle(bridgeInput.id, profileUpdatedAt, bundleVersion);
-  if (!natalBundle) {
-    natalBundle = runChartIntelligenceNatalPipeline(bridgeInput);
-    setCachedNatalBundle(natalBundle);
-  }
-
-  const canonicalChartVersion = deriveIntelligenceChartVersion({
-    natalCacheIdentityHash: natalBundle.natalCacheIdentityHash,
-    engineBundleVersion: natalBundle.engineBundleVersion,
-    profileUpdatedAt: natalBundle.profileUpdatedAt,
-  });
+  const ensureFallbackChartJson = async (): Promise<CompiledChartData> => {
+    const resolved =
+      params.chartJson ?? (params.loadFallbackChartJson ? await params.loadFallbackChartJson() : null);
+    if (!resolved) {
+      throw new Error('MISSING_CHART_FALLBACK: Profile chart_json is unavailable for Timing Radar.');
+    }
+    return resolved;
+  };
 
   if (params.mode === 'western') {
+    const chartJson = await ensureFallbackChartJson();
+    const bridgeInput = buildBridgeInputFromRadarParams({
+      profileId: params.profileId,
+      profileName: params.profileName,
+      chartJson,
+      profileMeta: params.profileMeta,
+    });
+    let natalBundle = getCachedNatalBundle(bridgeInput.id, profileUpdatedAt, bundleVersion);
+    if (!natalBundle) {
+      natalBundle = runChartIntelligenceNatalPipeline(bridgeInput);
+      setCachedNatalBundle(natalBundle);
+    }
+    const canonicalChartVersion = deriveIntelligenceChartVersion({
+      natalCacheIdentityHash: natalBundle.natalCacheIdentityHash,
+      engineBundleVersion: natalBundle.engineBundleVersion,
+      profileUpdatedAt: natalBundle.profileUpdatedAt,
+    });
     return buildWesternTimingRadar({
       profileId: params.profileId,
       profileName: params.profileName,
-      chartJson: params.chartJson,
+      chartJson,
       referenceDateIso,
       includeProse,
       natalBundle,
@@ -1066,6 +1159,110 @@ export async function buildTimingRadarForProfile(params: {
     }
   }
 
+  // Tier 1: Warm isolate memory lookup (via cached NatalBundle or cached NatalTemporalCore)
+  const memNatal = getCachedNatalBundle(params.profileId, profileUpdatedAt, bundleVersion);
+  const memCore = memNatal
+    ? null
+    : getCachedNatalTemporalCore(params.profileId, profileUpdatedAt, bundleVersion);
+  const memNatalHash = memNatal?.natalCacheIdentityHash ?? memCore?.natalCacheIdentityHash ?? '';
+
+  if (memNatalHash) {
+    const cachedEngine = getCachedTemporalResult(memNatalHash, referenceDateIso, variantKey);
+    if (cachedEngine) {
+      const projected = projectTimingRadarFromEngine({
+        engine: cachedEngine,
+        profileName: params.profileName,
+        transitsDate,
+      });
+      return finalizeRadarResponse({
+        projected,
+        profileId: params.profileId,
+        profileName: params.profileName,
+        referenceDateIso,
+        includeProse,
+      });
+    }
+  }
+
+  // Tier 2: Column-selected Supabase temporal cache (`profile_temporal_snapshots.timing_radar_json`)
+  if (params.userId) {
+    const header = memNatalHash
+      ? null
+      : await loadSnapshotMetaHeader(params.profileId, params.userId, profileUpdatedAt);
+    const activeHash = memNatalHash || header?.natalCacheIdentityHash || '';
+
+    if (activeHash) {
+      const cachedRow = await loadTemporalSnapshotColumns({
+        profileId: params.profileId,
+        userId: params.userId,
+        profileUpdatedAt,
+        natalCacheIdentityHash: activeHash,
+        targetDateIso: referenceDateIso,
+        houseFrame: 'whole_sign',
+        transitVariantKey: variantKey,
+        selectTimingRadar: true,
+      });
+      if (cachedRow?.timingRadar && typeof cachedRow.timingRadar === 'object') {
+        const projected = cachedRow.timingRadar as Omit<
+          TimingRadarSnapshot,
+          'dailyBrief' | 'monthlyBrief' | 'proseSource'
+        >;
+        return finalizeRadarResponse({
+          projected,
+          profileId: params.profileId,
+          profileName: params.profileName,
+          referenceDateIso,
+          includeProse,
+        });
+      }
+    }
+
+    // Tier 3: Compact NatalTemporalCore (< 250 KB) -> runTemporalStageFromCore (0 Natal calls, 0 chart_json fetch)
+    const coreRes = memCore
+      ? { core: memCore }
+      : await loadNatalTemporalCoreSelectively(params.profileId, params.userId, profileUpdatedAt);
+    if (coreRes?.core) {
+      const engine = runTemporalStageFromCore(coreRes.core, {
+        targetDateIso: referenceDateIso,
+        suppliedDailyPlanets,
+        suppliedProviderSource,
+      });
+      setCachedTemporalResult(engine, variantKey);
+      const projected = projectTimingRadarFromEngine({
+        engine,
+        profileName: params.profileName,
+        transitsDate,
+      });
+      scheduleRadarTemporalSnapshotUpsert({
+        engine,
+        projected,
+        userId: params.userId,
+        variantKey,
+      });
+      return finalizeRadarResponse({
+        projected,
+        profileId: params.profileId,
+        profileName: params.profileName,
+        referenceDateIso,
+        includeProse,
+      });
+    }
+  }
+
+  // Tier 4: Full Natal fallback ONLY if snapshot & NatalTemporalCore do not exist yet
+  let natalBundle = memNatal;
+  if (!natalBundle) {
+    const chartJson = await ensureFallbackChartJson();
+    const bridgeInput = buildBridgeInputFromRadarParams({
+      profileId: params.profileId,
+      profileName: params.profileName,
+      chartJson,
+      profileMeta: params.profileMeta,
+    });
+    natalBundle = runChartIntelligenceNatalPipeline(bridgeInput);
+    setCachedNatalBundle(natalBundle);
+  }
+
   let engine = getCachedTemporalResult(
     natalBundle.natalCacheIdentityHash,
     referenceDateIso,
@@ -1086,21 +1283,20 @@ export async function buildTimingRadarForProfile(params: {
     transitsDate,
   });
 
-  const { dailyBrief, monthlyBrief, proseSource } = await generateCachedBriefs({
+  if (params.userId) {
+    scheduleRadarTemporalSnapshotUpsert({
+      engine,
+      projected,
+      userId: params.userId,
+      variantKey,
+    });
+  }
+
+  return finalizeRadarResponse({
+    projected,
     profileId: params.profileId,
     profileName: params.profileName,
-    ascendantSign: projected.ascendantSign,
-    moonSign: projected.moonSign,
     referenceDateIso,
-    ladder: projected.dashaLadder,
-    shifts: projected.slowPlanetShifts,
     includeProse,
   });
-
-  return {
-    ...projected,
-    dailyBrief,
-    monthlyBrief,
-    proseSource,
-  };
 }

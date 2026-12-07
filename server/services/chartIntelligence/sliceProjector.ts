@@ -38,10 +38,14 @@ import {
   runZeroVsNullAudits,
 } from './labComparator';
 import type { ChartIntelligenceEngineResult } from './pipelineRunner';
-import type {
-  ChartIntelligenceHouseFrame,
-  ChartIntelligenceSliceKey,
-  EpistemicEnvelope,
+import {
+  FRAME_DEPENDENT_SLICE_KEYS,
+  type ChartIntelligenceHouseFrame,
+  type ChartIntelligenceSliceKey,
+  type EpistemicEnvelope,
+  type OverviewTimingOverlay,
+  type PreProjectedFrameKey,
+  type PreProjectedFrameSlices,
 } from './types';
 
 export interface ProjectedSlicePayload {
@@ -2420,7 +2424,11 @@ export function projectChartIntelligenceSlice(
     return projectLabRefinementsSlice(engine);
   }
 
-  if (!engine.compiledChart && sliceKey !== 'dependability') {
+  const canProjectWithoutCompiledChart =
+    sliceKey === 'dependability' ||
+    ((sliceKey === 'temporal' || sliceKey === 'domains') && Boolean(engine.k08 && engine.k09));
+
+  if (!engine.compiledChart && !canProjectWithoutCompiledChart) {
     return getInsufficientSlice(sliceKey, engine);
   }
 
@@ -2458,6 +2466,59 @@ export function projectChartIntelligenceSlice(
   }
 }
 
+export function projectOverviewTimingOverlay(
+  engine: ChartIntelligenceEngineResult
+): OverviewTimingOverlay {
+  const { k08, k09 } = engine;
+  const temporalFingerprints = (k09?.fingerprints ?? [])
+    .filter((f) => f.active)
+    .map((f) => ({ id: f.fingerprintId, summary: f.summary }));
+
+  const activeDashaStack = (k09?.activeStack ?? null) as unknown as Record<string, unknown> | null;
+
+  const activeIntervals = (k09?.activeIntervals ?? []).slice(0, 5).map((iv) => ({
+    intervalId: iv.intervalId,
+    level: iv.hierarchyLevel,
+    lord: iv.lord,
+    startUtc: iv.startUtc,
+    endUtcExclusive: iv.endUtcExclusive,
+    progressFraction: iv.progressFractionAtTarget,
+  }));
+
+  const domainPulse = K08_DOMAIN_IDS.map((domainId) => {
+    const k08Dom = k08?.domainDeliverability[domainId];
+    const k09Dom = k09?.domainTemporalMatrix.domains[domainId];
+    return {
+      domainId,
+      entityRef: `domain:${domainId}`,
+      label: DOMAIN_LABELS[domainId].title,
+      natalDeliverabilityStatus: k08Dom?.functionalDeliverabilitySummary ?? 'indeterminate',
+      dynamicTemporalQualification: k09Dom?.dynamicTemporalQualification ?? 'dormant_baseline_preserved',
+    };
+  });
+
+  return {
+    temporalFingerprints,
+    activeDashaStack,
+    activeIntervals,
+    domainPulse,
+  };
+}
+
+export function applyOverviewTimingOverlay(
+  baseOverview: Record<string, unknown>,
+  timingOverlay: OverviewTimingOverlay | null | undefined
+): Record<string, unknown> {
+  if (!timingOverlay) return baseOverview;
+  return {
+    ...baseOverview,
+    temporalFingerprints: timingOverlay.temporalFingerprints,
+    activeDashaStack: timingOverlay.activeDashaStack,
+    activeIntervals: timingOverlay.activeIntervals,
+    domainPulse: timingOverlay.domainPulse,
+  };
+}
+
 export function buildAllNatalSlicesMap(
   engine: ChartIntelligenceEngineResult
 ): Record<string, ProjectedSlicePayload> {
@@ -2484,4 +2545,29 @@ export function buildAllNatalSlicesMap(
     });
   }
   return map;
+}
+
+export function buildMultiFrameSlicesMap(
+  engine: ChartIntelligenceEngineResult
+): PreProjectedFrameSlices {
+  if (!engine.compiledChart) {
+    return {};
+  }
+  const frames: readonly PreProjectedFrameKey[] = ['sripati', 'placidus'];
+  const out: PreProjectedFrameSlices = {};
+  for (const frame of frames) {
+    const frameMap: Record<string, { epistemic: EpistemicEnvelope; data: Record<string, unknown> }> = {};
+    for (const sliceKey of FRAME_DEPENDENT_SLICE_KEYS) {
+      const projected = projectChartIntelligenceSlice(engine, sliceKey, {
+        houseFrame: frame,
+        laboratoryActive: false,
+      });
+      frameMap[sliceKey] = {
+        epistemic: projected.epistemic,
+        data: projected.data,
+      };
+    }
+    out[frame] = frameMap;
+  }
+  return out;
 }

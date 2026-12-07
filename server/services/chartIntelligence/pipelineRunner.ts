@@ -51,6 +51,7 @@ import {
   resolveT01ToT08Pipeline,
   type T01ToT08ProvenanceDisclosure,
 } from './temporalT01ToT08Resolver';
+import type { NatalTemporalCore } from './types';
 
 export const CHART_INTELLIGENCE_BUNDLE_VERSION = 'chart_intelligence.dev08b.1.1' as const;
 
@@ -365,4 +366,742 @@ export function runChartIntelligenceTemporalStage(
     targetDateIso,
     targetUtcIso,
   };
+}
+
+const CORE_NATAL_EVIDENCE_CODES = new Set([
+  'VIMSHOTTARI_NATAL_MAHADASHA',
+  'VIMSHOTTARI_BIRTH_BALANCE',
+  'ALTERNATIVE_DASHA_NATAL_TIMELINE',
+  'VEDIC_D1_PLANET_LONGITUDE',
+  'VEDIC_D1_ASCENDANT_LONGITUDE',
+]);
+
+const CORE_PLANET_LOWER = ['sun', 'moon', 'mars', 'mercury', 'jupiter', 'venus', 'saturn', 'rahu', 'ketu'];
+
+const CORE_SUBJECT_WHITELIST = new Set([
+  'Sun',
+  'Moon',
+  'Mars',
+  'Mercury',
+  'Jupiter',
+  'Venus',
+  'Saturn',
+  'Rahu',
+  'Ketu',
+  'Ascendant',
+]);
+
+function padArrayToLength<T>(prefix: readonly T[], targetLength: number, sentinel: T): T[] {
+  const len = Math.max(prefix.length, targetLength);
+  const out = new Array<T>(len);
+  for (let i = 0; i < prefix.length; i++) {
+    out[i] = prefix[i];
+  }
+  for (let i = prefix.length; i < len; i++) {
+    out[i] = sentinel;
+  }
+  return out;
+}
+
+/**
+ * Extracts a compact (< 250 KB) `NatalTemporalCore` containing strictly the
+ * deterministic natal fields needed by `K09`, `T01–T08`, `domains`/`temporal`
+ * slice projection, and `TimingRadar` without storing `k01ToK07` (~27 MB) or
+ * `q07q08` (~11 MB).
+ */
+export function extractNatalTemporalCore(
+  natalBundle: ChartIntelligenceNatalBundle
+): NatalTemporalCore | null {
+  if (!natalBundle.k01ToK07 || !natalBundle.q07q08 || !natalBundle.k08) {
+    return null;
+  }
+
+  const k01 = natalBundle.k01ToK07.k01Repository;
+  const k02 = natalBundle.k01ToK07.k02State;
+  const k03 = natalBundle.k01ToK07.k03Authority;
+  const k04 = natalBundle.k01ToK07.k04Relational;
+  const k05 = natalBundle.k01ToK07.k05Interaction;
+  const k06 = natalBundle.k01ToK07.k06Structural;
+  const k07 = natalBundle.k01ToK07.k07Conflict;
+  const k08 = natalBundle.k08;
+  const q08 = natalBundle.q07q08.q08DependabilityAndScenarios;
+
+  const vedicPlanets =
+    natalBundle.compiledChart?.layerBMaster.frames.vedicLahiri.data?.planets ?? [];
+  const ascPlanet = vedicPlanets.find((p) => String(p.name) === 'Ascendant');
+  const moonPlanet = vedicPlanets.find((p) => String(p.name) === 'Moon');
+  const ascendantSign = String(
+    ascPlanet?.sign || natalBundle.q03?.focusedConsumption.ascendantSign || 'Aries'
+  );
+  const moonSign = String(moonPlanet?.sign || 'Aries');
+
+  const k01ById = new Map(k01.natalEvidence.map((e) => [e.evidenceId, e]));
+  const parentsByChild = new Map<string, string[]>();
+  for (const edge of k01.lineageGraph.edges) {
+    const arr = parentsByChild.get(edge.childEvidenceId) ?? [];
+    if (!arr.includes(edge.parentEvidenceId)) arr.push(edge.parentEvidenceId);
+    parentsByChild.set(edge.childEvidenceId, arr);
+  }
+
+  // Collect all evidenceIds referenced by K10 findings (top-2 resps per planet + phi)
+  const k10SeedEvidenceIds = new Set<string>();
+  for (const list of Object.values(k08.responsibilityProfilesByPlanet)) {
+    for (const r of (list ?? []).slice(0, 2)) {
+      for (const id of r.sourceEvidenceIds ?? []) k10SeedEvidenceIds.add(id);
+    }
+  }
+  for (const p of k02.phiReadyProjections) {
+    for (const id of p.deduplicatedEvidenceIds ?? []) k10SeedEvidenceIds.add(id);
+    for (const id of p.d9Reinforcement?.sourceEvidenceIds ?? []) k10SeedEvidenceIds.add(id);
+  }
+
+  const resolveDirectRootOrigins = (seedId: string): string[] => {
+    const roots = new Set<string>();
+    const visited = new Set<string>();
+    const stack = [seedId];
+    while (stack.length > 0) {
+      const cur = stack.pop()!;
+      if (visited.has(cur)) continue;
+      visited.add(cur);
+      const parents = parentsByChild.get(cur) ?? k01ById.get(cur)?.lineage?.parentEvidenceIds ?? [];
+      const nonChartParents = parents.filter((pid) => {
+        const p = k01ById.get(pid);
+        return !p || (p.subject.type !== 'chart_instant' && p.observation.code !== 'CANONICAL_BIRTH_INSTANT');
+      });
+      if (nonChartParents.length === 0) {
+        roots.add(cur);
+      } else {
+        for (const p of nonChartParents) stack.push(p);
+      }
+    }
+    return Array.from(roots).sort();
+  };
+
+  const k10RootToChildren = new Map<string, string[]>();
+  const k10RootIdsNeeded = new Set<string>();
+  for (const seedId of k10SeedEvidenceIds) {
+    const roots = resolveDirectRootOrigins(seedId);
+    for (const rootId of roots) {
+      k10RootIdsNeeded.add(rootId);
+      if (rootId !== seedId) {
+        const list = k10RootToChildren.get(rootId) ?? [];
+        list.push(seedId);
+        k10RootToChildren.set(rootId, list);
+      }
+    }
+  }
+  const k10LineageByRoot: Array<[string, string[]]> = Array.from(k10RootToChildren.entries());
+
+  const partialOverlapSet = new Set<string>();
+  for (const rel of k01.lineageGraph.overlapRelations) {
+    if (rel.overlapType === 'partial_mathematical_overlap') {
+      if (k10SeedEvidenceIds.has(rel.evidenceIdA)) partialOverlapSet.add(rel.evidenceIdA);
+      if (k10SeedEvidenceIds.has(rel.evidenceIdB)) partialOverlapSet.add(rel.evidenceIdB);
+    }
+  }
+
+  const natalEvidenceCore: Array<Record<string, unknown>> = [];
+  const includedEvIds = new Set<string>();
+  for (const e of k01.natalEvidence) {
+    if (!CORE_NATAL_EVIDENCE_CODES.has(e.observation.code)) continue;
+    includedEvIds.add(e.evidenceId);
+    natalEvidenceCore.push({
+      evidenceId: e.evidenceId,
+      family: e.family,
+      frame: e.frame,
+      subject: { id: e.subject.id, name: e.subject.name, type: e.subject.type },
+      observation: { code: e.observation.code },
+      measurements: e.measurements,
+      lineage: { parentEvidenceIds: [] },
+    });
+  }
+  for (const rootId of k10RootIdsNeeded) {
+    if (includedEvIds.has(rootId)) continue;
+    const e = k01ById.get(rootId);
+    if (!e) continue;
+    includedEvIds.add(rootId);
+    natalEvidenceCore.push({
+      evidenceId: e.evidenceId,
+      family: e.family,
+      frame: e.frame,
+      subject: { id: e.subject.id, name: e.subject.name, type: e.subject.type },
+      observation: { code: e.observation.code },
+      measurements: [],
+      lineage: { parentEvidenceIds: [] },
+    });
+  }
+
+  const subjectTrust: NatalTemporalCore['k02']['subjectTrust'] = {};
+  for (const [subj, state] of Object.entries(k02.subjectStates)) {
+    subjectTrust[subj] = state?.overlays?.reliability?.overallTrust ?? null;
+  }
+
+  const phiSlim = k02.phiReadyProjections.map((p) => ({
+    planet: p.planet,
+    d1Integrity: {
+      dignityClass: p.d1Integrity.dignityClass,
+      sign: p.d1Integrity.sign,
+      house: p.d1Integrity.house,
+    },
+    motionAndConditions: {
+      isCombust: p.motionAndConditions.isCombust,
+      isRetrograde: p.motionAndConditions.isRetrograde,
+      isGandanta: p.motionAndConditions.isGandanta,
+    },
+    reliabilityCeiling: p.reliabilityCeiling,
+    conflictFlags: p.conflictFlags,
+    shadbalaRupaRatio: p.shadbalaRupaRatio,
+    d9Reinforcement: p.d9Reinforcement,
+    deduplicatedEvidenceIds: p.deduplicatedEvidenceIds,
+  }));
+
+  const functionalOrientationProfiles: Record<string, Record<string, unknown>> = {};
+  for (const [subj, fop] of Object.entries(k03.functionalOrientationProfiles)) {
+    if (!fop) continue;
+    functionalOrientationProfiles[subj] = {
+      subject: fop.subject,
+      role: fop.role,
+      yogakaraka: fop.yogakaraka,
+      conditionalMaraka: fop.conditionalMaraka,
+      authorityClassification: fop.authorityClassification,
+      directHouseLordships: {
+        ruledHouses: fop.directHouseLordships?.ruledHouses ?? [],
+      },
+    };
+  }
+
+  const k04NonEvidenceNodeTuples: Array<[string, string, string, string]> = k04.nig.nodes
+    .filter(
+      (n) =>
+        n.entityType !== 'evidence_object' &&
+        (n.chartFrame === 'vedic_lahiri' ||
+          n.chartFrame === 'multi_frame_subject' ||
+          n.entityType === 'configuration')
+    )
+    .map((n) => [n.entityId, n.entityType, n.chartFrame, n.label]);
+  const k04VedicEvidenceNodeCount = k04.nig.nodes.filter(
+    (n) => n.entityType === 'evidence_object' && n.chartFrame === 'vedic_lahiri'
+  ).length;
+
+  const pairCounts = new Map<string, number>();
+  const slimEdgeTuples: Array<[string, string, string, string, string]> = [];
+  for (const e of k04.nig.edges) {
+    const isVedicNeeded =
+      e.chartFrame === 'vedic_lahiri' &&
+      (e.relationshipType === 'conjunct_in_d1_rashi_sign' ||
+        e.relationshipType === 'disposited_by_sign_lord' ||
+        e.relationshipType.includes('aspect') ||
+        e.relationshipType.includes('drishti'));
+
+    const s = e.sourceEntityId.toLowerCase();
+    const t = e.targetEntityId.toLowerCase();
+    const ps = CORE_PLANET_LOWER.find((p) => s.includes(p));
+    const pt = CORE_PLANET_LOWER.find((p) => t.includes(p));
+    let keepForPair = false;
+    if (ps && pt) {
+      const pairKey = [ps, pt].sort().join('|');
+      const cnt = pairCounts.get(pairKey) ?? 0;
+      if (cnt < 2) {
+        keepForPair = true;
+        pairCounts.set(pairKey, cnt + 1);
+      }
+    }
+
+    if (isVedicNeeded || keepForPair) {
+      slimEdgeTuples.push([
+        e.relationshipId,
+        e.chartFrame,
+        e.sourceEntityId,
+        e.targetEntityId,
+        e.relationshipType,
+      ]);
+    }
+  }
+
+  const targetProfilesList = k05.targetProfiles.list.map((tp) => ({
+    entityId: tp.entityId,
+    subject: tp.subject,
+    d1Sign: tp.d1Sign,
+    d1House: tp.d1House,
+    d1LongitudeDeg: tp.d1LongitudeDeg,
+    directDispositorSubject: tp.directDispositorSubject,
+    trustCeiling: tp.trustCeiling,
+  }));
+
+  const qualificationEvaluations = k05.qualificationRecords.evaluations
+    .filter((ev) => CORE_SUBJECT_WHITELIST.has(ev.targetEntity.id))
+    .map((ev) => ({
+      qualificationId: ev.qualificationId,
+      targetEntity: ev.targetEntity,
+      targetProperty: ev.targetProperty,
+      combinedResult: ev.combinedResult,
+      sourceEvidenceIds: ev.sourceEvidenceIds,
+      limitations: ev.limitations,
+      formulaKind: ev.formulaKind,
+      trustCeiling: ev.trustCeiling,
+    }));
+
+  const responsibilityProfilesByPlanet: Record<string, Array<Record<string, unknown>>> = {};
+  for (const [planetKey, list] of Object.entries(k08.responsibilityProfilesByPlanet)) {
+    responsibilityProfilesByPlanet[planetKey] = (list ?? []).map((r, idx) => ({
+      responsibilityId: r.responsibilityId,
+      subject: r.subject,
+      responsibilityKind: r.responsibilityKind,
+      targetFunctionRef: r.targetFunctionRef,
+      governedHouseNumber: r.governedHouseNumber,
+      methodology: r.methodology,
+      chartFrame: r.chartFrame,
+      orientation: r.orientation,
+      deliverabilityStatus: r.deliverabilityStatus,
+      intrinsicCapacitySnapshot: {
+        trustCeiling: r.intrinsicCapacitySnapshot?.trustCeiling ?? 'usable',
+      },
+      operatingConstraints: {
+        residualConstraints: r.operatingConstraints?.residualConstraints ?? [],
+      },
+      dependencyProfile: {
+        inTarjanSccCycle: Boolean(r.dependencyProfile?.inTarjanSccCycle),
+      },
+      divisionalCorroboration: {
+        d9Status: r.divisionalCorroboration?.d9Status ?? null,
+        d10Status: r.divisionalCorroboration?.d10Status ?? null,
+      },
+      supportingMechanismRefs: r.supportingMechanismRefs ?? [],
+      ruleRefs: idx < 2 ? (r.ruleRefs ?? []) : [],
+      sourceEvidenceIds: idx < 2 ? (r.sourceEvidenceIds ?? []) : [],
+    }));
+  }
+
+  const houseDeliverabilityProfiles: Record<string, Record<string, unknown>> = {};
+  for (const [hKey, hp] of Object.entries(k08.houseDeliverabilityProfiles)) {
+    houseDeliverabilityProfiles[hKey] = {
+      houseNumber: hp.houseNumber,
+      houseEntityId: hp.houseEntityId,
+      wholeSignName: hp.wholeSignName,
+      bhaveshaSubject: hp.bhaveshaSubject,
+      deliverabilityStatus: hp.deliverabilityStatus,
+      orientation: hp.orientation,
+      residualConstraints: hp.residualConstraints,
+      sourceEvidenceIds: [],
+    };
+  }
+
+  const domainDeliverability: Record<string, Record<string, unknown>> = {};
+  for (const [dKey, dom] of Object.entries(k08.domainDeliverability)) {
+    domainDeliverability[dKey] = {
+      domain: dom.domain,
+      subfunctions: dom.subfunctions,
+      potentialMechanisms: dom.potentialMechanisms,
+      supportingArchitectureRefs: dom.supportingArchitectureRefs,
+      constrainingArchitectureRefs: dom.constrainingArchitectureRefs,
+      functionalDeliverabilitySummary: dom.functionalDeliverabilitySummary,
+      structuralResilienceNote: dom.structuralResilienceNote,
+      criticalDependencyRefs: dom.criticalDependencyRefs,
+      k06OverlapDomains: dom.k06OverlapDomains,
+    };
+  }
+
+  const functionalExpressionPathways = (k08.functionalExpressionPathways ?? []).map((ep) => ({
+    id: ep.id,
+    targetFunctionRef: ep.targetFunctionRef,
+    architectureKind: ep.architectureKind,
+    deliverabilityStatus: ep.deliverabilityStatus,
+    participantRefs: ep.participantRefs,
+    mandatoryComponentRefs: ep.mandatoryComponentRefs,
+    sharedDependencyRefs: ep.sharedDependencyRefs,
+    supportingFindingRefs: ep.supportingFindingRefs,
+    constrainingFindingRefs: ep.constrainingFindingRefs,
+  }));
+
+  const boundaryExposedEntries = q08.boundarySensitivityMap.entries
+    .filter((e) => e.classification === 'boundary_exposed')
+    .map((e) => ({
+      subject: e.subject,
+      classification: e.classification,
+      boundaryDomain: e.boundaryDomain,
+      boundaryMarginDeg: e.boundaryMarginDeg,
+      sourceEvidenceIds: e.sourceEvidenceIds,
+    }));
+
+  return {
+    schemaVersion: 'natal_temporal_core.1.0',
+    engineBundleVersion: natalBundle.engineBundleVersion,
+    profileId: natalBundle.profileId,
+    profileUpdatedAt: natalBundle.profileUpdatedAt,
+    natalCacheIdentityHash: natalBundle.natalCacheIdentityHash,
+    computedAtUtc: natalBundle.computedAtUtc,
+    bridgeReport: natalBundle.bridge.bridgeReport,
+    ascendantSign,
+    moonSign,
+    counts: {
+      natalEvidenceLength: k01.natalEvidence.length,
+      k03CearLength: k03.cearRecords.length,
+      k05PmlLength: k05.pml.entries.length,
+      k06FindingsLength: k06.findings.length,
+      k07CirLength: k07.cirRecords.length,
+      q08ScenariosLength: q08.scenarioGeneration.scenarios.length,
+      k08ResponsibilitiesLength: k08.planetaryResponsibilityProfiles.length,
+    },
+    k01: {
+      sourceInputFingerprint: natalBundle.k01ToK07.sourceInputFingerprint,
+      minimumChartReady: k01.sourceChart.minimumChartReady,
+      canonicalBirthInstant: k01.sourceChart.canonicalBirthInstant as unknown as Record<string, unknown>,
+      temporalEvidence: k01.temporalEvidence as unknown as Array<Record<string, unknown>>,
+      natalEvidenceCore,
+      lineageByRoot: k10LineageByRoot,
+      partialOverlapEvidenceIds: Array.from(partialOverlapSet),
+    },
+    k02: {
+      ascendantSignD1: k02.ascendantConditionProfile.vedicD1.sign ?? null,
+      subjectTrust,
+      phiSlim,
+    },
+    k03: {
+      functionalOrientationProfiles,
+    },
+    k04: {
+      chartIdHash: k04.nig.chartIdHash,
+      nonEvidenceNodeTuples: k04NonEvidenceNodeTuples,
+      vedicEvidenceNodeCount: k04VedicEvidenceNodeCount,
+      edgeTuples: slimEdgeTuples,
+      configurationParticipants: k04.nig.configurationParticipants as unknown as Array<Record<string, unknown>>,
+    },
+    k05: {
+      targetProfilesList,
+      qualificationEvaluations,
+    },
+    k06: {
+      collectivePlanetaryCores: k06.natalStructuralSignature.dependencyArchitecture
+        .collectivePlanetaryCores as unknown as Array<Record<string, unknown>>,
+    },
+    k08: {
+      schemaVersion: k08.schemaVersion,
+      engineVersion: k08.engineVersion,
+      registryVersion: k08.registryVersion,
+      chartVersion: k08.chartVersion,
+      sourceInputFingerprint: k08.sourceInputFingerprint,
+      baselineChartHash: k08.baselineChartHash,
+      k08CoreHash: k08.k08CoreHash,
+      k08CompleteHash: k08.k08CompleteHash,
+      independentFromTemporalDasha: true,
+      usagePolicyTier: k08.usagePolicyTier,
+      empiricalStatus: k08.empiricalStatus,
+      compositeAuthorized: false,
+      responsibilityIdOrder: k08.planetaryResponsibilityProfiles.map((r) => r.responsibilityId),
+      responsibilityProfilesByPlanet,
+      configurationDeliverabilityRecords: k08.configurationDeliverabilityRecords.map((cdr) => ({
+        ...cdr,
+        sourceEvidenceIds: [],
+      })),
+      houseDeliverabilityProfiles,
+      prerequisiteLedger: k08.prerequisiteLedger as unknown as Record<string, unknown>,
+      bottlenecks: k08.bottlenecks as unknown as Array<Record<string, unknown>>,
+      dependencyConcentrations: k08.dependencyConcentrations as unknown as Array<Record<string, unknown>>,
+      periodLordNatalDossiers: k08.periodLordNatalDossiers as unknown as Record<string, Record<string, unknown>>,
+      domainDeliverability,
+      domainPlanetMatrix: k08.domainPlanetMatrix as unknown as Array<Record<string, unknown>>,
+      functionalExpressionPathways,
+      natalDeliverabilitySignature: {
+        fingerprints: (k08.natalDeliverabilitySignature?.fingerprints ?? [])
+          .filter((f) => f.active)
+          .map((f) => ({ fingerprintId: f.fingerprintId, active: true })),
+        competingAxesPreserved: (k08.natalDeliverabilitySignature?.competingAxesPreserved ?? [])
+          .filter((c) => c.simultaneousCompetingForces)
+          .map(() => ({ simultaneousCompetingForces: true })),
+      },
+      threeTierOutputs: {
+        tier1_focused: k08.threeTierOutputs.tier1_focused as unknown as Record<string, unknown>,
+        byteSizes: k08.threeTierOutputs.byteSizes,
+      },
+      lawsEnforced: [...k08.lawsEnforced],
+      r05RulesExecuted: [...k08.r05RulesExecuted],
+    },
+    q07q08: {
+      cacheIdentityHash: natalBundle.q07q08.cacheIdentityHash,
+      chartVersion: natalBundle.q07q08.chartVersion,
+      usagePolicyTier: natalBundle.q07q08.q07ComparativeAndComposite.usagePolicyTier,
+      q08RunId: q08.q08RunId,
+      bdiProfileId: q08.birthDataIntegrityProfile.profileId,
+      plausibleTimeKnown: q08.birthDataIntegrityProfile.plausibleTimeInterval.known,
+      boundaryExposedEntries,
+      robustCoreProps: Object.values(q08.robustNatalCore?.allPropositionsById ?? {}).map((p) => ({
+        subjectEntityId: p.subjectEntityId,
+        dependabilityClass: p.dependabilityClass,
+        bucket: p.bucket,
+      })),
+    },
+  };
+}
+
+/**
+ * Rehydrates a minimal in-memory `ChartIntelligenceNatalBundle` from a persisted
+ * `NatalTemporalCore` so `K09`, `T01–T08`, `temporal`, `domains`, and `TimingRadar`
+ * run identically without `k01ToK07` (27 MB) or `q07q08` (11 MB).
+ */
+export function rehydrateNatalBundleFromCore(
+  core: NatalTemporalCore
+): ChartIntelligenceNatalBundle {
+  const stubEvidence = {
+    evidenceId: '__core_stub__',
+    frame: 'none',
+    subject: { id: '', name: '', type: 'other' },
+    observation: { code: '__CORE_STUB__', category: 'positional', label: '', summary: '' },
+    measurements: [],
+    sourceDatasets: [],
+    verification: {
+      computational: 'unverified',
+      methodological: 'unverified',
+      propagatedTrust: 'blocked',
+    },
+    lineage: { parentEvidenceIds: [] },
+  };
+  const stubCear = { evidenceId: '__core_stub__', authorityClassification: 'AC2' };
+  const stubCir = {
+    conflictId: '__core_stub__',
+    propositionRef: '',
+    subjects: [],
+    primaryConflictFamily: 'CF01',
+    relationshipClass: 'CR01',
+    issueRegisterRefs: [],
+    alignmentAssessment: {},
+  };
+  const emptyObj = {};
+
+  const natalEvidence = padArrayToLength(
+    core.k01.natalEvidenceCore as unknown[],
+    core.counts.natalEvidenceLength,
+    stubEvidence
+  );
+
+  const subjectStates: Record<string, unknown> = {};
+  for (const [subj, overallTrust] of Object.entries(core.k02.subjectTrust)) {
+    subjectStates[subj] = {
+      overlays: {
+        reliability: { overallTrust },
+      },
+    };
+  }
+
+  const respMap = core.k08.responsibilityProfilesByPlanet;
+  const dedupedResps = new Map<string, Record<string, unknown>>();
+  for (const arr of Object.values(respMap)) {
+    for (const item of arr) {
+      const id = String(item.responsibilityId || '');
+      if (id && !dedupedResps.has(id)) {
+        dedupedResps.set(id, item);
+      }
+    }
+  }
+  const orderedResps: Record<string, unknown>[] = [];
+  const seenOrdered = new Set<string>();
+  for (const id of core.k08.responsibilityIdOrder ?? []) {
+    const item = dedupedResps.get(id);
+    if (item) {
+      orderedResps.push(item);
+      seenOrdered.add(id);
+    }
+  }
+  for (const [id, item] of dedupedResps.entries()) {
+    if (!seenOrdered.has(id)) {
+      orderedResps.push(item);
+    }
+  }
+  const planetaryResponsibilityProfiles = padArrayToLength(
+    orderedResps,
+    core.counts.k08ResponsibilitiesLength,
+    { responsibilityId: '__core_stub__' }
+  );
+
+  const rehydratedK04Nodes = [
+    ...(core.k04.nonEvidenceNodeTuples ?? []).map(
+      ([entityId, entityType, chartFrame, label]) => ({
+        entityId,
+        entityType,
+        chartFrame,
+        label,
+      })
+    ),
+    ...Array.from({ length: core.k04.vedicEvidenceNodeCount ?? 0 }, (_, i) => ({
+      entityId: `__core_ev_node_${i}`,
+      entityType: 'evidence_object',
+      chartFrame: 'vedic_lahiri',
+      label: `__core_ev_node_${i}`,
+    })),
+  ];
+  const rehydratedK04NodesById: Record<string, unknown> = {};
+  for (const node of rehydratedK04Nodes) {
+    rehydratedK04NodesById[node.entityId] = node;
+  }
+
+  const rehydratedLineageEdges: Array<{ childEvidenceId: string; parentEvidenceId: string }> = [];
+  for (const [rootId, childIds] of core.k01.lineageByRoot ?? []) {
+    for (const childId of childIds) {
+      rehydratedLineageEdges.push({ childEvidenceId: childId, parentEvidenceId: rootId });
+    }
+  }
+
+  const rehydratedK04Edges = (core.k04.edgeTuples ?? []).map(
+    ([relationshipId, chartFrame, sourceEntityId, targetEntityId, relationshipType]) => ({
+      relationshipId,
+      chartFrame,
+      sourceEntityId,
+      targetEntityId,
+      relationshipType,
+    })
+  );
+
+  const k01ToK07 = {
+    sourceInputFingerprint: core.k01.sourceInputFingerprint,
+    k01Repository: {
+      sourceChart: {
+        canonicalBirthInstant: core.k01.canonicalBirthInstant,
+        minimumChartReady: core.k01.minimumChartReady,
+      },
+      natalEvidence,
+      temporalEvidence: core.k01.temporalEvidence,
+      lineageGraph: {
+        edges: rehydratedLineageEdges,
+        overlapRelations: (core.k01.partialOverlapEvidenceIds ?? []).map((id) => ({
+          evidenceIdA: id,
+          evidenceIdB: id,
+          overlapType: 'partial_mathematical_overlap',
+        })),
+      },
+    },
+    k02State: {
+      ascendantConditionProfile: {
+        vedicD1: { sign: core.k02.ascendantSignD1 },
+      },
+      subjectStates,
+      phiReadyProjections: core.k02.phiSlim,
+    },
+    k03Authority: {
+      functionalOrientationProfiles: core.k03.functionalOrientationProfiles,
+      cearRecords: padArrayToLength([], core.counts.k03CearLength, stubCear),
+      planetaryAuthorityEnrichment: {},
+    },
+    k04Relational: {
+      nig: {
+        chartIdHash: core.k04.chartIdHash,
+        nodes: rehydratedK04Nodes,
+        nodesById: rehydratedK04NodesById,
+        edges: rehydratedK04Edges,
+        configurationParticipants: core.k04.configurationParticipants,
+      },
+    },
+    k05Interaction: {
+      targetProfiles: {
+        list: core.k05.targetProfilesList,
+      },
+      pml: {
+        entries: padArrayToLength([], core.counts.k05PmlLength, emptyObj),
+      },
+      qualificationRecords: {
+        evaluations: core.k05.qualificationEvaluations,
+      },
+    },
+    k06Structural: {
+      findings: padArrayToLength([], core.counts.k06FindingsLength, emptyObj),
+      natalStructuralSignature: {
+        dependencyArchitecture: {
+          collectivePlanetaryCores: core.k06.collectivePlanetaryCores,
+        },
+      },
+    },
+    k07Conflict: {
+      cirRecords: padArrayToLength([], core.counts.k07CirLength, stubCir),
+      reconciliationExecutionRecords: [],
+    },
+  } as unknown as AnalyticalKernelK01ToK07Bundle;
+
+  const q07q08 = {
+    cacheIdentityHash: core.q07q08.cacheIdentityHash,
+    chartVersion: core.q07q08.chartVersion,
+    q07ComparativeAndComposite: {
+      usagePolicyTier: core.q07q08.usagePolicyTier,
+    },
+    q08DependabilityAndScenarios: {
+      q08RunId: core.q07q08.q08RunId,
+      birthDataIntegrityProfile: {
+        profileId: core.q07q08.bdiProfileId,
+        plausibleTimeInterval: { known: core.q07q08.plausibleTimeKnown },
+      },
+      boundarySensitivityMap: {
+        entries: core.q07q08.boundaryExposedEntries,
+        exposedSubjects: core.q07q08.boundaryExposedEntries.map((e) => String(e.subject || '')),
+      },
+      scenarioGeneration: {
+        scenarios: padArrayToLength([], core.counts.q08ScenariosLength, emptyObj),
+      },
+      robustNatalCore: {
+        allPropositionsById: Object.fromEntries(
+          (core.q07q08.robustCoreProps ?? []).map((p, idx) => [String(idx), p])
+        ),
+      },
+    },
+  } as unknown as Q07Q08CombinedPackageResult;
+
+  const k08 = {
+    ...core.k08,
+    planetaryResponsibilityProfiles,
+  } as unknown as K08CompleteDeliverabilityResult;
+
+  const compiledChartStub = {
+    layerBMaster: {
+      frames: {
+        vedicLahiri: {
+          data: {
+            planets: [
+              { name: 'Ascendant', sign: core.ascendantSign },
+              { name: 'Moon', sign: core.moonSign },
+            ],
+          },
+        },
+      },
+    },
+  } as unknown as CompiledV2FoundationalChartResult;
+
+  const q03Stub = {
+    focusedConsumption: {
+      ascendantSign: core.ascendantSign,
+    },
+  } as unknown as Q03FullDiagnosticOutput;
+
+  return {
+    engineBundleVersion: CHART_INTELLIGENCE_BUNDLE_VERSION,
+    profileId: core.profileId,
+    profileUpdatedAt: core.profileUpdatedAt,
+    natalCacheIdentityHash: core.natalCacheIdentityHash,
+    bridge: {
+      bridgeReport: core.bridgeReport,
+      compiledFoundationalChart: null,
+      instant: {} as ProfileBridgeResult['instant'],
+    } as ProfileBridgeResult,
+    compiledChart: compiledChartStub,
+    layerCInput: null,
+    k01ToK07,
+    q01: null,
+    q02: null,
+    q03: q03Stub,
+    q04: null,
+    q05q06: null,
+    q07q08,
+    k08,
+    computedAtUtc: core.computedAtUtc,
+  };
+}
+
+export function runTemporalStageFromCore(
+  core: NatalTemporalCore,
+  options?: {
+    targetDateIso?: string;
+    targetUtcIso?: string;
+    ianaTimezone?: string;
+    transitSnapshot?: Partial<Record<PlanetaryStateSubjectName, ExternalTransitPlanetSnapshot>> | null;
+    suppliedDailyPlanets?: readonly PlanetPosition[] | null;
+    suppliedProviderSource?: string | null;
+  }
+): ChartIntelligenceEngineResult {
+  const rehydrated = rehydrateNatalBundleFromCore(core);
+  return runChartIntelligenceTemporalStage(rehydrated, options);
 }

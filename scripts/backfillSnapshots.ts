@@ -22,12 +22,19 @@ import {
   buildAllNatalSlicesMap,
   buildDeterministicTransitSnapshotForDate,
   buildLineageIndex,
+  buildMultiFrameSlicesMap,
   CHART_INTELLIGENCE_BUNDLE_VERSION,
+  extractNatalTemporalCore,
+  FRAME_DEPENDENT_SLICE_KEYS,
   projectChartIntelligenceSlice,
+  projectOverviewTimingOverlay,
   runChartIntelligenceNatalPipeline,
   runChartIntelligenceTemporalStage,
+  type PreProjectedFrameSlices,
   type SavedProfileBridgeInput,
 } from '../server/services/chartIntelligence';
+import { computeTemporalSnapshotExpiresAtIso } from '../server/services/chartIntelligenceSnapshotStore';
+import { projectTimingRadarFromEngine } from '../server/services/timingRadar';
 
 interface CliOptions {
   dryRun: boolean;
@@ -161,7 +168,23 @@ function buildSnapshotArtifactsForProfile(
     dataset_provenance_json: Record<string, unknown>;
     summary_projection_json: Record<string, unknown>;
     slices_json: Record<string, Record<string, unknown>>;
+    frame_slices_json: PreProjectedFrameSlices;
+    natal_temporal_core_json: Record<string, unknown>;
     lineage_index_json: Record<string, unknown>;
+    updated_at: string;
+  };
+  temporalSnapshotPayload: {
+    profile_id: string;
+    user_id: string;
+    natal_cache_identity_hash: string;
+    target_date_iso: string;
+    house_frame: 'whole_sign';
+    transit_variant_key: string;
+    temporal_slice_json: Record<string, unknown>;
+    domains_slice_json: Record<string, unknown>;
+    overview_timing_json: Record<string, unknown>;
+    timing_radar_json: Record<string, unknown>;
+    expires_at: string;
     updated_at: string;
   };
 } {
@@ -240,7 +263,24 @@ function buildSnapshotArtifactsForProfile(
       data: v.data,
     };
   }
+  const frameSlices = buildMultiFrameSlicesMap(engine);
+  const natalTemporalCore = extractNatalTemporalCore(natalBundle);
   const lineageIndex = buildLineageIndex(engine);
+
+  const temporalProj = projectChartIntelligenceSlice(engine, 'temporal', {
+    houseFrame: 'whole_sign',
+    laboratoryActive: false,
+  });
+  const domainsProj = projectChartIntelligenceSlice(engine, 'domains', {
+    houseFrame: 'whole_sign',
+    laboratoryActive: false,
+  });
+  const overviewTiming = projectOverviewTimingOverlay(engine);
+  const timingRadar = projectTimingRadarFromEngine({
+    engine,
+    profileName: row.name,
+    transitsDate: todayIso,
+  });
 
   return {
     needsChartEnrich: enriched.wasEnriched,
@@ -261,7 +301,29 @@ function buildSnapshotArtifactsForProfile(
       },
       summary_projection_json: overviewProjection.data,
       slices_json: natalSlicesSerializable,
+      frame_slices_json: frameSlices,
+      natal_temporal_core_json: natalTemporalCore as unknown as Record<string, unknown>,
       lineage_index_json: lineageIndex as unknown as Record<string, unknown>,
+      updated_at: nowIso,
+    },
+    temporalSnapshotPayload: {
+      profile_id: row.id,
+      user_id: row.user_id,
+      natal_cache_identity_hash: engine.natalCacheIdentityHash,
+      target_date_iso: todayIso,
+      house_frame: 'whole_sign',
+      transit_variant_key: 'deterministic_local',
+      temporal_slice_json: {
+        epistemic: temporalProj.epistemic,
+        data: temporalProj.data,
+      },
+      domains_slice_json: {
+        epistemic: domainsProj.epistemic,
+        data: domainsProj.data,
+      },
+      overview_timing_json: overviewTiming as unknown as Record<string, unknown>,
+      timing_radar_json: timingRadar as unknown as Record<string, unknown>,
+      expires_at: computeTemporalSnapshotExpiresAtIso(todayIso),
       updated_at: nowIso,
     },
   };
@@ -311,11 +373,43 @@ function runOfflineFixtureDryRun(todayIso: string): BackfillStats {
   ) {
     throw new Error('Dry-run snapshot summary_projection_json is empty');
   }
+
+  const lineageKeys = Object.keys(artifacts.snapshotPayload.lineage_index_json || {});
+  if (lineageKeys.length === 0 || !lineageKeys.includes('planet:Sun')) {
+    throw new Error('Dry-run snapshot lineage_index_json missing primary planet:Sun entry');
+  }
+  const himKeys = lineageKeys.filter((k) => k.startsWith('him:'));
+  if (himKeys.length > 0) {
+    throw new Error(`Expected 0 persisted him:* keys in lineage_index_json, found ${himKeys.length}`);
+  }
+
+  for (const frame of ['sripati', 'placidus'] as const) {
+    const frameObj = artifacts.snapshotPayload.frame_slices_json[frame];
+    if (!frameObj) {
+      throw new Error(`Missing pre-projected frame_slices_json.${frame}`);
+    }
+    for (const fk of FRAME_DEPENDENT_SLICE_KEYS) {
+      if (!frameObj[fk]?.data || !frameObj[fk]?.epistemic) {
+        throw new Error(`Missing frame_slices_json.${frame}.${fk}`);
+      }
+    }
+  }
+
+  const natalCoreBytes = Buffer.byteLength(
+    JSON.stringify(artifacts.snapshotPayload.natal_temporal_core_json),
+    'utf8'
+  );
+  if (natalCoreBytes >= 256_000) {
+    throw new Error(`Expected natal_temporal_core_json < 250 KB (256,000 B), got ${natalCoreBytes} B`);
+  }
+
   if (
-    !artifacts.snapshotPayload.lineage_index_json ||
-    Object.keys(artifacts.snapshotPayload.lineage_index_json).length === 0
+    !artifacts.temporalSnapshotPayload.temporal_slice_json ||
+    !artifacts.temporalSnapshotPayload.domains_slice_json ||
+    !artifacts.temporalSnapshotPayload.overview_timing_json ||
+    !artifacts.temporalSnapshotPayload.timing_radar_json
   ) {
-    throw new Error('Dry-run snapshot lineage_index_json is empty');
+    throw new Error('Dry-run temporalSnapshotPayload missing one or more required projections');
   }
 
   console.log('[backfillSnapshots] Dry-run offline fixture validation passed', {
@@ -325,7 +419,12 @@ function runOfflineFixtureDryRun(todayIso: string): BackfillStats {
     bundleVersion: artifacts.snapshotPayload.engine_bundle_version,
     bridgeStatus: artifacts.snapshotPayload.bridge_status,
     natalSliceCount: sliceCount,
-    lineageKeyCount: Object.keys(artifacts.snapshotPayload.lineage_index_json).length,
+    frameSlicesPreProjected: ['sripati', 'placidus'].map(
+      (f) => `${f}:${Object.keys(artifacts.snapshotPayload.frame_slices_json[f] || {}).length}`
+    ),
+    natalTemporalCoreBytes: natalCoreBytes,
+    lineageKeyCount: lineageKeys.length,
+    persistedHimKeys: himKeys.length,
   });
 
   return {
@@ -451,15 +550,42 @@ async function main() {
         }
 
         if (!options.dryRun) {
-          const { error: upsertErr } = await supabaseAdmin
+          let { error: upsertErr } = await supabaseAdmin
             .from('profile_analytical_snapshots')
             .upsert(artifacts.snapshotPayload, {
               onConflict: 'profile_id,natal_cache_identity_hash,engine_bundle_version',
             });
+          if (upsertErr && upsertErr.code === '42703') {
+            const {
+              frame_slices_json: _fs,
+              natal_temporal_core_json: _ntc,
+              ...legacyPayload
+            } = artifacts.snapshotPayload;
+            const retry = await supabaseAdmin
+              .from('profile_analytical_snapshots')
+              .upsert(legacyPayload, {
+                onConflict: 'profile_id,natal_cache_identity_hash,engine_bundle_version',
+              });
+            upsertErr = retry.error;
+          }
           if (upsertErr) {
             throw new Error(
               `Snapshot upsert failed (${upsertErr.code || 'unknown'}): ${upsertErr.message}`
             );
+          }
+
+          const { error: tempErr } = await supabaseAdmin
+            .from('profile_temporal_snapshots')
+            .upsert(artifacts.temporalSnapshotPayload, {
+              onConflict:
+                'profile_id,natal_cache_identity_hash,target_date_iso,house_frame,transit_variant_key',
+            });
+          if (tempErr && tempErr.code !== '42P01') {
+            console.warn('[backfillSnapshots] Non-fatal temporal snapshot upsert warning:', {
+              profileId: row.id,
+              code: tempErr.code,
+              message: tempErr.message,
+            });
           }
         }
         stats.snapshotted += 1;
