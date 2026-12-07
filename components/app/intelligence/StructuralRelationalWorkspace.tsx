@@ -28,6 +28,7 @@ import {
   boundHouseFromRef,
   boundPlanetFromRef,
   CategoryQuickTabs,
+  InlineHouseFrameControl,
   PanelContextBar,
 } from './views/sharedHelpers';
 import {
@@ -194,29 +195,35 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
 }) => {
   const { activeProfileId, targetDate, getCachedSlice, loadSlice, isLabMode, houseFrame } =
     useIntelligence();
+  const effectiveHouseFrame = panelContext?.effectiveHouseFrame ?? houseFrame;
+  const effectiveTargetDate = panelContext?.effectiveTargetDate ?? targetDate;
+  const sliceOpts = useMemo(
+    () => ({ houseFrame: effectiveHouseFrame, targetDate: effectiveTargetDate }),
+    [effectiveHouseFrame, effectiveTargetDate]
+  );
   const { ref: containerRef, isAtLeast } = useContainerBreakpoint<HTMLDivElement>();
   const showSideKundliSplit = isAtLeast('wide');
 
   useEffect(() => {
-    void loadSlice('structural');
-    void loadSlice('dispositors');
-    void loadSlice('planets');
-  }, [loadSlice]);
+    void loadSlice('structural', false, sliceOpts);
+    void loadSlice('dispositors', false, sliceOpts);
+    void loadSlice('planets', false, sliceOpts);
+  }, [loadSlice, sliceOpts]);
 
   const structuralData = useMemo(() => {
     if (destination?.sliceKey === 'structural') return data;
-    return (getCachedSlice('structural')?.data as AnyRec | undefined) || data;
-  }, [data, destination?.sliceKey, getCachedSlice]);
+    return (getCachedSlice('structural', sliceOpts)?.data as AnyRec | undefined) || data;
+  }, [data, destination?.sliceKey, getCachedSlice, sliceOpts]);
 
   const dispositorsData = useMemo(() => {
     if (destination?.sliceKey === 'dispositors') return data;
-    return (getCachedSlice('dispositors')?.data as AnyRec | undefined) || data;
-  }, [data, destination?.sliceKey, getCachedSlice]);
+    return (getCachedSlice('dispositors', sliceOpts)?.data as AnyRec | undefined) || data;
+  }, [data, destination?.sliceKey, getCachedSlice, sliceOpts]);
 
   const planetsData = useMemo(() => {
     if (destination?.sliceKey === 'planets') return data;
-    return (getCachedSlice('planets')?.data as AnyRec | undefined) || data;
-  }, [data, destination?.sliceKey, getCachedSlice]);
+    return (getCachedSlice('planets', sliceOpts)?.data as AnyRec | undefined) || data;
+  }, [data, destination?.sliceKey, getCachedSlice, sliceOpts]);
 
   const activeDestId =
     destination?.id ||
@@ -263,7 +270,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
   );
   const [mobileKundliOpen, setMobileKundliOpen] = useState<boolean>(true);
 
-  const bindingSyncKey = `${activeProfileId || ''}|${targetDate}|${houseFrame}|${panelContext?.panelId || ''}|${boundPlanet || ''}|${boundHouse ?? ''}`;
+  const bindingSyncKey = `${activeProfileId || ''}|${effectiveTargetDate}|${effectiveHouseFrame}|${panelContext?.panelId || ''}|${boundPlanet || ''}|${boundHouse ?? ''}`;
   useEffect(() => {
     if (boundPlanet) {
       setSelectedFootprintPlanet(boundPlanet);
@@ -273,6 +280,14 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
       setLockedKundliHouse(boundHouse);
     }
   }, [bindingSyncKey, boundHouse, boundPlanet]);
+
+  const inlineFrameControl =
+    destination?.categoryId !== 'houses' ? (
+      <InlineHouseFrameControl
+        panelContext={panelContext}
+        compact={Boolean(panelContext)}
+      />
+    ) : null;
 
   const panelContextBar = (
     <PanelContextBar
@@ -658,6 +673,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
       <div className="space-y-5">
         {quickNavBar}
         {panelContextBar}
+        {inlineFrameControl}
 
         {/* Level-1 Observatory Warm Obsidian Concentration & Multi-Factor Cohesion Anchor */}
         <section className="rounded-3xl bg-gradient-to-br from-[#25221E] to-[#2F2B26] text-[#F4EFE6] border border-[#3D3830]/20 ci-cq-card-pad space-y-4">
@@ -767,6 +783,8 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
             <div className="ci-cq-sticky-side">
             <AnalyticalKundliPanel
               initialLens="dispositors"
+              houseFrame={effectiveHouseFrame}
+              targetDate={effectiveTargetDate}
               allowedLenses={['dispositors', 'lordship-kendra', 'standard']}
               hoveredPlanetExternal={hoveredKundliPlanet}
               defaultSelectedPlanet={lockedKundliPlanet}
@@ -1461,6 +1479,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
       <div className="space-y-5">
         {quickNavBar}
         {panelContextBar}
+        {inlineFrameControl}
 
         {/* Level-1 Observatory Strip */}
         <section className="rounded-3xl bg-gradient-to-br from-[#25221E] to-[#2F2B26] text-[#F4EFE6] border border-[#3D3830]/20 ci-cq-card-pad ci-cq-grid-4-kpi gap-3">
@@ -1504,6 +1523,8 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
             <div className="ci-cq-sticky-side">
               <AnalyticalKundliPanel
                 initialLens="dispositors"
+                houseFrame={effectiveHouseFrame}
+                targetDate={effectiveTargetDate}
                 allowedLenses={['dispositors', 'lordship-kendra', 'standard']}
                 hoveredPlanetExternal={hoveredKundliPlanet}
                 defaultSelectedPlanet={lockedKundliPlanet}
@@ -2075,6 +2096,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
       <div className="space-y-6">
         {quickNavBar}
         {panelContextBar}
+        {inlineFrameControl}
 
         {/* Unified 9×9 Planet-to-Planet Matrix Controls */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#DED6C8] pb-3 text-xs">
@@ -2256,6 +2278,8 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
             <div className="ci-cq-sticky-side">
               <AnalyticalKundliPanel
                 initialLens="aspects"
+                houseFrame={effectiveHouseFrame}
+                targetDate={effectiveTargetDate}
                 allowedLenses={['aspects', 'dispositors', 'lordship-kendra']}
                 defaultSelectedPlanet={selectedPlanetPair?.source ?? lockedKundliPlanet}
                 hoveredPlanetExternal={hoveredKundliPlanet}
@@ -2532,6 +2556,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
       <div className="space-y-6">
         {quickNavBar}
         {panelContextBar}
+        {inlineFrameControl}
 
         {/* Frame & Network Layer Overlays Bar */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#DED6C8] pb-3 text-xs">
@@ -2575,10 +2600,10 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
           </div>
         </div>
 
-        {houseFrame !== 'whole_sign' && (
+        {effectiveHouseFrame !== 'whole_sign' && (
           <div className="rounded-2xl border border-[#DED6C8] bg-[#F1ECE3]/70 px-4 py-2.5 text-xs text-[#5C5449] flex flex-wrap items-center justify-between gap-2">
             <span>
-              <strong className="text-[#3D3830]">Sign-Frame Canonical:</strong> Sign dispositor chains and Nakshatra/Stellar lords follow sidereal Rashi longitudes and do not change under {humanize(houseFrame)} house cusps.
+              <strong className="text-[#3D3830]">Sign-Frame Canonical:</strong> Sign dispositor chains and Nakshatra/Stellar lords follow sidereal Rashi longitudes and do not change under {humanize(effectiveHouseFrame)} house cusps.
             </span>
           </div>
         )}
@@ -2630,6 +2655,8 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
                 <div className="ci-cq-sticky-side">
                   <AnalyticalKundliPanel
                     initialLens="dispositors"
+                    houseFrame={effectiveHouseFrame}
+                    targetDate={effectiveTargetDate}
                     allowedLenses={['dispositors', 'lordship-kendra', 'aspects']}
                     hoveredPlanetExternal={hoveredKundliPlanet}
                     defaultSelectedPlanet={lockedKundliPlanet}
@@ -2832,6 +2859,7 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
     <div className="space-y-6">
       {destination?.categoryId !== 'houses' && quickNavBar}
       {panelContextBar}
+      {inlineFrameControl}
 
       {/* 12×12 Directional House Interconnection Matrix (HIM) */}
       <div className="space-y-4">
@@ -2840,6 +2868,8 @@ const StructuralRelationalWorkspace: React.FC<StructuralRelationalWorkspaceProps
             <div className="ci-cq-sticky-side">
               <AnalyticalKundliPanel
                 initialLens="lordship-kendra"
+                houseFrame={effectiveHouseFrame}
+                targetDate={effectiveTargetDate}
                 allowedLenses={['lordship-kendra', 'house-strength', 'dispositors']}
                 defaultSelectedHouse={selectedHimEdge ? Number(selectedHimEdge.fromHouse) : lockedKundliHouse}
                 defaultSelectedPlanet={selectedFootprintPlanet}

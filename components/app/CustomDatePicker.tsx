@@ -1,4 +1,5 @@
-import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Calendar, ChevronDown, ChevronLeft, ChevronRight, X } from 'lucide-react';
 
 interface CustomDatePickerProps {
@@ -10,6 +11,11 @@ interface CustomDatePickerProps {
   minYear?: number;
   maxYear?: number;
   surface?: 'canvas' | 'elevated';
+  tone?: 'light' | 'obsidian';
+  size?: 'xs' | 'sm' | 'md';
+  align?: 'left' | 'right';
+  showClear?: boolean;
+  usePortal?: boolean;
   boldTrigger?: boolean;
 }
 
@@ -76,9 +82,15 @@ const CustomDatePicker: React.FC<CustomDatePickerProps> = ({
   minYear = 1920,
   maxYear = new Date().getFullYear(),
   surface = 'canvas',
+  tone = 'light',
+  size = 'md',
+  align = 'left',
+  showClear = true,
+  usePortal = false,
   boldTrigger = false,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
+  const popupRef = useRef<HTMLDivElement>(null);
   const parsed = useMemo(() => parseIsoDate(value), [value]);
 
   const [isOpen, setIsOpen] = useState(false);
@@ -86,6 +98,7 @@ const CustomDatePicker: React.FC<CustomDatePickerProps> = ({
   const [viewYear, setViewYear] = useState<number>(() => parsed?.year || 1995);
   const [viewMonth, setViewMonth] = useState<number>(() => parsed?.month ?? 0);
   const [inCiWorkspace, setInCiWorkspace] = useState(false);
+  const [portalCoords, setPortalCoords] = useState<{ top: number; left: number } | null>(null);
 
   useLayoutEffect(() => {
     if (!boldTrigger && containerRef.current?.closest('.ci-workspace')) {
@@ -94,6 +107,32 @@ const CustomDatePicker: React.FC<CustomDatePickerProps> = ({
   }, [boldTrigger]);
 
   const useBoldControls = Boolean(boldTrigger || inCiWorkspace);
+
+  const updatePortalPosition = useCallback(() => {
+    if (!usePortal || !containerRef.current || typeof window === 'undefined') return;
+    const rect = containerRef.current.getBoundingClientRect();
+    const popupWidth = Math.min(308, Math.max(240, window.innerWidth - 24));
+    const estimatedHeight = 350;
+    const rawLeft = align === 'right' ? rect.right - popupWidth : rect.left;
+    const clampedLeft = Math.max(12, Math.min(rawLeft, window.innerWidth - popupWidth - 12));
+    const spaceBelow = window.innerHeight - rect.bottom;
+    const top =
+      spaceBelow < estimatedHeight && rect.top > estimatedHeight + 16
+        ? Math.max(12, rect.top - estimatedHeight - 6)
+        : rect.bottom + 6;
+    setPortalCoords({ top, left: clampedLeft });
+  }, [align, usePortal]);
+
+  useLayoutEffect(() => {
+    if (!isOpen || !usePortal) return;
+    updatePortalPosition();
+    window.addEventListener('resize', updatePortalPosition);
+    window.addEventListener('scroll', updatePortalPosition, true);
+    return () => {
+      window.removeEventListener('resize', updatePortalPosition);
+      window.removeEventListener('scroll', updatePortalPosition, true);
+    };
+  }, [isOpen, updatePortalPosition, usePortal]);
 
   useEffect(() => {
     if (parsed) {
@@ -105,7 +144,12 @@ const CustomDatePicker: React.FC<CustomDatePickerProps> = ({
   useEffect(() => {
     if (!isOpen) return;
     const handleOutside = (e: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+      const targetNode = e.target as Node;
+      if (
+        containerRef.current &&
+        !containerRef.current.contains(targetNode) &&
+        (!popupRef.current || !popupRef.current.contains(targetNode))
+      ) {
         setIsOpen(false);
         setViewMode('days');
       }
@@ -167,82 +211,35 @@ const CustomDatePicker: React.FC<CustomDatePickerProps> = ({
     setViewYear(nextYear);
   };
 
-  return (
-    <div ref={containerRef} className="relative w-full">
-      {/* Hidden native input keeps browser form required validation working cleanly */}
-      {required && (
-        <input
-          type="text"
-          tabIndex={-1}
-          aria-hidden="true"
-          required
-          value={value}
-          onChange={() => {}}
-          className="sr-only pointer-events-none"
-        />
-      )}
+  const sizeClasses =
+    size === 'xs'
+      ? 'min-h-[30px] px-2 py-1 text-[11px] gap-1.5 rounded-lg'
+      : size === 'sm'
+      ? 'min-h-[36px] px-3 py-1.5 text-xs gap-2 rounded-xl'
+      : 'min-h-[44px] px-3.5 py-2.5 text-sm gap-2 rounded-xl';
 
-      <div
-        role="button"
-        tabIndex={0}
-        aria-label={ariaLabel}
-        aria-expanded={isOpen}
-        onClick={() => {
-          setIsOpen((prev) => !prev);
-          setViewMode('days');
-        }}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault();
-            setIsOpen((prev) => !prev);
-            setViewMode('days');
-          }
-        }}
-        className={`w-full min-h-[44px] flex items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-sm text-[#3D3830] hover:border-[#3D3830]/35 focus:border-[#4A453D] focus:outline-none cursor-pointer transition-colors ${
-          useBoldControls ? 'font-bold' : ''
-        } ${
-          surface === 'elevated'
-            ? 'border-[#3D3830]/18 bg-[#FDFBF7] shadow-[0_1px_2px_rgba(61,56,48,0.04)]'
-            : 'border-[#3D3830]/15 bg-[#FAF7F2]'
-        }`}
-      >
-        <div className="flex items-center gap-2.5 min-w-0">
-          <Calendar className="h-4 w-4 text-[#8B8275] shrink-0" />
-          <span
-            className={`truncate ${
-              value
-                ? "font-mono tabular-nums text-[#3D3830]"
-                : 'text-[#8B8275]'
-            }`}
-          >
-            {value ? formatDisplayDate(value) : placeholder}
-          </span>
-        </div>
+  const toneClasses =
+    tone === 'obsidian'
+      ? 'border-[#F4EFE6]/18 bg-[#FAF7F2]/[0.07] text-[#F4EFE6] hover:border-[#B8965A]/65 focus:border-[#B8965A]'
+      : surface === 'elevated'
+      ? 'border-[#3D3830]/18 bg-[#FDFBF7] text-[#3D3830] hover:border-[#3D3830]/35 focus:border-[#4A453D] shadow-[0_1px_2px_rgba(61,56,48,0.04)]'
+      : 'border-[#3D3830]/15 bg-[#FAF7F2] text-[#3D3830] hover:border-[#3D3830]/35 focus:border-[#4A453D]';
 
-        <div className="flex items-center gap-1 shrink-0">
-          {value && (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                onChange('');
-              }}
-              aria-label="Clear birth date"
-              className="p-0.5 rounded text-[#8B8275] hover:text-[#3D3830]"
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
-          )}
-          <ChevronDown
-            className={`h-3.5 w-3.5 text-[#8B8275] transition-transform ${
-              isOpen ? 'rotate-180' : ''
-            }`}
-          />
-        </div>
-      </div>
-
-      {isOpen && (
-        <div className="animate-cc-dropdown-down absolute left-0 top-full mt-2 z-50 w-[308px] max-w-[calc(100vw-2rem)] rounded-2xl border border-[#3D3830]/15 bg-[#FDFBF7] shadow-[0_22px_50px_-14px_rgba(61,56,48,0.22)] p-4">
+  const calendarPopup = isOpen ? (
+    <div
+      ref={popupRef}
+      data-popover-keep-open="true"
+      style={
+        usePortal && portalCoords
+          ? { position: 'fixed', top: `${portalCoords.top}px`, left: `${portalCoords.left}px`, zIndex: 90 }
+          : undefined
+      }
+      className={`animate-cc-dropdown-down ${
+        usePortal
+          ? 'w-[308px] max-w-[calc(100vw-24px)]'
+          : `absolute ${align === 'right' ? 'right-0' : 'left-0'} top-full mt-2 z-50 w-[308px] max-w-[calc(100vw-2rem)]`
+      } rounded-2xl border border-[#3D3830]/15 bg-[#FDFBF7] shadow-[0_22px_50px_-14px_rgba(61,56,48,0.22)] p-4`}
+    >
           {/* Calendar Header: Quick Month & Year Jump */}
           <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#3D3830]/10">
             <div className="flex items-center gap-1.5">
@@ -394,29 +391,116 @@ const CustomDatePicker: React.FC<CustomDatePickerProps> = ({
 
           {/* Footer Quick Actions */}
           <div className="mt-3 pt-2.5 border-t border-[#3D3830]/10 flex items-center justify-between text-[11px]">
-            <button
-              type="button"
-              onClick={() => {
-                onChange('');
-                setIsOpen(false);
-              }}
-              className={`${useBoldControls ? 'font-semibold ' : ''}text-[#8B8275] hover:text-[#3D3830] transition-colors`}
-            >
-              Clear
-            </button>
+            {showClear ? (
+              <button
+                type="button"
+                onClick={() => {
+                  onChange('');
+                  setIsOpen(false);
+                }}
+                className={`${useBoldControls ? 'font-semibold ' : ''}text-[#8B8275] hover:text-[#3D3830] transition-colors cursor-pointer`}
+              >
+                Clear
+              </button>
+            ) : (
+              <span className="text-[10.5px] text-[#8B8275]">Select analysis date</span>
+            )}
             <button
               type="button"
               onClick={() => {
                 onChange(todayIso);
                 setIsOpen(false);
               }}
-              className={`${useBoldControls ? 'font-bold' : 'font-medium'} text-[#4A453D] hover:text-[#38342E] transition-colors`}
+              className={`${useBoldControls ? 'font-bold' : 'font-medium'} text-[#4A453D] hover:text-[#38342E] transition-colors cursor-pointer`}
             >
               Today
             </button>
           </div>
         </div>
+  ) : null;
+
+  return (
+    <div ref={containerRef} data-popover-keep-open="true" className="relative w-full">
+      {/* Hidden native input keeps browser form required validation working cleanly */}
+      {required && (
+        <input
+          type="text"
+          tabIndex={-1}
+          aria-hidden="true"
+          required
+          value={value}
+          onChange={() => {}}
+          className="sr-only pointer-events-none"
+        />
       )}
+
+      <div
+        role="button"
+        tabIndex={0}
+        aria-label={ariaLabel}
+        aria-expanded={isOpen}
+        onClick={() => {
+          setIsOpen((prev) => !prev);
+          setViewMode('days');
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            setIsOpen((prev) => !prev);
+            setViewMode('days');
+          }
+        }}
+        className={`w-full flex items-center justify-between border focus:outline-none cursor-pointer transition-colors ${sizeClasses} ${
+          useBoldControls ? 'font-bold' : ''
+        } ${toneClasses}`}
+      >
+        <div className="flex items-center gap-2 min-w-0">
+          <Calendar
+            className={`${size === 'xs' ? 'h-3 w-3' : 'h-3.5 w-3.5'} ${
+              tone === 'obsidian' ? 'text-[#B8965A]' : 'text-[#8B8275]'
+            } shrink-0`}
+          />
+          <span
+            className={`truncate ${
+              value
+                ? `font-mono tabular-nums ${tone === 'obsidian' ? 'text-[#F4EFE6]' : 'text-[#3D3830]'}`
+                : 'text-[#8B8275]'
+            }`}
+          >
+            {value ? formatDisplayDate(value) : placeholder}
+          </span>
+        </div>
+
+        <div className="flex items-center gap-1 shrink-0">
+          {showClear && value && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onChange('');
+              }}
+              aria-label="Clear date"
+              className={`p-0.5 rounded ${
+                tone === 'obsidian'
+                  ? 'text-[#F4EFE6]/60 hover:text-[#F4EFE6]'
+                  : 'text-[#8B8275] hover:text-[#3D3830]'
+              }`}
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          )}
+          <ChevronDown
+            className={`${size === 'xs' ? 'h-3 w-3' : 'h-3.5 w-3.5'} ${
+              tone === 'obsidian' ? 'text-[#F4EFE6]/70' : 'text-[#8B8275]'
+            } transition-transform ${isOpen ? 'rotate-180' : ''}`}
+          />
+        </div>
+      </div>
+
+      {calendarPopup &&
+        (usePortal && typeof document !== 'undefined'
+          ? createPortal(calendarPopup, document.body)
+          : calendarPopup)}
     </div>
   );
 };

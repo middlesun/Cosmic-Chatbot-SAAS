@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertTriangle, ArrowUpRight, Compass, Info, RefreshCw } from 'lucide-react';
+import { AlertTriangle, ArrowUpRight, Compass, RefreshCw } from 'lucide-react';
 import ChartViewer, {
   type ChartIntelligenceCrossLinkOptions,
   type VedicTabId,
@@ -17,6 +17,7 @@ export interface BirthChartFullViewProps {
   initialVargaCode?: string;
   compactHeader?: boolean;
   hostContext?: 'view' | 'modal' | 'panel' | 'divisional';
+  onVedicTabChange?: (tab: VedicTabId) => void;
   onNavigateIntelligence?: (
     pillar: ChartIntelligencePillarId,
     view: ChartIntelligenceViewId,
@@ -25,24 +26,18 @@ export interface BirthChartFullViewProps {
   className?: string;
 }
 
-const HOUSE_FRAME_LABELS = {
-  whole_sign: 'Whole-Sign (Rashi)',
-  sripati: 'Sripati Bhava',
-  placidus: 'KP Placidus',
-} as const;
-
 export const BirthChartFullView: React.FC<BirthChartFullViewProps> = ({
   initialVedicTab = 'chart',
   initialVargaCode,
   compactHeader = false,
   hostContext = 'view',
+  onVedicTabChange,
   onNavigateIntelligence,
   className = '',
 }) => {
   const {
     profiles,
     activeProfileId,
-    houseFrame,
     chartStyle,
     setChartStyle,
     chartJson,
@@ -58,7 +53,6 @@ export const BirthChartFullView: React.FC<BirthChartFullViewProps> = ({
     updateCachedDossier,
     chartProvenance,
     isPreviewMode,
-    isLabMode,
   } = useIntelligence();
 
   useEffect(() => {
@@ -158,117 +152,29 @@ export const BirthChartFullView: React.FC<BirthChartFullViewProps> = ({
 
   return (
     <div className={`ci-cq space-y-4 min-w-0 ${className}`}>
-      {/* Factual Provenance, Convention Disclosure & Synchronized North/South Bar */}
+      {/* Compact Chart Style & Intelligence Cross-Links Bar */}
       <section
-        aria-label="Chart provenance and computation conventions"
-        className={`rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] ${
-          compactHeader ? 'px-3.5 py-2.5' : 'ci-cq-card-header-pad'
+        aria-label="Chart layout style and intelligence shortcuts"
+        className={`rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] ${
+          compactHeader ? 'px-3 py-2' : 'px-3.5 py-2.5 sm:px-4'
         } text-xs text-[#5C5449] space-y-2 min-w-0`}
       >
-        <div className="ci-cq-split-header">
-          <div className="ci-cq-split-header-main flex flex-wrap items-center gap-x-2 gap-y-1">
-            <span className="inline-flex items-center gap-1.5 font-semibold text-[#3D3830]">
-              <Info className="h-3.5 w-3.5 text-[#B8965A] shrink-0" />
-              <span>Chart Provenance</span>
-            </span>
-            <span className="text-[#8B8275]" aria-hidden="true">·</span>
-            <span>
-              Ayanamsha:{' '}
-              <strong className="font-medium text-[#3D3830]">
-                {chartProvenance?.ayanamsha || chartJson.meta?.ayanamsha || 'Lahiri Sidereal'}
-              </strong>
-            </span>
-            <span className="text-[#8B8275]" aria-hidden="true">·</span>
-            <span>
-              Nodes:{' '}
-              <strong className="font-medium text-[#3D3830]">
-                {chartProvenance?.nodeConvention === 'true'
-                  ? 'True Node'
-                  : isLabMode
-                  ? 'Mean Node (OAR-10 default)'
-                  : 'Mean Node (Standard)'}
-              </strong>
-              {chartProvenance && !chartProvenance.nodeConventionExplicit && (
-                <span className="text-[#8B8275]"> (implicit)</span>
-              )}
-            </span>
-            <span className="text-[#8B8275]" aria-hidden="true">·</span>
-            <span>
-              CI House Frame:{' '}
-              <strong className="font-medium text-[#3D3830]">
-                {HOUSE_FRAME_LABELS[houseFrame]}
-              </strong>
-            </span>
-            {chartProvenance?.chartAscendantSign && (
-              <>
-                <span className="text-[#8B8275]" aria-hidden="true">·</span>
-                <span>
-                  Lagna:{' '}
-                  <strong className="font-medium text-[#3D3830]">
-                    {chartProvenance.chartAscendantSign}
-                  </strong>
-                  {chartProvenance.ascendantMatches === true && (
-                    <span className="ml-1 text-[#2D6A4F] font-medium">✓ Synced</span>
-                  )}
-                </span>
-              </>
-            )}
-          </div>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <SlidingSegmentedControl
+            size="sm"
+            variant="oat-bar"
+            shape="pill"
+            ariaLabel="Chart layout style"
+            activeId={chartStyle}
+            onChange={(id) => {
+              if (id === 'north' || id === 'south') setChartStyle(id);
+            }}
+            items={[
+              { id: 'north', label: 'North' },
+              { id: 'south', label: 'South' },
+            ]}
+          />
 
-          <div className="ci-cq-split-header-actions shrink-0">
-            {!compactHeader && chartProvenance?.providerLabel && (
-              <span className="ci-num text-[11px] text-[#8B8275] ci-cq-hide-narrow">
-                Engine: {chartProvenance.providerLabel}
-              </span>
-            )}
-            <SlidingSegmentedControl
-              size="sm"
-              variant="oat-bar"
-              shape="pill"
-              ariaLabel="Chart layout style"
-              activeId={chartStyle}
-              onChange={(id) => {
-                if (id === 'north' || id === 'south') setChartStyle(id);
-              }}
-              items={[
-                { id: 'north', label: 'North' },
-                { id: 'south', label: 'South' },
-              ]}
-            />
-          </div>
-        </div>
-
-        {(chartProvenance?.houseFrameNote || chartProvenance?.provenanceMismatchNote) && (
-          <div className="space-y-1.5 border-t border-[#DED6C8]/80 pt-2">
-            {chartProvenance.provenanceMismatchNote && (
-              <p className="flex items-start gap-1.5 text-[11.5px] text-[#9E4438]">
-                <AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-0.5 text-[#9E4438]" />
-                <span>{chartProvenance.provenanceMismatchNote}</span>
-              </p>
-            )}
-            {chartProvenance.houseFrameNote && (
-              <p className="text-[11.5px] text-[#5C5449]">
-                <strong className="font-medium text-[#3D3830]">Frame Note:</strong>{' '}
-                {chartProvenance.houseFrameNote}
-              </p>
-            )}
-          </div>
-        )}
-
-        <div className="border-t border-[#DED6C8]/80 pt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#716B60] leading-snug">
-          <div className="min-w-0 flex-1 space-y-0.5">
-            <p>
-              <strong className="font-semibold text-[#3D3830]">Birth Chart:</strong> Traditional charts, individual divisional charts &amp; foundational astrological calculations.{' '}
-              <span className="text-[#8B8275]">|</span>{' '}
-              <strong className="font-semibold text-[#3D3830]">Chart Intelligence:</strong> Multi-axis analytical intelligence, cross-system comparisons, structural networks, Chart Potential, Life Domains &amp; Timing Intelligence.
-            </p>
-            {!compactHeader && (
-              <p className="text-[10.5px] text-[#8B8275]">
-                {chartProvenance?.shadbalaNote ||
-                  'Birth Chart Shadbala displays saved chart snapshots; Chart Intelligence strength ranks run the Local Canonical Engine.'}
-              </p>
-            )}
-          </div>
           {onNavigateIntelligence && hostContext !== 'divisional' && (
             <div className="flex flex-wrap items-center gap-1.5 shrink-0">
               <button
@@ -298,6 +204,13 @@ export const BirthChartFullView: React.FC<BirthChartFullViewProps> = ({
             </div>
           )}
         </div>
+
+        {chartProvenance?.provenanceMismatchNote && (
+          <p className="flex items-start gap-1.5 border-t border-[#DED6C8]/80 pt-2 text-[11.5px] text-[#9E4438]">
+            <AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-0.5 text-[#9E4438]" />
+            <span>{chartProvenance.provenanceMismatchNote}</span>
+          </p>
+        )}
       </section>
 
       {/* Complete Original Birth Chart Engine */}
@@ -310,6 +223,7 @@ export const BirthChartFullView: React.FC<BirthChartFullViewProps> = ({
           initialVargaCode={initialVargaCode}
           controlledChartStyle={chartStyle}
           onChartStyleChange={setChartStyle}
+          onVedicTabChange={onVedicTabChange}
           externalKey={activeProfileId}
           profileId={activeProfileId}
           gender={chartProfileGender}

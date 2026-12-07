@@ -1,9 +1,12 @@
 import React from 'react';
-import { Lock, RotateCcw, SlidersHorizontal, Unlock } from 'lucide-react';
+import { Calendar, Lock, RotateCcw, SlidersHorizontal, Unlock, X } from 'lucide-react';
+import CustomDatePicker from '../../CustomDatePicker';
 import Tooltip from '../../Tooltip';
+import { useIntelligence } from '../IntelligenceContext';
 import { ModuleTabBar } from '../ui/ModuleTabBar';
 import {
   JYOTISH_TERM_GLOSSARY,
+  type ChartIntelligenceHouseFrame,
   type ChartIntelligencePillarId,
   type ChartIntelligenceViewId,
   type PanelRenderContext,
@@ -372,6 +375,202 @@ export const PanelContextBar: React.FC<PanelContextBarProps> = ({
             </>
           )}
         </button>
+      )}
+    </div>
+  );
+};
+
+export const INLINE_HOUSE_FRAME_OPTIONS: ReadonlyArray<{
+  id: ChartIntelligenceHouseFrame;
+  label: string;
+  shortLabel: string;
+}> = [
+  { id: 'whole_sign', label: 'Whole-Sign (Rashi)', shortLabel: 'Whole-Sign' },
+  { id: 'sripati', label: 'Sripati Bhava', shortLabel: 'Sripati' },
+  { id: 'placidus', label: 'KP Placidus', shortLabel: 'KP Placidus' },
+];
+
+export interface InlineHouseFrameControlProps {
+  panelContext?: PanelRenderContext;
+  rightSlot?: React.ReactNode;
+  compact?: boolean;
+  className?: string;
+}
+
+export const InlineHouseFrameControl: React.FC<InlineHouseFrameControlProps> = ({
+  panelContext,
+  rightSlot,
+  compact = false,
+  className = '',
+}) => {
+  const { houseFrame: globalHouseFrame, setHouseFrame } = useIntelligence();
+  const isPanel = Boolean(panelContext?.onUpdatePanelHouseFrame);
+  const activeFrame = panelContext?.effectiveHouseFrame ?? globalHouseFrame;
+  const hasPanelOverride = Boolean(isPanel && panelContext?.houseFrameOverride);
+
+  const handleFrameChange = (nextId: string) => {
+    const nextFrame = nextId as ChartIntelligenceHouseFrame;
+    if (isPanel && panelContext?.onUpdatePanelHouseFrame) {
+      panelContext.onUpdatePanelHouseFrame(
+        nextFrame === globalHouseFrame ? undefined : nextFrame
+      );
+    } else {
+      setHouseFrame(nextFrame);
+    }
+  };
+
+  return (
+    <div
+      className={`rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] px-3.5 py-2 flex flex-wrap items-center justify-between gap-2.5 text-xs ${className}`.trim()}
+    >
+      <div className="flex flex-wrap items-center gap-2 min-w-0 flex-1">
+        <span className="ci-num text-[10.5px] uppercase tracking-wider text-[#716B60] font-semibold shrink-0">
+          House Frame
+        </span>
+        <div className="min-w-0 max-w-full">
+          <ModuleTabBar
+            size="sm"
+            variant="oat-bar"
+            shape="pill"
+            ariaLabel="House calculation frame"
+            activeId={activeFrame}
+            onChange={handleFrameChange}
+            items={INLINE_HOUSE_FRAME_OPTIONS.map((opt) => ({
+              id: opt.id,
+              label: compact ? opt.shortLabel : opt.label,
+            }))}
+          />
+        </div>
+        {hasPanelOverride && panelContext?.onUpdatePanelHouseFrame && (
+          <button
+            type="button"
+            onClick={() => panelContext.onUpdatePanelHouseFrame?.(undefined)}
+            title="Reset panel house frame to workspace default"
+            className="inline-flex min-h-[26px] items-center gap-1 rounded-full border border-[#B8965A]/45 bg-[#F1ECE3] px-2 py-0.5 text-[10.5px] font-bold text-[#6E5629] hover:border-[#B8965A] cursor-pointer shrink-0"
+          >
+            <span>Panel override</span>
+            <X className="h-2.5 w-2.5" />
+          </button>
+        )}
+      </div>
+
+      {rightSlot && (
+        <div className="flex flex-wrap items-center gap-2.5 text-[11px] text-[#716B60] shrink-0">
+          {rightSlot}
+        </div>
+      )}
+    </div>
+  );
+};
+
+export interface InlineReferenceDateControlProps {
+  panelContext?: PanelRenderContext;
+  variant?: 'toolbar' | 'obsidian-compact';
+  label?: string;
+  rightSlot?: React.ReactNode;
+  className?: string;
+}
+
+export const InlineReferenceDateControl: React.FC<InlineReferenceDateControlProps> = ({
+  panelContext,
+  variant = 'toolbar',
+  label = 'Reference Date',
+  rightSlot,
+  className = '',
+}) => {
+  const { targetDate: globalTargetDate, setTargetDate } = useIntelligence();
+  const isPanel = Boolean(panelContext?.onUpdatePanelTargetDate);
+  const activeDate = panelContext?.effectiveTargetDate ?? globalTargetDate;
+  const hasPanelOverride = Boolean(isPanel && panelContext?.targetDateOverride);
+  const maxYear = new Date().getFullYear() + 30;
+
+  const handleDateChange = (nextIso: string) => {
+    if (!nextIso) return;
+    if (isPanel && panelContext?.onUpdatePanelTargetDate) {
+      panelContext.onUpdatePanelTargetDate(
+        nextIso === globalTargetDate ? undefined : nextIso
+      );
+    } else {
+      setTargetDate(nextIso);
+    }
+  };
+
+  if (variant === 'obsidian-compact') {
+    return (
+      <div className={`inline-flex items-center gap-1 min-w-0 ${className}`.trim()}>
+        <div className="w-[122px] max-w-full">
+          <CustomDatePicker
+            value={activeDate}
+            onChange={handleDateChange}
+            ariaLabel="Active Dasha reference date"
+            placeholder="Target date"
+            minYear={1920}
+            maxYear={maxYear}
+            tone="obsidian"
+            size="xs"
+            align="right"
+            showClear={false}
+            usePortal
+            boldTrigger
+          />
+        </div>
+        {hasPanelOverride && panelContext?.onUpdatePanelTargetDate && (
+          <button
+            type="button"
+            onClick={() => panelContext.onUpdatePanelTargetDate?.(undefined)}
+            title="Reset panel reference date to workspace default"
+            aria-label="Reset panel reference date"
+            className="inline-flex h-[26px] w-[26px] items-center justify-center rounded-lg border border-[#B8965A]/45 bg-[#B8965A]/15 text-[#E9DDC7] hover:bg-[#B8965A]/25 cursor-pointer shrink-0"
+          >
+            <X className="h-3 w-3" />
+          </button>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <div
+      className={`rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] px-3.5 py-2 flex flex-wrap items-center justify-between gap-2.5 text-xs ${className}`.trim()}
+    >
+      <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+        <span className="inline-flex items-center gap-1.5 ci-num text-[10.5px] uppercase tracking-wider text-[#716B60] font-semibold shrink-0">
+          <Calendar className="h-3.5 w-3.5 text-[#B8965A]" />
+          <span>{label}</span>
+        </span>
+        <div className="w-[164px] max-w-full">
+          <CustomDatePicker
+            value={activeDate}
+            onChange={handleDateChange}
+            ariaLabel="Analysis reference date"
+            placeholder="Select date"
+            minYear={1920}
+            maxYear={maxYear}
+            surface="elevated"
+            size="sm"
+            align="left"
+            showClear={false}
+            usePortal
+            boldTrigger
+          />
+        </div>
+        {hasPanelOverride && panelContext?.onUpdatePanelTargetDate && (
+          <button
+            type="button"
+            onClick={() => panelContext.onUpdatePanelTargetDate?.(undefined)}
+            title="Reset panel reference date to workspace default"
+            className="inline-flex min-h-[28px] items-center gap-1 rounded-full border border-[#B8965A]/45 bg-[#F1ECE3] px-2.5 py-0.5 text-[10.5px] font-bold text-[#6E5629] hover:border-[#B8965A] cursor-pointer shrink-0"
+          >
+            <span>Panel override</span>
+            <X className="h-2.5 w-2.5" />
+          </button>
+        )}
+      </div>
+
+      {rightSlot && (
+        <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#716B60] shrink-0">
+          {rightSlot}
+        </div>
       )}
     </div>
   );

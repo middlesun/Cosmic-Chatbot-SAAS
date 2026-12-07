@@ -162,7 +162,8 @@ export const FloatingPopover: React.FC<FloatingPopoverProps> = ({
       if (!target) return;
       if (
         triggerRef.current?.contains(target) ||
-        popoverRef.current?.contains(target)
+        popoverRef.current?.contains(target) ||
+        (target instanceof Element && Boolean(target.closest('[data-popover-keep-open]')))
       ) {
         return;
       }

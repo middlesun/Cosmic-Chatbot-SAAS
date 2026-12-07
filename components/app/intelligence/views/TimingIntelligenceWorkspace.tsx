@@ -52,6 +52,7 @@ import {
   CategoryQuickTabs,
   cleanRef,
   humanize,
+  InlineReferenceDateControl,
   JyotishTerm,
   normalizeEntityRef,
   PanelContextBar,
@@ -195,6 +196,12 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
     setTimeHorizonPreset,
     summary,
   } = useIntelligence();
+  const effectiveHouseFrame = panelContext?.effectiveHouseFrame ?? houseFrame;
+  const effectiveTargetDate = panelContext?.effectiveTargetDate ?? targetDate;
+  const sliceOpts = useMemo(
+    () => ({ houseFrame: effectiveHouseFrame, targetDate: effectiveTargetDate }),
+    [effectiveHouseFrame, effectiveTargetDate]
+  );
 
   const [acquiringTransits, setAcquiringTransits] = useState(false);
   const [transitFeedback, setTransitFeedback] = useState<{
@@ -234,15 +241,15 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
         activeDestId === 'configuration-activation' ||
         activeDestId === 'convergence-and-windows' ||
         activeDestId === 'temporal-windows') &&
-      !getCachedSlice('deliverability')
+      !getCachedSlice('deliverability', sliceOpts)
     ) {
-      void loadSlice('deliverability');
+      void loadSlice('deliverability', false, sliceOpts);
     }
-  }, [activeDestId, activeProfileId, getCachedSlice, loadSlice]);
+  }, [activeDestId, activeProfileId, getCachedSlice, loadSlice, sliceOpts]);
 
   const delivData = useMemo(
-    () => asRec(getCachedSlice('deliverability')?.data),
-    [getCachedSlice]
+    () => asRec(getCachedSlice('deliverability', sliceOpts)?.data),
+    [getCachedSlice, sliceOpts]
   );
 
   // Extract unified T01–T08 projections from slice data
@@ -323,7 +330,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
   const focusFilter = String(panelContext?.panelFilters?.focus || '');
   const [filterCleared, setFilterCleared] = useState(false);
 
-  const filterSyncKey = `${activeProfileId || ''}|${targetDate}|${houseFrame}|${panelContext?.panelId || ''}|${focusFilter}|${boundPlanet || ''}`;
+  const filterSyncKey = `${activeProfileId || ''}|${effectiveTargetDate}|${effectiveHouseFrame}|${panelContext?.panelId || ''}|${focusFilter}|${boundPlanet || ''}`;
   useEffect(() => {
     setFilterCleared(false);
   }, [filterSyncKey]);
@@ -688,9 +695,21 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
         />
       </div>
       <span className="ci-num text-[11px] text-[#716B60] min-w-0 leading-snug shrink-0">
-        {referenceDateIso || 'Reference Instant'} · {stackSummaryLabel}
+        {referenceDateIso || effectiveTargetDate} · {stackSummaryLabel}
       </span>
     </div>
+  );
+
+  const referenceDateBar = (
+    <InlineReferenceDateControl
+      panelContext={panelContext}
+      label="Analysis Date"
+      rightSlot={
+        <span className="ci-num text-[11px] text-[#716B60] truncate">
+          {referenceDateIso || effectiveTargetDate} · {stackSummaryLabel}
+        </span>
+      }
+    />
   );
 
   const provenanceBar = (
@@ -774,7 +793,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
   const handleAcquireLiveTransits = async () => {
     setAcquiringTransits(true);
     setTransitFeedback(null);
-    const res = await acquireTransits();
+    const res = await acquireTransits(effectiveTargetDate);
     setAcquiringTransits(false);
     setTransitFeedback({
       tone: res.ok ? 'ok' : isPreviewMode ? 'info' : 'warn',
@@ -951,6 +970,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
     return (
       <div className="ci-cq min-w-0 space-y-5">
         {quickNav}
+        {referenceDateBar}
         {provenanceBar}
         {panelContextBar}
 
@@ -1428,6 +1448,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
     return (
       <div className="ci-cq min-w-0 space-y-5">
         {quickNav}
+        {referenceDateBar}
         {provenanceBar}
         {panelContextBar}
 
@@ -1892,6 +1913,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
     return (
       <div className="ci-cq min-w-0 space-y-5">
         {quickNav}
+        {referenceDateBar}
         {provenanceBar}
         {panelContextBar}
 
@@ -2427,6 +2449,7 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
   return (
     <div className="ci-cq min-w-0 space-y-5">
       {quickNav}
+      {referenceDateBar}
       {provenanceBar}
       {panelContextBar}
 
@@ -2502,6 +2525,8 @@ export const TimingIntelligenceWorkspace: React.FC<TimingIntelligenceWorkspacePr
             />
             <AnalyticalKundliPanel
               initialLens="timing-transit"
+              houseFrame={effectiveHouseFrame}
+              targetDate={effectiveTargetDate}
               compact
               title="Active Timing & Gochar Sky Map"
               onInspectEntity={onInspectEntity}

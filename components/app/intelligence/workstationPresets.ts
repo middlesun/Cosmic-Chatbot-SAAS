@@ -15,6 +15,8 @@ export interface PanelInstanceConfig {
   presetLens?: string;
   filters?: Record<string, PanelFilterValue>;
   isEntityPinned?: boolean;
+  houseFrameOverride?: ChartIntelligenceHouseFrame;
+  targetDateOverride?: string;
 }
 
 export interface WorkstationColumn {
@@ -334,6 +336,19 @@ export function toSavedWorkspaceConfig(state: WorkstationState): SavedWorkspaceC
     if (p.customTitle?.trim()) entry.customTitle = p.customTitle.trim();
     if (p.presetLens?.trim()) entry.presetLens = p.presetLens.trim();
     if (p.isEntityPinned === true) entry.isEntityPinned = true;
+    if (
+      p.houseFrameOverride === 'whole_sign' ||
+      p.houseFrameOverride === 'sripati' ||
+      p.houseFrameOverride === 'placidus'
+    ) {
+      entry.houseFrameOverride = p.houseFrameOverride;
+    }
+    if (
+      typeof p.targetDateOverride === 'string' &&
+      /^\d{4}-\d{2}-\d{2}$/.test(p.targetDateOverride.trim())
+    ) {
+      entry.targetDateOverride = p.targetDateOverride.trim();
+    }
     if (p.filters && Object.keys(p.filters).length > 0) {
       const sortedFilters: Record<string, PanelFilterValue> = {};
       for (const fk of Object.keys(p.filters).sort()) {

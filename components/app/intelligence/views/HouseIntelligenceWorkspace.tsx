@@ -32,6 +32,7 @@ import {
   CategoryQuickTabs,
   GRAHA_SYMBOLS,
   humanize,
+  InlineHouseFrameControl,
   JyotishTerm,
   PanelContextBar,
   type AnyRec,
@@ -55,15 +56,6 @@ const HOUSE_TABS: Array<{
   { pillar: 'houses', view: 'house-overview', label: 'House Strength' },
   { pillar: 'houses', view: 'house-lord-analysis', label: 'House Lords & Frames' },
   { pillar: 'houses', view: 'house-by-house-explorer', label: 'House Explorer' },
-];
-
-const FRAME_OPTIONS: Array<{
-  id: ChartIntelligenceHouseFrame;
-  label: string;
-}> = [
-  { id: 'whole_sign', label: 'Whole-Sign (Rashi)' },
-  { id: 'sripati', label: 'Sripati (Bhava Chalit)' },
-  { id: 'placidus', label: 'KP Placidus Cusps' },
 ];
 
 const HOUSE_MEANINGS: Record<number, { sanskrit: string; theme: string }> = {
@@ -108,12 +100,17 @@ export const HouseIntelligenceWorkspace: React.FC<HouseIntelligenceWorkspaceProp
     targetDate,
     focusedHouse,
     setFocusedHouse,
-    setHouseFrame,
     comparedEntities,
     toggleComparedEntity,
     getCachedSlice,
     loadSlice,
   } = useIntelligence();
+  const effectiveHouseFrame = panelContext?.effectiveHouseFrame ?? houseFrame;
+  const effectiveTargetDate = panelContext?.effectiveTargetDate ?? targetDate;
+  const sliceOpts = useMemo(
+    () => ({ houseFrame: effectiveHouseFrame, targetDate: effectiveTargetDate }),
+    [effectiveHouseFrame, effectiveTargetDate]
+  );
 
   const isPanelScoped = Boolean(panelContext);
   const boundHouse = boundHouseFromRef(panelContext?.boundEntityRef);
@@ -162,22 +159,22 @@ export const HouseIntelligenceWorkspace: React.FC<HouseIntelligenceWorkspaceProp
 
   // Hydrate companion slices for House Lord Capacity, Planet Frame-Shifts, Aspect Load, Modifications & Domains
   useEffect(() => {
-    if (!getCachedSlice('planets')) void loadSlice('planets');
-    if (!getCachedSlice('modifications')) void loadSlice('modifications');
-    if (!getCachedSlice('domains')) void loadSlice('domains');
-    if (!getCachedSlice('structural')) void loadSlice('structural');
-  }, [getCachedSlice, loadSlice]);
+    if (!getCachedSlice('planets', sliceOpts)) void loadSlice('planets', false, sliceOpts);
+    if (!getCachedSlice('modifications', sliceOpts)) void loadSlice('modifications', false, sliceOpts);
+    if (!getCachedSlice('domains', sliceOpts)) void loadSlice('domains', false, sliceOpts);
+    if (!getCachedSlice('structural', sliceOpts)) void loadSlice('structural', false, sliceOpts);
+  }, [getCachedSlice, loadSlice, sliceOpts]);
 
-  const planetsSlice = asRec(getCachedSlice('planets')?.data);
-  const modificationsSlice = asRec(getCachedSlice('modifications')?.data);
-  const domainsSlice = asRec(getCachedSlice('domains')?.data);
-  const structuralSlice = asRec(getCachedSlice('structural')?.data);
+  const planetsSlice = asRec(getCachedSlice('planets', sliceOpts)?.data);
+  const modificationsSlice = asRec(getCachedSlice('modifications', sliceOpts)?.data);
+  const domainsSlice = asRec(getCachedSlice('domains', sliceOpts)?.data);
+  const structuralSlice = asRec(getCachedSlice('structural', sliceOpts)?.data);
 
   const [selectedHouseNum, setSelectedHouseNum] = useState<number>(
     () => resolvedTargetHouse ?? (!isPanelScoped ? focusedHouse ?? 1 : 1)
   );
 
-  const bindingSyncKey = `${activeProfileId || ''}|${targetDate}|${houseFrame}|${resolvedTargetHouse ?? ''}`;
+  const bindingSyncKey = `${activeProfileId || ''}|${effectiveTargetDate}|${effectiveHouseFrame}|${resolvedTargetHouse ?? ''}`;
   const prevSyncKeyRef = useRef<string>('');
   useEffect(() => {
     if (prevSyncKeyRef.current !== bindingSyncKey) {
@@ -456,42 +453,25 @@ export const HouseIntelligenceWorkspace: React.FC<HouseIntelligenceWorkspaceProp
     />
   );
 
-  // Interactive Frame Switcher Bar (Whole-Sign vs Sripati vs KP Placidus) using responsive ModuleTabBar
   const frameBar = (
-    <div className="rounded-2xl border border-[#DED6C8] bg-[#FDFBF7] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5 text-xs">
-      <div className="flex flex-wrap items-center gap-2.5 min-w-0 flex-1">
-        <span className="ci-num text-[10.5px] uppercase tracking-wider text-[#716B60] font-semibold shrink-0">
-          House Frame
-        </span>
-        <div className="min-w-0 max-w-full">
-          <ModuleTabBar
-            size="sm"
-            variant="oat-bar"
-            shape="pill"
-            ariaLabel="House calculation frame"
-            activeId={houseFrame}
-            onChange={(id) => setHouseFrame(id as ChartIntelligenceHouseFrame)}
-            items={FRAME_OPTIONS.map((opt) => ({
-              id: opt.id,
-              label: opt.label,
-            }))}
-          />
-        </div>
-      </div>
-
-      <div className="flex flex-wrap items-center gap-3 text-[11px] text-[#716B60] shrink-0">
-        <span>
-          <JyotishTerm term="Bhavabala">Bhavabala</JyotishTerm> &amp;{' '}
-          <JyotishTerm term="Sarvashtakavarga">SAV</JyotishTerm> frame-isolated
-        </span>
-        {(shiftedHouseCount > 0 || shiftedBodiesCount > 0) && (
-          <span className="ci-num tabular-nums font-semibold text-[#8B6D34]">
-            {Math.max(shiftedHouseCount, shiftedBodiesCount)} frame shift
-            {Math.max(shiftedHouseCount, shiftedBodiesCount) > 1 ? 's' : ''}
+    <InlineHouseFrameControl
+      panelContext={panelContext}
+      compact={Boolean(panelContext)}
+      rightSlot={
+        <div className="flex flex-wrap items-center gap-3 text-[11px] text-[#716B60]">
+          <span>
+            <JyotishTerm term="Bhavabala">Bhavabala</JyotishTerm> &amp;{' '}
+            <JyotishTerm term="Sarvashtakavarga">SAV</JyotishTerm> frame-isolated
           </span>
-        )}
-      </div>
-    </div>
+          {(shiftedHouseCount > 0 || shiftedBodiesCount > 0) && (
+            <span className="ci-num tabular-nums font-semibold text-[#8B6D34]">
+              {Math.max(shiftedHouseCount, shiftedBodiesCount)} frame shift
+              {Math.max(shiftedHouseCount, shiftedBodiesCount) > 1 ? 's' : ''}
+            </span>
+          )}
+        </div>
+      }
+    />
   );
 
   // Common 12-House AnalyticalDataGrid columns (SAV, Bhavabala, Lord + Capacity, Occupants, Aspect Load, Explorer)
@@ -690,7 +670,7 @@ export const HouseIntelligenceWorkspace: React.FC<HouseIntelligenceWorkspaceProp
             eyebrow={
               <span className="ci-num tabular-nums text-[10.5px] uppercase tracking-wider text-[#B8965A]">
                 House Explorer · H{activeHNum} · {HOUSE_MEANINGS[activeHNum]?.sanskrit} ·{' '}
-                {humanize(houseFrame)} Frame
+                {humanize(effectiveHouseFrame)} Frame
               </span>
             }
             title={
@@ -930,7 +910,7 @@ export const HouseIntelligenceWorkspace: React.FC<HouseIntelligenceWorkspaceProp
                   </p>
                 </div>
                 <div className="rounded-2xl bg-[#FAF7F2] border border-[#DED6C8] p-3">
-                  <p className="text-[#716B60]">{humanize(houseFrame)} Occupants</p>
+                  <p className="text-[#716B60]">{humanize(effectiveHouseFrame)} Occupants</p>
                   <p className="font-medium text-[#302E29] mt-0.5">
                     {asArr<string>(activeHouse.activeOccupants).join(', ') || 'Empty'}
                   </p>
@@ -1093,7 +1073,7 @@ export const HouseIntelligenceWorkspace: React.FC<HouseIntelligenceWorkspaceProp
                           if (row.d1House) openHouseExplorer(row.d1House);
                         }}
                         className={`rounded-md px-2 py-0.5 cursor-pointer ${
-                          houseFrame === 'whole_sign'
+                          effectiveHouseFrame === 'whole_sign'
                             ? 'bg-[#25221E] text-[#F4EFE6] font-extrabold'
                             : 'bg-[#EBE5DA] text-[#302E29] font-bold'
                         }`}
@@ -1109,7 +1089,7 @@ export const HouseIntelligenceWorkspace: React.FC<HouseIntelligenceWorkspaceProp
                           if (row.sripatiHouse) openHouseExplorer(row.sripatiHouse);
                         }}
                         className={`rounded-md px-2 py-0.5 cursor-pointer ${
-                          houseFrame === 'sripati'
+                          effectiveHouseFrame === 'sripati'
                             ? 'bg-[#25221E] text-[#F4EFE6] font-extrabold'
                             : row.shiftsSripati
                             ? 'bg-[#B8965A]/25 text-[#8B6D34] font-bold'
@@ -1127,7 +1107,7 @@ export const HouseIntelligenceWorkspace: React.FC<HouseIntelligenceWorkspaceProp
                           if (row.kpHouse) openHouseExplorer(row.kpHouse);
                         }}
                         className={`rounded-md px-2 py-0.5 cursor-pointer ${
-                          houseFrame === 'placidus'
+                          effectiveHouseFrame === 'placidus'
                             ? 'bg-[#25221E] text-[#F4EFE6] font-extrabold'
                             : row.shiftsKp
                             ? 'bg-[#B8965A]/25 text-[#8B6D34] font-bold'
@@ -1167,6 +1147,8 @@ export const HouseIntelligenceWorkspace: React.FC<HouseIntelligenceWorkspaceProp
     <div className="ci-cq-grid-2-asym gap-4 items-start">
       <AnalyticalKundliPanel
         initialLens="house-strength"
+        houseFrame={effectiveHouseFrame}
+        targetDate={effectiveTargetDate}
         defaultSelectedHouse={activeHNum}
         onSelectHouse={(hn) => handleSelectHouse(hn)}
         onInspectEntity={onInspectEntity}
@@ -1727,7 +1709,7 @@ export const HouseIntelligenceWorkspace: React.FC<HouseIntelligenceWorkspaceProp
         <ComparativeMatrixArchetype
           metadata={[
             { label: 'Houses', value: `${effectiveLordRows.length}/${houses.length}`, mono: true },
-            { label: 'Active Frame', value: humanize(houseFrame) },
+            { label: 'Active Frame', value: humanize(effectiveHouseFrame) },
             {
               label: 'Frame Shifts',
               value: String(Math.max(shiftedHouseCount, shiftedBodiesCount)),
@@ -1762,7 +1744,7 @@ export const HouseIntelligenceWorkspace: React.FC<HouseIntelligenceWorkspaceProp
                 House Delivery Channel Balance
               </h3>
               <p className="text-[11px] text-[#716B60]">
-                Supporting vs. constraining pathways per house under the {humanize(houseFrame)} frame
+                Supporting vs. constraining pathways per house under the {humanize(effectiveHouseFrame)} frame
               </p>
             </div>
             <button

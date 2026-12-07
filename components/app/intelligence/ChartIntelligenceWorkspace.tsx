@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { MessageSquare, X } from 'lucide-react';
+import type { VedicTabId } from '../ChartViewer';
 import BirthChartFullView from './BirthChartFullView';
 import ContextualAnalyticalInspector from './ContextualAnalyticalInspector';
 import { IntelligenceProvider, useIntelligence } from './IntelligenceContext';
@@ -10,6 +11,7 @@ import MyWorkspacesModal from './MyWorkspacesModal';
 import type { PanelInstanceConfig } from './PanelShellCard';
 import WorkstationCanvas from './WorkstationCanvas';
 import { AdaptiveSplitHeader } from './ui/AdaptiveSplitHeader';
+import type { AnalyticalViewMenuSelectionOptions } from './ui/AnalyticalViewMenuList';
 import { SlidingSegmentedControl } from './ui/SlidingSegmentedControl';
 import {
   getSlicesNeededForDynamicRole,
@@ -33,9 +35,27 @@ import {
   isEntityBindingCompatibleWithView,
   resolvePanelViewDef,
   sanitizeFiltersForViewChange,
+  supportsPanelHouseFrameOverride,
+  supportsPanelTargetDateOverride,
 } from './panelRegistry';
 
 const LAST_ROUTE_STORAGE_KEY = 'cc_ci_last_route_v1';
+
+const VALID_VEDIC_TABS: readonly VedicTabId[] = [
+  'chart',
+  'overview',
+  'vargas',
+  'planets',
+  'kp',
+  'dasha',
+  'jaimini',
+  'shadbala',
+  'lalkitab',
+];
+
+function isValidVedicTab(raw: string | null | undefined): raw is VedicTabId {
+  return Boolean(raw && (VALID_VEDIC_TABS as readonly string[]).includes(raw));
+}
 
 interface WorkspaceShellInnerProps {
   routeCategoryCandidate?: string;
@@ -186,6 +206,9 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
   const isBirthChartView =
     activeView.categoryId === 'birth-chart' || activeView.rendererViewId === 'birth-chart';
 
+  const rawTabParam = searchParams.get('tab');
+  const activeBirthChartTab: VedicTabId = isValidVedicTab(rawTabParam) ? rawTabParam : 'chart';
+
   // Trigger slice fetch for standard single-view mode (overview is served by fetchSummary; birth-chart loads chart_json directly)
   useEffect(() => {
     if (!activeProfileId || isWorkstationMode) return;
@@ -202,14 +225,41 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
     targetDate,
   ]);
 
-  // Deduplicated unique slice loader for all mounted Workstation Canvas panels
-  const neededWorkstationSlices = useMemo<ChartIntelligenceSliceKey[]>(() => {
+  // Deduplicated unique (sliceKey, houseFrame, targetDate) loader for all mounted Workstation Canvas panels
+  const neededWorkstationSliceRequests = useMemo<
+    Array<{
+      sliceKey: ChartIntelligenceSliceKey;
+      houseFrame: ChartIntelligenceHouseFrame;
+      targetDate: string;
+    }>
+  >(() => {
     if (!isWorkstationMode) return [];
-    const set = new Set<ChartIntelligenceSliceKey>();
+    const reqMap = new Map<
+      string,
+      {
+        sliceKey: ChartIntelligenceSliceKey;
+        houseFrame: ChartIntelligenceHouseFrame;
+        targetDate: string;
+      }
+    >();
+    const addReq = (
+      sliceKey: ChartIntelligenceSliceKey,
+      effFrame: ChartIntelligenceHouseFrame,
+      effDate: string
+    ) => {
+      const k = `${sliceKey}::${effFrame}::${effDate}`;
+      if (!reqMap.has(k)) {
+        reqMap.set(k, { sliceKey, houseFrame: effFrame, targetDate: effDate });
+      }
+    };
+
     for (const panel of Object.values(workstationState.panelsById)) {
+      const effFrame = panel.houseFrameOverride || houseFrame;
+      const effDate = panel.targetDateOverride || targetDate;
+
       if (panel.entityBinding?.mode === 'dynamic') {
         for (const extraSlice of getSlicesNeededForDynamicRole(panel.entityBinding.roleKey)) {
-          set.add(extraSlice);
+          addReq(extraSlice, effFrame, effDate);
         }
       }
       const resolvedView = resolvePanelViewDef(panel, effectiveLabMode);
@@ -222,19 +272,32 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
       if (resolvedView.adminOnly && !effectiveLabMode) {
         continue;
       }
-      if (resolvedView.sliceKey && resolvedView.sliceKey !== 'overview') {
-        set.add(resolvedView.sliceKey);
+      if (resolvedView.sliceKey) {
+        if (
+          resolvedView.sliceKey !== 'overview' ||
+          effFrame !== houseFrame ||
+          effDate !== targetDate
+        ) {
+          addReq(resolvedView.sliceKey, effFrame, effDate);
+        }
       }
     }
-    return Array.from(set).sort();
-  }, [effectiveLabMode, isWorkstationMode, workstationState.panelsById]);
+    return Array.from(reqMap.entries())
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([, val]) => val);
+  }, [effectiveLabMode, houseFrame, isWorkstationMode, targetDate, workstationState.panelsById]);
 
-  const neededSlicesKey = neededWorkstationSlices.join(',');
+  const neededSlicesKey = neededWorkstationSliceRequests
+    .map((r) => `${r.sliceKey}:${r.houseFrame}:${r.targetDate}`)
+    .join(',');
 
   useEffect(() => {
-    if (!activeProfileId || !isWorkstationMode || neededWorkstationSlices.length === 0) return;
-    for (const sliceKey of neededWorkstationSlices) {
-      void loadSlice(sliceKey);
+    if (!activeProfileId || !isWorkstationMode || neededWorkstationSliceRequests.length === 0) return;
+    for (const req of neededWorkstationSliceRequests) {
+      void loadSlice(req.sliceKey, false, {
+        houseFrame: req.houseFrame,
+        targetDate: req.targetDate,
+      });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeProfileId, houseFrame, isLabMode, isWorkstationMode, loadSlice, neededSlicesKey, targetDate]);
@@ -282,6 +345,12 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
               linkMode: keepBinding ? existing.linkMode : 'synced',
               isEntityPinned: keepBinding ? existing.isEntityPinned : undefined,
               filters: nextFilters,
+              houseFrameOverride: supportsPanelHouseFrameOverride(resolved.view.sliceKey)
+                ? existing.houseFrameOverride
+                : undefined,
+              targetDateOverride: supportsPanelTargetDateOverride(resolved.view.sliceKey)
+                ? existing.targetDateOverride
+                : undefined,
             },
           },
         };
@@ -291,11 +360,30 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
   );
 
   const handleNavigateCategory = useCallback(
-    (nextCategory: ChartIntelligenceCategoryId, nextView: ChartIntelligenceViewId) => {
+    (
+      nextCategory: ChartIntelligenceCategoryId,
+      nextView: ChartIntelligenceViewId,
+      options?: AnalyticalViewMenuSelectionOptions
+    ) => {
       const resolved = resolvePillarAndView(nextCategory, nextView, effectiveLabMode);
+      if (resolved.pillar.id === 'birth-chart' && options?.vedicTab) {
+        navigate(`/app/intelligence/${resolved.pillar.id}/${resolved.view.id}?tab=${options.vedicTab}`);
+        return;
+      }
       navigate(`/app/intelligence/${resolved.pillar.id}/${resolved.view.id}`);
     },
     [effectiveLabMode, navigate]
+  );
+
+  const handleSingleViewVedicTabChange = useCallback(
+    (nextTab: VedicTabId) => {
+      if (!isBirthChartView || isWorkstationMode) return;
+      if (searchParams.get('tab') === nextTab) return;
+      const next = new URLSearchParams(searchParams);
+      next.set('tab', nextTab);
+      setSearchParams(next, { replace: true });
+    },
+    [isBirthChartView, isWorkstationMode, searchParams, setSearchParams]
   );
 
   const handleCrossNavigate = useCallback(
@@ -433,6 +521,11 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
         nextView: ChartIntelligenceViewId
       ) => handleNavigatePanelView(panel.id, nextPillar, nextView);
 
+      const effFrame: ChartIntelligenceHouseFrame = panel.houseFrameOverride || houseFrame;
+      const effDate: string = panel.targetDateOverride || targetDate;
+      const sliceOpts = { houseFrame: effFrame, targetDate: effDate };
+      const getPanelSlice = (sk: ChartIntelligenceSliceKey) => getCachedSlice(sk, sliceOpts);
+
       let boundEntityRef: string | null = null;
       let boundEntityLabel: string | undefined;
       let boundEntityDetail: string | undefined;
@@ -445,7 +538,7 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
         const resolvedEntity = resolveDynamicEntity(
           panel.entityBinding.roleKey,
           summary,
-          getCachedSlice
+          getPanelSlice
         );
         if (resolvedEntity && resolvedEntity.entityRef !== 'planet:Lagnesh') {
           boundEntityRef = resolvedEntity.entityRef;
@@ -463,6 +556,38 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
         isEntityPinned: Boolean(panel.isEntityPinned && boundEntityRef),
         panelFilters: panel.filters,
         presetLens: panel.presetLens,
+        houseFrameOverride: panel.houseFrameOverride,
+        targetDateOverride: panel.targetDateOverride,
+        effectiveHouseFrame: effFrame,
+        effectiveTargetDate: effDate,
+        onUpdatePanelHouseFrame: (nextFrame?: ChartIntelligenceHouseFrame) => {
+          updateWorkstationState((prev) => {
+            const cur = prev.panelsById[panel.id];
+            if (!cur) return prev;
+            const cleaned = nextFrame === houseFrame ? undefined : nextFrame;
+            return {
+              ...prev,
+              panelsById: {
+                ...prev.panelsById,
+                [panel.id]: { ...cur, houseFrameOverride: cleaned },
+              },
+            };
+          });
+        },
+        onUpdatePanelTargetDate: (nextDateIso?: string) => {
+          updateWorkstationState((prev) => {
+            const cur = prev.panelsById[panel.id];
+            if (!cur) return prev;
+            const cleaned = nextDateIso === targetDate ? undefined : nextDateIso;
+            return {
+              ...prev,
+              panelsById: {
+                ...prev.panelsById,
+                [panel.id]: { ...cur, targetDateOverride: cleaned },
+              },
+            };
+          });
+        },
         onClearPanelFilters: () => {
           updateWorkstationState((prev) => {
             const cur = prev.panelsById[panel.id];
@@ -498,11 +623,32 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
         resolvedView.categoryId === 'birth-chart' ||
         resolvedView.rendererViewId === 'birth-chart'
       ) {
+        const panelVedicTab =
+          typeof panel.filters?.vedicTab === 'string' && isValidVedicTab(panel.filters.vedicTab)
+            ? panel.filters.vedicTab
+            : 'chart';
         return (
           <BirthChartFullView
-            initialVedicTab="chart"
+            initialVedicTab={panelVedicTab}
             compactHeader
             hostContext="panel"
+            onVedicTabChange={(nextTab) => {
+              updateWorkstationState((prev) => {
+                const cur = prev.panelsById[panel.id];
+                if (!cur) return prev;
+                if (cur.filters?.vedicTab === nextTab) return prev;
+                return {
+                  ...prev,
+                  panelsById: {
+                    ...prev.panelsById,
+                    [panel.id]: {
+                      ...cur,
+                      filters: { ...(cur.filters || {}), vedicTab: nextTab },
+                    },
+                  },
+                };
+              });
+            }}
             onNavigateIntelligence={(pillar, view, opts) => {
               handleNavigatePanelView(panel.id, pillar, view);
               focusPanelTemporarily(panel.id);
@@ -521,7 +667,7 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
             data={{}}
             epistemic={null}
             bridge={activeBridge}
-            houseFrame={houseFrame}
+            houseFrame={effFrame}
             isLabMode={false}
             panelContext={panelContext}
             onInspectEntity={openInspector}
@@ -531,8 +677,51 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
       }
 
       const sliceKey = resolvedView.sliceKey || 'planets';
+      const hasOverviewOverride = effFrame !== houseFrame || effDate !== targetDate;
 
       if (sliceKey === 'overview') {
+        if (hasOverviewOverride) {
+          const overriddenOverview = getCachedSlice('overview', sliceOpts);
+          const overriddenErr = getSliceError('overview', sliceOpts);
+          if (!overriddenOverview) {
+            if (overriddenErr) {
+              return (
+                <div className="rounded-2xl border border-[#A65349]/25 bg-[#FAF7F2] p-4 space-y-2">
+                  <p className="text-xs font-medium text-[#A65349]">{overriddenErr}</p>
+                  <button
+                    type="button"
+                    onClick={() => void retrySlice('overview', sliceOpts)}
+                    className="rounded-lg border border-[#DED6C8] bg-[#FDFBF7] px-2.5 py-1 text-[11px] font-semibold text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
+                  >
+                    Retry Panel
+                  </button>
+                </div>
+              );
+            }
+            return (
+              <div className="space-y-3 py-4">
+                <div className="h-24 animate-pulse rounded-2xl bg-[#EBE5DA]/80" />
+                <div className="h-16 animate-pulse rounded-2xl bg-[#EBE5DA]/60" />
+              </div>
+            );
+          }
+          return (
+            <IntelligenceViewRenderer
+              viewId={resolvedView.rendererViewId}
+              destination={resolvedView}
+              sliceKey="overview"
+              data={overriddenOverview.data}
+              epistemic={overriddenOverview.epistemic}
+              bridge={activeBridge}
+              houseFrame={effFrame}
+              isLabMode={effectiveLabMode}
+              panelContext={panelContext}
+              onInspectEntity={openInspector}
+              onNavigateView={onPanelNavigate}
+            />
+          );
+        }
+
         if (!hasMatchingOverview || !summary) {
           return (
             <div className="space-y-3 py-4">
@@ -549,7 +738,7 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
             data={summary.overview}
             epistemic={null}
             bridge={activeBridge}
-            houseFrame={houseFrame}
+            houseFrame={effFrame}
             isLabMode={effectiveLabMode}
             panelContext={panelContext}
             onInspectEntity={openInspector}
@@ -558,8 +747,8 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
         );
       }
 
-      const panelSlice = getCachedSlice(sliceKey);
-      const panelError = getSliceError(sliceKey);
+      const panelSlice = getCachedSlice(sliceKey, sliceOpts);
+      const panelError = getSliceError(sliceKey, sliceOpts);
 
       if (!panelSlice) {
         if (panelError) {
@@ -568,7 +757,7 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
               <p className="text-xs font-medium text-[#A65349]">{panelError}</p>
               <button
                 type="button"
-                onClick={() => void retrySlice(sliceKey)}
+                onClick={() => void retrySlice(sliceKey, sliceOpts)}
                 className="rounded-lg border border-[#DED6C8] bg-[#FDFBF7] px-2.5 py-1 text-[11px] font-semibold text-[#3D3830] hover:border-[#B8965A] cursor-pointer"
               >
                 Retry Panel
@@ -592,7 +781,7 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
           data={panelSlice.data}
           epistemic={panelSlice.epistemic}
           bridge={activeBridge}
-          houseFrame={houseFrame}
+          houseFrame={effFrame}
           isLabMode={effectiveLabMode}
           panelContext={panelContext}
           onInspectEntity={openInspector}
@@ -603,6 +792,7 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
     [
       activeBridge,
       effectiveLabMode,
+      focusPanelTemporarily,
       getCachedSlice,
       getSliceError,
       handleNavigatePanelView,
@@ -611,6 +801,7 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
       openInspector,
       retrySlice,
       summary,
+      targetDate,
       updateWorkstationState,
     ]
   );
@@ -628,6 +819,7 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
       <IntelligenceHeaderBar
         activePillarId={activePillar.id}
         activeViewId={activeView.id}
+        activeVedicTab={isBirthChartView ? activeBirthChartTab : undefined}
         onNavigate={handleNavigateCategory}
         onOpenBirthChart={() => setBirthChartModalOpen(true)}
       />
@@ -643,19 +835,25 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
             <AdaptiveSplitHeader
               align="end"
               className="border-b border-[#3D3830]/12 pb-3"
-              eyebrow={`${getPillarLabel(activePillar, effectiveLabMode)} / ${getViewLabel(
-                activeView,
-                effectiveLabMode
-              )}`}
+              eyebrow={
+                isBirthChartView
+                  ? undefined
+                  : `${getPillarLabel(activePillar, effectiveLabMode)} / ${getViewLabel(
+                      activeView,
+                      effectiveLabMode
+                    )}`
+              }
               title={
                 <h1 className="ci-serif-display text-[25px] sm:text-[30px] font-semibold tracking-tight text-[#3D3830] leading-tight [text-wrap:balance]">
                   {getViewTitle(activeView, effectiveLabMode)}
                 </h1>
               }
               subtitle={
-                <p className="text-[12.5px] text-[#5C5449] leading-snug max-w-3xl">
-                  {getViewPlainEnglish(activeView, effectiveLabMode)}
-                </p>
+                isBirthChartView ? undefined : (
+                  <p className="text-[12.5px] text-[#5C5449] leading-snug max-w-3xl">
+                    {getViewPlainEnglish(activeView, effectiveLabMode)}
+                  </p>
+                )
               }
               actions={
                 <>
@@ -781,6 +979,8 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
               bridge={activeBridge}
               houseFrame={houseFrame}
               isLabMode={effectiveLabMode}
+              initialVedicTab={isBirthChartView ? activeBirthChartTab : undefined}
+              onVedicTabChange={isBirthChartView ? handleSingleViewVedicTabChange : undefined}
               onInspectEntity={openInspector}
               onNavigateView={handleNavigateView}
             />

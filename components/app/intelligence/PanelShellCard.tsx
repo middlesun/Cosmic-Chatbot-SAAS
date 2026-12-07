@@ -12,6 +12,8 @@ import {
   Unlink,
   X,
 } from 'lucide-react';
+import CustomDatePicker from '../CustomDatePicker';
+import type { VedicTabId } from '../ChartViewer';
 import Tooltip from '../Tooltip';
 import {
   DYNAMIC_ROLE_LABELS,
@@ -19,14 +21,21 @@ import {
   type DynamicEntityRole,
 } from './dynamicEntityResolver';
 import { useIntelligence } from './IntelligenceContext';
-import { getViewLabel, getViewTitle } from './intelligenceTypes';
+import {
+  getViewLabel,
+  getViewTitle,
+  type ChartIntelligenceHouseFrame,
+} from './intelligenceTypes';
 import {
   isEntityBindingCompatibleWithView,
   resolvePanelViewDef,
   sanitizeFiltersForViewChange,
+  supportsPanelHouseFrameOverride,
+  supportsPanelTargetDateOverride,
 } from './panelRegistry';
 import { AnalyticalViewMenuList, CATEGORY_ICONS } from './ui/AnalyticalViewMenuList';
 import { FloatingPopover } from './ui/FloatingPopover';
+import { INLINE_HOUSE_FRAME_OPTIONS } from './views/sharedHelpers';
 import type { PanelInstanceConfig } from './workstationPresets';
 
 export type { PanelInstanceConfig };
@@ -119,13 +128,25 @@ const PanelShellCard: React.FC<PanelShellCardProps> = ({
   isFocused = false,
   children,
 }) => {
-  const { summary, getCachedSlice, openInspector, isLabMode } = useIntelligence();
+  const { summary, houseFrame, targetDate, getCachedSlice, openInspector, isLabMode } =
+    useIntelligence();
   const [menuOpen, setMenuOpen] = useState(false);
   const [entityPickerOpen, setEntityPickerOpen] = useState(false);
 
   const resolvedView = useMemo(
     () => resolvePanelViewDef(panel, isLabMode),
     [isLabMode, panel]
+  );
+  const frameOverrideSupported = supportsPanelHouseFrameOverride(resolvedView.sliceKey);
+  const dateOverrideSupported = supportsPanelTargetDateOverride(resolvedView.sliceKey);
+  const activeHouseFrameOverride = frameOverrideSupported ? panel.houseFrameOverride : undefined;
+  const activeTargetDateOverride = dateOverrideSupported ? panel.targetDateOverride : undefined;
+  const panelSliceOpts = useMemo(
+    () => ({
+      houseFrame: activeHouseFrameOverride || houseFrame,
+      targetDate: activeTargetDateOverride || targetDate,
+    }),
+    [activeHouseFrameOverride, activeTargetDateOverride, houseFrame, targetDate]
   );
   const displayTitle =
     panel.customTitle?.trim() ||
@@ -143,7 +164,9 @@ const PanelShellCard: React.FC<PanelShellCardProps> = ({
       };
     }
     if (panel.entityBinding.mode === 'dynamic') {
-      const res = resolveDynamicEntity(panel.entityBinding.roleKey, summary, getCachedSlice);
+      const res = resolveDynamicEntity(panel.entityBinding.roleKey, summary, (sk) =>
+        getCachedSlice(sk, panelSliceOpts)
+      );
       if (res) {
         return {
           entityRef: res.entityRef,
@@ -160,7 +183,7 @@ const PanelShellCard: React.FC<PanelShellCardProps> = ({
       };
     }
     return null;
-  }, [panel.entityBinding, summary, getCachedSlice]);
+  }, [panel.entityBinding, summary, getCachedSlice, panelSliceOpts]);
 
   const filterSummary = useMemo(() => {
     if (!panel.filters) return null;
@@ -235,16 +258,26 @@ const PanelShellCard: React.FC<PanelShellCardProps> = ({
             <AnalyticalViewMenuList
               activePillarId={resolvedView.categoryId}
               activeViewId={resolvedView.id}
+              activeVedicTab={
+                resolvedView.categoryId === 'birth-chart' &&
+                typeof panel.filters?.vedicTab === 'string'
+                  ? (panel.filters.vedicTab as VedicTabId)
+                  : undefined
+              }
               isLabMode={isLabMode}
               isOpen={menuOpen}
-              onSelectView={(_pillarId, viewId) => {
+              onSelectView={(_pillarId, viewId, options) => {
                 const nextDef = resolvePanelViewDef({ panelTypeId: viewId }, isLabMode);
                 const keepBinding = isEntityBindingCompatibleWithView(panel.entityBinding, nextDef);
-                const nextFilters = sanitizeFiltersForViewChange(
+                const sanitizedFilters = sanitizeFiltersForViewChange(
                   panel.filters,
                   resolvedView.categoryId,
                   nextDef
                 );
+                const nextFilters =
+                  nextDef.categoryId === 'birth-chart' && options?.vedicTab
+                    ? { ...(sanitizedFilters || {}), vedicTab: options.vedicTab }
+                    : sanitizedFilters;
                 onUpdatePanel({
                   ...panel,
                   panelTypeId: viewId,
@@ -254,6 +287,12 @@ const PanelShellCard: React.FC<PanelShellCardProps> = ({
                   linkMode: keepBinding ? panel.linkMode : 'synced',
                   isEntityPinned: keepBinding ? panel.isEntityPinned : undefined,
                   filters: nextFilters,
+                  houseFrameOverride: supportsPanelHouseFrameOverride(nextDef.sliceKey)
+                    ? panel.houseFrameOverride
+                    : undefined,
+                  targetDateOverride: supportsPanelTargetDateOverride(nextDef.sliceKey)
+                    ? panel.targetDateOverride
+                    : undefined,
                 });
                 setMenuOpen(false);
               }}
@@ -306,19 +345,59 @@ const PanelShellCard: React.FC<PanelShellCardProps> = ({
               · {filterSummary}
             </span>
           )}
+
+          {activeHouseFrameOverride && (
+            <span className="inline-flex items-center gap-1 rounded-lg border border-[#B8965A]/45 bg-[#B8965A]/12 pl-2 pr-1 py-0.5 ci-num text-[10.5px] font-bold text-[#7A5E21] shrink-0">
+              <span>
+                {INLINE_HOUSE_FRAME_OPTIONS.find((f) => f.id === activeHouseFrameOverride)?.label ||
+                  activeHouseFrameOverride}
+              </span>
+              <button
+                type="button"
+                onClick={() => onUpdatePanel({ ...panel, houseFrameOverride: undefined })}
+                aria-label="Reset panel house frame to workspace default"
+                title="Reset to workspace default frame"
+                className="inline-flex h-4 w-4 items-center justify-center rounded hover:bg-[#B8965A]/25 text-[#7A5E21] cursor-pointer"
+              >
+                <X className="h-2.5 w-2.5" />
+              </button>
+            </span>
+          )}
+
+          {activeTargetDateOverride && (
+            <span className="inline-flex items-center gap-1 rounded-lg border border-[#B8965A]/45 bg-[#B8965A]/12 pl-2 pr-1 py-0.5 ci-num tabular-nums text-[10.5px] font-bold text-[#7A5E21] shrink-0">
+              <span>{activeTargetDateOverride}</span>
+              <button
+                type="button"
+                onClick={() => onUpdatePanel({ ...panel, targetDateOverride: undefined })}
+                aria-label="Reset panel reference date to workspace default"
+                title="Reset to workspace default date"
+                className="inline-flex h-4 w-4 items-center justify-center rounded hover:bg-[#B8965A]/25 text-[#7A5E21] cursor-pointer"
+              >
+                <X className="h-2.5 w-2.5" />
+              </button>
+            </span>
+          )}
         </div>
 
         {/* Panel Action Controls */}
         <div className="flex items-center gap-1 shrink-0 ml-auto">
-          {/* Dynamic / Fixed Entity Binding Picker via Portaled FloatingPopover */}
+          {/* Dynamic / Fixed Entity Binding & Override Picker via Portaled FloatingPopover */}
           <FloatingPopover
             isOpen={entityPickerOpen}
             onClose={() => setEntityPickerOpen(false)}
             align="right"
-            width="w-64"
-            ariaLabel="Configure entity binding"
+            width="w-72"
+            ariaLabel="Configure panel focus and overrides"
             trigger={
-              <Tooltip content="Configure dynamic or fixed entity binding" placement="bottom">
+              <Tooltip
+                content={
+                  frameOverrideSupported || dateOverrideSupported
+                    ? 'Configure entity binding, house frame, or date overrides'
+                    : 'Configure dynamic or fixed entity binding'
+                }
+                placement="bottom"
+              >
                 <button
                   type="button"
                   onClick={() => {
@@ -326,9 +405,11 @@ const PanelShellCard: React.FC<PanelShellCardProps> = ({
                     setMenuOpen(false);
                   }}
                   aria-expanded={entityPickerOpen}
-                  aria-label="Configure entity binding"
+                  aria-label="Configure panel focus and overrides"
                   className={`inline-flex h-7 w-7 items-center justify-center rounded-lg border transition-[border-color,background-color,color] duration-150 motion-reduce:transition-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] ${
-                    panel.entityBinding.mode === 'dynamic'
+                    activeHouseFrameOverride || activeTargetDateOverride
+                      ? 'border-[#B8965A] bg-[#B8965A]/20 text-[#7A5E21]'
+                      : panel.entityBinding.mode === 'dynamic'
                       ? 'border-[#B8965A]/60 bg-[#B8965A]/15 text-[#7A5E21]'
                       : panel.entityBinding.mode === 'fixed'
                       ? 'border-[#25221E]/35 bg-[#25221E]/10 text-[#3D3830]'
@@ -340,7 +421,106 @@ const PanelShellCard: React.FC<PanelShellCardProps> = ({
               </Tooltip>
             }
           >
-            <div className="max-h-80 overflow-y-auto p-2 space-y-2">
+            <div className="max-h-96 overflow-y-auto p-2 space-y-2">
+              {(frameOverrideSupported || dateOverrideSupported) && (
+                <div className="space-y-2 pb-2 border-b border-[#DED6C8]/80">
+                  {frameOverrideSupported && (
+                    <div className="space-y-1">
+                      <p className="px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#8B8275]">
+                        Panel House Frame
+                      </p>
+                      <div className="grid grid-cols-2 gap-1 px-1">
+                        <button
+                          type="button"
+                          data-popover-keep-open="true"
+                          onClick={() =>
+                            onUpdatePanel({
+                              ...panel,
+                              houseFrameOverride: undefined,
+                            })
+                          }
+                          className={`rounded-lg px-2 py-1 text-left text-[10.5px] cursor-pointer ${
+                            !activeHouseFrameOverride
+                              ? 'bg-[#25221E] font-extrabold text-[#F4EFE6]'
+                              : 'border border-[#DED6C8] bg-[#FAF7F2] font-semibold text-[#5C5449] hover:border-[#B8965A]'
+                          }`}
+                        >
+                          Synced Default
+                        </button>
+                        {INLINE_HOUSE_FRAME_OPTIONS.map((opt) => {
+                          const active = activeHouseFrameOverride === opt.id;
+                          return (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              data-popover-keep-open="true"
+                              onClick={() =>
+                                onUpdatePanel({
+                                  ...panel,
+                                  houseFrameOverride: opt.id as ChartIntelligenceHouseFrame,
+                                })
+                              }
+                              className={`rounded-lg px-2 py-1 text-left text-[10.5px] truncate cursor-pointer ${
+                                active
+                                  ? 'bg-[#B8965A] font-extrabold text-[#25221E]'
+                                  : 'border border-[#DED6C8] bg-[#FAF7F2] font-semibold text-[#5C5449] hover:border-[#B8965A]'
+                              }`}
+                            >
+                              {opt.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {dateOverrideSupported && (
+                    <div className="space-y-1.5" data-popover-keep-open="true">
+                      <div className="flex items-center justify-between gap-2 px-2">
+                        <p className="py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#8B8275]">
+                          Panel Reference Date
+                        </p>
+                        {activeTargetDateOverride && (
+                          <button
+                            type="button"
+                            data-popover-keep-open="true"
+                            onClick={() =>
+                              onUpdatePanel({
+                                ...panel,
+                                targetDateOverride: undefined,
+                              })
+                            }
+                            className="text-[10px] font-bold text-[#8B6D34] hover:text-[#3D3830] cursor-pointer"
+                          >
+                            Reset to Synced
+                          </button>
+                        )}
+                      </div>
+                      <div className="px-1 flex items-center gap-1.5">
+                        <CustomDatePicker
+                          value={activeTargetDateOverride || targetDate}
+                          onChange={(val) =>
+                            onUpdatePanel({
+                              ...panel,
+                              targetDateOverride: val,
+                            })
+                          }
+                          usePortal
+                          size="xs"
+                          align="right"
+                          ariaLabel="Panel reference date override"
+                        />
+                        {!activeTargetDateOverride && (
+                          <span className="text-[10px] font-semibold text-[#8B8275]">
+                            Synced
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
               <button
                 type="button"
                 onClick={() => {

@@ -24,6 +24,7 @@ import {
   NCI_DIMENSION_LABELS as NCI_LABELS,
   PHI_DIMENSION_LABELS as PHI_LABELS,
 } from './canonicalAxes';
+import PlanetaryVisualAsset, { normalizePlanetaryBody } from './PlanetaryVisualAsset';
 import {
   capitalizeSentence,
   formatConventionBinding,
@@ -888,45 +889,60 @@ const ContextualAnalyticalInspector: React.FC<ContextualAnalyticalInspectorProps
         </div>
 
         {/* Observatory Warm Obsidian Header (Level 1 Anchor) */}
-        <div className="flex items-start justify-between gap-3 bg-gradient-to-br from-[#25221E] to-[#2F2B26] ci-cq-inspector-header-pad text-[#F4EFE6]">
-          <div className="min-w-0 flex-1 space-y-1">
-            <p className="font-sans tabular-nums text-[10px] font-semibold uppercase tracking-wider text-[#B8965A] truncate">
-              {formatEntityRefHeading(activeRef, isLabMode)}
-            </p>
-            <h2 className="ci-display text-xl font-semibold tracking-tight text-[#F4EFE6] leading-snug">
-              {data?.target.label || (loading ? 'Loading Telemetry...' : shortName)}
-            </h2>
-            {data?.target.subtitle && (
-              <p className="text-[11px] text-[#F4EFE6]/75 leading-relaxed">
-                {humanizeCopyText(data.target.subtitle, isLabMode)}
-              </p>
-            )}
-          </div>
-
-          <div className="flex items-center gap-1.5 shrink-0">
-            <button
-              type="button"
-              onClick={() => setMobileExpanded((prev) => !prev)}
-              aria-label={mobileExpanded ? 'Collapse sheet height' : 'Expand full height'}
-              className="md:hidden inline-flex h-[44px] w-[44px] items-center justify-center rounded-xl border border-white/15 bg-white/5 text-[#F4EFE6]/80 hover:text-[#F4EFE6] cursor-pointer"
-            >
-              {mobileExpanded ? (
-                <Minimize2 className="h-4 w-4" />
-              ) : (
-                <Maximize2 className="h-4 w-4" />
+        {(() => {
+          const activePlanetBody =
+            activeRef && activeRef.toLowerCase().startsWith('planet:')
+              ? normalizePlanetaryBody(activeRef)
+              : null;
+          return (
+            <div className="relative overflow-hidden flex items-start justify-between gap-3 bg-gradient-to-br from-[#25221E] to-[#2F2B26] ci-cq-inspector-header-pad text-[#F4EFE6] shrink-0">
+              {activePlanetBody && (
+                <PlanetaryVisualAsset
+                  planetName={activePlanetBody}
+                  variant="backdrop"
+                />
               )}
-            </button>
 
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Close contextual analytical inspector"
-              className="inline-flex h-[44px] w-[44px] md:h-9 md:w-9 items-center justify-center rounded-xl border border-white/15 bg-white/5 text-[#F4EFE6]/80 hover:border-[#B8965A] hover:text-[#F4EFE6] transition-colors cursor-pointer"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          </div>
-        </div>
+              <div className="relative z-10 min-w-0 flex-1 space-y-1">
+                <p className="font-sans tabular-nums text-[10px] font-semibold uppercase tracking-wider text-[#B8965A] truncate">
+                  {formatEntityRefHeading(activeRef, isLabMode)}
+                </p>
+                <h2 className="ci-display text-xl font-semibold tracking-tight text-[#F4EFE6] leading-snug">
+                  {data?.target.label || (loading ? 'Loading Telemetry...' : shortName)}
+                </h2>
+                {data?.target.subtitle && (
+                  <p className="text-[11px] text-[#F4EFE6]/75 leading-relaxed">
+                    {humanizeCopyText(data.target.subtitle, isLabMode)}
+                  </p>
+                )}
+              </div>
+
+              <div className="relative z-10 flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setMobileExpanded((prev) => !prev)}
+                  aria-label={mobileExpanded ? 'Collapse sheet height' : 'Expand full height'}
+                  className="md:hidden inline-flex h-[44px] w-[44px] items-center justify-center rounded-xl border border-white/15 bg-white/5 text-[#F4EFE6]/80 hover:text-[#F4EFE6] cursor-pointer"
+                >
+                  {mobileExpanded ? (
+                    <Minimize2 className="h-4 w-4" />
+                  ) : (
+                    <Maximize2 className="h-4 w-4" />
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={onClose}
+                  aria-label="Close contextual analytical inspector"
+                  className="inline-flex h-[44px] w-[44px] md:h-9 md:w-9 items-center justify-center rounded-xl border border-white/15 bg-white/5 text-[#F4EFE6]/80 hover:border-[#B8965A] hover:text-[#F4EFE6] transition-colors cursor-pointer"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+          );
+        })()}
 
         {/* TIER 1: Responsive 2×2 Telemetry Snapshot */}
         <div className="ci-cq-inspector-kpi border-b border-[#DED6C8] bg-[#FDFBF7] shrink-0">

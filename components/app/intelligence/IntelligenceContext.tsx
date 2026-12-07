@@ -80,6 +80,11 @@ export interface WorkspaceMutationResult {
 
 export type WorkspacesModalInitialTab = 'saved' | 'presets' | 'save-as';
 
+export interface SliceQueryOptions {
+  houseFrame?: ChartIntelligenceHouseFrame;
+  targetDate?: string;
+}
+
 function readInitialWorkstationState(): WorkstationState {
   if (typeof window === 'undefined') return DEFAULT_WORKSTATION_STATE;
   try {
@@ -143,13 +148,26 @@ interface IntelligenceContextValue {
   error: string | null;
   profilesError: string | null;
   summaryError: string | null;
-  getSliceError: (sliceKey: ChartIntelligenceSliceKey) => string | null;
+  getSliceError: (
+    sliceKey: ChartIntelligenceSliceKey,
+    options?: SliceQueryOptions
+  ) => string | null;
   summary: IntelligenceSummaryResponse | null;
-  getCachedSlice: (sliceKey: ChartIntelligenceSliceKey) => IntelligenceSliceResponse | null;
-  loadSlice: (sliceKey: ChartIntelligenceSliceKey, force?: boolean) => Promise<void>;
+  getCachedSlice: (
+    sliceKey: ChartIntelligenceSliceKey,
+    options?: SliceQueryOptions
+  ) => IntelligenceSliceResponse | null;
+  loadSlice: (
+    sliceKey: ChartIntelligenceSliceKey,
+    force?: boolean,
+    options?: SliceQueryOptions
+  ) => Promise<void>;
   retryProfiles: () => Promise<void>;
   retrySummary: () => Promise<void>;
-  retrySlice: (sliceKey: ChartIntelligenceSliceKey) => Promise<void>;
+  retrySlice: (
+    sliceKey: ChartIntelligenceSliceKey,
+    options?: SliceQueryOptions
+  ) => Promise<void>;
   refreshSnapshot: () => Promise<void>;
   activeInspectorRef: string | null;
   inspectorOpen: boolean;
@@ -159,7 +177,7 @@ interface IntelligenceContextValue {
   openInspector: (entityRef: string) => void;
   closeInspector: () => void;
   runLabProviderDiff: () => Promise<LabProviderDiffReportClient | null>;
-  acquireTransits: () => Promise<{
+  acquireTransits: (targetDateOverride?: string) => Promise<{
     ok: boolean;
     ephemerisStatus?: string;
     message?: string;
@@ -989,7 +1007,29 @@ export const IntelligenceProvider: React.FC<{
     const currentProfile = profilesRef.current.find((p) => p.id === activeProfileId);
 
     if (isPreviewMode && currentProfile) {
-      setSummary(getPreviewSummary(currentProfile, targetDate, houseFrame));
+      const previewSummary = getPreviewSummary(currentProfile, targetDate, houseFrame);
+      setSummary(previewSummary);
+      const overviewKey = `${activeProfileId}:overview:${targetDate}:${houseFrame}:${isLabMode}`;
+      sliceCacheRef.current.set(overviewKey, {
+        profileId: activeProfileId,
+        sliceKey: 'overview',
+        houseFrame,
+        targetDateIso: targetDate,
+        laboratoryActive: previewSummary.laboratoryActive,
+        cache: previewSummary.cache,
+        epistemic: {
+          epistemicCategory: 'classical',
+          epistemicLabel: 'Analytical Synthesis',
+          measurementState: 'measured',
+          trustCeiling: 'usable',
+          empiricalStatus: 'not_validated',
+          compositeAuthorized: false,
+          conventionTags: [],
+          caveats: [],
+        },
+        data: previewSummary.overview,
+      });
+      setCacheVersion((v) => v + 1);
       setSummaryError(null);
       return;
     }
@@ -1015,7 +1055,31 @@ export const IntelligenceProvider: React.FC<{
         if (!res.ok) {
           setSummaryError(json.error || `Unable to load analytical summary (${res.status}).`);
         } else {
-          setSummary(json as IntelligenceSummaryResponse);
+          const summaryPayload = json as IntelligenceSummaryResponse;
+          setSummary(summaryPayload);
+          if (summaryPayload?.overview) {
+            const overviewKey = `${activeProfileId}:overview:${targetDate}:${houseFrame}:${isLabMode}`;
+            sliceCacheRef.current.set(overviewKey, {
+              profileId: activeProfileId,
+              sliceKey: 'overview',
+              houseFrame,
+              targetDateIso: targetDate,
+              laboratoryActive: summaryPayload.laboratoryActive,
+              cache: summaryPayload.cache,
+              epistemic: {
+                epistemicCategory: 'classical',
+                epistemicLabel: 'Analytical Synthesis',
+                measurementState: 'measured',
+                trustCeiling: 'usable',
+                empiricalStatus: 'not_validated',
+                compositeAuthorized: false,
+                conventionTags: [],
+                caveats: [],
+              },
+              data: summaryPayload.overview,
+            });
+            setCacheVersion((v) => v + 1);
+          }
           setSummaryError(null);
         }
       } catch {
@@ -1036,15 +1100,21 @@ export const IntelligenceProvider: React.FC<{
   }, [fetchSummary]);
 
   const makeCacheKey = useCallback(
-    (sliceKey: ChartIntelligenceSliceKey) =>
-      `${activeProfileId}:${sliceKey}:${targetDate}:${houseFrame}:${isLabMode}`,
+    (sliceKey: ChartIntelligenceSliceKey, options?: SliceQueryOptions) => {
+      const effDate = options?.targetDate || targetDate;
+      const effFrame = options?.houseFrame || houseFrame;
+      return `${activeProfileId}:${sliceKey}:${effDate}:${effFrame}:${isLabMode}`;
+    },
     [activeProfileId, houseFrame, isLabMode, targetDate]
   );
 
   const getCachedSlice = useCallback(
-    (sliceKey: ChartIntelligenceSliceKey): IntelligenceSliceResponse | null => {
+    (
+      sliceKey: ChartIntelligenceSliceKey,
+      options?: SliceQueryOptions
+    ): IntelligenceSliceResponse | null => {
       if (!activeProfileId) return null;
-      const key = makeCacheKey(sliceKey);
+      const key = makeCacheKey(sliceKey, options);
       return sliceCacheRef.current.get(key) ?? null;
     },
     // cacheVersion ensures consumers re-read cleanly on cache updates
@@ -1053,18 +1123,27 @@ export const IntelligenceProvider: React.FC<{
   );
 
   const getSliceError = useCallback(
-    (sliceKey: ChartIntelligenceSliceKey): string | null => {
+    (
+      sliceKey: ChartIntelligenceSliceKey,
+      options?: SliceQueryOptions
+    ): string | null => {
       if (!activeProfileId) return null;
-      const key = makeCacheKey(sliceKey);
+      const key = makeCacheKey(sliceKey, options);
       return sliceErrors[key] ?? null;
     },
     [activeProfileId, makeCacheKey, sliceErrors]
   );
 
   const loadSlice = useCallback(
-    async (sliceKey: ChartIntelligenceSliceKey, force = false) => {
+    async (
+      sliceKey: ChartIntelligenceSliceKey,
+      force = false,
+      options?: SliceQueryOptions
+    ) => {
       if (!activeProfileId) return;
-      const key = makeCacheKey(sliceKey);
+      const effDate = options?.targetDate || targetDate;
+      const effFrame = options?.houseFrame || houseFrame;
+      const key = makeCacheKey(sliceKey, { targetDate: effDate, houseFrame: effFrame });
       if (!force && sliceCacheRef.current.has(key)) return;
       if (force) {
         sliceCacheRef.current.delete(key);
@@ -1076,7 +1155,7 @@ export const IntelligenceProvider: React.FC<{
 
       const currentProfile = profilesRef.current.find((p) => p.id === activeProfileId);
       if (isPreviewMode && currentProfile) {
-        const previewSlice = getPreviewSlice(currentProfile, sliceKey, houseFrame, targetDate);
+        const previewSlice = getPreviewSlice(currentProfile, sliceKey, effFrame, effDate);
         sliceCacheRef.current.set(key, previewSlice);
         setCacheVersion((v) => v + 1);
         setSliceErrors((prev) => ({ ...prev, [key]: null }));
@@ -1092,8 +1171,8 @@ export const IntelligenceProvider: React.FC<{
           const labQuery = isLabMode ? '&labMode=true' : '';
           const res = await fetch(
             `/api/intelligence/profiles/${activeProfileId}/slice/${sliceKey}?houseFrame=${encodeURIComponent(
-              houseFrame
-            )}&targetDateIso=${encodeURIComponent(targetDate)}${labQuery}`,
+              effFrame
+            )}&targetDateIso=${encodeURIComponent(effDate)}${labQuery}`,
             { headers: { Authorization: `Bearer ${token}` } }
           );
           const json = await res.json().catch(() => ({}));
@@ -1131,8 +1210,8 @@ export const IntelligenceProvider: React.FC<{
   }, [fetchSummary]);
 
   const retrySlice = useCallback(
-    async (sliceKey: ChartIntelligenceSliceKey) => {
-      await loadSlice(sliceKey, true);
+    async (sliceKey: ChartIntelligenceSliceKey, options?: SliceQueryOptions) => {
+      await loadSlice(sliceKey, true, options);
     },
     [loadSlice]
   );
@@ -1453,67 +1532,74 @@ export const IntelligenceProvider: React.FC<{
     return json as LabProviderDiffReportClient;
   }, [activeProfileId, canUseLabMode, getAccessToken, isPreviewMode, targetDate]);
 
-  const acquireTransits = useCallback(async (): Promise<{
-    ok: boolean;
-    ephemerisStatus?: string;
-    message?: string;
-  }> => {
-    if (!activeProfileId) {
-      return { ok: false, message: 'No active chart profile selected.' };
-    }
-    if (isPreviewMode) {
-      return {
-        ok: false,
-        ephemerisStatus: 'preview_static',
-        message: 'Preview mode uses deterministic static Gochar positions. Sign in to acquire live sky ephemeris transits.',
-      };
-    }
-    try {
-      const token = await getAccessToken();
-      if (!token) {
-        return { ok: false, message: 'Authentication token required to acquire sky transits.' };
+  const acquireTransits = useCallback(
+    async (
+      targetDateOverride?: string
+    ): Promise<{
+      ok: boolean;
+      ephemerisStatus?: string;
+      message?: string;
+    }> => {
+      const effDate = targetDateOverride || targetDate;
+      if (!activeProfileId) {
+        return { ok: false, message: 'No active chart profile selected.' };
       }
-      const res = await fetch(`/api/intelligence/profiles/${activeProfileId}/transits/acquire`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          targetDateIso: targetDate,
-          labMode: isLabMode,
-        }),
-      });
-      const json = await res.json().catch(() => ({}));
-      if (!res.ok) {
+      if (isPreviewMode) {
         return {
           ok: false,
-          message: json.error || `Unable to acquire transit ephemeris (${res.status}).`,
+          ephemerisStatus: 'preview_static',
+          message: 'Preview mode uses deterministic static Gochar positions. Sign in to acquire live sky ephemeris transits.',
         };
       }
-      for (const key of Array.from(sliceCacheRef.current.keys())) {
-        if (
-          key.startsWith(`${activeProfileId}:temporal:`) ||
-          key.startsWith(`${activeProfileId}:domains:`)
-        ) {
-          sliceCacheRef.current.delete(key);
+      try {
+        const token = await getAccessToken();
+        if (!token) {
+          return { ok: false, message: 'Authentication token required to acquire sky transits.' };
         }
+        const res = await fetch(`/api/intelligence/profiles/${activeProfileId}/transits/acquire`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            targetDateIso: effDate,
+            labMode: isLabMode,
+          }),
+        });
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          return {
+            ok: false,
+            message: json.error || `Unable to acquire transit ephemeris (${res.status}).`,
+          };
+        }
+        for (const key of Array.from(sliceCacheRef.current.keys())) {
+          if (
+            key.startsWith(`${activeProfileId}:temporal:${effDate}:`) ||
+            key.startsWith(`${activeProfileId}:domains:${effDate}:`) ||
+            key.startsWith(`${activeProfileId}:overview:${effDate}:`)
+          ) {
+            sliceCacheRef.current.delete(key);
+          }
+        }
+        setCacheVersion((v) => v + 1);
+        await loadSlice('temporal', true, { targetDate: effDate });
+        const status = String(json.ephemerisStatus || 'offline_ephemeris_unavailable');
+        return {
+          ok: true,
+          ephemerisStatus: status,
+          message:
+            status === 'live_acquired'
+              ? `Live sky transits acquired and synchronized for ${effDate}.`
+              : `Computed using deterministic offline Meeus/Swiss fallback ephemeris for ${effDate}.`,
+        };
+      } catch {
+        return { ok: false, message: 'Network error acquiring sky transits.' };
       }
-      setCacheVersion((v) => v + 1);
-      await loadSlice('temporal', true);
-      const status = String(json.ephemerisStatus || 'offline_ephemeris_unavailable');
-      return {
-        ok: true,
-        ephemerisStatus: status,
-        message:
-          status === 'live_acquired'
-            ? `Live sky transits acquired and synchronized for ${targetDate}.`
-            : `Computed using deterministic offline Meeus/Swiss fallback ephemeris for ${targetDate}.`,
-      };
-    } catch {
-      return { ok: false, message: 'Network error acquiring sky transits.' };
-    }
-  }, [activeProfileId, getAccessToken, isLabMode, isPreviewMode, loadSlice, targetDate]);
+    },
+    [activeProfileId, getAccessToken, isLabMode, isPreviewMode, loadSlice, targetDate]
+  );
 
   const combinedError = profilesError || summaryError || refreshError;
 

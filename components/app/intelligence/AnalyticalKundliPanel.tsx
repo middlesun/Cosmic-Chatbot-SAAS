@@ -19,9 +19,12 @@ import {
 import { SlidingSegmentedControl } from './ui/SlidingSegmentedControl';
 import { TactileSwitch } from './ui/TactileSwitch';
 import { useContainerBreakpoint } from './ui/useContainerBreakpoint';
+import type { ChartIntelligenceHouseFrame } from './intelligenceTypes';
 
 export interface AnalyticalKundliPanelProps {
   initialLens?: KundliAnalyticalLensId;
+  houseFrame?: ChartIntelligenceHouseFrame;
+  targetDate?: string;
   defaultSelectedPlanet?: string | null;
   hoveredPlanetExternal?: string | null;
   defaultSelectedHouse?: number | null;
@@ -56,6 +59,8 @@ const FACT_TONE_CLASS: Record<KundliOverlayTone, string> = {
 
 const AnalyticalKundliPanel: React.FC<AnalyticalKundliPanelProps> = ({
   initialLens = 'standard',
+  houseFrame: houseFrameOverride,
+  targetDate: targetDateOverride,
   defaultSelectedPlanet = null,
   hoveredPlanetExternal = null,
   defaultSelectedHouse = null,
@@ -75,7 +80,8 @@ const AnalyticalKundliPanel: React.FC<AnalyticalKundliPanelProps> = ({
     activeProfileId,
     chartStyle,
     setChartStyle,
-    houseFrame,
+    houseFrame: globalHouseFrame,
+    targetDate: globalTargetDate,
     chartJson,
     loadingChartJson,
     chartJsonError,
@@ -88,6 +94,13 @@ const AnalyticalKundliPanel: React.FC<AnalyticalKundliPanelProps> = ({
     retrySlice,
     openInspector,
   } = useIntelligence();
+
+  const houseFrame = houseFrameOverride ?? globalHouseFrame;
+  const effectiveTargetDate = targetDateOverride ?? globalTargetDate;
+  const sliceOpts = useMemo(
+    () => ({ houseFrame, targetDate: effectiveTargetDate }),
+    [effectiveTargetDate, houseFrame]
+  );
 
   const [activeLens, setActiveLens] = useState<KundliAnalyticalLensId>(initialLens);
   const [selectedPlanet, setSelectedPlanet] = useState<string | null>(defaultSelectedPlanet);
@@ -145,46 +158,62 @@ const AnalyticalKundliPanel: React.FC<AnalyticalKundliPanelProps> = ({
   useEffect(() => {
     if (!activeProfileId) return;
     for (const sliceKey of activeLensDef.requiredSlices) {
-      if (!getCachedSlice(sliceKey) && !getSliceError(sliceKey)) {
-        void loadSlice(sliceKey);
+      if (!getCachedSlice(sliceKey, sliceOpts) && !getSliceError(sliceKey, sliceOpts)) {
+        void loadSlice(sliceKey, false, sliceOpts);
       }
     }
-    if (activeLens === 'yogas-doshas' && showD9InYogaDosha && !getCachedSlice('vargas') && !getSliceError('vargas')) {
-      void loadSlice('vargas');
+    if (
+      activeLens === 'yogas-doshas' &&
+      showD9InYogaDosha &&
+      !getCachedSlice('vargas', sliceOpts) &&
+      !getSliceError('vargas', sliceOpts)
+    ) {
+      void loadSlice('vargas', false, sliceOpts);
     }
-  }, [activeLens, activeLensDef.requiredSlices, activeProfileId, getCachedSlice, getSliceError, loadSlice, showD9InYogaDosha]);
+  }, [
+    activeLens,
+    activeLensDef.requiredSlices,
+    activeProfileId,
+    getCachedSlice,
+    getSliceError,
+    loadSlice,
+    showD9InYogaDosha,
+    sliceOpts,
+  ]);
 
   const slicesBundle = useMemo(
     () => ({
-      planets: getCachedSlice('planets'),
-      houses: getCachedSlice('houses'),
-      dispositors: getCachedSlice('dispositors'),
-      yogas_doshas: getCachedSlice('yogas_doshas'),
-      vargas: getCachedSlice('vargas'),
-      temporal: getCachedSlice('temporal'),
+      planets: getCachedSlice('planets', sliceOpts),
+      houses: getCachedSlice('houses', sliceOpts),
+      dispositors: getCachedSlice('dispositors', sliceOpts),
+      yogas_doshas: getCachedSlice('yogas_doshas', sliceOpts),
+      vargas: getCachedSlice('vargas', sliceOpts),
+      temporal: getCachedSlice('temporal', sliceOpts),
     }),
-    // Re-evaluated cleanly whenever cache updates or lens/frame changes
+    // Re-evaluated cleanly whenever cache updates or lens/frame/date changes
     [
       getCachedSlice,
       activeLens,
       houseFrame,
+      effectiveTargetDate,
       activeProfileId,
+      sliceOpts,
     ]
   );
 
   const missingOrFailedSlice = useMemo(() => {
     for (const sk of activeLensDef.requiredSlices) {
-      const err = getSliceError(sk);
+      const err = getSliceError(sk, sliceOpts);
       if (err) return { sliceKey: sk, error: err };
     }
     return null;
-  }, [activeLensDef.requiredSlices, getSliceError]);
+  }, [activeLensDef.requiredSlices, getSliceError, sliceOpts]);
 
   const isLoadingRequiredSlices = useMemo(() => {
     return activeLensDef.requiredSlices.some(
-      (sk) => !getCachedSlice(sk) && !getSliceError(sk)
+      (sk) => !getCachedSlice(sk, sliceOpts) && !getSliceError(sk, sliceOpts)
     );
-  }, [activeLensDef.requiredSlices, getCachedSlice, getSliceError]);
+  }, [activeLensDef.requiredSlices, getCachedSlice, getSliceError, sliceOpts]);
 
   const effectiveHoveredPlanet = hoveredPlanet ?? hoveredPlanetExternal;
   const effectiveYogaDoshaId = hoveredYogaDoshaId ?? selectedYogaDoshaId;
@@ -443,7 +472,7 @@ const AnalyticalKundliPanel: React.FC<AnalyticalKundliPanelProps> = ({
               compact
               label={`${missingOrFailedSlice.sliceKey} error`}
               detail={missingOrFailedSlice.error}
-              onRetry={() => void retrySlice(missingOrFailedSlice.sliceKey)}
+              onRetry={() => void retrySlice(missingOrFailedSlice.sliceKey, sliceOpts)}
             />
           )}
           {!missingOrFailedSlice && adapter.partialDataWarning && !isLoadingRequiredSlices && (

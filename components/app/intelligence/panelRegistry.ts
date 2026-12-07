@@ -326,10 +326,32 @@ export function sanitizeFiltersForViewChange(
     // Switching between domain tabs (e.g., Wealth -> Career) should not stay stuck on old domain filter
     delete nextFilters.domain;
   }
+  if (nextView.categoryId !== 'birth-chart') {
+    delete nextFilters.vedicTab;
+  }
   if (prevCategory !== nextView.categoryId) {
     delete nextFilters.focus;
   }
 
   return Object.keys(nextFilters).length > 0 ? nextFilters : undefined;
 }
+
+export function supportsPanelHouseFrameOverride(
+  sliceKey: ChartIntelligenceSliceKey
+): boolean {
+  return (
+    sliceKey === 'overview' ||
+    sliceKey === 'ascendant' ||
+    sliceKey === 'planets' ||
+    sliceKey === 'houses' ||
+    sliceKey === 'structural'
+  );
+}
+
+export function supportsPanelTargetDateOverride(
+  sliceKey: ChartIntelligenceSliceKey
+): boolean {
+  return sliceKey === 'overview' || sliceKey === 'temporal';
+}
+
 

@@ -33,6 +33,7 @@ import {
   type ChartIntelligenceViewId,
   type IntelligencePillarDef,
 } from '../intelligenceTypes';
+import type { VedicTabId } from '../../ChartViewer';
 
 export const KundliDiamondNavIcon: React.FC<{ className?: string }> = ({ className }) => (
   <svg
@@ -78,17 +79,43 @@ export const CATEGORY_ICONS: Record<
   workspace: Wrench,
 };
 
+const BIRTH_CHART_SUB_TABS: ReadonlyArray<{
+  vedicTab: VedicTabId;
+  label: string;
+  aliases: readonly string[];
+}> = [
+  { vedicTab: 'chart', label: 'D1 & D9', aliases: ['d1', 'd9', 'kundli', 'lagna', 'navamsa', 'chart'] },
+  { vedicTab: 'overview', label: 'Overview', aliases: ['overview', 'panchang', 'avakhada', 'astronomical', 'dna'] },
+  { vedicTab: 'vargas', label: 'Divisional Charts', aliases: ['divisional', 'vargas', 'shodashvarga', 'd1-d60', 'd10'] },
+  { vedicTab: 'planets', label: 'Planets', aliases: ['planets', 'graha', 'conditions', 'avastha'] },
+  { vedicTab: 'dasha', label: 'Dashas', aliases: ['dasha', 'dashas', 'vimshottari', 'mahadasha', 'antardasha'] },
+  { vedicTab: 'kp', label: 'KP', aliases: ['kp', 'cusps', 'sub-lord', 'significators', 'ruling planets'] },
+  { vedicTab: 'jaimini', label: 'Jaimini', aliases: ['jaimini', 'karakamsha', 'arudha', 'chara dasha', 'argala'] },
+  { vedicTab: 'shadbala', label: 'Shadbala', aliases: ['shadbala', 'bhavabala', 'strength', 'rupas', 'virupas'] },
+  { vedicTab: 'lalkitab', label: 'Lal kitab', aliases: ['lal kitab', 'lal', 'varshaphal', 'pakka ghar', 'karmic'] },
+];
+
+export interface AnalyticalViewMenuSelectionOptions {
+  vedicTab?: VedicTabId;
+}
+
 export interface AnalyticalViewMenuListProps {
   activePillarId?: ChartIntelligenceCategoryId;
   activeViewId?: ChartIntelligenceViewId;
+  activeVedicTab?: VedicTabId;
   isLabMode: boolean;
-  onSelectView: (pillarId: ChartIntelligenceCategoryId, viewId: ChartIntelligenceViewId) => void;
+  onSelectView: (
+    pillarId: ChartIntelligenceCategoryId,
+    viewId: ChartIntelligenceViewId,
+    options?: AnalyticalViewMenuSelectionOptions
+  ) => void;
   isOpen: boolean;
 }
 
 export const AnalyticalViewMenuList: React.FC<AnalyticalViewMenuListProps> = ({
   activePillarId,
   activeViewId,
+  activeVedicTab,
   isLabMode,
   onSelectView,
   isOpen,
@@ -163,7 +190,15 @@ export const AnalyticalViewMenuList: React.FC<AnalyticalViewMenuListProps> = ({
         return viewCandidates.some((s) => s.includes(normalizedQuery));
       });
 
-      if (catMatch || matchedViews.length > 0) {
+      const matchedBirthChartSubTabs =
+        pillar.id === 'birth-chart' &&
+        BIRTH_CHART_SUB_TABS.some(
+          (tab) =>
+            tab.label.toLowerCase().includes(normalizedQuery) ||
+            tab.aliases.some((alias) => alias.includes(normalizedQuery))
+        );
+
+      if (catMatch || matchedViews.length > 0 || matchedBirthChartSubTabs) {
         results.push({
           ...pillar,
           views: matchedViews.length > 0 ? matchedViews : pillar.views,
@@ -231,38 +266,70 @@ export const AnalyticalViewMenuList: React.FC<AnalyticalViewMenuListProps> = ({
                 ? activeViewId
                 : 'wealth-matrix';
 
-            const menuRows: Array<{
+            type MenuRow = {
               key: string;
               viewId: ChartIntelligenceViewId;
               label: string;
               isActive: boolean;
-            }> = isDomainsCollapsed
-              ? [
-                  {
-                    key: 'life-domain-overview',
-                    viewId: 'life-domain-overview',
-                    label: 'All Life Domains',
-                    isActive:
-                      activeViewId === 'life-domain-overview' &&
-                      (!activePillarId || activePillarId === 'domains'),
-                  },
-                  {
-                    key: 'domain-explorer',
-                    viewId: activeDomainExplorerTarget,
-                    label: 'Domain Explorer',
-                    isActive:
-                      Boolean(activeViewId && activeViewId !== 'life-domain-overview') &&
-                      (!activePillarId || activePillarId === 'domains'),
-                  },
-                ]
-              : pillar.views.map((view) => ({
-                  key: view.id,
-                  viewId: view.id,
-                  label: getViewLabel(view, isLabMode),
+              vedicTab?: VedicTabId;
+            };
+
+            let menuRows: MenuRow[];
+            if (pillar.id === 'birth-chart') {
+              const birthChartViewId = pillar.views[0]?.id || 'birth-chart-full';
+              const matchingSubTabs = isSearching
+                ? BIRTH_CHART_SUB_TABS.filter(
+                    (tab) =>
+                      tab.label.toLowerCase().includes(normalizedQuery) ||
+                      tab.aliases.some((alias) => alias.includes(normalizedQuery))
+                  )
+                : BIRTH_CHART_SUB_TABS;
+              const tabsToShow = matchingSubTabs.length > 0 ? matchingSubTabs : BIRTH_CHART_SUB_TABS;
+              const resolvedActiveTab: VedicTabId = activeVedicTab || 'chart';
+              menuRows = tabsToShow.map((tab) => ({
+                key: `birth-chart-${tab.vedicTab}`,
+                viewId: birthChartViewId,
+                label: tab.label,
+                vedicTab: tab.vedicTab,
+                isActive:
+                  activeViewId === birthChartViewId &&
+                  (!activePillarId || activePillarId === 'birth-chart') &&
+                  resolvedActiveTab === tab.vedicTab,
+              }));
+            } else if (isDomainsCollapsed) {
+              menuRows = [
+                {
+                  key: 'life-domain-overview',
+                  viewId: 'life-domain-overview',
+                  label: 'All Life Domains',
                   isActive:
-                    view.id === activeViewId &&
-                    (!activePillarId || pillar.id === activePillarId),
-                }));
+                    activeViewId === 'life-domain-overview' &&
+                    (!activePillarId || activePillarId === 'domains'),
+                },
+                {
+                  key: 'domain-explorer',
+                  viewId: activeDomainExplorerTarget,
+                  label: 'Domain Explorer',
+                  isActive:
+                    Boolean(activeViewId && activeViewId !== 'life-domain-overview') &&
+                    (!activePillarId || activePillarId === 'domains'),
+                },
+              ];
+            } else {
+              menuRows = pillar.views.map((view) => ({
+                key: view.id,
+                viewId: view.id,
+                label: getViewLabel(view, isLabMode),
+                isActive:
+                  view.id === activeViewId &&
+                  (!activePillarId || pillar.id === activePillarId),
+              }));
+            }
+
+            const primaryViewId =
+              pillar.id === 'birth-chart'
+                ? pillar.views[0]?.id || 'birth-chart-full'
+                : menuRows[0]?.viewId || pillar.views[0]?.id || 'chart-intelligence-overview';
 
             return (
               <div
@@ -276,23 +343,24 @@ export const AnalyticalViewMenuList: React.FC<AnalyticalViewMenuListProps> = ({
                     : 'border-transparent bg-transparent'
                 }`}
               >
-                <button
-                  type="button"
-                  data-popover-keep-open
-                  aria-expanded={isExpanded}
-                  onClick={() => {
-                    if (isSearching) return;
-                    toggleModule(pillar.id);
-                  }}
-                  className={`w-full flex items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] ${
-                    isExpanded
-                      ? isLab
-                        ? 'text-[#5D3A58]'
-                        : 'text-[#3D3830]'
-                      : 'text-[#5C5449] hover:bg-[#EBE5DA]/60 hover:text-[#3D3830]'
-                  }`}
-                >
-                  <span className="flex items-center gap-2 min-w-0 flex-1">
+                <div className="flex items-stretch gap-1">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onSelectView(
+                        pillar.id,
+                        primaryViewId,
+                        pillar.id === 'birth-chart' ? { vedicTab: 'chart' } : undefined
+                      )
+                    }
+                    className={`flex-1 min-w-0 min-h-[42px] flex items-center gap-2 rounded-xl px-2.5 py-2 text-left transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] ${
+                      isExpanded || isModuleActive
+                        ? isLab
+                          ? 'text-[#5D3A58] hover:bg-[#EBE5DA]/60'
+                          : 'text-[#3D3830] hover:bg-[#EBE5DA]/60'
+                        : 'text-[#5C5449] hover:bg-[#EBE5DA]/60 hover:text-[#3D3830]'
+                    }`}
+                  >
                     <Icon
                       className={`h-3.5 w-3.5 shrink-0 ${
                         isLab ? 'text-[#7B4B75]' : 'text-[#B8965A]'
@@ -306,20 +374,29 @@ export const AnalyticalViewMenuList: React.FC<AnalyticalViewMenuListProps> = ({
                         {moduleSubtitle}
                       </span>
                     </span>
-                  </span>
+                  </button>
 
-                  <span className="flex items-center gap-1.5 shrink-0">
-                    <span className="ci-num text-[10px] font-semibold text-[#8B8275]">
-                      {menuRows.length}
-                    </span>
-                    {!isSearching &&
-                      (isExpanded ? (
-                        <ChevronDown className="h-3.5 w-3.5 text-[#8B8275]" />
+                  {!isSearching && (
+                    <button
+                      type="button"
+                      data-popover-keep-open
+                      aria-expanded={isExpanded}
+                      aria-label={
+                        isExpanded
+                          ? `Collapse ${moduleLabel} views`
+                          : `Expand ${moduleLabel} views`
+                      }
+                      onClick={() => toggleModule(pillar.id)}
+                      className="shrink-0 min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-xl text-[#8B8275] hover:bg-[#EBE5DA]/60 hover:text-[#3D3830] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A]"
+                    >
+                      {isExpanded ? (
+                        <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
                       ) : (
-                        <ChevronRight className="h-3.5 w-3.5 text-[#8B8275]" />
-                      ))}
-                  </span>
-                </button>
+                        <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+                      )}
+                    </button>
+                  )}
+                </div>
 
                 {isExpanded && (
                   <div className="grid grid-cols-1 gap-1 px-1.5 pb-2 pt-0.5">
@@ -327,8 +404,14 @@ export const AnalyticalViewMenuList: React.FC<AnalyticalViewMenuListProps> = ({
                       <button
                         key={row.key}
                         type="button"
-                        onClick={() => onSelectView(pillar.id, row.viewId)}
-                        className={`w-full text-left rounded-xl px-3 py-2 text-xs flex items-center justify-between gap-2 transition-[background-color,color] duration-150 motion-reduce:transition-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] ${
+                        onClick={() =>
+                          onSelectView(
+                            pillar.id,
+                            row.viewId,
+                            row.vedicTab ? { vedicTab: row.vedicTab } : undefined
+                          )
+                        }
+                        className={`w-full min-h-[40px] text-left rounded-xl px-3 py-2 text-xs flex items-center justify-between gap-2 transition-[background-color,color] duration-150 motion-reduce:transition-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] ${
                           row.isActive
                             ? isLab
                               ? 'bg-[#5D3A58] text-[#FAF7F2] font-bold shadow-[0_1px_2px_rgba(61,56,48,0.06)]'

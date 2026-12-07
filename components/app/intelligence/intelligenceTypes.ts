@@ -148,8 +148,8 @@ export const INTELLIGENCE_PILLARS: readonly IntelligencePillarDef[] = [
         id: 'birth-chart-full',
         pillarId: 'birth-chart',
         categoryId: 'birth-chart',
-        label: 'Full Birth Chart (D1–D60)',
-        title: 'Full Birth Chart (D1–D60)',
+        label: 'Full Birth Chart',
+        title: 'Full Birth Chart',
         plainEnglish:
           'Complete original Kundli in North & South styles, all 16 divisional charts, KP cusps, Vimshottari & Chara Dashas, Ashtakavarga, Shadbala, Jaimini, Lal Kitab, Western wheel, and exports',
         sliceKey: 'overview',
@@ -1992,6 +1992,12 @@ export interface PanelRenderContext {
   isEntityPinned: boolean;
   panelFilters?: Record<string, string | number | boolean | string[]>;
   presetLens?: string;
+  houseFrameOverride?: ChartIntelligenceHouseFrame;
+  targetDateOverride?: string;
+  effectiveHouseFrame?: ChartIntelligenceHouseFrame;
+  effectiveTargetDate?: string;
+  onUpdatePanelHouseFrame?: (frame?: ChartIntelligenceHouseFrame) => void;
+  onUpdatePanelTargetDate?: (dateIso?: string) => void;
   onClearPanelFilters?: () => void;
   onTogglePinEntity?: () => void;
 }

@@ -26,6 +26,7 @@ import RankedBenchmarkStrip, {
 } from './RankedBenchmarkStrip';
 import { BentoAccordion } from './ui/BentoAccordion';
 import { ModuleTabBar } from './ui/ModuleTabBar';
+import PlanetaryVisualAsset from './PlanetaryVisualAsset';
 import VectorAxisStrip, { type VectorAxisItem } from './VectorAxisStrip';
 import {
   NCI_DIMENSION_LABELS as NCI_HUMAN_LABELS,
@@ -45,7 +46,12 @@ import {
   type LabPlanetOverlayEntryClient,
   type PanelRenderContext,
 } from './intelligenceTypes';
-import { boundPlanetFromRef, CategoryQuickTabs, PanelContextBar } from './views/sharedHelpers';
+import {
+  boundPlanetFromRef,
+  CategoryQuickTabs,
+  InlineHouseFrameControl,
+  PanelContextBar,
+} from './views/sharedHelpers';
 
 type AnyRec = Record<string, unknown>;
 
@@ -131,6 +137,12 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
     comparedEntities,
     toggleComparedEntity,
   } = useIntelligence();
+  const effectiveHouseFrame = panelContext?.effectiveHouseFrame ?? houseFrame;
+  const effectiveTargetDate = panelContext?.effectiveTargetDate ?? targetDate;
+  const sliceOpts = useMemo(
+    () => ({ houseFrame: effectiveHouseFrame, targetDate: effectiveTargetDate }),
+    [effectiveHouseFrame, effectiveTargetDate]
+  );
 
   const classical = useMemo(() => asArr(data.classicalPlanets), [data.classicalPlanets]);
   const nodes = useMemo(() => asArr(data.lunarNodes), [data.lunarNodes]);
@@ -150,7 +162,6 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
     'multidimensional' | 'authority' | 'deliverability' | 'classical'
   >('multidimensional');
   const [grahaScope, setGrahaScope] = useState<'all' | 'classical' | 'nodes'>('all');
-  const [saturnImgFailed, setSaturnImgFailed] = useState<boolean>(false);
   const [filterCleared, setFilterCleared] = useState<boolean>(false);
 
   const filterKey = JSON.stringify(panelContext?.panelFilters || null);
@@ -208,7 +219,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
     [classical, nodes]
   );
 
-  const bindingSyncKey = `${activeProfileId || ''}|${targetDate}|${houseFrame}|${boundPlanet || ''}`;
+  const bindingSyncKey = `${activeProfileId || ''}|${effectiveTargetDate}|${effectiveHouseFrame}|${boundPlanet || ''}`;
   const prevSyncKeyRef = useRef<string>('');
   useEffect(() => {
     if (prevSyncKeyRef.current !== bindingSyncKey) {
@@ -244,16 +255,16 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
     ) {
       return;
     }
-    if (!getCachedSlice('dispositors')) void loadSlice('dispositors');
+    if (!getCachedSlice('dispositors', sliceOpts)) void loadSlice('dispositors', false, sliceOpts);
     if (activeDestId === 'planet-by-planet-explorer') {
-      if (!getCachedSlice('modifications')) void loadSlice('modifications');
-      if (!getCachedSlice('vargas')) void loadSlice('vargas');
+      if (!getCachedSlice('modifications', sliceOpts)) void loadSlice('modifications', false, sliceOpts);
+      if (!getCachedSlice('vargas', sliceOpts)) void loadSlice('vargas', false, sliceOpts);
     }
-  }, [activeDestId, getCachedSlice, loadSlice]);
+  }, [activeDestId, getCachedSlice, loadSlice, sliceOpts]);
 
-  const dispositorsSlice = getCachedSlice('dispositors')?.data ?? null;
-  const modificationsSlice = getCachedSlice('modifications')?.data ?? null;
-  const vargasSlice = getCachedSlice('vargas')?.data ?? null;
+  const dispositorsSlice = getCachedSlice('dispositors', sliceOpts)?.data ?? null;
+  const modificationsSlice = getCachedSlice('modifications', sliceOpts)?.data ?? null;
+  const vargasSlice = getCachedSlice('vargas', sliceOpts)?.data ?? null;
 
   // Normalized flat dataset for all 9 Grahas
   const normalizedRows = useMemo(() => {
@@ -857,23 +868,22 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
   }, [data.labOverlay, isLabMode, lab, matrixLens, onInspectEntity]);
 
   const viewJumpStrip = (
-    <div className="flex flex-wrap items-center justify-between gap-2.5">
-      <div className="min-w-0 flex-1">
-        <CategoryQuickTabs
-          items={QUICK_PLANET_VIEWS.map((v) => ({
-            pillar: 'planets' as ChartIntelligencePillarId,
-            view: v.id,
-            label: v.label,
-          }))}
-          activeViewId={activeDestId}
-          onNavigateView={onNavigateView}
-          size="sm"
-          ariaLabel="Planets module tabs"
-        />
-      </div>
-      <span className="ci-num text-[11px] text-[#716B60] whitespace-nowrap shrink-0">
-        Frame: {humanize(houseFrame)}
-      </span>
+    <div className="space-y-2.5">
+      <CategoryQuickTabs
+        items={QUICK_PLANET_VIEWS.map((v) => ({
+          pillar: 'planets' as ChartIntelligencePillarId,
+          view: v.id,
+          label: v.label,
+        }))}
+        activeViewId={activeDestId}
+        onNavigateView={onNavigateView}
+        size="sm"
+        ariaLabel="Planets module tabs"
+      />
+      <InlineHouseFrameControl
+        panelContext={panelContext}
+        compact={Boolean(panelContext)}
+      />
     </div>
   );
 
@@ -1319,37 +1329,12 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
 
         {/* ══ 2. HERO SPLIT ROW: WARM OBSIDIAN PLANET BANNER + 2×3 AT-A-GLANCE BENTO ══ */}
         <section className="ci-cq-grid-2-asym gap-4 items-stretch min-w-0">
-          {/* Left: Planetary Hero Banner (Saturn photo ONLY for Saturn; Warm Obsidian vector for others) */}
+          {/* Left: Unified 9-Body Observatory Planetary Hero Banner */}
           <div className="min-w-0 relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#25221E] to-[#2F2B26] text-[#F4EFE6] border border-[#3D3830]/25 ci-cq-card-pad flex flex-col justify-between gap-4">
-            {isSaturn && !saturnImgFailed ? (
-              <>
-                <img
-                  src="/assets/intelligence/saturn-banner.jpg"
-                  alt="Saturn cosmic observatory horizon with aged brass rings"
-                  referrerPolicy="no-referrer"
-                  onError={() => setSaturnImgFailed(true)}
-                  className="absolute inset-0 h-full w-full object-cover object-right opacity-85 pointer-events-none select-none"
-                />
-                <div
-                  aria-hidden="true"
-                  className="absolute inset-0 bg-gradient-to-r from-[#25221E] via-[#25221E]/88 to-[#2F2B26]/30 pointer-events-none"
-                />
-              </>
-            ) : (
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute right-5 top-1/2 -translate-y-1/2 opacity-20"
-              >
-                <svg width="168" height="168" viewBox="0 0 168 168" fill="none">
-                  <circle cx="84" cy="84" r="74" stroke="#B8965A" strokeWidth="0.9" strokeDasharray="3 4" />
-                  <circle cx="84" cy="84" r="50" stroke="#F4EFE6" strokeWidth="0.7" />
-                  <circle cx="84" cy="84" r="28" stroke="#B8965A" strokeWidth="0.6" />
-                  <text x="84" y="96" textAnchor="middle" fontSize="34" fill="#B8965A" fontFamily="serif">
-                    {glyphInfo.symbol}
-                  </text>
-                </svg>
-              </div>
-            )}
+            <PlanetaryVisualAsset
+              planetName={activeRow.name}
+              variant="banner"
+            />
 
             <div className="relative z-10 space-y-2.5 max-w-xl">
               <p className="text-[10.5px] font-semibold uppercase tracking-[0.09em] text-[#B8965A]">
@@ -1669,7 +1654,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                           Dignity, Coordinates &amp; Lordship
                         </h4>
                         <p className="text-[11px] text-[#716B60]">
-                          Sidereal coordinates under {humanize(houseFrame)} frame
+                          Sidereal coordinates under {humanize(effectiveHouseFrame)} frame
                         </p>
                       </div>
                       <button
@@ -1744,6 +1729,8 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
                   <AnalyticalKundliPanel
                     key={`planet-kundli-${activeRow.name}`}
                     initialLens="aspects"
+                    houseFrame={effectiveHouseFrame}
+                    targetDate={effectiveTargetDate}
                     defaultSelectedPlanet={activeRow.name}
                     compact
                     title={`${activeRow.name} Aspect & House Map`}
@@ -2853,7 +2840,7 @@ const PlanetaryIntelligenceWorkspace: React.FC<PlanetaryIntelligenceWorkspacePro
 
       <ComparativeMatrixArchetype
         metadata={[
-          { label: 'Active Frame', value: humanize(houseFrame) },
+          { label: 'Active Frame', value: humanize(effectiveHouseFrame) },
           { label: 'Classical Planets', value: `${normalizedRows.classical.length}`, mono: true },
           { label: 'BPHS Threshold Met', value: `${passingBphs}/${normalizedRows.classical.length}`, mono: true, tone: 'support' },
           { label: 'Retrograde / Vargottama', value: `${retroCount} / ${vargottamaCount}`, mono: true },

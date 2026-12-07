@@ -15,7 +15,10 @@ import { useIntelligence } from './IntelligenceContext';
 import { getViewLabel } from './intelligenceTypes';
 import PanelShellCard, { type PanelInstanceConfig } from './PanelShellCard';
 import { resolvePanelViewDef } from './panelRegistry';
-import { AnalyticalViewMenuList } from './ui/AnalyticalViewMenuList';
+import {
+  AnalyticalViewMenuList,
+  type AnalyticalViewMenuSelectionOptions,
+} from './ui/AnalyticalViewMenuList';
 import { FloatingPopover } from './ui/FloatingPopover';
 import { SlidingSegmentedControl } from './ui/SlidingSegmentedControl';
 import {
@@ -346,7 +349,11 @@ const WorkstationCanvas: React.FC<WorkstationCanvasProps> = ({
     });
   };
 
-  const handleAddPanel = (panelTypeId = 'planet-by-planet-explorer', targetColIdx?: number) => {
+  const handleAddPanel = (
+    panelTypeId = 'planet-by-planet-explorer',
+    targetColIdx?: number,
+    options?: AnalyticalViewMenuSelectionOptions
+  ) => {
     if (orderedPanels.length >= MAX_WORKSTATION_PANELS) return;
     const newPanelId = `panel-${Date.now()}`;
     const newPanel: PanelInstanceConfig = {
@@ -354,6 +361,7 @@ const WorkstationCanvas: React.FC<WorkstationCanvasProps> = ({
       panelTypeId,
       linkMode: 'synced',
       entityBinding: { mode: 'synced' },
+      ...(options?.vedicTab ? { filters: { vedicTab: options.vedicTab } } : {}),
     };
 
     updateWorkstationState((prev) => {
@@ -586,8 +594,8 @@ const WorkstationCanvas: React.FC<WorkstationCanvasProps> = ({
             <AnalyticalViewMenuList
               isLabMode={isLabMode}
               isOpen={addPanelOpen}
-              onSelectView={(_pillarId, viewId) => {
-                handleAddPanel(viewId);
+              onSelectView={(_pillarId, viewId, options) => {
+                handleAddPanel(viewId, undefined, options);
                 setAddPanelOpen(false);
               }}
             />
@@ -888,8 +896,8 @@ const WorkstationCanvas: React.FC<WorkstationCanvasProps> = ({
                       <AnalyticalViewMenuList
                         isLabMode={isLabMode}
                         isOpen={colAddMenuIdx === colIdx}
-                        onSelectView={(_pillarId, viewId) => {
-                          handleAddPanel(viewId, colIdx);
+                        onSelectView={(_pillarId, viewId, options) => {
+                          handleAddPanel(viewId, colIdx, options);
                           setColAddMenuIdx(null);
                         }}
                       />

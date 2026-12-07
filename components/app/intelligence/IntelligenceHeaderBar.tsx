@@ -9,35 +9,35 @@ import {
   Save,
   SlidersHorizontal,
 } from 'lucide-react';
-import CustomDatePicker from '../CustomDatePicker';
 import CustomSelect, { type CustomSelectOption } from '../CustomSelect';
 import Tooltip from '../Tooltip';
+import type { VedicTabId } from '../ChartViewer';
 import { useIntelligence } from './IntelligenceContext';
 import TopAnalyticalNavMenu from './TopAnalyticalNavMenu';
+import type { AnalyticalViewMenuSelectionOptions } from './ui/AnalyticalViewMenuList';
 import { FloatingPopover } from './ui/FloatingPopover';
 import { TactileSwitch } from './ui/TactileSwitch';
 import type {
   ChartIntelligenceCategoryId,
-  ChartIntelligenceHouseFrame,
   ChartIntelligenceViewId,
 } from './intelligenceTypes';
-
-const HOUSE_FRAME_OPTIONS: CustomSelectOption[] = [
-  { value: 'whole_sign', label: 'Whole-Sign (Rashi)', hint: 'Classical BPHS 12-sign frame' },
-  { value: 'sripati', label: 'Sripati Bhava', hint: 'Porphyry mid-cusp unequal frame' },
-  { value: 'placidus', label: 'KP Placidus', hint: 'Krishnamurti cuspal Sub-Lord frame' },
-];
 
 export interface IntelligenceHeaderBarProps {
   activePillarId: ChartIntelligenceCategoryId;
   activeViewId: ChartIntelligenceViewId;
-  onNavigate: (pillarId: ChartIntelligenceCategoryId, viewId: ChartIntelligenceViewId) => void;
+  activeVedicTab?: VedicTabId;
+  onNavigate: (
+    pillarId: ChartIntelligenceCategoryId,
+    viewId: ChartIntelligenceViewId,
+    options?: AnalyticalViewMenuSelectionOptions
+  ) => void;
   onOpenBirthChart?: () => void;
 }
 
 const IntelligenceHeaderBar: React.FC<IntelligenceHeaderBarProps> = ({
   activePillarId,
   activeViewId,
+  activeVedicTab,
   onNavigate,
   onOpenBirthChart,
 }) => {
@@ -45,10 +45,6 @@ const IntelligenceHeaderBar: React.FC<IntelligenceHeaderBarProps> = ({
     profiles,
     activeProfileId,
     setActiveProfileId,
-    targetDate,
-    setTargetDate,
-    houseFrame,
-    setHouseFrame,
     isLabMode,
     setIsLabMode,
     canUseLabMode,
@@ -129,9 +125,10 @@ const IntelligenceHeaderBar: React.FC<IntelligenceHeaderBarProps> = ({
           <TopAnalyticalNavMenu
             activePillarId={activePillarId}
             activeViewId={activeViewId}
+            activeVedicTab={activeVedicTab}
             isLabMode={isLabMode}
             onNavigate={onNavigate}
-            className="flex-[1.25_1_0%] sm:flex-initial sm:min-w-[11em]"
+            className="flex-[1.25_1_0%] sm:flex-initial"
           />
 
           <div className="min-w-0 flex-1 sm:flex-initial sm:min-w-[10.5em] sm:max-w-[15em]">
@@ -172,37 +169,9 @@ const IntelligenceHeaderBar: React.FC<IntelligenceHeaderBarProps> = ({
           </Tooltip>
         </div>
 
-        {/* Row 2 (mobile) / Right group (desktop): Date, Frame, Birth Chart + Mobile Options / Desktop Full Controls */}
-        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 w-full sm:w-auto min-w-0">
-          <div className="min-w-0 flex-1 sm:flex-none sm:min-w-[9.5em] [&_div[role='button']]:min-h-[38px] [&_div[role='button']]:px-2 sm:[&_div[role='button']]:px-2.5 [&_div[role='button']]:py-1 [&_div[role='button']]:gap-1 [&_div[role='button']]:bg-[#FDFBF7] [&_div[role='button']]:border-[#DED6C8] [&_div[role='button']]:text-[#302E29] [&_div[role='button']]:text-xs [&_div[role='button']]:font-bold">
-            <CustomDatePicker
-              value={targetDate}
-              onChange={(next) => {
-                if (next) setTargetDate(next);
-              }}
-              ariaLabel="Target analysis date"
-              placeholder="Target date"
-              minYear={1920}
-              maxYear={new Date().getFullYear() + 30}
-              boldTrigger
-            />
-          </div>
-
-          <div className="min-w-0 flex-1 sm:flex-none sm:min-w-[10.5em]">
-            <CustomSelect
-              value={houseFrame}
-              onChange={(val) => setHouseFrame(val as ChartIntelligenceHouseFrame)}
-              options={HOUSE_FRAME_OPTIONS}
-              ariaLabel="House frame system"
-              surface="elevated"
-              size="sm"
-              align="right"
-              boldTrigger
-              triggerClassName="min-h-[38px] px-2 sm:px-3 border-[#DED6C8] bg-[#FDFBF7] text-[#302E29]"
-            />
-          </div>
-
-          {/* Birth Chart Shortcut (compact icon on <sm, labeled button on >=sm) */}
+        {/* Row 2 (mobile) / Right group (desktop): Birth Chart + Mobile Options / Desktop Full Controls */}
+        <div className="flex flex-wrap items-center justify-between sm:justify-end gap-1.5 sm:gap-2 w-full sm:w-auto min-w-0">
+          {/* Birth Chart Shortcut (labeled on mobile Row 2 & >=sm desktop) */}
           {onOpenBirthChart && (
             <Tooltip
               content={
@@ -217,7 +186,7 @@ const IntelligenceHeaderBar: React.FC<IntelligenceHeaderBarProps> = ({
                 onClick={onOpenBirthChart}
                 disabled={!activeProfileId}
                 aria-label="Open full Birth Chart"
-                className={`inline-flex h-[38px] w-[38px] sm:w-auto shrink-0 items-center justify-center gap-1.5 rounded-xl border px-0 sm:px-3 text-xs disabled:opacity-45 disabled:cursor-not-allowed transition-colors motion-reduce:transition-none cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] ${
+                className={`inline-flex h-[38px] shrink-0 items-center justify-center gap-1.5 rounded-xl border px-3 text-xs disabled:opacity-45 disabled:cursor-not-allowed transition-colors motion-reduce:transition-none cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] ${
                   activePillarId === 'birth-chart' && !isWorkstationMode
                     ? 'border-[#B8965A]/75 bg-[#F1ECE3] font-extrabold text-[#302E29]'
                     : 'border-[#DED6C8] bg-[#FDFBF7] font-bold text-[#302E29] hover:border-[#A68B5E]'
@@ -234,7 +203,7 @@ const IntelligenceHeaderBar: React.FC<IntelligenceHeaderBarProps> = ({
                   <rect x="3" y="3" width="18" height="18" rx="1.5" />
                   <path d="M3 3L21 21M21 3L3 21M12 3L21 12L12 21L3 12Z" />
                 </svg>
-                <span className="hidden sm:inline">Birth Chart</span>
+                <span>Birth Chart</span>
               </button>
             </Tooltip>
           )}

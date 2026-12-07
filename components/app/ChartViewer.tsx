@@ -455,6 +455,7 @@ interface ChartViewerProps {
   initialVargaCode?: string;
   controlledChartStyle?: 'north' | 'south';
   onChartStyleChange?: (style: 'north' | 'south') => void;
+  onVedicTabChange?: (tab: VedicTabId) => void;
   externalKey?: string;
   profileId?: string;
   gender?: string | null;
@@ -490,6 +491,7 @@ const ChartViewer: React.FC<ChartViewerProps> = ({
   initialVargaCode,
   controlledChartStyle,
   onChartStyleChange,
+  onVedicTabChange,
   externalKey,
   profileId,
   gender,
@@ -529,6 +531,10 @@ const ChartViewer: React.FC<ChartViewerProps> = ({
   const [vedicTab, setVedicTab] = useState<VedicTabId>(
     initialVargaCode === 'ALL' ? 'vargas' : initialVedicTab || 'chart'
   );
+  const handleSelectVedicTab = (nextTab: VedicTabId) => {
+    setVedicTab(nextTab);
+    onVedicTabChange?.(nextTab);
+  };
   const [westernTab, setWesternTab] = useState<WesternTabId>('chart');
   const [aspectFilter, setAspectFilter] = useState<'all' | 'Major' | 'Minor'>('all');
   const [downloadMenuOpen, setDownloadMenuOpen] = useState(false);
@@ -717,7 +723,7 @@ const ChartViewer: React.FC<ChartViewerProps> = ({
               layout="scroll"
               ariaLabel="Vedic chart sections"
               activeId={vedicTab}
-              onChange={(id) => setVedicTab(id as VedicTabId)}
+              onChange={(id) => handleSelectVedicTab(id as VedicTabId)}
               items={[
                 { id: 'chart', label: 'Chart', icon: VedicDiamondIcon },
                 { id: 'overview', label: 'Overview', icon: Sun },
@@ -740,7 +746,7 @@ const ChartViewer: React.FC<ChartViewerProps> = ({
                 if (id !== 'north' && id !== 'south') return;
                 setChartStyle(id);
                 if (vedicTab !== 'chart' && vedicTab !== 'vargas' && vedicTab !== 'jaimini') {
-                  setVedicTab('chart');
+                  handleSelectVedicTab('chart');
                 }
               }}
               items={[
@@ -874,7 +880,7 @@ const ChartViewer: React.FC<ChartViewerProps> = ({
                       value={selectedVargaCode}
                       onChange={(val) => {
                         if (val === 'ALL') {
-                          setVedicTab('vargas');
+                          handleSelectVedicTab('vargas');
                           window.setTimeout(() => {
                             vedicTabsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
                           }, 40);

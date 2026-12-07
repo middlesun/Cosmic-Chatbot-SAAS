@@ -42,6 +42,7 @@ import {
   getSignMeta,
   GRAHA_SYMBOLS,
   humanize,
+  InlineHouseFrameControl,
   JyotishTerm,
   PanelContextBar,
   type AnyRec,
@@ -68,6 +69,12 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
 }) => {
   const activeDestId = destination?.id || 'ascendant-profile';
   const { activeProfileId, targetDate, getCachedSlice, loadSlice } = useIntelligence();
+  const effectiveHouseFrame = panelContext?.effectiveHouseFrame ?? houseFrame;
+  const effectiveTargetDate = panelContext?.effectiveTargetDate ?? targetDate;
+  const sliceOpts = useMemo(
+    () => ({ houseFrame: effectiveHouseFrame, targetDate: effectiveTargetDate }),
+    [effectiveHouseFrame, effectiveTargetDate]
+  );
 
   const boundPlanet = boundPlanetFromRef(panelContext?.boundEntityRef);
   const boundHouse = boundHouseFromRef(panelContext?.boundEntityRef);
@@ -90,7 +97,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
     () => resolvedBoundTriad ?? 'udaya'
   );
 
-  const bindingSyncKey = `${activeProfileId || ''}|${targetDate}|${houseFrame}|${panelContext?.panelId || ''}|${resolvedBoundPillar ?? ''}|${resolvedBoundTriad ?? ''}`;
+  const bindingSyncKey = `${activeProfileId || ''}|${effectiveTargetDate}|${effectiveHouseFrame}|${panelContext?.panelId || ''}|${resolvedBoundPillar ?? ''}|${resolvedBoundTriad ?? ''}`;
   useEffect(() => {
     if (resolvedBoundPillar !== null) {
       setSelectedPillarHouse(resolvedBoundPillar);
@@ -143,17 +150,17 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
     activeDestId === 'ascendant-profile' || activeDestId === 'kendra-trikona-architecture';
 
   useEffect(() => {
-    if (needsAscSlice && !getCachedSlice('ascendant')) {
-      void loadSlice('ascendant');
+    if (needsAscSlice && !getCachedSlice('ascendant', sliceOpts)) {
+      void loadSlice('ascendant', false, sliceOpts);
     }
-    if (needsPlanetsSlice && !getCachedSlice('planets')) {
-      void loadSlice('planets');
+    if (needsPlanetsSlice && !getCachedSlice('planets', sliceOpts)) {
+      void loadSlice('planets', false, sliceOpts);
     }
-    if (needsOverviewSlice && !getCachedSlice('overview')) {
-      void loadSlice('overview');
+    if (needsOverviewSlice && !getCachedSlice('overview', sliceOpts)) {
+      void loadSlice('overview', false, sliceOpts);
     }
-    if (needsStructuralSlice && !getCachedSlice('structural')) {
-      void loadSlice('structural');
+    if (needsStructuralSlice && !getCachedSlice('structural', sliceOpts)) {
+      void loadSlice('structural', false, sliceOpts);
     }
   }, [
     getCachedSlice,
@@ -162,19 +169,20 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
     needsOverviewSlice,
     needsPlanetsSlice,
     needsStructuralSlice,
+    sliceOpts,
   ]);
 
-  const cachedAsc = needsAscSlice ? getCachedSlice('ascendant') : null;
+  const cachedAsc = needsAscSlice ? getCachedSlice('ascendant', sliceOpts) : null;
   const ascData = needsAscSlice ? asRec(cachedAsc?.data) : data;
-  const planetsData = asRec(getCachedSlice('planets')?.data);
+  const planetsData = asRec(getCachedSlice('planets', sliceOpts)?.data);
   const classicalPlanets = asArr(planetsData.classicalPlanets);
   const lunarNodes = asArr(planetsData.lunarNodes);
   const allChartBodies = useMemo(
     () => [...classicalPlanets, ...lunarNodes],
     [classicalPlanets, lunarNodes]
   );
-  const overviewData = asRec(getCachedSlice('overview')?.data);
-  const structuralData = asRec(getCachedSlice('structural')?.data);
+  const overviewData = asRec(getCachedSlice('overview', sliceOpts)?.data);
+  const structuralData = asRec(getCachedSlice('structural', sliceOpts)?.data);
 
   // Extract Ascendant slice fields cleanly
   const ascRec = asRec(ascData.ascendant);
@@ -517,6 +525,13 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
     />
   );
 
+  const inlineFrameControl = (
+    <InlineHouseFrameControl
+      panelContext={panelContext}
+      compact={Boolean(panelContext)}
+    />
+  );
+
   const lagneshHouseDisplay =
     lagneshCtx.wholeSignHouse ?? asRec(lagneshFull?.positions).d1House ?? '—';
 
@@ -584,7 +599,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
           </div>
           <div>
             <p className="text-[#F4EFE6]/60 text-[11px]">Active Frame</p>
-            <p className="font-medium text-[#F4EFE6] mt-0.5 capitalize">{humanize(houseFrame)}</p>
+            <p className="font-medium text-[#F4EFE6] mt-0.5 capitalize">{humanize(effectiveHouseFrame)}</p>
           </div>
         </div>
       </section>
@@ -646,7 +661,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
           <div className="rounded-2xl bg-[#F7F4EE] border border-[#DED6C8]/60 p-3">
             <p className="text-[10.5px] text-[#716B60]">Active House Frame</p>
             <p className="font-semibold text-[#3D3830] mt-0.5 capitalize">
-              {humanize(houseFrame)}
+              {humanize(effectiveHouseFrame)}
             </p>
           </div>
         </div>
@@ -739,6 +754,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
       <div className="ci-cq min-w-0 space-y-5">
         {quickNav}
         {panelContextBar}
+        {inlineFrameControl}
         <div className="rounded-2xl border border-[#DED6C8] bg-[#EBE5DA]/60 px-4 py-3 ci-cq-split-header text-xs text-[#716B60]">
           <p className="ci-cq-split-header-main max-w-3xl">
             <strong className="font-semibold text-[#302E29]">
@@ -876,6 +892,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
       <div className="ci-cq min-w-0 space-y-5">
         {quickNav}
         {panelContextBar}
+        {inlineFrameControl}
         {heroAndGlanceBento}
 
         <div className="space-y-5">
@@ -1034,6 +1051,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
       <div className="ci-cq min-w-0 space-y-5">
         {quickNav}
         {panelContextBar}
+        {inlineFrameControl}
 
         <div className="rounded-2xl border border-[#DED6C8] bg-[#EBE5DA]/60 px-4 py-3 text-xs text-[#716B60]">
           <strong className="font-semibold text-[#302E29]">
@@ -1084,6 +1102,8 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
         <div className="ci-cq-grid-2-asym gap-4 items-start">
           <AnalyticalKundliPanel
             initialLens="lordship-kendra"
+            houseFrame={effectiveHouseFrame}
+            targetDate={effectiveTargetDate}
             defaultSelectedHouse={activePillar ? Number(activePillar.houseNumber) : selectedPillarHouse}
             onSelectHouse={(hn) => {
               if ([1, 4, 5, 7, 9, 10].includes(hn)) {
@@ -1248,6 +1268,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
       <div className="ci-cq min-w-0 space-y-5">
         {quickNav}
         {panelContextBar}
+        {inlineFrameControl}
 
         {/* Warm Obsidian Health Telemetry Anchor */}
         <section className="rounded-3xl bg-gradient-to-br from-[#25221E] to-[#2F2B26] ci-cq-card-pad text-[#F4EFE6] space-y-4 border border-[#3D3830]">
@@ -1664,6 +1685,7 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
     <div className="ci-cq min-w-0 space-y-5">
       {quickNav}
       {panelContextBar}
+      {inlineFrameControl}
       {heroAndGlanceBento}
 
       <div className="space-y-5">
@@ -1682,6 +1704,8 @@ export const AscendantIntelligenceWorkspace: React.FC<AscendantIntelligenceWorks
         <div className="ci-cq-grid-2-asym gap-4 items-start">
           <AnalyticalKundliPanel
             initialLens="lordship-kendra"
+            houseFrame={effectiveHouseFrame}
+            targetDate={effectiveTargetDate}
             defaultSelectedHouse={selectedPillarHouse}
             onSelectHouse={(hn) => {
               if ([1, 4, 5, 7, 9, 10].includes(hn)) {

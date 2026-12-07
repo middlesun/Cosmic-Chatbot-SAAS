@@ -18,6 +18,7 @@ import GovernanceLordshipMap from '../GovernanceLordshipMap';
 import { formatConflictFamilyLabel, humanizeCopyText } from '../humanizeIntelligence';
 import { useIntelligence } from '../IntelligenceContext';
 import { type ClockLaneTrack } from '../MultiClockSwimlane';
+import PlanetaryVisualAsset, { normalizePlanetaryBody } from '../PlanetaryVisualAsset';
 import RankedBenchmarkStrip, {
   type RankedBenchmarkItem,
   type RankedExcludedItem,
@@ -29,6 +30,7 @@ import {
   resolvePillarAndView,
   type BridgeProvenanceClient,
   type ChartIntelligencePillarId,
+  type ChartIntelligenceSliceKey,
   type ChartIntelligenceViewId,
   type IntelligenceViewDef,
   type PanelRenderContext,
@@ -39,6 +41,8 @@ import {
   asRec,
   cleanRef,
   humanize,
+  InlineHouseFrameControl,
+  InlineReferenceDateControl,
   JyotishTerm,
   normalizeEntityRef,
   PanelContextBar,
@@ -81,6 +85,8 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
   const {
     activeProfileId,
     summary,
+    houseFrame,
+    targetDate,
     isLabMode: ctxLabMode,
     comparedEntities,
     toggleComparedEntity,
@@ -88,20 +94,26 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
     loadSlice,
   } = useIntelligence();
   const effectiveLabMode = isLabMode ?? ctxLabMode;
+  const effectiveHouseFrame = panelContext?.effectiveHouseFrame ?? houseFrame;
+  const effectiveTargetDate = panelContext?.effectiveTargetDate ?? targetDate;
+  const sliceOpts = useMemo(
+    () => ({ houseFrame: effectiveHouseFrame, targetDate: effectiveTargetDate }),
+    [effectiveHouseFrame, effectiveTargetDate]
+  );
   const [activeTab, setActiveTab] = useState<OverviewTabId>('overview');
 
   useEffect(() => {
     if (activeTab === 'structural-signature') {
-      if (!getCachedSlice('structural')) void loadSlice('structural');
-      if (!getCachedSlice('dispositors')) void loadSlice('dispositors');
+      if (!getCachedSlice('structural', sliceOpts)) void loadSlice('structural', false, sliceOpts);
+      if (!getCachedSlice('dispositors', sliceOpts)) void loadSlice('dispositors', false, sliceOpts);
     }
-    if (activeTab === 'highlights-contrasts' && !getCachedSlice('conflicts')) {
-      void loadSlice('conflicts');
+    if (activeTab === 'highlights-contrasts' && !getCachedSlice('conflicts', sliceOpts)) {
+      void loadSlice('conflicts', false, sliceOpts);
     }
-    if (activeTab === 'reliability' && !getCachedSlice('dependability')) {
-      void loadSlice('dependability');
+    if (activeTab === 'reliability' && !getCachedSlice('dependability', sliceOpts)) {
+      void loadSlice('dependability', false, sliceOpts);
     }
-  }, [activeProfileId, activeTab, getCachedSlice, loadSlice]);
+  }, [activeProfileId, activeTab, getCachedSlice, loadSlice, sliceOpts]);
 
   const quickNav =
     !destination || destination.categoryId === 'overview' ? (
@@ -112,6 +124,13 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
         ariaLabel="Chart Overview sections"
       />
     ) : null;
+
+  const inlineFrameControl = (
+    <InlineHouseFrameControl
+      panelContext={panelContext}
+      compact={Boolean(panelContext)}
+    />
+  );
 
   const birthChartCrossLinkBar = (
     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -314,13 +333,15 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
     return derived;
   })();
 
+  const isOverriddenOverview =
+    effectiveHouseFrame !== houseFrame || effectiveTargetDate !== targetDate;
   const discoveryHighlights = useMemo(
     () =>
       computeAnalyticalDiscoveries(
-        summary?.overview ? summary : { overview: data },
-        getCachedSlice
+        !isOverriddenOverview && summary?.overview ? summary : { overview: data },
+        (sk) => getCachedSlice(sk as ChartIntelligenceSliceKey, sliceOpts)
       ),
-    [summary, data, getCachedSlice]
+    [isOverriddenOverview, summary, data, getCachedSlice, sliceOpts]
   );
 
   const elementsRec = asRec(structProfile.elements);
@@ -331,10 +352,10 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
   const multiFactorRobust = asRec(structProfile.robustnessMultiFactor);
   const robustMultiCounts = asRec(multiFactorRobust.robustCoreCounts);
 
-  const structuralCached = getCachedSlice('structural');
-  const dispositorsCached = getCachedSlice('dispositors');
-  const conflictsCached = getCachedSlice('conflicts');
-  const dependabilityCached = getCachedSlice('dependability');
+  const structuralCached = getCachedSlice('structural', sliceOpts);
+  const dispositorsCached = getCachedSlice('dispositors', sliceOpts);
+  const conflictsCached = getCachedSlice('conflicts', sliceOpts);
+  const dependabilityCached = getCachedSlice('dependability', sliceOpts);
 
   const structuralSlice = asRec(structuralCached?.data);
   const dispositorsSlice = asRec(dispositorsCached?.data);
@@ -374,6 +395,7 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
       <div className="ci-cq min-w-0 space-y-5">
         {quickNav}
         <PanelContextBar panelContext={panelContext} />
+        {inlineFrameControl}
 
         <section className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] ci-cq-card-pad space-y-5">
           <AdaptiveSplitHeader
@@ -693,6 +715,7 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
       <div className="ci-cq min-w-0 space-y-5">
         {quickNav}
         <PanelContextBar panelContext={panelContext} />
+        {inlineFrameControl}
 
         <section className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] ci-cq-card-pad space-y-5">
           <AdaptiveSplitHeader
@@ -1054,6 +1077,7 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
       <div className="ci-cq min-w-0 space-y-5">
         {quickNav}
         <PanelContextBar panelContext={panelContext} />
+        {inlineFrameControl}
 
         <section className="rounded-3xl border border-[#DED6C8] bg-[#FDFBF7] ci-cq-card-pad space-y-5">
           <AdaptiveSplitHeader
@@ -1260,6 +1284,7 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
     <div className="ci-cq min-w-0 space-y-5">
       {quickNav}
       <PanelContextBar panelContext={panelContext} />
+      {inlineFrameControl}
       {birthChartCrossLinkBar}
 
       {/* ══ BAND 1: MODULAR BENTO HERO (WARM OBSIDIAN ANCHOR + INTERACTIVE KUNDLI SURFACE) ══ */}
@@ -1316,11 +1341,18 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
               <button
                 type="button"
                 onClick={() => onInspectEntity('planet:Sun')}
-                className="min-h-[44px] rounded-2xl border border-[#F4EFE6]/10 bg-[#FAF7F2]/[0.05] px-3.5 py-2.5 text-left hover:border-[#B8965A]/55 transition-[border-color] duration-150 cursor-pointer space-y-1"
+                className="min-h-[44px] rounded-2xl border border-[#F4EFE6]/10 bg-[#FAF7F2]/[0.05] px-3.5 py-2.5 text-left hover:border-[#B8965A]/55 transition-[border-color] duration-150 cursor-pointer space-y-1.5"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[10.5px] font-bold uppercase tracking-wider text-[#B8965A]">
-                    ☉ Surya
+                  <span className="inline-flex items-center gap-2 min-w-0">
+                    <PlanetaryVisualAsset
+                      planetName="Sun"
+                      variant="thumbnail"
+                      className="h-7 w-7 rounded-full"
+                    />
+                    <span className="text-[10.5px] font-bold uppercase tracking-wider text-[#B8965A] truncate">
+                      ☉ Surya
+                    </span>
                   </span>
                   <ArrowUpRight className="h-3 w-3 text-[#F4EFE6]/45 shrink-0" />
                 </div>
@@ -1341,11 +1373,18 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
               <button
                 type="button"
                 onClick={() => onInspectEntity('planet:Moon')}
-                className="min-h-[44px] rounded-2xl border border-[#F4EFE6]/10 bg-[#FAF7F2]/[0.05] px-3.5 py-2.5 text-left hover:border-[#B8965A]/55 transition-[border-color] duration-150 cursor-pointer space-y-1"
+                className="min-h-[44px] rounded-2xl border border-[#F4EFE6]/10 bg-[#FAF7F2]/[0.05] px-3.5 py-2.5 text-left hover:border-[#B8965A]/55 transition-[border-color] duration-150 cursor-pointer space-y-1.5"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[10.5px] font-bold uppercase tracking-wider text-[#B8965A]">
-                    ☽ Chandra
+                  <span className="inline-flex items-center gap-2 min-w-0">
+                    <PlanetaryVisualAsset
+                      planetName="Moon"
+                      variant="thumbnail"
+                      className="h-7 w-7 rounded-full"
+                    />
+                    <span className="text-[10.5px] font-bold uppercase tracking-wider text-[#B8965A] truncate">
+                      ☽ Chandra
+                    </span>
                   </span>
                   <ArrowUpRight className="h-3 w-3 text-[#F4EFE6]/45 shrink-0" />
                 </div>
@@ -1364,18 +1403,24 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
               </button>
 
               {/* Tile 3: Active Dasha Stack */}
-              <div className="rounded-2xl border border-[#F4EFE6]/10 bg-[#FAF7F2]/[0.05] px-3.5 py-2.5 flex flex-col justify-between gap-1.5">
-                <div className="flex items-center justify-between gap-1.5">
-                  <span className="text-[10.5px] font-semibold uppercase tracking-wider text-[#B8965A]">
-                    <JyotishTerm term="Mahadasha">Active Dasha</JyotishTerm>
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => onNavigateView('timing', 'current-period-overview')}
-                    className="text-[10.5px] font-bold text-[#B8965A] hover:text-[#F4EFE6] cursor-pointer whitespace-nowrap"
-                  >
-                    Timeline →
-                  </button>
+              <div className="rounded-2xl border border-[#F4EFE6]/10 bg-[#FAF7F2]/[0.05] px-3.5 py-2.5 flex flex-col justify-between gap-2">
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-1.5">
+                    <span className="text-[10.5px] font-semibold uppercase tracking-wider text-[#B8965A]">
+                      <JyotishTerm term="Mahadasha">Active Dasha</JyotishTerm>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => onNavigateView('timing', 'current-period-overview')}
+                      className="text-[10.5px] font-bold text-[#B8965A] hover:text-[#F4EFE6] cursor-pointer whitespace-nowrap"
+                    >
+                      Timeline →
+                    </button>
+                  </div>
+                  <InlineReferenceDateControl
+                    panelContext={panelContext}
+                    variant="obsidian-compact"
+                  />
                 </div>
                 <button
                   type="button"
@@ -1472,17 +1517,26 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
             <button
               type="button"
               onClick={() => onNavigateView('planets', 'planet-by-planet-explorer')}
-              className="min-h-[54px] bg-[#2A2622] px-3 py-2.5 text-left hover:bg-[#332E29] transition-[background-color] duration-150 cursor-pointer flex items-center justify-between gap-1.5 min-w-0"
+              className="min-h-[54px] bg-[#2A2622] px-3 py-2.5 text-left hover:bg-[#332E29] transition-[background-color] duration-150 cursor-pointer flex items-center justify-between gap-2 min-w-0"
             >
-              <div className="min-w-0">
-                <p className="text-[9.5px] font-semibold uppercase tracking-wider text-[#F4EFE6]/60 truncate">
-                  Top Capacity
-                </p>
-                <p className="ci-num text-[15px] font-bold text-[#B8965A] truncate">
-                  {topCapacityItem
-                    ? `${topCapacityItem.label} ${topCapacityItem.formattedValue}`
-                    : 'Explore'}
-                </p>
+              <div className="flex items-center gap-2.5 min-w-0">
+                {topCapacityItem && normalizePlanetaryBody(topCapacityItem.label) && (
+                  <PlanetaryVisualAsset
+                    planetName={topCapacityItem.label}
+                    variant="thumbnail"
+                    className="h-7 w-7 rounded-full"
+                  />
+                )}
+                <div className="min-w-0">
+                  <p className="text-[9.5px] font-semibold uppercase tracking-wider text-[#F4EFE6]/60 truncate">
+                    Top Capacity
+                  </p>
+                  <p className="ci-num text-[15px] font-bold text-[#B8965A] truncate">
+                    {topCapacityItem
+                      ? `${topCapacityItem.label} ${topCapacityItem.formattedValue}`
+                      : 'Explore'}
+                  </p>
+                </div>
               </div>
               <ArrowUpRight className="h-3.5 w-3.5 text-[#F4EFE6]/40 shrink-0" />
             </button>
@@ -1492,6 +1546,8 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
         {/* Right: Synchronized 10-Lens Analytical Kundli Surface */}
         <AnalyticalKundliPanel
           initialLens="standard"
+          houseFrame={effectiveHouseFrame}
+          targetDate={effectiveTargetDate}
           compact
           title="Interactive D1 Kundli & Lenses"
           onInspectEntity={onInspectEntity}
@@ -1771,6 +1827,7 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
                 String(disc.kind).includes('lagnesh') ||
                 String(disc.kind).includes('dosha') ||
                 String(disc.kind).includes('trough');
+              const discPlanet = normalizePlanetaryBody(ref);
               return (
                 <div
                   key={String(disc.id || disc.discoveryId || idx)}
@@ -1779,29 +1836,38 @@ export const OverviewWorkspace: React.FC<OverviewWorkspaceProps> = ({
                   <button
                     type="button"
                     onClick={() => onInspectEntity(ref)}
-                    className="ci-cq-split-header-main min-w-0 flex-1 text-left group cursor-pointer space-y-0.5"
+                    className="ci-cq-split-header-main min-w-0 flex-1 text-left group cursor-pointer flex items-start gap-2.5"
                   >
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="ci-num text-[10.5px] font-bold text-[#B8965A]">
-                        #0{idx + 1}
-                      </span>
-                      <span
-                        className={`text-[10px] font-semibold uppercase tracking-wider ${
-                          isFriction ? 'text-[#9E4438]' : 'text-[#2D6A4F]'
-                        }`}
-                      >
-                        {kindStr}
-                      </span>
+                    {discPlanet && (
+                      <PlanetaryVisualAsset
+                        planetName={discPlanet}
+                        variant="thumbnail"
+                        className="mt-0.5 h-8 w-8 rounded-full"
+                      />
+                    )}
+                    <div className="min-w-0 flex-1 space-y-0.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="ci-num text-[10.5px] font-bold text-[#B8965A]">
+                          #0{idx + 1}
+                        </span>
+                        <span
+                          className={`text-[10px] font-semibold uppercase tracking-wider ${
+                            isFriction ? 'text-[#9E4438]' : 'text-[#2D6A4F]'
+                          }`}
+                        >
+                          {kindStr}
+                        </span>
+                      </div>
+                      <p className="text-[13px] font-bold text-[#3D3830] group-hover:text-[#B8965A] transition-[color] duration-150">
+                        {String(disc.title || 'Chart Signal')}
+                      </p>
+                      <p className="text-[12px] text-[#5C5449] leading-snug">
+                        {humanizeCopyText(
+                          String(disc.detail ?? disc.summary ?? ''),
+                          effectiveLabMode
+                        )}
+                      </p>
                     </div>
-                    <p className="text-[13px] font-bold text-[#3D3830] group-hover:text-[#B8965A] transition-[color] duration-150">
-                      {String(disc.title || 'Chart Signal')}
-                    </p>
-                    <p className="text-[12px] text-[#5C5449] leading-snug">
-                      {humanizeCopyText(
-                        String(disc.detail ?? disc.summary ?? ''),
-                        effectiveLabMode
-                      )}
-                    </p>
                   </button>
 
                   <div className="ci-cq-split-header-actions flex flex-wrap items-center gap-2 shrink-0">

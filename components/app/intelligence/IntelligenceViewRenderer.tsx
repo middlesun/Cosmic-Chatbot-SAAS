@@ -1,4 +1,5 @@
 import React from 'react';
+import type { VedicTabId } from '../ChartViewer';
 import { AvailabilityStateBanner } from './AvailabilityStateBadge';
 import BirthChartFullView from './BirthChartFullView';
 import EpistemicBadgeInline from './EpistemicBadgeInline';
@@ -47,6 +48,8 @@ export interface IntelligenceViewRendererProps {
   bridge: BridgeProvenanceClient | null;
   houseFrame: ChartIntelligenceHouseFrame;
   isLabMode?: boolean;
+  initialVedicTab?: VedicTabId;
+  onVedicTabChange?: (tab: VedicTabId) => void;
   panelContext?: PanelRenderContext;
   onInspectEntity: (entityRef: string) => void;
   onNavigateView: (pillar: ChartIntelligencePillarId, view: ChartIntelligenceViewId) => void;
@@ -61,14 +64,21 @@ const IntelligenceViewRenderer: React.FC<IntelligenceViewRendererProps> = ({
   bridge,
   houseFrame,
   isLabMode,
+  initialVedicTab,
+  onVedicTabChange,
   panelContext,
   onInspectEntity,
   onNavigateView,
 }) => {
   if (destination?.categoryId === 'birth-chart' || viewId === 'birth-chart') {
+    const panelVedicTab =
+      typeof panelContext?.panelFilters?.vedicTab === 'string'
+        ? (panelContext.panelFilters.vedicTab as VedicTabId)
+        : undefined;
     return (
       <BirthChartFullView
-        initialVedicTab="chart"
+        initialVedicTab={panelVedicTab || initialVedicTab || 'chart'}
+        onVedicTabChange={onVedicTabChange}
         hostContext={panelContext ? 'panel' : 'view'}
         onNavigateIntelligence={(pillar, view, opts) => {
           onNavigateView(pillar, view);

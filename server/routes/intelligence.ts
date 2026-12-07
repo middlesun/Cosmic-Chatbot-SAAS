@@ -1318,6 +1318,8 @@ interface SanitizedPanelInstance {
   presetLens?: string;
   filters?: Record<string, SanitizedFilterVal>;
   isEntityPinned?: boolean;
+  houseFrameOverride?: ChartIntelligenceHouseFrame;
+  targetDateOverride?: string;
 }
 
 interface SanitizedWorkspaceConfig {
@@ -1517,6 +1519,19 @@ function sanitizeWorkspaceConfig(
     }
     if (p.isEntityPinned === true) {
       entry.isEntityPinned = true;
+    }
+    if (
+      p.houseFrameOverride === 'whole_sign' ||
+      p.houseFrameOverride === 'sripati' ||
+      p.houseFrameOverride === 'placidus'
+    ) {
+      entry.houseFrameOverride = p.houseFrameOverride;
+    }
+    if (
+      typeof p.targetDateOverride === 'string' &&
+      /^\d{4}-\d{2}-\d{2}$/.test(p.targetDateOverride.trim())
+    ) {
+      entry.targetDateOverride = p.targetDateOverride.trim();
     }
     const cleanFilters = sanitizePanelFilters(p.filters);
     if (cleanFilters) {
