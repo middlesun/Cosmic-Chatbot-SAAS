@@ -1,6 +1,8 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
+  ChevronDown,
+  ChevronUp,
   Coins,
   Compass,
   Database,
@@ -65,28 +67,24 @@ const AppLayout: React.FC = () => {
     return localStorage.getItem(APP_SIDEBAR_LOCK_KEY) === 'true';
   });
   const [isDesktopSidebarOpen, setIsDesktopSidebarOpen] = useState<boolean>(() => {
-    if (localStorage.getItem(APP_SIDEBAR_LOCK_KEY) === 'true') {
-      const savedOpen = localStorage.getItem(APP_SIDEBAR_OPEN_KEY);
-      if (savedOpen === 'true' || savedOpen === 'false') {
-        return savedOpen === 'true';
-      }
+    const savedOpen = localStorage.getItem(APP_SIDEBAR_OPEN_KEY);
+    if (savedOpen === 'true' || savedOpen === 'false') {
+      return savedOpen === 'true';
     }
-    return !isFullBleedWorkspace;
+    return true;
   });
   const [showMobileNavDrawer, setShowMobileNavDrawer] = useState(false);
 
   const [showSupportModal, setShowSupportModal] = useState(false);
   const [showBackupModal, setShowBackupModal] = useState(false);
   const [showAccountSettingsModal, setShowAccountSettingsModal] = useState(false);
+  const [isSettingsMenuOpen, setIsSettingsMenuOpen] = useState(false);
   const mainScrollRef = useRef<HTMLDivElement | null>(null);
 
-  // Auto-collapse left app rail on full-bleed workspaces (Chat & Chart Intelligence) unless locked
+  // Close mobile drawer on route navigation while preserving desktop sidebar state across all pages
   useEffect(() => {
-    if (!isSidebarLocked) {
-      setIsDesktopSidebarOpen(!isFullBleedWorkspace);
-    }
     setShowMobileNavDrawer(false);
-  }, [isFullBleedWorkspace, isSidebarLocked]);
+  }, [location.pathname]);
 
   // Reset right-pane scroll cleanly when switching standard pages
   useEffect(() => {
@@ -130,14 +128,14 @@ const AppLayout: React.FC = () => {
   const desktopNavLinkClass = ({ isActive }: { isActive: boolean }) =>
     `group w-full flex items-center ${
       isDesktopSidebarOpen ? 'gap-3 px-3' : 'justify-center px-0'
-    } rounded-xl py-2.5 text-[13px] font-medium transition-colors whitespace-nowrap ${
+    } rounded-xl py-2.5 text-[13px] font-bold transition-colors whitespace-nowrap ${
       isActive
         ? 'bg-[#FAF7F2] text-[#3D3830] shadow-xs border border-[#3D3830]/12'
         : 'text-[#5C5449] hover:bg-[#FAF7F2]/65 hover:text-[#3D3830] border border-transparent'
     }`;
 
   const mobileNavLinkClass = ({ isActive }: { isActive: boolean }) =>
-    `flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition-colors ${
+    `flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-bold transition-colors ${
       isActive
         ? 'bg-[#FAF7F2] text-[#3D3830] shadow-xs border border-[#3D3830]/12'
         : 'text-[#5C5449] hover:bg-[#FAF7F2]/70 hover:text-[#3D3830]'
@@ -145,7 +143,7 @@ const AppLayout: React.FC = () => {
 
   const desktopActionBtnClass = `group w-full flex items-center ${
     isDesktopSidebarOpen ? 'gap-3 px-3' : 'justify-center px-0'
-  } rounded-xl py-2.5 text-[13px] font-medium text-[#5C5449] hover:bg-[#FAF7F2]/65 hover:text-[#3D3830] transition-colors whitespace-nowrap cursor-pointer`;
+  } rounded-xl py-2.5 text-[13px] font-semibold text-[#5C5449] hover:bg-[#FAF7F2]/65 hover:text-[#3D3830] transition-colors whitespace-nowrap cursor-pointer`;
 
   return (
     <AppShellContext.Provider
@@ -270,33 +268,6 @@ const AppLayout: React.FC = () => {
               {isDesktopSidebarOpen && <span>Reports</span>}
             </NavLink>
 
-            <NavLink
-              to="/app/billing"
-              aria-label={isLowCredits ? 'Credits (Low balance)' : 'Credits'}
-              className={desktopNavLinkClass}
-            >
-              <Coins
-                className={`h-4 w-4 shrink-0 ${
-                  isLowCredits ? 'text-[#7A3E36]' : 'text-[#8B7355]'
-                }`}
-              />
-              {isDesktopSidebarOpen && (
-                <div className="flex flex-1 items-center justify-between gap-2 min-w-0">
-                  <span>Credits</span>
-                  <span
-                    className={`rounded-full px-2 py-0.5 text-[10px] font-mono tabular-nums whitespace-nowrap ${
-                      isLowCredits
-                        ? 'bg-[#7A3E36]/12 text-[#7A3E36] font-medium'
-                        : 'bg-[#EAE3D7] text-[#3D3830]'
-                    }`}
-                  >
-                    {isLowCredits ? 'Low · ' : ''}
-                    {appUser ? appUser.credits_balance.toLocaleString() : '0'}
-                  </span>
-                </div>
-              )}
-            </NavLink>
-
             {appUser?.is_admin && !isPreviewMode && (
               <div className="pt-2 mt-2 border-t border-[#3D3830]/10">
                 <Tooltip
@@ -313,16 +284,16 @@ const AppLayout: React.FC = () => {
             )}
           </nav>
 
-          {/* Bottom Anchored Utility Controls: Profile ID, Settings, Backup, Support, Sign Out */}
-          <div className="mt-auto border-t border-[#3D3830]/10 px-2.5 py-3 space-y-1">
+          {/* Bottom Anchored Utility Controls: Profile ID, Collapsible Settings (Credits, App settings, Data, Support), Sign Out */}
+          <div className="mt-auto border-t border-[#3D3830]/10 px-2.5 py-3 space-y-1.5">
             {isPreviewMode ? (
               isDesktopSidebarOpen && (
-                <div className="mb-2 rounded-xl bg-[#FDFBF7] border border-[#3D3830]/12 px-3 py-2 text-[11px] text-[#5C5449]">
-                  <p className="font-medium text-[#3D3830]">Design Preview Mode</p>
+                <div className="mb-1 rounded-xl bg-[#FDFBF7] border border-[#3D3830]/12 px-3 py-2 text-[11px] text-[#5C5449]">
+                  <p className="font-semibold text-[#3D3830]">Design Preview Mode</p>
                   <button
                     type="button"
                     onClick={handleSignOut}
-                    className="mt-1 font-medium text-[#3D3830] underline underline-offset-4"
+                    className="mt-1 font-medium text-[#3D3830] underline underline-offset-4 cursor-pointer"
                   >
                     Go to Sign In
                   </button>
@@ -351,7 +322,7 @@ const AppLayout: React.FC = () => {
                   <UserAvatar size="sm" />
                   {isDesktopSidebarOpen && (
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-xs font-medium text-[#3D3830]">
+                      <p className="truncate text-xs font-semibold text-[#3D3830]">
                         {getUserProfileDisplayLabel(appUser, 'Signed In')}
                       </p>
                     </div>
@@ -360,35 +331,101 @@ const AppLayout: React.FC = () => {
               </Tooltip>
             )}
 
-            <button
-              type="button"
-              onClick={() => setShowAccountSettingsModal(true)}
-              aria-label="Settings"
-              className={desktopActionBtnClass}
-            >
-              <Settings className="h-4 w-4 shrink-0 text-[#8B7355]" />
-              {isDesktopSidebarOpen && <span>Settings</span>}
-            </button>
+            <div className="rounded-2xl border border-[#3D3830]/12 bg-[#FDFBF7]/90 p-1">
+              {isSettingsMenuOpen && (
+                <div
+                  id="desktop-sidebar-settings-panel"
+                  className="space-y-0.5 pb-1 mb-1 border-b border-[#3D3830]/10"
+                >
+                  <NavLink
+                    to="/app/billing"
+                    aria-label={isLowCredits ? 'Credits (Low balance)' : 'Credits'}
+                    className={({ isActive }) =>
+                      `group w-full flex items-center ${
+                        isDesktopSidebarOpen ? 'gap-3 px-2.5' : 'justify-center px-0'
+                      } rounded-xl py-2 text-[13px] font-semibold transition-colors whitespace-nowrap ${
+                        isActive
+                          ? 'bg-[#EAE3D7]/80 text-[#3D3830]'
+                          : 'text-[#3D3830] hover:bg-[#F4EFE6]'
+                      }`
+                    }
+                  >
+                    <Coins
+                      className={`h-4 w-4 shrink-0 ${
+                        isLowCredits ? 'text-[#7A3E36]' : 'text-[#5C5449]'
+                      }`}
+                    />
+                    {isDesktopSidebarOpen && (
+                      <div className="flex flex-1 items-center justify-between gap-2 min-w-0">
+                        <span>Credits</span>
+                        <span
+                          className={`rounded-full border px-2 py-0.5 text-[11px] font-mono tabular-nums whitespace-nowrap ${
+                            isLowCredits
+                              ? 'border-[#7A3E36]/25 bg-[#7A3E36]/10 text-[#7A3E36] font-semibold'
+                              : 'border-[#3D3830]/12 bg-[#FAF7F2] text-[#3D3830]'
+                          }`}
+                        >
+                          {isLowCredits ? 'Low · ' : ''}
+                          {appUser ? appUser.credits_balance.toLocaleString() : '0'}
+                        </span>
+                      </div>
+                    )}
+                  </NavLink>
 
-            <button
-              type="button"
-              onClick={() => setShowBackupModal(true)}
-              aria-label="Backup"
-              className={desktopActionBtnClass}
-            >
-              <Database className="h-4 w-4 shrink-0 text-[#8B7355]" />
-              {isDesktopSidebarOpen && <span>Backup</span>}
-            </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowAccountSettingsModal(true)}
+                    aria-label="App settings"
+                    className={`${desktopActionBtnClass} !py-2 !px-2.5 text-[#3D3830] hover:bg-[#F4EFE6]`}
+                  >
+                    <Settings className="h-4 w-4 shrink-0 text-[#5C5449]" />
+                    {isDesktopSidebarOpen && <span>App settings</span>}
+                  </button>
 
-            <button
-              type="button"
-              onClick={() => setShowSupportModal(true)}
-              aria-label="Support"
-              className={desktopActionBtnClass}
-            >
-              <LifeBuoy className="h-4 w-4 shrink-0 text-[#8B7355]" />
-              {isDesktopSidebarOpen && <span>Support</span>}
-            </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowBackupModal(true)}
+                    aria-label="Data"
+                    className={`${desktopActionBtnClass} !py-2 !px-2.5 text-[#3D3830] hover:bg-[#F4EFE6]`}
+                  >
+                    <Database className="h-4 w-4 shrink-0 text-[#5C5449]" />
+                    {isDesktopSidebarOpen && <span>Data</span>}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setShowSupportModal(true)}
+                    aria-label="Support"
+                    className={`${desktopActionBtnClass} !py-2 !px-2.5 text-[#3D3830] hover:bg-[#F4EFE6]`}
+                  >
+                    <LifeBuoy className="h-4 w-4 shrink-0 text-[#5C5449]" />
+                    {isDesktopSidebarOpen && <span>Support</span>}
+                  </button>
+                </div>
+              )}
+
+              <button
+                type="button"
+                onClick={() => setIsSettingsMenuOpen((prev) => !prev)}
+                aria-expanded={isSettingsMenuOpen}
+                aria-controls="desktop-sidebar-settings-panel"
+                aria-label="Settings"
+                className={`w-full flex items-center ${
+                  isDesktopSidebarOpen ? 'justify-between gap-2.5 px-2.5' : 'justify-center px-0'
+                } rounded-xl py-2 text-[13px] font-semibold text-[#3D3830] bg-[#FAF7F2]/75 hover:bg-[#F4EFE6] transition-colors whitespace-nowrap cursor-pointer`}
+              >
+                <span className="flex items-center gap-3 min-w-0">
+                  <Settings className="h-4 w-4 shrink-0 text-[#5C5449]" />
+                  {isDesktopSidebarOpen && <span>Settings</span>}
+                </span>
+                {isDesktopSidebarOpen &&
+                  (isSettingsMenuOpen ? (
+                    <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[#5C5449]" />
+                  ) : (
+                    <ChevronUp className="h-3.5 w-3.5 shrink-0 text-[#5C5449]" />
+                  ))}
+              </button>
+            </div>
 
             <button
               type="button"
@@ -396,7 +433,7 @@ const AppLayout: React.FC = () => {
               aria-label={isPreviewMode ? 'Exit Preview' : 'Sign Out'}
               className={`w-full flex items-center ${
                 isDesktopSidebarOpen ? 'gap-3 px-3' : 'justify-center px-0'
-              } rounded-xl py-2.5 text-[13px] font-medium text-[#7A3E36] hover:bg-[#FAF7F2]/65 transition-colors whitespace-nowrap cursor-pointer`}
+              } rounded-xl py-2 text-[13px] font-semibold text-[#7A3E36] hover:bg-[#FAF7F2]/65 transition-colors whitespace-nowrap cursor-pointer`}
             >
               <LogOut className="h-4 w-4 shrink-0" />
               {isDesktopSidebarOpen && (
@@ -560,26 +597,6 @@ const AppLayout: React.FC = () => {
                     <ScrollText className="h-4 w-4 text-[#8B7355]" />
                     <span>Reports</span>
                   </NavLink>
-                  <NavLink
-                    to="/app/billing"
-                    onClick={() => setShowMobileNavDrawer(false)}
-                    className={mobileNavLinkClass}
-                  >
-                    <Coins
-                      className={`h-4 w-4 ${isLowCredits ? 'text-[#7A3E36]' : 'text-[#8B7355]'}`}
-                    />
-                    <span className="flex-1">Credits</span>
-                    <span
-                      className={`rounded-full px-2 py-0.5 text-[11px] font-mono tabular-nums ${
-                        isLowCredits
-                          ? 'bg-[#7A3E36]/12 text-[#7A3E36] font-medium'
-                          : 'bg-[#EAE3D7] text-[#3D3830]'
-                      }`}
-                    >
-                      {isLowCredits ? 'Low · ' : ''}
-                      {appUser ? appUser.credits_balance.toLocaleString() : '0'}
-                    </span>
-                  </NavLink>
                   {appUser?.is_admin && !isPreviewMode && (
                     <div className="pt-2 mt-2 border-t border-[#3D3830]/10">
                       <NavLink
@@ -594,7 +611,7 @@ const AppLayout: React.FC = () => {
                   )}
                 </nav>
 
-                <div className="mt-auto border-t border-[#3D3830]/10 p-3 space-y-1">
+                <div className="mt-auto border-t border-[#3D3830]/10 p-3 space-y-1.5">
                   {!isPreviewMode && (
                     <button
                       type="button"
@@ -605,51 +622,111 @@ const AppLayout: React.FC = () => {
                       className="w-full flex items-center gap-2.5 rounded-xl px-3 py-2 text-left hover:bg-[#FAF7F2]/70 transition-colors"
                     >
                       <UserAvatar size="sm" />
-                      <span className="truncate text-xs font-medium text-[#3D3830]">
+                      <span className="truncate text-xs font-semibold text-[#3D3830]">
                         {getUserProfileDisplayLabel(appUser, 'Signed In')}
                       </span>
                     </button>
                   )}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowMobileNavDrawer(false);
-                      setShowAccountSettingsModal(true);
-                    }}
-                    className="w-full flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium text-[#5C5449] hover:bg-[#FAF7F2]/70 hover:text-[#3D3830]"
-                  >
-                    <Settings className="h-4 w-4 text-[#8B7355]" />
-                    <span>Settings</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowMobileNavDrawer(false);
-                      setShowBackupModal(true);
-                    }}
-                    className="w-full flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium text-[#5C5449] hover:bg-[#FAF7F2]/70 hover:text-[#3D3830]"
-                  >
-                    <Database className="h-4 w-4 text-[#8B7355]" />
-                    <span>Backup</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowMobileNavDrawer(false);
-                      setShowSupportModal(true);
-                    }}
-                    className="w-full flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium text-[#5C5449] hover:bg-[#FAF7F2]/70 hover:text-[#3D3830]"
-                  >
-                    <LifeBuoy className="h-4 w-4 text-[#8B7355]" />
-                    <span>Support</span>
-                  </button>
+
+                  <div className="rounded-2xl border border-[#3D3830]/12 bg-[#FDFBF7]/90 p-1">
+                    {isSettingsMenuOpen && (
+                      <div
+                        id="mobile-sidebar-settings-panel"
+                        className="space-y-0.5 pb-1 mb-1 border-b border-[#3D3830]/10"
+                      >
+                        <NavLink
+                          to="/app/billing"
+                          onClick={() => setShowMobileNavDrawer(false)}
+                          className={({ isActive }) =>
+                            `w-full flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition-colors ${
+                              isActive
+                                ? 'bg-[#EAE3D7]/80 text-[#3D3830]'
+                                : 'text-[#3D3830] hover:bg-[#F4EFE6]'
+                            }`
+                          }
+                        >
+                          <Coins
+                            className={`h-4 w-4 shrink-0 ${
+                              isLowCredits ? 'text-[#7A3E36]' : 'text-[#5C5449]'
+                            }`}
+                          />
+                          <span className="flex-1">Credits</span>
+                          <span
+                            className={`rounded-full border px-2.5 py-0.5 text-[11px] font-mono tabular-nums ${
+                              isLowCredits
+                                ? 'border-[#7A3E36]/25 bg-[#7A3E36]/10 text-[#7A3E36] font-semibold'
+                                : 'border-[#3D3830]/12 bg-[#FAF7F2] text-[#3D3830]'
+                            }`}
+                          >
+                            {isLowCredits ? 'Low · ' : ''}
+                            {appUser ? appUser.credits_balance.toLocaleString() : '0'}
+                          </span>
+                        </NavLink>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowMobileNavDrawer(false);
+                            setShowAccountSettingsModal(true);
+                          }}
+                          className="w-full flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold text-[#3D3830] hover:bg-[#F4EFE6] cursor-pointer"
+                        >
+                          <Settings className="h-4 w-4 shrink-0 text-[#5C5449]" />
+                          <span>App settings</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowMobileNavDrawer(false);
+                            setShowBackupModal(true);
+                          }}
+                          className="w-full flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold text-[#3D3830] hover:bg-[#F4EFE6] cursor-pointer"
+                        >
+                          <Database className="h-4 w-4 shrink-0 text-[#5C5449]" />
+                          <span>Data</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowMobileNavDrawer(false);
+                            setShowSupportModal(true);
+                          }}
+                          className="w-full flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold text-[#3D3830] hover:bg-[#F4EFE6] cursor-pointer"
+                        >
+                          <LifeBuoy className="h-4 w-4 shrink-0 text-[#5C5449]" />
+                          <span>Support</span>
+                        </button>
+                      </div>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={() => setIsSettingsMenuOpen((prev) => !prev)}
+                      aria-expanded={isSettingsMenuOpen}
+                      aria-controls="mobile-sidebar-settings-panel"
+                      className="w-full flex items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold text-[#3D3830] bg-[#FAF7F2]/75 hover:bg-[#F4EFE6] transition-colors cursor-pointer"
+                    >
+                      <span className="flex items-center gap-3 min-w-0">
+                        <Settings className="h-4 w-4 shrink-0 text-[#5C5449]" />
+                        <span>Settings</span>
+                      </span>
+                      {isSettingsMenuOpen ? (
+                        <ChevronDown className="h-4 w-4 shrink-0 text-[#5C5449]" />
+                      ) : (
+                        <ChevronUp className="h-4 w-4 shrink-0 text-[#5C5449]" />
+                      )}
+                    </button>
+                  </div>
+
                   <button
                     type="button"
                     onClick={() => {
                       setShowMobileNavDrawer(false);
                       void handleSignOut();
                     }}
-                    className="w-full flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium text-[#7A3E36] hover:bg-[#FAF7F2]/70"
+                    className="w-full flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-semibold text-[#7A3E36] hover:bg-[#FAF7F2]/70 cursor-pointer"
                   >
                     <LogOut className="h-4 w-4" />
                     <span>{isPreviewMode ? 'Exit Preview' : 'Sign Out'}</span>
