@@ -185,6 +185,28 @@ function isValidThreadKind(v: unknown): v is ConversationThreadKind {
   return v === 'chat' || v === 'journal' || v === 'checkin' || v === 'goal_review';
 }
 
+async function getUserInferredFluency(
+  supabaseAdmin: NonNullable<ReturnType<typeof getSupabaseAdmin>>,
+  userId: string
+): Promise<UserFluencyTier | null> {
+  try {
+    const { data, error } = await supabaseAdmin
+      .from('users')
+      .select('sutra_user_profile_json')
+      .eq('id', userId)
+      .maybeSingle();
+    if (error || !data) return null;
+    const raw = (data as { sutra_user_profile_json?: { inferred_fluency?: unknown } | null })
+      .sutra_user_profile_json?.inferred_fluency;
+    if (raw === 'beginner' || raw === 'guided_bridge' || raw === 'practitioner') {
+      return raw;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 function isChatModeConstraintError(
   err: { code?: string; message?: string } | null | undefined
 ): boolean {
@@ -4172,7 +4194,9 @@ router.post('/conversations/:id/messages', requireAuth, async (req: Authenticate
         sanitizeHumanCallName(req.appUser.full_name) ||
         null,
       stage1Decision,
-      userPriorFluency: req.appUser.sutra_user_profile_json?.inferred_fluency || null,
+      userPriorFluency:
+        req.appUser.sutra_user_profile_json?.inferred_fluency ??
+        (isAstrologyCouncilTurn ? await getUserInferredFluency(supabaseAdmin, req.appUser.id) : null),
       deepAudit: useDeepAudit,
       abortSignal: abortController.signal,
       onStatus: (statusText) => {
@@ -5319,6 +5343,7 @@ router.post('/messages/:id/suggestions/more', requireAuth, async (req: Authentic
       (existingMeta?.effectiveFluency as UserFluencyTier) ||
       existingStage1?.detected_user_fluency ||
       req.appUser.sutra_user_profile_json?.inferred_fluency ||
+      (await getUserInferredFluency(supabaseAdmin, req.appUser.id)) ||
       'beginner';
     generated = await generateFastMoreStage4Suggestions({
       playbookId: savedPlaybookId,

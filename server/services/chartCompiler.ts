@@ -391,7 +391,10 @@ export function compileBirthChartLocalDeterministicFallback(
  * KP Ruling Planets, Extended Jaimini (Arudhas/Chara Dasha/Argala), Lal Kitab,
  * and complete Tropical Western chart — requiring zero external API calls.
  */
-export function enrichCompiledChart(rawChart: CompiledChartData): {
+export function enrichCompiledChart(
+  rawChart: CompiledChartData,
+  options?: { includeTextContext?: boolean }
+): {
   chartJson: CompiledChartData;
   chartTextContext: string;
   wasEnriched: boolean;
@@ -429,7 +432,7 @@ export function enrichCompiledChart(rawChart: CompiledChartData): {
   if (!missingProFields) {
     return {
       chartJson: rawChart,
-      chartTextContext: formatChartForLLM(rawChart, 'vedic'),
+      chartTextContext: options?.includeTextContext ? formatChartForLLM(rawChart, 'vedic') : '',
       wasEnriched: false,
     };
   }

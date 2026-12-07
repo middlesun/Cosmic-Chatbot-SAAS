@@ -1,4 +1,6 @@
 import { Router } from 'express';
+import { scheduleBackgroundTask } from '../lib/backgroundTask';
+import { logger } from '../lib/logger';
 import { getSupabaseAdmin } from '../lib/supabaseAdmin';
 import { requireAuth, type AuthenticatedRequest } from '../middleware/auth';
 import {
@@ -576,23 +578,46 @@ router.get('/:id', requireAuth, async (req: AuthenticatedRequest, res) => {
           patch.natal_truth_dossier_json = compiledDossier;
           patch.natal_dossier_version = CURRENT_NATAL_DOSSIER_VERSION;
         }
-        void supabaseAdmin
-          .from('profiles')
-          .update(patch)
-          .eq('id', String(profilePayload.id))
-          .then(({ error: bgErr }) => {
+        const targetProfileId = String(profilePayload.id);
+        scheduleBackgroundTask(async () => {
+          try {
+            const { error: bgErr } = await supabaseAdmin
+              .from('profiles')
+              .update(patch)
+              .eq('id', targetProfileId);
+            if (!bgErr) return;
+
             // If migration 011 columns don't exist yet, retry without dossier columns
-            if (bgErr && enriched.wasEnriched) {
-              void supabaseAdmin
+            if (enriched.wasEnriched) {
+              const { error: fallbackErr } = await supabaseAdmin
                 .from('profiles')
                 .update({
                   chart_json: enriched.chartJson,
                   chart_text_context: enriched.chartTextContext,
                   updated_at: new Date().toISOString(),
                 })
-                .eq('id', String(profilePayload.id));
+                .eq('id', targetProfileId);
+              if (fallbackErr) {
+                logger.warn('[profiles] Background chart enrichment fallback persist failed', {
+                  profileId: targetProfileId,
+                  code: fallbackErr.code,
+                  message: fallbackErr.message,
+                });
+              }
+            } else {
+              logger.warn('[profiles] Background dossier persist failed', {
+                profileId: targetProfileId,
+                code: bgErr.code,
+                message: bgErr.message,
+              });
             }
-          });
+          } catch (bgEx) {
+            logger.warn('[profiles] Background profile patch threw', {
+              profileId: targetProfileId,
+              error: bgEx,
+            });
+          }
+        });
       }
     } catch {
       // Keep original chart_json if enrichment skips cleanly

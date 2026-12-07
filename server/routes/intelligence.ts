@@ -253,7 +253,7 @@ async function persistSnapshotToSupabase(
   if (!supabaseAdmin) return;
 
   try {
-    await supabaseAdmin
+    const { error } = await supabaseAdmin
       .from('profile_analytical_snapshots')
       .upsert(
         {
@@ -275,8 +275,19 @@ async function persistSnapshotToSupabase(
           onConflict: 'profile_id,natal_cache_identity_hash,engine_bundle_version',
         }
       );
+    if (error) {
+      logger.error('[intelligence] Failed to persist analytical snapshot', {
+        profileId: record.profileId,
+        code: error.code,
+        message: error.message,
+        missingSnapshotsTable: error.code === '42P01',
+      });
+    }
   } catch (err) {
-    logger.warn('[intelligence] Non-fatal snapshot persistence error', { error: err });
+    logger.warn('[intelligence] Non-fatal snapshot persistence error', {
+      profileId: record.profileId,
+      error: err,
+    });
   }
 }
 
@@ -301,7 +312,24 @@ async function loadSnapshotFromSupabase(
       .limit(1)
       .maybeSingle();
 
-    if (error || !data) return null;
+    if (error) {
+      if (error.code === '42P01') {
+        logger.error('[intelligence] profile_analytical_snapshots table missing (apply migration 025)', {
+          profileId,
+          code: error.code,
+          message: error.message,
+        });
+      } else {
+        logger.warn('[intelligence] Failed to load analytical snapshot from Supabase', {
+          profileId,
+          code: error.code,
+          message: error.message,
+        });
+      }
+      return null;
+    }
+
+    if (!data) return null;
     const prov = (data.dataset_provenance_json ?? {}) as Record<string, unknown>;
     const savedUpdatedAt = typeof prov.profileUpdatedAt === 'string' ? prov.profileUpdatedAt : '';
     if (profileUpdatedAt && savedUpdatedAt && savedUpdatedAt !== profileUpdatedAt) {
@@ -326,7 +354,11 @@ async function loadSnapshotFromSupabase(
       return record;
     }
     return null;
-  } catch {
+  } catch (err) {
+    logger.warn('[intelligence] Unexpected snapshot read failure', {
+      profileId,
+      error: err,
+    });
     return null;
   }
 }
@@ -349,7 +381,15 @@ async function getOrLoadSnapshotRecord(
   return { record, cacheTier: 'supabase_hit' };
 }
 
-async function resolveNatalAndTemporalBundle(
+const inFlightNatalTemporalBundles = new Map<
+  string,
+  Promise<{
+    engine: ChartIntelligenceEngineResult;
+    cacheMeta: ChartIntelligenceCacheMeta;
+  }>
+>();
+
+export async function resolveNatalAndTemporalBundle(
   rowOrMeta: RawProfileBridgeRow | (ChartIntelligenceProfileMeta & { user_id: string }),
   targetDateIso: string,
   options?: { forceRefresh?: boolean; preResolvedTransit?: DailyTransitVariant }
@@ -358,7 +398,21 @@ async function resolveNatalAndTemporalBundle(
   cacheMeta: ChartIntelligenceCacheMeta;
 }> {
   const profileUpdatedAt = String(rowOrMeta.updated_at || '');
-  {
+  const flightKey = `${rowOrMeta.id}::${profileUpdatedAt || '0'}::${targetDateIso}::${
+    options?.preResolvedTransit ? options.preResolvedTransit.variantKey : 'auto'
+  }`;
+
+  if (!options?.forceRefresh) {
+    const existingFlight = inFlightNatalTemporalBundles.get(flightKey);
+    if (existingFlight) {
+      return existingFlight;
+    }
+  }
+
+  const runResolution = async (): Promise<{
+    engine: ChartIntelligenceEngineResult;
+    cacheMeta: ChartIntelligenceCacheMeta;
+  }> => {
     let natalBundle: ChartIntelligenceNatalBundle | null = options?.forceRefresh
       ? null
       : getCachedNatalBundle(rowOrMeta.id, profileUpdatedAt, CHART_INTELLIGENCE_BUNDLE_VERSION);
@@ -454,7 +508,15 @@ async function resolveNatalAndTemporalBundle(
         computedAtUtc: engine.computedAtUtc,
       },
     };
-  }
+  };
+
+  const promise = runResolution().finally(() => {
+    if (inFlightNatalTemporalBundles.get(flightKey) === promise) {
+      inFlightNatalTemporalBundles.delete(flightKey);
+    }
+  });
+  inFlightNatalTemporalBundles.set(flightKey, promise);
+  return promise;
 }
 
 function sendRateLimitedIfExceeded(req: AuthenticatedRequest, res: Response): boolean {

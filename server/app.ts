@@ -245,7 +245,7 @@ export function createExpressApp(): Express {
       ).catch(() => null);
     }
 
-    const [{ count: profileCount }, { count: referralCount }] = await Promise.all([
+    const [{ count: profileCount }, { count: referralCount }, userPrefsRes] = await Promise.all([
       supabaseAdmin
         .from('profiles')
         .select('id', { count: 'exact', head: true })
@@ -255,6 +255,11 @@ export function createExpressApp(): Express {
         .select('id', { count: 'exact', head: true })
         .eq('referrer_id', req.appUser.id)
         .eq('status', 'rewarded'),
+      supabaseAdmin
+        .from('users')
+        .select('user_context_preferences')
+        .eq('id', req.appUser.id)
+        .maybeSingle(),
     ]);
 
     const {
@@ -263,10 +268,15 @@ export function createExpressApp(): Express {
       ...rest
     } = req.appUser as unknown as Record<string, unknown>;
 
+    const rawPrefs =
+      userPrefsRes.data && !userPrefsRes.error
+        ? (userPrefsRes.data as { user_context_preferences?: unknown }).user_context_preferences
+        : req.appUser.user_context_preferences;
+
     res.json({
       user: {
         ...rest,
-        user_context_preferences: sanitizeUserContextPreferences(req.appUser.user_context_preferences),
+        user_context_preferences: sanitizeUserContextPreferences(rawPrefs),
         timezone:
           typeof req.appUser.timezone === 'string' && req.appUser.timezone.trim()
             ? req.appUser.timezone.trim()

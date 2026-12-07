@@ -1035,6 +1035,19 @@ function buildWesternTransitsText(westernPlanets: WesternPlanetPosition[], dateI
   ].join('\n');
 }
 
+let dailyTransitsInFlight: {
+  transitDate: string;
+  promise: Promise<{
+    transitDate: string;
+    planets: PlanetPosition[];
+    transitsText: string;
+    slowTransitPairs: SlowPlanetTransitPair[];
+    upcomingTransitionsText: string;
+    westernPlanets: WesternPlanetPosition[];
+    westernTransitsText: string;
+  }>;
+} | null = null;
+
 // Global Daily Transit (Gochar + Western Tropical) Cache — maximum 1 API call per UTC day across ALL users
 export async function getOrFetchDailyTransits(): Promise<{
   transitDate: string;
@@ -1051,123 +1064,136 @@ export async function getOrFetchDailyTransits(): Promise<{
     return dailyTransitsMemoryCache;
   }
 
-  const supabaseAdmin = getSupabaseAdmin();
-
-  if (supabaseAdmin) {
-    const { data: cached } = await supabaseAdmin
-      .from('daily_transits')
-      .select('transits_json, transits_text')
-      .eq('transit_date', todayISO)
-      .maybeSingle();
-
-    if (
-      cached &&
-      Array.isArray(cached.transits_json) &&
-      cached.transits_json.length > 0 &&
-      typeof cached.transits_text === 'string' &&
-      cached.transits_text.trim().length > 0
-    ) {
-      const planets = cached.transits_json as PlanetPosition[];
-      const slowTransitPairs = computeSlowPlanetTransitPairs(planets, todayISO);
-      const upcomingTransitionsText = buildUpcomingTransitionsText(slowTransitPairs);
-      const westernPlanets = computeWesternDailyTransits(planets, todayISO);
-      dailyTransitsMemoryCache = {
-        transitDate: todayISO,
-        planets,
-        transitsText: cached.transits_text as string,
-        slowTransitPairs,
-        upcomingTransitionsText,
-        westernPlanets,
-        westernTransitsText: buildWesternTransitsText(westernPlanets, todayISO),
-      };
-      return dailyTransitsMemoryCache;
-    }
+  if (dailyTransitsInFlight && dailyTransitsInFlight.transitDate === todayISO) {
+    return dailyTransitsInFlight.promise;
   }
 
-  let planets: PlanetPosition[] | null = null;
-  let fetchedFromApi = false;
+  const task = (async () => {
+    const supabaseAdmin = getSupabaseAdmin();
 
-  const cfg = await getBirthChartConversionConfig().catch(() => null);
-  const activeProvider = cfg?.astrology_provider || getActiveAstrologyProviderSync();
-
-  if (activeProvider === 'freeastroapi' && isFreeAstroApiConfigured()) {
-    try {
-      const parsed = await fetchDailyTransitPlanetsFreeAstroApi(todayISO);
-      if (parsed.length > 0) {
-        planets = parsed;
-        fetchedFromApi = true;
-      }
-    } catch (err) {
-      logger.warn(
-        '[astrologyApi] FreeAstroAPI daily transits fetch failed; using deterministic Sidereal Lahiri ephemeris fallback',
-        { error: err }
-      );
-    }
-  } else if (isAstrologyApiConfigured()) {
-    try {
-      const payload = buildApiPayload(todayISO, '12:00:00', 28.6139, 77.209, 5.5);
-      const raw = await postAstrologyEndpoint(
-        '/planets/extended',
-        payload as unknown as Record<string, unknown>
-      );
-      const parsed = normalizeExtendedPlanets(raw).filter((p) => p.name !== 'Ascendant');
-      if (parsed.length > 0) {
-        planets = parsed;
-        fetchedFromApi = true;
-      }
-    } catch (err) {
-      logger.warn(
-        '[astrologyApi] Daily transits API fetch failed; using deterministic Sidereal Lahiri ephemeris fallback',
-        { error: err }
-      );
-    }
-  }
-
-  if (!planets) {
-    planets = computeDeterministicSiderealPlanets(todayISO);
-  }
-
-  const slowTransitPairs = computeSlowPlanetTransitPairs(planets, todayISO);
-  const upcomingTransitionsText = buildUpcomingTransitionsText(slowTransitPairs);
-
-  const transitsText = [
-    `GLOBAL GOCHAR (TRANSITS) FOR ${todayISO} (Sidereal Lahiri${fetchedFromApi ? '' : ' — Ephemeris'}):`,
-    ...planets.map(
-      (p) =>
-        `- ${p.name}: ${p.sign} ${p.dms} | ${p.nakshatra} (Pada ${p.pada})${p.isRetrograde ? ' [Retrograde]' : ''}`
-    ),
-    '',
-    upcomingTransitionsText,
-  ].join('\n');
-
-  const westernPlanets = computeWesternDailyTransits(planets, todayISO);
-  const westernTransitsText = buildWesternTransitsText(westernPlanets, todayISO);
-
-  if (supabaseAdmin && fetchedFromApi) {
-    try {
-      await supabaseAdmin
+    if (supabaseAdmin) {
+      const { data: cached } = await supabaseAdmin
         .from('daily_transits')
-        .upsert(
-          {
-            transit_date: todayISO,
-            transits_json: planets,
-            transits_text: transitsText,
-          },
-          { onConflict: 'transit_date' }
-        );
-    } catch {
-      // Non-fatal DB cache write failure
-    }
-  }
+        .select('transits_json, transits_text')
+        .eq('transit_date', todayISO)
+        .maybeSingle();
 
-  dailyTransitsMemoryCache = {
-    transitDate: todayISO,
-    planets,
-    transitsText,
-    slowTransitPairs,
-    upcomingTransitionsText,
-    westernPlanets,
-    westernTransitsText,
-  };
-  return dailyTransitsMemoryCache;
+      if (
+        cached &&
+        Array.isArray(cached.transits_json) &&
+        cached.transits_json.length > 0 &&
+        typeof cached.transits_text === 'string' &&
+        cached.transits_text.trim().length > 0
+      ) {
+        const planets = cached.transits_json as PlanetPosition[];
+        const slowTransitPairs = computeSlowPlanetTransitPairs(planets, todayISO);
+        const upcomingTransitionsText = buildUpcomingTransitionsText(slowTransitPairs);
+        const westernPlanets = computeWesternDailyTransits(planets, todayISO);
+        dailyTransitsMemoryCache = {
+          transitDate: todayISO,
+          planets,
+          transitsText: cached.transits_text as string,
+          slowTransitPairs,
+          upcomingTransitionsText,
+          westernPlanets,
+          westernTransitsText: buildWesternTransitsText(westernPlanets, todayISO),
+        };
+        return dailyTransitsMemoryCache;
+      }
+    }
+
+    let planets: PlanetPosition[] | null = null;
+    let fetchedFromApi = false;
+
+    const cfg = await getBirthChartConversionConfig().catch(() => null);
+    const activeProvider = cfg?.astrology_provider || getActiveAstrologyProviderSync();
+
+    if (activeProvider === 'freeastroapi' && isFreeAstroApiConfigured()) {
+      try {
+        const parsed = await fetchDailyTransitPlanetsFreeAstroApi(todayISO);
+        if (parsed.length > 0) {
+          planets = parsed;
+          fetchedFromApi = true;
+        }
+      } catch (err) {
+        logger.warn(
+          '[astrologyApi] FreeAstroAPI daily transits fetch failed; using deterministic Sidereal Lahiri ephemeris fallback',
+          { error: err }
+        );
+      }
+    } else if (isAstrologyApiConfigured()) {
+      try {
+        const payload = buildApiPayload(todayISO, '12:00:00', 28.6139, 77.209, 5.5);
+        const raw = await postAstrologyEndpoint(
+          '/planets/extended',
+          payload as unknown as Record<string, unknown>
+        );
+        const parsed = normalizeExtendedPlanets(raw).filter((p) => p.name !== 'Ascendant');
+        if (parsed.length > 0) {
+          planets = parsed;
+          fetchedFromApi = true;
+        }
+      } catch (err) {
+        logger.warn(
+          '[astrologyApi] Daily transits API fetch failed; using deterministic Sidereal Lahiri ephemeris fallback',
+          { error: err }
+        );
+      }
+    }
+
+    if (!planets) {
+      planets = computeDeterministicSiderealPlanets(todayISO);
+    }
+
+    const slowTransitPairs = computeSlowPlanetTransitPairs(planets, todayISO);
+    const upcomingTransitionsText = buildUpcomingTransitionsText(slowTransitPairs);
+
+    const transitsText = [
+      `GLOBAL GOCHAR (TRANSITS) FOR ${todayISO} (Sidereal Lahiri${fetchedFromApi ? '' : ' — Ephemeris'}):`,
+      ...planets.map(
+        (p) =>
+          `- ${p.name}: ${p.sign} ${p.dms} | ${p.nakshatra} (Pada ${p.pada})${p.isRetrograde ? ' [Retrograde]' : ''}`
+      ),
+      '',
+      upcomingTransitionsText,
+    ].join('\n');
+
+    const westernPlanets = computeWesternDailyTransits(planets, todayISO);
+    const westernTransitsText = buildWesternTransitsText(westernPlanets, todayISO);
+
+    if (supabaseAdmin && fetchedFromApi) {
+      try {
+        await supabaseAdmin
+          .from('daily_transits')
+          .upsert(
+            {
+              transit_date: todayISO,
+              transits_json: planets,
+              transits_text: transitsText,
+            },
+            { onConflict: 'transit_date' }
+          );
+      } catch {
+        // Non-fatal DB cache write failure
+      }
+    }
+
+    dailyTransitsMemoryCache = {
+      transitDate: todayISO,
+      planets,
+      transitsText,
+      slowTransitPairs,
+      upcomingTransitionsText,
+      westernPlanets,
+      westernTransitsText,
+    };
+    return dailyTransitsMemoryCache;
+  })().finally(() => {
+    if (dailyTransitsInFlight?.transitDate === todayISO) {
+      dailyTransitsInFlight = null;
+    }
+  });
+
+  dailyTransitsInFlight = { transitDate: todayISO, promise: task };
+  return task;
 }

@@ -76,7 +76,14 @@ const VERIFIED_TOKEN_FALLBACK_TTL_MS = 10_000;
 const VERIFIED_TOKEN_EXP_BUFFER_MS = 5_000;
 const VERIFIED_TOKEN_CACHE_MAX = 512;
 
+const AUTH_USER_SESSION_COLUMNS =
+  'id, email, full_name, tier, credits_balance, currency_pref, default_expert, default_output, default_language, default_astrology_mode, preferred_call_name, chat_font_size, chat_numeric_font, suggestions_auto_expand, timezone, proactive_opt_in, signup_ip_hash, last_ip_hash, referral_code, referred_by, must_change_password, is_admin, account_status, location_country, location_city, last_active_at, created_at';
+
+const AUTH_USER_BASE_COLUMNS =
+  'id, email, full_name, tier, credits_balance, currency_pref, default_expert, default_output, default_language, referral_code, referred_by, must_change_password, is_admin, account_status, location_country, location_city, last_active_at, created_at';
+
 const verifiedTokenCache = new Map<string, CachedVerifiedAuthUser>();
+const inFlightTokenVerifications = new Map<string, Promise<CachedVerifiedAuthUser | null>>();
 
 function hashTokenKey(token: string): string {
   return crypto.createHash('sha256').update(token).digest('hex');
@@ -110,6 +117,7 @@ export function invalidateVerifiedTokenCache(rawOrHashedToken?: string): void {
 
 export function clearVerifiedTokenCacheForTests(): void {
   verifiedTokenCache.clear();
+  inFlightTokenVerifications.clear();
 }
 
 async function verifyTokenCachedCoalesced(
@@ -139,35 +147,47 @@ async function verifyTokenCachedCoalesced(
     verifiedTokenCache.delete(tokenHash);
   }
 
-  const { data: authData, error: authError } = await supabaseAdmin.auth.getUser(token);
-  if (authError || !authData.user) {
-    return null;
+  const existingFlight = inFlightTokenVerifications.get(tokenHash);
+  if (existingFlight) {
+    return existingFlight;
   }
 
-  const doneAt = Date.now();
-  const boundedTtl =
-    expMs !== null
-      ? Math.min(VERIFIED_TOKEN_MAX_TTL_MS, Math.max(0, expMs - doneAt - VERIFIED_TOKEN_EXP_BUFFER_MS))
-      : VERIFIED_TOKEN_FALLBACK_TTL_MS;
-
-  const verified: CachedVerifiedAuthUser = {
-    id: authData.user.id,
-    email: authData.user.email || '',
-    user_metadata: (authData.user.user_metadata as Record<string, unknown>) || {},
-    expiresAt: doneAt + boundedTtl,
-  };
-
-  if (boundedTtl > 0) {
-    if (verifiedTokenCache.size >= VERIFIED_TOKEN_CACHE_MAX) {
-      const oldestKey = verifiedTokenCache.keys().next().value;
-      if (oldestKey !== undefined) {
-        verifiedTokenCache.delete(oldestKey);
-      }
+  const verificationPromise = (async (): Promise<CachedVerifiedAuthUser | null> => {
+    const { data: authData, error: authError } = await supabaseAdmin.auth.getUser(token);
+    if (authError || !authData.user) {
+      return null;
     }
-    verifiedTokenCache.set(tokenHash, verified);
-  }
 
-  return verified;
+    const doneAt = Date.now();
+    const boundedTtl =
+      expMs !== null
+        ? Math.min(VERIFIED_TOKEN_MAX_TTL_MS, Math.max(0, expMs - doneAt - VERIFIED_TOKEN_EXP_BUFFER_MS))
+        : VERIFIED_TOKEN_FALLBACK_TTL_MS;
+
+    const verified: CachedVerifiedAuthUser = {
+      id: authData.user.id,
+      email: authData.user.email || '',
+      user_metadata: (authData.user.user_metadata as Record<string, unknown>) || {},
+      expiresAt: doneAt + boundedTtl,
+    };
+
+    if (boundedTtl > 0) {
+      if (verifiedTokenCache.size >= VERIFIED_TOKEN_CACHE_MAX) {
+        const oldestKey = verifiedTokenCache.keys().next().value;
+        if (oldestKey !== undefined) {
+          verifiedTokenCache.delete(oldestKey);
+        }
+      }
+      verifiedTokenCache.set(tokenHash, verified);
+    }
+
+    return verified;
+  })().finally(() => {
+    inFlightTokenVerifications.delete(tokenHash);
+  });
+
+  inFlightTokenVerifications.set(tokenHash, verificationPromise);
+  return verificationPromise;
 }
 
 export const requireAuth = async (
@@ -209,9 +229,19 @@ export const requireAuth = async (
 
     let { data: appUser, error: userError } = await supabaseAdmin
       .from('users')
-      .select('*')
+      .select(AUTH_USER_SESSION_COLUMNS)
       .eq('id', authData.user.id)
       .maybeSingle();
+
+    if (userError && userError.code === '42703') {
+      const fallbackUserRes = await supabaseAdmin
+        .from('users')
+        .select(AUTH_USER_BASE_COLUMNS)
+        .eq('id', authData.user.id)
+        .maybeSingle();
+      appUser = fallbackUserRes.data as typeof appUser;
+      userError = fallbackUserRes.error;
+    }
 
     if (userError) {
       logger.error('[auth] Failed to load user account from public.users', {
@@ -255,17 +285,17 @@ export const requireAuth = async (
           ...baseInsert,
           ...(ipHash ? { signup_ip_hash: ipHash, last_ip_hash: ipHash } : {}),
         })
-        .select('*')
+        .select(AUTH_USER_SESSION_COLUMNS)
         .single();
 
-      if (insertError && ipHash) {
-        // Safe fallback if 002_v2_foundations.sql columns aren't migrated yet
+      if (insertError && (ipHash || insertError.code === '42703')) {
+        // Safe fallback if 002_v2_foundations.sql or later optional columns aren't migrated yet
         const retry = await supabaseAdmin
           .from('users')
           .insert(baseInsert)
-          .select('*')
+          .select(AUTH_USER_BASE_COLUMNS)
           .single();
-        inserted = retry.data;
+        inserted = retry.data as typeof inserted;
         insertError = retry.error;
       }
 
