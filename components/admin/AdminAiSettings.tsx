@@ -721,7 +721,7 @@ const AdminAiSettings: React.FC<AdminAiSettingsProps> = ({
               { key: 'framing', label: 'Framing & Depth Plan (O01–O04)', fallback: `Default: ${utilityModel}` },
               { key: 'investigation', label: 'Blind Investigation Lenses (O07)', fallback: `Default: ${consultationModel}` },
               { key: 'counter_analysis', label: 'Counter-Analysis (O09)', fallback: `Default: ${consultationModel}` },
-              { key: 'refine', label: 'REFINE Adjudication Assist (O10)', fallback: `Default: ${consultationModel}` },
+              { key: 'refine', label: 'REFINE Adjudication (O10 — Deterministic K10, 0 LLM calls; reserved)', fallback: `Default: ${consultationModel}` },
               { key: 'response_synthesis', label: 'Expression & Synthesis', fallback: `Default: ${consultationModel}` },
               { key: 'memory_extraction', label: 'Memory Extraction (O11)', fallback: `Default: ${utilityModel}` },
             ] as const

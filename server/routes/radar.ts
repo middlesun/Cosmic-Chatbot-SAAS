@@ -282,6 +282,23 @@ router.get('/', requireAuth, async (req: AuthenticatedRequest, res) => {
       radar,
     });
   } catch (err) {
+    if (
+      err instanceof Error &&
+      ((err as Error & { code?: string }).code === 'SNAPSHOT_PENDING' ||
+        err.message.startsWith('SNAPSHOT_PENDING'))
+    ) {
+      res.setHeader('Cache-Control', 'no-store');
+      res.status(202).json({
+        status: 'preparing',
+        code: 'SNAPSHOT_PENDING',
+        message: 'Chart intelligence snapshot is being prepared.',
+        retryAfterMs: 2000,
+        hasActivatedProfile: true,
+        profiles: serializedProfiles,
+        radar: null,
+      });
+      return;
+    }
     if (err instanceof Error && err.message.startsWith('MISSING_CHART_FALLBACK')) {
       res.json({
         hasActivatedProfile: false,

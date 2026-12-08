@@ -1,5 +1,8 @@
 # Cosmic Council — Autonomous Analytical Preparation Service Guide
 
+> **Master Operational Reference:** For complete hosting architecture, limits, data lifecycle, runbooks, and governance, see [`/docs/OPERATIONS_AND_SCALABILITY_MASTER_REFERENCE.md`](./OPERATIONS_AND_SCALABILITY_MASTER_REFERENCE.md).  
+> **Verification Status (`2026-12-08`):** `VERIFIED_OFFLINE` — **not yet verified in live production**. Defects **`OPS-004`** (shared side-effect-free builder), **`OPS-005`** (`service_role`-only RPC/table grants), **`OPS-006`** (retry backoff, off-by-one `attempts`, lease recovery & fencing), and **`OPS-007`** (stale-provenance abort, atomic repair persistence, narrowed trigger scope, `sb_secret_` support) have been fixed and verified offline via `scripts/verifyOperationalFixes.ts`. **Apply both `030` and forward migration `031_preparation_queue_hardening.sql` before running against cloud Supabase** (see Master Reference §9 & §13.3).
+
 ## Overview
 The **Cosmic Council Analytical Preparation Service** is a hosting-independent background daemon designed to ensure that newly created or modified user profiles automatically generate and persist their full Chart Intelligence analytical snapshots without manual CLI intervention or violating Cloudflare Workers Free CPU limits (10 ms).
 
@@ -7,14 +10,14 @@ The **Cosmic Council Analytical Preparation Service** is a hosting-independent b
 
 ## 1. Architecture & Design Principles
 
-1. **Reused Analytical Pipeline**: The worker directly reuses `buildSnapshotArtifactsForProfile()` from `scripts/backfillSnapshots.ts`, leveraging the 100% pure TypeScript V2 analytical engines (`K01–K09`, `Q01–Q08`, `T01–T08`, multi-frame Sripati/Placidus pre-projection, compact `NatalTemporalCore`, and native gzip compression).
+1. **Reused Analytical Pipeline**: Both the worker and backfill CLI import `buildSnapshotArtifactsForProfile()` from the side-effect-free module `scripts/lib/snapshotArtifactBuilder.ts`, leveraging the 100% pure TypeScript V2 analytical engines (`K01–K09`, `Q01–Q08`, `T01–T08`, multi-frame Sripati/Placidus pre-projection, compact `NatalTemporalCore`, and native gzip compression).
 2. **Persistent Queue & Atomic Claiming**: 
-   - Managed via the Supabase table `profile_preparation_queue`.
-   - Uses Postgres atomic row-locking (`FOR UPDATE SKIP LOCKED`) via the RPC `claim_next_preparation_job()` to prevent duplicate work across concurrent worker instances.
+   - Managed via the Supabase table `profile_preparation_queue` (direct writes revoked from `anon`/`authenticated`; owner-scoped `SELECT` RLS preserved).
+   - Uses Postgres atomic row-locking (`FOR UPDATE SKIP LOCKED`) via the `service_role`-only RPC `claim_next_preparation_job()` to prevent duplicate work across concurrent worker instances.
 3. **Version-Aware & Provenance Protected**: 
-   - Jobs are deduplicated by `(profile_id, engine_bundle_version)`.
-   - Automatically enqueued via Supabase database triggers (`tr_enqueue_profile_preparation`) whenever a profile is inserted or updated (`chart_json`, `updated_at`, birth details).
-   - Stale job protection ensures outdated calculations cannot overwrite newer snapshot versions.
+   - Jobs are deduplicated by `(profile_id, engine_bundle_version)`, reading the active bundle version from `public.preparation_engine_config` (synced automatically on worker startup).
+   - Automatically enqueued via Supabase database triggers (`tr_enqueue_profile_preparation`) only on `INSERT` (non-null `chart_json`) or `UPDATE` of chart/birth columns (`chart_json`, `birth_date`, `birth_time`, `latitude`, `longitude`, `timezone_offset`, `is_activated`) — metadata-only edits (`short_name`, `is_default`, etc.) are skipped.
+   - Stale job protection re-queries live `profiles.updated_at` before upsert, uses atomic `apply_worker_profile_repair()` (with transaction-local trigger suppression), and lease-fences completion/failure writes by `locked_by`.
 4. **Resilience & Backoff**: 
    - Bounded retries (up to 5 attempts) with exponential backoff (`1m, 2m, 4m, 8m, 16m`).
    - Interrupted job recovery via lease expiration (`locked_at < now() - interval '5 minutes'`).
@@ -27,7 +30,7 @@ The **Cosmic Council Analytical Preparation Service** is a hosting-independent b
 * **Initial Environment**: Runs locally on your computer via Node.js (`npx tsx scripts/runPreparationWorker.ts`).
 * **Cloud Portability**: Fully portable to any cloud container, VPS (Render, Fly.io, AWS EC2), or Supabase Edge Functions / Database Webhooks without architectural redesign.
 * **Preparation Time**: ~1.5 to 2.5 seconds of CPU time per profile snapshot.
-* **Throughput Capacity**: A single worker thread processes ~1,800 profiles per hour (~43,000 per day), easily exceeding Supabase Free tier storage limits (500 MB DB ≈ 1,250 profiles) at **$0 additional cost**.
+* **Throughput Capacity**: A single worker thread processes ~1,440–2,400 profiles per hour *(theoretical estimate at 1.5–2.5 s/profile)*, far exceeding Supabase Free tier storage limits (`500 MB` DB ≈ `~1,250` theoretical snapshot-JSON-only / **`~300–450` sustainable active profiles** including Postgres TOAST, indexes, base `profiles` rows, and temporal cache — see Master Reference §10.1) at **$0 additional cost**.
 
 ---
 
@@ -37,10 +40,11 @@ The **Cosmic Council Analytical Preparation Service** is a hosting-independent b
 1. Node.js v22+ installed.
 2. Environment variables (`SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`) defined in `.env.local` or `.env`.
 
-### Step 1: Apply Migration 030 in Supabase
-Run the SQL migration in your Supabase SQL Editor:
+### Step 1: Apply Migrations 030 & 031 in Supabase
+Run both SQL migrations sequentially in your Supabase SQL Editor (after `025–029`; `030` is preserved untouched and `031` applies idempotent security & retry hardening):
 ```sql
--- Apply supabase/migrations/030_preparation_queue.sql
+-- 1. Apply supabase/migrations/030_preparation_queue.sql
+-- 2. Apply supabase/migrations/031_preparation_queue_hardening.sql
 ```
 
 ### Step 2: Start the Preparation Service

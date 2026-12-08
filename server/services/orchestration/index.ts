@@ -5,6 +5,7 @@
  */
 
 export * from './types';
+export * from './archetypes';
 export * from './isr';
 export * from './framing';
 export * from './investigation';

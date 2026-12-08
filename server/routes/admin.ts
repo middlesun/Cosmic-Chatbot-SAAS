@@ -9107,6 +9107,8 @@ router.post('/companions/test-turn', async (req: AuthenticatedRequest, res) => {
         : null;
 
     const runLiveModel = rawBody.runLiveModel !== false;
+    const executionRuntime: 'orchestrated' | 'prompt_only' =
+      rawBody.executionRuntime === 'prompt_only' ? 'prompt_only' : 'orchestrated';
 
     const result = await executeAdminCompanionTestTurn({
       slug,
@@ -9118,6 +9120,7 @@ router.post('/companions/test-turn', async (req: AuthenticatedRequest, res) => {
         typeof executeAdminCompanionTestTurn
       >[0]['compareWithStageOrSlug'],
       runLiveModel,
+      executionRuntime,
     });
 
     if (!result.ok) {

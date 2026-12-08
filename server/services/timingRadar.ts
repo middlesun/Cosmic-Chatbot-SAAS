@@ -19,6 +19,7 @@ import {
   type T01ToT08ProvenanceDisclosure,
 } from './chartIntelligence';
 import {
+  enqueueProfilePreparationJob,
   loadNatalTemporalCoreSelectively,
   loadSnapshotMetaHeader,
   loadTemporalSnapshotColumns,
@@ -1111,7 +1112,25 @@ export async function buildTimingRadarForProfile(params: {
       profileMeta: params.profileMeta,
     });
     let natalBundle = getCachedNatalBundle(bridgeInput.id, profileUpdatedAt, bundleVersion);
+    if (natalBundle?.isCoreRehydrated) natalBundle = null;
     if (!natalBundle) {
+      if (process.env.CLOUDFLARE_WORKER === '1') {
+        if (params.userId) {
+          scheduleBackgroundTask(async () => {
+            await enqueueProfilePreparationJob({
+              profileId: params.profileId,
+              userId: params.userId!,
+              profileUpdatedAt,
+              bundleVersion,
+            });
+          });
+        }
+        const pendingErr = new Error(
+          'SNAPSHOT_PENDING: Chart intelligence snapshot is being prepared.'
+        ) as Error & { code?: string };
+        pendingErr.code = 'SNAPSHOT_PENDING';
+        throw pendingErr;
+      }
       natalBundle = runChartIntelligenceNatalPipeline(bridgeInput);
       setCachedNatalBundle(natalBundle);
     }
@@ -1252,6 +1271,23 @@ export async function buildTimingRadarForProfile(params: {
   // Tier 4: Full Natal fallback ONLY if snapshot & NatalTemporalCore do not exist yet
   let natalBundle = memNatal;
   if (!natalBundle) {
+    if (process.env.CLOUDFLARE_WORKER === '1') {
+      if (params.userId) {
+        scheduleBackgroundTask(async () => {
+          await enqueueProfilePreparationJob({
+            profileId: params.profileId,
+            userId: params.userId!,
+            profileUpdatedAt,
+            bundleVersion,
+          });
+        });
+      }
+      const pendingErr = new Error(
+        'SNAPSHOT_PENDING: Chart intelligence snapshot is being prepared.'
+      ) as Error & { code?: string };
+      pendingErr.code = 'SNAPSHOT_PENDING';
+      throw pendingErr;
+    }
     const chartJson = await ensureFallbackChartJson();
     const bridgeInput = buildBridgeInputFromRadarParams({
       profileId: params.profileId,

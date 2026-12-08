@@ -280,7 +280,12 @@ export type ExpansionAxis =
 
 export type CacheScopeLevel = 'C1' | 'C2' | 'C3' | 'C4';
 
-export type CacheTierResult = 'c4_memory_hit' | 'natal_bundle_hit' | 'computed_fresh' | 'bypassed';
+export type CacheTierResult =
+  | 'c4_memory_hit'
+  | 'natal_bundle_hit'
+  | 'persisted_slice_hit'
+  | 'computed_fresh'
+  | 'bypassed';
 
 export type ToolkitMethodologyScope =
   | 'vedic_parashari'
@@ -518,6 +523,14 @@ export interface SnapshotBundle {
   lazyV2BridgeInvoked: boolean;
   fallbackUsed: boolean;
   bridgeDisclosures: string[];
+  /** True when natal data was loaded from persistent Supabase snapshot storage without running the natal pipeline. */
+  persistedSnapshotUsed?: boolean;
+}
+
+export interface PersistedNatalBundleLoadResult {
+  natalBundle: ChartIntelligenceNatalBundle;
+  isPartialCoreRehydration: boolean;
+  cacheTier: 'supabase_core_rehydrated' | 'supabase_full_snapshot';
 }
 
 export interface V2BridgeExecutionResult {
@@ -525,6 +538,14 @@ export interface V2BridgeExecutionResult {
   persistedSnapshotRequested: boolean;
   creditsMutated: 0;
   originalBirthDataPreserved: true;
+}
+
+export interface PersistedNatalSliceLoadResult {
+  sliceKey: ChartIntelligenceSliceKey | string;
+  houseFrame: ChartIntelligenceHouseFrame;
+  epistemic: Record<string, unknown>;
+  data: Record<string, unknown>;
+  cacheTier: 'memory_hit' | 'supabase_selective_rpc' | 'supabase_hit' | 'persisted_fixture';
 }
 
 export interface ToolkitProfileRepository {
@@ -540,6 +561,39 @@ export interface ToolkitProfileRepository {
     | { ok: true; record: AuthorizedProfileRecord }
     | { ok: false; reason: 'not_found' | 'forbidden'; message: string }
   >;
+  /**
+   * Optional read-first persistent snapshot lookup invoked on cold isolates before
+   * falling back to `runChartIntelligenceNatalPipeline` (OPS-008).
+   */
+  loadPersistedNatalBundle?(params: {
+    profileId: string;
+    userId: string;
+    profileUpdatedAt: string;
+    bundleVersion: string;
+  }): Promise<PersistedNatalBundleLoadResult | null>;
+  /**
+   * Optional selective pre-computed natal slice loader reused from
+   * `chartIntelligenceSnapshotStore.loadNatalSliceSelectively` so cold isolates
+   * serve real pre-computed V2/K01–K08/Q01–Q08 findings without synchronous natal
+   * recomputation or exposing `__core_stub__` arrays (OPS-008).
+   */
+  loadPersistedNatalSlice?(params: {
+    profileId: string;
+    userId: string;
+    profileUpdatedAt: string;
+    sliceKey: ChartIntelligenceSliceKey | string;
+    houseFrame: ChartIntelligenceHouseFrame;
+  }): Promise<PersistedNatalSliceLoadResult | null>;
+  /**
+   * Optional best-effort queue enqueue invoked when a cold Cloudflare Worker isolate
+   * has no persisted snapshot ready.
+   */
+  enqueuePreparationIfMissing?(params: {
+    profileId: string;
+    userId: string;
+    profileUpdatedAt: string;
+    bundleVersion: string;
+  }): Promise<boolean>;
   /**
    * Optional persistence hook invoked asynchronously / non-destructively when
    * lazy V2 bridge generates a new snapshot. Must NEVER touch `profiles.chart_json`

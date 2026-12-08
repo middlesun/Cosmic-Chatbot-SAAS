@@ -143,6 +143,14 @@ function isMissingTableError(err: { code?: string; message?: string } | null | u
   );
 }
 
+function areTimestampsEquivalent(a: string, b: string): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  const msA = Date.parse(a);
+  const msB = Date.parse(b);
+  return Number.isFinite(msA) && Number.isFinite(msB) && msA === msB;
+}
+
 function isProvenanceFresh(provRaw: unknown, profileUpdatedAt: string): {
   fresh: boolean;
   savedUpdatedAt: string;
@@ -154,7 +162,7 @@ function isProvenanceFresh(provRaw: unknown, profileUpdatedAt: string): {
     prov.bridgeReport && typeof prov.bridgeReport === 'object'
       ? (prov.bridgeReport as BridgeProvenanceReport)
       : null;
-  if (profileUpdatedAt && savedUpdatedAt && savedUpdatedAt !== profileUpdatedAt) {
+  if (profileUpdatedAt && savedUpdatedAt && !areTimestampsEquivalent(savedUpdatedAt, profileUpdatedAt)) {
     return { fresh: false, savedUpdatedAt, bridgeReport };
   }
   return { fresh: Boolean(bridgeReport), savedUpdatedAt, bridgeReport };
@@ -1065,4 +1073,95 @@ export function extractFrameOverviewFromOverviewTiming(
     activeIntervals: timingOverlay.activeIntervals,
     domainPulse: timingOverlay.domainPulse,
   };
+}
+
+/**
+ * Enqueues (or resets to `pending` on explicit refresh) a profile inside
+ * `public.profile_preparation_queue` using `service_role` Supabase admin client.
+ * Non-fatal when Migration 030 is not yet applied (`42P01`).
+ */
+export async function enqueueProfilePreparationJob(params: {
+  profileId: string;
+  userId: string;
+  profileUpdatedAt?: string | null;
+  bundleVersion?: string;
+  forceReset?: boolean;
+}): Promise<boolean> {
+  const supabaseAdmin = resolveSnapshotSupabase();
+  if (!supabaseAdmin) return false;
+
+  const nowIso = new Date().toISOString();
+  const bundleVersion = params.bundleVersion || CHART_INTELLIGENCE_BUNDLE_VERSION;
+  const profileUpdatedAt =
+    params.profileUpdatedAt && params.profileUpdatedAt.trim()
+      ? params.profileUpdatedAt.trim()
+      : nowIso;
+
+  try {
+    if (!params.forceReset) {
+      const { data: existing, error: selErr } = await supabaseAdmin
+        .from('profile_preparation_queue')
+        .select('id, status, profile_updated_at')
+        .eq('profile_id', params.profileId)
+        .eq('engine_bundle_version', bundleVersion)
+        .maybeSingle();
+
+      if (selErr) {
+        if (!isMissingTableError(selErr)) {
+          logger.warn('[intelligence] Preparation queue lookup warning', {
+            profileId: params.profileId,
+            code: selErr.code,
+          });
+        }
+        return false;
+      }
+
+      if (existing) {
+        const row = existing as { status?: string; profile_updated_at?: string | null };
+        const sameVersion = areTimestampsEquivalent(
+          String(row.profile_updated_at || ''),
+          profileUpdatedAt
+        );
+        if (sameVersion && (row.status === 'pending' || row.status === 'processing')) {
+          return true;
+        }
+      }
+    }
+
+    const { error } = await supabaseAdmin.from('profile_preparation_queue').upsert(
+      {
+        profile_id: params.profileId,
+        user_id: params.userId,
+        profile_updated_at: profileUpdatedAt,
+        engine_bundle_version: bundleVersion,
+        status: 'pending',
+        attempts: 0,
+        locked_at: null,
+        locked_by: null,
+        error_message: null,
+        next_retry_at: nowIso,
+        updated_at: nowIso,
+      },
+      { onConflict: 'profile_id,engine_bundle_version' }
+    );
+
+    if (error) {
+      if (!isMissingTableError(error)) {
+        logger.warn('[intelligence] Failed enqueueing profile preparation job', {
+          profileId: params.profileId,
+          code: error.code,
+          message: error.message,
+        });
+      }
+      return false;
+    }
+
+    return true;
+  } catch (err) {
+    logger.warn('[intelligence] Non-fatal preparation enqueue error', {
+      profileId: params.profileId,
+      error: err,
+    });
+    return false;
+  }
 }

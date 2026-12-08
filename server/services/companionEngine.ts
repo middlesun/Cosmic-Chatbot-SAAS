@@ -17,6 +17,7 @@ import type {
 } from '../../lib/lifeContextSchema';
 import { getOrFetchDailyTransits } from './astrologyApi';
 import {
+  compileBirthChartLocalDeterministicFallback,
   formatChartForLLM,
   formatWesternTimingForLLM,
   type CompiledChartData,
@@ -41,7 +42,18 @@ import {
   type CompanionReferenceDialogue,
   type CompanionVerificationMode,
 } from '../../lib/companionV2Schema';
-import type { OrchestrationPolicyProfile } from './orchestration/types';
+import { createInMemoryToolkitRepository } from './analyticalToolkit/gateway';
+import {
+  createOpenRouterOrchestrationAdapter,
+  executeO01O12Orchestration,
+} from './orchestration/orchestrator';
+import type {
+  AuthorizedEntityCitation,
+  OrchestrationLlmAdapter,
+  OrchestrationPolicyProfile,
+  OrchestrationStageTelemetry,
+  RequirementCoverageRecord,
+} from './orchestration/types';
 import {
   containsAstrologicalInterpretationClaim,
   formatAnalystNotesForCompanion,
@@ -1646,9 +1658,21 @@ function buildCompanionSkillAndProfileBlock(params: {
   let numerologyInjected = false;
   let missingOrIncompleteChart = false;
 
-  // ── 1. AVAILABLE REFERENCE CHART DATA (Continuous Dual-Tradition Delivery) ─
+  // ── 1. AVAILABLE REFERENCE CHART DATA (Strict Single-Tradition Delivery) ──
+  // Phase 1 Methodological Integrity:
+  // - Vedic companions receive ONLY Vedic Sidereal telemetry (zero Western Tropical dump).
+  // - Western companions receive ONLY Western Tropical telemetry (zero Vedic Sidereal dump).
+  // - Tarot, Numerology, and non-astrological companions receive ZERO unsolicited zodiac dumps!
+  const wantsVedicChart = Boolean(access.vedic);
+  const wantsWesternChart = Boolean(access.western && !access.vedic);
+  const wantsAnyAstrologyChart = wantsVedicChart || wantsWesternChart;
+
   const chartDataSections: string[] = [
-    '### 1. AVAILABLE REFERENCE CHART DATA (Always Present for Reference — Vedic Sidereal & Western Tropical Cleanly Separated)',
+    wantsVedicChart
+      ? '### 1. AVAILABLE REFERENCE CHART DATA (Vedic Sidereal — Lahiri Ayanamsha ONLY; strictly separated from Western Tropical)'
+      : wantsWesternChart
+      ? '### 1. AVAILABLE REFERENCE CHART DATA (Western Tropical ONLY; strictly separated from Vedic Sidereal)'
+      : '### 1. AVAILABLE USER PROFILE DATA (Non-Zodiac Consultation — No Astrology Chart Dumped)',
   ];
 
   const vedicHeader =
@@ -1656,7 +1680,26 @@ function buildCompanionSkillAndProfileBlock(params: {
   const westernHeader =
     '=== WESTERN TROPICAL CHART DATA (Tropical Zodiac — Placidus/Whole Sign houses, Sect, Dignities, Tight Aspects, Configurations, Profections, Progressions, Tropical Transits) ===';
 
-  if (hasBirthChart && userDefaultProfile) {
+  if (!wantsAnyAstrologyChart) {
+    if (hasBirthChart && userDefaultProfile) {
+      const metaBits = [
+        userDefaultProfile.name ? `Name: ${userDefaultProfile.name}` : '',
+        access.numerology && userDefaultProfile.birth_date
+          ? `DOB: ${userDefaultProfile.birth_date}`
+          : '',
+      ]
+        .filter(Boolean)
+        .join(' · ');
+      if (metaBits) {
+        chartDataSections.push(`USER PROFILE ON FILE (${metaBits}).`);
+      }
+    }
+    chartDataSections.push(
+      access.tarot || access.numerology
+        ? 'TRADITION BOUNDARY: Work strictly within your authored divination discipline (Tarot / Pythagorean Numerology). Do NOT reference unsolicited Vedic or Western zodiac charts.'
+        : 'NON-ASTROLOGICAL BOUNDARY: No zodiac birth chart telemetry is loaded for this companion.'
+    );
+  } else if (hasBirthChart && userDefaultProfile) {
     const bta = userDefaultProfile.life_context_json?.birth_time_accuracy;
     const missingBirthTime = !userDefaultProfile.birth_time?.trim();
     const isApproximateBirthTime =
@@ -1679,131 +1722,137 @@ function buildCompanionSkillAndProfileBlock(params: {
         ? 'unknown / sunrise estimate (sunrise_unknown)'
         : 'approximate (±1 hour)';
       chartDataSections.push(
-        `BIRTH TIME PRECISION NOTICE: Birth time is ${precisionLabel}. Anchor interpretation in Moon sign (Chandra Lagna), planetary sign placements, major aspects, Dashas, and outer transits — NEVER fabricate exact Ascendant/Lagna degrees, minute-sensitive KP Sub-Lords, borderline divisional shifts, or exact Placidus house cusps.`
+        wantsVedicChart
+          ? `BIRTH TIME PRECISION NOTICE: Birth time is ${precisionLabel}. Anchor interpretation in Moon sign (Chandra Lagna), planetary sign placements, and Dashas — NEVER fabricate exact Ascendant/Lagna degrees, minute-sensitive KP Sub-Lords, or borderline divisional shifts.`
+          : `BIRTH TIME PRECISION NOTICE: Birth time is ${precisionLabel}. Anchor interpretation in planetary sign placements, major aspects, and outer transits — NEVER fabricate exact Ascendant degrees or exact Placidus house cusps.`
       );
     }
 
-    // Sub-block 1A: Vedic Sidereal
-    const vedicSubParts: string[] = [vedicHeader];
-    if (hasCompiledChartJson && userDefaultProfile.chart_json) {
-      const fullVedicContext = formatChartForLLM(userDefaultProfile.chart_json, 'vedic');
-      if (fullVedicContext) {
+    // Sub-block 1A: Vedic Sidereal ONLY when access.vedic is enabled
+    if (wantsVedicChart) {
+      const vedicSubParts: string[] = [vedicHeader];
+      if (hasCompiledChartJson && userDefaultProfile.chart_json) {
+        const fullVedicContext = formatChartForLLM(userDefaultProfile.chart_json, 'vedic');
+        if (fullVedicContext) {
+          chartInjected = true;
+          vedicSiderealInjected = true;
+          vedicSiderealChars += fullVedicContext.length;
+          vedicSubParts.push(fullVedicContext);
+        } else {
+          missingOrIncompleteChart = true;
+        }
+      } else if (userDefaultProfile.chart_text_context?.trim()) {
+        const partialText = userDefaultProfile.chart_text_context.trim();
         chartInjected = true;
         vedicSiderealInjected = true;
-        vedicSiderealChars += fullVedicContext.length;
-        vedicSubParts.push(fullVedicContext);
+        vedicSiderealChars += partialText.length;
+        missingOrIncompleteChart = true;
+        vedicSubParts.push(
+          `${partialText}\n\nPARTIAL TELEMETRY NOTICE: Full compiled chart_json (16 Vargas, Shadbala, SAV, KP Sub-Lords, complete Vimshottari stack) is not attached for this profile. Work strictly from the verified summary above and NEVER invent missing degrees or divisional placements.`
+        );
       } else {
         missingOrIncompleteChart = true;
+        const missingFields = [
+          !userDefaultProfile.birth_date?.trim() ? 'birth date' : '',
+          missingBirthTime ? 'birth time' : '',
+          !userDefaultProfile.birth_city?.trim() ? 'birth city' : '',
+        ].filter(Boolean);
+        vedicSubParts.push(
+          `INCOMPLETE VEDIC BIRTH CHART DATA: Compiled Sidereal ephemeris is unavailable (${
+            missingFields.length > 0
+              ? `missing ${missingFields.join(', ')}`
+              : 'chart compilation pending or ephemeris unconfigured'
+          }). NEVER fabricate Sidereal signs, Lagna, Nakshatras, degrees, or Dashas.`
+        );
       }
-    } else if (userDefaultProfile.chart_text_context?.trim()) {
-      const partialText = userDefaultProfile.chart_text_context.trim();
-      chartInjected = true;
-      vedicSiderealInjected = true;
-      vedicSiderealChars += partialText.length;
-      missingOrIncompleteChart = true;
-      vedicSubParts.push(
-        `${partialText}\n\nPARTIAL TELEMETRY NOTICE: Full compiled chart_json (16 Vargas, Shadbala, SAV, KP Sub-Lords, complete Vimshottari stack) is not attached for this profile. Work strictly from the verified summary above and NEVER invent missing degrees or divisional placements.`
-      );
-    } else {
-      missingOrIncompleteChart = true;
-      const missingFields = [
-        !userDefaultProfile.birth_date?.trim() ? 'birth date' : '',
-        missingBirthTime ? 'birth time' : '',
-        !userDefaultProfile.birth_city?.trim() ? 'birth city' : '',
-      ].filter(Boolean);
-      vedicSubParts.push(
-        `INCOMPLETE VEDIC BIRTH CHART DATA: Compiled Sidereal ephemeris is unavailable (${
-          missingFields.length > 0
-            ? `missing ${missingFields.join(', ')}`
-            : 'chart compilation pending or ephemeris unconfigured'
-        }). NEVER fabricate Sidereal signs, Lagna, Nakshatras, degrees, or Dashas.`
-      );
+
+      if (params.dailyTransits?.transitsText) {
+        transitsInjected = true;
+        vedicTransitsInjected = true;
+        vedicTransitsChars += params.dailyTransits.transitsText.length;
+        vedicSubParts.push(
+          `CURRENT SIDEREAL TRANSITS (VEDIC GOCHAR):\n${params.dailyTransits.transitsText}`
+        );
+      }
+      chartDataSections.push(vedicSubParts.join('\n\n'));
     }
 
-    if (params.dailyTransits?.transitsText) {
-      transitsInjected = true;
-      vedicTransitsInjected = true;
-      vedicTransitsChars += params.dailyTransits.transitsText.length;
-      vedicSubParts.push(
-        `CURRENT SIDEREAL TRANSITS (VEDIC GOCHAR):\n${params.dailyTransits.transitsText}`
-      );
-    }
-    chartDataSections.push(vedicSubParts.join('\n\n'));
+    // Sub-block 1B: Western Tropical ONLY when access.western is enabled (and NOT vedic)
+    if (wantsWesternChart) {
+      const westernSubParts: string[] = [westernHeader];
+      const locationLabel = [
+        userDefaultProfile.current_city,
+        userDefaultProfile.current_country,
+      ]
+        .filter(Boolean)
+        .join(', ');
 
-    // Sub-block 1B: Western Tropical
-    const westernSubParts: string[] = [westernHeader];
-    const locationLabel = [
-      userDefaultProfile.current_city,
-      userDefaultProfile.current_country,
-    ]
-      .filter(Boolean)
-      .join(', ');
+      if (hasCompiledChartJson && userDefaultProfile.chart_json) {
+        const fullWesternFromJson = formatChartForLLM(
+          userDefaultProfile.chart_json,
+          'western'
+        );
+        const hasFullWesternJson = fullWesternFromJson.startsWith(
+          'VERIFIED WESTERN TROPICAL CHART JSON:'
+        );
+        const westernPayload = hasFullWesternJson
+          ? fullWesternFromJson
+          : formatTropicalWesternContext({
+              chartJson: userDefaultProfile.chart_json,
+              birthDate: userDefaultProfile.birth_date || '1990-01-01',
+              profileName: userDefaultProfile.name,
+              currentLocationLabel: locationLabel || null,
+            });
+        const westernTiming = formatWesternTimingForLLM(
+          userDefaultProfile.chart_json,
+          params.dailyTransits?.westernPlanets || null
+        );
 
-    if (hasCompiledChartJson && userDefaultProfile.chart_json) {
-      const fullWesternFromJson = formatChartForLLM(
-        userDefaultProfile.chart_json,
-        'western'
-      );
-      const hasFullWesternJson = fullWesternFromJson.startsWith(
-        'VERIFIED WESTERN TROPICAL CHART JSON:'
-      );
-      const westernPayload = hasFullWesternJson
-        ? fullWesternFromJson
-        : formatTropicalWesternContext({
-            chartJson: userDefaultProfile.chart_json,
-            birthDate: userDefaultProfile.birth_date || '1990-01-01',
-            profileName: userDefaultProfile.name,
-            currentLocationLabel: locationLabel || null,
-          });
-      const westernTiming = formatWesternTimingForLLM(
-        userDefaultProfile.chart_json,
-        params.dailyTransits?.westernPlanets || null
-      );
-
-      if (westernPayload) {
-        chartInjected = true;
-        westernTropicalInjected = true;
-        westernTropicalChars += westernPayload.length;
-        westernSubParts.push(westernPayload);
+        if (westernPayload) {
+          chartInjected = true;
+          westernTropicalInjected = true;
+          westernTropicalChars += westernPayload.length;
+          westernSubParts.push(westernPayload);
+        }
+        if (westernTiming) {
+          westernTropicalChars += westernTiming.length;
+          westernSubParts.push(westernTiming);
+        }
+        if (locationLabel && hasFullWesternJson) {
+          westernSubParts.push(`CURRENT RESIDENCE / LOCATION: ${locationLabel}`);
+        }
+      } else {
+        missingOrIncompleteChart = true;
+        const missingFields = [
+          !userDefaultProfile.birth_date?.trim() ? 'birth date' : '',
+          missingBirthTime ? 'birth time' : '',
+          !userDefaultProfile.birth_city?.trim() ? 'birth city' : '',
+        ].filter(Boolean);
+        westernSubParts.push(
+          `INCOMPLETE WESTERN TROPICAL CHART DATA: Compiled Tropical placements, Placidus/Whole Sign houses, Sect, Tight Aspects, Profections, and Progressions are unavailable (${
+            missingFields.length > 0
+              ? `missing ${missingFields.join(', ')}`
+              : 'chart compilation pending or ephemeris unconfigured'
+          }). NEVER hallucinate Tropical Sun/Moon/Rising degrees, house cusps, or aspects.`
+        );
       }
-      if (westernTiming) {
-        westernTropicalChars += westernTiming.length;
-        westernSubParts.push(westernTiming);
-      }
-      if (locationLabel && hasFullWesternJson) {
-        westernSubParts.push(`CURRENT RESIDENCE / LOCATION: ${locationLabel}`);
-      }
-    } else {
-      missingOrIncompleteChart = true;
-      const missingFields = [
-        !userDefaultProfile.birth_date?.trim() ? 'birth date' : '',
-        missingBirthTime ? 'birth time' : '',
-        !userDefaultProfile.birth_city?.trim() ? 'birth city' : '',
-      ].filter(Boolean);
-      westernSubParts.push(
-        `INCOMPLETE WESTERN TROPICAL CHART DATA: Compiled Tropical placements, Placidus/Whole Sign houses, Sect, Tight Aspects, Profections, and Progressions are unavailable (${
-          missingFields.length > 0
-            ? `missing ${missingFields.join(', ')}`
-            : 'chart compilation pending or ephemeris unconfigured'
-        }). NEVER hallucinate Tropical Sun/Moon/Rising degrees, house cusps, or aspects.`
-      );
-    }
 
-    if (params.dailyTransits?.westernTransitsText) {
-      transitsInjected = true;
-      westernTransitsInjected = true;
-      westernTransitsChars += params.dailyTransits.westernTransitsText.length;
-      westernSubParts.push(
-        `CURRENT TROPICAL WESTERN TRANSITS:\n${params.dailyTransits.westernTransitsText}`
-      );
+      if (params.dailyTransits?.westernTransitsText) {
+        transitsInjected = true;
+        westernTransitsInjected = true;
+        westernTransitsChars += params.dailyTransits.westernTransitsText.length;
+        westernSubParts.push(
+          `CURRENT TROPICAL WESTERN TRANSITS:\n${params.dailyTransits.westernTransitsText}`
+        );
+      }
+      chartDataSections.push(westernSubParts.join('\n\n'));
     }
-    chartDataSections.push(westernSubParts.join('\n\n'));
   } else {
     missingOrIncompleteChart = true;
     chartDataSections.push(
       'NO PERSONAL BIRTH CHART ATTACHED: No user birth profile is compiled yet. NEVER fabricate or guess personal Sun, Moon, Rising, house, or Dasha placements. If they explicitly ask for a personal natal reading, invite their birth date, birth time, and birth city.'
     );
-    if (params.dailyTransits?.transitsText) {
+    if (wantsVedicChart && params.dailyTransits?.transitsText) {
       transitsInjected = true;
       vedicTransitsInjected = true;
       vedicTransitsChars += params.dailyTransits.transitsText.length;
@@ -1811,7 +1860,7 @@ function buildCompanionSkillAndProfileBlock(params: {
         `${vedicHeader}\n\nPersonal Natal Vedic Chart: NOT ATTACHED.\n\nCURRENT SIDEREAL TRANSITS (VEDIC GOCHAR):\n${params.dailyTransits.transitsText}`
       );
     }
-    if (params.dailyTransits?.westernTransitsText) {
+    if (wantsWesternChart && params.dailyTransits?.westernTransitsText) {
       transitsInjected = true;
       westernTransitsInjected = true;
       westernTransitsChars += params.dailyTransits.westernTransitsText.length;
@@ -1870,26 +1919,33 @@ function buildCompanionSkillAndProfileBlock(params: {
     methodologySections.push(methodLines.join('\n'));
   }
 
-  if (capabilities.formula_cartridge_slugs.length > 0 && params.formulaCartridges) {
+  // Only attach formula cartridges for Western Tropical companions (`w_*`);
+  // Vedic companions execute independently via K01–K10 / Q01–Q08 / T01–T08 / AT01–AT08!
+  if (wantsWesternChart && capabilities.formula_cartridge_slugs.length > 0 && params.formulaCartridges) {
     const matchedCartridges = capabilities.formula_cartridge_slugs
+      .filter((slug) => slug.startsWith('w_'))
       .map((slug) => params.formulaCartridges![slug])
       .filter((rec): rec is ResolvedInternalRuleRecord =>
         Boolean(rec && rec.is_active && rec.prompt_body?.trim())
       );
     if (matchedCartridges.length > 0) {
       methodologySections.push(
-        `OPTIONAL SPECIALIST FORMULA CARTRIDGES:\n${matchedCartridges
+        `WESTERN TROPICAL FORMULA CARTRIDGES:\n${matchedCartridges
           .map((c) => `#### ${c.display_name || c.slug}\n${c.prompt_body.trim()}`)
           .join('\n\n')}`
       );
     } else {
       methodologySections.push(
-        'Methodology Execution: Standalone practitioner reasoning directly from your signature methodology, investigation strategy, and the verified reference telemetry above (no external formula cartridges required).'
+        'Methodology Execution: Standalone Tropical Western practitioner reasoning directly from your signature methodology, investigation strategy, and verified Tropical dossier.'
       );
     }
+  } else if (wantsVedicChart) {
+    methodologySections.push(
+      'Methodology Execution: Canonical Vedic Sidereal reasoning strictly from verified analytical orchestration evidence, your signature methodology, and your investigation strategy (independent of legacy formula cartridges).'
+    );
   } else {
     methodologySections.push(
-      'Methodology Execution: Standalone practitioner reasoning directly from your expertise, signature methodology, investigation strategy, and the verified reference telemetry above (no external Council formula cartridges attached).'
+      'Methodology Execution: Standalone practitioner reasoning directly from your expertise, signature methodology, and authored voice.'
     );
   }
 
@@ -1913,7 +1969,11 @@ function buildCompanionSkillAndProfileBlock(params: {
     );
   } else if (turnAnalysis.esoteric_relevance === 'explicit_invite') {
     judgmentSections.push(
-      'CONVERSATIONAL POSTURE: The user is explicitly engaging chart/esoteric perspective or asking a cross-tradition question. Draw directly from the verified Vedic Sidereal and/or Western Tropical reference sections above — keep Sidereal Lahiri and Tropical Western clearly distinct whenever comparing or switching traditions, and never conflate the two zodiacs.'
+      wantsVedicChart
+        ? 'CONVERSATIONAL POSTURE: The user is explicitly engaging Vedic Sidereal perspective. Draw strictly from verified Vedic Sidereal evidence without mixing Western Tropical zodiac placements.'
+        : wantsWesternChart
+        ? 'CONVERSATIONAL POSTURE: The user is explicitly engaging Western Tropical perspective. Draw strictly from verified Tropical Western data without mixing Vedic Sidereal, Nakshatra, Dasha, or KP vocabulary.'
+        : 'CONVERSATIONAL POSTURE: The user is explicitly engaging your discipline. Draw strictly from your verified Tarot/Numerology context without inventing zodiac chart placements.'
     );
   } else if (turnAnalysis.esoteric_relevance === 'subtle_open') {
     judgmentSections.push(
@@ -3223,9 +3283,9 @@ export function buildOrchestrationPolicyFromCompanion(params: {
   const layer6 = sectionByKey.get('layer6_turn_controls') || '';
 
   const hasVedic = Boolean(capabilities.chart_access.vedic);
-  const hasWestern = Boolean(capabilities.chart_access.western);
+  const hasWestern = Boolean(capabilities.chart_access.western && !hasVedic);
   const tradition: 'vedic' | 'western' | 'cross_tradition' =
-    hasVedic && !hasWestern ? 'vedic' : hasWestern && !hasVedic ? 'western' : 'cross_tradition';
+    hasVedic ? 'vedic' : hasWestern ? 'western' : 'cross_tradition';
 
   const executionMode = normalizeCompanionAnalyticalExecutionMode(
     v2?.analytical_execution?.mode ?? telemetry.executionMode
@@ -3761,9 +3821,52 @@ export interface CompanionStudioSimulationConfig {
   preferredCallName?: string | null;
 }
 
+export interface CompanionOrchestrationInspection {
+  runtimeMode: 'orchestrated' | 'prompt_only';
+  dryRun: boolean;
+  depth: string;
+  depthRationale: string;
+  executionMode: string;
+  tradition: 'vedic' | 'western' | 'cross_tradition';
+  focusedLens: string | null;
+  archetypeIds: string[];
+  temporalScope: string;
+  decompositionSource: string;
+  toolsInvoked: Array<{
+    toolId: string;
+    depth: string;
+    status: string;
+    findingsAdded: number;
+    cacheTier: string;
+  }>;
+  frontierProbesExecuted: number;
+  snapshotSliceFallbackCount: number;
+  requirementCoverage: RequirementCoverageRecord[];
+  coverageRatio: number;
+  evidenceLimitations: string[];
+  k10Verdicts: Array<{
+    propositionId: string;
+    title: string;
+    initialVerdict: string;
+    adjudicatedVerdict: string;
+    verdictChanged: boolean;
+    constraints: string[];
+    limitations: string[];
+  }>;
+  citations: AuthorizedEntityCitation[];
+  stageTelemetry: OrchestrationStageTelemetry[];
+  estimatedCostUsd: number;
+  totalLatencyMs: number;
+  totalTokensIn: number;
+  totalTokensOut: number;
+  bridgeStatus: string;
+  legacyFallbackUsed: boolean;
+}
+
 export interface CompanionSandboxResult {
   companionSlug: string;
   companionName: string;
+  executionRuntime?: 'orchestrated' | 'prompt_only';
   assembledSystemPrompt: string;
   chatStyle: ChatStyle;
   modelUsed: string;
@@ -3775,6 +3878,7 @@ export interface CompanionSandboxResult {
   openrouterConfigured: boolean;
   assemblyManifest: CompanionAssemblyManifest;
   tarotSpread?: DrawnTarotSpread | null;
+  orchestrationInspection?: CompanionOrchestrationInspection | null;
   tokenBreakdown: {
     totalEstimatedTokens: number;
     capsuleEstimatedTokens: number;
@@ -3921,9 +4025,12 @@ export async function runCompanionSandboxTest(params: {
   simulation?: CompanionStudioSimulationConfig;
   referrableCompanions?: ReferrableCompanionSummary[];
   runLiveModel?: boolean;
+  executionRuntime?: 'orchestrated' | 'prompt_only';
   gracefulMissingKey?: boolean;
 }): Promise<CompanionSandboxResult> {
   const sim = params.simulation;
+  const executionRuntime: 'orchestrated' | 'prompt_only' =
+    params.executionRuntime === 'prompt_only' ? 'prompt_only' : 'orchestrated';
   const resolvedHistory = [...(params.historyMessages || [])];
   let resolvedPrompt = (params.userPrompt || '').trim();
 
@@ -3954,6 +4061,37 @@ export async function runCompanionSandboxTest(params: {
     effectiveCallName,
     params.preset.slug
   );
+
+  // For production-equivalent O01–O12 testing, compile a deterministic local in-memory chart
+  // when a sample chart profile lacks full `chart_json` (ZERO DB writes, ZERO external calls!)
+  let sandboxCompiledChart: CompiledChartData | null = userDefaultProfile.chart_json ?? null;
+  const isMayaSample = sim?.sampleChartKey === 'maya_western';
+  const sandboxLat = isMayaSample ? 40.7128 : 19.076;
+  const sandboxLon = isMayaSample ? -74.006 : 72.8777;
+  const sandboxTz = isMayaSample ? -5 : 5.5;
+  if (
+    executionRuntime === 'orchestrated' &&
+    !sandboxCompiledChart &&
+    userDefaultProfile.has_birth_chart !== false &&
+    /^\d{4}-\d{2}-\d{2}$/.test(String(userDefaultProfile.birth_date || '').trim())
+  ) {
+    try {
+      const localCompiled = compileBirthChartLocalDeterministicFallback({
+        name: userDefaultProfile.name || (isMayaSample ? 'Maya (Sample)' : 'Sample Chart'),
+        birthDate: userDefaultProfile.birth_date!,
+        birthTime: userDefaultProfile.birth_time || '09:30',
+        birthCity: userDefaultProfile.birth_city || (isMayaSample ? 'New York' : 'Mumbai'),
+        birthCountry: userDefaultProfile.birth_country || (isMayaSample ? 'USA' : 'India'),
+        latitude: sandboxLat,
+        longitude: sandboxLon,
+        timezoneOffset: sandboxTz,
+      });
+      sandboxCompiledChart = localCompiled.chartJson;
+      userDefaultProfile.chart_json = sandboxCompiledChart;
+    } catch {
+      sandboxCompiledChart = null;
+    }
+  }
 
   const built = await buildCompanionSystemPromptAsync({
     preset: params.preset,
@@ -3999,6 +4137,7 @@ export async function runCompanionSandboxTest(params: {
   const result: CompanionSandboxResult = {
     companionSlug: params.preset.slug,
     companionName: params.preset.name,
+    executionRuntime,
     assembledSystemPrompt: built.systemInstruction,
     chatStyle: built.chatStyle,
     modelUsed,
@@ -4010,6 +4149,7 @@ export async function runCompanionSandboxTest(params: {
     openrouterConfigured,
     assemblyManifest: manifestWithFull,
     tarotSpread: built.tarotSpread || null,
+    orchestrationInspection: null,
     tokenBreakdown: {
       totalEstimatedTokens: built.assemblyManifest.totalEstimatedTokens,
       capsuleEstimatedTokens: estimateTokensRough(v2.core_identity_capsule || ''),
@@ -4018,6 +4158,176 @@ export async function runCompanionSandboxTest(params: {
     },
   };
 
+  // Production-equivalent O01–O12 orchestrated runtime (supports BOTH live OpenRouter AND $0 dry-run inspection!)
+  if (executionRuntime === 'orchestrated' && resolvedPrompt) {
+    const canRunLive = Boolean(params.runLiveModel && openrouterConfigured);
+    if (params.runLiveModel && !openrouterConfigured) {
+      if (!params.gracefulMissingKey) {
+        throw new Error('OpenRouter API key is not configured yet for live test completions.');
+      }
+      result.liveModelError =
+        'OpenRouter API key is not configured in this environment. Ran deterministic O01–O10 dry-run investigation instead ($0 spend).';
+    }
+
+    const { policy, livingContextText, legacyChartContextText, extraCompanionContextText } =
+      buildOrchestrationPolicyFromCompanion({
+        built,
+        preset: params.preset,
+        hasChart: hasChartData,
+        companionChatMode: effectiveCue,
+        preferredCallName: effectiveCallName,
+        responseLength: 'detailed',
+        toneMode: 'friendly',
+        outputSlug: 'conversational',
+        languageSlug: effectiveLanguage,
+        turnCount: resolvedHistory.length,
+      });
+
+    const sandboxProfileId = `sandbox_${sim?.sampleChartKey || 'aarav_vedic'}`;
+    const sandboxUserId = 'admin_sandbox_actor';
+    const sandboxRepo =
+      sandboxCompiledChart && hasChartData
+        ? createInMemoryToolkitRepository([
+            {
+              userId: sandboxUserId,
+              profile: {
+                id: sandboxProfileId,
+                name: userDefaultProfile.name || 'Sandbox User',
+                short_name: userDefaultProfile.short_name ?? null,
+                is_default: true,
+                birth_date: userDefaultProfile.birth_date || '1992-05-14',
+                birth_time: userDefaultProfile.birth_time || '09:30',
+                birth_city: userDefaultProfile.birth_city || (isMayaSample ? 'New York' : 'Mumbai'),
+                birth_state: null,
+                birth_country: userDefaultProfile.birth_country || (isMayaSample ? 'USA' : 'India'),
+                latitude: sandboxLat,
+                longitude: sandboxLon,
+                timezone_offset: sandboxTz,
+                is_activated: true,
+                updated_at: '2026-01-01T00:00:00.000Z',
+                chart_json: sandboxCompiledChart as unknown as Record<string, unknown>,
+              },
+            },
+          ])
+        : null;
+
+    let capturedExpressSystemPrompt = '';
+    const dryRunAdapter: OrchestrationLlmAdapter = {
+      async complete() {
+        return { text: '{}', tokensIn: 0, tokensOut: 0, finishReason: 'stop' };
+      },
+      async stream(streamInput) {
+        capturedExpressSystemPrompt = streamInput.system;
+        const summary = '[Dry-run O01–O10 inspection complete — 0 LLM calls executed.]';
+        streamInput.onChunk(summary);
+        return { text: summary, tokensIn: 0, tokensOut: 0, finishReason: 'stop' };
+      },
+    };
+
+    const baseStageModels = runtime?.stageModels ?? {
+      framing: modelUsed,
+      investigation: modelUsed,
+      counter_analysis: modelUsed,
+      refine: modelUsed,
+      response_synthesis: modelUsed,
+      memory_extraction: modelUsed,
+    };
+    const sandboxStageModels = {
+      ...baseStageModels,
+      response_synthesis: modelUsed,
+    };
+
+    const startedAt = Date.now();
+    const abortCtrl = new AbortController();
+    const orch = await executeO01O12Orchestration({
+      actorUserId: sandboxUserId,
+      actorIsAdmin: true,
+      profile: hasChartData
+        ? {
+            id: sandboxProfileId,
+            name: userDefaultProfile.name || 'Sandbox User',
+            short_name: userDefaultProfile.short_name ?? null,
+            birth_date: userDefaultProfile.birth_date || '1992-05-14',
+            birth_time: userDefaultProfile.birth_time || '09:30',
+            birth_city: userDefaultProfile.birth_city || (isMayaSample ? 'New York' : 'Mumbai'),
+            birth_country: userDefaultProfile.birth_country || (isMayaSample ? 'USA' : 'India'),
+            latitude: sandboxLat,
+            longitude: sandboxLon,
+            timezone_offset: sandboxTz,
+            chart_json: sandboxCompiledChart,
+            chart_text_context: userDefaultProfile.chart_text_context ?? null,
+            life_context_json: userDefaultProfile.life_context_json ?? null,
+            deep_profile_json: userDefaultProfile.deep_profile_json ?? null,
+            updated_at: '2026-01-01T00:00:00.000Z',
+          }
+        : null,
+      userPrompt: verifiedTurn.userText || resolvedPrompt,
+      historyMessages: resolvedHistory.slice(-12),
+      policy,
+      stageModels: sandboxStageModels,
+      maxOutputTokens: Math.min(2200, built.capabilities.max_output_tokens || 1600),
+      engineOverrides: built.engineOverrides,
+      livingContextText,
+      legacyChartContextText,
+      extraCompanionContextText,
+      companionChatMode: effectiveCue,
+      toolkitRepository: sandboxRepo,
+      llmAdapter: canRunLive ? createOpenRouterOrchestrationAdapter() : dryRunAdapter,
+      abortSignal: abortCtrl.signal,
+      onChunk: () => {
+        // Non-streaming JSON endpoint collects fullText on completion
+      },
+    });
+
+    if (capturedExpressSystemPrompt) {
+      result.assembledSystemPrompt = capturedExpressSystemPrompt;
+      result.assemblyManifest = {
+        ...result.assemblyManifest,
+        fullAssembledPrompt: capturedExpressSystemPrompt,
+      };
+    }
+
+    result.orchestrationInspection = {
+      runtimeMode: 'orchestrated',
+      dryRun: !canRunLive,
+      depth: orch.telemetry.depth,
+      depthRationale: orch.telemetry.depthRationale,
+      executionMode: orch.telemetry.executionMode,
+      tradition: orch.telemetry.tradition ?? policy.tradition,
+      focusedLens: orch.telemetry.focusedLens ?? null,
+      archetypeIds: orch.telemetry.archetypeIds ?? [],
+      temporalScope: orch.telemetry.temporalScope ?? 'none',
+      decompositionSource: orch.telemetry.decompositionSource ?? 'deterministic_fallback',
+      toolsInvoked: orch.telemetry.toolsExecutedList ?? [],
+      frontierProbesExecuted: orch.telemetry.frontierProbesExecuted ?? 0,
+      snapshotSliceFallbackCount: orch.telemetry.snapshotSliceFallbackCount ?? 0,
+      requirementCoverage: orch.isr.sufficiencyStatus.requirementCoverage ?? [],
+      coverageRatio: orch.telemetry.coverageRatio ?? 1,
+      evidenceLimitations: orch.telemetry.evidenceLimitations ?? [],
+      k10Verdicts: orch.isr.adjudicationStatus.verdicts,
+      citations: orch.citations,
+      stageTelemetry: orch.telemetry.stageTelemetry,
+      estimatedCostUsd: orch.telemetry.estimatedCostUsd,
+      totalLatencyMs: orch.telemetry.totalLatencyMs,
+      totalTokensIn: orch.tokensIn,
+      totalTokensOut: orch.tokensOut,
+      bridgeStatus: orch.telemetry.bridgeStatus,
+      legacyFallbackUsed: orch.telemetry.legacyFallbackUsed,
+    };
+
+    result.latencyMs = Date.now() - startedAt;
+    if (canRunLive) {
+      result.replyText = orch.fullText;
+      result.parsedReply = parseCompanionReplyPreview(orch.fullText);
+      result.usage = {
+        promptTokens: orch.tokensIn,
+        completionTokens: orch.tokensOut,
+      };
+    }
+    return result;
+  }
+
+  // Legacy prompt-only single-shot inspection mode (explicit opt-in)
   if (params.runLiveModel && resolvedPrompt) {
     if (!openrouterConfigured) {
       if (params.gracefulMissingKey) {

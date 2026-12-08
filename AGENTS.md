@@ -1,6 +1,7 @@
 # AGENTS.md — Cosmic Council Project Constitution
 
-> **Audience:** Every AI coding agent and engineer working on this repository. Read this file completely before planning or modifying any code. These design tokens, product values, architectural rules, and security boundaries are foundational and non-negotiable.
+> **Audience:** Every AI coding agent and engineer working on this repository. Read this file completely before planning or modifying any code. These design tokens, product values, architectural rules, and security boundaries are foundational and non-negotiable.  
+> **Operational Continuity:** For any infrastructure, hosting, database, caching, backend performance, deployment, reliability, computational optimisation, resource management, or scalability task, consult [`/docs/OPERATIONS_AND_SCALABILITY_MASTER_REFERENCE.md`](/docs/OPERATIONS_AND_SCALABILITY_MASTER_REFERENCE.md) **before** making material changes and update it after completing relevant work.
 
 ---
 
@@ -106,3 +107,7 @@
   - Enforce multi-layer anti-extraction: Constitution rules + server-side pre-flight detection of prompt-leak probes + output sanity filter ensuring system prompt fragments never stream to clients.
 - **Verification Discipline:**
   - Always run `npm run lint` (`tsc --noEmit`) and `npm run build` (`vite build`) cleanly before wrapping any phase.
+- **Operational Documentation Governance (Mandatory):**
+  - [`/docs/OPERATIONS_AND_SCALABILITY_MASTER_REFERENCE.md`](/docs/OPERATIONS_AND_SCALABILITY_MASTER_REFERENCE.md) is the **single authoritative operational source of truth** (do not create duplicate master docs). Companion worker guide: [`/docs/AUTONOMOUS_PREPARATION_SERVICE.md`](/docs/AUTONOMOUS_PREPARATION_SERVICE.md).
+  - Before modifying `worker.ts`, `wrangler.jsonc`, `server.ts`, `server/app.ts`, auth middleware, migrations, snapshot storage/compression/caching, preparation queue/backfill scripts, or external provider quotas, consult the Master Reference (especially §3 Limits, §5 Incident History, §8 Caching, §9 Issue Register `OPS-001`–`OPS-016`, and §11 ADRs).
+  - After completing relevant operational work, update §6 (Changelog), §9 (Issue Register status with evidence), §11.1 (ADR Register), and §7 / §14 (Baselines & Verification Register), strictly separating offline verification from live production verification. Never commit secret values.

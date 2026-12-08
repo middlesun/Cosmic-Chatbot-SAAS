@@ -10,6 +10,7 @@
 > - `/docs/DEV07_K08_K09_CHECKPOINT.md` *(K08/K09 details & governing invariants)*
 > - `/docs/DEV08_CHART_INTELLIGENCE_CHECKPOINT.md` *(DEV08-A closure, 7-category output contract, experimental model register, DEV08-B scope)*
 > - `/docs/SHADBALA_BHAVABALA_ISSUE_REGISTER.md` *(Issues `#1`–`#8`, `OAR-01`–`OAR-10`, fixture privacy rules)*
+> - **Post-Foundational Operational Reference:** `/docs/OPERATIONS_AND_SCALABILITY_MASTER_REFERENCE.md` *(authoritative living reference for Cloudflare/Supabase limits, snapshot optimisation Phases 1–5, migrations `028–031`, `OPS-001`–`OPS-016` issue register, ADRs, runbooks & live readiness)* and `/docs/AUTONOMOUS_PREPARATION_SERVICE.md` *(background worker guide)*
 >
 > **Core Epistemic & Architectural Rule:** Input-data limitations (pending external astronomical reconciliation, provider differences, missing historical/future ephemeris series, provisional classical strengths, pending `DEV22` empirical validation) are **strictly separated** from **architectural defects** and **must not** be concealed or overstated.
 
@@ -564,7 +565,7 @@ All 12 foundational verification/benchmark scripts + Western Parity + TypeScript
 - [x] All `19` deterministic test, audit, and benchmark scripts pass with `0` live paid LLM/ephemeris calls (see §8.7).
 
 #### B. Pending Live Cloud Verification *(Requires Target Environment Secrets / Live Cloud Services)*
-- [ ] **Supabase Migrations (`025`, `026`, `027`):** Apply `/supabase/migrations/025_profile_analytical_snapshots.sql`, `026_intelligence_saved_workspaces.sql`, and `027_temporal_evaluation_tables.sql` against the live cloud Supabase instance and verify RLS policies + `PAR` append-only immutability triggers (`027`) in live Postgres.
+- [ ] **Supabase Migrations (`025`, `026`, `027` + post-foundational `028–031`):** Apply `/supabase/migrations/025_profile_analytical_snapshots.sql`, `026_intelligence_saved_workspaces.sql`, and `027_temporal_evaluation_tables.sql` (plus operational optimisation & hardening migrations `028`, `029`, `030`, and `031_preparation_queue_hardening.sql` tracked under `OPS-001` / `OPS-005` in `/docs/OPERATIONS_AND_SCALABILITY_MASTER_REFERENCE.md`) against the live cloud Supabase instance and verify RLS policies + `PAR` append-only immutability triggers (`027`) + `service_role`-only queue RPC grants (`031`) in live Postgres.
 - [ ] **Runtime Secrets & Worker Bindings:** Configure `OPENROUTER_API_KEY`, `FREE_ASTRO_API_KEY`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `RESEND_API_KEY`, and `DODO_*` webhook secrets in Cloudflare Workers (`wrangler.jsonc` preserves dashboard secrets via `"keep_vars": true`).
 - [ ] **Live FreeAstroAPI Calibration:** Execute `scripts/verifyV2Engine.ts` live 4-request calibration section with `FREE_ASTRO_API_KEY` set (reported `[LIVE VERIFICATION BLOCKED] FREE_ASTRO_API_KEY is unset` offline).
 - [ ] **Live End-to-End Smoke:** Run live OpenRouter SSE chat smoke (council + companion + attachment), live `/api/radar` unactivated-profile lazy compilation against Postgres, live async research report run + PDF upload, and Dodo HMAC webhook grant/refund smoke.
@@ -620,7 +621,7 @@ All 12 foundational verification/benchmark scripts + Western Parity + TypeScript
 
 ### 9.3 Preserved Authoritative Corpus for Future Continuity
 All specifications, phase prompts, registers, checkpoints, and verification records below remain authoritative and untouched:
-- **Checkpoint Hierarchy:** `/docs/FOUNDATIONAL_DEVELOPMENT_CHECKPOINT.md` (this document, §1–§9), `/docs/DEV07_K08_K09_CHECKPOINT.md`, `/docs/DEV08_CHART_INTELLIGENCE_CHECKPOINT.md`, `/docs/SHADBALA_BHAVABALA_ISSUE_REGISTER.md`.
+- **Checkpoint & Operational Reference Hierarchy:** `/docs/FOUNDATIONAL_DEVELOPMENT_CHECKPOINT.md` (this document, §1–§9), `/docs/OPERATIONS_AND_SCALABILITY_MASTER_REFERENCE.md` *(authoritative post-foundational operational source of truth)*, `/docs/AUTONOMOUS_PREPARATION_SERVICE.md`, `/docs/DEV07_K08_K09_CHECKPOINT.md`, `/docs/DEV08_CHART_INTELLIGENCE_CHECKPOINT.md`, `/docs/SHADBALA_BHAVABALA_ISSUE_REGISTER.md`.
 - **Specifications & Implementation Directives (`/docs/specs/`):**
   - `CosmicCouncil_Final_Foundational_Development_Master_v1.0_7643de8c.md`
   - `CosmicCouncil_Implementation_Approval_Directive_2026-12-05.md`

@@ -32,7 +32,6 @@ import {
   ENTITY_REF_CONTRACT_VERSION,
   extractNatalTemporalCore,
   getCachedNatalBundle,
-  getCachedSnapshotRecord,
   getCachedTemporalResult,
   invalidateProfileChartIntelligenceCache,
   isAdminOnlySlice,
@@ -68,6 +67,7 @@ import {
   type SavedProfileBridgeInput,
 } from '../services/chartIntelligence';
 import {
+  enqueueProfilePreparationJob,
   loadLineageEntrySelectively,
   loadNatalSliceSelectively,
   loadNatalTemporalCoreSelectively,
@@ -474,9 +474,11 @@ export async function resolveNatalAndTemporalBundle(
     engine: ChartIntelligenceEngineResult;
     cacheMeta: ChartIntelligenceCacheMeta;
   }> => {
-    let natalBundle: ChartIntelligenceNatalBundle | null = options?.forceRefresh
+    const cachedNatalRaw = options?.forceRefresh
       ? null
       : getCachedNatalBundle(rowOrMeta.id, profileUpdatedAt, CHART_INTELLIGENCE_BUNDLE_VERSION);
+    let natalBundle: ChartIntelligenceNatalBundle | null =
+      cachedNatalRaw && !cachedNatalRaw.isCoreRehydrated ? cachedNatalRaw : null;
 
     let natalCacheTier: 'memory_hit' | 'computed_fresh' = 'memory_hit';
     const transitPromise = options?.preResolvedTransit
@@ -608,20 +610,47 @@ function isCloudflareWorkerRuntime(): boolean {
   return process.env.CLOUDFLARE_WORKER === '1';
 }
 
-function hasWarmNatalSnapshotOrCache(profileId: string, profileUpdatedAt: string): boolean {
-  return Boolean(
-    getCachedNatalBundle(profileId, profileUpdatedAt, CHART_INTELLIGENCE_BUNDLE_VERSION) ||
-      getCachedSnapshotRecord(profileId, profileUpdatedAt, CHART_INTELLIGENCE_BUNDLE_VERSION)
+/**
+ * Returns true ONLY when a full (non-core-rehydrated) `ChartIntelligenceNatalBundle` is
+ * already warm in isolate memory. Deliberately does NOT treat `getCachedSnapshotRecord` as
+ * sufficient because `resolveNatalAndTemporalBundle()` cannot build an engine result from a
+ * serialized snapshot record without invoking `runChartIntelligenceNatalPipeline()` (OPS-009).
+ */
+export function hasWarmFullNatalBundle(profileId: string, profileUpdatedAt: string): boolean {
+  const cached = getCachedNatalBundle(
+    profileId,
+    profileUpdatedAt,
+    CHART_INTELLIGENCE_BUNDLE_VERSION
   );
+  return Boolean(cached && !cached.isCoreRehydrated);
 }
 
-function sendSnapshotPending202(res: Response): void {
+function sendSnapshotPending202(
+  res: Response,
+  options?: {
+    profile?: { id: string; user_id: string; updated_at?: string | null };
+    enqueued?: boolean;
+    message?: string;
+  }
+): void {
+  if (options?.profile && options.enqueued === undefined) {
+    const p = options.profile;
+    scheduleBackgroundTask(async () => {
+      await enqueueProfilePreparationJob({
+        profileId: p.id,
+        userId: p.user_id,
+        profileUpdatedAt: p.updated_at ?? null,
+        bundleVersion: CHART_INTELLIGENCE_BUNDLE_VERSION,
+      });
+    });
+  }
   res.setHeader('Cache-Control', 'no-store');
   res.status(202).json({
     status: 'preparing',
     code: 'SNAPSHOT_PENDING',
-    message: 'Chart intelligence snapshot is being prepared.',
+    message: options?.message || 'Chart intelligence snapshot is being prepared.',
     retryAfterMs: 2000,
+    ...(typeof options?.enqueued === 'boolean' ? { enqueued: options.enqueued } : {}),
   });
 }
 
@@ -1016,8 +1045,8 @@ router.get('/profiles/:profileId/summary', requireAuth, async (req: Authenticate
       return;
     }
 
-    if (isCloudflareWorkerRuntime() && !hasWarmNatalSnapshotOrCache(profileMeta.id, profileUpdatedAt)) {
-      sendSnapshotPending202(res);
+    if (isCloudflareWorkerRuntime() && !hasWarmFullNatalBundle(profileMeta.id, profileUpdatedAt)) {
+      sendSnapshotPending202(res, { profile: profileMeta });
       return;
     }
 
@@ -1144,8 +1173,8 @@ router.get('/profiles/:profileId/bootstrap', requireAuth, async (req: Authentica
       return;
     }
 
-    if (isCloudflareWorkerRuntime() && !hasWarmNatalSnapshotOrCache(profileMeta.id, profileUpdatedAt)) {
-      sendSnapshotPending202(res);
+    if (isCloudflareWorkerRuntime() && !hasWarmFullNatalBundle(profileMeta.id, profileUpdatedAt)) {
+      sendSnapshotPending202(res, { profile: profileMeta });
       return;
     }
 
@@ -1256,8 +1285,8 @@ router.get(
         return;
       }
 
-      if (isCloudflareWorkerRuntime() && !hasWarmNatalSnapshotOrCache(profileMeta.id, profileMeta.updated_at)) {
-        sendSnapshotPending202(res);
+      if (isCloudflareWorkerRuntime() && !hasWarmFullNatalBundle(profileMeta.id, profileMeta.updated_at)) {
+        sendSnapshotPending202(res, { profile: profileMeta });
         return;
       }
 
@@ -1393,8 +1422,8 @@ router.post('/profiles/:profileId/slices/batch', requireAuth, async (req: Authen
     }
 
     if (missedSlices.length > 0) {
-      if (isCloudflareWorkerRuntime() && !hasWarmNatalSnapshotOrCache(profileMeta.id, profileMeta.updated_at)) {
-        sendSnapshotPending202(res);
+      if (isCloudflareWorkerRuntime() && !hasWarmFullNatalBundle(profileMeta.id, profileMeta.updated_at)) {
+        sendSnapshotPending202(res, { profile: profileMeta });
         return;
       }
 
@@ -1524,6 +1553,24 @@ router.get('/profiles/:profileId/lineage', requireAuth, async (req: Authenticate
           return;
         }
       }
+    }
+
+    if (isCloudflareWorkerRuntime() && !hasWarmFullNatalBundle(profileMeta.id, profileMeta.updated_at)) {
+      // Avoid running the full natal pipeline or returning 202 forever when a fresh snapshot
+      // exists and the requested non-lab entityRef is genuinely absent from the lineage index.
+      if (!laboratoryActive && !entityRef.startsWith('oar:')) {
+        const existingHeader = await loadSnapshotMetaHeader(
+          profileMeta.id,
+          req.appUser.id,
+          profileMeta.updated_at
+        );
+        if (existingHeader) {
+          res.status(404).json({ error: `Lineage entity not found for ref: ${entityRef}` });
+          return;
+        }
+      }
+      sendSnapshotPending202(res, { profile: profileMeta });
+      return;
     }
 
     const { engine } = await resolveNatalAndTemporalBundle(profileMeta, targetDateIso);
@@ -1887,6 +1934,11 @@ async function handleResolveEntityRefRequest(
       }
     }
 
+    if (isCloudflareWorkerRuntime() && !hasWarmFullNatalBundle(profileMeta.id, profileMeta.updated_at)) {
+      sendSnapshotPending202(res, { profile: profileMeta });
+      return;
+    }
+
     const { engine, cacheMeta } = await resolveNatalAndTemporalBundle(profileMeta, targetDateIso);
     const resolution = resolveDeterministicEntityRefBundle({
       requester: req.appUser,
@@ -1945,13 +1997,33 @@ router.get('/profiles/:profileId/lab', requireAuth, async (req: AuthenticatedReq
     });
     return;
   }
+  if (sendRateLimitedIfExceeded(req, res)) return;
 
   const targetDateIso = normalizeTargetDateIso(
     typeof req.query?.targetDateIso === 'string' ? req.query.targetDateIso : undefined
   );
 
   try {
-    const row = await fetchOwnedProfileForBridge(paramStr(req.params.profileId), req.appUser.id);
+    const profileOutcome = await fetchProfileAccessOutcome(paramStr(req.params.profileId), req.appUser.id);
+    if (profileOutcome.status === 'forbidden') {
+      res.status(403).json({ error: 'Access denied: you do not own this chart profile.' });
+      return;
+    }
+    if (profileOutcome.status === 'not_found') {
+      res.status(404).json({ error: 'Profile not found' });
+      return;
+    }
+    const profileMeta = profileOutcome.profile;
+
+    if (isCloudflareWorkerRuntime() && !hasWarmFullNatalBundle(profileMeta.id, profileMeta.updated_at)) {
+      sendSnapshotPending202(res, {
+        profile: profileMeta,
+        message: 'Experimental laboratory computation is unavailable on cold Cloudflare Worker isolates; snapshot preparation has been queued.',
+      });
+      return;
+    }
+
+    const row = await fetchOwnedProfileForBridge(profileMeta.id, req.appUser.id);
     if (!row) {
       res.status(404).json({ error: 'Profile not found' });
       return;
@@ -2009,7 +2081,26 @@ async function handleLabProviderDiff(req: AuthenticatedRequest, res: Response): 
   );
 
   try {
-    const row = await fetchOwnedProfileForBridge(paramStr(req.params.profileId), req.appUser.id);
+    const profileOutcome = await fetchProfileAccessOutcome(paramStr(req.params.profileId), req.appUser.id);
+    if (profileOutcome.status === 'forbidden') {
+      res.status(403).json({ error: 'Access denied: you do not own this chart profile.' });
+      return;
+    }
+    if (profileOutcome.status === 'not_found') {
+      res.status(404).json({ error: 'Profile not found' });
+      return;
+    }
+    const profileMeta = profileOutcome.profile;
+
+    if (isCloudflareWorkerRuntime() && !hasWarmFullNatalBundle(profileMeta.id, profileMeta.updated_at)) {
+      sendSnapshotPending202(res, {
+        profile: profileMeta,
+        message: 'Provider diff laboratory computation is unavailable on cold Cloudflare Worker isolates; snapshot preparation has been queued.',
+      });
+      return;
+    }
+
+    const row = await fetchOwnedProfileForBridge(profileMeta.id, req.appUser.id);
     if (!row) {
       res.status(404).json({ error: 'Profile not found' });
       return;
@@ -2079,13 +2170,41 @@ router.post('/profiles/:profileId/refresh', requireAuth, async (req: Authenticat
   const laboratoryActive = resolveLaboratoryFlag(req);
 
   try {
-    const row = await fetchOwnedProfileForBridge(paramStr(req.params.profileId), req.appUser.id);
+    const profileOutcome = await fetchProfileAccessOutcome(paramStr(req.params.profileId), req.appUser.id);
+    if (profileOutcome.status === 'forbidden') {
+      res.status(403).json({ error: 'Access denied: you do not own this chart profile.' });
+      return;
+    }
+    if (profileOutcome.status === 'not_found') {
+      res.status(404).json({ error: 'Profile not found' });
+      return;
+    }
+    const profileMeta = profileOutcome.profile;
+
+    invalidateProfileChartIntelligenceCache(profileMeta.id);
+
+    if (isCloudflareWorkerRuntime()) {
+      const enqueued = await enqueueProfilePreparationJob({
+        profileId: profileMeta.id,
+        userId: req.appUser.id,
+        profileUpdatedAt: profileMeta.updated_at,
+        bundleVersion: CHART_INTELLIGENCE_BUNDLE_VERSION,
+        forceReset: true,
+      });
+      sendSnapshotPending202(res, {
+        enqueued,
+        message: enqueued
+          ? 'Chart intelligence refresh queued for asynchronous preparation.'
+          : 'Chart intelligence refresh accepted; preparation queue unavailable.',
+      });
+      return;
+    }
+
+    const row = await fetchOwnedProfileForBridge(profileMeta.id, req.appUser.id);
     if (!row) {
       res.status(404).json({ error: 'Profile not found' });
       return;
     }
-
-    invalidateProfileChartIntelligenceCache(row.id);
 
     const { engine, cacheMeta } = await resolveNatalAndTemporalBundle(row, targetDateIso, {
       forceRefresh: true,
@@ -2130,14 +2249,55 @@ router.post('/profiles/:profileId/transits/acquire', requireAuth, async (req: Au
   const laboratoryActive = resolveLaboratoryFlag(req);
 
   try {
-    const row = await fetchOwnedProfileForBridge(paramStr(req.params.profileId), req.appUser.id);
+    const profileOutcome = await fetchProfileAccessOutcome(paramStr(req.params.profileId), req.appUser.id);
+    if (profileOutcome.status === 'forbidden') {
+      res.status(403).json({ error: 'Access denied: you do not own this chart profile.' });
+      return;
+    }
+    if (profileOutcome.status === 'not_found') {
+      res.status(404).json({ error: 'Profile not found' });
+      return;
+    }
+    const profileMeta = profileOutcome.profile;
+
+    const preResolvedTransit = await resolveDailyTransitVariant(targetDateIso);
+    const { variantKey } = preResolvedTransit;
+
+    // Prefer persisted NatalTemporalCore first (zero natal pipeline recomputation)
+    if (!laboratoryActive) {
+      const fromCore = await resolveTemporalEngineFromCore({
+        profileMeta,
+        targetDateIso,
+        preResolvedTransit,
+      });
+      if (fromCore) {
+        const temporalSlice = projectChartIntelligenceSlice(fromCore.engine, 'temporal', {
+          houseFrame: 'whole_sign',
+          laboratoryActive: false,
+        });
+        res.json({
+          profileId: profileMeta.id,
+          targetDateIso,
+          variantKey,
+          ephemerisStatus: isAstrologyApiConfigured() ? 'live_acquired' : 'offline_ephemeris_unavailable',
+          cache: fromCore.cacheMeta,
+          data: temporalSlice.data,
+        });
+        return;
+      }
+    }
+
+    if (isCloudflareWorkerRuntime() && !hasWarmFullNatalBundle(profileMeta.id, profileMeta.updated_at)) {
+      sendSnapshotPending202(res, { profile: profileMeta });
+      return;
+    }
+
+    const row = await fetchOwnedProfileForBridge(profileMeta.id, req.appUser.id);
     if (!row) {
       res.status(404).json({ error: 'Profile not found' });
       return;
     }
 
-    const preResolvedTransit = await resolveDailyTransitVariant(targetDateIso);
-    const { variantKey } = preResolvedTransit;
     const { engine, cacheMeta } = await resolveNatalAndTemporalBundle(row, targetDateIso, {
       forceRefresh: true,
       preResolvedTransit,

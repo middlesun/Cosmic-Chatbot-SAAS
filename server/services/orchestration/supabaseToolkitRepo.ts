@@ -25,7 +25,13 @@ import {
   compressSliceMapForStorage,
   extractNatalTemporalCore,
   projectChartIntelligenceSlice,
+  rehydrateNatalBundleFromCore,
 } from '../chartIntelligence';
+import {
+  enqueueProfilePreparationJob,
+  loadNatalSliceSelectively,
+  loadNatalTemporalCoreSelectively,
+} from '../chartIntelligenceSnapshotStore';
 
 const TOOLKIT_PROFILE_COLUMNS =
   'id, user_id, name, short_name, is_default, birth_date, birth_time, birth_city, birth_state, birth_country, latitude, longitude, timezone_offset, is_activated, updated_at, chart_json';
@@ -131,6 +137,52 @@ export function createSupabaseToolkitRepository(
       return { ok: true, record };
     },
 
+    async loadPersistedNatalBundle({ profileId, userId, profileUpdatedAt }) {
+      const coreRes = await loadNatalTemporalCoreSelectively(
+        profileId,
+        userId,
+        profileUpdatedAt
+      );
+      if (!coreRes?.core) {
+        return null;
+      }
+      const natalBundle = rehydrateNatalBundleFromCore(coreRes.core);
+      return {
+        natalBundle,
+        isPartialCoreRehydration: true,
+        cacheTier: 'supabase_core_rehydrated' as const,
+      };
+    },
+
+    async loadPersistedNatalSlice({ profileId, userId, profileUpdatedAt, sliceKey, houseFrame }) {
+      const res = await loadNatalSliceSelectively(
+        profileId,
+        userId,
+        profileUpdatedAt,
+        String(sliceKey),
+        houseFrame
+      );
+      if (!res?.record?.slice) {
+        return null;
+      }
+      return {
+        sliceKey,
+        houseFrame,
+        epistemic: (res.record.slice.epistemic as unknown as Record<string, unknown>) ?? {},
+        data: (res.record.slice.data as unknown as Record<string, unknown>) ?? {},
+        cacheTier: res.cacheTier,
+      };
+    },
+
+    async enqueuePreparationIfMissing({ profileId, userId, profileUpdatedAt, bundleVersion }) {
+      return enqueueProfilePreparationJob({
+        profileId,
+        userId,
+        profileUpdatedAt,
+        bundleVersion,
+      });
+    },
+
     async saveGeneratedSnapshotNonDestructive(snapshot: SnapshotBundle): Promise<void> {
       const supabaseAdmin = getSupabaseAdmin();
       if (!supabaseAdmin) return;
@@ -163,6 +215,7 @@ export function createSupabaseToolkitRepository(
           compressJsonForStorage(natalTemporalCore),
         ]);
 
+        const persistedUpdatedAt = String(snapshot.natalBundle.profileUpdatedAt || '').trim();
         const basePayload = {
           profile_id: snapshot.profileId,
           user_id: snapshot.ownerUserId,
@@ -170,7 +223,8 @@ export function createSupabaseToolkitRepository(
           engine_bundle_version: CHART_INTELLIGENCE_BUNDLE_VERSION,
           bridge_status: snapshot.bridgeStatus,
           dataset_provenance_json: {
-            profileUpdatedAt: snapshot.chartVersion,
+            profileUpdatedAt: persistedUpdatedAt,
+            chartVersion: snapshot.chartVersion,
             bridgeReport: snapshot.bridgeReport,
             lazyBridgeOrigin: 'o01_o12_orchestrator',
           },

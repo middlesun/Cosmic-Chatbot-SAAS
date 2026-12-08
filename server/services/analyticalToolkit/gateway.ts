@@ -36,6 +36,10 @@ import {
   normalizeRetrievalDepth,
 } from './retrievalAdapters';
 import {
+  adaptPersistedSliceToToolResult,
+  scrubCoreStubAdapterOutput,
+} from './snapshotSliceFallback';
+import {
   ANALYTICAL_TOOLKIT_SCHEMA_VERSION,
   ANALYTICAL_TOOLKIT_VERSION,
   type AnalyticalToolCapabilitySpec,
@@ -50,7 +54,7 @@ import {
   type ToolkitProfileRepository,
   type VerificationMetadata,
 } from './types';
-import { resolveOrBridgeSnapshotBundle } from './v2UpgradeBridge';
+import { isSnapshotPendingError, resolveOrBridgeSnapshotBundle } from './v2UpgradeBridge';
 
 function nowMs(): number {
   return typeof performance !== 'undefined' && typeof performance.now === 'function'
@@ -277,12 +281,38 @@ export class AnalyticalToolkitGateway {
     }
 
     // 4. Resolve or lazily bridge V2 + K01-K09 + Q01-Q08 SnapshotBundle (credit-free, non-destructive)
-    const bridgeOutcome = await resolveOrBridgeSnapshotBundle({
-      authorized: authResult.record,
-      referenceDateIso: request.referenceDateIso,
-      allowLazyV2Bridge: request.allowLazyV2Bridge,
-      repository: this.repository,
-    });
+    let bridgeOutcome: Awaited<ReturnType<typeof resolveOrBridgeSnapshotBundle>>;
+    try {
+      bridgeOutcome = await resolveOrBridgeSnapshotBundle({
+        authorized: authResult.record,
+        referenceDateIso: request.referenceDateIso,
+        allowLazyV2Bridge: request.allowLazyV2Bridge,
+        repository: this.repository,
+      });
+    } catch (err) {
+      if (isSnapshotPendingError(err)) {
+        return buildErrorResponse({
+          request,
+          spec,
+          status: 'unavailable',
+          limitations: [
+            'Analytical snapshot is still being prepared in the background; falling back to saved dossier context.',
+          ],
+          error: {
+            code: 'CAPABILITY_UNAVAILABLE',
+            message: err.message,
+            details: {
+              code: 'SNAPSHOT_PENDING',
+              snapshotPending: true,
+              enqueued: err.enqueued,
+              retryAfterMs: 2000,
+            },
+          },
+          startedMs,
+        });
+      }
+      throw err;
+    }
     const snapshot = bridgeOutcome.snapshot;
 
     // 5. Enforce strict expectedChartVersion check
@@ -384,15 +414,54 @@ export class AnalyticalToolkitGateway {
       };
     }
 
-    // 8. Execute deterministic family adapter
+    // 8. Execute deterministic family adapter (with OPS-008 persisted snapshot-slice fallback on cold isolates!)
     try {
-      const adapted = executeAnalyticalToolAdapter({
-        spec,
-        request,
-        snapshot,
-        depth,
-        houseFrame,
-      });
+      const isCoreRehydrated = Boolean(snapshot.natalBundle.isCoreRehydrated);
+      const needsNatalSliceFallback =
+        isCoreRehydrated && spec.targetSliceKey !== 'temporal' && spec.family !== 'AT06';
+
+      let usedPersistedSlice = false;
+      let adapted: ReturnType<typeof executeAnalyticalToolAdapter> | null = null;
+
+      if (needsNatalSliceFallback && this.repository.loadPersistedNatalSlice) {
+        try {
+          const persistedSlice = await this.repository.loadPersistedNatalSlice({
+            profileId: snapshot.profileId,
+            userId: snapshot.ownerUserId,
+            profileUpdatedAt: String(
+              snapshot.natalBundle.profileUpdatedAt || authResult.record.profile.updated_at || ''
+            ),
+            sliceKey: spec.targetSliceKey,
+            houseFrame,
+          });
+          if (persistedSlice) {
+            adapted = adaptPersistedSliceToToolResult({
+              spec,
+              request,
+              snapshot,
+              depth,
+              houseFrame,
+              slice: persistedSlice,
+            });
+            usedPersistedSlice = true;
+          }
+        } catch {
+          adapted = null;
+        }
+      }
+
+      if (!adapted) {
+        const rawAdapted = executeAnalyticalToolAdapter({
+          spec,
+          request,
+          snapshot,
+          depth,
+          houseFrame,
+        });
+        adapted = needsNatalSliceFallback
+          ? scrubCoreStubAdapterOutput(rawAdapted, spec.toolId)
+          : rawAdapted;
+      }
 
       const trace: DiagnosticTrace = {
         schemaVersion: ANALYTICAL_TOOLKIT_SCHEMA_VERSION,
@@ -407,10 +476,12 @@ export class AnalyticalToolkitGateway {
         natalCacheIdentityHash: snapshot.natalBundle.natalCacheIdentityHash,
         temporalCacheIdentityHash: snapshot.engineResult.temporalCacheIdentityHash,
         cacheScope: resolveCacheScopeForTool(spec.family),
-        cacheTier: snapshot.engineResult.natalReusedFromCache
+        cacheTier: usedPersistedSlice
+          ? 'persisted_slice_hit'
+          : snapshot.engineResult.natalReusedFromCache
           ? 'natal_bundle_hit'
           : 'computed_fresh',
-        cacheHit: false,
+        cacheHit: usedPersistedSlice,
         cacheKey,
         latencyMs: Math.max(0, Number((nowMs() - startedMs).toFixed(3))),
         evidenceRefsCount: adapted.evidenceRefsCount,

@@ -2107,6 +2107,7 @@ export interface AdminTestTurnInput {
       }
     | null;
   runLiveModel?: boolean;
+  executionRuntime?: 'orchestrated' | 'prompt_only';
 }
 
 export interface AdminTestTurnResponse {
@@ -2194,6 +2195,8 @@ export async function executeAdminCompanionTestTurn(
     }));
 
   const runLiveModel = input.runLiveModel !== false;
+  const executionRuntime: 'orchestrated' | 'prompt_only' =
+    input.executionRuntime === 'prompt_only' ? 'prompt_only' : 'orchestrated';
 
   const [primaryResult, comparisonResult] = await Promise.all([
     runCompanionStudioTestTurn({
@@ -2202,6 +2205,7 @@ export async function executeAdminCompanionTestTurn(
       simulation: input.simulation,
       referrableCompanions,
       runLiveModel,
+      executionRuntime,
       gracefulMissingKey: true,
     }),
     comparisonResolved
@@ -2211,6 +2215,7 @@ export async function executeAdminCompanionTestTurn(
           simulation: input.simulation,
           referrableCompanions,
           runLiveModel,
+          executionRuntime,
           gracefulMissingKey: true,
         })
       : Promise.resolve(null),

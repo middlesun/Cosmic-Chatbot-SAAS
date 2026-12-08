@@ -54,6 +54,7 @@ import {
 import type { ToolkitProfileRepository } from './analyticalToolkit/types';
 import {
   executeO01O12Orchestration,
+  resolveCouncilMethodologyProfile,
   type AuthorizedEntityCitation,
   type OrchestrationExecutionMode,
   type OrchestrationLlmAdapter,
@@ -1133,21 +1134,27 @@ User's specific question: ${finalUserText}`;
         dossier: ep.natal_truth_dossier_json || null,
       }));
 
-    const stage2Pkg = await compileStage2ContextPackage({
-      tradition: astroTradition,
-      routerResult: resolvedDecision.routerResult,
-      playbook: resolvedDecision.playbook,
-      chart: effectiveProfile.chart_json,
-      dossier: effectiveProfile.natal_truth_dossier_json || null,
-      lifeContext: effectiveProfile.life_context_json || null,
-      dailyTransits: dailyTransitData.slice,
-      extraProfiles: extraSlices,
-      contextTrapPromptNote: resolvedDecision.contextTrapPromptNote || null,
-      userPrompt: params.userPrompt,
-      expertSlug: normalizedExpertSlug,
-    });
+    // Phase 1 Methodological Integrity:
+    // - Western / Hellenistic Council keeps its complete Stage 2 pipeline (WesternTruthDossierV1 + 18 w_* + 14 w_prio_*).
+    // - Vedic Council runs independently on V2 / K01–K10 / Q01–Q08 / T01–T08 / AT01–AT08 / O01–O12
+    //   WITHOUT legacy SUTRA formula cartridges, canonical playbooks, or raw legacy dossier injection!
+    const stage2Pkg: Stage2ContextPackage | null = isWesternCouncilTurn
+      ? await compileStage2ContextPackage({
+          tradition: astroTradition,
+          routerResult: resolvedDecision.routerResult,
+          playbook: resolvedDecision.playbook,
+          chart: effectiveProfile.chart_json,
+          dossier: effectiveProfile.natal_truth_dossier_json || null,
+          lifeContext: effectiveProfile.life_context_json || null,
+          dailyTransits: dailyTransitData.slice,
+          extraProfiles: extraSlices,
+          contextTrapPromptNote: resolvedDecision.contextTrapPromptNote || null,
+          userPrompt: params.userPrompt,
+          expertSlug: normalizedExpertSlug,
+        })
+      : null;
 
-    if (stage2Pkg.timingWidgets && stage2Pkg.timingWidgets.length > 0) {
+    if (stage2Pkg?.timingWidgets && stage2Pkg.timingWidgets.length > 0) {
       params.onTimingWidgets?.(stage2Pkg.timingWidgets);
     }
 
@@ -1189,31 +1196,65 @@ User's specific question: ${finalUserText}`;
     ].filter(Boolean);
     const memoryText = memoryParts.length > 0 ? memoryParts.join('\n\n') : null;
 
-    // Shared O01–O12 Orchestrator Convergence for Chart Analysis (Council)
-    // deepAudit === true maps to 'comprehensive'; standard structured Council maps to 'adaptive_multipass'
-    const councilPromptBuilt = buildVedicPathAPrompt({
-      constitutionPrompt: effectiveConstitution,
-      conversationalRules: guideCfg.combined_rules_text,
-      expertDirective: promptBodies[normalizedExpertSlug] || '',
-      modeRecipeBlocks,
-      engineOverrides,
-      pkg: stage2Pkg,
-      chart: effectiveProfile.chart_json,
-      routerFluency: resolvedDecision.routerResult.detected_user_fluency,
-      toneMode,
-      responseLength,
-      outputSlug: params.outputSlug,
-      languageSlug: params.languageSlug,
-      voicePreset: params.voicePreset,
-      gocharFeedText: gocharWithLocation || null,
-      profileMemorySummary: memoryText,
-      preferredCallName: params.preferredCallName,
-      turnCount: activeHistory.length,
-      technicalDirective: params.technicalDirective,
-      priorInferredFluency: params.userPriorFluency,
-      chatStyle: guideCfg.chat_style,
-    });
+    // Western Council builds its prompt contract from stage2Pkg; Vedic derives fluency/format cleanly without SUTRA
+    const westernPromptBuilt =
+      isWesternCouncilTurn && stage2Pkg
+        ? buildVedicPathAPrompt({
+            constitutionPrompt: effectiveConstitution,
+            conversationalRules: guideCfg.combined_rules_text,
+            expertDirective: promptBodies[normalizedExpertSlug] || '',
+            modeRecipeBlocks,
+            engineOverrides,
+            pkg: stage2Pkg,
+            chart: effectiveProfile.chart_json,
+            routerFluency: resolvedDecision.routerResult.detected_user_fluency,
+            toneMode,
+            responseLength,
+            outputSlug: params.outputSlug,
+            languageSlug: params.languageSlug,
+            voicePreset: params.voicePreset,
+            gocharFeedText: gocharWithLocation || null,
+            profileMemorySummary: memoryText,
+            preferredCallName: params.preferredCallName,
+            turnCount: activeHistory.length,
+            technicalDirective: params.technicalDirective,
+            priorInferredFluency: params.userPriorFluency,
+            chatStyle: guideCfg.chat_style,
+          })
+        : null;
 
+    const effectiveFluency: UserFluencyTier =
+      westernPromptBuilt?.effectiveFluency ??
+      (toneMode === 'technical'
+        ? 'practitioner'
+        : resolvedDecision.routerResult.detected_user_fluency ||
+          params.userPriorFluency ||
+          'beginner');
+
+    // For Vedic 2-chart synastry transparency: attach compact supplemental partner ephemeris
+    // while disclosing honestly that K01–K10 / AT01–AT08 evaluate single-chart structural baselines.
+    const vedicPartnerSupplement =
+      !isWesternCouncilTurn && extraSlices.length > 0
+        ? [
+            'SUPPLEMENTAL PARTNER / COMPARISON CHART(S) (Single-chart kernel tools evaluated the primary profile above; cross-chart comparison below is supplemental reference — disclose this boundary calmly if assessing compatibility):',
+            ...extraSlices.slice(0, 2).map((ep) => {
+              const txt = formatChartForLLM(ep.chart, 'vedic') || '';
+              return `### Partner Profile: ${ep.label}\n${txt.slice(0, 4500)}`;
+            }),
+          ].join('\n\n')
+        : null;
+
+    // Minimal plain ephemeris emergency fallback for Vedic Council turns (NO legacy SUTRA formulas!).
+    // `expression.ts` strictly ignores this whenever AT01–AT08 or persisted snapshot slices return findings.
+    const emergencyVedicFallback = !isWesternCouncilTurn
+      ? (effectiveProfile.chart_json
+          ? formatChartForLLM(effectiveProfile.chart_json, 'vedic')
+          : null) ||
+        effectiveProfile.chart_text_context?.trim() ||
+        null
+      : null;
+
+    const councilMethodProfile = resolveCouncilMethodologyProfile(normalizedExpertSlug);
     const councilExecutionMode: OrchestrationExecutionMode = params.deepAudit
       ? 'comprehensive'
       : 'adaptive_multipass';
@@ -1229,35 +1270,40 @@ User's specific question: ${finalUserText}`;
       ...modeRecipeBlocks,
       councilTier1Laws,
       councilAntiCliche,
-      buildIntentOutputContract(
-        stage2Pkg.intent,
-        councilPromptBuilt.convergence,
-        responseLength,
-        Boolean(stage2Pkg.requiresTimingStack),
-        engineOverrides,
-        astroTradition
-      ),
+      isWesternCouncilTurn && stage2Pkg && westernPromptBuilt
+        ? buildIntentOutputContract(
+            stage2Pkg.intent,
+            westernPromptBuilt.convergence,
+            responseLength,
+            Boolean(stage2Pkg.requiresTimingStack),
+            engineOverrides,
+            astroTradition
+          )
+        : `VEDIC CONSULTATION OUTPUT CONTRACT: Answer the user's real question clearly, calmly, and directly from the verified orchestration evidence brief. Pair authentic Jyotish terms with quiet plain-English meaning. Separate structural promise from prerequisite-gated delivery and timing. Preserve genuine contradictions and birth-time caveats transparently. Zero fear-mongering, zero ritual upsells, zero guaranteed medical/legal/financial claims.`,
       buildVoiceAndFormatInstructions({
         voicePreset: params.voicePreset,
         outputSlug: params.outputSlug,
         languageSlug: params.languageSlug,
         responseLength,
-        effectiveFluency: councilPromptBuilt.effectiveFluency,
+        effectiveFluency,
         engineOverrides,
         tradition: astroTradition,
       }),
-      stage2Pkg.requiresTimingStack && stage2Pkg.timingWidgets?.length
+      isWesternCouncilTurn && stage2Pkg?.requiresTimingStack && stage2Pkg.timingWidgets?.length
         ? buildTimingWidgetPlacementInstruction(stage2Pkg.timingWidgets, engineOverrides)
         : '',
       responseLength === 'short'
         ? buildShortReplyBreakdownInstruction(
-            councilPromptBuilt.effectiveFluency,
+            effectiveFluency,
             params.languageSlug,
             astroTradition,
             engineOverrides
           )
         : '',
       resolveTurnVerificationModifier(astroTradition, engineOverrides),
+      resolvedDecision.contextTrapPromptNote?.trim()
+        ? `CONTEXT NOTE: ${resolvedDecision.contextTrapPromptNote.trim()}`
+        : '',
       params.technicalDirective?.trim()
         ? `SPECIFIC ANALYTICAL FOCUS FOR THIS TURN: ${params.technicalDirective.trim()}`
         : '',
@@ -1281,16 +1327,11 @@ User's specific question: ${finalUserText}`;
       verificationMode: astroTradition === 'western' ? 'council_western' : 'council_vedic',
       methodologicalDirectives: councilDirectives,
       specialistExpertise: guideCfg.meta?.displayName || normalizedExpertSlug,
-      signatureMethodology:
-        astroTradition === 'western'
-          ? 'Tropical Placidus & Hellenistic Sect, Tight Aspects (<2°), Annual Profections & Outer Transits'
-          : 'Parashari D1–D9–D10, KP Placidus Cuspal Sub-Lords, Ashtakavarga & Vimshottari Dasha Timing',
-      investigationStrategy:
-        params.deepAudit
-          ? 'Comprehensive multi-lens audit across R0–R3 chart slices, adversarial challenge, and K10 REFINE adjudication.'
-          : 'Adaptive domain-focused progressive retrieval (R0–R3) with strict K10 gating and MAV stopping.',
-      refinementPhilosophy:
-        'Adjudicate every structural claim against K10 evidence, preserve real contradictions, and respect birth-time precision.',
+      signatureMethodology: councilMethodProfile.signatureMethodology,
+      investigationStrategy: params.deepAudit
+        ? councilMethodProfile.investigationStrategyDeep
+        : councilMethodProfile.investigationStrategyDefault,
+      refinementPhilosophy: councilMethodProfile.refinementPhilosophy,
       astrologyEntryRule: 'contextual_invite',
       astrologicalMemoryMode: 'shared',
       advisoryMode: 'esoteric_guide',
@@ -1344,7 +1385,10 @@ User's specific question: ${finalUserText}`;
       engineOverrides,
       stage1Decision: resolvedDecision,
       stage2Pkg,
-      legacyChartContextText: stage2Pkg.renderedPromptContext,
+      legacyChartContextText: isWesternCouncilTurn
+        ? stage2Pkg?.renderedPromptContext ?? null
+        : emergencyVedicFallback,
+      extraCompanionContextText: vedicPartnerSupplement,
       gocharFeedText: gocharWithLocation || null,
       profileMemoryText: memoryText,
       toolkitRepository: params.toolkitRepositoryOverride ?? null,
@@ -1374,7 +1418,7 @@ User's specific question: ${finalUserText}`;
     return {
       fullText: orchResult.fullText,
       techBreakdown: orchResult.techBreakdown || null,
-      timingWidgets: stage2Pkg.timingWidgets,
+      timingWidgets: stage2Pkg?.timingWidgets ?? [],
       tokensIn: orchResult.tokensIn,
       tokensOut: orchResult.tokensOut,
       creditsCharged,
@@ -1382,10 +1426,12 @@ User's specific question: ${finalUserText}`;
       leakIntercepted: orchResult.leakIntercepted,
       pendingProfile: null,
       suggestions: null,
-      vedicMeta: {
-        ...councilPromptBuilt.meta,
-        isDeepAudit: Boolean(params.deepAudit),
-      },
+      vedicMeta: westernPromptBuilt
+        ? {
+            ...westernPromptBuilt.meta,
+            isDeepAudit: Boolean(params.deepAudit),
+          }
+        : null,
       stage2Pkg,
       renderStyle: guideCfg.chat_style,
       orchestrationTelemetry: orchResult.telemetry,

@@ -72,6 +72,24 @@ export interface ChartIntelligenceNatalBundle {
   q07q08: Q07Q08CombinedPackageResult | null;
   k08: K08CompleteDeliverabilityResult | null;
   computedAtUtc: string;
+  /** True when rehydrated from persisted `NatalTemporalCore` rather than full natal pipeline. */
+  isCoreRehydrated?: boolean;
+}
+
+export type NatalPipelineObserver = (event: {
+  profileId: string;
+  engineBundleVersion: string;
+  productionLean: boolean;
+}) => void;
+
+let natalPipelineObserver: NatalPipelineObserver | null = null;
+
+/**
+ * Registers an optional read-only observer invoked whenever `runChartIntelligenceNatalPipeline`
+ * actually executes (used by offline budget & snapshot-isolation verification suites).
+ */
+export function setNatalPipelineObserverForTest(observer: NatalPipelineObserver | null): void {
+  natalPipelineObserver = observer;
 }
 
 export interface ChartIntelligenceEngineResult extends ChartIntelligenceNatalBundle {
@@ -175,6 +193,11 @@ export function runChartIntelligenceNatalPipeline(
   const invariantChecks = isKernelInvariantChecksEnabled();
   const productionLean = options?.productionLean ?? !invariantChecks;
   const laboratoryActive = options?.laboratoryActive ?? invariantChecks;
+  natalPipelineObserver?.({
+    profileId: profile.id,
+    engineBundleVersion: CHART_INTELLIGENCE_BUNDLE_VERSION,
+    productionLean,
+  });
   const computedAtUtc = new Date().toISOString();
   const bridge = bridgeSavedProfileToV2Chart(profile);
   const compiledChart = bridge.compiledFoundationalChart;
@@ -1108,6 +1131,7 @@ export function rehydrateNatalBundleFromCore(
     q07q08,
     k08,
     computedAtUtc: core.computedAtUtc,
+    isCoreRehydrated: true,
   };
 }
 

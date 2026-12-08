@@ -62,9 +62,62 @@ interface CompanionAssemblyManifest {
   fullAssembledPrompt?: string;
 }
 
+interface OrchestrationInspectionPayload {
+  runtimeMode: 'orchestrated' | 'prompt_only';
+  dryRun: boolean;
+  depth: string;
+  depthRationale: string;
+  executionMode: string;
+  tradition: 'vedic' | 'western' | 'cross_tradition';
+  focusedLens: string | null;
+  archetypeIds: string[];
+  temporalScope: string;
+  decompositionSource: string;
+  toolsInvoked: Array<{
+    toolId: string;
+    depth: string;
+    status: string;
+    findingsAdded: number;
+    cacheTier: string;
+  }>;
+  frontierProbesExecuted: number;
+  snapshotSliceFallbackCount: number;
+  requirementCoverage: Array<{
+    id: string;
+    label: string;
+    category: string;
+    status: string;
+    toolsAttempted: string[];
+    note?: string;
+  }>;
+  coverageRatio: number;
+  evidenceLimitations: string[];
+  k10Verdicts: Array<{
+    propositionId: string;
+    title: string;
+    initialVerdict: string;
+    adjudicatedVerdict: string;
+    verdictChanged: boolean;
+    constraints: string[];
+    limitations: string[];
+  }>;
+  citations: Array<{
+    uri: string;
+    displayLabel: string;
+    kind: string;
+  }>;
+  estimatedCostUsd: number;
+  totalLatencyMs: number;
+  totalTokensIn: number;
+  totalTokensOut: number;
+  bridgeStatus: string;
+  legacyFallbackUsed: boolean;
+}
+
 interface SandboxResult {
   companionSlug: string;
   companionName: string;
+  executionRuntime?: 'orchestrated' | 'prompt_only';
   assembledSystemPrompt: string;
   chatStyle: ChatStyle;
   modelUsed: string;
@@ -72,6 +125,7 @@ interface SandboxResult {
   invitedEsoteric: boolean;
   openrouterConfigured: boolean;
   assemblyManifest: CompanionAssemblyManifest;
+  orchestrationInspection?: OrchestrationInspectionPayload | null;
   tarotSpread?: {
     spread_type?: string;
     cards?: Array<{
@@ -174,6 +228,7 @@ const CompanionTestingStudio: React.FC<CompanionTestingStudioProps> = ({
 
   const [primarySlug, setPrimarySlug] = useState<string>(defaultPrimarySlug);
   const [targetStage, setTargetStage] = useState<'draft' | 'published'>('draft');
+  const [executionRuntime, setExecutionRuntime] = useState<'orchestrated' | 'prompt_only'>('orchestrated');
   const [useUnsavedEditorDraft, setUseUnsavedEditorDraft] = useState<boolean>(true);
 
   const [compareMode, setCompareMode] = useState<
@@ -316,6 +371,7 @@ const CompanionTestingStudio: React.FC<CompanionTestingStudioProps> = ({
           messages,
           compareWithStageOrSlug,
           runLiveModel,
+          executionRuntime,
           simulation: {
             hasBirthChart,
             sampleChartKey,
@@ -556,6 +612,42 @@ const CompanionTestingStudio: React.FC<CompanionTestingStudioProps> = ({
               )}
             </div>
           )}
+
+          {/* Execution Runtime Mode Toggle */}
+          <div className="space-y-1">
+            <label className="block text-[11px] font-medium text-[#5C5449]">
+              Execution Runtime
+            </label>
+            <div className="inline-flex w-full items-center gap-1 rounded-xl bg-[#F1ECE3] p-1">
+              <button
+                type="button"
+                onClick={() => setExecutionRuntime('orchestrated')}
+                className={`flex-1 rounded-lg px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                  executionRuntime === 'orchestrated'
+                    ? 'bg-[#FDFBF7] text-[#3D3830] shadow-xs'
+                    : 'text-[#5C5449] hover:text-[#3D3830]'
+                }`}
+              >
+                Production O01–O12
+              </button>
+              <button
+                type="button"
+                onClick={() => setExecutionRuntime('prompt_only')}
+                className={`flex-1 rounded-lg px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                  executionRuntime === 'prompt_only'
+                    ? 'bg-[#FDFBF7] text-[#3D3830] shadow-xs'
+                    : 'text-[#5C5449] hover:text-[#3D3830]'
+                }`}
+              >
+                Prompt-Only Shot
+              </button>
+            </div>
+            <p className="text-[10px] text-[#8B8275]">
+              {executionRuntime === 'orchestrated'
+                ? 'Dry Inspect runs full deterministic O01–O10 tools & K10 verdicts ($0 LLM spend).'
+                : 'Single-shot Layer 1–6 prompt preview without AT01–AT08 tool calls.'}
+            </p>
+          </div>
 
           {canAttachEditorDraft && targetStage === 'draft' && (
             <label className="flex items-center gap-2 rounded-xl border border-[#B8965A]/30 bg-[#FAF7F2] px-3 py-2 text-xs text-[#3D3830] cursor-pointer">
@@ -1095,6 +1187,153 @@ const CompanionTestingStudio: React.FC<CompanionTestingStudioProps> = ({
             </div>
           ) : (
             <div className="space-y-4">
+              {/* O01–O12 Production Orchestration Inspector */}
+              {inspectedResult.orchestrationInspection && (
+                <div className="rounded-2xl border border-[#3D3830]/15 bg-[#FAF7F2] p-3 text-xs space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold text-[#3D3830]">
+                      O01–O12 Investigation
+                    </span>
+                    <span className="font-mono tabular-nums text-[10px] text-[#8B7355]">
+                      {inspectedResult.orchestrationInspection.depth} ·{' '}
+                      {inspectedResult.orchestrationInspection.tradition}
+                      {inspectedResult.orchestrationInspection.dryRun ? ' · $0 dry-run' : ' · live'}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-1.5 font-mono tabular-nums text-[10px] text-[#5C5449]">
+                    <div>Lens: {inspectedResult.orchestrationInspection.focusedLens || 'none'}</div>
+                    <div>
+                      Coverage:{' '}
+                      {Math.round(inspectedResult.orchestrationInspection.coverageRatio * 100)}%
+                    </div>
+                    <div>
+                      Tools: {inspectedResult.orchestrationInspection.toolsInvoked.length}
+                      {inspectedResult.orchestrationInspection.frontierProbesExecuted > 0
+                        ? ` (+${inspectedResult.orchestrationInspection.frontierProbesExecuted} fr)`
+                        : ''}
+                    </div>
+                    <div>Latency: {inspectedResult.orchestrationInspection.totalLatencyMs}ms</div>
+                    <div>
+                      Tokens: {inspectedResult.orchestrationInspection.totalTokensIn}/
+                      {inspectedResult.orchestrationInspection.totalTokensOut}
+                    </div>
+                    <div>
+                      Est: ${inspectedResult.orchestrationInspection.estimatedCostUsd.toFixed(4)}
+                    </div>
+                  </div>
+
+                  {inspectedResult.orchestrationInspection.archetypeIds.length > 0 && (
+                    <div className="text-[11px] text-[#5C5449]">
+                      <span className="text-[#8B8275]">Archetypes: </span>
+                      <span className="font-mono text-[10px] text-[#3D3830]">
+                        {inspectedResult.orchestrationInspection.archetypeIds.join(', ')}
+                      </span>
+                    </div>
+                  )}
+
+                  {inspectedResult.orchestrationInspection.toolsInvoked.length > 0 && (
+                    <div className="space-y-1 border-t border-[#3D3830]/10 pt-2">
+                      <div className="text-[10px] font-medium text-[#8B8275] uppercase tracking-wider">
+                        Tools Invoked
+                      </div>
+                      <ul className="space-y-1 max-h-36 overflow-y-auto pr-1">
+                        {inspectedResult.orchestrationInspection.toolsInvoked.map((t, i) => (
+                          <li
+                            key={`${t.toolId}-${i}`}
+                            className="flex items-center justify-between gap-2 font-mono tabular-nums text-[10px] text-[#3D3830]"
+                          >
+                            <span className="truncate">
+                              {t.toolId} ({t.depth})
+                            </span>
+                            <span className="shrink-0 text-[#5C5449]">
+                              {t.status} · +{t.findingsAdded}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+
+                  {inspectedResult.orchestrationInspection.k10Verdicts.length > 0 && (
+                    <div className="space-y-1 border-t border-[#3D3830]/10 pt-2">
+                      <div className="text-[10px] font-medium text-[#8B8275] uppercase tracking-wider">
+                        K10 REFINE Verdicts
+                      </div>
+                      {inspectedResult.orchestrationInspection.k10Verdicts.map((v) => (
+                        <div key={v.propositionId} className="text-[11px] text-[#3D3830]">
+                          <div className="font-medium truncate">{v.title}</div>
+                          <div className="font-mono text-[10px] text-[#5C5449]">
+                            {v.verdictChanged
+                              ? `${v.initialVerdict} → ${v.adjudicatedVerdict}`
+                              : v.adjudicatedVerdict}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {inspectedResult.orchestrationInspection.requirementCoverage.filter(
+                    (r) => r.status !== 'not_required_for_depth'
+                  ).length > 0 && (
+                    <div className="space-y-1 border-t border-[#3D3830]/10 pt-2">
+                      <div className="text-[10px] font-medium text-[#8B8275] uppercase tracking-wider">
+                        Requirement Coverage
+                      </div>
+                      <ul className="space-y-0.5 max-h-28 overflow-y-auto pr-1">
+                        {inspectedResult.orchestrationInspection.requirementCoverage
+                          .filter((r) => r.status !== 'not_required_for_depth')
+                          .map((r) => (
+                            <li
+                              key={r.id}
+                              className="flex items-center justify-between gap-2 text-[10px]"
+                            >
+                              <span className="truncate text-[#5C5449]">{r.label}</span>
+                              <span
+                                className={`font-mono shrink-0 ${
+                                  r.status === 'satisfied'
+                                    ? 'text-[#2D6A4F]'
+                                    : r.status === 'partial'
+                                    ? 'text-[#8B7355]'
+                                    : 'text-[#7A3E36]'
+                                }`}
+                              >
+                                {r.status}
+                              </span>
+                            </li>
+                          ))}
+                      </ul>
+                    </div>
+                  )}
+
+                  {inspectedResult.orchestrationInspection.citations.length > 0 && (
+                    <div className="border-t border-[#3D3830]/10 pt-2 text-[10px] text-[#5C5449]">
+                      <span className="text-[#8B8275]">Grounded EntityRefs: </span>
+                      <span className="font-mono text-[#3D3830]">
+                        {inspectedResult.orchestrationInspection.citations
+                          .map((c) => c.uri)
+                          .join(', ')}
+                      </span>
+                    </div>
+                  )}
+
+                  {inspectedResult.orchestrationInspection.evidenceLimitations.length > 0 && (
+                    <div className="border-t border-[#3D3830]/10 pt-2 space-y-0.5">
+                      <div className="text-[10px] font-medium text-[#8B8275] uppercase tracking-wider">
+                        Evidence Limitations
+                      </div>
+                      {inspectedResult.orchestrationInspection.evidenceLimitations
+                        .slice(0, 3)
+                        .map((lim, idx) => (
+                          <p key={idx} className="text-[10px] text-[#7A3E36] leading-snug">
+                            {lim}
+                          </p>
+                        ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
               {/* Astrology Gate Decision */}
               <div
                 className={`rounded-2xl border p-3 text-xs space-y-1 ${

@@ -110,6 +110,96 @@ export interface OrchestrationDependabilityProfile {
   disclosures: string[];
 }
 
+export type AnalyticalDomainBucket =
+  | 'career'
+  | 'wealth'
+  | 'relationships'
+  | 'health'
+  | 'spiritual'
+  | 'timing'
+  | 'education'
+  | 'family'
+  | 'residence'
+  | 'general';
+
+export type TemporalScopeKind =
+  | 'none'
+  | 'current_moment'
+  | 'forward_window_search'
+  | 'compare_two_windows'
+  | 'life_phase_arc'
+  | 'retrospective_anchor';
+
+export type VedicMethodologyLens =
+  | 'balanced'
+  | 'parashari'
+  | 'kp'
+  | 'jaimini'
+  | 'nakshatra'
+  | 'ashtakavarga';
+
+export type BlindLensEvidenceFilter =
+  | 'parashari'
+  | 'kp'
+  | 'jaimini'
+  | 'temporal'
+  | 'contrarian'
+  | 'western_all';
+
+export interface TemporalHorizonSpec {
+  startDateIso: string;
+  endDateIso: string;
+  comparisonLabels?: string[];
+  retrospectiveDateIso?: string | null;
+}
+
+export interface InvestigativeRequirementSpec {
+  id: string;
+  label: string;
+  category:
+    | 'promise'
+    | 'deliverability'
+    | 'constraint'
+    | 'divisional'
+    | 'methodology'
+    | 'temporal'
+    | 'reliability'
+    | 'historical';
+  minDepth: InvestigationDepth;
+  tools: PlannedToolInvocation[];
+}
+
+export interface InvestigativeArchetypeSpec {
+  id: string;
+  label: string;
+  domain: AnalyticalDomainBucket;
+  k08Domain:
+    | 'wealth'
+    | 'career'
+    | 'relationships'
+    | 'education'
+    | 'family'
+    | 'creativity'
+    | 'residence'
+    | 'social_influence'
+    | 'spirituality'
+    | null;
+  defaultHouses: number[];
+  defaultDivisions: string[];
+  keywords: RegExp;
+  framingHeuristics: string[];
+  mandatoryRequirements: InvestigativeRequirementSpec[];
+}
+
+export interface RequirementCoverageRecord {
+  id: string;
+  label: string;
+  category: InvestigativeRequirementSpec['category'];
+  status: 'satisfied' | 'partial' | 'unavailable' | 'skipped_budget' | 'not_required_for_depth';
+  toolsAttempted: RegisteredAnalyticalToolId[];
+  note?: string;
+}
+
 export interface OrchestrationSufficiencyStatus {
   sufficientForAnswer: boolean;
   mavStopped: boolean;
@@ -122,6 +212,8 @@ export interface OrchestrationSufficiencyStatus {
     recommendedDepth: RetrievalDepth;
   }>;
   k10SummaryCounts: K10AdjudicationBundle['summaryCounts'] | null;
+  requirementCoverage?: RequirementCoverageRecord[];
+  coverageRatio?: number;
 }
 
 export interface OrchestrationAdjudicationStatus {
@@ -199,20 +291,34 @@ export interface PlannedToolInvocation {
   toolId: RegisteredAnalyticalToolId;
   retrievalDepth: RetrievalDepth;
   reason: string;
+  requirementId?: string;
   methodology?: ToolkitMethodologyScope | string;
   dimension?: ExplicitRankingDimension | string;
   subject?: string;
+  subjects?: string[];
   targetHouse?: number;
+  targetHouses?: number[];
   domainId?: string;
   division?: string;
+  referenceDateIso?: string;
+  params?: Readonly<Record<string, unknown>>;
 }
 
 export interface TaskFramingAndPlan {
   depth: InvestigationDepth;
   depthRationale: string;
   isConversationalZeroTool: boolean;
-  analyticalDomain: 'career' | 'wealth' | 'relationships' | 'health' | 'spiritual' | 'timing' | 'general';
+  analyticalDomain: AnalyticalDomainBucket;
   tradition: 'vedic' | 'western' | 'cross_tradition';
+  archetypeIds: string[];
+  archetypeLabels: string[];
+  temporalScope: TemporalScopeKind;
+  temporalHorizon: TemporalHorizonSpec | null;
+  focusedLens: VedicMethodologyLens | 'western_balanced' | 'hellenistic' | null;
+  mandatoryRequirements: InvestigativeRequirementSpec[];
+  framingHeuristics: string[];
+  decompositionSource: 'llm_structured' | 'deterministic_fallback' | 'zero_tool';
+  missingLifeContextHint?: string | null;
   objectives: string[];
   propositions: K10Proposition[];
   plannedTools: PlannedToolInvocation[];
@@ -221,6 +327,7 @@ export interface TaskFramingAndPlan {
     lensTitle: string;
     focusInstruction: string;
     methodologyFocus: string;
+    evidenceSliceFilter?: BlindLensEvidenceFilter;
   }>;
   budget: OrchestrationBudgetState;
   framingTokensIn: number;
@@ -383,6 +490,28 @@ export interface OrchestrationTelemetrySummary {
   aborted: boolean;
   stageTelemetry: OrchestrationStageTelemetry[];
   stageModels: ResolvedOrchestrationStageModels;
+  // Phase 1 observable investigative coverage telemetry
+  archetypeIds?: string[];
+  temporalScope?: TemporalScopeKind;
+  focusedLens?: string | null;
+  decompositionSource?: 'llm_structured' | 'deterministic_fallback' | 'zero_tool';
+  requiredChecks?: number;
+  satisfiedChecks?: number;
+  partialChecks?: number;
+  unavailableChecks?: number;
+  skippedChecks?: number;
+  coverageRatio?: number;
+  toolsExecutedList?: Array<{
+    toolId: RegisteredAnalyticalToolId;
+    depth: RetrievalDepth;
+    status: AnalyticalToolResponse['status'];
+    findingsAdded: number;
+    cacheTier: DiagnosticTrace['cacheTier'];
+  }>;
+  frontierProbesExecuted?: number;
+  snapshotSliceFallbackCount?: number;
+  tradition?: 'vedic' | 'western' | 'cross_tradition';
+  evidenceLimitations?: string[];
 }
 
 export type OrchestrationStreamEvent =
@@ -410,6 +539,7 @@ export interface OrchestrationProfileContext {
   deep_profile_json?: DeepProfileData | null;
   profile_memory_summary?: string | null;
   natal_truth_dossier_json?: NatalTruthDossierV1 | null;
+  updated_at?: string | null;
 }
 
 export interface OrchestrationAttachmentInput {

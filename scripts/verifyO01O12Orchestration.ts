@@ -450,12 +450,16 @@ async function run() {
   const toolsA = compA.isr.completedInvestigations.map((t) => t.toolId);
   const toolsB = compB.isr.completedInvestigations.map((t) => t.toolId);
   assert(
-    toolsA.includes('investigateKP') && !toolsB.includes('investigateKP'),
-    `Scenario 4 expected distinct KP vs Western tool plans (A=${toolsA.join(',')} vs B=${toolsB.join(',')})`
+    toolsA.includes('investigateKP') && toolsB.length === 0,
+    `Scenario 4 expected KP tools for Vedic and 0 Vedic Lahiri tools for Western (A=${toolsA.join(',')} vs B=${toolsB.join(',')})`
   );
   assert(
-    compA.citations[0]?.profileId === chris4ProfileId && compB.citations[0]?.profileId === chris4ProfileId,
-    'Scenario 4 expected both companions to share verified EntityRef facts from Chris 4'
+    compA.citations.length > 0 && compA.citations[0]?.profileId === chris4ProfileId,
+    'Scenario 4 expected Vedic companion A to ground EntityRef citations on Chris 4'
+  );
+  assert(
+    compB.citations.length === 0 && compB.k10Bundle === null,
+    `Scenario 4 expected Western companion B to emit 0 Vedic Lahiri citations and skip Vedic K10 adjudication (got citations=${compB.citations.length})`
   );
   assert(
     compA.memoryExtraction.isolatedCompanionAnalyticalNotes.every((n) => n.includes('acharya_kp_vedic')) &&

@@ -39,6 +39,60 @@ import {
   resolveCompanionGroupConfigFromOverrides,
   type EnginePromptOverrides,
 } from './platformSettings';
+import { FORMULA_CARTRIDGES_SEED } from './formulaCartridgesSeed';
+import { WESTERN_FORMULA_CARTRIDGES_SEED } from './westernFormulaSeed';
+
+const VALID_CANONICAL_FORMULA_SLUGS = new Set<string>([
+  ...FORMULA_CARTRIDGES_SEED.map((s) => s.slug.toLowerCase()),
+  ...WESTERN_FORMULA_CARTRIDGES_SEED.map((s) => s.slug.toLowerCase()),
+]);
+
+const LEGACY_FORMULA_SLUG_REMAP: Readonly<Record<string, readonly string[]>> = {
+  // Legacy Western placeholder aliases -> verified canonical w_* cartridges
+  western_tropical_aspects: ['w_tight_orb_priority'],
+  western_transits_timing: ['w_outer_planet_transits', 'w_annual_profections'],
+  western_synastry_venus: ['w_love_venus_mars_7h', 'w_synastry_aspects'],
+  // Orphaned legacy Vedic placeholder aliases -> dropped cleanly (Vedic uses K/Q/T/AT/O directly)
+  jyotish_vimshottari_dasha: [],
+  jyotish_parashari_core: [],
+  jyotish_navamsa_marriage: [],
+  jyotish_nodal_karma: [],
+};
+
+export function validateFormulaCartridgeSlugs(slugs: readonly string[]): {
+  valid: string[];
+  orphaned: string[];
+  remapped: Array<{ from: string; to: string[] }>;
+} {
+  const valid: string[] = [];
+  const orphaned: string[] = [];
+  const remapped: Array<{ from: string; to: string[] }> = [];
+  const seen = new Set<string>();
+  for (const raw of slugs) {
+    const cleaned = String(raw || '').trim().toLowerCase().slice(0, 80);
+    if (!cleaned) continue;
+    if (Object.prototype.hasOwnProperty.call(LEGACY_FORMULA_SLUG_REMAP, cleaned)) {
+      const targets = [...LEGACY_FORMULA_SLUG_REMAP[cleaned]];
+      remapped.push({ from: cleaned, to: targets });
+      for (const t of targets) {
+        if (VALID_CANONICAL_FORMULA_SLUGS.has(t) && !seen.has(t)) {
+          seen.add(t);
+          valid.push(t);
+        }
+      }
+      continue;
+    }
+    if (VALID_CANONICAL_FORMULA_SLUGS.has(cleaned)) {
+      if (!seen.has(cleaned)) {
+        seen.add(cleaned);
+        valid.push(cleaned);
+      }
+    } else {
+      orphaned.push(cleaned);
+    }
+  }
+  return { valid, orphaned, remapped };
+}
 
 export interface CompanionPresetRecord {
   id: string;
@@ -169,7 +223,7 @@ export const DEFAULT_COMPANION_PRESETS: CompanionPresetRecord[] = [
     companion_group: "spiritual_guides",
     advisory_mode: "esoteric_guide",
     chart_access: {"vedic":true,"western":false,"tarot":false,"numerology":false,"past_life":false,"council_notes":true},
-    formula_cartridge_slugs: ["jyotish_vimshottari_dasha","jyotish_parashari_core"],
+    formula_cartridge_slugs: [],
     discoverable_tags: ["astrology","vedic","dharma","spiritual","timing","decisions"],
     situation_tags: ["astrology","vedic","dharma","spiritual","timing","decisions"],
     cultural_fluency: "English · Hindi · Warm, thoughtful & philosophical",
@@ -210,7 +264,7 @@ export const DEFAULT_COMPANION_PRESETS: CompanionPresetRecord[] = [
     companion_group: "spiritual_guides",
     advisory_mode: "esoteric_guide",
     chart_access: {"vedic":true,"western":false,"tarot":false,"numerology":false,"past_life":false,"council_notes":true},
-    formula_cartridge_slugs: ["jyotish_parashari_core","jyotish_navamsa_marriage"],
+    formula_cartridge_slugs: [],
     discoverable_tags: ["astrology","vedic","love","relationships","family","spiritual"],
     situation_tags: ["astrology","vedic","love","relationships","family","spiritual"],
     cultural_fluency: "English · Hindi · Gentle, intuitive & reassuring",
@@ -251,7 +305,7 @@ export const DEFAULT_COMPANION_PRESETS: CompanionPresetRecord[] = [
     companion_group: "spiritual_guides",
     advisory_mode: "esoteric_guide",
     chart_access: {"vedic":false,"western":true,"tarot":false,"numerology":false,"past_life":false,"council_notes":true},
-    formula_cartridge_slugs: ["western_tropical_aspects","western_transits_timing"],
+    formula_cartridge_slugs: ["w_tight_orb_priority","w_outer_planet_transits","w_annual_profections"],
     discoverable_tags: ["astrology","western","transitions","identity","direction","timing"],
     situation_tags: ["astrology","western","transitions","identity","direction","timing"],
     cultural_fluency: "English · Composed, insightful & intellectually curious",
@@ -292,7 +346,7 @@ export const DEFAULT_COMPANION_PRESETS: CompanionPresetRecord[] = [
     companion_group: "spiritual_guides",
     advisory_mode: "esoteric_guide",
     chart_access: {"vedic":false,"western":true,"tarot":false,"numerology":false,"past_life":false,"council_notes":true},
-    formula_cartridge_slugs: ["western_tropical_aspects","western_synastry_venus"],
+    formula_cartridge_slugs: ["w_tight_orb_priority","w_love_venus_mars_7h","w_synastry_aspects"],
     discoverable_tags: ["astrology","western","love","relationships","compatibility","heartbreak"],
     situation_tags: ["astrology","western","love","relationships","compatibility","heartbreak"],
     cultural_fluency: "English · Expressive, intuitive & emotionally curious",
@@ -333,7 +387,7 @@ export const DEFAULT_COMPANION_PRESETS: CompanionPresetRecord[] = [
     companion_group: "spiritual_guides",
     advisory_mode: "esoteric_guide",
     chart_access: {"vedic":false,"western":true,"tarot":false,"numerology":false,"past_life":false,"council_notes":true},
-    formula_cartridge_slugs: ["western_tropical_aspects","western_transits_timing"],
+    formula_cartridge_slugs: ["w_dignity_and_angles","w_secondary_progressions","w_outer_planet_transits"],
     discoverable_tags: ["astrology","western","growth","patterns","purpose","self-discovery"],
     situation_tags: ["astrology","western","growth","patterns","purpose","self-discovery"],
     cultural_fluency: "English · Reflective, curious & open-minded",
@@ -374,7 +428,7 @@ export const DEFAULT_COMPANION_PRESETS: CompanionPresetRecord[] = [
     companion_group: "spiritual_guides",
     advisory_mode: "esoteric_guide",
     chart_access: {"vedic":false,"western":true,"tarot":false,"numerology":false,"past_life":false,"council_notes":true},
-    formula_cartridge_slugs: ["western_tropical_aspects","western_transits_timing"],
+    formula_cartridge_slugs: ["w_tight_orb_priority","w_outer_planet_transits","w_mind_health_moon_1h"],
     discoverable_tags: ["astrology","western","daily-energy","cycles","reflection","calm"],
     situation_tags: ["astrology","western","daily-energy","cycles","reflection","calm"],
     cultural_fluency: "English · Casual, cheerful & expressive",
@@ -579,7 +633,7 @@ export const DEFAULT_COMPANION_PRESETS: CompanionPresetRecord[] = [
     companion_group: "spiritual_guides",
     advisory_mode: "esoteric_guide",
     chart_access: {"vedic":true,"western":false,"tarot":false,"numerology":false,"past_life":true,"council_notes":true},
-    formula_cartridge_slugs: ["jyotish_parashari_core","jyotish_nodal_karma"],
+    formula_cartridge_slugs: [],
     discoverable_tags: ["past-life","karma","astrology","vedic","patterns","spiritual"],
     situation_tags: ["past-life","karma","astrology","vedic","patterns","spiritual"],
     cultural_fluency: "English · Reflective, intuitive & quietly mysterious",
@@ -620,7 +674,7 @@ export const DEFAULT_COMPANION_PRESETS: CompanionPresetRecord[] = [
     companion_group: "spiritual_guides",
     advisory_mode: "esoteric_guide",
     chart_access: {"vedic":true,"western":false,"tarot":false,"numerology":false,"past_life":true,"council_notes":true},
-    formula_cartridge_slugs: ["jyotish_parashari_core","jyotish_nodal_karma"],
+    formula_cartridge_slugs: [],
     discoverable_tags: ["past-life","karma","astrology","vedic","philosophy","spiritual"],
     situation_tags: ["past-life","karma","astrology","vedic","philosophy","spiritual"],
     cultural_fluency: "English · Hindi · Philosophical, composed & contemplative",
@@ -3616,18 +3670,10 @@ const ALLOWED_ADVISORY_MODES: readonly CompanionAdvisoryMode[] = [
   'esoteric_guide',
 ] as const;
 
-function sanitizeFormulaCartridgeSlugs(raw: unknown): string[] {
+export function sanitizeFormulaCartridgeSlugs(raw: unknown): string[] {
   if (!Array.isArray(raw)) return [];
-  const seen = new Set<string>();
-  const out: string[] = [];
-  for (const item of raw) {
-    const cleaned = String(item || '').trim().toLowerCase().slice(0, 80);
-    if (!cleaned || seen.has(cleaned)) continue;
-    seen.add(cleaned);
-    out.push(cleaned);
-    if (out.length >= 24) break;
-  }
-  return out;
+  const rawStrings = raw.map((item) => String(item || '').trim().toLowerCase().slice(0, 80)).filter(Boolean);
+  return validateFormulaCartridgeSlugs(rawStrings).valid.slice(0, 24);
 }
 
 function mapDbRowToCompanionPreset(
