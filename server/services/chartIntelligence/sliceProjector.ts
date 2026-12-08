@@ -27,6 +27,7 @@ import {
   type Q02ClassicalPlanet,
   type Q02LunarNode,
   type Q04PlanetarySubject,
+  type Q05Q06ConfigurationFoundationProfile,
 } from '../analyticalKernel';
 import { Q02_CLASSICAL_PLANETS, Q02_LUNAR_NODES } from '../analyticalKernel/q02Types';
 import { formatDMS, normalizeDeg } from '../jyotishMath';
@@ -1937,7 +1938,7 @@ function projectYogasDoshasSlice(
   const expanded = q05q06?.expandedForensic;
   const norm = q05q06?.normalizedCanonical;
 
-  const allConfigs = safeArray(expanded?.configurations);
+  const allConfigs = safeArray<Q05Q06ConfigurationFoundationProfile>(expanded?.configurations);
   const dualRecords = expanded?.dependabilityAndDualViews.recordsByConfigurationId ?? {};
   const yogas = allConfigs
     .filter((c) => c.polarClass === 'yoga')

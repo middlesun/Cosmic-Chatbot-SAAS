@@ -47,7 +47,7 @@ interface CliOptions {
   batchSize: number;
 }
 
-interface BackfillProfileRow {
+export interface BackfillProfileRow {
   id: string;
   user_id: string;
   name: string;
@@ -153,7 +153,7 @@ function parseCliArgs(argv: string[]): CliOptions {
   return { dryRun, profileId, limit, batchSize };
 }
 
-async function buildSnapshotArtifactsForProfile(
+export async function buildSnapshotArtifactsForProfile(
   row: BackfillProfileRow,
   todayIso: string
 ): Promise<{
