@@ -13,6 +13,7 @@ import {
   EyeOff,
   Heart,
   HeartHandshake,
+  Layers,
   Lightbulb,
   Loader2,
   Plus,
@@ -158,6 +159,8 @@ interface MessageThreadProps {
     citation: AuthorizedEntityCitationClient,
     message: ChatMessageRecord
   ) => void;
+  isAdmin?: boolean;
+  onInspectMessage?: (message: ChatMessageRecord) => void;
 }
 
 const TIMING_BAR_TOKEN_RE = /\[\[?TIMING_BAR\s*:\s*([a-z0-9_]+)\s*\]?\]/gi;
@@ -698,6 +701,8 @@ const MessageThread: React.FC<MessageThreadProps> = ({
   savingNoteMsgId = null,
   onHandoffToCompanion,
   onInspectEntityCitation,
+  isAdmin = false,
+  onInspectMessage,
 }) => {
   const normalizedExpertSlug = normalizeCouncilSlug(expertSlug);
   const isWesternSystem =
@@ -1992,6 +1997,20 @@ const MessageThread: React.FC<MessageThreadProps> = ({
                       className="inline-flex h-7 w-7 items-center justify-center rounded-full hover:bg-[#F1ECE3] hover:text-[#7A3E36] transition-colors cursor-pointer"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </Tooltip>
+                )}
+
+                {isAdmin && onInspectMessage && msg.role === 'assistant' && (
+                  <Tooltip content="Inspect consultation trace (Admin)" placement="top">
+                    <button
+                      type="button"
+                      onClick={() => onInspectMessage(msg)}
+                      aria-label="Inspect consultation trace (Admin)"
+                      className="ml-0.5 inline-flex h-7 items-center gap-1 rounded-full border border-[#B8965A]/45 bg-[#1F2229] px-2 text-[10px] font-medium text-[#F4EFE6] hover:bg-[#292D36] transition-colors cursor-pointer"
+                    >
+                      <Layers className="h-3 w-3 text-[#B8965A]" />
+                      <span className="hidden sm:inline">Inspect</span>
                     </button>
                   </Tooltip>
                 )}

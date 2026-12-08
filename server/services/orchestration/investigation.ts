@@ -343,6 +343,20 @@ export async function runProgressiveInvestigation(params: {
         toolResponse: resp,
         reason: planned.reason,
         stepIndex,
+        toolArgs: {
+          ...(planned.methodology ? { methodology: planned.methodology } : {}),
+          ...(planned.dimension ? { dimension: planned.dimension } : {}),
+          ...(planned.subject ? { subject: planned.subject } : {}),
+          ...(planned.subjects && planned.subjects.length > 0 ? { subjects: planned.subjects } : {}),
+          ...(planned.targetHouse !== undefined ? { targetHouse: planned.targetHouse } : {}),
+          ...(planned.targetHouses && planned.targetHouses.length > 0
+            ? { targetHouses: planned.targetHouses }
+            : {}),
+          ...(planned.domainId ? { domainId: planned.domainId } : {}),
+          ...(planned.division ? { division: planned.division } : {}),
+          referenceDateIso: targetDate,
+          hasTemporalHorizon: Boolean(plan.temporalHorizon),
+        },
       });
 
       if (resp.error?.details?.snapshotPending === true) {
@@ -448,6 +462,16 @@ export async function runProgressiveInvestigation(params: {
           toolResponse: resp,
           reason: `Frontier follow-up: ${candidate.reason}`,
           stepIndex,
+          toolArgs: {
+            frontierProbe: true,
+            ...(spec.requiresExplicitDimension
+              ? { dimension: 'q02_ph_d01_intrinsic_capacity' }
+              : {}),
+            ...(plan.propositions[0]?.targetHouses?.[0] !== undefined
+              ? { targetHouse: plan.propositions[0]?.targetHouses?.[0] }
+              : {}),
+            referenceDateIso,
+          },
         });
 
         if (resp.error?.details?.snapshotPending === true) {

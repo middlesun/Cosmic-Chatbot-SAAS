@@ -45,7 +45,20 @@ import {
   type CompanionStudioSimulationConfig,
   type ReferrableCompanionSummary,
 } from './companionEngine';
-import { capTelemetryPreview, isPipelineLoggingEnabled } from './pipelineLogger';
+import {
+  capTelemetryPreview,
+  isAdminInspectorCaptureEnabled,
+  isPipelineLoggingEnabled,
+} from './pipelineLogger';
+import type {
+  ConsultationInspectorTrace,
+  InspectorConfigSource,
+} from '../../lib/consultationInspectorTypes';
+import {
+  buildLightPathInspectorTrace,
+  buildOrchestratedInspectorTrace,
+  buildSandboxInspectorTrace,
+} from './consultationInspector';
 import {
   estimateTokensRough,
   type CompanionAnalyticalExecutionMode,
@@ -234,6 +247,8 @@ export interface StreamConsultationParams {
   referrableCompanions?: ReferrableCompanionSummary[];
   clientLocalHour?: number | null;
   adminPreview?: boolean;
+  captureAdminInspector?: boolean;
+  userEmail?: string | null;
   conversation: {
     id: string;
     profile_id: string | null;
@@ -344,6 +359,7 @@ export interface StreamConsultationResult {
   bridgeStatus?: string | null;
   legacyFallbackUsed?: boolean;
   isolatedCompanionAnalyticalNotes?: string[];
+  inspectorTrace?: ConsultationInspectorTrace | null;
 }
 
 function normalizeDraftBirthTime(raw: string): string | null {
@@ -604,6 +620,16 @@ async function buildStaticSystemInstruction(params: {
   resolvedSuggestions: GuideSuggestionsConfig;
   chatStyle: ChatStyle;
   tarotSpread?: DrawnTarotSpread | null;
+  numerologySummary?: string | null;
+  chartSystemsInjected: string[];
+  promptSections: Array<{
+    key: string;
+    label: string;
+    source: InspectorConfigSource;
+    charCount: number;
+    estimatedTokens?: number;
+    preview?: string;
+  }>;
 }> {
   const [guideCfg, coreConstitution, activeModeRecipe] = await Promise.all([
     getResolvedGuideConfig(params.expertSlug),
@@ -728,8 +754,11 @@ async function buildStaticSystemInstruction(params: {
 
   // Discipline-specific deterministic engines & profile context injection
   let drawnSpread: DrawnTarotSpread | null = null;
+  let numerologySummary: string | null = null;
+  const chartSystemsInjected: string[] = [];
   if (isTarot) {
     drawnSpread = drawTarotSpread(params.userPrompt);
+    chartSystemsInjected.push('tarot_deterministic_spread');
     sections.push(formatTarotSpreadContext(drawnSpread));
     if (params.profile) {
       sections.push(
@@ -759,6 +788,8 @@ async function buildStaticSystemInstruction(params: {
       birthDate: targetDob,
     });
     if (numerologyBlock) {
+      numerologySummary = numerologyBlock;
+      chartSystemsInjected.push('pythagorean_numerology');
       sections.push(numerologyBlock);
     } else {
       sections.push(
@@ -774,6 +805,7 @@ async function buildStaticSystemInstruction(params: {
         currentLocationLabel: currentLocationLabel || null,
       });
       if (tropicalBlock) {
+        chartSystemsInjected.push('tropical_western');
         sections.push(tropicalBlock);
       } else {
         sections.push(
@@ -798,6 +830,7 @@ async function buildStaticSystemInstruction(params: {
           : params.profile.chart_text_context;
 
       if (richVedicContext) {
+        chartSystemsInjected.push(isLearnAstrology ? 'learn_astrology_vedic_chart' : 'vedic_ephemeris');
         sections.push(
           `ACTIVE NATAL CHART CONTEXT (VERIFIED EPHEMERIS):\n${richVedicContext}${
             currentLocationLabel
@@ -903,6 +936,67 @@ ${tierRuleBlocks.join('\n\n')}
 Keep the JSON strictly valid UTF-8 single-line JSON with double quotes and no trailing commas.`);
   }
 
+  const promptSections: Array<{
+    key: string;
+    label: string;
+    source: InspectorConfigSource;
+    charCount: number;
+    estimatedTokens?: number;
+    preview?: string;
+  }> = [
+    {
+      key: isWesternOrModern ? 'western_constitution' : 'vedic_constitution',
+      label: isWesternOrModern ? 'Western Core Constitution' : 'Vedic Core Constitution',
+      source: 'db_override',
+      charCount: (isWesternOrModern ? westernConstitution : coreConstitution).length,
+      estimatedTokens: estimateTokensRough(isWesternOrModern ? westernConstitution : coreConstitution),
+    },
+    ...(primaryExpertPrompt
+      ? [
+          {
+            key: `expert_${params.expertSlug}`,
+            label: `Expert Prompt Module (${params.expertSlug})`,
+            source: 'db_override' as InspectorConfigSource,
+            charCount: primaryExpertPrompt.length,
+            estimatedTokens: estimateTokensRough(primaryExpertPrompt),
+          },
+        ]
+      : []),
+    ...(recipeBlocks.length > 0
+      ? [
+          {
+            key: `mode_${params.modeSlug}`,
+            label: `Mode Recipe (${params.modeSlug})`,
+            source: 'mode_recipe' as InspectorConfigSource,
+            charCount: recipeBlocks.join('\n\n').length,
+            estimatedTokens: estimateTokensRough(recipeBlocks.join('\n\n')),
+          },
+        ]
+      : []),
+    ...(drawnSpread
+      ? [
+          {
+            key: 'tarot_spread_engine',
+            label: `Deterministic Tarot Spread (${drawnSpread.spreadName})`,
+            source: 'dynamic_context' as InspectorConfigSource,
+            charCount: formatTarotSpreadContext(drawnSpread).length,
+            estimatedTokens: estimateTokensRough(formatTarotSpreadContext(drawnSpread)),
+          },
+        ]
+      : []),
+    ...(numerologySummary
+      ? [
+          {
+            key: 'pythagorean_numerology_engine',
+            label: 'Deterministic Pythagorean Numerology Block',
+            source: 'dynamic_context' as InspectorConfigSource,
+            charCount: numerologySummary.length,
+            estimatedTokens: estimateTokensRough(numerologySummary),
+          },
+        ]
+      : []),
+  ];
+
   return {
     systemInstruction: sections.join('\n\n---\n\n'),
     modelOverride,
@@ -910,17 +1004,25 @@ Keep the JSON strictly valid UTF-8 single-line JSON with double quotes and no tr
     resolvedSuggestions: guideSug,
     chatStyle: guideCfg.chat_style,
     tarotSpread: drawnSpread,
+    numerologySummary,
+    chartSystemsInjected,
+    promptSections,
   };
 }
 
 export async function streamConsultationResponse(
   params: StreamConsultationParams
 ): Promise<StreamConsultationResult> {
-  const [runtime, pricingConfig, engineOverrides] = await Promise.all([
+  const turnStartedAtMs = Date.now();
+  const [runtime, pricingConfig, engineOverrides, inspectorCaptureEnabled] = await Promise.all([
     getResolvedOpenRouterRuntime(),
     getPricingConfig(),
     getEnginePromptOverrides(),
+    params.captureAdminInspector
+      ? isAdminInspectorCaptureEnabled().catch(() => true)
+      : Promise.resolve(false),
   ]);
+  const shouldCaptureInspector = Boolean(params.captureAdminInspector && inspectorCaptureEnabled);
 
   const activePillar: ChatPillar =
     params.pillar ||
@@ -1424,6 +1526,95 @@ User's specific question: ${finalUserText}`;
           billingWeights
         );
 
+    let inspectorTrace: ConsultationInspectorTrace | null = null;
+    if (shouldCaptureInspector) {
+      try {
+        const memSources: string[] = [];
+        if (params.conversation.use_full_profile_memory && effectiveProfile.profile_memory_summary) {
+          memSources.push('profile_memory_summary');
+        }
+        if (deepProfileBlock) memSources.push('deep_profile_json');
+        if (vedicPartnerSupplement) memSources.push('partner_ephemeris_supplement');
+        inspectorTrace = buildOrchestratedInspectorTrace({
+          storageSource: 'supabase',
+          conversationId: params.conversation.id,
+          userId: params.userId,
+          userEmail: params.userEmail,
+          profile: effectiveProfile,
+          originalQuestion: params.userPrompt,
+          resolvedContextNote: params.parentQuoteMessage
+            ? 'Direct reply to quoted assistant insight'
+            : null,
+          policy: councilPolicy,
+          orchResult,
+          modelUsed: vedicModel,
+          stageModels: councilStageModels,
+          maxOutputTokens: vedicBaseTokens,
+          creditsCharged,
+          totalLatencyMs: Date.now() - turnStartedAtMs,
+          stage1Decision: resolvedDecision,
+          stage2Pkg,
+          useFullProfileMemory: params.conversation.use_full_profile_memory,
+          memorySources: memSources,
+          historyMessagesCount: activeHistory.length,
+          dailyTransitsInjected: Boolean(dailyTransitData.feedText),
+          settingsProvenance: {
+            model: astroModelOverride ? 'mode_recipe' : 'db_override',
+            constitution: 'db_override',
+            modeRecipe: activeModeRecipe ? 'mode_recipe' : 'code_default',
+            stageModels: runtime.stageModelOverrides ? 'db_override' : 'code_default',
+          },
+          promptSections: [
+            {
+              key: isWesternCouncilTurn ? 'western_constitution' : 'vedic_constitution',
+              label: isWesternCouncilTurn ? 'Western Core Constitution' : 'Vedic Core Constitution',
+              source: 'db_override',
+              charCount: effectiveConstitution.length,
+              estimatedTokens: estimateTokensRough(effectiveConstitution),
+            },
+            ...(promptBodies[normalizedExpertSlug]
+              ? [
+                  {
+                    key: `expert_${normalizedExpertSlug}`,
+                    label: `Expert Module (${normalizedExpertSlug})`,
+                    source: 'db_override' as InspectorConfigSource,
+                    charCount: promptBodies[normalizedExpertSlug].length,
+                    estimatedTokens: estimateTokensRough(promptBodies[normalizedExpertSlug]),
+                  },
+                ]
+              : []),
+            ...(modeRecipeBlocks.length > 0
+              ? [
+                  {
+                    key: `mode_${params.modeSlug}`,
+                    label: `Mode Recipe (${params.modeSlug})`,
+                    source: 'mode_recipe' as InspectorConfigSource,
+                    charCount: modeRecipeBlocks.join('\n\n').length,
+                    estimatedTokens: estimateTokensRough(modeRecipeBlocks.join('\n\n')),
+                  },
+                ]
+              : []),
+            ...(orchResult.isrEvidenceBrief
+              ? [
+                  {
+                    key: 'isr_evidence_brief',
+                    label: 'Curated ISR Evidence Brief (O05–O10)',
+                    source: 'dynamic_context' as InspectorConfigSource,
+                    charCount: orchResult.isrEvidenceBrief.length,
+                    estimatedTokens: estimateTokensRough(orchResult.isrEvidenceBrief),
+                  },
+                ]
+              : []),
+          ],
+          extraNotes: lazyLocalFallbackApplied
+            ? ['Profile lacked persisted chart_json; deterministic local ephemeris fallback compiled chart coordinates.']
+            : [],
+        });
+      } catch {
+        inspectorTrace = null;
+      }
+    }
+
     return {
       fullText: orchResult.fullText,
       techBreakdown: orchResult.techBreakdown || null,
@@ -1447,6 +1638,7 @@ User's specific question: ${finalUserText}`;
       entityCitations: orchResult.citations,
       bridgeStatus: orchResult.telemetry.bridgeStatus,
       legacyFallbackUsed: orchResult.telemetry.legacyFallbackUsed,
+      inspectorTrace,
     };
   }
 
@@ -1626,6 +1818,61 @@ User's specific question: ${finalUserText}`;
           pricingConfig.chat_billing
         );
 
+    let inspectorTrace: ConsultationInspectorTrace | null = null;
+    if (shouldCaptureInspector) {
+      try {
+        const compMemSources: string[] = [];
+        if (params.conversation.use_full_profile_memory && params.scopeMemoryContext) {
+          compMemSources.push('companion_scope_memory');
+        }
+        if (params.companionBond?.memory_summary) compMemSources.push('companion_bond');
+        if (params.companionCrossThreadSummary) compMemSources.push('cross_thread_summary');
+        if (params.councilReadingNotesText) compMemSources.push('council_reading_notes');
+        if (livingContextText) compMemSources.push('living_context_json');
+
+        inspectorTrace = buildOrchestratedInspectorTrace({
+          storageSource: 'supabase',
+          conversationId: params.conversation.id,
+          userId: params.userId,
+          userEmail: params.userEmail,
+          profile: effectiveProfile,
+          originalQuestion: params.userPrompt,
+          resolvedContextNote: params.companionChatMode
+            ? `Companion chat cue: ${params.companionChatMode}`
+            : null,
+          policy,
+          orchResult,
+          modelUsed: companionModel,
+          stageModels: companionStageModels,
+          maxOutputTokens: companionMaxOutputTokens,
+          creditsCharged,
+          totalLatencyMs: Date.now() - turnStartedAtMs,
+          tarotSpread: builtComp.tarotSpread || null,
+          assemblyManifest: builtComp.assemblyManifest,
+          companionTelemetry: companionTelemetryPayload,
+          useFullProfileMemory: params.conversation.use_full_profile_memory,
+          memorySources: compMemSources,
+          historyMessagesCount: activeHistory.length,
+          dailyTransitsInjected: builtComp.assemblyManifest.transitsInjected,
+          settingsProvenance: {
+            model: builtComp.modelOverride ? 'companion_v2' : 'db_override',
+            companionConfig: 'companion_v2',
+            stageModels: runtime.stageModelOverrides ? 'db_override' : 'code_default',
+          },
+          extraNotes: [
+            ...(lazyLocalFallbackApplied
+              ? ['Local deterministic ephemeris fallback synthesized chart coordinates.']
+              : []),
+            ...(verificationModifierText
+              ? [`Turn verification modifier appended (${verifiedTurn.appliedMode}).`]
+              : []),
+          ],
+        });
+      } catch {
+        inspectorTrace = null;
+      }
+    }
+
     return {
       fullText: orchResult.fullText,
       techBreakdown: orchResult.techBreakdown || null,
@@ -1649,6 +1896,7 @@ User's specific question: ${finalUserText}`;
       legacyFallbackUsed: orchResult.telemetry.legacyFallbackUsed,
       isolatedCompanionAnalyticalNotes:
         orchResult.memoryExtraction.isolatedCompanionAnalyticalNotes,
+      inspectorTrace,
     };
   }
 
@@ -1658,6 +1906,18 @@ User's specific question: ${finalUserText}`;
   let activeSuggestionsSpec: SuggestionsConfig | undefined;
   let resolvedRenderStyle: ChatStyle | undefined;
   let activeTarotSpread: DrawnTarotSpread | null = null;
+  let activeNumerologySummary: string | null = null;
+  let activeChartSystemsInjected: string[] = [];
+  let activeDailyTransitsInjected = false;
+  const activeMemorySources: string[] = [];
+  let activePromptSections: Array<{
+    key: string;
+    label: string;
+    source: InspectorConfigSource;
+    charCount: number;
+    estimatedTokens?: number;
+    preview?: string;
+  }> = [];
 
   if (activePillar === 'clarity') {
     const builtClarity = await buildClaritySystemPromptAsync({
@@ -1671,6 +1931,19 @@ User's specific question: ${finalUserText}`;
     systemInstructionWithDynamic = builtClarity.systemInstruction;
     modelOverride = builtClarity.modelOverride;
     wantsSuggestions = false;
+    activeChartSystemsInjected = ['clarity_companion_helper'];
+    if (params.conversation.use_full_profile_memory && params.scopeMemoryContext) {
+      activeMemorySources.push('clarity_scope_memory');
+    }
+    activePromptSections = [
+      {
+        key: 'clarity_system_prompt',
+        label: 'Clarity System Instruction',
+        source: 'db_override',
+        charCount: builtClarity.systemInstruction.length,
+        estimatedTokens: estimateTokensRough(builtClarity.systemInstruction),
+      },
+    ];
   } else {
     const built = await buildStaticSystemInstruction({
       expertSlug: params.expertSlug,
@@ -1693,6 +1966,9 @@ User's specific question: ${finalUserText}`;
     activeSuggestionsSpec = built.resolvedSuggestions;
     resolvedRenderStyle = built.chatStyle;
     activeTarotSpread = built.tarotSpread || null;
+    activeNumerologySummary = built.numerologySummary || null;
+    activeChartSystemsInjected = [...built.chartSystemsInjected];
+    activePromptSections = [...built.promptSections];
 
     // Fetch today's cached Gochar transits (max 1 API call/day across platform, with deterministic fallback)
     let gocharContext = '';
@@ -1714,16 +1990,19 @@ User's specific question: ${finalUserText}`;
 
     const dynamicContextBlocks: string[] = [];
     if (gocharContext) {
+      activeDailyTransitsInjected = true;
       dynamicContextBlocks.push(gocharContext);
     }
     if (params.conversation.use_full_profile_memory) {
       if (effectiveProfile?.profile_memory_summary) {
+        activeMemorySources.push('profile_memory_summary');
         dynamicContextBlocks.push(
           `LONGITUDINAL PROFILE MEMORY (Themes from earlier active sessions):\n${effectiveProfile.profile_memory_summary}`
         );
       } else if (params.scopeMemoryContext?.trim()) {
         const scopeTitle =
           params.conversation.mode_type === 'learn_astrology' ? 'LEARNING' : 'GENERAL';
+        activeMemorySources.push(`scope_memory_${scopeTitle.toLowerCase()}`);
         dynamicContextBlocks.push(
           `LONGITUDINAL ${scopeTitle} MEMORY (Themes and progress from earlier active sessions):\n${params.scopeMemoryContext.trim()}`
         );
@@ -1735,6 +2014,7 @@ User's specific question: ${finalUserText}`;
           })
         : '';
       if (deepProfileCouncilBlock) {
+        activeMemorySources.push('deep_profile_json');
         dynamicContextBlocks.push(
           `CITED DEEP PROFILE CONTEXT (Practical reality, emotional patterns & goals — weave quietly):\n${deepProfileCouncilBlock}`
         );
@@ -1917,6 +2197,101 @@ User's specific question: ${finalUserText}`;
     const totalTokensIn = streamResult.tokensIn + contTokensIn;
     const totalTokensOut = streamResult.tokensOut + contTokensOut;
 
+    const buildPathBTrace = (opts: {
+      finalResponse: string | null;
+      actionTaken: string;
+      tokensIn: number;
+      tokensOut: number;
+      creditsCharged: number;
+      aborted: boolean;
+      leakIntercepted: boolean;
+    }): ConsultationInspectorTrace | null => {
+      if (!shouldCaptureInspector) return null;
+      try {
+        const pathBTradition =
+          activePillar === 'clarity'
+            ? 'clarity'
+            : params.expertSlug === 'tarot_reader'
+            ? 'tarot'
+            : params.expertSlug === 'numerologist'
+            ? 'numerology'
+            : params.expertSlug === 'learn_astrology' ||
+              params.conversation.mode_type === 'learn_astrology'
+            ? 'pedagogical'
+            : isWesternStyleExpert
+            ? 'western'
+            : 'vedic';
+
+        const pathBExecutionMode =
+          activePillar === 'clarity'
+            ? 'clarity_direct'
+            : params.expertSlug === 'tarot_reader'
+            ? 'tarot_deterministic_spread'
+            : params.expertSlug === 'numerologist'
+            ? 'numerology_pythagorean'
+            : params.expertSlug === 'learn_astrology' ||
+              params.conversation.mode_type === 'learn_astrology'
+            ? 'learn_astrology_pedagogical'
+            : params.conversation.mode_type === 'report_followup'
+            ? 'report_followup_direct'
+            : 'council_intake_or_fallback';
+
+        const deterministicNote =
+          pathBTradition === 'tarot'
+            ? 'Deterministic Fisher-Yates Tarot spread drawn and injected directly into prompt.'
+            : pathBTradition === 'numerology'
+            ? activeNumerologySummary
+              ? 'Deterministic Pythagorean Numerology chart (Life Path, Expression, Soul Urge, Personality, Personal Year) calculated and injected.'
+              : 'Numerology scope without attached birth name/date (general explanation).'
+            : pathBTradition === 'pedagogical'
+            ? 'Learn Astrology educational consultation mode (direct single-pass pedagogical guide).'
+            : pathBTradition === 'clarity'
+            ? 'Clarity helper non-predictive life clarity conversation (O01–O12 bypassed).'
+            : 'Conversational birth-chart intake / unattached chart path (O01–O12 bypassed until chart is confirmed).';
+
+        return buildLightPathInspectorTrace({
+          storageSource: 'supabase',
+          conversationId: params.conversation.id,
+          userId: params.userId,
+          userEmail: params.userEmail,
+          profile: effectiveProfile,
+          pillar: activePillar,
+          actorSlug: activePillar === 'clarity' ? 'clarity' : params.expertSlug,
+          actorDisplayName: activePillar === 'clarity' ? 'Clarity' : params.expertSlug,
+          tradition: pathBTradition,
+          executionMode: pathBExecutionMode,
+          originalQuestion: params.userPrompt,
+          actionTaken: opts.actionTaken,
+          modelUsed: model,
+          systemPrompt: systemInstructionWithDynamic,
+          finalResponse: opts.finalResponse,
+          tokensIn: opts.tokensIn,
+          tokensOut: opts.tokensOut,
+          creditsCharged: opts.creditsCharged,
+          totalLatencyMs: Date.now() - turnStartedAtMs,
+          aborted: opts.aborted,
+          leakIntercepted: opts.leakIntercepted,
+          tarotSpread: opts.aborted ? null : activeTarotSpread,
+          numerologySummary: activeNumerologySummary,
+          chartSystemsInjected: activeChartSystemsInjected,
+          dailyTransitsInjected: activeDailyTransitsInjected,
+          deterministicNote,
+          languageSlug: params.languageSlug,
+          outputSlug: params.outputSlug,
+          responseLength,
+          toneMode,
+          chatStyle: resolvedRenderStyle || null,
+          useFullProfileMemory: params.conversation.use_full_profile_memory,
+          memorySources: activeMemorySources,
+          historyMessagesCount: activeHistory.length,
+          maxOutputTokens,
+          promptSections: activePromptSections,
+        });
+      } catch {
+        return null;
+      }
+    };
+
     if (leakIntercepted || containsInternalPromptLeak(rawAccumulated)) {
       return {
         fullText: PROMPT_EXTRACTION_REFUSAL,
@@ -1928,6 +2303,15 @@ User's specific question: ${finalUserText}`;
         pendingProfile: null,
         suggestions: null,
         companionTelemetry: companionTelemetryPayload,
+        inspectorTrace: buildPathBTrace({
+          finalResponse: PROMPT_EXTRACTION_REFUSAL,
+          actionTaken: 'leak_intercepted',
+          tokensIn: totalTokensIn,
+          tokensOut: totalTokensOut,
+          creditsCharged: 0,
+          aborted: false,
+          leakIntercepted: true,
+        }),
       };
     }
 
@@ -1960,6 +2344,15 @@ User's specific question: ${finalUserText}`;
         referral: null,
         renderStyle: resolvedRenderStyle,
         companionTelemetry: companionTelemetryPayload,
+        inspectorTrace: buildPathBTrace({
+          finalResponse: sanitized.text,
+          actionTaken: 'leak_intercepted',
+          tokensIn: totalTokensIn,
+          tokensOut: totalTokensOut,
+          creditsCharged: 0,
+          aborted: false,
+          leakIntercepted: true,
+        }),
       };
     }
 
@@ -1978,6 +2371,8 @@ User's specific question: ${finalUserText}`;
       }
     }
 
+    const wasAborted = (streamResult.aborted || contAborted) && !leakIntercepted;
+
     return {
       fullText: sanitized.text,
       techBreakdown: safeLegacyBreakdown,
@@ -1985,13 +2380,22 @@ User's specific question: ${finalUserText}`;
       tokensIn: totalTokensIn,
       tokensOut: totalTokensOut,
       creditsCharged,
-      aborted: (streamResult.aborted || contAborted) && !leakIntercepted,
+      aborted: wasAborted,
       leakIntercepted: false,
       pendingProfile: streamResult.aborted || contAborted ? null : extractedFinal.pendingProfile,
       suggestions: streamResult.aborted || contAborted ? null : extractedFinal.suggestions,
       referral: streamResult.aborted || contAborted ? null : extractedFinal.referral,
       renderStyle: resolvedRenderStyle,
       companionTelemetry: companionTelemetryPayload,
+      inspectorTrace: buildPathBTrace({
+        finalResponse: sanitized.text,
+        actionTaken: wasAborted ? 'aborted' : 'proceed',
+        tokensIn: totalTokensIn,
+        tokensOut: totalTokensOut,
+        creditsCharged,
+        aborted: wasAborted,
+        leakIntercepted: false,
+      }),
     };
   } finally {
     params.abortSignal.removeEventListener('abort', forwardAbort);
@@ -2671,6 +3075,16 @@ export async function runCouncilStudioSandboxTurn(params: {
         completionTokens: completion.tokensOut,
       };
     }
+    try {
+      learnResult.inspectorTrace = buildSandboxInspectorTrace({
+        sandboxResult: learnResult,
+        originalQuestion: resolvedPrompt,
+        historyMessagesCount: resolvedHistory.length,
+        profile: studioProfile,
+      });
+    } catch {
+      learnResult.inspectorTrace = null;
+    }
     return learnResult;
   }
 
@@ -3058,6 +3472,18 @@ export async function runCouncilStudioSandboxTurn(params: {
         completionTokens: orch.tokensOut,
       };
     }
+    try {
+      result.inspectorTrace = buildSandboxInspectorTrace({
+        sandboxResult: result,
+        orchResult: orch,
+        policy: councilPolicy,
+        originalQuestion: resolvedPrompt,
+        historyMessagesCount: resolvedHistory.length,
+        profile: studioProfile,
+      });
+    } catch {
+      result.inspectorTrace = null;
+    }
     return result;
   }
 
@@ -3069,6 +3495,16 @@ export async function runCouncilStudioSandboxTurn(params: {
       }
       result.liveModelError =
         'OpenRouter API key is not configured in this environment. Council prompt preview assembled ($0 spend).';
+      try {
+        result.inspectorTrace = buildSandboxInspectorTrace({
+          sandboxResult: result,
+          originalQuestion: resolvedPrompt,
+          historyMessagesCount: resolvedHistory.length,
+          profile: studioProfile,
+        });
+      } catch {
+        result.inspectorTrace = null;
+      }
       return result;
     }
     const startedAt = Date.now();
@@ -3086,6 +3522,17 @@ export async function runCouncilStudioSandboxTurn(params: {
       promptTokens: completion.tokensIn,
       completionTokens: completion.tokensOut,
     };
+  }
+
+  try {
+    result.inspectorTrace = buildSandboxInspectorTrace({
+      sandboxResult: result,
+      originalQuestion: resolvedPrompt,
+      historyMessagesCount: resolvedHistory.length,
+      profile: studioProfile,
+    });
+  } catch {
+    result.inspectorTrace = null;
   }
 
   return result;

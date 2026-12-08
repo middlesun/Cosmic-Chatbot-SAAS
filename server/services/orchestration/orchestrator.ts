@@ -399,6 +399,7 @@ export async function executeO01O12Orchestration(
         status: c.status,
         findingsAdded: c.findingsAdded,
         cacheTier: c.cacheTier,
+        ...(c.toolArgs ? { args: c.toolArgs } : {}),
       })),
       frontierProbesExecuted: investigation.frontierProbesExecuted,
       snapshotSliceFallbackCount: investigation.snapshotSliceFallbackCount,
@@ -411,5 +412,7 @@ export async function executeO01O12Orchestration(
     leakIntercepted: expr.leakIntercepted,
     expressSystemPrompt: expr.expressSystemPrompt,
     isrEvidenceBrief: expr.isrEvidenceBrief,
+    isrEvidenceBriefMeta: expr.isrEvidenceBriefMeta,
+    plan,
   };
 }

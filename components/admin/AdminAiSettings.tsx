@@ -49,6 +49,7 @@ export interface AiSettingsResponse {
   jev_classifier_enabled?: boolean;
   jev_model?: string;
   chatbot_pipeline_logging_enabled?: boolean;
+  admin_inspector_capture_enabled?: boolean;
   custom_models: CustomModelEntry[];
   builtin_models: CustomModelEntry[];
   token_limits: TokenLimitsConfig;
@@ -84,6 +85,7 @@ const AdminAiSettings: React.FC<AdminAiSettingsProps> = ({
   const [jevClassifierEnabled, setJevClassifierEnabled] = useState(true);
   const [jevModel, setJevModel] = useState('typesafe/jev-1.14');
   const [pipelineLoggingEnabled, setPipelineLoggingEnabled] = useState(false);
+  const [adminInspectorCaptureEnabled, setAdminInspectorCaptureEnabled] = useState(true);
   const [builtinModels, setBuiltinModels] = useState<CustomModelEntry[]>([]);
   const [customModels, setCustomModels] = useState<CustomModelEntry[]>([]);
 
@@ -138,6 +140,7 @@ const AdminAiSettings: React.FC<AdminAiSettingsProps> = ({
       setJevClassifierEnabled(data.jev_classifier_enabled !== false);
       setJevModel(data.jev_model || 'typesafe/jev-1.14');
       setPipelineLoggingEnabled(Boolean(data.chatbot_pipeline_logging_enabled));
+      setAdminInspectorCaptureEnabled(data.admin_inspector_capture_enabled !== false);
       setBuiltinModels(Array.isArray(data.builtin_models) ? data.builtin_models : []);
       setCustomModels(Array.isArray(data.custom_models) ? data.custom_models : []);
       if (data.token_limits) {
@@ -224,6 +227,7 @@ const AdminAiSettings: React.FC<AdminAiSettingsProps> = ({
           jev_classifier_enabled: jevClassifierEnabled,
           jev_model: jevModel,
           chatbot_pipeline_logging_enabled: pipelineLoggingEnabled,
+          admin_inspector_capture_enabled: adminInspectorCaptureEnabled,
           custom_models: customModels,
           token_limits: tokenLimits,
           orchestration_stage_models: stageModels,
@@ -629,7 +633,7 @@ const AdminAiSettings: React.FC<AdminAiSettingsProps> = ({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-start">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 items-start">
           <div className="rounded-2xl border border-[#3D3830]/10 bg-[#FAF7F2] p-4 space-y-2">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-semibold text-[#3D3830]">
@@ -683,7 +687,7 @@ const AdminAiSettings: React.FC<AdminAiSettingsProps> = ({
           <div className="rounded-2xl border border-[#3D3830]/10 bg-[#FAF7F2] p-4 space-y-2">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-semibold text-[#3D3830]">
-                Enable Chatbot Pipeline Logs
+                Enable Global Pipeline Logs
               </span>
               <button
                 type="button"
@@ -698,7 +702,29 @@ const AdminAiSettings: React.FC<AdminAiSettingsProps> = ({
               </button>
             </div>
             <p className="text-[11px] text-[#8B8275] leading-relaxed">
-              Records Stage 1–4 routing decisions, cancellations, latency, and failures in Admin → Chatbot Logs.
+              Records lightweight Stage 1–4 routing telemetry in Admin → Chatbot Logs (never stores complete prompts or Admin Inspector traces for ordinary users).
+            </p>
+          </div>
+
+          <div className="rounded-2xl border border-[#B8965A]/35 bg-[#FAF7F2] p-4 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-[#3D3830]">
+                Admin Inspector Capture
+              </span>
+              <button
+                type="button"
+                onClick={() => setAdminInspectorCaptureEnabled((v) => !v)}
+                className={`rounded-full px-3 py-1 text-[11px] font-medium transition-colors cursor-pointer ${
+                  adminInspectorCaptureEnabled
+                    ? 'bg-[#1F2229] text-[#F4EFE6]'
+                    : 'bg-[#EAE3D7] text-[#5C5449]'
+                }`}
+              >
+                {adminInspectorCaptureEnabled ? 'On' : 'Off'}
+              </button>
+            </div>
+            <p className="text-[11px] text-[#8B8275] leading-relaxed">
+              Enabled by default. Captures full diagnostic traces strictly for your own Admin consultations, independent of global logging.
             </p>
           </div>
         </div>

@@ -474,8 +474,9 @@ export function addToolResponseToISR(params: {
   toolResponse: AnalyticalToolResponse;
   reason: string;
   stepIndex: number;
+  toolArgs?: Record<string, unknown>;
 }): void {
-  const { isr, toolResponse, reason, stepIndex } = params;
+  const { isr, toolResponse, reason, stepIndex, toolArgs } = params;
   if (toolResponse.chartVersion && toolResponse.chartVersion !== 'unresolved') {
     isr.chartVersion = toolResponse.chartVersion;
   }
@@ -562,6 +563,7 @@ export function addToolResponseToISR(params: {
     findingsAdded: addedFindings,
     limitations: [...toolResponse.limitations],
     reason,
+    ...(toolArgs ? { toolArgs } : {}),
   });
 
   // Update matching frontier entry and append high-value follow-ups
@@ -870,7 +872,7 @@ export function selectRankedFindingsForSynthesis(
  * Curated synthesis-only epistemic brief derived from ISR without exposing
  * raw ISR schema, internal JSON dumps, or K01–K10 identifiers.
  */
-export function formatISRBriefForSynthesis(params: {
+export function formatISRBriefForSynthesisWithMeta(params: {
   isr: InvestigationStateRecord;
   blindLensSummaries: Array<{ lensTitle: string; summary: string }>;
   counterCritiqueSummary?: string | null;
@@ -879,7 +881,7 @@ export function formatISRBriefForSynthesis(params: {
   temporalScope?: TemporalScopeKind;
   focusedLens?: string | null;
   tradition?: 'vedic' | 'western' | 'cross_tradition';
-}): string {
+}): { brief: string; meta: import('./types').ISREvidenceBriefMeta } {
   const {
     isr,
     blindLensSummaries,
@@ -891,6 +893,10 @@ export function formatISRBriefForSynthesis(params: {
     tradition,
   } = params;
   const lines: string[] = [];
+  const totalEstablishedFindings = isr.establishedFindings.length;
+  let selectedFindingIds: string[] = [];
+  let lensTextTruncatedCount = 0;
+  let counterCritiqueTruncated = false;
 
   // Strict single-tradition guard: Western turns NEVER emit Vedic establishedFindings or K10 verdicts
   if (tradition === 'western') {
@@ -905,15 +911,33 @@ export function formatISRBriefForSynthesis(params: {
     if (blindLensSummaries.length > 0) {
       lines.push('TROPICAL WESTERN SPECIALIST LENS OBSERVATIONS:');
       for (const l of blindLensSummaries) {
-        if (l.summary.trim()) {
-          lines.push(`[${l.lensTitle}]\n${l.summary.trim().slice(0, 950)}`);
+        const trimmed = l.summary.trim();
+        if (trimmed) {
+          if (trimmed.length > 950) lensTextTruncatedCount += 1;
+          lines.push(`[${l.lensTitle}]\n${trimmed.slice(0, 950)}`);
         }
       }
     }
     if (counterCritiqueSummary && counterCritiqueSummary.trim()) {
-      lines.push(`COUNTER-CHECK CONSTRAINTS (Prevent overclaiming):\n${counterCritiqueSummary.trim().slice(0, 650)}`);
+      const trimmedCounter = counterCritiqueSummary.trim();
+      if (trimmedCounter.length > 650) counterCritiqueTruncated = true;
+      lines.push(`COUNTER-CHECK CONSTRAINTS (Prevent overclaiming):\n${trimmedCounter.slice(0, 650)}`);
     }
-    return lines.join('\n\n');
+    const brief = lines.join('\n\n');
+    return {
+      brief,
+      meta: {
+        totalEstablishedFindings: 0,
+        selectedFindingsCount: 0,
+        selectedFindingIds: [],
+        omittedFindingsCount: 0,
+        lensTextTruncatedCount,
+        counterCritiqueTruncated,
+        originalChars: brief.length,
+        storedChars: brief.length,
+        isTruncated: lensTextTruncatedCount > 0 || counterCritiqueTruncated,
+      },
+    };
   }
 
   if (isr.analyticalObjectives.length > 0) {
@@ -939,6 +963,7 @@ export function formatISRBriefForSynthesis(params: {
 
   if (isr.establishedFindings.length > 0) {
     const ranked = selectRankedFindingsForSynthesis(isr.establishedFindings, isr.propositions, 22);
+    selectedFindingIds = ranked.map((f) => f.id);
     lines.push(
       `VERIFIED ANALYTICAL EVIDENCE POINTS (${ranked.length} of ${isr.establishedFindings.length}, relevance-ranked — use ONLY grounded placements below):`
     );
@@ -1013,19 +1038,52 @@ export function formatISRBriefForSynthesis(params: {
   if (blindLensSummaries.length > 0) {
     lines.push('ISOLATED SPECIALIST LENS OBSERVATIONS:');
     for (const l of blindLensSummaries) {
-      if (l.summary.trim()) {
-        lines.push(`[${l.lensTitle}]\n${l.summary.trim().slice(0, 900)}`);
+      const trimmed = l.summary.trim();
+      if (trimmed) {
+        if (trimmed.length > 900) lensTextTruncatedCount += 1;
+        lines.push(`[${l.lensTitle}]\n${trimmed.slice(0, 900)}`);
       }
     }
   }
 
   if (counterCritiqueSummary && counterCritiqueSummary.trim()) {
+    const trimmedCounter = counterCritiqueSummary.trim();
+    if (trimmedCounter.length > 650) counterCritiqueTruncated = true;
     lines.push(
-      `COUNTER-CHECK CONSTRAINTS (Prevent overclaiming):\n${counterCritiqueSummary.trim().slice(0, 650)}`
+      `COUNTER-CHECK CONSTRAINTS (Prevent overclaiming):\n${trimmedCounter.slice(0, 650)}`
     );
   }
 
-  return lines.join('\n\n');
+  const brief = lines.join('\n\n');
+  const omittedFindingsCount = Math.max(0, totalEstablishedFindings - selectedFindingIds.length);
+  return {
+    brief,
+    meta: {
+      totalEstablishedFindings,
+      selectedFindingsCount: selectedFindingIds.length,
+      selectedFindingIds,
+      omittedFindingsCount,
+      lensTextTruncatedCount,
+      counterCritiqueTruncated,
+      originalChars: brief.length,
+      storedChars: brief.length,
+      isTruncated:
+        omittedFindingsCount > 0 || lensTextTruncatedCount > 0 || counterCritiqueTruncated,
+    },
+  };
+}
+
+export function formatISRBriefForSynthesis(params: {
+  isr: InvestigationStateRecord;
+  blindLensSummaries: Array<{ lensTitle: string; summary: string }>;
+  counterCritiqueSummary?: string | null;
+  framingHeuristics?: readonly string[];
+  archetypeLabels?: readonly string[];
+  temporalScope?: TemporalScopeKind;
+  focusedLens?: string | null;
+  tradition?: 'vedic' | 'western' | 'cross_tradition';
+}): string {
+  return formatISRBriefForSynthesisWithMeta(params).brief;
 }
 
 export function stripInternalOrchestrationLeaks(text: string): string {

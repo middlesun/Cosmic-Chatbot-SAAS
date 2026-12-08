@@ -85,9 +85,11 @@ function deriveEntryPillar(entry: PipelineLogEntry): 'council' | 'companion' | '
 const AdminChatbotLogs: React.FC<AdminChatbotLogsProps> = ({ getAccessToken }) => {
   const [loading, setLoading] = useState(true);
   const [toggling, setToggling] = useState(false);
+  const [togglingInspector, setTogglingInspector] = useState(false);
   const [clearing, setClearing] = useState(false);
   const [pruning, setPruning] = useState(false);
   const [enabled, setEnabled] = useState(false);
+  const [adminInspectorCaptureEnabled, setAdminInspectorCaptureEnabled] = useState(true);
   const [jevEnabled, setJevEnabled] = useState(true);
   const [jevModel, setJevModel] = useState('typesafe/jev-1.14');
   const [logs, setLogs] = useState<PipelineLogEntry[]>([]);
@@ -124,6 +126,7 @@ const AdminChatbotLogs: React.FC<AdminChatbotLogsProps> = ({ getAccessToken }) =
         if (!res.ok) throw new Error(data.error || 'Failed to load chatbot logs');
 
         setEnabled(Boolean(data.enabled));
+        setAdminInspectorCaptureEnabled(data.adminInspectorCaptureEnabled !== false);
         setJevEnabled(data.jevClassifierEnabled !== false);
         setJevModel(data.jevModel || 'typesafe/jev-1.14');
         setLogs(Array.isArray(data.logs) ? data.logs : []);
@@ -175,6 +178,30 @@ const AdminChatbotLogs: React.FC<AdminChatbotLogsProps> = ({ getAccessToken }) =
       setError(err instanceof Error ? err.message : 'Failed to toggle logging');
     } finally {
       setToggling(false);
+    }
+  };
+
+  const handleToggleInspectorCapture = async () => {
+    setTogglingInspector(true);
+    setError(null);
+    try {
+      const token = await getAccessToken();
+      const nextEnabled = !adminInspectorCaptureEnabled;
+      const res = await fetch('/api/admin/chatbot-logs/inspector-toggle', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ enabled: nextEnabled }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to toggle Admin Inspector capture');
+      setAdminInspectorCaptureEnabled(data.adminInspectorCaptureEnabled !== false);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to toggle Admin Inspector capture');
+    } finally {
+      setTogglingInspector(false);
     }
   };
 
@@ -236,6 +263,7 @@ const AdminChatbotLogs: React.FC<AdminChatbotLogsProps> = ({ getAccessToken }) =
             type="button"
             disabled={toggling}
             onClick={() => void handleToggleLogging()}
+            title="Global Stage 1–4 pipeline logging across user consultations (never captures Admin Inspector traces or complete prompts for ordinary users)"
             className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-medium transition-colors cursor-pointer disabled:opacity-50 ${
               enabled
                 ? 'bg-[#2D6A4F] text-[#FAF7F2] hover:bg-[#24563F]'
@@ -243,7 +271,24 @@ const AdminChatbotLogs: React.FC<AdminChatbotLogsProps> = ({ getAccessToken }) =
             }`}
           >
             <Activity className="h-3.5 w-3.5" />
-            <span>{enabled ? 'Logging: ON' : 'Logging: OFF'}</span>
+            <span>{enabled ? 'Global Logging: ON' : 'Global Logging: OFF'}</span>
+          </button>
+
+          <button
+            type="button"
+            disabled={togglingInspector}
+            onClick={() => void handleToggleInspectorCapture()}
+            title="Captures exhaustive Consultation Inspector traces strictly for your own Admin test consultations, independent of global logging"
+            className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-medium transition-colors cursor-pointer disabled:opacity-50 ${
+              adminInspectorCaptureEnabled
+                ? 'border border-[#B8965A]/45 bg-[#1F2229] text-[#F4EFE6] hover:bg-[#292D36]'
+                : 'border border-[#3D3830]/18 bg-[#FDFBF7] text-[#5C5449] hover:bg-[#F1ECE3]'
+            }`}
+          >
+            <ShieldCheck className={`h-3.5 w-3.5 ${adminInspectorCaptureEnabled ? 'text-[#B8965A]' : ''}`} />
+            <span>
+              {adminInspectorCaptureEnabled ? 'Admin Inspector Capture: ON' : 'Admin Inspector Capture: OFF'}
+            </span>
           </button>
 
           <button
@@ -275,6 +320,13 @@ const AdminChatbotLogs: React.FC<AdminChatbotLogsProps> = ({ getAccessToken }) =
             <span>{clearing ? 'Clearing...' : 'Clear Logs'}</span>
           </button>
         </div>
+      </div>
+
+      {/* Isolation Clarification Note */}
+      <div className="rounded-2xl border border-[#3D3830]/12 bg-[#FAF7F2] px-4 py-2.5 text-[11px] text-[#5C5449]">
+        <strong className="text-[#3D3830]">Strict Isolation:</strong>{' '}
+        <em>Global Logging</em> records lightweight routing/performance telemetry without exposing complete prompts or exhaustive traces for ordinary users.{' '}
+        <em>Admin Inspector Capture</em> captures full <span className="font-mono">cc_inspector.1.0</span> bundles exclusively for your own Admin chat turns (viewable via the Inspect button on assistant messages).
       </div>
 
       {/* Status & Filter Strip */}

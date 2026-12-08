@@ -117,7 +117,12 @@ import {
   generateFastMoreStage4Suggestions,
 } from '../services/suggestionEngine';
 import { USE_DECOUPLED_STAGE4_SUGGESTIONS } from '../services/vedicAstrologerEngine';
-import { recordChatbotPipelineLog } from '../services/pipelineLogger';
+import {
+  isAdminInspectorCaptureEnabled,
+  recordChatbotPipelineLog,
+} from '../services/pipelineLogger';
+import { buildLightPathInspectorTrace } from '../services/consultationInspector';
+import type { ConsultationInspectorTrace } from '../../lib/consultationInspectorTypes';
 import { scheduleBackgroundTask } from '../lib/backgroundTask';
 import {
   DEFAULT_COUNCIL_EXPERT_SLUG,
@@ -3751,6 +3756,65 @@ router.post('/conversations/:id/messages', requireAuth, async (req: Authenticate
   };
   req.on('close', handleDisconnect);
 
+  const isAdminOwnerTurn = Boolean(
+    req.appUser?.is_admin && conversation.user_id === req.appUser.id
+  );
+
+  const finalizeInspectorTrace = (
+    rawTrace: ConsultationInspectorTrace | null | undefined,
+    opts?: {
+      messageId?: string | null;
+      finalResponse?: string | null;
+      creditsCharged?: number | null;
+      firstDoneLatencyMs?: number | null;
+      totalLatencyMs?: number;
+      actionTaken?: string;
+    }
+  ): ConsultationInspectorTrace | null => {
+    if (!rawTrace || !isAdminOwnerTurn) return null;
+    try {
+      const cloned: ConsultationInspectorTrace = {
+        ...rawTrace,
+        overview: { ...rawTrace.overview },
+        expressionAndConfig: { ...rawTrace.expressionAndConfig },
+        performance: { ...rawTrace.performance },
+        privacyMetadata: {
+          ...rawTrace.privacyMetadata,
+          ...(rawTrace.privacyMetadata?.profilePiiContext
+            ? { profilePiiContext: { ...rawTrace.privacyMetadata.profilePiiContext } }
+            : {}),
+        },
+      };
+      cloned.overview.conversationId = conversation.id;
+      if (opts?.messageId !== undefined) {
+        cloned.overview.messageId = opts.messageId;
+        if (cloned.privacyMetadata.profilePiiContext) {
+          cloned.privacyMetadata.profilePiiContext.messageId = opts.messageId;
+        }
+      }
+      if (opts?.finalResponse !== undefined) {
+        cloned.expressionAndConfig.finalResponse = opts.finalResponse;
+      }
+      if (opts?.creditsCharged !== undefined) {
+        cloned.overview.creditsCharged = opts.creditsCharged;
+      }
+      if (opts?.firstDoneLatencyMs !== undefined) {
+        cloned.overview.firstDoneLatencyMs = opts.firstDoneLatencyMs;
+        cloned.performance.firstDoneLatencyMs = opts.firstDoneLatencyMs;
+      }
+      if (opts?.totalLatencyMs !== undefined) {
+        cloned.overview.totalLatencyMs = Math.max(0, Math.round(opts.totalLatencyMs));
+        cloned.performance.totalLatencyMs = Math.max(0, Math.round(opts.totalLatencyMs));
+      }
+      if (opts?.actionTaken) {
+        cloned.overview.actionTaken = opts.actionTaken;
+      }
+      return cloned;
+    } catch {
+      return null;
+    }
+  };
+
   if (isExtractionProbe) {
     const refusalText = PROMPT_EXTRACTION_REFUSAL;
     const refusalWordCount = countWords(refusalText);
@@ -3775,6 +3839,11 @@ router.post('/conversations/:id/messages', requireAuth, async (req: Authenticate
       })
       .select(MESSAGE_SELECT_COLUMNS_BASE)
       .single();
+
+    const preflightAssistantMsgId =
+      assistantMessage && typeof assistantMessage.id === 'string'
+        ? assistantMessage.id
+        : null;
 
     const nextTotalWords =
       (conversation.total_word_count || 0) + userWordCount + refusalWordCount;
@@ -3801,11 +3870,46 @@ router.post('/conversations/:id/messages', requireAuth, async (req: Authenticate
             .single()
       );
 
+    let preflightTrace: ConsultationInspectorTrace | null = null;
+    if (isAdminOwnerTurn && (await isAdminInspectorCaptureEnabled().catch(() => true))) {
+      try {
+        preflightTrace = buildLightPathInspectorTrace({
+          conversationId: conversation.id,
+          messageId: preflightAssistantMsgId,
+          userId: req.appUser.id,
+          userEmail: req.appUser.email || null,
+          profile: profileData,
+          pillar: activePillar,
+          actorSlug: effectiveCompanionSlug || expertSlug,
+          actorDisplayName: activeCompanionPersona?.name || expertSlug,
+          tradition: activePillar === 'clarity' ? 'clarity' : 'vedic',
+          executionMode: 'preflight_extraction_guard',
+          originalQuestion: promptText,
+          actionTaken: 'refuse_extraction',
+          finalResponse: refusalText,
+          creditsCharged: 0,
+          totalLatencyMs: Date.now() - turnStartedAt,
+          leakIntercepted: true,
+          languageSlug,
+          outputSlug,
+          responseLength: normalizedResponseLength,
+          toneMode: normalizedToneMode,
+          unavailableReasons: [
+            'Pre-flight prompt-extraction guard intercepted this turn before downstream model or orchestration execution.',
+          ],
+        });
+      } catch {
+        preflightTrace = null;
+      }
+    }
+
     scheduleBackgroundTask(() =>
       recordChatbotPipelineLog({
         user_id: req.appUser!.id,
         conversation_id: conversation.id,
         profile_id: conversation.profile_id,
+        message_id: preflightAssistantMsgId,
+        isAdminActor: isAdminOwnerTurn,
         pillar: activePillar,
         expert_slug: expertSlug,
         mode_slug: modeSlug,
@@ -3829,6 +3933,7 @@ router.post('/conversations/:id/messages', requireAuth, async (req: Authenticate
               }
             : {}),
         },
+        inspector_trace: preflightTrace,
         total_latency_ms: Date.now() - turnStartedAt,
       })
     );
@@ -3961,17 +4066,58 @@ router.post('/conversations/:id/messages', requireAuth, async (req: Authenticate
             .single()
       );
 
+    const stage1RefuseMsgId =
+      assistantMessage && typeof assistantMessage.id === 'string'
+        ? assistantMessage.id
+        : null;
+
+    let stage1RefuseTrace: ConsultationInspectorTrace | null = null;
+    if (isAdminOwnerTurn && (await isAdminInspectorCaptureEnabled().catch(() => true))) {
+      try {
+        stage1RefuseTrace = buildLightPathInspectorTrace({
+          conversationId: conversation.id,
+          messageId: stage1RefuseMsgId,
+          userId: req.appUser.id,
+          userEmail: req.appUser.email || null,
+          profile: profileData,
+          pillar: activePillar,
+          actorSlug: expertSlug,
+          actorDisplayName: expertSlug,
+          tradition: isWesternCouncilTurn ? 'western' : 'vedic',
+          executionMode: 'stage1_extraction_guard',
+          originalQuestion: promptText,
+          actionTaken: 'refuse_extraction',
+          finalResponse: refusalText,
+          creditsCharged: 0,
+          totalLatencyMs: Date.now() - turnStartedAt,
+          leakIntercepted: true,
+          languageSlug,
+          outputSlug,
+          responseLength: normalizedResponseLength,
+          toneMode: normalizedToneMode,
+          unavailableReasons: [
+            'Stage 1 router intercepted turn before O01–O12 or model generation.',
+          ],
+        });
+      } catch {
+        stage1RefuseTrace = null;
+      }
+    }
+
     scheduleBackgroundTask(() =>
       recordChatbotPipelineLog({
         user_id: req.appUser!.id,
         conversation_id: conversation.id,
         profile_id: conversation.profile_id,
+        message_id: stage1RefuseMsgId,
+        isAdminActor: isAdminOwnerTurn,
         expert_slug: expertSlug,
         mode_slug: modeSlug,
         response_length: normalizedResponseLength,
         user_prompt_preview: promptText,
         action_taken: 'refuse_extraction',
         stage1_json: stage1Decision!.routerResult as unknown as Record<string, unknown>,
+        inspector_trace: stage1RefuseTrace,
         total_latency_ms: Date.now() - turnStartedAt,
       })
     );
@@ -4078,11 +4224,57 @@ router.post('/conversations/:id/messages', requireAuth, async (req: Authenticate
       companion_persona_json: activeCompanionPersona,
     });
 
+    const clarifyMsgId =
+      assistantMessage && typeof assistantMessage.id === 'string'
+        ? assistantMessage.id
+        : null;
+
+    let clarifyTrace: ConsultationInspectorTrace | null = null;
+    if (isAdminOwnerTurn && (await isAdminInspectorCaptureEnabled().catch(() => true))) {
+      try {
+        clarifyTrace = buildLightPathInspectorTrace({
+          conversationId: conversation.id,
+          messageId: clarifyMsgId,
+          userId: req.appUser.id,
+          userEmail: req.appUser.email || null,
+          profile: profileData,
+          pillar: activePillar,
+          actorSlug: expertSlug,
+          actorDisplayName: expertSlug,
+          tradition: isWesternCouncilTurn ? 'western' : 'vedic',
+          executionMode: `stage1_${stage1Decision!.action}`,
+          originalQuestion: promptText,
+          actionTaken: stage1Decision!.action,
+          finalResponse: clarificationText,
+          creditsCharged: 0,
+          totalLatencyMs: Date.now() - turnStartedAt,
+          languageSlug,
+          outputSlug,
+          responseLength: normalizedResponseLength,
+          toneMode: normalizedToneMode,
+          clarificationDecision: {
+            action: stage1Decision!.action,
+            kind: stage1Decision!.clarification?.kind || null,
+            trapId: stage1Decision!.trapCheck?.trapId || null,
+            bypassClarification: Boolean(bypassClarification),
+            reason: stage1Decision!.contextTrapPromptNote || null,
+          },
+          unavailableReasons: [
+            `Stage 1 context-clarification gate (${stage1Decision!.action}) paused before full consultation stream.`,
+          ],
+        });
+      } catch {
+        clarifyTrace = null;
+      }
+    }
+
     scheduleBackgroundTask(() =>
       recordChatbotPipelineLog({
         user_id: req.appUser!.id,
         conversation_id: conversation.id,
         profile_id: conversation.profile_id,
+        message_id: clarifyMsgId,
+        isAdminActor: isAdminOwnerTurn,
         expert_slug: expertSlug,
         mode_slug: modeSlug,
         response_length: normalizedResponseLength,
@@ -4093,6 +4285,7 @@ router.post('/conversations/:id/messages', requireAuth, async (req: Authenticate
           trap_id: stage1Decision!.trapCheck.trapId,
           clarification_kind: stage1Decision!.clarification!.kind,
         },
+        inspector_trace: clarifyTrace,
         total_latency_ms: Date.now() - turnStartedAt,
       })
     );
@@ -4120,6 +4313,7 @@ router.post('/conversations/:id/messages', requireAuth, async (req: Authenticate
         user_id: req.appUser!.id,
         conversation_id: conversation.id,
         profile_id: conversation.profile_id,
+        isAdminActor: isAdminOwnerTurn,
         pillar: activePillar,
         expert_slug: expertSlug,
         mode_slug: modeSlug,
@@ -4152,6 +4346,7 @@ router.post('/conversations/:id/messages', requireAuth, async (req: Authenticate
   try {
     const streamResult = await streamConsultationResponse({
       userId: req.appUser.id,
+      userEmail: req.appUser.email || null,
       pillar: activePillar,
       companionPersona: activeCompanionPersona,
       companionPreset: presetCompanion,
@@ -4164,6 +4359,7 @@ router.post('/conversations/:id/messages', requireAuth, async (req: Authenticate
       adminPreview: Boolean(
         activePillar === 'companion' && presetCompanion?.is_active === false && req.appUser.is_admin
       ),
+      captureAdminInspector: isAdminOwnerTurn,
       conversation: {
         ...conversation,
         pillar: activePillar,
@@ -4218,17 +4414,25 @@ router.post('/conversations/:id/messages', requireAuth, async (req: Authenticate
 
     if (streamResult.aborted && !streamResult.fullText.trim()) {
       const compTele = streamResult.companionTelemetry;
+      const abortedTrace = finalizeInspectorTrace(streamResult.inspectorTrace, {
+        finalResponse: null,
+        creditsCharged: 0,
+        totalLatencyMs: Date.now() - turnStartedAt,
+        actionTaken: 'aborted',
+      });
       scheduleBackgroundTask(() =>
         recordChatbotPipelineLog({
           user_id: req.appUser!.id,
           conversation_id: conversation.id,
           profile_id: conversation.profile_id,
+          isAdminActor: isAdminOwnerTurn,
           pillar: activePillar,
           expert_slug: expertSlug,
           mode_slug: modeSlug,
           response_length: normalizedResponseLength,
           user_prompt_preview: promptText,
           action_taken: 'aborted',
+          inspector_trace: abortedTrace,
           stage1_json: stage1Decision
             ? ({ pillar: activePillar, ...stage1Decision.routerResult } as unknown as Record<string, unknown>)
             : compTele
@@ -4748,6 +4952,10 @@ router.post('/conversations/:id/messages', requireAuth, async (req: Authenticate
     });
 
     const firstDoneLatencyMs = Date.now() - turnStartedAt;
+    const assistantMsgId =
+      assistantMessage && typeof assistantMessage.id === 'string'
+        ? assistantMessage.id
+        : null;
 
     let finalStructuredSuggestions = initialStructuredSuggestions;
 
@@ -4805,11 +5013,6 @@ router.post('/conversations/:id/messages', requireAuth, async (req: Authenticate
             }
           : null;
 
-      const assistantMsgId =
-        assistantMessage && typeof assistantMessage.id === 'string'
-          ? assistantMessage.id
-          : null;
-
       if (assistantMsgId) {
         await supabaseAdmin
           .from('messages')
@@ -4832,6 +5035,20 @@ router.post('/conversations/:id/messages', requireAuth, async (req: Authenticate
       }
     }
 
+    const totalTurnLatencyMs = Date.now() - turnStartedAt;
+    const finalizedInspectorTrace = finalizeInspectorTrace(streamResult.inspectorTrace, {
+      messageId: assistantMsgId,
+      finalResponse: finalAssistantText,
+      creditsCharged: chargeTarget,
+      firstDoneLatencyMs,
+      totalLatencyMs: totalTurnLatencyMs,
+      actionTaken: wasLeakIntercepted
+        ? 'leak_intercepted'
+        : streamResult.aborted
+        ? 'aborted'
+        : 'proceed',
+    });
+
     const compTele = streamResult.companionTelemetry;
     const isCompanionTurn = activePillar === 'companion';
     scheduleBackgroundTask(() =>
@@ -4839,6 +5056,8 @@ router.post('/conversations/:id/messages', requireAuth, async (req: Authenticate
         user_id: req.appUser!.id,
         conversation_id: conversation.id,
         profile_id: conversation.profile_id,
+        message_id: assistantMsgId,
+        isAdminActor: isAdminOwnerTurn,
         pillar: activePillar,
         expert_slug: expertSlug,
         mode_slug: modeSlug,
@@ -4937,7 +5156,8 @@ router.post('/conversations/:id/messages', requireAuth, async (req: Authenticate
                 deeper_analysis_count: finalStructuredSuggestions.deeper_analysis.length,
                 decoupled_stage4: useStage4AlignedSuggestions,
               },
-        total_latency_ms: Date.now() - turnStartedAt,
+        inspector_trace: finalizedInspectorTrace,
+        total_latency_ms: totalTurnLatencyMs,
       })
     );
 
@@ -4952,6 +5172,7 @@ router.post('/conversations/:id/messages', requireAuth, async (req: Authenticate
         user_id: req.appUser!.id,
         conversation_id: conversation.id,
         profile_id: conversation.profile_id,
+        isAdminActor: isAdminOwnerTurn,
         pillar: activePillar,
         expert_slug: expertSlug,
         mode_slug: modeSlug,

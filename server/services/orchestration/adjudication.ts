@@ -407,6 +407,19 @@ export async function runAdjudicationAndChallenge(params: {
           toolResponse: gapResp,
           reason: `Bounded REFINE gap follow-up (${candidateTool}): ${item.gap.rationale}`,
           stepIndex: isr.completedInvestigations.length + 1,
+          toolArgs: {
+            boundedFollowUp: true,
+            targetHouse: item.proposition.targetHouses?.[0] || 10,
+            ...(item.proposition.domain === 'career' ||
+            item.proposition.domain === 'wealth' ||
+            item.proposition.domain === 'relationships'
+              ? { domainId: item.proposition.domain }
+              : {}),
+            ...(spec?.requiresExplicitDimension
+              ? { dimension: 'q02_ph_d01_intrinsic_capacity' }
+              : {}),
+            referenceDateIso: plan.temporalHorizon?.retrospectiveDateIso || referenceDateIso,
+          },
         });
         anyFollowUpAdded = true;
         if (gapResp.error?.details?.snapshotPending === true) break;

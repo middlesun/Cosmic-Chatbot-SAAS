@@ -236,9 +236,18 @@ import {
   PIPELINE_LOGS_RETENTION_DAYS,
   clearChatbotPipelineLogs,
   getChatbotPipelineLogs,
+  getConsultationInspectorLog,
   isPipelineLogsTableReady,
   pruneChatbotPipelineLogs,
 } from '../services/pipelineLogger';
+import {
+  buildProfilePiiContextFromRecord,
+  buildUnavailableInspectorTrace,
+} from '../services/consultationInspector';
+import {
+  scrubOperationalSecretsFromString,
+  type ConsultationInspectorTrace,
+} from '../../lib/consultationInspectorTypes';
 
 const router = Router();
 
@@ -2048,6 +2057,7 @@ router.get('/settings/ai', async (_req: AuthenticatedRequest, res) => {
     jev_classifier_enabled: runtime.jevClassifierEnabled,
     jev_model: runtime.jevModel,
     chatbot_pipeline_logging_enabled: runtime.pipelineLoggingEnabled,
+    admin_inspector_capture_enabled: runtime.adminInspectorCaptureEnabled,
     custom_models: runtime.customModels,
     builtin_models: BUILTIN_MODEL_SUGGESTIONS,
     token_limits: runtime.tokenLimits,
@@ -2070,6 +2080,7 @@ router.put('/settings/ai', async (req: AuthenticatedRequest, res) => {
     jev_classifier_enabled,
     jev_model,
     chatbot_pipeline_logging_enabled,
+    admin_inspector_capture_enabled,
     custom_models,
     token_limits,
     orchestration_stage_models,
@@ -2176,6 +2187,10 @@ router.put('/settings/ai', async (req: AuthenticatedRequest, res) => {
       typeof chatbot_pipeline_logging_enabled === 'boolean'
         ? chatbot_pipeline_logging_enabled
         : current.chatbot_pipeline_logging_enabled,
+    admin_inspector_capture_enabled:
+      typeof admin_inspector_capture_enabled === 'boolean'
+        ? admin_inspector_capture_enabled
+        : Boolean(current.admin_inspector_capture_enabled ?? true),
     custom_models: sanitizedCustomModels,
     token_limits: nextLimits,
     orchestration_stage_models: nextStageModels,
@@ -2199,6 +2214,7 @@ router.put('/settings/ai', async (req: AuthenticatedRequest, res) => {
     jev_classifier_enabled: runtime.jevClassifierEnabled,
     jev_model: runtime.jevModel,
     chatbot_pipeline_logging_enabled: runtime.pipelineLoggingEnabled,
+    admin_inspector_capture_enabled: runtime.adminInspectorCaptureEnabled,
     custom_models: runtime.customModels,
     builtin_models: BUILTIN_MODEL_SUGGESTIONS,
     token_limits: runtime.tokenLimits,
@@ -8834,6 +8850,7 @@ router.get('/chatbot-logs', async (req: AuthenticatedRequest, res) => {
   ]);
   res.json({
     enabled: Boolean(ai.chatbot_pipeline_logging_enabled),
+    adminInspectorCaptureEnabled: Boolean(ai.admin_inspector_capture_enabled ?? true),
     jevClassifierEnabled: Boolean(ai.jev_classifier_enabled),
     jevModel: ai.jev_model,
     logs: result.logs,
@@ -8845,6 +8862,180 @@ router.get('/chatbot-logs', async (req: AuthenticatedRequest, res) => {
       maxRows: PIPELINE_LOGS_MAX_ROWS,
       retentionDays: PIPELINE_LOGS_RETENTION_DAYS,
     },
+  });
+});
+
+router.post('/chatbot-logs/inspector-toggle', async (req: AuthenticatedRequest, res) => {
+  if (!req.appUser) {
+    res.status(503).json({ error: 'Backend unavailable' });
+    return;
+  }
+  const { enabled } = req.body || {};
+  if (typeof enabled !== 'boolean') {
+    res.status(400).json({ error: 'enabled (boolean) is required.' });
+    return;
+  }
+  const current = await getAiSettings();
+  const saved = await savePlatformSetting(
+    'ai_config',
+    {
+      ...current,
+      admin_inspector_capture_enabled: enabled,
+    },
+    req.appUser.id
+  );
+  if (!saved.ok) {
+    res.status(400).json({ error: saved.error || 'Failed to update Admin Inspector capture toggle.' });
+    return;
+  }
+  res.json({ adminInspectorCaptureEnabled: enabled });
+});
+
+function scrubOperationalSecretsForAdminResponse(val: unknown, keyName?: string): unknown {
+  if (val === null || val === undefined) return val;
+  if (typeof val === 'string') return scrubOperationalSecretsFromString(val);
+  if (typeof val === 'number' || typeof val === 'boolean') return val;
+  if (Array.isArray(val)) return val.map((item) => scrubOperationalSecretsForAdminResponse(item));
+  if (typeof val === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(val as Record<string, unknown>)) {
+      out[k] = scrubOperationalSecretsForAdminResponse(v, k || keyName);
+    }
+    return out;
+  }
+  return val;
+}
+
+router.get('/consultation-inspector', async (req: AuthenticatedRequest, res) => {
+  if (!req.appUser?.is_admin) {
+    res.status(403).json({ error: 'Admin access required.' });
+    return;
+  }
+  const supabaseAdmin = getSupabaseAdmin();
+  if (!supabaseAdmin) {
+    res.status(503).json({ error: 'Backend unavailable' });
+    return;
+  }
+
+  const conversationId =
+    typeof req.query.conversationId === 'string' ? req.query.conversationId.trim() : '';
+  const messageId =
+    typeof req.query.messageId === 'string' ? req.query.messageId.trim() : '';
+
+  if (!conversationId || !messageId) {
+    res.status(400).json({ error: 'conversationId and messageId are required.' });
+    return;
+  }
+
+  const { data: conv } = await supabaseAdmin
+    .from('conversations')
+    .select(
+      'id, user_id, profile_id, mode_type, pillar, title, companion_slug, use_full_profile_memory, created_at'
+    )
+    .eq('id', conversationId)
+    .maybeSingle();
+
+  if (!conv) {
+    res.status(404).json({ error: 'Conversation not found.' });
+    return;
+  }
+
+  if (conv.user_id !== req.appUser.id) {
+    res.status(403).json({
+      error: 'Consultation Inspector is strictly restricted to your own Admin test consultations.',
+    });
+    return;
+  }
+
+  const { data: msg } = await supabaseAdmin
+    .from('messages')
+    .select(
+      'id, parent_message_id, role, content, expert_used, mode_used, output_format_used, language_used, word_count, tokens_in, tokens_out, credits_charged, created_at'
+    )
+    .eq('id', messageId)
+    .eq('conversation_id', conversationId)
+    .maybeSingle();
+
+  if (!msg) {
+    res.status(404).json({ error: 'Message not found in this conversation.' });
+    return;
+  }
+
+  const [aiSettings, profileRow, parentUserMsg, lookup] = await Promise.all([
+    getAiSettings(),
+    conv.profile_id
+      ? supabaseAdmin
+          .from('profiles')
+          .select(
+            'id, name, short_name, birth_date, birth_time, birth_city, birth_state, birth_country, current_city, current_state, current_country'
+          )
+          .eq('id', conv.profile_id)
+          .eq('user_id', req.appUser.id)
+          .maybeSingle()
+          .then((r) => r.data || null, () => null)
+      : Promise.resolve(null),
+    msg.parent_message_id
+      ? supabaseAdmin
+          .from('messages')
+          .select('content')
+          .eq('id', msg.parent_message_id)
+          .eq('conversation_id', conversationId)
+          .maybeSingle()
+          .then((r) => r.data?.content || null, () => null)
+      : Promise.resolve(null),
+    getConsultationInspectorLog({
+      conversationId,
+      messageId,
+      adminUserId: req.appUser.id,
+    }),
+  ]);
+
+  const adminInspectorCaptureEnabled = Boolean(aiSettings.admin_inspector_capture_enabled ?? true);
+
+  if (lookup.trace) {
+    const cleaned = scrubOperationalSecretsForAdminResponse(
+      lookup.trace
+    ) as ConsultationInspectorTrace;
+    cleaned.storageSource = lookup.storage === 'memory' ? 'memory' : 'supabase';
+    if (!cleaned.privacyMetadata?.profilePiiContext && profileRow) {
+      cleaned.privacyMetadata = {
+        ...cleaned.privacyMetadata,
+        profilePiiContext: buildProfilePiiContextFromRecord({
+          profile: profileRow,
+          userId: req.appUser.id,
+          email: req.appUser.email || null,
+          conversationId,
+          messageId,
+        }),
+      };
+    }
+    res.json({
+      found: true,
+      storage: lookup.storage,
+      adminInspectorCaptureEnabled,
+      trace: cleaned,
+    });
+    return;
+  }
+
+  const fallbackReason = !adminInspectorCaptureEnabled
+    ? 'No captured diagnostic trace found because Admin Inspector Capture is currently turned OFF.'
+    : 'No diagnostic trace was captured for this message (likely a historical message sent before Phase 02B capture was enabled or after log retention pruning).';
+
+  const unavailableTrace = buildUnavailableInspectorTrace({
+    conversation: conv,
+    message: msg,
+    userPromptQuestion: parentUserMsg,
+    profile: profileRow,
+    adminUserEmail: req.appUser.email || null,
+    reason: fallbackReason,
+  });
+
+  res.json({
+    found: false,
+    storage: 'none',
+    adminInspectorCaptureEnabled,
+    trace: unavailableTrace,
   });
 });
 

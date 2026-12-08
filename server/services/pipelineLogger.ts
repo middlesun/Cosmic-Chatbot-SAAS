@@ -1,7 +1,11 @@
 import crypto from 'crypto';
+import type { ConsultationInspectorTrace } from '../../lib/consultationInspectorTypes';
 import { getSupabaseAdmin } from '../lib/supabaseAdmin';
 import { logger } from '../lib/logger';
-import { getPipelineLoggingEnabledFast } from './platformSettings';
+import {
+  getAdminInspectorCaptureEnabledFast,
+  getPipelineLoggingEnabledFast,
+} from './platformSettings';
 
 export type PipelinePillar = 'council' | 'companion' | 'clarity';
 
@@ -29,6 +33,8 @@ export interface RecordChatbotPipelineLogInput {
   user_id?: string | null;
   conversation_id?: string | null;
   profile_id?: string | null;
+  message_id?: string | null;
+  isAdminActor?: boolean;
   pillar?: PipelinePillar | null;
   expert_slug?: string | null;
   mode_slug?: string | null;
@@ -39,6 +45,7 @@ export interface RecordChatbotPipelineLogInput {
   stage2_json?: Record<string, unknown> | null;
   stage3_json?: Record<string, unknown> | null;
   stage4_json?: Record<string, unknown> | null;
+  inspector_trace?: ConsultationInspectorTrace | null;
   total_latency_ms: number;
   error_message?: string | null;
 }
@@ -46,6 +53,8 @@ export interface RecordChatbotPipelineLogInput {
 export const PIPELINE_LOGS_MAX_ROWS = 500;
 export const PIPELINE_LOGS_RETENTION_DAYS = 30;
 export const MAX_TELEMETRY_PROMPT_PREVIEW_CHARS = 10_000;
+export const MAX_NON_ADMIN_STRING_CHARS = 1_500;
+export const MAX_INSPECTOR_STRING_CHARS = 30_000;
 
 const MAX_MEMORY_LOGS = 120;
 const memoryLogBuffer: ChatbotPipelineLogEntry[] = [];
@@ -118,19 +127,27 @@ export function capTelemetryPreview(
   return `${redacted.slice(0, maxChars)}\n... [truncated telemetry preview at ${maxChars} chars]`;
 }
 
-function sanitizeJsonValue(val: unknown, depth = 0): unknown {
+function sanitizeJsonValue(
+  val: unknown,
+  depth = 0,
+  options?: { maxStringChars?: number; maxArrayItems?: number }
+): unknown {
+  const maxStringChars = options?.maxStringChars ?? MAX_NON_ADMIN_STRING_CHARS;
+  const maxArrayItems = options?.maxArrayItems ?? 60;
   if (val === null || val === undefined) return val;
-  if (depth > 6) return '[truncated_depth]';
+  if (depth > 8) return '[truncated_depth]';
   if (typeof val === 'string') {
     const redacted = redactTelemetrySecrets(val);
-    if (redacted.length > MAX_TELEMETRY_PROMPT_PREVIEW_CHARS + 120) {
-      return `${redacted.slice(0, MAX_TELEMETRY_PROMPT_PREVIEW_CHARS)}\n... [truncated]`;
+    if (redacted.length > maxStringChars + 120) {
+      return `${redacted.slice(0, maxStringChars)}\n... [truncated at ${maxStringChars} chars]`;
     }
     return redacted;
   }
   if (typeof val === 'number' || typeof val === 'boolean') return val;
   if (Array.isArray(val)) {
-    return val.slice(0, 80).map((item) => sanitizeJsonValue(item, depth + 1));
+    return val
+      .slice(0, maxArrayItems)
+      .map((item) => sanitizeJsonValue(item, depth + 1, options));
   }
   if (typeof val === 'object') {
     const out: Record<string, unknown> = {};
@@ -141,7 +158,7 @@ function sanitizeJsonValue(val: unknown, depth = 0): unknown {
         out[k] = '[OMITTED]';
         continue;
       }
-      out[k] = sanitizeJsonValue(v, depth + 1);
+      out[k] = sanitizeJsonValue(v, depth + 1, options);
     }
     return out;
   }
@@ -149,10 +166,23 @@ function sanitizeJsonValue(val: unknown, depth = 0): unknown {
 }
 
 function sanitizeStageJson(
-  obj: Record<string, unknown> | null | undefined
+  obj: Record<string, unknown> | null | undefined,
+  options?: { maxStringChars?: number; maxArrayItems?: number; stripSensitivePromptPreview?: boolean }
 ): Record<string, unknown> | null {
   if (!obj || typeof obj !== 'object') return null;
-  return sanitizeJsonValue(obj, 0) as Record<string, unknown>;
+  const cloned: Record<string, unknown> = { ...obj };
+  if (options?.stripSensitivePromptPreview) {
+    if ('systemPromptPreview' in cloned) {
+      cloned.systemPromptPreview = '[omitted_non_admin_privacy_guard]';
+    }
+    if ('system_prompt_preview' in cloned) {
+      cloned.system_prompt_preview = '[omitted_non_admin_privacy_guard]';
+    }
+    if ('inspector_trace' in cloned) {
+      delete cloned.inspector_trace;
+    }
+  }
+  return sanitizeJsonValue(cloned, 0, options) as Record<string, unknown>;
 }
 
 function pushToMemoryBuffer(entry: ChatbotPipelineLogEntry): void {
@@ -167,6 +197,14 @@ export async function isPipelineLoggingEnabled(): Promise<boolean> {
     return await getPipelineLoggingEnabledFast();
   } catch {
     return false;
+  }
+}
+
+export async function isAdminInspectorCaptureEnabled(): Promise<boolean> {
+  try {
+    return await getAdminInspectorCaptureEnabledFast();
+  } catch {
+    return true;
   }
 }
 
@@ -236,21 +274,57 @@ function isMissingColumnError(error: { code?: string; message?: string } | null 
 }
 
 /**
- * Records a compact diagnostic trace for one chatbot turn whenever Admin logging is enabled.
- * Never logs raw system_prompts, chart_json, or API secrets.
+ * Records a diagnostic trace for one chatbot turn.
+ * - Ordinary global pipeline logging (`chatbot_pipeline_logging_enabled`) logs compact metadata
+ *   only and strictly strips complete prompts, memory snippets, and `inspector_trace`.
+ * - Exhaustive Consultation Inspector capture runs ONLY for verified Admin test consultations
+ *   when `admin_inspector_capture_enabled` is true.
  */
 export async function recordChatbotPipelineLog(
   input: RecordChatbotPipelineLogInput
 ): Promise<void> {
   try {
-    const enabled = await isPipelineLoggingEnabled();
-    if (!enabled) return;
+    const globalEnabled = await isPipelineLoggingEnabled();
+    const isAdminActor = input.isAdminActor === true;
+    const inspectorEnabled =
+      isAdminActor && Boolean(input.inspector_trace)
+        ? await isAdminInspectorCaptureEnabled()
+        : false;
+
+    if (!globalEnabled && !inspectorEnabled) return;
 
     const derivedPillar = deriveLogPillar(input);
-    const sanitizedStage1 = sanitizeStageJson(input.stage1_json);
+    const nonAdminOpts = {
+      maxStringChars: MAX_NON_ADMIN_STRING_CHARS,
+      maxArrayItems: 40,
+      stripSensitivePromptPreview: true,
+    };
+    const adminOpts = {
+      maxStringChars: MAX_INSPECTOR_STRING_CHARS,
+      maxArrayItems: 200,
+      stripSensitivePromptPreview: false,
+    };
+
+    const sanitizedStage1 = sanitizeStageJson(
+      input.stage1_json,
+      isAdminActor ? adminOpts : nonAdminOpts
+    );
     const stage1WithPillar = sanitizedStage1
       ? { pillar: derivedPillar, ...sanitizedStage1 }
       : { pillar: derivedPillar };
+
+    const rawStage4: Record<string, unknown> = {
+      ...(input.stage4_json || {}),
+      ...(input.message_id ? { message_id: input.message_id } : {}),
+      log_scope: inspectorEnabled
+        ? globalEnabled
+          ? 'global_and_admin_inspector'
+          : 'admin_inspector_only'
+        : 'global_pipeline_summary',
+      ...(inspectorEnabled && input.inspector_trace
+        ? { inspector_trace: input.inspector_trace }
+        : {}),
+    };
 
     const entry: ChatbotPipelineLogEntry = {
       id: crypto.randomUUID(),
@@ -270,9 +344,18 @@ export async function recordChatbotPipelineLog(
         : null,
       action_taken: input.action_taken || 'proceed',
       stage1_json: stage1WithPillar,
-      stage2_json: sanitizeStageJson(input.stage2_json),
-      stage3_json: sanitizeStageJson(input.stage3_json),
-      stage4_json: sanitizeStageJson(input.stage4_json),
+      stage2_json: sanitizeStageJson(
+        input.stage2_json,
+        isAdminActor ? adminOpts : nonAdminOpts
+      ),
+      stage3_json: sanitizeStageJson(
+        input.stage3_json,
+        isAdminActor ? adminOpts : nonAdminOpts
+      ),
+      stage4_json: sanitizeStageJson(
+        rawStage4,
+        inspectorEnabled ? adminOpts : nonAdminOpts
+      ),
       total_latency_ms: Math.max(0, Math.round(input.total_latency_ms || 0)),
       error_message: input.error_message
         ? redactTelemetrySecrets(String(input.error_message)).slice(0, 320)
@@ -554,4 +637,69 @@ export async function clearChatbotPipelineLogs(): Promise<{ clearedDb: boolean }
   } catch {
     return { clearedDb: false };
   }
+}
+
+export async function getConsultationInspectorLog(params: {
+  conversationId: string;
+  messageId: string;
+  adminUserId: string;
+}): Promise<{
+  trace: ConsultationInspectorTrace | null;
+  logEntry: ChatbotPipelineLogEntry | null;
+  storage: 'supabase' | 'memory' | 'none';
+}> {
+  const { conversationId, messageId, adminUserId } = params;
+  if (!conversationId || !messageId || !adminUserId) {
+    return { trace: null, logEntry: null, storage: 'none' };
+  }
+
+  const supabaseAdmin = getSupabaseAdmin();
+  if (supabaseAdmin) {
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const { data, error } = await (supabaseAdmin as any)
+        .from('chatbot_pipeline_logs')
+        .select(
+          'id, created_at, user_id, conversation_id, profile_id, expert_slug, mode_slug, response_length, user_prompt_preview, action_taken, stage1_json, stage2_json, stage3_json, stage4_json, total_latency_ms, error_message'
+        )
+        .eq('conversation_id', conversationId)
+        .eq('user_id', adminUserId)
+        .order('created_at', { ascending: false })
+        .limit(80);
+
+      if (!error && Array.isArray(data)) {
+        const matched = (data as ChatbotPipelineLogEntry[]).find(
+          (row) => row.stage4_json && row.stage4_json.message_id === messageId
+        );
+        if (matched) {
+          const trace = matched.stage4_json?.inspector_trace as ConsultationInspectorTrace | undefined;
+          return {
+            trace: trace && trace.schemaVersion === 'cc_inspector.1.0' ? trace : null,
+            logEntry: matched,
+            storage: 'supabase',
+          };
+        }
+      }
+    } catch {
+      // Fall through cleanly to in-memory ring buffer
+    }
+  }
+
+  const memMatch = memoryLogBuffer.find(
+    (row) =>
+      row.conversation_id === conversationId &&
+      row.user_id === adminUserId &&
+      row.stage4_json &&
+      row.stage4_json.message_id === messageId
+  );
+  if (memMatch) {
+    const trace = memMatch.stage4_json?.inspector_trace as ConsultationInspectorTrace | undefined;
+    return {
+      trace: trace && trace.schemaVersion === 'cc_inspector.1.0' ? trace : null,
+      logEntry: memMatch,
+      storage: 'memory',
+    };
+  }
+
+  return { trace: null, logEntry: null, storage: 'none' };
 }

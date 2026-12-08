@@ -80,6 +80,19 @@ export interface CompletedInvestigationStep {
   findingsAdded: number;
   limitations: string[];
   reason: string;
+  toolArgs?: Record<string, unknown>;
+}
+
+export interface ISREvidenceBriefMeta {
+  totalEstablishedFindings: number;
+  selectedFindingsCount: number;
+  selectedFindingIds: string[];
+  omittedFindingsCount: number;
+  lensTextTruncatedCount: number;
+  counterCritiqueTruncated: boolean;
+  originalChars: number;
+  storedChars: number;
+  isTruncated: boolean;
 }
 
 export interface OrchestrationBudgetState {
@@ -508,6 +521,7 @@ export interface OrchestrationTelemetrySummary {
     status: AnalyticalToolResponse['status'];
     findingsAdded: number;
     cacheTier: DiagnosticTrace['cacheTier'];
+    args?: Record<string, unknown>;
   }>;
   frontierProbesExecuted?: number;
   snapshotSliceFallbackCount?: number;
@@ -598,4 +612,6 @@ export interface OrchestrationRunResult {
   leakIntercepted: boolean;
   expressSystemPrompt?: string;
   isrEvidenceBrief?: string;
+  isrEvidenceBriefMeta?: ISREvidenceBriefMeta;
+  plan?: TaskFramingAndPlan;
 }

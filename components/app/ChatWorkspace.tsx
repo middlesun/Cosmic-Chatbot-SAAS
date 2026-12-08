@@ -46,6 +46,8 @@ import CouncilToCompanionModal, {
 import SharedReadingNotesModal from './SharedReadingNotesModal';
 import EmbeddedChartExplorer from './intelligence/EmbeddedChartExplorer';
 import type { ChartIntelligenceSliceKey } from './intelligence/intelligenceTypes';
+import ConsultationInspectorView from '../admin/ConsultationInspectorView';
+import type { ConsultationInspectorTrace } from '../../lib/consultationInspectorTypes';
 import { getUserProfileDisplayLabel, isAffirmativeReply } from './chatUtilities';
 import {
   CHAT_NUMERIC_FONT_OPTIONS,
@@ -502,6 +504,13 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
     profileId?: string | null;
   } | null>(null);
 
+  // Phase 02B Admin-Only Consultation Intelligence Inspector Drawer state (lazy on-click lookup, 0 LLM calls)
+  const canUseAdminInspector = Boolean(appUser?.is_admin && !isPreviewMode && !embeddedPreview);
+  const [inspectingMessage, setInspectingMessage] = useState<ChatMessageRecord | null>(null);
+  const [inspectorLoading, setInspectorLoading] = useState(false);
+  const [inspectorError, setInspectorError] = useState<string | null>(null);
+  const [inspectorTrace, setInspectorTrace] = useState<ConsultationInspectorTrace | null>(null);
+
   const abortControllerRef = useRef<AbortController | null>(null);
   const inChatSearchInputRef = useRef<HTMLInputElement | null>(null);
   const headerThreadMenuRef = useRef<HTMLDivElement | null>(null);
@@ -625,7 +634,58 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
   // Close companion chart focus popover on outside click, Escape, or tab switch
   useEffect(() => {
     setShowCompanionChartMenu(false);
+    setInspectingMessage(null);
+    setInspectorTrace(null);
+    setInspectorError(null);
   }, [activeTabId, activeConversation?.id]);
+
+  const handleInspectMessage = useCallback(
+    async (msg: ChatMessageRecord) => {
+      if (!canUseAdminInspector) return;
+      const convId = msg.conversation_id || activeConversation?.id;
+      if (!convId || !msg.id) return;
+      setInspectingMessage(msg);
+      setInspectorLoading(true);
+      setInspectorError(null);
+      setInspectorTrace(null);
+      try {
+        const token = await getAccessToken();
+        if (!token) {
+          throw new Error('Authentication session unavailable.');
+        }
+        const params = new URLSearchParams({
+          conversationId: convId,
+          messageId: msg.id,
+        });
+        const res = await fetch(`/api/admin/consultation-inspector?${params.toString()}`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          throw new Error(data.error || 'Failed to load consultation diagnostic trace.');
+        }
+        setInspectorTrace((data.trace || null) as ConsultationInspectorTrace | null);
+      } catch (err) {
+        setInspectorError(
+          err instanceof Error ? err.message : 'Unable to load consultation diagnostic trace.'
+        );
+      } finally {
+        setInspectorLoading(false);
+      }
+    },
+    [activeConversation?.id, canUseAdminInspector, getAccessToken]
+  );
+
+  useEffect(() => {
+    if (!inspectingMessage) return;
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setInspectingMessage(null);
+      }
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [inspectingMessage]);
 
   useEffect(() => {
     if (!showCompanionChartMenu) return;
@@ -5985,6 +6045,10 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
               });
               setExplorerOpen(true);
             }}
+            isAdmin={canUseAdminInspector}
+            onInspectMessage={
+              canUseAdminInspector ? (msg) => void handleInspectMessage(msg) : undefined
+            }
           />
         )}
 
@@ -6326,6 +6390,51 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
           setComposerFocusTrigger((n) => n + 1);
         }}
       />
+
+      {/* Phase 02B Admin-Only Consultation Intelligence Inspector Drawer */}
+      {canUseAdminInspector && inspectingMessage && (
+        <div
+          className="fixed inset-0 z-50 flex justify-end items-stretch"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Admin Consultation Intelligence Inspector"
+        >
+          <div
+            aria-hidden="true"
+            onClick={() => setInspectingMessage(null)}
+            className="fixed inset-0 bg-[#3D3830]/40 backdrop-blur-[1px] transition-opacity"
+          />
+          <aside className="relative z-10 flex h-[100dvh] w-full max-w-full min-w-0 flex-col bg-[#FAF7F2] shadow-2xl md:h-full md:w-[680px] lg:w-[780px] md:rounded-l-3xl md:border-l md:border-[#3D3830]/15 overflow-hidden">
+            <div className="flex items-center justify-between gap-3 border-b border-[#3D3830]/12 bg-[#EAE3D7]/75 backdrop-blur-md px-4 sm:px-5 py-3 shrink-0">
+              <div className="min-w-0">
+                <h2 className="font-cc-display text-lg font-semibold text-[#3D3830] truncate">
+                  Consultation Intelligence Inspector
+                </h2>
+                <p className="text-[11px] font-mono text-[#5C5449] truncate">
+                  Admin-only trace lookup · 0 extra LLM calls
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setInspectingMessage(null)}
+                aria-label="Close Consultation Inspector"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[#3D3830]/15 bg-[#FDFBF7] text-[#5C5449] hover:text-[#3D3830] hover:bg-[#F1ECE3] cursor-pointer shrink-0"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="flex-1 min-h-0 overflow-y-auto">
+              <ConsultationInspectorView
+                variant="drawer"
+                trace={inspectorTrace}
+                loading={inspectorLoading}
+                error={inspectorError}
+                onRetry={() => void handleInspectMessage(inspectingMessage)}
+              />
+            </div>
+          </aside>
+        </div>
+      )}
     </div>
   );
 };

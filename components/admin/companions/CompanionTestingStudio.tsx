@@ -3,19 +3,16 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import {
   ArrowLeftRight,
-  Check,
-  Copy,
   Eye,
-  Flame,
   Layers,
   MessageSquare,
   RotateCcw,
   Send,
-  ShieldCheck,
-  UserCheck,
 } from 'lucide-react';
 import CompanionAvatar from '../../app/CompanionAvatar';
 import CustomSelect from '../../app/CustomSelect';
+import ConsultationInspectorView from '../ConsultationInspectorView';
+import { type ConsultationInspectorTrace } from '../../../lib/consultationInspectorTypes';
 import { CHAT_STYLE_OPTIONS, type ChatStyle, type CompanionChatCue } from '../../app/chatTypes';
 import {
   type AdminCompanionRecord,
@@ -181,6 +178,7 @@ interface SandboxResult {
     completionTokens: number;
   };
   liveModelError?: string;
+  inspectorTrace?: ConsultationInspectorTrace | null;
 }
 
 interface StudioTurnEntry {
@@ -353,11 +351,6 @@ const CompanionTestingStudio: React.FC<CompanionTestingStudioProps> = ({
   const [inspectorOpen, setInspectorOpen] = useState<boolean>(true);
   const [inspectedTurnId, setInspectedTurnId] = useState<string | null>(null);
   const [inspectedSide, setInspectedSide] = useState<'primary' | 'comparison'>('primary');
-  const [expandedLayers, setExpandedLayers] = useState<Record<string, boolean>>({});
-  const [copiedPrompt, setCopiedPrompt] = useState<boolean>(false);
-  const [copiedBrief, setCopiedBrief] = useState<boolean>(false);
-  const [showExpressPrompt, setShowExpressPrompt] = useState<boolean>(false);
-  const [showIsrBrief, setShowIsrBrief] = useState<boolean>(false);
 
   useEffect(() => {
     if (initialSlug) {
@@ -530,26 +523,6 @@ const CompanionTestingStudio: React.FC<CompanionTestingStudioProps> = ({
     return inspectedTurn.primary;
   }, [inspectedSide, inspectedTurn]);
 
-  const handleCopyPrompt = async (text: string) => {
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopiedPrompt(true);
-      window.setTimeout(() => setCopiedPrompt(false), 1800);
-    } catch {
-      // Clipboard fallback ignored
-    }
-  };
-
-  const handleCopyBrief = async (text: string) => {
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopiedBrief(true);
-      window.setTimeout(() => setCopiedBrief(false), 1800);
-    } catch {
-      // Clipboard fallback ignored
-    }
-  };
-
   const renderReplyContent = (result: SandboxResult, meta?: AdminCompanionRosterSummary | null) => {
     if (result.liveModelError) {
       return (
@@ -646,7 +619,7 @@ const CompanionTestingStudio: React.FC<CompanionTestingStudioProps> = ({
   return (
     <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
       {/* LEFT SIMULATION CONTROLS */}
-      <aside className="xl:col-span-4 rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] p-4 sm:p-5 space-y-5">
+      <aside className={`${inspectorOpen ? 'xl:col-span-3' : 'xl:col-span-4'} rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] p-4 sm:p-5 space-y-5`}>
         <div className="flex items-start justify-between gap-2 pb-3 border-b border-[#3D3830]/10">
           <div>
             <h3 className="font-cc-display text-xl font-medium text-[#3D3830]">
@@ -1260,16 +1233,16 @@ const CompanionTestingStudio: React.FC<CompanionTestingStudioProps> = ({
         </div>
       </div>
 
-      {/* RIGHT PROMPT ASSEMBLY & TELEMETRY INSPECTOR */}
+      {/* RIGHT CONSULTATION INTELLIGENCE & PROMPT INSPECTOR */}
       {inspectorOpen && (
-        <aside className="xl:col-span-3 rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] p-4 space-y-4">
+        <aside className="xl:col-span-4 rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] p-4 space-y-3 min-w-0">
           <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-[#3D3830]/10">
             <div>
               <h4 className="font-cc-display text-lg font-medium text-[#3D3830]">
-                Prompt Inspector
+                Consultation Inspector
               </h4>
               <p className="text-[11px] text-[#8B8275]">
-                Admin-only assembly manifest
+                Unified Admin trace, verdicts, prompts &amp; export
               </p>
             </div>
             {inspectedTurn?.comparison && (
@@ -1300,521 +1273,26 @@ const CompanionTestingStudio: React.FC<CompanionTestingStudioProps> = ({
             )}
           </div>
 
-          {!inspectedResult ? (
-            <div className="py-8 text-center text-xs text-[#8B8275]">
-              Run any turn or Dry Inspect to view triggered nuances, astrology gating decisions, and token estimates per layer.
-            </div>
-          ) : (
-            <div className="space-y-4">
-              {/* O01–O12 Production Orchestration Inspector */}
-              {inspectedResult.orchestrationInspection && (
-                <div className="rounded-2xl border border-[#3D3830]/15 bg-[#FAF7F2] p-3 text-xs space-y-2.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-semibold text-[#3D3830]">
-                      O01–O12 Investigation
-                    </span>
-                    <span className="font-mono tabular-nums text-[10px] text-[#8B7355]">
-                      {inspectedResult.orchestrationInspection.depth} ·{' '}
-                      {inspectedResult.orchestrationInspection.tradition}
-                      {inspectedResult.orchestrationInspection.dryRun ? ' · $0 dry-run' : ' · live'}
-                    </span>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-1.5 font-mono tabular-nums text-[10px] text-[#5C5449]">
-                    <div>Lens: {inspectedResult.orchestrationInspection.focusedLens || 'none'}</div>
-                    <div>
-                      Coverage:{' '}
-                      {Math.round(inspectedResult.orchestrationInspection.coverageRatio * 100)}%
-                    </div>
-                    <div>
-                      Tools: {inspectedResult.orchestrationInspection.toolsInvoked.length}
-                      {inspectedResult.orchestrationInspection.frontierProbesExecuted > 0
-                        ? ` (+${inspectedResult.orchestrationInspection.frontierProbesExecuted} fr)`
-                        : ''}
-                    </div>
-                    <div>Latency: {inspectedResult.orchestrationInspection.totalLatencyMs}ms</div>
-                    <div>
-                      Tokens: {inspectedResult.orchestrationInspection.totalTokensIn}/
-                      {inspectedResult.orchestrationInspection.totalTokensOut}
-                    </div>
-                    <div>
-                      Est: ${inspectedResult.orchestrationInspection.estimatedCostUsd.toFixed(4)}
-                    </div>
-                  </div>
-
-                  {inspectedResult.orchestrationInspection.archetypeIds.length > 0 && (
-                    <div className="text-[11px] text-[#5C5449]">
-                      <span className="text-[#8B8275]">Archetypes: </span>
-                      <span className="font-mono text-[10px] text-[#3D3830]">
-                        {inspectedResult.orchestrationInspection.archetypeIds.join(', ')}
-                      </span>
-                    </div>
-                  )}
-
-                  {/* Temporal Scope, Horizon & Retrieved Timing Evidence */}
-                  <div className="space-y-1 border-t border-[#3D3830]/10 pt-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[10px] font-medium text-[#8B8275] uppercase tracking-wider">
-                        Temporal Scope &amp; Evidence
-                      </span>
-                      <span className="font-mono tabular-nums text-[10px] text-[#3D3830]">
-                        {inspectedResult.orchestrationInspection.temporalScope}
-                      </span>
-                    </div>
-                    {inspectedResult.orchestrationInspection.temporalHorizon && (
-                      <div className="font-mono tabular-nums text-[10px] text-[#5C5449]">
-                        {inspectedResult.orchestrationInspection.temporalHorizon.startDateIso} →{' '}
-                        {inspectedResult.orchestrationInspection.temporalHorizon.endDateIso}
-                        {typeof inspectedResult.orchestrationInspection.temporalHorizon.horizonMonths === 'number'
-                          ? ` (${inspectedResult.orchestrationInspection.temporalHorizon.horizonMonths}m)`
-                          : ''}
-                        {inspectedResult.orchestrationInspection.temporalHorizon.comparisonLabels &&
-                        inspectedResult.orchestrationInspection.temporalHorizon.comparisonLabels.length > 0
-                          ? ` · ${inspectedResult.orchestrationInspection.temporalHorizon.comparisonLabels.join(' vs ')}`
-                          : ''}
-                      </div>
-                    )}
-                    {inspectedResult.orchestrationInspection.temporalFindings &&
-                      inspectedResult.orchestrationInspection.temporalFindings.length > 0 && (
-                        <ul className="space-y-1 max-h-28 overflow-y-auto pr-1 pt-0.5">
-                          {inspectedResult.orchestrationInspection.temporalFindings.map((tf) => (
-                            <li
-                              key={tf.findingId}
-                              className="text-[10px] text-[#5C5449] leading-snug"
-                            >
-                              <span className="font-mono text-[#3D3830]">{tf.sourceToolId}: </span>
-                              {tf.summary}
-                            </li>
-                          ))}
-                        </ul>
-                      )}
-                  </div>
-
-                  {inspectedResult.orchestrationInspection.toolsInvoked.length > 0 && (
-                    <div className="space-y-1 border-t border-[#3D3830]/10 pt-2">
-                      <div className="text-[10px] font-medium text-[#8B8275] uppercase tracking-wider">
-                        Tools Invoked
-                      </div>
-                      <ul className="space-y-1 max-h-36 overflow-y-auto pr-1">
-                        {inspectedResult.orchestrationInspection.toolsInvoked.map((t, i) => (
-                          <li
-                            key={`${t.toolId}-${i}`}
-                            className="flex items-center justify-between gap-2 font-mono tabular-nums text-[10px] text-[#3D3830]"
-                          >
-                            <span className="truncate">
-                              {t.toolId} ({t.depth})
-                            </span>
-                            <span className="shrink-0 text-[#5C5449]">
-                              {t.status} · +{t.findingsAdded} · {t.cacheTier}
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
-
-                  {inspectedResult.orchestrationInspection.k10Verdicts.length > 0 && (
-                    <div className="space-y-1 border-t border-[#3D3830]/10 pt-2">
-                      <div className="text-[10px] font-medium text-[#8B8275] uppercase tracking-wider">
-                        K10 REFINE Verdicts
-                      </div>
-                      {inspectedResult.orchestrationInspection.k10Verdicts.map((v) => (
-                        <div key={v.propositionId} className="text-[11px] text-[#3D3830]">
-                          <div className="font-medium truncate">{v.title}</div>
-                          <div className="font-mono text-[10px] text-[#5C5449]">
-                            {v.verdictChanged
-                              ? `${v.initialVerdict} → ${v.adjudicatedVerdict}`
-                              : v.adjudicatedVerdict}
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-
-                  {inspectedResult.orchestrationInspection.requirementCoverage.filter(
-                    (r) => r.status !== 'not_required_for_depth'
-                  ).length > 0 && (
-                    <div className="space-y-1 border-t border-[#3D3830]/10 pt-2">
-                      <div className="text-[10px] font-medium text-[#8B8275] uppercase tracking-wider">
-                        Requirement Coverage
-                      </div>
-                      <ul className="space-y-0.5 max-h-28 overflow-y-auto pr-1">
-                        {inspectedResult.orchestrationInspection.requirementCoverage
-                          .filter((r) => r.status !== 'not_required_for_depth')
-                          .map((r) => (
-                            <li
-                              key={r.id}
-                              className="flex items-center justify-between gap-2 text-[10px]"
-                            >
-                              <span className="truncate text-[#5C5449]">{r.label}</span>
-                              <span
-                                className={`font-mono shrink-0 ${
-                                  r.status === 'satisfied'
-                                    ? 'text-[#2D6A4F]'
-                                    : r.status === 'partial'
-                                    ? 'text-[#8B7355]'
-                                    : 'text-[#7A3E36]'
-                                }`}
-                              >
-                                {r.status}
-                              </span>
-                            </li>
-                          ))}
-                      </ul>
-                    </div>
-                  )}
-
-                  {/* Grounded Citations */}
-                  {inspectedResult.orchestrationInspection.citations.length > 0 && (
-                    <div className="border-t border-[#3D3830]/10 pt-2 space-y-1">
-                      <div className="text-[10px] font-medium text-[#8B8275] uppercase tracking-wider">
-                        Grounded Citations ({inspectedResult.orchestrationInspection.citations.length})
-                      </div>
-                      <ul className="space-y-0.5 max-h-24 overflow-y-auto pr-1">
-                        {inspectedResult.orchestrationInspection.citations.map((c) => (
-                          <li
-                            key={c.uri}
-                            className="flex items-center justify-between gap-2 text-[10px] text-[#3D3830]"
-                          >
-                            <span className="truncate">{c.displayLabel}</span>
-                            <span className="font-mono text-[#8B8275] shrink-0">{c.uri}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
-
-                  {inspectedResult.orchestrationInspection.evidenceLimitations.length > 0 && (
-                    <div className="border-t border-[#3D3830]/10 pt-2 space-y-0.5">
-                      <div className="text-[10px] font-medium text-[#8B8275] uppercase tracking-wider">
-                        Evidence Limitations
-                      </div>
-                      {inspectedResult.orchestrationInspection.evidenceLimitations
-                        .slice(0, 4)
-                        .map((lim, idx) => (
-                          <p key={idx} className="text-[10px] text-[#7A3E36] leading-snug">
-                            {lim}
-                          </p>
-                        ))}
-                    </div>
-                  )}
-
-                  {/* Verified ISR Brief & Exact EXPRESS System Prompt */}
-                  <div className="border-t border-[#3D3830]/10 pt-2 space-y-2">
-                    {inspectedResult.orchestrationInspection.isrEvidenceBrief && (
-                      <div className="space-y-1">
-                        <div className="flex items-center justify-between gap-2">
-                          <button
-                            type="button"
-                            onClick={() => setShowIsrBrief((v) => !v)}
-                            className="text-[11px] font-medium text-[#3D3830] hover:underline cursor-pointer"
-                          >
-                            {showIsrBrief
-                              ? 'Hide Verified Evidence Brief'
-                              : 'View Verified Evidence Brief'}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              void handleCopyBrief(
-                                inspectedResult.orchestrationInspection?.isrEvidenceBrief || ''
-                              )
-                            }
-                            className="inline-flex items-center gap-1 text-[10px] text-[#5C5449] hover:text-[#3D3830] cursor-pointer"
-                          >
-                            {copiedBrief ? (
-                              <>
-                                <Check className="h-3 w-3 text-[#2D6A4F]" />
-                                <span>Copied</span>
-                              </>
-                            ) : (
-                              <>
-                                <Copy className="h-3 w-3" />
-                                <span>Copy Brief</span>
-                              </>
-                            )}
-                          </button>
-                        </div>
-                        {showIsrBrief && (
-                          <pre className="max-h-56 overflow-y-auto whitespace-pre-wrap break-words rounded-xl bg-[#1F2229] p-2.5 font-mono text-[10px] leading-relaxed text-[#F4EFE6]">
-                            {inspectedResult.orchestrationInspection.isrEvidenceBrief}
-                          </pre>
-                        )}
-                      </div>
-                    )}
-
-                    <div className="space-y-1">
-                      <div className="flex items-center justify-between gap-2">
-                        <button
-                          type="button"
-                          onClick={() => setShowExpressPrompt((v) => !v)}
-                          className="text-[11px] font-medium text-[#3D3830] hover:underline cursor-pointer"
-                        >
-                          {showExpressPrompt
-                            ? 'Hide Exact EXPRESS Prompt Sent'
-                            : 'View Exact EXPRESS Prompt Sent'}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            void handleCopyPrompt(inspectedResult.assembledSystemPrompt)
-                          }
-                          className="inline-flex items-center gap-1 text-[10px] text-[#5C5449] hover:text-[#3D3830] cursor-pointer"
-                        >
-                          {copiedPrompt ? (
-                            <>
-                              <Check className="h-3 w-3 text-[#2D6A4F]" />
-                              <span>Copied</span>
-                            </>
-                          ) : (
-                            <>
-                              <Copy className="h-3 w-3" />
-                              <span>Copy Prompt</span>
-                            </>
-                          )}
-                        </button>
-                      </div>
-                      {showExpressPrompt && (
-                        <pre className="max-h-60 overflow-y-auto whitespace-pre-wrap break-words rounded-xl bg-[#1F2229] p-2.5 font-mono text-[10px] leading-relaxed text-[#F4EFE6]">
-                          {inspectedResult.assembledSystemPrompt}
-                        </pre>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Per-Stage O01–O11 Telemetry */}
-                  {inspectedResult.orchestrationInspection.stageTelemetry &&
-                    inspectedResult.orchestrationInspection.stageTelemetry.length > 0 && (
-                      <div className="border-t border-[#3D3830]/10 pt-2 space-y-1">
-                        <div className="text-[10px] font-medium text-[#8B8275] uppercase tracking-wider">
-                          Stage Telemetry
-                        </div>
-                        <ul className="space-y-1 max-h-40 overflow-y-auto pr-1">
-                          {inspectedResult.orchestrationInspection.stageTelemetry.map((st) => (
-                            <li
-                              key={st.stageKey}
-                              className="rounded-lg border border-[#3D3830]/10 bg-[#FDFBF7] px-2 py-1 text-[10px]"
-                            >
-                              <div className="flex items-center justify-between gap-2 font-mono tabular-nums text-[#3D3830]">
-                                <span className="truncate font-medium">{st.stageKey}</span>
-                                <span
-                                  className={
-                                    st.status === 'executed'
-                                      ? 'text-[#2D6A4F]'
-                                      : st.status === 'aborted'
-                                      ? 'text-[#7A3E36]'
-                                      : 'text-[#8B8275]'
-                                  }
-                                >
-                                  {st.status} · {st.latencyMs}ms
-                                </span>
-                              </div>
-                              <div className="flex items-center justify-between gap-2 font-mono tabular-nums text-[9.5px] text-[#5C5449]">
-                                <span className="truncate">{st.modelUsed || 'deterministic'}</span>
-                                <span className="shrink-0">
-                                  {st.tokensIn}in / {st.tokensOut}out
-                                </span>
-                              </div>
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-                    )}
-                </div>
-              )}
-
-              {/* Astrology Gate Decision */}
-              <div
-                className={`rounded-2xl border p-3 text-xs space-y-1 ${
-                  inspectedResult.assemblyManifest.astrologyGateDecision.loaded
-                    ? 'border-[#B8965A]/45 bg-[#B8965A]/10 text-[#3D3830]'
-                    : 'border-[#2D6A4F]/25 bg-[#2D6A4F]/8 text-[#2D6A4F]'
-                }`}
-              >
-                <div className="flex items-center justify-between gap-2 font-semibold">
-                  <span className="inline-flex items-center gap-1.5">
-                    {inspectedResult.assemblyManifest.astrologyGateDecision.loaded ? (
-                      <Flame className="h-3.5 w-3.5 text-[#8B7355]" />
-                    ) : (
-                      <ShieldCheck className="h-3.5 w-3.5" />
-                    )}
-                    <span>
-                      {inspectedResult.assemblyManifest.astrologyGateDecision.loaded
-                        ? 'Chart / Esoteric Loaded'
-                        : 'Astrology Gated Off'}
-                    </span>
-                  </span>
-                  <span className="font-mono text-[10px]">
-                    {inspectedResult.assemblyManifest.esotericRelevance}
-                  </span>
-                </div>
-                <p className="text-[11px] opacity-90 leading-relaxed">
-                  {inspectedResult.assemblyManifest.astrologyGateDecision.reason}
-                </p>
-                <p className="font-mono text-[10px] pt-0.5 opacity-80">
-                  chart:{String(inspectedResult.assemblyManifest.chartInjected)} · transits:
-                  {String(inspectedResult.assemblyManifest.transitsInjected)} · notes:
-                  {String(inspectedResult.assemblyManifest.analystNotesInjected)} · tarot:
-                  {String(inspectedResult.assemblyManifest.tarotDrawn)}
-                </p>
-              </div>
-
-              {/* Turn Analysis & Triggered Signals */}
-              <div className="space-y-1.5 text-xs text-[#5C5449]">
-                <div className="flex items-center justify-between">
-                  <span>Total Est. Prompt Tokens</span>
-                  <span className="font-mono tabular-nums font-semibold text-[#3D3830]">
-                    ~{inspectedResult.assemblyManifest.totalEstimatedTokens} tok
-                  </span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span>Core Capsule Active</span>
-                  <span className="font-mono tabular-nums text-[#3D3830]">
-                    {inspectedResult.assemblyManifest.capsuleApplied
-                      ? `Yes (~${inspectedResult.assemblyManifest.capsuleTokens} tok)`
-                      : 'Fallback'}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span>Mood / Intent</span>
-                  <span className="font-mono text-[11px] text-[#3D3830]">
-                    {inspectedResult.assemblyManifest.emotionalWeight} /{' '}
-                    {inspectedResult.assemblyManifest.conversationIntent}
-                  </span>
-                </div>
-                {typeof inspectedResult.temperatureUsed === 'number' && (
-                  <div className="flex items-center justify-between">
-                    <span>Temperature</span>
-                    <span className="font-mono tabular-nums text-[#3D3830]">
-                      {inspectedResult.temperatureUsed.toFixed(2)}
-                    </span>
-                  </div>
-                )}
-                {inspectedResult.assemblyManifest.aiIdentityQuestion && (
-                  <div className="flex items-center gap-1.5 text-[11px] font-medium text-[#8B7355] pt-0.5">
-                    <UserCheck className="h-3.5 w-3.5" />
-                    <span>Honest AI identity directive active</span>
-                  </div>
-                )}
-              </div>
-
-              {/* Nuances & Dialogues Triggered */}
-              <div className="space-y-2 pt-2 border-t border-[#3D3830]/10 text-xs">
-                <div>
-                  <span className="text-[11px] font-medium text-[#5C5449]">
-                    Triggered Nuances ({inspectedResult.assemblyManifest.nuancesTriggered.length})
-                  </span>
-                  {inspectedResult.assemblyManifest.nuancesTriggered.length === 0 ? (
-                    <p className="text-[11px] text-[#8B8275] mt-0.5">None matched this turn.</p>
-                  ) : (
-                    <ul className="mt-1 space-y-1">
-                      {inspectedResult.assemblyManifest.nuancesTriggered.map((n) => (
-                        <li
-                          key={n.id}
-                          className="text-[11px] text-[#3D3830] flex items-center justify-between gap-2"
-                        >
-                          <span className="truncate">{n.title}</span>
-                          <span className="font-mono text-[10px] text-[#8B8275]">p{n.priority}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-
-                <div>
-                  <span className="text-[11px] font-medium text-[#5C5449]">
-                    Reference Voice Moments ({inspectedResult.assemblyManifest.dialoguesTriggered.length})
-                  </span>
-                  {inspectedResult.assemblyManifest.dialoguesTriggered.length === 0 ? (
-                    <p className="text-[11px] text-[#8B8275] mt-0.5">None loaded.</p>
-                  ) : (
-                    <ul className="mt-1 space-y-1">
-                      {inspectedResult.assemblyManifest.dialoguesTriggered.map((d) => (
-                        <li key={d.id} className="text-[11px] text-[#3D3830] truncate">
-                          · {d.scenario}
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-              </div>
-
-              {/* Ordered 6-Layer Token Bars */}
-              <div className="space-y-2 pt-2 border-t border-[#3D3830]/10">
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-medium text-[#5C5449]">
-                    6-Layer Assembly Breakdown
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => void handleCopyPrompt(inspectedResult.assembledSystemPrompt)}
-                    className="inline-flex items-center gap-1 text-[11px] font-medium text-[#4A453D] hover:underline cursor-pointer"
-                  >
-                    {copiedPrompt ? (
-                      <>
-                        <Check className="h-3 w-3 text-[#2D6A4F]" />
-                        <span>Copied</span>
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="h-3 w-3" />
-                        <span>Copy Full</span>
-                      </>
-                    )}
-                  </button>
-                </div>
-
-                <div className="space-y-1.5">
-                  {inspectedResult.assemblyManifest.orderedSections.map((sec) => {
-                    const pct = Math.min(
-                      100,
-                      Math.max(
-                        6,
-                        Math.round(
-                          (sec.estimatedTokens /
-                            Math.max(1, inspectedResult.assemblyManifest.totalEstimatedTokens)) *
-                            100
-                        )
-                      )
-                    );
-                    const isOpen = Boolean(expandedLayers[sec.key]);
-                    return (
-                      <div
-                        key={sec.key}
-                        className="rounded-xl border border-[#3D3830]/10 bg-[#FAF7F2] p-2 space-y-1.5"
-                      >
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setExpandedLayers((prev) => ({ ...prev, [sec.key]: !prev[sec.key] }))
-                          }
-                          className="w-full text-left space-y-1 cursor-pointer"
-                        >
-                          <div className="flex items-center justify-between gap-2 text-[11px]">
-                            <span className="font-medium text-[#3D3830] truncate">{sec.label}</span>
-                            <span className="font-mono tabular-nums text-[10px] text-[#8B8275] shrink-0">
-                              ~{sec.estimatedTokens}t
-                            </span>
-                          </div>
-                          <div className="h-1.5 w-full rounded-full bg-[#EAE3D7] overflow-hidden">
-                            <div
-                              className="h-full rounded-full bg-[#B8965A]"
-                              style={{ width: `${pct}%` }}
-                            />
-                          </div>
-                        </button>
-                        {isOpen && (
-                          <pre className="mt-1 max-h-48 overflow-y-auto whitespace-pre-wrap break-words rounded-lg bg-[#1F2229] p-2.5 font-mono text-[10px] leading-relaxed text-[#F4EFE6]">
-                            {sec.content}
-                          </pre>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            </div>
-          )}
+          <ConsultationInspectorView
+            variant="studio"
+            trace={inspectedResult?.inspectorTrace || null}
+            headerMeta={
+              inspectedResult
+                ? {
+                    title: `${inspectedResult.companionName}${
+                      inspectedTurn?.comparison
+                        ? ` (${inspectedSide === 'comparison' ? 'Compare' : 'Primary'})`
+                        : ''
+                    }`,
+                    subtitle: `${inspectedResult.executionRuntime || 'orchestrated'} · ${inspectedResult.modelUsed}${
+                      typeof inspectedResult.latencyMs === 'number'
+                        ? ` · ${inspectedResult.latencyMs}ms`
+                        : ''
+                    }`,
+                  }
+                : undefined
+            }
+          />
         </aside>
       )}
     </div>

@@ -16,6 +16,8 @@ import type {
   LifeContextData,
 } from '../../lib/lifeContextSchema';
 import { getOrFetchDailyTransits } from './astrologyApi';
+import type { ConsultationInspectorTrace } from '../../lib/consultationInspectorTypes';
+import { buildSandboxInspectorTrace } from './consultationInspector';
 import {
   compileBirthChartLocalDeterministicFallback,
   formatChartForLLM,
@@ -3965,6 +3967,7 @@ export interface CompanionSandboxResult {
     completionTokens: number;
   };
   liveModelError?: string;
+  inspectorTrace?: ConsultationInspectorTrace | null;
 }
 
 export function buildSimulatedProfileAndBond(
@@ -4375,6 +4378,18 @@ export async function runCompanionSandboxTest(params: {
         completionTokens: orch.tokensOut,
       };
     }
+    try {
+      result.inspectorTrace = buildSandboxInspectorTrace({
+        sandboxResult: result,
+        orchResult: orch,
+        policy,
+        originalQuestion: verifiedTurn.userText || resolvedPrompt,
+        historyMessagesCount: resolvedHistory.length,
+        profile: userDefaultProfile,
+      });
+    } catch {
+      result.inspectorTrace = null;
+    }
     return result;
   }
 
@@ -4384,6 +4399,16 @@ export async function runCompanionSandboxTest(params: {
       if (params.gracefulMissingKey) {
         result.liveModelError =
           'OpenRouter API key is not configured in this environment. Prompt assembly & gating inspection succeeded — add OPENROUTER_API_KEY to run live model replies.';
+        try {
+          result.inspectorTrace = buildSandboxInspectorTrace({
+            sandboxResult: result,
+            originalQuestion: verifiedTurn.userText || resolvedPrompt,
+            historyMessagesCount: resolvedHistory.length,
+            profile: userDefaultProfile,
+          });
+        } catch {
+          result.inspectorTrace = null;
+        }
         return result;
       }
       throw new Error('OpenRouter API key is not configured yet for live test completions.');
@@ -4406,6 +4431,17 @@ export async function runCompanionSandboxTest(params: {
       promptTokens: completion.tokensIn,
       completionTokens: completion.tokensOut,
     };
+  }
+
+  try {
+    result.inspectorTrace = buildSandboxInspectorTrace({
+      sandboxResult: result,
+      originalQuestion: verifiedTurn.userText || resolvedPrompt,
+      historyMessagesCount: resolvedHistory.length,
+      profile: userDefaultProfile,
+    });
+  } catch {
+    result.inspectorTrace = null;
   }
 
   return result;

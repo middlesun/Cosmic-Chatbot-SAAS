@@ -118,6 +118,7 @@ export interface AiSettingsConfig {
   jev_classifier_enabled: boolean;
   jev_model: string;
   chatbot_pipeline_logging_enabled: boolean;
+  admin_inspector_capture_enabled?: boolean;
   custom_models: CustomModelEntry[];
   token_limits: TokenLimitsConfig;
   orchestration_stage_models?: OrchestrationStageModelsConfig;
@@ -424,6 +425,7 @@ export const DEFAULT_AI_SETTINGS: AiSettingsConfig = {
   jev_classifier_enabled: true,
   jev_model: process.env.OPENROUTER_JEV_MODEL || 'typesafe/jev-1.14',
   chatbot_pipeline_logging_enabled: false,
+  admin_inspector_capture_enabled: true,
   custom_models: [],
   token_limits: {
     chat_short: 800,
@@ -661,6 +663,7 @@ const PIPELINE_FLAG_TTL_MS = 5 * 1000;
 
 let aiSettingsCache: { value: AiSettingsConfig; expiresAt: number } | null = null;
 let pipelineFlagCache: { value: boolean; expiresAt: number } | null = null;
+let inspectorCaptureFlagCache: { value: boolean; expiresAt: number } | null = null;
 let chatbotConfigCache: { value: ChatbotConfig; expiresAt: number } | null = null;
 let suggestionsConfigCache: { value: SuggestionsConfig; expiresAt: number } | null = null;
 let miniAppsConfigCache: { value: MiniAppsGovernanceConfig; expiresAt: number } | null = null;
@@ -674,6 +677,7 @@ let birthChartConversionCache: { value: BirthChartConversionConfig; expiresAt: n
 export function invalidateAllPlatformCaches(): void {
   aiSettingsCache = null;
   pipelineFlagCache = null;
+  inspectorCaptureFlagCache = null;
   chatbotConfigCache = null;
   suggestionsConfigCache = null;
   miniAppsConfigCache = null;
@@ -762,6 +766,7 @@ export async function savePlatformSetting(
   if (key === 'ai_config') {
     aiSettingsCache = null;
     pipelineFlagCache = null;
+    inspectorCaptureFlagCache = null;
   }
   if (key === 'chatbot_config') chatbotConfigCache = null;
   if (key === 'suggestions_config') suggestionsConfigCache = null;
@@ -792,6 +797,20 @@ export async function getPipelineLoggingEnabledFast(): Promise<boolean> {
       ? stored.chatbot_pipeline_logging_enabled
       : DEFAULT_AI_SETTINGS.chatbot_pipeline_logging_enabled;
   pipelineFlagCache = { value: enabled, expiresAt: now + PIPELINE_FLAG_TTL_MS };
+  return enabled;
+}
+
+export async function getAdminInspectorCaptureEnabledFast(): Promise<boolean> {
+  const now = Date.now();
+  if (inspectorCaptureFlagCache && inspectorCaptureFlagCache.expiresAt > now) {
+    return inspectorCaptureFlagCache.value;
+  }
+  const stored = await readSettingRow<AiSettingsConfig>('ai_config');
+  const enabled =
+    typeof stored?.admin_inspector_capture_enabled === 'boolean'
+      ? stored.admin_inspector_capture_enabled
+      : Boolean(DEFAULT_AI_SETTINGS.admin_inspector_capture_enabled ?? true);
+  inspectorCaptureFlagCache = { value: enabled, expiresAt: now + PIPELINE_FLAG_TTL_MS };
   return enabled;
 }
 
@@ -836,6 +855,10 @@ export async function getAiSettings(): Promise<AiSettingsConfig> {
       typeof stored?.chatbot_pipeline_logging_enabled === 'boolean'
         ? stored.chatbot_pipeline_logging_enabled
         : DEFAULT_AI_SETTINGS.chatbot_pipeline_logging_enabled,
+    admin_inspector_capture_enabled:
+      typeof stored?.admin_inspector_capture_enabled === 'boolean'
+        ? stored.admin_inspector_capture_enabled
+        : Boolean(DEFAULT_AI_SETTINGS.admin_inspector_capture_enabled ?? true),
     custom_models: Array.isArray(stored?.custom_models)
       ? stored.custom_models.filter((m) => m && typeof m.id === 'string' && m.id.trim())
       : [],
@@ -924,6 +947,7 @@ export interface ResolvedOpenRouterRuntime {
   jevClassifierEnabled: boolean;
   jevModel: string;
   pipelineLoggingEnabled: boolean;
+  adminInspectorCaptureEnabled: boolean;
   customModels: CustomModelEntry[];
   tokenLimits: TokenLimitsConfig;
   stageModelOverrides: OrchestrationStageModelsConfig;
@@ -954,6 +978,7 @@ export async function getResolvedOpenRouterRuntime(): Promise<ResolvedOpenRouter
     jevClassifierEnabled: settings.jev_classifier_enabled,
     jevModel: settings.jev_model,
     pipelineLoggingEnabled: settings.chatbot_pipeline_logging_enabled,
+    adminInspectorCaptureEnabled: Boolean(settings.admin_inspector_capture_enabled ?? true),
     customModels: settings.custom_models,
     tokenLimits: settings.token_limits,
     stageModelOverrides: {

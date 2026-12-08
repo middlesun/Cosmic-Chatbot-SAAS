@@ -24,7 +24,7 @@ import {
 import type { EntityRef } from '../analyticalToolkit/types';
 import type { OpenRouterContentPart, OpenRouterMessage } from '../openrouter';
 import { extractTechBreakdown } from '../vedicAstrologerEngine';
-import { formatISRBriefForSynthesis, stripInternalOrchestrationLeaks } from './isr';
+import { formatISRBriefForSynthesisWithMeta, stripInternalOrchestrationLeaks } from './isr';
 import type {
   BlindLensOutcome,
   InvestigationStateRecord,
@@ -51,6 +51,7 @@ export interface ExpressionStageResult {
   referencedEntityRefs: EntityRef[];
   expressSystemPrompt: string;
   isrEvidenceBrief: string;
+  isrEvidenceBriefMeta?: import('./types').ISREvidenceBriefMeta;
 }
 
 function findEarliestHiddenTagIndex(text: string): number {
@@ -182,7 +183,7 @@ export async function runExpressionSynthesis(params: {
   const isWestern = policy.tradition === 'western';
   const isVedic = policy.tradition === 'vedic';
 
-  const isrBrief = formatISRBriefForSynthesis({
+  const { brief: isrBrief, meta: isrEvidenceBriefMeta } = formatISRBriefForSynthesisWithMeta({
     isr,
     blindLensSummaries: blindLenses
       .filter((l) => l.ok && l.summary.trim())
@@ -442,6 +443,7 @@ export async function runExpressionSynthesis(params: {
         referencedEntityRefs: [],
         expressSystemPrompt: systemPrompt,
         isrEvidenceBrief: isrBrief,
+        isrEvidenceBriefMeta,
       };
     }
 
@@ -471,6 +473,7 @@ export async function runExpressionSynthesis(params: {
         referencedEntityRefs: [],
         expressSystemPrompt: systemPrompt,
         isrEvidenceBrief: isrBrief,
+        isrEvidenceBriefMeta,
       };
     }
 
@@ -500,6 +503,7 @@ export async function runExpressionSynthesis(params: {
       referencedEntityRefs,
       expressSystemPrompt: systemPrompt,
       isrEvidenceBrief: isrBrief,
+      isrEvidenceBriefMeta,
     };
   } finally {
     abortSignal.removeEventListener('abort', forwardAbort);
