@@ -39,10 +39,9 @@ import {
 } from './jyotishMath';
 import {
   createOpenRouterCompletion,
-  getUtilityModel,
-  isOpenRouterConfigured,
   safeExtractJson,
 } from './openrouter';
+import { getResolvedOpenRouterRuntime } from './platformSettings';
 
 export interface DashaProgressItem {
   level:
@@ -233,7 +232,11 @@ async function generateCachedBriefs(params: {
   let proseSource: 'deterministic_template' | 'openrouter_cached' =
     daily && monthly ? 'openrouter_cached' : 'deterministic_template';
 
-  if (params.includeProse && isOpenRouterConfigured() && (!daily || !monthly)) {
+  const openRouterRuntime = params.includeProse && (!daily || !monthly)
+    ? await getResolvedOpenRouterRuntime().catch(() => null)
+    : null;
+
+  if (params.includeProse && openRouterRuntime?.apiKey && (!daily || !monthly)) {
     try {
       const transitSummary = params.shifts
         .map(
@@ -243,7 +246,7 @@ async function generateCachedBriefs(params: {
         .join('; ');
 
       const completion = await createOpenRouterCompletion({
-        model: getUtilityModel(),
+        model: openRouterRuntime.utilityModel,
         jsonMode: true,
         temperature: 0.35,
         messages: [
@@ -335,10 +338,14 @@ async function generateCachedWesternBriefs(params: {
   let proseSource: 'deterministic_template' | 'openrouter_cached' =
     daily && monthly ? 'openrouter_cached' : 'deterministic_template';
 
-  if (params.includeProse && isOpenRouterConfigured() && (!daily || !monthly)) {
+  const openRouterRuntime = params.includeProse && (!daily || !monthly)
+    ? await getResolvedOpenRouterRuntime().catch(() => null)
+    : null;
+
+  if (params.includeProse && openRouterRuntime?.apiKey && (!daily || !monthly)) {
     try {
       const completion = await createOpenRouterCompletion({
-        model: getUtilityModel(),
+        model: openRouterRuntime.utilityModel,
         jsonMode: true,
         temperature: 0.35,
         messages: [

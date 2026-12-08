@@ -1,4 +1,19 @@
+import { DEFAULT_OPENROUTER_MODEL } from './enginePromptDefaults';
 import { getResolvedOpenRouterRuntime } from './platformSettings';
+
+export class OpenRouterHttpError extends Error {
+  status: number;
+  rawDetail: string;
+  model?: string;
+
+  constructor(message: string, status: number, rawDetail: string, model?: string) {
+    super(message);
+    this.name = 'OpenRouterHttpError';
+    this.status = status;
+    this.rawDetail = rawDetail;
+    this.model = model;
+  }
+}
 
 export type OpenRouterContentPart =
   | { type: 'text'; text: string }
@@ -30,11 +45,11 @@ export function getOpenRouterApiKey(): string {
 }
 
 export function getConsultationModel(): string {
-  return process.env.OPENROUTER_CONSULTATION_MODEL || 'google/gemini-2.5-flash';
+  return process.env.OPENROUTER_CONSULTATION_MODEL || DEFAULT_OPENROUTER_MODEL;
 }
 
 export function getUtilityModel(): string {
-  return process.env.OPENROUTER_UTILITY_MODEL || 'google/gemini-2.5-flash';
+  return process.env.OPENROUTER_UTILITY_MODEL || DEFAULT_OPENROUTER_MODEL;
 }
 
 export async function getConsultationModelAsync(): Promise<string> {
@@ -232,13 +247,23 @@ export async function createOpenRouterCompletion(params: {
         signal: params.abortSignal,
       });
     } else {
-      throw new Error(`OpenRouter API error (${response.status}): ${errPreview.slice(0, 260)}`);
+      throw new OpenRouterHttpError(
+        `OpenRouter API error (${response.status}): ${errPreview.slice(0, 260)}`,
+        response.status,
+        errPreview,
+        selectedModel
+      );
     }
   }
 
   if (!response.ok) {
     const errText = await response.text().catch(() => '');
-    throw new Error(`OpenRouter API error (${response.status}): ${errText.slice(0, 260)}`);
+    throw new OpenRouterHttpError(
+      `OpenRouter API error (${response.status}): ${errText.slice(0, 260)}`,
+      response.status,
+      errText,
+      selectedModel
+    );
   }
 
   const json = (await response.json()) as {
@@ -285,8 +310,10 @@ export async function streamOpenRouterCompletion(params: {
   }
   fullMessages.push(...params.messages);
 
+  const selectedStreamModel =
+    params.model || runtime.consultationModel || getConsultationModel();
   const bodyPayload: Record<string, unknown> = {
-    model: params.model || runtime.consultationModel || getConsultationModel(),
+    model: selectedStreamModel,
     messages: fullMessages,
     temperature: params.temperature ?? 0.45,
     stream: true,
@@ -305,7 +332,12 @@ export async function streamOpenRouterCompletion(params: {
 
   if (!response.ok) {
     const errText = await response.text().catch(() => '');
-    throw new Error(`OpenRouter stream error (${response.status}): ${errText.slice(0, 260)}`);
+    throw new OpenRouterHttpError(
+      `OpenRouter stream error (${response.status}): ${errText.slice(0, 260)}`,
+      response.status,
+      errText,
+      selectedStreamModel
+    );
   }
 
   if (!response.body) {

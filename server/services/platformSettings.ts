@@ -36,6 +36,7 @@ import {
   DEFAULT_MEMORY_ROLLING_THREAD_COMPACTOR_PROMPT,
   DEFAULT_NATAL_NARRATIVE_KERNEL_SYSTEM_PROMPT,
   DEFAULT_NATAL_NARRATIVE_KERNEL_USER_PROMPT,
+  DEFAULT_OPENROUTER_MODEL,
   DEFAULT_PROFILE_MEMORY_EXTRACTOR_PROMPT,
   DEFAULT_SHORT_REPLY_BREAKDOWN_WRAPPER,
   DEFAULT_STAGE1_ROUTER_PROMPT,
@@ -401,13 +402,13 @@ export interface PromptRecipeRecord {
 }
 
 export const BUILTIN_MODEL_SUGGESTIONS: CustomModelEntry[] = [
-  { id: 'google/gemini-2.5-flash', label: 'Gemini 2.5 Flash', provider: 'Google', notes: 'Fast, accurate default' },
+  { id: DEFAULT_OPENROUTER_MODEL, label: 'DeepSeek V4.1 Flash', provider: 'DeepSeek', notes: 'Fast, accurate default' },
+  { id: 'deepseek/deepseek-chat-v3-0324', label: 'DeepSeek V3', provider: 'DeepSeek', notes: 'Cost-efficient reasoning' },
   { id: 'google/gemini-2.5-pro', label: 'Gemini 2.5 Pro', provider: 'Google', notes: 'Deep analytical synthesis' },
   { id: 'anthropic/claude-sonnet-4', label: 'Claude Sonnet 4', provider: 'Anthropic', notes: 'Refined editorial prose' },
   { id: 'anthropic/claude-3.7-sonnet', label: 'Claude 3.7 Sonnet', provider: 'Anthropic', notes: 'Nuanced reasoning' },
   { id: 'openai/gpt-4.1', label: 'GPT-4.1', provider: 'OpenAI', notes: 'Structured precision' },
   { id: 'openai/gpt-4o-mini', label: 'GPT-4o Mini', provider: 'OpenAI', notes: 'Lightweight utility tasks' },
-  { id: 'deepseek/deepseek-chat-v3-0324', label: 'DeepSeek V3', provider: 'DeepSeek', notes: 'Cost-efficient reasoning' },
 ];
 
 export const DEFAULT_CONVERSATIONAL_RULES = `CONVERSATIONAL NATURALNESS & CONTINUITY:
@@ -420,8 +421,8 @@ export const DEFAULT_CONVERSATIONAL_RULES = `CONVERSATIONAL NATURALNESS & CONTIN
 export const DEFAULT_AI_SETTINGS: AiSettingsConfig = {
   openrouter_api_key_encrypted: null,
   openrouter_api_key_last4: null,
-  consultation_model: process.env.OPENROUTER_CONSULTATION_MODEL || 'google/gemini-2.5-flash',
-  utility_model: process.env.OPENROUTER_UTILITY_MODEL || 'google/gemini-2.5-flash',
+  consultation_model: process.env.OPENROUTER_CONSULTATION_MODEL || DEFAULT_OPENROUTER_MODEL,
+  utility_model: process.env.OPENROUTER_UTILITY_MODEL || DEFAULT_OPENROUTER_MODEL,
   jev_classifier_enabled: true,
   jev_model: process.env.OPENROUTER_JEV_MODEL || 'typesafe/jev-1.14',
   chatbot_pipeline_logging_enabled: false,
@@ -658,7 +659,7 @@ export function maskSecretKey(rawKey?: string | null, last4Override?: string | n
 
 // ---------------- In-Memory Caching Layer ----------------
 
-const CACHE_TTL_MS = 5 * 60 * 1000;
+const CACHE_TTL_MS = 60 * 1000;
 const PIPELINE_FLAG_TTL_MS = 5 * 1000;
 
 let aiSettingsCache: { value: AiSettingsConfig; expiresAt: number } | null = null;
@@ -823,8 +824,8 @@ export async function getAiSettings(): Promise<AiSettingsConfig> {
   }
 
   const stored = await readSettingRow<AiSettingsConfig>('ai_config');
-  const defaultConsult = process.env.OPENROUTER_CONSULTATION_MODEL || 'google/gemini-2.5-flash';
-  const defaultUtil = process.env.OPENROUTER_UTILITY_MODEL || 'google/gemini-2.5-flash';
+  const defaultConsult = process.env.OPENROUTER_CONSULTATION_MODEL || DEFAULT_OPENROUTER_MODEL;
+  const defaultUtil = process.env.OPENROUTER_UTILITY_MODEL || DEFAULT_OPENROUTER_MODEL;
 
   const merged: AiSettingsConfig = {
     openrouter_api_key_encrypted:

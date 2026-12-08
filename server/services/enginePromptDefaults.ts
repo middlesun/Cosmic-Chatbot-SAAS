@@ -5,6 +5,9 @@
  * reset back to these exact code defaults.
  */
 
+export const DEFAULT_OPENROUTER_MODEL = 'deepseek/deepseek-v4.1-flash-1017';
+export const RETIRED_OPENROUTER_MODEL_IDS: readonly string[] = ['google/gemini-2.5-flash'];
+
 export type GuideSlug =
   | 'vedic_astrologer'
   | 'parashari'
