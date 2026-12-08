@@ -19,6 +19,7 @@ interface AccountSettingsModalProps {
 
 const FALLBACK_EXPERTS = [
   { value: DEFAULT_COUNCIL_EXPERT_SLUG, label: 'Vedic Astrologer' },
+  { value: 'parashari', label: 'Parashari Jyotish' },
   { value: 'kp_precision', label: 'KP Astrology' },
   { value: 'jaimini', label: 'Jaimini Jyotish' },
   { value: 'western_astrologer', label: 'Western Astrologer' },

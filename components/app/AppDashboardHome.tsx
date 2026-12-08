@@ -239,6 +239,7 @@ const AppDashboardHome: React.FC = () => {
         'expert-western_astrologer',
         'expert-hellenistic_astrologer',
         'expert-vedic_astrologer',
+        'expert-parashari',
         'expert-kp_precision',
         'expert-jaimini',
       ];

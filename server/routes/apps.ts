@@ -78,6 +78,10 @@ const EXPERT_META: Record<string, { title: string; subtitle: string }> = {
     title: 'Vedic Astrologer',
     subtitle: 'Parashari, KP, Jaimini & Dasha synthesis',
   },
+  parashari: {
+    title: 'Parashari Jyotish',
+    subtitle: 'Classical BPHS, Vargas, Yogas & Vimshottari Dasha',
+  },
   kp_precision: {
     title: 'KP Astrology',
     subtitle: 'Placidus Cuspal Sub-Lords & event timing',
@@ -693,6 +697,7 @@ router.get('/home-summary', requireAuth, async (req: AuthenticatedRequest, res) 
 
   const orderedSlugs = [
     DEFAULT_COUNCIL_EXPERT_SLUG,
+    'parashari',
     'kp_precision',
     'jaimini',
     'western_astrologer',

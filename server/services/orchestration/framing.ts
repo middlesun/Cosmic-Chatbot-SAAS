@@ -998,7 +998,7 @@ export async function runTaskFramingAndPlanning(params: {
 
   let selectedArchetypes: InvestigativeArchetypeSpec[] = [...detected.archetypes];
   let temporalScope: TemporalScopeKind = detected.temporalScope;
-  const temporalHorizon = detected.temporalHorizon;
+  let temporalHorizon = detected.temporalHorizon;
   let mentionedSubjects = extractMentionedSubjects(combinedPrompt);
   let mentionedHouses = extractMentionedHouses(combinedPrompt);
   let mentionedDivisions = extractMentionedDivisions(combinedPrompt);
@@ -1121,6 +1121,32 @@ export async function runTaskFramingAndPlanning(params: {
           parsed.temporalScope !== 'none'
         ) {
           temporalScope = parsed.temporalScope as TemporalScopeKind;
+          if (!temporalHorizon) {
+            const refDt = new Date(`${referenceDateIso.slice(0, 10)}T00:00:00.000Z`);
+            const addDays = (days: number) => {
+              if (Number.isNaN(refDt.getTime())) return referenceDateIso;
+              const copy = new Date(refDt.getTime());
+              copy.setUTCDate(copy.getUTCDate() + days);
+              return copy.toISOString().slice(0, 10);
+            };
+            const refYear = Number(referenceDateIso.slice(0, 4)) || new Date().getUTCFullYear();
+            if (temporalScope === 'current_moment') {
+              temporalHorizon = { startDateIso: referenceDateIso, endDateIso: addDays(90) };
+            } else if (temporalScope === 'forward_window_search') {
+              temporalHorizon = { startDateIso: referenceDateIso, endDateIso: addDays(365) };
+            } else if (temporalScope === 'compare_two_windows') {
+              temporalHorizon = { startDateIso: referenceDateIso, endDateIso: `${refYear + 1}-12-31` };
+            } else if (temporalScope === 'life_phase_arc') {
+              temporalHorizon = { startDateIso: referenceDateIso, endDateIso: addDays(365) };
+            } else if (temporalScope === 'retrospective_anchor') {
+              const targetYear = refYear - 1;
+              temporalHorizon = {
+                startDateIso: `${targetYear}-01-01`,
+                endDateIso: `${targetYear}-12-31`,
+                retrospectiveDateIso: `${targetYear}-06-15`,
+              };
+            }
+          }
           acceptedStructuredSignal = true;
         }
 

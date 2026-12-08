@@ -7135,6 +7135,7 @@ router.get('/chatbot-settings/runtime-manifest', async (req: AuthenticatedReques
     guideSlug === 'hellenistic_astrologer';
   const isVedicManifestGuide =
     guideSlug === DEFAULT_COUNCIL_EXPERT_SLUG ||
+    guideSlug === 'parashari' ||
     guideSlug === 'kp_precision' ||
     guideSlug === 'jaimini';
   const isAstroPipelineManifestGuide = isVedicManifestGuide || isWesternManifestGuide;

@@ -703,6 +703,13 @@ export const PREVIEW_HOME_SUMMARY: HomeSummaryResponse = {
     },
     {
       kind: 'council',
+      id: 'expert-parashari',
+      title: 'Parashari Jyotish',
+      subtitle: 'Classical BPHS, Vargas, Yogas & Vimshottari Dasha',
+      expertSlug: 'parashari',
+    },
+    {
+      kind: 'council',
       id: 'expert-kp_precision',
       title: 'KP Astrology',
       subtitle: 'Cuspal Sub-Lords, House Significators & Ruling Planets',

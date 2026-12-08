@@ -587,10 +587,10 @@ export function formatChartForLLM(
     const compactWestern = {
       system: 'Western Tropical (Placidus)',
       profile: {
-        name: enriched.meta.name,
-        dob: enriched.meta.birthDate,
-        tob: enriched.meta.birthTime,
-        place: enriched.meta.location.locationLabel,
+        name: enriched.meta?.name || 'Native',
+        dob: enriched.meta?.birthDate || 'unknown',
+        tob: enriched.meta?.birthTime || 'unknown',
+        place: enriched.meta?.location?.locationLabel || 'unspecified',
       },
       sect: w.sect
         ? {
@@ -692,13 +692,19 @@ export function formatChartForLLM(
   const compactVedic = {
     system: 'Vedic Sidereal (Lahiri + KP Placidus + Jaimini + Lal Kitab)',
     profile: {
-      name: enriched.meta.name,
-      dob: enriched.meta.birthDate,
-      tob: enriched.meta.birthTime,
-      place: enriched.meta.location.locationLabel,
-      lat: Number(enriched.meta.location.latitude.toFixed(4)),
-      lon: Number(enriched.meta.location.longitude.toFixed(4)),
-      tz: enriched.meta.location.timezoneOffset,
+      name: enriched.meta?.name || 'Native',
+      dob: enriched.meta?.birthDate || 'unknown',
+      tob: enriched.meta?.birthTime || 'unknown',
+      place: enriched.meta?.location?.locationLabel || 'unspecified',
+      lat:
+        typeof enriched.meta?.location?.latitude === 'number' && Number.isFinite(enriched.meta.location.latitude)
+          ? Number(enriched.meta.location.latitude.toFixed(4))
+          : 0,
+      lon:
+        typeof enriched.meta?.location?.longitude === 'number' && Number.isFinite(enriched.meta.location.longitude)
+          ? Number(enriched.meta.location.longitude.toFixed(4))
+          : 0,
+      tz: enriched.meta?.location?.timezoneOffset ?? 0,
     },
     panchang: enriched.panchang
       ? {

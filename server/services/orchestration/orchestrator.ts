@@ -384,6 +384,7 @@ export async function executeO01O12Orchestration(
       stageModels: input.stageModels,
       archetypeIds: plan.archetypeIds,
       temporalScope: plan.temporalScope,
+      temporalHorizon: plan.temporalHorizon,
       focusedLens: plan.focusedLens,
       decompositionSource: plan.decompositionSource,
       requiredChecks: activeCov.length,
@@ -408,5 +409,7 @@ export async function executeO01O12Orchestration(
     tokensOut: totalTokensOut,
     aborted: expr.aborted || Boolean(input.abortSignal.aborted),
     leakIntercepted: expr.leakIntercepted,
+    expressSystemPrompt: expr.expressSystemPrompt,
+    isrEvidenceBrief: expr.isrEvidenceBrief,
   };
 }

@@ -215,6 +215,8 @@ const splitCompanionBubbles = (raw: string): string[] => {
 
 const getCouncilSpeakerLabel = (expertSlug?: string | null): string => {
   switch (normalizeCouncilSlug(expertSlug)) {
+    case 'parashari':
+      return 'Parashari Jyotish';
     case 'kp_precision':
       return 'KP Astrology';
     case 'jaimini':
@@ -2061,7 +2063,9 @@ const MessageThread: React.FC<MessageThreadProps> = ({
                     <div className="flex flex-wrap items-center gap-2">
                       {!isBubbleMsg && (
                         <p className="text-[11px] font-medium text-[#8B8275]">
-                          {msg.expert_used === 'kp_precision'
+                          {msg.expert_used === 'parashari'
+                            ? 'Parashari Jyotish (Parashari)'
+                            : msg.expert_used === 'kp_precision'
                             ? 'KP Astrology (KP)'
                             : msg.expert_used === 'jaimini'
                             ? 'Jaimini Jyotish (Jaimini)'

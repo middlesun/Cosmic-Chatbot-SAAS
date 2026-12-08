@@ -33,26 +33,35 @@ import {
   buildChatStyleInstruction,
   buildClaritySystemPromptAsync,
   buildCompanionSystemPromptAsync,
+  buildOrchestrationInspectionFromResult,
   buildOrchestrationPolicyFromCompanion,
+  buildSimulatedProfileAndBond,
+  parseCompanionReplyPreview,
   resolveCompanionTemperature,
   type ChatPillar,
   type CompanionDiagnosticTelemetry,
   type CompanionPersona,
+  type CompanionSandboxResult,
+  type CompanionStudioSimulationConfig,
   type ReferrableCompanionSummary,
 } from './companionEngine';
 import { capTelemetryPreview, isPipelineLoggingEnabled } from './pipelineLogger';
-import type {
-  CompanionAnalyticalExecutionMode,
-  CompanionVerificationMode,
+import {
+  estimateTokensRough,
+  type CompanionAnalyticalExecutionMode,
+  type CompanionVerificationMode,
 } from '../../lib/companionV2Schema';
 import type { CompanionBondState } from './memoryArchivist';
 import {
   DEFAULT_COMPANION_EMPATHY_FIRST_GUARDRAIL,
+  normalizeChatStyle,
   WESTERN_ANTI_CLICHE_RULES,
   WESTERN_TIER1_REASONING_LAWS,
 } from './enginePromptDefaults';
+import { createInMemoryToolkitRepository } from './analyticalToolkit/gateway';
 import type { ToolkitProfileRepository } from './analyticalToolkit/types';
 import {
+  createOpenRouterOrchestrationAdapter,
   executeO01O12Orchestration,
   resolveCouncilMethodologyProfile,
   type AuthorizedEntityCitation,
@@ -1279,7 +1288,7 @@ User's specific question: ${finalUserText}`;
             engineOverrides,
             astroTradition
           )
-        : `VEDIC CONSULTATION OUTPUT CONTRACT: Answer the user's real question clearly, calmly, and directly from the verified orchestration evidence brief. Pair authentic Jyotish terms with quiet plain-English meaning. Separate structural promise from prerequisite-gated delivery and timing. Preserve genuine contradictions and birth-time caveats transparently. Zero fear-mongering, zero ritual upsells, zero guaranteed medical/legal/financial claims.`,
+        : `VEDIC CONSULTATION OUTPUT CONTRACT: Answer the user's real question clearly, calmly, and directly from the verified orchestration evidence brief. Pair authentic Jyotish terms with quiet plain-English meaning. Separate structural promise from prerequisite-gated delivery and active timing. Honor all K10 adjudicated verdicts, downgrades, preserved contradictions, and birth-time accuracy bounds transparently without inventing unverified chart details. Zero fear-mongering, zero ritual upsells, zero guaranteed medical/legal/financial claims.`,
       buildVoiceAndFormatInstructions({
         voicePreset: params.voicePreset,
         outputSlug: params.outputSlug,
@@ -2384,3 +2393,701 @@ Return ONLY the refined prompt text ready to send—no preamble or meta-commenta
     resultText: completion.text.trim(),
   };
 }
+
+export const COUNCIL_STUDIO_TARGET_PREFIX = 'council:';
+
+export const COUNCIL_STUDIO_GUIDE_SLUGS = [
+  'vedic_astrologer',
+  'parashari',
+  'kp_precision',
+  'jaimini',
+  'western_astrologer',
+  'hellenistic_astrologer',
+  'learn_astrology',
+] as const;
+
+export type CouncilStudioGuideSlug = (typeof COUNCIL_STUDIO_GUIDE_SLUGS)[number];
+
+export function parseCouncilStudioSlug(rawSlug: string): CouncilStudioGuideSlug | null {
+  const trimmed = String(rawSlug || '').trim();
+  if (!trimmed.toLowerCase().startsWith(COUNCIL_STUDIO_TARGET_PREFIX)) return null;
+  const candidate = normalizeCouncilSlug(trimmed.slice(COUNCIL_STUDIO_TARGET_PREFIX.length));
+  return (COUNCIL_STUDIO_GUIDE_SLUGS as readonly string[]).includes(candidate)
+    ? (candidate as CouncilStudioGuideSlug)
+    : null;
+}
+
+/**
+ * Admin Testing Studio execution path for Flagship Vedic Council, focused Jyotish lenses
+ * (Parashari / KP / Jaimini), Western / Hellenistic Council, and Learn Astrology.
+ * Zero DB mutations, zero credit deductions; runs full O01–O12 orchestration ($0 dry-run or live).
+ */
+export async function runCouncilStudioSandboxTurn(params: {
+  guideSlug: CouncilStudioGuideSlug;
+  messages: Array<{ role: 'user' | 'assistant'; content: string }>;
+  simulation?: CompanionStudioSimulationConfig;
+  runLiveModel?: boolean;
+  executionRuntime?: 'orchestrated' | 'prompt_only';
+  gracefulMissingKey?: boolean;
+}): Promise<CompanionSandboxResult> {
+  const normalizedSlug = params.guideSlug;
+  const sim = params.simulation;
+  const executionRuntime: 'orchestrated' | 'prompt_only' =
+    params.executionRuntime === 'prompt_only' ? 'prompt_only' : 'orchestrated';
+
+  const resolvedHistory = params.messages.slice(0, -1).map((m) => ({
+    role: m.role,
+    content: m.content,
+  }));
+  const resolvedPrompt = params.messages[params.messages.length - 1]?.content?.trim() || '';
+
+  const isWesternStyle =
+    normalizedSlug === 'western_astrologer' || normalizedSlug === 'hellenistic_astrologer';
+  const isLearnMode = normalizedSlug === 'learn_astrology';
+  const effectiveSampleKey: 'aarav_vedic' | 'maya_western' =
+    sim?.sampleChartKey || (isWesternStyle ? 'maya_western' : 'aarav_vedic');
+
+  const { userDefaultProfile } = buildSimulatedProfileAndBond(
+    {
+      ...sim,
+      sampleChartKey: effectiveSampleKey,
+    },
+    'sample_chart',
+    sim?.preferredCallName ?? null,
+    normalizedSlug
+  );
+
+  const hasChartData = userDefaultProfile.has_birth_chart !== false;
+  const isMayaSample = effectiveSampleKey === 'maya_western';
+  const sandboxLat = isMayaSample ? 51.5072 : 12.9716;
+  const sandboxLon = isMayaSample ? -0.1276 : 77.5946;
+  const sandboxTz = isMayaSample ? 0 : 5.5;
+
+  let sandboxCompiledChart: CompiledChartData | null = userDefaultProfile.chart_json ?? null;
+  if (
+    hasChartData &&
+    !sandboxCompiledChart &&
+    /^\d{4}-\d{2}-\d{2}$/.test(String(userDefaultProfile.birth_date || '').trim())
+  ) {
+    try {
+      const localCompiled = compileBirthChartLocalDeterministicFallback({
+        name: userDefaultProfile.name || (isMayaSample ? 'Maya' : 'Aarav'),
+        birthDate: userDefaultProfile.birth_date!,
+        birthTime: userDefaultProfile.birth_time || '09:30',
+        birthCity: userDefaultProfile.birth_city || (isMayaSample ? 'London' : 'Bengaluru'),
+        birthCountry: userDefaultProfile.birth_country || (isMayaSample ? 'United Kingdom' : 'India'),
+        latitude: sandboxLat,
+        longitude: sandboxLon,
+        timezoneOffset: sandboxTz,
+        mode: isWesternStyle ? 'western' : 'vedic',
+      });
+      sandboxCompiledChart = localCompiled.chartJson;
+    } catch {
+      sandboxCompiledChart = null;
+    }
+  }
+
+  const runtime = await getResolvedOpenRouterRuntime().catch(() => null);
+  const engineOverrides = await getEnginePromptOverrides().catch(() => ({} as Record<string, string>));
+  const [guideCfg, coreConstitution, westernConstitution, activeModeRecipe, openrouterConfigured] =
+    await Promise.all([
+      getResolvedGuideConfig(normalizedSlug),
+      getCoreCouncilConstitutionAsync(),
+      getWesternCoreCouncilConstitutionAsync(),
+      getActiveRecipeForTarget('mode', 'general').catch(() => null),
+      isOpenRouterConfiguredAsync().catch(() => false),
+    ]);
+
+  const recipeSteps = activeModeRecipe
+    ? (activeModeRecipe.steps_json || []).filter((s) => s && s.enabled !== false && s.prompt_slug)
+    : [];
+  const slugsToResolve = Array.from(
+    new Set([normalizedSlug, 'general', ...recipeSteps.map((s) => s.prompt_slug)])
+  );
+
+  const [{ bodies: promptBodies, models: promptModels }, dailyTransitData] = await Promise.all([
+    resolvePromptModules(slugsToResolve),
+    (async (): Promise<{ slice: DailyTransitSliceInput | null; feedText: string | null }> => {
+      try {
+        const daily = await getOrFetchDailyTransits();
+        return {
+          slice: {
+            transitDate: daily.transitDate,
+            planets: daily.planets,
+            slowTransitPairs: daily.slowTransitPairs,
+            westernPlanets: daily.westernPlanets,
+          },
+          feedText: isWesternStyle ? daily.westernTransitsText : daily.transitsText,
+        };
+      } catch {
+        return { slice: null, feedText: null };
+      }
+    })(),
+  ]);
+
+  const guideModelOverride =
+    activeModeRecipe?.model_id || promptModels[normalizedSlug] || guideCfg.model_id || null;
+  const modelUsed =
+    guideModelOverride || runtime?.consultationModel || getConsultationModel();
+
+  const studioProfileId = `sandbox_council_${effectiveSampleKey}`;
+  const studioProfile: ConsultationProfileRecord | null = hasChartData
+    ? {
+        id: studioProfileId,
+        name: userDefaultProfile.name || (isMayaSample ? 'Maya' : 'Aarav'),
+        short_name: userDefaultProfile.short_name ?? null,
+        is_activated: true,
+        birth_date: userDefaultProfile.birth_date || '1993-08-19',
+        birth_time: userDefaultProfile.birth_time || '06:42',
+        birth_city: userDefaultProfile.birth_city || 'Bengaluru',
+        birth_state: null,
+        birth_country: userDefaultProfile.birth_country || 'India',
+        latitude: sandboxLat,
+        longitude: sandboxLon,
+        timezone_offset: sandboxTz,
+        chart_json: sandboxCompiledChart,
+        chart_text_context: userDefaultProfile.chart_text_context ?? null,
+        profile_memory_summary: null,
+        life_context_json: userDefaultProfile.life_context_json ?? null,
+        deep_profile_json: userDefaultProfile.deep_profile_json ?? null,
+      }
+    : null;
+
+  const canRunLive = Boolean(params.runLiveModel && openrouterConfigured);
+  const effectiveLanguage = sim?.languageSlug || 'English';
+  const effectiveStyle = normalizeChatStyle(
+    sim?.chatStyleOverride || guideCfg.chat_style || 'structured',
+    guideCfg.chat_style
+  );
+
+  // Pedagogical Learn Astrology branch matches production geminiOrchestrator behavior
+  if (isLearnMode) {
+    const builtLearn = await buildStaticSystemInstruction({
+      expertSlug: 'learn_astrology',
+      modeSlug: 'general',
+      outputSlug: 'detailed',
+      languageSlug: effectiveLanguage,
+      modeType: 'learn_astrology',
+      toneMode: 'friendly',
+      responseLength: 'detailed',
+      preferredCallName: sim?.preferredCallName ?? null,
+      turnCount: resolvedHistory.length,
+      profile: studioProfile,
+      userPrompt: resolvedPrompt,
+      historyMessages: resolvedHistory.map((m, idx) => ({
+        id: `studio_hist_${idx}`,
+        role: m.role,
+        content: m.content,
+        excluded_from_context: false,
+      })),
+    });
+    const fullLearnPrompt = [builtLearn.systemInstruction, dailyTransitData.feedText || '']
+      .filter(Boolean)
+      .join('\n\n---\n\n');
+    const learnTokens = estimateTokensRough(fullLearnPrompt);
+
+    const learnResult: CompanionSandboxResult = {
+      companionSlug: `${COUNCIL_STUDIO_TARGET_PREFIX}${normalizedSlug}`,
+      companionName: guideCfg.meta?.displayName || 'Learn Astrology',
+      executionRuntime: 'prompt_only',
+      assembledSystemPrompt: fullLearnPrompt,
+      chatStyle: effectiveStyle,
+      modelUsed,
+      invitedEsoteric: true,
+      verificationMode: 'none',
+      appliedVerificationMode: 'none',
+      temperatureUsed: 0.45,
+      verifiedUserPrompt: resolvedPrompt,
+      openrouterConfigured,
+      assemblyManifest: {
+        layersLoaded: ['layer1_council_rules', 'layer3_learn_astrology'],
+        orderedSections: [
+          {
+            key: 'layer1_council_rules',
+            label: 'Learn Astrology Rules & Pedagogy',
+            estimatedTokens: learnTokens,
+            charCount: fullLearnPrompt.length,
+            content: fullLearnPrompt,
+          },
+        ],
+        nuancesTriggered: [],
+        dialoguesTriggered: [],
+        capsuleApplied: false,
+        capsuleTokens: 0,
+        chartInjected: Boolean(studioProfile?.chart_json || studioProfile?.chart_text_context),
+        transitsInjected: Boolean(dailyTransitData.feedText),
+        analystNotesInjected: false,
+        tarotDrawn: false,
+        esotericRelevance: 'explicit_invite',
+        astrologyEntryRule: 'contextual_invite',
+        astrologyGateDecision: {
+          loaded: true,
+          reason: 'Council Learn Astrology educational mode.',
+          hasAnyEsoteric: true,
+          hasProfileChart: hasChartData,
+          astrologyEntryRule: 'contextual_invite',
+          esotericRelevance: 'explicit_invite',
+        },
+        emotionalWeight: 'reflective',
+        conversationIntent: 'esoteric_reading',
+        aiIdentityQuestion: false,
+        estimatedTokensBySection: { layer1_council_rules: learnTokens },
+        totalEstimatedTokens: learnTokens,
+        assembledPromptPreview: fullLearnPrompt.slice(0, 600),
+        fullAssembledPrompt: fullLearnPrompt,
+      },
+      tarotSpread: null,
+      orchestrationInspection: null,
+      tokenBreakdown: {
+        totalEstimatedTokens: learnTokens,
+        capsuleEstimatedTokens: 0,
+        characterChars: fullLearnPrompt.length,
+        sectionsCount: 1,
+      },
+    };
+
+    if (params.runLiveModel && !openrouterConfigured) {
+      if (!params.gracefulMissingKey) {
+        throw new Error('OpenRouter API key is not configured yet for live test completions.');
+      }
+      learnResult.liveModelError =
+        'OpenRouter API key is not configured in this environment. Inspected Learn Astrology prompt assembly ($0 spend).';
+      return learnResult;
+    }
+    if (canRunLive && resolvedPrompt) {
+      const started = Date.now();
+      const completion = await createOpenRouterCompletion({
+        model: modelUsed,
+        system: fullLearnPrompt,
+        messages: [...resolvedHistory, { role: 'user', content: resolvedPrompt }],
+        maxTokens: 2200,
+        temperature: 0.45,
+      });
+      learnResult.replyText = completion.text;
+      learnResult.parsedReply = parseCompanionReplyPreview(completion.text);
+      learnResult.latencyMs = Date.now() - started;
+      learnResult.usage = {
+        promptTokens: completion.tokensIn,
+        completionTokens: completion.tokensOut,
+      };
+    }
+    return learnResult;
+  }
+
+  const astroTradition: 'vedic' | 'western' = isWesternStyle ? 'western' : 'vedic';
+  const effectiveConstitution = isWesternStyle
+    ? engineOverrides.western_core_council_constitution?.trim() || westernConstitution
+    : coreConstitution;
+  const councilMethodProfile = resolveCouncilMethodologyProfile(normalizedSlug);
+
+  const modeRecipeBlocks: string[] = [];
+  for (const step of recipeSteps) {
+    const body =
+      typeof step.inline_override === 'string' && step.inline_override.trim()
+        ? step.inline_override.trim()
+        : promptBodies[step.prompt_slug];
+    if (body) modeRecipeBlocks.push(body);
+  }
+
+  const resolvedDecision = studioProfile
+    ? await evaluateStage1Routing({
+        userPrompt: resolvedPrompt || 'Overview of my chart',
+        lifeContext: studioProfile.life_context_json || null,
+        profileName: studioProfile.name,
+        hasPrimaryProfile: true,
+        extraProfilesCount: 0,
+        modeSlug: 'general',
+        isFollowUpTurn: resolvedHistory.some((m) => m.role === 'user'),
+        bypassClarification: true,
+        technicalDirective: null,
+        tradition: astroTradition,
+      })
+    : null;
+
+  const stage2Pkg: Stage2ContextPackage | null =
+    isWesternStyle && studioProfile?.chart_json && resolvedDecision
+      ? await compileStage2ContextPackage({
+          tradition: 'western',
+          routerResult: resolvedDecision.routerResult,
+          playbook: resolvedDecision.playbook,
+          chart: studioProfile.chart_json,
+          dossier: studioProfile.natal_truth_dossier_json || null,
+          lifeContext: studioProfile.life_context_json || null,
+          dailyTransits: dailyTransitData.slice,
+          extraProfiles: [],
+          contextTrapPromptNote: resolvedDecision.contextTrapPromptNote || null,
+          userPrompt: resolvedPrompt || 'Overview of my chart',
+          expertSlug: normalizedSlug,
+        })
+      : null;
+
+  const westernPromptBuilt =
+    isWesternStyle && stage2Pkg && studioProfile?.chart_json
+      ? buildVedicPathAPrompt({
+          constitutionPrompt: effectiveConstitution,
+          conversationalRules: guideCfg.combined_rules_text,
+          expertDirective: promptBodies[normalizedSlug] || '',
+          modeRecipeBlocks,
+          engineOverrides,
+          pkg: stage2Pkg,
+          chart: studioProfile.chart_json,
+          routerFluency: resolvedDecision?.routerResult.detected_user_fluency || 'beginner',
+          toneMode: 'friendly',
+          responseLength: 'detailed',
+          outputSlug: 'detailed',
+          languageSlug: effectiveLanguage,
+          voicePreset: 'observatory_calm',
+          gocharFeedText: dailyTransitData.feedText || null,
+          profileMemorySummary: null,
+          preferredCallName: sim?.preferredCallName ?? null,
+          turnCount: resolvedHistory.length,
+          technicalDirective: null,
+          priorInferredFluency: 'beginner',
+          chatStyle: effectiveStyle,
+        })
+      : null;
+
+  const effectiveFluency: UserFluencyTier =
+    westernPromptBuilt?.effectiveFluency ??
+    resolvedDecision?.routerResult.detected_user_fluency ??
+    'beginner';
+
+  const emergencyVedicFallback =
+    !isWesternStyle && studioProfile
+      ? (studioProfile.chart_json ? formatChartForLLM(studioProfile.chart_json, 'vedic') : null) ||
+        studioProfile.chart_text_context?.trim() ||
+        null
+      : null;
+
+  const councilTier1Laws = isWesternStyle
+    ? engineOverrides.western_tier1_reasoning_laws?.trim() || WESTERN_TIER1_REASONING_LAWS
+    : engineOverrides.vedic_tier1_reasoning_laws?.trim() || VEDIC_TIER1_REASONING_LAWS;
+  const councilAntiCliche = isWesternStyle
+    ? engineOverrides.western_anti_cliche_rules?.trim() || WESTERN_ANTI_CLICHE_RULES
+    : engineOverrides.vedic_anti_cliche_rules?.trim() || VEDIC_ANTI_CLICHE_RULES;
+
+  const councilDirectives: string[] = [
+    guideCfg.combined_rules_text || '',
+    promptBodies[normalizedSlug] || '',
+    ...modeRecipeBlocks,
+    councilTier1Laws,
+    councilAntiCliche,
+    isWesternStyle && stage2Pkg && westernPromptBuilt
+      ? buildIntentOutputContract(
+          stage2Pkg.intent,
+          westernPromptBuilt.convergence,
+          'detailed',
+          Boolean(stage2Pkg.requiresTimingStack),
+          engineOverrides,
+          'western'
+        )
+      : `VEDIC CONSULTATION OUTPUT CONTRACT: Answer the user's real question clearly, calmly, and directly from the verified orchestration evidence brief. Pair authentic Jyotish terms with quiet plain-English meaning. Separate structural promise from prerequisite-gated delivery and active timing. Honor all K10 adjudicated verdicts, downgrades, preserved contradictions, and birth-time accuracy bounds transparently without inventing unverified chart details. Zero fear-mongering, zero ritual upsells, zero guaranteed medical/legal/financial claims.`,
+    buildVoiceAndFormatInstructions({
+      voicePreset: 'observatory_calm',
+      outputSlug: 'detailed',
+      languageSlug: effectiveLanguage,
+      responseLength: 'detailed',
+      effectiveFluency,
+      engineOverrides,
+      tradition: astroTradition,
+    }),
+    resolveTurnVerificationModifier(astroTradition, engineOverrides),
+    resolvedHistory.length > 0
+      ? `THREAD CONTINUITY (Message #${resolvedHistory.length + 1}): Continue the live dialogue naturally from earlier turns without re-introducing yourself or saying hello.`
+      : '',
+  ].filter((s) => typeof s === 'string' && s.trim().length > 0);
+
+  const councilPolicy: OrchestrationPolicyProfile = {
+    pillar: 'council',
+    actorSlug: normalizedSlug,
+    actorDisplayName: guideCfg.meta?.displayName || normalizedSlug,
+    tradition: astroTradition,
+    constitutionPrompt: effectiveConstitution,
+    realismBaselinePrompt: '',
+    empathyGuardrailPrompt: DEFAULT_COMPANION_EMPATHY_FIRST_GUARDRAIL,
+    conversationalRulesPrompt: guideCfg.combined_rules_text || '',
+    verificationMode: astroTradition === 'western' ? 'council_western' : 'council_vedic',
+    methodologicalDirectives: councilDirectives,
+    specialistExpertise: guideCfg.meta?.displayName || normalizedSlug,
+    signatureMethodology: councilMethodProfile.signatureMethodology,
+    investigationStrategy: councilMethodProfile.investigationStrategyDefault,
+    refinementPhilosophy: councilMethodProfile.refinementPhilosophy,
+    astrologyEntryRule: 'contextual_invite',
+    astrologicalMemoryMode: 'shared',
+    advisoryMode: 'esoteric_guide',
+    executionMode: 'adaptive_multipass',
+    verifyContradictions: true,
+    temperature: 0.45,
+    coreIdentityCapsule: promptBodies[normalizedSlug] || '',
+    characterVoiceBlock: buildChatStyleInstruction(effectiveStyle, { isCouncil: true }),
+    chatStyle: effectiveStyle,
+    chartAccess: {
+      vedic: astroTradition === 'vedic',
+      western: astroTradition === 'western',
+      tarot: false,
+      numerology: false,
+      past_life: false,
+      council_notes: true,
+    },
+    preferredCallName: sim?.preferredCallName ?? null,
+    responseLength: 'detailed',
+    toneMode: 'friendly',
+    outputSlug: 'detailed',
+    languageSlug: effectiveLanguage,
+    turnCount: resolvedHistory.length,
+  };
+
+  const baseStageModels = runtime?.stageModels ?? {
+    framing: modelUsed,
+    investigation: modelUsed,
+    counter_analysis: modelUsed,
+    refine: modelUsed,
+    response_synthesis: modelUsed,
+    memory_extraction: modelUsed,
+  };
+  const studioStageModels = {
+    ...baseStageModels,
+    ...(guideModelOverride
+      ? {
+          investigation: guideModelOverride,
+          counter_analysis: guideModelOverride,
+          refine: guideModelOverride,
+          response_synthesis: guideModelOverride,
+        }
+      : {}),
+  };
+
+  const previewDirectivePrompt = [
+    councilPolicy.constitutionPrompt,
+    councilPolicy.empathyGuardrailPrompt,
+    councilPolicy.conversationalRulesPrompt,
+    councilPolicy.characterVoiceBlock,
+    councilDirectives.join('\n\n'),
+  ]
+    .filter(Boolean)
+    .join('\n\n---\n\n');
+  const previewTok = estimateTokensRough(previewDirectivePrompt);
+
+  const result: CompanionSandboxResult = {
+    companionSlug: `${COUNCIL_STUDIO_TARGET_PREFIX}${normalizedSlug}`,
+    companionName: guideCfg.meta?.displayName || normalizedSlug,
+    executionRuntime,
+    assembledSystemPrompt: previewDirectivePrompt,
+    chatStyle: effectiveStyle,
+    modelUsed,
+    invitedEsoteric: true,
+    verificationMode: councilPolicy.verificationMode,
+    appliedVerificationMode: councilPolicy.verificationMode,
+    temperatureUsed: 0.45,
+    verifiedUserPrompt: resolvedPrompt,
+    openrouterConfigured,
+    assemblyManifest: {
+      layersLoaded: ['layer1_council_constitution', 'layer5_methodological_directives'],
+      orderedSections: [
+        {
+          key: 'layer1_council_constitution',
+          label: 'Council Constitution & Rules',
+          estimatedTokens: estimateTokensRough(effectiveConstitution),
+          charCount: effectiveConstitution.length,
+          content: effectiveConstitution,
+        },
+        {
+          key: 'layer5_methodological_directives',
+          label: `${guideCfg.meta?.displayName || normalizedSlug} Directives`,
+          estimatedTokens: estimateTokensRough(councilDirectives.join('\n\n')),
+          charCount: councilDirectives.join('\n\n').length,
+          content: councilDirectives.join('\n\n'),
+        },
+      ],
+      nuancesTriggered: [],
+      dialoguesTriggered: [],
+      capsuleApplied: false,
+      capsuleTokens: 0,
+      chartInjected: hasChartData,
+      transitsInjected: Boolean(dailyTransitData.feedText),
+      analystNotesInjected: false,
+      tarotDrawn: false,
+      esotericRelevance: 'explicit_invite',
+      astrologyEntryRule: 'contextual_invite',
+      astrologyGateDecision: {
+        loaded: hasChartData,
+        reason: `Council (${guideCfg.meta?.displayName || normalizedSlug}) using ${councilMethodProfile.focusedLens} methodology.`,
+        hasAnyEsoteric: true,
+        hasProfileChart: hasChartData,
+        astrologyEntryRule: 'contextual_invite',
+        esotericRelevance: 'explicit_invite',
+      },
+      emotionalWeight: 'calm',
+      conversationIntent: 'esoteric_reading',
+      aiIdentityQuestion: false,
+      estimatedTokensBySection: { council_directives: previewTok },
+      totalEstimatedTokens: previewTok,
+      assembledPromptPreview: previewDirectivePrompt.slice(0, 600),
+      fullAssembledPrompt: previewDirectivePrompt,
+    },
+    tarotSpread: null,
+    orchestrationInspection: null,
+    tokenBreakdown: {
+      totalEstimatedTokens: previewTok,
+      capsuleEstimatedTokens: 0,
+      characterChars: previewDirectivePrompt.length,
+      sectionsCount: 2,
+    },
+  };
+
+  if (executionRuntime === 'orchestrated' && resolvedPrompt) {
+    if (params.runLiveModel && !openrouterConfigured) {
+      if (!params.gracefulMissingKey) {
+        throw new Error('OpenRouter API key is not configured yet for live test completions.');
+      }
+      result.liveModelError =
+        'OpenRouter API key is not configured in this environment. Ran deterministic O01–O10 dry-run investigation instead ($0 spend).';
+    }
+
+    const sandboxRepo =
+      sandboxCompiledChart && hasChartData && studioProfile
+        ? createInMemoryToolkitRepository([
+            {
+              userId: 'admin_sandbox_actor',
+              profile: {
+                id: studioProfile.id,
+                name: studioProfile.name,
+                short_name: studioProfile.short_name ?? null,
+                is_default: true,
+                birth_date: studioProfile.birth_date,
+                birth_time: studioProfile.birth_time,
+                birth_city: studioProfile.birth_city,
+                birth_state: null,
+                birth_country: studioProfile.birth_country,
+                latitude: studioProfile.latitude ?? null,
+                longitude: studioProfile.longitude ?? null,
+                timezone_offset: studioProfile.timezone_offset ?? null,
+                is_activated: true,
+                updated_at: '2026-01-01T00:00:00.000Z',
+                chart_json: sandboxCompiledChart as unknown as Record<string, unknown>,
+              },
+            },
+          ])
+        : null;
+
+    let capturedExpressPrompt = '';
+    const dryRunAdapter: OrchestrationLlmAdapter = {
+      async complete() {
+        return { text: '{}', tokensIn: 0, tokensOut: 0, finishReason: 'stop' };
+      },
+      async stream(streamInput) {
+        capturedExpressPrompt = streamInput.system;
+        const summary = '[Dry-run Council O01–O10 inspection complete — 0 LLM calls executed.]';
+        streamInput.onChunk(summary);
+        return { text: summary, tokensIn: 0, tokensOut: 0, finishReason: 'stop' };
+      },
+    };
+
+    const startedAt = Date.now();
+    const abortCtrl = new AbortController();
+    const orch = await executeO01O12Orchestration({
+      actorUserId: 'admin_sandbox_actor',
+      actorIsAdmin: true,
+      profile: studioProfile
+        ? {
+            id: studioProfile.id,
+            name: studioProfile.name,
+            short_name: studioProfile.short_name ?? null,
+            birth_date: studioProfile.birth_date,
+            birth_time: studioProfile.birth_time,
+            birth_city: studioProfile.birth_city,
+            birth_state: null,
+            birth_country: studioProfile.birth_country,
+            latitude: studioProfile.latitude ?? null,
+            longitude: studioProfile.longitude ?? null,
+            timezone_offset: studioProfile.timezone_offset ?? null,
+            chart_json: studioProfile.chart_json ?? null,
+            chart_text_context: studioProfile.chart_text_context ?? null,
+            life_context_json: studioProfile.life_context_json ?? null,
+            deep_profile_json: studioProfile.deep_profile_json ?? null,
+            updated_at: '2026-01-01T00:00:00.000Z',
+          }
+        : null,
+      userPrompt: resolvedPrompt,
+      historyMessages: resolvedHistory.slice(-12),
+      policy: councilPolicy,
+      stageModels: studioStageModels,
+      maxOutputTokens: Math.max(runtime?.tokenLimits.chat_detailed || 4800, 4800),
+      engineOverrides,
+      stage1Decision: resolvedDecision,
+      stage2Pkg,
+      legacyChartContextText: isWesternStyle
+        ? stage2Pkg?.renderedPromptContext ?? null
+        : emergencyVedicFallback,
+      gocharFeedText: dailyTransitData.feedText || null,
+      toolkitRepository: sandboxRepo,
+      llmAdapter: canRunLive ? createOpenRouterOrchestrationAdapter() : dryRunAdapter,
+      abortSignal: abortCtrl.signal,
+      onChunk: () => {
+        // Non-streaming JSON response returns fullText
+      },
+    });
+
+    const actualExpressPrompt = orch.expressSystemPrompt || capturedExpressPrompt;
+    if (actualExpressPrompt) {
+      const expressTokens = estimateTokensRough(actualExpressPrompt);
+      result.assembledSystemPrompt = actualExpressPrompt;
+      result.assemblyManifest = {
+        ...result.assemblyManifest,
+        fullAssembledPrompt: actualExpressPrompt,
+        totalEstimatedTokens: expressTokens,
+      };
+      result.tokenBreakdown = {
+        ...result.tokenBreakdown,
+        totalEstimatedTokens: expressTokens,
+        characterChars: actualExpressPrompt.length,
+      };
+    }
+
+    result.orchestrationInspection = buildOrchestrationInspectionFromResult({
+      orch,
+      tradition: astroTradition,
+      dryRun: !canRunLive,
+    });
+    result.latencyMs = Date.now() - startedAt;
+    if (canRunLive) {
+      result.replyText = orch.fullText;
+      result.parsedReply = parseCompanionReplyPreview(orch.fullText);
+      result.usage = {
+        promptTokens: orch.tokensIn,
+        completionTokens: orch.tokensOut,
+      };
+    }
+    return result;
+  }
+
+  // Prompt-only optional quick preview for Council
+  if (params.runLiveModel && resolvedPrompt) {
+    if (!openrouterConfigured) {
+      if (!params.gracefulMissingKey) {
+        throw new Error('OpenRouter API key is not configured yet for live test completions.');
+      }
+      result.liveModelError =
+        'OpenRouter API key is not configured in this environment. Council prompt preview assembled ($0 spend).';
+      return result;
+    }
+    const startedAt = Date.now();
+    const completion = await createOpenRouterCompletion({
+      model: modelUsed,
+      system: previewDirectivePrompt,
+      messages: [...resolvedHistory.slice(-12), { role: 'user', content: resolvedPrompt }],
+      maxTokens: 2200,
+      temperature: 0.45,
+    });
+    result.replyText = completion.text;
+    result.parsedReply = parseCompanionReplyPreview(completion.text);
+    result.latencyMs = Date.now() - startedAt;
+    result.usage = {
+      promptTokens: completion.tokensIn,
+      completionTokens: completion.tokensOut,
+    };
+  }
+
+  return result;
+}
+

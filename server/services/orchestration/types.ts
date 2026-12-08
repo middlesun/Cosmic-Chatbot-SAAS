@@ -493,6 +493,7 @@ export interface OrchestrationTelemetrySummary {
   // Phase 1 observable investigative coverage telemetry
   archetypeIds?: string[];
   temporalScope?: TemporalScopeKind;
+  temporalHorizon?: TemporalHorizonSpec | null;
   focusedLens?: string | null;
   decompositionSource?: 'llm_structured' | 'deterministic_fallback' | 'zero_tool';
   requiredChecks?: number;
@@ -595,4 +596,6 @@ export interface OrchestrationRunResult {
   tokensOut: number;
   aborted: boolean;
   leakIntercepted: boolean;
+  expressSystemPrompt?: string;
+  isrEvidenceBrief?: string;
 }

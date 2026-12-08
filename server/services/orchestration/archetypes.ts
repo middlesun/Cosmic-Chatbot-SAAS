@@ -833,7 +833,7 @@ export const INVESTIGATIVE_ARCHETYPES: readonly InvestigativeArchetypeSpec[] = [
     k08Domain: null,
     defaultHouses: [1, 10, 11],
     defaultDivisions: ['D9'],
-    keywords: /\b(?:when\s+(?:is|will|should|can|would)|best\s+(?:month|time|window|date|period|quarter|year)|good\s+time\s+(?:to|for)|right\s+time|next\s+(?:few\s+)?(?:month|week|year)|upcoming\s+(?:transit|dasha|month|year)|muhurta|auspicious|launch\s+date|in\s+20[2-3]\d|this\s+(?:month|quarter|year)|timing\s+window)\b/i,
+    keywords: /\b(?:when\s+(?:is|are|will|should|can|could|might|would|do)|best\s+(?:\w+\s+){0,3}(?:months?|times?|windows?|dates?|periods?|quarters?|years?)|good\s+times?\s+(?:to|for)|right\s+time|next\s+(?:few\s+)?(?:\d+\s+)?(?:months?|weeks?|quarters?|years?)|upcoming\s+(?:transit|dasha|months?|windows?|years?)|muhurta|auspicious|launch\s+date|in\s+20[2-3]\d|this\s+(?:month|quarter|year)|timing\s+windows?)\b/i,
     framingHeuristics: [
       'Always anchor timing in explicit bracketed date ranges from verified periods/windows, disclose ephemeris precision limits (e.g. if single-instant transit snapshot lacks velocities), and NEVER emit fabricated probability percentages.',
       'Collapse shared-lineage Vimshottari clocks via T06 LOMO/LOCO before describing concordance as "multiple confirmations."',
@@ -869,7 +869,7 @@ export const INVESTIGATIVE_ARCHETYPES: readonly InvestigativeArchetypeSpec[] = [
     k08Domain: null,
     defaultHouses: [1, 10, 11],
     defaultDivisions: ['D9'],
-    keywords: /\b(?:compare\s+(?:timing|window|month|quarter|year|dates)|(?:q[1-4]|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|20[2-3]\d|this\s+year|now)\s+(?:vs\.?|versus|or)\s+(?:q[1-4]|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|20[2-3]\d|next\s+year|later|wait)|now\s+or\s+(?:wait|later)|earlier\s+or\s+later)\b/i,
+    keywords: /\b(?:compare\s+(?:timing|windows?|months?|quarters?|years?|dates)|compare\b[^.?!]{0,80}\b(?:timing|windows?)|(?:(?:q[1-4]|early|mid|late|first\s+half|second\s+half|h[12]|jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+(?:of\s+)?20[2-3]\d|q[1-4]|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|20[2-3]\d|this\s+year|now)\s+(?:vs\.?|versus|or)\s+(?:(?:early|mid|late|first\s+half|second\s+half|q[1-4]|h[12])\s+)?(?:20[2-3]\d|q[1-4]|jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?|next\s+year|later|wait)|now\s+or\s+(?:wait|later)|earlier\s+or\s+later)\b/i,
     framingHeuristics: [
       'Compare windows via Pareto trade-offs (support vs. constraint, intensity vs. stability) rather than collapsing windows into arbitrary percentage scores.',
       'Keep practical deadline/safety needs strictly separate from astrological preference (K08-L16).',
@@ -1040,12 +1040,12 @@ export function extractMentionedDivisions(text: string): string[] {
     const code = m[1].toUpperCase();
     if (VALID_DIVISIONS.has(code)) found.add(code);
   }
-  if (/\bnavams?ha\b/i.test(text)) found.add('D9');
-  if (/\bdash?ams?ha\b/i.test(text)) found.add('D10');
-  if (/\bsaptams?ha\b/i.test(text)) found.add('D7');
-  if (/\bchaturthams?ha\b/i.test(text)) found.add('D4');
-  if (/\bsiddhams?ha\b/i.test(text)) found.add('D24');
-  if (/\bvims?hams?ha\b/i.test(text)) found.add('D20');
+  if (/\bnavamsh?a\b/i.test(text)) found.add('D9');
+  if (/\bdash?amsh?a\b/i.test(text)) found.add('D10');
+  if (/\bsaptamsh?a\b/i.test(text)) found.add('D7');
+  if (/\bchaturthamsh?a\b/i.test(text)) found.add('D4');
+  if (/\bsiddhamsh?a\b/i.test(text)) found.add('D24');
+  if (/\bvimsh?amsh?a\b/i.test(text)) found.add('D20');
   if (/\bhora\b/i.test(text)) found.add('D2');
   return Array.from(found).slice(0, 4);
 }
@@ -1066,7 +1066,7 @@ export function extractTemporalScopeAndHorizon(
 
   // Explicit comparison between timing windows
   if (
-    /\b(?:compare\s+(?:timing|window|month|quarter|year|dates)|now\s+or\s+(?:wait|later)|earlier\s+or\s+later|(?:q[1-4]|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|20[2-3]\d|this\s+year|now)\s+(?:vs\.?|versus|or)\s+(?:q[1-4]|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|20[2-3]\d|next\s+year|later|wait))\b/i.test(
+    /\b(?:compare\s+(?:timing|windows?|months?|quarters?|years?|dates)|compare\b[^.?!]{0,80}\b(?:timing|windows?)|now\s+or\s+(?:wait|later)|earlier\s+or\s+later|(?:(?:q[1-4]|early|mid|late|first\s+half|second\s+half|h[12]|jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+(?:of\s+)?20[2-3]\d|q[1-4]|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|20[2-3]\d|this\s+year|now)\s+(?:vs\.?|versus|or)\s+(?:(?:early|mid|late|first\s+half|second\s+half|q[1-4]|h[12])\s+)?(?:20[2-3]\d|q[1-4]|jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?|next\s+year|later|wait))\b/i.test(
       q
     ) ||
     futureYears.length >= 2
@@ -1114,20 +1114,46 @@ export function extractTemporalScopeAndHorizon(
 
   // Forward window search
   if (
-    /\b(?:when\s+(?:will|should|can|is|could|might|do)|best\s+(?:month|time|window|date|period|quarter|year)|good\s+time|right\s+time|timing\s+window|muhurta|auspicious|next\s+month|next\s+(?:few|3|6|12)\s+months|next\s+year|upcoming\s+(?:month|window|year))\b/i.test(
+    /\b(?:when\s+(?:will|should|can|is|are|could|might|do|would)|best\s+(?:\w+\s+){0,3}(?:months?|times?|windows?|dates?|periods?|quarters?|years?)|good\s+times?|right\s+time|timing\s+windows?|muhurta|auspicious|next\s+(?:month|week|quarter|year)|next\s+(?:few|\d+|two|three|four|five|six|twelve)\s+(?:months?|weeks?|quarters?|years?)|upcoming\s+(?:months?|windows?|years?))\b/i.test(
       q
     ) ||
     futureYears.length > 0
   ) {
     const startIso = futureYears[0] && futureYears[0] > refYear ? `${futureYears[0]}-01-01` : referenceDateIso;
-    const endYear = futureYears[futureYears.length - 1] ?? (/\bnext\s+month\b/i.test(q) ? refYear : refYear + 1);
+    const wordToNum: Record<string, number> = {
+      few: 3,
+      two: 2,
+      three: 3,
+      four: 4,
+      five: 5,
+      six: 6,
+      twelve: 12,
+    };
+    const nextYearsMatch = q.match(/\bnext\s+(\d+|two|three|four|five)\s+years?\b/i);
+    const nextMonthsMatch = q.match(/\bnext\s+(\d+|few|two|three|six|twelve)\s+months?\b/i);
+    const explicitYearsSpan = nextYearsMatch
+      ? Math.max(1, Math.min(5, Number(nextYearsMatch[1]) || wordToNum[nextYearsMatch[1].toLowerCase()] || 1))
+      : null;
+    const explicitMonthsSpan = nextMonthsMatch
+      ? Math.max(1, Math.min(24, Number(nextMonthsMatch[1]) || wordToNum[nextMonthsMatch[1].toLowerCase()] || 3))
+      : null;
+
+    const endYear =
+      futureYears[futureYears.length - 1] ??
+      (explicitYearsSpan
+        ? refYear + explicitYearsSpan
+        : /\bnext\s+month\b/i.test(q)
+        ? refYear
+        : refYear + 1);
     const endIso =
-      /\bnext\s+month\b/i.test(q) && futureYears.length === 0
+      futureYears.length > 0
+        ? `${Math.max(endYear, refYear + 1)}-12-31`
+        : explicitYearsSpan !== null
+        ? addDaysIso(referenceDateIso, explicitYearsSpan * 365)
+        : explicitMonthsSpan !== null
+        ? addDaysIso(referenceDateIso, Math.round(explicitMonthsSpan * 30.5) + 5)
+        : /\bnext\s+month\b/i.test(q)
         ? addDaysIso(referenceDateIso, 60)
-        : /\b(?:3|three)\s+months\b/i.test(q)
-        ? addDaysIso(referenceDateIso, 95)
-        : /\b(?:6|six)\s+months\b/i.test(q)
-        ? addDaysIso(referenceDateIso, 185)
         : `${Math.max(endYear, refYear + 1)}-12-31`;
     return {
       scope: 'forward_window_search',

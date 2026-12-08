@@ -30,6 +30,7 @@ import {
   isMissing022ColumnError,
   readCompanionV2Overlay,
   sanitizeCompanionTemperature,
+  sanitizeFormulaCartridgeSlugs,
   saveCompanionV2OverlayEntry,
   upsertAdminCompanion,
   type AdminCompanionMutationResult,
@@ -47,6 +48,11 @@ import {
   type CompanionStudioSimulationConfig,
   type ReferrableCompanionSummary,
 } from './companionEngine';
+import {
+  COUNCIL_STUDIO_TARGET_PREFIX,
+  parseCouncilStudioSlug,
+  runCouncilStudioSandboxTurn,
+} from './geminiOrchestrator';
 import {
   createOpenRouterCompletion,
   getUtilityModelAsync,
@@ -449,10 +455,7 @@ function sanitizeDraftPayload(
     next.chart_access = input.chart_access;
   }
   if (Array.isArray(input.formula_cartridge_slugs)) {
-    next.formula_cartridge_slugs = input.formula_cartridge_slugs
-      .map((s) => String(s || '').trim().toLowerCase().slice(0, 80))
-      .filter(Boolean)
-      .slice(0, 32);
+    next.formula_cartridge_slugs = sanitizeFormulaCartridgeSlugs(input.formula_cartridge_slugs);
   }
   if (input.max_output_tokens === null || typeof input.max_output_tokens === 'number') {
     next.max_output_tokens =
@@ -2149,26 +2152,44 @@ export async function executeAdminCompanionTestTurn(
     return { ok: false, status: 400, error: 'Provide at least one user message to test.' };
   }
 
-  const primaryResolved = await resolveCompanionPresetForTesting({
-    slug: input.slug,
-    targetStage: input.targetStage === 'published' ? 'published' : 'draft',
-    draftOverride: input.draftOverride || null,
-  });
-  if (!primaryResolved) {
+  const primaryCouncilSlug = parseCouncilStudioSlug(input.slug);
+  if (
+    input.slug.trim().toLowerCase().startsWith(COUNCIL_STUDIO_TARGET_PREFIX) &&
+    !primaryCouncilSlug
+  ) {
+    return {
+      ok: false,
+      status: 400,
+      error: `Invalid Council target slug "${input.slug}".`,
+    };
+  }
+
+  const primaryResolved = primaryCouncilSlug
+    ? null
+    : await resolveCompanionPresetForTesting({
+        slug: input.slug,
+        targetStage: input.targetStage === 'published' ? 'published' : 'draft',
+        draftOverride: input.draftOverride || null,
+      });
+  if (!primaryCouncilSlug && !primaryResolved) {
     return { ok: false, status: 404, error: `Companion "${input.slug}" not found.` };
   }
 
+  let comparisonCouncilSlug: ReturnType<typeof parseCouncilStudioSlug> = null;
   let comparisonResolved: Awaited<ReturnType<typeof resolveCompanionPresetForTesting>> = null;
   if (input.compareWithStageOrSlug) {
     if (typeof input.compareWithStageOrSlug === 'string') {
       const targetStr = input.compareWithStageOrSlug.trim();
-      if (targetStr === 'draft' || targetStr === 'published') {
+      const parsedCmpCouncil = parseCouncilStudioSlug(targetStr);
+      if (parsedCmpCouncil) {
+        comparisonCouncilSlug = parsedCmpCouncil;
+      } else if ((targetStr === 'draft' || targetStr === 'published') && !primaryCouncilSlug) {
         comparisonResolved = await resolveCompanionPresetForTesting({
           slug: input.slug,
           targetStage: targetStr,
           draftOverride: targetStr === 'draft' ? input.draftOverride || null : null,
         });
-      } else if (targetStr) {
+      } else if (targetStr && !targetStr.toLowerCase().startsWith(COUNCIL_STUDIO_TARGET_PREFIX)) {
         comparisonResolved = await resolveCompanionPresetForTesting({
           slug: targetStr,
           targetStage: 'published',
@@ -2176,12 +2197,17 @@ export async function executeAdminCompanionTestTurn(
       }
     } else if (typeof input.compareWithStageOrSlug === 'object') {
       const cmpSlug = String(input.compareWithStageOrSlug.slug || input.slug).trim();
-      const cmpStage =
-        input.compareWithStageOrSlug.targetStage === 'draft' ? 'draft' : 'published';
-      comparisonResolved = await resolveCompanionPresetForTesting({
-        slug: cmpSlug,
-        targetStage: cmpStage,
-      });
+      const parsedCmpCouncil = parseCouncilStudioSlug(cmpSlug);
+      if (parsedCmpCouncil) {
+        comparisonCouncilSlug = parsedCmpCouncil;
+      } else {
+        const cmpStage =
+          input.compareWithStageOrSlug.targetStage === 'draft' ? 'draft' : 'published';
+        comparisonResolved = await resolveCompanionPresetForTesting({
+          slug: cmpSlug,
+          targetStage: cmpStage,
+        });
+      }
     }
   }
 
@@ -2199,16 +2225,34 @@ export async function executeAdminCompanionTestTurn(
     input.executionRuntime === 'prompt_only' ? 'prompt_only' : 'orchestrated';
 
   const [primaryResult, comparisonResult] = await Promise.all([
-    runCompanionStudioTestTurn({
-      preset: primaryResolved.preset,
-      messages: cleanedMessages,
-      simulation: input.simulation,
-      referrableCompanions,
-      runLiveModel,
-      executionRuntime,
-      gracefulMissingKey: true,
-    }),
-    comparisonResolved
+    primaryCouncilSlug
+      ? runCouncilStudioSandboxTurn({
+          guideSlug: primaryCouncilSlug,
+          messages: cleanedMessages,
+          simulation: input.simulation,
+          runLiveModel,
+          executionRuntime,
+          gracefulMissingKey: true,
+        })
+      : runCompanionStudioTestTurn({
+          preset: primaryResolved!.preset,
+          messages: cleanedMessages,
+          simulation: input.simulation,
+          referrableCompanions,
+          runLiveModel,
+          executionRuntime,
+          gracefulMissingKey: true,
+        }),
+    comparisonCouncilSlug
+      ? runCouncilStudioSandboxTurn({
+          guideSlug: comparisonCouncilSlug,
+          messages: cleanedMessages,
+          simulation: input.simulation,
+          runLiveModel,
+          executionRuntime,
+          gracefulMissingKey: true,
+        })
+      : comparisonResolved
       ? runCompanionStudioTestTurn({
           preset: comparisonResolved.preset,
           messages: cleanedMessages,
@@ -2224,13 +2268,13 @@ export async function executeAdminCompanionTestTurn(
   return {
     ok: true,
     zeroDbSideEffects: true,
-    primaryStage: primaryResolved.resolvedStage,
-    primaryHasStagedDraft: primaryResolved.hasStagedDraft,
+    primaryStage: primaryCouncilSlug ? 'published' : primaryResolved!.resolvedStage,
+    primaryHasStagedDraft: primaryCouncilSlug ? false : primaryResolved!.hasStagedDraft,
     primary: primaryResult,
     comparison:
-      comparisonResolved && comparisonResult
+      (comparisonCouncilSlug || comparisonResolved) && comparisonResult
         ? {
-            stage: comparisonResolved.resolvedStage,
+            stage: comparisonCouncilSlug ? 'published' : comparisonResolved!.resolvedStage,
             result: comparisonResult,
           }
         : null,

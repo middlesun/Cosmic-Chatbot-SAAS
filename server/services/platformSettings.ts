@@ -463,6 +463,7 @@ export const DEFAULT_CHATBOT_CONFIG: ChatbotConfig = {
   chat_numeric_font: 'dm_sans',
   expert_order: [
     DEFAULT_COUNCIL_EXPERT_SLUG,
+    'parashari',
     'kp_precision',
     'jaimini',
     'western_astrologer',
@@ -1161,6 +1162,7 @@ export function buildDefaultModularRulesForGuide(
   ];
   if (
     slug === DEFAULT_COUNCIL_EXPERT_SLUG ||
+    slug === 'parashari' ||
     slug === 'kp_precision' ||
     slug === 'jaimini' ||
     slug === 'western_astrologer' ||

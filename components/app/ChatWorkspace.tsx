@@ -189,6 +189,7 @@ function enrichConversationWithLocalMeta(conv: ConversationRecord): Conversation
 
 const COUNCIL_EXPERT_FALLBACK_NAMES: Record<string, string> = {
   [DEFAULT_COUNCIL_EXPERT_SLUG]: 'Vedic Astrologer',
+  parashari: 'Parashari Jyotish',
   kp_precision: 'KP Astrology',
   jaimini: 'Jaimini Jyotish',
   western_astrologer: 'Western Astrologer',
@@ -1343,6 +1344,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
         setAstrologyMode('western');
       } else if (
         normalizedSeed === DEFAULT_COUNCIL_EXPERT_SLUG ||
+        normalizedSeed === 'parashari' ||
         normalizedSeed === 'kp_precision' ||
         normalizedSeed === 'jaimini'
       ) {
@@ -1474,13 +1476,14 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
         ? expertSlug === 'modern_astrologer' || expertSlug === 'hellenistic_astrologer'
           ? expertSlug
           : 'western_astrologer'
-        : expertSlug === 'kp_precision' || expertSlug === 'jaimini'
+        : expertSlug === 'parashari' || expertSlug === 'kp_precision' || expertSlug === 'jaimini'
         ? expertSlug
         : DEFAULT_COUNCIL_EXPERT_SLUG;
     const nextLabel = resolveCouncilDisplayName(nextExpert, catalog);
     if (
       astrologyMode === 'western' &&
       (normalizeCouncilSlug(expertSlug) === DEFAULT_COUNCIL_EXPERT_SLUG ||
+        expertSlug === 'parashari' ||
         expertSlug === 'kp_precision' ||
         expertSlug === 'jaimini')
     ) {
@@ -1501,6 +1504,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
         !t.customLabel &&
         (t.label === 'Council' ||
           t.label === 'Vedic Astrologer' ||
+          t.label === 'Parashari Jyotish' ||
           t.label === 'Western Astrologer' ||
           t.label === 'KP Astrology' ||
           t.label === 'Jaimini Jyotish')
@@ -1519,7 +1523,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
           ? expertSlug === 'modern_astrologer' || expertSlug === 'hellenistic_astrologer'
             ? expertSlug
             : 'western_astrologer'
-          : expertSlug === 'kp_precision' || expertSlug === 'jaimini'
+          : expertSlug === 'parashari' || expertSlug === 'kp_precision' || expertSlug === 'jaimini'
           ? expertSlug
           : DEFAULT_COUNCIL_EXPERT_SLUG;
       if (nextMode === 'western') {
@@ -1527,7 +1531,11 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
           setExpertSlug('western_astrologer');
         }
       } else {
-        if (expertSlug !== 'kp_precision' && expertSlug !== 'jaimini') {
+        if (
+          expertSlug !== 'parashari' &&
+          expertSlug !== 'kp_precision' &&
+          expertSlug !== 'jaimini'
+        ) {
           setExpertSlug(DEFAULT_COUNCIL_EXPERT_SLUG);
         }
       }
@@ -1885,6 +1893,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
       setAstrologyMode('western');
     } else if (
       normalizedGuideSlug === DEFAULT_COUNCIL_EXPERT_SLUG ||
+      normalizedGuideSlug === 'parashari' ||
       normalizedGuideSlug === 'kp_precision' ||
       normalizedGuideSlug === 'jaimini'
     ) {
@@ -5518,6 +5527,8 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
                   ? 'Tarot'
                   : expertSlug === 'numerologist'
                   ? 'Numerology'
+                  : expertSlug === 'parashari'
+                  ? 'Parashari'
                   : expertSlug === 'kp_precision'
                   ? 'KP Astrology'
                   : expertSlug === 'jaimini'
@@ -5927,6 +5938,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
                   setAstrologyMode('western');
                 } else if (
                   normalizedNext === DEFAULT_COUNCIL_EXPERT_SLUG ||
+                  normalizedNext === 'parashari' ||
                   normalizedNext === 'kp_precision' ||
                   normalizedNext === 'jaimini'
                 ) {

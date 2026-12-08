@@ -49,6 +49,12 @@ export const PREVIEW_CHAT_CATALOG: ChatCatalog = {
       subtitle: 'Complete Jyotish synthesis across Parashari, KP Sub-Lords, Jaimini, Nadi & Vargas.',
     },
     {
+      slug: 'parashari',
+      category: 'expert',
+      displayName: 'Parashari Jyotish',
+      subtitle: 'Classical BPHS Rashi, Vargas (D1–D60), Yogas, Shadbala, Ashtakavarga & Vimshottari Dasha.',
+    },
+    {
       slug: 'kp_precision',
       category: 'expert',
       displayName: 'KP Astrology',

@@ -283,6 +283,7 @@ function buildPresetLookupBySlug(
 
 const COUNCIL_EXPERT_FALLBACK_NAMES: Record<string, string> = {
   [DEFAULT_COUNCIL_EXPERT_SLUG]: 'Vedic Astrologer',
+  parashari: 'Parashari Jyotish',
   kp_precision: 'KP Astrology',
   jaimini: 'Jaimini Jyotish',
   western_astrologer: 'Western Astrologer',

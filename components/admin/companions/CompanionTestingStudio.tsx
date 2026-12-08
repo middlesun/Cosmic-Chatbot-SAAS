@@ -62,6 +62,17 @@ interface CompanionAssemblyManifest {
   fullAssembledPrompt?: string;
 }
 
+interface OrchestrationStageTelemetryItem {
+  stageKey: string;
+  label: string;
+  status: string;
+  latencyMs: number;
+  tokensIn: number;
+  tokensOut: number;
+  modelUsed: string | null;
+  notes?: string;
+}
+
 interface OrchestrationInspectionPayload {
   runtimeMode: 'orchestrated' | 'prompt_only';
   dryRun: boolean;
@@ -72,6 +83,22 @@ interface OrchestrationInspectionPayload {
   focusedLens: string | null;
   archetypeIds: string[];
   temporalScope: string;
+  temporalHorizon?: {
+    scope?: string;
+    startDateIso: string;
+    endDateIso: string;
+    comparisonLabels?: string[];
+    retrospectiveDateIso?: string | null;
+    horizonMonths?: number;
+    anchorYear?: number | null;
+    reason?: string;
+  } | null;
+  temporalFindings?: Array<{
+    findingId: string;
+    summary: string;
+    sourceToolId: string;
+    confidence: number;
+  }>;
   decompositionSource: string;
   toolsInvoked: Array<{
     toolId: string;
@@ -92,6 +119,7 @@ interface OrchestrationInspectionPayload {
   }>;
   coverageRatio: number;
   evidenceLimitations: string[];
+  isrEvidenceBrief?: string;
   k10Verdicts: Array<{
     propositionId: string;
     title: string;
@@ -106,6 +134,7 @@ interface OrchestrationInspectionPayload {
     displayLabel: string;
     kind: string;
   }>;
+  stageTelemetry?: OrchestrationStageTelemetryItem[];
   estimatedCostUsd: number;
   totalLatencyMs: number;
   totalTokensIn: number;
@@ -173,6 +202,56 @@ interface CompanionTestingStudioProps {
   getAccessToken: () => Promise<string | null>;
 }
 
+const COUNCIL_STUDIO_OPTIONS: Array<{
+  value: string;
+  label: string;
+  shortName: string;
+  tradition: 'vedic' | 'western' | 'learn';
+}> = [
+  {
+    value: 'council:vedic_astrologer',
+    label: 'Council · Vedic Astrologer (Flagship Adaptive)',
+    shortName: 'Vedic Astrologer',
+    tradition: 'vedic',
+  },
+  {
+    value: 'council:parashari',
+    label: 'Council · Parashari Jyotish (Focused Lens)',
+    shortName: 'Parashari Jyotish',
+    tradition: 'vedic',
+  },
+  {
+    value: 'council:kp_precision',
+    label: 'Council · KP Astrology (Cuspal Sub-Lords)',
+    shortName: 'KP Astrology',
+    tradition: 'vedic',
+  },
+  {
+    value: 'council:jaimini',
+    label: 'Council · Jaimini Jyotish (Karakas & Arudhas)',
+    shortName: 'Jaimini Jyotish',
+    tradition: 'vedic',
+  },
+  {
+    value: 'council:western_astrologer',
+    label: 'Council · Western Astrologer (Tropical)',
+    shortName: 'Western Astrologer',
+    tradition: 'western',
+  },
+  {
+    value: 'council:hellenistic_astrologer',
+    label: 'Council · Hellenistic Astrologer (Traditional)',
+    shortName: 'Hellenistic Astrologer',
+    tradition: 'western',
+  },
+  {
+    value: 'council:learn_astrology',
+    label: 'Council · Learn Astrology (Pedagogical)',
+    shortName: 'Learn Astrology',
+    tradition: 'learn',
+  },
+];
+
 const SCENARIO_PRESETS: Array<{ label: string; prompt: string; cue?: CompanionChatCue }> = [
   {
     label: 'Exhausted workday',
@@ -183,8 +262,12 @@ const SCENARIO_PRESETS: Array<{ label: string; prompt: string; cue?: CompanionCh
     prompt: 'Be honest with me for a second — are you an AI or a real human?',
   },
   {
-    label: 'Astrology career timing',
-    prompt: 'Is Saturn affecting my career right now, or is it just stress?',
+    label: 'Career timing window',
+    prompt: 'When does my career momentum realistically pick up over the next two years?',
+  },
+  {
+    label: 'Marriage promise',
+    prompt: 'What does my chart honestly show about long-term marriage stability and timing?',
   },
   {
     label: 'Just listen / vent',
@@ -272,6 +355,9 @@ const CompanionTestingStudio: React.FC<CompanionTestingStudioProps> = ({
   const [inspectedSide, setInspectedSide] = useState<'primary' | 'comparison'>('primary');
   const [expandedLayers, setExpandedLayers] = useState<Record<string, boolean>>({});
   const [copiedPrompt, setCopiedPrompt] = useState<boolean>(false);
+  const [copiedBrief, setCopiedBrief] = useState<boolean>(false);
+  const [showExpressPrompt, setShowExpressPrompt] = useState<boolean>(false);
+  const [showIsrBrief, setShowIsrBrief] = useState<boolean>(false);
 
   useEffect(() => {
     if (initialSlug) {
@@ -279,19 +365,30 @@ const CompanionTestingStudio: React.FC<CompanionTestingStudioProps> = ({
     }
   }, [initialSlug]);
 
+  const isCouncilTarget = primarySlug.startsWith('council:');
+  const councilMeta = useMemo(
+    () => COUNCIL_STUDIO_OPTIONS.find((c) => c.value === primarySlug) || null,
+    [primarySlug]
+  );
+
   const primaryRosterMeta = useMemo(
-    () => companions.find((c) => c.slug === primarySlug) || null,
-    [companions, primarySlug]
+    () => (isCouncilTarget ? null : companions.find((c) => c.slug === primarySlug) || null),
+    [companions, isCouncilTarget, primarySlug]
   );
 
   const canAttachEditorDraft = Boolean(
-    activeEditorDraft &&
+    !isCouncilTarget &&
+      activeEditorDraft &&
       activeEditorDraft.id !== '__new__' &&
       activeEditorDraft.slug === primarySlug
   );
 
   const companionSelectOptions = useMemo(
     () => [
+      ...COUNCIL_STUDIO_OPTIONS.map((c) => ({
+        value: c.value,
+        label: c.label,
+      })),
       ...orderedCompanions.map((c) => ({
         value: c.slug,
         label: `${c.name} — ${c.primary_expertise}${!c.is_active ? ' (Hidden)' : ''}${c.has_unpublished_draft ? ' (Draft)' : ''}`,
@@ -443,6 +540,16 @@ const CompanionTestingStudio: React.FC<CompanionTestingStudioProps> = ({
     }
   };
 
+  const handleCopyBrief = async (text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedBrief(true);
+      window.setTimeout(() => setCopiedBrief(false), 1800);
+    } catch {
+      // Clipboard fallback ignored
+    }
+  };
+
   const renderReplyContent = (result: SandboxResult, meta?: AdminCompanionRosterSummary | null) => {
     if (result.liveModelError) {
       return (
@@ -563,15 +670,23 @@ const CompanionTestingStudio: React.FC<CompanionTestingStudioProps> = ({
         <div className="space-y-3">
           <div className="space-y-1.5">
             <label className="block text-[11px] font-medium text-[#5C5449]">
-              Primary Companion
+              Primary Guide or Companion
             </label>
             <CustomSelect
               value={primarySlug}
               onChange={(val) => {
                 setPrimarySlug(val);
+                const councilChoice = COUNCIL_STUDIO_OPTIONS.find((c) => c.value === val);
+                if (councilChoice?.tradition === 'western') {
+                  setSampleChartKey('maya_western');
+                  setHasBirthChart(true);
+                } else if (councilChoice?.tradition === 'vedic') {
+                  setSampleChartKey('aarav_vedic');
+                  setHasBirthChart(true);
+                }
                 handleResetSession();
               }}
-              ariaLabel="Select companion to test"
+              ariaLabel="Select guide or companion to test"
               surface="elevated"
               size="sm"
               className="w-full"
@@ -579,7 +694,7 @@ const CompanionTestingStudio: React.FC<CompanionTestingStudioProps> = ({
             />
           </div>
 
-          {primarySlug !== ASTRA_MOON_BENCHMARK_SLUG && (
+          {primarySlug !== ASTRA_MOON_BENCHMARK_SLUG && !isCouncilTarget && (
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="inline-flex items-center gap-1 rounded-xl bg-[#F1ECE3] p-1">
                 <button
@@ -944,7 +1059,7 @@ const CompanionTestingStudio: React.FC<CompanionTestingStudioProps> = ({
           <div className="px-5 py-3.5 border-b border-[#3D3830]/10 bg-[#FAF7F2]/75 flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2.5 min-w-0">
               <CompanionAvatar
-                name={primaryRosterMeta?.name || 'Astra Moon'}
+                name={councilMeta?.shortName || primaryRosterMeta?.name || 'Astra Moon'}
                 avatarUrl={primaryRosterMeta?.avatar_url}
                 palette={primaryRosterMeta?.monogram_palette}
                 size="sm"
@@ -954,10 +1069,14 @@ const CompanionTestingStudio: React.FC<CompanionTestingStudioProps> = ({
                 <p className="text-sm font-semibold text-[#3D3830] truncate">
                   {primarySlug === ASTRA_MOON_BENCHMARK_SLUG
                     ? 'Astra Moon (Benchmark)'
-                    : primaryRosterMeta?.name || primarySlug}
+                    : councilMeta?.shortName || primaryRosterMeta?.name || primarySlug}
                 </p>
                 <p className="text-[11px] text-[#8B8275] truncate">
-                  {targetStage === 'draft' ? 'Draft stage' : 'Published stage'}
+                  {isCouncilTarget
+                    ? 'Council Production Runtime'
+                    : targetStage === 'draft'
+                    ? 'Draft stage'
+                    : 'Published stage'}
                   {' · '}
                   {hasBirthChart ? `Chart attached (${sampleChartKey === 'maya_western' ? 'Western' : 'Vedic'})` : 'Chartless user'}
                   {compareMode !== 'off' ? ' · Side-by-side active' : ''}
@@ -1232,6 +1351,45 @@ const CompanionTestingStudio: React.FC<CompanionTestingStudioProps> = ({
                     </div>
                   )}
 
+                  {/* Temporal Scope, Horizon & Retrieved Timing Evidence */}
+                  <div className="space-y-1 border-t border-[#3D3830]/10 pt-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[10px] font-medium text-[#8B8275] uppercase tracking-wider">
+                        Temporal Scope &amp; Evidence
+                      </span>
+                      <span className="font-mono tabular-nums text-[10px] text-[#3D3830]">
+                        {inspectedResult.orchestrationInspection.temporalScope}
+                      </span>
+                    </div>
+                    {inspectedResult.orchestrationInspection.temporalHorizon && (
+                      <div className="font-mono tabular-nums text-[10px] text-[#5C5449]">
+                        {inspectedResult.orchestrationInspection.temporalHorizon.startDateIso} →{' '}
+                        {inspectedResult.orchestrationInspection.temporalHorizon.endDateIso}
+                        {typeof inspectedResult.orchestrationInspection.temporalHorizon.horizonMonths === 'number'
+                          ? ` (${inspectedResult.orchestrationInspection.temporalHorizon.horizonMonths}m)`
+                          : ''}
+                        {inspectedResult.orchestrationInspection.temporalHorizon.comparisonLabels &&
+                        inspectedResult.orchestrationInspection.temporalHorizon.comparisonLabels.length > 0
+                          ? ` · ${inspectedResult.orchestrationInspection.temporalHorizon.comparisonLabels.join(' vs ')}`
+                          : ''}
+                      </div>
+                    )}
+                    {inspectedResult.orchestrationInspection.temporalFindings &&
+                      inspectedResult.orchestrationInspection.temporalFindings.length > 0 && (
+                        <ul className="space-y-1 max-h-28 overflow-y-auto pr-1 pt-0.5">
+                          {inspectedResult.orchestrationInspection.temporalFindings.map((tf) => (
+                            <li
+                              key={tf.findingId}
+                              className="text-[10px] text-[#5C5449] leading-snug"
+                            >
+                              <span className="font-mono text-[#3D3830]">{tf.sourceToolId}: </span>
+                              {tf.summary}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                  </div>
+
                   {inspectedResult.orchestrationInspection.toolsInvoked.length > 0 && (
                     <div className="space-y-1 border-t border-[#3D3830]/10 pt-2">
                       <div className="text-[10px] font-medium text-[#8B8275] uppercase tracking-wider">
@@ -1247,7 +1405,7 @@ const CompanionTestingStudio: React.FC<CompanionTestingStudioProps> = ({
                               {t.toolId} ({t.depth})
                             </span>
                             <span className="shrink-0 text-[#5C5449]">
-                              {t.status} · +{t.findingsAdded}
+                              {t.status} · +{t.findingsAdded} · {t.cacheTier}
                             </span>
                           </li>
                         ))}
@@ -1306,14 +1464,23 @@ const CompanionTestingStudio: React.FC<CompanionTestingStudioProps> = ({
                     </div>
                   )}
 
+                  {/* Grounded Citations */}
                   {inspectedResult.orchestrationInspection.citations.length > 0 && (
-                    <div className="border-t border-[#3D3830]/10 pt-2 text-[10px] text-[#5C5449]">
-                      <span className="text-[#8B8275]">Grounded EntityRefs: </span>
-                      <span className="font-mono text-[#3D3830]">
-                        {inspectedResult.orchestrationInspection.citations
-                          .map((c) => c.uri)
-                          .join(', ')}
-                      </span>
+                    <div className="border-t border-[#3D3830]/10 pt-2 space-y-1">
+                      <div className="text-[10px] font-medium text-[#8B8275] uppercase tracking-wider">
+                        Grounded Citations ({inspectedResult.orchestrationInspection.citations.length})
+                      </div>
+                      <ul className="space-y-0.5 max-h-24 overflow-y-auto pr-1">
+                        {inspectedResult.orchestrationInspection.citations.map((c) => (
+                          <li
+                            key={c.uri}
+                            className="flex items-center justify-between gap-2 text-[10px] text-[#3D3830]"
+                          >
+                            <span className="truncate">{c.displayLabel}</span>
+                            <span className="font-mono text-[#8B8275] shrink-0">{c.uri}</span>
+                          </li>
+                        ))}
+                      </ul>
                     </div>
                   )}
 
@@ -1323,7 +1490,7 @@ const CompanionTestingStudio: React.FC<CompanionTestingStudioProps> = ({
                         Evidence Limitations
                       </div>
                       {inspectedResult.orchestrationInspection.evidenceLimitations
-                        .slice(0, 3)
+                        .slice(0, 4)
                         .map((lim, idx) => (
                           <p key={idx} className="text-[10px] text-[#7A3E36] leading-snug">
                             {lim}
@@ -1331,6 +1498,128 @@ const CompanionTestingStudio: React.FC<CompanionTestingStudioProps> = ({
                         ))}
                     </div>
                   )}
+
+                  {/* Verified ISR Brief & Exact EXPRESS System Prompt */}
+                  <div className="border-t border-[#3D3830]/10 pt-2 space-y-2">
+                    {inspectedResult.orchestrationInspection.isrEvidenceBrief && (
+                      <div className="space-y-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setShowIsrBrief((v) => !v)}
+                            className="text-[11px] font-medium text-[#3D3830] hover:underline cursor-pointer"
+                          >
+                            {showIsrBrief
+                              ? 'Hide Verified Evidence Brief'
+                              : 'View Verified Evidence Brief'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void handleCopyBrief(
+                                inspectedResult.orchestrationInspection?.isrEvidenceBrief || ''
+                              )
+                            }
+                            className="inline-flex items-center gap-1 text-[10px] text-[#5C5449] hover:text-[#3D3830] cursor-pointer"
+                          >
+                            {copiedBrief ? (
+                              <>
+                                <Check className="h-3 w-3 text-[#2D6A4F]" />
+                                <span>Copied</span>
+                              </>
+                            ) : (
+                              <>
+                                <Copy className="h-3 w-3" />
+                                <span>Copy Brief</span>
+                              </>
+                            )}
+                          </button>
+                        </div>
+                        {showIsrBrief && (
+                          <pre className="max-h-56 overflow-y-auto whitespace-pre-wrap break-words rounded-xl bg-[#1F2229] p-2.5 font-mono text-[10px] leading-relaxed text-[#F4EFE6]">
+                            {inspectedResult.orchestrationInspection.isrEvidenceBrief}
+                          </pre>
+                        )}
+                      </div>
+                    )}
+
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setShowExpressPrompt((v) => !v)}
+                          className="text-[11px] font-medium text-[#3D3830] hover:underline cursor-pointer"
+                        >
+                          {showExpressPrompt
+                            ? 'Hide Exact EXPRESS Prompt Sent'
+                            : 'View Exact EXPRESS Prompt Sent'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void handleCopyPrompt(inspectedResult.assembledSystemPrompt)
+                          }
+                          className="inline-flex items-center gap-1 text-[10px] text-[#5C5449] hover:text-[#3D3830] cursor-pointer"
+                        >
+                          {copiedPrompt ? (
+                            <>
+                              <Check className="h-3 w-3 text-[#2D6A4F]" />
+                              <span>Copied</span>
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="h-3 w-3" />
+                              <span>Copy Prompt</span>
+                            </>
+                          )}
+                        </button>
+                      </div>
+                      {showExpressPrompt && (
+                        <pre className="max-h-60 overflow-y-auto whitespace-pre-wrap break-words rounded-xl bg-[#1F2229] p-2.5 font-mono text-[10px] leading-relaxed text-[#F4EFE6]">
+                          {inspectedResult.assembledSystemPrompt}
+                        </pre>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Per-Stage O01–O11 Telemetry */}
+                  {inspectedResult.orchestrationInspection.stageTelemetry &&
+                    inspectedResult.orchestrationInspection.stageTelemetry.length > 0 && (
+                      <div className="border-t border-[#3D3830]/10 pt-2 space-y-1">
+                        <div className="text-[10px] font-medium text-[#8B8275] uppercase tracking-wider">
+                          Stage Telemetry
+                        </div>
+                        <ul className="space-y-1 max-h-40 overflow-y-auto pr-1">
+                          {inspectedResult.orchestrationInspection.stageTelemetry.map((st) => (
+                            <li
+                              key={st.stageKey}
+                              className="rounded-lg border border-[#3D3830]/10 bg-[#FDFBF7] px-2 py-1 text-[10px]"
+                            >
+                              <div className="flex items-center justify-between gap-2 font-mono tabular-nums text-[#3D3830]">
+                                <span className="truncate font-medium">{st.stageKey}</span>
+                                <span
+                                  className={
+                                    st.status === 'executed'
+                                      ? 'text-[#2D6A4F]'
+                                      : st.status === 'aborted'
+                                      ? 'text-[#7A3E36]'
+                                      : 'text-[#8B8275]'
+                                  }
+                                >
+                                  {st.status} · {st.latencyMs}ms
+                                </span>
+                              </div>
+                              <div className="flex items-center justify-between gap-2 font-mono tabular-nums text-[9.5px] text-[#5C5449]">
+                                <span className="truncate">{st.modelUsed || 'deterministic'}</span>
+                                <span className="shrink-0">
+                                  {st.tokensIn}in / {st.tokensOut}out
+                                </span>
+                              </div>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
                 </div>
               )}
 

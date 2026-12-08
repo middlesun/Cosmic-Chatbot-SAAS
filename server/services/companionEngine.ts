@@ -51,8 +51,10 @@ import type {
   AuthorizedEntityCitation,
   OrchestrationLlmAdapter,
   OrchestrationPolicyProfile,
+  OrchestrationRunResult,
   OrchestrationStageTelemetry,
   RequirementCoverageRecord,
+  TemporalHorizonSpec,
 } from './orchestration/types';
 import {
   containsAstrologicalInterpretationClaim,
@@ -3658,7 +3660,7 @@ export async function generateContextualCompanionReturnGreeting(
 
 // ---------------- Admin V2 Testing Sandbox & Prompt Diagnostics ----------------
 
-const SANDBOX_SAMPLE_CHART_PROFILE: CompanionPromptProfileContext = {
+export const SANDBOX_SAMPLE_CHART_PROFILE: CompanionPromptProfileContext = {
   name: 'Aarav',
   short_name: 'Aarav',
   has_birth_chart: true,
@@ -3697,7 +3699,7 @@ KEY HOUSES: 10th Lord Venus in 11th Gemini; 7th Lord Saturn in 7th Aquarius (own
   ],
 };
 
-const SANDBOX_WESTERN_SAMPLE_PROFILE: CompanionPromptProfileContext = {
+export const SANDBOX_WESTERN_SAMPLE_PROFILE: CompanionPromptProfileContext = {
   name: 'Maya',
   short_name: 'Maya',
   has_birth_chart: true,
@@ -3831,6 +3833,13 @@ export interface CompanionOrchestrationInspection {
   focusedLens: string | null;
   archetypeIds: string[];
   temporalScope: string;
+  temporalHorizon?: TemporalHorizonSpec | null;
+  temporalFindings?: Array<{
+    findingId: string;
+    summary: string;
+    sourceToolId: string;
+    confidence: number;
+  }>;
   decompositionSource: string;
   toolsInvoked: Array<{
     toolId: string;
@@ -3844,6 +3853,7 @@ export interface CompanionOrchestrationInspection {
   requirementCoverage: RequirementCoverageRecord[];
   coverageRatio: number;
   evidenceLimitations: string[];
+  isrEvidenceBrief?: string;
   k10Verdicts: Array<{
     propositionId: string;
     title: string;
@@ -3861,6 +3871,68 @@ export interface CompanionOrchestrationInspection {
   totalTokensOut: number;
   bridgeStatus: string;
   legacyFallbackUsed: boolean;
+}
+
+export function buildOrchestrationInspectionFromResult(params: {
+  orch: OrchestrationRunResult;
+  tradition: 'vedic' | 'western' | 'cross_tradition';
+  dryRun: boolean;
+}): CompanionOrchestrationInspection {
+  const { orch, tradition, dryRun } = params;
+  const temporalFindings = (orch.isr.establishedFindings || [])
+    .filter(
+      (f) =>
+        f.chartFrame === 'temporal' ||
+        f.methodologyRef === 'vimshottari_temporal' ||
+        /vimshottari|dasha|transit|temporal|window/i.test(`${f.methodologyRef} ${f.observation}`)
+    )
+    .slice(0, 12)
+    .map((f) => ({
+      findingId: f.id,
+      summary: f.analyticalClaim || f.observation,
+      sourceToolId: f.methodologyRef || String(f.chartFrame || 'temporal'),
+      confidence:
+        f.qualificationStatus === 'qualified'
+          ? 0.9
+          : f.qualificationStatus === 'qualified_with_caveats'
+          ? 0.75
+          : f.qualificationStatus === 'conditional'
+          ? 0.6
+          : f.qualificationStatus === 'provisional_only'
+          ? 0.45
+          : 0.3,
+    }));
+
+  return {
+    runtimeMode: 'orchestrated',
+    dryRun,
+    depth: orch.telemetry.depth,
+    depthRationale: orch.telemetry.depthRationale,
+    executionMode: orch.telemetry.executionMode,
+    tradition: orch.telemetry.tradition ?? tradition,
+    focusedLens: orch.telemetry.focusedLens ?? null,
+    archetypeIds: orch.telemetry.archetypeIds ?? [],
+    temporalScope: orch.telemetry.temporalScope ?? 'none',
+    temporalHorizon: orch.telemetry.temporalHorizon ?? null,
+    temporalFindings,
+    decompositionSource: orch.telemetry.decompositionSource ?? 'deterministic_fallback',
+    toolsInvoked: orch.telemetry.toolsExecutedList ?? [],
+    frontierProbesExecuted: orch.telemetry.frontierProbesExecuted ?? 0,
+    snapshotSliceFallbackCount: orch.telemetry.snapshotSliceFallbackCount ?? 0,
+    requirementCoverage: orch.isr.sufficiencyStatus.requirementCoverage ?? [],
+    coverageRatio: orch.telemetry.coverageRatio ?? 1,
+    evidenceLimitations: orch.telemetry.evidenceLimitations ?? [],
+    isrEvidenceBrief: orch.isrEvidenceBrief || '',
+    k10Verdicts: orch.isr.adjudicationStatus.verdicts,
+    citations: orch.citations,
+    stageTelemetry: orch.telemetry.stageTelemetry,
+    estimatedCostUsd: orch.telemetry.estimatedCostUsd,
+    totalLatencyMs: orch.telemetry.totalLatencyMs,
+    totalTokensIn: orch.tokensIn,
+    totalTokensOut: orch.tokensOut,
+    bridgeStatus: orch.telemetry.bridgeStatus,
+    legacyFallbackUsed: orch.telemetry.legacyFallbackUsed,
+  };
 }
 
 export interface CompanionSandboxResult {
@@ -3895,7 +3967,7 @@ export interface CompanionSandboxResult {
   liveModelError?: string;
 }
 
-function buildSimulatedProfileAndBond(
+export function buildSimulatedProfileAndBond(
   simulation?: CompanionStudioSimulationConfig,
   contextMode?: 'chartless' | 'sample_chart',
   preferredCallName?: string | null,
@@ -4066,9 +4138,9 @@ export async function runCompanionSandboxTest(params: {
   // when a sample chart profile lacks full `chart_json` (ZERO DB writes, ZERO external calls!)
   let sandboxCompiledChart: CompiledChartData | null = userDefaultProfile.chart_json ?? null;
   const isMayaSample = sim?.sampleChartKey === 'maya_western';
-  const sandboxLat = isMayaSample ? 40.7128 : 19.076;
-  const sandboxLon = isMayaSample ? -74.006 : 72.8777;
-  const sandboxTz = isMayaSample ? -5 : 5.5;
+  const sandboxLat = isMayaSample ? 51.5072 : 12.9716;
+  const sandboxLon = isMayaSample ? -0.1276 : 77.5946;
+  const sandboxTz = isMayaSample ? 0 : 5.5;
   if (
     executionRuntime === 'orchestrated' &&
     !sandboxCompiledChart &&
@@ -4279,41 +4351,20 @@ export async function runCompanionSandboxTest(params: {
       },
     });
 
-    if (capturedExpressSystemPrompt) {
-      result.assembledSystemPrompt = capturedExpressSystemPrompt;
+    const actualExpressPrompt = orch.expressSystemPrompt || capturedExpressSystemPrompt;
+    if (actualExpressPrompt) {
+      result.assembledSystemPrompt = actualExpressPrompt;
       result.assemblyManifest = {
         ...result.assemblyManifest,
-        fullAssembledPrompt: capturedExpressSystemPrompt,
+        fullAssembledPrompt: actualExpressPrompt,
       };
     }
 
-    result.orchestrationInspection = {
-      runtimeMode: 'orchestrated',
+    result.orchestrationInspection = buildOrchestrationInspectionFromResult({
+      orch,
+      tradition: policy.tradition,
       dryRun: !canRunLive,
-      depth: orch.telemetry.depth,
-      depthRationale: orch.telemetry.depthRationale,
-      executionMode: orch.telemetry.executionMode,
-      tradition: orch.telemetry.tradition ?? policy.tradition,
-      focusedLens: orch.telemetry.focusedLens ?? null,
-      archetypeIds: orch.telemetry.archetypeIds ?? [],
-      temporalScope: orch.telemetry.temporalScope ?? 'none',
-      decompositionSource: orch.telemetry.decompositionSource ?? 'deterministic_fallback',
-      toolsInvoked: orch.telemetry.toolsExecutedList ?? [],
-      frontierProbesExecuted: orch.telemetry.frontierProbesExecuted ?? 0,
-      snapshotSliceFallbackCount: orch.telemetry.snapshotSliceFallbackCount ?? 0,
-      requirementCoverage: orch.isr.sufficiencyStatus.requirementCoverage ?? [],
-      coverageRatio: orch.telemetry.coverageRatio ?? 1,
-      evidenceLimitations: orch.telemetry.evidenceLimitations ?? [],
-      k10Verdicts: orch.isr.adjudicationStatus.verdicts,
-      citations: orch.citations,
-      stageTelemetry: orch.telemetry.stageTelemetry,
-      estimatedCostUsd: orch.telemetry.estimatedCostUsd,
-      totalLatencyMs: orch.telemetry.totalLatencyMs,
-      totalTokensIn: orch.tokensIn,
-      totalTokensOut: orch.tokensOut,
-      bridgeStatus: orch.telemetry.bridgeStatus,
-      legacyFallbackUsed: orch.telemetry.legacyFallbackUsed,
-    };
+    });
 
     result.latencyMs = Date.now() - startedAt;
     if (canRunLive) {

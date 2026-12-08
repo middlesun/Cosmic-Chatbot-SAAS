@@ -34,9 +34,10 @@ import type {
 } from './types';
 
 export const DEFAULT_COMPANION_ANALYSIS_RESPONSE_STRATEGY_PROMPT = `EXPRESSION & COMMUNICATION STRATEGY:
-Translate the verified astrological conclusions cleanly into this practitioner's authentic voice and the user's selected formatting/language contract.
+Translate the verified astrological, Tarot, or Numerology conclusions cleanly into this practitioner's authentic voice and the user's selected formatting/language contract.
+- Evidence precedes persona style: let your character voice shape warmth, phrasing, cadence, and conversational presence, NEVER overriding adjudicated K10 verdicts, prerequisite downgrades, birth-time accuracy caveats, drawn Tarot cards, or Pythagorean Numerology math.
 - Speak calmly, humanly, and grounded in agency — zero fear-mongering, zero ritual upsells, zero robotic self-references.
-- Honor all birth-time precision caveats, downgraded verdicts, and unresolved contradictions naturally in plain English without exposing internal system labels or scoring engines.
+- Honor unresolved cross-system contradictions and birth-time limits naturally in plain English without exposing internal system labels or scoring engines.
 - Cite verified placements, timing windows (with paired bracket start/end dates where applicable), and honest limitations directly.`;
 
 export interface ExpressionStageResult {
@@ -48,6 +49,8 @@ export interface ExpressionStageResult {
   aborted: boolean;
   leakIntercepted: boolean;
   referencedEntityRefs: EntityRef[];
+  expressSystemPrompt: string;
+  isrEvidenceBrief: string;
 }
 
 function findEarliestHiddenTagIndex(text: string): number {
@@ -79,15 +82,15 @@ const DIVISION_ALIAS_RE: Readonly<Record<string, RegExp>> = {
   d1: /\b(?:d1|rashi\s+chart|lagna\s+chart)\b/i,
   d2: /\b(?:d2|hora)\b/i,
   d3: /\b(?:d3|drekkana)\b/i,
-  d4: /\b(?:d4|chaturthams?ha)\b/i,
-  d7: /\b(?:d7|saptams?ha)\b/i,
-  d9: /\b(?:d9|navams?ha|swams?ha)\b/i,
-  d10: /\b(?:d10|dash?ams?ha)\b/i,
-  d12: /\b(?:d12|dwadas?hams?ha)\b/i,
-  d20: /\b(?:d20|vims?hams?ha)\b/i,
-  d24: /\b(?:d24|siddhams?ha|chaturvims?hams?ha)\b/i,
-  d30: /\b(?:d30|trims?hams?ha)\b/i,
-  d60: /\b(?:d60|shashtiams?ha)\b/i,
+  d4: /\b(?:d4|chaturthamsh?a)\b/i,
+  d7: /\b(?:d7|saptamsh?a)\b/i,
+  d9: /\b(?:d9|navamsh?a|swamsh?a)\b/i,
+  d10: /\b(?:d10|dash?amsh?a)\b/i,
+  d12: /\b(?:d12|dwadash?amsh?a)\b/i,
+  d20: /\b(?:d20|vimsh?amsh?a)\b/i,
+  d24: /\b(?:d24|siddhamsh?a|chaturvimsh?amsh?a)\b/i,
+  d30: /\b(?:d30|trimsh?amsh?a)\b/i,
+  d60: /\b(?:d60|shashtiamsh?a)\b/i,
 };
 
 /**
@@ -167,6 +170,8 @@ export async function runExpressionSynthesis(params: {
       aborted: true,
       leakIntercepted: false,
       referencedEntityRefs: [],
+      expressSystemPrompt: '',
+      isrEvidenceBrief: '',
     };
   }
 
@@ -435,6 +440,8 @@ export async function runExpressionSynthesis(params: {
         aborted: false,
         leakIntercepted: true,
         referencedEntityRefs: [],
+        expressSystemPrompt: systemPrompt,
+        isrEvidenceBrief: isrBrief,
       };
     }
 
@@ -462,6 +469,8 @@ export async function runExpressionSynthesis(params: {
         aborted: false,
         leakIntercepted: true,
         referencedEntityRefs: [],
+        expressSystemPrompt: systemPrompt,
+        isrEvidenceBrief: isrBrief,
       };
     }
 
@@ -489,6 +498,8 @@ export async function runExpressionSynthesis(params: {
       aborted: Boolean(streamRes.aborted || contAborted) && !leakIntercepted,
       leakIntercepted: false,
       referencedEntityRefs,
+      expressSystemPrompt: systemPrompt,
+      isrEvidenceBrief: isrBrief,
     };
   } finally {
     abortSignal.removeEventListener('abort', forwardAbort);
