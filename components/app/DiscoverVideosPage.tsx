@@ -3,6 +3,7 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft,
   Bookmark,
+  ChevronLeft,
   ChevronRight,
   Clock,
   Globe,
@@ -690,7 +691,7 @@ const DiscoverVideosPage: React.FC = () => {
     (contextData?.collectionCounts.favourite || 0);
 
   return (
-    <div ref={rootContainerRef} className="w-full max-w-full overflow-x-clip pb-14">
+    <div ref={rootContainerRef} className="w-full min-w-0 pb-14">
       {/* Header */}
       <div className="flex flex-col gap-4 pb-4">
         <div className="flex items-start justify-between gap-3">
@@ -771,9 +772,15 @@ const DiscoverVideosPage: React.FC = () => {
 
         {/* Profile Selector + Segmented Lens Bar */}
         {!routeLibrarySlug && (
-          <div className="flex flex-wrap items-center justify-between gap-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2.5 min-w-0">
             {/* Segmented Lens: My Chart | Life Areas | Learn Astrology | Cosmic Library */}
-            <div className="flex items-center gap-1 rounded-2xl bg-[#F1ECE3] border border-[#3D3830]/10 p-1 overflow-x-auto no-scrollbar max-w-full">
+            <ScrollableTabRow
+              rowName="view lenses"
+              ariaLabel="Scroll discovery lenses"
+              measureKey={lens}
+              className="max-w-full"
+              innerClassName="gap-1 rounded-2xl bg-[#F1ECE3] border border-[#3D3830]/10 p-1"
+            >
               {(
                 [
                   { key: 'my_chart', label: 'My Chart' },
@@ -798,7 +805,7 @@ const DiscoverVideosPage: React.FC = () => {
                   </button>
                 );
               })}
-            </div>
+            </ScrollableTabRow>
 
             {/* Compact Profile Switcher */}
             {profileOptions.length > 0 && (
@@ -847,7 +854,7 @@ const DiscoverVideosPage: React.FC = () => {
       {/* Sticky Two-Row Horizontal Navigation (slides behind mobile header on scroll-down with zero layout jitter) */}
       {!routeLibrarySlug && (
         <div
-          className={`sticky top-[53px] md:top-0 z-20 -mx-4 px-4 sm:-mx-6 sm:px-6 md:mx-0 md:px-0 py-2.5 bg-[#FAF7F2]/92 backdrop-blur-md border-y border-[#3D3830]/10 transition-transform transition-opacity duration-200 will-change-transform ${
+          className={`sticky top-[58px] md:top-0 z-20 -mx-4 px-4 sm:-mx-6 sm:px-6 md:mx-0 md:px-0 py-2.5 bg-[#FAF7F2]/92 backdrop-blur-md border-y border-[#3D3830]/10 transition-transform transition-opacity duration-200 will-change-transform ${
             mobileNavHidden
               ? '-translate-y-full opacity-0 pointer-events-none md:translate-y-0 md:opacity-100 md:pointer-events-auto'
               : 'translate-y-0 opacity-100'
@@ -855,7 +862,12 @@ const DiscoverVideosPage: React.FC = () => {
         >
           <div className="space-y-2">
             {/* Row 1: Broad Categories / Life Areas */}
-            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+            <ScrollableTabRow
+              rowName="category tabs"
+              ariaLabel="Scroll category tabs"
+              measureKey={`${lens}:${categories.map((c) => c.key).join('|')}:${activeCategory}`}
+              innerClassName="gap-1.5 pb-0.5"
+            >
               {categories.map((cat) => {
                 const isActive = activeCategory === cat.key;
                 return (
@@ -873,11 +885,16 @@ const DiscoverVideosPage: React.FC = () => {
                   </button>
                 );
               })}
-            </div>
+            </ScrollableTabRow>
 
             {/* Row 2: Dynamic Chart-Matched Topics within Category */}
             {topics.length > 0 && (
-              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+              <ScrollableTabRow
+                rowName="topic tabs"
+                ariaLabel="Scroll topic tabs"
+                measureKey={`${lens}:${activeCategory}:${topics.map((t) => t.slug).join('|')}`}
+                innerClassName="gap-1.5 pb-0.5"
+              >
                 <button
                   type="button"
                   onClick={() => handleSelectTopic(null)}
@@ -906,7 +923,7 @@ const DiscoverVideosPage: React.FC = () => {
                     </button>
                   );
                 })}
-              </div>
+              </ScrollableTabRow>
             )}
 
             {/* Sub-bar: Mode Switcher (Video Feed vs Library View) & Refresh */}
@@ -1301,10 +1318,10 @@ const DiscoverVideosPage: React.FC = () => {
                       }}
                       className="relative w-28 aspect-video rounded-xl overflow-hidden bg-[#EAE3D7] shrink-0 cursor-pointer"
                     >
-                      <img
-                        src={vid.thumbnailUrl}
-                        alt={vid.title}
-                        loading="lazy"
+                      <VideoThumbnailImage
+                        thumbnailUrl={vid.thumbnailUrl}
+                        youtubeVideoId={vid.youtubeVideoId}
+                        title={vid.title}
                         className="w-full h-full object-cover"
                       />
                       {formatVideoDuration(vid.durationSec) && (
@@ -1430,18 +1447,12 @@ const VideoCardItem: React.FC<VideoCardItemProps> = ({
           edgeToEdgeMobile ? 'rounded-none md:rounded-xl' : 'rounded-xl'
         }`}
       >
-        {video.thumbnailUrl ? (
-          <img
-            src={video.thumbnailUrl}
-            alt={video.title}
-            loading="lazy"
-            className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
-          />
-        ) : (
-          <div className="w-full h-full flex items-center justify-center text-[#8B8275]">
-            <Play className="h-8 w-8" />
-          </div>
-        )}
+        <VideoThumbnailImage
+          thumbnailUrl={video.thumbnailUrl}
+          youtubeVideoId={video.youtubeVideoId}
+          title={video.title}
+          className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
+        />
 
         {durationLabel && (
           <span className="absolute bottom-2 right-2 rounded-md bg-[#1F2229]/85 px-1.5 py-0.5 text-[11px] font-mono tabular-nums text-[#FAF7F2]">
@@ -1495,6 +1506,169 @@ const VideoCardItem: React.FC<VideoCardItemProps> = ({
         />
       </div>
     </article>
+  );
+};
+
+interface VideoThumbnailImageProps {
+  thumbnailUrl?: string | null;
+  youtubeVideoId?: string | null;
+  title: string;
+  className?: string;
+}
+
+const VideoThumbnailImage: React.FC<VideoThumbnailImageProps> = ({
+  thumbnailUrl,
+  youtubeVideoId,
+  title,
+  className = '',
+}) => {
+  const candidates = useMemo(() => {
+    const list: string[] = [];
+    const primary = typeof thumbnailUrl === 'string' ? thumbnailUrl.trim() : '';
+    if (primary) list.push(primary);
+    const ytId = typeof youtubeVideoId === 'string' ? youtubeVideoId.trim() : '';
+    if (ytId) {
+      const encoded = encodeURIComponent(ytId);
+      const hq = `https://i.ytimg.com/vi/${encoded}/hqdefault.jpg`;
+      const mq = `https://i.ytimg.com/vi/${encoded}/mqdefault.jpg`;
+      if (!list.includes(hq)) list.push(hq);
+      if (!list.includes(mq)) list.push(mq);
+    }
+    return list;
+  }, [thumbnailUrl, youtubeVideoId]);
+
+  const [candidateIdx, setCandidateIdx] = useState(0);
+
+  useEffect(() => {
+    setCandidateIdx(0);
+  }, [thumbnailUrl, youtubeVideoId]);
+
+  const currentSrc = candidates[candidateIdx];
+  if (!currentSrc) {
+    return (
+      <div className="w-full h-full flex items-center justify-center text-[#8B8275]">
+        <Play className="h-8 w-8" />
+      </div>
+    );
+  }
+
+  return (
+    <img
+      src={currentSrc}
+      alt={title}
+      loading="lazy"
+      referrerPolicy="no-referrer"
+      onError={() => setCandidateIdx((prev) => prev + 1)}
+      className={className}
+    />
+  );
+};
+
+interface ScrollableTabRowProps {
+  children: React.ReactNode;
+  rowName: string;
+  ariaLabel: string;
+  measureKey: string;
+  className?: string;
+  innerClassName?: string;
+}
+
+const ScrollableTabRow: React.FC<ScrollableTabRowProps> = ({
+  children,
+  rowName,
+  ariaLabel,
+  measureKey,
+  className = '',
+  innerClassName = '',
+}) => {
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const [scrollState, setScrollState] = useState({
+    hasOverflow: false,
+    canScrollLeft: false,
+    canScrollRight: false,
+  });
+
+  const updateScrollState = useCallback(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const maxScroll = Math.max(0, el.scrollWidth - el.clientWidth);
+    const hasOverflow = maxScroll > 6;
+    const canScrollLeft = el.scrollLeft > 4;
+    const canScrollRight = el.scrollLeft < maxScroll - 4;
+    setScrollState((prev) =>
+      prev.hasOverflow === hasOverflow &&
+      prev.canScrollLeft === canScrollLeft &&
+      prev.canScrollRight === canScrollRight
+        ? prev
+        : { hasOverflow, canScrollLeft, canScrollRight }
+    );
+  }, []);
+
+  useEffect(() => {
+    const raf = window.requestAnimationFrame(updateScrollState);
+    const el = scrollRef.current;
+    let observer: ResizeObserver | null = null;
+    if (el && typeof ResizeObserver !== 'undefined') {
+      observer = new ResizeObserver(() => updateScrollState());
+      observer.observe(el);
+    }
+    window.addEventListener('resize', updateScrollState);
+    return () => {
+      window.cancelAnimationFrame(raf);
+      window.removeEventListener('resize', updateScrollState);
+      observer?.disconnect();
+    };
+  }, [updateScrollState, measureKey]);
+
+  const slideByDirection = (direction: 'left' | 'right') => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const step = Math.max(200, Math.round(el.clientWidth * 0.65));
+    el.scrollBy({
+      left: direction === 'left' ? -step : step,
+      behavior: 'smooth',
+    });
+  };
+
+  return (
+    <div className={`flex items-center gap-2 min-w-0 ${className}`}>
+      <div
+        ref={scrollRef}
+        onScroll={updateScrollState}
+        className={`flex-1 min-w-0 flex items-center overflow-x-auto no-scrollbar scroll-smooth ${innerClassName}`}
+      >
+        {children}
+      </div>
+
+      {scrollState.hasOverflow && (
+        <div
+          role="group"
+          aria-label={ariaLabel}
+          className="inline-flex items-center shrink-0 rounded-xl border border-[#3D3830]/15 bg-[#FDFBF7] shadow-xs overflow-hidden"
+        >
+          <button
+            type="button"
+            onClick={() => slideByDirection('left')}
+            disabled={!scrollState.canScrollLeft}
+            aria-label={`Slide ${rowName} left`}
+            title={`Slide ${rowName} left`}
+            className="inline-flex items-center justify-center w-9 h-8 md:w-8 md:h-8 text-[#3D3830] hover:bg-[#F1ECE3] disabled:opacity-30 disabled:hover:bg-transparent disabled:cursor-not-allowed transition-colors cursor-pointer border-r border-[#3D3830]/10"
+          >
+            <ChevronLeft className="h-4 w-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => slideByDirection('right')}
+            disabled={!scrollState.canScrollRight}
+            aria-label={`Slide ${rowName} right`}
+            title={`Slide ${rowName} right`}
+            className="inline-flex items-center justify-center w-9 h-8 md:w-8 md:h-8 text-[#3D3830] hover:bg-[#F1ECE3] disabled:opacity-30 disabled:hover:bg-transparent disabled:cursor-not-allowed transition-colors cursor-pointer"
+          >
+            <ChevronRight className="h-4 w-4" />
+          </button>
+        </div>
+      )}
+    </div>
   );
 };
 

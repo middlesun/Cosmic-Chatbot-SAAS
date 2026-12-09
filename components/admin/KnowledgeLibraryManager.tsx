@@ -11,6 +11,8 @@ import {
   AlertTriangle,
   CheckCircle2,
   X,
+  Plus,
+  Trash2,
 } from 'lucide-react';
 import KnowledgeSourcesAndImports from './knowledge/KnowledgeSourcesAndImports';
 import KnowledgeReviewAndVideos from './knowledge/KnowledgeReviewAndVideos';
@@ -31,7 +33,11 @@ export const KnowledgeLibraryManager: React.FC<KnowledgeLibraryManagerProps> = (
   const [apiLogs, setApiLogs] = useState<any[]>([]);
   const [staleSummary, setStaleSummary] = useState<any | null>(null);
   const [apiKeyInput, setApiKeyInput] = useState('');
+  const [apiKeyLabelInput, setApiKeyLabelInput] = useState('');
+  const [savingKeys, setSavingKeys] = useState(false);
   const [testingConnection, setTestingConnection] = useState(false);
+  const [testingKeyId, setTestingKeyId] = useState<string | null>(null);
+  const [removingKeyId, setRemovingKeyId] = useState<string | null>(null);
   const [testResult, setTestResult] = useState<any | null>(null);
   const [refreshingStale, setRefreshingStale] = useState(false);
   const [syncingTaxonomy, setSyncingTaxonomy] = useState(false);
@@ -112,30 +118,69 @@ export const KnowledgeLibraryManager: React.FC<KnowledgeLibraryManagerProps> = (
     void loadHealthData();
   }, [loadHealthData]);
 
-  const handleSaveApiKey = async (e: React.FormEvent) => {
+  const handleAddApiKeys = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!apiKeyInput.trim()) return;
+    if (!apiKeyInput.trim() || savingKeys) return;
+    setSavingKeys(true);
     setBanner(null);
     try {
       const token = await getAccessToken();
-      const res = await fetch('/api/admin/knowledge/youtube-settings', {
-        method: 'PUT',
+      const res = await fetch('/api/admin/knowledge/youtube-settings/keys', {
+        method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify({ apiKey: apiKeyInput }),
+        body: JSON.stringify({
+          apiKeys: apiKeyInput,
+          label: apiKeyLabelInput.trim() || undefined,
+        }),
       });
       const data = await res.json();
       if (res.ok && data.status) {
         setYtSettings(data.status);
         setApiKeyInput('');
-        setBanner({ type: 'success', message: 'YouTube Data API key saved successfully.' });
+        setApiKeyLabelInput('');
+        const addedCount = Number(data.addedCount || 1);
+        const skipped = Number(data.skippedDuplicates || 0);
+        setBanner({
+          type: 'success',
+          message:
+            skipped > 0
+              ? `Added ${addedCount} YouTube API key${addedCount === 1 ? '' : 's'} (${skipped} duplicate skipped).`
+              : `Added ${addedCount} YouTube Data API key${addedCount === 1 ? '' : 's'} securely.`,
+        });
       } else {
-        setBanner({ type: 'error', message: data.error || 'Failed saving key.' });
+        setBanner({ type: 'error', message: data.error || 'Failed saving API key(s).' });
       }
     } catch {
-      setBanner({ type: 'error', message: 'Failed saving key.' });
+      setBanner({ type: 'error', message: 'Failed saving API key(s).' });
+    } finally {
+      setSavingKeys(false);
+    }
+  };
+
+  const handleRemoveSingleKey = async (keyId: string) => {
+    if (!keyId || removingKeyId) return;
+    setRemovingKeyId(keyId);
+    setBanner(null);
+    try {
+      const token = await getAccessToken();
+      const res = await fetch(`/api/admin/knowledge/youtube-settings/keys/${encodeURIComponent(keyId)}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await res.json();
+      if (res.ok && data.status) {
+        setYtSettings(data.status);
+        setBanner({ type: 'success', message: 'Removed YouTube API key from failover pool.' });
+      } else {
+        setBanner({ type: 'error', message: data.error || 'Failed removing API key.' });
+      }
+    } catch {
+      setBanner({ type: 'error', message: 'Failed removing API key.' });
+    } finally {
+      setRemovingKeyId(null);
     }
   };
 
@@ -151,30 +196,42 @@ export const KnowledgeLibraryManager: React.FC<KnowledgeLibraryManagerProps> = (
       if (res.ok && data.status) {
         setYtSettings(data.status);
         setConfirmClearKey(false);
-        setBanner({ type: 'success', message: 'Stored YouTube Data API key override cleared.' });
+        setBanner({ type: 'success', message: 'All stored YouTube Data API key overrides cleared.' });
       } else {
-        setBanner({ type: 'error', message: data.error || 'Failed clearing API key.' });
+        setBanner({ type: 'error', message: data.error || 'Failed clearing API keys.' });
       }
     } catch {
-      setBanner({ type: 'error', message: 'Failed clearing API key.' });
+      setBanner({ type: 'error', message: 'Failed clearing API keys.' });
     }
   };
 
-  const handleTestConnection = async () => {
-    setTestingConnection(true);
+  const handleTestConnection = async (keyId?: string) => {
+    if (keyId) {
+      setTestingKeyId(keyId);
+    } else {
+      setTestingConnection(true);
+    }
     setTestResult(null);
     try {
       const token = await getAccessToken();
       const res = await fetch('/api/admin/knowledge/youtube-settings/test', {
         method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(keyId ? { keyId } : {}),
       });
       const data = await res.json();
+      if (data.status) {
+        setYtSettings(data.status);
+      }
       setTestResult(data);
     } catch (err) {
       setTestResult({ ok: false, errorMessage: err instanceof Error ? err.message : 'Test failed' });
     } finally {
       setTestingConnection(false);
+      setTestingKeyId(null);
     }
   };
 
@@ -365,31 +422,49 @@ export const KnowledgeLibraryManager: React.FC<KnowledgeLibraryManagerProps> = (
       {/* Sub-Tab Views */}
       {activeSubTab === 'health' && (
         <div className="space-y-6">
-          {/* YouTube API Credentials Card */}
+          {/* YouTube API Credentials & Multi-Key Failover Pool Card */}
           <div className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/15 p-6 shadow-sm space-y-6">
-            <div className="flex items-center gap-3">
-              <div className="p-2.5 rounded-2xl bg-[#3D3830] text-[#FAF7F2]">
-                <Key className="h-5 w-5" />
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="p-2.5 rounded-2xl bg-[#3D3830] text-[#FAF7F2]">
+                  <Key className="h-5 w-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-[#3D3830]">YouTube Data API v3 Configuration</h3>
+                  <p className="text-xs text-[#5C5449]">
+                    Configure one or multiple API keys with automatic quota and error failover.
+                  </p>
+                </div>
               </div>
-              <div>
-                <h3 className="text-base font-bold text-[#3D3830]">YouTube Data API v3 Configuration</h3>
-                <p className="text-xs text-[#5C5449]">Manage secure API keys and inspect upstream quota consumption.</p>
-              </div>
+              {ytSettings && (
+                <div className="text-xs font-semibold text-[#5C5449] tabular-nums">
+                  {ytSettings.activeHealthyKeys ?? ytSettings.totalConfiguredKeys ?? 0} of{' '}
+                  {ytSettings.totalConfiguredKeys ?? 0} keys active
+                </div>
+              )}
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <div className="p-4 rounded-2xl bg-[#FAF7F2] border border-[#3D3830]/10 space-y-1">
-                <div className="text-[11px] font-bold uppercase text-[#8B8275]">Active Key Source</div>
+                <div className="text-[11px] font-bold uppercase text-[#8B8275]">Primary Key &amp; Pool</div>
                 <div className="text-sm font-bold text-[#3D3830] uppercase">
-                  {loading ? 'Loading...' : ytSettings?.keySource || 'None'}
+                  {loading
+                    ? 'Loading...'
+                    : ytSettings?.totalConfiguredKeys > 1
+                    ? `${ytSettings.totalConfiguredKeys} Keys (${ytSettings.keySource})`
+                    : ytSettings?.keySource || 'None'}
                 </div>
-                <div className="text-xs font-mono text-[#5C5449]">{ytSettings?.maskedKey || 'No key configured'}</div>
+                <div className="text-xs font-mono tabular-nums text-[#5C5449]">
+                  {ytSettings?.maskedKey || 'No key configured'}
+                </div>
               </div>
 
               <div className="p-4 rounded-2xl bg-[#FAF7F2] border border-[#3D3830]/10 space-y-1">
                 <div className="text-[11px] font-bold uppercase text-[#8B8275]">24h Quota Usage</div>
-                <div className="text-sm font-bold text-[#3D3830] font-mono">
-                  {ytSettings?.quotaUsedLast24h || 0} / {ytSettings?.estimatedDailyQuotaLimit || 10000} units
+                <div className="text-sm font-bold text-[#3D3830] font-mono tabular-nums">
+                  {ytSettings?.quotaUsedLast24h || 0} /{' '}
+                  {((ytSettings?.totalConfiguredKeys || 1) * (ytSettings?.estimatedDailyQuotaLimit || 10000)).toLocaleString()}{' '}
+                  units
                 </div>
                 <div className="w-full bg-[#3D3830]/10 rounded-full h-2 mt-2 overflow-hidden">
                   <div
@@ -397,7 +472,13 @@ export const KnowledgeLibraryManager: React.FC<KnowledgeLibraryManagerProps> = (
                     style={{
                       width: `${Math.min(
                         100,
-                        ((ytSettings?.quotaUsedLast24h || 0) / (ytSettings?.estimatedDailyQuotaLimit || 10000)) * 100
+                        ((ytSettings?.quotaUsedLast24h || 0) /
+                          Math.max(
+                            1,
+                            (ytSettings?.totalConfiguredKeys || 1) *
+                              (ytSettings?.estimatedDailyQuotaLimit || 10000)
+                          )) *
+                          100
                       )}%`,
                     }}
                   />
@@ -407,11 +488,15 @@ export const KnowledgeLibraryManager: React.FC<KnowledgeLibraryManagerProps> = (
               <div className="flex flex-col justify-end gap-2">
                 <button
                   type="button"
-                  disabled={testingConnection}
-                  onClick={handleTestConnection}
-                  className="w-full py-2.5 rounded-xl bg-[#F1ECE3] hover:bg-[#EAE3D7] text-[#3D3830] font-semibold text-xs transition-colors border border-[#3D3830]/15"
+                  disabled={testingConnection || Boolean(testingKeyId)}
+                  onClick={() => void handleTestConnection()}
+                  className="w-full py-2.5 rounded-xl bg-[#F1ECE3] hover:bg-[#EAE3D7] text-[#3D3830] font-semibold text-xs transition-colors border border-[#3D3830]/15 cursor-pointer"
                 >
-                  {testingConnection ? 'Testing Connection...' : 'Test API Connection'}
+                  {testingConnection
+                    ? 'Testing All Keys...'
+                    : (ytSettings?.totalConfiguredKeys || 0) > 1
+                    ? 'Test All API Keys'
+                    : 'Test API Connection'}
                 </button>
                 {ytSettings?.hasDatabaseOverride && (
                   confirmClearKey ? (
@@ -419,14 +504,14 @@ export const KnowledgeLibraryManager: React.FC<KnowledgeLibraryManagerProps> = (
                       <button
                         type="button"
                         onClick={() => void handleClearApiKey()}
-                        className="flex-1 py-2.5 rounded-xl bg-[#A94438] text-white font-semibold text-xs transition-colors"
+                        className="flex-1 py-2.5 rounded-xl bg-[#A94438] text-white font-semibold text-xs transition-colors cursor-pointer"
                       >
-                        Confirm Clear
+                        Confirm Clear All
                       </button>
                       <button
                         type="button"
                         onClick={() => setConfirmClearKey(false)}
-                        className="flex-1 py-2.5 rounded-xl bg-[#F1ECE3] text-[#3D3830] font-semibold text-xs transition-colors"
+                        className="flex-1 py-2.5 rounded-xl bg-[#F1ECE3] text-[#3D3830] font-semibold text-xs transition-colors cursor-pointer"
                       >
                         Cancel
                       </button>
@@ -435,42 +520,159 @@ export const KnowledgeLibraryManager: React.FC<KnowledgeLibraryManagerProps> = (
                     <button
                       type="button"
                       onClick={() => setConfirmClearKey(true)}
-                      className="w-full py-2.5 rounded-xl bg-[#A94438]/10 hover:bg-[#A94438]/20 text-[#A94438] font-semibold text-xs transition-colors"
+                      className="w-full py-2.5 rounded-xl bg-[#A94438]/10 hover:bg-[#A94438]/20 text-[#A94438] font-semibold text-xs transition-colors cursor-pointer"
                     >
-                      Clear DB Key Override
+                      Clear All DB Keys
                     </button>
                   )
                 )}
               </div>
             </div>
 
-            {testResult && (
-              <div className={`p-4 rounded-2xl text-xs flex items-center gap-3 ${
-                testResult.ok ? 'bg-[#2D6A4F]/10 text-[#2D6A4F] border border-[#2D6A4F]/20' : 'bg-[#A94438]/10 text-[#A94438] border border-[#A94438]/20'
-              }`}>
-                {testResult.ok ? <CheckCircle2 className="h-5 w-5 shrink-0" /> : <AlertTriangle className="h-5 w-5 shrink-0" />}
-                <div>
-                  <strong>{testResult.ok ? 'Connection Verified Successfully' : 'Connection Failed'}:</strong>{' '}
-                  {testResult.errorMessage || `Latency: ${testResult.latencyMs}ms`}
+            {/* Configured Failover Key List */}
+            {Array.isArray(ytSettings?.keys) && ytSettings.keys.length > 0 && (
+              <div className="rounded-2xl border border-[#3D3830]/12 bg-[#FAF7F2] overflow-hidden">
+                <div className="px-4 py-2.5 border-b border-[#3D3830]/10 bg-[#F1ECE3]/60 flex items-center justify-between">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-[#5C5449]">
+                    Failover Priority Order
+                  </span>
+                  <span className="text-[11px] text-[#8B8275]">
+                    Tried top-to-bottom automatically on quota or key failure
+                  </span>
+                </div>
+                <div className="divide-y divide-[#3D3830]/10">
+                  {ytSettings.keys.map((k: any, index: number) => (
+                    <div
+                      key={k.id}
+                      className="px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <span className="w-6 h-6 rounded-lg bg-[#EAE3D7] text-[#3D3830] font-mono tabular-nums text-[11px] font-bold flex items-center justify-center shrink-0">
+                          {index + 1}
+                        </span>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <span className="font-semibold text-[#3D3830] truncate">
+                              {k.label || `API Key #${index + 1}`}
+                            </span>
+                            <span className="text-[10px] font-bold uppercase text-[#8B8275]">
+                              {k.source === 'database' ? 'DB' : 'ENV'}
+                            </span>
+                          </div>
+                          <div className="text-[11px] font-mono tabular-nums text-[#5C5449]">
+                            {k.maskedKey}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span
+                          className={`text-[11px] font-semibold ${
+                            k.status === 'cooldown' ? 'text-[#A94438]' : 'text-[#2D6A4F]'
+                          }`}
+                          title={k.lastErrorMessage || undefined}
+                        >
+                          {k.status === 'cooldown'
+                            ? `Cooldown (${k.lastErrorCategory || 'error'})`
+                            : 'Ready'}
+                        </span>
+
+                        <button
+                          type="button"
+                          disabled={testingConnection || testingKeyId === k.id}
+                          onClick={() => void handleTestConnection(k.id)}
+                          className="px-2.5 py-1.5 rounded-lg bg-[#FDFBF7] hover:bg-[#EAE3D7] border border-[#3D3830]/15 text-[11px] font-semibold text-[#3D3830] transition-colors cursor-pointer"
+                        >
+                          {testingKeyId === k.id ? 'Testing...' : 'Test'}
+                        </button>
+
+                        {k.source === 'database' && (
+                          <button
+                            type="button"
+                            disabled={removingKeyId === k.id}
+                            onClick={() => void handleRemoveSingleKey(k.id)}
+                            aria-label={`Remove ${k.label || k.maskedKey}`}
+                            className="p-1.5 rounded-lg text-[#A94438] hover:bg-[#A94438]/10 transition-colors cursor-pointer"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
                 </div>
               </div>
             )}
 
-            {/* Add / Update Key Form */}
-            <form onSubmit={handleSaveApiKey} className="pt-4 border-t border-[#3D3830]/10 flex gap-3">
-              <input
-                type="password"
-                value={apiKeyInput}
-                onChange={(e) => setApiKeyInput(e.target.value)}
-                placeholder="Paste new YouTube Data API key..."
-                className="flex-1 rounded-xl border border-[#3D3830]/15 bg-[#FAF7F2] px-4 py-2.5 text-xs text-[#3D3830] focus:outline-none"
-              />
-              <button
-                type="submit"
-                className="px-6 py-2.5 rounded-xl bg-[#4A453D] hover:bg-[#38342E] text-[#FAF7F2] font-semibold text-xs shadow-md"
+            {testResult && (
+              <div
+                className={`p-4 rounded-2xl text-xs space-y-2 ${
+                  testResult.ok
+                    ? 'bg-[#2D6A4F]/10 text-[#2D6A4F] border border-[#2D6A4F]/20'
+                    : 'bg-[#A94438]/10 text-[#A94438] border border-[#A94438]/20'
+                }`}
               >
-                Save Encrypted Key
-              </button>
+                <div className="flex items-center gap-3">
+                  {testResult.ok ? (
+                    <CheckCircle2 className="h-5 w-5 shrink-0" />
+                  ) : (
+                    <AlertTriangle className="h-5 w-5 shrink-0" />
+                  )}
+                  <div>
+                    <strong>
+                      {testResult.ok ? 'Connection Verified Successfully' : 'Connection Failed'}:
+                    </strong>{' '}
+                    {testResult.errorMessage ||
+                      (Array.isArray(testResult.results) && testResult.results.length > 1
+                        ? `${testResult.workingKeysCount || 0} of ${testResult.results.length} keys healthy (Latency: ${testResult.latencyMs}ms)`
+                        : `Latency: ${testResult.latencyMs}ms`)}
+                  </div>
+                </div>
+                {Array.isArray(testResult.results) && testResult.results.length > 1 && (
+                  <div className="pl-8 space-y-1 text-[11px]">
+                    {testResult.results.map((r: any) => (
+                      <div key={r.id} className="flex items-center justify-between gap-3">
+                        <span className="font-mono">
+                          {r.label} ({r.maskedKey})
+                        </span>
+                        <span className="font-semibold">
+                          {r.ok ? `OK (${r.latencyMs}ms)` : `${r.errorCategory || 'Failed'}: ${r.errorMessage || 'Error'}`}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Add One or Multiple Keys Form */}
+            <form onSubmit={handleAddApiKeys} className="pt-4 border-t border-[#3D3830]/10 space-y-3">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                <textarea
+                  rows={2}
+                  value={apiKeyInput}
+                  onChange={(e) => setApiKeyInput(e.target.value)}
+                  placeholder="Paste one or multiple YouTube Data API v3 keys (one per line or comma-separated)..."
+                  className="md:col-span-2 rounded-xl border border-[#3D3830]/15 bg-[#FAF7F2] px-4 py-2.5 text-xs font-mono text-[#3D3830] placeholder:font-sans focus:outline-none focus:border-[#4A453D]"
+                />
+                <div className="flex flex-col gap-2">
+                  <input
+                    type="text"
+                    value={apiKeyLabelInput}
+                    onChange={(e) => setApiKeyLabelInput(e.target.value)}
+                    placeholder="Optional label (e.g. Backup Project)"
+                    className="rounded-xl border border-[#3D3830]/15 bg-[#FAF7F2] px-3.5 py-2 text-xs text-[#3D3830] focus:outline-none focus:border-[#4A453D]"
+                  />
+                  <button
+                    type="submit"
+                    disabled={savingKeys || !apiKeyInput.trim()}
+                    className="inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl bg-[#4A453D] hover:bg-[#38342E] disabled:opacity-50 text-[#FAF7F2] font-semibold text-xs shadow-md cursor-pointer"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    {savingKeys ? 'Encrypting & Adding...' : 'Add Encrypted Key(s)'}
+                  </button>
+                </div>
+              </div>
             </form>
           </div>
 

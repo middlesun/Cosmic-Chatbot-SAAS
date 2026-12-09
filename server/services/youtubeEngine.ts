@@ -24,9 +24,31 @@ const ALLOWED_YOUTUBE_HOSTS = new Set([
   'youtu.be',
 ]);
 
+interface StoredYouTubeApiKeyEntry {
+  id: string;
+  label?: string | null;
+  encrypted: string;
+  last4: string;
+  added_at?: string;
+}
+
 interface StoredYouTubeApiSettings {
   youtube_api_key_encrypted?: string | null;
   youtube_api_key_last4?: string | null;
+  youtube_api_keys?: StoredYouTubeApiKeyEntry[];
+}
+
+export interface YouTubeApiKeySummary {
+  id: string;
+  label: string | null;
+  source: 'database' | 'env';
+  maskedKey: string;
+  last4: string;
+  status: 'active' | 'cooldown';
+  cooldownUntil: string | null;
+  lastErrorCategory: KnowledgeApiErrorCategory | null;
+  lastErrorMessage: string | null;
+  addedAt: string | null;
 }
 
 export interface YouTubeSettingsStatus {
@@ -34,9 +56,23 @@ export interface YouTubeSettingsStatus {
   maskedKey: string | null;
   hasDatabaseOverride: boolean;
   hasEnvKey: boolean;
+  totalConfiguredKeys: number;
+  activeHealthyKeys: number;
+  keys: YouTubeApiKeySummary[];
   estimatedDailyQuotaLimit: number;
   quotaUsedLast24h: number;
   recentErrors: KnowledgeApiLogRecord[];
+}
+
+export interface YouTubeKeyTestItem {
+  id: string;
+  label: string | null;
+  source: 'database' | 'env';
+  maskedKey: string;
+  ok: boolean;
+  latencyMs: number;
+  errorCategory?: KnowledgeApiErrorCategory | null;
+  errorMessage?: string | null;
 }
 
 export interface YouTubeConnectionTestResult {
@@ -45,6 +81,8 @@ export interface YouTubeConnectionTestResult {
   latencyMs: number;
   errorCategory?: KnowledgeApiErrorCategory | null;
   errorMessage?: string | null;
+  results?: YouTubeKeyTestItem[];
+  workingKeysCount?: number;
 }
 
 export interface ParsedYouTubeSource {
@@ -139,35 +177,198 @@ function maskYouTubeKey(
   return null;
 }
 
-async function resolveActiveYouTubeApiKey(): Promise<{
-  apiKey: string | null;
+interface ResolvedCandidateKey {
+  id: string;
+  label: string | null;
+  source: 'database' | 'env';
+  apiKey: string;
+  maskedKey: string;
+  last4: string;
+  addedAt: string | null;
+}
+
+interface KeyCooldownEntry {
+  untilMs: number;
+  category: KnowledgeApiErrorCategory;
+  message: string;
+}
+
+const keyCooldownMap = new Map<string, KeyCooldownEntry>();
+
+function clearAllKeyCooldowns(): void {
+  keyCooldownMap.clear();
+}
+
+function clearKeyCooldown(keyId: string): void {
+  keyCooldownMap.delete(keyId);
+}
+
+function cooldownDurationMsForCategory(category: KnowledgeApiErrorCategory): number {
+  switch (category) {
+    case 'invalid_credentials':
+    case 'forbidden_or_disabled':
+      return 60 * 60 * 1000;
+    case 'quota_exceeded':
+      return 15 * 60 * 1000;
+    case 'network_or_upstream':
+      return 2 * 60 * 1000;
+    default:
+      return 0;
+  }
+}
+
+function isFailoverEligibleCategory(category: KnowledgeApiErrorCategory): boolean {
+  return (
+    category === 'quota_exceeded' ||
+    category === 'invalid_credentials' ||
+    category === 'forbidden_or_disabled' ||
+    category === 'network_or_upstream'
+  );
+}
+
+function makeStableKeyId(source: 'database' | 'env', rawKey: string, idx: number): string {
+  const last4 = rawKey.slice(-4);
+  let hash = 2166136261;
+  for (let i = 0; i < rawKey.length; i++) {
+    hash ^= rawKey.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return `${source}_${(hash >>> 0).toString(36)}_${last4}_${idx}`;
+}
+
+function isValidYouTubeKeyFormat(raw: string): boolean {
+  const clean = raw.trim();
+  return clean.length >= 16 && clean.length <= 256 && !/\s/.test(clean);
+}
+
+function parseApiKeyTokens(rawInput: string | string[]): string[] {
+  const rawTokens = Array.isArray(rawInput)
+    ? rawInput.flatMap((v) => String(v || '').split(/[\r\n,;]+/))
+    : String(rawInput || '').split(/[\r\n,;]+/);
+  return rawTokens.map((t) => t.trim()).filter(Boolean);
+}
+
+function parseEnvYouTubeKeys(): string[] {
+  const combined = [
+    process.env.YOUTUBE_DATA_API_KEYS || '',
+    process.env.YOUTUBE_DATA_API_KEY || '',
+  ]
+    .filter(Boolean)
+    .join('\n');
+
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const token of parseApiKeyTokens(combined)) {
+    if (!seen.has(token)) {
+      seen.add(token);
+      out.push(token);
+    }
+  }
+  return out;
+}
+
+function extractStoredDbEntries(stored: StoredYouTubeApiSettings | null): StoredYouTubeApiKeyEntry[] {
+  if (!stored) return [];
+  const entries: StoredYouTubeApiKeyEntry[] = [];
+  if (Array.isArray(stored.youtube_api_keys)) {
+    for (const item of stored.youtube_api_keys) {
+      if (item && typeof item.encrypted === 'string' && item.encrypted.trim()) {
+        entries.push({
+          id: String(item.id || `db_${item.last4 || entries.length}`),
+          label: item.label ? String(item.label).trim().slice(0, 60) : null,
+          encrypted: item.encrypted,
+          last4: String(item.last4 || ''),
+          added_at: item.added_at,
+        });
+      }
+    }
+  }
+  // Backward compatibility with legacy single-key settings
+  if (entries.length === 0 && stored.youtube_api_key_encrypted) {
+    entries.push({
+      id: `db_legacy_${stored.youtube_api_key_last4 || 'key'}`,
+      label: 'Primary DB Key',
+      encrypted: stored.youtube_api_key_encrypted,
+      last4: String(stored.youtube_api_key_last4 || ''),
+    });
+  }
+  return entries;
+}
+
+async function resolveAllYouTubeApiKeys(): Promise<{
+  candidates: ResolvedCandidateKey[];
   keySource: 'database' | 'env' | 'none';
   maskedKey: string | null;
   hasDatabaseOverride: boolean;
   hasEnvKey: boolean;
 }> {
   const stored = await readPlatformSettingJson<StoredYouTubeApiSettings>('youtube_api_settings');
-  const envKey = (process.env.YOUTUBE_DATA_API_KEY || '').trim() || null;
+  const dbEntries = extractStoredDbEntries(stored);
+  const envRawKeys = parseEnvYouTubeKeys();
 
-  let dbKey: string | null = null;
-  if (stored?.youtube_api_key_encrypted) {
-    dbKey = decryptSecret(stored.youtube_api_key_encrypted);
-  }
+  const candidates: ResolvedCandidateKey[] = [];
+  const seenPlainKeys = new Set<string>();
+  let dbCount = 0;
 
-  const activeKey = dbKey || envKey;
-  const keySource: 'database' | 'env' | 'none' = dbKey
+  dbEntries.forEach((entry, idx) => {
+    const plain = decryptSecret(entry.encrypted);
+    if (!plain || !plain.trim() || seenPlainKeys.has(plain.trim())) return;
+    const clean = plain.trim();
+    seenPlainKeys.add(clean);
+    dbCount++;
+    const last4 = entry.last4 || clean.slice(-4);
+    candidates.push({
+      id: entry.id || makeStableKeyId('database', clean, idx),
+      label: entry.label || `API Key #${dbCount}`,
+      source: 'database',
+      apiKey: clean,
+      maskedKey: maskYouTubeKey(clean, last4) || `AIza••••••${last4}`,
+      last4,
+      addedAt: entry.added_at || null,
+    });
+  });
+
+  let envCount = 0;
+  envRawKeys.forEach((clean, idx) => {
+    if (seenPlainKeys.has(clean)) return;
+    seenPlainKeys.add(clean);
+    envCount++;
+    const last4 = clean.slice(-4);
+    candidates.push({
+      id: makeStableKeyId('env', clean, idx),
+      label: envRawKeys.length > 1 ? `Env Key #${envCount}` : 'Environment Key',
+      source: 'env',
+      apiKey: clean,
+      maskedKey: maskYouTubeKey(clean, last4) || `AIza••••••${last4}`,
+      last4,
+      addedAt: null,
+    });
+  });
+
+  const hasDatabaseOverride = dbCount > 0;
+  const hasEnvKey = envRawKeys.length > 0;
+  const primary = candidates[0] || null;
+  const keySource: 'database' | 'env' | 'none' = hasDatabaseOverride
     ? 'database'
-    : envKey
+    : hasEnvKey
     ? 'env'
     : 'none';
 
   return {
-    apiKey: activeKey,
+    candidates,
     keySource,
-    maskedKey: maskYouTubeKey(activeKey, stored?.youtube_api_key_last4),
-    hasDatabaseOverride: Boolean(dbKey),
-    hasEnvKey: Boolean(envKey),
+    maskedKey: primary ? primary.maskedKey : maskYouTubeKey(null, stored?.youtube_api_key_last4),
+    hasDatabaseOverride,
+    hasEnvKey,
   };
+}
+
+function pruneExpiredCooldowns(nowMs = Date.now()): void {
+  for (const [keyId, entry] of keyCooldownMap.entries()) {
+    if (entry.untilMs <= nowMs) {
+      keyCooldownMap.delete(keyId);
+    }
+  }
 }
 
 export async function logYouTubeApiEvent(entry: {
@@ -195,14 +396,16 @@ export async function logYouTubeApiEvent(entry: {
 }
 
 export async function getYouTubeSettingsStatus(): Promise<YouTubeSettingsStatus> {
-  const resolved = await resolveActiveYouTubeApiKey();
+  const resolved = await resolveAllYouTubeApiKeys();
   const supabaseAdmin = getSupabaseAdmin();
+  const nowMs = Date.now();
+  pruneExpiredCooldowns(nowMs);
 
   let quotaUsedLast24h = 0;
   let recentErrors: KnowledgeApiLogRecord[] = [];
 
   if (supabaseAdmin) {
-    const sinceIso = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+    const sinceIso = new Date(nowMs - 24 * 60 * 60 * 1000).toISOString();
     try {
       const [quotaRes, errRes] = await Promise.all([
         supabaseAdmin
@@ -233,14 +436,45 @@ export async function getYouTubeSettingsStatus(): Promise<YouTubeSettingsStatus>
     }
   }
 
+  const keys: YouTubeApiKeySummary[] = resolved.candidates.map((cand) => {
+    const cooldown = keyCooldownMap.get(cand.id);
+    const inCooldown = Boolean(cooldown && cooldown.untilMs > nowMs);
+    return {
+      id: cand.id,
+      label: cand.label,
+      source: cand.source,
+      maskedKey: cand.maskedKey,
+      last4: cand.last4,
+      status: inCooldown ? 'cooldown' : 'active',
+      cooldownUntil: inCooldown && cooldown ? new Date(cooldown.untilMs).toISOString() : null,
+      lastErrorCategory: cooldown?.category ?? null,
+      lastErrorMessage: cooldown?.message ?? null,
+      addedAt: cand.addedAt,
+    };
+  });
+
+  const activeHealthyKeys = keys.filter((k) => k.status === 'active').length;
+
   return {
     keySource: resolved.keySource,
     maskedKey: resolved.maskedKey,
     hasDatabaseOverride: resolved.hasDatabaseOverride,
     hasEnvKey: resolved.hasEnvKey,
+    totalConfiguredKeys: keys.length,
+    activeHealthyKeys,
+    keys,
     estimatedDailyQuotaLimit: ESTIMATED_DAILY_QUOTA_LIMIT,
     quotaUsedLast24h,
     recentErrors,
+  };
+}
+
+function buildStoredPayloadFromEntries(entries: StoredYouTubeApiKeyEntry[]): StoredYouTubeApiSettings {
+  const first = entries[0] || null;
+  return {
+    youtube_api_key_encrypted: first ? first.encrypted : null,
+    youtube_api_key_last4: first ? first.last4 : null,
+    youtube_api_keys: entries,
   };
 }
 
@@ -249,18 +483,23 @@ export async function saveYouTubeApiKey(
   adminUserId?: string | null
 ): Promise<{ ok: boolean; status?: YouTubeSettingsStatus; error?: string }> {
   const cleanKey = String(plainKey || '').trim();
-  if (cleanKey.length < 16 || cleanKey.length > 256 || /\s/.test(cleanKey)) {
+  if (!isValidYouTubeKeyFormat(cleanKey)) {
     return { ok: false, error: 'YouTube Data API key format looks invalid.' };
   }
 
   const encrypted = encryptSecret(cleanKey);
   const last4 = cleanKey.slice(-4);
+  const entry: StoredYouTubeApiKeyEntry = {
+    id: makeStableKeyId('database', cleanKey, 0),
+    label: 'API Key #1',
+    encrypted,
+    last4,
+    added_at: new Date().toISOString(),
+  };
+
   const saved = await savePlatformSetting(
     'youtube_api_settings',
-    {
-      youtube_api_key_encrypted: encrypted,
-      youtube_api_key_last4: last4,
-    } satisfies StoredYouTubeApiSettings,
+    buildStoredPayloadFromEntries([entry]),
     adminUserId
   );
 
@@ -268,6 +507,125 @@ export async function saveYouTubeApiKey(
     return { ok: false, error: saved.error || 'Failed to save YouTube API key.' };
   }
 
+  clearAllKeyCooldowns();
+  return { ok: true, status: await getYouTubeSettingsStatus() };
+}
+
+export async function addYouTubeApiKeys(
+  rawKeys: string | string[],
+  label?: string | null,
+  adminUserId?: string | null
+): Promise<{
+  ok: boolean;
+  addedCount?: number;
+  skippedDuplicates?: number;
+  status?: YouTubeSettingsStatus;
+  error?: string;
+}> {
+  const tokens = parseApiKeyTokens(rawKeys);
+  if (tokens.length === 0) {
+    return { ok: false, error: 'Enter at least one YouTube Data API key.' };
+  }
+
+  const invalid = tokens.filter((t) => !isValidYouTubeKeyFormat(t));
+  if (invalid.length > 0) {
+    return {
+      ok: false,
+      error: `${invalid.length} API key${invalid.length === 1 ? '' : 's'} had an invalid format.`,
+    };
+  }
+
+  const stored = await readPlatformSettingJson<StoredYouTubeApiSettings>('youtube_api_settings');
+  const existingEntries = extractStoredDbEntries(stored);
+  const existingPlainSet = new Set<string>();
+  for (const entry of existingEntries) {
+    const decrypted = decryptSecret(entry.encrypted);
+    if (decrypted) existingPlainSet.add(decrypted.trim());
+  }
+
+  const nextEntries = [...existingEntries];
+  let addedCount = 0;
+  let skippedDuplicates = 0;
+  const cleanLabel = label ? String(label).trim().slice(0, 60) : null;
+  const nowIso = new Date().toISOString();
+
+  for (const token of tokens) {
+    if (existingPlainSet.has(token)) {
+      skippedDuplicates++;
+      continue;
+    }
+    existingPlainSet.add(token);
+    const idx = nextEntries.length;
+    const last4 = token.slice(-4);
+    nextEntries.push({
+      id: makeStableKeyId('database', token, idx),
+      label:
+        cleanLabel && tokens.length === 1
+          ? cleanLabel
+          : cleanLabel
+          ? `${cleanLabel} #${addedCount + 1}`
+          : `API Key #${idx + 1}`,
+      encrypted: encryptSecret(token),
+      last4,
+      added_at: nowIso,
+    });
+    addedCount++;
+  }
+
+  if (addedCount === 0) {
+    return {
+      ok: false,
+      error: 'All provided API keys are already saved in the configuration.',
+    };
+  }
+
+  const saved = await savePlatformSetting(
+    'youtube_api_settings',
+    buildStoredPayloadFromEntries(nextEntries),
+    adminUserId
+  );
+
+  if (!saved.ok) {
+    return { ok: false, error: saved.error || 'Failed to save YouTube API keys.' };
+  }
+
+  clearAllKeyCooldowns();
+  return {
+    ok: true,
+    addedCount,
+    skippedDuplicates,
+    status: await getYouTubeSettingsStatus(),
+  };
+}
+
+export async function removeYouTubeApiKey(
+  keyId: string,
+  adminUserId?: string | null
+): Promise<{ ok: boolean; status?: YouTubeSettingsStatus; error?: string }> {
+  const targetId = String(keyId || '').trim();
+  if (!targetId) {
+    return { ok: false, error: 'Key identifier is required.' };
+  }
+
+  const stored = await readPlatformSettingJson<StoredYouTubeApiSettings>('youtube_api_settings');
+  const existingEntries = extractStoredDbEntries(stored);
+  const filtered = existingEntries.filter((entry) => entry.id !== targetId);
+
+  if (filtered.length === existingEntries.length) {
+    return { ok: false, error: 'API key was not found in database settings.' };
+  }
+
+  const saved = await savePlatformSetting(
+    'youtube_api_settings',
+    buildStoredPayloadFromEntries(filtered),
+    adminUserId
+  );
+
+  if (!saved.ok) {
+    return { ok: false, error: saved.error || 'Failed to remove YouTube API key.' };
+  }
+
+  clearKeyCooldown(targetId);
   return { ok: true, status: await getYouTubeSettingsStatus() };
 }
 
@@ -276,10 +634,7 @@ export async function clearYouTubeApiKey(
 ): Promise<{ ok: boolean; status?: YouTubeSettingsStatus; error?: string }> {
   const saved = await savePlatformSetting(
     'youtube_api_settings',
-    {
-      youtube_api_key_encrypted: null,
-      youtube_api_key_last4: null,
-    } satisfies StoredYouTubeApiSettings,
+    buildStoredPayloadFromEntries([]),
     adminUserId
   );
 
@@ -287,6 +642,7 @@ export async function clearYouTubeApiKey(
     return { ok: false, error: saved.error || 'Failed to clear YouTube API key override.' };
   }
 
+  clearAllKeyCooldowns();
   return { ok: true, status: await getYouTubeSettingsStatus() };
 }
 
@@ -344,31 +700,21 @@ export function categorizeYouTubeHttpError(
   return { category: 'network_or_upstream', message };
 }
 
-async function callYouTubeApi<T>(
+async function callSingleYouTubeKey<T>(
+  candidate: ResolvedCandidateKey,
   operation: string,
   pathWithParams: string,
   quotaUnitsEstimated: number,
-  context: Record<string, unknown> = {}
+  context: Record<string, unknown>
 ): Promise<T> {
-  const { apiKey } = await resolveActiveYouTubeApiKey();
-  if (!apiKey) {
-    const err = new YouTubeEngineError(
-      'invalid_credentials',
-      'YouTube Data API key is not configured.'
-    );
-    await logYouTubeApiEvent({
-      operation,
-      quotaUnitsEstimated: 0,
-      statusCode: null,
-      errorCategory: err.category,
-      errorMessage: err.message,
-      context,
-    });
-    throw err;
-  }
-
   const separator = pathWithParams.includes('?') ? '&' : '?';
-  const requestUrl = `${YOUTUBE_API_BASE}${pathWithParams}${separator}key=${encodeURIComponent(apiKey)}`;
+  const requestUrl = `${YOUTUBE_API_BASE}${pathWithParams}${separator}key=${encodeURIComponent(candidate.apiKey)}`;
+  const enrichedContext = {
+    ...context,
+    keyId: candidate.id,
+    keyLast4: candidate.last4,
+    keySource: candidate.source,
+  };
 
   let res: Response;
   try {
@@ -387,7 +733,7 @@ async function callYouTubeApi<T>(
       statusCode: null,
       errorCategory: err.category,
       errorMessage: err.message,
-      context,
+      context: enrichedContext,
     });
     throw err;
   }
@@ -407,68 +753,212 @@ async function callYouTubeApi<T>(
       statusCode: res.status,
       errorCategory: categorized.category,
       errorMessage: categorized.message,
-      context,
+      context: enrichedContext,
     });
     throw new YouTubeEngineError(categorized.category, categorized.message, res.status);
   }
 
+  clearKeyCooldown(candidate.id);
   await logYouTubeApiEvent({
     operation,
     quotaUnitsEstimated,
     statusCode: res.status,
     errorCategory: null,
     errorMessage: null,
-    context,
+    context: enrichedContext,
   });
 
   return parsedBody as T;
 }
 
-export async function testYouTubeConnection(): Promise<YouTubeConnectionTestResult> {
+async function callYouTubeApi<T>(
+  operation: string,
+  pathWithParams: string,
+  quotaUnitsEstimated: number,
+  context: Record<string, unknown> = {}
+): Promise<T> {
+  const { candidates } = await resolveAllYouTubeApiKeys();
+  if (candidates.length === 0) {
+    const err = new YouTubeEngineError(
+      'invalid_credentials',
+      'YouTube Data API key is not configured.'
+    );
+    await logYouTubeApiEvent({
+      operation,
+      quotaUnitsEstimated: 0,
+      statusCode: null,
+      errorCategory: err.category,
+      errorMessage: err.message,
+      context,
+    });
+    throw err;
+  }
+
+  const nowMs = Date.now();
+  pruneExpiredCooldowns(nowMs);
+
+  const uncooled = candidates.filter((c) => {
+    const cd = keyCooldownMap.get(c.id);
+    return !cd || cd.untilMs <= nowMs;
+  });
+  // If every key was cooled down earlier (or transient recovery occurred), allow probing from top
+  const attemptOrder = uncooled.length > 0 ? uncooled : candidates;
+  const newCooldownsThisCall: string[] = [];
+  let lastError: YouTubeEngineError | null = null;
+
+  for (let i = 0; i < attemptOrder.length; i++) {
+    const cand = attemptOrder[i];
+    try {
+      return await callSingleYouTubeKey<T>(
+        cand,
+        operation,
+        pathWithParams,
+        quotaUnitsEstimated,
+        {
+          ...context,
+          failoverAttempt: i + 1,
+          failoverPoolSize: attemptOrder.length,
+        }
+      );
+    } catch (err) {
+      const ytErr =
+        err instanceof YouTubeEngineError
+          ? err
+          : new YouTubeEngineError(
+              'network_or_upstream',
+              err instanceof Error ? err.message : 'YouTube API error'
+            );
+      lastError = ytErr;
+
+      // Do not burn other keys on 404/unavailable content errors
+      if (!isFailoverEligibleCategory(ytErr.category)) {
+        throw ytErr;
+      }
+
+      const cooldownMs = cooldownDurationMsForCategory(ytErr.category);
+      if (cooldownMs > 0) {
+        keyCooldownMap.set(cand.id, {
+          untilMs: Date.now() + cooldownMs,
+          category: ytErr.category,
+          message: ytErr.message,
+        });
+        newCooldownsThisCall.push(cand.id);
+      }
+    }
+  }
+
+  // If every attempted key failed in this call, don't leave single-key or transient failures permanently cooled
+  if (newCooldownsThisCall.length === attemptOrder.length) {
+    for (const id of newCooldownsThisCall) {
+      keyCooldownMap.delete(id);
+    }
+  }
+
+  throw (
+    lastError ||
+    new YouTubeEngineError('network_or_upstream', 'All configured YouTube Data API keys failed.')
+  );
+}
+
+export async function testYouTubeConnection(options?: {
+  keyId?: string;
+}): Promise<YouTubeConnectionTestResult> {
   const started = Date.now();
-  const resolved = await resolveActiveYouTubeApiKey();
-  if (!resolved.apiKey) {
+  const resolved = await resolveAllYouTubeApiKeys();
+  if (resolved.candidates.length === 0) {
     return {
       ok: false,
       keySource: 'none',
       latencyMs: Date.now() - started,
       errorCategory: 'invalid_credentials',
       errorMessage: 'No YouTube Data API key is configured.',
+      results: [],
+      workingKeysCount: 0,
     };
   }
 
-  try {
-    await callYouTubeApi<{ items?: unknown[] }>(
-      'test_connection',
-      `/channels?part=id&id=${YOUTUBE_TEST_CHANNEL_ID}`,
-      1,
-      { probe: true }
-    );
-    return {
-      ok: true,
-      keySource: resolved.keySource,
-      latencyMs: Date.now() - started,
-      errorCategory: null,
-      errorMessage: null,
-    };
-  } catch (err) {
-    if (err instanceof YouTubeEngineError) {
-      return {
-        ok: false,
-        keySource: resolved.keySource,
-        latencyMs: Date.now() - started,
-        errorCategory: err.category,
-        errorMessage: err.message,
-      };
-    }
+  const targetCandidates = options?.keyId
+    ? resolved.candidates.filter((c) => c.id === options.keyId)
+    : resolved.candidates;
+
+  if (targetCandidates.length === 0) {
     return {
       ok: false,
       keySource: resolved.keySource,
       latencyMs: Date.now() - started,
-      errorCategory: 'network_or_upstream',
-      errorMessage: err instanceof Error ? sanitizeErrorText(err.message) : 'Connection test failed',
+      errorCategory: 'invalid_credentials',
+      errorMessage: 'Selected YouTube Data API key was not found.',
+      results: [],
+      workingKeysCount: 0,
     };
   }
+
+  const results: YouTubeKeyTestItem[] = [];
+  for (const cand of targetCandidates) {
+    const keyStarted = Date.now();
+    try {
+      await callSingleYouTubeKey<{ items?: unknown[] }>(
+        cand,
+        'test_connection',
+        `/channels?part=id&id=${YOUTUBE_TEST_CHANNEL_ID}`,
+        1,
+        { probe: true }
+      );
+      results.push({
+        id: cand.id,
+        label: cand.label,
+        source: cand.source,
+        maskedKey: cand.maskedKey,
+        ok: true,
+        latencyMs: Date.now() - keyStarted,
+        errorCategory: null,
+        errorMessage: null,
+      });
+    } catch (err) {
+      const ytErr =
+        err instanceof YouTubeEngineError
+          ? err
+          : new YouTubeEngineError(
+              'network_or_upstream',
+              err instanceof Error ? err.message : 'Connection test failed'
+            );
+      const cooldownMs = cooldownDurationMsForCategory(ytErr.category);
+      if (cooldownMs > 0 && targetCandidates.length > 1) {
+        keyCooldownMap.set(cand.id, {
+          untilMs: Date.now() + cooldownMs,
+          category: ytErr.category,
+          message: ytErr.message,
+        });
+      }
+      results.push({
+        id: cand.id,
+        label: cand.label,
+        source: cand.source,
+        maskedKey: cand.maskedKey,
+        ok: false,
+        latencyMs: Date.now() - keyStarted,
+        errorCategory: ytErr.category,
+        errorMessage: ytErr.message,
+      });
+    }
+  }
+
+  const workingKeysCount = results.filter((r) => r.ok).length;
+  const firstFailed = results.find((r) => !r.ok);
+  const firstSucceeded = results.find((r) => r.ok);
+  const ok = workingKeysCount > 0;
+
+  return {
+    ok,
+    keySource: firstSucceeded?.source || resolved.keySource,
+    latencyMs: Date.now() - started,
+    errorCategory: ok ? null : firstFailed?.errorCategory || 'network_or_upstream',
+    errorMessage: ok
+      ? null
+      : firstFailed?.errorMessage || 'All tested YouTube Data API keys failed.',
+    results,
+    workingKeysCount,
+  };
 }
 
 const VALID_VIDEO_ID_RE = /^[A-Za-z0-9_-]{11}$/;

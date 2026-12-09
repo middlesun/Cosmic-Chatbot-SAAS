@@ -283,7 +283,7 @@ const DiscoverVideoWatchPage: React.FC = () => {
   };
 
   return (
-    <div className="w-full max-w-full overflow-x-clip pb-16 space-y-6">
+    <div className="w-full min-w-0 pb-16 space-y-6">
       {/* Top Bar */}
       <div className="flex items-center justify-between gap-3">
         <button

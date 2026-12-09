@@ -1016,7 +1016,11 @@ export function assembleDiscoveryView(params: {
         id: video.id,
         youtubeVideoId: video.youtube_video_id,
         title: video.title,
-        thumbnailUrl: video.thumbnail_url,
+        thumbnailUrl:
+          video.thumbnail_url ||
+          (video.youtube_video_id
+            ? `https://i.ytimg.com/vi/${encodeURIComponent(video.youtube_video_id)}/hqdefault.jpg`
+            : ''),
         durationSec: video.duration_sec,
         publishedAt: video.published_at,
         primaryLibrarySlug: match.library.slug,

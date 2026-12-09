@@ -633,7 +633,11 @@ router.get('/video/:videoId', async (req: AuthenticatedRequest, res) => {
         id: typedVideo.id,
         youtubeVideoId: typedVideo.youtube_video_id,
         title: typedVideo.title,
-        thumbnailUrl: typedVideo.thumbnail_url,
+        thumbnailUrl:
+          typedVideo.thumbnail_url ||
+          (typedVideo.youtube_video_id
+            ? `https://i.ytimg.com/vi/${encodeURIComponent(typedVideo.youtube_video_id)}/hqdefault.jpg`
+            : ''),
         durationSec: typedVideo.duration_sec,
         channelTitle: typedVideo.channel_title,
         publishedAt: typedVideo.published_at,
@@ -791,7 +795,11 @@ router.get('/collections', async (req: AuthenticatedRequest, res) => {
         id: v.id,
         youtubeVideoId: v.youtube_video_id,
         title: v.title,
-        thumbnailUrl: v.thumbnail_url,
+        thumbnailUrl:
+          v.thumbnail_url ||
+          (v.youtube_video_id
+            ? `https://i.ytimg.com/vi/${encodeURIComponent(v.youtube_video_id)}/hqdefault.jpg`
+            : ''),
         durationSec: v.duration_sec,
         publishedAt: v.published_at,
         primaryLibrarySlug: libMeta?.slug || 'vedic-concept-birth-chart-basics',

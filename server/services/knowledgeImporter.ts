@@ -75,6 +75,44 @@ interface InternalImportCursor {
 
 const activeBackgroundJobs = new Set<string>();
 const activeStepLocks = new Set<string>();
+const libSlugCacheByClient = new WeakMap<SupabaseClient, Map<string, string>>();
+
+function getClientLibraryCache(supabaseAdmin: SupabaseClient): Map<string, string> {
+  let cache = libSlugCacheByClient.get(supabaseAdmin);
+  if (!cache) {
+    cache = new Map<string, string>();
+    libSlugCacheByClient.set(supabaseAdmin, cache);
+  }
+  return cache;
+}
+
+async function resolveLibraryIdsBySlugs(
+  supabaseAdmin: SupabaseClient,
+  slugs: string[]
+): Promise<Map<string, string>> {
+  const cache = getClientLibraryCache(supabaseAdmin);
+  const missing: string[] = [];
+  for (const slug of slugs) {
+    if (slug && !cache.has(slug)) {
+      missing.push(slug);
+    }
+  }
+  const uniqueMissing = Array.from(new Set(missing));
+  for (let i = 0; i < uniqueMissing.length; i += 200) {
+    const chunk = uniqueMissing.slice(i, i + 200);
+    const { data: libRows } = await supabaseAdmin
+      .from('knowledge_libraries')
+      .select('id, slug')
+      .in('slug', chunk);
+    for (const row of libRows || []) {
+      const r = row as { id?: string; slug?: string };
+      if (r.id && r.slug) {
+        cache.set(String(r.slug), String(r.id));
+      }
+    }
+  }
+  return cache;
+}
 
 export function isImportJobWorkerActive(jobId: string): boolean {
   return activeBackgroundJobs.has(jobId) || activeStepLocks.has(jobId);
@@ -649,6 +687,7 @@ export async function stepKnowledgeImportJob(
   jobId: string,
   options: {
     batchSize?: number;
+    discoverPages?: number;
     classifyHook?: KnowledgeClassifyHook;
   } = {}
 ): Promise<{
@@ -697,7 +736,8 @@ export async function stepKnowledgeImportJob(
 
     const cursor = normalizeCursor(job.cursor_json);
     const counters = normalizeCounters(job.counters_json);
-    const batchSize = Math.min(15, Math.max(1, Math.trunc(options.batchSize ?? 15)));
+    const batchSize = Math.min(50, Math.max(1, Math.trunc(options.batchSize ?? 50)));
+    const discoverPages = Math.min(10, Math.max(1, Math.trunc(options.discoverPages ?? 1)));
 
     if (cursor.sourceIndex >= cursor.sourceIds.length || cursor.phase === 'done') {
       const { data: completedRow } = await supabaseAdmin
@@ -826,20 +866,28 @@ export async function stepKnowledgeImportJob(
         throw new YouTubeEngineError('unavailable_or_private', 'Target playlist ID could not be resolved.');
       }
 
-      const wasFirstPage = !cursor.pageToken;
-      const page = await fetchPlaylistPage(targetPlaylistId, cursor.pageToken);
-      if (wasFirstPage && typeof page.totalResults === 'number') {
-        counters.totalInSource = (counters.totalInSource ?? 0) + page.totalResults;
+      let discoveredInStep = 0;
+      for (let pageIdx = 0; pageIdx < discoverPages; pageIdx++) {
+        const wasFirstPage = !cursor.pageToken;
+        const page = await fetchPlaylistPage(targetPlaylistId, cursor.pageToken);
+        if (wasFirstPage && typeof page.totalResults === 'number') {
+          counters.totalInSource = (counters.totalInSource ?? 0) + page.totalResults;
+        }
+        for (const item of page.items) {
+          cursor.pendingItems.push({
+            videoId: item.videoId,
+            position: item.position,
+            sourceId: source.id,
+          });
+        }
+        counters.discovered += page.items.length;
+        discoveredInStep += page.items.length;
+        cursor.pageToken = page.nextPageToken;
+
+        if (!cursor.pageToken || cursor.pendingItems.length >= 250) {
+          break;
+        }
       }
-      for (const item of page.items) {
-        cursor.pendingItems.push({
-          videoId: item.videoId,
-          position: item.position,
-          sourceId: source.id,
-        });
-      }
-      counters.discovered += page.items.length;
-      cursor.pageToken = page.nextPageToken;
 
       if (cursor.pendingItems.length > 0) {
         cursor.phase = 'hydrate';
@@ -875,46 +923,13 @@ export async function stepKnowledgeImportJob(
         job,
         stepSummary: {
           action: cursor.phase === 'done' ? 'completed' : 'discover',
-          processedInStep: page.items.length,
+          processedInStep: discoveredInStep,
         },
       };
     }
 
-    // Phase B: Hydrate (bounded slice from cursor.pendingItems)
-    const slice = cursor.pendingItems.slice(0, batchSize);
-    cursor.pendingItems = cursor.pendingItems.slice(batchSize);
-
-    const sliceIds = slice.map((s) => s.videoId);
-    const shortUrlSet = new Set(slice.filter((s) => s.isShortUrl).map((s) => s.videoId));
-    const forceIncludeSet = new Set(slice.filter((s) => s.forceInclude).map((s) => s.videoId));
-    const positionByVideoId = new Map(slice.map((s) => [s.videoId, s.position]));
-    const sourceIdByVideoId = new Map(slice.map((s) => [s.videoId, s.sourceId || source.id]));
-
-    const sourceCache = new Map<string, KnowledgeSourceRecord>([[source.id, source]]);
-    const getSourceForItem = async (vid: string): Promise<KnowledgeSourceRecord> => {
-      const targetSrcId = sourceIdByVideoId.get(vid) || source.id;
-      const cached = sourceCache.get(targetSrcId);
-      if (cached) return cached;
-      const { data: extraSrc } = await supabaseAdmin
-        .from('knowledge_sources')
-        .select('*')
-        .eq('id', targetSrcId)
-        .maybeSingle();
-      if (extraSrc) {
-        const rec = extraSrc as unknown as KnowledgeSourceRecord;
-        sourceCache.set(targetSrcId, rec);
-        return rec;
-      }
-      return source;
-    };
-
-    const { data: existingRows } = await supabaseAdmin
-      .from('knowledge_videos')
-      .select(
-        'id, youtube_video_id, publication_status, classification_status, editorial_manual_lock, language, is_short, is_horoscope_or_ephemeral, editorial_notes'
-      )
-      .in('youtube_video_id', sliceIds);
-
+    // Phase B: Hydrate (bounded slice from cursor.pendingItems; packs up to 50 NEW videos per YouTube API call)
+    const nowIso = new Date().toISOString();
     const existingByYtId = new Map<
       string,
       {
@@ -925,70 +940,157 @@ export async function stepKnowledgeImportJob(
       }
     >();
 
-    for (const row of existingRows || []) {
-      const r = row as {
-        id: string;
-        youtube_video_id: string;
-        publication_status: KnowledgePublicationStatus;
-        classification_status: KnowledgeClassificationStatus;
-        editorial_manual_lock: boolean;
-      };
-      existingByYtId.set(r.youtube_video_id, r);
-    }
+    const loadExistingByYtIds = async (ytIds: string[]) => {
+      const uniqueIds = Array.from(new Set(ytIds));
+      for (let i = 0; i < uniqueIds.length; i += 250) {
+        const chunk = uniqueIds.slice(i, i + 250);
+        const { data: existingRows } = await supabaseAdmin
+          .from('knowledge_videos')
+          .select(
+            'id, youtube_video_id, publication_status, classification_status, editorial_manual_lock'
+          )
+          .in('youtube_video_id', chunk);
 
-    const nowIso = new Date().toISOString();
-    let idsToFetch = sliceIds;
+        for (const row of existingRows || []) {
+          const r = row as {
+            id: string;
+            youtube_video_id: string;
+            publication_status: KnowledgePublicationStatus;
+            classification_status: KnowledgeClassificationStatus;
+            editorial_manual_lock: boolean;
+          };
+          existingByYtId.set(r.youtube_video_id, r);
+        }
+      }
+    };
 
-    if (cursor.skipAlreadyImported && existingByYtId.size > 0) {
-      const nonDuplicateIds: string[] = [];
-      for (const vid of sliceIds) {
-        const existingRec = existingByYtId.get(vid);
+    let slice: PendingQueueItem[] = [];
+    const skippedDuplicates: Array<{ item: PendingQueueItem; existingId: string }> = [];
+    let consumedCount = 0;
+
+    if (cursor.skipAlreadyImported) {
+      // Look ahead across pendingItems to reject duplicates in bulk BEFORE spending videos.list calls
+      const lookaheadLimit = Math.min(cursor.pendingItems.length, Math.max(batchSize, 250));
+      const lookahead = cursor.pendingItems.slice(0, lookaheadLimit);
+      await loadExistingByYtIds(lookahead.map((i) => i.videoId));
+
+      const seenInBatch = new Set<string>();
+      for (const item of lookahead) {
+        consumedCount += 1;
+        const existingRec = existingByYtId.get(item.videoId);
         if (existingRec) {
           counters.duplicatesSkipped += 1;
           counters.existingRecognised += 1;
-          const itemSource = await getSourceForItem(vid);
-          await supabaseAdmin.from('knowledge_source_videos').upsert(
-            {
-              source_id: itemSource.id,
-              video_id: existingRec.id,
-              position_in_source: positionByVideoId.get(vid) ?? 0,
-              discovered_at: nowIso,
-            },
-            { onConflict: 'source_id,video_id' }
-          );
-        } else {
-          nonDuplicateIds.push(vid);
+          skippedDuplicates.push({ item, existingId: existingRec.id });
+          continue;
+        }
+        if (seenInBatch.has(item.videoId)) {
+          counters.duplicatesSkipped += 1;
+          continue;
+        }
+        seenInBatch.add(item.videoId);
+        slice.push(item);
+        if (slice.length >= batchSize) {
+          break;
         }
       }
-      idsToFetch = nonDuplicateIds;
+      cursor.pendingItems = cursor.pendingItems.slice(consumedCount);
+    } else {
+      slice = cursor.pendingItems.slice(0, batchSize);
+      cursor.pendingItems = cursor.pendingItems.slice(batchSize);
+      consumedCount = slice.length;
+      await loadExistingByYtIds(slice.map((s) => s.videoId));
     }
+
+    // Preload any referenced source records in one query
+    const sourceCache = new Map<string, KnowledgeSourceRecord>([[source.id, source]]);
+    const extraSourceIds = Array.from(
+      new Set(
+        [...slice, ...skippedDuplicates.map((d) => d.item)]
+          .map((i) => i.sourceId || source.id)
+          .filter((sid) => sid && !sourceCache.has(sid))
+      )
+    );
+    if (extraSourceIds.length > 0) {
+      const { data: extraSrcRows } = await supabaseAdmin
+        .from('knowledge_sources')
+        .select('*')
+        .in('id', extraSourceIds);
+      for (const row of extraSrcRows || []) {
+        const rec = row as unknown as KnowledgeSourceRecord;
+        sourceCache.set(rec.id, rec);
+      }
+    }
+    const getSourceForItem = (itemSourceId?: string): KnowledgeSourceRecord =>
+      (itemSourceId && sourceCache.get(itemSourceId)) || source;
+
+    // Bulk upsert source links for all skipped duplicates in this step
+    if (skippedDuplicates.length > 0) {
+      const dupLinkMap = new Map<
+        string,
+        { source_id: string; video_id: string; position_in_source: number; discovered_at: string }
+      >();
+      for (const { item, existingId } of skippedDuplicates) {
+        const src = getSourceForItem(item.sourceId);
+        const key = `${src.id}|${existingId}`;
+        if (!dupLinkMap.has(key)) {
+          dupLinkMap.set(key, {
+            source_id: src.id,
+            video_id: existingId,
+            position_in_source: item.position ?? 0,
+            discovered_at: nowIso,
+          });
+        }
+      }
+      const dupLinks = Array.from(dupLinkMap.values());
+      for (let i = 0; i < dupLinks.length; i += 250) {
+        await supabaseAdmin
+          .from('knowledge_source_videos')
+          .upsert(dupLinks.slice(i, i + 250), { onConflict: 'source_id,video_id' });
+      }
+    }
+
+    const shortUrlSet = new Set(slice.filter((s) => s.isShortUrl).map((s) => s.videoId));
+    const forceIncludeSet = new Set(slice.filter((s) => s.forceInclude).map((s) => s.videoId));
+    const positionByVideoId = new Map(slice.map((s) => [s.videoId, s.position]));
+    const sourceIdByVideoId = new Map(slice.map((s) => [s.videoId, s.sourceId || source.id]));
+    const idsToFetch = Array.from(new Set(slice.map((s) => s.videoId)));
 
     const { found, missingVideoIds } =
       idsToFetch.length > 0
         ? await fetchVideosMetadataBatch(idsToFetch)
         : { found: [] as YouTubeFetchedVideoMetadata[], missingVideoIds: [] as string[] };
 
-    const libSlugCache = new Map<string, string>();
+    interface PreparedItem {
+      meta: YouTubeFetchedVideoMetadata;
+      itemSource: KnowledgeSourceRecord;
+      existing?: {
+        id: string;
+        publication_status: KnowledgePublicationStatus;
+        classification_status: KnowledgeClassificationStatus;
+        editorial_manual_lock: boolean;
+      };
+      hookResult: ClassifyHookResult | null;
+      finalIsShort: boolean;
+      finalIsHoroscope: boolean;
+      isUnavailable: boolean;
+      pubStatus: KnowledgePublicationStatus;
+      classStatus: KnowledgeClassificationStatus;
+      evidence: KnowledgeClassificationEvidence;
+      shouldApplyLinks: boolean;
+      videoRowId?: string;
+    }
 
-    const resolveLibraryIdBySlug = async (slug: string): Promise<string | null> => {
-      const cached = libSlugCache.get(slug);
-      if (cached) return cached;
-      const { data: libRow } = await supabaseAdmin
-        .from('knowledge_libraries')
-        .select('id')
-        .eq('slug', slug)
-        .maybeSingle();
-      if (libRow && (libRow as { id?: string }).id) {
-        const id = String((libRow as { id: string }).id);
-        libSlugCache.set(slug, id);
-        return id;
-      }
-      return null;
-    };
+    const preparedNew: PreparedItem[] = [];
+    const preparedExisting: PreparedItem[] = [];
+    const seenFoundIds = new Set<string>();
 
     for (const meta of found) {
+      if (seenFoundIds.has(meta.youtube_video_id)) continue;
+      seenFoundIds.add(meta.youtube_video_id);
       counters.retrieved += 1;
-      const itemSource = await getSourceForItem(meta.youtube_video_id);
+
+      const itemSource = getSourceForItem(sourceIdByVideoId.get(meta.youtube_video_id));
       const existing = existingByYtId.get(meta.youtube_video_id);
       const isShortUrl = shortUrlSet.has(meta.youtube_video_id);
       const forceInclude = forceIncludeSet.has(meta.youtube_video_id);
@@ -1037,211 +1139,315 @@ export async function stepKnowledgeImportJob(
       const finalIsShort = forceInclude ? false : (hookResult?.isShort ?? heuristicShort);
       const finalIsHoroscope = hookResult?.isHoroscopeOrEphemeral ?? false;
 
-      let videoRowId: string;
+      let pubStatus: KnowledgePublicationStatus = 'imported';
+      let classStatus: KnowledgeClassificationStatus = 'unmatched';
+      let evidence: KnowledgeClassificationEvidence = {};
+
+      if (isUnavailable) {
+        pubStatus = 'unavailable';
+      } else if (finalIsShort || finalIsHoroscope) {
+        pubStatus = 'excluded';
+        evidence =
+          hookResult?.evidence && Object.keys(hookResult.evidence).length > 0
+            ? hookResult.evidence
+            : {
+                exclusionReason: finalIsShort
+                  ? 'YouTube Short'
+                  : 'Horoscope or ephemeral forecast',
+              };
+      } else if (hookResult) {
+        pubStatus = hookResult.publicationStatus;
+        classStatus = hookResult.classificationStatus;
+        evidence = hookResult.evidence;
+      }
+
+      const shouldApplyLinks = Boolean(
+        !isUnavailable &&
+          !finalIsShort &&
+          !finalIsHoroscope &&
+          hookResult &&
+          hookResult.libraryMatches.length > 0 &&
+          !(existing?.editorial_manual_lock)
+      );
+
+      const entry: PreparedItem = {
+        meta,
+        itemSource,
+        existing,
+        hookResult,
+        finalIsShort,
+        finalIsHoroscope,
+        isUnavailable,
+        pubStatus,
+        classStatus,
+        evidence,
+        shouldApplyLinks,
+      };
 
       if (existing) {
-        counters.existingRecognised += 1;
-        videoRowId = existing.id;
+        preparedExisting.push(entry);
+      } else {
+        preparedNew.push(entry);
+      }
+    }
 
-        const ytPatch: Record<string, unknown> = {
-          title: meta.title,
-          thumbnail_url: meta.thumbnail_url,
-          duration_sec: meta.duration_sec,
-          channel_id: meta.channel_id,
-          channel_title: meta.channel_title,
-          published_at: meta.published_at,
-          embeddable: meta.embeddable,
-          yt_availability: meta.yt_availability,
-          yt_metadata_fetched_at: nowIso,
-          description_excerpt: meta.description_excerpt,
-          tags_excerpt: meta.tags_excerpt,
-          updated_at: nowIso,
-        };
+    const completedItems: PreparedItem[] = [];
 
-        if (isUnavailable) {
-          ytPatch.publication_status = 'unavailable';
-          counters.unavailable += 1;
-        } else if (!existing.editorial_manual_lock) {
-          if (finalIsShort || finalIsHoroscope) {
-            ytPatch.is_short = finalIsShort;
-            ytPatch.is_horoscope_or_ephemeral = finalIsHoroscope;
-            ytPatch.publication_status = 'excluded';
-            ytPatch.classification_status = 'unmatched';
-            ytPatch.classification_evidence_json =
-              hookResult?.evidence && Object.keys(hookResult.evidence).length > 0
-                ? hookResult.evidence
-                : {
-                    exclusionReason: finalIsShort
-                      ? 'YouTube Short'
-                      : 'Horoscope or ephemeral forecast',
-                  };
-            counters.excludedShortsOrHoroscopes += 1;
-          } else if (hookResult) {
-            ytPatch.publication_status = hookResult.publicationStatus;
-            ytPatch.classification_status = hookResult.classificationStatus;
-            ytPatch.classification_evidence_json = hookResult.evidence;
-            if (hookResult.publicationStatus === 'classified') {
-              counters.classified += 1;
-            } else if (hookResult.publicationStatus === 'needs_review') {
-              counters.needsReview += 1;
+    // 1) Update existing videos (concurrent chunks of 10)
+    if (preparedExisting.length > 0) {
+      for (let i = 0; i < preparedExisting.length; i += 10) {
+        const chunk = preparedExisting.slice(i, i + 10);
+        await Promise.all(
+          chunk.map(async (item) => {
+            const existing = item.existing!;
+            counters.existingRecognised += 1;
+            item.videoRowId = existing.id;
+
+            const ytPatch: Record<string, unknown> = {
+              title: item.meta.title,
+              thumbnail_url: item.meta.thumbnail_url,
+              duration_sec: item.meta.duration_sec,
+              channel_id: item.meta.channel_id,
+              channel_title: item.meta.channel_title,
+              published_at: item.meta.published_at,
+              embeddable: item.meta.embeddable,
+              yt_availability: item.meta.yt_availability,
+              yt_metadata_fetched_at: nowIso,
+              description_excerpt: item.meta.description_excerpt,
+              tags_excerpt: item.meta.tags_excerpt,
+              updated_at: nowIso,
+            };
+
+            if (item.isUnavailable) {
+              ytPatch.publication_status = 'unavailable';
+              counters.unavailable += 1;
+            } else if (!existing.editorial_manual_lock) {
+              if (item.finalIsShort || item.finalIsHoroscope) {
+                ytPatch.is_short = item.finalIsShort;
+                ytPatch.is_horoscope_or_ephemeral = item.finalIsHoroscope;
+                ytPatch.publication_status = 'excluded';
+                ytPatch.classification_status = 'unmatched';
+                ytPatch.classification_evidence_json = item.evidence;
+                counters.excludedShortsOrHoroscopes += 1;
+              } else if (item.hookResult) {
+                ytPatch.publication_status = item.hookResult.publicationStatus;
+                ytPatch.classification_status = item.hookResult.classificationStatus;
+                ytPatch.classification_evidence_json = item.hookResult.evidence;
+                if (item.hookResult.publicationStatus === 'classified') {
+                  counters.classified += 1;
+                } else if (item.hookResult.publicationStatus === 'needs_review') {
+                  counters.needsReview += 1;
+                }
+              }
             }
+
+            await supabaseAdmin
+              .from('knowledge_videos')
+              .update(ytPatch)
+              .eq('id', existing.id);
+
+            completedItems.push(item);
+          })
+        );
+      }
+    }
+
+    // 2) Bulk insert new videos in a single roundtrip (with per-row fallback on rare duplicate race)
+    if (preparedNew.length > 0) {
+      const insertPayloads = preparedNew.map((item) => ({
+        youtube_video_id: item.meta.youtube_video_id,
+        title: item.meta.title,
+        thumbnail_url: item.meta.thumbnail_url,
+        duration_sec: item.meta.duration_sec,
+        channel_id: item.meta.channel_id,
+        channel_title: item.meta.channel_title,
+        published_at: item.meta.published_at,
+        embeddable: item.meta.embeddable,
+        yt_availability: item.meta.yt_availability,
+        yt_metadata_fetched_at: nowIso,
+        description_excerpt: item.meta.description_excerpt,
+        tags_excerpt: item.meta.tags_excerpt,
+        language: item.meta.default_language.startsWith('en') ? 'en' : item.meta.default_language,
+        is_short: item.finalIsShort,
+        is_horoscope_or_ephemeral: item.finalIsHoroscope,
+        publication_status: item.pubStatus,
+        classification_status: item.classStatus,
+        classification_evidence_json: item.evidence,
+      }));
+
+      const { data: bulkInserted, error: bulkInsErr } = await supabaseAdmin
+        .from('knowledge_videos')
+        .insert(insertPayloads)
+        .select('id, youtube_video_id');
+
+      if (!bulkInsErr && Array.isArray(bulkInserted) && bulkInserted.length === preparedNew.length) {
+        const idByYtId = new Map<string, string>();
+        for (const row of bulkInserted) {
+          const r = row as { id?: string; youtube_video_id?: string };
+          if (r.id && r.youtube_video_id) {
+            idByYtId.set(String(r.youtube_video_id), String(r.id));
           }
         }
-
-        await supabaseAdmin
-          .from('knowledge_videos')
-          .update(ytPatch)
-          .eq('id', existing.id);
-      } else {
-        let pubStatus: KnowledgePublicationStatus = 'imported';
-        let classStatus: KnowledgeClassificationStatus = 'unmatched';
-        let evidence: KnowledgeClassificationEvidence = {};
-
-        if (isUnavailable) {
-          pubStatus = 'unavailable';
-        } else if (finalIsShort || finalIsHoroscope) {
-          pubStatus = 'excluded';
-          evidence =
-            hookResult?.evidence && Object.keys(hookResult.evidence).length > 0
-              ? hookResult.evidence
-              : {
-                  exclusionReason: finalIsShort
-                    ? 'YouTube Short'
-                    : 'Horoscope or ephemeral forecast',
-                };
-        } else if (hookResult) {
-          pubStatus = hookResult.publicationStatus;
-          classStatus = hookResult.classificationStatus;
-          evidence = hookResult.evidence;
-        }
-
-        const { data: insertedVideo, error: vidInsErr } = await supabaseAdmin
-          .from('knowledge_videos')
-          .insert({
-            youtube_video_id: meta.youtube_video_id,
-            title: meta.title,
-            thumbnail_url: meta.thumbnail_url,
-            duration_sec: meta.duration_sec,
-            channel_id: meta.channel_id,
-            channel_title: meta.channel_title,
-            published_at: meta.published_at,
-            embeddable: meta.embeddable,
-            yt_availability: meta.yt_availability,
-            yt_metadata_fetched_at: nowIso,
-            description_excerpt: meta.description_excerpt,
-            tags_excerpt: meta.tags_excerpt,
-            language: meta.default_language.startsWith('en') ? 'en' : meta.default_language,
-            is_short: finalIsShort,
-            is_horoscope_or_ephemeral: finalIsHoroscope,
-            publication_status: pubStatus,
-            classification_status: classStatus,
-            classification_evidence_json: evidence,
-          })
-          .select('id')
-          .single();
-
-        if (vidInsErr || !insertedVideo) {
-          const isDupConflict =
-            (vidInsErr as { code?: string; message?: string } | null)?.code === '23505' ||
-            String((vidInsErr as { message?: string } | null)?.message || '').toLowerCase().includes('duplicate');
-
-          if (isDupConflict) {
-            const { data: racedRow } = await supabaseAdmin
-              .from('knowledge_videos')
-              .select('id')
-              .eq('youtube_video_id', meta.youtube_video_id)
-              .maybeSingle();
-
-            if (racedRow && (racedRow as { id?: string }).id) {
-              counters.duplicatesSkipped += 1;
-              counters.existingRecognised += 1;
-              videoRowId = String((racedRow as { id: string }).id);
-            } else {
-              counters.errors += 1;
-              continue;
-            }
-          } else {
+        for (const item of preparedNew) {
+          const rowId = idByYtId.get(item.meta.youtube_video_id);
+          if (!rowId) {
             counters.errors += 1;
             continue;
           }
-        } else {
+          item.videoRowId = rowId;
           counters.newlyAdded += 1;
-          if (pubStatus === 'unavailable') counters.unavailable += 1;
-          else if (pubStatus === 'excluded') counters.excludedShortsOrHoroscopes += 1;
-          else if (pubStatus === 'classified') counters.classified += 1;
-          else if (pubStatus === 'needs_review') counters.needsReview += 1;
-          videoRowId = String((insertedVideo as { id: string }).id);
+          if (item.pubStatus === 'unavailable') counters.unavailable += 1;
+          else if (item.pubStatus === 'excluded') counters.excludedShortsOrHoroscopes += 1;
+          else if (item.pubStatus === 'classified') counters.classified += 1;
+          else if (item.pubStatus === 'needs_review') counters.needsReview += 1;
+          completedItems.push(item);
         }
-      }
+      } else {
+        // Fallback to individual inserts if a race condition occurred
+        for (let idx = 0; idx < preparedNew.length; idx++) {
+          const item = preparedNew[idx];
+          const payload = insertPayloads[idx];
+          const { data: insertedVideo, error: vidInsErr } = await supabaseAdmin
+            .from('knowledge_videos')
+            .insert(payload)
+            .select('id')
+            .single();
 
-      // Link source <-> video (deduped)
-      const linkSource = await getSourceForItem(meta.youtube_video_id);
-      await supabaseAdmin.from('knowledge_source_videos').upsert(
-        {
-          source_id: linkSource.id,
-          video_id: videoRowId,
-          position_in_source: positionByVideoId.get(meta.youtube_video_id) ?? 0,
-          discovered_at: nowIso,
-        },
-        { onConflict: 'source_id,video_id' }
-      );
+          if (vidInsErr || !insertedVideo) {
+            const isDupConflict =
+              (vidInsErr as { code?: string; message?: string } | null)?.code === '23505' ||
+              String((vidInsErr as { message?: string } | null)?.message || '')
+                .toLowerCase()
+                .includes('duplicate');
 
-      // Apply classifier / playlist library links without touching locked editorial links
-      const shouldApplyLinks =
-        !isUnavailable &&
-        !finalIsShort &&
-        !finalIsHoroscope &&
-        hookResult &&
-        hookResult.libraryMatches.length > 0 &&
-        !(existing?.editorial_manual_lock);
+            if (isDupConflict) {
+              const { data: racedRow } = await supabaseAdmin
+                .from('knowledge_videos')
+                .select('id')
+                .eq('youtube_video_id', item.meta.youtube_video_id)
+                .maybeSingle();
 
-      if (shouldApplyLinks && hookResult) {
-        const { data: lockedLinks } = await supabaseAdmin
-          .from('knowledge_video_libraries')
-          .select('library_id')
-          .eq('video_id', videoRowId)
-          .eq('is_locked_by_editor', true);
-
-        const lockedLibraryIds = new Set(
-          (lockedLinks || []).map((l) => String((l as { library_id: string }).library_id))
-        );
-
-        for (const match of hookResult.libraryMatches) {
-          const libId = await resolveLibraryIdBySlug(match.librarySlug);
-          if (!libId || lockedLibraryIds.has(libId)) continue;
-
-          await supabaseAdmin.from('knowledge_video_libraries').upsert(
-            {
-              video_id: videoRowId,
-              library_id: libId,
-              teaching_scope: match.teachingScope,
-              condition_json: match.condition || {},
-              assignment_source: match.assignmentSource,
-              is_locked_by_editor: false,
-              editorial_note: match.editorialNote || '',
-              updated_at: nowIso,
-            },
-            { onConflict: 'video_id,library_id' }
-          );
+              if (racedRow && (racedRow as { id?: string }).id) {
+                counters.duplicatesSkipped += 1;
+                counters.existingRecognised += 1;
+                item.videoRowId = String((racedRow as { id: string }).id);
+                completedItems.push(item);
+              } else {
+                counters.errors += 1;
+              }
+            } else {
+              counters.errors += 1;
+            }
+          } else {
+            counters.newlyAdded += 1;
+            if (item.pubStatus === 'unavailable') counters.unavailable += 1;
+            else if (item.pubStatus === 'excluded') counters.excludedShortsOrHoroscopes += 1;
+            else if (item.pubStatus === 'classified') counters.classified += 1;
+            else if (item.pubStatus === 'needs_review') counters.needsReview += 1;
+            item.videoRowId = String((insertedVideo as { id: string }).id);
+            completedItems.push(item);
+          }
         }
       }
     }
 
-    // Handle missing/deleted/private IDs absent from videos.list response
+    // 3) Bulk upsert source <-> video links
+    if (completedItems.length > 0) {
+      const sourceLinkMap = new Map<
+        string,
+        { source_id: string; video_id: string; position_in_source: number; discovered_at: string }
+      >();
+      for (const item of completedItems) {
+        if (!item.videoRowId) continue;
+        const key = `${item.itemSource.id}|${item.videoRowId}`;
+        if (!sourceLinkMap.has(key)) {
+          sourceLinkMap.set(key, {
+            source_id: item.itemSource.id,
+            video_id: item.videoRowId,
+            position_in_source: positionByVideoId.get(item.meta.youtube_video_id) ?? 0,
+            discovered_at: nowIso,
+          });
+        }
+      }
+      const sourceLinks = Array.from(sourceLinkMap.values());
+      if (sourceLinks.length > 0) {
+        await supabaseAdmin
+          .from('knowledge_source_videos')
+          .upsert(sourceLinks, { onConflict: 'source_id,video_id' });
+      }
+    }
+
+    // 4) Bulk resolve & upsert classifier / playlist library links (respecting locked links)
+    const linkItems = completedItems.filter((item) => item.shouldApplyLinks && item.videoRowId && item.hookResult);
+    if (linkItems.length > 0) {
+      const linkVideoIds = linkItems.map((i) => i.videoRowId!);
+      const allSlugs = linkItems.flatMap((i) => i.hookResult!.libraryMatches.map((m) => m.librarySlug));
+
+      const [{ data: lockedLinks }, libCache] = await Promise.all([
+        supabaseAdmin
+          .from('knowledge_video_libraries')
+          .select('video_id, library_id')
+          .in('video_id', linkVideoIds)
+          .eq('is_locked_by_editor', true),
+        resolveLibraryIdsBySlugs(supabaseAdmin, allSlugs),
+      ]);
+
+      const lockedPairSet = new Set(
+        (lockedLinks || []).map((l) => {
+          const row = l as { video_id: string; library_id: string };
+          return `${row.video_id}|${row.library_id}`;
+        })
+      );
+
+      const libLinkMap = new Map<string, Record<string, unknown>>();
+      for (const item of linkItems) {
+        const vidRowId = item.videoRowId!;
+        for (const match of item.hookResult!.libraryMatches) {
+          const libId = libCache.get(match.librarySlug);
+          if (!libId) continue;
+          const pairKey = `${vidRowId}|${libId}`;
+          if (lockedPairSet.has(pairKey) || libLinkMap.has(pairKey)) continue;
+
+          libLinkMap.set(pairKey, {
+            video_id: vidRowId,
+            library_id: libId,
+            teaching_scope: match.teachingScope,
+            condition_json: match.condition || {},
+            assignment_source: match.assignmentSource,
+            is_locked_by_editor: false,
+            editorial_note: match.editorialNote || '',
+            updated_at: nowIso,
+          });
+        }
+      }
+
+      const libUpsertRows = Array.from(libLinkMap.values());
+      for (let i = 0; i < libUpsertRows.length; i += 200) {
+        await supabaseAdmin
+          .from('knowledge_video_libraries')
+          .upsert(libUpsertRows.slice(i, i + 200), { onConflict: 'video_id,library_id' });
+      }
+    }
+
+    // 5) Handle missing/deleted/private IDs absent from videos.list response in one bulk update
+    const missingExistingRowIds: string[] = [];
     for (const missingId of missingVideoIds) {
       counters.unavailable += 1;
       const existing = existingByYtId.get(missingId);
       if (existing) {
-        await supabaseAdmin
-          .from('knowledge_videos')
-          .update({
-            yt_availability: 'unavailable',
-            publication_status: 'unavailable',
-            yt_metadata_fetched_at: nowIso,
-            updated_at: nowIso,
-          })
-          .eq('id', existing.id);
+        missingExistingRowIds.push(existing.id);
       }
+    }
+    if (missingExistingRowIds.length > 0) {
+      await supabaseAdmin
+        .from('knowledge_videos')
+        .update({
+          yt_availability: 'unavailable',
+          publication_status: 'unavailable',
+          yt_metadata_fetched_at: nowIso,
+          updated_at: nowIso,
+        })
+        .in('id', missingExistingRowIds);
     }
 
     if (cursor.pendingItems.length === 0) {
@@ -1290,7 +1496,7 @@ export async function stepKnowledgeImportJob(
       job: (updatedJob as unknown as KnowledgeImportJobRecord) || job,
       stepSummary: {
         action: cursor.phase === 'done' ? 'completed' : 'hydrate',
-        processedInStep: slice.length,
+        processedInStep: consumedCount,
       },
     };
   } catch (err) {
@@ -1382,16 +1588,21 @@ export function kickBackgroundImportJob(jobId: string): void {
 
   scheduleBackgroundTask(async () => {
     const isCfWorker = process.env.CLOUDFLARE_WORKER === '1';
-    const maxIterations = isCfWorker ? 8 : 500;
+    const maxIterations = isCfWorker ? 12 : 2000;
+    const discoverPages = isCfWorker ? 1 : 5;
+    const yieldDelayMs = isCfWorker ? 50 : 25;
     try {
       for (let i = 0; i < maxIterations; i++) {
-        const res = await stepKnowledgeImportJob(jobId, { batchSize: 15 });
+        const res = await stepKnowledgeImportJob(jobId, {
+          batchSize: 50,
+          discoverPages,
+        });
         const status = res.job.status;
         if (status === 'completed' || status === 'paused' || status === 'failed') {
           break;
         }
         // Yield cleanly to event loop between batches
-        await new Promise((resolve) => setTimeout(resolve, 150));
+        await new Promise((resolve) => setTimeout(resolve, yieldDelayMs));
       }
     } catch (err) {
       logger.dedupedError(

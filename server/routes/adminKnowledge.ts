@@ -1,8 +1,10 @@
 import { Router } from 'express';
 import { getSupabaseAdmin } from '../lib/supabaseAdmin';
 import {
+  addYouTubeApiKeys,
   clearYouTubeApiKey,
   getYouTubeSettingsStatus,
+  removeYouTubeApiKey,
   saveYouTubeApiKey,
   testYouTubeConnection,
 } from '../services/youtubeEngine';
@@ -62,6 +64,43 @@ router.put('/youtube-settings', async (req: AuthenticatedRequest, res) => {
   }
 });
 
+router.post('/youtube-settings/keys', async (req: AuthenticatedRequest, res) => {
+  const rawKeys = req.body?.apiKeys ?? req.body?.apiKey ?? '';
+  const label = typeof req.body?.label === 'string' ? req.body.label.trim() : null;
+  if (!rawKeys || (typeof rawKeys === 'string' && !rawKeys.trim())) {
+    res.status(400).json({ error: 'At least one API key is required' });
+    return;
+  }
+  try {
+    const result = await addYouTubeApiKeys(rawKeys, label, req.appUser?.id);
+    if (!result.ok) {
+      res.status(400).json({ error: result.error });
+      return;
+    }
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to add YouTube API keys' });
+  }
+});
+
+router.delete('/youtube-settings/keys/:keyId', async (req: AuthenticatedRequest, res) => {
+  const keyId = String(req.params.keyId || '').trim();
+  if (!keyId) {
+    res.status(400).json({ error: 'Key identifier is required' });
+    return;
+  }
+  try {
+    const result = await removeYouTubeApiKey(keyId, req.appUser?.id);
+    if (!result.ok) {
+      res.status(400).json({ error: result.error });
+      return;
+    }
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to remove YouTube API key' });
+  }
+});
+
 router.delete('/youtube-settings/key', async (req: AuthenticatedRequest, res) => {
   try {
     const result = await clearYouTubeApiKey(req.appUser?.id);
@@ -75,10 +114,14 @@ router.delete('/youtube-settings/key', async (req: AuthenticatedRequest, res) =>
   }
 });
 
-router.post('/youtube-settings/test', async (_req: AuthenticatedRequest, res) => {
+router.post('/youtube-settings/test', async (req: AuthenticatedRequest, res) => {
   try {
-    const testRes = await testYouTubeConnection();
-    res.json(testRes);
+    const keyId = typeof req.body?.keyId === 'string' && req.body.keyId.trim()
+      ? req.body.keyId.trim()
+      : undefined;
+    const testRes = await testYouTubeConnection(keyId ? { keyId } : undefined);
+    const status = await getYouTubeSettingsStatus();
+    res.json({ ...testRes, status });
   } catch (err) {
     res.status(500).json({ error: err instanceof Error ? err.message : 'Connection test failed' });
   }
@@ -388,12 +431,25 @@ router.get('/imports', async (_req: AuthenticatedRequest, res) => {
   }
 
   const now = Date.now();
+  const anyWorkerAlreadyActive = (data || []).some((job: Record<string, unknown>) =>
+    isImportJobWorkerActive(String(job.id))
+  );
+  let kickedStaleInPoll = false;
+
   const jobs = (data || []).map((job: Record<string, unknown>) => {
     const id = String(job.id);
     const status = String(job.status);
     const updatedMs = Date.parse(String(job.updated_at || ''));
-    const isStale = Number.isFinite(updatedMs) && now - updatedMs > 5000;
-    if ((status === 'running' || status === 'pending') && !isImportJobWorkerActive(id) && isStale) {
+    const ageMs = Number.isFinite(updatedMs) ? now - updatedMs : Infinity;
+    const isStale = ageMs > 5000 && ageMs < 30 * 60 * 1000;
+    if (
+      !anyWorkerAlreadyActive &&
+      !kickedStaleInPoll &&
+      (status === 'running' || status === 'pending') &&
+      !isImportJobWorkerActive(id) &&
+      isStale
+    ) {
+      kickedStaleInPoll = true;
       kickBackgroundImportJob(id);
     }
     return {
@@ -486,10 +542,11 @@ router.post('/imports', async (req: AuthenticatedRequest, res) => {
 });
 
 router.post('/imports/:jobId/step', async (req: AuthenticatedRequest, res) => {
-  const batchSize = Number(req.body?.batchSize) || 15;
+  const batchSize = Number(req.body?.batchSize) || 50;
+  const discoverPages = Number(req.body?.discoverPages) || 1;
   const jobId = String(req.params.jobId);
   try {
-    const result = await stepKnowledgeImportJob(jobId, { batchSize });
+    const result = await stepKnowledgeImportJob(jobId, { batchSize, discoverPages });
     res.json({
       ...result,
       job: {

@@ -790,7 +790,7 @@ export const KnowledgeSourcesAndImports: React.FC<KnowledgeSourcesAndImportsProp
             <div>
               <h3 className="text-base font-bold text-[#3D3830]">Import YouTube Channels, Playlists & Videos</h3>
               <p className="text-xs text-[#5C5449]">
-                Step 1: Fetch and preview videos (duplicates are rejected automatically). Step 2: Select videos & import in the background.
+                For selective imports, click Fetch Videos. For large channels or playlists (500–5,000+ videos), paste URLs and use <strong className="text-[#3D3830]">Skip Preview &amp; Import All in Background</strong> (batched 50/call, duplicates auto-skipped).
               </p>
             </div>
           </div>

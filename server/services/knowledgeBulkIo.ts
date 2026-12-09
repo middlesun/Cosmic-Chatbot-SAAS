@@ -403,14 +403,15 @@ export async function previewStructuredKnowledgeImport(rawData: unknown): Promis
     }
   }
 
-  // Check existing videos in DB
+  // Check existing videos in DB (chunked for 5,000+ rows)
   const validVideoIds = validRows.map((v) => v.videoId);
   const existingVideoSet = new Set<string>();
-  if (validVideoIds.length > 0) {
+  for (let i = 0; i < validVideoIds.length; i += 300) {
+    const chunk = validVideoIds.slice(i, i + 300);
     const { data: existingVids } = await supabaseAdmin
       .from('knowledge_videos')
       .select('youtube_video_id')
-      .in('youtube_video_id', validVideoIds);
+      .in('youtube_video_id', chunk);
 
     for (const ev of existingVids || []) {
       existingVideoSet.add(String((ev as any).youtube_video_id));
@@ -470,109 +471,173 @@ export async function applyStructuredKnowledgeImport(
   }
 
   const nowIso = new Date().toISOString();
+  const parsedItems: Array<{ rowIndex: number; videoId: string; row: StructuredImportRow }> = [];
 
   for (let i = 0; i < rows.length; i++) {
     const r = rows[i];
     const rawInput = String(r?.youtube_url_or_id || '').trim();
     if (!rawInput) continue;
-
     const videoId = extractSingleVideoIdFromInput(rawInput);
-
     if (!/^[A-Za-z0-9_-]{11}$/.test(videoId)) {
       errors.push(`Row ${i}: Invalid video ID ${videoId}`);
       continue;
     }
+    parsedItems.push({ rowIndex: i, videoId, row: r });
+  }
 
-    // Check if video exists
-    const { data: existingVid } = await supabaseAdmin
+  if (parsedItems.length === 0) {
+    return { createdCount, updatedCount, linkedCount, errors };
+  }
+
+  // 1. Preload existing videos in chunked .in() queries
+  const uniqueYtIds = Array.from(new Set(parsedItems.map((p) => p.videoId)));
+  const existingByYtId = new Map<string, { id: string; editorial_manual_lock: boolean }>();
+  for (let i = 0; i < uniqueYtIds.length; i += 300) {
+    const chunk = uniqueYtIds.slice(i, i + 300);
+    const { data: existingVids } = await supabaseAdmin
       .from('knowledge_videos')
-      .select('id, editorial_manual_lock')
-      .eq('youtube_video_id', videoId)
-      .maybeSingle();
+      .select('id, youtube_video_id, editorial_manual_lock')
+      .in('youtube_video_id', chunk);
+    for (const ev of existingVids || []) {
+      const rec = ev as any;
+      existingByYtId.set(String(rec.youtube_video_id), {
+        id: String(rec.id),
+        editorial_manual_lock: Boolean(rec.editorial_manual_lock),
+      });
+    }
+  }
 
-    let videoRowId: string;
-    if (existingVid) {
-      videoRowId = String((existingVid as any).id);
-      const isLocked = Boolean((existingVid as any).editorial_manual_lock);
-      if (isLocked && !overwriteLocked) {
-        // Skip updating video editorial core if locked and overwrite is false
-      } else {
-        const patch: Record<string, unknown> = {
-          updated_at: nowIso,
-          editorial_manual_lock: true,
-        };
-        if (r.publication_status) patch.publication_status = r.publication_status;
-        if (r.editorial_note !== undefined) patch.editorial_notes = r.editorial_note;
+  // 2. Bulk insert missing videos (deduplicated by youtube_video_id)
+  const newVideoRowsMap = new Map<string, Record<string, unknown>>();
+  for (const item of parsedItems) {
+    if (!existingByYtId.has(item.videoId) && !newVideoRowsMap.has(item.videoId)) {
+      newVideoRowsMap.set(item.videoId, {
+        youtube_video_id: item.videoId,
+        title: `Imported Video ${item.videoId}`,
+        thumbnail_url: `https://i.ytimg.com/vi/${item.videoId}/hqdefault.jpg`,
+        publication_status: item.row.publication_status || 'approved',
+        editorial_manual_lock: true,
+        classification_status: 'clear',
+        yt_metadata_fetched_at: nowIso,
+      });
+    }
+  }
 
-        await supabaseAdmin.from('knowledge_videos').update(patch).eq('id', videoRowId);
-        updatedCount += 1;
-      }
-    } else {
-      const { data: insVid, error: insErr } = await supabaseAdmin
-        .from('knowledge_videos')
-        .insert({
-          youtube_video_id: videoId,
-          title: `Imported Video ${videoId}`,
-          thumbnail_url: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
-          publication_status: r.publication_status || 'approved',
-          editorial_manual_lock: true,
-          classification_status: 'clear',
-          yt_metadata_fetched_at: nowIso,
-        })
-        .select('id')
-        .single();
+  const newPayloads = Array.from(newVideoRowsMap.values());
+  for (let i = 0; i < newPayloads.length; i += 200) {
+    const chunk = newPayloads.slice(i, i + 200);
+    const { data: insertedRows, error: insErr } = await supabaseAdmin
+      .from('knowledge_videos')
+      .insert(chunk)
+      .select('id, youtube_video_id');
 
-      if (insErr || !insVid) {
-        errors.push(`Row ${i}: Failed inserting video ${videoId}: ${insErr?.message || 'unknown'}`);
-        continue;
-      }
-      videoRowId = String((insVid as any).id);
+    if (insErr || !Array.isArray(insertedRows)) {
+      errors.push(`Failed batch inserting videos: ${insErr?.message || 'unknown'}`);
+      continue;
+    }
+    for (const row of insertedRows) {
+      const r = row as any;
+      existingByYtId.set(String(r.youtube_video_id), {
+        id: String(r.id),
+        editorial_manual_lock: true,
+      });
       createdCount += 1;
     }
+  }
 
-    // Handle library associations
-    if (Array.isArray(r.library_slugs) && r.library_slugs.length > 0) {
-      for (const slug of r.library_slugs) {
+  // 3. Apply editorial updates to pre-existing unlocked videos in concurrent chunks
+  const updateTasks: Array<() => Promise<void>> = [];
+  const seenUpdated = new Set<string>();
+  for (const item of parsedItems) {
+    const existing = existingByYtId.get(item.videoId);
+    if (!existing || newVideoRowsMap.has(item.videoId) || seenUpdated.has(item.videoId)) continue;
+    seenUpdated.add(item.videoId);
+    if (existing.editorial_manual_lock && !overwriteLocked) continue;
+
+    const patch: Record<string, unknown> = {
+      updated_at: nowIso,
+      editorial_manual_lock: true,
+    };
+    if (item.row.publication_status) patch.publication_status = item.row.publication_status;
+    if (item.row.editorial_note !== undefined) patch.editorial_notes = item.row.editorial_note;
+
+    updateTasks.push(async () => {
+      await supabaseAdmin.from('knowledge_videos').update(patch).eq('id', existing.id);
+      updatedCount += 1;
+    });
+  }
+  for (let i = 0; i < updateTasks.length; i += 10) {
+    await Promise.all(updateTasks.slice(i, i + 10).map((fn) => fn()));
+  }
+
+  // 4. Preload locked links and bulk upsert library associations
+  const affectedVideoRowIds = Array.from(
+    new Set(
+      parsedItems
+        .map((p) => existingByYtId.get(p.videoId)?.id)
+        .filter((id): id is string => Boolean(id))
+    )
+  );
+  const lockedLinkPairs = new Set<string>();
+  if (!overwriteLocked && affectedVideoRowIds.length > 0) {
+    for (let i = 0; i < affectedVideoRowIds.length; i += 200) {
+      const chunk = affectedVideoRowIds.slice(i, i + 200);
+      const { data: lockedLinks } = await supabaseAdmin
+        .from('knowledge_video_libraries')
+        .select('video_id, library_id')
+        .in('video_id', chunk)
+        .eq('is_locked_by_editor', true);
+      for (const l of lockedLinks || []) {
+        const row = l as any;
+        lockedLinkPairs.add(`${row.video_id}|${row.library_id}`);
+      }
+    }
+  }
+
+  const linkPayloadMap = new Map<string, Record<string, unknown>>();
+  for (const item of parsedItems) {
+    const existing = existingByYtId.get(item.videoId);
+    if (!existing) continue;
+    const videoRowId = existing.id;
+
+    if (Array.isArray(item.row.library_slugs) && item.row.library_slugs.length > 0) {
+      for (const slug of item.row.library_slugs) {
         const libId = libraryIdBySlug.get(slug);
         if (!libId) {
-          errors.push(`Row ${i}: Library slug '${slug}' not found in database`);
+          errors.push(`Row ${item.rowIndex}: Library slug '${slug}' not found in database`);
           continue;
         }
-
-        // Check if link exists and is locked
-        const { data: existingLink } = await supabaseAdmin
-          .from('knowledge_video_libraries')
-          .select('is_locked_by_editor')
-          .eq('video_id', videoRowId)
-          .eq('library_id', libId)
-          .maybeSingle();
-
-        if (existingLink && Boolean((existingLink as any).is_locked_by_editor) && !overwriteLocked) {
+        const pairKey = `${videoRowId}|${libId}`;
+        if (!overwriteLocked && lockedLinkPairs.has(pairKey)) {
           continue;
         }
-
-        const linkPayload = {
+        linkPayloadMap.set(pairKey, {
           video_id: videoRowId,
           library_id: libId,
-          teaching_scope: r.teaching_scope || 'direct',
-          condition_json: r.condition_json || {},
+          teaching_scope: item.row.teaching_scope || 'direct',
+          condition_json: item.row.condition_json || {},
           assignment_source: 'bulk_import',
           is_locked_by_editor: true,
-          editorial_rank: typeof r.editorial_rank === 'number' ? r.editorial_rank : 100,
-          is_recommended_start: Boolean(r.is_recommended_start),
-          timestamps_json: Array.isArray(r.timestamps_json) ? r.timestamps_json : [],
-          editorial_note: r.editorial_note || '',
+          editorial_rank: typeof item.row.editorial_rank === 'number' ? item.row.editorial_rank : 100,
+          is_recommended_start: Boolean(item.row.is_recommended_start),
+          timestamps_json: Array.isArray(item.row.timestamps_json) ? item.row.timestamps_json : [],
+          editorial_note: item.row.editorial_note || '',
           updated_at: nowIso,
-        };
-
-        const { error: linkErr } = await supabaseAdmin
-          .from('knowledge_video_libraries')
-          .upsert(linkPayload, { onConflict: 'video_id,library_id' });
-
-        if (!linkErr) {
-          linkedCount += 1;
-        }
+        });
       }
+    }
+  }
+
+  const linkPayloads = Array.from(linkPayloadMap.values());
+  for (let i = 0; i < linkPayloads.length; i += 200) {
+    const chunk = linkPayloads.slice(i, i + 200);
+    const { error: linkErr } = await supabaseAdmin
+      .from('knowledge_video_libraries')
+      .upsert(chunk, { onConflict: 'video_id,library_id' });
+    if (!linkErr) {
+      linkedCount += chunk.length;
+    } else {
+      errors.push(`Failed batch linking libraries: ${linkErr.message}`);
     }
   }
 

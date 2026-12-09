@@ -9966,35 +9966,8 @@ export const PREVIEW_MEMORY_SNAPSHOT: UserMemorySnapshot = {
   migrationReady: true,
 };
 
-function makePreviewVideoThumbSvg(eyebrow: string, headline: string, accentHex: string): string {
-  const esc = (s: string) =>
-    s
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;');
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360">
-  <defs>
-    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#25221E"/>
-      <stop offset="100%" stop-color="#36302A"/>
-    </linearGradient>
-    <radialGradient id="glow" cx="76%" cy="32%" r="55%">
-      <stop offset="0%" stop-color="${accentHex}" stop-opacity="0.28"/>
-      <stop offset="100%" stop-color="${accentHex}" stop-opacity="0"/>
-    </radialGradient>
-  </defs>
-  <rect width="640" height="360" fill="url(#bg)"/>
-  <rect width="640" height="360" fill="url(#glow)"/>
-  <circle cx="515" cy="128" r="78" fill="none" stroke="${accentHex}" stroke-opacity="0.35" stroke-width="1.5"/>
-  <circle cx="515" cy="128" r="52" fill="none" stroke="#F4EFE6" stroke-opacity="0.18" stroke-width="1" stroke-dasharray="4 6"/>
-  <rect x="36" y="42" width="14" height="2" fill="${accentHex}"/>
-  <text x="36" y="74" fill="${accentHex}" font-family="system-ui, -apple-system, sans-serif" font-size="14" font-weight="700" letter-spacing="2.2">${esc(eyebrow.toUpperCase())}</text>
-  <text x="36" y="138" fill="#F4EFE6" font-family="Georgia, serif" font-size="32" font-weight="700">${esc(headline)}</text>
-  <text x="36" y="316" fill="#B8B0A4" font-family="system-ui, -apple-system, sans-serif" font-size="14">CosmicCouncil · Discover Yourself</text>
-</svg>`;
-  return `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`;
-}
+const YOUTUBE_THUMB = (videoId: string) =>
+  `https://i.ytimg.com/vi/${encodeURIComponent(videoId)}/hqdefault.jpg`;
 
 export interface PreviewDiscoverLibraryFixture {
   library: KnowledgeLibraryRecord;
@@ -10244,7 +10217,7 @@ export const PREVIEW_DISCOVER_VIDEOS: PreviewDiscoverVideoFixture[] = [
     id: 'prev-vid-1',
     youtubeVideoId: 'HIBNdSK0RSo',
     title: 'What Are Rising Signs (Lagna) & Why Virgo Ascendant Shapes Your Daily Rhythm',
-    thumbnailUrl: makePreviewVideoThumbSvg('Ascendant · Virgo Lagna', 'Understanding Your Rising Sign', '#B8965A'),
+    thumbnailUrl: YOUTUBE_THUMB('HIBNdSK0RSo'),
     durationSec: 615,
     channelTitle: 'CosmicCouncil Curated Archive',
     publishedAt: '2026-06-14T10:00:00.000Z',
@@ -10261,7 +10234,7 @@ export const PREVIEW_DISCOVER_VIDEOS: PreviewDiscoverVideoFixture[] = [
     id: 'prev-vid-2',
     youtubeVideoId: 'HIBNdSK0RSo',
     title: 'Virgo Lagna (Kanya Ascendant): Strengths, Blind Spots & Career Instincts',
-    thumbnailUrl: makePreviewVideoThumbSvg('Kanya Lagna', 'Virgo Ascendant Deep Dive', '#8B7355'),
+    thumbnailUrl: YOUTUBE_THUMB('HIBNdSK0RSo'),
     durationSec: 842,
     channelTitle: 'Observatory Jyotish Lectures',
     publishedAt: '2026-05-20T10:00:00.000Z',
@@ -10277,7 +10250,7 @@ export const PREVIEW_DISCOVER_VIDEOS: PreviewDiscoverVideoFixture[] = [
     id: 'prev-vid-3',
     youtubeVideoId: 'HIBNdSK0RSo',
     title: 'Saturn Mahadasha – Jupiter Antardasha: Consolidating Authority & Wisdom',
-    thumbnailUrl: makePreviewVideoThumbSvg('Active Dasha Chapter', 'Saturn MD · Jupiter AD', '#2D6A4F'),
+    thumbnailUrl: YOUTUBE_THUMB('HIBNdSK0RSo'),
     durationSec: 1120,
     channelTitle: 'Classical Timing Studies',
     publishedAt: '2026-08-03T10:00:00.000Z',
@@ -10294,7 +10267,7 @@ export const PREVIEW_DISCOVER_VIDEOS: PreviewDiscoverVideoFixture[] = [
     id: 'prev-vid-4',
     youtubeVideoId: 'HIBNdSK0RSo',
     title: 'Saturn in the 5th House in Own Sign Capricorn: Disciplined Creativity & Study',
-    thumbnailUrl: makePreviewVideoThumbSvg('5th House · Capricorn', 'Saturn in Fifth House', '#B8965A'),
+    thumbnailUrl: YOUTUBE_THUMB('HIBNdSK0RSo'),
     durationSec: 940,
     channelTitle: 'Parashari Foundations',
     publishedAt: '2026-07-11T10:00:00.000Z',
@@ -10310,7 +10283,7 @@ export const PREVIEW_DISCOVER_VIDEOS: PreviewDiscoverVideoFixture[] = [
     id: 'prev-vid-5',
     youtubeVideoId: 'HIBNdSK0RSo',
     title: 'Mars in the Ninth House: Conviction, Mentors & Principled Action',
-    thumbnailUrl: makePreviewVideoThumbSvg('9th House · Dharma', 'Mars in Ninth House', '#7A3E36'),
+    thumbnailUrl: YOUTUBE_THUMB('HIBNdSK0RSo'),
     durationSec: 785,
     channelTitle: 'Jyotish Mechanics Series',
     publishedAt: '2026-04-28T10:00:00.000Z',
@@ -10326,7 +10299,7 @@ export const PREVIEW_DISCOVER_VIDEOS: PreviewDiscoverVideoFixture[] = [
     id: 'prev-vid-6',
     youtubeVideoId: 'HIBNdSK0RSo',
     title: 'Moon in Hasta Nakshatra: Craft, Presence & Emotional Resourcefulness',
-    thumbnailUrl: makePreviewVideoThumbSvg('Nakshatra · Moon', 'Moon in Hasta Nakshatra', '#5C5449'),
+    thumbnailUrl: YOUTUBE_THUMB('HIBNdSK0RSo'),
     durationSec: 710,
     channelTitle: 'Nakshatra Living Archive',
     publishedAt: '2026-03-19T10:00:00.000Z',
@@ -10342,7 +10315,7 @@ export const PREVIEW_DISCOVER_VIDEOS: PreviewDiscoverVideoFixture[] = [
     id: 'prev-vid-7',
     youtubeVideoId: 'HIBNdSK0RSo',
     title: 'Reading D10 Dasamsa Alongside Your Rashi 10th House for Career Decisions',
-    thumbnailUrl: makePreviewVideoThumbSvg('Divisional Chart · D10', 'D10 Dasamsa Architecture', '#2D6A4F'),
+    thumbnailUrl: YOUTUBE_THUMB('HIBNdSK0RSo'),
     durationSec: 1245,
     channelTitle: 'Varga Observatory',
     publishedAt: '2026-09-02T10:00:00.000Z',
@@ -10358,7 +10331,7 @@ export const PREVIEW_DISCOVER_VIDEOS: PreviewDiscoverVideoFixture[] = [
     id: 'prev-vid-8',
     youtubeVideoId: 'HIBNdSK0RSo',
     title: 'Budhaditya & Multi-Planet Synthesis: Interpreting Planets Together',
-    thumbnailUrl: makePreviewVideoThumbSvg('Yogas & Synthesis', 'Mercury–Jupiter–Venus Links', '#B8965A'),
+    thumbnailUrl: YOUTUBE_THUMB('HIBNdSK0RSo'),
     durationSec: 890,
     channelTitle: 'Classical Timing Studies',
     publishedAt: '2026-07-24T10:00:00.000Z',
@@ -10374,7 +10347,7 @@ export const PREVIEW_DISCOVER_VIDEOS: PreviewDiscoverVideoFixture[] = [
     id: 'prev-vid-9',
     youtubeVideoId: 'HIBNdSK0RSo',
     title: 'Ascendant & House Lords Made Simple: A Beginner-Friendly Framework',
-    thumbnailUrl: makePreviewVideoThumbSvg('Learn Astrology', 'Lagna & House Lordship Basics', '#8B7355'),
+    thumbnailUrl: YOUTUBE_THUMB('HIBNdSK0RSo'),
     durationSec: 960,
     channelTitle: 'Observatory Jyotish Lectures',
     publishedAt: '2026-02-10T10:00:00.000Z',
@@ -10390,7 +10363,7 @@ export const PREVIEW_DISCOVER_VIDEOS: PreviewDiscoverVideoFixture[] = [
     id: 'prev-vid-10',
     youtubeVideoId: 'HIBNdSK0RSo',
     title: 'Understanding Vimshottari Mahadasha & Antardasha Without Fatalism',
-    thumbnailUrl: makePreviewVideoThumbSvg('Timing Principles', 'Vimshottari Dasha Framework', '#4A453D'),
+    thumbnailUrl: YOUTUBE_THUMB('HIBNdSK0RSo'),
     durationSec: 1050,
     channelTitle: 'Parashari Foundations',
     publishedAt: '2026-01-25T10:00:00.000Z',

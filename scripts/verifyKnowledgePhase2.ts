@@ -9,10 +9,12 @@ import assert from 'node:assert/strict';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { setSupabaseAdminOverrideForTest } from '../server/lib/supabaseAdmin';
 import {
+  addYouTubeApiKeys,
   clearYouTubeApiKey,
   getYouTubeSettingsStatus,
   parseYouTubeSourceBatch,
   parseYouTubeSourceInput,
+  removeYouTubeApiKey,
   sanitizeErrorText,
   saveYouTubeApiKey,
   testYouTubeConnection,
@@ -337,14 +339,18 @@ async function runTests() {
   const originalEnvKey = process.env.YOUTUBE_DATA_API_KEY;
   process.env.YOUTUBE_DATA_API_KEY = 'AIzaSyEnvFallbackKey00012345';
 
-  let simulatedErrorMode: 'none' | 'quota' | 'bad_key' | 'refresh_missing' = 'none';
+  let simulatedErrorMode: 'none' | 'quota' | 'bad_key' | 'refresh_missing' | 'primary_quota_failover' = 'none';
   let playlistPageCalls = 0;
 
   globalThis.fetch = (async (input: RequestInfo | URL) => {
     const urlStr = String(input);
     const parsed = new URL(urlStr);
 
-    if (simulatedErrorMode === 'quota') {
+    if (
+      simulatedErrorMode === 'quota' ||
+      (simulatedErrorMode === 'primary_quota_failover' &&
+        parsed.searchParams.get('key') === 'AIzaSyPrimaryExhaustedKey1111')
+    ) {
       return new Response(
         JSON.stringify({
           error: {
@@ -614,6 +620,40 @@ async function runTests() {
     }
     assert.equal(bgJobStatus, 'completed', 'Background runner must complete job independently');
     assert.equal(store.knowledge_videos.length, 3, 'New selected video restored without duplicating existing ones');
+
+    // 8. Multi-Key Failover Pool: Key #1 Quota Exceeded -> Automatic Failover to Key #2
+    await clearYouTubeApiKey('admin-1');
+    const multiAddRes = await addYouTubeApiKeys(
+      'AIzaSyPrimaryExhaustedKey1111\nAIzaSyBackupWorkingKey222222',
+      'Pool',
+      'admin-1'
+    );
+    assert.equal(multiAddRes.ok, true);
+    assert.equal(multiAddRes.addedCount, 2);
+    assert.ok((multiAddRes.status?.keys.length || 0) >= 2);
+    assert.ok(!JSON.stringify(multiAddRes).includes('PrimaryExhaustedKey1111'));
+    assert.ok(!JSON.stringify(multiAddRes).includes('BackupWorkingKey222222'));
+
+    simulatedErrorMode = 'primary_quota_failover';
+    const failoverProbe = await testYouTubeConnection();
+    assert.equal(failoverProbe.ok, true, 'Pool test should report healthy when Key #2 succeeds');
+    assert.equal(failoverProbe.results?.[0]?.ok, false);
+    assert.equal(failoverProbe.results?.[0]?.errorCategory, 'quota_exceeded');
+    assert.equal(failoverProbe.results?.[1]?.ok, true);
+
+    const failoverPreview = await previewYouTubeSources('https://www.youtube.com/@ObservatoryJyotish');
+    assert.equal(failoverPreview.items.length, 3, 'Live API calls must automatically fail over to Key #2');
+
+    const firstDbKeyId = multiAddRes.status?.keys.find((k) => k.source === 'database')?.id;
+    assert.ok(firstDbKeyId);
+    const removeOneRes = await removeYouTubeApiKey(firstDbKeyId!, 'admin-1');
+    assert.equal(removeOneRes.ok, true);
+    assert.equal(
+      removeOneRes.status?.keys.filter((k) => k.source === 'database').length,
+      1,
+      'Removing a single DB key must preserve remaining DB keys'
+    );
+    simulatedErrorMode = 'none';
 
     const cleared = await clearYouTubeApiKey('admin-1');
     assert.equal(cleared.ok, true);
