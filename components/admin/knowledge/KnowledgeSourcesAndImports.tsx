@@ -45,6 +45,7 @@ export const KnowledgeSourcesAndImports: React.FC<KnowledgeSourcesAndImportsProp
   const [activeJobId, setActiveJobId] = useState<string | null>(null);
   const [runnerRunning, setRunnerRunning] = useState(false);
   const runnerTimerRef = useRef<any>(null);
+  const stepInFlightRef = useRef(false);
 
   const loadData = useCallback(async () => {
     try {
@@ -128,11 +129,19 @@ export const KnowledgeSourcesAndImports: React.FC<KnowledgeSourcesAndImportsProp
       setInputUrls('');
       setEditorialNotes('');
       await loadData();
+      const sourceSummary = Array.isArray(data.sources)
+        ? data.sources.map((s: any) => `${s.source_type}: ${s.youtube_source_id}`).join(', ')
+        : '';
       if (data.job?.id) {
         setActiveJobId(data.job.id);
         setRunnerRunning(true);
       }
-      setBanner({ type: 'success', message: 'Resumable import job created and started.' });
+      setBanner({
+        type: 'success',
+        message: sourceSummary
+          ? `Import started (${sourceSummary}).`
+          : 'Resumable import job created and started.',
+      });
     } catch (err) {
       setBanner({
         type: 'error',
@@ -178,6 +187,8 @@ export const KnowledgeSourcesAndImports: React.FC<KnowledgeSourcesAndImportsProp
 
   // Runner loop for active job
   const stepJob = useCallback(async (jobId: string) => {
+    if (stepInFlightRef.current) return;
+    stepInFlightRef.current = true;
     try {
       const token = await getAccessToken();
       const res = await fetch(`/api/admin/knowledge/imports/${jobId}/step`, {
@@ -195,11 +206,16 @@ export const KnowledgeSourcesAndImports: React.FC<KnowledgeSourcesAndImportsProp
 
       if (data.job.status === 'completed' || data.job.status === 'failed' || data.job.status === 'paused') {
         setRunnerRunning(false);
+        if (data.job.status === 'completed') {
+          await loadData();
+        }
       }
     } catch {
       setRunnerRunning(false);
+    } finally {
+      stepInFlightRef.current = false;
     }
-  }, [getAccessToken]);
+  }, [getAccessToken, loadData]);
 
   useEffect(() => {
     if (!runnerRunning || !activeJobId) {
@@ -207,9 +223,10 @@ export const KnowledgeSourcesAndImports: React.FC<KnowledgeSourcesAndImportsProp
       return;
     }
 
+    void stepJob(activeJobId);
     runnerTimerRef.current = setInterval(() => {
       void stepJob(activeJobId);
-    }, 2000);
+    }, 1500);
 
     return () => {
       if (runnerTimerRef.current) clearInterval(runnerTimerRef.current);
@@ -488,7 +505,7 @@ export const KnowledgeSourcesAndImports: React.FC<KnowledgeSourcesAndImportsProp
             </div>
 
             <div className="flex items-center gap-2">
-              {activeJob.status === 'running' ? (
+              {activeJob.status === 'running' || (activeJob.status === 'pending' && runnerRunning) ? (
                 <button
                   type="button"
                   onClick={() => { setRunnerRunning(false); void handlePauseJob(activeJob.id); }}
@@ -496,7 +513,7 @@ export const KnowledgeSourcesAndImports: React.FC<KnowledgeSourcesAndImportsProp
                 >
                   <Pause className="h-3.5 w-3.5" /> Pause Job
                 </button>
-              ) : (
+              ) : activeJob.status === 'paused' || activeJob.status === 'pending' ? (
                 <button
                   type="button"
                   onClick={() => { setActiveJobId(activeJob.id); setRunnerRunning(true); void handleResumeJob(activeJob.id); }}
@@ -504,7 +521,7 @@ export const KnowledgeSourcesAndImports: React.FC<KnowledgeSourcesAndImportsProp
                 >
                   <Play className="h-3.5 w-3.5" /> Resume Job
                 </button>
-              )}
+              ) : null}
 
               {activeJob.status === 'failed' && (
                 <button

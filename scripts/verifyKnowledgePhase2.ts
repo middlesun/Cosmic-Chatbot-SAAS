@@ -269,6 +269,28 @@ async function runTests() {
   assert.equal(plSrc.sourceType, 'playlist');
   assert.equal(plSrc.youtubeSourceId, 'PLabcdef1234567890');
 
+  const watchWithPlaylistSrc = parseYouTubeSourceInput(
+    'https://www.youtube.com/watch?v=HIBNdSK0RSo&list=PL302BFD8E741A1B5A'
+  );
+  assert.equal(watchWithPlaylistSrc.sourceType, 'playlist');
+  assert.equal(watchWithPlaylistSrc.youtubeSourceId, 'PL302BFD8E741A1B5A');
+  assert.equal(
+    watchWithPlaylistSrc.normalizedUrl,
+    'https://www.youtube.com/playlist?list=PL302BFD8E741A1B5A'
+  );
+
+  const shortWithPlaylistSrc = parseYouTubeSourceInput(
+    'https://youtu.be/HIBNdSK0RSo?list=PL302BFD8E741A1B5A'
+  );
+  assert.equal(shortWithPlaylistSrc.sourceType, 'playlist');
+  assert.equal(shortWithPlaylistSrc.youtubeSourceId, 'PL302BFD8E741A1B5A');
+
+  const watchMixSrc = parseYouTubeSourceInput(
+    'https://www.youtube.com/watch?v=dQw4w9WgXcQ&list=RDdQw4w9WgXcQ'
+  );
+  assert.equal(watchMixSrc.sourceType, 'single_video');
+  assert.equal(watchMixSrc.youtubeSourceId, 'dQw4w9WgXcQ');
+
   const shortLinkSrc = parseYouTubeSourceInput('https://youtu.be/dQw4w9WgXcQ?t=42');
   assert.equal(shortLinkSrc.sourceType, 'single_video');
   assert.equal(shortLinkSrc.youtubeSourceId, 'dQw4w9WgXcQ');

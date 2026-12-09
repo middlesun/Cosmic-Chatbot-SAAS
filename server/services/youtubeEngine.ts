@@ -543,6 +543,31 @@ export function parseYouTubeSourceInput(rawInput: string): ParsedYouTubeSource {
   const pathname = parsedUrl.pathname.replace(/\/+$/, '');
   const listParam = parsedUrl.searchParams.get('list')?.trim() || '';
   const vParam = parsedUrl.searchParams.get('v')?.trim() || '';
+  const isEphemeralMixList = /^RD/i.test(listParam) || /^WL$/i.test(listParam);
+  const isChannelPath =
+    pathname.startsWith('/channel/') ||
+    pathname.startsWith('/@') ||
+    pathname.startsWith('/c/') ||
+    pathname.startsWith('/user/');
+
+  // Dedicated playlist URL (/playlist?list=...) or video URL inside a playlist (?v=...&list=PL...)
+  if (
+    pathname === '/playlist' ||
+    (listParam && !isEphemeralMixList && !isChannelPath && (host === 'youtu.be' || pathname === '/watch' || !vParam))
+  ) {
+    if (!/^[A-Za-z0-9_-]{10,}$/.test(listParam)) {
+      if (pathname === '/playlist' || !vParam) {
+        throw new YouTubeEngineError('invalid_source_url', `Invalid YouTube playlist ID: ${trimmed}`);
+      }
+    } else {
+      return {
+        rawInput: trimmed,
+        sourceType: 'playlist',
+        youtubeSourceId: listParam,
+        normalizedUrl: `https://www.youtube.com/playlist?list=${listParam}`,
+      };
+    }
+  }
 
   // youtu.be/<id>
   if (host === 'youtu.be') {
@@ -555,19 +580,6 @@ export function parseYouTubeSourceInput(rawInput: string): ParsedYouTubeSource {
       sourceType: 'single_video',
       youtubeSourceId: seg,
       normalizedUrl: `https://www.youtube.com/watch?v=${seg}`,
-    };
-  }
-
-  // Dedicated playlist URL
-  if (pathname === '/playlist' || (!vParam && listParam && !pathname.startsWith('/channel/') && !pathname.startsWith('/@'))) {
-    if (!/^[A-Za-z0-9_-]{10,}$/.test(listParam)) {
-      throw new YouTubeEngineError('invalid_source_url', `Invalid YouTube playlist ID: ${trimmed}`);
-    }
-    return {
-      rawInput: trimmed,
-      sourceType: 'playlist',
-      youtubeSourceId: listParam,
-      normalizedUrl: `https://www.youtube.com/playlist?list=${listParam}`,
     };
   }
 

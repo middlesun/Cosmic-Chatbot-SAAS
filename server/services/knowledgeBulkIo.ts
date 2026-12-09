@@ -317,6 +317,31 @@ function normalizeStructuredImportPayload(rawData: unknown): StructuredImportRow
   return [];
 }
 
+function extractSingleVideoIdFromInput(rawInput: string): string {
+  const trimmed = String(rawInput || '').trim();
+  if (/^[A-Za-z0-9_-]{11}$/.test(trimmed)) return trimmed;
+  try {
+    const parsedUrl = new URL(/^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`);
+    const host = parsedUrl.hostname.toLowerCase();
+    if (host === 'youtu.be') {
+      const seg = parsedUrl.pathname.replace(/^\//, '').split('/')[0] || '';
+      if (/^[A-Za-z0-9_-]{11}$/.test(seg)) return seg;
+    }
+    const vParam = parsedUrl.searchParams.get('v')?.trim() || '';
+    if (/^[A-Za-z0-9_-]{11}$/.test(vParam)) return vParam;
+    const pathMatch = parsedUrl.pathname.match(/^\/(shorts|embed|live|v)\/([A-Za-z0-9_-]{11})(?:\/|$)/);
+    if (pathMatch) return pathMatch[2];
+  } catch {
+    // Fall back to parseYouTubeSourceInput
+  }
+  try {
+    const parsed = parseYouTubeSourceInput(trimmed);
+    return parsed.sourceType === 'single_video' ? parsed.youtubeSourceId : trimmed;
+  } catch {
+    return trimmed;
+  }
+}
+
 export async function previewStructuredKnowledgeImport(rawData: unknown): Promise<ImportPreviewResult> {
   const rows = normalizeStructuredImportPayload(rawData);
   const supabaseAdmin = getSupabaseAdmin();
@@ -343,17 +368,7 @@ export async function previewStructuredKnowledgeImport(rawData: unknown): Promis
       continue;
     }
 
-    let videoId = '';
-    try {
-      const parsed = parseYouTubeSourceInput(rawInput);
-      if (parsed.sourceType === 'single_video') {
-        videoId = parsed.youtubeSourceId;
-      } else {
-        videoId = rawInput;
-      }
-    } catch {
-      videoId = rawInput;
-    }
+    const videoId = extractSingleVideoIdFromInput(rawInput);
 
     if (!/^[A-Za-z0-9_-]{11}$/.test(videoId)) {
       invalidRows.push({ index: i, raw: rawInput, error: 'Invalid YouTube video ID format' });
@@ -461,13 +476,7 @@ export async function applyStructuredKnowledgeImport(
     const rawInput = String(r?.youtube_url_or_id || '').trim();
     if (!rawInput) continue;
 
-    let videoId = '';
-    try {
-      const parsed = parseYouTubeSourceInput(rawInput);
-      videoId = parsed.sourceType === 'single_video' ? parsed.youtubeSourceId : rawInput;
-    } catch {
-      videoId = rawInput;
-    }
+    const videoId = extractSingleVideoIdFromInput(rawInput);
 
     if (!/^[A-Za-z0-9_-]{11}$/.test(videoId)) {
       errors.push(`Row ${i}: Invalid video ID ${videoId}`);
