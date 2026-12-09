@@ -1,0 +1,1330 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
+import {
+  NAKSHATRAS,
+  PLANET_SHORT,
+  SIGN_LORDS,
+  SIGNS,
+  VIMSHOTTARI_ORDER,
+} from './jyotishMath';
+import type {
+  KnowledgeLibraryCategory,
+  KnowledgeLibraryDefinition,
+  KnowledgeLifeArea,
+  KnowledgeMatchSpec,
+  KnowledgeTradition,
+} from '../../lib/knowledgeTypes';
+
+export const VEDIC_PLANETS = [
+  'Sun',
+  'Moon',
+  'Mars',
+  'Mercury',
+  'Jupiter',
+  'Venus',
+  'Saturn',
+  'Rahu',
+  'Ketu',
+] as const;
+
+export const CLASSICAL_SEVEN_PLANETS = [
+  'Sun',
+  'Moon',
+  'Mars',
+  'Mercury',
+  'Jupiter',
+  'Venus',
+  'Saturn',
+] as const;
+
+export const RETROGRADE_CAPABLE_PLANETS = [
+  'Mars',
+  'Mercury',
+  'Jupiter',
+  'Venus',
+  'Saturn',
+] as const;
+
+export const COMBUSTION_CAPABLE_PLANETS = [
+  'Moon',
+  'Mars',
+  'Mercury',
+  'Jupiter',
+  'Venus',
+  'Saturn',
+] as const;
+
+export const PLANETARY_WAR_CAPABLE_PLANETS = [
+  'Mars',
+  'Mercury',
+  'Jupiter',
+  'Venus',
+  'Saturn',
+] as const;
+
+export const WESTERN_PLANETS = [
+  'Sun',
+  'Moon',
+  'Mercury',
+  'Venus',
+  'Mars',
+  'Jupiter',
+  'Saturn',
+  'Uranus',
+  'Neptune',
+  'Pluto',
+] as const;
+
+const HOUSE_ORDINALS = [
+  '1st', '2nd', '3rd', '4th', '5th', '6th',
+  '7th', '8th', '9th', '10th', '11th', '12th',
+] as const;
+
+const HOUSE_WORDS = [
+  'First', 'Second', 'Third', 'Fourth', 'Fifth', 'Sixth',
+  'Seventh', 'Eighth', 'Ninth', 'Tenth', 'Eleventh', 'Twelfth',
+] as const;
+
+const HOUSE_THEMES: Record<number, { subtitle: string; lifeAreas: KnowledgeLifeArea[] }> = {
+  1: { subtitle: 'Self, vitality, temperament & life direction', lifeAreas: ['identity', 'health'] },
+  2: { subtitle: 'Earned wealth, speech, values & early family', lifeAreas: ['wealth', 'family'] },
+  3: { subtitle: 'Courage, communication, skills & siblings', lifeAreas: ['identity', 'career', 'education'] },
+  4: { subtitle: 'Home, emotional roots, mother & inner peace', lifeAreas: ['family', 'health'] },
+  5: { subtitle: 'Creativity, intellect, romance & children', lifeAreas: ['education', 'relationships', 'family'] },
+  6: { subtitle: 'Daily work, service, health habits & obstacles', lifeAreas: ['health', 'career'] },
+  7: { subtitle: 'Marriage, committed partnerships & public dealings', lifeAreas: ['relationships', 'career'] },
+  8: { subtitle: 'Transformation, shared resources, longevity & depth', lifeAreas: ['spirituality', 'wealth', 'health'] },
+  9: { subtitle: 'Dharma, mentors, higher learning & fortune', lifeAreas: ['spirituality', 'education'] },
+  10: { subtitle: 'Vocation, public standing, leadership & karma', lifeAreas: ['career', 'identity'] },
+  11: { subtitle: 'Gains, networks, aspirations & elder allies', lifeAreas: ['wealth', 'career'] },
+  12: { subtitle: 'Solitude, release, foreign lands & inner sanctuary', lifeAreas: ['spirituality', 'health'] },
+};
+
+const PLANET_THEMES: Record<string, { sanskrit: string; lifeAreas: KnowledgeLifeArea[]; subtitle: string }> = {
+  Sun: { sanskrit: 'Surya', lifeAreas: ['identity', 'career', 'health'], subtitle: 'Core vitality, authority, purpose & soul expression' },
+  Moon: { sanskrit: 'Chandra', lifeAreas: ['identity', 'family', 'health'], subtitle: 'Emotional mind, intuition, nurturing & inner rhythm' },
+  Mars: { sanskrit: 'Mangal', lifeAreas: ['identity', 'career', 'health'], subtitle: 'Drive, courage, decisive action & boundaries' },
+  Mercury: { sanskrit: 'Budha', lifeAreas: ['career', 'education', 'wealth'], subtitle: 'Intellect, communication, craft & analytical skill' },
+  Jupiter: { sanskrit: 'Guru', lifeAreas: ['spirituality', 'education', 'wealth'], subtitle: 'Wisdom, expansion, dharma, mentors & grace' },
+  Venus: { sanskrit: 'Shukra', lifeAreas: ['relationships', 'wealth', 'identity'], subtitle: 'Love, harmony, aesthetics, partnership & refinement' },
+  Saturn: { sanskrit: 'Shani', lifeAreas: ['career', 'timing', 'health'], subtitle: 'Discipline, endurance, structure, duty & earned maturity' },
+  Rahu: { sanskrit: 'Rahu', lifeAreas: ['career', 'identity', 'timing'], subtitle: 'Uncharted ambition, innovation, hunger & worldly expansion' },
+  Ketu: { sanskrit: 'Ketu', lifeAreas: ['spirituality', 'identity', 'timing'], subtitle: 'Detachment, past mastery, insight & liberation' },
+  Uranus: { sanskrit: 'Uranus', lifeAreas: ['identity', 'career', 'timing'], subtitle: 'Awakening, originality, disruption & independence' },
+  Neptune: { sanskrit: 'Neptune', lifeAreas: ['spirituality', 'relationships', 'identity'], subtitle: 'Imagination, compassion, mysticism & subtle perception' },
+  Pluto: { sanskrit: 'Pluto', lifeAreas: ['identity', 'wealth', 'spirituality'], subtitle: 'Deep psychological power, metamorphosis & renewal' },
+};
+
+const SIGN_ELEMENTS: Record<string, 'Fire' | 'Earth' | 'Air' | 'Water'> = {
+  Aries: 'Fire',
+  Taurus: 'Earth',
+  Gemini: 'Air',
+  Cancer: 'Water',
+  Leo: 'Fire',
+  Virgo: 'Earth',
+  Libra: 'Air',
+  Scorpio: 'Water',
+  Sagittarius: 'Fire',
+  Capricorn: 'Earth',
+  Aquarius: 'Air',
+  Pisces: 'Water',
+};
+
+function slugify(value: string): string {
+  return value
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+function dedupeStrings(items: string[]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of items) {
+    const clean = item.trim();
+    if (!clean) continue;
+    const key = clean.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      out.push(clean);
+    }
+  }
+  return out;
+}
+
+function dedupeLifeAreas(areas: KnowledgeLifeArea[]): KnowledgeLifeArea[] {
+  return Array.from(new Set(areas));
+}
+
+function buildLibrary(input: {
+  slug: string;
+  title: string;
+  subtitle: string;
+  category: KnowledgeLibraryCategory;
+  tradition: KnowledgeTradition;
+  life_areas: KnowledgeLifeArea[];
+  match_spec_json: KnowledgeMatchSpec;
+  aliases?: string[];
+  search_keywords: string[];
+  parent_slug?: string | null;
+  sort_order: number;
+}): KnowledgeLibraryDefinition {
+  return {
+    slug: input.slug,
+    title: input.title,
+    subtitle: input.subtitle,
+    category: input.category,
+    tradition: input.tradition,
+    life_areas: dedupeLifeAreas(input.life_areas.length > 0 ? input.life_areas : ['identity']),
+    match_spec_json: input.match_spec_json,
+    aliases: dedupeStrings(input.aliases || []),
+    search_keywords: dedupeStrings(input.search_keywords),
+    parent_slug: input.parent_slug ?? null,
+    sort_order: input.sort_order,
+    is_system_generated: true,
+    is_active: true,
+    editorial_notes: '',
+  };
+}
+
+/**
+ * Generates an Ascendant-scoped conditional match descriptor without duplicating
+ * thousands of combinatorial empty rows in the master table.
+ */
+export function resolveCanonicalAscendantScopedSpec(
+  ascendantSign: string,
+  baseMatchSpec: KnowledgeMatchSpec
+): {
+  canonicalSlug: string;
+  conditionAscendantSign: string;
+  matchSpec: KnowledgeMatchSpec;
+} {
+  const normalizedAsc =
+    SIGNS.find((s) => s.toLowerCase() === ascendantSign.trim().toLowerCase()) || ascendantSign.trim();
+  const ascSlug = slugify(normalizedAsc);
+  const suffixParts: string[] = [baseMatchSpec.kind];
+  if (baseMatchSpec.planet) suffixParts.push(slugify(baseMatchSpec.planet));
+  if (baseMatchSpec.house) suffixParts.push(`${HOUSE_ORDINALS[baseMatchSpec.house - 1] || baseMatchSpec.house}-house`);
+  if (baseMatchSpec.lordOfHouse) suffixParts.push(`lord-${baseMatchSpec.lordOfHouse}`);
+  if (baseMatchSpec.inHouse) suffixParts.push(`in-${baseMatchSpec.inHouse}`);
+  if (baseMatchSpec.sign) suffixParts.push(slugify(baseMatchSpec.sign));
+  if (baseMatchSpec.nakshatra) suffixParts.push(slugify(baseMatchSpec.nakshatra));
+
+  return {
+    canonicalSlug: `vedic-asc-${ascSlug}-${suffixParts.join('-')}`,
+    conditionAscendantSign: normalizedAsc,
+    matchSpec: {
+      ...baseMatchSpec,
+      ascendantSign: normalizedAsc,
+    },
+  };
+}
+
+/**
+ * Generates a canonical Planet-in-Nakshatra library definition on demand.
+ */
+export function resolveCanonicalPlanetNakshatraLibrary(
+  planet: string,
+  nakshatra: string,
+  sortOrder = 5200
+): KnowledgeLibraryDefinition {
+  const pSlug = slugify(planet);
+  const nSlug = slugify(nakshatra);
+  const pMeta = PLANET_THEMES[planet];
+  return buildLibrary({
+    slug: `vedic-${pSlug}-in-nakshatra-${nSlug}`,
+    title: `${planet} in ${nakshatra} Nakshatra`,
+    subtitle: `Stellar placement of ${planet} within ${nakshatra}`,
+    category: 'planet_nakshatra',
+    tradition: 'vedic',
+    life_areas: pMeta ? pMeta.lifeAreas : ['identity'],
+    match_spec_json: {
+      kind: 'planet_nakshatra',
+      planet,
+      nakshatra,
+    },
+    aliases: [
+      `${planet} in ${nakshatra}`,
+      pMeta ? `${pMeta.sanskrit} in ${nakshatra}` : `${planet} ${nakshatra}`,
+    ],
+    search_keywords: [
+      `${planet} in ${nakshatra} nakshatra`,
+      `${planet} ${nakshatra} vedic astrology`,
+    ],
+    parent_slug: `vedic-nakshatra-${nSlug}`,
+    sort_order: sortOrder,
+  });
+}
+
+/**
+ * Generates a canonical Divisional Chart (D9/D10/etc.) placement descriptor.
+ */
+export function resolveCanonicalDivisionalLibrary(
+  divisionalChart: string,
+  planet: string,
+  options: { house?: number; sign?: string; sortOrder?: number }
+): KnowledgeLibraryDefinition {
+  const chartCode = divisionalChart.toUpperCase();
+  const pSlug = slugify(planet);
+  const chartName =
+    chartCode === 'D9'
+      ? 'Navamsa (D9)'
+      : chartCode === 'D10'
+      ? 'Dashamsha (D10)'
+      : chartCode;
+
+  if (options.house && options.house >= 1 && options.house <= 12) {
+    const ord = HOUSE_ORDINALS[options.house - 1];
+    const hTheme = HOUSE_THEMES[options.house];
+    return buildLibrary({
+      slug: `vedic-${slugify(chartCode)}-${pSlug}-in-${ord}-house`,
+      title: `${planet} in ${ord} House of ${chartName}`,
+      subtitle: `${chartName} divisional placement of ${planet} in House ${options.house}`,
+      category: 'divisional',
+      tradition: 'vedic',
+      life_areas:
+        chartCode === 'D9'
+          ? ['relationships', 'spirituality']
+          : chartCode === 'D10'
+          ? ['career']
+          : hTheme.lifeAreas,
+      match_spec_json: {
+        kind: 'divisional_placement',
+        divisionalChart: chartCode,
+        planet,
+        house: options.house,
+      },
+      aliases: [
+        `${planet} in ${ord} house ${chartCode}`,
+        `${planet} in ${HOUSE_WORDS[options.house - 1]} house ${chartCode}`,
+      ],
+      search_keywords: [
+        `${planet} in ${ord} house ${chartCode} ${chartCode === 'D9' ? 'navamsa' : 'dashamsha'}`,
+        `${chartCode} ${planet} ${ord} house vedic astrology`,
+      ],
+      parent_slug: `vedic-divisional-${slugify(chartCode)}`,
+      sort_order: options.sortOrder ?? 7500,
+    });
+  }
+
+  const sign = options.sign || 'Aries';
+  return buildLibrary({
+    slug: `vedic-${slugify(chartCode)}-${pSlug}-in-${slugify(sign)}`,
+    title: `${planet} in ${sign} in ${chartName}`,
+    subtitle: `${chartName} zodiac sign placement of ${planet} in ${sign}`,
+    category: 'divisional',
+    tradition: 'vedic',
+    life_areas: chartCode === 'D9' ? ['relationships', 'spirituality'] : ['career'],
+    match_spec_json: {
+      kind: 'divisional_placement',
+      divisionalChart: chartCode,
+      planet,
+      sign,
+    },
+    aliases: [`${planet} in ${sign} ${chartCode}`],
+    search_keywords: [`${planet} in ${sign} ${chartCode}`, `${chartName} ${planet} ${sign}`],
+    parent_slug: `vedic-divisional-${slugify(chartCode)}`,
+    sort_order: options.sortOrder ?? 7600,
+  });
+}
+
+let cachedMasterTaxonomy: KnowledgeLibraryDefinition[] | null = null;
+
+/**
+ * Deterministically builds the complete Master Astrological Taxonomy.
+ * Filters out astrologically invalid/meaningless combinations:
+ *   - No Rahu/Ketu sign ownership or Lagna/House lordship matrices
+ *   - No Sun or Moon retrograde libraries
+ *   - No Sun combustion library
+ *   - No Rahu-Ketu conjunction library (always 180° opposed)
+ *   - No Sun/Moon/Rahu/Ketu planetary war (Graha Yuddha only applies to 5 star planets)
+ */
+export function buildMasterAstrologicalTaxonomy(): KnowledgeLibraryDefinition[] {
+  if (cachedMasterTaxonomy) {
+    return cachedMasterTaxonomy;
+  }
+
+  const libraries: KnowledgeLibraryDefinition[] = [];
+  let sortOrder = 10;
+
+  const pushLib = (lib: KnowledgeLibraryDefinition) => {
+    libraries.push(lib);
+  };
+
+  // =========================================================================
+  // A. VEDIC FOUNDATIONS (Planets, Signs, Houses, Ascendants, Core Concepts)
+  // =========================================================================
+  for (const planet of VEDIC_PLANETS) {
+    const pMeta = PLANET_THEMES[planet];
+    pushLib(
+      buildLibrary({
+        slug: `vedic-planet-${slugify(planet)}`,
+        title: `${planet} in Vedic Astrology`,
+        subtitle: pMeta.subtitle,
+        category: 'foundations',
+        tradition: 'vedic',
+        life_areas: pMeta.lifeAreas,
+        match_spec_json: { kind: 'planet', planet },
+        aliases: [`${pMeta.sanskrit}`, `${planet} Graha`],
+        search_keywords: [`${planet} in vedic astrology`, `${pMeta.sanskrit} jyotish`],
+        sort_order: sortOrder++,
+      })
+    );
+  }
+
+  for (let i = 0; i < SIGNS.length; i++) {
+    const sign = SIGNS[i];
+    const lord = SIGN_LORDS[i];
+    pushLib(
+      buildLibrary({
+        slug: `vedic-sign-${slugify(sign)}`,
+        title: `${sign} Zodiac Sign (Vedic)`,
+        subtitle: `Ruled by ${lord} (${SIGN_ELEMENTS[sign]} sign)`,
+        category: 'foundations',
+        tradition: 'vedic',
+        life_areas: ['identity'],
+        match_spec_json: { kind: 'sign', sign },
+        aliases: [`${sign} Rashi`],
+        search_keywords: [`${sign} rashi vedic astrology`, `${sign} zodiac characteristics`],
+        sort_order: sortOrder++,
+      })
+    );
+  }
+
+  for (let h = 1; h <= 12; h++) {
+    const ord = HOUSE_ORDINALS[h - 1];
+    const word = HOUSE_WORDS[h - 1];
+    const hTheme = HOUSE_THEMES[h];
+    pushLib(
+      buildLibrary({
+        slug: `vedic-house-${ord}`,
+        title: `The ${word} House (${ord} Bhava)`,
+        subtitle: hTheme.subtitle,
+        category: 'foundations',
+        tradition: 'vedic',
+        life_areas: hTheme.lifeAreas,
+        match_spec_json: { kind: 'house', house: h },
+        aliases: [`${ord} House`, `${word} House`, `House ${h}`, `${ord} Bhava`],
+        search_keywords: [`${ord} house vedic astrology`, `${word} bhava meaning`],
+        sort_order: sortOrder++,
+      })
+    );
+  }
+
+  for (let i = 0; i < SIGNS.length; i++) {
+    const sign = SIGNS[i];
+    const lord = SIGN_LORDS[i];
+    pushLib(
+      buildLibrary({
+        slug: `vedic-ascendant-${slugify(sign)}`,
+        title: `${sign} Ascendant (${sign} Lagna)`,
+        subtitle: `Chart blueprint with ${lord} as Ascendant Lord`,
+        category: 'foundations',
+        tradition: 'vedic',
+        life_areas: ['identity', 'career', 'relationships'],
+        match_spec_json: { kind: 'ascendant', ascendantSign: sign, sign },
+        aliases: [`${sign} Rising Vedic`, `${sign} Lagna`],
+        search_keywords: [`${sign} ascendant vedic astrology`, `${sign} lagna personality`],
+        sort_order: sortOrder++,
+      })
+    );
+  }
+
+  const coreConcepts: Array<{
+    key: string;
+    title: string;
+    subtitle: string;
+    lifeAreas: KnowledgeLifeArea[];
+    aliases?: string[];
+  }> = [
+    { key: 'birth-chart-basics', title: 'How to Read a Vedic Birth Chart', subtitle: 'Foundational chart reading logic, Lagna & planetary interplay', lifeAreas: ['identity', 'education'] },
+    { key: 'kendra-houses', title: 'Kendra Houses (1, 4, 7, 10)', subtitle: 'Angular pillars of action and manifestation in the chart', lifeAreas: ['identity', 'career', 'relationships'] },
+    { key: 'trikona-houses', title: 'Trikona Houses (1, 5, 9)', subtitle: 'Dharma trines of purpose, grace & creative intelligence', lifeAreas: ['spirituality', 'education'] },
+    { key: 'dusthana-houses', title: 'Dusthana Houses (6, 8, 12)', subtitle: 'Houses of struggle, transformation, hidden depths & release', lifeAreas: ['health', 'spirituality', 'career'] },
+    { key: 'upachaya-houses', title: 'Upachaya Houses (3, 6, 10, 11)', subtitle: 'Growth-with-time houses rewarding persistence and effort', lifeAreas: ['career', 'wealth'] },
+    { key: 'functional-nature', title: 'Functional Benefics, Malefics & Yogakarakas', subtitle: 'How planetary behavior shifts by Ascendant lordship', lifeAreas: ['identity', 'education'] },
+    { key: 'maraka-planets', title: 'Maraka Houses & Planets (2 & 7)', subtitle: 'Understanding 2nd and 7th house dynamics calmly without fear', lifeAreas: ['health', 'wealth', 'relationships'] },
+    { key: 'bhava-chalit', title: 'Bhava Chalit vs Rashi Chart', subtitle: 'Sign boundaries versus cuspal house shifts', lifeAreas: ['education', 'identity'] },
+    { key: 'panchang-elements', title: 'Birth Panchang (Tithi, Vara, Nakshatra, Yoga, Karana)', subtitle: 'Five-limbed lunar-solar context of birth', lifeAreas: ['identity', 'spirituality'] },
+  ];
+
+  for (const c of coreConcepts) {
+    pushLib(
+      buildLibrary({
+        slug: `vedic-concept-${c.key}`,
+        title: c.title,
+        subtitle: c.subtitle,
+        category: 'foundations',
+        tradition: 'vedic',
+        life_areas: c.lifeAreas,
+        match_spec_json: { kind: 'concept', conceptKey: c.key },
+        aliases: c.aliases || [],
+        search_keywords: [`${c.title} vedic astrology`],
+        sort_order: sortOrder++,
+      })
+    );
+  }
+
+  // =========================================================================
+  // B. PLANETS IN HOUSES (9 × 12 = 108)
+  // =========================================================================
+  for (const planet of VEDIC_PLANETS) {
+    const pMeta = PLANET_THEMES[planet];
+    for (let h = 1; h <= 12; h++) {
+      const ord = HOUSE_ORDINALS[h - 1];
+      const word = HOUSE_WORDS[h - 1];
+      const hTheme = HOUSE_THEMES[h];
+      pushLib(
+        buildLibrary({
+          slug: `vedic-${slugify(planet)}-in-${ord}-house`,
+          title: `${planet} in the ${word} House`,
+          subtitle: `${planet} (${pMeta.sanskrit}) expression in the ${ord} Bhava`,
+          category: 'planet_house',
+          tradition: 'vedic',
+          life_areas: [...pMeta.lifeAreas, ...hTheme.lifeAreas],
+          match_spec_json: { kind: 'planet_house', planet, house: h },
+          aliases: [
+            `${planet} in ${ord} house`,
+            `${pMeta.sanskrit} in ${ord} house`,
+            `${planet} in house ${h}`,
+          ],
+          search_keywords: [
+            `${planet} in ${ord} house vedic astrology`,
+            `${pMeta.sanskrit} in ${ord} bhava`,
+          ],
+          parent_slug: `vedic-planet-${slugify(planet)}`,
+          sort_order: sortOrder++,
+        })
+      );
+    }
+  }
+
+  // =========================================================================
+  // C. PLANETS IN SIGNS (9 × 12 = 108)
+  // =========================================================================
+  for (const planet of VEDIC_PLANETS) {
+    const pMeta = PLANET_THEMES[planet];
+    for (const sign of SIGNS) {
+      pushLib(
+        buildLibrary({
+          slug: `vedic-${slugify(planet)}-in-${slugify(sign)}`,
+          title: `${planet} in ${sign}`,
+          subtitle: `${planet} operating through ${sign} (${SIGN_ELEMENTS[sign]})`,
+          category: 'planet_sign',
+          tradition: 'vedic',
+          life_areas: pMeta.lifeAreas,
+          match_spec_json: { kind: 'planet_sign', planet, sign },
+          aliases: [`${pMeta.sanskrit} in ${sign}`],
+          search_keywords: [`${planet} in ${sign} vedic astrology`],
+          parent_slug: `vedic-planet-${slugify(planet)}`,
+          sort_order: sortOrder++,
+        })
+      );
+    }
+  }
+
+  // =========================================================================
+  // D. SIGNS OCCUPYING HOUSES (12 × 12 = 144)
+  // =========================================================================
+  for (const sign of SIGNS) {
+    for (let h = 1; h <= 12; h++) {
+      const ord = HOUSE_ORDINALS[h - 1];
+      const word = HOUSE_WORDS[h - 1];
+      const hTheme = HOUSE_THEMES[h];
+      pushLib(
+        buildLibrary({
+          slug: `vedic-${slugify(sign)}-in-${ord}-house`,
+          title: `${sign} in the ${word} House`,
+          subtitle: `${sign} sign on the ${ord} house cusp / bhava`,
+          category: 'sign_house',
+          tradition: 'vedic',
+          life_areas: hTheme.lifeAreas,
+          match_spec_json: { kind: 'sign_house', sign, house: h },
+          aliases: [`${sign} in ${ord} house`, `${sign} on ${ord} cusp`],
+          search_keywords: [`${sign} in ${ord} house vedic astrology`],
+          parent_slug: `vedic-house-${ord}`,
+          sort_order: sortOrder++,
+        })
+      );
+    }
+  }
+
+  // =========================================================================
+  // E. ASCENDANT LORD & HOUSE LORDSHIP PLACEMENTS (12 + 144 = 156)
+  //    Valid house lordships are 1st–12th houses (ruled by the 7 classical planets
+  //    for the sign on that house; Rahu/Ketu have no standalone Lagna-lord tables).
+  // =========================================================================
+  for (let inH = 1; inH <= 12; inH++) {
+    const ordIn = HOUSE_ORDINALS[inH - 1];
+    const wordIn = HOUSE_WORDS[inH - 1];
+    const hTheme = HOUSE_THEMES[inH];
+    pushLib(
+      buildLibrary({
+        slug: `vedic-ascendant-lord-in-${ordIn}-house`,
+        title: `Ascendant Lord in the ${wordIn} House`,
+        subtitle: `Where your Lagna Lord directs primary life focus (${ordIn} house)`,
+        category: 'ascendant_lord',
+        tradition: 'vedic',
+        life_areas: ['identity', ...hTheme.lifeAreas],
+        match_spec_json: { kind: 'ascendant_lord', lordOfHouse: 1, inHouse: inH },
+        aliases: [`Lagna Lord in ${ordIn} House`, `Lagnesh in ${ordIn} House`, `1st Lord in ${ordIn} House`],
+        search_keywords: [`ascendant lord in ${ordIn} house vedic astrology`, `lagna lord in ${ordIn} house`],
+        parent_slug: 'vedic-house-1st',
+        sort_order: sortOrder++,
+      })
+    );
+  }
+
+  for (let lordH = 1; lordH <= 12; lordH++) {
+    const ordLord = HOUSE_ORDINALS[lordH - 1];
+    const wordLord = HOUSE_WORDS[lordH - 1];
+    const lordTheme = HOUSE_THEMES[lordH];
+    for (let inH = 1; inH <= 12; inH++) {
+      const ordIn = HOUSE_ORDINALS[inH - 1];
+      const wordIn = HOUSE_WORDS[inH - 1];
+      const inTheme = HOUSE_THEMES[inH];
+      pushLib(
+        buildLibrary({
+          slug: `vedic-${ordLord}-lord-in-${ordIn}-house`,
+          title: `${wordLord} Lord in the ${wordIn} House`,
+          subtitle: `Ruler of House ${lordH} placed in House ${inH}`,
+          category: 'house_lordship',
+          tradition: 'vedic',
+          life_areas: [...lordTheme.lifeAreas, ...inTheme.lifeAreas],
+          match_spec_json: { kind: 'house_lordship', lordOfHouse: lordH, inHouse: inH },
+          aliases: [
+            `${ordLord} Lord in ${ordIn} House`,
+            `Lord of ${ordLord} in ${ordIn} House`,
+            `Lord of ${lordH}th in ${inH}th`,
+          ],
+          search_keywords: [`${ordLord} lord in ${ordIn} house vedic astrology`],
+          parent_slug: `vedic-house-${ordLord}`,
+          sort_order: sortOrder++,
+        })
+      );
+    }
+  }
+
+  // =========================================================================
+  // F. NAKSHATRAS (27 Foundations + 108 Padas + 243 Planet-in-Nakshatra)
+  // =========================================================================
+  for (let i = 0; i < NAKSHATRAS.length; i++) {
+    const nak = NAKSHATRAS[i];
+    const nSlug = slugify(nak);
+    pushLib(
+      buildLibrary({
+        slug: `vedic-nakshatra-${nSlug}`,
+        title: `${nak} Nakshatra`,
+        subtitle: `Lunar mansion #${i + 1} — archetype, mythology & psychology`,
+        category: 'nakshatra',
+        tradition: 'vedic',
+        life_areas: ['identity', 'spirituality', 'relationships'],
+        match_spec_json: { kind: 'nakshatra', nakshatra: nak },
+        aliases: [`${nak} Star`, `Nakshatra ${nak}`],
+        search_keywords: [`${nak} nakshatra vedic astrology`, `${nak} nakshatra traits`],
+        sort_order: sortOrder++,
+      })
+    );
+
+    for (let pada = 1; pada <= 4; pada++) {
+      pushLib(
+        buildLibrary({
+          slug: `vedic-nakshatra-${nSlug}-pada-${pada}`,
+          title: `${nak} Nakshatra — Pada ${pada}`,
+          subtitle: `Quarter ${pada} of ${nak} (Navamsha degree modulation)`,
+          category: 'nakshatra_pada',
+          tradition: 'vedic',
+          life_areas: ['identity', 'spirituality'],
+          match_spec_json: { kind: 'nakshatra_pada', nakshatra: nak, pada },
+          aliases: [`${nak} Pada ${pada}`, `${nak} ${pada}st Pada`, `${nak} Quarter ${pada}`],
+          search_keywords: [`${nak} pada ${pada} nakshatra vedic astrology`],
+          parent_slug: `vedic-nakshatra-${nSlug}`,
+          sort_order: sortOrder++,
+        })
+      );
+    }
+  }
+
+  for (const planet of VEDIC_PLANETS) {
+    for (const nak of NAKSHATRAS) {
+      pushLib(resolveCanonicalPlanetNakshatraLibrary(planet, nak, sortOrder++));
+    }
+  }
+
+  // =========================================================================
+  // G. PLANETARY CONDITIONS (Valid physical/astrological rules only)
+  // =========================================================================
+  const generalConditions: Array<{ key: string; title: string; subtitle: string; aliases?: string[] }> = [
+    { key: 'exaltation', title: 'Exalted Planets (Uchcha)', subtitle: 'How planetary exaltation functions and common myths', aliases: ['Uchcha'] },
+    { key: 'debilitation', title: 'Debilitated Planets (Neecha)', subtitle: 'Nuanced realities of planetary debilitation & cancellation', aliases: ['Neecha'] },
+    { key: 'combustion', title: 'Combust Planets (Ast)', subtitle: 'Planets close to the Sun — internalization vs weakness', aliases: ['Combust', 'Ast'] },
+    { key: 'retrogression', title: 'Retrograde Planets (Vakri)', subtitle: 'Karmic re-evaluation and non-linear planetary strength', aliases: ['Retrograde', 'Vakri'] },
+    { key: 'own-sign', title: 'Planets in Own Sign (Swakshetra)', subtitle: 'Stability and self-reliance in a planet’s home sign', aliases: ['Swakshetra', 'Mooltrikona'] },
+    { key: 'vargottama', title: 'Vargottama Planets', subtitle: 'Same sign in D1 & D9 Navamsha — reinforced consistency', aliases: ['Vargottama'] },
+    { key: 'digbala', title: 'Directional Strength (Digbala)', subtitle: 'Planets empowered in specific chart angles', aliases: ['Digbala'] },
+    { key: 'gandanta', title: 'Gandanta Degrees & Cusps', subtitle: 'Water-to-fire junction points in Nakshatras & signs', aliases: ['Gandanta'] },
+    { key: 'pushkara', title: 'Pushkara Navamsha & Bhaga', subtitle: 'Nourishing healing degrees across the zodiac', aliases: ['Pushkara'] },
+    { key: 'graha-yuddha', title: 'Planetary War (Graha Yuddha)', subtitle: 'Close degree conjunctions among the 5 star planets', aliases: ['Planetary War', 'Graha Yuddha'] },
+    { key: 'avasthas', title: 'Planetary Avasthas (Baladi & Jagradadi)', subtitle: 'Age and alertness states modifying planetary delivery', aliases: ['Baladi Avastha', 'Avastha'] },
+  ];
+
+  for (const cond of generalConditions) {
+    pushLib(
+      buildLibrary({
+        slug: `vedic-condition-${cond.key}`,
+        title: cond.title,
+        subtitle: cond.subtitle,
+        category: 'planetary_condition',
+        tradition: 'vedic',
+        life_areas: ['identity', 'education'],
+        match_spec_json: { kind: 'condition', condition: cond.key },
+        aliases: cond.aliases || [],
+        search_keywords: [`${cond.title} vedic astrology`],
+        sort_order: sortOrder++,
+      })
+    );
+  }
+
+  for (const planet of VEDIC_PLANETS) {
+    pushLib(
+      buildLibrary({
+        slug: `vedic-condition-exalted-${slugify(planet)}`,
+        title: `Exalted ${planet}`,
+        subtitle: `${planet} in its sign of exaltation across charts`,
+        category: 'planetary_condition',
+        tradition: 'vedic',
+        life_areas: PLANET_THEMES[planet].lifeAreas,
+        match_spec_json: { kind: 'condition', condition: 'exalted', planet },
+        aliases: [`${planet} Exalted`],
+        search_keywords: [`exalted ${planet} vedic astrology`],
+        parent_slug: 'vedic-condition-exaltation',
+        sort_order: sortOrder++,
+      })
+    );
+    pushLib(
+      buildLibrary({
+        slug: `vedic-condition-debilitated-${slugify(planet)}`,
+        title: `Debilitated ${planet}`,
+        subtitle: `${planet} in its debilitation sign & cancellation patterns`,
+        category: 'planetary_condition',
+        tradition: 'vedic',
+        life_areas: PLANET_THEMES[planet].lifeAreas,
+        match_spec_json: { kind: 'condition', condition: 'debilitated', planet },
+        aliases: [`${planet} Debilitated`],
+        search_keywords: [`debilitated ${planet} vedic astrology`],
+        parent_slug: 'vedic-condition-debilitation',
+        sort_order: sortOrder++,
+      })
+    );
+  }
+
+  // Combustion excludes Sun, Rahu, Ketu
+  for (const planet of COMBUSTION_CAPABLE_PLANETS) {
+    pushLib(
+      buildLibrary({
+        slug: `vedic-condition-combust-${slugify(planet)}`,
+        title: `Combust ${planet}`,
+        subtitle: `${planet} close to the Sun in Vedic charts`,
+        category: 'planetary_condition',
+        tradition: 'vedic',
+        life_areas: PLANET_THEMES[planet].lifeAreas,
+        match_spec_json: { kind: 'condition', condition: 'combust', planet },
+        aliases: [`${planet} Combust`, `${planet} Ast`],
+        search_keywords: [`combust ${planet} vedic astrology`],
+        parent_slug: 'vedic-condition-combustion',
+        sort_order: sortOrder++,
+      })
+    );
+  }
+
+  // Retrogression excludes Sun, Moon, Rahu, Ketu
+  for (const planet of RETROGRADE_CAPABLE_PLANETS) {
+    pushLib(
+      buildLibrary({
+        slug: `vedic-condition-retrograde-${slugify(planet)}`,
+        title: `Retrograde ${planet} (${planet} Vakri)`,
+        subtitle: `Inward, repeating & karmic behavior of retrograde ${planet}`,
+        category: 'planetary_condition',
+        tradition: 'vedic',
+        life_areas: PLANET_THEMES[planet].lifeAreas,
+        match_spec_json: { kind: 'condition', condition: 'retrograde', planet },
+        aliases: [`${planet} Retrograde`, `Vakri ${planet}`],
+        search_keywords: [`retrograde ${planet} vedic astrology`],
+        parent_slug: 'vedic-condition-retrogression',
+        sort_order: sortOrder++,
+      })
+    );
+  }
+
+  // Own Sign & Vargottama
+  for (const planet of CLASSICAL_SEVEN_PLANETS) {
+    pushLib(
+      buildLibrary({
+        slug: `vedic-condition-own-sign-${slugify(planet)}`,
+        title: `${planet} in Own Sign (Swakshetra)`,
+        subtitle: `Dignified expression of ${planet} in its natural sign`,
+        category: 'planetary_condition',
+        tradition: 'vedic',
+        life_areas: PLANET_THEMES[planet].lifeAreas,
+        match_spec_json: { kind: 'condition', condition: 'own_sign', planet },
+        search_keywords: [`${planet} in own sign vedic astrology`],
+        parent_slug: 'vedic-condition-own-sign',
+        sort_order: sortOrder++,
+      })
+    );
+  }
+
+  // =========================================================================
+  // H. PLANETARY RELATIONSHIPS (35 Valid Conjunctions + Aspects/Exchange/Dispositors)
+  //    Excludes Rahu-Ketu conjunction (astronomically impossible — always 180° opposite).
+  // =========================================================================
+  for (let i = 0; i < VEDIC_PLANETS.length; i++) {
+    for (let j = i + 1; j < VEDIC_PLANETS.length; j++) {
+      const p1 = VEDIC_PLANETS[i];
+      const p2 = VEDIC_PLANETS[j];
+      if ((p1 === 'Rahu' && p2 === 'Ketu') || (p1 === 'Ketu' && p2 === 'Rahu')) {
+        continue;
+      }
+      const p1Meta = PLANET_THEMES[p1];
+      const p2Meta = PLANET_THEMES[p2];
+      pushLib(
+        buildLibrary({
+          slug: `vedic-conjunction-${slugify(p1)}-${slugify(p2)}`,
+          title: `${p1} + ${p2} Conjunction`,
+          subtitle: `Combined energy when ${p1} and ${p2} share a sign/house`,
+          category: 'planetary_relationship',
+          tradition: 'vedic',
+          life_areas: [...p1Meta.lifeAreas, ...p2Meta.lifeAreas],
+          match_spec_json: {
+            kind: 'conjunction',
+            planet: p1,
+            secondaryPlanet: p2,
+            planets: [p1, p2],
+          },
+          aliases: [
+            `${p1} ${p2} conjunction`,
+            `${p2} ${p1} conjunction`,
+            `${p1} conjunct ${p2}`,
+            `${p1} and ${p2} together`,
+          ],
+          search_keywords: [`${p1} ${p2} conjunction vedic astrology`],
+          sort_order: sortOrder++,
+        })
+      );
+    }
+  }
+
+  // Special Planetary Aspects (Drishti) & Relationships
+  const relationshipConcepts: Array<{
+    slug: string;
+    title: string;
+    subtitle: string;
+    spec: KnowledgeMatchSpec;
+    aliases?: string[];
+  }> = [
+    { slug: 'vedic-aspects-drishti-basics', title: 'Planetary Aspects (Graha Drishti)', subtitle: 'How 7th and special aspects (Mars, Jupiter, Saturn) operate', spec: { kind: 'aspect' }, aliases: ['Graha Drishti', 'Vedic Aspects'] },
+    { slug: 'vedic-mars-special-aspects', title: 'Mars Special Aspects (4th, 7th, 8th)', subtitle: 'Protective, assertive & investigative Mars Drishti', spec: { kind: 'aspect', planet: 'Mars' } },
+    { slug: 'vedic-jupiter-special-aspects', title: 'Jupiter Special Aspects (5th, 7th, 9th)', subtitle: 'Protective wisdom and expansion via Jupiter Drishti', spec: { kind: 'aspect', planet: 'Jupiter' } },
+    { slug: 'vedic-saturn-special-aspects', title: 'Saturn Special Aspects (3rd, 7th, 10th)', subtitle: 'Effort, structure & karmic accountability via Saturn Drishti', spec: { kind: 'aspect', planet: 'Saturn' } },
+    { slug: 'vedic-rahu-ketu-aspects', title: 'Rahu & Ketu Aspects', subtitle: 'Classical traditions on nodal aspects and axis influence', spec: { kind: 'aspect', planet: 'Rahu' } },
+    { slug: 'vedic-parivartana-yoga', title: 'Parivartana Yoga (Sign Exchange)', subtitle: 'Mutual reception between two planets ruling each other’s signs', spec: { kind: 'exchange' }, aliases: ['Planetary Exchange', 'Mutual Reception Vedic'] },
+    { slug: 'vedic-dispositor-chains', title: 'Dispositor Theory & Nakshatra Dispositors', subtitle: 'Why a planet ultimately answers to its sign and star lord', spec: { kind: 'dispositor' }, aliases: ['Dispositor Relationship'] },
+  ];
+
+  for (const rc of relationshipConcepts) {
+    pushLib(
+      buildLibrary({
+        slug: rc.slug,
+        title: rc.title,
+        subtitle: rc.subtitle,
+        category: 'planetary_relationship',
+        tradition: 'vedic',
+        life_areas: ['identity', 'education', 'relationships'],
+        match_spec_json: rc.spec,
+        aliases: rc.aliases || [],
+        search_keywords: [`${rc.title} vedic astrology`],
+        sort_order: sortOrder++,
+      })
+    );
+  }
+
+  // =========================================================================
+  // I. YOGAS AND DOSHAS (Recognized Combinations & Aliases)
+  // =========================================================================
+  const yogasAndDoshas: Array<{
+    key: string;
+    title: string;
+    subtitle: string;
+    lifeAreas: KnowledgeLifeArea[];
+    aliases?: string[];
+  }> = [
+    { key: 'gajakesari-yoga', title: 'Gajakesari Yoga', subtitle: 'Jupiter in Kendra from Moon — wisdom, reputation & resilience', lifeAreas: ['career', 'wealth', 'identity'] },
+    { key: 'neecha-bhanga-raja-yoga', title: 'Neecha Bhanga Raja Yoga', subtitle: 'Cancellation and reversal of planetary debilitation', lifeAreas: ['career', 'identity', 'timing'] },
+    { key: 'vipreet-raja-yoga', title: 'Vipreet Raja Yoga', subtitle: 'Rise through adversity via 6th, 8th, and 12th lord dynamics', lifeAreas: ['career', 'timing', 'wealth'] },
+    { key: 'budhaditya-yoga', title: 'Budhaditya Yoga', subtitle: 'Sun + Mercury intellect, articulate skill & leadership', lifeAreas: ['career', 'education'] },
+    { key: 'ruchaka-yoga', title: 'Ruchaka Yoga (Mars Mahapurusha)', subtitle: 'Mars in own/exalted sign in a Kendra house', lifeAreas: ['career', 'identity', 'health'] },
+    { key: 'bhadra-yoga', title: 'Bhadra Yoga (Mercury Mahapurusha)', subtitle: 'Mercury in own/exalted sign in a Kendra house', lifeAreas: ['career', 'education', 'wealth'] },
+    { key: 'hamsa-yoga', title: 'Hamsa Yoga (Jupiter Mahapurusha)', subtitle: 'Jupiter in own/exalted sign in a Kendra house', lifeAreas: ['spirituality', 'education', 'wealth'] },
+    { key: 'malavya-yoga', title: 'Malavya Yoga (Venus Mahapurusha)', subtitle: 'Venus in own/exalted sign in a Kendra house', lifeAreas: ['relationships', 'wealth', 'identity'] },
+    { key: 'sasa-yoga', title: 'Sasa / Shasha Yoga (Saturn Mahapurusha)', subtitle: 'Saturn in own/exalted sign in a Kendra house', lifeAreas: ['career', 'timing', 'wealth'], aliases: ['Shasha Yoga'] },
+    { key: 'dhana-yoga', title: 'Dhana Yogas (Wealth Combinations)', subtitle: 'Connections among 2nd, 5th, 9th, and 11th houses', lifeAreas: ['wealth', 'career'] },
+    { key: 'raja-yoga', title: 'Raja Yogas (Kendra-Trikona Combinations)', subtitle: 'Harmony between action (Kendra) and dharma (Trikona) lords', lifeAreas: ['career', 'identity', 'wealth'] },
+    { key: 'chandra-mangala-yoga', title: 'Chandra Mangala Yoga', subtitle: 'Moon + Mars conjunction or mutual aspect — drive and enterprise', lifeAreas: ['wealth', 'relationships'] },
+    { key: 'kemadruma-yoga', title: 'Kemadruma Yoga (Nuanced Analysis)', subtitle: 'Isolated Moon and its common natural cancellations', lifeAreas: ['identity', 'health'] },
+    { key: 'manglik-dosha', title: 'Manglik / Kuja Dosha (Myth vs Reality)', subtitle: 'Balanced evaluation and cancellations of Mars placement in relationships', lifeAreas: ['relationships'], aliases: ['Kuja Dosha', 'Mangal Dosha'] },
+    { key: 'kaal-sarp-dosha', title: 'Kaal Sarp Yoga / Dosha (Balanced Perspective)', subtitle: 'All planets hemmed on one side of the Rahu–Ketu axis', lifeAreas: ['identity', 'timing', 'spirituality'], aliases: ['Kaal Sarp Yoga'] },
+    { key: 'shrapit-yoga', title: 'Shrapit Yoga (Saturn + Rahu Nuance)', subtitle: 'Unbiased analysis of Saturn–Rahu conjunction without fear', lifeAreas: ['career', 'spirituality'] },
+    { key: 'grahan-yoga', title: 'Grahan Yoga (Sun/Moon with Rahu/Ketu)', subtitle: 'Eclipsed luminaries — perception, intensity & creative focus', lifeAreas: ['identity', 'spirituality'] },
+    { key: 'pitru-dosha', title: 'Pitru Dosha (Ancestral & 9th House Patterns)', subtitle: 'Grounded interpretation of Sun/9th-house karmic responsibilities', lifeAreas: ['family', 'spirituality'] },
+    { key: 'kartari-yoga', title: 'Shubha & Papa Kartari Yoga', subtitle: 'Hemming of a house or planet between benefics or malefics', lifeAreas: ['identity', 'education'] },
+    { key: 'adhi-yoga', title: 'Adhi Yoga', subtitle: 'Benefics in 6th, 7th, and 8th from Moon or Lagna', lifeAreas: ['career', 'wealth'] },
+  ];
+
+  for (const yd of yogasAndDoshas) {
+    pushLib(
+      buildLibrary({
+        slug: `vedic-yoga-${yd.key}`,
+        title: yd.title,
+        subtitle: yd.subtitle,
+        category: 'yoga_dosha',
+        tradition: 'vedic',
+        life_areas: yd.lifeAreas,
+        match_spec_json: { kind: 'yoga_dosha', yogaName: yd.key },
+        aliases: yd.aliases || [],
+        search_keywords: [`${yd.title} vedic astrology`],
+        sort_order: sortOrder++,
+      })
+    );
+  }
+
+  // =========================================================================
+  // J. DIVISIONAL CHARTS (Vargas)
+  // =========================================================================
+  const divisionalConcepts: Array<{ code: string; name: string; subtitle: string; lifeAreas: KnowledgeLifeArea[] }> = [
+    { code: 'D9', name: 'D9 Navamsa Chart', subtitle: 'Inner strength of planets, marriage & deeper dharma', lifeAreas: ['relationships', 'spirituality', 'identity'] },
+    { code: 'D10', name: 'D10 Dashamsha Chart', subtitle: 'Career trajectory, public role & professional authority', lifeAreas: ['career', 'wealth'] },
+    { code: 'D2', name: 'D2 Hora Chart', subtitle: 'Wealth accumulation, solar & lunar resource patterns', lifeAreas: ['wealth'] },
+    { code: 'D4', name: 'D4 Chaturthamsha Chart', subtitle: 'Home, property, assets & settled peace', lifeAreas: ['family', 'wealth'] },
+    { code: 'D7', name: 'D7 Saptamsha Chart', subtitle: 'Children, creative progeny & legacy', lifeAreas: ['family', 'relationships'] },
+    { code: 'D12', name: 'D12 Dwadashamsha Chart', subtitle: 'Parents, lineage & ancestral inheritance', lifeAreas: ['family'] },
+    { code: 'D24', name: 'D24 Chaturvimshamsha Chart', subtitle: 'Formal education, scholarship & intellectual mastery', lifeAreas: ['education'] },
+    { code: 'D60', name: 'D60 Shashtiamsha Chart', subtitle: 'Minute-sensitive subtle karma (requires verified exact birth time)', lifeAreas: ['spirituality', 'education'] },
+  ];
+
+  for (const dv of divisionalConcepts) {
+    pushLib(
+      buildLibrary({
+        slug: `vedic-divisional-${slugify(dv.code)}`,
+        title: dv.name,
+        subtitle: dv.subtitle,
+        category: 'divisional',
+        tradition: 'vedic',
+        life_areas: dv.lifeAreas,
+        match_spec_json: { kind: 'divisional_concept', divisionalChart: dv.code },
+        aliases: [dv.code, dv.name.replace(/^D\d+\s+/, '')],
+        search_keywords: [`${dv.name} vedic astrology`],
+        sort_order: sortOrder++,
+      })
+    );
+  }
+
+  // Key D9 Navamsa Planet-in-House & D10 Dashamsha Planet-in-House placements
+  for (const planet of VEDIC_PLANETS) {
+    for (const h of [1, 4, 7, 10]) {
+      pushLib(resolveCanonicalDivisionalLibrary('D9', planet, { house: h, sortOrder: sortOrder++ }));
+    }
+    for (const h of [1, 6, 10, 11]) {
+      pushLib(resolveCanonicalDivisionalLibrary('D10', planet, { house: h, sortOrder: sortOrder++ }));
+    }
+  }
+
+  // =========================================================================
+  // K. DASHAS & GENERAL TRANSIT PRINCIPLES (Evergreen Only — Zero Horoscopes)
+  // =========================================================================
+  for (const { lord, years } of VIMSHOTTARI_ORDER) {
+    pushLib(
+      buildLibrary({
+        slug: `vedic-mahadasha-${slugify(lord)}`,
+        title: `${lord} Mahadasha (${years} Years)`,
+        subtitle: `Major planetary chapter ruled by ${lord} in Vimshottari Dasha`,
+        category: 'dasha_timing',
+        tradition: 'vedic',
+        life_areas: ['timing', ...PLANET_THEMES[lord].lifeAreas],
+        match_spec_json: { kind: 'mahadasha', dashaPlanet: lord },
+        aliases: [`${lord} MD`, `${lord} Dasha`],
+        search_keywords: [`${lord} mahadasha vedic astrology`, `${lord} dasha effects`],
+        sort_order: sortOrder++,
+      })
+    );
+  }
+
+  for (const md of VIMSHOTTARI_ORDER) {
+    for (const ad of VIMSHOTTARI_ORDER) {
+      pushLib(
+        buildLibrary({
+          slug: `vedic-dasha-${slugify(md.lord)}-md-${slugify(ad.lord)}-ad`,
+          title: `${md.lord} Mahadasha — ${ad.lord} Antardasha`,
+          subtitle: `${ad.lord} sub-period inside ${md.lord} major chapter`,
+          category: 'dasha_timing',
+          tradition: 'vedic',
+          life_areas: ['timing'],
+          match_spec_json: {
+            kind: 'mahadasha_antardasha',
+            dashaPlanet: md.lord,
+            antardashaPlanet: ad.lord,
+          },
+          aliases: [`${md.lord} ${ad.lord} Antardasha`, `${md.lord} MD ${ad.lord} AD`],
+          search_keywords: [`${md.lord} mahadasha ${ad.lord} antardasha`],
+          parent_slug: `vedic-mahadasha-${slugify(md.lord)}`,
+          sort_order: sortOrder++,
+        })
+      );
+    }
+  }
+
+  const dashaAndTransitConcepts: Array<{
+    slug: string;
+    category: KnowledgeLibraryCategory;
+    title: string;
+    subtitle: string;
+    spec: KnowledgeMatchSpec;
+    aliases?: string[];
+  }> = [
+    { slug: 'vedic-dasha-sandhi', category: 'dasha_timing', title: 'Dasha Sandhi (Transition Junctions)', subtitle: 'Navigating the closing and opening months between planetary chapters', spec: { kind: 'dasha_concept', conceptKey: 'dasha-sandhi' } },
+    { slug: 'vedic-pratyantardasha-principles', category: 'dasha_timing', title: 'How Antardasha & Pratyantardasha Work', subtitle: 'Layering sub-periods cleanly inside a Mahadasha', spec: { kind: 'dasha_concept', conceptKey: 'pratyantardasha' } },
+    { slug: 'vedic-gochar-principles', category: 'transit_principles', title: 'Principles of Vedic Transits (Gochar)', subtitle: 'Reading transits from Moon, Lagna & active Dasha without panic', spec: { kind: 'transit_concept', conceptKey: 'gochar-principles' }, aliases: ['Gochar Principles', 'How Transits Work'] },
+    { slug: 'vedic-sade-sati-principles', category: 'transit_principles', title: 'Sade Sati & Dhaiya (Calm Structural Perspective)', subtitle: 'Saturn’s 7.5-year Moon transit as discipline and maturation', spec: { kind: 'transit_concept', conceptKey: 'sade-sati', planet: 'Saturn' }, aliases: ['Sade Sati', 'Ashtama Shani'] },
+    { slug: 'vedic-jupiter-transit-principles', category: 'transit_principles', title: 'Jupiter Transit Principles (Guru Gochar)', subtitle: 'How 12-year Jupiter cycles activate houses and dasha promises', spec: { kind: 'transit_concept', conceptKey: 'jupiter-transit', planet: 'Jupiter' } },
+    { slug: 'vedic-saturn-transit-principles', category: 'transit_principles', title: 'Saturn Transit Principles (Shani Gochar)', subtitle: 'How 30-year Saturn cycles test and solidify foundations', spec: { kind: 'transit_concept', conceptKey: 'saturn-transit', planet: 'Saturn' } },
+    { slug: 'vedic-rahu-ketu-transit-principles', category: 'transit_principles', title: 'Rahu–Ketu 18-Month Nodal Axis Transits', subtitle: 'How shifting nodal axes redirect focus across houses', spec: { kind: 'transit_concept', conceptKey: 'nodal-transit', planet: 'Rahu' } },
+    { slug: 'vedic-double-transit-principle', category: 'transit_principles', title: 'Double Transit of Jupiter & Saturn', subtitle: 'Classical convergence principle for timing major events', spec: { kind: 'transit_concept', conceptKey: 'double-transit' } },
+  ];
+
+  for (const dt of dashaAndTransitConcepts) {
+    pushLib(
+      buildLibrary({
+        slug: dt.slug,
+        title: dt.title,
+        subtitle: dt.subtitle,
+        category: dt.category,
+        tradition: 'vedic',
+        life_areas: ['timing', 'education'],
+        match_spec_json: dt.spec,
+        aliases: dt.aliases || [],
+        search_keywords: [`${dt.title} vedic astrology`],
+        sort_order: sortOrder++,
+      })
+    );
+  }
+
+  // =========================================================================
+  // L. SPECIALISED METHODOLOGIES (Jaimini, Ashtakavarga, KP)
+  // =========================================================================
+  const specialisedLibs: Array<{
+    slug: string;
+    title: string;
+    subtitle: string;
+    lifeAreas: KnowledgeLifeArea[];
+    spec: KnowledgeMatchSpec;
+    aliases?: string[];
+  }> = [
+    { slug: 'vedic-jaimini-karakas', title: 'Jaimini Chara Karakas Overview', subtitle: 'Degree-based variable soul and life significators', lifeAreas: ['identity', 'education'], spec: { kind: 'jaimini', methodTag: 'chara_karakas' } },
+    { slug: 'vedic-jaimini-atmakaraka', title: 'Atmakaraka (Soul Significator)', subtitle: 'Planet with highest degree — core inner lessons & Karakamsha', lifeAreas: ['spirituality', 'identity'], spec: { kind: 'jaimini', methodTag: 'atmakaraka' }, aliases: ['AK', 'Karakamsha'] },
+    { slug: 'vedic-jaimini-amatyakaraka', title: 'Amatyakaraka (Career Significator)', subtitle: 'Second highest degree planet guiding vocation and counsel', lifeAreas: ['career'], spec: { kind: 'jaimini', methodTag: 'amatyakaraka' }, aliases: ['AmK'] },
+    { slug: 'vedic-jaimini-darakaraka', title: 'Darakaraka (Spouse & Partnership Significator)', subtitle: 'Lowest degree planet illuminating relationship patterns', lifeAreas: ['relationships'], spec: { kind: 'jaimini', methodTag: 'darakaraka' }, aliases: ['DK'] },
+    { slug: 'vedic-jaimini-arudha-lagna', title: 'Arudha Lagna (AL)', subtitle: 'Perceived public image & material reflection in the world', lifeAreas: ['identity', 'career'], spec: { kind: 'jaimini', methodTag: 'arudha_lagna' } },
+    { slug: 'vedic-jaimini-upapada-lagna', title: 'Upapada Lagna (UL)', subtitle: 'Jaimini lens on marriage institution and partner stability', lifeAreas: ['relationships', 'family'], spec: { kind: 'jaimini', methodTag: 'upapada_lagna' } },
+    { slug: 'vedic-jaimini-chara-dasha', title: 'Jaimini Chara Dasha', subtitle: 'Sign-based predictive timeline complementary to Vimshottari', lifeAreas: ['timing'], spec: { kind: 'jaimini', methodTag: 'chara_dasha' } },
+    { slug: 'vedic-ashtakavarga-sav-bav', title: 'Ashtakavarga (Sarva & Bhinna Bindus)', subtitle: 'Quantitative house strength points & transit filtering', lifeAreas: ['timing', 'education', 'wealth'], spec: { kind: 'ashtakavarga', methodTag: 'sav_bav' }, aliases: ['SAV', 'BAV', 'Ashtakavarga'] },
+    { slug: 'vedic-kp-sub-lord-basics', title: 'KP Astrology & Cuspal Sub-Lords', subtitle: 'Krishnamurti Paddhati Placidus cusps and Nakshatra Sub-Lords', lifeAreas: ['timing', 'education'], spec: { kind: 'kp', methodTag: 'sub_lord' }, aliases: ['KP Astrology', 'KP Sub-Lord'] },
+    { slug: 'vedic-kp-significators-ruling-planets', title: 'KP House Significators & Ruling Planets', subtitle: '4-step signification hierarchy for event promise & timing', lifeAreas: ['timing', 'career', 'relationships'], spec: { kind: 'kp', methodTag: 'significators' } },
+  ];
+
+  for (const sp of specialisedLibs) {
+    pushLib(
+      buildLibrary({
+        slug: sp.slug,
+        title: sp.title,
+        subtitle: sp.subtitle,
+        category: 'specialised_method',
+        tradition: 'vedic',
+        life_areas: sp.lifeAreas,
+        match_spec_json: sp.spec,
+        aliases: sp.aliases || [],
+        search_keywords: [`${sp.title} astrology`],
+        sort_order: sortOrder++,
+      })
+    );
+  }
+
+  // =========================================================================
+  // M. WESTERN ASTROLOGY FOUNDATIONS, PLACEMENTS & ASPECTS
+  // =========================================================================
+  for (const sign of SIGNS) {
+    pushLib(
+      buildLibrary({
+        slug: `western-sun-${slugify(sign)}`,
+        title: `${sign} Sun Sign (Western)`,
+        subtitle: `Tropical Solar identity & vital expression in ${sign}`,
+        category: 'western_foundation',
+        tradition: 'western',
+        life_areas: ['identity'],
+        match_spec_json: { kind: 'western_sun_moon_rising', planet: 'Sun', sign },
+        aliases: [`Sun in ${sign} Western`],
+        search_keywords: [`${sign} sun sign western astrology`],
+        sort_order: sortOrder++,
+      })
+    );
+    pushLib(
+      buildLibrary({
+        slug: `western-moon-${slugify(sign)}`,
+        title: `${sign} Moon Sign (Western)`,
+        subtitle: `Tropical Lunar emotional needs and inner safety in ${sign}`,
+        category: 'western_foundation',
+        tradition: 'western',
+        life_areas: ['identity', 'relationships'],
+        match_spec_json: { kind: 'western_sun_moon_rising', planet: 'Moon', sign },
+        aliases: [`Moon in ${sign} Western`],
+        search_keywords: [`${sign} moon sign western astrology`],
+        sort_order: sortOrder++,
+      })
+    );
+    pushLib(
+      buildLibrary({
+        slug: `western-rising-${slugify(sign)}`,
+        title: `${sign} Rising / Ascendant (Western)`,
+        subtitle: `Tropical Ascendant lens, chart ruler & first impression`,
+        category: 'western_foundation',
+        tradition: 'western',
+        life_areas: ['identity', 'career'],
+        match_spec_json: { kind: 'western_sun_moon_rising', ascendantSign: sign, sign },
+        aliases: [`${sign} Ascendant Western`, `${sign} Rising`],
+        search_keywords: [`${sign} rising western astrology`],
+        sort_order: sortOrder++,
+      })
+    );
+  }
+
+  const elementsModalities: Array<{
+    key: string;
+    title: string;
+    subtitle: string;
+    element?: 'Fire' | 'Earth' | 'Air' | 'Water';
+    modality?: 'Cardinal' | 'Fixed' | 'Mutable';
+  }> = [
+    { key: 'fire', title: 'Fire Element (Western)', subtitle: 'Intuition, inspiration & spontaneous drive', element: 'Fire' },
+    { key: 'earth', title: 'Earth Element (Western)', subtitle: 'Pragmatism, embodiment & tangible craft', element: 'Earth' },
+    { key: 'air', title: 'Air Element (Western)', subtitle: 'Thought, dialogue, perspective & social exchange', element: 'Air' },
+    { key: 'water', title: 'Water Element (Western)', subtitle: 'Empathy, depth, memory & emotional resonance', element: 'Water' },
+    { key: 'cardinal', title: 'Cardinal Modality (Western)', subtitle: 'Initiation, action & turning points', modality: 'Cardinal' },
+    { key: 'fixed', title: 'Fixed Modality (Western)', subtitle: 'Persistence, focus & sustaining power', modality: 'Fixed' },
+    { key: 'mutable', title: 'Mutable Modality (Western)', subtitle: 'Adaptability, synthesis & curiosity', modality: 'Mutable' },
+  ];
+
+  for (const em of elementsModalities) {
+    pushLib(
+      buildLibrary({
+        slug: `western-temperament-${em.key}`,
+        title: em.title,
+        subtitle: em.subtitle,
+        category: 'western_foundation',
+        tradition: 'western',
+        life_areas: ['identity', 'education'],
+        match_spec_json: {
+          kind: 'western_element_modality',
+          element: em.element,
+          modality: em.modality,
+        },
+        search_keywords: [`${em.title} astrology`],
+        sort_order: sortOrder++,
+      })
+    );
+  }
+
+  for (const planet of WESTERN_PLANETS) {
+    const pMeta = PLANET_THEMES[planet];
+    for (let h = 1; h <= 12; h++) {
+      const ord = HOUSE_ORDINALS[h - 1];
+      const word = HOUSE_WORDS[h - 1];
+      const hTheme = HOUSE_THEMES[h];
+      pushLib(
+        buildLibrary({
+          slug: `western-${slugify(planet)}-in-${ord}-house`,
+          title: `${planet} in the ${word} House (Western)`,
+          subtitle: `Tropical ${planet} placement in the ${ord} House`,
+          category: 'western_placement',
+          tradition: 'western',
+          life_areas: [...pMeta.lifeAreas, ...hTheme.lifeAreas],
+          match_spec_json: { kind: 'western_planet_house', planet, house: h },
+          aliases: [`${planet} in ${ord} house western`],
+          search_keywords: [`${planet} in ${ord} house astrology`],
+          sort_order: sortOrder++,
+        })
+      );
+    }
+    for (const sign of SIGNS) {
+      pushLib(
+        buildLibrary({
+          slug: `western-${slugify(planet)}-in-${slugify(sign)}`,
+          title: `${planet} in ${sign} (Western)`,
+          subtitle: `Tropical ${planet} expression in ${sign}`,
+          category: 'western_placement',
+          tradition: 'western',
+          life_areas: pMeta.lifeAreas,
+          match_spec_json: { kind: 'western_planet_sign', planet, sign },
+          search_keywords: [`${planet} in ${sign} western astrology`],
+          sort_order: sortOrder++,
+        })
+      );
+    }
+  }
+
+  const westernAspectsAndConditions: Array<{
+    slug: string;
+    title: string;
+    subtitle: string;
+    lifeAreas: KnowledgeLifeArea[];
+    spec: KnowledgeMatchSpec;
+  }> = [
+    { slug: 'western-aspect-conjunction', title: 'Conjunction Aspect (0°)', subtitle: 'Fused planetary drives blending into a single focus', lifeAreas: ['identity', 'education'], spec: { kind: 'western_aspect', aspectType: 'Conjunction' } },
+    { slug: 'western-aspect-opposition', title: 'Opposition Aspect (180°)', subtitle: 'Polarity, awareness & integration through relationship', lifeAreas: ['relationships', 'identity'], spec: { kind: 'western_aspect', aspectType: 'Opposition' } },
+    { slug: 'western-aspect-square', title: 'Square Aspect (90°)', subtitle: 'Dynamic tension catalyzing growth and action', lifeAreas: ['career', 'identity'], spec: { kind: 'western_aspect', aspectType: 'Square' } },
+    { slug: 'western-aspect-trine', title: 'Trine Aspect (120°)', subtitle: 'Natural flow, talent & effortless expression', lifeAreas: ['identity', 'career'], spec: { kind: 'western_aspect', aspectType: 'Trine' } },
+    { slug: 'western-aspect-sextile', title: 'Sextile Aspect (60°)', subtitle: 'Creative opportunity activated through conscious choice', lifeAreas: ['career', 'relationships'], spec: { kind: 'western_aspect', aspectType: 'Sextile' } },
+    { slug: 'western-condition-cazimi-combust', title: 'Cazimi, Combust & Under the Sunbeams', subtitle: 'Classical Western solar proximity conditions', lifeAreas: ['identity', 'education'], spec: { kind: 'western_condition', condition: 'solar_condition' } },
+    { slug: 'western-condition-sect', title: 'Day vs Night Chart (Sect)', subtitle: 'Traditional Western sect alignment & benefic/malefic tone', lifeAreas: ['identity', 'education'], spec: { kind: 'western_condition', condition: 'sect' } },
+    { slug: 'western-condition-retrograde', title: 'Retrograde Planets (Western)', subtitle: 'Reflective & unconventional expression in Western natal charts', lifeAreas: ['identity', 'timing'], spec: { kind: 'western_condition', condition: 'retrograde' } },
+    { slug: 'western-transit-saturn-return', title: 'Saturn Return (~29.5 & ~59 Years)', subtitle: 'Defining adult restructuring milestones in Western astrology', lifeAreas: ['timing', 'career', 'identity'], spec: { kind: 'western_transit', conceptKey: 'saturn-return', planet: 'Saturn' } },
+    { slug: 'western-transit-principles', title: 'Western Transit & Annual Profection Principles', subtitle: 'Evergreen mechanics of transits, progressions & profections', lifeAreas: ['timing', 'education'], spec: { kind: 'western_transit', conceptKey: 'western-transits' } },
+  ];
+
+  for (const wac of westernAspectsAndConditions) {
+    pushLib(
+      buildLibrary({
+        slug: wac.slug,
+        title: wac.title,
+        subtitle: wac.subtitle,
+        category: 'western_aspect_condition',
+        tradition: 'western',
+        life_areas: wac.lifeAreas,
+        match_spec_json: wac.spec,
+        search_keywords: [`${wac.title} western astrology`],
+        sort_order: sortOrder++,
+      })
+    );
+  }
+
+  cachedMasterTaxonomy = libraries;
+  return libraries;
+}
+
+export interface SyncTaxonomySummary {
+  totalGenerated: number;
+  inserted: number;
+  updatedStructural: number;
+  preservedCustomCount: number;
+}
+
+/**
+ * Idempotently syncs the system-generated Master Astrological Taxonomy into `knowledge_libraries`.
+ * - Inserts missing system libraries.
+ * - Updates only structural descriptors (`match_spec_json`, `category`, `tradition`, `parent_slug`,
+ *   `sort_order`, `search_keywords`) for existing system rows — preserving any founder-edited
+ *   `title`, `subtitle`, `life_areas`, `aliases`, `editorial_notes`, or `is_active`, and never
+ *   touching custom (`is_system_generated = false`) libraries.
+ */
+export async function syncMasterKnowledgeLibraries(
+  supabaseAdmin: SupabaseClient
+): Promise<SyncTaxonomySummary> {
+  const generated = buildMasterAstrologicalTaxonomy();
+
+  const { data: existingRows, error: fetchErr } = await supabaseAdmin
+    .from('knowledge_libraries')
+    .select('id, slug, is_system_generated');
+
+  if (fetchErr) {
+    throw new Error(`Failed reading existing knowledge_libraries: ${fetchErr.message}`);
+  }
+
+  const existingBySlug = new Map<string, { id: string; is_system_generated: boolean }>();
+  let preservedCustomCount = 0;
+
+  for (const row of existingRows || []) {
+    const slug = String((row as { slug: string }).slug);
+    const isSys = Boolean((row as { is_system_generated: boolean }).is_system_generated);
+    existingBySlug.set(slug, { id: String((row as { id: string }).id), is_system_generated: isSys });
+    if (!isSys) {
+      preservedCustomCount += 1;
+    }
+  }
+
+  const toInsert: KnowledgeLibraryDefinition[] = [];
+  const toUpdateStructural: Array<{
+    slug: string;
+    category: KnowledgeLibraryCategory;
+    tradition: KnowledgeTradition;
+    match_spec_json: KnowledgeMatchSpec;
+    parent_slug: string | null;
+    sort_order: number;
+    search_keywords: string[];
+  }> = [];
+
+  for (const lib of generated) {
+    const existing = existingBySlug.get(lib.slug);
+    if (!existing) {
+      toInsert.push(lib);
+    } else if (existing.is_system_generated) {
+      toUpdateStructural.push({
+        slug: lib.slug,
+        category: lib.category,
+        tradition: lib.tradition,
+        match_spec_json: lib.match_spec_json,
+        parent_slug: lib.parent_slug,
+        sort_order: lib.sort_order,
+        search_keywords: lib.search_keywords,
+      });
+    }
+  }
+
+  // Batch inserts (chunk size 200 for PostgREST payload safety)
+  for (let i = 0; i < toInsert.length; i += 200) {
+    const chunk = toInsert.slice(i, i + 200);
+    const { error: insertErr } = await supabaseAdmin.from('knowledge_libraries').insert(chunk);
+    if (insertErr) {
+      throw new Error(`Failed inserting knowledge_libraries batch: ${insertErr.message}`);
+    }
+  }
+
+  // Update structural metadata for existing system libraries without overwriting editorial fields
+  const nowIso = new Date().toISOString();
+  for (let i = 0; i < toUpdateStructural.length; i += 50) {
+    const chunk = toUpdateStructural.slice(i, i + 50);
+    await Promise.all(
+      chunk.map(async (item) => {
+        const { error: upErr } = await supabaseAdmin
+          .from('knowledge_libraries')
+          .update({
+            category: item.category,
+            tradition: item.tradition,
+            match_spec_json: item.match_spec_json,
+            parent_slug: item.parent_slug,
+            sort_order: item.sort_order,
+            search_keywords: item.search_keywords,
+            updated_at: nowIso,
+          })
+          .eq('slug', item.slug)
+          .eq('is_system_generated', true);
+
+        if (upErr) {
+          throw new Error(`Failed syncing structural metadata for ${item.slug}: ${upErr.message}`);
+        }
+      })
+    );
+  }
+
+  return {
+    totalGenerated: generated.length,
+    inserted: toInsert.length,
+    updatedStructural: toUpdateStructural.length,
+    preservedCustomCount,
+  };
+}

@@ -715,6 +715,7 @@ async function readSettingRow<T>(key: string): Promise<Partial<T> | null> {
 
 export type PlatformSettingKey =
   | 'ai_config'
+  | 'youtube_api_settings'
   | 'chatbot_config'
   | 'pricing_config'
   | 'suggestions_config'
@@ -729,6 +730,12 @@ export type PlatformSettingKey =
   | 'engine_prompt_overrides'
   | 'playbook_overrides'
   | 'birth_chart_conversion_config';
+
+export async function readPlatformSettingJson<T>(
+  key: PlatformSettingKey
+): Promise<Partial<T> | null> {
+  return readSettingRow<T>(key);
+}
 
 export async function savePlatformSetting(
   key: PlatformSettingKey,
