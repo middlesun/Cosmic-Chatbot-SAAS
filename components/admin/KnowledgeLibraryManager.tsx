@@ -1,0 +1,427 @@
+import React, { useEffect, useState, useCallback } from 'react';
+import {
+  Server,
+  Video,
+  ListFilter,
+  BookOpen,
+  RefreshCw,
+  Download,
+  Key,
+  ShieldCheck,
+  AlertTriangle,
+  CheckCircle2,
+  Trash2,
+  Play,
+} from 'lucide-react';
+import CustomSelect from '../app/CustomSelect';
+import KnowledgeSourcesAndImports from './knowledge/KnowledgeSourcesAndImports';
+import KnowledgeReviewAndVideos from './knowledge/KnowledgeReviewAndVideos';
+import KnowledgeMasterLibraries from './knowledge/KnowledgeMasterLibraries';
+import KnowledgeBulkIoModal from './knowledge/KnowledgeBulkIoModal';
+
+interface KnowledgeLibraryManagerProps {
+  getAccessToken: () => Promise<string | null>;
+}
+
+export const KnowledgeLibraryManager: React.FC<KnowledgeLibraryManagerProps> = ({
+  getAccessToken,
+}) => {
+  const [activeSubTab, setActiveSubTab] = useState<'health' | 'sources' | 'review' | 'registry' | 'libraries'>('health');
+  
+  // API & Health state
+  const [ytSettings, setYtSettings] = useState<any | null>(null);
+  const [apiLogs, setApiLogs] = useState<any[]>([]);
+  const [staleSummary, setStaleSummary] = useState<any | null>(null);
+  const [apiKeyInput, setApiKeyInput] = useState('');
+  const [testingConnection, setTestingConnection] = useState(false);
+  const [testResult, setTestResult] = useState<any | null>(null);
+  const [refreshingStale, setRefreshingStale] = useState(false);
+  const [syncingTaxonomy, setSyncingTaxonomy] = useState(false);
+  const [showBulkIoModal, setShowBulkIoModal] = useState(false);
+  const [loading, setLoading] = useState(true);
+
+  const loadHealthData = useCallback(async () => {
+    try {
+      const token = await getAccessToken();
+      const headers = { Authorization: `Bearer ${token}` };
+
+      const [setRes, logRes, staleRes] = await Promise.all([
+        fetch('/api/admin/knowledge/youtube-settings', { headers }),
+        fetch('/api/admin/knowledge/api-logs?limit=25', { headers }),
+        fetch('/api/admin/knowledge/maintenance/stale-summary', { headers }),
+      ]);
+
+      const [setData, logData, staleData] = await Promise.all([
+        setRes.ok ? setRes.json() : null,
+        logRes.ok ? logRes.json() : { logs: [], quotaSum24h: 0 },
+        staleRes.ok ? staleRes.json() : null,
+      ]);
+
+      setYtSettings(setData);
+      setApiLogs(logData.logs || []);
+      setStaleSummary(staleData);
+    } catch {
+      // ignore
+    } finally {
+      setLoading(false);
+    }
+  }, [getAccessToken]);
+
+  useEffect(() => {
+    void loadHealthData();
+  }, [loadHealthData]);
+
+  const handleSaveApiKey = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!apiKeyInput.trim()) return;
+    try {
+      const token = await getAccessToken();
+      const res = await fetch('/api/admin/knowledge/youtube-settings', {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ apiKey: apiKeyInput }),
+      });
+      const data = await res.json();
+      if (res.ok && data.status) {
+        setYtSettings(data.status);
+        setApiKeyInput('');
+        alert('YouTube Data API key saved successfully.');
+      } else {
+        alert(data.error || 'Failed saving key');
+      }
+    } catch {
+      alert('Failed saving key');
+    }
+  };
+
+  const handleClearApiKey = async () => {
+    if (!window.confirm('Clear stored YouTube Data API key override?')) return;
+    try {
+      const token = await getAccessToken();
+      const res = await fetch('/api/admin/knowledge/youtube-settings/key', {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await res.json();
+      if (res.ok && data.status) {
+        setYtSettings(data.status);
+        alert('API key cleared.');
+      }
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleTestConnection = async () => {
+    setTestingConnection(true);
+    setTestResult(null);
+    try {
+      const token = await getAccessToken();
+      const res = await fetch('/api/admin/knowledge/youtube-settings/test', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await res.json();
+      setTestResult(data);
+    } catch (err) {
+      setTestResult({ ok: false, errorMessage: err instanceof Error ? err.message : 'Test failed' });
+    } finally {
+      setTestingConnection(false);
+    }
+  };
+
+  const handleRefreshStale = async () => {
+    setRefreshingStale(true);
+    try {
+      const token = await getAccessToken();
+      const res = await fetch('/api/admin/knowledge/maintenance/refresh-videos', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ limit: 50 }),
+      });
+      const data = await res.json();
+      alert(`Refreshed ${data.refreshedCount || 0} stale videos. Marked ${data.markedUnavailableCount || 0} unavailable.`);
+      await loadHealthData();
+    } catch {
+      alert('Failed refreshing stale videos.');
+    } finally {
+      setRefreshingStale(false);
+    }
+  };
+
+  const handleSyncTaxonomy = async () => {
+    setSyncingTaxonomy(true);
+    try {
+      const token = await getAccessToken();
+      const res = await fetch('/api/admin/knowledge/libraries/sync-taxonomy', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await res.json();
+      alert(`Master taxonomy synced successfully. Total generated: ${data.totalGenerated}, Inserted: ${data.inserted}`);
+    } catch {
+      alert('Taxonomy sync failed.');
+    } finally {
+      setSyncingTaxonomy(false);
+    }
+  };
+
+  return (
+    <div className="space-y-6 pb-12">
+      {/* Top Action Bar */}
+      <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4 p-6 rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/15 shadow-sm">
+        <div>
+          <h2 className="text-xl font-bold text-[#3D3830]">Knowledge Library Observatory</h2>
+          <p className="text-xs text-[#5C5449]">Master astrological taxonomy, YouTube ingestion pipeline & AI editorial curation.</p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3">
+          {staleSummary && staleSummary.staleVideos > 0 && (
+            <button
+              type="button"
+              disabled={refreshingStale}
+              onClick={handleRefreshStale}
+              className="px-4 py-2.5 rounded-xl bg-[#B8965A]/15 border border-[#B8965A]/35 text-[#3D3830] font-semibold text-xs transition-colors flex items-center gap-2"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${refreshingStale ? 'animate-spin' : ''}`} />
+              Refresh {Math.min(50, staleSummary.staleVideos)} Stale Videos
+            </button>
+          )}
+
+          <button
+            type="button"
+            disabled={syncingTaxonomy}
+            onClick={handleSyncTaxonomy}
+            className="px-4 py-2.5 rounded-xl bg-[#F1ECE3] hover:bg-[#EAE3D7] text-[#3D3830] font-semibold text-xs transition-colors flex items-center gap-2 border border-[#3D3830]/15"
+          >
+            <ShieldCheck className="h-3.5 w-3.5 text-[#2D6A4F]" />
+            {syncingTaxonomy ? 'Syncing Taxonomy...' : 'Sync Master Taxonomy'}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setShowBulkIoModal(true)}
+            className="px-4 py-2.5 rounded-xl bg-[#4A453D] hover:bg-[#38342E] text-[#FAF7F2] font-semibold text-xs transition-colors shadow-md flex items-center gap-2"
+          >
+            <Download className="h-3.5 w-3.5" />
+            Export / Bulk Import
+          </button>
+        </div>
+      </div>
+
+      {/* Sub-navigation Tabs */}
+      <div className="flex items-center gap-2 overflow-x-auto pb-2 border-b border-[#3D3830]/10">
+        <button
+          onClick={() => setActiveSubTab('health')}
+          className={`px-5 py-3 rounded-2xl text-xs font-bold transition-all flex items-center gap-2 shrink-0 ${
+            activeSubTab === 'health'
+              ? 'bg-[#3D3830] text-[#FAF7F2] shadow-md'
+              : 'bg-[#FDFBF7] text-[#5C5449] hover:bg-[#F1ECE3]'
+          }`}
+        >
+          <Server className="h-4 w-4" /> API & Health
+        </button>
+        <button
+          onClick={() => setActiveSubTab('sources')}
+          className={`px-5 py-3 rounded-2xl text-xs font-bold transition-all flex items-center gap-2 shrink-0 ${
+            activeSubTab === 'sources'
+              ? 'bg-[#3D3830] text-[#FAF7F2] shadow-md'
+              : 'bg-[#FDFBF7] text-[#5C5449] hover:bg-[#F1ECE3]'
+          }`}
+        >
+          <Video className="h-4 w-4" /> Sources & Imports
+        </button>
+        <button
+          onClick={() => setActiveSubTab('review')}
+          className={`px-5 py-3 rounded-2xl text-xs font-bold transition-all flex items-center gap-2 shrink-0 ${
+            activeSubTab === 'review'
+              ? 'bg-[#3D3830] text-[#FAF7F2] shadow-md'
+              : 'bg-[#FDFBF7] text-[#5C5449] hover:bg-[#F1ECE3]'
+          }`}
+        >
+          <ListFilter className="h-4 w-4" /> Review Queue
+        </button>
+        <button
+          onClick={() => setActiveSubTab('registry')}
+          className={`px-5 py-3 rounded-2xl text-xs font-bold transition-all flex items-center gap-2 shrink-0 ${
+            activeSubTab === 'registry'
+              ? 'bg-[#3D3830] text-[#FAF7F2] shadow-md'
+              : 'bg-[#FDFBF7] text-[#5C5449] hover:bg-[#F1ECE3]'
+          }`}
+        >
+          <Video className="h-4 w-4" /> Video Library
+        </button>
+        <button
+          onClick={() => setActiveSubTab('libraries')}
+          className={`px-5 py-3 rounded-2xl text-xs font-bold transition-all flex items-center gap-2 shrink-0 ${
+            activeSubTab === 'libraries'
+              ? 'bg-[#3D3830] text-[#FAF7F2] shadow-md'
+              : 'bg-[#FDFBF7] text-[#5C5449] hover:bg-[#F1ECE3]'
+          }`}
+        >
+          <BookOpen className="h-4 w-4" /> Master Libraries & Coverage
+        </button>
+      </div>
+
+      {/* Sub-Tab Views */}
+      {activeSubTab === 'health' && (
+        <div className="space-y-6">
+          {/* YouTube API Credentials Card */}
+          <div className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/15 p-6 shadow-sm space-y-6">
+            <div className="flex items-center gap-3">
+              <div className="p-2.5 rounded-2xl bg-[#3D3830] text-[#FAF7F2]">
+                <Key className="h-5 w-5" />
+              </div>
+              <div>
+                <h3 className="text-base font-bold text-[#3D3830]">YouTube Data API v3 Configuration</h3>
+                <p className="text-xs text-[#5C5449]">Manage secure API keys and inspect upstream quota consumption.</p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+              <div className="p-4 rounded-2xl bg-[#FAF7F2] border border-[#3D3830]/10 space-y-1">
+                <div className="text-[11px] font-bold uppercase text-[#8B8275]">Active Key Source</div>
+                <div className="text-sm font-bold text-[#3D3830] uppercase">
+                  {ytSettings?.keySource || 'None'}
+                </div>
+                <div className="text-xs font-mono text-[#5C5449]">{ytSettings?.maskedKey || 'No key configured'}</div>
+              </div>
+
+              <div className="p-4 rounded-2xl bg-[#FAF7F2] border border-[#3D3830]/10 space-y-1">
+                <div className="text-[11px] font-bold uppercase text-[#8B8275]">24h Quota Usage</div>
+                <div className="text-sm font-bold text-[#3D3830] font-mono">
+                  {ytSettings?.quotaUsedLast24h || 0} / {ytSettings?.estimatedDailyQuotaLimit || 10000} units
+                </div>
+                <div className="w-full bg-[#3D3830]/10 rounded-full h-2 mt-2 overflow-hidden">
+                  <div
+                    className="bg-[#B8965A] h-full rounded-full transition-all"
+                    style={{
+                      width: `${Math.min(
+                        100,
+                        ((ytSettings?.quotaUsedLast24h || 0) / (ytSettings?.estimatedDailyQuotaLimit || 10000)) * 100
+                      )}%`,
+                    }}
+                  />
+                </div>
+              </div>
+
+              <div className="flex flex-col justify-end gap-2">
+                <button
+                  type="button"
+                  disabled={testingConnection}
+                  onClick={handleTestConnection}
+                  className="w-full py-2.5 rounded-xl bg-[#F1ECE3] hover:bg-[#EAE3D7] text-[#3D3830] font-semibold text-xs transition-colors border border-[#3D3830]/15"
+                >
+                  {testingConnection ? 'Testing Connection...' : 'Test API Connection'}
+                </button>
+                {ytSettings?.hasDatabaseOverride && (
+                  <button
+                    type="button"
+                    onClick={handleClearApiKey}
+                    className="w-full py-2.5 rounded-xl bg-[#A94438]/10 hover:bg-[#A94438]/20 text-[#A94438] font-semibold text-xs transition-colors"
+                  >
+                    Clear DB Key Override
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {testResult && (
+              <div className={`p-4 rounded-2xl text-xs flex items-center gap-3 ${
+                testResult.ok ? 'bg-[#2D6A4F]/10 text-[#2D6A4F] border border-[#2D6A4F]/20' : 'bg-[#A94438]/10 text-[#A94438] border border-[#A94438]/20'
+              }`}>
+                {testResult.ok ? <CheckCircle2 className="h-5 w-5 shrink-0" /> : <AlertTriangle className="h-5 w-5 shrink-0" />}
+                <div>
+                  <strong>{testResult.ok ? 'Connection Verified Successfully' : 'Connection Failed'}:</strong>{' '}
+                  {testResult.errorMessage || `Latency: ${testResult.latencyMs}ms`}
+                </div>
+              </div>
+            )}
+
+            {/* Add / Update Key Form */}
+            <form onSubmit={handleSaveApiKey} className="pt-4 border-t border-[#3D3830]/10 flex gap-3">
+              <input
+                type="password"
+                value={apiKeyInput}
+                onChange={(e) => setApiKeyInput(e.target.value)}
+                placeholder="Paste new YouTube Data API key..."
+                className="flex-1 rounded-xl border border-[#3D3830]/15 bg-[#FAF7F2] px-4 py-2.5 text-xs text-[#3D3830] focus:outline-none"
+              />
+              <button
+                type="submit"
+                className="px-6 py-2.5 rounded-xl bg-[#4A453D] hover:bg-[#38342E] text-[#FAF7F2] font-semibold text-xs shadow-md"
+              >
+                Save Encrypted Key
+              </button>
+            </form>
+          </div>
+
+          {/* Recent API Error Inspector */}
+          <div className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/15 overflow-hidden shadow-sm">
+            <div className="px-6 py-4 border-b border-[#3D3830]/10 bg-[#F1ECE3]/70">
+              <h3 className="text-base font-bold text-[#3D3830]">Recent API Error Inspector</h3>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-[#3D3830]/10 bg-[#FAF7F2] text-[11px] font-bold text-[#8B8275] uppercase tracking-wider">
+                    <th className="py-3 px-6">Operation</th>
+                    <th className="py-3 px-4">Error Category</th>
+                    <th className="py-3 px-4">Status</th>
+                    <th className="py-3 px-4">Message</th>
+                    <th className="py-3 px-6 text-right">Timestamp</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#3D3830]/10 text-xs text-[#3D3830]">
+                  {apiLogs.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} className="py-12 text-center text-[#8B8275]">
+                        No API errors or quota logs recorded.
+                      </td>
+                    </tr>
+                  ) : (
+                    apiLogs.map((log) => (
+                      <tr key={log.id} className="hover:bg-[#F5EFE6]/50">
+                        <td className="py-3 px-6 font-mono font-bold text-[11px]">{log.operation}</td>
+                        <td className="py-3 px-4">
+                          <span className="px-2 py-0.5 rounded bg-[#A94438]/10 text-[#A94438] text-[10px] font-bold">
+                            {log.error_category || 'info'}
+                          </span>
+                        </td>
+                        <td className="py-3 px-4 font-mono text-[11px]">{log.status_code || '—'}</td>
+                        <td className="py-3 px-4 text-[#5C5449] truncate max-w-xs">{log.error_message || 'Success'}</td>
+                        <td className="py-3 px-6 text-right text-[#8B8275]">
+                          {new Date(log.created_at).toLocaleTimeString()}
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {activeSubTab === 'sources' && <KnowledgeSourcesAndImports getAccessToken={getAccessToken} />}
+      {activeSubTab === 'review' && <KnowledgeReviewAndVideos getAccessToken={getAccessToken} defaultMode="review" />}
+      {activeSubTab === 'registry' && <KnowledgeReviewAndVideos getAccessToken={getAccessToken} defaultMode="registry" />}
+      {activeSubTab === 'libraries' && <KnowledgeMasterLibraries getAccessToken={getAccessToken} />}
+
+      {showBulkIoModal && (
+        <KnowledgeBulkIoModal
+          getAccessToken={getAccessToken}
+          onClose={() => setShowBulkIoModal(false)}
+          onSuccess={() => { setShowBulkIoModal(false); void loadHealthData(); }}
+        />
+      )}
+    </div>
+  );
+};
+export default KnowledgeLibraryManager;

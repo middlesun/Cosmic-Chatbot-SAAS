@@ -249,11 +249,13 @@ import {
   scrubOperationalSecretsFromString,
   type ConsultationInspectorTrace,
 } from '../../lib/consultationInspectorTypes';
+import adminKnowledgeRouter from './adminKnowledge';
 
 const router = Router();
 
 // All routes in /api/admin require authenticated admin privileges
 router.use(requireAuth, requireAdmin);
+router.use('/knowledge', adminKnowledgeRouter);
 
 let defaultPromptsSeeded = false;
 

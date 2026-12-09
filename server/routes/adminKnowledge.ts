@@ -1,0 +1,1001 @@
+import { Router } from 'express';
+import { getSupabaseAdmin } from '../lib/supabaseAdmin';
+import {
+  clearYouTubeApiKey,
+  getYouTubeSettingsStatus,
+  saveYouTubeApiKey,
+  testYouTubeConnection,
+} from '../services/youtubeEngine';
+import {
+  createKnowledgeImportJob,
+  pauseImportJob,
+  refreshSourceMetadata,
+  refreshStaleVideos,
+  refreshYouTubeVideosBatch,
+  resumeImportJob,
+  retryFailedImportJob,
+  stepKnowledgeImportJob,
+} from '../services/knowledgeImporter';
+import { syncMasterKnowledgeLibraries } from '../services/knowledgeTaxonomy';
+import { classifyVideoDeterministic } from '../services/knowledgeClassifier';
+import {
+  applyStructuredKnowledgeImport,
+  exportStructuredKnowledgeData,
+  previewStructuredKnowledgeImport,
+} from '../services/knowledgeBulkIo';
+import type { AuthenticatedRequest } from '../middleware/auth';
+
+const router = Router();
+
+// --- YouTube Settings & Telemetry ---
+router.get('/youtube-settings', async (_req: AuthenticatedRequest, res) => {
+  try {
+    const status = await getYouTubeSettingsStatus();
+    res.json(status);
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to fetch YouTube settings' });
+  }
+});
+
+router.put('/youtube-settings', async (req: AuthenticatedRequest, res) => {
+  const apiKey = String(req.body?.apiKey || '').trim();
+  if (!apiKey) {
+    res.status(400).json({ error: 'API key is required' });
+    return;
+  }
+  try {
+    const result = await saveYouTubeApiKey(apiKey, req.appUser?.id);
+    if (!result.ok) {
+      res.status(400).json({ error: result.error });
+      return;
+    }
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to save YouTube API key' });
+  }
+});
+
+router.delete('/youtube-settings/key', async (req: AuthenticatedRequest, res) => {
+  try {
+    const result = await clearYouTubeApiKey(req.appUser?.id);
+    if (!result.ok) {
+      res.status(400).json({ error: result.error });
+      return;
+    }
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to clear YouTube API key' });
+  }
+});
+
+router.post('/youtube-settings/test', async (_req: AuthenticatedRequest, res) => {
+  try {
+    const testRes = await testYouTubeConnection();
+    res.json(testRes);
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Connection test failed' });
+  }
+});
+
+router.get('/api-logs', async (req: AuthenticatedRequest, res) => {
+  const supabaseAdmin = getSupabaseAdmin();
+  if (!supabaseAdmin) {
+    res.status(503).json({ error: 'Backend unavailable' });
+    return;
+  }
+
+  const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 50));
+  const page = Math.max(0, (Number(req.query.page) || 1) - 1);
+  const errorCategory = typeof req.query.errorCategory === 'string' ? req.query.errorCategory.trim() : '';
+
+  let query = supabaseAdmin
+    .from('knowledge_api_logs')
+    .select('*', { count: 'exact' })
+    .order('created_at', { ascending: false })
+    .range(page * limit, (page + 1) * limit - 1);
+
+  if (errorCategory) {
+    query = query.eq('error_category', errorCategory);
+  }
+
+  const { data, count, error } = await query;
+  if (error) {
+    res.status(500).json({ error: error.message });
+    return;
+  }
+
+  // Calculate last 24h quota sum
+  const sinceIso = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+  const { data: quotaRows } = await supabaseAdmin
+    .from('knowledge_api_logs')
+    .select('quota_units_estimated')
+    .gte('created_at', sinceIso);
+
+  const quotaSum24h = (quotaRows || []).reduce(
+    (sum, r: any) => sum + (Number(r.quota_units_estimated) || 0),
+    0
+  );
+
+  res.json({
+    logs: data || [],
+    total: count || 0,
+    page: page + 1,
+    limit,
+    quotaSum24h,
+  });
+});
+
+// --- Maintenance Endpoints ---
+router.post('/maintenance/refresh-videos', async (req: AuthenticatedRequest, res) => {
+  const videoIds = req.body?.videoIds;
+  const staleDays = Number(req.body?.staleDays) || 25;
+  const limit = Number(req.body?.limit) || 50;
+
+  try {
+    if (Array.isArray(videoIds) && videoIds.length > 0) {
+      const resBatch = await refreshYouTubeVideosBatch(videoIds);
+      res.json(resBatch);
+      return;
+    }
+    const resStale = await refreshStaleVideos(staleDays, limit);
+    res.json(resStale);
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Maintenance refresh failed' });
+  }
+});
+
+router.post('/maintenance/refresh-source/:sourceId', async (req: AuthenticatedRequest, res) => {
+  const sourceId = req.params.sourceId;
+  const offset = Number(req.query.offset) || 0;
+  const limit = Number(req.query.limit) || 50;
+  try {
+    const resSrc = await refreshSourceMetadata(String(sourceId), offset, limit);
+    res.json(resSrc);
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Source metadata refresh failed' });
+  }
+});
+
+router.get('/maintenance/stale-summary', async (_req: AuthenticatedRequest, res) => {
+  const supabaseAdmin = getSupabaseAdmin();
+  if (!supabaseAdmin) {
+    res.status(503).json({ error: 'Backend unavailable' });
+    return;
+  }
+
+  const cutoffIso = new Date(Date.now() - 25 * 24 * 60 * 60 * 1000).toISOString();
+  const [{ count: staleCount }, { count: unavailableCount }, { count: totalCount }] = await Promise.all([
+    supabaseAdmin
+      .from('knowledge_videos')
+      .select('id', { count: 'exact', head: true })
+      .or(`yt_metadata_fetched_at.is.null,yt_metadata_fetched_at.lt.${cutoffIso}`),
+    supabaseAdmin
+      .from('knowledge_videos')
+      .select('id', { count: 'exact', head: true })
+      .eq('publication_status', 'unavailable'),
+    supabaseAdmin
+      .from('knowledge_videos')
+      .select('id', { count: 'exact', head: true }),
+  ]);
+
+  res.json({
+    totalVideos: totalCount || 0,
+    staleVideos: staleCount || 0,
+    unavailableVideos: unavailableCount || 0,
+  });
+});
+
+// --- Sources & Resumable Import Endpoints ---
+router.get('/sources', async (_req: AuthenticatedRequest, res) => {
+  const supabaseAdmin = getSupabaseAdmin();
+  if (!supabaseAdmin) {
+    res.status(503).json({ error: 'Backend unavailable' });
+    return;
+  }
+  const { data, error } = await supabaseAdmin
+    .from('knowledge_sources')
+    .select('*')
+    .order('updated_at', { ascending: false });
+
+  if (error) {
+    res.status(500).json({ error: error.message });
+    return;
+  }
+  res.json({ sources: data || [] });
+});
+
+router.post('/sources', async (req: AuthenticatedRequest, res) => {
+  const supabaseAdmin = getSupabaseAdmin();
+  if (!supabaseAdmin) {
+    res.status(503).json({ error: 'Backend unavailable' });
+    return;
+  }
+  const { url, sourceType, defaultTradition, defaultLibrarySlug, editorialNotes } = req.body || {};
+  if (!url) {
+    res.status(400).json({ error: 'URL or source identifier is required.' });
+    return;
+  }
+  try {
+    const { valid, invalid } = await import('../services/youtubeEngine').then((m) =>
+      m.parseYouTubeSourceBatch(url)
+    );
+    if (valid.length === 0) {
+      res.status(400).json({ error: invalid[0]?.error || 'Invalid YouTube source URL.' });
+      return;
+    }
+    const parsed = valid[0];
+    const { data, error } = await supabaseAdmin
+      .from('knowledge_sources')
+      .upsert(
+        {
+          source_type: sourceType || parsed.sourceType,
+          youtube_source_id: parsed.youtubeSourceId,
+          normalized_url: parsed.normalizedUrl,
+          title: parsed.lookupValue || parsed.youtubeSourceId,
+          default_tradition: defaultTradition || 'vedic',
+          default_library_slug: defaultLibrarySlug || null,
+          editorial_notes: editorialNotes || '',
+          is_enabled: true,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: 'youtube_source_id' }
+      )
+      .select('*')
+      .single();
+
+    if (error) {
+      res.status(500).json({ error: error.message });
+      return;
+    }
+    res.status(201).json({ source: data });
+  } catch (err) {
+    res.status(400).json({ error: err instanceof Error ? err.message : 'Failed to create source' });
+  }
+});
+
+router.patch('/sources/:id', async (req: AuthenticatedRequest, res) => {
+  const supabaseAdmin = getSupabaseAdmin();
+  if (!supabaseAdmin) {
+    res.status(503).json({ error: 'Backend unavailable' });
+    return;
+  }
+  const { defaultTradition, defaultLibrarySlug, editorialNotes, isEnabled } = req.body || {};
+  const patch: Record<string, unknown> = { updated_at: new Date().toISOString() };
+  if (defaultTradition) patch.default_tradition = defaultTradition;
+  if (defaultLibrarySlug !== undefined) patch.default_library_slug = defaultLibrarySlug;
+  if (editorialNotes !== undefined) patch.editorial_notes = editorialNotes;
+  if (typeof isEnabled === 'boolean') patch.is_enabled = isEnabled;
+
+  const { data, error } = await supabaseAdmin
+    .from('knowledge_sources')
+    .update(patch)
+    .eq('id', req.params.id)
+    .select('*')
+    .maybeSingle();
+
+  if (error || !data) {
+    res.status(404).json({ error: error?.message || 'Source not found' });
+    return;
+  }
+  res.json({ source: data });
+});
+
+router.delete('/sources/:id', async (req: AuthenticatedRequest, res) => {
+  const supabaseAdmin = getSupabaseAdmin();
+  if (!supabaseAdmin) {
+    res.status(503).json({ error: 'Backend unavailable' });
+    return;
+  }
+  const hardDelete = req.query.hard === 'true';
+  if (hardDelete) {
+    const { error } = await supabaseAdmin.from('knowledge_sources').delete().eq('id', req.params.id);
+    if (error) {
+      res.status(500).json({ error: error.message });
+      return;
+    }
+  } else {
+    const { error } = await supabaseAdmin
+      .from('knowledge_sources')
+      .update({ is_enabled: false, updated_at: new Date().toISOString() })
+      .eq('id', req.params.id);
+    if (error) {
+      res.status(500).json({ error: error.message });
+      return;
+    }
+  }
+  res.json({ success: true });
+});
+
+router.get('/imports', async (_req: AuthenticatedRequest, res) => {
+  const supabaseAdmin = getSupabaseAdmin();
+  if (!supabaseAdmin) {
+    res.status(503).json({ error: 'Backend unavailable' });
+    return;
+  }
+  const { data, error } = await supabaseAdmin
+    .from('knowledge_import_jobs')
+    .select('*')
+    .order('updated_at', { ascending: false })
+    .limit(20);
+
+  if (error) {
+    res.status(500).json({ error: error.message });
+    return;
+  }
+  res.json({ jobs: data || [] });
+});
+
+router.post('/imports', async (req: AuthenticatedRequest, res) => {
+  const { urls, sourceId, defaultTradition, defaultLibrarySlug, editorialNotes } = req.body || {};
+  if (!urls && !sourceId) {
+    res.status(400).json({ error: 'Provide either "urls" or "sourceId" to start an import job.' });
+    return;
+  }
+  try {
+    const result = await createKnowledgeImportJob(req.appUser?.id || null, urls || [], {
+      sourceId,
+      defaultTradition,
+      defaultLibrarySlug,
+      editorialNotes,
+    });
+    res.status(201).json(result);
+  } catch (err) {
+    res.status(400).json({ error: err instanceof Error ? err.message : 'Failed to start import job' });
+  }
+});
+
+router.post('/imports/:jobId/step', async (req: AuthenticatedRequest, res) => {
+  const batchSize = Number(req.body?.batchSize) || 15;
+  try {
+    const result = await stepKnowledgeImportJob(String(req.params.jobId), { batchSize });
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Import step failed' });
+  }
+});
+
+router.post('/imports/:jobId/pause', async (req: AuthenticatedRequest, res) => {
+  try {
+    const job = await pauseImportJob(String(req.params.jobId));
+    res.json({ job });
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to pause import job' });
+  }
+});
+
+router.post('/imports/:jobId/resume', async (req: AuthenticatedRequest, res) => {
+  try {
+    const job = await resumeImportJob(String(req.params.jobId));
+    res.json({ job });
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to resume import job' });
+  }
+});
+
+router.post('/imports/:jobId/retry', async (req: AuthenticatedRequest, res) => {
+  try {
+    const job = await retryFailedImportJob(String(req.params.jobId));
+    res.json({ job });
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to retry import job' });
+  }
+});
+
+// --- Master Libraries & Coverage Endpoints ---
+router.post('/libraries/sync-taxonomy', async (_req: AuthenticatedRequest, res) => {
+  const supabaseAdmin = getSupabaseAdmin();
+  if (!supabaseAdmin) {
+    res.status(503).json({ error: 'Backend unavailable' });
+    return;
+  }
+  try {
+    const summary = await syncMasterKnowledgeLibraries(supabaseAdmin);
+    res.json(summary);
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Taxonomy sync failed' });
+  }
+});
+
+router.get('/libraries', async (req: AuthenticatedRequest, res) => {
+  const supabaseAdmin = getSupabaseAdmin();
+  if (!supabaseAdmin) {
+    res.status(503).json({ error: 'Backend unavailable' });
+    return;
+  }
+
+  const category = typeof req.query.category === 'string' ? req.query.category.trim() : '';
+  const tradition = typeof req.query.tradition === 'string' ? req.query.tradition.trim() : '';
+  const lifeArea = typeof req.query.lifeArea === 'string' ? req.query.lifeArea.trim() : '';
+  const search = typeof req.query.search === 'string' ? req.query.search.trim() : '';
+  const populatedOnly = typeof req.query.populatedOnly === 'string' ? req.query.populatedOnly.trim() : 'all';
+
+  let query = supabaseAdmin
+    .from('knowledge_libraries')
+    .select('*')
+    .order('sort_order', { ascending: true });
+
+  if (category) query = query.eq('category', category);
+  if (tradition) query = query.eq('tradition', tradition);
+  if (lifeArea) query = query.contains('life_areas', [lifeArea]);
+  if (search) {
+    query = query.or(`title.ilike.%${search}%,slug.ilike.%${search}%,subtitle.ilike.%${search}%`);
+  }
+
+  const { data: libs, error } = await query;
+  if (error) {
+    res.status(500).json({ error: error.message });
+    return;
+  }
+
+  const libIds = (libs || []).map((l: any) => l.id);
+  const { data: counts } = await supabaseAdmin
+    .from('knowledge_video_libraries')
+    .select('library_id, knowledge_videos!inner(publication_status)')
+    .in('library_id', libIds.length > 0 ? libIds : ['00000000-0000-0000-0000-000000000000']);
+
+  const approvedMap = new Map<string, number>();
+  const pendingMap = new Map<string, number>();
+
+  for (const row of (counts as any[]) || []) {
+    const libId = row.library_id;
+    const pubStatus = row.knowledge_videos?.publication_status;
+    if (pubStatus === 'approved') {
+      approvedMap.set(libId, (approvedMap.get(libId) || 0) + 1);
+    } else if (pubStatus === 'needs_review' || pubStatus === 'classified') {
+      pendingMap.set(libId, (pendingMap.get(libId) || 0) + 1);
+    }
+  }
+
+  const enriched = (libs || []).map((l: any) => {
+    const approved = approvedMap.get(l.id) || 0;
+    const pending = pendingMap.get(l.id) || 0;
+    return {
+      ...l,
+      approved_videos_count: approved,
+      pending_videos_count: pending,
+    };
+  });
+
+  let filtered = enriched;
+  if (populatedOnly === 'populated') {
+    filtered = enriched.filter((l: any) => l.approved_videos_count > 0 || l.pending_videos_count > 0);
+  } else if (populatedOnly === 'empty') {
+    filtered = enriched.filter((l: any) => l.approved_videos_count === 0 && l.pending_videos_count === 0);
+  }
+
+  res.json({ libraries: filtered });
+});
+
+router.get('/libraries/coverage', async (_req: AuthenticatedRequest, res) => {
+  const supabaseAdmin = getSupabaseAdmin();
+  if (!supabaseAdmin) {
+    res.status(503).json({ error: 'Backend unavailable' });
+    return;
+  }
+
+  const { data: libs } = await supabaseAdmin
+    .from('knowledge_libraries')
+    .select('id, slug, category');
+
+  const libIdToSlug = new Map<string, { id: string; slug: string; category: string }>();
+  for (const l of libs || []) {
+    libIdToSlug.set(String((l as any).id), l as any);
+  }
+
+  const { data: links } = await supabaseAdmin
+    .from('knowledge_video_libraries')
+    .select('library_id, knowledge_videos!inner(publication_status)');
+
+  const countsByCategory: Record<string, { approved: number; needs_review: number }> = {};
+  const slugCounts: Record<string, { approved: number; needs_review: number }> = {};
+
+  for (const row of (links as any[]) || []) {
+    const lib = libIdToSlug.get(row.library_id);
+    if (!lib) continue;
+    const pub = row.knowledge_videos?.publication_status;
+    const isAppr = pub === 'approved';
+    const isRev = pub === 'needs_review' || pub === 'classified';
+
+    if (!countsByCategory[lib.category]) {
+      countsByCategory[lib.category] = { approved: 0, needs_review: 0 };
+    }
+    if (isAppr) countsByCategory[lib.category].approved += 1;
+    if (isRev) countsByCategory[lib.category].needs_review += 1;
+
+    if (!slugCounts[lib.slug]) {
+      slugCounts[lib.slug] = { approved: 0, needs_review: 0 };
+    }
+    if (isAppr) slugCounts[lib.slug].approved += 1;
+    if (isRev) slugCounts[lib.slug].needs_review += 1;
+  }
+
+  res.json({
+    matrixSummary: {
+      planet_house_9x12: { totalCells: 108, counts: countsByCategory['planet_house'] || { approved: 0, needs_review: 0 } },
+      planet_sign_9x12: { totalCells: 108, counts: countsByCategory['planet_sign'] || { approved: 0, needs_review: 0 } },
+      sign_house_12x12: { totalCells: 144, counts: countsByCategory['sign_house'] || { approved: 0, needs_review: 0 } },
+      house_lordship_12x12: { totalCells: 144, counts: countsByCategory['house_lordship'] || { approved: 0, needs_review: 0 } },
+      nakshatra_27: { totalCells: 27, counts: countsByCategory['nakshatra'] || { approved: 0, needs_review: 0 } },
+      dasha_timing: { counts: countsByCategory['dasha_timing'] || { approved: 0, needs_review: 0 } },
+      western_placement: { counts: countsByCategory['western_placement'] || { approved: 0, needs_review: 0 } },
+    },
+    slugCounts,
+  });
+});
+
+router.get('/libraries/:id', async (req: AuthenticatedRequest, res) => {
+  const supabaseAdmin = getSupabaseAdmin();
+  if (!supabaseAdmin) {
+    res.status(503).json({ error: 'Backend unavailable' });
+    return;
+  }
+  const libId = req.params.id;
+
+  const { data: library, error: lErr } = await supabaseAdmin
+    .from('knowledge_libraries')
+    .select('*')
+    .eq('id', libId)
+    .maybeSingle();
+
+  if (lErr || !library) {
+    // Try resolving by slug if not a valid UUID
+    const { data: libBySlug } = await supabaseAdmin
+      .from('knowledge_libraries')
+      .select('*')
+      .eq('slug', libId)
+      .maybeSingle();
+
+    if (!libBySlug) {
+      res.status(404).json({ error: 'Library not found' });
+      return;
+    }
+    return res.json({ library: libBySlug, videos: [] });
+  }
+
+  const { data: links } = await supabaseAdmin
+    .from('knowledge_video_libraries')
+    .select('*, knowledge_videos(*)')
+    .eq('library_id', library.id)
+    .order('editorial_rank', { ascending: true })
+    .order('is_recommended_start', { ascending: false });
+
+  res.json({ library, videos: links || [] });
+});
+
+router.post('/libraries', async (req: AuthenticatedRequest, res) => {
+  const supabaseAdmin = getSupabaseAdmin();
+  if (!supabaseAdmin) {
+    res.status(503).json({ error: 'Backend unavailable' });
+    return;
+  }
+  const { slug, title, subtitle, category, tradition, lifeAreas, matchSpecJson, aliases, searchKeywords, sortOrder } =
+    req.body || {};
+
+  if (!slug || !title || !category) {
+    res.status(400).json({ error: 'Slug, title, and category are required.' });
+    return;
+  }
+
+  const { data, error } = await supabaseAdmin
+    .from('knowledge_libraries')
+    .insert({
+      slug: String(slug).trim().toLowerCase(),
+      title: title.trim(),
+      subtitle: subtitle || '',
+      category,
+      tradition: tradition || 'vedic',
+      life_areas: Array.isArray(lifeAreas) ? lifeAreas : [],
+      match_spec_json: matchSpecJson || {},
+      aliases: Array.isArray(aliases) ? aliases : [],
+      search_keywords: Array.isArray(searchKeywords) ? searchKeywords : [],
+      sort_order: typeof sortOrder === 'number' ? sortOrder : 1000,
+      is_system_generated: false,
+      is_active: true,
+    })
+    .select('*')
+    .single();
+
+  if (error) {
+    res.status(400).json({ error: error.message });
+    return;
+  }
+  res.status(201).json({ library: data });
+});
+
+router.patch('/libraries/:id', async (req: AuthenticatedRequest, res) => {
+  const supabaseAdmin = getSupabaseAdmin();
+  if (!supabaseAdmin) {
+    res.status(503).json({ error: 'Backend unavailable' });
+    return;
+  }
+  const { title, subtitle, lifeAreas, aliases, editorialNotes, isActive, sortOrder } = req.body || {};
+  const patch: Record<string, unknown> = { updated_at: new Date().toISOString() };
+  if (title) patch.title = title.trim();
+  if (subtitle !== undefined) patch.subtitle = subtitle;
+  if (Array.isArray(lifeAreas)) patch.life_areas = lifeAreas;
+  if (Array.isArray(aliases)) patch.aliases = aliases;
+  if (editorialNotes !== undefined) patch.editorial_notes = editorialNotes;
+  if (typeof isActive === 'boolean') patch.is_active = isActive;
+  if (typeof sortOrder === 'number') patch.sort_order = sortOrder;
+
+  const { data, error } = await supabaseAdmin
+    .from('knowledge_libraries')
+    .update(patch)
+    .eq('id', req.params.id)
+    .select('*')
+    .maybeSingle();
+
+  if (error || !data) {
+    res.status(404).json({ error: error?.message || 'Library not found' });
+    return;
+  }
+  res.json({ library: data });
+});
+
+// --- Central Video Registry & Review Queue ---
+router.get('/videos', async (req: AuthenticatedRequest, res) => {
+  const supabaseAdmin = getSupabaseAdmin();
+  if (!supabaseAdmin) {
+    res.status(503).json({ error: 'Backend unavailable' });
+    return;
+  }
+
+  const limit = Math.min(50, Math.max(1, Number(req.query.limit) || 25));
+  const page = Math.max(0, (Number(req.query.page) || 1) - 1);
+  const search = typeof req.query.search === 'string' ? req.query.search.trim() : '';
+  const publicationStatus = typeof req.query.publicationStatus === 'string' ? req.query.publicationStatus.trim() : '';
+  const classificationStatus = typeof req.query.classificationStatus === 'string' ? req.query.classificationStatus.trim() : '';
+  const sourceId = typeof req.query.sourceId === 'string' ? req.query.sourceId.trim() : '';
+  const libraryId = typeof req.query.libraryId === 'string' ? req.query.libraryId.trim() : '';
+  const isShort = req.query.isShort === 'true' ? true : req.query.isShort === 'false' ? false : null;
+
+  let query = supabaseAdmin
+    .from('knowledge_videos')
+    .select('*', { count: 'exact' })
+    .order('updated_at', { ascending: false })
+    .range(page * limit, (page + 1) * limit - 1);
+
+  if (search) query = query.or(`title.ilike.%${search}%,youtube_video_id.eq.%${search}%`);
+  if (publicationStatus) query = query.eq('publication_status', publicationStatus);
+  if (classificationStatus) query = query.eq('classification_status', classificationStatus);
+  if (isShort !== null) query = query.eq('is_short', isShort);
+
+  if (sourceId) {
+    const { data: sourceJoins } = await supabaseAdmin
+      .from('knowledge_source_videos')
+      .select('video_id')
+      .eq('source_id', sourceId);
+    const vIds = (sourceJoins || []).map((j: any) => j.video_id);
+    if (vIds.length === 0) {
+      res.json({ videos: [], total: 0, page: page + 1, limit });
+      return;
+    }
+    query = query.in('id', vIds);
+  }
+
+  if (libraryId) {
+    const { data: libJoins } = await supabaseAdmin
+      .from('knowledge_video_libraries')
+      .select('video_id')
+      .eq('library_id', libraryId);
+    const vIds = (libJoins || []).map((j: any) => j.video_id);
+    if (vIds.length === 0) {
+      res.json({ videos: [], total: 0, page: page + 1, limit });
+      return;
+    }
+    query = query.in('id', vIds);
+  }
+
+  const { data: videos, count, error } = await query;
+  if (error) {
+    res.status(500).json({ error: error.message });
+    return;
+  }
+
+  const vIds = (videos || []).map((v: any) => v.id);
+  const linkRes = vIds.length > 0
+    ? await supabaseAdmin
+        .from('knowledge_video_libraries')
+        .select('video_id, teaching_scope, condition_json, editorial_rank, is_recommended_start, knowledge_libraries(id, slug, title, category)')
+        .in('video_id', vIds)
+    : { data: [] };
+  const allLinks = linkRes.data || [];
+
+  const linksByVideo = new Map<string, any[]>();
+  for (const l of (allLinks as any[]) || []) {
+    const arr = linksByVideo.get(l.video_id) || [];
+    arr.push({
+      library: l.knowledge_libraries,
+      teaching_scope: l.teaching_scope,
+      condition_json: l.condition_json,
+      editorial_rank: l.editorial_rank,
+      is_recommended_start: l.is_recommended_start,
+    });
+    linksByVideo.set(l.video_id, arr);
+  }
+
+  const enriched = (videos || []).map((v: any) => ({
+    ...v,
+    libraries: linksByVideo.get(v.id) || [],
+  }));
+
+  res.json({
+    videos: enriched,
+    total: count || 0,
+    page: page + 1,
+    limit,
+  });
+});
+
+router.patch('/videos/:id', async (req: AuthenticatedRequest, res) => {
+  const supabaseAdmin = getSupabaseAdmin();
+  if (!supabaseAdmin) {
+    res.status(503).json({ error: 'Backend unavailable' });
+    return;
+  }
+  const videoRowId = req.params.id;
+  const {
+    publicationStatus,
+    language,
+    editorialNotes,
+    isShort,
+    isHoroscopeOrEphemeral,
+    editorialManualLock,
+    libraryLinks, // Array of { librarySlug, teachingScope, conditionJson, editorialRank, isRecommendedStart, timestampsJson, editorialNote }
+  } = req.body || {};
+
+  const patch: Record<string, unknown> = { updated_at: new Date().toISOString() };
+  if (publicationStatus) patch.publication_status = publicationStatus;
+  if (language) patch.language = language;
+  if (editorialNotes !== undefined) patch.editorial_notes = editorialNotes;
+  if (typeof isShort === 'boolean') patch.is_short = isShort;
+  if (typeof isHoroscopeOrEphemeral === 'boolean') patch.is_horoscope_or_ephemeral = isHoroscopeOrEphemeral;
+  if (typeof editorialManualLock === 'boolean') {
+    patch.editorial_manual_lock = editorialManualLock;
+  } else {
+    patch.editorial_manual_lock = true; // Default manual edit to locked
+  }
+
+  const { data: updatedVid, error: vErr } = await supabaseAdmin
+    .from('knowledge_videos')
+    .update(patch)
+    .eq('id', videoRowId)
+    .select('*')
+    .maybeSingle();
+
+  if (vErr || !updatedVid) {
+    res.status(404).json({ error: vErr?.message || 'Video not found' });
+    return;
+  }
+
+  if (Array.isArray(libraryLinks)) {
+    for (const link of libraryLinks) {
+      const slug = link.librarySlug;
+      if (!slug) continue;
+      const { data: libRow } = await supabaseAdmin
+        .from('knowledge_libraries')
+        .select('id')
+        .eq('slug', slug)
+        .maybeSingle();
+
+      if (!libRow) continue;
+      const libId = (libRow as any).id;
+
+      await supabaseAdmin.from('knowledge_video_libraries').upsert(
+        {
+          video_id: videoRowId,
+          library_id: libId,
+          teaching_scope: link.teachingScope || 'direct',
+          condition_json: link.conditionJson || {},
+          assignment_source: 'manual',
+          is_locked_by_editor: true,
+          editorial_rank: typeof link.editorialRank === 'number' ? link.editorialRank : 100,
+          is_recommended_start: Boolean(link.isRecommendedStart),
+          timestamps_json: Array.isArray(link.timestampsJson) ? link.timestampsJson : [],
+          editorial_note: link.editorialNote || '',
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: 'video_id,library_id' }
+      );
+    }
+  }
+
+  res.json({ video: updatedVid });
+});
+
+router.post('/videos/:id/reclassify', async (req: AuthenticatedRequest, res) => {
+  const supabaseAdmin = getSupabaseAdmin();
+  if (!supabaseAdmin) {
+    res.status(503).json({ error: 'Backend unavailable' });
+    return;
+  }
+  const videoId = req.params.id;
+  const { data: video, error } = await supabaseAdmin
+    .from('knowledge_videos')
+    .select('*')
+    .eq('id', videoId)
+    .maybeSingle();
+
+  if (error || !video) {
+    res.status(404).json({ error: 'Video not found' });
+    return;
+  }
+
+  if (video.editorial_manual_lock) {
+    res.status(400).json({ error: 'Video is locked by editor. Unlock before reclassifying.' });
+    return;
+  }
+
+  const result = classifyVideoDeterministic({
+    youtube_video_id: video.youtube_video_id,
+    title: video.title,
+    description_excerpt: video.description_excerpt,
+    tags_excerpt: video.tags_excerpt,
+    duration_sec: video.duration_sec,
+    language: video.language,
+  });
+
+  const nowIso = new Date().toISOString();
+  await supabaseAdmin
+    .from('knowledge_videos')
+    .update({
+      publication_status: result.publicationStatus,
+      classification_status: result.classificationStatus,
+      classification_evidence_json: result.evidence,
+      updated_at: nowIso,
+    })
+    .eq('id', videoId);
+
+  res.json({ reclassified: true, result });
+});
+
+router.post('/videos/bulk', async (req: AuthenticatedRequest, res) => {
+  const supabaseAdmin = getSupabaseAdmin();
+  if (!supabaseAdmin) {
+    res.status(503).json({ error: 'Backend unavailable' });
+    return;
+  }
+  const { videoIds, action, librarySlug, lifeArea, language } = req.body || {};
+  if (!Array.isArray(videoIds) || videoIds.length === 0 || !action) {
+    res.status(400).json({ error: 'Provide valid videoIds array and action.' });
+    return;
+  }
+
+  const cappedIds = videoIds.slice(0, 100);
+  const nowIso = new Date().toISOString();
+  let affectedCount = 0;
+
+  if (action === 'approve') {
+    const { data } = await supabaseAdmin
+      .from('knowledge_videos')
+      .update({ publication_status: 'approved', editorial_manual_lock: true, updated_at: nowIso })
+      .in('id', cappedIds)
+      .select('id');
+    affectedCount = Array.isArray(data) ? data.length : cappedIds.length;
+  } else if (action === 'exclude') {
+    const { data } = await supabaseAdmin
+      .from('knowledge_videos')
+      .update({ publication_status: 'excluded', editorial_manual_lock: true, updated_at: nowIso })
+      .in('id', cappedIds)
+      .select('id');
+    affectedCount = Array.isArray(data) ? data.length : cappedIds.length;
+  } else if (action === 'mark_needs_review') {
+    const { data } = await supabaseAdmin
+      .from('knowledge_videos')
+      .update({ publication_status: 'needs_review', editorial_manual_lock: true, updated_at: nowIso })
+      .in('id', cappedIds)
+      .select('id');
+    affectedCount = Array.isArray(data) ? data.length : cappedIds.length;
+  } else if (action === 'assign_library' && librarySlug) {
+    const { data: libRow } = await supabaseAdmin
+      .from('knowledge_libraries')
+      .select('id')
+      .eq('slug', librarySlug)
+      .maybeSingle();
+
+    if (!libRow) {
+      res.status(400).json({ error: `Library slug '${librarySlug}' not found.` });
+      return;
+    }
+    const libId = (libRow as any).id;
+    for (const vId of cappedIds) {
+      await supabaseAdmin.from('knowledge_video_libraries').upsert(
+        {
+          video_id: vId,
+          library_id: libId,
+          teaching_scope: 'direct',
+          assignment_source: 'manual',
+          is_locked_by_editor: true,
+          updated_at: nowIso,
+        },
+        { onConflict: 'video_id,library_id' }
+      );
+      affectedCount += 1;
+    }
+  } else if (action === 'set_language' && language) {
+    await supabaseAdmin.from('knowledge_videos').update({ language, updated_at: nowIso }).in('id', cappedIds);
+    affectedCount = cappedIds.length;
+  } else {
+    res.status(400).json({ error: `Unsupported bulk action '${action}'.` });
+    return;
+  }
+
+  res.json({ success: true, action, affectedCount });
+});
+
+router.put('/libraries/:id/order', async (req: AuthenticatedRequest, res) => {
+  const supabaseAdmin = getSupabaseAdmin();
+  if (!supabaseAdmin) {
+    res.status(503).json({ error: 'Backend unavailable' });
+    return;
+  }
+  const libraryId = req.params.id;
+  const items = req.body?.items; // Array of { videoId, editorialRank, isRecommendedStart }
+  if (!Array.isArray(items)) {
+    res.status(400).json({ error: 'Provide items array of { videoId, editorialRank, isRecommendedStart }.' });
+    return;
+  }
+
+  const nowIso = new Date().toISOString();
+  for (const item of items) {
+    if (!item.videoId) continue;
+    await supabaseAdmin
+      .from('knowledge_video_libraries')
+      .update({
+        editorial_rank: typeof item.editorialRank === 'number' ? item.editorialRank : 100,
+        is_recommended_start: Boolean(item.isRecommendedStart),
+        updated_at: nowIso,
+      })
+      .eq('library_id', libraryId)
+      .eq('video_id', item.videoId);
+  }
+
+  res.json({ success: true, updatedCount: items.length });
+});
+
+// --- Structured Bulk Import/Export ---
+router.get('/export', async (req: AuthenticatedRequest, res) => {
+  const format = req.query.format === 'csv' ? 'csv' : 'json';
+  const scope = req.query.scope === 'all' ? 'all' : 'editorial';
+  try {
+    const data = await exportStructuredKnowledgeData(format, scope);
+    if (format === 'csv') {
+      res.setHeader('Content-Type', 'text/csv');
+      res.setHeader('Content-Disposition', 'attachment; filename="cosmiccouncil_knowledge_export.csv"');
+      res.send(data);
+    } else {
+      res.setHeader('Content-Type', 'application/json');
+      res.setHeader('Content-Disposition', 'attachment; filename="cosmiccouncil_knowledge_export.json"');
+      res.send(data);
+    }
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Export failed' });
+  }
+});
+
+router.post('/import-structured/preview', async (req: AuthenticatedRequest, res) => {
+  const rawData = req.body?.data || req.body?.rows || req.body;
+  try {
+    const preview = await previewStructuredKnowledgeImport(rawData);
+    res.json(preview);
+  } catch (err) {
+    res.status(400).json({ error: err instanceof Error ? err.message : 'Import preview failed' });
+  }
+});
+
+router.post('/import-structured/apply', async (req: AuthenticatedRequest, res) => {
+  const rows = req.body?.rows || req.body?.data;
+  const overwriteLocked = Boolean(req.body?.overwriteLocked);
+  if (!Array.isArray(rows) || rows.length === 0) {
+    res.status(400).json({ error: 'Provide a non-empty rows array to apply.' });
+    return;
+  }
+  try {
+    const result = await applyStructuredKnowledgeImport(rows, { overwriteLocked });
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Import apply failed' });
+  }
+});
+
+export default router;
