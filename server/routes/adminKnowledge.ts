@@ -1307,6 +1307,33 @@ router.put('/libraries/:id/order', async (req: AuthenticatedRequest, res) => {
   res.json({ success: true, updatedCount: items.length });
 });
 
+router.delete('/libraries/:id/videos/:videoId', async (req: AuthenticatedRequest, res) => {
+  const supabaseAdmin = getSupabaseAdmin();
+  if (!supabaseAdmin) {
+    res.status(503).json({ error: 'Backend unavailable' });
+    return;
+  }
+  const libraryId = String(req.params.id || '').trim();
+  const videoId = String(req.params.videoId || '').trim();
+  if (!libraryId || !videoId) {
+    res.status(400).json({ error: 'Library ID and Video ID are required.' });
+    return;
+  }
+
+  const { error } = await supabaseAdmin
+    .from('knowledge_video_libraries')
+    .delete()
+    .eq('library_id', libraryId)
+    .eq('video_id', videoId);
+
+  if (error) {
+    res.status(500).json({ error: error.message });
+    return;
+  }
+
+  res.json({ success: true, removedVideoId: videoId });
+});
+
 // --- Structured Bulk Import/Export ---
 router.get('/export', async (req: AuthenticatedRequest, res) => {
   const format = req.query.format === 'csv' ? 'csv' : 'json';

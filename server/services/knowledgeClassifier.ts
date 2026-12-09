@@ -1384,7 +1384,7 @@ export function classifyVideoDeterministic(
       detectedEntities = tagParsed.detectedEntities;
       isMulti = isMulti || tagParsed.isComprehensiveMulti;
       matchedFrom.push('tags');
-      matchedOnlyWeakly = finalMatches.length > 2;
+      matchedOnlyWeakly = true;
     }
   }
 

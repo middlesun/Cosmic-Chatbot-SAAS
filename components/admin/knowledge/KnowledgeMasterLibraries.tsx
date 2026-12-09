@@ -15,6 +15,8 @@ import {
   Save,
   CheckCircle2,
   AlertTriangle,
+  Trash2,
+  ExternalLink,
 } from 'lucide-react';
 import CustomSelect from '../../app/CustomSelect';
 import {
@@ -248,6 +250,34 @@ export const KnowledgeMasterLibraries: React.FC<KnowledgeMasterLibrariesProps> =
       setBanner({ type: 'err', text: err instanceof Error ? err.message : 'Failed saving order' });
     } finally {
       setSavingOrder(false);
+    }
+  };
+
+  const handleRemoveVideoFromLibrary = async (videoId: string, title?: string) => {
+    if (!activeLib?.id) return;
+    setBanner(null);
+    try {
+      const token = await getAccessToken();
+      const res = await fetch(
+        `/api/admin/knowledge/libraries/${encodeURIComponent(activeLib.id)}/videos/${encodeURIComponent(videoId)}`,
+        {
+          method: 'DELETE',
+          headers: { Authorization: `Bearer ${token}` },
+        }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Failed removing video from topic');
+      setLibVideos((prev) => prev.filter((item) => item.video_id !== videoId));
+      setBanner({
+        type: 'ok',
+        text: `Removed "${title || videoId}" from this topic library.`,
+      });
+      void loadData();
+    } catch (err) {
+      setBanner({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Failed removing video',
+      });
     }
   };
 
@@ -877,8 +907,21 @@ export const KnowledgeMasterLibraries: React.FC<KnowledgeMasterLibrariesProps> =
                       >
                         <div className="flex items-center justify-between gap-3">
                           <div className="min-w-0 flex-1">
-                            <div className="font-bold text-[#3D3830] truncate">
-                              {lv.knowledge_videos?.title || lv.video_id}
+                            <div className="flex items-center gap-1.5">
+                              <span className="font-bold text-[#3D3830] truncate">
+                                {lv.knowledge_videos?.title || lv.video_id}
+                              </span>
+                              {lv.knowledge_videos?.youtube_video_id && (
+                                <a
+                                  href={`https://www.youtube.com/watch?v=${lv.knowledge_videos.youtube_video_id}`}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="text-[#8B8275] hover:text-[#3D3830] shrink-0"
+                                  title="Watch on YouTube"
+                                >
+                                  <ExternalLink className="h-3.5 w-3.5" />
+                                </a>
+                              )}
                             </div>
                             <div className="text-[11px] text-[#8B8275]">
                               Status: <strong className="uppercase">{lv.knowledge_videos?.publication_status || 'unknown'}</strong> · Scope: {lv.teaching_scope}
@@ -935,6 +978,16 @@ export const KnowledgeMasterLibraries: React.FC<KnowledgeMasterLibrariesProps> =
                               title="Move Down"
                             >
                               <ArrowDown className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void handleRemoveVideoFromLibrary(lv.video_id, lv.knowledge_videos?.title)
+                              }
+                              className="p-1.5 rounded-lg bg-[#A94438]/10 hover:bg-[#A94438]/20 text-[#A94438] border border-[#A94438]/25 transition-colors"
+                              title="Remove unrelated video from this topic library"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
                             </button>
                           </div>
                         </div>

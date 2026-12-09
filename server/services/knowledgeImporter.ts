@@ -613,6 +613,14 @@ export async function createKnowledgeImportJob(
   const initialStatus =
     hasSelected && pendingItems.length === 0 ? 'completed' : 'pending';
 
+  if (sources.length === 1 && initialStatus !== 'completed') {
+    await supabaseAdmin
+      .from('knowledge_import_jobs')
+      .update({ status: 'paused', updated_at: new Date().toISOString() })
+      .eq('source_id', sources[0].id)
+      .in('status', ['pending', 'running']);
+  }
+
   const { data: jobRow, error: jobErr } = await supabaseAdmin
     .from('knowledge_import_jobs')
     .insert({
@@ -1085,15 +1093,12 @@ export async function stepKnowledgeImportJob(
           .update(ytPatch)
           .eq('id', existing.id);
       } else {
-        counters.newlyAdded += 1;
-
         let pubStatus: KnowledgePublicationStatus = 'imported';
         let classStatus: KnowledgeClassificationStatus = 'unmatched';
         let evidence: KnowledgeClassificationEvidence = {};
 
         if (isUnavailable) {
           pubStatus = 'unavailable';
-          counters.unavailable += 1;
         } else if (finalIsShort || finalIsHoroscope) {
           pubStatus = 'excluded';
           evidence =
@@ -1104,16 +1109,10 @@ export async function stepKnowledgeImportJob(
                     ? 'YouTube Short'
                     : 'Horoscope or ephemeral forecast',
                 };
-          counters.excludedShortsOrHoroscopes += 1;
         } else if (hookResult) {
           pubStatus = hookResult.publicationStatus;
           classStatus = hookResult.classificationStatus;
           evidence = hookResult.evidence;
-          if (pubStatus === 'classified') {
-            counters.classified += 1;
-          } else if (pubStatus === 'needs_review') {
-            counters.needsReview += 1;
-          }
         }
 
         const { data: insertedVideo, error: vidInsErr } = await supabaseAdmin
@@ -1142,10 +1141,37 @@ export async function stepKnowledgeImportJob(
           .single();
 
         if (vidInsErr || !insertedVideo) {
-          counters.errors += 1;
-          continue;
+          const isDupConflict =
+            (vidInsErr as { code?: string; message?: string } | null)?.code === '23505' ||
+            String((vidInsErr as { message?: string } | null)?.message || '').toLowerCase().includes('duplicate');
+
+          if (isDupConflict) {
+            const { data: racedRow } = await supabaseAdmin
+              .from('knowledge_videos')
+              .select('id')
+              .eq('youtube_video_id', meta.youtube_video_id)
+              .maybeSingle();
+
+            if (racedRow && (racedRow as { id?: string }).id) {
+              counters.duplicatesSkipped += 1;
+              counters.existingRecognised += 1;
+              videoRowId = String((racedRow as { id: string }).id);
+            } else {
+              counters.errors += 1;
+              continue;
+            }
+          } else {
+            counters.errors += 1;
+            continue;
+          }
+        } else {
+          counters.newlyAdded += 1;
+          if (pubStatus === 'unavailable') counters.unavailable += 1;
+          else if (pubStatus === 'excluded') counters.excludedShortsOrHoroscopes += 1;
+          else if (pubStatus === 'classified') counters.classified += 1;
+          else if (pubStatus === 'needs_review') counters.needsReview += 1;
+          videoRowId = String((insertedVideo as { id: string }).id);
         }
-        videoRowId = String((insertedVideo as { id: string }).id);
       }
 
       // Link source <-> video (deduped)
