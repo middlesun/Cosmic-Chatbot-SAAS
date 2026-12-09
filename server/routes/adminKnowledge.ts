@@ -26,6 +26,10 @@ import {
   exportStructuredKnowledgeData,
   previewStructuredKnowledgeImport,
 } from '../services/knowledgeBulkIo';
+import {
+  getKnowledgeDiscoveryConfig,
+  saveKnowledgeDiscoveryConfig,
+} from '../services/platformSettings';
 import type { AuthenticatedRequest } from '../middleware/auth';
 
 const router = Router();
@@ -77,6 +81,34 @@ router.post('/youtube-settings/test', async (_req: AuthenticatedRequest, res) =>
     res.json(testRes);
   } catch (err) {
     res.status(500).json({ error: err instanceof Error ? err.message : 'Connection test failed' });
+  }
+});
+
+// --- User Discovery Publication Mode ---
+router.get('/discovery-settings', async (_req: AuthenticatedRequest, res) => {
+  try {
+    const config = await getKnowledgeDiscoveryConfig();
+    res.json(config);
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to load discovery settings' });
+  }
+});
+
+router.put('/discovery-settings', async (req: AuthenticatedRequest, res) => {
+  const rawMode = String(req.body?.publicationMode || '').trim();
+  if (rawMode !== 'broad' && rawMode !== 'curated') {
+    res.status(400).json({ error: 'publicationMode must be "broad" or "curated"' });
+    return;
+  }
+  try {
+    const result = await saveKnowledgeDiscoveryConfig(rawMode, req.appUser?.id);
+    if (!result.ok) {
+      res.status(500).json({ error: result.error || 'Failed to save discovery settings' });
+      return;
+    }
+    res.json({ publicationMode: result.publicationMode });
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to save discovery settings' });
   }
 });
 

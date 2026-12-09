@@ -16,6 +16,7 @@ import {
   MessageSquare,
   NotebookPen,
   PanelLeftClose,
+  PlaySquare,
   ScrollText,
   Settings,
   ShieldCheck,
@@ -155,7 +156,7 @@ const AppLayout: React.FC = () => {
       }}
     >
       <div
-        className={`bg-[#FAF7F2] text-[#3D3830] font-sans flex overflow-x-hidden ${
+        className={`bg-[#FAF7F2] text-[#3D3830] font-sans flex overflow-x-clip ${
           isFullBleedWorkspace ? 'h-[100dvh] overflow-hidden' : 'min-h-screen md:h-[100dvh] md:overflow-hidden'
         }`}
       >
@@ -251,6 +252,11 @@ const AppLayout: React.FC = () => {
             <NavLink to="/app/profiles" aria-label="Profiles" className={desktopNavLinkClass}>
               <Users className="h-4 w-4 shrink-0 text-[#8B7355]" />
               {isDesktopSidebarOpen && <span>Profiles</span>}
+            </NavLink>
+
+            <NavLink to="/app/videos" aria-label="Videos" className={desktopNavLinkClass}>
+              <PlaySquare className="h-4 w-4 shrink-0 text-[#8B7355]" />
+              {isDesktopSidebarOpen && <span>Videos</span>}
             </NavLink>
 
             <NavLink to="/app/intelligence" aria-label="Chart Intelligence" className={desktopNavLinkClass}>
@@ -574,6 +580,14 @@ const AppLayout: React.FC = () => {
                     <span>Profiles</span>
                   </NavLink>
                   <NavLink
+                    to="/app/videos"
+                    onClick={() => setShowMobileNavDrawer(false)}
+                    className={mobileNavLinkClass}
+                  >
+                    <PlaySquare className="h-4 w-4 text-[#8B7355]" />
+                    <span>Videos</span>
+                  </NavLink>
+                  <NavLink
                     to="/app/intelligence"
                     onClick={() => setShowMobileNavDrawer(false)}
                     className={mobileNavLinkClass}
@@ -741,7 +755,7 @@ const AppLayout: React.FC = () => {
               <Outlet />
             </main>
           ) : (
-            <div ref={mainScrollRef} className="flex-1 min-h-0 md:overflow-y-auto">
+            <div ref={mainScrollRef} className="flex-1 min-w-0 min-h-0 md:overflow-y-auto">
               {isPreviewMode && (
                 <div className="mx-auto w-full max-w-6xl px-4 sm:px-6 md:px-10 pt-5">
                   <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[#EAE3D7]/80 border border-[#3D3830]/15 px-4 py-2.5 text-xs text-[#5C5449]">

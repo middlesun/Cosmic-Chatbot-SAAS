@@ -674,6 +674,7 @@ let perGuideConfigCache: { value: PerGuideChatbotConfigMap; expiresAt: number } 
 let enginePromptsCache: { value: EnginePromptOverrides; expiresAt: number } | null = null;
 let playbookOverridesCache: { value: PlaybookOverridesMap; expiresAt: number } | null = null;
 let birthChartConversionCache: { value: BirthChartConversionConfig; expiresAt: number } | null = null;
+let knowledgeDiscoveryConfigCache: { value: { publicationMode: 'broad' | 'curated' }; expiresAt: number } | null = null;
 
 export function invalidateAllPlatformCaches(): void {
   aiSettingsCache = null;
@@ -688,6 +689,7 @@ export function invalidateAllPlatformCaches(): void {
   enginePromptsCache = null;
   playbookOverridesCache = null;
   birthChartConversionCache = null;
+  knowledgeDiscoveryConfigCache = null;
 }
 
 export function invalidateRecipesCache(): void {
@@ -729,7 +731,8 @@ export type PlatformSettingKey =
   | 'per_guide_chatbot_config'
   | 'engine_prompt_overrides'
   | 'playbook_overrides'
-  | 'birth_chart_conversion_config';
+  | 'birth_chart_conversion_config'
+  | 'knowledge_discovery_config';
 
 export async function readPlatformSettingJson<T>(
   key: PlatformSettingKey
@@ -790,6 +793,9 @@ export async function savePlatformSetting(
         normalizeAstrologyProviderId((value as { astrology_provider?: unknown }).astrology_provider)
       );
     }
+  }
+  if (key === 'knowledge_discovery_config') {
+    knowledgeDiscoveryConfigCache = null;
   }
   return { ok: true };
 }
@@ -1993,4 +1999,36 @@ export async function getActiveRecipeForTarget(
 export async function getActiveRecipeBySlug(slug: string): Promise<PromptRecipeRecord | null> {
   const recipes = await getPromptRecipes();
   return recipes.find((r) => r.is_active && r.slug === slug) || null;
+}
+
+export async function getKnowledgeDiscoveryConfig(): Promise<{ publicationMode: 'broad' | 'curated' }> {
+  const now = Date.now();
+  if (knowledgeDiscoveryConfigCache && knowledgeDiscoveryConfigCache.expiresAt > now) {
+    return knowledgeDiscoveryConfigCache.value;
+  }
+  const stored = await readSettingRow<{ publicationMode?: unknown }>('knowledge_discovery_config');
+  const mode = stored?.publicationMode === 'curated' ? 'curated' : 'broad';
+  const resolved = { publicationMode: mode as 'broad' | 'curated' };
+  knowledgeDiscoveryConfigCache = { value: resolved, expiresAt: now + CACHE_TTL_MS };
+  return resolved;
+}
+
+export async function saveKnowledgeDiscoveryConfig(
+  publicationMode: 'broad' | 'curated',
+  adminUserId?: string | null
+): Promise<{ ok: boolean; publicationMode: 'broad' | 'curated'; error?: string }> {
+  const normalized: 'broad' | 'curated' = publicationMode === 'curated' ? 'curated' : 'broad';
+  const res = await savePlatformSetting(
+    'knowledge_discovery_config',
+    { publicationMode: normalized },
+    adminUserId
+  );
+  if (!res.ok) {
+    return { ok: false, publicationMode: normalized, error: res.error };
+  }
+  knowledgeDiscoveryConfigCache = {
+    value: { publicationMode: normalized },
+    expiresAt: Date.now() + CACHE_TTL_MS,
+  };
+  return { ok: true, publicationMode: normalized };
 }

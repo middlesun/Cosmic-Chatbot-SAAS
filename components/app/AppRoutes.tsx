@@ -15,6 +15,8 @@ import ReportOrderDetail from './ReportOrderDetail';
 import AppsHub from './AppsHub';
 import MiniAppRunner from './MiniAppRunner';
 import CompanionsPage from './CompanionsPage';
+import DiscoverVideosPage from './DiscoverVideosPage';
+import DiscoverVideoWatchPage from './DiscoverVideoWatchPage';
 import ChartIntelligenceWorkspace from './intelligence/ChartIntelligenceWorkspace';
 import AdminPanel from '../admin/AdminPanel';
 
@@ -67,6 +69,9 @@ const AppRoutes: React.FC = () => {
           <Route path="apps" element={<AppsHub />} />
           <Route path="apps/:appSlug" element={<MiniAppRunner />} />
           <Route path="profiles" element={<ProfileManager />} />
+          <Route path="videos" element={<DiscoverVideosPage />} />
+          <Route path="videos/library/:slug" element={<DiscoverVideosPage />} />
+          <Route path="videos/watch/:videoId" element={<DiscoverVideoWatchPage />} />
           <Route path="intelligence" element={<ChartIntelligenceWorkspace />} />
           <Route path="intelligence/:pillar/:view" element={<ChartIntelligenceWorkspace />} />
           <Route path="intelligence/:profileId" element={<ChartIntelligenceWorkspace />} />

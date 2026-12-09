@@ -35,6 +35,8 @@ export const KnowledgeLibraryManager: React.FC<KnowledgeLibraryManagerProps> = (
   const [testResult, setTestResult] = useState<any | null>(null);
   const [refreshingStale, setRefreshingStale] = useState(false);
   const [syncingTaxonomy, setSyncingTaxonomy] = useState(false);
+  const [publicationMode, setPublicationMode] = useState<'broad' | 'curated'>('broad');
+  const [savingPublicationMode, setSavingPublicationMode] = useState(false);
   const [showBulkIoModal, setShowBulkIoModal] = useState(false);
   const [loading, setLoading] = useState(true);
   const [confirmClearKey, setConfirmClearKey] = useState(false);
@@ -45,27 +47,66 @@ export const KnowledgeLibraryManager: React.FC<KnowledgeLibraryManagerProps> = (
       const token = await getAccessToken();
       const headers = { Authorization: `Bearer ${token}` };
 
-      const [setRes, logRes, staleRes] = await Promise.all([
+      const [setRes, logRes, staleRes, discRes] = await Promise.all([
         fetch('/api/admin/knowledge/youtube-settings', { headers }),
         fetch('/api/admin/knowledge/api-logs?limit=25', { headers }),
         fetch('/api/admin/knowledge/maintenance/stale-summary', { headers }),
+        fetch('/api/admin/knowledge/discovery-settings', { headers }),
       ]);
 
-      const [setData, logData, staleData] = await Promise.all([
+      const [setData, logData, staleData, discData] = await Promise.all([
         setRes.ok ? setRes.json() : null,
         logRes.ok ? logRes.json() : { logs: [], quotaSum24h: 0 },
         staleRes.ok ? staleRes.json() : null,
+        discRes.ok ? discRes.json() : null,
       ]);
 
       setYtSettings(setData);
       setApiLogs(logData.logs || []);
       setStaleSummary(staleData);
+      if (discData?.publicationMode === 'curated' || discData?.publicationMode === 'broad') {
+        setPublicationMode(discData.publicationMode);
+      }
     } catch {
       // ignore
     } finally {
       setLoading(false);
     }
   }, [getAccessToken]);
+
+  const handleChangePublicationMode = async (nextMode: 'broad' | 'curated') => {
+    if (nextMode === publicationMode || savingPublicationMode) return;
+    setSavingPublicationMode(true);
+    setBanner(null);
+    try {
+      const token = await getAccessToken();
+      const res = await fetch('/api/admin/knowledge/discovery-settings', {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ publicationMode: nextMode }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to update publication mode.');
+      setPublicationMode(data.publicationMode === 'curated' ? 'curated' : 'broad');
+      setBanner({
+        type: 'success',
+        message:
+          data.publicationMode === 'curated'
+            ? 'User Videos switched to Curated Only (Approved videos only).'
+            : 'User Videos switched to Broad Discovery (Classified + Approved videos).',
+      });
+    } catch (err) {
+      setBanner({
+        type: 'error',
+        message: err instanceof Error ? err.message : 'Failed updating publication mode.',
+      });
+    } finally {
+      setSavingPublicationMode(false);
+    }
+  };
 
   useEffect(() => {
     void loadHealthData();
@@ -431,6 +472,48 @@ export const KnowledgeLibraryManager: React.FC<KnowledgeLibraryManagerProps> = (
                 Save Encrypted Key
               </button>
             </form>
+          </div>
+
+          {/* User Discovery Publication Mode */}
+          <div className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/15 p-6 shadow-sm space-y-4">
+            <div>
+              <h3 className="text-base font-bold text-[#3D3830]">User Discovery Publication Mode</h3>
+              <p className="text-xs text-[#5C5449]">
+                Controls which videos appear in the seeker-facing Discover Yourself (/app/videos) experience. Needs Review, Excluded, and Unavailable videos never appear in either mode.
+              </p>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <button
+                type="button"
+                disabled={savingPublicationMode}
+                onClick={() => void handleChangePublicationMode('broad')}
+                className={`text-left p-4 rounded-2xl border transition-all cursor-pointer ${
+                  publicationMode === 'broad'
+                    ? 'bg-[#3D3830] text-[#FAF7F2] border-[#3D3830] shadow-sm'
+                    : 'bg-[#FAF7F2] text-[#3D3830] border-[#3D3830]/15 hover:bg-[#F1ECE3]'
+                }`}
+              >
+                <div className="text-xs font-bold">Broad Discovery (Classified + Approved)</div>
+                <p className={`mt-1 text-[11px] ${publicationMode === 'broad' ? 'text-[#FAF7F2]/80' : 'text-[#5C5449]'}`}>
+                  Shows automatically classified videos alongside manually approved ones—ideal for live testing &amp; curation.
+                </p>
+              </button>
+              <button
+                type="button"
+                disabled={savingPublicationMode}
+                onClick={() => void handleChangePublicationMode('curated')}
+                className={`text-left p-4 rounded-2xl border transition-all cursor-pointer ${
+                  publicationMode === 'curated'
+                    ? 'bg-[#3D3830] text-[#FAF7F2] border-[#3D3830] shadow-sm'
+                    : 'bg-[#FAF7F2] text-[#3D3830] border-[#3D3830]/15 hover:bg-[#F1ECE3]'
+                }`}
+              >
+                <div className="text-xs font-bold">Curated Only (Approved Only)</div>
+                <p className={`mt-1 text-[11px] ${publicationMode === 'curated' ? 'text-[#FAF7F2]/80' : 'text-[#5C5449]'}`}>
+                  Strict editorial gate showing only videos explicitly marked Approved.
+                </p>
+              </button>
+            </div>
           </div>
 
           {/* Recent API Error Inspector */}

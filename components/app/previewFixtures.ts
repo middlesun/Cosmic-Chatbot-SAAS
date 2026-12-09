@@ -10,6 +10,19 @@ import type {
   PublicCompanionCard,
   UserMemorySnapshot,
 } from './chatTypes';
+import type {
+  KnowledgeDiscoveryLens,
+  KnowledgeLibraryRecord,
+  KnowledgeLifeArea,
+  KnowledgeSeekerContextResponse,
+  KnowledgeSeekerFeedResponse,
+  KnowledgeSeekerLibraryDetailResponse,
+  KnowledgeSeekerLibrarySection,
+  KnowledgeSeekerVideoCard,
+  KnowledgeSeekerWatchResponse,
+  KnowledgeVideoTimestamp,
+} from '../../lib/knowledgeTypes';
+import { KNOWLEDGE_LIFE_AREAS, KNOWLEDGE_LIFE_AREA_LABELS } from '../../lib/knowledgeTypes';
 import { computeAllVargasFromPlanets } from '../../lib/chartMetaAndVarga';
 
 export const PREVIEW_APP_USER: AppUser = {
@@ -9952,5 +9965,761 @@ export const PREVIEW_MEMORY_SNAPSHOT: UserMemorySnapshot = {
   ],
   migrationReady: true,
 };
+
+function makePreviewVideoThumbSvg(eyebrow: string, headline: string, accentHex: string): string {
+  const esc = (s: string) =>
+    s
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#25221E"/>
+      <stop offset="100%" stop-color="#36302A"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="76%" cy="32%" r="55%">
+      <stop offset="0%" stop-color="${accentHex}" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="${accentHex}" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="640" height="360" fill="url(#bg)"/>
+  <rect width="640" height="360" fill="url(#glow)"/>
+  <circle cx="515" cy="128" r="78" fill="none" stroke="${accentHex}" stroke-opacity="0.35" stroke-width="1.5"/>
+  <circle cx="515" cy="128" r="52" fill="none" stroke="#F4EFE6" stroke-opacity="0.18" stroke-width="1" stroke-dasharray="4 6"/>
+  <rect x="36" y="42" width="14" height="2" fill="${accentHex}"/>
+  <text x="36" y="74" fill="${accentHex}" font-family="system-ui, -apple-system, sans-serif" font-size="14" font-weight="700" letter-spacing="2.2">${esc(eyebrow.toUpperCase())}</text>
+  <text x="36" y="138" fill="#F4EFE6" font-family="Georgia, serif" font-size="32" font-weight="700">${esc(headline)}</text>
+  <text x="36" y="316" fill="#B8B0A4" font-family="system-ui, -apple-system, sans-serif" font-size="14">CosmicCouncil · Discover Yourself</text>
+</svg>`;
+  return `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`;
+}
+
+export interface PreviewDiscoverLibraryFixture {
+  library: KnowledgeLibraryRecord;
+  browseCategory: 'ascendant' | 'planets' | 'houses' | 'lordships' | 'nakshatras' | 'yogas' | 'divisional' | 'dashas' | 'learn';
+  tier: 1 | 2 | 3;
+  chartFactLabel: string;
+  isLearnFoundation?: boolean;
+}
+
+export const PREVIEW_DISCOVER_LIBRARIES: PreviewDiscoverLibraryFixture[] = [
+  {
+    library: {
+      id: 'prev-lib-virgo-asc',
+      slug: 'vedic-ascendant-virgo',
+      title: 'Virgo Ascendant (Kanya Lagna)',
+      subtitle: 'Analytical clarity, discernment, service mastery, and Mercury-ruled self-direction.',
+      category: 'foundations',
+      tradition: 'vedic',
+      life_areas: ['identity', 'health'],
+      match_spec_json: { kind: 'ascendant', ascendantSign: 'Virgo' },
+      aliases: ['Kanya Lagna', 'Virgo Rising'],
+      search_keywords: ['virgo ascendant', 'kanya lagna', 'rising sign'],
+      parent_slug: null,
+      sort_order: 10,
+      is_system_generated: true,
+      is_active: true,
+      editorial_notes: '',
+      created_at: '2026-11-01T00:00:00.000Z',
+      updated_at: '2026-11-01T00:00:00.000Z',
+    },
+    browseCategory: 'ascendant',
+    tier: 1,
+    chartFactLabel: 'Virgo Ascendant in your chart (Lord: Mercury)',
+  },
+  {
+    library: {
+      id: 'prev-lib-saturn-md-jupiter-ad',
+      slug: 'vedic-dasha-saturn-md-jupiter-ad',
+      title: 'Saturn Mahadasha – Jupiter Antardasha',
+      subtitle: 'Disciplined career structuring meeting wise mentorship and long-range purpose.',
+      category: 'dasha_timing',
+      tradition: 'vedic',
+      life_areas: ['timing', 'career', 'spirituality'],
+      match_spec_json: { kind: 'mahadasha_antardasha', dashaPlanet: 'Saturn', antardashaPlanet: 'Jupiter' },
+      aliases: ['Shani Mahadasha Guru Antardasha'],
+      search_keywords: ['saturn mahadasha', 'jupiter antardasha', 'vimshottari dasha'],
+      parent_slug: 'vedic-mahadasha-saturn',
+      sort_order: 15,
+      is_system_generated: true,
+      is_active: true,
+      editorial_notes: '',
+      created_at: '2026-11-01T00:00:00.000Z',
+      updated_at: '2026-11-01T00:00:00.000Z',
+    },
+    browseCategory: 'dashas',
+    tier: 1,
+    chartFactLabel: 'Active chapter: Saturn MD – Jupiter AD',
+  },
+  {
+    library: {
+      id: 'prev-lib-saturn-5h',
+      slug: 'vedic-saturn-in-5th-house',
+      title: 'Saturn in the Fifth House',
+      subtitle: 'Methodical creative craft, serious study, and steady Capricorn mastery in intellect.',
+      category: 'planet_house',
+      tradition: 'vedic',
+      life_areas: ['education', 'career', 'family'],
+      match_spec_json: { kind: 'planet_house', planet: 'Saturn', house: 5 },
+      aliases: ['Shani in 5th House', 'Saturn in Capricorn 5th'],
+      search_keywords: ['saturn', '5th house', 'capricorn', 'creativity'],
+      parent_slug: null,
+      sort_order: 20,
+      is_system_generated: true,
+      is_active: true,
+      editorial_notes: '',
+      created_at: '2026-11-01T00:00:00.000Z',
+      updated_at: '2026-11-01T00:00:00.000Z',
+    },
+    browseCategory: 'planets',
+    tier: 1,
+    chartFactLabel: 'Saturn occupies House 5 in Capricorn (Own Sign)',
+  },
+  {
+    library: {
+      id: 'prev-lib-mars-9h',
+      slug: 'vedic-mars-in-9th-house',
+      title: 'Mars in the Ninth House',
+      subtitle: 'Courageous conviction, principled dharma, travel, and decisive higher learning.',
+      category: 'planet_house',
+      tradition: 'vedic',
+      life_areas: ['spirituality', 'education', 'identity'],
+      match_spec_json: { kind: 'planet_house', planet: 'Mars', house: 9 },
+      aliases: ['Kuja in 9th House', 'Mangal in 9th House'],
+      search_keywords: ['mars', '9th house', 'dharma', 'higher purpose'],
+      parent_slug: null,
+      sort_order: 25,
+      is_system_generated: true,
+      is_active: true,
+      editorial_notes: '',
+      created_at: '2026-11-01T00:00:00.000Z',
+      updated_at: '2026-11-01T00:00:00.000Z',
+    },
+    browseCategory: 'houses',
+    tier: 1,
+    chartFactLabel: 'Mars occupies House 9 in Taurus',
+  },
+  {
+    library: {
+      id: 'prev-lib-moon-hasta',
+      slug: 'vedic-moon-in-nakshatra-hasta',
+      title: 'Moon in Hasta Nakshatra',
+      subtitle: 'Skillful hands, resourceful calm, and craft-oriented emotional intelligence.',
+      category: 'planet_nakshatra',
+      tradition: 'vedic',
+      life_areas: ['identity', 'relationships', 'career'],
+      match_spec_json: { kind: 'planet_nakshatra', planet: 'Moon', nakshatra: 'Hasta' },
+      aliases: ['Hasta Chandra'],
+      search_keywords: ['moon', 'hasta', 'nakshatra'],
+      parent_slug: null,
+      sort_order: 30,
+      is_system_generated: true,
+      is_active: true,
+      editorial_notes: '',
+      created_at: '2026-11-01T00:00:00.000Z',
+      updated_at: '2026-11-01T00:00:00.000Z',
+    },
+    browseCategory: 'nakshatras',
+    tier: 1,
+    chartFactLabel: 'Moon in Hasta Nakshatra (Pada 3)',
+  },
+  {
+    library: {
+      id: 'prev-lib-budhaditya',
+      slug: 'vedic-budhaditya-yoga',
+      title: 'Budhaditya & 12th House Insight',
+      subtitle: 'Sharp synthesis of Sun, Mercury, Jupiter, and Venus across career and quiet retreat.',
+      category: 'yoga_dosha',
+      tradition: 'vedic',
+      life_areas: ['career', 'wealth'],
+      match_spec_json: { kind: 'yoga_dosha', yogaName: 'Budhaditya Yoga' },
+      aliases: ['Rajayoga', '12th House Stellium'],
+      search_keywords: ['yoga', 'budhaditya', 'mercury', 'jupiter', 'venus'],
+      parent_slug: null,
+      sort_order: 35,
+      is_system_generated: true,
+      is_active: true,
+      editorial_notes: '',
+      created_at: '2026-11-01T00:00:00.000Z',
+      updated_at: '2026-11-01T00:00:00.000Z',
+    },
+    browseCategory: 'yogas',
+    tier: 1,
+    chartFactLabel: 'Mercury–Jupiter–Venus alignment in Leo',
+  },
+  {
+    library: {
+      id: 'prev-lib-d10-career',
+      slug: 'vedic-divisional-d10',
+      title: 'D10 Dasamsa Career Architecture',
+      subtitle: 'How divisional chart strength refines vocation, autonomy, and public standing.',
+      category: 'divisional',
+      tradition: 'vedic',
+      life_areas: ['career', 'wealth'],
+      match_spec_json: { kind: 'divisional_concept', divisionalChart: 'D10' },
+      aliases: ['Dasamsa Chart', 'D10 Career'],
+      search_keywords: ['d10', 'dasamsa', 'career', 'divisional charts'],
+      parent_slug: null,
+      sort_order: 40,
+      is_system_generated: true,
+      is_active: true,
+      editorial_notes: '',
+      created_at: '2026-11-01T00:00:00.000Z',
+      updated_at: '2026-11-01T00:00:00.000Z',
+    },
+    browseCategory: 'divisional',
+    tier: 2,
+    chartFactLabel: 'Divisional chart framework (D10)',
+  },
+  {
+    library: {
+      id: 'prev-lib-learn-foundations',
+      slug: 'vedic-ascendant-foundations',
+      title: 'Foundations: Reading Your Rising Sign & House Lords',
+      subtitle: 'Essential principles for understanding Lagna, planetary dignity, and house rulerships.',
+      category: 'foundations',
+      tradition: 'vedic',
+      life_areas: ['education', 'identity'],
+      match_spec_json: { kind: 'concept', conceptKey: 'ascendant_foundations' },
+      aliases: ['Lagna Basics', 'House Lordship Foundations'],
+      search_keywords: ['learn astrology', 'ascendant', 'house lords', 'foundations'],
+      parent_slug: null,
+      sort_order: 50,
+      is_system_generated: true,
+      is_active: true,
+      editorial_notes: '',
+      created_at: '2026-11-01T00:00:00.000Z',
+      updated_at: '2026-11-01T00:00:00.000Z',
+    },
+    browseCategory: 'learn',
+    tier: 3,
+    chartFactLabel: 'Foundational Vedic concept',
+    isLearnFoundation: true,
+  },
+  {
+    library: {
+      id: 'prev-lib-learn-dasha',
+      slug: 'vedic-pratyantardasha-principles',
+      title: 'How Vimshottari Mahadasha & Antardasha Unfold',
+      subtitle: 'Understanding planetary timing layers without fatalism or fear.',
+      category: 'transit_principles',
+      tradition: 'vedic',
+      life_areas: ['timing', 'education'],
+      match_spec_json: { kind: 'dasha_concept', conceptKey: 'vimshottari' },
+      aliases: ['Vimshottari Timing', 'Dasha Mechanics'],
+      search_keywords: ['dasha', 'timing', 'vimshottari', 'antardasha'],
+      parent_slug: null,
+      sort_order: 55,
+      is_system_generated: true,
+      is_active: true,
+      editorial_notes: '',
+      created_at: '2026-11-01T00:00:00.000Z',
+      updated_at: '2026-11-01T00:00:00.000Z',
+    },
+    browseCategory: 'learn',
+    tier: 3,
+    chartFactLabel: 'Foundational timing framework',
+    isLearnFoundation: true,
+  },
+];
+
+export interface PreviewDiscoverVideoFixture {
+  id: string;
+  youtubeVideoId: string;
+  title: string;
+  thumbnailUrl: string;
+  durationSec: number;
+  channelTitle: string;
+  publishedAt: string;
+  librarySlug: string;
+  editorialRank: number;
+  isRecommendedStart: boolean;
+  timestamps: KnowledgeVideoTimestamp[];
+}
+
+export const PREVIEW_DISCOVER_VIDEOS: PreviewDiscoverVideoFixture[] = [
+  {
+    id: 'prev-vid-1',
+    youtubeVideoId: 'HIBNdSK0RSo',
+    title: 'What Are Rising Signs (Lagna) & Why Virgo Ascendant Shapes Your Daily Rhythm',
+    thumbnailUrl: makePreviewVideoThumbSvg('Ascendant · Virgo Lagna', 'Understanding Your Rising Sign', '#B8965A'),
+    durationSec: 615,
+    channelTitle: 'CosmicCouncil Curated Archive',
+    publishedAt: '2026-06-14T10:00:00.000Z',
+    librarySlug: 'vedic-ascendant-virgo',
+    editorialRank: 1,
+    isRecommendedStart: true,
+    timestamps: [
+      { start_seconds: 0, label: 'Why Lagna anchors the entire chart' },
+      { start_seconds: 145, label: 'Mercury as Virgo Ascendant Lord' },
+      { start_seconds: 390, label: 'Balancing discernment with ease' },
+    ],
+  },
+  {
+    id: 'prev-vid-2',
+    youtubeVideoId: 'HIBNdSK0RSo',
+    title: 'Virgo Lagna (Kanya Ascendant): Strengths, Blind Spots & Career Instincts',
+    thumbnailUrl: makePreviewVideoThumbSvg('Kanya Lagna', 'Virgo Ascendant Deep Dive', '#8B7355'),
+    durationSec: 842,
+    channelTitle: 'Observatory Jyotish Lectures',
+    publishedAt: '2026-05-20T10:00:00.000Z',
+    librarySlug: 'vedic-ascendant-virgo',
+    editorialRank: 2,
+    isRecommendedStart: false,
+    timestamps: [
+      { start_seconds: 0, label: 'Earth-sign precision and service' },
+      { start_seconds: 310, label: 'Role of Jupiter & Saturn for Virgo' },
+    ],
+  },
+  {
+    id: 'prev-vid-3',
+    youtubeVideoId: 'HIBNdSK0RSo',
+    title: 'Saturn Mahadasha – Jupiter Antardasha: Consolidating Authority & Wisdom',
+    thumbnailUrl: makePreviewVideoThumbSvg('Active Dasha Chapter', 'Saturn MD · Jupiter AD', '#2D6A4F'),
+    durationSec: 1120,
+    channelTitle: 'Classical Timing Studies',
+    publishedAt: '2026-08-03T10:00:00.000Z',
+    librarySlug: 'vedic-dasha-saturn-md-jupiter-ad',
+    editorialRank: 1,
+    isRecommendedStart: true,
+    timestamps: [
+      { start_seconds: 0, label: 'How Saturn & Jupiter cooperate' },
+      { start_seconds: 260, label: 'Career restructuring vs over-commitment' },
+      { start_seconds: 680, label: 'Checking Ashtakavarga transit support' },
+    ],
+  },
+  {
+    id: 'prev-vid-4',
+    youtubeVideoId: 'HIBNdSK0RSo',
+    title: 'Saturn in the 5th House in Own Sign Capricorn: Disciplined Creativity & Study',
+    thumbnailUrl: makePreviewVideoThumbSvg('5th House · Capricorn', 'Saturn in Fifth House', '#B8965A'),
+    durationSec: 940,
+    channelTitle: 'Parashari Foundations',
+    publishedAt: '2026-07-11T10:00:00.000Z',
+    librarySlug: 'vedic-saturn-in-5th-house',
+    editorialRank: 1,
+    isRecommendedStart: true,
+    timestamps: [
+      { start_seconds: 0, label: 'Swakshetra Saturn in Capricorn' },
+      { start_seconds: 295, label: 'Long-term mastery over quick speculation' },
+    ],
+  },
+  {
+    id: 'prev-vid-5',
+    youtubeVideoId: 'HIBNdSK0RSo',
+    title: 'Mars in the Ninth House: Conviction, Mentors & Principled Action',
+    thumbnailUrl: makePreviewVideoThumbSvg('9th House · Dharma', 'Mars in Ninth House', '#7A3E36'),
+    durationSec: 785,
+    channelTitle: 'Jyotish Mechanics Series',
+    publishedAt: '2026-04-28T10:00:00.000Z',
+    librarySlug: 'vedic-mars-in-9th-house',
+    editorialRank: 1,
+    isRecommendedStart: true,
+    timestamps: [
+      { start_seconds: 0, label: 'Mars energy in the house of Dharma' },
+      { start_seconds: 340, label: 'Mars 4th & 8th Drishti dynamics' },
+    ],
+  },
+  {
+    id: 'prev-vid-6',
+    youtubeVideoId: 'HIBNdSK0RSo',
+    title: 'Moon in Hasta Nakshatra: Craft, Presence & Emotional Resourcefulness',
+    thumbnailUrl: makePreviewVideoThumbSvg('Nakshatra · Moon', 'Moon in Hasta Nakshatra', '#5C5449'),
+    durationSec: 710,
+    channelTitle: 'Nakshatra Living Archive',
+    publishedAt: '2026-03-19T10:00:00.000Z',
+    librarySlug: 'vedic-moon-in-nakshatra-hasta',
+    editorialRank: 1,
+    isRecommendedStart: true,
+    timestamps: [
+      { start_seconds: 0, label: 'Symbolism of the Open Hand (Hasta)' },
+      { start_seconds: 280, label: 'Mental steadiness through tangible craft' },
+    ],
+  },
+  {
+    id: 'prev-vid-7',
+    youtubeVideoId: 'HIBNdSK0RSo',
+    title: 'Reading D10 Dasamsa Alongside Your Rashi 10th House for Career Decisions',
+    thumbnailUrl: makePreviewVideoThumbSvg('Divisional Chart · D10', 'D10 Dasamsa Architecture', '#2D6A4F'),
+    durationSec: 1245,
+    channelTitle: 'Varga Observatory',
+    publishedAt: '2026-09-02T10:00:00.000Z',
+    librarySlug: 'vedic-divisional-d10',
+    editorialRank: 1,
+    isRecommendedStart: true,
+    timestamps: [
+      { start_seconds: 0, label: 'Why D10 never replaces D1' },
+      { start_seconds: 410, label: 'Advisory autonomy vs corporate roles' },
+    ],
+  },
+  {
+    id: 'prev-vid-8',
+    youtubeVideoId: 'HIBNdSK0RSo',
+    title: 'Budhaditya & Multi-Planet Synthesis: Interpreting Planets Together',
+    thumbnailUrl: makePreviewVideoThumbSvg('Yogas & Synthesis', 'Mercury–Jupiter–Venus Links', '#B8965A'),
+    durationSec: 890,
+    channelTitle: 'Classical Timing Studies',
+    publishedAt: '2026-07-24T10:00:00.000Z',
+    librarySlug: 'vedic-budhaditya-yoga',
+    editorialRank: 1,
+    isRecommendedStart: true,
+    timestamps: [
+      { start_seconds: 0, label: 'How house lordship modifies yogas' },
+      { start_seconds: 375, label: 'Dignity and Dasha activation timing' },
+    ],
+  },
+  {
+    id: 'prev-vid-9',
+    youtubeVideoId: 'HIBNdSK0RSo',
+    title: 'Ascendant & House Lords Made Simple: A Beginner-Friendly Framework',
+    thumbnailUrl: makePreviewVideoThumbSvg('Learn Astrology', 'Lagna & House Lordship Basics', '#8B7355'),
+    durationSec: 960,
+    channelTitle: 'Observatory Jyotish Lectures',
+    publishedAt: '2026-02-10T10:00:00.000Z',
+    librarySlug: 'vedic-ascendant-foundations',
+    editorialRank: 1,
+    isRecommendedStart: true,
+    timestamps: [
+      { start_seconds: 0, label: 'What a house lord actually delivers' },
+      { start_seconds: 420, label: 'Connecting signs, planets & houses' },
+    ],
+  },
+  {
+    id: 'prev-vid-10',
+    youtubeVideoId: 'HIBNdSK0RSo',
+    title: 'Understanding Vimshottari Mahadasha & Antardasha Without Fatalism',
+    thumbnailUrl: makePreviewVideoThumbSvg('Timing Principles', 'Vimshottari Dasha Framework', '#4A453D'),
+    durationSec: 1050,
+    channelTitle: 'Parashari Foundations',
+    publishedAt: '2026-01-25T10:00:00.000Z',
+    librarySlug: 'vedic-pratyantardasha-principles',
+    editorialRank: 1,
+    isRecommendedStart: true,
+    timestamps: [
+      { start_seconds: 0, label: 'Why dashas describe weather, not destiny' },
+      { start_seconds: 460, label: 'Mahadasha vs Antardasha hierarchy' },
+    ],
+  },
+];
+
+function previewProfileSummary() {
+  const base = PREVIEW_PROFILES[0];
+  return {
+    id: base?.id || 'preview-prof-1',
+    name: base?.name || 'You',
+    shortName: base?.short_name || 'You',
+    isDefault: true,
+    isActivated: true,
+    ascendantSign: 'Virgo',
+    moonSign: 'Virgo',
+    currentDashaLabel: 'Saturn–Jupiter',
+  };
+}
+
+function toPreviewVideoCard(
+  vid: PreviewDiscoverVideoFixture,
+  libFx: PreviewDiscoverLibraryFixture
+): KnowledgeSeekerVideoCard {
+  const area = libFx.library.life_areas[0] || null;
+  return {
+    id: vid.id,
+    youtubeVideoId: vid.youtubeVideoId,
+    title: vid.title,
+    thumbnailUrl: vid.thumbnailUrl,
+    durationSec: vid.durationSec,
+    publishedAt: vid.publishedAt,
+    primaryLibrarySlug: libFx.library.slug,
+    primaryLibraryTitle: libFx.library.title,
+    primaryLifeArea: area,
+    primaryLifeAreaLabel: area ? KNOWLEDGE_LIFE_AREA_LABELS[area] : null,
+    chartFactLabel: libFx.chartFactLabel,
+    isRecommendedStart: vid.isRecommendedStart,
+    editorialRank: vid.editorialRank,
+    publicationStatus: 'approved',
+    isWatchLater: false,
+    isFavourite: false,
+    isWatched: false,
+  };
+}
+
+export function buildPreviewDiscoverContext(): KnowledgeSeekerContextResponse {
+  return {
+    profiles: [previewProfileSummary()],
+    activeProfileId: PREVIEW_PROFILES[0]?.id || 'preview-prof-1',
+    preferredVideoLanguage: 'en',
+    publicationMode: 'broad',
+    isAdmin: false,
+    collectionCounts: {
+      watchLater: 0,
+      favourite: 0,
+      watched: 0,
+    },
+  };
+}
+
+export function buildPreviewDiscoverFeed(params: {
+  lens: KnowledgeDiscoveryLens;
+  activeCategory: string;
+  activeTopicSlug: string | null;
+  viewMode: 'feed' | 'library';
+  searchQuery: string;
+  seed: string;
+}): KnowledgeSeekerFeedResponse {
+  const q = params.searchQuery.trim().toLowerCase();
+  const profile = previewProfileSummary();
+
+  const candidateLibs = PREVIEW_DISCOVER_LIBRARIES.filter((item) => {
+    if (params.lens === 'learn') return Boolean(item.isLearnFoundation);
+    if (params.lens === 'cosmic') return true;
+    return !item.isLearnFoundation || params.lens === 'my_chart';
+  });
+
+  const libWithCards = candidateLibs
+    .map((libFx) => {
+      const cards = PREVIEW_DISCOVER_VIDEOS.filter((v) => v.librarySlug === libFx.library.slug)
+        .filter((v) => {
+          if (!q) return true;
+          return (
+            v.title.toLowerCase().includes(q) ||
+            libFx.library.title.toLowerCase().includes(q) ||
+            libFx.library.subtitle.toLowerCase().includes(q)
+          );
+        })
+        .sort((a, b) => {
+          if (a.isRecommendedStart !== b.isRecommendedStart) {
+            return a.isRecommendedStart ? -1 : 1;
+          }
+          return a.editorialRank - b.editorialRank;
+        })
+        .map((v) => toPreviewVideoCard(v, libFx));
+      return { libFx, cards };
+    })
+    .filter((entry) => entry.cards.length > 0);
+
+  const categories =
+    params.lens === 'life_areas'
+      ? [
+          {
+            key: 'all',
+            label: 'All',
+            videoCount: libWithCards.reduce((sum, e) => sum + e.cards.length, 0),
+            libraryCount: libWithCards.length,
+          },
+          ...(KNOWLEDGE_LIFE_AREAS as readonly KnowledgeLifeArea[])
+            .map((area) => {
+              const matching = libWithCards.filter((e) =>
+                e.libFx.library.life_areas.includes(area)
+              );
+              if (matching.length === 0) return null;
+              return {
+                key: area,
+                label: KNOWLEDGE_LIFE_AREA_LABELS[area].split(' & ')[0],
+                videoCount: matching.reduce((s, e) => s + e.cards.length, 0),
+                libraryCount: matching.length,
+              };
+            })
+            .filter((x): x is NonNullable<typeof x> => x !== null),
+        ]
+      : [
+          {
+            key: 'all',
+            label: 'All',
+            videoCount: libWithCards.reduce((sum, e) => sum + e.cards.length, 0),
+            libraryCount: libWithCards.length,
+          },
+          ...(
+            [
+              { key: 'ascendant', label: 'Ascendant' },
+              { key: 'planets', label: 'Planets' },
+              { key: 'houses', label: 'Houses' },
+              { key: 'nakshatras', label: 'Nakshatras' },
+              { key: 'yogas', label: 'Yogas' },
+              { key: 'divisional', label: 'Divisional Charts' },
+              { key: 'dashas', label: 'Dashas' },
+              { key: 'learn', label: 'Learn Astrology' },
+            ] as const
+          )
+            .map((c) => {
+              const matching = libWithCards.filter((e) => e.libFx.browseCategory === c.key);
+              if (matching.length === 0) return null;
+              return {
+                key: c.key,
+                label: c.label,
+                videoCount: matching.reduce((s, e) => s + e.cards.length, 0),
+                libraryCount: matching.length,
+              };
+            })
+            .filter((x): x is NonNullable<typeof x> => x !== null),
+        ];
+
+  const catFiltered =
+    params.activeCategory === 'all'
+      ? libWithCards
+      : params.lens === 'life_areas'
+      ? libWithCards.filter((e) =>
+          e.libFx.library.life_areas.includes(params.activeCategory as KnowledgeLifeArea)
+        )
+      : libWithCards.filter((e) => e.libFx.browseCategory === params.activeCategory);
+
+  const topics = catFiltered.map((e) => ({
+    slug: e.libFx.library.slug,
+    title: e.libFx.library.title,
+    subtitle: e.libFx.library.subtitle,
+    category: e.libFx.library.category,
+    lifeAreas: e.libFx.library.life_areas,
+    tier: e.libFx.tier,
+    chartFactLabel: e.libFx.chartFactLabel,
+    videoCount: e.cards.length,
+  }));
+
+  const topicFiltered = params.activeTopicSlug
+    ? catFiltered.filter((e) => e.libFx.library.slug === params.activeTopicSlug)
+    : catFiltered;
+
+  const librarySections: KnowledgeSeekerLibrarySection[] = topicFiltered.map((e) => ({
+    libraryId: e.libFx.library.id,
+    slug: e.libFx.library.slug,
+    title: e.libFx.library.title,
+    subtitle: e.libFx.library.subtitle,
+    category: e.libFx.library.category,
+    lifeAreas: e.libFx.library.life_areas,
+    tier: e.libFx.tier,
+    chartFactLabel: e.libFx.chartFactLabel,
+    totalVideos: e.cards.length,
+    videos: e.cards,
+  }));
+
+  // Deterministic seed-aware ordering for Feed preview
+  const seedShift = params.seed
+    .split('')
+    .reduce((acc, ch) => (acc * 31 + ch.charCodeAt(0)) % 97, 7);
+  const feedVideos = topicFiltered
+    .flatMap((e) => e.cards)
+    .sort((a, b) => {
+      const scoreA = ((a.id.charCodeAt(a.id.length - 1) + seedShift) % 19) - (a.isRecommendedStart ? 0 : 3);
+      const scoreB = ((b.id.charCodeAt(b.id.length - 1) + seedShift) % 19) - (b.isRecommendedStart ? 0 : 3);
+      return scoreB - scoreA;
+    });
+
+  return {
+    profile,
+    tradition: 'vedic',
+    publicationMode: 'broad',
+    lens: params.lens,
+    viewMode: params.viewMode,
+    activeCategory: params.activeCategory,
+    activeTopicSlug: params.activeTopicSlug,
+    seed: params.seed,
+    categories,
+    topics,
+    feedVideos,
+    librarySections,
+    totalFeedVideos: feedVideos.length,
+    hasMoreFeed: false,
+  };
+}
+
+export function buildPreviewDiscoverLibraryDetail(
+  slug: string
+): KnowledgeSeekerLibraryDetailResponse | null {
+  const libFx = PREVIEW_DISCOVER_LIBRARIES.find((l) => l.library.slug === slug);
+  if (!libFx) return null;
+  const videos = PREVIEW_DISCOVER_VIDEOS.filter((v) => v.librarySlug === slug)
+    .sort((a, b) => a.editorialRank - b.editorialRank)
+    .map((v) => toPreviewVideoCard(v, libFx));
+  return {
+    profile: previewProfileSummary(),
+    publicationMode: 'broad',
+    library: {
+      libraryId: libFx.library.id,
+      slug: libFx.library.slug,
+      title: libFx.library.title,
+      subtitle: libFx.library.subtitle,
+      category: libFx.library.category,
+      lifeAreas: libFx.library.life_areas,
+      tier: libFx.tier,
+      chartFactLabel: libFx.chartFactLabel,
+      totalVideos: videos.length,
+      videos,
+    },
+  };
+}
+
+export function buildPreviewDiscoverWatch(
+  videoId: string,
+  preferredVideoLanguage = 'en'
+): KnowledgeSeekerWatchResponse | null {
+  const vid =
+    PREVIEW_DISCOVER_VIDEOS.find((v) => v.id === videoId || v.youtubeVideoId === videoId) ||
+    PREVIEW_DISCOVER_VIDEOS[0];
+  if (!vid) return null;
+  const libFx =
+    PREVIEW_DISCOVER_LIBRARIES.find((l) => l.library.slug === vid.librarySlug) ||
+    PREVIEW_DISCOVER_LIBRARIES[0];
+
+  const related = PREVIEW_DISCOVER_LIBRARIES.filter((l) => l.library.slug !== libFx.library.slug)
+    .slice(0, 3)
+    .map((l) => ({
+      libraryId: l.library.id,
+      slug: l.library.slug,
+      title: l.library.title,
+      subtitle: l.library.subtitle,
+      category: l.library.category,
+      chartFactLabel: l.chartFactLabel,
+      videoCount: PREVIEW_DISCOVER_VIDEOS.filter((x) => x.librarySlug === l.library.slug).length,
+    }));
+
+  return {
+    profile: previewProfileSummary(),
+    publicationMode: 'broad',
+    preferredVideoLanguage,
+    video: {
+      id: vid.id,
+      youtubeVideoId: vid.youtubeVideoId,
+      title: vid.title,
+      thumbnailUrl: vid.thumbnailUrl,
+      durationSec: vid.durationSec,
+      channelTitle: vid.channelTitle,
+      publishedAt: vid.publishedAt,
+      youtubeWatchUrl: `https://www.youtube.com/watch?v=${encodeURIComponent(vid.youtubeVideoId)}`,
+      publicationStatus: 'approved',
+      timestamps: vid.timestamps,
+      isWatchLater: false,
+      isFavourite: false,
+      isWatched: false,
+    },
+    chartApplicationFacts: [
+      {
+        title: libFx.library.title,
+        detail: libFx.chartFactLabel,
+        librarySlug: libFx.library.slug,
+        libraryTitle: libFx.library.title,
+        tier: libFx.tier,
+      },
+      {
+        title: 'Active Timing Context',
+        detail: 'Saturn Mahadasha – Jupiter Antardasha (House 5 & House 12 link)',
+        librarySlug: 'vedic-dasha-saturn-md-jupiter-ad',
+        libraryTitle: 'Saturn Mahadasha – Jupiter Antardasha',
+        tier: 1,
+      },
+    ],
+    relatedLibraries: [
+      {
+        libraryId: libFx.library.id,
+        slug: libFx.library.slug,
+        title: libFx.library.title,
+        subtitle: libFx.library.subtitle,
+        category: libFx.library.category,
+        chartFactLabel: libFx.chartFactLabel,
+        videoCount: PREVIEW_DISCOVER_VIDEOS.filter((x) => x.librarySlug === libFx.library.slug).length,
+      },
+      ...related,
+    ],
+  };
+}
+
 
 

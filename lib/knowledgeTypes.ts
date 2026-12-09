@@ -376,3 +376,174 @@ export const KNOWLEDGE_LIFE_AREA_LABELS: Record<KnowledgeLifeArea, string> = {
   spirituality: 'Spirituality & Growth',
   timing: 'Timing & Life Chapters',
 };
+
+export type KnowledgePublicationMode = 'broad' | 'curated';
+
+export interface KnowledgeDiscoveryConfig {
+  publicationMode: KnowledgePublicationMode;
+}
+
+export type KnowledgeDiscoveryLens = 'my_chart' | 'life_areas' | 'learn' | 'cosmic';
+
+export type KnowledgeDiscoveryViewMode = 'feed' | 'library';
+
+export type KnowledgeUserCollectionType = 'watch_later' | 'favourite' | 'watched';
+
+export type KnowledgeMatchTier = 1 | 2 | 3;
+
+export interface KnowledgeSeekerProfileSummary {
+  id: string;
+  name: string;
+  shortName: string | null;
+  isDefault: boolean;
+  isActivated: boolean;
+  ascendantSign: string | null;
+  moonSign: string | null;
+  currentDashaLabel: string | null;
+}
+
+export interface KnowledgeSeekerCategoryTab {
+  key: string;
+  label: string;
+  videoCount: number;
+  libraryCount: number;
+}
+
+export interface KnowledgeSeekerTopicChip {
+  slug: string;
+  title: string;
+  subtitle: string;
+  category: string;
+  lifeAreas: KnowledgeLifeArea[];
+  tier: KnowledgeMatchTier;
+  chartFactLabel: string | null;
+  videoCount: number;
+}
+
+export interface KnowledgeSeekerVideoCard {
+  id: string;
+  youtubeVideoId: string;
+  title: string;
+  thumbnailUrl: string;
+  durationSec: number | null;
+  publishedAt: string | null;
+  primaryLibrarySlug: string;
+  primaryLibraryTitle: string;
+  primaryLifeArea: KnowledgeLifeArea | null;
+  primaryLifeAreaLabel: string | null;
+  chartFactLabel: string | null;
+  isRecommendedStart: boolean;
+  editorialRank: number;
+  publicationStatus: KnowledgePublicationStatus;
+  isWatchLater: boolean;
+  isFavourite: boolean;
+  isWatched: boolean;
+}
+
+export interface KnowledgeSeekerLibrarySection {
+  libraryId: string;
+  slug: string;
+  title: string;
+  subtitle: string;
+  category: KnowledgeLibraryCategory;
+  lifeAreas: KnowledgeLifeArea[];
+  tier: KnowledgeMatchTier;
+  chartFactLabel: string | null;
+  totalVideos: number;
+  videos: KnowledgeSeekerVideoCard[];
+}
+
+export interface KnowledgeSeekerFeedResponse {
+  profile: KnowledgeSeekerProfileSummary | null;
+  tradition: 'vedic';
+  publicationMode: KnowledgePublicationMode;
+  lens: KnowledgeDiscoveryLens;
+  viewMode: KnowledgeDiscoveryViewMode;
+  activeCategory: string;
+  activeTopicSlug: string | null;
+  seed: string;
+  categories: KnowledgeSeekerCategoryTab[];
+  topics: KnowledgeSeekerTopicChip[];
+  feedVideos: KnowledgeSeekerVideoCard[];
+  librarySections: KnowledgeSeekerLibrarySection[];
+  totalFeedVideos: number;
+  hasMoreFeed: boolean;
+}
+
+export interface KnowledgeSeekerLibraryDetailResponse {
+  profile: KnowledgeSeekerProfileSummary | null;
+  publicationMode: KnowledgePublicationMode;
+  library: KnowledgeSeekerLibrarySection;
+}
+
+export interface KnowledgeChartApplicationFact {
+  title: string;
+  detail: string;
+  librarySlug: string;
+  libraryTitle: string;
+  tier: KnowledgeMatchTier;
+}
+
+export interface KnowledgeAdminVideoInspection {
+  videoId: string;
+  publicationStatus: KnowledgePublicationStatus;
+  classificationStatus: KnowledgeClassificationStatus;
+  classificationEvidence: KnowledgeClassificationEvidence;
+  editorialManualLock: boolean;
+  linkedLibraries: Array<{
+    libraryId: string;
+    slug: string;
+    title: string;
+    category: KnowledgeLibraryCategory;
+    assignmentSource: KnowledgeAssignmentSource;
+    isLockedByEditor: boolean;
+    isRecommendedStart: boolean;
+    editorialRank: number;
+  }>;
+}
+
+export interface KnowledgeSeekerWatchResponse {
+  profile: KnowledgeSeekerProfileSummary | null;
+  publicationMode: KnowledgePublicationMode;
+  preferredVideoLanguage: string;
+  video: {
+    id: string;
+    youtubeVideoId: string;
+    title: string;
+    thumbnailUrl: string;
+    durationSec: number | null;
+    channelTitle: string | null;
+    publishedAt: string | null;
+    youtubeWatchUrl: string;
+    publicationStatus: KnowledgePublicationStatus;
+    timestamps: KnowledgeVideoTimestamp[];
+    isWatchLater: boolean;
+    isFavourite: boolean;
+    isWatched: boolean;
+  };
+  chartApplicationFacts: KnowledgeChartApplicationFact[];
+  relatedLibraries: Array<{
+    libraryId: string;
+    slug: string;
+    title: string;
+    subtitle: string;
+    category: KnowledgeLibraryCategory;
+    chartFactLabel: string | null;
+    videoCount: number;
+  }>;
+  adminInspection?: KnowledgeAdminVideoInspection;
+}
+
+export interface KnowledgeSeekerContextResponse {
+  profiles: KnowledgeSeekerProfileSummary[];
+  activeProfileId: string | null;
+  preferredVideoLanguage: string;
+  publicationMode: KnowledgePublicationMode;
+  isAdmin: boolean;
+  collectionCounts: {
+    watchLater: number;
+    favourite: number;
+    watched: number;
+  };
+}
+
