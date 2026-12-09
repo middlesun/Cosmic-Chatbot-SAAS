@@ -118,9 +118,11 @@ export const KnowledgeReviewAndVideos: React.FC<KnowledgeReviewAndVideosProps> =
   const [bulkActionType, setBulkActionType] = useState('');
   const [bulkLibrarySlug, setBulkLibrarySlug] = useState('');
   const [bulkLibSearch, setBulkLibSearch] = useState('');
+  const [bulkLibScopeFilter, setBulkLibScopeFilter] = useState<'all' | 'astrology' | 'placement'>('all');
   const [bulkLifeArea, setBulkLifeArea] = useState('career');
   const [bulkLanguage, setBulkLanguage] = useState('');
   const [reclassifyingId, setReclassifyingId] = useState<string | null>(null);
+  const [approvingFilteredTopic, setApprovingFilteredTopic] = useState(false);
 
   // Quick edit modal / drawer
   const [activeVideo, setActiveVideo] = useState<any | null>(null);
@@ -129,6 +131,7 @@ export const KnowledgeReviewAndVideos: React.FC<KnowledgeReviewAndVideosProps> =
   const [removedLibrarySlugs, setRemovedLibrarySlugs] = useState<string[]>([]);
   const [addedLibraryLinks, setAddedLibraryLinks] = useState<any[]>([]);
   const [newLinkSearch, setNewLinkSearch] = useState('');
+  const [newLinkScopeFilter, setNewLinkScopeFilter] = useState<'all' | 'astrology' | 'placement'>('all');
   const [newLinkSlug, setNewLinkSlug] = useState('');
   const [newLinkScope, setNewLinkScope] = useState('direct');
   const [newLinkAscendant, setNewLinkAscendant] = useState('');
@@ -213,29 +216,35 @@ export const KnowledgeReviewAndVideos: React.FC<KnowledgeReviewAndVideosProps> =
     void loadData();
   }, [loadData]);
 
+  const matchesLibQuery = useCallback((l: any, query: string, scopeFilter: 'all' | 'astrology' | 'placement') => {
+    const isAstrology = l.collection_scope === 'astrology';
+    if (scopeFilter === 'astrology' && !isAstrology) return false;
+    if (scopeFilter === 'placement' && isAstrology) return false;
+    if (!query) return true;
+    return (
+      String(l.title || '').toLowerCase().includes(query) ||
+      String(l.slug || '').toLowerCase().includes(query) ||
+      String(l.theme_group || '').toLowerCase().includes(query)
+    );
+  }, []);
+
   const filterLibOptions = useMemo(() => {
     const q = filterLibSearch.trim().toLowerCase();
-    const list = q
-      ? libraries.filter((l) => l.title.toLowerCase().includes(q) || l.slug.toLowerCase().includes(q))
-      : libraries;
+    const list = libraries.filter((l) => matchesLibQuery(l, q, 'all'));
     return list.slice(0, 150);
-  }, [libraries, filterLibSearch]);
+  }, [libraries, filterLibSearch, matchesLibQuery]);
 
   const bulkLibOptions = useMemo(() => {
     const q = bulkLibSearch.trim().toLowerCase();
-    const list = q
-      ? libraries.filter((l) => l.title.toLowerCase().includes(q) || l.slug.toLowerCase().includes(q))
-      : libraries;
+    const list = libraries.filter((l) => matchesLibQuery(l, q, bulkLibScopeFilter));
     return list.slice(0, 150);
-  }, [libraries, bulkLibSearch]);
+  }, [libraries, bulkLibSearch, bulkLibScopeFilter, matchesLibQuery]);
 
   const modalLibOptions = useMemo(() => {
     const q = newLinkSearch.trim().toLowerCase();
-    const list = q
-      ? libraries.filter((l) => l.title.toLowerCase().includes(q) || l.slug.toLowerCase().includes(q))
-      : libraries;
+    const list = libraries.filter((l) => matchesLibQuery(l, q, newLinkScopeFilter));
     return list.slice(0, 150);
-  }, [libraries, newLinkSearch]);
+  }, [libraries, newLinkSearch, newLinkScopeFilter, matchesLibQuery]);
 
   const openQuickEditModal = (video: any) => {
     setActiveVideo({ ...video });
@@ -297,6 +306,46 @@ export const KnowledgeReviewAndVideos: React.FC<KnowledgeReviewAndVideosProps> =
       }
     } catch {
       setBanner({ type: 'error', message: 'Bulk action failed.' });
+    }
+  };
+
+  const handleBulkApproveFilteredTopic = async () => {
+    if (!selectedLibraryId) return;
+    setApprovingFilteredTopic(true);
+    setBanner(null);
+    try {
+      const token = await getAccessToken();
+      const res = await fetch('/api/admin/knowledge/videos/bulk', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          action: 'approve',
+          applyToFilter: true,
+          libraryId: selectedLibraryId,
+          sourceId: selectedSourceId || undefined,
+          includeLocked: false,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || 'Failed bulk approving filtered topic');
+      }
+      setSelectedIds([]);
+      setBanner({
+        type: 'success',
+        message: `Bulk approved ${data.updatedCount ?? data.affectedCount ?? 0} eligible video(s) across "${data.libraryTitle || 'Filtered Topic'}" (${data.skippedCount ?? 0} skipped).`,
+      });
+      await loadData();
+    } catch (err) {
+      setBanner({
+        type: 'error',
+        message: err instanceof Error ? err.message : 'Bulk filtered approval failed.',
+      });
+    } finally {
+      setApprovingFilteredTopic(false);
     }
   };
 
@@ -542,7 +591,14 @@ export const KnowledgeReviewAndVideos: React.FC<KnowledgeReviewAndVideosProps> =
               onChange={(v) => { setSelectedLibraryId(v); setPage(1); }}
               options={[
                 { value: '', label: 'All Libraries' },
-                ...filterLibOptions.map((l) => ({ value: l.id, label: l.title, hint: l.slug })),
+                ...filterLibOptions.map((l) => ({
+                  value: l.id,
+                  label: l.collection_scope === 'astrology' ? `[Astrology] ${l.title}` : l.title,
+                  hint:
+                    l.collection_scope === 'astrology'
+                      ? [l.theme_group || 'Astrology', l.slug].filter(Boolean).join(' · ')
+                      : l.slug,
+                })),
               ]}
             />
           </div>
@@ -718,7 +774,23 @@ export const KnowledgeReviewAndVideos: React.FC<KnowledgeReviewAndVideosProps> =
             />
 
             {(bulkActionType === 'assign_library' || bulkActionType === 'remove_library') && (
-              <div className="flex items-center gap-1.5">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <div className="inline-flex items-center rounded-xl bg-[#4A453D] p-0.5 border border-white/15">
+                  {(['all', 'astrology', 'placement'] as const).map((sc) => (
+                    <button
+                      key={sc}
+                      type="button"
+                      onClick={() => setBulkLibScopeFilter(sc)}
+                      className={`px-2 py-1 rounded-lg text-[10px] font-bold transition-colors cursor-pointer ${
+                        bulkLibScopeFilter === sc
+                          ? 'bg-[#B8965A] text-[#1F2229]'
+                          : 'text-[#FAF7F2]/80 hover:text-white'
+                      }`}
+                    >
+                      {sc === 'all' ? 'All' : sc === 'astrology' ? 'Astrology' : 'Placements'}
+                    </button>
+                  ))}
+                </div>
                 <input
                   type="text"
                   value={bulkLibSearch}
@@ -732,8 +804,15 @@ export const KnowledgeReviewAndVideos: React.FC<KnowledgeReviewAndVideosProps> =
                   placeholder="Choose Library"
                   variant="dark"
                   size="sm"
-                  minMenuWidth={280}
-                  options={bulkLibOptions.map((l) => ({ value: l.slug, label: l.title, hint: l.slug }))}
+                  minMenuWidth={300}
+                  options={bulkLibOptions.map((l) => ({
+                    value: l.slug,
+                    label: l.collection_scope === 'astrology' ? `[Astrology] ${l.title}` : l.title,
+                    hint:
+                      l.collection_scope === 'astrology'
+                        ? [l.theme_group || 'Astrology', l.slug].filter(Boolean).join(' · ')
+                        : l.slug,
+                  }))}
                 />
               </div>
             )}
@@ -767,6 +846,32 @@ export const KnowledgeReviewAndVideos: React.FC<KnowledgeReviewAndVideosProps> =
               Apply Bulk Action
             </button>
           </div>
+        </div>
+      )}
+
+      {/* Filtered Topic Bulk Approval Bar (across all pages, not capped at page checkboxes) */}
+      {selectedLibraryId && (
+        <div className="rounded-2xl bg-[#FDFBF7] border border-[#B8965A]/35 px-4 py-3 flex flex-wrap items-center justify-between gap-3 shadow-xs">
+          <div className="min-w-0 text-xs text-[#3D3830]">
+            <span className="font-bold">Filtered Topic:</span>{' '}
+            <span>{libraries.find((l) => l.id === selectedLibraryId)?.title || selectedLibraryId}</span>
+            <span className="ml-2 text-[#8B8275]">
+              (Approves eligible pending/classified videos across all pages; preserves excluded, unavailable &amp; locked records)
+            </span>
+          </div>
+          <button
+            type="button"
+            disabled={approvingFilteredTopic}
+            onClick={() => void handleBulkApproveFilteredTopic()}
+            className="px-4 py-2 rounded-xl bg-[#2D6A4F] hover:bg-[#23533D] text-white text-xs font-semibold flex items-center gap-1.5 disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <CheckCircle2 className="h-3.5 w-3.5" />
+            <span>
+              {approvingFilteredTopic
+                ? 'Approving Topic...'
+                : 'Bulk Approve All Eligible in Filtered Topic'}
+            </span>
+          </button>
         </div>
       )}
 
@@ -923,9 +1028,14 @@ export const KnowledgeReviewAndVideos: React.FC<KnowledgeReviewAndVideosProps> =
                         {v.libraries?.map((l: any, idx: number) => (
                           <span
                             key={idx}
-                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#F1ECE3] text-[#3D3830] text-[10px] font-medium"
+                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-medium ${
+                              l.library?.collection_scope === 'astrology'
+                                ? 'bg-[#B8965A]/15 text-[#3D3830] border border-[#B8965A]/30'
+                                : 'bg-[#F1ECE3] text-[#3D3830]'
+                            }`}
                           >
                             <Bookmark className="h-3 w-3 text-[#B8965A]" />
+                            {l.library?.collection_scope === 'astrology' ? '[Astrology] ' : ''}
                             {l.library?.title || l.library?.slug}
                             {l.teaching_scope && (
                               <span className="text-[9px] text-[#8B8275] uppercase">({l.teaching_scope})</span>
@@ -1138,22 +1248,47 @@ export const KnowledgeReviewAndVideos: React.FC<KnowledgeReviewAndVideosProps> =
 
                   {/* Add New Library Link */}
                   <div className="pt-3 border-t border-[#3D3830]/10 space-y-2.5">
-                    <div className="flex items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="text-[11px] font-bold text-[#5C5449]">Assign Library</span>
-                      <input
-                        type="text"
-                        value={newLinkSearch}
-                        onChange={(e) => setNewLinkSearch(e.target.value)}
-                        placeholder="Search libraries..."
-                        className="w-36 rounded-lg border border-[#3D3830]/15 bg-[#FDFBF7] px-2.5 py-1 text-[11px] text-[#3D3830]"
-                      />
+                      <div className="flex items-center gap-1.5">
+                        <div className="inline-flex items-center rounded-lg bg-[#F1ECE3] p-0.5 border border-[#3D3830]/10">
+                          {(['all', 'astrology', 'placement'] as const).map((sc) => (
+                            <button
+                              key={sc}
+                              type="button"
+                              onClick={() => setNewLinkScopeFilter(sc)}
+                              className={`px-2 py-0.5 rounded-md text-[10px] font-semibold transition-colors cursor-pointer ${
+                                newLinkScopeFilter === sc
+                                  ? 'bg-[#3D3830] text-[#FAF7F2]'
+                                  : 'text-[#5C5449] hover:text-[#3D3830]'
+                              }`}
+                            >
+                              {sc === 'all' ? 'All' : sc === 'astrology' ? 'Astrology' : 'Placement'}
+                            </button>
+                          ))}
+                        </div>
+                        <input
+                          type="text"
+                          value={newLinkSearch}
+                          onChange={(e) => setNewLinkSearch(e.target.value)}
+                          placeholder="Search libraries..."
+                          className="w-32 rounded-lg border border-[#3D3830]/15 bg-[#FDFBF7] px-2.5 py-1 text-[11px] text-[#3D3830]"
+                        />
+                      </div>
                     </div>
                     <CustomSelect
                       value={newLinkSlug}
                       onChange={setNewLinkSlug}
-                      placeholder="Select target library..."
+                      placeholder="Select target library or Astrology collection..."
                       size="sm"
-                      options={modalLibOptions.map((l) => ({ value: l.slug, label: l.title, hint: l.slug }))}
+                      options={modalLibOptions.map((l) => ({
+                        value: l.slug,
+                        label: l.collection_scope === 'astrology' ? `[Astrology] ${l.title}` : l.title,
+                        hint:
+                          l.collection_scope === 'astrology'
+                            ? [l.theme_group || 'Astrology', l.slug].filter(Boolean).join(' · ')
+                            : l.slug,
+                      }))}
                     />
                     <div className="grid grid-cols-2 gap-2">
                       <CustomSelect

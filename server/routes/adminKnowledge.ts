@@ -716,6 +716,8 @@ router.get('/libraries', async (req: AuthenticatedRequest, res) => {
 
   const category = typeof req.query.category === 'string' ? req.query.category.trim() : '';
   const tradition = typeof req.query.tradition === 'string' ? req.query.tradition.trim() : '';
+  const collectionScope = typeof req.query.collectionScope === 'string' ? req.query.collectionScope.trim() : '';
+  const themeGroup = typeof req.query.themeGroup === 'string' ? req.query.themeGroup.trim() : '';
   const lifeArea = typeof req.query.lifeArea === 'string' ? req.query.lifeArea.trim() : '';
   const search = typeof req.query.search === 'string' ? req.query.search.trim() : '';
   const populatedOnly = typeof req.query.populatedOnly === 'string' ? req.query.populatedOnly.trim() : 'all';
@@ -733,16 +735,23 @@ router.get('/libraries', async (req: AuthenticatedRequest, res) => {
     .from('knowledge_libraries')
     .select(
       compact
-        ? 'id, slug, title, category, tradition, sort_order'
-        : 'id, slug, title, subtitle, category, tradition, life_areas, match_spec_json, aliases, search_keywords, parent_slug, sort_order, is_system_generated, is_active, editorial_notes, created_at, updated_at'
+        ? 'id, slug, title, category, tradition, collection_scope, theme_group, sort_order, is_active'
+        : 'id, slug, title, subtitle, category, tradition, collection_scope, theme_group, cover_accent, life_areas, match_spec_json, aliases, search_keywords, parent_slug, sort_order, is_system_generated, is_active, editorial_notes, created_at, updated_at'
     )
-    .order('sort_order', { ascending: true });
+    .order('sort_order', { ascending: true })
+    .order('title', { ascending: true });
 
   if (category) query = query.eq('category', category);
   if (tradition) query = query.eq('tradition', tradition);
+  if (collectionScope === 'placement' || collectionScope === 'astrology') {
+    query = query.eq('collection_scope', collectionScope);
+  }
+  if (themeGroup) query = query.ilike('theme_group', themeGroup);
   if (lifeArea) query = query.contains('life_areas', [lifeArea]);
   if (search) {
-    query = query.or(`title.ilike.%${search}%,slug.ilike.%${search}%,subtitle.ilike.%${search}%`);
+    query = query.or(
+      `title.ilike.%${search}%,slug.ilike.%${search}%,subtitle.ilike.%${search}%,theme_group.ilike.%${search}%`
+    );
   }
 
   const { data: libs, error } = await query;
@@ -867,6 +876,48 @@ router.get('/libraries/coverage', async (_req: AuthenticatedRequest, res) => {
   });
 });
 
+router.put('/libraries/reorder', async (req: AuthenticatedRequest, res) => {
+  const supabaseAdmin = getSupabaseAdmin();
+  if (!supabaseAdmin) {
+    res.status(503).json({ error: 'Backend unavailable' });
+    return;
+  }
+
+  const items = req.body?.items;
+  if (!Array.isArray(items) || items.length === 0) {
+    res.status(400).json({ error: 'Provide non-empty items array of { id, sortOrder }.' });
+    return;
+  }
+
+  const nowIso = new Date().toISOString();
+  let updatedCount = 0;
+
+  for (const rawItem of items.slice(0, 250)) {
+    const id = typeof rawItem?.id === 'string' ? rawItem.id.trim() : '';
+    const sortOrder = Number(rawItem?.sortOrder);
+    if (!id || !Number.isFinite(sortOrder)) continue;
+
+    const patch: Record<string, unknown> = {
+      sort_order: Math.round(sortOrder),
+      updated_at: nowIso,
+    };
+    if (typeof rawItem?.themeGroup === 'string') {
+      patch.theme_group = rawItem.themeGroup.trim();
+    }
+
+    const { error } = await supabaseAdmin
+      .from('knowledge_libraries')
+      .update(patch)
+      .eq('id', id);
+
+    if (!error) {
+      updatedCount += 1;
+    }
+  }
+
+  res.json({ success: true, updatedCount });
+});
+
 router.get('/libraries/:id', async (req: AuthenticatedRequest, res) => {
   const supabaseAdmin = getSupabaseAdmin();
   if (!supabaseAdmin) {
@@ -904,8 +955,8 @@ router.get('/libraries/:id', async (req: AuthenticatedRequest, res) => {
     .from('knowledge_video_libraries')
     .select('*, knowledge_videos(*)')
     .eq('library_id', resolvedLibrary.id)
-    .order('editorial_rank', { ascending: true })
-    .order('is_recommended_start', { ascending: false });
+    .order('is_recommended_start', { ascending: false })
+    .order('editorial_rank', { ascending: true });
 
   res.json({ library: resolvedLibrary, videos: links || [] });
 });
@@ -916,29 +967,67 @@ router.post('/libraries', async (req: AuthenticatedRequest, res) => {
     res.status(503).json({ error: 'Backend unavailable' });
     return;
   }
-  const { slug, title, subtitle, category, tradition, lifeAreas, matchSpecJson, aliases, searchKeywords, sortOrder } =
-    req.body || {};
+  const {
+    slug,
+    title,
+    subtitle,
+    category,
+    tradition,
+    collectionScope,
+    themeGroup,
+    coverAccent,
+    editorialNotes,
+    lifeAreas,
+    matchSpecJson,
+    aliases,
+    searchKeywords,
+    sortOrder,
+    isActive,
+  } = req.body || {};
 
-  if (!slug || !title || !category) {
-    res.status(400).json({ error: 'Slug, title, and category are required.' });
+  const resolvedScope =
+    collectionScope === undefined || collectionScope === null || collectionScope === ''
+      ? 'placement'
+      : String(collectionScope).trim();
+  if (resolvedScope !== 'placement' && resolvedScope !== 'astrology') {
+    res.status(400).json({ error: "Invalid collectionScope. Must be 'placement' or 'astrology'." });
+    return;
+  }
+
+  const cleanSlug = String(slug || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9-]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  const cleanTitle = typeof title === 'string' ? title.trim() : '';
+  const resolvedCategory = category || (resolvedScope === 'astrology' ? 'custom' : '');
+
+  if (!cleanSlug || !cleanTitle || !resolvedCategory) {
+    res.status(400).json({ error: 'Valid slug, title, and category are required.' });
     return;
   }
 
   const { data, error } = await supabaseAdmin
     .from('knowledge_libraries')
     .insert({
-      slug: String(slug).trim().toLowerCase(),
-      title: title.trim(),
-      subtitle: subtitle || '',
-      category,
+      slug: cleanSlug,
+      title: cleanTitle,
+      subtitle: typeof subtitle === 'string' ? subtitle.trim() : '',
+      category: resolvedCategory,
       tradition: tradition || 'vedic',
+      collection_scope: resolvedScope,
+      theme_group: typeof themeGroup === 'string' ? themeGroup.trim() : '',
+      cover_accent: typeof coverAccent === 'string' ? coverAccent.trim() : '',
       life_areas: Array.isArray(lifeAreas) ? lifeAreas : [],
-      match_spec_json: matchSpecJson || {},
+      match_spec_json:
+        matchSpecJson ||
+        (resolvedScope === 'astrology' ? { kind: 'custom', conceptKey: cleanSlug } : {}),
       aliases: Array.isArray(aliases) ? aliases : [],
       search_keywords: Array.isArray(searchKeywords) ? searchKeywords : [],
-      sort_order: typeof sortOrder === 'number' ? sortOrder : 1000,
+      sort_order: typeof sortOrder === 'number' && Number.isFinite(sortOrder) ? Math.round(sortOrder) : 1000,
+      editorial_notes: typeof editorialNotes === 'string' ? editorialNotes : '',
       is_system_generated: false,
-      is_active: true,
+      is_active: typeof isActive === 'boolean' ? isActive : true,
     })
     .select('*')
     .single();
@@ -956,15 +1045,43 @@ router.patch('/libraries/:id', async (req: AuthenticatedRequest, res) => {
     res.status(503).json({ error: 'Backend unavailable' });
     return;
   }
-  const { title, subtitle, lifeAreas, aliases, editorialNotes, isActive, sortOrder } = req.body || {};
+  const {
+    title,
+    subtitle,
+    collectionScope,
+    themeGroup,
+    coverAccent,
+    lifeAreas,
+    aliases,
+    searchKeywords,
+    editorialNotes,
+    isActive,
+    sortOrder,
+  } = req.body || {};
+
+  if (
+    collectionScope !== undefined &&
+    collectionScope !== 'placement' &&
+    collectionScope !== 'astrology'
+  ) {
+    res.status(400).json({ error: "Invalid collectionScope. Must be 'placement' or 'astrology'." });
+    return;
+  }
+
   const patch: Record<string, unknown> = { updated_at: new Date().toISOString() };
-  if (title) patch.title = title.trim();
-  if (subtitle !== undefined) patch.subtitle = subtitle;
+  if (typeof title === 'string' && title.trim()) patch.title = title.trim();
+  if (subtitle !== undefined) patch.subtitle = String(subtitle || '');
+  if (collectionScope !== undefined) patch.collection_scope = collectionScope;
+  if (themeGroup !== undefined) patch.theme_group = String(themeGroup || '').trim();
+  if (coverAccent !== undefined) patch.cover_accent = String(coverAccent || '').trim();
   if (Array.isArray(lifeAreas)) patch.life_areas = lifeAreas;
   if (Array.isArray(aliases)) patch.aliases = aliases;
-  if (editorialNotes !== undefined) patch.editorial_notes = editorialNotes;
+  if (Array.isArray(searchKeywords)) patch.search_keywords = searchKeywords;
+  if (editorialNotes !== undefined) patch.editorial_notes = String(editorialNotes || '');
   if (typeof isActive === 'boolean') patch.is_active = isActive;
-  if (typeof sortOrder === 'number') patch.sort_order = sortOrder;
+  if (typeof sortOrder === 'number' && Number.isFinite(sortOrder)) {
+    patch.sort_order = Math.round(sortOrder);
+  }
 
   const { data, error } = await supabaseAdmin
     .from('knowledge_libraries')
@@ -978,6 +1095,143 @@ router.patch('/libraries/:id', async (req: AuthenticatedRequest, res) => {
     return;
   }
   res.json({ library: data });
+});
+
+router.post('/libraries/:id/videos', async (req: AuthenticatedRequest, res) => {
+  const supabaseAdmin = getSupabaseAdmin();
+  if (!supabaseAdmin) {
+    res.status(503).json({ error: 'Backend unavailable' });
+    return;
+  }
+
+  const libIdOrSlug = String(req.params.id || '').trim();
+  if (!libIdOrSlug) {
+    res.status(400).json({ error: 'Library ID or slug is required.' });
+    return;
+  }
+
+  const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(libIdOrSlug);
+  let resolvedLibrary: { id: string; slug: string; title: string } | null = null;
+
+  if (isUuid) {
+    const { data } = await supabaseAdmin
+      .from('knowledge_libraries')
+      .select('id, slug, title')
+      .eq('id', libIdOrSlug)
+      .maybeSingle();
+    resolvedLibrary = (data as { id: string; slug: string; title: string } | null) || null;
+  }
+  if (!resolvedLibrary) {
+    const { data } = await supabaseAdmin
+      .from('knowledge_libraries')
+      .select('id, slug, title')
+      .eq('slug', libIdOrSlug)
+      .maybeSingle();
+    resolvedLibrary = (data as { id: string; slug: string; title: string } | null) || null;
+  }
+
+  if (!resolvedLibrary) {
+    res.status(404).json({ error: 'Target library not found.' });
+    return;
+  }
+
+  const rawIds: string[] = Array.isArray(req.body?.videoIds)
+    ? req.body.videoIds.map((v: unknown) => String(v || '').trim())
+    : typeof req.body?.videoId === 'string'
+    ? [req.body.videoId.trim()]
+    : [];
+
+  const uniqueRequestedIds = Array.from(new Set(rawIds.filter(Boolean))).slice(0, 100);
+  if (uniqueRequestedIds.length === 0) {
+    res.status(400).json({ error: 'Provide videoIds array or videoId from the central video registry.' });
+    return;
+  }
+
+  const { data: existingVideoRows, error: vidErr } = await supabaseAdmin
+    .from('knowledge_videos')
+    .select('id')
+    .in('id', uniqueRequestedIds);
+
+  if (vidErr) {
+    res.status(500).json({ error: vidErr.message });
+    return;
+  }
+
+  const validIdSet = new Set((existingVideoRows || []).map((r: any) => String(r.id)));
+  const validIds = uniqueRequestedIds.filter((id) => validIdSet.has(id));
+  const skippedMissingIds = uniqueRequestedIds.filter((id) => !validIdSet.has(id));
+
+  if (validIds.length === 0) {
+    res.status(404).json({ error: 'None of the requested registry videos were found.' });
+    return;
+  }
+
+  const { data: currentLinks } = await supabaseAdmin
+    .from('knowledge_video_libraries')
+    .select('video_id, editorial_rank')
+    .eq('library_id', resolvedLibrary.id);
+
+  let nextRank = 10;
+  for (const lnk of (currentLinks || []) as Array<{ editorial_rank?: number }>) {
+    const r = Number(lnk.editorial_rank);
+    if (Number.isFinite(r) && r >= nextRank) {
+      nextRank = r + 10;
+    }
+  }
+
+  const requestedScope = String(req.body?.teachingScope || 'direct').trim();
+  const validScopes = new Set(['direct', 'specialized_conditional', 'comprehensive_multi']);
+  const teachingScope = validScopes.has(requestedScope) ? requestedScope : 'direct';
+  const explicitRank =
+    typeof req.body?.editorialRank === 'number' && Number.isFinite(req.body.editorialRank)
+      ? Math.round(req.body.editorialRank)
+      : null;
+  const isRecommendedStart = Boolean(req.body?.isRecommendedStart);
+  const editorialNote = typeof req.body?.editorialNote === 'string' ? req.body.editorialNote : '';
+  const nowIso = new Date().toISOString();
+
+  let addedCount = 0;
+  for (const videoId of validIds) {
+    const { error: upsErr } = await supabaseAdmin.from('knowledge_video_libraries').upsert(
+      {
+        video_id: videoId,
+        library_id: resolvedLibrary.id,
+        teaching_scope: teachingScope,
+        assignment_source: 'manual',
+        is_locked_by_editor: true,
+        editorial_rank: explicitRank !== null ? explicitRank : nextRank,
+        is_recommended_start: isRecommendedStart,
+        editorial_note: editorialNote,
+        updated_at: nowIso,
+      },
+      { onConflict: 'video_id,library_id' }
+    );
+    if (upsErr) {
+      res.status(500).json({ error: upsErr.message });
+      return;
+    }
+    if (explicitRank === null) {
+      nextRank += 10;
+    }
+    addedCount += 1;
+  }
+
+  const { data: refreshedLinks } = await supabaseAdmin
+    .from('knowledge_video_libraries')
+    .select('*, knowledge_videos(*)')
+    .eq('library_id', resolvedLibrary.id)
+    .order('is_recommended_start', { ascending: false })
+    .order('editorial_rank', { ascending: true });
+
+  res.json({
+    success: true,
+    libraryId: resolvedLibrary.id,
+    librarySlug: resolvedLibrary.slug,
+    libraryTitle: resolvedLibrary.title,
+    addedCount,
+    skippedMissingIds,
+    videos: refreshedLinks || [],
+  });
 });
 
 // --- Central Video Registry & Review Queue ---
@@ -1136,7 +1390,7 @@ router.get('/videos', async (req: AuthenticatedRequest, res) => {
   const linkRes = vIds.length > 0
     ? await supabaseAdmin
         .from('knowledge_video_libraries')
-        .select('video_id, library_id, teaching_scope, condition_json, editorial_rank, is_recommended_start, timestamps_json, editorial_note, is_locked_by_editor, knowledge_libraries(id, slug, title, category, tradition)')
+        .select('video_id, library_id, teaching_scope, condition_json, editorial_rank, is_recommended_start, timestamps_json, editorial_note, is_locked_by_editor, knowledge_libraries(id, slug, title, category, tradition, collection_scope, theme_group)')
         .in('video_id', vIds)
     : { data: [] };
   const allLinks = linkRes.data || [];
@@ -1271,7 +1525,7 @@ router.patch('/videos/:id', async (req: AuthenticatedRequest, res) => {
 
   const { data: currentLinks } = await supabaseAdmin
     .from('knowledge_video_libraries')
-    .select('video_id, library_id, teaching_scope, condition_json, editorial_rank, is_recommended_start, timestamps_json, editorial_note, is_locked_by_editor, knowledge_libraries(id, slug, title, category, tradition)')
+    .select('video_id, library_id, teaching_scope, condition_json, editorial_rank, is_recommended_start, timestamps_json, editorial_note, is_locked_by_editor, knowledge_libraries(id, slug, title, category, tradition, collection_scope, theme_group)')
     .eq('video_id', videoRowId);
 
   res.json({
@@ -1338,13 +1592,251 @@ router.post('/videos/:id/reclassify', async (req: AuthenticatedRequest, res) => 
   res.json({ reclassified: true, result });
 });
 
+interface BulkApproveLibraryResult {
+  libraryId: string;
+  libraryTitle: string;
+  updatedCount: number;
+  skippedCount: number;
+  lockedSkippedCount: number;
+}
+
+async function bulkApproveLibraryVideos(
+  supabaseAdmin: NonNullable<ReturnType<typeof getSupabaseAdmin>>,
+  params: {
+    libraryIdOrSlug: string;
+    includeLocked: boolean;
+    sourceId?: string;
+  }
+): Promise<BulkApproveLibraryResult | null> {
+  const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+    params.libraryIdOrSlug
+  );
+
+  let resolvedLibrary: { id: string; title: string } | null = null;
+  if (isUuid) {
+    const { data } = await supabaseAdmin
+      .from('knowledge_libraries')
+      .select('id, title')
+      .eq('id', params.libraryIdOrSlug)
+      .maybeSingle();
+    resolvedLibrary = (data as { id: string; title: string } | null) || null;
+  }
+  if (!resolvedLibrary) {
+    const { data } = await supabaseAdmin
+      .from('knowledge_libraries')
+      .select('id, title')
+      .eq('slug', params.libraryIdOrSlug)
+      .maybeSingle();
+    resolvedLibrary = (data as { id: string; title: string } | null) || null;
+  }
+
+  if (!resolvedLibrary) {
+    return null;
+  }
+
+  const { data: libLinks } = await supabaseAdmin
+    .from('knowledge_video_libraries')
+    .select('video_id')
+    .eq('library_id', resolvedLibrary.id);
+
+  let candidateIds = Array.from(
+    new Set((libLinks || []).map((r: any) => String(r.video_id)).filter(Boolean))
+  );
+
+  if (params.sourceId && candidateIds.length > 0) {
+    const { data: srcLinks } = await supabaseAdmin
+      .from('knowledge_source_videos')
+      .select('video_id')
+      .eq('source_id', params.sourceId);
+    const srcSet = new Set((srcLinks || []).map((r: any) => String(r.video_id)));
+    candidateIds = candidateIds.filter((id) => srcSet.has(id));
+  }
+
+  if (candidateIds.length === 0) {
+    return {
+      libraryId: resolvedLibrary.id,
+      libraryTitle: resolvedLibrary.title,
+      updatedCount: 0,
+      skippedCount: 0,
+      lockedSkippedCount: 0,
+    };
+  }
+
+  const eligibleIds: string[] = [];
+  let skippedCount = 0;
+  let lockedSkippedCount = 0;
+
+  for (let i = 0; i < candidateIds.length; i += 200) {
+    const chunk = candidateIds.slice(i, i + 200);
+    const { data: videoRows } = await supabaseAdmin
+      .from('knowledge_videos')
+      .select(
+        'id, publication_status, yt_availability, is_short, is_horoscope_or_ephemeral, editorial_manual_lock'
+      )
+      .in('id', chunk);
+
+    for (const v of (videoRows || []) as Array<{
+      id: string;
+      publication_status: string;
+      yt_availability: string;
+      is_short: boolean;
+      is_horoscope_or_ephemeral: boolean;
+      editorial_manual_lock: boolean;
+    }>) {
+      const pendingStatus =
+        v.publication_status === 'imported' ||
+        v.publication_status === 'classified' ||
+        v.publication_status === 'needs_review';
+      const technicallyAvailable =
+        v.yt_availability === 'ok' && !v.is_short && !v.is_horoscope_or_ephemeral;
+
+      if (!pendingStatus || !technicallyAvailable) {
+        skippedCount += 1;
+        continue;
+      }
+
+      if (v.editorial_manual_lock && !params.includeLocked) {
+        skippedCount += 1;
+        lockedSkippedCount += 1;
+        continue;
+      }
+
+      eligibleIds.push(v.id);
+    }
+  }
+
+  const nowIso = new Date().toISOString();
+  let updatedCount = 0;
+
+  for (let i = 0; i < eligibleIds.length; i += 200) {
+    const chunk = eligibleIds.slice(i, i + 200);
+    const { data: updatedRows, error: updErr } = await supabaseAdmin
+      .from('knowledge_videos')
+      .update({
+        publication_status: 'approved',
+        editorial_manual_lock: true,
+        updated_at: nowIso,
+      })
+      .in('id', chunk)
+      .select('id');
+
+    if (updErr) {
+      throw new Error(updErr.message);
+    }
+    updatedCount += Array.isArray(updatedRows) ? updatedRows.length : chunk.length;
+  }
+
+  return {
+    libraryId: resolvedLibrary.id,
+    libraryTitle: resolvedLibrary.title,
+    updatedCount,
+    skippedCount,
+    lockedSkippedCount,
+  };
+}
+
+router.post('/libraries/:id/approve-all', async (req: AuthenticatedRequest, res) => {
+  const supabaseAdmin = getSupabaseAdmin();
+  if (!supabaseAdmin) {
+    res.status(503).json({ error: 'Backend unavailable' });
+    return;
+  }
+
+  const libraryIdOrSlug = String(req.params.id || '').trim();
+  if (!libraryIdOrSlug) {
+    res.status(400).json({ error: 'Library ID or slug is required.' });
+    return;
+  }
+
+  const includeLocked = Boolean(req.body?.includeLocked);
+  const sourceId =
+    typeof req.body?.sourceId === 'string' && req.body.sourceId.trim()
+      ? req.body.sourceId.trim()
+      : undefined;
+
+  try {
+    const result = await bulkApproveLibraryVideos(supabaseAdmin, {
+      libraryIdOrSlug,
+      includeLocked,
+      sourceId,
+    });
+
+    if (!result) {
+      res.status(404).json({ error: 'Library not found' });
+      return;
+    }
+
+    res.json({
+      success: true,
+      libraryId: result.libraryId,
+      libraryTitle: result.libraryTitle,
+      updatedCount: result.updatedCount,
+      skippedCount: result.skippedCount,
+      lockedSkippedCount: result.lockedSkippedCount,
+    });
+  } catch (err) {
+    res.status(500).json({
+      error: err instanceof Error ? err.message : 'Failed bulk approving library videos',
+    });
+  }
+});
+
 router.post('/videos/bulk', async (req: AuthenticatedRequest, res) => {
   const supabaseAdmin = getSupabaseAdmin();
   if (!supabaseAdmin) {
     res.status(503).json({ error: 'Backend unavailable' });
     return;
   }
-  const { videoIds, action, librarySlug, lifeArea, language } = req.body || {};
+  const {
+    videoIds,
+    action,
+    librarySlug,
+    libraryId,
+    applyToFilter,
+    sourceId,
+    includeLocked,
+    lifeArea,
+    language,
+  } = req.body || {};
+
+  if (
+    action === 'approve' &&
+    applyToFilter === true &&
+    typeof libraryId === 'string' &&
+    libraryId.trim()
+  ) {
+    try {
+      const result = await bulkApproveLibraryVideos(supabaseAdmin, {
+        libraryIdOrSlug: libraryId.trim(),
+        includeLocked: Boolean(includeLocked),
+        sourceId: typeof sourceId === 'string' && sourceId.trim() ? sourceId.trim() : undefined,
+      });
+
+      if (!result) {
+        res.status(404).json({ error: 'Filtered library not found' });
+        return;
+      }
+
+      res.json({
+        success: true,
+        action: 'approve',
+        applyToFilter: true,
+        libraryId: result.libraryId,
+        libraryTitle: result.libraryTitle,
+        affectedCount: result.updatedCount,
+        updatedCount: result.updatedCount,
+        skippedCount: result.skippedCount,
+        lockedSkippedCount: result.lockedSkippedCount,
+      });
+      return;
+    } catch (err) {
+      res.status(500).json({
+        error: err instanceof Error ? err.message : 'Bulk filtered approval failed',
+      });
+      return;
+    }
+  }
+
   if (!Array.isArray(videoIds) || videoIds.length === 0 || !action) {
     res.status(400).json({ error: 'Provide valid videoIds array and action.' });
     return;

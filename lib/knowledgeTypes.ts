@@ -1,5 +1,7 @@
 export type KnowledgeTradition = 'vedic' | 'western' | 'shared';
 
+export type KnowledgeCollectionScope = 'placement' | 'astrology';
+
 export type KnowledgeLibraryCategory =
   | 'foundations'
   | 'planet_house'
@@ -261,6 +263,9 @@ export interface KnowledgeLibraryDefinition {
   is_system_generated: boolean;
   is_active: boolean;
   editorial_notes: string;
+  collection_scope?: KnowledgeCollectionScope;
+  theme_group?: string;
+  cover_accent?: string;
 }
 
 export interface KnowledgeLibraryRecord extends KnowledgeLibraryDefinition {
@@ -383,13 +388,33 @@ export interface KnowledgeDiscoveryConfig {
   publicationMode: KnowledgePublicationMode;
 }
 
-export type KnowledgeDiscoveryLens = 'my_chart' | 'life_areas' | 'learn' | 'cosmic';
+export type KnowledgeDiscoveryLens = 'my_chart' | 'life_areas' | 'astrology';
 
-export type KnowledgeDiscoveryViewMode = 'feed' | 'library';
+export function normalizeKnowledgeDiscoveryLens(
+  raw: string | null | undefined
+): KnowledgeDiscoveryLens {
+  const val = String(raw || '').trim().toLowerCase();
+  if (val === 'life_areas') return 'life_areas';
+  if (val === 'astrology' || val === 'learn' || val === 'cosmic') return 'astrology';
+  return 'my_chart';
+}
+
+export type KnowledgeDiscoveryViewMode = 'feed' | 'library' | 'grid';
 
 export type KnowledgeUserCollectionType = 'watch_later' | 'favourite' | 'watched';
 
 export type KnowledgeMatchTier = 1 | 2 | 3;
+
+export type KnowledgeTopicCardGroupKey =
+  | 'ascendant'
+  | 'planets'
+  | 'houses'
+  | 'lordships'
+  | 'nakshatras'
+  | 'yogas'
+  | 'dashas'
+  | 'divisional'
+  | 'foundations';
 
 export interface KnowledgeSeekerProfileSummary {
   id: string;
@@ -407,6 +432,7 @@ export interface KnowledgeSeekerCategoryTab {
   label: string;
   videoCount: number;
   libraryCount: number;
+  themeGroup?: string;
 }
 
 export interface KnowledgeSeekerTopicChip {
@@ -418,6 +444,24 @@ export interface KnowledgeSeekerTopicChip {
   tier: KnowledgeMatchTier;
   chartFactLabel: string | null;
   videoCount: number;
+  themeGroup?: string;
+  coverAccent?: string;
+}
+
+export interface KnowledgeSeekerTopicCard {
+  slug: string;
+  title: string;
+  subtitle: string;
+  category: KnowledgeLibraryCategory;
+  categoryKey: KnowledgeTopicCardGroupKey | string;
+  categoryLabel: string;
+  chartFactLabel: string | null;
+  tier: KnowledgeMatchTier;
+  videoCount: number;
+  lifeAreas: KnowledgeLifeArea[];
+  collectionScope?: KnowledgeCollectionScope;
+  themeGroup?: string;
+  coverAccent?: string;
 }
 
 export interface KnowledgeSeekerVideoCard {
@@ -449,8 +493,13 @@ export interface KnowledgeSeekerLibrarySection {
   lifeAreas: KnowledgeLifeArea[];
   tier: KnowledgeMatchTier;
   chartFactLabel: string | null;
+  searchKeywords?: string[];
   totalVideos: number;
   videos: KnowledgeSeekerVideoCard[];
+  foundationalVideos?: KnowledgeSeekerVideoCard[];
+  collectionScope?: KnowledgeCollectionScope;
+  themeGroup?: string;
+  coverAccent?: string;
 }
 
 export interface KnowledgeSeekerFeedResponse {
@@ -464,6 +513,7 @@ export interface KnowledgeSeekerFeedResponse {
   seed: string;
   categories: KnowledgeSeekerCategoryTab[];
   topics: KnowledgeSeekerTopicChip[];
+  topicCards: KnowledgeSeekerTopicCard[];
   feedVideos: KnowledgeSeekerVideoCard[];
   librarySections: KnowledgeSeekerLibrarySection[];
   totalFeedVideos: number;
@@ -546,4 +596,166 @@ export interface KnowledgeSeekerContextResponse {
     watched: number;
   };
 }
+
+export function buildExploreFurtherQuery(input: {
+  title: string;
+  searchKeywords?: string[] | null;
+}): string {
+  const firstKw = Array.isArray(input.searchKeywords)
+    ? input.searchKeywords.find((k) => typeof k === 'string' && k.trim().length > 0)?.trim()
+    : '';
+  if (firstKw) {
+    return firstKw;
+  }
+  const cleanTitle = String(input.title || '').trim();
+  if (!cleanTitle) {
+    return 'vedic astrology';
+  }
+  if (/vedic\s+astrology/i.test(cleanTitle)) {
+    return cleanTitle;
+  }
+  return `${cleanTitle} vedic astrology`;
+}
+
+export function buildExploreFurtherLinks(input: {
+  title: string;
+  searchKeywords?: string[] | null;
+}): {
+  query: string;
+  googleUrl: string;
+  youtubeUrl: string;
+} {
+  const query = buildExploreFurtherQuery(input);
+  const encoded = encodeURIComponent(query);
+  return {
+    query,
+    googleUrl: `https://www.google.com/search?q=${encoded}`,
+    youtubeUrl: `https://www.youtube.com/results?search_query=${encoded}`,
+  };
+}
+
+const FOUNDATIONAL_HOUSE_ORDINALS = [
+  '1st', '2nd', '3rd', '4th', '5th', '6th',
+  '7th', '8th', '9th', '10th', '11th', '12th',
+] as const;
+
+function slugifyFoundationPart(value: unknown): string {
+  if (typeof value !== 'string') return '';
+  return value
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+function houseOrdinalForFoundation(houseNum: unknown): string | null {
+  const n = Number(houseNum);
+  if (!Number.isInteger(n) || n < 1 || n > 12) return null;
+  return FOUNDATIONAL_HOUSE_ORDINALS[n - 1];
+}
+
+/**
+ * Deterministically resolves supporting beginner/foundational library slugs
+ * ordered from closest parent/entity primers to general Vedic chart basics.
+ */
+export function resolveSupportingFoundationSlugs(
+  lib: Pick<KnowledgeLibraryRecord, 'slug' | 'category' | 'parent_slug' | 'match_spec_json'>
+): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  const add = (slug?: string | null) => {
+    if (!slug) return;
+    const clean = slug.trim();
+    if (!clean || clean === lib.slug || seen.has(clean)) return;
+    seen.add(clean);
+    out.push(clean);
+  };
+
+  if (lib.parent_slug) {
+    add(lib.parent_slug);
+  }
+
+  const spec = lib.match_spec_json || ({} as KnowledgeMatchSpec);
+  const houseNumbers: number[] = [];
+
+  const addHouse = (h: unknown) => {
+    const ord = houseOrdinalForFoundation(h);
+    if (ord) {
+      houseNumbers.push(Number(h));
+      add(`vedic-house-${ord}`);
+    }
+  };
+
+  if (spec.planet) add(`vedic-planet-${slugifyFoundationPart(spec.planet)}`);
+  if (spec.secondaryPlanet) add(`vedic-planet-${slugifyFoundationPart(spec.secondaryPlanet)}`);
+  if (Array.isArray(spec.planets)) {
+    for (const p of spec.planets) {
+      add(`vedic-planet-${slugifyFoundationPart(p)}`);
+    }
+  }
+
+  if (spec.dashaPlanet) add(`vedic-mahadasha-${slugifyFoundationPart(spec.dashaPlanet)}`);
+  if (spec.antardashaPlanet) add(`vedic-planet-${slugifyFoundationPart(spec.antardashaPlanet)}`);
+
+  if (spec.house !== undefined) addHouse(spec.house);
+  if (spec.inHouse !== undefined) addHouse(spec.inHouse);
+  if (spec.lordOfHouse !== undefined) addHouse(spec.lordOfHouse);
+
+  if (spec.sign) add(`vedic-sign-${slugifyFoundationPart(spec.sign)}`);
+  if (spec.ascendantSign) {
+    add(`vedic-ascendant-${slugifyFoundationPart(spec.ascendantSign)}`);
+    add('vedic-house-1st');
+  }
+
+  if (spec.nakshatra && spec.kind !== 'nakshatra') {
+    add(`vedic-nakshatra-${slugifyFoundationPart(spec.nakshatra)}`);
+  }
+
+  if (spec.divisionalChart) {
+    const divSlug = slugifyFoundationPart(spec.divisionalChart);
+    if (divSlug) add(`vedic-divisional-${divSlug}`);
+    if (divSlug === 'd9') add('vedic-condition-vargottama');
+  }
+
+  if (spec.kind === 'condition' && spec.condition) {
+    add(`vedic-condition-${slugifyFoundationPart(spec.condition)}`);
+  }
+
+  if (
+    spec.kind === 'mahadasha' ||
+    spec.kind === 'mahadasha_antardasha' ||
+    spec.kind === 'dasha_concept' ||
+    lib.category === 'dasha_timing'
+  ) {
+    add('vedic-pratyantardasha-principles');
+    add('vedic-dasha-sandhi');
+  }
+
+  if (spec.kind === 'ascendant' || spec.kind === 'ascendant_lord' || spec.kind === 'ascendant_conditional') {
+    add('vedic-house-1st');
+    add('vedic-ascendant-foundations');
+  }
+
+  if (spec.kind === 'house_lordship') {
+    add('vedic-concept-functional-nature');
+    add('vedic-ascendant-foundations');
+  }
+
+  if (spec.kind === 'conjunction' || spec.kind === 'yoga_dosha') {
+    add('vedic-aspects-drishti-basics');
+  }
+
+  for (const h of houseNumbers) {
+    if ([1, 4, 7, 10].includes(h)) add('vedic-concept-kendra-houses');
+    if ([1, 5, 9].includes(h)) add('vedic-concept-trikona-houses');
+    if ([6, 8, 12].includes(h)) add('vedic-concept-dusthana-houses');
+    if ([3, 6, 10, 11].includes(h)) add('vedic-concept-upachaya-houses');
+  }
+
+  add('vedic-concept-birth-chart-basics');
+  add('vedic-ascendant-foundations');
+
+  return out;
+}
+
 

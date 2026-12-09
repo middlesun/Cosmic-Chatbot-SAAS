@@ -53,6 +53,17 @@ type MatrixKey =
   | 'dasha_timing'
   | 'western_placement';
 
+const STARTER_ASTROLOGY_THEMES = [
+  'Foundational Learning',
+  'Astrology & Psychology',
+  'Mythology & Symbolism',
+  'Beauty & Archetypes',
+  'Relationships & Synastry',
+  'Spirituality & Dharma',
+  'Research & Case Studies',
+  'Advanced Astrology',
+] as const;
+
 function slugify(val: string): string {
   return val.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
 }
@@ -66,18 +77,23 @@ function getCellColorClass(approved: number, pending: number): string {
 export const KnowledgeMasterLibraries: React.FC<KnowledgeMasterLibrariesProps> = ({
   getAccessToken,
 }) => {
+  const [scopeFilter, setScopeFilter] = useState<'placement' | 'astrology'>('placement');
   const [viewMode, setViewMode] = useState<'list' | 'coverage'>('list');
   const [matrixTab, setMatrixTab] = useState<MatrixKey>('planet_house');
   const [libraries, setLibraries] = useState<any[]>([]);
+  const [knownThemeGroups, setKnownThemeGroups] = useState<string[]>([...STARTER_ASTROLOGY_THEMES]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const [limit] = useState(36);
   const [coverageData, setCoverageData] = useState<any | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('');
+  const [themeFilter, setThemeFilter] = useState('');
   const [traditionFilter, setTraditionFilter] = useState('');
   const [populatedOnly, setPopulatedOnly] = useState('all');
   const [loading, setLoading] = useState(true);
+  const [savingCollectionOrder, setSavingCollectionOrder] = useState(false);
+  const [collectionOrderDirty, setCollectionOrderDirty] = useState(false);
   const [banner, setBanner] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
   // Library Detail Drawer
@@ -86,19 +102,38 @@ export const KnowledgeMasterLibraries: React.FC<KnowledgeMasterLibrariesProps> =
   const [loadingDrawer, setLoadingDrawer] = useState(false);
   const [savingMeta, setSavingMeta] = useState(false);
   const [savingOrder, setSavingOrder] = useState(false);
+  const [approvingAll, setApprovingAll] = useState(false);
 
   // Editable library fields inside drawer
   const [editTitle, setEditTitle] = useState('');
   const [editSubtitle, setEditSubtitle] = useState('');
+  const [editScope, setEditScope] = useState<'placement' | 'astrology'>('placement');
+  const [editThemeGroup, setEditThemeGroup] = useState('');
+  const [editCoverAccent, setEditCoverAccent] = useState('');
+  const [editSortOrder, setEditSortOrder] = useState<number>(1000);
   const [editNotes, setEditNotes] = useState('');
   const [editLifeAreas, setEditLifeAreas] = useState<KnowledgeLifeArea[]>([]);
   const [editActive, setEditActive] = useState(true);
 
-  // New Custom Library modal
+  // Inline Registry Video Picker inside Library Detail Drawer
+  const [showRegistryPicker, setShowRegistryPicker] = useState(false);
+  const [registrySearch, setRegistrySearch] = useState('');
+  const [registryStatusFilter, setRegistryStatusFilter] = useState('');
+  const [registryResults, setRegistryResults] = useState<any[]>([]);
+  const [loadingRegistry, setLoadingRegistry] = useState(false);
+  const [selectedRegistryIds, setSelectedRegistryIds] = useState<string[]>([]);
+  const [linkingVideos, setLinkingVideos] = useState(false);
+
+  // New Custom Library / Astrology Collection modal
   const [showNewModal, setShowNewModal] = useState(false);
+  const [newScope, setNewScope] = useState<'placement' | 'astrology'>('placement');
   const [newSlug, setNewSlug] = useState('');
+  const [slugTouched, setSlugTouched] = useState(false);
   const [newTitle, setNewTitle] = useState('');
   const [newSubtitle, setNewSubtitle] = useState('');
+  const [newThemeGroup, setNewThemeGroup] = useState('');
+  const [newCoverAccent, setNewCoverAccent] = useState('');
+  const [newSortOrder, setNewSortOrder] = useState<number>(100);
   const [newCategory, setNewCategory] = useState('custom');
   const [newTradition, setNewTradition] = useState('vedic');
 
@@ -109,33 +144,58 @@ export const KnowledgeMasterLibraries: React.FC<KnowledgeMasterLibrariesProps> =
       const headers = { Authorization: `Bearer ${token}` };
 
       const params = new URLSearchParams({
+        collectionScope: scopeFilter,
         populatedOnly,
         page: String(page),
         limit: String(limit),
       });
-      if (categoryFilter) params.set('category', categoryFilter);
+      if (scopeFilter === 'placement' && categoryFilter) params.set('category', categoryFilter);
+      if (scopeFilter === 'astrology' && themeFilter) params.set('themeGroup', themeFilter);
       if (traditionFilter) params.set('tradition', traditionFilter);
       if (searchQuery) params.set('search', searchQuery);
 
       const [libRes, covRes] = await Promise.all([
         fetch(`/api/admin/knowledge/libraries?${params.toString()}`, { headers }),
-        fetch('/api/admin/knowledge/libraries/coverage', { headers }),
+        scopeFilter === 'placement'
+          ? fetch('/api/admin/knowledge/libraries/coverage', { headers })
+          : Promise.resolve(null),
       ]);
 
       const [libData, covData] = await Promise.all([
         libRes.ok ? libRes.json() : { libraries: [], total: 0 },
-        covRes.ok ? covRes.json() : null,
+        covRes && covRes.ok ? covRes.json() : null,
       ]);
 
-      setLibraries(libData.libraries || []);
-      setTotal(libData.total ?? (libData.libraries || []).length);
-      setCoverageData(covData);
+      const loadedLibs = (libData.libraries || []) as any[];
+      setLibraries(loadedLibs);
+      setCollectionOrderDirty(false);
+      setTotal(libData.total ?? loadedLibs.length);
+      if (covData) setCoverageData(covData);
+
+      if (scopeFilter === 'astrology') {
+        const discoveredThemes = loadedLibs
+          .map((l) => String(l.theme_group || '').trim())
+          .filter(Boolean);
+        setKnownThemeGroups((prev) =>
+          Array.from(new Set([...STARTER_ASTROLOGY_THEMES, ...prev, ...discoveredThemes]))
+        );
+      }
     } catch {
       // ignore
     } finally {
       setLoading(false);
     }
-  }, [getAccessToken, categoryFilter, traditionFilter, populatedOnly, searchQuery, page, limit]);
+  }, [
+    getAccessToken,
+    scopeFilter,
+    categoryFilter,
+    themeFilter,
+    traditionFilter,
+    populatedOnly,
+    searchQuery,
+    page,
+    limit,
+  ]);
 
   useEffect(() => {
     void loadData();
@@ -147,10 +207,16 @@ export const KnowledgeMasterLibraries: React.FC<KnowledgeMasterLibrariesProps> =
     setActiveLib(libOrStub);
     setEditTitle(libOrStub.title || libOrStub.slug);
     setEditSubtitle('');
+    setEditScope(scopeFilter);
+    setEditThemeGroup('');
+    setEditCoverAccent('');
+    setEditSortOrder(1000);
     setEditNotes('');
     setEditLifeAreas([]);
     setEditActive(true);
     setLibVideos([]);
+    setShowRegistryPicker(false);
+    setSelectedRegistryIds([]);
     try {
       const token = await getAccessToken();
       const res = await fetch(`/api/admin/knowledge/libraries/${encodeURIComponent(libOrStub.id || libOrStub.slug)}`, {
@@ -161,6 +227,12 @@ export const KnowledgeMasterLibraries: React.FC<KnowledgeMasterLibrariesProps> =
         setActiveLib(data.library);
         setEditTitle(data.library.title || '');
         setEditSubtitle(data.library.subtitle || '');
+        setEditScope(data.library.collection_scope === 'astrology' ? 'astrology' : 'placement');
+        setEditThemeGroup(data.library.theme_group || '');
+        setEditCoverAccent(data.library.cover_accent || '');
+        setEditSortOrder(
+          typeof data.library.sort_order === 'number' ? data.library.sort_order : 1000
+        );
         setEditNotes(data.library.editorial_notes || '');
         setEditLifeAreas(Array.isArray(data.library.life_areas) ? data.library.life_areas : []);
         setEditActive(data.library.is_active !== false);
@@ -190,6 +262,10 @@ export const KnowledgeMasterLibraries: React.FC<KnowledgeMasterLibrariesProps> =
         body: JSON.stringify({
           title: editTitle,
           subtitle: editSubtitle,
+          collectionScope: editScope,
+          themeGroup: editThemeGroup,
+          coverAccent: editCoverAccent,
+          sortOrder: Number.isFinite(Number(editSortOrder)) ? Number(editSortOrder) : 1000,
           editorialNotes: editNotes,
           lifeAreas: editLifeAreas,
           isActive: editActive,
@@ -198,12 +274,132 @@ export const KnowledgeMasterLibraries: React.FC<KnowledgeMasterLibrariesProps> =
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to save library');
       setActiveLib(data.library);
-      setBanner({ type: 'ok', text: 'Library metadata updated.' });
+      setBanner({ type: 'ok', text: 'Collection details updated.' });
       void loadData();
     } catch (err) {
       setBanner({ type: 'err', text: err instanceof Error ? err.message : 'Failed to save library' });
     } finally {
       setSavingMeta(false);
+    }
+  };
+
+  const handleMoveCollection = (index: number, direction: -1 | 1) => {
+    const nextIdx = index + direction;
+    if (nextIdx < 0 || nextIdx >= libraries.length) return;
+    const copy = [...libraries];
+    const [moved] = copy.splice(index, 1);
+    copy.splice(nextIdx, 0, moved);
+    const reordered = copy.map((item, idx) => ({
+      ...item,
+      sort_order: (idx + 1) * 10,
+    }));
+    setLibraries(reordered);
+    setCollectionOrderDirty(true);
+  };
+
+  const handleSaveCollectionOrder = async () => {
+    if (libraries.length === 0) return;
+    setSavingCollectionOrder(true);
+    setBanner(null);
+    try {
+      const token = await getAccessToken();
+      const res = await fetch('/api/admin/knowledge/libraries/reorder', {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          items: libraries.map((lib, idx) => ({
+            id: lib.id,
+            sortOrder: Number(lib.sort_order) || (idx + 1) * 10,
+          })),
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Failed saving collection order');
+      setCollectionOrderDirty(false);
+      setBanner({ type: 'ok', text: `Saved display order for ${data.updatedCount ?? libraries.length} collection(s).` });
+      void loadData();
+    } catch (err) {
+      setBanner({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Failed saving collection order',
+      });
+    } finally {
+      setSavingCollectionOrder(false);
+    }
+  };
+
+  const searchRegistryVideos = useCallback(async () => {
+    if (!showRegistryPicker) return;
+    setLoadingRegistry(true);
+    try {
+      const token = await getAccessToken();
+      const params = new URLSearchParams({
+        isShort: 'false',
+        limit: '15',
+        page: '1',
+      });
+      if (registrySearch.trim()) params.set('search', registrySearch.trim());
+      if (registryStatusFilter) params.set('publicationStatus', registryStatusFilter);
+      const res = await fetch(`/api/admin/knowledge/videos?${params.toString()}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        setRegistryResults(data.videos || []);
+      }
+    } catch {
+      // ignore
+    } finally {
+      setLoadingRegistry(false);
+    }
+  }, [getAccessToken, registrySearch, registryStatusFilter, showRegistryPicker]);
+
+  useEffect(() => {
+    if (!showRegistryPicker) return;
+    const t = window.setTimeout(() => {
+      void searchRegistryVideos();
+    }, 220);
+    return () => window.clearTimeout(t);
+  }, [searchRegistryVideos, showRegistryPicker]);
+
+  const handleLinkSelectedRegistryVideos = async () => {
+    if (!activeLib?.id || selectedRegistryIds.length === 0) return;
+    setLinkingVideos(true);
+    setBanner(null);
+    try {
+      const token = await getAccessToken();
+      const res = await fetch(`/api/admin/knowledge/libraries/${encodeURIComponent(activeLib.id)}/videos`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          videoIds: selectedRegistryIds,
+          teachingScope: 'direct',
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Failed linking videos');
+      if (Array.isArray(data.videos)) {
+        setLibVideos(data.videos);
+      }
+      setSelectedRegistryIds([]);
+      setBanner({
+        type: 'ok',
+        text: `Linked ${data.addedCount ?? 0} existing registry video(s) into "${activeLib.title}" (no duplicate video rows created).`,
+      });
+      void loadData();
+    } catch (err) {
+      setBanner({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Failed linking videos to collection',
+      });
+    } finally {
+      setLinkingVideos(false);
     }
   };
 
@@ -253,6 +449,59 @@ export const KnowledgeMasterLibraries: React.FC<KnowledgeMasterLibrariesProps> =
     }
   };
 
+  const eligiblePendingCount = libVideos.filter((lv) => {
+    const kv = lv.knowledge_videos;
+    if (!kv) return false;
+    const st = kv.publication_status;
+    return (
+      (st === 'imported' || st === 'classified' || st === 'needs_review') &&
+      kv.yt_availability === 'ok' &&
+      !kv.is_short &&
+      !kv.is_horoscope_or_ephemeral &&
+      !kv.editorial_manual_lock
+    );
+  }).length;
+
+  const handleApproveAllInLibrary = async () => {
+    if (!activeLib?.id) return;
+    setApprovingAll(true);
+    setBanner(null);
+    try {
+      const token = await getAccessToken();
+      const res = await fetch(`/api/admin/knowledge/libraries/${encodeURIComponent(activeLib.id)}/approve-all`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ includeLocked: false }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Failed approving videos in topic');
+
+      const detailRes = await fetch(`/api/admin/knowledge/libraries/${encodeURIComponent(activeLib.id)}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const detailData = await detailRes.json().catch(() => ({}));
+      if (detailRes.ok && Array.isArray(detailData.videos)) {
+        setLibVideos(detailData.videos);
+      }
+
+      setBanner({
+        type: 'ok',
+        text: `Approved ${data.updatedCount ?? 0} pending/classified video(s) in "${data.libraryTitle || activeLib.title}" (${data.skippedCount ?? 0} skipped).`,
+      });
+      void loadData();
+    } catch (err) {
+      setBanner({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Failed bulk approving topic videos',
+      });
+    } finally {
+      setApprovingAll(false);
+    }
+  };
+
   const handleRemoveVideoFromLibrary = async (videoId: string, title?: string) => {
     if (!activeLib?.id) return;
     setBanner(null);
@@ -281,9 +530,25 @@ export const KnowledgeMasterLibraries: React.FC<KnowledgeMasterLibrariesProps> =
     }
   };
 
+  const openCreateModal = () => {
+    const defaultScope = scopeFilter;
+    setNewScope(defaultScope);
+    setNewSlug('');
+    setSlugTouched(false);
+    setNewTitle('');
+    setNewSubtitle('');
+    setNewThemeGroup(defaultScope === 'astrology' ? 'Astrology & Psychology' : '');
+    setNewCoverAccent('');
+    setNewSortOrder(defaultScope === 'astrology' ? (libraries.length + 1) * 10 : 1000);
+    setNewCategory('custom');
+    setNewTradition('vedic');
+    setShowNewModal(true);
+  };
+
   const handleCreateCustomLibrary = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newSlug || !newTitle) return;
+    const resolvedSlug = (newSlug || slugify(newTitle)).trim();
+    if (!resolvedSlug || !newTitle.trim()) return;
     try {
       const token = await getAccessToken();
       const res = await fetch('/api/admin/knowledge/libraries', {
@@ -293,21 +558,31 @@ export const KnowledgeMasterLibraries: React.FC<KnowledgeMasterLibrariesProps> =
           Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({
-          slug: newSlug,
-          title: newTitle,
-          subtitle: newSubtitle,
-          category: newCategory,
+          slug: resolvedSlug,
+          title: newTitle.trim(),
+          subtitle: newSubtitle.trim(),
+          collectionScope: newScope,
+          themeGroup: newScope === 'astrology' ? newThemeGroup.trim() : '',
+          coverAccent: newScope === 'astrology' ? newCoverAccent.trim() : '',
+          sortOrder: Number.isFinite(Number(newSortOrder)) ? Number(newSortOrder) : 1000,
+          category: newScope === 'astrology' ? 'custom' : newCategory,
           tradition: newTradition,
-          lifeAreas: ['identity', 'career'],
+          lifeAreas: newScope === 'astrology' ? ['education'] : ['identity', 'career'],
         }),
       });
       const data = await res.json();
       if (res.ok) {
         setShowNewModal(false);
         setNewSlug('');
+        setSlugTouched(false);
         setNewTitle('');
         setNewSubtitle('');
-        setBanner({ type: 'ok', text: `Created library '${data.library?.title || newTitle}'.` });
+        setNewThemeGroup('');
+        setNewCoverAccent('');
+        setBanner({
+          type: 'ok',
+          text: `Created ${newScope === 'astrology' ? 'Astrology collection' : 'library'} '${data.library?.title || newTitle}'.`,
+        });
         await loadData();
       } else {
         setBanner({ type: 'err', text: data.error || 'Failed creating library' });
@@ -398,84 +673,158 @@ export const KnowledgeMasterLibraries: React.FC<KnowledgeMasterLibrariesProps> =
 
       {/* Top Bar */}
       <div className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/15 p-6 shadow-sm space-y-4">
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-          <div className="flex items-center gap-2 bg-[#F1ECE3] p-1.5 rounded-2xl">
-            <button
-              type="button"
-              onClick={() => setViewMode('list')}
-              className={`px-4 py-2 rounded-xl text-xs font-bold transition-colors flex items-center gap-2 ${
-                viewMode === 'list' ? 'bg-[#3D3830] text-[#FAF7F2] shadow-sm' : 'text-[#5C5449] hover:text-[#3D3830]'
-              }`}
-            >
-              <List className="h-3.5 w-3.5" /> Library Directory
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewMode('coverage')}
-              className={`px-4 py-2 rounded-xl text-xs font-bold transition-colors flex items-center gap-2 ${
-                viewMode === 'coverage' ? 'bg-[#3D3830] text-[#FAF7F2] shadow-sm' : 'text-[#5C5449] hover:text-[#3D3830]'
-              }`}
-            >
-              <Grid className="h-3.5 w-3.5" /> Coverage Matrix
-            </button>
+        <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4">
+          <div className="flex flex-wrap items-center gap-3">
+            {/* Scope Toggle: Placement Taxonomy vs Astrology Curated Collections */}
+            <div className="flex items-center gap-1.5 bg-[#EAE3D7]/80 p-1 rounded-2xl border border-[#3D3830]/10">
+              <button
+                type="button"
+                onClick={() => {
+                  setScopeFilter('placement');
+                  setThemeFilter('');
+                  setPage(1);
+                }}
+                className={`px-4 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+                  scopeFilter === 'placement'
+                    ? 'bg-[#FDFBF7] text-[#3D3830] shadow-xs'
+                    : 'text-[#5C5449] hover:text-[#3D3830]'
+                }`}
+              >
+                Placement Taxonomy
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setScopeFilter('astrology');
+                  setViewMode('list');
+                  setCategoryFilter('');
+                  setPage(1);
+                }}
+                className={`px-4 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+                  scopeFilter === 'astrology'
+                    ? 'bg-[#FDFBF7] text-[#3D3830] shadow-xs'
+                    : 'text-[#5C5449] hover:text-[#3D3830]'
+                }`}
+              >
+                Astrology Curated Collections
+              </button>
+            </div>
+
+            {scopeFilter === 'placement' && (
+              <div className="flex items-center gap-2 bg-[#F1ECE3] p-1 rounded-2xl">
+                <button
+                  type="button"
+                  onClick={() => setViewMode('list')}
+                  className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-colors flex items-center gap-1.5 cursor-pointer ${
+                    viewMode === 'list' ? 'bg-[#3D3830] text-[#FAF7F2] shadow-sm' : 'text-[#5C5449] hover:text-[#3D3830]'
+                  }`}
+                >
+                  <List className="h-3.5 w-3.5" /> Directory
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewMode('coverage')}
+                  className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-colors flex items-center gap-1.5 cursor-pointer ${
+                    viewMode === 'coverage' ? 'bg-[#3D3830] text-[#FAF7F2] shadow-sm' : 'text-[#5C5449] hover:text-[#3D3830]'
+                  }`}
+                >
+                  <Grid className="h-3.5 w-3.5" /> Coverage Matrix
+                </button>
+              </div>
+            )}
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2.5">
+            {scopeFilter === 'astrology' && collectionOrderDirty && (
+              <button
+                type="button"
+                disabled={savingCollectionOrder}
+                onClick={() => void handleSaveCollectionOrder()}
+                className="px-4 py-2.5 rounded-xl bg-[#2D6A4F] hover:bg-[#23533D] text-white font-semibold text-xs shadow-sm transition-colors flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+              >
+                <Save className="h-3.5 w-3.5" />
+                {savingCollectionOrder ? 'Saving Order...' : 'Save Collection Order'}
+              </button>
+            )}
             <button
               type="button"
-              onClick={() => setShowNewModal(true)}
-              className="px-5 py-2.5 rounded-xl bg-[#4A453D] hover:bg-[#38342E] text-[#FAF7F2] font-semibold text-xs shadow-md transition-all flex items-center gap-2"
+              onClick={openCreateModal}
+              className="px-5 py-2.5 rounded-xl bg-[#4A453D] hover:bg-[#38342E] text-[#FAF7F2] font-semibold text-xs shadow-md transition-all flex items-center gap-2 cursor-pointer"
             >
-              <Plus className="h-4 w-4" /> New Custom Library
+              <Plus className="h-4 w-4" />
+              {scopeFilter === 'astrology' ? 'New Astrology Collection' : 'New Custom Library'}
             </button>
           </div>
         </div>
 
+        {scopeFilter === 'astrology' && (
+          <div className="rounded-2xl bg-[#FAF7F2] border border-[#3D3830]/10 px-4 py-3 text-xs text-[#5C5449]">
+            Curated <strong className="text-[#3D3830]">Astrology</strong> collections power the{' '}
+            <strong className="text-[#3D3830]">Astrology</strong> discovery tab separately from chart-matched Placements. Group them under any theme label, set display order, and attach existing registry videos without duplicating rows.
+          </div>
+        )}
+
         {viewMode === 'list' && (
           <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 pt-2 border-t border-[#3D3830]/10">
             <div>
-              <label className="block text-[11px] font-semibold text-[#8B8275] mb-1">Search Libraries</label>
+              <label className="block text-[11px] font-semibold text-[#8B8275] mb-1">
+                {scopeFilter === 'astrology' ? 'Search Collections' : 'Search Libraries'}
+              </label>
               <div className="relative">
                 <Search className="absolute left-3.5 top-3 h-3.5 w-3.5 text-[#8B8275]" />
                 <input
                   type="text"
                   value={searchQuery}
                   onChange={(e) => { setSearchQuery(e.target.value); setPage(1); }}
-                  placeholder="Search titles or slugs..."
+                  placeholder={scopeFilter === 'astrology' ? 'Search titles, themes, slugs...' : 'Search titles or slugs...'}
                   className="w-full rounded-xl border border-[#3D3830]/15 bg-[#FAF7F2] pl-9 pr-4 py-2 text-xs text-[#3D3830] focus:outline-none"
                 />
               </div>
             </div>
-            <div>
-              <label className="block text-[11px] font-semibold text-[#8B8275] mb-1">Category</label>
-              <CustomSelect
-                value={categoryFilter}
-                onChange={(v) => { setCategoryFilter(v); setPage(1); }}
-                options={[
-                  { value: '', label: 'All Categories' },
-                  { value: 'foundations', label: 'Vedic Foundations' },
-                  { value: 'planet_house', label: 'Planet × House' },
-                  { value: 'planet_sign', label: 'Planet × Sign' },
-                  { value: 'sign_house', label: 'Sign × House' },
-                  { value: 'ascendant_lord', label: 'Ascendant Lord' },
-                  { value: 'house_lordship', label: 'House Lordship' },
-                  { value: 'nakshatra', label: 'Nakshatras' },
-                  { value: 'nakshatra_pada', label: 'Nakshatra Padas' },
-                  { value: 'planet_nakshatra', label: 'Planet × Nakshatra' },
-                  { value: 'planetary_condition', label: 'Planetary Conditions' },
-                  { value: 'planetary_relationship', label: 'Conjunctions & Aspects' },
-                  { value: 'yoga_dosha', label: 'Yogas & Doshas' },
-                  { value: 'divisional', label: 'Divisional Charts' },
-                  { value: 'dasha_timing', label: 'Dasha Timing' },
-                  { value: 'transit_principles', label: 'Transit Principles' },
-                  { value: 'specialised_method', label: 'Jaimini / KP / Ashtakavarga' },
-                  { value: 'western_foundation', label: 'Western Foundations' },
-                  { value: 'western_placement', label: 'Western Placements' },
-                  { value: 'western_aspect_condition', label: 'Western Aspects & Transits' },
-                  { value: 'custom', label: 'Custom Libraries' },
-                ]}
-              />
-            </div>
+            {scopeFilter === 'placement' ? (
+              <div>
+                <label className="block text-[11px] font-semibold text-[#8B8275] mb-1">Category</label>
+                <CustomSelect
+                  value={categoryFilter}
+                  onChange={(v) => { setCategoryFilter(v); setPage(1); }}
+                  options={[
+                    { value: '', label: 'All Categories' },
+                    { value: 'foundations', label: 'Vedic Foundations' },
+                    { value: 'planet_house', label: 'Planet × House' },
+                    { value: 'planet_sign', label: 'Planet × Sign' },
+                    { value: 'sign_house', label: 'Sign × House' },
+                    { value: 'ascendant_lord', label: 'Ascendant Lord' },
+                    { value: 'house_lordship', label: 'House Lordship' },
+                    { value: 'nakshatra', label: 'Nakshatras' },
+                    { value: 'nakshatra_pada', label: 'Nakshatra Padas' },
+                    { value: 'planet_nakshatra', label: 'Planet × Nakshatra' },
+                    { value: 'planetary_condition', label: 'Planetary Conditions' },
+                    { value: 'planetary_relationship', label: 'Conjunctions & Aspects' },
+                    { value: 'yoga_dosha', label: 'Yogas & Doshas' },
+                    { value: 'divisional', label: 'Divisional Charts' },
+                    { value: 'dasha_timing', label: 'Dasha Timing' },
+                    { value: 'transit_principles', label: 'Transit Principles' },
+                    { value: 'specialised_method', label: 'Jaimini / KP / Ashtakavarga' },
+                    { value: 'western_foundation', label: 'Western Foundations' },
+                    { value: 'western_placement', label: 'Western Placements' },
+                    { value: 'western_aspect_condition', label: 'Western Aspects & Transits' },
+                    { value: 'custom', label: 'Custom Libraries' },
+                  ]}
+                />
+              </div>
+            ) : (
+              <div>
+                <label className="block text-[11px] font-semibold text-[#8B8275] mb-1">Theme / Group</label>
+                <CustomSelect
+                  value={themeFilter}
+                  onChange={(v) => { setThemeFilter(v); setPage(1); }}
+                  options={[
+                    { value: '', label: 'All Themes' },
+                    ...knownThemeGroups.map((t) => ({ value: t, label: t })),
+                  ]}
+                />
+              </div>
+            )}
             <div>
               <label className="block text-[11px] font-semibold text-[#8B8275] mb-1">Tradition</label>
               <CustomSelect
@@ -495,7 +844,7 @@ export const KnowledgeMasterLibraries: React.FC<KnowledgeMasterLibrariesProps> =
                 value={populatedOnly}
                 onChange={(v) => { setPopulatedOnly(v); setPage(1); }}
                 options={[
-                  { value: 'all', label: 'All Libraries' },
+                  { value: 'all', label: scopeFilter === 'astrology' ? 'All Collections' : 'All Libraries' },
                   { value: 'populated', label: 'Populated Only (>0 Videos)' },
                   { value: 'empty', label: 'Empty Only (0 Videos)' },
                 ]}
@@ -510,7 +859,8 @@ export const KnowledgeMasterLibraries: React.FC<KnowledgeMasterLibrariesProps> =
         <div className="space-y-4">
           <div className="flex items-center justify-between px-2 text-xs text-[#8B8275]">
             <div>
-              Showing page {page} of {Math.max(1, Math.ceil(total / limit))} ({total} matching libraries)
+              Showing page {page} of {Math.max(1, Math.ceil(total / limit))} ({total} matching{' '}
+              {scopeFilter === 'astrology' ? 'collections' : 'libraries'})
             </div>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -518,10 +868,12 @@ export const KnowledgeMasterLibraries: React.FC<KnowledgeMasterLibrariesProps> =
               <div className="col-span-full py-20 text-center text-[#8B8275]">Loading libraries...</div>
             ) : libraries.length === 0 ? (
               <div className="col-span-full rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/15 py-20 text-center text-[#8B8275]">
-                No libraries found. Click &ldquo;Sync Master Taxonomy&rdquo; above if the database has not been seeded yet.
+                {scopeFilter === 'astrology'
+                  ? 'No Astrology curated collections match these filters yet. Click "New Astrology Collection" to create one.'
+                  : 'No libraries found. Click "Sync Master Taxonomy" above if the database has not been seeded yet.'}
               </div>
             ) : (
-              libraries.map((l) => (
+              libraries.map((l, idx) => (
                 <div
                   key={l.id}
                   onClick={() => void handleOpenLibrary(l)}
@@ -529,26 +881,68 @@ export const KnowledgeMasterLibraries: React.FC<KnowledgeMasterLibrariesProps> =
                 >
                   <div className="space-y-2">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="px-2.5 py-0.5 rounded-md text-[10px] font-bold uppercase bg-[#F1ECE3] text-[#5C5449]">
-                        {l.category}
+                      <span className="px-2.5 py-0.5 rounded-md text-[10px] font-bold uppercase bg-[#F1ECE3] text-[#5C5449] truncate">
+                        {l.collection_scope === 'astrology'
+                          ? l.theme_group || 'General Astrology'
+                          : l.category}
                       </span>
-                      <span className="text-[11px] font-mono text-[#8B8275] truncate">{l.slug}</span>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {l.is_active === false && (
+                          <span className="text-[10px] font-bold uppercase text-[#A94438]">Hidden</span>
+                        )}
+                        <span className="text-[11px] font-mono text-[#8B8275]">
+                          #{l.sort_order ?? 1000}
+                        </span>
+                      </div>
                     </div>
 
                     <h4 className="text-sm font-bold text-[#3D3830] group-hover:text-[#B8965A] transition-colors">
                       {l.title}
                     </h4>
-                    <p className="text-xs text-[#5C5449] line-clamp-2">{l.subtitle}</p>
+                    <p className="text-xs text-[#5C5449] line-clamp-2">
+                      {l.cover_accent ? `${l.cover_accent} — ${l.subtitle}` : l.subtitle}
+                    </p>
                   </div>
 
-                  <div className="pt-3 border-t border-[#3D3830]/10 flex items-center justify-between text-xs">
-                    <div className="flex items-center gap-2">
+                  <div className="pt-3 border-t border-[#3D3830]/10 flex items-center justify-between gap-2 text-xs">
+                    <div className="flex items-center gap-2 min-w-0">
                       <span className="font-bold text-[#2D6A4F]">{l.approved_videos_count || 0} approved</span>
                       {l.pending_videos_count > 0 && (
                         <span className="font-bold text-[#B8965A]">({l.pending_videos_count} pending)</span>
                       )}
                     </div>
-                    <ChevronRight className="h-4 w-4 text-[#8B8275] group-hover:translate-x-1 transition-transform" />
+
+                    <div className="flex items-center gap-1 shrink-0">
+                      {scopeFilter === 'astrology' && !searchQuery && !themeFilter && populatedOnly === 'all' && (
+                        <>
+                          <button
+                            type="button"
+                            disabled={idx === 0}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleMoveCollection(idx, -1);
+                            }}
+                            className="p-1.5 rounded-lg border border-[#3D3830]/12 bg-[#FAF7F2] hover:bg-[#F1ECE3] text-[#5C5449] disabled:opacity-35 cursor-pointer"
+                            title="Move collection up"
+                          >
+                            <ArrowUp className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={idx === libraries.length - 1}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleMoveCollection(idx, 1);
+                            }}
+                            className="p-1.5 rounded-lg border border-[#3D3830]/12 bg-[#FAF7F2] hover:bg-[#F1ECE3] text-[#5C5449] disabled:opacity-35 cursor-pointer"
+                            title="Move collection down"
+                          >
+                            <ArrowDown className="h-3.5 w-3.5" />
+                          </button>
+                        </>
+                      )}
+                      <ChevronRight className="h-4 w-4 text-[#8B8275] group-hover:translate-x-1 transition-transform" />
+                    </div>
                   </div>
                 </div>
               ))
@@ -822,6 +1216,70 @@ export const KnowledgeMasterLibraries: React.FC<KnowledgeMasterLibrariesProps> =
                     </div>
                   </div>
 
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div>
+                      <label className="block text-[11px] font-semibold text-[#5C5449] mb-1">Collection Scope</label>
+                      <CustomSelect
+                        value={editScope}
+                        onChange={(v) => setEditScope(v === 'astrology' ? 'astrology' : 'placement')}
+                        options={[
+                          { value: 'placement', label: 'Placement Taxonomy' },
+                          { value: 'astrology', label: 'Astrology Curated' },
+                        ]}
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-[#5C5449] mb-1">Theme / Group (Free Text)</label>
+                      <input
+                        type="text"
+                        value={editThemeGroup}
+                        onChange={(e) => setEditThemeGroup(e.target.value)}
+                        placeholder="e.g. Astrology & Psychology"
+                        className="w-full rounded-xl border border-[#3D3830]/15 bg-[#FDFBF7] px-3 py-2 text-xs text-[#3D3830]"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-[#5C5449] mb-1">Display Order</label>
+                      <input
+                        type="number"
+                        value={editSortOrder}
+                        onChange={(e) => setEditSortOrder(Number(e.target.value))}
+                        className="w-full rounded-xl border border-[#3D3830]/15 bg-[#FDFBF7] px-3 py-2 text-xs font-mono text-[#3D3830]"
+                      />
+                    </div>
+                  </div>
+
+                  {editScope === 'astrology' && (
+                    <div className="space-y-2">
+                      <div className="flex flex-wrap gap-1.5">
+                        {knownThemeGroups.map((t) => (
+                          <button
+                            key={t}
+                            type="button"
+                            onClick={() => setEditThemeGroup(t)}
+                            className={`px-2 py-1 rounded-lg text-[10px] font-semibold border transition-colors cursor-pointer ${
+                              editThemeGroup.trim().toLowerCase() === t.toLowerCase()
+                                ? 'bg-[#3D3830] text-[#FAF7F2] border-[#3D3830]'
+                                : 'bg-[#FDFBF7] text-[#5C5449] border-[#3D3830]/12 hover:bg-[#F1ECE3]'
+                            }`}
+                          >
+                            {t}
+                          </button>
+                        ))}
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-semibold text-[#5C5449] mb-1">Cover Accent / Editorial Tagline</label>
+                        <input
+                          type="text"
+                          value={editCoverAccent}
+                          onChange={(e) => setEditCoverAccent(e.target.value)}
+                          placeholder="Short editorial framing shown on collection cards..."
+                          className="w-full rounded-xl border border-[#3D3830]/15 bg-[#FDFBF7] px-3 py-2 text-xs text-[#3D3830]"
+                        />
+                      </div>
+                    </div>
+                  )}
+
                   <div>
                     <label className="block text-[11px] font-semibold text-[#5C5449] mb-1.5">Life Areas</label>
                     <div className="flex flex-wrap gap-1.5">
@@ -875,22 +1333,157 @@ export const KnowledgeMasterLibraries: React.FC<KnowledgeMasterLibrariesProps> =
 
               {/* Curated Videos Ordering & Notes */}
               <div className="space-y-3">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <h4 className="text-xs font-bold text-[#3D3830] uppercase tracking-wider">
                     Curated &amp; Linked Videos ({libVideos.length})
                   </h4>
-                  {libVideos.length > 0 && activeLib.id && (
-                    <button
-                      type="button"
-                      disabled={savingOrder}
-                      onClick={() => void handleSaveVideoOrder()}
-                      className="px-4 py-2 rounded-xl bg-[#2D6A4F] hover:bg-[#23533D] text-white text-xs font-semibold flex items-center gap-1.5 disabled:opacity-50"
-                    >
-                      <Save className="h-3.5 w-3.5" />
-                      {savingOrder ? 'Saving Order...' : 'Save Ranking & Notes'}
-                    </button>
-                  )}
+                  <div className="flex flex-wrap items-center gap-2">
+                    {activeLib.id && (
+                      <button
+                        type="button"
+                        onClick={() => setShowRegistryPicker((prev) => !prev)}
+                        className={`px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 border transition-colors cursor-pointer ${
+                          showRegistryPicker
+                            ? 'bg-[#3D3830] text-[#FAF7F2] border-[#3D3830]'
+                            : 'bg-[#F1ECE3] hover:bg-[#EAE3D7] text-[#3D3830] border-[#3D3830]/15'
+                        }`}
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                        <span>Add Videos from Registry</span>
+                      </button>
+                    )}
+
+                    {libVideos.length > 0 && activeLib.id && (
+                      <>
+                        <button
+                          type="button"
+                          disabled={approvingAll || eligiblePendingCount === 0}
+                          onClick={() => void handleApproveAllInLibrary()}
+                          className="px-3.5 py-2 rounded-xl bg-[#4A453D] hover:bg-[#38342E] text-[#FAF7F2] text-xs font-semibold flex items-center gap-1.5 disabled:opacity-45 whitespace-nowrap shrink-0 cursor-pointer"
+                        >
+                          <CheckCircle2 className="h-3.5 w-3.5 text-[#B8965A]" />
+                          <span>
+                            {approvingAll
+                              ? 'Approving...'
+                              : `Approve All Pending/Classified Videos in Topic (${eligiblePendingCount})`}
+                          </span>
+                        </button>
+
+                        <button
+                          type="button"
+                          disabled={savingOrder}
+                          onClick={() => void handleSaveVideoOrder()}
+                          className="px-4 py-2 rounded-xl bg-[#2D6A4F] hover:bg-[#23533D] text-white text-xs font-semibold flex items-center gap-1.5 disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer"
+                        >
+                          <Save className="h-3.5 w-3.5" />
+                          <span>{savingOrder ? 'Saving Order...' : 'Save Ranking & Notes'}</span>
+                        </button>
+                      </>
+                    )}
+                  </div>
                 </div>
+
+                {/* Inline Registry Video Picker */}
+                {showRegistryPicker && activeLib.id && (
+                  <div className="p-4 rounded-2xl bg-[#FAF7F2] border border-[#B8965A]/35 space-y-3">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <div>
+                        <div className="text-xs font-bold text-[#3D3830]">
+                          Search &amp; Link Existing Registry Videos
+                        </div>
+                        <div className="text-[11px] text-[#5C5449]">
+                          Links videos via canonical video IDs — never duplicates rows in the video registry.
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={linkingVideos || selectedRegistryIds.length === 0}
+                        onClick={() => void handleLinkSelectedRegistryVideos()}
+                        className="px-4 py-2 rounded-xl bg-[#2D6A4F] hover:bg-[#23533D] text-white text-xs font-semibold flex items-center gap-1.5 disabled:opacity-45 whitespace-nowrap shrink-0 cursor-pointer"
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                        <span>
+                          {linkingVideos
+                            ? 'Linking...'
+                            : `Add Selected to Collection (${selectedRegistryIds.length})`}
+                        </span>
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                      <div className="sm:col-span-2 relative">
+                        <Search className="absolute left-3 top-2.5 h-3.5 w-3.5 text-[#8B8275]" />
+                        <input
+                          type="text"
+                          value={registrySearch}
+                          onChange={(e) => setRegistrySearch(e.target.value)}
+                          placeholder="Search video titles or YouTube IDs..."
+                          className="w-full rounded-xl border border-[#3D3830]/15 bg-[#FDFBF7] pl-9 pr-3 py-2 text-xs text-[#3D3830]"
+                        />
+                      </div>
+                      <CustomSelect
+                        value={registryStatusFilter}
+                        onChange={setRegistryStatusFilter}
+                        options={[
+                          { value: '', label: 'All Statuses' },
+                          { value: 'approved', label: 'Approved Only' },
+                          { value: 'classified', label: 'Classified' },
+                          { value: 'needs_review', label: 'Needs Review' },
+                        ]}
+                      />
+                    </div>
+
+                    <div className="max-h-56 overflow-y-auto space-y-1.5 pr-1">
+                      {loadingRegistry ? (
+                        <div className="py-5 text-center text-xs text-[#8B8275]">Searching central registry...</div>
+                      ) : registryResults.length === 0 ? (
+                        <div className="py-5 text-center text-xs text-[#8B8275]">No matching videos found in registry.</div>
+                      ) : (
+                        registryResults.map((rv) => {
+                          const alreadyLinked = libVideos.some((lv) => lv.video_id === rv.id);
+                          const isChecked = selectedRegistryIds.includes(rv.id);
+                          return (
+                            <label
+                              key={rv.id}
+                              className={`flex items-center gap-3 p-2.5 rounded-xl border text-xs transition-colors ${
+                                alreadyLinked
+                                  ? 'bg-[#F1ECE3]/60 border-[#3D3830]/10 opacity-65 cursor-not-allowed'
+                                  : isChecked
+                                  ? 'bg-[#FDFBF7] border-[#B8965A] cursor-pointer'
+                                  : 'bg-[#FDFBF7] border-[#3D3830]/10 hover:border-[#3D3830]/25 cursor-pointer'
+                              }`}
+                            >
+                              <input
+                                type="checkbox"
+                                disabled={alreadyLinked}
+                                checked={alreadyLinked || isChecked}
+                                onChange={() => {
+                                  if (alreadyLinked) return;
+                                  setSelectedRegistryIds((prev) =>
+                                    prev.includes(rv.id)
+                                      ? prev.filter((id) => id !== rv.id)
+                                      : [...prev, rv.id]
+                                  );
+                                }}
+                                className="h-4 w-4 rounded border-[#3D3830]/30 shrink-0"
+                              />
+                              <div className="min-w-0 flex-1">
+                                <div className="font-semibold text-[#3D3830] truncate">{rv.title}</div>
+                                <div className="text-[10px] text-[#8B8275] flex items-center gap-2">
+                                  <span className="uppercase font-bold">{rv.publication_status}</span>
+                                  <span>{rv.channel_title || 'YouTube'}</span>
+                                  {alreadyLinked && (
+                                    <span className="font-bold text-[#2D6A4F]">Already linked</span>
+                                  )}
+                                </div>
+                              </div>
+                            </label>
+                          );
+                        })
+                      )}
+                    </div>
+                  </div>
+                )}
 
                 {loadingDrawer ? (
                   <div className="py-8 text-center text-xs text-[#8B8275]">Loading library videos...</div>
@@ -1013,57 +1606,151 @@ export const KnowledgeMasterLibraries: React.FC<KnowledgeMasterLibrariesProps> =
         </div>
       )}
 
-      {/* New Custom Library Modal */}
+      {/* New Custom Library / Astrology Collection Modal */}
       {showNewModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#3D3830]/40 backdrop-blur-sm p-4">
-          <div className="w-full max-w-md rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/15 shadow-2xl p-6 space-y-4">
-            <h3 className="text-base font-bold text-[#3D3830]">Create Custom Library</h3>
+          <div className="w-full max-w-lg rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/15 shadow-2xl p-6 space-y-4 max-h-[92vh] overflow-y-auto">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-base font-bold text-[#3D3830]">
+                {newScope === 'astrology' ? 'Create Curated Astrology Collection' : 'Create Custom Library'}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowNewModal(false)}
+                className="p-1.5 rounded-lg text-[#8B8275] hover:text-[#3D3830]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
             <form onSubmit={handleCreateCustomLibrary} className="space-y-4">
-              <div>
-                <label className="block text-xs font-semibold text-[#5C5449] mb-1">Slug</label>
-                <input
-                  type="text"
-                  value={newSlug}
-                  onChange={(e) => setNewSlug(e.target.value)}
-                  placeholder="custom-topic-slug"
-                  className="w-full rounded-xl border border-[#3D3830]/15 bg-[#FAF7F2] px-3.5 py-2.5 text-xs text-[#3D3830]"
-                />
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-[#5C5449] mb-1">Collection Scope</label>
+                  <CustomSelect
+                    value={newScope}
+                    onChange={(v) => setNewScope(v === 'astrology' ? 'astrology' : 'placement')}
+                    options={[
+                      { value: 'astrology', label: 'Astrology Curated' },
+                      { value: 'placement', label: 'Placement Taxonomy' },
+                    ]}
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[#5C5449] mb-1">Display Order</label>
+                  <input
+                    type="number"
+                    value={newSortOrder}
+                    onChange={(e) => setNewSortOrder(Number(e.target.value))}
+                    className="w-full rounded-xl border border-[#3D3830]/15 bg-[#FAF7F2] px-3.5 py-2.5 text-xs font-mono text-[#3D3830]"
+                  />
+                </div>
               </div>
+
               <div>
                 <label className="block text-xs font-semibold text-[#5C5449] mb-1">Title</label>
                 <input
                   type="text"
                   value={newTitle}
-                  onChange={(e) => setNewTitle(e.target.value)}
-                  placeholder="Custom Topic Title"
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setNewTitle(val);
+                    if (!slugTouched) {
+                      const prefix = newScope === 'astrology' ? 'astrology-' : '';
+                      setNewSlug(val ? `${prefix}${slugify(val)}` : '');
+                    }
+                  }}
+                  placeholder={newScope === 'astrology' ? 'e.g. Beauty, Venus & Visual Charm' : 'Custom Topic Title'}
                   className="w-full rounded-xl border border-[#3D3830]/15 bg-[#FAF7F2] px-3.5 py-2.5 text-xs text-[#3D3830]"
                 />
               </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-[#5C5449] mb-1">Slug</label>
+                <input
+                  type="text"
+                  value={newSlug}
+                  onChange={(e) => {
+                    setSlugTouched(true);
+                    setNewSlug(e.target.value);
+                  }}
+                  placeholder={newScope === 'astrology' ? 'astrology-beauty-venus-charm' : 'custom-topic-slug'}
+                  className="w-full rounded-xl border border-[#3D3830]/15 bg-[#FAF7F2] px-3.5 py-2.5 text-xs font-mono text-[#3D3830]"
+                />
+              </div>
+
               <div>
                 <label className="block text-xs font-semibold text-[#5C5449] mb-1">Subtitle</label>
                 <input
                   type="text"
                   value={newSubtitle}
                   onChange={(e) => setNewSubtitle(e.target.value)}
-                  placeholder="Brief description..."
+                  placeholder="Brief editorial description..."
                   className="w-full rounded-xl border border-[#3D3830]/15 bg-[#FAF7F2] px-3.5 py-2.5 text-xs text-[#3D3830]"
                 />
               </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-[#5C5449] mb-1">Category</label>
-                  <CustomSelect
-                    value={newCategory}
-                    onChange={setNewCategory}
-                    options={[
-                      { value: 'custom', label: 'Custom' },
-                      { value: 'foundations', label: 'Foundations' },
-                      { value: 'yoga_dosha', label: 'Yoga / Dosha' },
-                      { value: 'specialised_method', label: 'Specialised Method' },
-                    ]}
-                  />
+
+              {newScope === 'astrology' && (
+                <div className="space-y-2.5">
+                  <div>
+                    <label className="block text-xs font-semibold text-[#5C5449] mb-1">
+                      Theme / Group Label (Free Text)
+                    </label>
+                    <input
+                      type="text"
+                      value={newThemeGroup}
+                      onChange={(e) => setNewThemeGroup(e.target.value)}
+                      placeholder="e.g. Astrology & Psychology, Beauty & Archetypes"
+                      className="w-full rounded-xl border border-[#3D3830]/15 bg-[#FAF7F2] px-3.5 py-2.5 text-xs text-[#3D3830]"
+                    />
+                    <div className="mt-1.5 flex flex-wrap gap-1.5">
+                      {knownThemeGroups.map((t) => (
+                        <button
+                          key={t}
+                          type="button"
+                          onClick={() => setNewThemeGroup(t)}
+                          className={`px-2 py-0.5 rounded-lg text-[10px] font-semibold border transition-colors cursor-pointer ${
+                            newThemeGroup.trim().toLowerCase() === t.toLowerCase()
+                              ? 'bg-[#3D3830] text-[#FAF7F2] border-[#3D3830]'
+                              : 'bg-[#FAF7F2] text-[#5C5449] border-[#3D3830]/12 hover:bg-[#F1ECE3]'
+                          }`}
+                        >
+                          {t}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-[#5C5449] mb-1">
+                      Cover Accent / Subtitle Hook (Optional)
+                    </label>
+                    <input
+                      type="text"
+                      value={newCoverAccent}
+                      onChange={(e) => setNewCoverAccent(e.target.value)}
+                      placeholder="Short editorial hook shown on discovery cards..."
+                      className="w-full rounded-xl border border-[#3D3830]/15 bg-[#FAF7F2] px-3.5 py-2.5 text-xs text-[#3D3830]"
+                    />
+                  </div>
                 </div>
-                <div>
+              )}
+
+              <div className="grid grid-cols-2 gap-3">
+                {newScope === 'placement' && (
+                  <div>
+                    <label className="block text-xs font-semibold text-[#5C5449] mb-1">Category</label>
+                    <CustomSelect
+                      value={newCategory}
+                      onChange={setNewCategory}
+                      options={[
+                        { value: 'custom', label: 'Custom' },
+                        { value: 'foundations', label: 'Foundations' },
+                        { value: 'yoga_dosha', label: 'Yoga / Dosha' },
+                        { value: 'specialised_method', label: 'Specialised Method' },
+                      ]}
+                    />
+                  </div>
+                )}
+                <div className={newScope === 'astrology' ? 'col-span-2' : ''}>
                   <label className="block text-xs font-semibold text-[#5C5449] mb-1">Tradition</label>
                   <CustomSelect
                     value={newTradition}
@@ -1089,7 +1776,7 @@ export const KnowledgeMasterLibraries: React.FC<KnowledgeMasterLibrariesProps> =
                   type="submit"
                   className="px-5 py-2 rounded-xl bg-[#4A453D] text-[#FAF7F2] text-xs font-semibold shadow-md"
                 >
-                  Create Library
+                  {newScope === 'astrology' ? 'Create Collection' : 'Create Library'}
                 </button>
               </div>
             </form>

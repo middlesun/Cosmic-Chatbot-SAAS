@@ -3,13 +3,19 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft,
   Bookmark,
+  Check,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
   Clock,
+  Copy,
+  ExternalLink,
+  Film,
   Globe,
+  Grid2x2,
   Heart,
   History,
-  LayoutGrid,
   ListTree,
   Play,
   RefreshCw,
@@ -32,7 +38,9 @@ import {
   DISCOVER_SAVED_STATE_KEY,
   DISCOVER_VIEW_MODE_PREF_KEY,
   VIDEO_LANGUAGE_OPTIONS,
+  buildExploreFurtherLinks,
   formatVideoDuration,
+  normalizeKnowledgeDiscoveryLens,
   type DiscoverBrowseSavedState,
   type KnowledgeDiscoveryLens,
   type KnowledgeDiscoveryViewMode,
@@ -40,6 +48,7 @@ import {
   type KnowledgeSeekerFeedResponse,
   type KnowledgeSeekerLibraryDetailResponse,
   type KnowledgeSeekerLibrarySection,
+  type KnowledgeSeekerTopicCard,
   type KnowledgeSeekerVideoCard,
   type KnowledgeUserCollectionType,
 } from './discover/discoverTypes';
@@ -51,7 +60,7 @@ function makeFreshSeed(): string {
 function readStoredViewModePref(): KnowledgeDiscoveryViewMode | null {
   try {
     const raw = localStorage.getItem(DISCOVER_VIEW_MODE_PREF_KEY);
-    if (raw === 'feed' || raw === 'library') return raw;
+    if (raw === 'feed' || raw === 'library' || raw === 'grid') return raw;
   } catch {
     // ignore
   }
@@ -91,15 +100,13 @@ const DiscoverVideosPage: React.FC = () => {
 
   const [lens, setLens] = useState<KnowledgeDiscoveryLens>(() => {
     const urlLens = searchParams.get('lens');
-    if (
-      urlLens === 'my_chart' ||
-      urlLens === 'life_areas' ||
-      urlLens === 'learn' ||
-      urlLens === 'cosmic'
-    ) {
-      return urlLens;
+    if (urlLens) {
+      return normalizeKnowledgeDiscoveryLens(urlLens);
     }
-    return savedState?.lens || 'my_chart';
+    if (savedState?.lens) {
+      return normalizeKnowledgeDiscoveryLens(savedState.lens);
+    }
+    return 'my_chart';
   });
 
   const [activeCategory, setActiveCategory] = useState<string>(
@@ -115,6 +122,7 @@ const DiscoverVideosPage: React.FC = () => {
     if (savedState?.viewMode) return savedState.viewMode;
     return activeCategory === 'all' && !activeTopicSlug ? 'feed' : 'library';
   });
+  const [topicStripExpanded, setTopicStripExpanded] = useState<boolean>(false);
 
   const [searchInput, setSearchInput] = useState<string>(() => savedState?.searchQuery || '');
   const [debouncedSearch, setDebouncedSearch] = useState<string>(() => savedState?.searchQuery || '');
@@ -432,7 +440,7 @@ const DiscoverVideosPage: React.FC = () => {
     setActiveTopicSlug(null);
     setPage(1);
     if (!readStoredViewModePref()) {
-      setViewMode(nextLens === 'learn' || nextLens === 'cosmic' ? 'library' : 'feed');
+      setViewMode(nextLens === 'astrology' ? 'library' : 'feed');
     }
   };
 
@@ -538,12 +546,26 @@ const DiscoverVideosPage: React.FC = () => {
             librarySections: prev.librarySections.map((sec) => ({
               ...sec,
               videos: applyFlag(sec.videos),
+              foundationalVideos: sec.foundationalVideos
+                ? applyFlag(sec.foundationalVideos)
+                : sec.foundationalVideos,
             })),
           }
         : prev
     );
     setFocusedLibraryDetail((prev) =>
-      prev ? { ...prev, library: { ...prev.library, videos: applyFlag(prev.library.videos) } } : prev
+      prev
+        ? {
+            ...prev,
+            library: {
+              ...prev.library,
+              videos: applyFlag(prev.library.videos),
+              foundationalVideos: prev.library.foundationalVideos
+                ? applyFlag(prev.library.foundationalVideos)
+                : prev.library.foundationalVideos,
+            },
+          }
+        : prev
     );
     setCollectionVideos((prev) =>
       currentlyActive && activeCollectionTab === collectionType
@@ -685,7 +707,12 @@ const DiscoverVideosPage: React.FC = () => {
   const isAdminUser = Boolean(appUser?.is_admin && !isPreviewMode);
   const categories = feedData?.categories || [];
   const topics = feedData?.topics || [];
+  const topicCards = feedData?.topicCards || [];
   const librarySections = feedData?.librarySections || [];
+  const focusedFeedOrLibrarySection: KnowledgeSeekerLibrarySection | null =
+    !routeLibrarySlug && activeTopicSlug
+      ? librarySections.find((s) => s.slug === activeTopicSlug) || librarySections[0] || null
+      : null;
   const savedCountTotal =
     (contextData?.collectionCounts.watchLater || 0) +
     (contextData?.collectionCounts.favourite || 0);
@@ -713,15 +740,19 @@ const DiscoverVideosPage: React.FC = () => {
               {focusedLibraryDetail?.library.title || 'Discover Yourself'}
             </h1>
             <p className="mt-0.5 text-xs sm:text-sm text-[#5C5449]">
-              {focusedLibraryDetail?.library.chartFactLabel ||
-                focusedLibraryDetail?.library.subtitle ||
-                (activeProfileSummary?.ascendantSign
-                  ? `Personalised Vedic library for ${
-                      activeProfileSummary.isDefault
-                        ? 'your'
-                        : `${activeProfileSummary.shortName || activeProfileSummary.name}'s`
-                    } ${activeProfileSummary.ascendantSign} Ascendant chart`
-                  : 'Your personal Vedic astrology video library')}
+              {focusedLibraryDetail?.library
+                ? focusedLibraryDetail.library.collectionScope === 'astrology'
+                  ? focusedLibraryDetail.library.subtitle || focusedLibraryDetail.library.chartFactLabel
+                  : focusedLibraryDetail.library.chartFactLabel || focusedLibraryDetail.library.subtitle
+                : lens === 'astrology'
+                ? 'Curated collections across symbolism, psychology, mythology & astrological inquiry'
+                : activeProfileSummary?.ascendantSign
+                ? `Personalised Vedic library for ${
+                    activeProfileSummary.isDefault
+                      ? 'your'
+                      : `${activeProfileSummary.shortName || activeProfileSummary.name}'s`
+                  } ${activeProfileSummary.ascendantSign} Ascendant chart`
+                : 'Your personal Vedic astrology video library'}
             </p>
           </div>
 
@@ -773,7 +804,7 @@ const DiscoverVideosPage: React.FC = () => {
         {/* Profile Selector + Segmented Lens Bar */}
         {!routeLibrarySlug && (
           <div className="flex flex-wrap items-center justify-between gap-2.5 min-w-0">
-            {/* Segmented Lens: My Chart | Life Areas | Learn Astrology | Cosmic Library */}
+            {/* Segmented Lens: My Chart | Life Areas | Astrology */}
             <ScrollableTabRow
               rowName="view lenses"
               ariaLabel="Scroll discovery lenses"
@@ -785,8 +816,7 @@ const DiscoverVideosPage: React.FC = () => {
                 [
                   { key: 'my_chart', label: 'My Chart' },
                   { key: 'life_areas', label: 'Life Areas' },
-                  { key: 'learn', label: 'Learn Astrology' },
-                  { key: 'cosmic', label: 'Cosmic Library' },
+                  { key: 'astrology', label: 'Astrology' },
                 ] as const
               ).map((item) => {
                 const active = lens === item.key;
@@ -834,7 +864,11 @@ const DiscoverVideosPage: React.FC = () => {
               type="text"
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
-              placeholder="Search videos, placements, dashas, yogas, or houses..."
+              placeholder={
+                lens === 'astrology'
+                  ? 'Search Astrology collections, themes, or videos...'
+                  : 'Search videos, placements, dashas, yogas, or houses...'
+              }
               className="w-full rounded-2xl border border-[#3D3830]/15 bg-[#FDFBF7] pl-10 pr-10 py-2.5 text-sm text-[#3D3830] placeholder:text-[#8B8275] focus:outline-none focus:border-[#4A453D]"
             />
             {searchInput && (
@@ -926,12 +960,32 @@ const DiscoverVideosPage: React.FC = () => {
               </ScrollableTabRow>
             )}
 
-            {/* Sub-bar: Mode Switcher (Video Feed vs Library View) & Refresh */}
-            <div className="flex items-center justify-between gap-2 pt-0.5">
+            {/* Sub-bar: Mode Switcher (Feed | By Library | Grid) & Refresh */}
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
               <div className="text-[11px] font-medium text-[#8B8275] truncate">
                 {viewMode === 'feed'
-                  ? `Balanced discoveries${feedData?.totalFeedVideos ? ` · ${feedData.totalFeedVideos} videos` : ''}`
-                  : `${librarySections.length} curated ${librarySections.length === 1 ? 'library' : 'libraries'}`}
+                  ? `${lens === 'astrology' ? 'Astrology discoveries' : 'Balanced discoveries'}${
+                      feedData?.totalFeedVideos ? ` · ${feedData.totalFeedVideos} videos` : ''
+                    }`
+                  : viewMode === 'grid'
+                  ? `${topicCards.length} ${
+                      lens === 'astrology'
+                        ? topicCards.length === 1
+                          ? 'curated collection'
+                          : 'curated collections'
+                        : topicCards.length === 1
+                        ? 'personalised topic'
+                        : 'personalised topics'
+                    }`
+                  : `${librarySections.length} ${
+                      lens === 'astrology'
+                        ? librarySections.length === 1
+                          ? 'curated collection'
+                          : 'curated collections'
+                        : librarySections.length === 1
+                        ? 'curated library'
+                        : 'curated libraries'
+                    }`}
               </div>
 
               <div className="flex items-center gap-1.5 shrink-0">
@@ -942,7 +996,7 @@ const DiscoverVideosPage: React.FC = () => {
                     className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold text-[#5C5449] hover:text-[#3D3830] hover:bg-[#EAE3D7]/60 transition-colors cursor-pointer"
                   >
                     <RefreshCw className="h-3 w-3" />
-                    <span>Refresh</span>
+                    <span className="hidden sm:inline">Refresh</span>
                   </button>
                 )}
 
@@ -958,7 +1012,7 @@ const DiscoverVideosPage: React.FC = () => {
                         : 'text-[#5C5449] hover:text-[#3D3830]'
                     }`}
                   >
-                    <LayoutGrid className="h-3.5 w-3.5" />
+                    <Film className="h-3.5 w-3.5" />
                     <span>Feed</span>
                   </button>
                   <button
@@ -974,6 +1028,20 @@ const DiscoverVideosPage: React.FC = () => {
                   >
                     <ListTree className="h-3.5 w-3.5" />
                     <span>By Library</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleToggleViewMode('grid')}
+                    aria-label="Personalised topic cards grid view"
+                    aria-pressed={viewMode === 'grid'}
+                    className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+                      viewMode === 'grid'
+                        ? 'bg-[#FDFBF7] text-[#3D3830] shadow-xs'
+                        : 'text-[#5C5449] hover:text-[#3D3830]'
+                    }`}
+                  >
+                    <Grid2x2 className="h-3.5 w-3.5" />
+                    <span>Grid</span>
                   </button>
                 </div>
               </div>
@@ -1031,33 +1099,160 @@ const DiscoverVideosPage: React.FC = () => {
 
       {/* MAIN CONTENT BODY (Renders both authenticated and Preview Mode fixtures cleanly) */}
       {(!loadingFeed || isPreviewMode) && (
-        <div className="mt-4">
+        <div className="mt-4 space-y-5">
+          {/* Expandable / Collapsible Personalised Topic Card Grid inside Feed & Library */}
+          {!routeLibrarySlug &&
+            (viewMode === 'feed' || viewMode === 'library') &&
+            (lens === 'my_chart' || lens === 'life_areas') &&
+            topicCards.length > 0 && (
+              <section className="rounded-2xl border border-[#3D3830]/12 bg-[#FDFBF7]/90 px-4 py-3 shadow-xs">
+                <div className="flex items-center justify-between gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setTopicStripExpanded((prev) => !prev)}
+                    aria-expanded={topicStripExpanded}
+                    className="flex-1 min-w-0 flex items-center gap-2 text-left cursor-pointer group"
+                  >
+                    <span className="inline-flex h-6 w-6 items-center justify-center rounded-lg bg-[#F1ECE3] border border-[#3D3830]/10 text-[#B8965A] shrink-0">
+                      <Grid2x2 className="h-3.5 w-3.5" />
+                    </span>
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold text-[#3D3830] group-hover:text-[#1F1C18] truncate">
+                        Your Chart Topics
+                        <span className="ml-1.5 font-mono tabular-nums text-[11px] font-normal text-[#8B8275]">
+                          ({topicCards.length})
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-[#8B8275] truncate">
+                        {topicStripExpanded
+                          ? 'Tap any placement card to open its full video library'
+                          : 'Expand placement cards for your selected chart'}
+                      </div>
+                    </div>
+                  </button>
+
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {topicStripExpanded && (
+                      <button
+                        type="button"
+                        onClick={() => handleToggleViewMode('grid')}
+                        className="hidden sm:inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold text-[#8B7355] hover:text-[#3D3830] hover:bg-[#F1ECE3] transition-colors cursor-pointer"
+                      >
+                        <span>Full Grid</span>
+                        <ChevronRight className="h-3 w-3" />
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setTopicStripExpanded((prev) => !prev)}
+                      aria-label={topicStripExpanded ? 'Collapse your chart topics' : 'Expand your chart topics'}
+                      className="inline-flex items-center gap-1 rounded-xl border border-[#3D3830]/12 bg-[#FAF7F2] hover:bg-[#F1ECE3] px-2.5 py-1.5 text-[11px] font-semibold text-[#3D3830] transition-colors cursor-pointer"
+                    >
+                      <span>{topicStripExpanded ? 'Hide' : 'Explore'}</span>
+                      {topicStripExpanded ? (
+                        <ChevronUp className="h-3.5 w-3.5" />
+                      ) : (
+                        <ChevronDown className="h-3.5 w-3.5" />
+                      )}
+                    </button>
+                  </div>
+                </div>
+
+                {topicStripExpanded && (
+                  <div className="mt-3.5 pt-3 border-t border-[#3D3830]/10">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
+                      {topicCards.slice(0, 12).map((card) => (
+                        <PersonalisedTopicCardItem
+                          key={card.slug}
+                          card={card}
+                          compact
+                          onOpen={() => handleExploreLibrary(card.slug)}
+                        />
+                      ))}
+                    </div>
+                    {topicCards.length > 12 && (
+                      <div className="mt-3 flex justify-end">
+                        <button
+                          type="button"
+                          onClick={() => handleToggleViewMode('grid')}
+                          className="inline-flex items-center gap-1 text-xs font-semibold text-[#8B7355] hover:text-[#3D3830] cursor-pointer"
+                        >
+                          <span>View all {topicCards.length} topic cards in Grid View</span>
+                          <ChevronRight className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </section>
+            )}
+
           {/* Focused Single Library Route (/app/videos/library/:slug) */}
           {routeLibrarySlug && focusedLibraryDetail ? (
-            focusedLibraryDetail.library.videos.length === 0 ? (
+            <div className="space-y-8">
+              {focusedLibraryDetail.library.videos.length === 0 ? (
+                <div className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/12 p-10 text-center space-y-2">
+                  <p className="text-sm font-semibold text-[#3D3830]">No published videos in this topic yet</p>
+                  <p className="text-xs text-[#5C5449]">
+                    Videos added and classified for this placement will appear here automatically.
+                  </p>
+                </div>
+              ) : (
+                <div className="-mx-4 sm:-mx-6 md:mx-0 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-y-6 md:gap-x-5 md:gap-y-7">
+                  {focusedLibraryDetail.library.videos.map((video) => (
+                    <VideoCardItem
+                      key={video.id}
+                      video={video}
+                      profileId={profileId}
+                      isAdmin={isAdminUser}
+                      isPreviewMode={isPreviewMode}
+                      edgeToEdgeMobile
+                      showStartHereBadge={video.isRecommendedStart}
+                      onOpen={() => openVideoWatchPage(video)}
+                      onToggleCollection={handleToggleCollection}
+                      onExploreLibrary={handleExploreLibrary}
+                      onAskCouncil={handleAskCouncil}
+                      onShare={handleShareVideo}
+                      onInspectVideo={handleInspectVideo}
+                    />
+                  ))}
+                </div>
+              )}
+
+              <TopicLibraryFooterBlock
+                section={focusedLibraryDetail.library}
+                profileId={profileId}
+                isAdmin={isAdminUser}
+                isPreviewMode={isPreviewMode}
+                onOpenVideo={openVideoWatchPage}
+                onToggleCollection={handleToggleCollection}
+                onExploreLibrary={handleExploreLibrary}
+                onAskCouncil={handleAskCouncil}
+                onShare={handleShareVideo}
+                onInspectVideo={handleInspectVideo}
+                onCopied={() => showToast('Search phrase copied')}
+              />
+            </div>
+          ) : viewMode === 'grid' ? (
+            /* GRID VIEW MODE — Personalised Topic Cards or Curated Astrology Collections */
+            topicCards.length === 0 ? (
               <div className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/12 p-10 text-center space-y-2">
-                <p className="text-sm font-semibold text-[#3D3830]">No published videos in this topic yet</p>
+                <p className="text-sm font-semibold text-[#3D3830]">
+                  {lens === 'astrology'
+                    ? 'No matching Astrology collections found'
+                    : 'No matching chart topics found'}
+                </p>
                 <p className="text-xs text-[#5C5449]">
-                  Videos added and classified for this placement will appear here automatically.
+                  Try clearing your search filter or switching to All Categories.
                 </p>
               </div>
             ) : (
-              <div className="-mx-4 sm:-mx-6 md:mx-0 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-y-6 md:gap-x-5 md:gap-y-7">
-                {focusedLibraryDetail.library.videos.map((video) => (
-                  <VideoCardItem
-                    key={video.id}
-                    video={video}
-                    profileId={profileId}
-                    isAdmin={isAdminUser}
-                    isPreviewMode={isPreviewMode}
-                    edgeToEdgeMobile
-                    showStartHereBadge={video.isRecommendedStart}
-                    onOpen={() => openVideoWatchPage(video)}
-                    onToggleCollection={handleToggleCollection}
-                    onExploreLibrary={handleExploreLibrary}
-                    onAskCouncil={handleAskCouncil}
-                    onShare={handleShareVideo}
-                    onInspectVideo={handleInspectVideo}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5">
+                {topicCards.map((card) => (
+                  <PersonalisedTopicCardItem
+                    key={card.slug}
+                    card={card}
+                    onOpen={() => handleExploreLibrary(card.slug)}
                   />
                 ))}
               </div>
@@ -1072,7 +1267,7 @@ const DiscoverVideosPage: React.FC = () => {
                 </p>
               </div>
             ) : (
-              <>
+              <div className="space-y-8">
                 <div className="-mx-4 sm:-mx-6 md:mx-0 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-y-6 md:gap-x-5 md:gap-y-7">
                   {accumulatedFeedVideos.map((video) => (
                     <VideoCardItem
@@ -1108,16 +1303,120 @@ const DiscoverVideosPage: React.FC = () => {
                     </button>
                   </div>
                 )}
-              </>
+
+                {focusedFeedOrLibrarySection && (
+                  <TopicLibraryFooterBlock
+                    section={focusedFeedOrLibrarySection}
+                    profileId={profileId}
+                    isAdmin={isAdminUser}
+                    isPreviewMode={isPreviewMode}
+                    onOpenVideo={openVideoWatchPage}
+                    onToggleCollection={handleToggleCollection}
+                    onExploreLibrary={handleExploreLibrary}
+                    onAskCouncil={handleAskCouncil}
+                    onShare={handleShareVideo}
+                    onInspectVideo={handleInspectVideo}
+                    onCopied={() => showToast('Search phrase copied')}
+                  />
+                )}
+              </div>
             )
           ) : (
-            /* LIBRARY VIEW MODE — Respects strict editorial ranking, mobile horizontal carousels, desktop rows */
+            /* LIBRARY VIEW MODE — Respects strict editorial ranking, theme grouping for Astrology, mobile horizontal carousels, desktop rows */
             librarySections.length === 0 ? (
               <div className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/12 p-10 text-center space-y-2">
-                <p className="text-sm font-semibold text-[#3D3830]">No populated libraries in this filter yet</p>
-                <p className="text-xs text-[#5C5449]">
-                  Empty libraries are hidden automatically until curated videos arrive.
+                <p className="text-sm font-semibold text-[#3D3830]">
+                  {lens === 'astrology'
+                    ? 'No curated collections populated in this filter yet'
+                    : 'No populated libraries in this filter yet'}
                 </p>
+                <p className="text-xs text-[#5C5449]">
+                  Empty collections are hidden automatically until curated videos arrive.
+                </p>
+              </div>
+            ) : lens === 'astrology' && activeCategory === 'all' && !activeTopicSlug ? (
+              <div className="space-y-10">
+                {(() => {
+                  const themeGroups: Array<{
+                    themeGroup: string;
+                    sections: KnowledgeSeekerLibrarySection[];
+                  }> = [];
+                  const groupIndexByName = new Map<string, number>();
+                  for (const sec of librarySections) {
+                    const groupName = sec.themeGroup?.trim() || 'General Astrology';
+                    const existingIdx = groupIndexByName.get(groupName);
+                    if (existingIdx === undefined) {
+                      groupIndexByName.set(groupName, themeGroups.length);
+                      themeGroups.push({ themeGroup: groupName, sections: [sec] });
+                    } else {
+                      themeGroups[existingIdx].sections.push(sec);
+                    }
+                  }
+                  return themeGroups.map((group) => (
+                    <div key={group.themeGroup} className="space-y-6">
+                      <div className="flex items-baseline justify-between gap-3 border-b border-[#B8965A]/30 pb-1.5">
+                        <h2 className="font-cc-display text-lg sm:text-xl font-bold text-[#3D3830] tracking-[-0.01em]">
+                          {group.themeGroup}
+                        </h2>
+                        <span className="text-[11px] font-mono tabular-nums text-[#8B8275] shrink-0">
+                          {group.sections.length}{' '}
+                          {group.sections.length === 1 ? 'collection' : 'collections'}
+                        </span>
+                      </div>
+
+                      <div className="space-y-7">
+                        {group.sections.map((section) => (
+                          <section key={section.libraryId} className="space-y-3">
+                            <div className="flex items-end justify-between gap-3 border-b border-[#3D3830]/10 pb-2">
+                              <div className="min-w-0">
+                                <h3 className="text-base sm:text-lg font-bold text-[#3D3830] truncate">
+                                  {section.title}
+                                </h3>
+                                <p className="text-xs text-[#5C5449] truncate">
+                                  {section.coverAccent
+                                    ? `${section.coverAccent} · ${section.subtitle}`
+                                    : section.subtitle || section.chartFactLabel}
+                                </p>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => handleExploreLibrary(section.slug)}
+                                className="inline-flex items-center gap-1 text-xs font-semibold text-[#8B7355] hover:text-[#3D3830] whitespace-nowrap shrink-0 cursor-pointer"
+                              >
+                                <span>View all {section.totalVideos}</span>
+                                <ChevronRight className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+
+                            <div className="-mx-4 px-4 sm:-mx-6 sm:px-6 md:mx-0 md:px-0 flex gap-3.5 overflow-x-auto no-scrollbar snap-x snap-mandatory md:grid md:grid-cols-3 xl:grid-cols-4 md:gap-5 md:overflow-visible">
+                              {section.videos.map((video) => (
+                                <div
+                                  key={`${section.libraryId}-${video.id}`}
+                                  className="w-[74vw] max-w-[290px] shrink-0 snap-start md:w-auto md:max-w-none"
+                                >
+                                  <VideoCardItem
+                                    video={video}
+                                    profileId={profileId}
+                                    isAdmin={isAdminUser}
+                                    isPreviewMode={isPreviewMode}
+                                    edgeToEdgeMobile={false}
+                                    showStartHereBadge={video.isRecommendedStart}
+                                    onOpen={() => openVideoWatchPage(video)}
+                                    onToggleCollection={handleToggleCollection}
+                                    onExploreLibrary={handleExploreLibrary}
+                                    onAskCouncil={handleAskCouncil}
+                                    onShare={handleShareVideo}
+                                    onInspectVideo={handleInspectVideo}
+                                  />
+                                </div>
+                              ))}
+                            </div>
+                          </section>
+                        ))}
+                      </div>
+                    </div>
+                  ));
+                })()}
               </div>
             ) : (
               <div className="space-y-8">
@@ -1125,11 +1424,18 @@ const DiscoverVideosPage: React.FC = () => {
                   <section key={section.libraryId} className="space-y-3">
                     <div className="flex items-end justify-between gap-3 border-b border-[#3D3830]/10 pb-2">
                       <div className="min-w-0">
+                        {section.collectionScope === 'astrology' && section.themeGroup && (
+                          <div className="text-[10px] font-bold uppercase tracking-wider text-[#8B7355] mb-0.5 truncate">
+                            {section.themeGroup}
+                          </div>
+                        )}
                         <h2 className="text-base sm:text-lg font-bold text-[#3D3830] truncate">
                           {section.title}
                         </h2>
                         <p className="text-xs text-[#5C5449] truncate">
-                          {section.chartFactLabel || section.subtitle}
+                          {section.collectionScope === 'astrology'
+                            ? section.subtitle || section.chartFactLabel
+                            : section.chartFactLabel || section.subtitle}
                         </p>
                       </div>
                       <button
@@ -1168,6 +1474,22 @@ const DiscoverVideosPage: React.FC = () => {
                     </div>
                   </section>
                 ))}
+
+                {focusedFeedOrLibrarySection && (
+                  <TopicLibraryFooterBlock
+                    section={focusedFeedOrLibrarySection}
+                    profileId={profileId}
+                    isAdmin={isAdminUser}
+                    isPreviewMode={isPreviewMode}
+                    onOpenVideo={openVideoWatchPage}
+                    onToggleCollection={handleToggleCollection}
+                    onExploreLibrary={handleExploreLibrary}
+                    onAskCouncil={handleAskCouncil}
+                    onShare={handleShareVideo}
+                    onInspectVideo={handleInspectVideo}
+                    onCopied={() => showToast('Search phrase copied')}
+                  />
+                )}
               </div>
             )
           )}
@@ -1398,6 +1720,228 @@ const DiscoverVideosPage: React.FC = () => {
           {toastMessage}
         </div>
       )}
+    </div>
+  );
+};
+
+interface PersonalisedTopicCardItemProps {
+  card: KnowledgeSeekerTopicCard;
+  compact?: boolean;
+  onOpen: () => void;
+}
+
+const PersonalisedTopicCardItem: React.FC<PersonalisedTopicCardItemProps> = ({
+  card,
+  compact = false,
+  onOpen,
+}) => {
+  const isAstrologyCollection = card.collectionScope === 'astrology';
+  const isDirectPlacement = !isAstrologyCollection && card.tier === 1;
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      className={`group w-full text-left rounded-2xl bg-[#FDFBF7] border transition-all cursor-pointer flex flex-col justify-between gap-2.5 ${
+        isDirectPlacement
+          ? 'border-[#B8965A]/35 hover:border-[#B8965A]/70 shadow-xs'
+          : isAstrologyCollection
+          ? 'border-[#3D3830]/14 hover:border-[#B8965A]/55 shadow-xs'
+          : 'border-[#3D3830]/12 hover:border-[#3D3830]/30'
+      } ${compact ? 'p-3.5' : 'p-4'}`}
+    >
+      <div className="space-y-1.5 min-w-0">
+        <div className="flex items-center justify-between gap-2">
+          <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-[#8B7355] truncate">
+            {isDirectPlacement && (
+              <span
+                aria-hidden="true"
+                className="h-1.5 w-1.5 rounded-full bg-[#B8965A] shrink-0"
+              />
+            )}
+            <span className="truncate">
+              {isAstrologyCollection ? card.themeGroup || card.categoryLabel : card.categoryLabel}
+            </span>
+          </span>
+          <span className="text-[11px] font-mono tabular-nums text-[#8B8275] shrink-0">
+            {card.videoCount} {card.videoCount === 1 ? 'video' : 'videos'}
+          </span>
+        </div>
+
+        <h3 className="text-sm font-bold leading-snug text-[#3D3830] group-hover:text-[#1F1C18] line-clamp-2">
+          {card.title}
+        </h3>
+
+        <p className="text-xs leading-relaxed text-[#5C5449] line-clamp-2">
+          {isAstrologyCollection
+            ? card.coverAccent
+              ? `${card.coverAccent} · ${card.subtitle || card.chartFactLabel}`
+              : card.subtitle || card.chartFactLabel
+            : card.chartFactLabel || card.subtitle}
+        </p>
+      </div>
+
+      <div className="pt-2 border-t border-[#3D3830]/8 flex items-center justify-between text-[11px] font-semibold text-[#5C5449] group-hover:text-[#3D3830]">
+        <span>{isAstrologyCollection ? 'Explore collection' : 'Open topic library'}</span>
+        <ChevronRight className="h-3.5 w-3.5 text-[#8B8275] group-hover:translate-x-0.5 transition-transform" />
+      </div>
+    </button>
+  );
+};
+
+interface TopicLibraryFooterBlockProps {
+  section: KnowledgeSeekerLibrarySection;
+  profileId: string | null;
+  isAdmin: boolean;
+  isPreviewMode: boolean;
+  onOpenVideo: (video: KnowledgeSeekerVideoCard) => void;
+  onToggleCollection: (
+    videoId: string,
+    collectionType: 'watch_later' | 'favourite',
+    currentlyActive: boolean
+  ) => void;
+  onExploreLibrary: (librarySlug: string) => void;
+  onAskCouncil: (prompt: string) => void;
+  onShare: (video: KnowledgeSeekerVideoCard) => void;
+  onInspectVideo: (video: KnowledgeSeekerVideoCard) => void;
+  onCopied: () => void;
+}
+
+const TopicLibraryFooterBlock: React.FC<TopicLibraryFooterBlockProps> = ({
+  section,
+  profileId,
+  isAdmin,
+  isPreviewMode,
+  onOpenVideo,
+  onToggleCollection,
+  onExploreLibrary,
+  onAskCouncil,
+  onShare,
+  onInspectVideo,
+  onCopied,
+}) => {
+  const [copied, setCopied] = useState(false);
+  const foundationalVideos = section.foundationalVideos || [];
+  const exploreLinks = useMemo(
+    () =>
+      buildExploreFurtherLinks({
+        title: section.title,
+        searchKeywords: section.searchKeywords,
+      }),
+    [section.title, section.searchKeywords]
+  );
+
+  useEffect(() => {
+    setCopied(false);
+  }, [section.slug]);
+
+  const handleCopyPhrase = async () => {
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(exploreLinks.query);
+      }
+      setCopied(true);
+      onCopied();
+      window.setTimeout(() => {
+        setCopied(false);
+      }, 2200);
+    } catch {
+      onCopied();
+    }
+  };
+
+  return (
+    <div className="space-y-6 pt-2">
+      {/* Supporting Beginner / Foundational Videos strictly at end of library */}
+      {foundationalVideos.length > 0 && (
+        <section className="space-y-3 pt-4 border-t border-[#3D3830]/10">
+          <div className="space-y-0.5">
+            <h2 className="text-sm sm:text-base font-bold text-[#3D3830]">
+              Foundational Context
+            </h2>
+            <p className="text-xs text-[#5C5449]">
+              Beginner primers supporting {section.title}
+            </p>
+          </div>
+
+          <div className="-mx-4 px-4 sm:-mx-6 sm:px-6 md:mx-0 md:px-0 flex gap-3.5 overflow-x-auto no-scrollbar snap-x snap-mandatory md:grid md:grid-cols-3 xl:grid-cols-4 md:gap-5 md:overflow-visible">
+            {foundationalVideos.map((video) => (
+              <div
+                key={`foundation-${section.libraryId}-${video.id}`}
+                className="w-[74vw] max-w-[290px] shrink-0 snap-start md:w-auto md:max-w-none"
+              >
+                <VideoCardItem
+                  video={video}
+                  profileId={profileId}
+                  isAdmin={isAdmin}
+                  isPreviewMode={isPreviewMode}
+                  edgeToEdgeMobile={false}
+                  showStartHereBadge={false}
+                  onOpen={() => onOpenVideo(video)}
+                  onToggleCollection={onToggleCollection}
+                  onExploreLibrary={onExploreLibrary}
+                  onAskCouncil={onAskCouncil}
+                  onShare={onShare}
+                  onInspectVideo={onInspectVideo}
+                />
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* Explore Further: deterministic Google | YouTube | Copy external links */}
+      <section className="rounded-2xl border border-[#3D3830]/12 bg-[#FDFBF7] px-4 py-3.5 sm:px-5 sm:py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h3 className="text-xs font-bold uppercase tracking-wider text-[#3D3830]">
+            Explore Further
+          </h3>
+          <p className="mt-0.5 text-xs text-[#5C5449] truncate">
+            Search topic: <span className="font-medium text-[#3D3830]">{exploreLinks.query}</span>
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <a
+            href={exploreLinks.googleUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[#3D3830]/15 bg-[#F1ECE3] hover:bg-[#EAE3D7] px-3.5 py-2 text-xs font-semibold text-[#3D3830] whitespace-nowrap shrink-0 transition-colors"
+          >
+            <Globe className="h-3.5 w-3.5 text-[#8B7355]" />
+            <span>Google</span>
+            <ExternalLink className="h-3 w-3 text-[#8B8275]" />
+          </a>
+
+          <a
+            href={exploreLinks.youtubeUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[#3D3830]/15 bg-[#F1ECE3] hover:bg-[#EAE3D7] px-3.5 py-2 text-xs font-semibold text-[#3D3830] whitespace-nowrap shrink-0 transition-colors"
+          >
+            <Play className="h-3.5 w-3.5 text-[#8B7355]" />
+            <span>YouTube</span>
+            <ExternalLink className="h-3 w-3 text-[#8B8275]" />
+          </a>
+
+          <button
+            type="button"
+            onClick={() => void handleCopyPhrase()}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[#3D3830]/15 bg-[#FDFBF7] hover:bg-[#F1ECE3] px-3.5 py-2 text-xs font-semibold text-[#3D3830] whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+          >
+            {copied ? (
+              <>
+                <Check className="h-3.5 w-3.5 text-[#2D6A4F]" />
+                <span className="text-[#2D6A4F]">Copied</span>
+              </>
+            ) : (
+              <>
+                <Copy className="h-3.5 w-3.5 text-[#8B7355]" />
+                <span>Copy</span>
+              </>
+            )}
+          </button>
+        </div>
+      </section>
     </div>
   );
 };

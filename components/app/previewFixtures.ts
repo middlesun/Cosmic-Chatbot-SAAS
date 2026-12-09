@@ -12,17 +12,25 @@ import type {
 } from './chatTypes';
 import type {
   KnowledgeDiscoveryLens,
+  KnowledgeDiscoveryViewMode,
   KnowledgeLibraryRecord,
   KnowledgeLifeArea,
   KnowledgeSeekerContextResponse,
   KnowledgeSeekerFeedResponse,
   KnowledgeSeekerLibraryDetailResponse,
   KnowledgeSeekerLibrarySection,
+  KnowledgeSeekerTopicCard,
   KnowledgeSeekerVideoCard,
   KnowledgeSeekerWatchResponse,
+  KnowledgeTopicCardGroupKey,
   KnowledgeVideoTimestamp,
 } from '../../lib/knowledgeTypes';
-import { KNOWLEDGE_LIFE_AREAS, KNOWLEDGE_LIFE_AREA_LABELS } from '../../lib/knowledgeTypes';
+import {
+  KNOWLEDGE_LIFE_AREAS,
+  KNOWLEDGE_LIFE_AREA_LABELS,
+  normalizeKnowledgeDiscoveryLens,
+  resolveSupportingFoundationSlugs,
+} from '../../lib/knowledgeTypes';
 import { computeAllVargasFromPlanets } from '../../lib/chartMetaAndVarga';
 
 export const PREVIEW_APP_USER: AppUser = {
@@ -9971,7 +9979,17 @@ const YOUTUBE_THUMB = (videoId: string) =>
 
 export interface PreviewDiscoverLibraryFixture {
   library: KnowledgeLibraryRecord;
-  browseCategory: 'ascendant' | 'planets' | 'houses' | 'lordships' | 'nakshatras' | 'yogas' | 'divisional' | 'dashas' | 'learn';
+  browseCategory:
+    | 'ascendant'
+    | 'planets'
+    | 'houses'
+    | 'lordships'
+    | 'nakshatras'
+    | 'yogas'
+    | 'divisional'
+    | 'dashas'
+    | 'learn'
+    | 'astrology';
   tier: 1 | 2 | 3;
   chartFactLabel: string;
   isLearnFoundation?: boolean;
@@ -10037,7 +10055,7 @@ export const PREVIEW_DISCOVER_LIBRARIES: PreviewDiscoverLibraryFixture[] = [
       life_areas: ['education', 'career', 'family'],
       match_spec_json: { kind: 'planet_house', planet: 'Saturn', house: 5 },
       aliases: ['Shani in 5th House', 'Saturn in Capricorn 5th'],
-      search_keywords: ['saturn', '5th house', 'capricorn', 'creativity'],
+      search_keywords: ['saturn in 5th house vedic astrology', 'capricorn 5th house', 'shani 5th bhava'],
       parent_slug: null,
       sort_order: 20,
       is_system_generated: true,
@@ -10196,6 +10214,243 @@ export const PREVIEW_DISCOVER_LIBRARIES: PreviewDiscoverLibraryFixture[] = [
     chartFactLabel: 'Foundational timing framework',
     isLearnFoundation: true,
   },
+  {
+    library: {
+      id: 'prev-lib-1st-lord-12h',
+      slug: 'vedic-1st-lord-in-12th-house',
+      title: '1st Lord in the Twelfth House',
+      subtitle: 'How your Lagna Lord in the 12th shapes contemplative depth, foreign connections, and inner work.',
+      category: 'house_lordship',
+      tradition: 'vedic',
+      life_areas: ['spirituality', 'identity', 'career'],
+      match_spec_json: { kind: 'house_lordship', lordOfHouse: 1, inHouse: 12 },
+      aliases: ['Lagna Lord in 12th House'],
+      search_keywords: ['1st lord in 12th', 'lagna lord', 'house lordship'],
+      parent_slug: null,
+      sort_order: 28,
+      is_system_generated: true,
+      is_active: true,
+      editorial_notes: '',
+      created_at: '2026-11-01T00:00:00.000Z',
+      updated_at: '2026-11-01T00:00:00.000Z',
+    },
+    browseCategory: 'lordships',
+    tier: 1,
+    chartFactLabel: '1st Lord (Mercury) sits in House 12 in Leo',
+  },
+  {
+    library: {
+      id: 'prev-lib-planet-saturn',
+      slug: 'vedic-planet-saturn',
+      title: 'Saturn (Shani) in Vedic Astrology',
+      subtitle: 'Understanding Shani as time-keeper, disciplined craft, patience, and structural maturity.',
+      category: 'foundations',
+      tradition: 'vedic',
+      life_areas: ['career', 'timing', 'education'],
+      match_spec_json: { kind: 'planet', planet: 'Saturn' },
+      aliases: ['Shani Graha', 'Saturn Foundations'],
+      search_keywords: ['saturn in vedic astrology', 'shani jyotish'],
+      parent_slug: 'vedic-concept-birth-chart-basics',
+      sort_order: 58,
+      is_system_generated: true,
+      is_active: true,
+      editorial_notes: '',
+      created_at: '2026-11-01T00:00:00.000Z',
+      updated_at: '2026-11-01T00:00:00.000Z',
+    },
+    browseCategory: 'planets',
+    tier: 2,
+    chartFactLabel: 'In your chart: Saturn in Capricorn (House 5)',
+    isLearnFoundation: true,
+  },
+  {
+    library: {
+      id: 'prev-lib-chart-basics',
+      slug: 'vedic-concept-birth-chart-basics',
+      title: 'Reading a Vedic Birth Chart (Kundali Basics)',
+      subtitle: 'How Rashi, Houses (Bhavas), Grahas, and Dashas fit together without fatalism.',
+      category: 'foundations',
+      tradition: 'vedic',
+      life_areas: ['education', 'identity'],
+      match_spec_json: { kind: 'concept', conceptKey: 'birth_chart_basics' },
+      aliases: ['Kundali Basics', 'Birth Chart Architecture'],
+      search_keywords: ['vedic birth chart basics', 'how to read kundali vedic astrology'],
+      parent_slug: null,
+      sort_order: 60,
+      is_system_generated: true,
+      is_active: true,
+      editorial_notes: '',
+      created_at: '2026-11-01T00:00:00.000Z',
+      updated_at: '2026-11-01T00:00:00.000Z',
+    },
+    browseCategory: 'learn',
+    tier: 3,
+    chartFactLabel: 'Foundational Vedic concept',
+    isLearnFoundation: true,
+  },
+  // Curated 'astrology' Collections (independent editorial architecture — never chart-matched)
+  {
+    library: {
+      id: 'prev-lib-astro-foundations',
+      slug: 'astrology-foundations-of-jyotish',
+      title: 'Foundations of Jyotish',
+      subtitle: 'Essential architecture of signs, houses, planets, and classical Vedic chart literacy.',
+      category: 'foundations',
+      tradition: 'vedic',
+      collection_scope: 'astrology',
+      theme_group: 'Foundational Learning',
+      cover_accent: 'Core Grammar',
+      life_areas: ['education', 'identity'],
+      match_spec_json: { kind: 'concept', conceptKey: 'astrology_foundations_of_jyotish' },
+      aliases: ['Jyotish Fundamentals', 'Beginner Astrology'],
+      search_keywords: ['jyotish foundations', 'learn vedic astrology', 'signs houses planets'],
+      parent_slug: null,
+      sort_order: 10,
+      is_system_generated: true,
+      is_active: true,
+      editorial_notes: '',
+      created_at: '2026-11-01T00:00:00.000Z',
+      updated_at: '2026-11-01T00:00:00.000Z',
+    },
+    browseCategory: 'astrology',
+    tier: 3,
+    chartFactLabel: 'Core Grammar',
+  },
+  {
+    library: {
+      id: 'prev-lib-astro-psyche',
+      slug: 'astrology-planets-psyche-archetypes',
+      title: 'Planets, Psyche & Inner Archetypes',
+      subtitle: 'Depth psychology, Moon-Sun polarity, inner drives, and symbolic intelligence.',
+      category: 'specialised_method',
+      tradition: 'vedic',
+      collection_scope: 'astrology',
+      theme_group: 'Astrology & Psychology',
+      cover_accent: 'Archetypal Depth',
+      life_areas: ['identity', 'spirituality'],
+      match_spec_json: { kind: 'concept', conceptKey: 'astrology_planets_psyche' },
+      aliases: ['Astrology and Psychology', 'Planetary Archetypes'],
+      search_keywords: ['planets psyche', 'astrology psychology', 'archetypes', 'moon sun'],
+      parent_slug: null,
+      sort_order: 20,
+      is_system_generated: true,
+      is_active: true,
+      editorial_notes: '',
+      created_at: '2026-11-01T00:00:00.000Z',
+      updated_at: '2026-11-01T00:00:00.000Z',
+    },
+    browseCategory: 'astrology',
+    tier: 3,
+    chartFactLabel: 'Archetypal Depth',
+  },
+  {
+    library: {
+      id: 'prev-lib-astro-mythology',
+      slug: 'astrology-vedic-mythology-symbolism',
+      title: 'Vedic Mythology & Sacred Symbolism',
+      subtitle: 'Puranic stories behind the Grahas, Nakshatras, and Rahu–Ketu.',
+      category: 'specialised_method',
+      tradition: 'vedic',
+      collection_scope: 'astrology',
+      theme_group: 'Mythology & Symbolism',
+      cover_accent: 'Puranic Narratives',
+      life_areas: ['spirituality', 'education'],
+      match_spec_json: { kind: 'concept', conceptKey: 'astrology_vedic_mythology' },
+      aliases: ['Graha Katha', 'Nakshatra Mythology'],
+      search_keywords: ['vedic mythology', 'nakshatra stories', 'rahu ketu myth', 'puranic astrology'],
+      parent_slug: null,
+      sort_order: 30,
+      is_system_generated: true,
+      is_active: true,
+      editorial_notes: '',
+      created_at: '2026-11-01T00:00:00.000Z',
+      updated_at: '2026-11-01T00:00:00.000Z',
+    },
+    browseCategory: 'astrology',
+    tier: 3,
+    chartFactLabel: 'Puranic Narratives',
+  },
+  {
+    library: {
+      id: 'prev-lib-astro-beauty',
+      slug: 'astrology-beauty-venusian-aesthetics',
+      title: 'Beauty, Charm & Venusian Aesthetics',
+      subtitle: 'Artistry, grace, magnetism, style, and Venusian expression through signs.',
+      category: 'specialised_method',
+      tradition: 'vedic',
+      collection_scope: 'astrology',
+      theme_group: 'Beauty & Archetypes',
+      cover_accent: 'Aesthetic Inquiry',
+      life_areas: ['relationships', 'identity'],
+      match_spec_json: { kind: 'concept', conceptKey: 'astrology_beauty_venusian' },
+      aliases: ['Shukra Aesthetics', 'Astrology of Beauty'],
+      search_keywords: ['astrology beauty', 'venus aesthetics', 'shukra', 'charm'],
+      parent_slug: null,
+      sort_order: 40,
+      is_system_generated: true,
+      is_active: true,
+      editorial_notes: '',
+      created_at: '2026-11-01T00:00:00.000Z',
+      updated_at: '2026-11-01T00:00:00.000Z',
+    },
+    browseCategory: 'astrology',
+    tier: 3,
+    chartFactLabel: 'Aesthetic Inquiry',
+  },
+  {
+    library: {
+      id: 'prev-lib-astro-relationships',
+      slug: 'astrology-relationships-compatibility',
+      title: 'Relationships, Compatibility & Synastry',
+      subtitle: 'Emotional bonding, Venus-Mars polarity, Navamsa resonance, and relational maturity.',
+      category: 'specialised_method',
+      tradition: 'vedic',
+      collection_scope: 'astrology',
+      theme_group: 'Relationships & Synastry',
+      cover_accent: 'Relational Dynamics',
+      life_areas: ['relationships'],
+      match_spec_json: { kind: 'concept', conceptKey: 'astrology_relationships_synastry' },
+      aliases: ['Synastry & Compatibility', 'Ashtakoot & Navamsa'],
+      search_keywords: ['relationships astrology', 'compatibility', 'synastry', 'navamsa'],
+      parent_slug: null,
+      sort_order: 50,
+      is_system_generated: true,
+      is_active: true,
+      editorial_notes: '',
+      created_at: '2026-11-01T00:00:00.000Z',
+      updated_at: '2026-11-01T00:00:00.000Z',
+    },
+    browseCategory: 'astrology',
+    tier: 3,
+    chartFactLabel: 'Relational Dynamics',
+  },
+  {
+    library: {
+      id: 'prev-lib-astro-dharma',
+      slug: 'astrology-karma-dharma-inquiry',
+      title: 'Karma, Dharma & Spiritual Inquiry',
+      subtitle: 'Purpose, contemplation, moksha houses, and ethical agency in astrology.',
+      category: 'specialised_method',
+      tradition: 'vedic',
+      collection_scope: 'astrology',
+      theme_group: 'Spirituality & Dharma',
+      cover_accent: 'Contemplative Study',
+      life_areas: ['spirituality', 'education'],
+      match_spec_json: { kind: 'concept', conceptKey: 'astrology_karma_dharma' },
+      aliases: ['Dharma & Moksha', 'Spiritual Jyotish'],
+      search_keywords: ['karma dharma astrology', 'moksha houses', 'spiritual astrology'],
+      parent_slug: null,
+      sort_order: 60,
+      is_system_generated: true,
+      is_active: true,
+      editorial_notes: '',
+      created_at: '2026-11-01T00:00:00.000Z',
+      updated_at: '2026-11-01T00:00:00.000Z',
+    },
+    browseCategory: 'astrology',
+    tier: 3,
+    chartFactLabel: 'Contemplative Study',
+  },
 ];
 
 export interface PreviewDiscoverVideoFixture {
@@ -10209,6 +10464,11 @@ export interface PreviewDiscoverVideoFixture {
   librarySlug: string;
   editorialRank: number;
   isRecommendedStart: boolean;
+  additionalLinks?: Array<{
+    librarySlug: string;
+    editorialRank?: number;
+    isRecommendedStart?: boolean;
+  }>;
   timestamps: KnowledgeVideoTimestamp[];
 }
 
@@ -10224,6 +10484,9 @@ export const PREVIEW_DISCOVER_VIDEOS: PreviewDiscoverVideoFixture[] = [
     librarySlug: 'vedic-ascendant-virgo',
     editorialRank: 1,
     isRecommendedStart: true,
+    additionalLinks: [
+      { librarySlug: 'astrology-foundations-of-jyotish', editorialRank: 20, isRecommendedStart: false },
+    ],
     timestamps: [
       { start_seconds: 0, label: 'Why Lagna anchors the entire chart' },
       { start_seconds: 145, label: 'Mercury as Virgo Ascendant Lord' },
@@ -10354,6 +10617,9 @@ export const PREVIEW_DISCOVER_VIDEOS: PreviewDiscoverVideoFixture[] = [
     librarySlug: 'vedic-ascendant-foundations',
     editorialRank: 1,
     isRecommendedStart: true,
+    additionalLinks: [
+      { librarySlug: 'astrology-foundations-of-jyotish', editorialRank: 10, isRecommendedStart: false },
+    ],
     timestamps: [
       { start_seconds: 0, label: 'What a house lord actually delivers' },
       { start_seconds: 420, label: 'Connecting signs, planets & houses' },
@@ -10373,6 +10639,141 @@ export const PREVIEW_DISCOVER_VIDEOS: PreviewDiscoverVideoFixture[] = [
     timestamps: [
       { start_seconds: 0, label: 'Why dashas describe weather, not destiny' },
       { start_seconds: 460, label: 'Mahadasha vs Antardasha hierarchy' },
+    ],
+  },
+  {
+    id: 'prev-vid-11',
+    youtubeVideoId: 'HIBNdSK0RSo',
+    title: 'Lagna Lord in the 12th House: Turning Solitude & Global Horizons Into Strength',
+    thumbnailUrl: YOUTUBE_THUMB('HIBNdSK0RSo'),
+    durationSec: 880,
+    channelTitle: 'Observatory Jyotish Lectures',
+    publishedAt: '2026-06-22T10:00:00.000Z',
+    librarySlug: 'vedic-1st-lord-in-12th-house',
+    editorialRank: 1,
+    isRecommendedStart: true,
+    timestamps: [
+      { start_seconds: 0, label: 'Understanding 1st-to-12th lordship' },
+      { start_seconds: 320, label: 'Reflective focus vs unnecessary retreat' },
+    ],
+  },
+  {
+    id: 'prev-vid-12',
+    youtubeVideoId: 'HIBNdSK0RSo',
+    title: 'Saturn (Shani) Explained Clearly: Patience, Responsibility & Constructive Realism',
+    thumbnailUrl: YOUTUBE_THUMB('HIBNdSK0RSo'),
+    durationSec: 810,
+    channelTitle: 'Parashari Foundations',
+    publishedAt: '2026-02-18T10:00:00.000Z',
+    librarySlug: 'vedic-planet-saturn',
+    editorialRank: 1,
+    isRecommendedStart: true,
+    additionalLinks: [
+      { librarySlug: 'astrology-planets-psyche-archetypes', editorialRank: 15, isRecommendedStart: false },
+    ],
+    timestamps: [
+      { start_seconds: 0, label: 'What Shani actually signifies' },
+      { start_seconds: 310, label: 'Dignity, house placement & timing' },
+    ],
+  },
+  {
+    id: 'prev-vid-13',
+    youtubeVideoId: 'HIBNdSK0RSo',
+    title: 'How to Read a Vedic Birth Chart Step by Step (Signs, Houses & Grahas)',
+    thumbnailUrl: YOUTUBE_THUMB('HIBNdSK0RSo'),
+    durationSec: 1020,
+    channelTitle: 'CosmicCouncil Curated Archive',
+    publishedAt: '2026-01-12T10:00:00.000Z',
+    librarySlug: 'vedic-concept-birth-chart-basics',
+    editorialRank: 1,
+    isRecommendedStart: true,
+    additionalLinks: [
+      { librarySlug: 'astrology-foundations-of-jyotish', editorialRank: 5, isRecommendedStart: true },
+    ],
+    timestamps: [
+      { start_seconds: 0, label: 'Whole-sign houses vs signs' },
+      { start_seconds: 440, label: 'Combining Lagna, Moon & Dasha' },
+    ],
+  },
+  // Curated Astrology Collection Videos
+  {
+    id: 'prev-vid-astro-1',
+    youtubeVideoId: 'HIBNdSK0RSo',
+    title: 'The Nine Grahas as Inner Psychological Voices: Sun, Moon & Beyond',
+    thumbnailUrl: YOUTUBE_THUMB('HIBNdSK0RSo'),
+    durationSec: 1140,
+    channelTitle: 'Observatory Archetypes',
+    publishedAt: '2026-08-18T10:00:00.000Z',
+    librarySlug: 'astrology-planets-psyche-archetypes',
+    editorialRank: 1,
+    isRecommendedStart: true,
+    timestamps: [
+      { start_seconds: 0, label: 'Graha means what grasps awareness' },
+      { start_seconds: 390, label: 'Atman vs Manas: Sun-Moon dialogue' },
+    ],
+  },
+  {
+    id: 'prev-vid-astro-2',
+    youtubeVideoId: 'HIBNdSK0RSo',
+    title: 'Samudra Manthan & the Astronomy of Rahu and Ketu in Vedic Myth',
+    thumbnailUrl: YOUTUBE_THUMB('HIBNdSK0RSo'),
+    durationSec: 980,
+    channelTitle: 'Puranic Skies',
+    publishedAt: '2026-07-04T10:00:00.000Z',
+    librarySlug: 'astrology-vedic-mythology-symbolism',
+    editorialRank: 1,
+    isRecommendedStart: true,
+    timestamps: [
+      { start_seconds: 0, label: 'Eclipses, lunar nodes & myth' },
+      { start_seconds: 420, label: 'Why Rahu reaches outward and Ketu distills' },
+    ],
+  },
+  {
+    id: 'prev-vid-astro-3',
+    youtubeVideoId: 'HIBNdSK0RSo',
+    title: 'Shukra (Venus) Through the Elements: Aesthetic Instincts, Grace & Sensory Craft',
+    thumbnailUrl: YOUTUBE_THUMB('HIBNdSK0RSo'),
+    durationSec: 895,
+    channelTitle: 'Aesthetic Jyotish Journal',
+    publishedAt: '2026-09-10T10:00:00.000Z',
+    librarySlug: 'astrology-beauty-venusian-aesthetics',
+    editorialRank: 1,
+    isRecommendedStart: true,
+    timestamps: [
+      { start_seconds: 0, label: 'Venus beyond romance: artistry & proportion' },
+      { start_seconds: 350, label: 'Taurus vs Libra Venus expressions' },
+    ],
+  },
+  {
+    id: 'prev-vid-astro-4',
+    youtubeVideoId: 'HIBNdSK0RSo',
+    title: 'Synastry & Navamsa Resonance: Reading Relationship Dynamics With Maturity',
+    thumbnailUrl: YOUTUBE_THUMB('HIBNdSK0RSo'),
+    durationSec: 1210,
+    channelTitle: 'Relational Skies Study',
+    publishedAt: '2026-08-29T10:00:00.000Z',
+    librarySlug: 'astrology-relationships-compatibility',
+    editorialRank: 1,
+    isRecommendedStart: true,
+    timestamps: [
+      { start_seconds: 0, label: 'Why compatibility goes deeper than Sun signs' },
+      { start_seconds: 510, label: 'Moon, 7th Lord & D9 complementarity' },
+    ],
+  },
+  {
+    id: 'prev-vid-astro-5',
+    youtubeVideoId: 'HIBNdSK0RSo',
+    title: 'Dharma, Artha, Kama, Moksha: The Four Trikonas as a Map of Human Purpose',
+    thumbnailUrl: YOUTUBE_THUMB('HIBNdSK0RSo'),
+    durationSec: 1090,
+    channelTitle: 'Contemplative Jyotish',
+    publishedAt: '2026-06-30T10:00:00.000Z',
+    librarySlug: 'astrology-karma-dharma-inquiry',
+    editorialRank: 1,
+    isRecommendedStart: true,
+    timestamps: [
+      { start_seconds: 0, label: 'Four aims of life mapped onto houses' },
+      { start_seconds: 440, label: 'Free will (Purushartha) and timing' },
     ],
   },
 ];
@@ -10432,161 +10833,352 @@ export function buildPreviewDiscoverContext(): KnowledgeSeekerContextResponse {
   };
 }
 
+function resolvePreviewTopicCardGroup(
+  libFx: PreviewDiscoverLibraryFixture
+): { categoryKey: KnowledgeTopicCardGroupKey; categoryLabel: string } {
+  switch (libFx.browseCategory) {
+    case 'ascendant':
+      return { categoryKey: 'ascendant', categoryLabel: 'Ascendant & Lord' };
+    case 'planets':
+      return { categoryKey: 'planets', categoryLabel: 'Planetary Placement' };
+    case 'houses':
+      return { categoryKey: 'houses', categoryLabel: 'Houses & Signs' };
+    case 'lordships':
+      return { categoryKey: 'lordships', categoryLabel: 'House Lordships' };
+    case 'nakshatras':
+      return { categoryKey: 'nakshatras', categoryLabel: 'Nakshatras' };
+    case 'yogas':
+      return { categoryKey: 'yogas', categoryLabel: 'Yogas & Doshas' };
+    case 'divisional':
+      return { categoryKey: 'divisional', categoryLabel: 'Divisional Charts' };
+    case 'dashas':
+      return { categoryKey: 'dashas', categoryLabel: 'Dashas & Timing' };
+    default:
+      return { categoryKey: 'foundations', categoryLabel: 'Foundations' };
+  }
+}
+
+function slugifyPreviewThemeKey(raw: string | undefined | null): string {
+  const cleaned = (raw || '').trim();
+  if (!cleaned) return 'general-astrology';
+  return (
+    cleaned
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '') || 'general-astrology'
+  );
+}
+
+function resolvePreviewVideoForLibrary(
+  vid: PreviewDiscoverVideoFixture,
+  slug: string
+): { editorialRank: number; isRecommendedStart: boolean } | null {
+  if (vid.librarySlug === slug) {
+    return {
+      editorialRank: vid.editorialRank,
+      isRecommendedStart: vid.isRecommendedStart,
+    };
+  }
+  const extra = vid.additionalLinks?.find((al) => al.librarySlug === slug);
+  if (!extra) return null;
+  return {
+    editorialRank: extra.editorialRank ?? vid.editorialRank,
+    isRecommendedStart: extra.isRecommendedStart ?? false,
+  };
+}
+
 export function buildPreviewDiscoverFeed(params: {
   lens: KnowledgeDiscoveryLens;
   activeCategory: string;
   activeTopicSlug: string | null;
-  viewMode: 'feed' | 'library';
+  viewMode: KnowledgeDiscoveryViewMode;
   searchQuery: string;
   seed: string;
 }): KnowledgeSeekerFeedResponse {
+  const normalizedLens = normalizeKnowledgeDiscoveryLens(params.lens);
   const q = params.searchQuery.trim().toLowerCase();
   const profile = previewProfileSummary();
 
   const candidateLibs = PREVIEW_DISCOVER_LIBRARIES.filter((item) => {
-    if (params.lens === 'learn') return Boolean(item.isLearnFoundation);
-    if (params.lens === 'cosmic') return true;
-    return !item.isLearnFoundation || params.lens === 'my_chart';
+    const scope = item.library.collection_scope || 'placement';
+    if (normalizedLens === 'astrology') return scope === 'astrology';
+    if (scope === 'astrology') return false;
+    if (normalizedLens === 'life_areas') return !item.isLearnFoundation;
+    return true;
+  }).sort((a, b) => {
+    if (normalizedLens === 'astrology') {
+      const diff = (a.library.sort_order ?? 1000) - (b.library.sort_order ?? 1000);
+      if (diff !== 0) return diff;
+      return a.library.title.localeCompare(b.library.title);
+    }
+    return 0;
   });
 
   const libWithCards = candidateLibs
     .map((libFx) => {
-      const cards = PREVIEW_DISCOVER_VIDEOS.filter((v) => v.librarySlug === libFx.library.slug)
-        .filter((v) => {
+      const matched = PREVIEW_DISCOVER_VIDEOS.map((v) => ({
+        vid: v,
+        link: resolvePreviewVideoForLibrary(v, libFx.library.slug),
+      }))
+        .filter((x): x is { vid: PreviewDiscoverVideoFixture; link: { editorialRank: number; isRecommendedStart: boolean } } => Boolean(x.link))
+        .filter(({ vid }) => {
           if (!q) return true;
           return (
-            v.title.toLowerCase().includes(q) ||
+            vid.title.toLowerCase().includes(q) ||
             libFx.library.title.toLowerCase().includes(q) ||
-            libFx.library.subtitle.toLowerCase().includes(q)
+            libFx.library.subtitle.toLowerCase().includes(q) ||
+            (libFx.library.theme_group || '').toLowerCase().includes(q) ||
+            (libFx.library.cover_accent || '').toLowerCase().includes(q) ||
+            libFx.library.aliases.some((a) => a.toLowerCase().includes(q)) ||
+            libFx.library.search_keywords.some((k) => k.toLowerCase().includes(q))
           );
         })
         .sort((a, b) => {
-          if (a.isRecommendedStart !== b.isRecommendedStart) {
-            return a.isRecommendedStart ? -1 : 1;
+          if (a.link.isRecommendedStart !== b.link.isRecommendedStart) {
+            return a.link.isRecommendedStart ? -1 : 1;
           }
-          return a.editorialRank - b.editorialRank;
+          return a.link.editorialRank - b.link.editorialRank;
         })
-        .map((v) => toPreviewVideoCard(v, libFx));
-      return { libFx, cards };
+        .map(({ vid, link }) => ({
+          ...toPreviewVideoCard(vid, libFx),
+          editorialRank: link.editorialRank,
+          isRecommendedStart: link.isRecommendedStart,
+        }));
+      return { libFx, cards: matched };
     })
     .filter((entry) => entry.cards.length > 0);
 
-  const categories =
-    params.lens === 'life_areas'
-      ? [
-          {
-            key: 'all',
-            label: 'All',
-            videoCount: libWithCards.reduce((sum, e) => sum + e.cards.length, 0),
-            libraryCount: libWithCards.length,
-          },
-          ...(KNOWLEDGE_LIFE_AREAS as readonly KnowledgeLifeArea[])
-            .map((area) => {
-              const matching = libWithCards.filter((e) =>
-                e.libFx.library.life_areas.includes(area)
-              );
-              if (matching.length === 0) return null;
-              return {
-                key: area,
-                label: KNOWLEDGE_LIFE_AREA_LABELS[area].split(' & ')[0],
-                videoCount: matching.reduce((s, e) => s + e.cards.length, 0),
-                libraryCount: matching.length,
-              };
-            })
-            .filter((x): x is NonNullable<typeof x> => x !== null),
-        ]
-      : [
-          {
-            key: 'all',
-            label: 'All',
-            videoCount: libWithCards.reduce((sum, e) => sum + e.cards.length, 0),
-            libraryCount: libWithCards.length,
-          },
-          ...(
-            [
-              { key: 'ascendant', label: 'Ascendant' },
-              { key: 'planets', label: 'Planets' },
-              { key: 'houses', label: 'Houses' },
-              { key: 'nakshatras', label: 'Nakshatras' },
-              { key: 'yogas', label: 'Yogas' },
-              { key: 'divisional', label: 'Divisional Charts' },
-              { key: 'dashas', label: 'Dashas' },
-              { key: 'learn', label: 'Learn Astrology' },
-            ] as const
-          )
-            .map((c) => {
-              const matching = libWithCards.filter((e) => e.libFx.browseCategory === c.key);
-              if (matching.length === 0) return null;
-              return {
-                key: c.key,
-                label: c.label,
-                videoCount: matching.reduce((s, e) => s + e.cards.length, 0),
-                libraryCount: matching.length,
-              };
-            })
-            .filter((x): x is NonNullable<typeof x> => x !== null),
-        ];
+  let categories: KnowledgeSeekerFeedResponse['categories'];
+  if (normalizedLens === 'life_areas') {
+    categories = [
+      {
+        key: 'all',
+        label: 'All',
+        videoCount: libWithCards.reduce((sum, e) => sum + e.cards.length, 0),
+        libraryCount: libWithCards.length,
+      },
+      ...(KNOWLEDGE_LIFE_AREAS as readonly KnowledgeLifeArea[])
+        .map((area) => {
+          const matching = libWithCards.filter((e) =>
+            e.libFx.library.life_areas.includes(area)
+          );
+          if (matching.length === 0) return null;
+          return {
+            key: area,
+            label: KNOWLEDGE_LIFE_AREA_LABELS[area].split(' & ')[0],
+            videoCount: matching.reduce((s, e) => s + e.cards.length, 0),
+            libraryCount: matching.length,
+          };
+        })
+        .filter((x): x is NonNullable<typeof x> => x !== null),
+    ];
+  } else if (normalizedLens === 'astrology') {
+    const allIds = new Set<string>();
+    const themeBuckets = new Map<
+      string,
+      { label: string; videoIds: Set<string>; libraryCount: number }
+    >();
+    for (const entry of libWithCards) {
+      const themeLabel = entry.libFx.library.theme_group?.trim() || 'General Astrology';
+      const themeKey = slugifyPreviewThemeKey(themeLabel);
+      let bucket = themeBuckets.get(themeKey);
+      if (!bucket) {
+        bucket = { label: themeLabel, videoIds: new Set<string>(), libraryCount: 0 };
+        themeBuckets.set(themeKey, bucket);
+      }
+      bucket.libraryCount += 1;
+      for (const c of entry.cards) {
+        allIds.add(c.id);
+        bucket.videoIds.add(c.id);
+      }
+    }
+    categories = [
+      {
+        key: 'all',
+        label: 'All Themes',
+        videoCount: allIds.size,
+        libraryCount: libWithCards.length,
+      },
+      ...Array.from(themeBuckets.entries()).map(([key, bucket]) => ({
+        key,
+        label: bucket.label,
+        videoCount: bucket.videoIds.size,
+        libraryCount: bucket.libraryCount,
+        themeGroup: bucket.label,
+      })),
+    ];
+  } else {
+    categories = [
+      {
+        key: 'all',
+        label: 'All',
+        videoCount: libWithCards.reduce((sum, e) => sum + e.cards.length, 0),
+        libraryCount: libWithCards.length,
+      },
+      ...(
+        [
+          { key: 'ascendant', label: 'Ascendant' },
+          { key: 'planets', label: 'Planets' },
+          { key: 'houses', label: 'Houses' },
+          { key: 'lordships', label: 'Lordships' },
+          { key: 'nakshatras', label: 'Nakshatras' },
+          { key: 'yogas', label: 'Yogas' },
+          { key: 'divisional', label: 'Divisional Charts' },
+          { key: 'dashas', label: 'Dashas' },
+        ] as const
+      )
+        .map((c) => {
+          const matching = libWithCards.filter((e) => e.libFx.browseCategory === c.key);
+          if (matching.length === 0) return null;
+          return {
+            key: c.key,
+            label: c.label,
+            videoCount: matching.reduce((s, e) => s + e.cards.length, 0),
+            libraryCount: matching.length,
+          };
+        })
+        .filter((x): x is NonNullable<typeof x> => x !== null),
+    ];
+  }
 
   const catFiltered =
     params.activeCategory === 'all'
       ? libWithCards
-      : params.lens === 'life_areas'
+      : normalizedLens === 'life_areas'
       ? libWithCards.filter((e) =>
           e.libFx.library.life_areas.includes(params.activeCategory as KnowledgeLifeArea)
         )
+      : normalizedLens === 'astrology'
+      ? libWithCards.filter(
+          (e) =>
+            slugifyPreviewThemeKey(e.libFx.library.theme_group) === params.activeCategory
+        )
       : libWithCards.filter((e) => e.libFx.browseCategory === params.activeCategory);
 
-  const topics = catFiltered.map((e) => ({
-    slug: e.libFx.library.slug,
-    title: e.libFx.library.title,
-    subtitle: e.libFx.library.subtitle,
-    category: e.libFx.library.category,
-    lifeAreas: e.libFx.library.life_areas,
-    tier: e.libFx.tier,
-    chartFactLabel: e.libFx.chartFactLabel,
-    videoCount: e.cards.length,
-  }));
+  const topics = catFiltered.map((e) => {
+    const scope = e.libFx.library.collection_scope || 'placement';
+    const themeLabel =
+      scope === 'astrology'
+        ? e.libFx.library.theme_group?.trim() || 'General Astrology'
+        : undefined;
+    const coverAccent =
+      scope === 'astrology' ? e.libFx.library.cover_accent?.trim() || '' : undefined;
+    return {
+      slug: e.libFx.library.slug,
+      title: e.libFx.library.title,
+      subtitle: e.libFx.library.subtitle,
+      category: e.libFx.library.category,
+      lifeAreas: e.libFx.library.life_areas,
+      tier: e.libFx.tier,
+      chartFactLabel: e.libFx.chartFactLabel,
+      videoCount: e.cards.length,
+      ...(themeLabel ? { themeGroup: themeLabel } : {}),
+      ...(coverAccent ? { coverAccent } : {}),
+    };
+  });
+
+  const topicCards: KnowledgeSeekerTopicCard[] = catFiltered.map((e) => {
+    const scope = e.libFx.library.collection_scope || 'placement';
+    if (scope === 'astrology') {
+      const themeLabel = e.libFx.library.theme_group?.trim() || 'General Astrology';
+      const coverAccent = e.libFx.library.cover_accent?.trim() || '';
+      return {
+        slug: e.libFx.library.slug,
+        title: e.libFx.library.title,
+        subtitle: e.libFx.library.subtitle,
+        category: e.libFx.library.category,
+        categoryKey: slugifyPreviewThemeKey(themeLabel),
+        categoryLabel: themeLabel,
+        chartFactLabel: coverAccent || e.libFx.library.subtitle || themeLabel,
+        tier: e.libFx.tier,
+        videoCount: e.cards.length,
+        lifeAreas: e.libFx.library.life_areas,
+        collectionScope: 'astrology',
+        themeGroup: themeLabel,
+        coverAccent,
+      };
+    }
+    const group = resolvePreviewTopicCardGroup(e.libFx);
+    return {
+      slug: e.libFx.library.slug,
+      title: e.libFx.library.title,
+      subtitle: e.libFx.library.subtitle,
+      category: e.libFx.library.category,
+      categoryKey: group.categoryKey,
+      categoryLabel: group.categoryLabel,
+      chartFactLabel: e.libFx.chartFactLabel,
+      tier: e.libFx.tier,
+      videoCount: e.cards.length,
+      lifeAreas: e.libFx.library.life_areas,
+      collectionScope: 'placement',
+    };
+  });
 
   const topicFiltered = params.activeTopicSlug
     ? catFiltered.filter((e) => e.libFx.library.slug === params.activeTopicSlug)
     : catFiltered;
 
-  const librarySections: KnowledgeSeekerLibrarySection[] = topicFiltered.map((e) => ({
-    libraryId: e.libFx.library.id,
-    slug: e.libFx.library.slug,
-    title: e.libFx.library.title,
-    subtitle: e.libFx.library.subtitle,
-    category: e.libFx.library.category,
-    lifeAreas: e.libFx.library.life_areas,
-    tier: e.libFx.tier,
-    chartFactLabel: e.libFx.chartFactLabel,
-    totalVideos: e.cards.length,
-    videos: e.cards,
-  }));
+  const librarySections: KnowledgeSeekerLibrarySection[] = topicFiltered.map((e) => {
+    const scope = e.libFx.library.collection_scope || 'placement';
+    const themeLabel =
+      scope === 'astrology'
+        ? e.libFx.library.theme_group?.trim() || 'General Astrology'
+        : undefined;
+    const coverAccent =
+      scope === 'astrology' ? e.libFx.library.cover_accent?.trim() || '' : undefined;
+    const foundationalVideos =
+      params.activeTopicSlug && scope === 'placement'
+        ? resolvePreviewFoundationalVideos(e.libFx, new Set(e.cards.map((c) => c.id)))
+        : undefined;
+    return {
+      libraryId: e.libFx.library.id,
+      slug: e.libFx.library.slug,
+      title: e.libFx.library.title,
+      subtitle: e.libFx.library.subtitle,
+      category: e.libFx.library.category,
+      lifeAreas: e.libFx.library.life_areas,
+      tier: e.libFx.tier,
+      chartFactLabel: e.libFx.chartFactLabel,
+      searchKeywords: e.libFx.library.search_keywords,
+      totalVideos: e.cards.length,
+      videos: e.cards,
+      collectionScope: scope,
+      ...(themeLabel ? { themeGroup: themeLabel } : {}),
+      ...(coverAccent ? { coverAccent } : {}),
+      ...(foundationalVideos && foundationalVideos.length > 0 ? { foundationalVideos } : {}),
+    };
+  });
 
-  // Deterministic seed-aware ordering for Feed preview
+  // Deterministic seed-aware ordering for Feed preview, deduplicated by video.id
   const seedShift = params.seed
     .split('')
     .reduce((acc, ch) => (acc * 31 + ch.charCodeAt(0)) % 97, 7);
-  const feedVideos = topicFiltered
-    .flatMap((e) => e.cards)
-    .sort((a, b) => {
-      const scoreA = ((a.id.charCodeAt(a.id.length - 1) + seedShift) % 19) - (a.isRecommendedStart ? 0 : 3);
-      const scoreB = ((b.id.charCodeAt(b.id.length - 1) + seedShift) % 19) - (b.isRecommendedStart ? 0 : 3);
-      return scoreB - scoreA;
-    });
+  const dedupedFeedMap = new Map<string, KnowledgeSeekerVideoCard>();
+  for (const entry of topicFiltered) {
+    for (const card of entry.cards) {
+      if (!dedupedFeedMap.has(card.id)) {
+        dedupedFeedMap.set(card.id, card);
+      }
+    }
+  }
+  const feedVideos = Array.from(dedupedFeedMap.values()).sort((a, b) => {
+    const scoreA = ((a.id.charCodeAt(a.id.length - 1) + seedShift) % 19) - (a.isRecommendedStart ? 0 : 3);
+    const scoreB = ((b.id.charCodeAt(b.id.length - 1) + seedShift) % 19) - (b.isRecommendedStart ? 0 : 3);
+    return scoreB - scoreA;
+  });
 
   return {
     profile,
     tradition: 'vedic',
     publicationMode: 'broad',
-    lens: params.lens,
+    lens: normalizedLens,
     viewMode: params.viewMode,
     activeCategory: params.activeCategory,
     activeTopicSlug: params.activeTopicSlug,
     seed: params.seed,
     categories,
     topics,
+    topicCards,
     feedVideos,
     librarySections,
     totalFeedVideos: feedVideos.length,
@@ -10594,14 +11186,67 @@ export function buildPreviewDiscoverFeed(params: {
   };
 }
 
+function resolvePreviewFoundationalVideos(
+  targetLibFx: PreviewDiscoverLibraryFixture,
+  excludeVideoIds: Set<string>,
+  maxCount = 4
+): KnowledgeSeekerVideoCard[] {
+  const candidateSlugs = resolveSupportingFoundationSlugs(targetLibFx.library);
+  const seen = new Set<string>(excludeVideoIds);
+  const out: KnowledgeSeekerVideoCard[] = [];
+
+  for (const slug of candidateSlugs) {
+    if (slug === targetLibFx.library.slug) continue;
+    const foundLibFx = PREVIEW_DISCOVER_LIBRARIES.find((l) => l.library.slug === slug);
+    if (!foundLibFx || (foundLibFx.library.collection_scope || 'placement') === 'astrology') continue;
+    const matchingVids = PREVIEW_DISCOVER_VIDEOS.filter((v) => v.librarySlug === slug).sort(
+      (a, b) => a.editorialRank - b.editorialRank
+    );
+    for (const v of matchingVids) {
+      if (seen.has(v.id)) continue;
+      seen.add(v.id);
+      const card = toPreviewVideoCard(v, foundLibFx);
+      out.push({
+        ...card,
+        chartFactLabel: `Foundational context · ${foundLibFx.library.title}`,
+      });
+      if (out.length >= maxCount) return out;
+    }
+  }
+  return out;
+}
+
 export function buildPreviewDiscoverLibraryDetail(
   slug: string
 ): KnowledgeSeekerLibraryDetailResponse | null {
   const libFx = PREVIEW_DISCOVER_LIBRARIES.find((l) => l.library.slug === slug);
   if (!libFx) return null;
-  const videos = PREVIEW_DISCOVER_VIDEOS.filter((v) => v.librarySlug === slug)
-    .sort((a, b) => a.editorialRank - b.editorialRank)
-    .map((v) => toPreviewVideoCard(v, libFx));
+  const scope = libFx.library.collection_scope || 'placement';
+  const videos = PREVIEW_DISCOVER_VIDEOS.map((v) => ({
+    vid: v,
+    link: resolvePreviewVideoForLibrary(v, slug),
+  }))
+    .filter((x): x is { vid: PreviewDiscoverVideoFixture; link: { editorialRank: number; isRecommendedStart: boolean } } => Boolean(x.link))
+    .sort((a, b) => {
+      if (a.link.isRecommendedStart !== b.link.isRecommendedStart) {
+        return a.link.isRecommendedStart ? -1 : 1;
+      }
+      return a.link.editorialRank - b.link.editorialRank;
+    })
+    .map(({ vid, link }) => ({
+      ...toPreviewVideoCard(vid, libFx),
+      editorialRank: link.editorialRank,
+      isRecommendedStart: link.isRecommendedStart,
+    }));
+  const foundationalVideos =
+    scope === 'placement'
+      ? resolvePreviewFoundationalVideos(libFx, new Set(videos.map((v) => v.id)))
+      : [];
+  const themeLabel =
+    scope === 'astrology' ? libFx.library.theme_group?.trim() || 'General Astrology' : undefined;
+  const coverAccent =
+    scope === 'astrology' ? libFx.library.cover_accent?.trim() || '' : undefined;
+
   return {
     profile: previewProfileSummary(),
     publicationMode: 'broad',
@@ -10614,8 +11259,13 @@ export function buildPreviewDiscoverLibraryDetail(
       lifeAreas: libFx.library.life_areas,
       tier: libFx.tier,
       chartFactLabel: libFx.chartFactLabel,
+      searchKeywords: libFx.library.search_keywords,
       totalVideos: videos.length,
       videos,
+      collectionScope: scope,
+      ...(themeLabel ? { themeGroup: themeLabel } : {}),
+      ...(coverAccent ? { coverAccent } : {}),
+      ...(foundationalVideos.length > 0 ? { foundationalVideos } : {}),
     },
   };
 }

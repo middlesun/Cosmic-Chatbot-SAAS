@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict';
 import express from 'express';
 import request from 'supertest';
 import adminKnowledgeRouter from '../server/routes/adminKnowledge';
@@ -9,6 +10,18 @@ import {
 import {
   classifyVideoDeterministic,
 } from '../server/services/knowledgeClassifier';
+import { isKnownApiPath, MOUNTED_API_PREFIXES } from '../server/lib/apiRoutesManifest';
+import { normalizeKnowledgeDiscoveryLens } from '../lib/knowledgeTypes';
+import { compileBirthChartLocalDeterministicFallback } from '../server/services/chartCompiler';
+import { buildMasterAstrologicalTaxonomy } from '../server/services/knowledgeTaxonomy';
+import {
+  assembleDiscoveryView,
+  extractVedicChartFacts,
+  matchLibrariesToChartFacts,
+  type EligibleVideoLibraryLinkRow,
+  type EligibleVideoRow,
+} from '../server/services/knowledgeProfileMatcher';
+import { buildPreviewDiscoverFeed } from '../components/app/previewFixtures';
 
 async function runVerification() {
   console.log('[Verify] Starting Phase 4 Knowledge Library verification...');
@@ -129,6 +142,146 @@ async function runVerification() {
     throw new Error('Structured export CSV failed');
   }
   console.log('✅ CSV quoted-field import preview, apply, and export verified');
+
+  // 5. Phase 1 Videos Discovery Assertions: apiRoutesManifest, lenses, topicCards & previewFixtures
+  assert.ok(
+    MOUNTED_API_PREFIXES.includes('/api/knowledge'),
+    'apiRoutesManifest.ts MUST include /api/knowledge in MOUNTED_API_PREFIXES'
+  );
+  assert.equal(isKnownApiPath('/api/knowledge/feed'), true);
+  assert.equal(isKnownApiPath('/api/knowledge/context'), true);
+
+  assert.equal(normalizeKnowledgeDiscoveryLens('my_chart'), 'my_chart');
+  assert.equal(normalizeKnowledgeDiscoveryLens('life_areas'), 'life_areas');
+  assert.equal(normalizeKnowledgeDiscoveryLens('astrology'), 'astrology');
+  assert.equal(normalizeKnowledgeDiscoveryLens('learn'), 'astrology');
+  assert.equal(normalizeKnowledgeDiscoveryLens('cosmic'), 'astrology');
+  assert.equal(normalizeKnowledgeDiscoveryLens('unknown-value'), 'my_chart');
+
+  const compiled = compileBirthChartLocalDeterministicFallback({
+    name: 'Phase 1 Chart',
+    birthDate: '1992-08-14',
+    birthTime: '09:15:00',
+    birthCity: 'Mumbai',
+    birthCountry: 'India',
+    latitude: 19.076,
+    longitude: 72.8777,
+    timezoneOffset: 5.5,
+    mode: 'vedic',
+  });
+  const facts = extractVedicChartFacts(compiled.chartJson);
+  const taxonomyLibs = buildMasterAstrologicalTaxonomy().map((lib, idx) => ({
+    ...lib,
+    id: `p1-lib-${idx + 1}`,
+    created_at: '2026-11-01T00:00:00.000Z',
+    updated_at: '2026-11-01T00:00:00.000Z',
+  }));
+  const matched = matchLibrariesToChartFacts(taxonomyLibs, facts, 'vedic');
+
+  const sampleLibs = matched.filter((m) => m.tier === 1).slice(0, 4).map((m) => m.library);
+  assert.ok(sampleLibs.length >= 2, 'Expected Tier 1 placement libraries');
+  const vMap = new Map<string, EligibleVideoRow>();
+  const lMap = new Map<string, EligibleVideoLibraryLinkRow[]>();
+  sampleLibs.forEach((lib, idx) => {
+    const vidId = `p1-vid-${idx + 1}`;
+    vMap.set(vidId, {
+      id: vidId,
+      youtube_video_id: `ytPhase1_${idx + 1}`,
+      title: `Phase 1 Video ${idx + 1}`,
+      thumbnail_url: `https://i.ytimg.com/vi/ytPhase1_${idx + 1}/hqdefault.jpg`,
+      duration_sec: 720,
+      channel_id: `ch-${idx}`,
+      channel_title: `Channel ${idx}`,
+      published_at: '2026-11-01T00:00:00.000Z',
+      publication_status: 'approved',
+      classification_status: 'clear',
+      classification_evidence_json: {},
+      editorial_manual_lock: false,
+      created_at: '2026-11-01T00:00:00.000Z',
+      updated_at: '2026-11-01T00:00:00.000Z',
+    });
+    lMap.set(lib.id, [
+      {
+        video_id: vidId,
+        library_id: lib.id,
+        teaching_scope: 'direct',
+        assignment_source: 'deterministic',
+        is_locked_by_editor: false,
+        editorial_rank: 10,
+        is_recommended_start: true,
+        timestamps_json: [],
+      },
+    ]);
+  });
+
+  const myChartView = assembleDiscoveryView({
+    matchedLibraries: matched.filter((m) => sampleLibs.some((s) => s.id === m.library.id)),
+    allActiveLibraries: sampleLibs,
+    videosById: vMap,
+    linksByLibraryId: lMap,
+    watchLaterSet: new Set(),
+    favouriteSet: new Set(),
+    watchedSet: new Set(),
+    lens: 'my_chart',
+    activeCategory: 'all',
+    activeTopicSlug: null,
+    searchQuery: '',
+    seed: 'p1-seed',
+  });
+  assert.ok(
+    !myChartView.categories.some((c) => c.key === 'learn'),
+    'My Chart lens must keep technical categories without duplicating Learn Astrology tab'
+  );
+  assert.equal(myChartView.topicCards.length, sampleLibs.length);
+  assert.ok(
+    myChartView.topicCards.every((c) => c.videoCount === 1 && Boolean(c.chartFactLabel) && Boolean(c.categoryLabel)),
+    'Every topicCard must carry real videoCount, categoryLabel, and chartFactLabel'
+  );
+
+  const astroLibs: KnowledgeLibraryRecord[] = sampleLibs.map((s, idx) => ({
+    ...s,
+    id: `astro-${s.id}`,
+    slug: `astrology-${s.slug}`,
+    collection_scope: 'astrology',
+    theme_group: 'Foundations',
+    cover_accent: 'Core Study',
+    sort_order: (idx + 1) * 10,
+  }));
+  for (const aLib of astroLibs) {
+    const origLink = lMap.get(aLib.id.replace(/^astro-/, ''))?.[0];
+    if (origLink) {
+      lMap.set(aLib.id, [{ ...origLink, library_id: aLib.id }]);
+    }
+  }
+
+  const astroView = assembleDiscoveryView({
+    matchedLibraries: matched.filter((m) => sampleLibs.some((s) => s.id === m.library.id)),
+    allActiveLibraries: [...sampleLibs, ...astroLibs],
+    videosById: vMap,
+    linksByLibraryId: lMap,
+    watchLaterSet: new Set(),
+    favouriteSet: new Set(),
+    watchedSet: new Set(),
+    lens: 'astrology',
+    activeCategory: 'all',
+    activeTopicSlug: null,
+    searchQuery: '',
+    seed: 'p1-seed',
+  });
+  assert.equal(astroView.topicCards.length, astroLibs.length);
+  assert.ok(astroView.topicCards.every((c) => c.collectionScope === 'astrology'));
+
+  const previewGrid = buildPreviewDiscoverFeed({
+    lens: 'my_chart',
+    activeCategory: 'all',
+    activeTopicSlug: null,
+    viewMode: 'grid',
+    searchQuery: '',
+    seed: 'p1-preview',
+  });
+  assert.equal(previewGrid.viewMode, 'grid');
+  assert.ok(previewGrid.topicCards.length >= 7, 'Preview Grid mode must populate topic cards across chart categories');
+  console.log('✅ Phase 1 Videos navigation, route manifest, topicCards & preview grid verified');
 
   console.log('🎉 All Phase 4 Knowledge Library verification checks passed successfully!');
 }

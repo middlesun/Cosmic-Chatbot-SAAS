@@ -9,6 +9,8 @@ import {
   buildProfileSummary,
   extractVedicChartFacts,
   matchLibrariesToChartFacts,
+  normalizeCollectionScope,
+  resolveFoundationalVideosForLibrary,
   resolveProfileCompiledChart,
   type EligibleVideoLibraryLinkRow,
   type EligibleVideoRow,
@@ -27,7 +29,10 @@ import type {
   KnowledgeSeekerWatchResponse,
   KnowledgeUserCollectionType,
 } from '../../lib/knowledgeTypes';
-import { KNOWLEDGE_LIFE_AREA_LABELS } from '../../lib/knowledgeTypes';
+import {
+  KNOWLEDGE_LIFE_AREA_LABELS,
+  normalizeKnowledgeDiscoveryLens,
+} from '../../lib/knowledgeTypes';
 
 const router = Router();
 router.use(requireAuth);
@@ -36,7 +41,7 @@ const LIGHTWEIGHT_PROFILE_LIST_COLS =
   'id, user_id, name, short_name, is_default, is_activated, birth_date, birth_time, birth_city, birth_state, birth_country, latitude, longitude, timezone_offset, chart_json';
 
 const KNOWLEDGE_LIBRARY_COLS =
-  'id, slug, title, subtitle, category, tradition, life_areas, match_spec_json, aliases, search_keywords, parent_slug, sort_order, is_system_generated, is_active, editorial_notes, created_at, updated_at';
+  'id, slug, title, subtitle, category, tradition, collection_scope, theme_group, cover_accent, life_areas, match_spec_json, aliases, search_keywords, parent_slug, sort_order, is_system_generated, is_active, editorial_notes, created_at, updated_at';
 
 const ELIGIBLE_VIDEO_COLS =
   'id, youtube_video_id, title, thumbnail_url, duration_sec, channel_id, channel_title, published_at, publication_status, classification_status, editorial_manual_lock, created_at, updated_at';
@@ -256,10 +261,7 @@ router.get('/feed', async (req: AuthenticatedRequest, res) => {
       : null;
 
   const rawLens = String(req.query.lens || 'my_chart').trim();
-  const lens: KnowledgeDiscoveryLens =
-    rawLens === 'life_areas' || rawLens === 'learn' || rawLens === 'cosmic'
-      ? rawLens
-      : 'my_chart';
+  const lens: KnowledgeDiscoveryLens = normalizeKnowledgeDiscoveryLens(rawLens);
 
   const activeCategory = String(req.query.category || 'all').trim() || 'all';
   const activeTopicSlug =
@@ -269,7 +271,7 @@ router.get('/feed', async (req: AuthenticatedRequest, res) => {
 
   const rawViewMode = String(req.query.viewMode || '').trim();
   const viewMode: KnowledgeDiscoveryViewMode =
-    rawViewMode === 'feed' || rawViewMode === 'library'
+    rawViewMode === 'feed' || rawViewMode === 'library' || rawViewMode === 'grid'
       ? rawViewMode
       : activeCategory === 'all' && !activeTopicSlug
       ? 'feed'
@@ -333,6 +335,7 @@ router.get('/feed', async (req: AuthenticatedRequest, res) => {
       seed,
       categories: assembled.categories,
       topics: assembled.topics,
+      topicCards: assembled.topicCards,
       feedVideos: assembled.feedVideos,
       librarySections: assembled.librarySections,
       totalFeedVideos: assembled.totalFeedVideos,
@@ -391,30 +394,49 @@ router.get('/library/:slug', async (req: AuthenticatedRequest, res) => {
       ? buildProfileSummary(profileLookup.profile, facts)
       : null;
 
-    const matchedLibraries = matchLibrariesToChartFacts([targetLib], facts, 'vedic');
+    const isAstrologyCollection = normalizeCollectionScope(targetLib) === 'astrology';
+    const matchedLibraries = isAstrologyCollection
+      ? []
+      : matchLibrariesToChartFacts([targetLib], facts, 'vedic');
     const matched = matchedLibraries[0] || {
       library: targetLib,
       tier: 3 as const,
-      relevanceScore: 20,
-      chartFactLabel: null,
-      myChartCategories: ['learn' as const],
+      relevanceScore: isAstrologyCollection ? 50 : 20,
+      chartFactLabel: isAstrologyCollection
+        ? targetLib.cover_accent?.trim() || targetLib.theme_group?.trim() || 'Curated Astrology Collection'
+        : null,
+      myChartCategories: isAstrologyCollection ? [] : ['learn' as const],
     };
 
     const assembled = assembleDiscoveryView({
       matchedLibraries: [matched],
-      allActiveLibraries: [targetLib],
+      allActiveLibraries: catalog.libraries,
       videosById: catalog.videosById,
       linksByLibraryId: catalog.linksByLibraryId,
       watchLaterSet: collections.watchLaterSet,
       favouriteSet: collections.favouriteSet,
       watchedSet: collections.watchedSet,
-      lens: 'cosmic',
+      lens: isAstrologyCollection ? 'astrology' : 'my_chart',
       activeCategory: 'all',
       activeTopicSlug: targetLib.slug,
       searchQuery: '',
       seed: 'library-detail',
       limitPerLibrarySection: 200,
     });
+
+    const fallbackFoundational = !assembled.librarySections[0]
+      ? resolveFoundationalVideosForLibrary({
+          targetLibrary: targetLib,
+          allActiveLibraries: catalog.libraries,
+          videosById: catalog.videosById,
+          linksByLibraryId: catalog.linksByLibraryId,
+          watchLaterSet: collections.watchLaterSet,
+          favouriteSet: collections.favouriteSet,
+          watchedSet: collections.watchedSet,
+          excludeVideoIds: new Set<string>(),
+          maxCount: 5,
+        })
+      : [];
 
     const section = assembled.librarySections[0] || {
       libraryId: targetLib.id,
@@ -425,8 +447,17 @@ router.get('/library/:slug', async (req: AuthenticatedRequest, res) => {
       lifeAreas: targetLib.life_areas,
       tier: matched.tier,
       chartFactLabel: matched.chartFactLabel,
+      searchKeywords: targetLib.search_keywords,
       totalVideos: 0,
       videos: [],
+      collectionScope: normalizeCollectionScope(targetLib),
+      ...(isAstrologyCollection
+        ? {
+            themeGroup: targetLib.theme_group?.trim() || 'General Astrology',
+            coverAccent: targetLib.cover_accent?.trim() || '',
+          }
+        : {}),
+      ...(fallbackFoundational.length > 0 ? { foundationalVideos: fallbackFoundational } : {}),
     };
 
     res.json({
