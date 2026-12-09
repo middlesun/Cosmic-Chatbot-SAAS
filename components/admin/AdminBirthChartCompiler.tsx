@@ -14,6 +14,7 @@ import {
 import CustomSelect from '../app/CustomSelect';
 import type { ModelChoiceOption } from './PromptLibraryManager';
 import V2ChartEngineLaboratory from './V2ChartEngineLaboratory';
+import { DEFAULT_OPENROUTER_MODEL } from '../../lib/modelDefaults';
 
 export type AstrologyProviderOptionId =
   | 'freeastrologyapi'
@@ -78,7 +79,7 @@ const AdminBirthChartCompiler: React.FC<AdminBirthChartCompilerProps> = ({
   const [userPrompt, setUserPrompt] = useState('');
   const [defaultSystemPrompt, setDefaultSystemPrompt] = useState('');
   const [defaultUserPrompt, setDefaultUserPrompt] = useState('');
-  const [utilityModel, setUtilityModel] = useState('google/gemini-2.5-flash');
+  const [utilityModel, setUtilityModel] = useState<string>(DEFAULT_OPENROUTER_MODEL);
   const [runningPoc, setRunningPoc] = useState(false);
   const [pocError, setPocError] = useState<string | null>(null);
   const [pocReport, setPocReport] = useState<Record<string, unknown> | null>(null);

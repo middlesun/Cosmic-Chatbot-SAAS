@@ -15,6 +15,7 @@ import {
   streamConsultationResponse,
   type MessageSuggestions,
 } from '../services/geminiOrchestrator';
+import { OpenRouterHttpError } from '../services/openrouter';
 import { geocodeBirthLocation, isAstrologyApiConfigured } from '../services/astrologyApi';
 import {
   compileBirthChart,
@@ -2653,6 +2654,7 @@ router.post('/conversations/:id/messages', requireAuth, async (req: Authenticate
     clarifiedContextPatch,
     curatedStarter,
     deepAudit,
+    reuseUserMessageId,
     handoffContext: rawTurnHandoffContext,
     handoffFullContext: rawTurnHandoffFullContext,
   } = req.body || {};
@@ -3029,7 +3031,7 @@ router.post('/conversations/:id/messages', requireAuth, async (req: Authenticate
   } | null = null;
   let scopeMemoryContext: string | null = null;
 
-  const [{ data: historyRows }, parentQuote] = await Promise.all([
+  const [{ data: rawHistoryRows }, parentQuote] = await Promise.all([
     supabaseAdmin
       .from('messages')
       .select('id, role, content, excluded_from_context')
@@ -3045,6 +3047,27 @@ router.post('/conversations/:id/messages', requireAuth, async (req: Authenticate
           .then((r) => r.data)
       : Promise.resolve(null),
   ]);
+
+  const requestedReuseId =
+    typeof reuseUserMessageId === 'string' && reuseUserMessageId.trim()
+      ? reuseUserMessageId.trim()
+      : null;
+  const reusableUserIdx = requestedReuseId
+    ? (rawHistoryRows || []).findIndex(
+        (m) => m.id === requestedReuseId && m.role === 'user'
+      )
+    : -1;
+  const canReuseUserMessage =
+    reusableUserIdx >= 0 &&
+    !(rawHistoryRows || [])
+      .slice(reusableUserIdx + 1)
+      .some((m) => m.role === 'assistant');
+  const validReuseUserMessageId = canReuseUserMessage
+    ? rawHistoryRows![reusableUserIdx].id
+    : null;
+  const historyRows = validReuseUserMessageId
+    ? (rawHistoryRows || []).filter((m) => m.id !== validReuseUserMessageId)
+    : rawHistoryRows || [];
 
   if (activePillar === 'council' && conversation.profile_id) {
     const baseCols =
@@ -3712,23 +3735,50 @@ router.post('/conversations/:id/messages', requireAuth, async (req: Authenticate
   const persistedUserContent =
     contextTags.length > 0 ? `${contextTags.join(' ')}\n${promptText}` : promptText;
 
-  // Save User Message immediately (lightweight metadata tags only — never raw binary blobs)
+  // Save User Message immediately (or reuse failed trailing user message cleanly on Retry)
   const userWordCount = countWords(persistedUserContent);
-  const { data: userMessage, error: userInsertErr } = await supabaseAdmin
-    .from('messages')
-    .insert({
-      conversation_id: conversation.id,
-      parent_message_id: parentQuote?.id || null,
-      role: 'user',
-      content: persistedUserContent,
-      word_count: userWordCount,
-      expert_used: expertSlug,
-      mode_used: modeSlug,
-      output_format_used: outputSlug,
-      language_used: languageSlug,
-    })
-    .select(MESSAGE_SELECT_COLUMNS_BASE)
-    .single();
+  let userMessage: Record<string, unknown> | null = null;
+  let userInsertErr: unknown = null;
+
+  if (validReuseUserMessageId) {
+    const { data: reusedMsg, error: reuseErr } = await supabaseAdmin
+      .from('messages')
+      .update({
+        content: persistedUserContent,
+        word_count: userWordCount,
+        expert_used: expertSlug,
+        mode_used: modeSlug,
+        output_format_used: outputSlug,
+        language_used: languageSlug,
+      })
+      .eq('id', validReuseUserMessageId)
+      .eq('conversation_id', conversation.id)
+      .select(MESSAGE_SELECT_COLUMNS_BASE)
+      .single();
+    if (!reuseErr && reusedMsg) {
+      userMessage = reusedMsg as unknown as Record<string, unknown>;
+    }
+  }
+
+  if (!userMessage) {
+    const { data: insertedMsg, error: insertErr } = await supabaseAdmin
+      .from('messages')
+      .insert({
+        conversation_id: conversation.id,
+        parent_message_id: parentQuote?.id || null,
+        role: 'user',
+        content: persistedUserContent,
+        word_count: userWordCount,
+        expert_used: expertSlug,
+        mode_used: modeSlug,
+        output_format_used: outputSlug,
+        language_used: languageSlug,
+      })
+      .select(MESSAGE_SELECT_COLUMNS_BASE)
+      .single();
+    userMessage = (insertedMsg as unknown as Record<string, unknown>) || null;
+    userInsertErr = insertErr;
+  }
 
   if (userInsertErr || !userMessage) {
     res.status(500).json({ error: 'Failed to persist your message' });
@@ -5166,7 +5216,88 @@ router.post('/conversations/:id/messages', requireAuth, async (req: Authenticate
     }
   } catch (err) {
     req.off('close', handleDisconnect);
-    const message = err instanceof Error ? err.message : 'Consultation generation failed';
+    const rawMessage = err instanceof Error ? err.message : 'Consultation generation failed';
+    const loggedErrorDetail =
+      err instanceof OpenRouterHttpError
+        ? `${rawMessage}${err.model ? ` [model=${err.model}]` : ''}${err.rawDetail ? ` | ${err.rawDetail.slice(0, 400)}` : ''}`
+        : rawMessage;
+
+    const sanitizeErr = (
+      inputErr: unknown,
+      msgText: string
+    ): { message: string; code: string; retryable: boolean } => {
+      const status = inputErr instanceof OpenRouterHttpError ? inputErr.status : null;
+      const combined = `${msgText} ${
+        inputErr instanceof OpenRouterHttpError ? inputErr.rawDetail : ''
+      }`.toLowerCase();
+
+      if (
+        status === 404 ||
+        /openrouter.*404|no endpoints found|model.*not found|not a valid model/.test(combined)
+      ) {
+        return {
+          message:
+            "This guide's AI service is temporarily unavailable while updating. Please try again in a moment or switch guides.",
+          code: 'model_unavailable',
+          retryable: true,
+        };
+      }
+      if (
+        status === 429 ||
+        /429|rate limit|too many requests|overloaded|capacity/.test(combined)
+      ) {
+        return {
+          message:
+            'The consultation service is experiencing high demand right now. Please wait a few seconds and try again.',
+          code: 'rate_limited',
+          retryable: true,
+        };
+      }
+      if (
+        status === 401 ||
+        status === 403 ||
+        /openrouter_api_key|unauthorized|invalid.*api.*key|insufficient.*credit/.test(combined)
+      ) {
+        return {
+          message:
+            'The consultation service is temporarily unavailable due to a configuration issue. Please try again shortly.',
+          code: 'provider_auth',
+          retryable: false,
+        };
+      }
+      if (
+        status === 400 ||
+        status === 413 ||
+        /context_length|maximum context|prompt is too long/.test(combined)
+      ) {
+        return {
+          message:
+            'This conversation reached a temporary length limit. Please edit your prompt or start a fresh thread.',
+          code: 'context_limit',
+          retryable: false,
+        };
+      }
+      if (
+        /timeout|timed out|abort|fetch failed|econn|network|empty stream|socket/.test(combined) ||
+        (status !== null && status >= 500)
+      ) {
+        return {
+          message:
+            'Connection to the consultation service was interrupted. No credits were charged — please retry.',
+          code: 'upstream_interrupted',
+          retryable: true,
+        };
+      }
+      return {
+        message:
+          'Something interrupted this reply before it could finish. No credits were charged — please try again.',
+        code: 'consultation_failed',
+        retryable: true,
+      };
+    };
+
+    const sanitized = sanitizeErr(err, rawMessage);
+
     scheduleBackgroundTask(() =>
       recordChatbotPipelineLog({
         user_id: req.appUser!.id,
@@ -5193,10 +5324,16 @@ router.post('/conversations/:id/messages', requireAuth, async (req: Authenticate
             }
           : { pillar: activePillar },
         total_latency_ms: Date.now() - turnStartedAt,
-        error_message: message,
+        error_message: loggedErrorDetail,
       })
     );
-    sendEvent({ type: 'error', error: message });
+    sendEvent({
+      type: 'error',
+      error: sanitized.message,
+      code: sanitized.code,
+      retryable: sanitized.retryable,
+      failedUserMessageId: typeof userMessage?.id === 'string' ? userMessage.id : null,
+    });
     res.end();
   }
 });

@@ -38,6 +38,7 @@ import AdminPlatformHealth from './AdminPlatformHealth';
 import AdminAppsAnalytics from './AdminAppsAnalytics';
 import AdminCompanionsManager from './AdminCompanionsManager';
 import AdminBirthChartCompiler from './AdminBirthChartCompiler';
+import { DEFAULT_OPENROUTER_MODEL } from '../../lib/modelDefaults';
 
 type AdminSectionKey =
   | 'dash'
@@ -229,7 +230,7 @@ function resolveSectionFromPath(pathname: string): AdminSectionKey {
 
 const DEFAULT_FALLBACK_MODELS: ModelChoiceOption[] = [
   { value: '', label: 'Platform Default (from AI Settings)' },
-  { value: 'google/gemini-2.5-flash', label: 'Gemini 2.5 Flash', description: 'google/gemini-2.5-flash' },
+  { value: DEFAULT_OPENROUTER_MODEL, label: 'DeepSeek V4.1 Flash', description: DEFAULT_OPENROUTER_MODEL },
   { value: 'google/gemini-2.5-pro', label: 'Gemini 2.5 Pro', description: 'google/gemini-2.5-pro' },
   { value: 'anthropic/claude-sonnet-4', label: 'Claude Sonnet 4', description: 'anthropic/claude-sonnet-4' },
   { value: 'openai/gpt-4.1', label: 'GPT-4.1', description: 'openai/gpt-4.1' },
@@ -684,13 +685,13 @@ const AdminPanel: React.FC = () => {
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-[#5C5449]">Consultation model</span>
                           <span className="font-mono text-[#3D3830] truncate max-w-[190px]">
-                            {overview.aiRuntime?.consultationModel || 'google/gemini-2.5-flash'}
+                            {overview.aiRuntime?.consultationModel || DEFAULT_OPENROUTER_MODEL}
                           </span>
                         </div>
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-[#5C5449]">Utility model</span>
                           <span className="font-mono text-[#3D3830] truncate max-w-[190px]">
-                            {overview.aiRuntime?.utilityModel || 'google/gemini-2.5-flash'}
+                            {overview.aiRuntime?.utilityModel || DEFAULT_OPENROUTER_MODEL}
                           </span>
                         </div>
                       </div>

@@ -133,6 +133,7 @@ import {
   WESTERN_TIER1_REASONING_LAWS,
   GUIDE_SLUGS,
   getGuideCatalogMeta,
+  isRetiredOpenRouterModel,
   isValidGuideSlug,
   normalizeChatStyle,
   type GuideSlug,
@@ -1184,6 +1185,34 @@ router.patch('/prompts/:id', async (req: AuthenticatedRequest, res) => {
     ? { ...updateRes.data, category: overrides[updateRes.data.id] }
     : updateRes.data;
 
+  // Keep per_guide_chatbot_config[guideSlug].model_id synchronized with system_prompts.model_id
+  if (model_id !== undefined) {
+    const normalizedGuide = normalizeCouncilSlug(String(existing.slug || '').trim());
+    if (isValidGuideSlug(normalizedGuide)) {
+      try {
+        const currentGuideMap = await getPerGuideChatbotConfig();
+        const prevGuideEntry = currentGuideMap[normalizedGuide] || {};
+        const nextModelId =
+          typeof model_id === 'string' && model_id.trim() ? model_id.trim() : null;
+        if ((prevGuideEntry.model_id ?? null) !== nextModelId) {
+          await savePlatformSetting(
+            'per_guide_chatbot_config',
+            {
+              ...currentGuideMap,
+              [normalizedGuide]: {
+                ...prevGuideEntry,
+                model_id: nextModelId,
+              },
+            },
+            req.appUser?.id
+          );
+        }
+      } catch {
+        // Non-fatal sync
+      }
+    }
+  }
+
   invalidatePromptCache();
   res.json({ prompt: resolvedPrompt });
 });
@@ -2046,7 +2075,9 @@ router.post('/import-clients', async (req: AuthenticatedRequest, res) => {
 
 // 7. AI Settings (OpenRouter API Key Override, Models Registry, Token Limits, Jev & Pipeline Logs)
 router.get('/settings/ai', async (_req: AuthenticatedRequest, res) => {
+  invalidateAllPlatformCaches();
   const runtime = await getResolvedOpenRouterRuntime();
+  res.setHeader('Cache-Control', 'no-store');
   res.json({
     keySource: runtime.keySource,
     maskedKey: runtime.maskedKey,
@@ -2259,6 +2290,432 @@ router.post('/settings/ai/test', async (req: AuthenticatedRequest, res) => {
     model: typeof model === 'string' ? model : null,
   });
   res.json(result);
+});
+
+interface ModelOverrideAuditItem {
+  scope:
+    | 'stage'
+    | 'guide'
+    | 'system_prompt'
+    | 'prompt_recipe'
+    | 'companion'
+    | 'report'
+    | 'mini_app_default'
+    | 'mini_app';
+  key: string;
+  label: string;
+  category: string;
+  modelId: string;
+  isRetired: boolean;
+  isActive: boolean;
+  detail: string;
+}
+
+const STAGE_LABELS: Record<string, string> = {
+  framing: 'Stage: Framing & Depth Plan (O01–O04)',
+  investigation: 'Stage: Blind Investigation Lenses (O07)',
+  counter_analysis: 'Stage: Counter-Analysis (O09)',
+  refine: 'Stage: REFINE Adjudication (O10)',
+  response_synthesis: 'Stage: Expression & Synthesis',
+  memory_extraction: 'Stage: Memory Extraction (O11)',
+};
+
+async function collectModelOverrideAudit() {
+  invalidateAllPlatformCaches();
+  invalidatePromptCache();
+  invalidateCompanionsCache();
+  invalidateRecipesCache();
+
+  const supabaseAdmin = getSupabaseAdmin();
+  const [runtime, perGuideMap, miniAppsCfg, recipes] = await Promise.all([
+    getResolvedOpenRouterRuntime(),
+    getPerGuideChatbotConfig(),
+    getMiniAppsConfig(),
+    getPromptRecipes(),
+  ]);
+
+  const items: ModelOverrideAuditItem[] = [];
+
+  // 1. Orchestration stage model overrides
+  for (const [stageKey, modelId] of Object.entries(runtime.stageModelOverrides || {})) {
+    if (typeof modelId === 'string' && modelId.trim()) {
+      const clean = modelId.trim();
+      items.push({
+        scope: 'stage',
+        key: stageKey,
+        label: STAGE_LABELS[stageKey] || `Stage: ${stageKey}`,
+        category: 'Orchestration Stage',
+        modelId: clean,
+        isRetired: isRetiredOpenRouterModel(clean),
+        isActive: true,
+        detail: `Overrides ${
+          stageKey === 'framing' || stageKey === 'memory_extraction'
+            ? 'Utility Model'
+            : 'Consultation Model'
+        } for ${stageKey}`,
+      });
+    }
+  }
+
+  // 2. Per-guide chatbot config overrides
+  for (const [guideSlug, cfg] of Object.entries(perGuideMap || {})) {
+    if (cfg && typeof cfg.model_id === 'string' && cfg.model_id.trim()) {
+      const clean = cfg.model_id.trim();
+      const meta = isValidGuideSlug(guideSlug) ? getGuideCatalogMeta(guideSlug) : null;
+      items.push({
+        scope: 'guide',
+        key: guideSlug,
+        label: meta?.displayName || guideSlug,
+        category: 'Chatbot Guide Config',
+        modelId: clean,
+        isRetired: isRetiredOpenRouterModel(clean),
+        isActive: true,
+        detail: `per_guide_chatbot_config[${guideSlug}]`,
+      });
+    }
+  }
+
+  // 3. Mini-apps default & per-app overrides
+  if (typeof miniAppsCfg.default_model_id === 'string' && miniAppsCfg.default_model_id.trim()) {
+    const clean = miniAppsCfg.default_model_id.trim();
+    items.push({
+      scope: 'mini_app_default',
+      key: 'default_model_id',
+      label: 'Mini-Apps Default Model',
+      category: 'Mini-Apps',
+      modelId: clean,
+      isRetired: isRetiredOpenRouterModel(clean),
+      isActive: true,
+      detail: 'mini_apps_config.default_model_id',
+    });
+  }
+  for (const [appSlug, ov] of Object.entries(miniAppsCfg.overrides || {})) {
+    if (ov && typeof ov.model_id === 'string' && ov.model_id.trim()) {
+      const clean = ov.model_id.trim();
+      items.push({
+        scope: 'mini_app',
+        key: appSlug,
+        label: `Mini-App: ${appSlug}`,
+        category: 'Mini-Apps',
+        modelId: clean,
+        isRetired: isRetiredOpenRouterModel(clean),
+        isActive: ov.enabled !== false,
+        detail: `mini_apps_config.overrides[${appSlug}]`,
+      });
+    }
+  }
+
+  // 4. Prompt recipes
+  for (const recipe of recipes) {
+    if (typeof recipe.model_id === 'string' && recipe.model_id.trim()) {
+      const clean = recipe.model_id.trim();
+      items.push({
+        scope: 'prompt_recipe',
+        key: recipe.id,
+        label: recipe.name || recipe.slug,
+        category: 'Prompt Recipe',
+        modelId: clean,
+        isRetired: isRetiredOpenRouterModel(clean),
+        isActive: recipe.is_active !== false,
+        detail: `Target: ${recipe.target_type}${recipe.target_slug ? ` (${recipe.target_slug})` : ''}`,
+      });
+    }
+  }
+
+  // 5. DB tables: system_prompts, companions, report_catalog (lightweight column selects only)
+  if (supabaseAdmin) {
+    const [promptsRes, companionsRes, reportsRes] = await Promise.all([
+      supabaseAdmin
+        .from('system_prompts')
+        .select('id, slug, display_name, category, model_id, is_active')
+        .not('model_id', 'is', null),
+      supabaseAdmin
+        .from('companions')
+        .select('id, slug, name, model_id, is_active')
+        .not('model_id', 'is', null),
+      supabaseAdmin
+        .from('report_catalog')
+        .select('id, slug, name, model_id, is_active')
+        .not('model_id', 'is', null),
+    ]);
+
+    if (!promptsRes.error && Array.isArray(promptsRes.data)) {
+      for (const row of promptsRes.data) {
+        const clean = typeof row.model_id === 'string' ? row.model_id.trim() : '';
+        if (!clean) continue;
+        items.push({
+          scope: 'system_prompt',
+          key: String(row.id),
+          label: String(row.display_name || row.slug),
+          category: `Prompt (${row.category || 'system'})`,
+          modelId: clean,
+          isRetired: isRetiredOpenRouterModel(clean),
+          isActive: row.is_active !== false,
+          detail: `system_prompts[${row.slug}]`,
+        });
+      }
+    }
+
+    if (!companionsRes.error && Array.isArray(companionsRes.data)) {
+      for (const row of companionsRes.data) {
+        const clean = typeof row.model_id === 'string' ? row.model_id.trim() : '';
+        if (!clean) continue;
+        items.push({
+          scope: 'companion',
+          key: String(row.id),
+          label: String(row.name || row.slug),
+          category: 'Companion Persona',
+          modelId: clean,
+          isRetired: isRetiredOpenRouterModel(clean),
+          isActive: row.is_active !== false,
+          detail: `companions[${row.slug}]`,
+        });
+      }
+    }
+
+    if (!reportsRes.error && Array.isArray(reportsRes.data)) {
+      for (const row of reportsRes.data) {
+        const clean = typeof row.model_id === 'string' ? row.model_id.trim() : '';
+        if (!clean) continue;
+        items.push({
+          scope: 'report',
+          key: String(row.id),
+          label: String(row.name || row.slug),
+          category: 'Report Catalog',
+          modelId: clean,
+          isRetired: isRetiredOpenRouterModel(clean),
+          isActive: row.is_active !== false,
+          detail: `report_catalog[${row.slug}]`,
+        });
+      }
+    }
+  }
+
+  return {
+    consultationModel: runtime.consultationModel,
+    utilityModel: runtime.utilityModel,
+    consultationIsRetired: isRetiredOpenRouterModel(runtime.consultationModel),
+    utilityIsRetired: isRetiredOpenRouterModel(runtime.utilityModel),
+    totalOverrides: items.length,
+    retiredCount: items.filter((i) => i.isRetired).length,
+    overrides: items,
+  };
+}
+
+router.get('/settings/ai/overrides', async (_req: AuthenticatedRequest, res) => {
+  try {
+    const audit = await collectModelOverrideAudit();
+    res.setHeader('Cache-Control', 'no-store');
+    res.json(audit);
+  } catch (err) {
+    res.status(500).json({
+      error: err instanceof Error ? err.message : 'Unable to audit model overrides',
+    });
+  }
+});
+
+router.post('/settings/ai/overrides/reconcile', async (req: AuthenticatedRequest, res) => {
+  const supabaseAdmin = getSupabaseAdmin();
+  if (!req.appUser || !supabaseAdmin) {
+    res.status(503).json({ error: 'Backend unavailable' });
+    return;
+  }
+
+  const { action, targetModel, targets } = req.body || {};
+  if (action !== 'clear' && action !== 'replace') {
+    res.status(400).json({ error: 'Invalid action; expected "clear" or "replace".' });
+    return;
+  }
+
+  const cleanTargetModel =
+    action === 'replace' && typeof targetModel === 'string' ? targetModel.trim().slice(0, 120) : '';
+  if (action === 'replace' && !cleanTargetModel) {
+    res.status(400).json({ error: 'targetModel is required when action is "replace".' });
+    return;
+  }
+  const nextModelValue: string | null = action === 'clear' ? null : cleanTargetModel;
+
+  const targetList = Array.isArray(targets)
+    ? targets.filter(
+        (t): t is { scope: string; key: string } =>
+          Boolean(t && typeof t.scope === 'string' && typeof t.key === 'string' && t.key.trim())
+      )
+    : [];
+
+  if (targetList.length === 0) {
+    res.status(400).json({ error: 'Select at least one override target to reconcile.' });
+    return;
+  }
+
+  const stageKeys = new Set<string>();
+  const guideKeys = new Set<string>();
+  const systemPromptIds = new Set<string>();
+  const recipeIds = new Set<string>();
+  const companionIds = new Set<string>();
+  const reportIds = new Set<string>();
+  let updateMiniAppDefault = false;
+  const miniAppKeys = new Set<string>();
+
+  for (const t of targetList) {
+    const key = t.key.trim();
+    if (t.scope === 'stage') stageKeys.add(key);
+    else if (t.scope === 'guide') guideKeys.add(normalizeCouncilSlug(key));
+    else if (t.scope === 'system_prompt') systemPromptIds.add(key);
+    else if (t.scope === 'prompt_recipe') recipeIds.add(key);
+    else if (t.scope === 'companion') companionIds.add(key);
+    else if (t.scope === 'report') reportIds.add(key);
+    else if (t.scope === 'mini_app_default') updateMiniAppDefault = true;
+    else if (t.scope === 'mini_app') miniAppKeys.add(key);
+  }
+
+  let updatedCount = 0;
+
+  // 1. Update orchestration_stage_models inside ai_config
+  if (stageKeys.size > 0) {
+    const currentAi = await getAiSettings();
+    const curStage = { ...(currentAi.orchestration_stage_models || {}) } as Record<
+      string,
+      string | null
+    >;
+    let changed = false;
+    for (const sk of stageKeys) {
+      if (sk in curStage || ['framing', 'investigation', 'counter_analysis', 'refine', 'response_synthesis', 'memory_extraction'].includes(sk)) {
+        curStage[sk] = nextModelValue;
+        changed = true;
+        updatedCount += 1;
+      }
+    }
+    if (changed) {
+      await savePlatformSetting(
+        'ai_config',
+        { ...currentAi, orchestration_stage_models: curStage },
+        req.appUser.id
+      );
+    }
+  }
+
+  // 2. Update system_prompts & synchronize matching per_guide_chatbot_config
+  const guideSyncIds = new Map<string, string | null>();
+  if (systemPromptIds.size > 0) {
+    const ids = Array.from(systemPromptIds);
+    const { data: promptRows } = await supabaseAdmin
+      .from('system_prompts')
+      .select('id, slug')
+      .in('id', ids);
+    const { error: spErr } = await supabaseAdmin
+      .from('system_prompts')
+      .update({ model_id: nextModelValue, updated_at: new Date().toISOString() })
+      .in('id', ids);
+    if (!spErr && Array.isArray(promptRows)) {
+      updatedCount += promptRows.length;
+      for (const r of promptRows) {
+        const gSlug = normalizeCouncilSlug(String(r.slug || ''));
+        if (isValidGuideSlug(gSlug)) guideSyncIds.set(gSlug, nextModelValue);
+      }
+    }
+  }
+
+  // 3. Update per_guide_chatbot_config (+ keep system_prompts synced in reverse)
+  if (guideKeys.size > 0 || guideSyncIds.size > 0) {
+    const currentGuideMap = await getPerGuideChatbotConfig();
+    const nextGuideMap: PerGuideChatbotConfigMap = { ...currentGuideMap };
+    const reversePromptSlugs: string[] = [];
+
+    for (const gKey of guideKeys) {
+      if (isValidGuideSlug(gKey)) {
+        nextGuideMap[gKey] = { ...(nextGuideMap[gKey] || {}), model_id: nextModelValue };
+        updatedCount += 1;
+        reversePromptSlugs.push(gKey);
+      }
+    }
+    for (const [gSlug, val] of guideSyncIds.entries()) {
+      nextGuideMap[gSlug as GuideSlug] = {
+        ...(nextGuideMap[gSlug as GuideSlug] || {}),
+        model_id: val,
+      };
+    }
+
+    await savePlatformSetting('per_guide_chatbot_config', nextGuideMap, req.appUser.id);
+    if (reversePromptSlugs.length > 0) {
+      await supabaseAdmin
+        .from('system_prompts')
+        .update({ model_id: nextModelValue, updated_at: new Date().toISOString() })
+        .in('slug', reversePromptSlugs);
+    }
+  }
+
+  // 4. Update prompt_recipes
+  if (recipeIds.size > 0) {
+    const ids = Array.from(recipeIds);
+    const { error: recErr } = await supabaseAdmin
+      .from('prompt_recipes')
+      .update({ model_id: nextModelValue, updated_at: new Date().toISOString() })
+      .in('id', ids);
+    if (!recErr) {
+      updatedCount += ids.length;
+    }
+  }
+
+  // 5. Update companions
+  if (companionIds.size > 0) {
+    const ids = Array.from(companionIds);
+    const { error: compErr } = await supabaseAdmin
+      .from('companions')
+      .update({ model_id: nextModelValue, updated_at: new Date().toISOString() })
+      .in('id', ids);
+    if (!compErr) {
+      updatedCount += ids.length;
+    }
+  }
+
+  // 6. Update report_catalog
+  if (reportIds.size > 0) {
+    const ids = Array.from(reportIds);
+    const { error: repErr } = await supabaseAdmin
+      .from('report_catalog')
+      .update({ model_id: nextModelValue, updated_at: new Date().toISOString() })
+      .in('id', ids);
+    if (!repErr) {
+      updatedCount += ids.length;
+    }
+  }
+
+  // 7. Update mini_apps_config
+  if (updateMiniAppDefault || miniAppKeys.size > 0) {
+    const currentMini = await getMiniAppsConfig();
+    const nextOverrides = { ...(currentMini.overrides || {}) };
+    if (updateMiniAppDefault) {
+      updatedCount += 1;
+    }
+    for (const mKey of miniAppKeys) {
+      nextOverrides[mKey] = { ...(nextOverrides[mKey] || {}), model_id: nextModelValue };
+      updatedCount += 1;
+    }
+    await savePlatformSetting(
+      'mini_apps_config',
+      {
+        ...currentMini,
+        ...(updateMiniAppDefault ? { default_model_id: nextModelValue } : {}),
+        overrides: nextOverrides,
+      },
+      req.appUser.id
+    );
+    invalidateMiniAppsRegistryCache();
+    clearMiniAppsMemoryCache();
+  }
+
+  const [audit, runtime] = await Promise.all([
+    collectModelOverrideAudit(),
+    getResolvedOpenRouterRuntime(),
+  ]);
+
+  res.json({
+    ok: true,
+    updatedCount,
+    audit,
+    orchestration_stage_models: runtime.stageModelOverrides,
+    resolved_stage_models: runtime.stageModels,
+  });
 });
 
 // 8. Chatbot Control Deck Settings

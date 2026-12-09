@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import CustomSelect from '../app/CustomSelect';
 import RichMarkdownEditor from './RichMarkdownEditor';
+import { DEFAULT_OPENROUTER_MODEL } from '../../lib/modelDefaults';
 
 export interface SystemPromptRow {
   id: string;
@@ -63,8 +64,8 @@ interface PromptChainEditorProps {
 }
 
 const CURATED_OPENROUTER_MODELS = [
-  { value: '', label: 'Platform Default (.env)' },
-  { value: 'google/gemini-2.5-flash', label: 'google/gemini-2.5-flash' },
+  { value: '', label: 'Platform Default (from AI Settings)' },
+  { value: DEFAULT_OPENROUTER_MODEL, label: DEFAULT_OPENROUTER_MODEL },
   { value: 'google/gemini-2.5-pro', label: 'google/gemini-2.5-pro' },
   { value: 'anthropic/claude-sonnet-4', label: 'anthropic/claude-sonnet-4' },
   { value: 'anthropic/claude-3.5-sonnet', label: 'anthropic/claude-3.5-sonnet' },

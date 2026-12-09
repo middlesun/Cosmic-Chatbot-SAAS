@@ -101,6 +101,7 @@ import {
 import type { CompanionBondState } from './memoryArchivist';
 import {
   createOpenRouterCompletion,
+  getConsultationModel,
   getUtilityModel,
   isOpenRouterConfiguredAsync,
   safeExtractJson,
@@ -1419,7 +1420,6 @@ export function analyzeCompanionTurnContext(params: {
   } else if (esotericRelevance === 'explicit_invite') {
     conversationIntent = 'esoteric_reading';
   } else if (
-    params.companionChatMode === 'just_listen' ||
     emotionalWeight === 'distressed' ||
     /\b(vent|rant|so mad|furious|ugh|tired of|exhausted|annoyed|frustrated|rough day|hard day|need to get this off)\b/.test(
       currentLower
@@ -1433,7 +1433,6 @@ export function analyzeCompanionTurnContext(params: {
   ) {
     conversationIntent = 'decision_making';
   } else if (
-    params.companionChatMode === 'help_think' ||
     /\b(what do you think|perspective|make sense of|how do i handle|advice|help me think|your take|honest opinion|am i overreacting)\b/.test(
       currentLower
     )
@@ -2836,23 +2835,11 @@ HOW TO USE THESE SHARED NOTES:
 
   // ── LAYER 6: CURRENT CONVERSATION CONTROLS & RUNTIME CUES ─────────────────
   const layer6Parts: string[] = [];
-  if (params.companionChatMode === 'just_listen') {
+  if (capabilities.advisory_mode === 'listen_only') {
     const listenGuardrail =
       params.engineOverrides?.companion_listen_only_guardrail?.trim() ||
       DEFAULT_COMPANION_LISTEN_ONLY_GUARDRAIL;
-    layer6Parts.push(
-      `USER PACE CUE — "JUST LISTEN": The user explicitly asked for quiet, unhurried company right now.${
-        capabilities.advisory_mode !== 'listen_only' ? `\n\n${listenGuardrail}` : ''
-      }`
-    );
-  } else if (params.companionChatMode === 'help_think') {
-    layer6Parts.push(
-      `USER PACE CUE — "HELP ME THINK": The user explicitly signaled they want perspective and clear thinking. Help them untangle the situation using your character's honest observations, analytical clarity, or focused questions.`
-    );
-  } else {
-    layer6Parts.push(
-      `USER PACE CUE — "NATURAL" (DEFAULT): Exercise your own judgment in your authored character voice — hold quiet space when minimal presence fits best, or respond with direct analysis, candor, wit, or warmth as fits your character and the moment.`
-    );
+    layer6Parts.push(listenGuardrail);
   }
 
   layer6Parts.push(buildChatStyleInstruction(chatStyle));
@@ -3297,9 +3284,7 @@ export function buildOrchestrationPolicyFromCompanion(params: {
   const configuredDefaultDepth = v2?.analytical_execution?.default_depth ?? telemetry.defaultDepth;
   const supportsChartTools = params.hasChart && (hasVedic || hasWestern);
   const defaultDepthOverride: CompanionAnalyticalDepth | undefined =
-    !supportsChartTools ||
-    capabilities.advisory_mode === 'listen_only' ||
-    params.companionChatMode === 'just_listen'
+    !supportsChartTools || capabilities.advisory_mode === 'listen_only'
       ? 'D0'
       : configuredDefaultDepth;
 
@@ -4125,8 +4110,7 @@ export async function runCompanionSandboxTest(params: {
   const effectiveLanguage = sim?.languageSlug || params.languageSlug || 'English';
   const effectiveCallName =
     sim?.preferredCallName !== undefined ? sim.preferredCallName : params.preferredCallName || null;
-  const effectiveCue =
-    sim?.companionChatMode !== undefined ? sim.companionChatMode : params.companionChatMode || 'natural';
+  const effectiveCue = null;
   const effectiveStyleOverride =
     sim?.chatStyleOverride !== undefined ? sim.chatStyleOverride : params.chatStyleOverride || null;
 
@@ -4187,7 +4171,7 @@ export async function runCompanionSandboxTest(params: {
   const v2 = ensureCompanionV2Initialized(params.preset);
   const runtime = await getResolvedOpenRouterRuntime().catch(() => null);
   const modelUsed =
-    built.modelOverride || runtime?.consultationModel || 'google/gemini-2.5-flash';
+    built.modelOverride || runtime?.consultationModel || getConsultationModel();
   const openrouterConfigured = await isOpenRouterConfiguredAsync().catch(() => false);
 
   const manifestWithFull: CompanionAssemblyManifest = {

@@ -16,8 +16,10 @@ import {
   Layers,
   Lightbulb,
   Loader2,
+  Pencil,
   Plus,
   Reply,
+  RotateCcw,
   Sparkles,
   Star,
   Trash2,
@@ -69,6 +71,17 @@ export interface InlineChartCreationState {
   name: string;
   draft: PendingBirthProfileDraft;
   errorMessage?: string;
+}
+
+export interface FailedTurnState {
+  userMessageId: string | null;
+  conversationId: string;
+  promptText: string;
+  technicalDirective?: string | null;
+  errorMessage: string;
+  code?: string;
+  retryable: boolean;
+  wasCreatedConv?: boolean;
 }
 
 interface MessageThreadProps {
@@ -161,6 +174,10 @@ interface MessageThreadProps {
   ) => void;
   isAdmin?: boolean;
   onInspectMessage?: (message: ChatMessageRecord) => void;
+  failedTurn?: FailedTurnState | null;
+  onRetryFailedTurn?: () => void;
+  onEditFailedTurn?: () => void;
+  onDismissFailedTurn?: () => void;
 }
 
 const TIMING_BAR_TOKEN_RE = /\[\[?TIMING_BAR\s*:\s*([a-z0-9_]+)\s*\]?\]/gi;
@@ -703,6 +720,10 @@ const MessageThread: React.FC<MessageThreadProps> = ({
   onInspectEntityCitation,
   isAdmin = false,
   onInspectMessage,
+  failedTurn = null,
+  onRetryFailedTurn,
+  onEditFailedTurn,
+  onDismissFailedTurn,
 }) => {
   const normalizedExpertSlug = normalizeCouncilSlug(expertSlug);
   const isWesternSystem =
@@ -2687,6 +2708,61 @@ const MessageThread: React.FC<MessageThreadProps> = ({
               />
             </article>
           )}
+
+          {/* Calm Inline Failed-Turn Recovery */}
+          {failedTurn &&
+            !isStreaming &&
+            !inlineChartCreation &&
+            (!conversation || failedTurn.conversationId === conversation.id) && (
+              <article
+                role="alert"
+                className="animate-cc-message-in rounded-2xl border border-[#7A3E36]/22 bg-[#FDFBF7] px-4 py-3.5 sm:px-5 sm:py-4 shadow-[0_1px_2px_rgba(61,56,48,0.03)] space-y-2.5"
+              >
+                <div className="space-y-1">
+                  <p className="text-xs font-semibold text-[#7A3E36]">
+                    Reply could not be completed
+                  </p>
+                  <p className="text-xs sm:text-[13px] leading-relaxed text-[#5C5449]">
+                    {failedTurn.errorMessage}
+                  </p>
+                  <p className="text-[11px] text-[#8B8275]">
+                    No credits were charged for this attempt.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                  {failedTurn.retryable !== false && onRetryFailedTurn && (
+                    <button
+                      type="button"
+                      onClick={onRetryFailedTurn}
+                      className="min-h-[38px] inline-flex items-center gap-1.5 rounded-full bg-[#4A453D] px-4 py-1.5 text-xs font-medium text-[#FAF7F2] hover:bg-[#38342E] transition-colors cursor-pointer"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5 shrink-0" />
+                      <span>Retry</span>
+                    </button>
+                  )}
+                  {onEditFailedTurn && (
+                    <button
+                      type="button"
+                      onClick={onEditFailedTurn}
+                      className="min-h-[38px] inline-flex items-center gap-1.5 rounded-full border border-[#3D3830]/18 bg-[#FAF7F2] px-3.5 py-1.5 text-xs font-medium text-[#3D3830] hover:bg-[#F1ECE3] transition-colors cursor-pointer"
+                    >
+                      <Pencil className="h-3.5 w-3.5 shrink-0" />
+                      <span>Edit prompt</span>
+                    </button>
+                  )}
+                  {onDismissFailedTurn && (
+                    <button
+                      type="button"
+                      onClick={onDismissFailedTurn}
+                      className="min-h-[38px] inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium text-[#8B8275] hover:text-[#7A3E36] hover:bg-[#7A3E36]/8 transition-colors cursor-pointer"
+                    >
+                      <Trash2 className="h-3.5 w-3.5 shrink-0" />
+                      <span>Remove</span>
+                    </button>
+                  )}
+                </div>
+              </article>
+            )}
 
           {/* Live Streaming Response */}
           {isStreaming && (

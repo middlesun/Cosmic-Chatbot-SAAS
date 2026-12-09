@@ -354,7 +354,7 @@ export const ALL_DEFAULT_PROMPTS: DefaultPromptSeed[] = [
   ...WESTERN_PRIORITY_RULES_SEED,
 ];
 
-const PROMPT_CACHE_TTL_MS = 5 * 60 * 1000;
+const PROMPT_CACHE_TTL_MS = 60 * 1000;
 
 interface CachedPromptBodyEntry {
   body: string;

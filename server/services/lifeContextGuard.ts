@@ -1115,7 +1115,7 @@ export function detectContextTrapMismatch(
     };
   }
 
-  // 3. Missing Marital Status on marriage-timing / love vs arranged / delay questions
+  // 3. Missing Marital Status on marriage-timing / love vs arranged / delay questions -> non-blocking guidance note
   if (
     !ctx.relationship_status &&
     !hasMarriedAnchor &&
@@ -1123,95 +1123,28 @@ export function detectContextTrapMismatch(
     !EXPLICIT_STATUS_IN_PROMPT_RE.test(prompt) &&
     ['MAR_01', 'MAR_02', 'MAR_04', 'MAR_08', 'MAR_09', 'MAR_12'].includes(playbook)
   ) {
-    const cleanQ = prompt || 'What does my chart show about marriage?';
     return {
       triggered: true,
       trapId: 'MISSING_MARRIAGE_STATUS',
-      requiresClarificationPause: true,
-      clarification: {
-        kind: 'missing_context',
-        trapId: 'MISSING_MARRIAGE_STATUS',
-        originalQuestion: prompt,
-        message:
-          'To anchor this reading in your real-life situation, what is your relationship status right now?',
-        chips: [
-          {
-            id: 'status_single',
-            label: 'Single',
-            contextPatch: { relationship_status: 'single' },
-            playbookId: playbook,
-            clarifiedQuestion: cleanQ,
-          },
-          {
-            id: 'status_dating',
-            label: 'In a relationship',
-            contextPatch: { relationship_status: 'dating_committed' },
-            playbookId: playbook,
-            clarifiedQuestion: cleanQ,
-          },
-          {
-            id: 'status_married',
-            label: 'Married',
-            contextPatch: { relationship_status: 'married_no_children' },
-            playbookId: playbook === 'MAR_02' ? 'MAR_03' : playbook,
-            clarifiedQuestion:
-              playbook === 'MAR_02'
-                ? 'I am already married — please verify my marriage timing on the chart and share how my current marriage evolves next.'
-                : cleanQ,
-          },
-          {
-            id: 'status_divorced',
-            label: 'Divorced / Separated',
-            contextPatch: { relationship_status: 'divorced_separated' },
-            playbookId: playbook === 'MAR_02' ? 'MAR_29' : playbook,
-            clarifiedQuestion: cleanQ,
-          },
-        ],
-      },
+      requiresClarificationPause: false,
+      promptNote:
+        "User's current relationship status is not set in their profile — address relationship commitment potential, timing windows, and ongoing partnership dynamics neutrally without assuming whether they are single, dating, or already married.",
     };
   }
 
-  // 4. Missing Career Mode on career trajectory / switch / promotion questions
+  // 4. Missing Career Mode on career trajectory / switch / promotion questions -> non-blocking guidance note
   if (
     !ctx.career_mode &&
     !EXPLICIT_CAREER_MODE_IN_PROMPT_RE.test(prompt) &&
     ['CAR_01', 'CAR_02', 'CAR_03', 'CAR_04', 'CAR_05', 'CAR_09', 'WLT_06'].includes(playbook) &&
     (!isFollowUp || playbook === 'CAR_01' || playbook === 'CAR_04')
   ) {
-    const cleanQ = prompt || 'How will my career unfold?';
     return {
       triggered: true,
       trapId: 'MISSING_CAREER_MODE',
-      requiresClarificationPause: true,
-      clarification: {
-        kind: 'missing_context',
-        trapId: 'MISSING_CAREER_MODE',
-        message:
-          'To give you an honest read on your career direction and timing, which best describes your current work setup?',
-        chips: [
-          {
-            id: 'career_salaried',
-            label: 'Salaried Job',
-            contextPatch: { career_mode: 'job_salaried' },
-            playbookId: playbook,
-            clarifiedQuestion: cleanQ,
-          },
-          {
-            id: 'career_business',
-            label: 'Own Business / Freelance',
-            contextPatch: { career_mode: 'business_owner' },
-            playbookId: playbook,
-            clarifiedQuestion: cleanQ,
-          },
-          {
-            id: 'career_switching_student',
-            label: 'Switching / Student',
-            contextPatch: { career_mode: 'career_break_pivot' },
-            playbookId: playbook,
-            clarifiedQuestion: cleanQ,
-          },
-        ],
-      },
+      requiresClarificationPause: false,
+      promptNote:
+        "User's current career mode (salaried role, business/freelance, or career transition) is not set in their profile — address both structured employment (6H/10H) and independent/entrepreneurial paths (7H/3H/11H) cleanly without assuming which applies.",
     };
   }
 

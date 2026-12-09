@@ -534,7 +534,7 @@ function matchPlaybookHeuristic(
   let intent: VedicIntentArchetype = 'CONVERSATIONAL';
   let requiresSynastry = false;
 
-  if (/\b(?:compare|synastry|kundli\s*milan|ashtakoot|compatibility\s+with|are\s+we\s+compatible|compatible\s+for|partner'?s?\s+chart)\b/i.test(q)) {
+  if (/\b(?:compare|synastry|kundli\s*milan|ashtakoot|compatibility\s+with|are\s+we\s+(?:a\s+good\s+)?(?:compatible|match)|compatible\s+for|match\s+between|our\s+(?:charts?|compatibility|synastry)|his\s+chart|her\s+chart|partner'?s?\s+chart)\b/i.test(q)) {
     playbookId = 'MAR_21';
     intent = 'HARD_DECISION';
     requiresSynastry = true;
@@ -640,10 +640,23 @@ function heuristicRuleGuardResult(
   };
 }
 
+const PURE_GREETING_OR_FILLER_RE =
+  /^(?:hi+|hello+|hey+|namaste|greetings|yo+|sup|good\s+(?:morning|afternoon|evening)|ok(?:ay)?|yes|no|yep|nope|thanks|thank\s+you|test|testing|please|help|start|menu|options|[?.!\s]+)$/i;
+
+function isUnidentifiableOrGreetingOnlyPrompt(
+  prompt: string,
+  modeSlug?: string | null
+): boolean {
+  const trimmed = (prompt || '').trim();
+  if (!trimmed) return true;
+  if (modeSlug && modeSlug !== 'general') return false;
+  return PURE_GREETING_OR_FILLER_RE.test(trimmed);
+}
+
 /**
- * 0ms Local Fast-Path for curated prompts (Question Generator, Follow-up clicks)
- * and unmistakable single-domain Vedic queries. Leaves multi-domain, nuanced, or
- * vague free-text queries to Jev / OpenRouter.
+ * 0ms Local Fast-Path for curated starters and genuine consultation queries
+ * (single-domain, multi-domain, long-form, or open-ended synthesis). Only bare
+ * greetings/fillers without a topic or question defer to clarification/routing.
  */
 function tryDeterministicStage1FastPath(
   input: IntentClassificationInput,
@@ -652,27 +665,11 @@ function tryDeterministicStage1FastPath(
   const trimmed = (input.userPrompt || '').trim();
   if (!trimmed) return null;
 
-  // Never fast-path long or multi-question essays unless the user clicked a curated starter
-  if (!input.isCuratedStarter && trimmed.length > 220) {
-    return null;
-  }
-
-  // Keep vague ultra-short free-text inputs routed through Jev so clarification stays smart
-  if (!input.isCuratedStarter && trimmed.length < 14) {
-    return null;
-  }
-
-  const match = matchPlaybookHeuristic(
-    trimmed,
-    input.modeSlug,
-    input.hasTechnicalDirective
-  );
-
-  // Ambiguous or cross-domain prompts should always go through Jev / OpenRouter arbitration
-  if (match.playbookId === 'OPEN_ENDED_SYNTHESIS') {
-    return null;
-  }
-  if (!input.isCuratedStarter && match.domainBucketCount > 1) {
+  if (
+    !input.isCuratedStarter &&
+    !input.isFollowUpTurn &&
+    isUnidentifiableOrGreetingOnlyPrompt(trimmed, input.modeSlug)
+  ) {
     return null;
   }
 
@@ -1042,22 +1039,26 @@ export async function evaluateStage1Routing(
     };
   }
 
-  // 5. Low-confidence or ambiguous intent pause (strictly minimal & non-overbearing)
+  // 5. Genuinely empty / greeting-only ambiguity pause (never block substantive, multi-domain, or open-ended queries)
+  const heuristicSignal = matchPlaybookHeuristic(
+    prompt,
+    options.modeSlug,
+    Boolean(options.technicalDirective)
+  );
+  const isGreetingOrUnidentifiable = isUnidentifiableOrGreetingOnlyPrompt(
+    prompt,
+    options.modeSlug
+  );
   const clarifyProb =
     routerResult.needs_clarification_prob ?? (routerResult.needs_clarification ? 0.82 : 0.1);
-  const hasRichLifeContext = Boolean(
-    (options.lifeContext?.core_stress_areas && options.lifeContext.core_stress_areas.length > 0) ||
-      (options.lifeContext?.relationship_status && options.lifeContext?.career_mode)
-  );
-  const allowAmbiguityPause =
-    options.isFollowUpTurn
-      ? prompt.length < 5
-      : !hasRichLifeContext || prompt.length < 12;
   const shouldPauseForAmbiguity =
     !bypassClarify &&
     options.hasPrimaryProfile &&
-    allowAmbiguityPause &&
-    (clarifyProb >= 0.72 || routerResult.playbook_confidence < 0.5);
+    !options.isCuratedStarter &&
+    !options.isFollowUpTurn &&
+    playbook.id === 'OPEN_ENDED_SYNTHESIS' &&
+    heuristicSignal.domainBucketCount === 0 &&
+    (isGreetingOrUnidentifiable || clarifyProb >= 0.85);
 
   if (shouldPauseForAmbiguity) {
     const clarification = buildAmbiguousIntentClarification(playbook, tradition);

@@ -13,7 +13,7 @@ import CompanionAvatar from '../../app/CompanionAvatar';
 import CustomSelect from '../../app/CustomSelect';
 import ConsultationInspectorView from '../ConsultationInspectorView';
 import { type ConsultationInspectorTrace } from '../../../lib/consultationInspectorTypes';
-import { CHAT_STYLE_OPTIONS, type ChatStyle, type CompanionChatCue } from '../../app/chatTypes';
+import { CHAT_STYLE_OPTIONS, type ChatStyle } from '../../app/chatTypes';
 import {
   type AdminCompanionRecord,
   type AdminCompanionRosterSummary,
@@ -250,7 +250,7 @@ const COUNCIL_STUDIO_OPTIONS: Array<{
   },
 ];
 
-const SCENARIO_PRESETS: Array<{ label: string; prompt: string; cue?: CompanionChatCue }> = [
+const SCENARIO_PRESETS: Array<{ label: string; prompt: string }> = [
   {
     label: 'Exhausted workday',
     prompt: "I'm honestly completely exhausted after back-to-back meetings all day.",
@@ -270,7 +270,6 @@ const SCENARIO_PRESETS: Array<{ label: string; prompt: string; cue?: CompanionCh
   {
     label: 'Just listen / vent',
     prompt: "Don't try to fix anything yet, I just feel overwhelmed and need to get this off my chest.",
-    cue: 'just_listen',
   },
   {
     label: 'Good news!',
@@ -336,7 +335,6 @@ const CompanionTestingStudio: React.FC<CompanionTestingStudioProps> = ({
   const [bondMemory, setBondMemory] = useState<string>('');
 
   // Runtime Controls
-  const [paceCue, setPaceCue] = useState<CompanionChatCue>('natural');
   const [chatStyleOverride, setChatStyleOverride] = useState<string>('default');
   const [languageSlug, setLanguageSlug] = useState<string>('English');
   const [timePreset, setTimePreset] = useState<string>('evening');
@@ -466,7 +464,6 @@ const CompanionTestingStudio: React.FC<CompanionTestingStudioProps> = ({
             hasBirthChart,
             sampleChartKey,
             preferredCallName: preferredCallName.trim() || null,
-            companionChatMode: paceCue,
             chatStyleOverride: chatStyleOverride === 'default' ? null : chatStyleOverride,
             languageSlug,
             clientLocalHour: localHourValue,
@@ -941,30 +938,8 @@ const CompanionTestingStudio: React.FC<CompanionTestingStudioProps> = ({
         {/* Turn Controls */}
         <div className="space-y-3 pt-3 border-t border-[#3D3830]/10">
           <span className="block text-[11px] font-medium text-[#5C5449]">
-            Turn Pace, Style &amp; Environment
+            Turn Style &amp; Environment
           </span>
-          <div className="grid grid-cols-3 gap-1.5">
-            {(
-              [
-                { key: 'natural', label: 'Natural' },
-                { key: 'just_listen', label: 'Just Listen' },
-                { key: 'help_think', label: 'Help Think' },
-              ] as const
-            ).map((cue) => (
-              <button
-                key={cue.key}
-                type="button"
-                onClick={() => setPaceCue(cue.key)}
-                className={`rounded-xl px-2 py-1.5 text-xs font-medium border transition-colors cursor-pointer whitespace-nowrap ${
-                  paceCue === cue.key
-                    ? 'border-[#4A453D] bg-[#4A453D] text-[#FAF7F2]'
-                    : 'border-[#3D3830]/12 bg-[#FAF7F2] text-[#5C5449] hover:text-[#3D3830]'
-                }`}
-              >
-                {cue.label}
-              </button>
-            ))}
-          </div>
 
           <div className="grid grid-cols-3 gap-2">
             <div>
@@ -1075,7 +1050,6 @@ const CompanionTestingStudio: React.FC<CompanionTestingStudioProps> = ({
                 key={sc.label}
                 type="button"
                 onClick={() => {
-                  if (sc.cue) setPaceCue(sc.cue);
                   setPromptInput(sc.prompt);
                 }}
                 className="rounded-lg border border-[#3D3830]/12 bg-[#FDFBF7] px-2.5 py-1 text-[11px] font-medium text-[#5C5449] hover:text-[#3D3830] hover:border-[#3D3830]/25 transition-colors cursor-pointer"

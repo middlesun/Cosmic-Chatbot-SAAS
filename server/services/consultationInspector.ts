@@ -983,7 +983,16 @@ export function buildLightPathInspectorTrace(
       ? 'learn_astrology'
       : params.tradition === 'clarity'
       ? 'clarity'
-      : 'astrology_intake';
+      : params.executionMode.startsWith('stage1_') ||
+        params.executionMode === 'preflight_extraction_guard'
+      ? 'stage1_gate'
+      : params.executionMode === 'report_followup_direct'
+      ? 'report_followup'
+      : params.executionMode.startsWith('studio_')
+      ? 'studio_preview'
+      : params.executionMode === 'council_intake_or_fallback'
+      ? 'astrology_intake'
+      : 'astrology_direct';
 
   const profilePii = buildProfilePiiContextFromRecord({
     profile: params.profile,

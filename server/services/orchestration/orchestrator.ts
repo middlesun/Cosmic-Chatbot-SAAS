@@ -139,7 +139,7 @@ export async function executeO01O12Orchestration(
     referenceDateIso,
     technicalDirective: input.technicalDirective,
     historyMessages: input.historyMessages,
-    isListenOnly: input.companionChatMode === 'just_listen',
+    isListenOnly: false,
     hasAttachments,
     framingModel: input.stageModels.framing,
     taskFrameOverridePrompt: input.engineOverrides?.companion_analysis_task_frame_prompt,

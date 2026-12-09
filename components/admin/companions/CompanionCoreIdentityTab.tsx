@@ -541,39 +541,6 @@ const CompanionCoreIdentityTab: React.FC<CompanionCoreIdentityTabProps> = ({
         <div className="flex items-center justify-between gap-4 py-3">
           <div>
             <p className="text-xs font-semibold text-[#3D3830]">
-              Supports &ldquo;Just listen | Help me think&rdquo; Pace Cue
-            </p>
-            <p className="text-[11px] text-[#8B8275] mt-0.5">
-              Shows the optional header toggle so members can signal they strictly want company with zero advice.
-            </p>
-          </div>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={draft.supports_listening_cue}
-            aria-label="Supports listening cue"
-            onClick={() =>
-              setDraft((prev) =>
-                prev
-                  ? { ...prev, supports_listening_cue: !prev.supports_listening_cue }
-                  : prev
-              )
-            }
-            className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full p-0.5 transition-colors cursor-pointer ${
-              draft.supports_listening_cue ? 'bg-[#4A453D]' : 'bg-[#D6CEC0]'
-            }`}
-          >
-            <span
-              className={`h-5 w-5 rounded-full bg-[#FDFBF7] shadow-xs transition-transform ${
-                draft.supports_listening_cue ? 'translate-x-5' : 'translate-x-0'
-              }`}
-            />
-          </button>
-        </div>
-
-        <div className="flex items-center justify-between gap-4 py-3">
-          <div>
-            <p className="text-xs font-semibold text-[#3D3830]">
               Follow-up Conversation Suggestions
             </p>
             <p className="text-[11px] text-[#8B8275] mt-0.5">

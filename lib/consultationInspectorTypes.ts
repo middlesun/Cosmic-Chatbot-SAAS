@@ -254,7 +254,16 @@ export interface ConsultationInspectorTrace {
     mavStopped: boolean | null;
     mavStoppedReason: string | null;
     deterministicArtifacts?: {
-      kind: 'tarot' | 'numerology' | 'learn_astrology' | 'clarity' | 'astrology_intake';
+      kind:
+        | 'tarot'
+        | 'numerology'
+        | 'learn_astrology'
+        | 'clarity'
+        | 'astrology_intake'
+        | 'stage1_gate'
+        | 'report_followup'
+        | 'studio_preview'
+        | 'astrology_direct';
       tarotSpread?: {
         spreadType?: string;
         cards: Array<{ name: string; position: string; reversed?: boolean }>;

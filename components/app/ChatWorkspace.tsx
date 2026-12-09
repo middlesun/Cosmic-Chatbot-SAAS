@@ -23,7 +23,10 @@ import { useAuth, type AstrologyMode } from './AuthContext';
 import { useAppShell } from './AppLayout';
 import AstrologyModeToggle from './AstrologyModeToggle';
 import ChatSidebar from './ChatSidebar';
-import MessageThread, { type InlineChartCreationState } from './MessageThread';
+import MessageThread, {
+  type FailedTurnState,
+  type InlineChartCreationState,
+} from './MessageThread';
 import ChatComposer from './ChatComposer';
 import CompanionSetupView from './CompanionSetupView';
 import CompanionAvatar from './CompanionAvatar';
@@ -440,6 +443,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
   const [streamingTarotSpread, setStreamingTarotSpread] = useState<DrawnTarotSpread | null>(null);
   const [freshTarotMsgIds, setFreshTarotMsgIds] = useState<Set<string>>(() => new Set());
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
+  const [failedTurn, setFailedTurn] = useState<FailedTurnState | null>(null);
 
   // Phase 2: Multi-Thread Tabs (Closable; at least 1 tab stays open)
   const [tabs, setTabs] = useState<ActiveChatTab[]>(() => loadInitialTabs(isPreviewMode));
@@ -1133,6 +1137,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
 
       setActiveTabId(nextTab.tabId);
       setErrorBanner(null);
+      setFailedTurn(null);
       setInChatQuery('');
       setActiveMatchIdx(0);
       setReplyTarget(null);
@@ -2823,45 +2828,6 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
     );
   };
 
-  const handleToggleCompanionChatMode = async (nextCue: CompanionChatCue) => {
-    if (!activeConversation) return;
-    if ((activeConversation.companion_chat_mode || 'natural') === nextCue) return;
-
-    const targetId = activeConversation.id;
-    setActiveConversation((prev) =>
-      prev && prev.id === targetId ? { ...prev, companion_chat_mode: nextCue } : prev
-    );
-    setConversations((prev) =>
-      prev.map((c) => (c.id === targetId ? { ...c, companion_chat_mode: nextCue } : c))
-    );
-    const existingMeta = readLocalConvMetaMap()[targetId];
-    if (existingMeta) {
-      saveLocalConvMeta(targetId, { ...existingMeta, companion_chat_mode: nextCue });
-    }
-    const cached = tabCacheRef.current[activeTabId];
-    if (cached?.conversation && cached.conversation.id === targetId) {
-      tabCacheRef.current[activeTabId] = {
-        ...cached,
-        conversation: { ...cached.conversation, companion_chat_mode: nextCue },
-      };
-    }
-
-    if (isPreviewMode) return;
-    try {
-      const token = await getAccessToken();
-      if (!token) return;
-      await fetch(`/api/chat/conversations/${targetId}`, {
-        method: 'PATCH',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({ companion_chat_mode: nextCue }),
-      });
-    } catch {
-      // Keep optimistic state
-    }
-  };
 
   const defaultYouProfile = useMemo(
     () => profiles.find((p) => p.is_default) || profiles[0] || null,
@@ -3343,6 +3309,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
 
   const handleNewChat = () => {
     setErrorBanner(null);
+    setFailedTurn(null);
     if (isPreviewMode) {
       setErrorBanner('This is a preview, login to start a new consultation');
       return;
@@ -3465,6 +3432,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
       overrideExtraProfileIds?: string[];
       overrideDeepAudit?: boolean;
       curatedStarter?: boolean;
+      reuseUserMessageId?: string;
     }
   ) => {
     const promptToSend = (overrideText ?? draftText).trim();
@@ -3518,6 +3486,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
     }
 
     setErrorBanner(null);
+    setFailedTurn(null);
     const sendPillar: ChatPillar = activePillar;
     const sendTabId = activeTabId;
 
@@ -3567,6 +3536,11 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
     let hasReceivedAssistantChunk = false;
     let authTokenForCleanup: string | null = null;
     let activeTargetConv: ConversationRecord | null = overrideConversation || activeConversation;
+    let streamErrorMeta: {
+      code?: string;
+      retryable: boolean;
+      failedUserMessageId?: string | null;
+    } | null = null;
 
     const rollbackAbortedPreReplyTurn = () => {
       if (savedDraftOnAbort !== null) {
@@ -3675,10 +3649,6 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
             sendPillar === 'companion'
               ? targetConversation.companion_slug || activeCompanionPersona?.slug || undefined
               : undefined,
-          companionChatMode:
-            sendPillar === 'companion'
-              ? targetConversation.companion_chat_mode || 'natural'
-              : undefined,
           companionPersona:
             sendPillar === 'companion'
               ? targetConversation.companion_persona_json || activeCompanionPersona || undefined
@@ -3706,6 +3676,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
           clarifiedPlaybookId: vedicOptions?.clarifiedPlaybookId || undefined,
           clarifiedContextPatch: vedicOptions?.clarifiedContextPatch || undefined,
           curatedStarter: vedicOptions?.curatedStarter || undefined,
+          reuseUserMessageId: vedicOptions?.reuseUserMessageId || undefined,
           attachments: pendingAttachments.map((a) => ({
             kind: a.kind,
             name: a.name,
@@ -3760,13 +3731,20 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
           pendingProfile?: PendingBirthProfileDraft | null;
           text?: string;
           error?: string;
+          code?: string;
+          retryable?: boolean;
+          failedUserMessageId?: string | null;
         };
 
         const isCurrentStreamOwner = abortControllerRef.current === controller;
 
         if (evt.type === 'user_message' && evt.message) {
           serverUserMsgId = evt.message.id;
-          setMessages((prev) => [...prev, evt.message!]);
+          setMessages((prev) =>
+            prev.some((m) => m.id === evt.message!.id)
+              ? prev.map((m) => (m.id === evt.message!.id ? evt.message! : m))
+              : [...prev, evt.message!]
+          );
         } else if (evt.type === 'status' && evt.text) {
           if (isCurrentStreamOwner) {
             setStreamingStatus(evt.text);
@@ -4061,7 +4039,14 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
             );
           }
         } else if (evt.type === 'error') {
-          throw new Error(evt.error || 'Consultation interrupted');
+          streamErrorMeta = {
+            code: evt.code,
+            retryable: evt.retryable !== false,
+            failedUserMessageId: evt.failedUserMessageId ?? serverUserMsgId,
+          };
+          throw new Error(
+            evt.error || 'Something interrupted this reply before it could finish. No credits were charged.'
+          );
         }
       };
 
@@ -4094,8 +4079,57 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
             void loadConversationMessages(convIdToRefresh);
           }, 260);
         }
+      } else if (!hasReceivedAssistantChunk && activeTargetConv) {
+        const rawErrMsg =
+          err instanceof Error && err.message
+            ? err.message
+            : 'Something interrupted this reply before it could finish. No credits were charged.';
+        const resolvedFailedUserMsgId =
+          streamErrorMeta?.failedUserMessageId ||
+          serverUserMsgId ||
+          `failed-local-${Date.now()}`;
+
+        if (!serverUserMsgId && !vedicOptions?.reuseUserMessageId) {
+          const syntheticUserMsg: ChatMessageRecord = {
+            id: resolvedFailedUserMsgId,
+            conversation_id: activeTargetConv.id,
+            parent_message_id: currentReplyTarget?.id || null,
+            role: 'user',
+            content: promptToSend,
+            word_count: promptToSend.split(/\s+/).filter(Boolean).length,
+            expert_used: expertSlug,
+            mode_used: null,
+            output_format_used: null,
+            language_used: languageSlug,
+            is_starred: false,
+            excluded_from_context: false,
+            followups_json: [],
+            created_at: new Date().toISOString(),
+          };
+          setMessages((prev) =>
+            prev.some((m) => m.id === syntheticUserMsg.id)
+              ? prev
+              : [...prev, syntheticUserMsg]
+          );
+        }
+
+        setErrorBanner(null);
+        setFailedTurn({
+          userMessageId: resolvedFailedUserMsgId,
+          conversationId: activeTargetConv.id,
+          promptText: promptToSend,
+          technicalDirective: directiveToSend || null,
+          errorMessage: rawErrMsg,
+          code: streamErrorMeta?.code,
+          retryable: streamErrorMeta?.retryable ?? true,
+          wasCreatedConv: Boolean(createdConvForTurn),
+        });
       } else {
-        setErrorBanner(err instanceof Error ? err.message : 'Consultation error');
+        setErrorBanner(
+          err instanceof Error
+            ? err.message
+            : 'Something interrupted this reply before it could finish.'
+        );
       }
     } finally {
       if (abortControllerRef.current === controller) {
@@ -4108,6 +4142,85 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
         abortControllerRef.current = null;
       }
     }
+  };
+
+  const handleRetryFailedTurn = async () => {
+    if (!failedTurn || isStreaming) return;
+    const retryInfo = failedTurn;
+    setFailedTurn(null);
+    setErrorBanner(null);
+
+    const isLocalTempMsg = Boolean(retryInfo.userMessageId?.startsWith('failed-local-'));
+    if (isLocalTempMsg && retryInfo.userMessageId) {
+      setMessages((prev) => prev.filter((m) => m.id !== retryInfo.userMessageId));
+    }
+
+    const targetConv =
+      activeConversation?.id === retryInfo.conversationId
+        ? activeConversation
+        : conversations.find((c) => c.id === retryInfo.conversationId);
+
+    await handleSendMessage(
+      retryInfo.promptText,
+      targetConv,
+      retryInfo.technicalDirective || undefined,
+      !isLocalTempMsg && retryInfo.userMessageId
+        ? { reuseUserMessageId: retryInfo.userMessageId }
+        : undefined
+    );
+  };
+
+  const cleanupFailedUserMessageAndOrphanConv = async (info: FailedTurnState) => {
+    const isLocalTemp = Boolean(info.userMessageId?.startsWith('failed-local-'));
+    if (info.userMessageId) {
+      setMessages((prev) => prev.filter((m) => m.id !== info.userMessageId));
+    }
+    const token = await getAccessToken().catch(() => null);
+    if (!token) return;
+
+    if (info.userMessageId && !isLocalTemp) {
+      await fetch(`/api/chat/messages/${info.userMessageId}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` },
+      }).catch(() => null);
+    }
+
+    const remainingCount = messages.filter((m) => m.id !== info.userMessageId).length;
+    if (info.wasCreatedConv && remainingCount === 0) {
+      setActiveConversation(null);
+      setConversations((prev) => prev.filter((c) => c.id !== info.conversationId));
+      setTabs((prev) =>
+        prev.map((t) =>
+          t.conversationId === info.conversationId ? { ...t, conversationId: null } : t
+        )
+      );
+      await fetch(`/api/chat/conversations/${info.conversationId}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` },
+      }).catch(() => null);
+    }
+  };
+
+  const handleEditFailedTurn = async () => {
+    if (!failedTurn || isStreaming) return;
+    const info = failedTurn;
+    setFailedTurn(null);
+    setDraftText(info.promptText);
+    if (info.technicalDirective) {
+      setPendingTechnicalDirective({
+        label: 'Focused check',
+        directive: info.technicalDirective,
+      });
+    }
+    await cleanupFailedUserMessageAndOrphanConv(info);
+    setComposerFocusTrigger((n) => n + 1);
+  };
+
+  const handleDismissFailedTurn = async () => {
+    if (!failedTurn || isStreaming) return;
+    const info = failedTurn;
+    setFailedTurn(null);
+    await cleanupFailedUserMessageAndOrphanConv(info);
   };
 
   const handleSelectClarificationChip = async (chip: ClarificationChip) => {
@@ -5358,56 +5471,6 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
           </div>
 
           <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
-            {activePillar === 'companion' &&
-              activeConversation &&
-              (activeCompanionCard?.supports_listening_cue ??
-                activeCompanionPersona?.supports_listening_cue ??
-                true) && (
-                <div
-                  role="group"
-                  aria-label="Conversation pace"
-                  className="hidden md:inline-flex items-center rounded-xl border border-[#3D3830]/12 bg-[#F1ECE3]/85 p-0.5 shrink-0"
-                >
-                  <button
-                    type="button"
-                    aria-pressed={
-                      (activeConversation.companion_chat_mode || 'natural') === 'natural'
-                    }
-                    onClick={() => void handleToggleCompanionChatMode('natural')}
-                    className={`rounded-lg px-2.5 py-1 text-[11px] font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-                      (activeConversation.companion_chat_mode || 'natural') === 'natural'
-                        ? 'bg-[#FDFBF7] text-[#3D3830] shadow-xs'
-                        : 'text-[#5C5449] hover:text-[#3D3830]'
-                    }`}
-                  >
-                    Natural
-                  </button>
-                  <button
-                    type="button"
-                    aria-pressed={activeConversation.companion_chat_mode === 'just_listen'}
-                    onClick={() => void handleToggleCompanionChatMode('just_listen')}
-                    className={`rounded-lg px-2.5 py-1 text-[11px] font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-                      activeConversation.companion_chat_mode === 'just_listen'
-                        ? 'bg-[#FDFBF7] text-[#3D3830] shadow-xs'
-                        : 'text-[#5C5449] hover:text-[#3D3830]'
-                    }`}
-                  >
-                    Just listen
-                  </button>
-                  <button
-                    type="button"
-                    aria-pressed={activeConversation.companion_chat_mode === 'help_think'}
-                    onClick={() => void handleToggleCompanionChatMode('help_think')}
-                    className={`rounded-lg px-2.5 py-1 text-[11px] font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-                      activeConversation.companion_chat_mode === 'help_think'
-                        ? 'bg-[#FDFBF7] text-[#3D3830] shadow-xs'
-                        : 'text-[#5C5449] hover:text-[#3D3830]'
-                    }`}
-                  >
-                    Help me think
-                  </button>
-                </div>
-              )}
 
             {activePillar === 'companion' && activeConversation && profiles.length > 0 && (
               <div ref={companionChartMenuRef} className="relative shrink-0">
@@ -5727,63 +5790,6 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
           </div>
         </div>
 
-        {/* Mobile Companion Pace Strip (keeps mobile top bar clean & zero-overflow) */}
-        {activePillar === 'companion' &&
-          activeConversation &&
-          (activeCompanionCard?.supports_listening_cue ??
-            activeCompanionPersona?.supports_listening_cue ??
-            true) && (
-            <div className="md:hidden flex items-center justify-between gap-2 border-b border-[#3D3830]/10 bg-[#FAF7F2]/90 px-3 py-1.5">
-              <span className="text-[11px] text-[#8B8275] whitespace-nowrap shrink-0">
-                Tone right now
-              </span>
-              <div
-                role="group"
-                aria-label="Conversation pace"
-                className="inline-flex items-center rounded-xl border border-[#3D3830]/12 bg-[#F1ECE3]/85 p-0.5 shrink-0"
-              >
-                <button
-                  type="button"
-                  aria-pressed={
-                    (activeConversation.companion_chat_mode || 'natural') === 'natural'
-                  }
-                  onClick={() => void handleToggleCompanionChatMode('natural')}
-                  className={`rounded-lg px-2 py-1 text-[11px] font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-                    (activeConversation.companion_chat_mode || 'natural') === 'natural'
-                      ? 'bg-[#FDFBF7] text-[#3D3830] shadow-xs'
-                      : 'text-[#5C5449] hover:text-[#3D3830]'
-                  }`}
-                >
-                  Natural
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={activeConversation.companion_chat_mode === 'just_listen'}
-                  onClick={() => void handleToggleCompanionChatMode('just_listen')}
-                  className={`rounded-lg px-2 py-1 text-[11px] font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-                    activeConversation.companion_chat_mode === 'just_listen'
-                      ? 'bg-[#FDFBF7] text-[#3D3830] shadow-xs'
-                      : 'text-[#5C5449] hover:text-[#3D3830]'
-                  }`}
-                >
-                  Just listen
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={activeConversation.companion_chat_mode === 'help_think'}
-                  onClick={() => void handleToggleCompanionChatMode('help_think')}
-                  className={`rounded-lg px-2 py-1 text-[11px] font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-                    activeConversation.companion_chat_mode === 'help_think'
-                      ? 'bg-[#FDFBF7] text-[#3D3830] shadow-xs'
-                      : 'text-[#5C5449] hover:text-[#3D3830]'
-                  }`}
-                >
-                  Help me think
-                </button>
-              </div>
-            </div>
-          )}
-
         {/* In-Chat Keyword Search Bar */}
         {showInChatSearch && !isCompanionSetupMode && (
           <div className="animate-cc-drawer-in flex items-center gap-2 border-b border-[#3D3830]/10 bg-[#F1ECE3]/80 px-4 md:px-7 py-2">
@@ -6049,6 +6055,10 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
             onInspectMessage={
               canUseAdminInspector ? (msg) => void handleInspectMessage(msg) : undefined
             }
+            failedTurn={failedTurn}
+            onRetryFailedTurn={() => void handleRetryFailedTurn()}
+            onEditFailedTurn={() => void handleEditFailedTurn()}
+            onDismissFailedTurn={() => void handleDismissFailedTurn()}
           />
         )}
 

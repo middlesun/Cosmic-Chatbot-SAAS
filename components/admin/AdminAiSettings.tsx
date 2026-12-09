@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   Check,
   Cpu,
   Eye,
@@ -9,11 +10,13 @@ import {
   RefreshCw,
   RotateCcw,
   Save,
+  ShieldAlert,
   Sliders,
   Trash2,
   Zap,
 } from 'lucide-react';
 import CustomSelect from '../app/CustomSelect';
+import { DEFAULT_OPENROUTER_MODEL, isRetiredOpenRouterModel } from '../../lib/modelDefaults';
 
 export interface CustomModelEntry {
   id: string;
@@ -80,8 +83,8 @@ const AdminAiSettings: React.FC<AdminAiSettingsProps> = ({
   const [newApiKey, setNewApiKey] = useState('');
   const [showKeyInput, setShowKeyInput] = useState(false);
 
-  const [consultationModel, setConsultationModel] = useState('google/gemini-2.5-flash');
-  const [utilityModel, setUtilityModel] = useState('google/gemini-2.5-flash');
+  const [consultationModel, setConsultationModel] = useState<string>(DEFAULT_OPENROUTER_MODEL);
+  const [utilityModel, setUtilityModel] = useState<string>(DEFAULT_OPENROUTER_MODEL);
   const [jevClassifierEnabled, setJevClassifierEnabled] = useState(true);
   const [jevModel, setJevModel] = useState('typesafe/jev-1.14');
   const [pipelineLoggingEnabled, setPipelineLoggingEnabled] = useState(false);
@@ -120,6 +123,66 @@ const AdminAiSettings: React.FC<AdminAiSettingsProps> = ({
     error?: string;
   } | null>(null);
 
+  interface ModelOverrideAuditItem {
+    scope:
+      | 'stage'
+      | 'guide'
+      | 'system_prompt'
+      | 'prompt_recipe'
+      | 'companion'
+      | 'report'
+      | 'mini_app_default'
+      | 'mini_app';
+    key: string;
+    label: string;
+    category: string;
+    modelId: string;
+    isRetired: boolean;
+    isActive: boolean;
+    detail: string;
+  }
+
+  interface ModelOverrideAuditPayload {
+    consultationModel: string;
+    utilityModel: string;
+    consultationIsRetired: boolean;
+    utilityIsRetired: boolean;
+    totalOverrides: number;
+    retiredCount: number;
+    overrides: ModelOverrideAuditItem[];
+  }
+
+  const [overrideAudit, setOverrideAudit] = useState<ModelOverrideAuditPayload | null>(null);
+  const [loadingOverrides, setLoadingOverrides] = useState(false);
+  const [reconcilingOverrides, setReconcilingOverrides] = useState(false);
+  const [selectedOverrideIds, setSelectedOverrideIds] = useState<string[]>([]);
+
+  const overrideRowId = (item: Pick<ModelOverrideAuditItem, 'scope' | 'key'>) =>
+    `${item.scope}:${item.key}`;
+
+  const loadOverrideAudit = async () => {
+    setLoadingOverrides(true);
+    try {
+      const token = await getAccessToken();
+      const res = await fetch('/api/admin/settings/ai/overrides', {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (res.ok) {
+        const auditData = (await res.json()) as ModelOverrideAuditPayload;
+        setOverrideAudit(auditData);
+        setSelectedOverrideIds((prev) =>
+          prev.filter((id) =>
+            auditData.overrides.some((o) => overrideRowId(o) === id)
+          )
+        );
+      }
+    } catch {
+      // Non-fatal
+    } finally {
+      setLoadingOverrides(false);
+    }
+  };
+
   const loadSettings = async () => {
     setLoading(true);
     setError(null);
@@ -135,8 +198,8 @@ const AdminAiSettings: React.FC<AdminAiSettingsProps> = ({
       setMaskedKey(data.maskedKey || null);
       setHasDatabaseOverride(Boolean(data.hasDatabaseOverride));
       setHasEnvKey(Boolean(data.hasEnvKey));
-      setConsultationModel(data.consultation_model || 'google/gemini-2.5-flash');
-      setUtilityModel(data.utility_model || 'google/gemini-2.5-flash');
+      setConsultationModel(data.consultation_model || DEFAULT_OPENROUTER_MODEL);
+      setUtilityModel(data.utility_model || DEFAULT_OPENROUTER_MODEL);
       setJevClassifierEnabled(data.jev_classifier_enabled !== false);
       setJevModel(data.jev_model || 'typesafe/jev-1.14');
       setPipelineLoggingEnabled(Boolean(data.chatbot_pipeline_logging_enabled));
@@ -150,6 +213,7 @@ const AdminAiSettings: React.FC<AdminAiSettingsProps> = ({
         setStageModels(data.orchestration_stage_models);
       }
       onSettingsUpdated?.(data);
+      void loadOverrideAudit();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to load AI settings');
     } finally {
@@ -167,15 +231,25 @@ const AdminAiSettings: React.FC<AdminAiSettingsProps> = ({
       if (!m.id) continue;
       map.set(m.id, {
         value: m.id,
-        label: m.label || m.id,
+        label: isRetiredOpenRouterModel(m.id) ? `${m.label || m.id} (Retired)` : m.label || m.id,
         description: [m.id, m.notes].filter(Boolean).join(' · '),
       });
     }
     if (consultationModel && !map.has(consultationModel)) {
-      map.set(consultationModel, { value: consultationModel, label: consultationModel });
+      map.set(consultationModel, {
+        value: consultationModel,
+        label: isRetiredOpenRouterModel(consultationModel)
+          ? `${consultationModel} (Retired)`
+          : consultationModel,
+      });
     }
     if (utilityModel && !map.has(utilityModel)) {
-      map.set(utilityModel, { value: utilityModel, label: utilityModel });
+      map.set(utilityModel, {
+        value: utilityModel,
+        label: isRetiredOpenRouterModel(utilityModel)
+          ? `${utilityModel} (Retired)`
+          : utilityModel,
+      });
     }
     return Array.from(map.values());
   }, [builtinModels, customModels, consultationModel, utilityModel]);
@@ -243,10 +317,60 @@ const AdminAiSettings: React.FC<AdminAiSettingsProps> = ({
       setNewApiKey('');
       setFeedback('AI Settings saved and applied immediately across live consultations and reports.');
       onSettingsUpdated?.(data);
+      void loadOverrideAudit();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Save failed');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleReconcileOverrides = async (
+    action: 'clear' | 'replace',
+    targetModel?: string
+  ) => {
+    if (!overrideAudit || selectedOverrideIds.length === 0) return;
+    const selectedSet = new Set(selectedOverrideIds);
+    const targets = overrideAudit.overrides
+      .filter((o) => selectedSet.has(overrideRowId(o)))
+      .map((o) => ({ scope: o.scope, key: o.key }));
+    if (targets.length === 0) return;
+
+    setReconcilingOverrides(true);
+    setError(null);
+    setFeedback(null);
+    try {
+      const token = await getAccessToken();
+      const res = await fetch('/api/admin/settings/ai/overrides/reconcile', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          action,
+          ...(targetModel ? { targetModel } : {}),
+          targets,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to reconcile overrides');
+      if (data.audit) {
+        setOverrideAudit(data.audit);
+      }
+      if (data.orchestration_stage_models) {
+        setStageModels(data.orchestration_stage_models);
+      }
+      setSelectedOverrideIds([]);
+      setFeedback(
+        action === 'clear'
+          ? `Cleared ${data.updatedCount ?? targets.length} override(s) back to Platform Default.`
+          : `Updated ${data.updatedCount ?? targets.length} override(s) to ${targetModel}.`
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Override reconciliation failed');
+    } finally {
+      setReconcilingOverrides(false);
     }
   };
 
@@ -773,6 +897,184 @@ const AdminAiSettings: React.FC<AdminAiSettingsProps> = ({
             );
           })}
         </div>
+      </section>
+
+      {/* 2D. Override & Model Recovery */}
+      <section className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/12 p-5 sm:p-6 space-y-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="flex items-start gap-2.5">
+            <div className="h-9 w-9 rounded-2xl bg-[#EAE3D7]/80 flex items-center justify-center text-[#3D3830] shrink-0">
+              <ShieldAlert className="h-4 w-4" />
+            </div>
+            <div>
+              <h3 className="text-sm font-semibold text-[#3D3830]">
+                Override &amp; Model Recovery
+              </h3>
+              <p className="text-xs text-[#8B8275] mt-0.5">
+                Precedence: Actor / Recipe Override → Orchestration Stage Override → Global Default (<span className="font-mono">{consultationModel}</span>). Inspect active pins and selectively clear or reassign obsolete models without wiping intentional custom choices.
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            disabled={loadingOverrides}
+            onClick={() => void loadOverrideAudit()}
+            className="inline-flex items-center gap-1.5 rounded-full border border-[#3D3830]/15 bg-[#FAF7F2] px-3.5 py-2 text-xs font-medium text-[#3D3830] hover:bg-[#F1ECE3] disabled:opacity-50 transition-colors cursor-pointer"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${loadingOverrides ? 'animate-spin' : ''}`} />
+            Scan Overrides
+          </button>
+        </div>
+
+        {(isRetiredOpenRouterModel(consultationModel) ||
+          isRetiredOpenRouterModel(utilityModel) ||
+          (overrideAudit && overrideAudit.retiredCount > 0)) && (
+          <div className="rounded-2xl border border-[#7A3E36]/25 bg-[#7A3E36]/8 px-4 py-3 text-xs text-[#7A3E36] flex items-start gap-2.5">
+            <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
+            <div className="space-y-1">
+              <p className="font-medium">
+                Retired model pin detected ({overrideAudit?.retiredCount || 0} scoped override(s)
+                {isRetiredOpenRouterModel(consultationModel) ? ' · Consultation default' : ''}
+                {isRetiredOpenRouterModel(utilityModel) ? ' · Utility default' : ''}).
+              </p>
+              <p className="text-[#7A3E36]/90">
+                Select retired pins below to clear them back to Platform Default or reassign them to{' '}
+                <span className="font-mono">{DEFAULT_OPENROUTER_MODEL}</span>.
+              </p>
+            </div>
+          </div>
+        )}
+
+        {overrideAudit && overrideAudit.overrides.length > 0 ? (
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setSelectedOverrideIds(
+                      overrideAudit.overrides
+                        .filter((o) => o.isRetired)
+                        .map((o) => overrideRowId(o))
+                    )
+                  }
+                  disabled={overrideAudit.retiredCount === 0}
+                  className="rounded-full border border-[#3D3830]/15 bg-[#FAF7F2] px-3 py-1.5 text-xs font-medium text-[#3D3830] hover:bg-[#EAE3D7]/70 disabled:opacity-40 cursor-pointer"
+                >
+                  Select Retired ({overrideAudit.retiredCount})
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setSelectedOverrideIds(overrideAudit.overrides.map((o) => overrideRowId(o)))
+                  }
+                  className="rounded-full border border-[#3D3830]/15 bg-[#FAF7F2] px-3 py-1.5 text-xs font-medium text-[#3D3830] hover:bg-[#EAE3D7]/70 cursor-pointer"
+                >
+                  Select All ({overrideAudit.overrides.length})
+                </button>
+                {selectedOverrideIds.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedOverrideIds([])}
+                    className="rounded-full px-3 py-1.5 text-xs text-[#8B8275] hover:text-[#3D3830] cursor-pointer"
+                  >
+                    Clear Selection
+                  </button>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={reconcilingOverrides || selectedOverrideIds.length === 0}
+                  onClick={() => void handleReconcileOverrides('clear')}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-[#4A453D] px-3.5 py-1.5 text-xs font-medium text-[#FAF7F2] hover:bg-[#38342E] disabled:opacity-40 transition-colors cursor-pointer"
+                >
+                  <RotateCcw className="h-3 w-3" />
+                  Clear Selected ({selectedOverrideIds.length})
+                </button>
+                <button
+                  type="button"
+                  disabled={reconcilingOverrides || selectedOverrideIds.length === 0}
+                  onClick={() =>
+                    void handleReconcileOverrides('replace', consultationModel || DEFAULT_OPENROUTER_MODEL)
+                  }
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[#3D3830]/20 bg-[#FAF7F2] px-3.5 py-1.5 text-xs font-medium text-[#3D3830] hover:bg-[#EAE3D7]/70 disabled:opacity-40 transition-colors cursor-pointer"
+                >
+                  Assign to Consultation Default
+                </button>
+              </div>
+            </div>
+
+            <div className="overflow-x-auto rounded-2xl border border-[#3D3830]/10">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="bg-[#F1ECE3]/80 border-b border-[#3D3830]/10 text-[10px] uppercase tracking-wider text-[#8B8275]">
+                    <th className="py-2.5 px-3 w-10">Pick</th>
+                    <th className="py-2.5 px-3 font-semibold">Scope / Target</th>
+                    <th className="py-2.5 px-3 font-semibold">Layer</th>
+                    <th className="py-2.5 px-3 font-semibold">Pinned Model</th>
+                    <th className="py-2.5 px-3 font-semibold">Status</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#3D3830]/8 text-xs">
+                  {overrideAudit.overrides.map((item) => {
+                    const rowId = overrideRowId(item);
+                    const checked = selectedOverrideIds.includes(rowId);
+                    return (
+                      <tr
+                        key={rowId}
+                        className={item.isRetired ? 'bg-[#7A3E36]/5' : 'hover:bg-[#FAF7F2]/80'}
+                      >
+                        <td className="py-2.5 px-3">
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={(e) =>
+                              setSelectedOverrideIds((prev) =>
+                                e.target.checked
+                                  ? [...prev, rowId]
+                                  : prev.filter((id) => id !== rowId)
+                              )
+                            }
+                            aria-label={`Select override ${item.label}`}
+                            className="h-3.5 w-3.5 accent-[#4A453D] cursor-pointer"
+                          />
+                        </td>
+                        <td className="py-2.5 px-3">
+                          <div className="font-medium text-[#3D3830]">{item.label}</div>
+                          <div className="text-[11px] text-[#8B8275]">{item.detail}</div>
+                        </td>
+                        <td className="py-2.5 px-3 text-[#5C5449] whitespace-nowrap">
+                          {item.category}
+                        </td>
+                        <td className="py-2.5 px-3 font-mono text-[11px] text-[#3D3830]">
+                          {item.modelId}
+                        </td>
+                        <td className="py-2.5 px-3 whitespace-nowrap">
+                          {item.isRetired ? (
+                            <span className="font-medium text-[#7A3E36]">Retired / Broken</span>
+                          ) : item.isActive ? (
+                            <span className="text-[#2D6A4F]">Active override</span>
+                          ) : (
+                            <span className="text-[#8B8275]">Inactive item</span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        ) : (
+          <div className="rounded-2xl border border-dashed border-[#3D3830]/15 bg-[#FAF7F2]/60 px-4 py-4 text-center text-xs text-[#8B8275]">
+            {loadingOverrides
+              ? 'Scanning active overrides across stages, guides, prompts, recipes, companions, reports, and apps...'
+              : 'No scoped model overrides detected — all actors and stages inherit your Global Default models.'}
+          </div>
+        )}
       </section>
 
       {/* 3. Custom OpenRouter Model Registry */}

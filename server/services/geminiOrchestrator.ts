@@ -1659,8 +1659,7 @@ User's specific question: ${finalUserText}`;
       userDefaultProfile: effectiveProfile,
       userPrompt: params.userPrompt,
       historyMessages: activeHistory,
-      companionChatMode:
-        params.companionChatMode ?? params.conversation.companion_chat_mode ?? null,
+      companionChatMode: null,
       referrableCompanions: params.referrableCompanions,
       clientLocalHour: params.clientLocalHour,
       adminPreview: params.adminPreview,
@@ -1726,8 +1725,7 @@ User's specific question: ${finalUserText}`;
       outputSlug: params.outputSlug,
       languageSlug: params.languageSlug,
       turnCount: activeHistory.length,
-      companionChatMode:
-        params.companionChatMode ?? params.conversation.companion_chat_mode ?? null,
+      companionChatMode: null,
       hasChart: hasChartData,
       verificationModifierText,
     });
@@ -1768,8 +1766,7 @@ User's specific question: ${finalUserText}`;
       ]
         .filter(Boolean)
         .join('\n\n') || null,
-      companionChatMode:
-        params.companionChatMode ?? params.conversation.companion_chat_mode ?? null,
+      companionChatMode: null,
       toolkitRepository: params.toolkitRepositoryOverride ?? null,
       llmAdapter: params.llmAdapterOverride,
       abortSignal: params.abortSignal,
@@ -1837,9 +1834,7 @@ User's specific question: ${finalUserText}`;
           userEmail: params.userEmail,
           profile: effectiveProfile,
           originalQuestion: params.userPrompt,
-          resolvedContextNote: params.companionChatMode
-            ? `Companion chat cue: ${params.companionChatMode}`
-            : null,
+          resolvedContextNote: null,
           policy,
           orchResult,
           modelUsed: companionModel,
