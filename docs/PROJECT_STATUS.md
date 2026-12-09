@@ -1,0 +1,109 @@
+# CosmicCouncil — Living Project Status & Restart Checkpoint
+
+> **Last Updated:** `2026-12-09` *(Repository-reconciled continuity checkpoint — documentation only; zero application code modified since `2026-12-08` code baseline)*  
+> **Repository:** `middlesun/Cosmic-Chatbot-SAAS`  
+> **Mandatory Pre-Read:** Read `/AGENTS.md`, `/docs/DEVELOPMENT_PLAN.md`, and `/docs/OPERATIONS_AND_SCALABILITY_MASTER_REFERENCE.md` before modifying code. Keep this file free of secrets, personal profile UUIDs, emails, birth data, or raw consultation traces.
+
+---
+
+## 1. Current State & Active Gate
+
+- **Active Phase:** **Infrastructure Priority (`I1` Design & Read-Only Storage Audit)** — Phase `03C` (Live Analytical Quality Validation) is **BLOCKED** and paused until permanent automatic preparation infrastructure and `/api/transits/today` are operational live.
+- **Production vs. Offline Reality:**
+  - **Codebase Offline Baseline (`VERIFIED_OFFLINE`, `2026-12-08`):** Foundational `P0–P8` engines, `DEV09`/`DEV10` CI UI, operational fixes `OPS-004`–`OPS-009` + `OPS-014` (`verifyOperationalFixes.ts`, `verifyProductionBudgets.ts`), and Phase `01`–`03B` acceptance scripts compile (`tsc --noEmit`: `0` errors, `vite build`: clean) and pass deterministically offline.
+  - **Live Cloud Reality (`UNRESOLVED`):**
+    1. Birth chart creation works for new profiles in the live UI, **but Chart Intelligence remains stuck at `"Preparing Chart Intelligence"`**. Supabase DB triggers enqueue rows cleanly into `profile_preparation_queue`, yet **no active preparation consumer is running in the cloud** to claim and complete them (`OPS-002`, `OPS-013`).
+    2. Live browser console reported **HTTP `500` from `/api/transits/today`**.
+    3. Earlier Phase `03C` live exports (`Vedic Astrologer` flagship and `Dev` Consultant) recorded `snapshot_pending_async_preparation`, `0` successful `AT` tools, and deferred `K10` adjudication — yet still returned chart-specific interpretations whose exact residual fallback/leakage path on live deploy has **not** been proven resolved (`UNRESOLVED`).
+- **Latest Architectural Direction (`PROPOSED` — Not Approved or Implemented Yet):**
+  - Founder asked to evaluate **Cloudflare Workers Paid (`$5/mo` base)** with a **dedicated slim preparation Worker (`cosmiccouncil-prep`)**, **Cloudflare Queues** (`max_batch_size: 1`, `max_concurrency: 1`), **Cron Trigger recovery + daily transit warm-up**, and shared Supabase `profile_preparation_queue` authority — avoiding external VPS/container hosting and manual per-profile CLI scripts.
+  - Founder accepts **1–2 minute** initial preparation UX.
+  - **Strict Status:** Analysis/assessment delivered `2026-12-09`; **zero Cloudflare Paid code, Queues config, Migration `032`, plan purchase, or live deployment has been executed or approved yet.**
+
+---
+
+## 2. Verified Evidence, Live DB State & Open Issues
+
+### 2.1 Live Database Inventory (Founder SQL Screenshots, `2026-12-09`)
+- **Verified Live (`VERIFIED_PRODUCTION` via SQL Editor screenshots):**
+  - Tables with `rowsecurity = true`: `profile_analytical_snapshots` (`025`), `profile_temporal_snapshots` (`028`), `profile_preparation_queue` (`030`), `preparation_engine_config` (`031`).
+  - RPCs present & hardened (`028`/`029`/`031`): `claim_next_preparation_job` (`SECURITY DEFINER`, `authenticated = false`, `service_role = true`), `apply_worker_profile_repair` (`SECURITY DEFINER`, `authenticated = false`, `service_role = true`), `get_natal_snapshot_slice` & `get_natal_snapshot_lineage_entry` (`SECURITY INVOKER`).
+  - Active config row: `preparation_engine_config` (`default` -> `chart_intelligence.dev08b.1.1`).
+  - Admin flag set on founder admin account (`is_admin = true`); test profile has a `pending` queue job (`attempts = 0`) and `0` rows in `profile_analytical_snapshots`.
+- **Still Unverified in Live SQL (`UNRESOLVED`):**
+  - Migrations **`026`** (`intelligence_saved_workspaces`) and **`027`** (`historical_life_anchors`, `prospective_investigation_records`, `prospective_outcome_appendices`, `temporal_analytical_memory`) were not covered in the inspected SQL screenshots — verify in I1 audit.
+  - Migration **`032`** (precomputed daily transits schema extension) is **`PROPOSED` only** — does not exist on disk or in Supabase.
+
+### 2.2 Technical Benchmarks & Open Blockers
+1. **`128 MB` Isolate Memory Ceiling (`VERIFIED_OFFLINE` Benchmark vs. Live Unknown):**
+   - Local bundled minified JS benchmark on `buildSnapshotArtifactsForProfile()` (`chris-4` fixture, excluding Express/PDFKit/OpenRouter/Sanity):
+     - Prep-only bundle: **`3.19 MiB` raw (`~848 KiB` gzipped)**; base V8 heap **`19.98 MB`**.
+     - `--max-old-space-size=75` **PASS** (`peakHeapMB: 70.61 MB`, `2.42s`); `--max-old-space-size=90` **PASS** (`peakHeapMB: 85.68 MB`, `2.06s`); `--max-old-space-size=64` **FAIL (OOM)** (live heap floors near `~60 MB` during `natalBundle` + compression).
+     - Sequential warm runs: **`1.03–1.82s`**.
+   - **Critical Limitation:** Node `--max-old-space-size` bounds only V8 JS heap, not total Cloudflare `workerd` isolate memory (`128 MB` cap covers JS heap + bytecode + native buffers + runtime overhead). Concurrent jobs or overlapping queue+cron invocations inside one isolate would exceed `128 MB`. Live Cloudflare telemetry is required to prove `0` Error `1102` crashes; progressive reference clearing + sequential compression is recommended in I1/I2 to add headroom.
+   - Note: `scripts/lib/snapshotArtifactBuilder.ts` imports `node:fs`/`path`/`url` solely for CLI helpers (`isExecutedDirectly`, `loadOptionalEnvFiles`) — splitting those helpers out leaves the core builder clean for a dedicated native ESM Worker.
+2. **Cloudflare Free `10 ms` CPU & `/api/transits/today` `500` (`VERIFIED_OFFLINE` Clue / Live Cause `UNRESOLVED`):**
+   - Local measurement of `computeSlowPlanetTransitPairs` + `computeWesternDailyTransits`: **`8.71 ms`** on `daily_transits` DB hit / **`11.12 ms`** on DB miss *before* `lazyRequireAuth`, Express, and JSON serialization. Additionally, `POST /api/profiles` warms transits without `scheduleBackgroundTask()`, and `jyotishMath.ts:4492,4553` lacks defensive string coercion on cached `degreeInSign`.
+   - Exact cause of the live `/api/transits/today` `500` must be confirmed via live Cloudflare logs rather than assumed.
+3. **Cloudflare Workers Paid Quotas (`ESTIMATE` — Verify Before Purchase):**
+   - Base `$5/mo` includes `10M` requests, `30M` CPU-ms (`30s`–`5m` per invocation), and `1M` Queue ops/mo (`3 ops` per <64 KB job). At `~2,000 CPU-ms`/profile avg, `30M` CPU-ms ≈ `15,000` theoretical preparations/mo before other API CPU. Live vendor terms must be re-verified at purchase time.
+4. **Supabase Storage Gap (`ESTIMATE` Pending Read-Only Audit):**
+   - `chris-4` offline artifacts total `~477 KB` compressed (`~376 KB` natal + `~101 KB` temporal), whereas §10.1 of the Operations Master estimates **`~800–1,100 KB` physical DB usage per active profile** (unverified `323–623 KB` delta from assumed `1.5×` Postgres TOAST/indexes + `profiles` base JSON + multiple temporal rows), implying `~350–450` profiles in `500 MB` Free. Actual physical footprint must be measured via read-only `pg_total_relation_size()` SQL audit before any Supabase Pro or R2 decision.
+5. **Snapshot Freshness, Status Polling & Inspector Integrity:**
+   - Verify Phase `03B` fixes (`bir_*`/`cir_*` freshness isolation from metadata/memory edits, `snapshot_pending` truth boundary, `Dev` pre-`done` trace persistence, privacy-safe coordinate scrubbing, `v2PublishedVersion` tracking) end-to-end once live deploy + prepared profiles exist.
+   - `OPS-013` (`GET /api/intelligence/profiles/:id/status` + adaptive frontend auto-polling) is still **`OPEN` / unimplemented**.
+   - **Operational Register (`OPS-001`–`OPS-016`):** Governed in `/docs/OPERATIONS_AND_SCALABILITY_MASTER_REFERENCE.md` §9 (`OPS-004` `RESOLVED` offline; `OPS-005`–`OPS-009` `MITIGATED_OFFLINE_PENDING_PROD` with `031` now applied live; `OPS-001` partial on `026/027`; `OPS-002`, `OPS-003`, `OPS-010`–`OPS-013`, `OPS-015`–`OPS-016` `OPEN`; `OPS-014` `PARTIALLY_RESOLVED`).
+
+---
+
+## 3. Exact Next Action for Incoming Agent
+
+1. **Verify Ground Truth First:** Confirm repository (`middlesun/Cosmic-Chatbot-SAAS`), files on disk, `supabase/migrations/001–031`, and read `/AGENTS.md`, `/docs/DEVELOPMENT_PLAN.md`, `/docs/OPERATIONS_AND_SCALABILITY_MASTER_REFERENCE.md`, `/docs/FOUNDATIONAL_DEVELOPMENT_CHECKPOINT.md`, and `/docs/AUTONOMOUS_PREPARATION_SERVICE.md`. Do **not** assume any proposed Cloudflare Paid Worker or Migration `032` exists yet.
+2. **Await / Execute Stage `I1` (Read-Only Analysis & Storage Audit):**
+   - Do **not** deploy, migrate live DB, or incur spend without explicit founder approval.
+   - Deliver the bounded `I1` implementation plan + read-only SQL storage audit queries (for founder execution in Supabase SQL Editor, since **the founder has no local CLI environment**):
+     - Confirm migrations `026` & `027` live.
+     - Audit `pg_total_relation_size()` per table, TOAST/index overhead, `profiles` JSON size, snapshot counts, and queue status.
+     - Design the slim `cosmiccouncil-prep` Worker (`node:fs`-free shared builder, bounded sequential compression, Cloudflare Queue `max_batch_size: 1` / `max_concurrency: 1` + DLQ, Cron recovery + daily transit warm-up, shared Supabase job lifecycle, `/status` polling, Admin queue recovery, `daily_transits` persistence, `03B` analytical/Inspector verification).
+3. **Implement Approved `I2` Scope -> Verify Offline -> Hand Over Browser-Only `I3` Steps:**
+   - Write code changes only after approval; run `npm run lint`, `npm run build`, and offline `verify*.ts` suites; provide exact Cloudflare Dashboard + Supabase SQL Editor setup & rollback steps for founder execution.
+4. **Execute Full Operational Acceptance Gate (§4) Before Resuming `03C`.**
+
+---
+
+## 4. Operational Acceptance Gate *(All Required Before Unblocking Phase `03C`)*
+
+- [ ] **Cloudflare Prep Worker Stability:** Dedicated preparation Worker executes within `128 MB` isolate memory and CPU bounds across representative fixtures and overlapping Queue/Cron delivery scenarios with zero fidelity loss; live cost & throughput measured.
+- [ ] **Automatic End-to-End Lifecycle:** Existing pending profile recovers automatically via normal queue processing; newly created profile triggers queue job, completes natal + temporal snapshot, and Chart Intelligence transitions automatically from preparing to ready without manual scripts or manual page refresh (`OPS-013`).
+- [ ] **Freshness & Revision Safety:** Birth time/place edits invalidate and reprepare snapshots; ordinary metadata (`short_name`, `is_default`) and chat memory updates do not; bundle version bumps and stale worker writes resolve safely.
+- [ ] **Fault Tolerance & Admin Observability:** Duplicate delivery, failed wake, retry/exponential backoff, expired lease recovery, worker interruption, and terminal failure behave cleanly; `/app/admin` exposes queue visibility and authorized retry (`OPS-015`); zero duplicate credits or corrupted snapshots.
+- [ ] **Daily Transits Resolution:** `daily_transits` precomputed once per UTC day with explicit provenance; cold cache/missing data handled safely; live `/api/transits/today` `500` resolved and root cause confirmed in live Worker logs.
+- [ ] **Grounded Consultation & Privacy-Safe Inspector:** Both flagship `Vedic Astrologer` and `Dev` execute successful persisted `AT` retrieval, expected analytical coverage, `K10` adjudication, and clickable grounded `EntityRef` citations; complete privacy-safe Inspector exports (`v2PublishedVersion`, scrubbed coordinates); pending/stale snapshots cannot produce unsupported personalized claims or consume failed-work credits.
+- [ ] **Security, Telemetry & Compliance:** RLS/ownership/admin gates, secret redaction, sanitized errors, retention safety, and rollback verified; `npm run lint`, `npm run build`, and offline regressions pass; live evidence logged in `/docs/OPERATIONS_AND_SCALABILITY_MASTER_REFERENCE.md`.
+
+---
+
+## 5. Subsequent Gates *(Blocked Pending §4)*
+
+1. **`03C` Analytical Quality Validation** (all 8 progressive scenarios; `0` personality/style changes)
+2. **`03D` Consultation Experience Finalisation** (tone, natural dialogue, voices, language/format, follow-ups, memory)
+3. **`04` Chart Intelligence & Application Presentation** (hierarchy, progressive disclosure, responsive charts, mobile nav, design-drift consolidation)
+4. **`05` Launch Readiness & Commercial Signoff**
+
+*Do not revive legacy hybrid Vedic engines, build parallel queues, run unapproved broad backfills, or tune practitioner style while `I1–I3` / `03C` are open.*
+
+---
+
+## 6. Checkpoint Update Template *(Replace Current Entry on Each Accepted Checkpoint)*
+
+```markdown
+- Date/time and agent:
+- Branch/commit and working tree:
+- Approved scope / decisions:
+- Implemented changes and files:
+- Verification commands and actual results (VERIFIED_OFFLINE vs VERIFIED_PRODUCTION):
+- Applied migrations / deployed versions / environment (names only — zero secrets):
+- Remaining blockers and risks:
+- Next exact action and required founder approval:
+- Updated OPS/ADR/roadmap references:
+```

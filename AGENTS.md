@@ -1,113 +1,160 @@
-# AGENTS.md — Cosmic Council Project Constitution
+# AGENTS.md — CosmicCouncil Agent Operating Constitution
 
-> **Audience:** Every AI coding agent and engineer working on this repository. Read this file completely before planning or modifying any code. These design tokens, product values, architectural rules, and security boundaries are foundational and non-negotiable.  
-> **Operational Continuity:** For any infrastructure, hosting, database, caching, backend performance, deployment, reliability, computational optimisation, resource management, or scalability task, consult [`/docs/OPERATIONS_AND_SCALABILITY_MASTER_REFERENCE.md`](/docs/OPERATIONS_AND_SCALABILITY_MASTER_REFERENCE.md) **before** making material changes and update it after completing relevant work.
-
----
-
-## 1. Product Identity & Core Values
-
-- **Product Name:** Cosmic Council (`cosmiccouncil.chat`)
-- **Mission:** Make authentic, multi-system Vedic Astrology (Parashari, KP, Jaimini, Nadi) effortless, calm, and deeply loved by **everyday, non-technical users** — especially on mobile.
-- **Voice & Philosophy (Strict):**
-  - Grounded, calm, empathetic strategic counsel ("Modern Observatory Journal" sensibility).
-  - **Zero fear-mongering, zero superstition, zero expensive ritual upsells**, and no medical, legal, or guaranteed financial claims.
-  - Pair authentic Jyotish terms (`Mahadasha`, `Gochar`, `Navamsa`, `KP Sub-Lord`) with quiet plain-English meaning whenever surfaced in user-facing UI so beginners never feel intimidated.
-- **Mobile-First Imperative:**
-  - Assume **>95% mobile usage**. Every view — especially Chat — must feel like a native mobile app (`100dvh` viewport lock inside Chat, zero horizontal scroll, generous tap targets, slide-over drawer navigation).
-- **Strict Content Preservation:**
-  - Never rewrite, invent, paraphrase, or remove existing marketing copy, labels, or product pricing unless explicitly instructed.
+> **Audience:** Every AI coding agent, strategic assistant, and engineer working on `middlesun/Cosmic-Chatbot-SAAS` (CosmicCouncil).  
+> **Mandatory Pre-Read Rule:** Read this constitution completely, alongside `/docs/PROJECT_STATUS.md`, `/docs/DEVELOPMENT_PLAN.md`, `/docs/OPERATIONS_AND_SCALABILITY_MASTER_REFERENCE.md`, `/docs/FOUNDATIONAL_DEVELOPMENT_CHECKPOINT.md`, `/docs/AUTONOMOUS_PREPARATION_SERVICE.md`, and `/docs/SHADBALA_BHAVABALA_ISSUE_REGISTER.md` before planning or modifying substantial work. Founder owns all product decisions, commercial claims, and infrastructure expenditure.
 
 ---
 
-## 2. Locked Aesthetic Constitution ("Oura Warmth × Observatory Precision")
+## 1. Mission, Voice & Core Philosophy
 
-- **Light Canvas & Surfaces:**
-  - App Background Canvas: `#FAF7F2` (Warm Ivory)
-  - Secondary Surface / Sidebar: `#F1ECE3` (Muted Oat)
-  - Elevated Cards / Inputs: `#FDFBF7` (Soft Parchment)
-  - Frosted Glass Header / Drawer: `rgba(234, 227, 215, 0.75)` (`#EAE3D7`) with `backdrop-blur-md`
-  - Hairline Borders: `rgba(61, 56, 48, 0.10)`–`0.15`
-- **Ink Palette (Never use pure `#000000`):**
-  - Display / Headings: `#3D3830` (Deep Umber)
-  - Body Copy: `#5C5449` (Warm Earth)
-  - Muted Labels / Metadata: `#8B8275` (Sandstone Taupe)
-  - Primary CTA Fill: `#4A453D` (hover `#38342E`) with `#FAF7F2` text
-  - Semantic Accents: Emerald Success `#2D6A4F`, Terracotta Warning `#7A3E36` / `#A94438`
-- **Observatory Night Surface (Charts, Timing Radar, Dark Telemetry):**
-  - Surface Gradient: `#1F2229` -> `#292D36`
-  - Ink: `#F4EFE6`
-  - Celestial Accent: `#B8965A` (Aged Brass)
-- **Typography:**
-  - Display / Headings: `'Cormorant Garamond', serif`
-  - UI & Body: `'Plus Jakarta Sans', sans-serif`
-  - Numbers, Credits, Dates, Ephemeris Degrees: `'JetBrains Mono', monospace` with `tabular-nums`
-- **Bespoke Form & Scroll Controls (No Raw OS Clutter):**
+- **Product Identity:** **CosmicCouncil** (`ANCIENT WISDOM. MODERN INTELLIGENCE.`) — canonical codebase domain `cosmiccouncil.pro` (`package.json`, `metadata.json`, `App.tsx`, `wrangler.jsonc`, `support@cosmiccouncil.pro`), with `cosmiccouncil.chat` also referenced in prior docs (`AGENTS.md` / share strings); domain consolidation remains an explicit founder decision.
+- **Dual Product Horizon:**
+  1. Approachable, mobile-first personal guidance workspace for everyday, non-technical users.
+  2. Research-grade multi-system Chart Intelligence observatory for serious practitioners and students.
+- **Council Metaphor:** Build a genuine council of distinct traditions and differentiated AI practitioners — never a generic chatbot with astrology decoration.
+- **Voice ("Modern Observatory Journal"):**
+  - Calm, grounded, empathetic strategic counsel. Analytical depth, epistemic honesty, and human agency matter more than impressive-sounding predictions.
+  - **Zero fear-mongering, zero fatalism, zero superstition exploitation, zero expensive ritual/gemstone upsells, zero medical/legal diagnoses, and zero guaranteed financial claims.**
+  - Practical real-world safety, medical necessity, legal obligations, and hard deadlines always override astrological timing advice.
+  - Pair authentic classical Jyotish terms (`Mahadasha`, `Gochar`, `Navamsa`, `KP Sub-Lord`, `Ashtakavarga`, `Shadbala`) with quiet, plain-English explanations so beginners never feel intimidated while serious students retain exact lineage.
+  - Respect **Desh-Kaal-Patra** (place, time, and individual circumstances via `life_context_json`).
+  - AI practitioners are explicitly AI software operating **without human lived experience** — never misrepresent them as human or claim lived empathy.
+- **Strict Content Preservation:** Never rewrite, invent, paraphrase, or remove existing marketing copy, labels, legal copy, or pricing tiers unless explicitly instructed by the founder.
+
+---
+
+## 2. Non-Negotiable Analytical & Epistemic Rules
+
+1. **Preserve Full Analytical Fidelity:** Never drop calculations, sub-layers, or epistemic qualifiers to satisfy hosting limits without explicit founder approval. Profile identity, tradition, calculation conventions, birth-time precision, and evidence/bundle version must always remain explicit.
+2. **Authoritative Intelligence Hierarchy:**
+   - Deterministic **V2 Chart Engine** (`Layer A/B/C`, `canonicalStrength`, `profileBridge`), **Kernels `K01–K10`** (including `K10` Adjudication & `REFINE`), **Quantitative `Q01–Q08`**, and **Temporal `T01–T08`** are authoritative for Vedic Sidereal truth.
+   - **Analytical Toolkit (`AT01–AT08`, `82` registered interfaces)** retrieves grounded evidence via `AnalyticalToolkitGateway`; **`O01–O12`** orchestrates framing, blind lenses, counter-analysis, `REFINE`, memory, and expression.
+   - **LLMs express grounded evidence — never invent, override, or silently "improve" it.**
+   - **Do NOT revive legacy hybrid Vedic dossiers, obsolete `SUTRA` prompt dumps, or legacy formula cartridges as alternative analytical authorities.** Retain older libraries strictly as historical reference while preserving legitimate intake, life-context calibration, and conversational safeguards.
+3. **Strict Tradition & Method Separation:**
+   - Keep **Vedic Sidereal**, **Western Tropical**, **Hellenistic**, **Tarot**, **Numerology**, and non-astrological **Clarity** strictly isolated.
+   - Never leak Vedic `AT01–AT08` toolkit outputs into Western consultations, and never falsely imply equivalent deterministic `K/Q/T` kernel depth for Western, Hellenistic, or Modern modes where portions remain dossier-backed or prompt-guided.
+   - Tarot and Numerology use only deterministic inputs appropriate to their own methods.
+4. **Prohibited Fabrications & Mathematical Invariants:**
+   - Never fabricate event probability percentages (`canonicalEventProbability: null`, `probabilityAuthorized: false`).
+   - Never fabricate collapsed single scalar "overall chart/life/relationship/career scores" (`canonicalComposite*: null`, `compositeAuthorized: false`).
+   - **Empirical Disclosure:** Deterministic computation is **not** empirical predictive validation. Never claim scientific or predictive accuracy without evidence; keep `empiricalStatus: 'not_validated'` until genuine external prospective validation (`DEV22`) is executed.
+   - **`I01` Non-Subtraction:** Keep Support (`S` / `T_S`) and Constraint (`C` / `T_C`) strictly separate rather than subtracting into a net score.
+   - **Rahu/Ketu `null` Isolation:** Lunar nodes have `null` (not `0`) for classical 7-planet Shadbala / Ashtakavarga properties.
+   - Preserve 3-valued temporal activation (`Strong Kleene`), half-open `[start, end)` intervals, birth-time sensitivity (`Q08`), and explicit True/Mean Node (`OAR-10`) & Dasha year-length conventions (`365.2425` / `365.2422` / `360` / `365.25636`). Never mix conventions silently.
+5. **No Substitute Evidence & No Charging for Failed Work:**
+   - **Missing, pending, stale, or failed snapshots are NOT analytical evidence.** When `snapshotPending` or evidence is unavailable, prior assistant interpretations, memory notes, and legacy text summaries must never impersonate completed `K/Q/T/AT` execution.
+   - Preserve truthful `K10` status and grounded `EntityRef` citations; clearly distinguish *unavailable/pending* from *negative finding*.
+   - Never deduct or retain user credits for failed analytical consultations or failed Deep Research report runs (atomic failure refunds required).
+
+---
+
+## 3. Product, Design & UX Constitution
+
+### 3.1 Mobile-First & Aesthetic System ("Oura Warmth × Observatory Precision")
+- **Mobile-First Imperative:** Assume **>95% mobile usage**. Zero horizontal overflow, generous tap targets, responsive container behavior (`@container ci-panel`), and native-feeling `100dvh` viewport lock inside Chat with slide-over drawers.
+- **Locked Light Canvas & Inks (Never use pure `#000000`):**
+  - App Canvas: `#FAF7F2` (Warm Ivory) | Secondary/Sidebar: `#F1ECE3` (Muted Oat) | Elevated Cards/Inputs: `#FDFBF7` (Soft Parchment)
+  - Frosted Glass Header/Drawer: `rgba(234, 227, 215, 0.75)` (`#EAE3D7`) with `backdrop-blur-md` | Hairline Borders: `rgba(61, 56, 48, 0.10)`–`0.15`
+  - Display/Headings Ink: `#3D3830` (Deep Umber) | Body Ink: `#5C5449` (Warm Earth) | Muted Metadata Ink: `#8B8275` (Sandstone Taupe)
+  - Primary CTA Fill: `#4A453D` (hover `#38342E`) with `#FAF7F2` ink
+  - Semantic Accents: Emerald Support/Success `#2D6A4F`, Terracotta Constraint/Warning `#7A3E36` / `#A94438`, Aged Brass `#B8965A`
+- **Dark Telemetry Surfaces & Typography (Documented `DEV09` Drift — Preserve Pending Founder Consolidation):**
+  - **Original Constitution:** Slate Observatory Night `#1F2229 → #292D36` (`#F4EFE6` ink), `'Cormorant Garamond'` display serif, `'Plus Jakarta Sans'` UI/body, `'JetBrains Mono'` `tabular-nums` numbers.
+  - **Live Code Reality (`DEV09` / `lib/typographyPresets.ts`):** Chart Intelligence dark cards unified onto **Warm Obsidian (`#25221E → #2F2B26`)** (`#F4EFE6` ink, `#B8965A` brass); `lib/typographyPresets.ts` defaults display headings to `plus_jakarta_sans`; CI numbers use `.ci-num` (`'Plus Jakarta Sans'`, `tabular-nums`, `"zero" 0` open oval zeros).
+  - **Rule:** Do not arbitrarily redesign either direction; resolve remaining dark-surface/typography drift only under explicit founder approval.
+- **Bespoke Form, Table & Scroll Controls:**
   - Never use raw browser `<select>` elements — always use `components/app/CustomSelect.tsx`.
-  - Never use raw OS `<input type="date">` — use a custom branded date/calendar component matching the linen/umber aesthetic with fast Year & Month navigation.
-  - Scrollbars across the entire app must be subtle, thin, and styled in warm `#EAE3D7` / `#B8B0A4` tones (`index.html`).
-  - Prefer quiet typography and subtle border cards (`rounded-2xl` / `rounded-3xl`) over noisy pills or badge clutter.
+  - Never use raw OS `<input type="date">` elements — always use `components/app/CustomDatePicker.tsx`.
+  - Maintain warm thin scrollbars (`#EAE3D7` / `#B8B0A4`), progressive disclosure, legible tabular numerals, and quiet bordered cards (`rounded-2xl` / `rounded-3xl`) over noisy pills or badge clutter.
 
----
-
-## 3. Architecture & Runtime Environment
-
-- **Frontend:** React 19, TypeScript, Vite (`vite.config.ts`), React Router DOM (`App.tsx` + `components/app/AppRoutes.tsx`), Tailwind CSS, `lucide-react`, `react-markdown` + `remark-gfm`.
-- **Backend / Deployment:**
-  - Local / Node Dev: Express (`server.ts` + `server/app.ts`) on port `3000` with `vite.middlewares`.
-  - Production Edge: Cloudflare Workers (`worker.ts` + `wrangler.jsonc` with `"keep_vars": true` to preserve dashboard secrets across Git deployments).
-- **Database & Auth:** Supabase (`lib/supabaseClient.ts`, `server/lib/supabaseAdmin.ts`, `supabase/migrations/`). Atomic credit mutations run via Postgres `SELECT ... FOR UPDATE` RPCs (`deduct_user_credits`, `grant_user_credits`).
-- **AI & Astrology Services (100% Server-Side):**
-  - OpenRouter (`server/services/openrouter.ts`, `server/services/geminiOrchestrator.ts`) — model configurable via env defaults (`OPENROUTER_CONSULTATION_MODEL`, `OPENROUTER_UTILITY_MODEL`) and per-module Admin overrides.
-  - Ephemeris (`server/services/astrologyApi.ts`, `jyotishMath.ts`, `chartCompiler.ts`) — FreeAstrologyAPI (`1 req/sec` rate-limited) + deterministic KP Placidus cusps/sub-lords, Jaimini Karakas, Ashtakavarga, Vimshottari Pratyantardasha, and global `daily_transits` table (max 1 fetch/day platform-wide).
-- **Payments, Email & CMS:**
-  - Dodo Payments (`server/routes/payments.ts`) — HMAC-SHA256 webhook verification, idempotent grants, INR/USD/AED/EUR currency support.
-  - Resend (`server/services/email.ts`) — transactional emails.
-  - Sanity CMS (`lib/sanity.ts`) — headless `/blog` articles only.
-
----
-
-## 4. Critical Product & UX Rules
-
-1. **Gmail-First Authentication & Seamless Preview:**
-   - Primary CTA on landing (`components/NewLandingPage.tsx`) is `Login with Gmail` -> `/app/login`; header button is `Login`.
-   - `AuthPage.tsx` spotlights `Continue with Gmail` above a collapsed `Use email & password instead` toggle and a clean footer `Preview without login` button.
-   - Public Supabase URL + Anon Key must work even if Cloudflare Build variables weren't injected at Vite compile time (back up with public runtime config fallback); never leave `Continue with Gmail` silently dead.
-   - In Design Preview mode, sending a message must prompt login (`"This is a preview, login to start chatting"`) rather than running unauthenticated consultations.
-2. **Strict Separation of User Workspace vs. Hidden Admin:**
-   - User-facing navigation (`AppLayout.tsx`) shows **Overview, Chat, Profiles, Reports, Credits** (`Chat Studio` is renamed to `Chat` everywhere).
-   - **Never** display `Admin` links in menus and **never** show developer/backend status cards (e.g., `Platform Environment Readiness`) on the user Dashboard (`AppDashboardHome.tsx`).
-   - `/app/admin` (`AdminPanel.tsx`) is direct-URL only and strictly gated by `users.is_admin = true` on client & `requireAdmin` middleware on server.
-3. **Profiles ("You" Default + Short Name):**
-   - Users can mark one profile as `is_default = true` (treated as `"You"` — the user's own chart) and give any profile a `short_name` for quick recognition across Overview toggles (`[ You | Name1 | Name2 ]`), Sidebar folders, and Chat headers.
-4. **Chat Studio Contracts:**
-   - Default expert display name is **Vedic astrologer** (slug `council_synthesis`).
-   - Focus / Area of Life list starts with **General** (first & default), followed by `Life & Dharma`, `Career & Vocation`, etc.
-   - **Context Integrity Lock:** Profile, Astrology Expert/System, and Area of Life are chosen for a consultation and **locked once the conversation starts** (switching person or life focus cleanly happens via a new thread). Only **Output Format** and **Language** may be changed mid-chat — tucked cleanly inside a collapsible control drawer/popover so the composer remains calm and distraction-free.
-   - Composer primary button is **Send**, with **Voice** right beside it.
-   - Top-right Chat **Settings modal** controls Font Size, Default Astrologer, Default Language, and Personal Name ("What should we call you?"), all persisted in Supabase `users`.
-   - Sidebar hides numeric word counts (`w`) and uses bolder, subtly tinted folder headers.
-   - Thread UX includes: Desktop `rounded-3xl` framing, mobile `100dvh` native shell, smart floating Scroll-to-Top / Scroll-to-Bottom, in-conversation keyword Search, and subtle micro-animations.
+### 3.2 Critical Product & Workspace Contracts
+1. **Gmail-First Auth & Preview Mode:**
+   - Active landing page (`App.tsx`) is `components/Home22CopyLandingPage.tsx` behind the client-side `ComingSoonPage` preview gate (`components/NewLandingPage.tsx` and archived landing variants remain in repo). Primary login CTA routes to `/app/login` with `Continue with Gmail` spotlighted above collapsed email/password login and `Preview without login`.
+   - `/api/config/public` backs up client Supabase config if `VITE_*` build env vars are missing — never leave Gmail OAuth silently broken.
+   - In Preview mode, sending a chat message prompts login (`"This is a preview, login to start chatting"`) without calling AI endpoints or mutating credits.
+2. **Workspace Navigation & Admin Isolation (Documented Drift Preserved):**
+   - Original constitution specified 5 user nav items (`Overview, Chat, Profiles, Reports, Credits`) with zero Admin menu links; live `components/app/AppLayout.tsx` currently renders 9 primary items (`Home, Chat, Consultants, Notes, Favourites, Profiles, Chart Intelligence, Apps, Reports`), a collapsible `Settings` drawer (`Credits, App settings, Data, Support`), and a conditional `Admin` link visible **only** when `appUser?.is_admin && !isPreviewMode`.
+   - Regardless of nav count, **never** expose developer/backend status cards (e.g., `Platform Environment Readiness`) to ordinary users on Dashboard/Home, and keep `/app/admin` strictly protected by `users.is_admin = true` on client and `requireAdmin` middleware on server. Any consolidation back to 5 links requires founder approval.
+3. **Profiles (`You` Default + `short_name`):**
+   - Users can mark one profile `is_default = true` (`"You"`) and assign `short_name` for quick selection across Dashboard toggles, Chat folders, and Headers. Birth data edits on activated profiles are restricted cleanly.
+4. **Chat & Practitioner Integrity Contracts:**
+   - **Naming:** In-app user workspace uses **Chat** (renamed from *Chat Studio*), **Consultants** (`CONSULTANTS_ONLY_MODE = true` in `lib/companionV2Schema.ts`, mapping to `companions` DB tables), and **Vedic Astrologer** (`vedic_astrologer`, backward-compatible alias `council_synthesis` from migration `014`) as default Council practitioner; default focus/area starts with **General**.
+   - **Context Integrity Lock:** Profile, Practitioner, and Area of Life lock once a conversation starts (changing person or life focus starts a new thread). Only **Output Format** and **Language** remain adjustable mid-chat inside a collapsible control drawer/popover. Composer primary action is **Send**, with **Voice** beside it.
+   - **Persisted User Chat Settings:** Top-right settings modal controls Font Size, Default Astrologer/Practitioner, Default Language, and Personal Name, persisted in `users`. Sidebar omits noisy numeric word counts (`w`).
+   - **Removed Pace Modes:** The obsolete `Natural` / `Just Listen` / `Help Me Think` pace modes were removed and **must not** be silently reintroduced.
+   - **Practitioner Preservation:** Preserve individual consultant identities, voices, nuances, dialogues, specialist rules, group rules, `C5` memory isolation, draft/publish states, version rollback, config import/export, and Admin per-stage/per-item OpenRouter model overrides. **Do not tune personalities, tone, verbosity, or follow-up suggestions while analytical infrastructure / Phase 03C validation is blocked.**
 5. **Dynamic Admin Governance:**
-   - Admin must manage all active **Experts**, **Modes**, **Tools** (`Question Generator`, `Prompt Expander`, `Prompt Optimizer`), and **Reports Catalog** (Name, Category, Rich-Text/Markdown Description, Credit Price, Multi-Pass Prompt Chain steps, Active status, and **OpenRouter Model override per item**) directly from `/app/admin`, updating live user dropdowns without code deploys.
+   - Active experts/consultants, modes, quick tools (`Question Generator`, `Prompt Expander`, `Prompt Optimizer`), reports catalog, prompt chains, and model overrides are managed dynamically via `/app/admin` and invalidate server caches on write.
 
 ---
 
-## 5. Non-Negotiable Engineering, Egress & Security Standards
+## 4. Engineering, Runtime & Security Standards
 
-- **Near-Zero Supabase Egress & Bandwidth:**
-  - Never use `select('*')` on heavy JSON/text tables (`profiles.chart_json`, `profiles.chart_text_context`, `report_orders.step_outputs_json`, `report_orders.final_markdown`) in list, sidebar, or polling routes.
-  - Paginate `messages` fetches cleanly and use lightweight polling payloads for async report status checks.
-  - Cache read-mostly config (`/api/chat/config`), `system_prompts`, `report_catalog`, and `daily_transits` in memory with short TTL + explicit cache invalidation on Admin writes.
-- **Anti-Abuse & Duplicate Chart Protection:**
-  - Read real client IP from Cloudflare `cf-connecting-ip` (with fallback to `x-forwarded-for`). Store hashed IP metadata on user/profile activity.
-  - Compute a fuzzy birth-chart fingerprint `(birth_date, rounded geographic coordinates/city, birth_time bucketed within ±30–45 min)` to flag/prevent multi-account free-tier farming across the same IP without blocking legitimate paying (`pro` / `guru`) users or paid activations.
-- **Prompt IP & Anti-Extraction Shield:**
-  - `system_prompts` has zero RLS client read access and is never returned in full to non-admin endpoints.
-  - Enforce multi-layer anti-extraction: Constitution rules + server-side pre-flight detection of prompt-leak probes + output sanity filter ensuring system prompt fragments never stream to clients.
-- **Verification Discipline:**
-  - Always run `npm run lint` (`tsc --noEmit`) and `npm run build` (`vite build`) cleanly before wrapping any phase.
-- **Operational Documentation Governance (Mandatory):**
-  - [`/docs/OPERATIONS_AND_SCALABILITY_MASTER_REFERENCE.md`](/docs/OPERATIONS_AND_SCALABILITY_MASTER_REFERENCE.md) is the **single authoritative operational source of truth** (do not create duplicate master docs). Companion worker guide: [`/docs/AUTONOMOUS_PREPARATION_SERVICE.md`](/docs/AUTONOMOUS_PREPARATION_SERVICE.md).
-  - Before modifying `worker.ts`, `wrangler.jsonc`, `server.ts`, `server/app.ts`, auth middleware, migrations, snapshot storage/compression/caching, preparation queue/backfill scripts, or external provider quotas, consult the Master Reference (especially §3 Limits, §5 Incident History, §8 Caching, §9 Issue Register `OPS-001`–`OPS-016`, and §11 ADRs).
-  - After completing relevant operational work, update §6 (Changelog), §9 (Issue Register status with evidence), §11.1 (ADR Register), and §7 / §14 (Baselines & Verification Register), strictly separating offline verification from live production verification. Never commit secret values.
+- **Verify Repo Reality Before Proposing:** Inspect the actual codebase, branches/commits, migrations (`001–031`), and environment configs before proposing changes. Verify project identity (`middlesun/Cosmic-Chatbot-SAAS`) and reject unrelated workspace artifacts. Reuse existing architecture; never build parallel calculation engines, parallel preparation queues, or unnecessary rewrites.
+- **Tech Stack & Runtimes:**
+  - Frontend: React 19, TypeScript, Vite (`vite.config.ts`), React Router DOM (`App.tsx`, `components/app/AppRoutes.tsx`), Tailwind CSS, `lucide-react`, `react-markdown`, `remark-gfm`, `pdf-lib`.
+  - Node Dev / Preview: Express 5 (`server.ts` + `server/app.ts`) on port `3000` (`npm run dev` / `npm start` via `tsx server.ts`).
+  - Production Edge: Cloudflare Workers (`worker.ts` + `wrangler.jsonc` with `"keep_vars": true` and `nodejs_compat`).
+  - Core Analytical Web-Purity: Keep `0 node:*` built-in imports across `server/services/v2Engine/`, `analyticalKernel/`, `chartIntelligence/`, `analyticalToolkit/`, and `orchestration/`. (Keep any CLI-only `node:fs`/`path`/`url` helpers isolated in CLI wrappers outside Worker-bundled builders.)
+- **Persistence, Snapshot Isolation & Zero-Egress Discipline:**
+  - Supabase PostgreSQL + Auth + PostgREST (`lib/supabaseClient.ts`, `server/lib/supabaseAdmin.ts`, `supabase/migrations/001–031`) remains authoritative for profiles, snapshot identity, and preparation queue lifecycle.
+  - Persist reusable compressed natal intelligence (`profile_analytical_snapshots`) separately from date-scoped temporal caches (`profile_temporal_snapshots`) and shared `daily_transits`.
+  - **Never use `select('*')`** on heavy JSON/text columns (`profiles.chart_json`, `chart_text_context`, `natal_truth_dossier_json`, `report_orders.step_outputs_json`, `final_markdown`, `slices_json`) in list, sidebar, middleware, or polling routes. Paginate `messages` and cache read-mostly configs with TTL + Admin write invalidation.
+  - Never recompute expensive natal kernels inline on Cloudflare Workers Free (`10 ms` CPU ceiling). A dedicated slim Cloudflare Workers Paid (`$5/mo`) preparation Worker + Queue + Cron architecture is the **latest proposed direction** — **not yet implemented or proven live**.
+- **Security, IP & Financial Integrity:**
+  - Server-side secrets only (`process.env`, zero client UI for API keys, zero `VITE_` secret exposure). `system_prompts` has zero client RLS read access; enforce `detectPromptExtractionAttempt` + streaming output sanitizer + `server/lib/logger.ts` secret redaction.
+  - Strict RLS, ownership (`403 PROFILE_FORBIDDEN`), admin (`403 ADMIN_LAB_FORBIDDEN`), version (`409 CHART_VERSION_MISMATCH`), sanitized error responses, and **privacy-safe Consultation Inspector exports** (scrubbing nested lat/lon coordinates and identifiers; never exposing raw system prompts, `ISR`, or internal traces to ordinary users).
+  - Read real IP from `cf-connecting-ip` (fallback `x-forwarded-for`), store hashed IP metadata, and enforce fuzzy duplicate-chart abuse checks on free tiers without blocking paying `pro`/`guru` tiers.
+  - Atomic credit mutations (`SELECT ... FOR UPDATE` RPCs `deduct_user_credits`, `grant_user_credits`), HMAC-SHA256 verified idempotent Dodo webhooks, automatic failure refunds, and retry user-message deduplication.
+- **Database & Spending Boundaries:**
+  - Forward-only additive migrations (`032+`); **never edit already-applied historical migrations (`001–031`)**.
+  - Never prune historical snapshots or `PAR` (`027`) data destructively without explicit retention & lineage safety analysis.
+  - **Zero unapproved spend or live mutations:** Never purchase paid infrastructure, call paid OpenRouter/ephemeris APIs unnecessarily, apply live SQL migrations, run broad production backfills, or alter live Cloudflare/Supabase configs without explicit founder approval.
+
+---
+
+## 5. Collaboration, Verification & Documentation Continuity Protocol
+
+### 5.1 Required Pre-Work & Approval Gate
+1. **Mandatory Onboarding Read:** Before substantial analysis or code changes, read:
+   - `/AGENTS.md` (this file)
+   - `/docs/PROJECT_STATUS.md` (current checkpoint, blockers, exact next action)
+   - `/docs/DEVELOPMENT_PLAN.md` (product scope, sequence, backlog)
+   - `/docs/OPERATIONS_AND_SCALABILITY_MASTER_REFERENCE.md` (infra limits, `OPS-001`–`OPS-016`, ADRs, runbooks)
+   - `/docs/FOUNDATIONAL_DEVELOPMENT_CHECKPOINT.md` (frozen `P0–P8` analytical & toolkit ledger)
+   - `/docs/AUTONOMOUS_PREPARATION_SERVICE.md` & `/docs/SHADBALA_BHAVABALA_ISSUE_REGISTER.md` as relevant.
+   *(If any referenced file appears missing or outdated, verify on disk — never invent status.)*
+2. **Analyse First:** Report existing code paths, root causes, options, dependencies, risks, scope, expected acceptance tests, and decisions required before editing when scope, architecture, UX, or spending is non-trivial. Wait for founder approval on scope or expenditure.
+3. **Implementation & Verification:** Implement approved self-contained checkpoints without breaking existing interfaces; run targeted `npx tsx scripts/verify*.ts` regressions alongside `npm run lint` (`tsc --noEmit`) and `npm run build` (`vite build`). Never fabricate tests or claim unverified success.
+
+### 5.2 Evidentiary Tagging Discipline
+Every technical or status claim in code handoffs and documentation must distinguish reality honestly using these tags:
+- `IMPLEMENTED` — Code, SQL, or config exists on disk.
+- `VERIFIED_OFFLINE` — Executed and passed locally in Node/fixtures (`0` live cloud/paid assumptions).
+- `VERIFIED_PRODUCTION` — Confirmed against live deployed Cloudflare Workers + live cloud Supabase / live vendor logs.
+- `HISTORICAL_REPORT` — Recorded in an earlier checkpoint/log without current re-execution.
+- `ESTIMATE` — Arithmetical or resource projection awaiting live telemetry.
+- `PROPOSED` — Approved or unapproved architectural/design proposal not yet implemented on disk.
+- `UNRESOLVED` / `UNVERIFIED_EXTERNAL` — Open defect, blocker, or external reference comparison (`JHora`/`PyJHora`/`Swiss Ephemeris`) still pending.
+
+Record exact commands, outcomes, environment, caveats, and remaining failures. **Local offline passes are never production proof.**
+
+### 5.3 Documentation Ownership & Update Duty
+Avoid duplicate or conflicting sources of truth. Update affected documents **in the same checkpoint change** whenever approved work or live verification changes state:
+
+| Document | Authoritative Ownership |
+| :--- | :--- |
+| **`/AGENTS.md`** *(this file)* | Enduring philosophy, analytical invariants, design/UX contracts, security/engineering rules, agent collaboration protocol |
+| **`/docs/PROJECT_STATUS.md`** | Living current state, verified offline vs. live evidence, active blockers, operational acceptance gate, exact next action & restart brief |
+| **`/docs/DEVELOPMENT_PLAN.md`** | Canonical product & engineering roadmap: existing capabilities, completed checkpoints, immediate infra plan, post-gate phases (`03C–05`), future R&D backlog |
+| **`/docs/OPERATIONS_AND_SCALABILITY_MASTER_REFERENCE.md`** | Single operational master: limits, budgets, caching, `OPS-001`–`OPS-016` register, `ADR` register, SQL audits, runbooks, verification register |
+| **`/docs/FOUNDATIONAL_DEVELOPMENT_CHECKPOINT.md`** | Frozen `P0–P8` analytical kernels (`K01–K10`, `Q01–Q08`, `T01–T08`, `AT01–AT08`, `O01–O12`) & traceability matrix |
+| **`/docs/AUTONOMOUS_PREPARATION_SERVICE.md`** | Preparation queue/worker service architecture & runner operational guide |
+| **`/docs/SHADBALA_BHAVABALA_ISSUE_REGISTER.md`** | Numerical parity & astronomical convention discrepancies (`Issues #1–#8`, `OAR-01`–`OAR-10`) |
+| **`/ROADMAP.md`** | Preserved historical record of initial Phases 1–6 SaaS buildout; defers active product/engineering direction to `/docs/DEVELOPMENT_PLAN.md` |
+
+Rules when updating documentation:
+- Preserve stable `OPS-001`–`OPS-016` and `ADR` IDs; mark superseded decisions explicitly rather than erasing history.
+- Record branch/commit, applied migrations vs. disk migrations, deployment state, remaining blockers, and next approval required.
+- **Never commit real API keys, secret tokens, passwords, personal profile UUIDs, personal emails, birth dates/times/coordinates, or raw private consultation traces into any Markdown file.**

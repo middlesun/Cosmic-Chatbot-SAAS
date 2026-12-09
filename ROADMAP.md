@@ -1,6 +1,8 @@
 # Cosmic Council PRO — SaaS Roadmap & Phased Implementation Guide
 
-> **Purpose of this file:** A complete, self-contained project blueprint and 6-phase engineering roadmap for transitioning Cosmic Council PRO (`cosmiccouncil.pro` + `app.cosmiccouncil.pro`) into an AI-powered Vedic Astrology consultation platform. Any coding agent or engineer can pick up any phase cleanly from here.
+> **Continuity & Status Notice (`2026-12-09`):** This file preserves the **historical Phase 1–6 initial SaaS MVP blueprint** and should be read as an archive of that original buildout. For the **current, repository-reconciled product & engineering roadmap**, active infrastructure priority (`I1–I3`), and post-MVP milestones (`P0–P8`, `03C–05`), see **`/docs/DEVELOPMENT_PLAN.md`**. For the **latest verified production/offline checkpoint, live blockers, and restart instructions**, see **`/docs/PROJECT_STATUS.md`** (alongside **`/AGENTS.md`** and **`/docs/OPERATIONS_AND_SCALABILITY_MASTER_REFERENCE.md`**).
+
+> **Original Purpose of this file:** A complete, self-contained project blueprint and 6-phase engineering roadmap for transitioning Cosmic Council PRO (`cosmiccouncil.pro` + `app.cosmiccouncil.pro`) into an AI-powered Vedic Astrology consultation platform. Any coding agent or engineer can pick up any phase cleanly from here.
 
 ---
 
