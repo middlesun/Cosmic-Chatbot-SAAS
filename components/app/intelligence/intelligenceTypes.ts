@@ -1525,7 +1525,7 @@ export function normalizeEpistemicCategory(
 }
 
 export interface BridgeProvenanceClient {
-  bridgeStatus: 'full_canonical' | 'partial_bridged' | 'insufficient_inputs';
+  bridgeStatus: 'full_canonical' | 'partial_bridged' | 'snapshot_pending' | 'insufficient_inputs';
   provenanceSource: string;
   upgradedStrengthLocally: boolean;
   canonicalStrengthStatus: 'verified_local' | 'provisional_local' | 'blocked_missing_inputs';

@@ -137,12 +137,18 @@ export function createSupabaseToolkitRepository(
       return { ok: true, record };
     },
 
-    async loadPersistedNatalBundle({ profileId, userId, profileUpdatedAt }) {
-      const coreRes = await loadNatalTemporalCoreSelectively(
-        profileId,
-        userId,
-        profileUpdatedAt
-      );
+    async loadPersistedNatalBundle({
+      profileId,
+      userId,
+      profileUpdatedAt,
+      birthInputRevision,
+      chartInputRevision,
+    }) {
+      const coreRes = await loadNatalTemporalCoreSelectively(profileId, userId, {
+        profileUpdatedAt,
+        birthInputRevision: birthInputRevision ?? null,
+        chartInputRevision: chartInputRevision ?? null,
+      });
       if (!coreRes?.core) {
         return null;
       }
@@ -154,11 +160,23 @@ export function createSupabaseToolkitRepository(
       };
     },
 
-    async loadPersistedNatalSlice({ profileId, userId, profileUpdatedAt, sliceKey, houseFrame }) {
+    async loadPersistedNatalSlice({
+      profileId,
+      userId,
+      profileUpdatedAt,
+      sliceKey,
+      houseFrame,
+      birthInputRevision,
+      chartInputRevision,
+    }) {
       const res = await loadNatalSliceSelectively(
         profileId,
         userId,
-        profileUpdatedAt,
+        {
+          profileUpdatedAt,
+          birthInputRevision: birthInputRevision ?? null,
+          chartInputRevision: chartInputRevision ?? null,
+        },
         String(sliceKey),
         houseFrame
       );
@@ -216,6 +234,10 @@ export function createSupabaseToolkitRepository(
         ]);
 
         const persistedUpdatedAt = String(snapshot.natalBundle.profileUpdatedAt || '').trim();
+        const birthInputRevision =
+          snapshot.natalBundle.birthInputRevision ?? natalTemporalCore.birthInputRevision ?? null;
+        const chartInputRevision =
+          snapshot.natalBundle.chartInputRevision ?? natalTemporalCore.chartInputRevision ?? null;
         const basePayload = {
           profile_id: snapshot.profileId,
           user_id: snapshot.ownerUserId,
@@ -224,6 +246,8 @@ export function createSupabaseToolkitRepository(
           bridge_status: snapshot.bridgeStatus,
           dataset_provenance_json: {
             profileUpdatedAt: persistedUpdatedAt,
+            ...(birthInputRevision ? { birthInputRevision } : {}),
+            ...(chartInputRevision ? { chartInputRevision } : {}),
             chartVersion: snapshot.chartVersion,
             bridgeReport: snapshot.bridgeReport,
             lazyBridgeOrigin: 'o01_o12_orchestrator',

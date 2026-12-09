@@ -19,15 +19,24 @@ import type {
   ProjectedSliceSerialized,
 } from './types';
 
+export interface SnapshotCacheRevisionHints {
+  birthInputRevision?: string | null;
+  chartInputRevision?: string | null;
+}
+
 interface TimedCacheEntry<T> {
   value: T;
   expiresAt: number;
   profileId: string;
+  birthInputRevision?: string | null;
+  chartInputRevision?: string | null;
 }
 
 export interface CachedSelectiveSliceRecord {
   natalCacheIdentityHash: string;
   engineBundleVersion: string;
+  birthInputRevision?: string | null;
+  chartInputRevision?: string | null;
   bridgeReport: BridgeProvenanceReport;
   updatedAtUtc: string;
   slice: ProjectedSliceSerialized;
@@ -54,11 +63,40 @@ const selectiveSliceCache = new Map<string, TimedCacheEntry<CachedSelectiveSlice
 const natalTemporalCoreCache = new Map<string, TimedCacheEntry<NatalTemporalCore>>();
 const lineageEntryCache = new Map<string, TimedCacheEntry<LineageInspectionPayload>>();
 
-function readFromLru<T>(cache: Map<string, TimedCacheEntry<T>>, key: string): T | null {
+function revisionsMatch(
+  entry: { birthInputRevision?: string | null; chartInputRevision?: string | null },
+  hints?: SnapshotCacheRevisionHints | null
+): boolean {
+  if (!hints) return true;
+  if (
+    hints.birthInputRevision &&
+    entry.birthInputRevision &&
+    hints.birthInputRevision !== entry.birthInputRevision
+  ) {
+    return false;
+  }
+  if (
+    hints.chartInputRevision &&
+    entry.chartInputRevision &&
+    hints.chartInputRevision !== entry.chartInputRevision
+  ) {
+    return false;
+  }
+  return true;
+}
+
+function readFromLru<T>(
+  cache: Map<string, TimedCacheEntry<T>>,
+  key: string,
+  hints?: SnapshotCacheRevisionHints | null
+): T | null {
   const entry = cache.get(key);
   if (!entry) return null;
   if (Date.now() > entry.expiresAt) {
     cache.delete(key);
+    return null;
+  }
+  if (!revisionsMatch(entry, hints)) {
     return null;
   }
   // Refresh LRU order
@@ -67,13 +105,29 @@ function readFromLru<T>(cache: Map<string, TimedCacheEntry<T>>, key: string): T 
   return entry.value;
 }
 
+function readWithRevisionFallback<T>(
+  cache: Map<string, TimedCacheEntry<T>>,
+  primaryKey: string,
+  revisionKeys: string[],
+  hints?: SnapshotCacheRevisionHints | null
+): T | null {
+  const direct = readFromLru(cache, primaryKey, hints);
+  if (direct) return direct;
+  for (const revKey of revisionKeys) {
+    const byRev = readFromLru(cache, revKey, hints);
+    if (byRev) return byRev;
+  }
+  return null;
+}
+
 function writeToLru<T>(
   cache: Map<string, TimedCacheEntry<T>>,
   key: string,
   value: T,
   profileId: string,
   ttlMs: number,
-  maxSize: number
+  maxSize: number,
+  revisions?: SnapshotCacheRevisionHints | null
 ): void {
   if (cache.has(key)) {
     cache.delete(key);
@@ -87,7 +141,59 @@ function writeToLru<T>(
     value,
     profileId,
     expiresAt: Date.now() + ttlMs,
+    birthInputRevision: revisions?.birthInputRevision ?? null,
+    chartInputRevision: revisions?.chartInputRevision ?? null,
   });
+}
+
+function collectRevisionKeys(
+  prefix: string,
+  suffix: string,
+  revisions?: SnapshotCacheRevisionHints | null
+): string[] {
+  const keys: string[] = [];
+  if (revisions?.chartInputRevision) {
+    keys.push(`${prefix}::rev:${revisions.chartInputRevision}::${suffix}`);
+  } else if (revisions?.birthInputRevision) {
+    keys.push(`${prefix}::rev:${revisions.birthInputRevision}::${suffix}`);
+  }
+  return keys;
+}
+
+function writeAllKeysToLru<T>(
+  cache: Map<string, TimedCacheEntry<T>>,
+  primaryKey: string,
+  prefix: string,
+  suffix: string,
+  value: T,
+  profileId: string,
+  ttlMs: number,
+  maxSize: number,
+  revisions?: SnapshotCacheRevisionHints | null
+): void {
+  writeToLru(cache, primaryKey, value, profileId, ttlMs, maxSize, revisions);
+  if (revisions?.chartInputRevision) {
+    writeToLru(
+      cache,
+      `${prefix}::rev:${revisions.chartInputRevision}::${suffix}`,
+      value,
+      profileId,
+      ttlMs,
+      maxSize,
+      revisions
+    );
+  }
+  if (revisions?.birthInputRevision) {
+    writeToLru(
+      cache,
+      `${prefix}::rev:${revisions.birthInputRevision}::${suffix}`,
+      value,
+      profileId,
+      ttlMs,
+      maxSize,
+      revisions
+    );
+  }
 }
 
 export function buildNatalMemoryKey(
@@ -128,38 +234,51 @@ export function buildLineageEntryMemoryKey(
 export function getCachedNatalBundle(
   profileId: string,
   profileUpdatedAt: string,
-  engineBundleVersion: string
+  engineBundleVersion: string,
+  revisions?: SnapshotCacheRevisionHints | null
 ): ChartIntelligenceNatalBundle | null {
-  return readFromLru(
+  return readWithRevisionFallback(
     natalBundleCache,
-    buildNatalMemoryKey(profileId, profileUpdatedAt, engineBundleVersion)
+    buildNatalMemoryKey(profileId, profileUpdatedAt, engineBundleVersion),
+    collectRevisionKeys(profileId, engineBundleVersion, revisions),
+    revisions
   );
 }
 
 export function setCachedNatalBundle(bundle: ChartIntelligenceNatalBundle): void {
+  const revisions: SnapshotCacheRevisionHints = {
+    birthInputRevision: bundle.birthInputRevision ?? null,
+    chartInputRevision: bundle.chartInputRevision ?? null,
+  };
   const key = buildNatalMemoryKey(
     bundle.profileId,
     bundle.profileUpdatedAt,
     bundle.engineBundleVersion
   );
-  writeToLru(
+  writeAllKeysToLru(
     natalBundleCache,
     key,
+    bundle.profileId,
+    bundle.engineBundleVersion,
     bundle,
     bundle.profileId,
     NATAL_BUNDLE_TTL_MS,
-    MAX_NATAL_BUNDLES
+    MAX_NATAL_BUNDLES,
+    revisions
   );
 }
 
 export function getCachedSnapshotRecord(
   profileId: string,
   profileUpdatedAt: string,
-  engineBundleVersion: string
+  engineBundleVersion: string,
+  revisions?: SnapshotCacheRevisionHints | null
 ): ChartIntelligenceSnapshotRecord | null {
-  return readFromLru(
+  return readWithRevisionFallback(
     snapshotRecordCache,
-    buildNatalMemoryKey(profileId, profileUpdatedAt, engineBundleVersion)
+    buildNatalMemoryKey(profileId, profileUpdatedAt, engineBundleVersion),
+    collectRevisionKeys(profileId, engineBundleVersion, revisions),
+    revisions
   );
 }
 
@@ -167,18 +286,27 @@ export function setCachedSnapshotRecord(
   profileUpdatedAt: string,
   record: ChartIntelligenceSnapshotRecord
 ): void {
+  const revisions: SnapshotCacheRevisionHints = {
+    birthInputRevision:
+      record.birthInputRevision ?? record.natalTemporalCore?.birthInputRevision ?? null,
+    chartInputRevision:
+      record.chartInputRevision ?? record.natalTemporalCore?.chartInputRevision ?? null,
+  };
   const key = buildNatalMemoryKey(
     record.profileId,
     profileUpdatedAt,
     record.engineBundleVersion
   );
-  writeToLru(
+  writeAllKeysToLru(
     snapshotRecordCache,
     key,
+    record.profileId,
+    record.engineBundleVersion,
     record,
     record.profileId,
     SNAPSHOT_RECORD_TTL_MS,
-    MAX_SNAPSHOT_RECORDS
+    MAX_SNAPSHOT_RECORDS,
+    revisions
   );
   if (record.natalTemporalCore) {
     setCachedNatalTemporalCore(record.natalTemporalCore);
@@ -211,7 +339,11 @@ export function setCachedTemporalResult(
     result,
     result.profileId,
     TEMPORAL_RESULT_TTL_MS,
-    MAX_TEMPORAL_RESULTS
+    MAX_TEMPORAL_RESULTS,
+    {
+      birthInputRevision: result.birthInputRevision ?? null,
+      chartInputRevision: result.chartInputRevision ?? null,
+    }
   );
 }
 
@@ -220,11 +352,14 @@ export function getCachedSelectiveSlice(
   profileUpdatedAt: string,
   engineBundleVersion: string,
   sliceKey: string,
-  houseFrame: ChartIntelligenceHouseFrame
+  houseFrame: ChartIntelligenceHouseFrame,
+  revisions?: SnapshotCacheRevisionHints | null
 ): CachedSelectiveSliceRecord | null {
-  return readFromLru(
+  return readWithRevisionFallback(
     selectiveSliceCache,
-    buildSelectiveSliceMemoryKey(profileId, profileUpdatedAt, engineBundleVersion, sliceKey, houseFrame)
+    buildSelectiveSliceMemoryKey(profileId, profileUpdatedAt, engineBundleVersion, sliceKey, houseFrame),
+    collectRevisionKeys(profileId, `${engineBundleVersion}::${houseFrame}::${sliceKey}`, revisions),
+    revisions
   );
 }
 
@@ -235,6 +370,10 @@ export function setCachedSelectiveSlice(
   houseFrame: ChartIntelligenceHouseFrame,
   record: CachedSelectiveSliceRecord
 ): void {
+  const revisions: SnapshotCacheRevisionHints = {
+    birthInputRevision: record.birthInputRevision ?? null,
+    chartInputRevision: record.chartInputRevision ?? null,
+  };
   const key = buildSelectiveSliceMemoryKey(
     profileId,
     profileUpdatedAt,
@@ -242,40 +381,53 @@ export function setCachedSelectiveSlice(
     sliceKey,
     houseFrame
   );
-  writeToLru(
+  writeAllKeysToLru(
     selectiveSliceCache,
     key,
+    profileId,
+    `${record.engineBundleVersion}::${houseFrame}::${sliceKey}`,
     record,
     profileId,
     SELECTIVE_SLICE_TTL_MS,
-    MAX_SELECTIVE_SLICES
+    MAX_SELECTIVE_SLICES,
+    revisions
   );
 }
 
 export function getCachedNatalTemporalCore(
   profileId: string,
   profileUpdatedAt: string,
-  engineBundleVersion: string
+  engineBundleVersion: string,
+  revisions?: SnapshotCacheRevisionHints | null
 ): NatalTemporalCore | null {
-  return readFromLru(
+  return readWithRevisionFallback(
     natalTemporalCoreCache,
-    buildNatalMemoryKey(profileId, profileUpdatedAt, engineBundleVersion)
+    buildNatalMemoryKey(profileId, profileUpdatedAt, engineBundleVersion),
+    collectRevisionKeys(profileId, engineBundleVersion, revisions),
+    revisions
   );
 }
 
 export function setCachedNatalTemporalCore(core: NatalTemporalCore): void {
+  const revisions: SnapshotCacheRevisionHints = {
+    birthInputRevision: core.birthInputRevision ?? null,
+    chartInputRevision: core.chartInputRevision ?? null,
+  };
   const key = buildNatalMemoryKey(
     core.profileId,
     core.profileUpdatedAt,
     core.engineBundleVersion
   );
-  writeToLru(
+  writeAllKeysToLru(
     natalTemporalCoreCache,
     key,
+    core.profileId,
+    core.engineBundleVersion,
     core,
     core.profileId,
     NATAL_TEMPORAL_CORE_TTL_MS,
-    MAX_NATAL_TEMPORAL_CORES
+    MAX_NATAL_TEMPORAL_CORES,
+    revisions
   );
 }
 
@@ -283,11 +435,14 @@ export function getCachedLineageEntry(
   profileId: string,
   profileUpdatedAt: string,
   engineBundleVersion: string,
-  entityRef: string
+  entityRef: string,
+  revisions?: SnapshotCacheRevisionHints | null
 ): LineageInspectionPayload | null {
-  return readFromLru(
+  return readWithRevisionFallback(
     lineageEntryCache,
-    buildLineageEntryMemoryKey(profileId, profileUpdatedAt, engineBundleVersion, entityRef)
+    buildLineageEntryMemoryKey(profileId, profileUpdatedAt, engineBundleVersion, entityRef),
+    collectRevisionKeys(profileId, `${engineBundleVersion}::${entityRef}`, revisions),
+    revisions
   );
 }
 
@@ -296,7 +451,8 @@ export function setCachedLineageEntry(
   profileUpdatedAt: string,
   engineBundleVersion: string,
   entityRef: string,
-  entry: LineageInspectionPayload
+  entry: LineageInspectionPayload,
+  revisions?: SnapshotCacheRevisionHints | null
 ): void {
   const key = buildLineageEntryMemoryKey(
     profileId,
@@ -304,13 +460,16 @@ export function setCachedLineageEntry(
     engineBundleVersion,
     entityRef
   );
-  writeToLru(
+  writeAllKeysToLru(
     lineageEntryCache,
     key,
+    profileId,
+    `${engineBundleVersion}::${entityRef}`,
     entry,
     profileId,
     LINEAGE_ENTRY_TTL_MS,
-    MAX_LINEAGE_ENTRIES
+    MAX_LINEAGE_ENTRIES,
+    revisions
   );
 }
 

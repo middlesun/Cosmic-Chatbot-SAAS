@@ -41,7 +41,11 @@ export const ADMIN_ONLY_SLICE_KEYS: ReadonlySet<ChartIntelligenceSliceKey> = new
 export const CHART_INTELLIGENCE_HOUSE_FRAMES = ['whole_sign', 'sripati', 'placidus'] as const;
 export type ChartIntelligenceHouseFrame = (typeof CHART_INTELLIGENCE_HOUSE_FRAMES)[number];
 
-export type BridgeStatus = 'full_canonical' | 'partial_bridged' | 'insufficient_inputs';
+export type BridgeStatus =
+  | 'full_canonical'
+  | 'partial_bridged'
+  | 'snapshot_pending'
+  | 'insufficient_inputs';
 
 export interface EpistemicEnvelope {
   category: ChartIntelligenceOutputCategory;
@@ -244,6 +248,8 @@ export interface NatalTemporalCore {
   engineBundleVersion: string;
   profileId: string;
   profileUpdatedAt: string;
+  birthInputRevision?: string | null;
+  chartInputRevision?: string | null;
   natalCacheIdentityHash: string;
   computedAtUtc: string;
   bridgeReport: BridgeProvenanceReport;
@@ -350,6 +356,8 @@ export interface ChartIntelligenceSnapshotRecord {
   userId: string;
   natalCacheIdentityHash: string;
   engineBundleVersion: string;
+  birthInputRevision?: string | null;
+  chartInputRevision?: string | null;
   bridgeStatus: BridgeStatus;
   bridgeReport: BridgeProvenanceReport;
   summaryProjection: Record<string, unknown>;

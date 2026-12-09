@@ -22,7 +22,10 @@ import {
   runChartIntelligenceTemporalStage,
   type ChartIntelligenceNatalBundle,
 } from '../chartIntelligence/pipelineRunner';
-import type { SavedProfileBridgeInput } from '../chartIntelligence/profileBridge';
+import {
+  computeProfileAnalyticalRevisions,
+  type SavedProfileBridgeInput,
+} from '../chartIntelligence/profileBridge';
 import {
   getCachedNatalBundle,
   getCachedTemporalResult,
@@ -74,7 +77,7 @@ export function deriveStableChartVersion(
   profile: SavedProfileBridgeInput
 ): string {
   const hashPrefix = natalBundle.natalCacheIdentityHash.slice(0, 16);
-  const rev = String(profile.updated_at || 'v0').trim() || 'v0';
+  const rev = String(natalBundle.profileUpdatedAt || profile.updated_at || 'v0').trim() || 'v0';
   return `${CHART_INTELLIGENCE_BUNDLE_VERSION}:${hashPrefix}:${rev}`;
 }
 
@@ -99,13 +102,19 @@ export async function resolveOrBridgeSnapshotBundle(params: {
   const profile = authorized.profile;
   const referenceDateIso = normalizeTargetDateIso(params.referenceDateIso);
   const profileUpdatedAt = String(profile.updated_at || '');
+  const revisions = computeProfileAnalyticalRevisions(profile);
   const allowBridge = params.allowLazyV2Bridge !== false;
   const cfRuntime = isCloudflareWorkerEnv();
   const canAcceptCoreRehydration = cfRuntime || params.allowCoreRehydration === true;
 
   const cachedNatal = params.forceRecompute
     ? null
-    : getCachedNatalBundle(profile.id, profileUpdatedAt, CHART_INTELLIGENCE_BUNDLE_VERSION);
+    : getCachedNatalBundle(
+        profile.id,
+        profileUpdatedAt,
+        CHART_INTELLIGENCE_BUNDLE_VERSION,
+        revisions
+      );
 
   let natalBundle: ChartIntelligenceNatalBundle | null =
     cachedNatal && (!cachedNatal.isCoreRehydrated || canAcceptCoreRehydration)
@@ -123,6 +132,8 @@ export async function resolveOrBridgeSnapshotBundle(params: {
         userId: authorized.userId,
         profileUpdatedAt,
         bundleVersion: CHART_INTELLIGENCE_BUNDLE_VERSION,
+        birthInputRevision: revisions.birthInputRevision,
+        chartInputRevision: revisions.chartInputRevision,
       });
       if (persisted) {
         if (!persisted.isPartialCoreRehydration || canAcceptCoreRehydration) {

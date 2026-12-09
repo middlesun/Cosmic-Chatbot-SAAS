@@ -3237,11 +3237,11 @@ router.post('/conversations/:id/messages', requireAuth, async (req: Authenticate
         const bgPatch: Record<string, unknown> = {
           natal_truth_dossier_json: nextDossier,
           natal_dossier_version: CURRENT_NATAL_DOSSIER_VERSION,
-          updated_at: new Date().toISOString(),
         };
         if (enriched.wasEnriched) {
           bgPatch.chart_json = enriched.chartJson;
           bgPatch.chart_text_context = enriched.chartTextContext;
+          bgPatch.updated_at = new Date().toISOString();
         }
         scheduleBackgroundTask(async () => {
           await supabaseAdmin
@@ -4021,7 +4021,6 @@ router.post('/conversations/:id/messages', requireAuth, async (req: Authenticate
         .update({
           life_context_json: merged.sanitized,
           life_context_completeness: merged.completeness,
-          updated_at: new Date().toISOString(),
         })
         .eq('id', profileData.id)
         .eq('user_id', req.appUser.id);

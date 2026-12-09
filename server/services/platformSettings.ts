@@ -1206,6 +1206,115 @@ export function buildDefaultModularRulesForGuide(
   return baseRules;
 }
 
+/**
+ * Sanitizes DB-stored rules/prompts by removing conflicting legacy directives
+ * (e.g. `[CONFIDENCE: X%]`, `:::prediction` / `:::analysis` formatting fences,
+ * `"calculate approximate Antardashas"`, and inline `[FOLLOWUP]` prose directives)
+ * while strictly preserving explicit negative guardrails (`NEVER start with ...`),
+ * companion/astrologer personality, tone, style, verbosity, and voice rules.
+ */
+export function sanitizeLegacyAnalyticalRules(raw: string): string {
+  if (!raw || !raw.trim()) return '';
+  let text = String(raw);
+
+  // Strip standalone multi-line legacy `STRUCTURE OF RESPONSE:` blocks containing `:::prediction` / `[CONFIDENCE`
+  text = text.replace(
+    /(?:^|\n)(?:#+\s*)?STRUCTURE OF RESPONSE\s*:?\s*\n(?:[^\n]*\n){0,8}?[^\n]*(?::::prediction|:::analysis|\[CONFIDENCE)[\s\S]*?(?:\n:::[ \t]*(?=\n|$)|(?=\n(?:RULE #\d+|#+\s|\n\s*\n|$)))/gi,
+    '\n'
+  );
+
+  const lines = text.split('\n');
+  const kept: string[] = [];
+
+  for (const origLine of lines) {
+    let line = origLine;
+    const trimmed = line.trim();
+    if (!trimmed) {
+      kept.push(line);
+      continue;
+    }
+
+    const isNegativeGuardrail =
+      /\b(?:never|do\s+not|don't|must\s+not|avoid|forbid(?:den)?|prohibit(?:ed)?|without\s+using|strip)\b/i.test(
+        trimmed
+      );
+
+    // Strip sentence instructing to calculate/estimate approximate Antardashas or sub-periods
+    if (
+      /\b(?:calculate|estimate|derive|compute|extrapolate)\s+approximate\s+(?:antardashas?|pratyantardashas?|sub[\s-]?periods?)\b/i.test(
+        line
+      )
+    ) {
+      line = line
+        .replace(
+          /(?:If\s+(?:the\s+)?data\s+only\s+provides\s+Mahadashas?,?\s*)?(?:always\s+|you\s+may\s+|please\s+)?(?:calculate|estimate|derive|compute|extrapolate)\s+approximate\s+(?:antardashas?|pratyantardashas?|sub[\s-]?periods?)[^.!\n]*[.!]?/gi,
+          ''
+        )
+        .trim();
+      if (!line || /^[-*•\d.)\s]+$/.test(line)) continue;
+    }
+
+    // Strip `[CONFIDENCE: X%]` formatting directives unless part of a prohibition rule
+    if (
+      !isNegativeGuardrail &&
+      (/\[CONFIDENCE[^\]]*\]/i.test(trimmed) ||
+        /\b(?:end|output|include|append|display|show|rate)\b.*\bconfidence\s*(?:percentage|score|rating|level)\s*(?:tag|marker|:|%)/i.test(
+          trimmed
+        ))
+    ) {
+      continue;
+    }
+
+    // Strip `:::prediction` / `:::analysis` / standalone `:::` format directives unless explicitly prohibited
+    if (
+      !isNegativeGuardrail &&
+      (/:::(?:prediction|analysis|summary|verdict)\b/i.test(trimmed) ||
+        /^[-*\d.)\s]*:::\s*$/i.test(trimmed))
+    ) {
+      continue;
+    }
+
+    // Strip inline `[FOLLOWUP]` prose directives (superseded by decoupled Stage 4 suggestions)
+    if (
+      !isNegativeGuardrail &&
+      (/\[FOLLOWUP\]/i.test(trimmed) ||
+        /\b(?:append|include|end\s+(?:the\s+|your\s+)?response\s+with|output)\b.*\b(?:\[?followup\]?|5\s*[-–]\s*6\s+(?:short\s+)?follow[\s-]?up\s+questions?)/i.test(
+          trimmed
+        ))
+    ) {
+      continue;
+    }
+
+    kept.push(line);
+  }
+
+  // Remove orphaned `RULE #N (...):` headers whose entire body was stripped
+  const finalLines: string[] = [];
+  for (let i = 0; i < kept.length; i++) {
+    const cur = kept[i].trim();
+    if (/^RULE #\d+\s*\([^)]+\):\s*$/i.test(cur)) {
+      const nextImmediate = i + 1 < kept.length ? kept[i + 1].trim() : '';
+      let nextNonEmpty = '';
+      for (let j = i + 1; j < kept.length; j++) {
+        if (kept[j].trim()) {
+          nextNonEmpty = kept[j].trim();
+          break;
+        }
+      }
+      if (
+        !nextImmediate ||
+        !nextNonEmpty ||
+        /^(?:RULE #\d+\s*\([^)]+\):|#+\s)/i.test(nextNonEmpty)
+      ) {
+        continue;
+      }
+    }
+    finalLines.push(kept[i]);
+  }
+
+  return finalLines.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+
 export async function getResolvedGuideConfig(rawSlug: string): Promise<ResolvedGuideConfig> {
   const normalizedSlug = normalizeCouncilSlug(rawSlug);
   const slug: GuideSlug = isValidGuideSlug(normalizedSlug)
@@ -1299,10 +1408,11 @@ export async function getResolvedGuideConfig(rawSlug: string): Promise<ResolvedG
     ? override!.modular_rules!
     : buildDefaultModularRulesForGuide(slug, chatbotCfg.conversational_rules);
 
-  const combinedRulesText = modularRules
+  const rawCombinedRulesText = modularRules
     .filter((r) => r.enabled && r.body.trim().length > 0)
     .map((r, i) => `RULE #${i + 1} (${r.title}):\n${r.body.trim()}`)
     .join('\n\n');
+  const combinedRulesText = sanitizeLegacyAnalyticalRules(rawCombinedRulesText);
 
   const chatStyle: ChatStyle = override?.chat_style
     ? normalizeChatStyle(override.chat_style, meta.defaultChatStyle)

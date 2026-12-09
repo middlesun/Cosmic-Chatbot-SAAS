@@ -617,9 +617,7 @@ export async function extractAndPersistDeepProfileFacts(
         : { sanitized: {}, changed: false };
 
       if (mergedLife.changed || mergedDeep.changed) {
-        const updatePayload: Record<string, unknown> = {
-          updated_at: new Date().toISOString(),
-        };
+        const updatePayload: Record<string, unknown> = {};
         if (mergedLife.changed) {
           updatePayload.life_context_json = mergedLife.sanitized;
           updatePayload.life_context_completeness = mergedLife.completeness;
@@ -628,22 +626,23 @@ export async function extractAndPersistDeepProfileFacts(
           updatePayload.deep_profile_json = mergedDeep.sanitized;
         }
 
-        const updateRes = await supabaseAdmin
-          .from('profiles')
-          .update(updatePayload)
-          .eq('id', profileId)
-          .eq('user_id', userId);
-
-        if (updateRes.error && hasDeepProfileCol && mergedLife.changed) {
-          await supabaseAdmin
+        if (Object.keys(updatePayload).length > 0) {
+          const updateRes = await supabaseAdmin
             .from('profiles')
-            .update({
-              life_context_json: mergedLife.sanitized,
-              life_context_completeness: mergedLife.completeness,
-              updated_at: new Date().toISOString(),
-            })
+            .update(updatePayload)
             .eq('id', profileId)
             .eq('user_id', userId);
+
+          if (updateRes.error && hasDeepProfileCol && mergedLife.changed) {
+            await supabaseAdmin
+              .from('profiles')
+              .update({
+                life_context_json: mergedLife.sanitized,
+                life_context_completeness: mergedLife.completeness,
+              })
+              .eq('id', profileId)
+              .eq('user_id', userId);
+          }
         }
       }
     }
@@ -745,7 +744,6 @@ export async function updateCompanionProfileMemoryAfterTurn(params: {
         .from('profiles')
         .update({
           deep_profile_json: mergedDeep.sanitized,
-          updated_at: new Date().toISOString(),
         })
         .eq('id', params.profileId)
         .eq('user_id', params.userId);
@@ -926,7 +924,6 @@ export async function rebuildProfileMemory(
       .from('profiles')
       .update({
         profile_memory_summary: summary,
-        updated_at: new Date().toISOString(),
       })
       .eq('id', profileId);
   } catch (err) {
@@ -1089,7 +1086,6 @@ Return strictly JSON: {"notes": ["..."]}`,
         .from('profiles')
         .update({
           analyst_notes_json: notes,
-          updated_at: new Date().toISOString(),
         })
         .eq('id', params.profileId)
         .eq('user_id', params.userId);
@@ -1723,9 +1719,7 @@ export async function updateUserMemorySnapshot(
 
   // Keep user's own default profile cleanly synced when present
   if (defaultProf && (patch.livingContext !== undefined || patch.deepProfile !== undefined)) {
-    const profPayload: Record<string, unknown> = {
-      updated_at: new Date().toISOString(),
-    };
+    const profPayload: Record<string, unknown> = {};
     if (patch.livingContext !== undefined) {
       // Preserve birth_time_accuracy from default profile if user edited via chartless tab
       const existingProfCtx = sanitizeLifeContext(defaultProf.life_context_json).sanitized;
@@ -1743,11 +1737,13 @@ export async function updateUserMemorySnapshot(
     if (patch.deepProfile !== undefined && defaultProf.hasDeepCol) {
       profPayload.deep_profile_json = nextDeep;
     }
-    await supabaseAdmin
-      .from('profiles')
-      .update(profPayload)
-      .eq('id', defaultProf.id)
-      .eq('user_id', userId);
+    if (Object.keys(profPayload).length > 0) {
+      await supabaseAdmin
+        .from('profiles')
+        .update(profPayload)
+        .eq('id', defaultProf.id)
+        .eq('user_id', userId);
+    }
   }
 
   return getUserMemorySnapshot(userId);

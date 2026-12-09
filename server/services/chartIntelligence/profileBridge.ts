@@ -10,6 +10,7 @@
  */
 
 import type { CompiledChartData } from '../chartCompiler';
+import { sha256Hex } from '../analyticalKernel/lineage';
 import { getNakshatraAndSubs, normalizeDeg, SIGNS } from '../jyotishMath';
 import { resolveCanonicalBirthInstant } from '../v2Engine/birthInstant';
 import { compileV2FoundationalChart } from '../v2Engine/compiler';
@@ -696,3 +697,119 @@ export function bridgeSavedProfileToV2Chart(
     },
   };
 }
+
+export interface ProfileAnalyticalRevisions {
+  birthInputRevision: string;
+  chartInputRevision: string | null;
+}
+
+function normalizeCoordRev(val: unknown, decimals: number): string | null {
+  const n = asFiniteNumber(val);
+  if (n === null) return null;
+  return n.toFixed(decimals);
+}
+
+/**
+ * Computes deterministic, Web-standard SHA-256 revision hashes strictly from
+ * analytical natal inputs (`birth_date`, `birth_time`, coordinates, `timezone_offset`,
+ * `is_activated`, and optionally `chart_json` analytical core).
+ *
+ * Strictly excludes conversational/metadata fields (`updated_at`, `life_context_json`,
+ * `deep_profile_json`, `profile_memory_summary`, `analyst_notes_json`, `short_name`, `name`).
+ */
+export function computeProfileAnalyticalRevisions(profile: {
+  birth_date?: string | null;
+  birth_time?: string | null;
+  latitude?: number | string | null;
+  longitude?: number | string | null;
+  timezone_offset?: number | string | null;
+  is_activated?: boolean | null;
+  chart_json?: CompiledChartData | Record<string, unknown> | null;
+}): ProfileAnalyticalRevisions {
+  const birthPayload = {
+    birthDate: String(profile.birth_date || '').trim(),
+    birthTime: profile.birth_time ? normalizeBirthTimeHms(String(profile.birth_time)) : '',
+    latitude: normalizeCoordRev(profile.latitude, 6),
+    longitude: normalizeCoordRev(profile.longitude, 6),
+    timezoneOffset: normalizeCoordRev(profile.timezone_offset, 4),
+    isActivated: Boolean(profile.is_activated),
+  };
+  const birthInputRevision = `bir_${sha256Hex(JSON.stringify(birthPayload)).slice(0, 24)}`;
+
+  const chartObj = asObj(profile.chart_json);
+  if (!chartObj) {
+    return { birthInputRevision, chartInputRevision: null };
+  }
+
+  const meta = asObj(chartObj.meta);
+  const rawPlanets = Array.isArray(chartObj.planets) ? chartObj.planets : [];
+  const normalizedPlanets = rawPlanets
+    .map((entry) => {
+      const p = asObj(entry);
+      if (!p) return null;
+      const lon = resolveFiniteLongitude(p);
+      return {
+        name: String(p.name ?? p.planet ?? '').trim(),
+        sign: String(p.sign ?? '').trim(),
+        signIndex: resolveFiniteSignIndex(p),
+        longitude: lon !== null ? Number(lon.toFixed(6)) : null,
+        house: asFiniteNumber(p.house),
+        retro: Boolean(p.isRetrograde ?? p.is_retrograde ?? p.retrograde),
+      };
+    })
+    .filter((item): item is NonNullable<typeof item> => item !== null)
+    .sort((a, b) => a.name.localeCompare(b.name));
+
+  const ascLon =
+    resolveFiniteLongitude(asObj(chartObj.ascendant)) ??
+    asFiniteNumber(chartObj.ascendantLongitude);
+
+  const rawVargas = asObj(chartObj.vargas);
+  const vargaSummary = rawVargas
+    ? Object.keys(rawVargas)
+        .sort()
+        .map((divKey) => {
+          const divRec = asObj(rawVargas[divKey]);
+          if (!divRec) return [divKey, null];
+          const ascDiv = asObj(divRec.ascendant);
+          return [
+            divKey,
+            asFiniteNumber(divRec.ascendantSignIndex ?? ascDiv?.sign_index ?? ascDiv?.signIndex) ??
+              resolveFiniteSignIndex(ascDiv),
+          ];
+        })
+    : null;
+
+  const chartPayload = {
+    birthInputRevision,
+    meta: meta
+      ? {
+          generatedAt: typeof meta.generatedAt === 'string' ? meta.generatedAt : null,
+          ayanamsha: typeof meta.ayanamsha === 'string' ? meta.ayanamsha : null,
+          nodeConvention: typeof meta.nodeConvention === 'string' ? meta.nodeConvention : null,
+          astrologyProvider:
+            typeof meta.astrologyProvider === 'string' ? meta.astrologyProvider : null,
+        }
+      : null,
+    ascendantLongitude: ascLon !== null ? Number(ascLon.toFixed(6)) : null,
+    planets: normalizedPlanets,
+    vargas: vargaSummary,
+  };
+
+  const chartInputRevision = `cir_${sha256Hex(JSON.stringify(chartPayload)).slice(0, 24)}`;
+  return { birthInputRevision, chartInputRevision };
+}
+
+export function computeNatalInputRevisionHash(profile: {
+  birth_date?: string | null;
+  birth_time?: string | null;
+  latitude?: number | string | null;
+  longitude?: number | string | null;
+  timezone_offset?: number | string | null;
+  is_activated?: boolean | null;
+  chart_json?: CompiledChartData | Record<string, unknown> | null;
+}): string {
+  const rev = computeProfileAnalyticalRevisions(profile);
+  return rev.chartInputRevision ?? rev.birthInputRevision;
+}
+

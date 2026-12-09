@@ -24,11 +24,19 @@ import {
 import type { EntityRef } from '../analyticalToolkit/types';
 import type { OpenRouterContentPart, OpenRouterMessage } from '../openrouter';
 import { extractTechBreakdown } from '../vedicAstrologerEngine';
+import {
+  computeVimshottariTimeline,
+  getNakshatraAndSubs,
+  normalizeDeg,
+  SIGNS,
+  type DashaNode,
+} from '../jyotishMath';
 import { formatISRBriefForSynthesisWithMeta, stripInternalOrchestrationLeaks } from './isr';
 import type {
   BlindLensOutcome,
   InvestigationStateRecord,
   OrchestrationLlmAdapter,
+  OrchestrationProfileContext,
   OrchestrationRunInput,
   TaskFramingAndPlan,
 } from './types';
@@ -149,6 +157,278 @@ export function matchCitedEntityRefs(
   return matched;
 }
 
+function resolveFiniteNum(v: unknown): number | null {
+  return typeof v === 'number' && Number.isFinite(v) ? v : null;
+}
+
+function resolveD1BodyLongitude(raw: Record<string, unknown> | null | undefined): number | null {
+  if (!raw) return null;
+  const direct =
+    resolveFiniteNum(raw.longitude) ??
+    resolveFiniteNum(raw.fullDegree) ??
+    resolveFiniteNum(raw.full_degree) ??
+    resolveFiniteNum(raw.normDegree);
+  if (direct !== null) {
+    if (
+      direct >= 0 &&
+      direct < 30 &&
+      typeof raw.signIndex === 'number' &&
+      Number.isInteger(raw.signIndex) &&
+      raw.signIndex >= 0 &&
+      raw.signIndex <= 11
+    ) {
+      if (resolveFiniteNum(raw.longitude) === null && resolveFiniteNum(raw.fullDegree) === null) {
+        return normalizeDeg(raw.signIndex * 30 + direct);
+      }
+    }
+    return normalizeDeg(direct);
+  }
+  const signIdxRaw =
+    resolveFiniteNum(raw.signIndex) ?? resolveFiniteNum(raw.sign_index) ?? resolveFiniteNum(raw.current_sign);
+  const degInSign =
+    resolveFiniteNum(raw.degreeInSign) ?? resolveFiniteNum(raw.degree) ?? resolveFiniteNum(raw.normDegree);
+  if (signIdxRaw !== null) {
+    const zeroBased =
+      signIdxRaw >= 1 && signIdxRaw <= 12 && resolveFiniteNum(raw.signIndex) === null
+        ? signIdxRaw - 1
+        : signIdxRaw;
+    if (zeroBased >= 0 && zeroBased <= 11) {
+      return normalizeDeg(zeroBased * 30 + (degInSign ?? 0));
+    }
+  }
+  return null;
+}
+
+function resolveD1SignIndex(raw: Record<string, unknown> | null | undefined, lon: number | null): number | null {
+  if (raw && typeof raw.sign === 'string') {
+    const idx = SIGNS.findIndex((s) => s.toLowerCase() === String(raw.sign).trim().toLowerCase());
+    if (idx >= 0) return idx;
+  }
+  if (raw) {
+    const signIdx = resolveFiniteNum(raw.signIndex) ?? resolveFiniteNum(raw.sign_index);
+    if (signIdx !== null && signIdx >= 0 && signIdx <= 11) return Math.floor(signIdx);
+  }
+  if (lon !== null) {
+    return Math.floor(normalizeDeg(lon) / 30) % 12;
+  }
+  return null;
+}
+
+function findActiveDashaAtDate(
+  timeline: readonly DashaNode[] | undefined,
+  referenceDateIso: string
+): {
+  mahadasha: string;
+  mdStart: string;
+  mdEnd: string;
+  antardasha?: string;
+  adStart?: string;
+  adEnd?: string;
+  pratyantardasha?: string;
+  pdStart?: string;
+  pdEnd?: string;
+} | null {
+  if (!Array.isArray(timeline) || timeline.length === 0) return null;
+  const target = referenceDateIso.slice(0, 10);
+  const pickNode = (nodes: readonly DashaNode[]): DashaNode | undefined =>
+    nodes.find((n) => n.startDate <= target && target <= n.endDate) ??
+    nodes.find((n) => target < n.startDate) ??
+    nodes[nodes.length - 1];
+
+  const md = pickNode(timeline);
+  if (!md) return null;
+  const ad = Array.isArray(md.children) && md.children.length > 0 ? pickNode(md.children) : undefined;
+  const pd =
+    ad && Array.isArray(ad.children) && ad.children.length > 0 ? pickNode(ad.children) : undefined;
+
+  return {
+    mahadasha: md.lord,
+    mdStart: md.startDate,
+    mdEnd: md.endDate,
+    ...(ad ? { antardasha: ad.lord, adStart: ad.startDate, adEnd: ad.endDate } : {}),
+    ...(pd ? { pratyantardasha: pd.lord, pdStart: pd.startDate, pdEnd: pd.endDate } : {}),
+  };
+}
+
+/**
+ * Deterministic basic D1 factual lookup for State 2 (snapshot_pending / lightweight lookup).
+ * Supplies ONLY verified D1 Lagna/planets signs, houses, Nakshatras, and active Vimshottari MD/AD/PD
+ * dates. Strictly excludes Shadbala, PHI, YSI, Ashtakavarga, KP sub-lords, Lal Kitab, and D2–D60 Vargas.
+ */
+export function buildDeterministicBasicFactualContext(params: {
+  profile: OrchestrationProfileContext;
+  birthTimePrecision: string;
+  referenceDateIso: string;
+}): string {
+  const { profile, birthTimePrecision, referenceDateIso } = params;
+  const chart = profile.chart_json as unknown as Record<string, unknown> | null | undefined;
+  if (!chart || typeof chart !== 'object') return '';
+
+  const planetsRaw = Array.isArray(chart.planets) ? (chart.planets as Array<Record<string, unknown>>) : [];
+  const ascObj =
+    (chart.ascendant && typeof chart.ascendant === 'object'
+      ? (chart.ascendant as Record<string, unknown>)
+      : null) ||
+    planetsRaw.find((p) => String(p?.name || '').toLowerCase() === 'ascendant') ||
+    null;
+
+  const ascLon = resolveD1BodyLongitude(ascObj);
+  const ascSignIdx = resolveD1SignIndex(ascObj, ascLon);
+  const ascSign = ascSignIdx !== null ? SIGNS[ascSignIdx] : typeof ascObj?.sign === 'string' ? ascObj.sign : null;
+  const ascNakInfo = ascLon !== null ? getNakshatraAndSubs(ascLon) : null;
+  const ascNak =
+    typeof ascObj?.nakshatra === 'string' && ascObj.nakshatra.trim()
+      ? ascObj.nakshatra.trim()
+      : ascNakInfo?.nakshatra ?? null;
+  const ascPada = resolveFiniteNum(ascObj?.pada) ?? ascNakInfo?.pada ?? null;
+
+  const lines: string[] = [
+    'VERIFIED BASIC FACTUAL CHART LOOKUP (D1 & VIMSHOTTARI BASELINE ONLY — ANALYTICAL SNAPSHOT PENDING):',
+    'BOUNDARY RULES (STRICT):',
+    '- Answer ONLY the user’s direct factual placement or current Dasha question from the verified D1 / Vimshottari data below.',
+    '- Always use paired bracket start/end dates when stating any Mahadasha, Antardasha, or Pratyantardasha dates.',
+    '- Do NOT invent, extrapolate, or assert deeper structural judgments, Shadbala strengths, Yogas, KP sub-lords, Ashtakavarga bindus, Divisional (D9/D10) confirmations, or future event outcomes — the full multi-system analytical snapshot is currently preparing in the background.',
+    '',
+    `Profile: ${profile.short_name?.trim() || profile.name || 'Saved Profile'} | Birth: ${profile.birth_date || 'unknown'} ${profile.birth_time || ''} | Birthplace: ${[profile.birth_city, profile.birth_country].filter(Boolean).join(', ') || 'unspecified'}`,
+  ];
+
+  if (birthTimePrecision !== 'exact') {
+    lines.push(
+      `Birth-Time Precision Note: Birth time accuracy is marked "${birthTimePrecision}" — Ascendant and house boundaries remain provisional.`
+    );
+  }
+
+  if (ascSign) {
+    const ascNakStr = ascNak ? ` (${ascNak}${ascPada ? ` Pada ${ascPada}` : ''})` : '';
+    const ascDmsStr =
+      birthTimePrecision === 'exact' && typeof ascObj?.dms === 'string' && ascObj.dms.trim()
+        ? ` ${ascObj.dms.trim()}`
+        : '';
+    lines.push(`Ascendant (Lagna): ${ascSign}${ascDmsStr}${ascNakStr}`);
+  }
+
+  const D1_BODIES = new Set([
+    'sun',
+    'moon',
+    'mars',
+    'mercury',
+    'jupiter',
+    'venus',
+    'saturn',
+    'rahu',
+    'ketu',
+  ]);
+  const placementLines: string[] = [];
+  let moonLon: number | null = null;
+
+  for (const raw of planetsRaw) {
+    const name = String(raw?.name || '').trim();
+    const lower = name.toLowerCase();
+    if (!D1_BODIES.has(lower)) continue;
+
+    const lon = resolveD1BodyLongitude(raw);
+    if (lower === 'moon' && lon !== null) moonLon = lon;
+    const signIdx = resolveD1SignIndex(raw, lon);
+    const signName = signIdx !== null ? SIGNS[signIdx] : typeof raw?.sign === 'string' ? raw.sign : null;
+    if (!signName) continue;
+
+    let houseNum = resolveFiniteNum(raw?.house);
+    if (houseNum === null && signIdx !== null && ascSignIdx !== null) {
+      houseNum = ((signIdx - ascSignIdx + 12) % 12) + 1;
+    }
+    const nakInfo = lon !== null ? getNakshatraAndSubs(lon) : null;
+    const nakName =
+      typeof raw?.nakshatra === 'string' && raw.nakshatra.trim()
+        ? raw.nakshatra.trim()
+        : nakInfo?.nakshatra ?? null;
+    const pada = resolveFiniteNum(raw?.pada) ?? nakInfo?.pada ?? null;
+    const rx = raw?.isRetrograde === true || raw?.is_retro === true ? ', Retrograde' : '';
+    const metaBits = [
+      houseNum !== null ? `House ${houseNum}` : '',
+      nakName ? `${nakName}${pada ? ` P${pada}` : ''}` : '',
+    ]
+      .filter(Boolean)
+      .join(', ');
+    placementLines.push(`- ${name}: ${signName}${metaBits ? ` (${metaBits}${rx})` : rx ? ` (${rx.slice(2)})` : ''}`);
+  }
+
+  if (placementLines.length > 0) {
+    lines.push('D1 Sidereal Planetary Placements (Signs, Whole-Sign Houses & Nakshatras):');
+    lines.push(...placementLines);
+  }
+
+  const vimRaw = chart.vimshottari as
+    | {
+        timeline?: DashaNode[];
+        currentStack?: {
+          mahadasha?: string;
+          antardasha?: string;
+          pratyantardasha?: string;
+          mdStart?: string;
+          mdEnd?: string;
+          adStart?: string;
+          adEnd?: string;
+          pdStart?: string;
+          pdEnd?: string;
+        } | null;
+      }
+    | undefined;
+
+  let activeDasha = findActiveDashaAtDate(vimRaw?.timeline, referenceDateIso);
+  if (!activeDasha && moonLon !== null && profile.birth_date) {
+    try {
+      const tz =
+        typeof (chart.meta as Record<string, unknown> | undefined)?.location === 'object'
+          ? resolveFiniteNum(
+              ((chart.meta as Record<string, unknown>).location as Record<string, unknown>)
+                ?.timezoneOffset
+            ) ?? 0
+          : resolveFiniteNum((profile as unknown as Record<string, unknown>).timezone_offset) ?? 0;
+      const computed = computeVimshottariTimeline(
+        moonLon,
+        profile.birth_date,
+        profile.birth_time || '12:00:00',
+        tz
+      );
+      activeDasha = findActiveDashaAtDate(computed.timeline, referenceDateIso);
+    } catch {
+      activeDasha = null;
+    }
+  }
+  if (!activeDasha && vimRaw?.currentStack?.mahadasha && vimRaw.currentStack.mdEnd) {
+    activeDasha = {
+      mahadasha: vimRaw.currentStack.mahadasha,
+      mdStart: vimRaw.currentStack.mdStart || 'unknown',
+      mdEnd: vimRaw.currentStack.mdEnd,
+      antardasha: vimRaw.currentStack.antardasha,
+      adStart: vimRaw.currentStack.adStart,
+      adEnd: vimRaw.currentStack.adEnd,
+      pratyantardasha: vimRaw.currentStack.pratyantardasha,
+      pdStart: vimRaw.currentStack.pdStart,
+      pdEnd: vimRaw.currentStack.pdEnd,
+    };
+  }
+
+  if (activeDasha) {
+    lines.push(`Active Vimshottari Dasha Stack (as of ${referenceDateIso.slice(0, 10)}):`);
+    lines.push(
+      `- Mahadasha: ${activeDasha.mahadasha} (started ${activeDasha.mdStart}, ends ${activeDasha.mdEnd})`
+    );
+    if (activeDasha.antardasha && activeDasha.adEnd) {
+      lines.push(
+        `- Antardasha: ${activeDasha.antardasha} (started ${activeDasha.adStart || 'unknown'}, ends ${activeDasha.adEnd})`
+      );
+    }
+    if (activeDasha.pratyantardasha && activeDasha.pdEnd) {
+      lines.push(
+        `- Pratyantardasha: ${activeDasha.pratyantardasha} (started ${activeDasha.pdStart || 'unknown'}, ends ${activeDasha.pdEnd})`
+      );
+    }
+  }
+
+  return lines.join('\n');
+}
+
 export async function runExpressionSynthesis(params: {
   input: OrchestrationRunInput;
   plan?: TaskFramingAndPlan;
@@ -196,41 +476,72 @@ export async function runExpressionSynthesis(params: {
     tradition: policy.tradition,
   });
 
-  // Strict single-tradition chart telemetry budgeting (replaces blunt 6,500-char truncation bug!)
-  const persistedSliceBacked = isr.completedInvestigations.some(
-    (c) => c.ok && c.cacheTier === 'persisted_slice_hit'
-  );
+  // Strict single-tradition chart telemetry budgeting across 3 explicit Vedic states
   const vedicHasHealthyFindings =
     isVedic &&
     isr.establishedFindings.length > 0 &&
-    (!isr.dependabilityProfile.legacyFallbackUsed || persistedSliceBacked) &&
     isr.sufficiencyStatus.mavStoppedReason !== 'snapshot_pending_async_preparation';
 
   let chartContextBlock = '';
   const rawLegacy = input.legacyChartContextText?.trim() || '';
-  if (rawLegacy) {
-    if (isWestern) {
+  if (isWestern) {
+    if (rawLegacy) {
       // Western / Hellenistic: preserve FULL WesternTruthDossierV1 + w_* + w_prio_* un-truncated!
       const WESTERN_SAFE_MAX_CHARS = 28_000;
       chartContextBlock = `VERIFIED TROPICAL WESTERN CHART DOSSIER & FORMULAS (Authoritative — ZERO Sidereal/Vedic data):\n${rawLegacy.slice(0, WESTERN_SAFE_MAX_CHARS)}`;
-    } else if (isVedic) {
-      if (!vedicHasHealthyFindings && !plan?.isConversationalZeroTool) {
-        // Emergency fallback only (e.g., snapshotPending on cold isolate, single_pass, or 0 findings)
-        const VEDIC_FALLBACK_MAX_CHARS = 12_000;
-        chartContextBlock = `REFERENCE CHART TELEMETRY (${
-          isr.sufficiencyStatus.mavStoppedReason === 'snapshot_pending_async_preparation'
-            ? 'Snapshot Pending Background Preparation — Temporary Saved Chart Fallback'
-            : isr.dependabilityProfile.legacyFallbackUsed
-            ? 'Explicit Fallback Active for Partial V2 Snapshot'
-            : 'Direct Saved Chart Context'
-        }):\n${rawLegacy.slice(0, VEDIC_FALLBACK_MAX_CHARS)}`;
-      }
-      // When Vedic AT01–AT08 or persisted snapshot slices produced grounded findings cleanly,
-      // do NOT inject legacy SUTRA dossier/formula dump alongside the curated ISR brief!
-    } else {
-      // Cross-tradition / non-astrology companions (only if caller actually supplied supplemental text)
-      chartContextBlock = `SUPPLEMENTAL PROFILE CONTEXT:\n${rawLegacy.slice(0, 12_000)}`;
     }
+  } else if (isVedic) {
+    if (vedicHasHealthyFindings) {
+      // State 1: Vedic AT01–AT08 or persisted snapshot slices produced grounded findings cleanly.
+      // NEVER inject legacy chart_json dump alongside the curated ISR brief!
+      chartContextBlock = '';
+    } else if (!plan?.isConversationalZeroTool) {
+      if (plan?.isDeterministicFactualChartLookup && input.profile?.chart_json) {
+        // State 2: Deterministic basic D1 factual lookup ONLY (no Shadbala/PHI/YSI/KP/Ashtakavarga/Vargas)
+        chartContextBlock = buildDeterministicBasicFactualContext({
+          profile: input.profile,
+          birthTimePrecision: isr.dependabilityProfile.birthTimePrecision,
+          referenceDateIso: isr.referenceDateIso,
+        });
+      }
+
+      if (!chartContextBlock) {
+        // State 3: Substantive analytical query without healthy snapshot findings (NEVER dump raw 12k chart_json!)
+        const isSnapshotPending =
+          isr.sufficiencyStatus.mavStoppedReason === 'snapshot_pending_async_preparation' ||
+          isr.dependabilityProfile.bridgeStatus === 'snapshot_pending';
+        const isInsufficientInputs =
+          isr.dependabilityProfile.bridgeStatus === 'insufficient_inputs' ||
+          !input.profile?.chart_json;
+
+        chartContextBlock = isSnapshotPending
+          ? [
+              'ANALYTICAL SNAPSHOT STATUS — PENDING BACKGROUND PREPARATION:',
+              'The verified multi-system analytical snapshot (Parashari, KP, Jaimini, Ashtakavarga, Shadbala, and K01–K10 verification) for this birth profile is currently preparing in the background and is not yet available on this request.',
+              'REQUIRED HONEST RESPONSE:',
+              '- Do NOT invent, guess, or extrapolate planetary placements, house lords, degrees, Yogas, Shadbala, KP sub-lords, Dashas, or timing outcomes.',
+              '- Calmly and empathetically explain that the verified multi-system chart analysis is currently finishing background preparation, and ask the user to retry in a moment (or ask a simple current Dasha / Ascendant / Moon placement question in the meantime).',
+            ].join('\n')
+          : isInsufficientInputs
+          ? [
+              'ANALYTICAL SNAPSHOT STATUS — INSUFFICIENT BIRTH INPUTS:',
+              'This profile does not yet have complete verified birth coordinates or compiled chart data required for multi-system Vedic evaluation.',
+              'REQUIRED HONEST RESPONSE:',
+              '- Do NOT fabricate planetary placements, houses, Dashas, or predictions.',
+              '- Calmly explain that verified birth details / chart activation are still needed before analyzing this chart.',
+            ].join('\n')
+          : [
+              'ANALYTICAL SNAPSHOT STATUS — VERIFIED MULTI-SYSTEM EVIDENCE UNAVAILABLE:',
+              'Verified K/Q/T/AT multi-system findings were not populated for this turn.',
+              'REQUIRED HONEST RESPONSE:',
+              '- Do NOT fabricate planetary scores, Yogas, KP sub-lords, divisional placements, or guaranteed outcomes from unverified memory.',
+              '- Be transparent about what could not be verified on this pass and keep guidance calm and grounded.',
+            ].join('\n');
+      }
+    }
+  } else if (rawLegacy) {
+    // Cross-tradition / non-astrology companions (only if caller actually supplied supplemental text)
+    chartContextBlock = `SUPPLEMENTAL PROFILE CONTEXT:\n${rawLegacy.slice(0, 12_000)}`;
   }
 
   const authorizedAnchors =

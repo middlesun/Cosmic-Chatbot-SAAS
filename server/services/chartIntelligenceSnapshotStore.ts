@@ -40,11 +40,21 @@ import {
 
 export type SnapshotCacheTier = 'memory_hit' | 'supabase_hit';
 
+export type SnapshotFreshnessExpectation =
+  | string
+  | {
+      profileUpdatedAt?: string | null;
+      birthInputRevision?: string | null;
+      chartInputRevision?: string | null;
+    };
+
 export interface SnapshotMetaHeader {
   profileId: string;
   userId: string;
   natalCacheIdentityHash: string;
   engineBundleVersion: string;
+  birthInputRevision?: string | null;
+  chartInputRevision?: string | null;
   bridgeStatus: string;
   bridgeReport: BridgeProvenanceReport | null;
   profileUpdatedAt: string;
@@ -76,7 +86,7 @@ export interface SelectiveTemporalCoreResult {
 export interface TemporalSnapshotColumnsRequest {
   profileId: string;
   userId: string;
-  profileUpdatedAt: string;
+  profileUpdatedAt: SnapshotFreshnessExpectation;
   natalCacheIdentityHash?: string;
   targetDateIso: string;
   houseFrame: ChartIntelligenceHouseFrame;
@@ -151,21 +161,111 @@ function areTimestampsEquivalent(a: string, b: string): boolean {
   return Number.isFinite(msA) && Number.isFinite(msB) && msA === msB;
 }
 
-function isProvenanceFresh(provRaw: unknown, profileUpdatedAt: string): {
+function normalizeFreshnessExpectation(expectation: SnapshotFreshnessExpectation): {
+  profileUpdatedAt: string;
+  birthInputRevision: string | null;
+  chartInputRevision: string | null;
+} {
+  if (typeof expectation === 'string') {
+    return {
+      profileUpdatedAt: expectation,
+      birthInputRevision: null,
+      chartInputRevision: null,
+    };
+  }
+  return {
+    profileUpdatedAt: String(expectation.profileUpdatedAt || ''),
+    birthInputRevision:
+      typeof expectation.birthInputRevision === 'string' && expectation.birthInputRevision.trim()
+        ? expectation.birthInputRevision.trim()
+        : null,
+    chartInputRevision:
+      typeof expectation.chartInputRevision === 'string' && expectation.chartInputRevision.trim()
+        ? expectation.chartInputRevision.trim()
+        : null,
+  };
+}
+
+export function isProvenanceFresh(
+  provRaw: unknown,
+  expectation: SnapshotFreshnessExpectation
+): {
   fresh: boolean;
   savedUpdatedAt: string;
+  savedBirthInputRevision: string | null;
+  savedChartInputRevision: string | null;
   bridgeReport: BridgeProvenanceReport | null;
 } {
+  const expected = normalizeFreshnessExpectation(expectation);
   const prov = (provRaw && typeof provRaw === 'object' ? provRaw : {}) as Record<string, unknown>;
   const savedUpdatedAt = typeof prov.profileUpdatedAt === 'string' ? prov.profileUpdatedAt : '';
+  const savedBirthInputRevision =
+    typeof prov.birthInputRevision === 'string' && prov.birthInputRevision.trim()
+      ? prov.birthInputRevision.trim()
+      : null;
+  const savedChartInputRevision =
+    typeof prov.chartInputRevision === 'string' && prov.chartInputRevision.trim()
+      ? prov.chartInputRevision.trim()
+      : null;
   const bridgeReport =
     prov.bridgeReport && typeof prov.bridgeReport === 'object'
       ? (prov.bridgeReport as BridgeProvenanceReport)
       : null;
-  if (profileUpdatedAt && savedUpdatedAt && !areTimestampsEquivalent(savedUpdatedAt, profileUpdatedAt)) {
-    return { fresh: false, savedUpdatedAt, bridgeReport };
+
+  if (
+    expected.birthInputRevision &&
+    savedBirthInputRevision &&
+    expected.birthInputRevision !== savedBirthInputRevision
+  ) {
+    return {
+      fresh: false,
+      savedUpdatedAt,
+      savedBirthInputRevision,
+      savedChartInputRevision,
+      bridgeReport,
+    };
   }
-  return { fresh: Boolean(bridgeReport), savedUpdatedAt, bridgeReport };
+
+  if (expected.chartInputRevision && savedChartInputRevision) {
+    return {
+      fresh: expected.chartInputRevision === savedChartInputRevision && Boolean(bridgeReport),
+      savedUpdatedAt,
+      savedBirthInputRevision,
+      savedChartInputRevision,
+      bridgeReport,
+    };
+  }
+
+  if (expected.birthInputRevision && !expected.chartInputRevision && savedBirthInputRevision) {
+    return {
+      fresh: savedBirthInputRevision === expected.birthInputRevision && Boolean(bridgeReport),
+      savedUpdatedAt,
+      savedBirthInputRevision,
+      savedChartInputRevision,
+      bridgeReport,
+    };
+  }
+
+  if (
+    expected.profileUpdatedAt &&
+    savedUpdatedAt &&
+    !areTimestampsEquivalent(savedUpdatedAt, expected.profileUpdatedAt)
+  ) {
+    return {
+      fresh: false,
+      savedUpdatedAt,
+      savedBirthInputRevision,
+      savedChartInputRevision,
+      bridgeReport,
+    };
+  }
+  return {
+    fresh: Boolean(bridgeReport),
+    savedUpdatedAt,
+    savedBirthInputRevision,
+    savedChartInputRevision,
+    bridgeReport,
+  };
 }
 
 function toSerializedSlice(raw: unknown): ProjectedSliceSerialized | null {
@@ -207,6 +307,11 @@ export async function persistSnapshotToSupabase(
       : Promise.resolve(null),
   ]);
 
+  const birthInputRevision =
+    record.birthInputRevision ?? record.natalTemporalCore?.birthInputRevision ?? null;
+  const chartInputRevision =
+    record.chartInputRevision ?? record.natalTemporalCore?.chartInputRevision ?? null;
+
   const basePayload = {
     profile_id: record.profileId,
     user_id: userId,
@@ -215,6 +320,8 @@ export async function persistSnapshotToSupabase(
     bridge_status: record.bridgeStatus,
     dataset_provenance_json: {
       profileUpdatedAt,
+      ...(birthInputRevision ? { birthInputRevision } : {}),
+      ...(chartInputRevision ? { chartInputRevision } : {}),
       bridgeReport: record.bridgeReport,
     },
     summary_projection_json: record.summaryProjection,
@@ -268,12 +375,18 @@ export async function persistSnapshotToSupabase(
 export async function loadSnapshotMetaHeader(
   profileId: string,
   userId: string,
-  profileUpdatedAt: string
+  freshnessExpectation: SnapshotFreshnessExpectation
 ): Promise<SnapshotMetaHeader | null> {
+  const expected = normalizeFreshnessExpectation(freshnessExpectation);
+  const revisionHints = {
+    birthInputRevision: expected.birthInputRevision,
+    chartInputRevision: expected.chartInputRevision,
+  };
   const memSnapshot = getCachedSnapshotRecord(
     profileId,
-    profileUpdatedAt,
-    CHART_INTELLIGENCE_BUNDLE_VERSION
+    expected.profileUpdatedAt,
+    CHART_INTELLIGENCE_BUNDLE_VERSION,
+    revisionHints
   );
   if (memSnapshot) {
     return {
@@ -281,9 +394,13 @@ export async function loadSnapshotMetaHeader(
       userId: memSnapshot.userId,
       natalCacheIdentityHash: memSnapshot.natalCacheIdentityHash,
       engineBundleVersion: memSnapshot.engineBundleVersion,
+      birthInputRevision:
+        memSnapshot.birthInputRevision ?? memSnapshot.natalTemporalCore?.birthInputRevision ?? null,
+      chartInputRevision:
+        memSnapshot.chartInputRevision ?? memSnapshot.natalTemporalCore?.chartInputRevision ?? null,
       bridgeStatus: memSnapshot.bridgeStatus,
       bridgeReport: memSnapshot.bridgeReport,
-      profileUpdatedAt,
+      profileUpdatedAt: memSnapshot.natalTemporalCore?.profileUpdatedAt || expected.profileUpdatedAt,
       updatedAtUtc: memSnapshot.updatedAtUtc,
     };
   }
@@ -315,7 +432,7 @@ export async function loadSnapshotMetaHeader(
     }
     if (!data) return null;
 
-    const provCheck = isProvenanceFresh(data.dataset_provenance_json, profileUpdatedAt);
+    const provCheck = isProvenanceFresh(data.dataset_provenance_json, freshnessExpectation);
     if (!provCheck.fresh) return null;
 
     return {
@@ -323,9 +440,11 @@ export async function loadSnapshotMetaHeader(
       userId: String(data.user_id),
       natalCacheIdentityHash: String(data.natal_cache_identity_hash),
       engineBundleVersion: String(data.engine_bundle_version),
+      birthInputRevision: provCheck.savedBirthInputRevision,
+      chartInputRevision: provCheck.savedChartInputRevision,
       bridgeStatus: String(data.bridge_status || 'bridged'),
       bridgeReport: provCheck.bridgeReport,
-      profileUpdatedAt: provCheck.savedUpdatedAt || profileUpdatedAt,
+      profileUpdatedAt: provCheck.savedUpdatedAt || expected.profileUpdatedAt,
       updatedAtUtc: String(data.updated_at || new Date().toISOString()),
     };
   } catch (err) {
@@ -337,14 +456,20 @@ export async function loadSnapshotMetaHeader(
 export async function loadNatalSliceSelectively(
   profileId: string,
   userId: string,
-  profileUpdatedAt: string,
+  freshnessExpectation: SnapshotFreshnessExpectation,
   sliceKey: string,
   houseFrame: ChartIntelligenceHouseFrame
 ): Promise<SelectiveSliceResult | null> {
+  const expected = normalizeFreshnessExpectation(freshnessExpectation);
+  const revisionHints = {
+    birthInputRevision: expected.birthInputRevision,
+    chartInputRevision: expected.chartInputRevision,
+  };
   const memSnapshot = getCachedSnapshotRecord(
     profileId,
-    profileUpdatedAt,
-    CHART_INTELLIGENCE_BUNDLE_VERSION
+    expected.profileUpdatedAt,
+    CHART_INTELLIGENCE_BUNDLE_VERSION,
+    revisionHints
   );
   if (memSnapshot) {
     const frameMap =
@@ -358,6 +483,10 @@ export async function loadNatalSliceSelectively(
         record: {
           natalCacheIdentityHash: memSnapshot.natalCacheIdentityHash,
           engineBundleVersion: memSnapshot.engineBundleVersion,
+          birthInputRevision:
+            memSnapshot.birthInputRevision ?? memSnapshot.natalTemporalCore?.birthInputRevision ?? null,
+          chartInputRevision:
+            memSnapshot.chartInputRevision ?? memSnapshot.natalTemporalCore?.chartInputRevision ?? null,
           bridgeReport: memSnapshot.bridgeReport,
           updatedAtUtc: memSnapshot.updatedAtUtc,
           slice: parsedSlice,
@@ -369,10 +498,11 @@ export async function loadNatalSliceSelectively(
 
   const memSelective = getCachedSelectiveSlice(
     profileId,
-    profileUpdatedAt,
+    expected.profileUpdatedAt,
     CHART_INTELLIGENCE_BUNDLE_VERSION,
     sliceKey,
-    houseFrame
+    houseFrame,
+    revisionHints
   );
   if (memSelective) {
     return { record: memSelective, cacheTier: 'memory_hit' };
@@ -393,7 +523,7 @@ export async function loadNatalSliceSelectively(
     if (!rpcRes.error) {
       const row = Array.isArray(rpcRes.data) ? rpcRes.data[0] : rpcRes.data;
       if (!row) return null;
-      const provCheck = isProvenanceFresh(row.dataset_provenance_json, profileUpdatedAt);
+      const provCheck = isProvenanceFresh(row.dataset_provenance_json, freshnessExpectation);
       if (!provCheck.fresh || !provCheck.bridgeReport) return null;
 
       // For alternate frames, only accept slice_payload if it came from frame_slices_json or if slice isn't frame-dependent.
@@ -404,11 +534,19 @@ export async function loadNatalSliceSelectively(
       const record: CachedSelectiveSliceRecord = {
         natalCacheIdentityHash: String(row.natal_cache_identity_hash),
         engineBundleVersion: String(row.engine_bundle_version),
+        birthInputRevision: provCheck.savedBirthInputRevision ?? expected.birthInputRevision,
+        chartInputRevision: provCheck.savedChartInputRevision ?? expected.chartInputRevision,
         bridgeReport: provCheck.bridgeReport,
         updatedAtUtc: String(row.updated_at || new Date().toISOString()),
         slice: parsedSlice,
       };
-      setCachedSelectiveSlice(profileId, profileUpdatedAt, sliceKey, houseFrame, record);
+      setCachedSelectiveSlice(
+        profileId,
+        provCheck.savedUpdatedAt || expected.profileUpdatedAt,
+        sliceKey,
+        houseFrame,
+        record
+      );
       return { record, cacheTier: 'supabase_hit' };
     }
 
@@ -456,7 +594,7 @@ export async function loadNatalSliceSelectively(
 
     if (fallbackRes.error || !fallbackRes.data) return null;
     const row = fallbackRes.data as unknown as Record<string, unknown>;
-    const provCheck = isProvenanceFresh(row.dataset_provenance_json, profileUpdatedAt);
+    const provCheck = isProvenanceFresh(row.dataset_provenance_json, freshnessExpectation);
     if (!provCheck.fresh || !provCheck.bridgeReport) return null;
 
     const frameSlicesObj = (row.frame_slices_json ?? {}) as Record<string, Record<string, unknown>>;
@@ -472,11 +610,19 @@ export async function loadNatalSliceSelectively(
     const record: CachedSelectiveSliceRecord = {
       natalCacheIdentityHash: String(row.natal_cache_identity_hash),
       engineBundleVersion: String(row.engine_bundle_version),
+      birthInputRevision: provCheck.savedBirthInputRevision ?? expected.birthInputRevision,
+      chartInputRevision: provCheck.savedChartInputRevision ?? expected.chartInputRevision,
       bridgeReport: provCheck.bridgeReport,
       updatedAtUtc: String(row.updated_at || new Date().toISOString()),
       slice: parsedSlice,
     };
-    setCachedSelectiveSlice(profileId, profileUpdatedAt, sliceKey, houseFrame, record);
+    setCachedSelectiveSlice(
+      profileId,
+      provCheck.savedUpdatedAt || expected.profileUpdatedAt,
+      sliceKey,
+      houseFrame,
+      record
+    );
     return { record, cacheTier: 'supabase_hit' };
   } catch (err) {
     logger.warn('[intelligence] Unexpected selective slice fetch failure', {
@@ -492,14 +638,20 @@ export async function loadNatalSliceSelectively(
 export async function loadOverviewSnapshotSelectively(
   profileId: string,
   userId: string,
-  profileUpdatedAt: string,
+  freshnessExpectation: SnapshotFreshnessExpectation,
   houseFrame: ChartIntelligenceHouseFrame
 ): Promise<SelectiveOverviewResult | null> {
+  const expected = normalizeFreshnessExpectation(freshnessExpectation);
+  const revisionHints = {
+    birthInputRevision: expected.birthInputRevision,
+    chartInputRevision: expected.chartInputRevision,
+  };
+
   if (houseFrame !== 'whole_sign') {
     const sliceRes = await loadNatalSliceSelectively(
       profileId,
       userId,
-      profileUpdatedAt,
+      freshnessExpectation,
       'overview',
       houseFrame
     );
@@ -511,9 +663,11 @@ export async function loadOverviewSnapshotSelectively(
         userId,
         natalCacheIdentityHash: sliceRes.record.natalCacheIdentityHash,
         engineBundleVersion: sliceRes.record.engineBundleVersion,
+        birthInputRevision: sliceRes.record.birthInputRevision ?? expected.birthInputRevision,
+        chartInputRevision: sliceRes.record.chartInputRevision ?? expected.chartInputRevision,
         bridgeStatus: sliceRes.record.bridgeReport.bridgeStatus,
         bridgeReport: sliceRes.record.bridgeReport,
-        profileUpdatedAt,
+        profileUpdatedAt: expected.profileUpdatedAt,
         updatedAtUtc: sliceRes.record.updatedAtUtc,
       },
       cacheTier: sliceRes.cacheTier,
@@ -522,8 +676,9 @@ export async function loadOverviewSnapshotSelectively(
 
   const memSnapshot = getCachedSnapshotRecord(
     profileId,
-    profileUpdatedAt,
-    CHART_INTELLIGENCE_BUNDLE_VERSION
+    expected.profileUpdatedAt,
+    CHART_INTELLIGENCE_BUNDLE_VERSION,
+    revisionHints
   );
   if (memSnapshot?.summaryProjection && Object.keys(memSnapshot.summaryProjection).length > 0) {
     return {
@@ -533,9 +688,13 @@ export async function loadOverviewSnapshotSelectively(
         userId: memSnapshot.userId,
         natalCacheIdentityHash: memSnapshot.natalCacheIdentityHash,
         engineBundleVersion: memSnapshot.engineBundleVersion,
+        birthInputRevision:
+          memSnapshot.birthInputRevision ?? memSnapshot.natalTemporalCore?.birthInputRevision ?? null,
+        chartInputRevision:
+          memSnapshot.chartInputRevision ?? memSnapshot.natalTemporalCore?.chartInputRevision ?? null,
         bridgeStatus: memSnapshot.bridgeStatus,
         bridgeReport: memSnapshot.bridgeReport,
-        profileUpdatedAt,
+        profileUpdatedAt: memSnapshot.natalTemporalCore?.profileUpdatedAt || expected.profileUpdatedAt,
         updatedAtUtc: memSnapshot.updatedAtUtc,
       },
       cacheTier: 'memory_hit',
@@ -544,10 +703,11 @@ export async function loadOverviewSnapshotSelectively(
 
   const memSlice = getCachedSelectiveSlice(
     profileId,
-    profileUpdatedAt,
+    expected.profileUpdatedAt,
     CHART_INTELLIGENCE_BUNDLE_VERSION,
     'overview',
-    'whole_sign'
+    'whole_sign',
+    revisionHints
   );
   if (memSlice) {
     return {
@@ -557,9 +717,11 @@ export async function loadOverviewSnapshotSelectively(
         userId,
         natalCacheIdentityHash: memSlice.natalCacheIdentityHash,
         engineBundleVersion: memSlice.engineBundleVersion,
+        birthInputRevision: memSlice.birthInputRevision ?? expected.birthInputRevision,
+        chartInputRevision: memSlice.chartInputRevision ?? expected.chartInputRevision,
         bridgeStatus: memSlice.bridgeReport.bridgeStatus,
         bridgeReport: memSlice.bridgeReport,
-        profileUpdatedAt,
+        profileUpdatedAt: expected.profileUpdatedAt,
         updatedAtUtc: memSlice.updatedAtUtc,
       },
       cacheTier: 'memory_hit',
@@ -583,7 +745,7 @@ export async function loadOverviewSnapshotSelectively(
       .maybeSingle();
 
     if (error || !data) return null;
-    const provCheck = isProvenanceFresh(data.dataset_provenance_json, profileUpdatedAt);
+    const provCheck = isProvenanceFresh(data.dataset_provenance_json, freshnessExpectation);
     if (!provCheck.fresh || !provCheck.bridgeReport) return null;
     const summaryData = (data.summary_projection_json ?? null) as Record<string, unknown> | null;
     if (!summaryData || Object.keys(summaryData).length === 0) return null;
@@ -595,9 +757,11 @@ export async function loadOverviewSnapshotSelectively(
         userId: String(data.user_id),
         natalCacheIdentityHash: String(data.natal_cache_identity_hash),
         engineBundleVersion: String(data.engine_bundle_version),
+        birthInputRevision: provCheck.savedBirthInputRevision,
+        chartInputRevision: provCheck.savedChartInputRevision,
         bridgeStatus: String(data.bridge_status || provCheck.bridgeReport.bridgeStatus),
         bridgeReport: provCheck.bridgeReport,
-        profileUpdatedAt: provCheck.savedUpdatedAt || profileUpdatedAt,
+        profileUpdatedAt: provCheck.savedUpdatedAt || expected.profileUpdatedAt,
         updatedAtUtc: String(data.updated_at || new Date().toISOString()),
       },
       cacheTier: 'supabase_hit',
@@ -611,7 +775,7 @@ export async function loadOverviewSnapshotSelectively(
 export async function loadLineageEntrySelectively(
   profileId: string,
   userId: string,
-  profileUpdatedAt: string,
+  freshnessExpectation: SnapshotFreshnessExpectation,
   entityRef: string
 ): Promise<SelectiveLineageResult | null> {
   if (entityRef.startsWith('oar:')) {
@@ -634,10 +798,17 @@ export async function loadLineageEntrySelectively(
       : null;
   }
 
+  const expected = normalizeFreshnessExpectation(freshnessExpectation);
+  const revisionHints = {
+    birthInputRevision: expected.birthInputRevision,
+    chartInputRevision: expected.chartInputRevision,
+  };
+
   const memSnapshot = getCachedSnapshotRecord(
     profileId,
-    profileUpdatedAt,
-    CHART_INTELLIGENCE_BUNDLE_VERSION
+    expected.profileUpdatedAt,
+    CHART_INTELLIGENCE_BUNDLE_VERSION,
+    revisionHints
   );
   const memFromSnapshot = memSnapshot?.lineageIndex?.[entityRef];
   if (memFromSnapshot) {
@@ -655,9 +826,10 @@ export async function loadLineageEntrySelectively(
 
   const memLineage = getCachedLineageEntry(
     profileId,
-    profileUpdatedAt,
+    expected.profileUpdatedAt,
     CHART_INTELLIGENCE_BUNDLE_VERSION,
-    entityRef
+    entityRef,
+    revisionHints
   );
   if (memLineage) {
     return { lineage: memLineage, cacheTier: 'memory_hit' };
@@ -677,7 +849,7 @@ export async function loadLineageEntrySelectively(
     if (!rpcRes.error) {
       const row = Array.isArray(rpcRes.data) ? rpcRes.data[0] : rpcRes.data;
       if (!row || !row.lineage_entry) return null;
-      const provCheck = isProvenanceFresh(row.dataset_provenance_json, profileUpdatedAt);
+      const provCheck = isProvenanceFresh(row.dataset_provenance_json, freshnessExpectation);
       if (!provCheck.fresh) return null;
 
       const decodedPayload = await decompressJsonFromStorage<unknown>(row.lineage_entry);
@@ -701,10 +873,14 @@ export async function loadLineageEntrySelectively(
       };
       setCachedLineageEntry(
         profileId,
-        profileUpdatedAt,
+        provCheck.savedUpdatedAt || expected.profileUpdatedAt,
         CHART_INTELLIGENCE_BUNDLE_VERSION,
         entityRef,
-        sanitized
+        sanitized,
+        {
+          birthInputRevision: provCheck.savedBirthInputRevision ?? expected.birthInputRevision,
+          chartInputRevision: provCheck.savedChartInputRevision ?? expected.chartInputRevision,
+        }
       );
       return { lineage: sanitized, cacheTier: 'supabase_hit' };
     }
@@ -730,7 +906,7 @@ export async function loadLineageEntrySelectively(
       .maybeSingle();
 
     if (fallbackRes.error || !fallbackRes.data) return null;
-    const provCheck = isProvenanceFresh(fallbackRes.data.dataset_provenance_json, profileUpdatedAt);
+    const provCheck = isProvenanceFresh(fallbackRes.data.dataset_provenance_json, freshnessExpectation);
     if (!provCheck.fresh) return null;
 
     const indexObj =
@@ -749,10 +925,14 @@ export async function loadLineageEntrySelectively(
     };
     setCachedLineageEntry(
       profileId,
-      profileUpdatedAt,
+      provCheck.savedUpdatedAt || expected.profileUpdatedAt,
       CHART_INTELLIGENCE_BUNDLE_VERSION,
       entityRef,
-      sanitized
+      sanitized,
+      {
+        birthInputRevision: provCheck.savedBirthInputRevision ?? expected.birthInputRevision,
+        chartInputRevision: provCheck.savedChartInputRevision ?? expected.chartInputRevision,
+      }
     );
     return { lineage: sanitized, cacheTier: 'supabase_hit' };
   } catch (err) {
@@ -768,16 +948,27 @@ export async function loadLineageEntrySelectively(
 export async function loadNatalTemporalCoreSelectively(
   profileId: string,
   userId: string,
-  profileUpdatedAt: string
+  freshnessExpectation: SnapshotFreshnessExpectation
 ): Promise<SelectiveTemporalCoreResult | null> {
+  const expected = normalizeFreshnessExpectation(freshnessExpectation);
+  const revisionHints = {
+    birthInputRevision: expected.birthInputRevision,
+    chartInputRevision: expected.chartInputRevision,
+  };
   const memSnapshot = getCachedSnapshotRecord(
     profileId,
-    profileUpdatedAt,
-    CHART_INTELLIGENCE_BUNDLE_VERSION
+    expected.profileUpdatedAt,
+    CHART_INTELLIGENCE_BUNDLE_VERSION,
+    revisionHints
   );
   const memCore =
     memSnapshot?.natalTemporalCore ??
-    getCachedNatalTemporalCore(profileId, profileUpdatedAt, CHART_INTELLIGENCE_BUNDLE_VERSION);
+    getCachedNatalTemporalCore(
+      profileId,
+      expected.profileUpdatedAt,
+      CHART_INTELLIGENCE_BUNDLE_VERSION,
+      revisionHints
+    );
 
   if (memCore) {
     const header = memSnapshot
@@ -786,9 +977,13 @@ export async function loadNatalTemporalCoreSelectively(
           userId: memSnapshot.userId,
           natalCacheIdentityHash: memSnapshot.natalCacheIdentityHash,
           engineBundleVersion: memSnapshot.engineBundleVersion,
+          birthInputRevision:
+            memSnapshot.birthInputRevision ?? memCore.birthInputRevision ?? null,
+          chartInputRevision:
+            memSnapshot.chartInputRevision ?? memCore.chartInputRevision ?? null,
           bridgeStatus: memSnapshot.bridgeStatus,
           bridgeReport: memSnapshot.bridgeReport,
-          profileUpdatedAt,
+          profileUpdatedAt: memCore.profileUpdatedAt || expected.profileUpdatedAt,
           updatedAtUtc: memSnapshot.updatedAtUtc,
         }
       : {
@@ -796,9 +991,11 @@ export async function loadNatalTemporalCoreSelectively(
           userId,
           natalCacheIdentityHash: memCore.natalCacheIdentityHash,
           engineBundleVersion: memCore.engineBundleVersion,
+          birthInputRevision: memCore.birthInputRevision ?? null,
+          chartInputRevision: memCore.chartInputRevision ?? null,
           bridgeStatus: memCore.bridgeReport.bridgeStatus,
           bridgeReport: memCore.bridgeReport,
-          profileUpdatedAt: memCore.profileUpdatedAt || profileUpdatedAt,
+          profileUpdatedAt: memCore.profileUpdatedAt || expected.profileUpdatedAt,
           updatedAtUtc: memCore.computedAtUtc,
         };
     return { core: memCore, header, cacheTier: 'memory_hit' };
@@ -832,7 +1029,7 @@ export async function loadNatalTemporalCoreSelectively(
     if (!data) return null;
 
     const row = data as unknown as Record<string, unknown>;
-    const provCheck = isProvenanceFresh(row.dataset_provenance_json, profileUpdatedAt);
+    const provCheck = isProvenanceFresh(row.dataset_provenance_json, freshnessExpectation);
     if (!provCheck.fresh) return null;
 
     const core = await decompressJsonFromStorage<NatalTemporalCore>(row.natal_temporal_core_json);
@@ -844,19 +1041,26 @@ export async function loadNatalTemporalCoreSelectively(
       return null;
     }
 
-    setCachedNatalTemporalCore(core);
+    const hydratedCore: NatalTemporalCore = {
+      ...core,
+      birthInputRevision: core.birthInputRevision ?? provCheck.savedBirthInputRevision ?? null,
+      chartInputRevision: core.chartInputRevision ?? provCheck.savedChartInputRevision ?? null,
+    };
+    setCachedNatalTemporalCore(hydratedCore);
 
     return {
-      core,
+      core: hydratedCore,
       header: {
         profileId: String(row.profile_id),
         userId: String(row.user_id),
         natalCacheIdentityHash: String(row.natal_cache_identity_hash),
         engineBundleVersion: String(row.engine_bundle_version),
-        bridgeStatus: String(row.bridge_status || core.bridgeReport.bridgeStatus),
-        bridgeReport: provCheck.bridgeReport ?? core.bridgeReport,
-        profileUpdatedAt: provCheck.savedUpdatedAt || profileUpdatedAt,
-        updatedAtUtc: String(row.updated_at || core.computedAtUtc),
+        birthInputRevision: hydratedCore.birthInputRevision ?? null,
+        chartInputRevision: hydratedCore.chartInputRevision ?? null,
+        bridgeStatus: String(row.bridge_status || hydratedCore.bridgeReport.bridgeStatus),
+        bridgeReport: provCheck.bridgeReport ?? hydratedCore.bridgeReport,
+        profileUpdatedAt: provCheck.savedUpdatedAt || expected.profileUpdatedAt,
+        updatedAtUtc: String(row.updated_at || hydratedCore.computedAtUtc),
       },
       cacheTier: 'supabase_hit',
     };

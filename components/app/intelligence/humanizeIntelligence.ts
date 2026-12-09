@@ -73,6 +73,9 @@ export function formatTrustCeiling(raw: unknown, isLabMode = false): string {
   if (lower === 'blocked' || lower === 'missing_input' || lower === 'insufficient_inputs') {
     return 'Needs Inputs';
   }
+  if (lower === 'snapshot_pending') {
+    return 'Preparing';
+  }
   if (lower === 'not_applicable') {
     return 'Not Applicable';
   }

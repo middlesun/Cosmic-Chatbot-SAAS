@@ -524,6 +524,8 @@ export function addToolResponseToISR(params: {
   isr.dependabilityProfile.provenanceLabel =
     toolResponse.trace.cacheTier === 'persisted_slice_hit'
       ? 'v2_persisted_snapshot_slice'
+      : toolResponse.verification.bridgeStatus === 'snapshot_pending'
+      ? 'snapshot_pending_async_preparation'
       : toolResponse.verification.bridgeStatus === 'full_canonical' && !toolResponse.trace.fallbackUsed
       ? 'v2_bridged_canonical'
       : toolResponse.trace.fallbackUsed

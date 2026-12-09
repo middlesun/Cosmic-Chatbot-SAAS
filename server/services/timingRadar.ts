@@ -1,6 +1,7 @@
 import { scheduleBackgroundTask } from '../lib/backgroundTask';
 import {
   CHART_INTELLIGENCE_BUNDLE_VERSION,
+  computeProfileAnalyticalRevisions,
   deriveIntelligenceChartVersion,
   getCachedNatalBundle,
   getCachedNatalTemporalCore,
@@ -1100,6 +1101,25 @@ export async function buildTimingRadarForProfile(params: {
   const includeProse = params.includeProse === true;
   const profileUpdatedAt = String(params.profileMeta?.updated_at || '');
   const bundleVersion = CHART_INTELLIGENCE_BUNDLE_VERSION;
+  const revisions =
+    params.profileMeta || params.chartJson
+      ? computeProfileAnalyticalRevisions({
+          birth_date: params.profileMeta?.birth_date ?? '',
+          birth_time: params.profileMeta?.birth_time ?? '',
+          latitude: params.profileMeta?.latitude ?? null,
+          longitude: params.profileMeta?.longitude ?? null,
+          timezone_offset: params.profileMeta?.timezone_offset ?? null,
+          is_activated: params.profileMeta?.is_activated ?? false,
+          chart_json: params.chartJson ?? null,
+        })
+      : null;
+  const freshnessExpectation = revisions
+    ? {
+        profileUpdatedAt,
+        birthInputRevision: revisions.birthInputRevision,
+        chartInputRevision: revisions.chartInputRevision,
+      }
+    : profileUpdatedAt;
 
   const ensureFallbackChartJson = async (): Promise<CompiledChartData> => {
     const resolved =
@@ -1118,7 +1138,13 @@ export async function buildTimingRadarForProfile(params: {
       chartJson,
       profileMeta: params.profileMeta,
     });
-    let natalBundle = getCachedNatalBundle(bridgeInput.id, profileUpdatedAt, bundleVersion);
+    const westernRevisions = computeProfileAnalyticalRevisions(bridgeInput);
+    let natalBundle = getCachedNatalBundle(
+      bridgeInput.id,
+      profileUpdatedAt,
+      bundleVersion,
+      westernRevisions
+    );
     if (natalBundle?.isCoreRehydrated) natalBundle = null;
     if (!natalBundle) {
       if (process.env.CLOUDFLARE_WORKER === '1') {
@@ -1186,10 +1212,10 @@ export async function buildTimingRadarForProfile(params: {
   }
 
   // Tier 1: Warm isolate memory lookup (via cached NatalBundle or cached NatalTemporalCore)
-  const memNatal = getCachedNatalBundle(params.profileId, profileUpdatedAt, bundleVersion);
+  const memNatal = getCachedNatalBundle(params.profileId, profileUpdatedAt, bundleVersion, revisions);
   const memCore = memNatal
     ? null
-    : getCachedNatalTemporalCore(params.profileId, profileUpdatedAt, bundleVersion);
+    : getCachedNatalTemporalCore(params.profileId, profileUpdatedAt, bundleVersion, revisions);
   const memNatalHash = memNatal?.natalCacheIdentityHash ?? memCore?.natalCacheIdentityHash ?? '';
 
   if (memNatalHash) {
@@ -1214,14 +1240,14 @@ export async function buildTimingRadarForProfile(params: {
   if (params.userId) {
     const header = memNatalHash
       ? null
-      : await loadSnapshotMetaHeader(params.profileId, params.userId, profileUpdatedAt);
+      : await loadSnapshotMetaHeader(params.profileId, params.userId, freshnessExpectation);
     const activeHash = memNatalHash || header?.natalCacheIdentityHash || '';
 
     if (activeHash) {
       const cachedRow = await loadTemporalSnapshotColumns({
         profileId: params.profileId,
         userId: params.userId,
-        profileUpdatedAt,
+        profileUpdatedAt: freshnessExpectation,
         natalCacheIdentityHash: activeHash,
         targetDateIso: referenceDateIso,
         houseFrame: 'whole_sign',
@@ -1246,7 +1272,11 @@ export async function buildTimingRadarForProfile(params: {
     // Tier 3: Compact NatalTemporalCore (< 250 KB) -> runTemporalStageFromCore (0 Natal calls, 0 chart_json fetch)
     const coreRes = memCore
       ? { core: memCore }
-      : await loadNatalTemporalCoreSelectively(params.profileId, params.userId, profileUpdatedAt);
+      : await loadNatalTemporalCoreSelectively(
+          params.profileId,
+          params.userId,
+          freshnessExpectation
+        );
     if (coreRes?.core) {
       const engine = runTemporalStageFromCore(coreRes.core, {
         targetDateIso: referenceDateIso,

@@ -76,6 +76,8 @@ export interface BuiltSnapshotArtifacts {
     bridge_status: string;
     dataset_provenance_json: {
       profileUpdatedAt: string;
+      birthInputRevision?: string | null;
+      chartInputRevision?: string | null;
       bridgeReport: unknown;
       [key: string]: unknown;
     };
@@ -331,6 +333,8 @@ export async function buildSnapshotArtifactsForProfile(
       bridge_status: engine.bridge.bridgeReport.bridgeStatus,
       dataset_provenance_json: {
         profileUpdatedAt: effectiveUpdatedAt,
+        ...(natalBundle.birthInputRevision ? { birthInputRevision: natalBundle.birthInputRevision } : {}),
+        ...(natalBundle.chartInputRevision ? { chartInputRevision: natalBundle.chartInputRevision } : {}),
         bridgeReport: engine.bridge.bridgeReport,
       },
       summary_projection_json: overviewProjection.data,

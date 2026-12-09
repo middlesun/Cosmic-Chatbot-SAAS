@@ -199,6 +199,41 @@ export function resolveFocusedLens(
   return 'balanced';
 }
 
+const FACTUAL_EXCLUDED_INTENT_RE =
+  /\b(?:why|how\s+(?:will|does|do|is|are|can|could|should)|should\s+i|will\s+i|when\s+(?:will|should|can|is|could|do|does)|best\s+(?:window|time|month|year)|next\s+(?:year|month|quarter|week)|future|predict|forecast|outcome|deliver|promise|block|delay|strength|weak|strongest|weakest|benefic|malefic|good\s+or\s+bad|mean|meaning|impact|effect|career|job|work|business|startup|marriage|relationship|partner|spouse|wealth|money|finance|income|debt|health|child|children|exam|educat|abroad|visa|property|remedy|yoga|dosha|shadbala|ashtakavarga|kp|sub[\s-]?lord|jaimini|karaka|arudha|lal\s*kitab|varga|navamsa|dashamsa|d9|d10|d2|d4|d7|d20|d24|d60|20[2-3]\d|19\d\d)\b/i;
+
+const FACTUAL_DASHA_LOOKUP_RE =
+  /^(?:(?:which|what(?:'s|\s+is|\s+are)?|tell\s+me(?:\s+my)?|show\s+me(?:\s+my)?|check(?:\s+my)?)\s+)?(?:my\s+)?(?:current(?:ly)?|running|present|active)?\s*(?:vimshottari\s+)?(?:dasha|mahadasha|antardasha|pratyantardasha|planetary\s+period)(?:\s+(?:am\s+i|i\s+am|is|are|right\s+now|now|today|currently|running|in))?(?:\s+(?:currently|running|right\s+now|now|today|in))*\??$/i;
+
+const FACTUAL_DASHA_CONTAINED_RE =
+  /\b(?:which|what(?:'s|\s+is|\s+are)?|tell\s+me|show\s+me|check)\b.*\b(?:current|running|active|present|now|today)?\s*(?:mahadasha|antardasha|pratyantardasha|dasha)\b/i;
+
+const FACTUAL_PLACEMENT_LOOKUP_RE =
+  /\b(?:which|what(?:'s|\s+is)?|where(?:'s|\s+is)?|tell\s+me|show\s+me|check)\b.*\b(?:ascendant|lagna|moon\s+sign|sun\s+sign|rashi|nakshatra|pada|birth\s+star|sun|moon|mars|mercury|jupiter|venus|saturn|rahu|ketu)\b/i;
+
+const FACTUAL_PLACEMENT_SUBJECT_TARGET_RE =
+  /\b(?:ascendant|lagna|moon\s+sign|sun\s+sign|rashi|nakshatra|pada|birth\s+star|sign|house|placed|located|sitting|position)\b/i;
+
+export function isDeterministicFactualChartLookup(userPrompt: string): boolean {
+  const trimmed = String(userPrompt || '').trim();
+  if (!trimmed) return false;
+  const wordCount = trimmed.split(/\s+/).filter(Boolean).length;
+  if (wordCount > 14) return false;
+  if (DEEP_COMPARATIVE_RE.test(trimmed) || FACTUAL_EXCLUDED_INTENT_RE.test(trimmed)) {
+    return false;
+  }
+  if (/\band\b/i.test(trimmed) && !/\b(?:mahadasha|dasha|sign)\s+and\s+(?:antardasha|nakshatra|house|pada)\b/i.test(trimmed)) {
+    return false;
+  }
+  if (FACTUAL_DASHA_LOOKUP_RE.test(trimmed) || FACTUAL_DASHA_CONTAINED_RE.test(trimmed)) {
+    return true;
+  }
+  if (FACTUAL_PLACEMENT_LOOKUP_RE.test(trimmed) && FACTUAL_PLACEMENT_SUBJECT_TARGET_RE.test(trimmed)) {
+    return true;
+  }
+  return false;
+}
+
 export function classifyAdaptiveDepth(params: {
   userPrompt: string;
   policy: OrchestrationPolicyProfile;
@@ -207,7 +242,12 @@ export function classifyAdaptiveDepth(params: {
   hasAttachments?: boolean;
   technicalDirective?: string | null;
   historyMessages?: readonly OpenRouterMessage[];
-}): { depth: InvestigationDepth; rationale: string; isConversationalZeroTool: boolean } {
+}): {
+  depth: InvestigationDepth;
+  rationale: string;
+  isConversationalZeroTool: boolean;
+  isDeterministicFactualChartLookup: boolean;
+} {
   const {
     userPrompt,
     policy,
@@ -237,6 +277,7 @@ export function classifyAdaptiveDepth(params: {
         ? 'Companion posture / listen-only boundary locks conversational D0.'
         : 'Conversational greeting or identity turn classified D0 (0 tools even under comprehensive mode).',
       isConversationalZeroTool: true,
+      isDeterministicFactualChartLookup: false,
     };
   }
 
@@ -262,6 +303,7 @@ export function classifyAdaptiveDepth(params: {
       depth: 'D0',
       rationale: 'Invite-only practitioner with first-turn non-astrological prompt classified D0 (0 tools).',
       isConversationalZeroTool: true,
+      isDeterministicFactualChartLookup: false,
     };
   }
 
@@ -273,12 +315,23 @@ export function classifyAdaptiveDepth(params: {
         depth: escalated,
         rationale: `Tier-2 technical directive escalated configured ${policy.defaultDepthOverride} depth to ${escalated}.`,
         isConversationalZeroTool: false,
+        isDeterministicFactualChartLookup: false,
       };
     }
     return {
       depth: policy.defaultDepthOverride,
       rationale: `Using configured practitioner depth target ${policy.defaultDepthOverride}.`,
       isConversationalZeroTool: false,
+      isDeterministicFactualChartLookup: false,
+    };
+  }
+
+  if (!hasDirective && !hasAttachments && isDeterministicFactualChartLookup(trimmed)) {
+    return {
+      depth: 'D1',
+      rationale: 'Direct deterministic factual D1 placement/Dasha lookup classified D1 (lightweight factual tools).',
+      isConversationalZeroTool: false,
+      isDeterministicFactualChartLookup: true,
     };
   }
 
@@ -334,6 +387,7 @@ export function classifyAdaptiveDepth(params: {
     depth,
     rationale,
     isConversationalZeroTool: false,
+    isDeterministicFactualChartLookup: false,
   };
 }
 
@@ -453,6 +507,8 @@ function buildDynamicVedicToolPlan(params: {
   mentionedDivisions: readonly string[];
   bonusTools: readonly RegisteredAnalyticalToolId[];
   retrospectiveDateIso?: string | null;
+  isDeterministicFactualChartLookup?: boolean;
+  userPrompt?: string;
 }): PlannedToolInvocation[] {
   const {
     depth,
@@ -466,6 +522,8 @@ function buildDynamicVedicToolPlan(params: {
     mentionedDivisions,
     bonusTools,
     retrospectiveDateIso,
+    isDeterministicFactualChartLookup: factualLookup,
+    userPrompt,
   } = params;
 
   const ceiling = TOOL_CEILING_BY_DEPTH[depth];
@@ -504,6 +562,24 @@ function buildDynamicVedicToolPlan(params: {
     seenToolIds.add(item.toolId);
     candidates.push(item);
   };
+
+  if (factualLookup) {
+    pushIfOperational({
+      toolId: 'getChartOverview',
+      retrievalDepth: 'R0',
+      requirementId: 'req_d1_factual_overview',
+      reason: 'Retrieve verified D1 Lagna, Moon, Nakshatra, and planetary sign placements',
+    });
+    if (/\b(?:dasha|mahadasha|antardasha|pratyantardasha|period)\b/i.test(userPrompt || '')) {
+      pushIfOperational({
+        toolId: 'getCurrentPeriods',
+        retrievalDepth: 'R1',
+        requirementId: 'req_d1_factual_periods',
+        reason: 'Retrieve active Vimshottari Mahadasha, Antardasha, and Pratyantardasha stack',
+      });
+    }
+    return candidates.slice(0, effectiveCeiling);
+  }
 
   // 1. Always orient lightly with getChartOverview first on D1–D5 (keeps baseline provenance & Lagna/Moon grounded)
   pushIfOperational({
@@ -1220,14 +1296,37 @@ export async function runTaskFramingAndPlanning(params: {
   const allMandatoryRequirements: InvestigativeRequirementSpec[] = [];
   const activeRequirements: InvestigativeRequirementSpec[] = [];
   if (!isWestern && !depthEval.isConversationalZeroTool && policy.tradition === 'vedic') {
-    const seenReqIds = new Set<string>();
-    for (const arch of selectedArchetypes) {
-      for (const r of arch.mandatoryRequirements) {
-        if (seenReqIds.has(r.id)) continue;
-        seenReqIds.add(r.id);
-        allMandatoryRequirements.push(r);
-        if (DEPTH_RANK[r.minDepth] <= DEPTH_RANK[depth]) {
-          activeRequirements.push(r);
+    if (depthEval.isDeterministicFactualChartLookup) {
+      const ovReq: InvestigativeRequirementSpec = {
+        id: 'req_d1_factual_overview',
+        label: 'D1 Chart Overview & Natal Baseline',
+        category: 'promise',
+        minDepth: 'D1',
+        tools: [{ toolId: 'getChartOverview', retrievalDepth: 'R0', reason: 'D1 sign/Nakshatra baseline' }],
+      };
+      allMandatoryRequirements.push(ovReq);
+      activeRequirements.push(ovReq);
+      if (/\b(?:dasha|mahadasha|antardasha|pratyantardasha|period)\b/i.test(userPrompt)) {
+        const dashaReq: InvestigativeRequirementSpec = {
+          id: 'req_d1_factual_periods',
+          label: 'Active Vimshottari Dasha Stack',
+          category: 'temporal',
+          minDepth: 'D1',
+          tools: [{ toolId: 'getCurrentPeriods', retrievalDepth: 'R1', reason: 'Active Mahadasha/Antardasha dates' }],
+        };
+        allMandatoryRequirements.push(dashaReq);
+        activeRequirements.push(dashaReq);
+      }
+    } else {
+      const seenReqIds = new Set<string>();
+      for (const arch of selectedArchetypes) {
+        for (const r of arch.mandatoryRequirements) {
+          if (seenReqIds.has(r.id)) continue;
+          seenReqIds.add(r.id);
+          allMandatoryRequirements.push(r);
+          if (DEPTH_RANK[r.minDepth] <= DEPTH_RANK[depth]) {
+            activeRequirements.push(r);
+          }
         }
       }
     }
@@ -1278,6 +1377,8 @@ export async function runTaskFramingAndPlanning(params: {
           mentionedDivisions,
           bonusTools: llmBonusTools,
           retrospectiveDateIso: temporalHorizon?.retrospectiveDateIso ?? null,
+          isDeterministicFactualChartLookup: depthEval.isDeterministicFactualChartLookup,
+          userPrompt,
         });
 
   const propositions = depthEval.isConversationalZeroTool
@@ -1306,12 +1407,14 @@ export async function runTaskFramingAndPlanning(params: {
 
   const refineRequired =
     !depthEval.isConversationalZeroTool &&
+    !depthEval.isDeterministicFactualChartLookup &&
     policy.tradition === 'vedic' &&
     (depth === 'D4' || depth === 'D5') &&
     (executionMode === 'adaptive_multipass' || executionMode === 'comprehensive');
 
   const boundedFollowUpLimit =
     policy.tradition === 'vedic' &&
+    !depthEval.isDeterministicFactualChartLookup &&
     (executionMode === 'adaptive_multipass' || executionMode === 'comprehensive')
       ? depth === 'D4' || depth === 'D5'
         ? 2
@@ -1322,6 +1425,7 @@ export async function runTaskFramingAndPlanning(params: {
     depth,
     depthRationale: depthEval.rationale,
     isConversationalZeroTool: depthEval.isConversationalZeroTool,
+    isDeterministicFactualChartLookup: depthEval.isDeterministicFactualChartLookup,
     analyticalDomain: primaryDomain,
     tradition: policy.tradition,
     archetypeIds: depthEval.isConversationalZeroTool ? [] : selectedArchetypes.map((a) => a.id),

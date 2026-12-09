@@ -241,6 +241,7 @@ export async function runAdjudicationAndChallenge(params: {
 
   const shouldRunRefine =
     !plan.isConversationalZeroTool &&
+    !plan.isDeterministicFactualChartLookup &&
     policy.tradition === 'vedic' &&
     Boolean(
       snapshot?.engineResult?.k01ToK07 &&

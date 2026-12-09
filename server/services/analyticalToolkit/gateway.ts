@@ -295,8 +295,11 @@ export class AnalyticalToolkitGateway {
           request,
           spec,
           status: 'unavailable',
+          bridgeStatus: 'snapshot_pending',
+          lazyV2BridgeInvoked: false,
+          fallbackUsed: false,
           limitations: [
-            'Analytical snapshot is still being prepared in the background; falling back to saved dossier context.',
+            'Analytical snapshot is still being prepared in the background; multi-system K/Q/T/AT evidence is temporarily pending.',
           ],
           error: {
             code: 'CAPABILITY_UNAVAILABLE',
@@ -433,6 +436,8 @@ export class AnalyticalToolkitGateway {
             ),
             sliceKey: spec.targetSliceKey,
             houseFrame,
+            birthInputRevision: snapshot.natalBundle.birthInputRevision ?? null,
+            chartInputRevision: snapshot.natalBundle.chartInputRevision ?? null,
           });
           if (persistedSlice) {
             adapted = adaptPersistedSliceToToolResult({

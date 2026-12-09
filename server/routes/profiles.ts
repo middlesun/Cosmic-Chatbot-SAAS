@@ -567,12 +567,13 @@ router.get('/:id', requireAuth, async (req: AuthenticatedRequest, res) => {
           ...profilePayload,
           chart_json: enriched.chartJson,
         };
-        const patch: Record<string, unknown> = {
-          updated_at: new Date().toISOString(),
-        };
+        const patch: Record<string, unknown> = {};
         if (enriched.wasEnriched) {
+          const enrichedAtIso = new Date().toISOString();
           patch.chart_json = enriched.chartJson;
           patch.chart_text_context = enriched.chartTextContext;
+          patch.updated_at = enrichedAtIso;
+          profilePayload.updated_at = enrichedAtIso;
         }
         if (compiledDossier) {
           patch.natal_truth_dossier_json = compiledDossier;
@@ -990,7 +991,7 @@ router.patch('/:id', requireAuth, async (req: AuthenticatedRequest, res) => {
     current_timezone_offset,
     gender,
   } = req.body || {};
-  const updates: Record<string, unknown> = { updated_at: new Date().toISOString() };
+  const updates: Record<string, unknown> = {};
 
   if (typeof name === 'string' && name.trim()) updates.name = name.trim();
   if (typeof short_name === 'string') updates.short_name = short_name.trim().slice(0, 40) || null;
@@ -1056,6 +1057,16 @@ router.patch('/:id', requireAuth, async (req: AuthenticatedRequest, res) => {
     if (birth_country?.trim()) updates.birth_country = birth_country.trim();
     if (['male', 'female', 'non-binary'].includes(gender)) updates.gender = gender;
 
+    if (
+      birth_date ||
+      birth_time ||
+      birth_city?.trim() ||
+      typeof birth_state === 'string' ||
+      birth_country?.trim()
+    ) {
+      updates.updated_at = new Date().toISOString();
+    }
+
     if (birth_date || birth_time || birth_city?.trim() || birth_country?.trim()) {
       const nextFp = computeChartFingerprint({
         birthDate: String(updates.birth_date || existing.birth_date),
@@ -1065,6 +1076,29 @@ router.patch('/:id', requireAuth, async (req: AuthenticatedRequest, res) => {
       });
       if (nextFp) updates.chart_fingerprint = nextFp;
     }
+  }
+
+  if (Object.keys(updates).length === 0) {
+    const existingRes = await supabaseAdmin
+      .from('profiles')
+      .select(PROFILE_SUMMARY_COLUMNS)
+      .eq('id', existing.id)
+      .single();
+    if (!existingRes.error && existingRes.data) {
+      res.json({ profile: existingRes.data });
+      return;
+    }
+    const v3Existing = await supabaseAdmin
+      .from('profiles')
+      .select(V3_PROFILE_SUMMARY_COLUMNS)
+      .eq('id', existing.id)
+      .single();
+    if (!v3Existing.error && v3Existing.data) {
+      res.json({ profile: withDefaultMetaFields(v3Existing.data as unknown as Record<string, unknown>) });
+      return;
+    }
+    res.status(404).json({ error: 'Profile not found' });
+    return;
   }
 
   let { data, error } = await supabaseAdmin
@@ -1513,7 +1547,6 @@ router.patch('/:id/life-context', requireAuth, async (req: AuthenticatedRequest,
   const updateFields: Record<string, unknown> = {
     life_context_json: sanitized,
     life_context_completeness: completeness,
-    updated_at: new Date().toISOString(),
   };
   if (hasMigration018Cols && hasIncomingDeepProfile) {
     updateFields.deep_profile_json = sanitizedDeepProfile;
@@ -1539,7 +1572,6 @@ router.patch('/:id/life-context', requireAuth, async (req: AuthenticatedRequest,
       .update({
         life_context_json: sanitized,
         life_context_completeness: completeness,
-        updated_at: new Date().toISOString(),
       })
       .eq('id', existing.id)
       .eq('user_id', req.appUser.id)
@@ -1652,11 +1684,11 @@ router.post('/:id/recompute-dossier', requireAuth, async (req: AuthenticatedRequ
     const patch: Record<string, unknown> = {
       natal_truth_dossier_json: dossier,
       natal_dossier_version: CURRENT_NATAL_DOSSIER_VERSION,
-      updated_at: new Date().toISOString(),
     };
     if (enriched.wasEnriched) {
       patch.chart_json = enriched.chartJson;
       patch.chart_text_context = enriched.chartTextContext;
+      patch.updated_at = new Date().toISOString();
     }
 
     const { error: saveErr } = await supabaseAdmin

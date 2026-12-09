@@ -88,6 +88,8 @@ const IntelligenceHeaderBar: React.FC<IntelligenceHeaderBarProps> = ({
       ? { glyph: '✓', text: 'Verified', cls: 'text-[#477D64]' }
       : bridgeStatus === 'partial_bridged'
       ? { glyph: '◐', text: 'Bridged', cls: 'text-[#B99A53]' }
+      : bridgeStatus === 'snapshot_pending'
+      ? { glyph: '◌', text: 'Preparing', cls: 'text-[#8B8275]' }
       : bridgeStatus === 'insufficient_inputs'
       ? { glyph: '∅', text: 'Missing', cls: 'text-[#A65349]' }
       : { glyph: '◆', text: 'Ready', cls: 'text-[#716B60]' };

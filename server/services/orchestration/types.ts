@@ -321,6 +321,7 @@ export interface TaskFramingAndPlan {
   depth: InvestigationDepth;
   depthRationale: string;
   isConversationalZeroTool: boolean;
+  isDeterministicFactualChartLookup?: boolean;
   analyticalDomain: AnalyticalDomainBucket;
   tradition: 'vedic' | 'western' | 'cross_tradition';
   archetypeIds: string[];

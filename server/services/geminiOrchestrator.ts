@@ -107,6 +107,7 @@ import {
   getPricingConfig,
   getResolvedGuideConfig,
   getResolvedOpenRouterRuntime,
+  sanitizeLegacyAnalyticalRules,
   type ChatBillingWeights,
   type GuideSuggestionsConfig,
   type SuggestionsConfig,
@@ -691,10 +692,10 @@ async function buildStaticSystemInstruction(params: {
 
   const sections: string[] = [
     isWesternOrModern ? westernConstitution : coreConstitution,
-    guideCfg.combined_rules_text || '',
-    primaryExpertPrompt,
-    ...recipeBlocks,
-    promptBodies[params.languageSlug] || '',
+    sanitizeLegacyAnalyticalRules(guideCfg.combined_rules_text || ''),
+    sanitizeLegacyAnalyticalRules(primaryExpertPrompt),
+    ...recipeBlocks.map((b) => sanitizeLegacyAnalyticalRules(b)),
+    sanitizeLegacyAnalyticalRules(promptBodies[params.languageSlug] || ''),
   ].filter(Boolean);
 
   if (params.toneMode === 'friendly') {
@@ -1369,16 +1370,24 @@ User's specific question: ${finalUserText}`;
     const councilExecutionMode: OrchestrationExecutionMode = params.deepAudit
       ? 'comprehensive'
       : 'adaptive_multipass';
-    const councilTier1Laws = isWesternCouncilTurn
-      ? engineOverrides.western_tier1_reasoning_laws?.trim() || WESTERN_TIER1_REASONING_LAWS
-      : engineOverrides.vedic_tier1_reasoning_laws?.trim() || VEDIC_TIER1_REASONING_LAWS;
-    const councilAntiCliche = isWesternCouncilTurn
-      ? engineOverrides.western_anti_cliche_rules?.trim() || WESTERN_ANTI_CLICHE_RULES
-      : engineOverrides.vedic_anti_cliche_rules?.trim() || VEDIC_ANTI_CLICHE_RULES;
+    const sanitizedGuideRules = sanitizeLegacyAnalyticalRules(guideCfg.combined_rules_text || '');
+    const sanitizedExpertBody = sanitizeLegacyAnalyticalRules(promptBodies[normalizedExpertSlug] || '');
+    const sanitizedRecipeBlocks = modeRecipeBlocks
+      .map((b) => sanitizeLegacyAnalyticalRules(b))
+      .filter((b) => b.length > 0);
+    const councilTier1Laws = sanitizeLegacyAnalyticalRules(
+      isWesternCouncilTurn
+        ? engineOverrides.western_tier1_reasoning_laws?.trim() || WESTERN_TIER1_REASONING_LAWS
+        : engineOverrides.vedic_tier1_reasoning_laws?.trim() || VEDIC_TIER1_REASONING_LAWS
+    );
+    const councilAntiCliche = sanitizeLegacyAnalyticalRules(
+      isWesternCouncilTurn
+        ? engineOverrides.western_anti_cliche_rules?.trim() || WESTERN_ANTI_CLICHE_RULES
+        : engineOverrides.vedic_anti_cliche_rules?.trim() || VEDIC_ANTI_CLICHE_RULES
+    );
     const councilDirectives: string[] = [
-      guideCfg.combined_rules_text || '',
-      promptBodies[normalizedExpertSlug] || '',
-      ...modeRecipeBlocks,
+      sanitizedExpertBody,
+      ...sanitizedRecipeBlocks,
       councilTier1Laws,
       councilAntiCliche,
       isWesternCouncilTurn && stage2Pkg && westernPromptBuilt
@@ -1431,10 +1440,10 @@ User's specific question: ${finalUserText}`;
       actorSlug: normalizedExpertSlug,
       actorDisplayName: guideCfg.meta?.displayName || normalizedExpertSlug,
       tradition: astroTradition,
-      constitutionPrompt: effectiveConstitution,
+      constitutionPrompt: sanitizeLegacyAnalyticalRules(effectiveConstitution),
       realismBaselinePrompt: '',
       empathyGuardrailPrompt: DEFAULT_COMPANION_EMPATHY_FIRST_GUARDRAIL,
-      conversationalRulesPrompt: guideCfg.combined_rules_text || '',
+      conversationalRulesPrompt: sanitizedGuideRules,
       verificationMode: astroTradition === 'western' ? 'council_western' : 'council_vedic',
       methodologicalDirectives: councilDirectives,
       specialistExpertise: guideCfg.meta?.displayName || normalizedExpertSlug,
@@ -1450,7 +1459,7 @@ User's specific question: ${finalUserText}`;
       defaultDepthOverride: params.deepAudit ? 'D4' : undefined,
       verifyContradictions: true,
       temperature: 0.45,
-      coreIdentityCapsule: promptBodies[normalizedExpertSlug] || '',
+      coreIdentityCapsule: sanitizedExpertBody,
       characterVoiceBlock: buildChatStyleInstruction(guideCfg.chat_style, { isCouncil: true }),
       chatStyle: guideCfg.chat_style,
       chartAccess: {
@@ -3168,17 +3177,26 @@ export async function runCouncilStudioSandboxTurn(params: {
         null
       : null;
 
-  const councilTier1Laws = isWesternStyle
-    ? engineOverrides.western_tier1_reasoning_laws?.trim() || WESTERN_TIER1_REASONING_LAWS
-    : engineOverrides.vedic_tier1_reasoning_laws?.trim() || VEDIC_TIER1_REASONING_LAWS;
-  const councilAntiCliche = isWesternStyle
-    ? engineOverrides.western_anti_cliche_rules?.trim() || WESTERN_ANTI_CLICHE_RULES
-    : engineOverrides.vedic_anti_cliche_rules?.trim() || VEDIC_ANTI_CLICHE_RULES;
+  const sanitizedStudioRules = sanitizeLegacyAnalyticalRules(guideCfg.combined_rules_text || '');
+  const sanitizedStudioExpert = sanitizeLegacyAnalyticalRules(promptBodies[normalizedSlug] || '');
+  const sanitizedStudioRecipes = modeRecipeBlocks
+    .map((b) => sanitizeLegacyAnalyticalRules(b))
+    .filter((b) => b.length > 0);
+
+  const councilTier1Laws = sanitizeLegacyAnalyticalRules(
+    isWesternStyle
+      ? engineOverrides.western_tier1_reasoning_laws?.trim() || WESTERN_TIER1_REASONING_LAWS
+      : engineOverrides.vedic_tier1_reasoning_laws?.trim() || VEDIC_TIER1_REASONING_LAWS
+  );
+  const councilAntiCliche = sanitizeLegacyAnalyticalRules(
+    isWesternStyle
+      ? engineOverrides.western_anti_cliche_rules?.trim() || WESTERN_ANTI_CLICHE_RULES
+      : engineOverrides.vedic_anti_cliche_rules?.trim() || VEDIC_ANTI_CLICHE_RULES
+  );
 
   const councilDirectives: string[] = [
-    guideCfg.combined_rules_text || '',
-    promptBodies[normalizedSlug] || '',
-    ...modeRecipeBlocks,
+    sanitizedStudioExpert,
+    ...sanitizedStudioRecipes,
     councilTier1Laws,
     councilAntiCliche,
     isWesternStyle && stage2Pkg && westernPromptBuilt
@@ -3211,10 +3229,10 @@ export async function runCouncilStudioSandboxTurn(params: {
     actorSlug: normalizedSlug,
     actorDisplayName: guideCfg.meta?.displayName || normalizedSlug,
     tradition: astroTradition,
-    constitutionPrompt: effectiveConstitution,
+    constitutionPrompt: sanitizeLegacyAnalyticalRules(effectiveConstitution),
     realismBaselinePrompt: '',
     empathyGuardrailPrompt: DEFAULT_COMPANION_EMPATHY_FIRST_GUARDRAIL,
-    conversationalRulesPrompt: guideCfg.combined_rules_text || '',
+    conversationalRulesPrompt: sanitizedStudioRules,
     verificationMode: astroTradition === 'western' ? 'council_western' : 'council_vedic',
     methodologicalDirectives: councilDirectives,
     specialistExpertise: guideCfg.meta?.displayName || normalizedSlug,
@@ -3227,7 +3245,7 @@ export async function runCouncilStudioSandboxTurn(params: {
     executionMode: 'adaptive_multipass',
     verifyContradictions: true,
     temperature: 0.45,
-    coreIdentityCapsule: promptBodies[normalizedSlug] || '',
+    coreIdentityCapsule: sanitizedStudioExpert,
     characterVoiceBlock: buildChatStyleInstruction(effectiveStyle, { isCouncil: true }),
     chatStyle: effectiveStyle,
     chartAccess: {

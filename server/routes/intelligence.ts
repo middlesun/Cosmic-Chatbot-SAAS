@@ -27,6 +27,7 @@ import {
   CHART_INTELLIGENCE_BUNDLE_VERSION,
   CHART_INTELLIGENCE_HOUSE_FRAMES,
   CHART_INTELLIGENCE_SLICE_KEYS,
+  computeProfileAnalyticalRevisions,
   deriveIntelligenceChartVersion,
   doesChartVersionMatch,
   ENTITY_REF_CONTRACT_VERSION,
@@ -135,6 +136,26 @@ function toSavedProfileBridgeInput(row: RawProfileBridgeRow): SavedProfileBridge
   return {
     ...toProfileMeta(row),
     chart_json: row.chart_json ?? null,
+  };
+}
+
+function buildFreshnessExpectation(
+  rowOrMeta: Pick<
+    ChartIntelligenceProfileMeta,
+    | 'birth_date'
+    | 'birth_time'
+    | 'latitude'
+    | 'longitude'
+    | 'timezone_offset'
+    | 'is_activated'
+    | 'updated_at'
+  > & { chart_json?: CompiledChartData | null }
+) {
+  const revisions = computeProfileAnalyticalRevisions(rowOrMeta);
+  return {
+    profileUpdatedAt: String(rowOrMeta.updated_at || ''),
+    birthInputRevision: revisions.birthInputRevision,
+    chartInputRevision: revisions.chartInputRevision,
   };
 }
 
@@ -324,13 +345,13 @@ async function resolveTemporalEngineFromCore(params: {
   variantKey: string;
 } | null> {
   const { profileMeta, targetDateIso } = params;
-  const profileUpdatedAt = String(profileMeta.updated_at || '');
+  const freshness = buildFreshnessExpectation(profileMeta);
   const transit = params.preResolvedTransit ?? (await resolveDailyTransitVariant(targetDateIso));
 
   const coreRes = await loadNatalTemporalCoreSelectively(
     profileMeta.id,
     profileMeta.user_id,
-    profileUpdatedAt
+    freshness
   );
   if (!coreRes) return null;
 
@@ -394,7 +415,7 @@ async function resolveSelectiveOverviewTimingOverlay(params: {
   cacheTier: 'memory_hit' | 'supabase_hit';
 } | null> {
   const { profileMeta, natalCacheIdentityHash, targetDateIso } = params;
-  const profileUpdatedAt = String(profileMeta.updated_at || '');
+  const freshness = buildFreshnessExpectation(profileMeta);
   const transit = await resolveDailyTransitVariant(targetDateIso);
 
   const memEngine = getCachedTemporalResult(
@@ -413,7 +434,7 @@ async function resolveSelectiveOverviewTimingOverlay(params: {
   const temporalRow = await loadTemporalSnapshotColumns({
     profileId: profileMeta.id,
     userId: profileMeta.user_id,
-    profileUpdatedAt,
+    profileUpdatedAt: freshness,
     natalCacheIdentityHash,
     targetDateIso,
     houseFrame: 'whole_sign',
@@ -459,7 +480,10 @@ export async function resolveNatalAndTemporalBundle(
   cacheMeta: ChartIntelligenceCacheMeta;
 }> {
   const profileUpdatedAt = String(rowOrMeta.updated_at || '');
-  const flightKey = `${rowOrMeta.id}::${profileUpdatedAt || '0'}::${targetDateIso}::${
+  const freshness = buildFreshnessExpectation(rowOrMeta);
+  const revisionToken =
+    freshness.chartInputRevision ?? freshness.birthInputRevision ?? (profileUpdatedAt || '0');
+  const flightKey = `${rowOrMeta.id}::${revisionToken}::${targetDateIso}::${
     options?.preResolvedTransit ? options.preResolvedTransit.variantKey : 'auto'
   }`;
 
@@ -476,7 +500,15 @@ export async function resolveNatalAndTemporalBundle(
   }> => {
     const cachedNatalRaw = options?.forceRefresh
       ? null
-      : getCachedNatalBundle(rowOrMeta.id, profileUpdatedAt, CHART_INTELLIGENCE_BUNDLE_VERSION);
+      : getCachedNatalBundle(
+          rowOrMeta.id,
+          profileUpdatedAt,
+          CHART_INTELLIGENCE_BUNDLE_VERSION,
+          {
+            birthInputRevision: freshness.birthInputRevision,
+            chartInputRevision: freshness.chartInputRevision,
+          }
+        );
     let natalBundle: ChartIntelligenceNatalBundle | null =
       cachedNatalRaw && !cachedNatalRaw.isCoreRehydrated ? cachedNatalRaw : null;
 
@@ -543,11 +575,14 @@ export async function resolveNatalAndTemporalBundle(
       const natalTemporalCore = extractNatalTemporalCore(natalBundle);
       const lineageIndex = buildLineageIndex(engine);
 
+      const persistedUpdatedAt = String(natalBundle.profileUpdatedAt || profileUpdatedAt);
       const snapshotRecord: ChartIntelligenceSnapshotRecord = {
         profileId: rowOrMeta.id,
         userId: rowOrMeta.user_id,
         natalCacheIdentityHash: engine.natalCacheIdentityHash,
         engineBundleVersion: CHART_INTELLIGENCE_BUNDLE_VERSION,
+        birthInputRevision: natalBundle.birthInputRevision ?? null,
+        chartInputRevision: natalBundle.chartInputRevision ?? null,
         bridgeStatus: engine.bridge.bridgeReport.bridgeStatus,
         bridgeReport: engine.bridge.bridgeReport,
         summaryProjection: overviewProjection.data,
@@ -559,9 +594,9 @@ export async function resolveNatalAndTemporalBundle(
       };
 
       setCachedNatalTemporalCore(natalTemporalCore);
-      setCachedSnapshotRecord(profileUpdatedAt, snapshotRecord);
+      setCachedSnapshotRecord(persistedUpdatedAt, snapshotRecord);
       scheduleBackgroundTask(() =>
-        persistSnapshotToSupabase(rowOrMeta.user_id, profileUpdatedAt, snapshotRecord)
+        persistSnapshotToSupabase(rowOrMeta.user_id, persistedUpdatedAt, snapshotRecord)
       );
       scheduleTemporalBundlePersistence({
         engine,
@@ -616,11 +651,34 @@ function isCloudflareWorkerRuntime(): boolean {
  * sufficient because `resolveNatalAndTemporalBundle()` cannot build an engine result from a
  * serialized snapshot record without invoking `runChartIntelligenceNatalPipeline()` (OPS-009).
  */
-export function hasWarmFullNatalBundle(profileId: string, profileUpdatedAt: string): boolean {
+export function hasWarmFullNatalBundle(
+  profileId: string,
+  profileOrUpdatedAt:
+    | string
+    | (Pick<
+        ChartIntelligenceProfileMeta,
+        | 'birth_date'
+        | 'birth_time'
+        | 'latitude'
+        | 'longitude'
+        | 'timezone_offset'
+        | 'is_activated'
+        | 'updated_at'
+      > & { chart_json?: CompiledChartData | null })
+): boolean {
+  const profileUpdatedAt =
+    typeof profileOrUpdatedAt === 'string'
+      ? profileOrUpdatedAt
+      : String(profileOrUpdatedAt.updated_at || '');
+  const revisions =
+    typeof profileOrUpdatedAt === 'string'
+      ? null
+      : computeProfileAnalyticalRevisions(profileOrUpdatedAt);
   const cached = getCachedNatalBundle(
     profileId,
     profileUpdatedAt,
-    CHART_INTELLIGENCE_BUNDLE_VERSION
+    CHART_INTELLIGENCE_BUNDLE_VERSION,
+    revisions
   );
   return Boolean(cached && !cached.isCoreRehydrated);
 }
@@ -688,12 +746,12 @@ async function tryResolveSummarySelectively(params: {
   overviewEpistemic: EpistemicEnvelope;
 } | null> {
   const { profileMeta, access, laboratoryActive, houseFrame, targetDateIso, todayIso } = params;
-  const profileUpdatedAt = String(profileMeta.updated_at || '');
+  const freshness = buildFreshnessExpectation(profileMeta);
 
   const overviewSnap = await loadOverviewSnapshotSelectively(
     profileMeta.id,
     profileMeta.user_id,
-    profileUpdatedAt,
+    freshness,
     houseFrame
   );
   if (!overviewSnap || !overviewSnap.header.bridgeReport) {
@@ -789,11 +847,13 @@ async function tryResolveSliceSelectively(params: {
       sliceKey === 'houses' ||
       sliceKey === 'yogas_doshas');
 
+  const freshness = buildFreshnessExpectation(profileMeta);
+
   if (isTemporalSlice && !isAdminOnlySlice(sliceKey)) {
     const transit = getTransit ? await getTransit() : await resolveDailyTransitVariant(targetDateIso);
     const header = getHeader
       ? await getHeader()
-      : await loadSnapshotMetaHeader(profileMeta.id, profileMeta.user_id, profileMeta.updated_at);
+      : await loadSnapshotMetaHeader(profileMeta.id, profileMeta.user_id, freshness);
 
     if (header) {
       const memEngine = getCachedTemporalResult(
@@ -828,7 +888,7 @@ async function tryResolveSliceSelectively(params: {
       const cachedTemporalRow = await loadTemporalSnapshotColumns({
         profileId: profileMeta.id,
         userId: profileMeta.user_id,
-        profileUpdatedAt: profileMeta.updated_at,
+        profileUpdatedAt: freshness,
         natalCacheIdentityHash: header.natalCacheIdentityHash,
         targetDateIso,
         houseFrame: 'whole_sign',
@@ -895,7 +955,7 @@ async function tryResolveSliceSelectively(params: {
   const selectiveSlice = await loadNatalSliceSelectively(
     profileMeta.id,
     profileMeta.user_id,
-    profileMeta.updated_at,
+    freshness,
     sliceKey,
     houseFrame
   );
@@ -1045,7 +1105,7 @@ router.get('/profiles/:profileId/summary', requireAuth, async (req: Authenticate
       return;
     }
 
-    if (isCloudflareWorkerRuntime() && !hasWarmFullNatalBundle(profileMeta.id, profileUpdatedAt)) {
+    if (isCloudflareWorkerRuntime() && !hasWarmFullNatalBundle(profileMeta.id, profileMeta)) {
       sendSnapshotPending202(res, { profile: profileMeta });
       return;
     }
@@ -1173,7 +1233,7 @@ router.get('/profiles/:profileId/bootstrap', requireAuth, async (req: Authentica
       return;
     }
 
-    if (isCloudflareWorkerRuntime() && !hasWarmFullNatalBundle(profileMeta.id, profileUpdatedAt)) {
+    if (isCloudflareWorkerRuntime() && !hasWarmFullNatalBundle(profileMeta.id, profileMeta)) {
       sendSnapshotPending202(res, { profile: profileMeta });
       return;
     }
@@ -1285,7 +1345,7 @@ router.get(
         return;
       }
 
-      if (isCloudflareWorkerRuntime() && !hasWarmFullNatalBundle(profileMeta.id, profileMeta.updated_at)) {
+      if (isCloudflareWorkerRuntime() && !hasWarmFullNatalBundle(profileMeta.id, profileMeta)) {
         sendSnapshotPending202(res, { profile: profileMeta });
         return;
       }
@@ -1383,13 +1443,14 @@ router.post('/profiles/:profileId/slices/batch', requireAuth, async (req: Authen
       return sharedTransitPromise;
     };
 
+    const freshness = buildFreshnessExpectation(profileMeta);
     let sharedHeaderPromise: Promise<Awaited<ReturnType<typeof loadSnapshotMetaHeader>>> | null = null;
     const getHeader = () => {
       if (!sharedHeaderPromise) {
         sharedHeaderPromise = loadSnapshotMetaHeader(
           profileMeta.id,
           profileMeta.user_id,
-          profileMeta.updated_at
+          freshness
         );
       }
       return sharedHeaderPromise;
@@ -1422,7 +1483,7 @@ router.post('/profiles/:profileId/slices/batch', requireAuth, async (req: Authen
     }
 
     if (missedSlices.length > 0) {
-      if (isCloudflareWorkerRuntime() && !hasWarmFullNatalBundle(profileMeta.id, profileMeta.updated_at)) {
+      if (isCloudflareWorkerRuntime() && !hasWarmFullNatalBundle(profileMeta.id, profileMeta)) {
         sendSnapshotPending202(res, { profile: profileMeta });
         return;
       }
@@ -1501,6 +1562,7 @@ router.get('/profiles/:profileId/lineage', requireAuth, async (req: Authenticate
       return;
     }
     const profileMeta = profileOutcome.profile;
+    const freshness = buildFreshnessExpectation(profileMeta);
 
     const todayIso = new Date().toISOString().slice(0, 10);
     const isTemporalLineageRef =
@@ -1541,7 +1603,7 @@ router.get('/profiles/:profileId/lineage', requireAuth, async (req: Authenticate
         const selectiveLineage = await loadLineageEntrySelectively(
           profileMeta.id,
           req.appUser.id,
-          profileMeta.updated_at,
+          freshness,
           entityRef
         );
         if (selectiveLineage) {
@@ -1555,14 +1617,14 @@ router.get('/profiles/:profileId/lineage', requireAuth, async (req: Authenticate
       }
     }
 
-    if (isCloudflareWorkerRuntime() && !hasWarmFullNatalBundle(profileMeta.id, profileMeta.updated_at)) {
+    if (isCloudflareWorkerRuntime() && !hasWarmFullNatalBundle(profileMeta.id, profileMeta)) {
       // Avoid running the full natal pipeline or returning 202 forever when a fresh snapshot
       // exists and the requested non-lab entityRef is genuinely absent from the lineage index.
       if (!laboratoryActive && !entityRef.startsWith('oar:')) {
         const existingHeader = await loadSnapshotMetaHeader(
           profileMeta.id,
           req.appUser.id,
-          profileMeta.updated_at
+          freshness
         );
         if (existingHeader) {
           res.status(404).json({ error: `Lineage entity not found for ref: ${entityRef}` });
@@ -1677,6 +1739,7 @@ async function handleResolveEntityRefRequest(
       return;
     }
     const profileMeta = profileOutcome.profile;
+    const freshness = buildFreshnessExpectation(profileMeta);
 
     const todayIso = new Date().toISOString().slice(0, 10);
     const isTemporalSlice =
@@ -1693,13 +1756,13 @@ async function handleResolveEntityRefRequest(
         const header = await loadSnapshotMetaHeader(
           profileMeta.id,
           req.appUser.id,
-          profileMeta.updated_at
+          freshness
         );
         if (header && header.bridgeReport) {
           const actualChartVersion = deriveIntelligenceChartVersion({
             natalCacheIdentityHash: header.natalCacheIdentityHash,
             engineBundleVersion: header.engineBundleVersion,
-            profileUpdatedAt: profileMeta.updated_at,
+            profileUpdatedAt: header.profileUpdatedAt || profileMeta.updated_at,
           });
           if (
             !doesChartVersionMatch({
@@ -1738,7 +1801,7 @@ async function handleResolveEntityRefRequest(
             const temporalRow = await loadTemporalSnapshotColumns({
               profileId: profileMeta.id,
               userId: req.appUser.id,
-              profileUpdatedAt: profileMeta.updated_at,
+              profileUpdatedAt: freshness,
               natalCacheIdentityHash: header.natalCacheIdentityHash,
               targetDateIso,
               houseFrame: 'whole_sign',
@@ -1779,7 +1842,7 @@ async function handleResolveEntityRefRequest(
                 const rpcLineage = await loadLineageEntrySelectively(
                   profileMeta.id,
                   req.appUser.id,
-                  profileMeta.updated_at,
+                  freshness,
                   navTarget.canonicalUri
                 );
                 fastLineage = rpcLineage?.lineage ?? null;
@@ -1801,7 +1864,7 @@ async function handleResolveEntityRefRequest(
               const rpcLineage = await loadLineageEntrySelectively(
                 profileMeta.id,
                 req.appUser.id,
-                profileMeta.updated_at,
+                freshness,
                 navTarget.canonicalUri
               );
               fastLineage = rpcLineage?.lineage ?? null;
@@ -1845,7 +1908,7 @@ async function handleResolveEntityRefRequest(
         const selectiveSlice = await loadNatalSliceSelectively(
           profileMeta.id,
           req.appUser.id,
-          profileMeta.updated_at,
+          freshness,
           navTarget.sliceKey,
           houseFrame
         );
@@ -1894,7 +1957,7 @@ async function handleResolveEntityRefRequest(
             const selectiveLineage = await loadLineageEntrySelectively(
               profileMeta.id,
               req.appUser.id,
-              profileMeta.updated_at,
+              freshness,
               navTarget.canonicalUri
             );
             res.json({
@@ -1934,7 +1997,7 @@ async function handleResolveEntityRefRequest(
       }
     }
 
-    if (isCloudflareWorkerRuntime() && !hasWarmFullNatalBundle(profileMeta.id, profileMeta.updated_at)) {
+    if (isCloudflareWorkerRuntime() && !hasWarmFullNatalBundle(profileMeta.id, profileMeta)) {
       sendSnapshotPending202(res, { profile: profileMeta });
       return;
     }
@@ -2015,7 +2078,7 @@ router.get('/profiles/:profileId/lab', requireAuth, async (req: AuthenticatedReq
     }
     const profileMeta = profileOutcome.profile;
 
-    if (isCloudflareWorkerRuntime() && !hasWarmFullNatalBundle(profileMeta.id, profileMeta.updated_at)) {
+    if (isCloudflareWorkerRuntime() && !hasWarmFullNatalBundle(profileMeta.id, profileMeta)) {
       sendSnapshotPending202(res, {
         profile: profileMeta,
         message: 'Experimental laboratory computation is unavailable on cold Cloudflare Worker isolates; snapshot preparation has been queued.',
@@ -2092,7 +2155,7 @@ async function handleLabProviderDiff(req: AuthenticatedRequest, res: Response): 
     }
     const profileMeta = profileOutcome.profile;
 
-    if (isCloudflareWorkerRuntime() && !hasWarmFullNatalBundle(profileMeta.id, profileMeta.updated_at)) {
+    if (isCloudflareWorkerRuntime() && !hasWarmFullNatalBundle(profileMeta.id, profileMeta)) {
       sendSnapshotPending202(res, {
         profile: profileMeta,
         message: 'Provider diff laboratory computation is unavailable on cold Cloudflare Worker isolates; snapshot preparation has been queued.',
@@ -2287,7 +2350,7 @@ router.post('/profiles/:profileId/transits/acquire', requireAuth, async (req: Au
       }
     }
 
-    if (isCloudflareWorkerRuntime() && !hasWarmFullNatalBundle(profileMeta.id, profileMeta.updated_at)) {
+    if (isCloudflareWorkerRuntime() && !hasWarmFullNatalBundle(profileMeta.id, profileMeta)) {
       sendSnapshotPending202(res, { profile: profileMeta });
       return;
     }

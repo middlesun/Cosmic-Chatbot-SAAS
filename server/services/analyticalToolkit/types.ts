@@ -570,6 +570,8 @@ export interface ToolkitProfileRepository {
     userId: string;
     profileUpdatedAt: string;
     bundleVersion: string;
+    birthInputRevision?: string | null;
+    chartInputRevision?: string | null;
   }): Promise<PersistedNatalBundleLoadResult | null>;
   /**
    * Optional selective pre-computed natal slice loader reused from
@@ -583,6 +585,8 @@ export interface ToolkitProfileRepository {
     profileUpdatedAt: string;
     sliceKey: ChartIntelligenceSliceKey | string;
     houseFrame: ChartIntelligenceHouseFrame;
+    birthInputRevision?: string | null;
+    chartInputRevision?: string | null;
   }): Promise<PersistedNatalSliceLoadResult | null>;
   /**
    * Optional best-effort queue enqueue invoked when a cold Cloudflare Worker isolate

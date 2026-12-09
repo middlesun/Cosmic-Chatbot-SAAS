@@ -44,6 +44,7 @@ import { prepareLayerCAnalyticalInput, type LayerCAnalyticalInput } from '../v2E
 import type { CompiledV2FoundationalChartResult } from '../v2Engine/types';
 import {
   bridgeSavedProfileToV2Chart,
+  computeProfileAnalyticalRevisions,
   type ProfileBridgeResult,
   type SavedProfileBridgeInput,
 } from './profileBridge';
@@ -59,6 +60,8 @@ export interface ChartIntelligenceNatalBundle {
   engineBundleVersion: typeof CHART_INTELLIGENCE_BUNDLE_VERSION;
   profileId: string;
   profileUpdatedAt: string;
+  birthInputRevision?: string | null;
+  chartInputRevision?: string | null;
   natalCacheIdentityHash: string;
   bridge: ProfileBridgeResult;
   compiledChart: CompiledV2FoundationalChartResult | null;
@@ -199,6 +202,7 @@ export function runChartIntelligenceNatalPipeline(
     productionLean,
   });
   const computedAtUtc = new Date().toISOString();
+  const revisions = computeProfileAnalyticalRevisions(profile);
   const bridge = bridgeSavedProfileToV2Chart(profile);
   const compiledChart = bridge.compiledFoundationalChart;
 
@@ -207,7 +211,8 @@ export function runChartIntelligenceNatalPipeline(
       JSON.stringify({
         version: CHART_INTELLIGENCE_BUNDLE_VERSION,
         profileId: profile.id,
-        updatedAt: profile.updated_at || '',
+        birthInputRevision: revisions.birthInputRevision,
+        chartInputRevision: revisions.chartInputRevision,
         status: bridge.bridgeReport.bridgeStatus,
         missingInputs: bridge.bridgeReport.missingInputs,
       })
@@ -216,6 +221,8 @@ export function runChartIntelligenceNatalPipeline(
       engineBundleVersion: CHART_INTELLIGENCE_BUNDLE_VERSION,
       profileId: profile.id,
       profileUpdatedAt: String(profile.updated_at || ''),
+      birthInputRevision: revisions.birthInputRevision,
+      chartInputRevision: revisions.chartInputRevision,
       natalCacheIdentityHash: fallbackHash,
       bridge,
       compiledChart: null,
@@ -299,6 +306,8 @@ export function runChartIntelligenceNatalPipeline(
     engineBundleVersion: CHART_INTELLIGENCE_BUNDLE_VERSION,
     profileId: profile.id,
     profileUpdatedAt: String(profile.updated_at || ''),
+    birthInputRevision: revisions.birthInputRevision,
+    chartInputRevision: revisions.chartInputRevision,
     natalCacheIdentityHash,
     bridge,
     compiledChart,
@@ -771,6 +780,8 @@ export function extractNatalTemporalCore(
     engineBundleVersion: natalBundle.engineBundleVersion,
     profileId: natalBundle.profileId,
     profileUpdatedAt: natalBundle.profileUpdatedAt,
+    birthInputRevision: natalBundle.birthInputRevision ?? null,
+    chartInputRevision: natalBundle.chartInputRevision ?? null,
     natalCacheIdentityHash: natalBundle.natalCacheIdentityHash,
     computedAtUtc: natalBundle.computedAtUtc,
     bridgeReport: natalBundle.bridge.bridgeReport,
@@ -1114,6 +1125,8 @@ export function rehydrateNatalBundleFromCore(
     engineBundleVersion: CHART_INTELLIGENCE_BUNDLE_VERSION,
     profileId: core.profileId,
     profileUpdatedAt: core.profileUpdatedAt,
+    birthInputRevision: core.birthInputRevision ?? null,
+    chartInputRevision: core.chartInputRevision ?? null,
     natalCacheIdentityHash: core.natalCacheIdentityHash,
     bridge: {
       bridgeReport: core.bridgeReport,
