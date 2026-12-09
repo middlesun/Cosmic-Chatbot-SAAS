@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useRef, useCallback } from 'react';
+import React, { useEffect, useState, useRef, useCallback, useMemo } from 'react';
 import {
   Plus,
   Play,
@@ -8,10 +8,9 @@ import {
   Trash2,
   CheckCircle2,
   AlertTriangle,
-  FileText,
   Video,
-  Globe,
-  Layers,
+  Pencil,
+  X,
 } from 'lucide-react';
 import CustomSelect from '../../app/CustomSelect';
 
@@ -26,16 +25,23 @@ export const KnowledgeSourcesAndImports: React.FC<KnowledgeSourcesAndImportsProp
   const [jobs, setJobs] = useState<any[]>([]);
   const [libraries, setLibraries] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [banner, setBanner] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
   // New import form state
   const [inputUrls, setInputUrls] = useState('');
   const [defaultTradition, setDefaultTradition] = useState('vedic');
   const [defaultLibrarySlug, setDefaultLibrarySlug] = useState('');
+  const [libraryFilter, setLibraryFilter] = useState('');
   const [editorialNotes, setEditorialNotes] = useState('');
   const [startingImport, setStartingImport] = useState(false);
 
-  // Active active runner job state
+  // Source inline delete & edit state
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [editingSource, setEditingSource] = useState<any | null>(null);
+  const [editLibraryFilter, setEditLibraryFilter] = useState('');
+  const [savingSource, setSavingSource] = useState(false);
+
+  // Active runner job state
   const [activeJobId, setActiveJobId] = useState<string | null>(null);
   const [runnerRunning, setRunnerRunning] = useState(false);
   const runnerTimerRef = useRef<any>(null);
@@ -47,7 +53,7 @@ export const KnowledgeSourcesAndImports: React.FC<KnowledgeSourcesAndImportsProp
       const [srcRes, jobRes, libRes] = await Promise.all([
         fetch('/api/admin/knowledge/sources', { headers }),
         fetch('/api/admin/knowledge/imports', { headers }),
-        fetch('/api/admin/knowledge/libraries', { headers }),
+        fetch('/api/admin/knowledge/libraries?compact=true', { headers }),
       ]);
       const [srcData, jobData, libData] = await Promise.all([
         srcRes.ok ? srcRes.json() : { sources: [] },
@@ -58,7 +64,10 @@ export const KnowledgeSourcesAndImports: React.FC<KnowledgeSourcesAndImportsProp
       setJobs(jobData.jobs || []);
       setLibraries(libData.libraries || []);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load sources and import jobs');
+      setBanner({
+        type: 'error',
+        message: err instanceof Error ? err.message : 'Failed to load sources and import jobs',
+      });
     } finally {
       setLoading(false);
     }
@@ -68,14 +77,37 @@ export const KnowledgeSourcesAndImports: React.FC<KnowledgeSourcesAndImportsProp
     void loadData();
   }, [loadData]);
 
+  const filteredCreateLibraries = useMemo(() => {
+    const q = libraryFilter.trim().toLowerCase();
+    const list = q
+      ? libraries.filter(
+          (l) => l.title.toLowerCase().includes(q) || l.slug.toLowerCase().includes(q)
+        )
+      : libraries;
+    return list.slice(0, 150);
+  }, [libraries, libraryFilter]);
+
+  const filteredEditLibraries = useMemo(() => {
+    const q = editLibraryFilter.trim().toLowerCase();
+    const list = q
+      ? libraries.filter(
+          (l) => l.title.toLowerCase().includes(q) || l.slug.toLowerCase().includes(q)
+        )
+      : libraries;
+    return list.slice(0, 150);
+  }, [libraries, editLibraryFilter]);
+
   const handleStartImport = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!inputUrls.trim()) {
-      setError('Please enter at least one YouTube URL, channel handle, or playlist ID.');
+      setBanner({
+        type: 'error',
+        message: 'Please enter at least one YouTube URL, channel handle, or playlist ID.',
+      });
       return;
     }
     setStartingImport(true);
-    setError(null);
+    setBanner(null);
     try {
       const token = await getAccessToken();
       const res = await fetch('/api/admin/knowledge/imports', {
@@ -100,10 +132,47 @@ export const KnowledgeSourcesAndImports: React.FC<KnowledgeSourcesAndImportsProp
         setActiveJobId(data.job.id);
         setRunnerRunning(true);
       }
+      setBanner({ type: 'success', message: 'Resumable import job created and started.' });
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Import start failed');
+      setBanner({
+        type: 'error',
+        message: err instanceof Error ? err.message : 'Import start failed',
+      });
     } finally {
       setStartingImport(false);
+    }
+  };
+
+  const handleReimportSource = async (source: any) => {
+    setBanner(null);
+    try {
+      const token = await getAccessToken();
+      const res = await fetch('/api/admin/knowledge/imports', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          sourceId: source.id,
+          defaultTradition: source.default_tradition,
+          defaultLibrarySlug: source.default_library_slug || null,
+          editorialNotes: source.editorial_notes || '',
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to queue re-import');
+      await loadData();
+      if (data.job?.id) {
+        setActiveJobId(data.job.id);
+        setRunnerRunning(true);
+      }
+      setBanner({ type: 'success', message: `Queued re-import for ${source.title || source.youtube_source_id}.` });
+    } catch (err) {
+      setBanner({
+        type: 'error',
+        message: err instanceof Error ? err.message : 'Failed to start re-import',
+      });
     }
   };
 
@@ -121,7 +190,7 @@ export const KnowledgeSourcesAndImports: React.FC<KnowledgeSourcesAndImportsProp
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Step failed');
-      
+
       setJobs((prev) => prev.map((j) => (j.id === jobId ? data.job : j)));
 
       if (data.job.status === 'completed' || data.job.status === 'failed' || data.job.status === 'paused') {
@@ -213,35 +282,84 @@ export const KnowledgeSourcesAndImports: React.FC<KnowledgeSourcesAndImportsProp
       });
       await loadData();
     } catch {
-      // ignore
+      setBanner({ type: 'error', message: 'Failed to update source status.' });
+    }
+  };
+
+  const handleSaveSourceEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingSource) return;
+    setSavingSource(true);
+    try {
+      const token = await getAccessToken();
+      const res = await fetch(`/api/admin/knowledge/sources/${editingSource.id}`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          defaultTradition: editingSource.default_tradition,
+          defaultLibrarySlug: editingSource.default_library_slug || null,
+          editorialNotes: editingSource.editorial_notes || '',
+        }),
+      });
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}));
+        throw new Error(d.error || 'Failed to update source');
+      }
+      setEditingSource(null);
+      setBanner({ type: 'success', message: 'Source settings updated.' });
+      await loadData();
+    } catch (err) {
+      setBanner({
+        type: 'error',
+        message: err instanceof Error ? err.message : 'Failed to save source changes',
+      });
+    } finally {
+      setSavingSource(false);
     }
   };
 
   const handleDeleteSource = async (sourceId: string) => {
-    if (!window.confirm('Disable or remove this trusted source?')) return;
     try {
       const token = await getAccessToken();
-      await fetch(`/api/admin/knowledge/sources/${sourceId}`, {
+      const res = await fetch(`/api/admin/knowledge/sources/${sourceId}`, {
         method: 'DELETE',
         headers: { Authorization: `Bearer ${token}` },
       });
+      if (!res.ok) throw new Error('Failed to disable source');
+      setConfirmDeleteId(null);
+      setBanner({ type: 'success', message: 'Trusted source disabled.' });
       await loadData();
-    } catch {
-      // ignore
+    } catch (err) {
+      setBanner({
+        type: 'error',
+        message: err instanceof Error ? err.message : 'Failed to disable source',
+      });
     }
   };
 
   const handleRefreshSourceMetadata = async (sourceId: string) => {
+    setBanner(null);
     try {
       const token = await getAccessToken();
-      await fetch(`/api/admin/knowledge/maintenance/refresh-source/${sourceId}`, {
+      const res = await fetch(`/api/admin/knowledge/maintenance/refresh-source/${sourceId}`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}` },
       });
-      alert('Source metadata refresh completed.');
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Failed refreshing source metadata.');
+      setBanner({
+        type: 'success',
+        message: `Source metadata refreshed (${data.refreshedCount ?? 0} videos checked).`,
+      });
       await loadData();
-    } catch {
-      alert('Failed refreshing source metadata.');
+    } catch (err) {
+      setBanner({
+        type: 'error',
+        message: err instanceof Error ? err.message : 'Failed refreshing source metadata.',
+      });
     }
   };
 
@@ -249,10 +367,30 @@ export const KnowledgeSourcesAndImports: React.FC<KnowledgeSourcesAndImportsProp
 
   return (
     <div className="space-y-8">
-      {error && (
-        <div className="p-4 rounded-2xl bg-[#A94438]/10 border border-[#A94438]/20 text-[#A94438] text-sm flex items-center gap-3">
-          <AlertTriangle className="h-5 w-5 shrink-0" />
-          <span>{error}</span>
+      {banner && (
+        <div
+          className={`p-4 rounded-2xl text-sm flex items-center justify-between gap-3 border ${
+            banner.type === 'error'
+              ? 'bg-[#A94438]/10 border-[#A94438]/20 text-[#A94438]'
+              : 'bg-[#2D6A4F]/10 border-[#2D6A4F]/20 text-[#2D6A4F]'
+          }`}
+        >
+          <div className="flex items-center gap-3">
+            {banner.type === 'error' ? (
+              <AlertTriangle className="h-5 w-5 shrink-0" />
+            ) : (
+              <CheckCircle2 className="h-5 w-5 shrink-0" />
+            )}
+            <span>{banner.message}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setBanner(null)}
+            className="p-1 rounded-lg hover:bg-black/5"
+            aria-label="Dismiss message"
+          >
+            <X className="h-4 w-4" />
+          </button>
         </div>
       )}
 
@@ -275,7 +413,7 @@ export const KnowledgeSourcesAndImports: React.FC<KnowledgeSourcesAndImportsProp
               rows={3}
               value={inputUrls}
               onChange={(e) => setInputUrls(e.target.value)}
-              placeholder="https://www.youtube.com/@astrologylover\nhttps://www.youtube.com/playlist?list=PL..."
+              placeholder={'https://www.youtube.com/@astrologylover\nhttps://www.youtube.com/playlist?list=PL...'}
               className="w-full rounded-2xl border border-[#3D3830]/15 bg-[#FAF7F2] p-4 text-xs text-[#3D3830] focus:outline-none focus:ring-2 focus:ring-[#B8965A]/40 font-mono"
             />
           </div>
@@ -294,13 +432,22 @@ export const KnowledgeSourcesAndImports: React.FC<KnowledgeSourcesAndImportsProp
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-[#5C5449] mb-1.5">Default Library Assignment (Optional)</label>
+              <div className="flex items-center justify-between mb-1.5 gap-2">
+                <label className="block text-xs font-semibold text-[#5C5449]">Default Library Assignment (Optional)</label>
+                <input
+                  type="text"
+                  value={libraryFilter}
+                  onChange={(e) => setLibraryFilter(e.target.value)}
+                  placeholder="Filter libraries..."
+                  className="w-36 rounded-lg border border-[#3D3830]/15 bg-[#FAF7F2] px-2.5 py-1 text-[11px] text-[#3D3830] focus:outline-none"
+                />
+              </div>
               <CustomSelect
                 value={defaultLibrarySlug}
                 onChange={setDefaultLibrarySlug}
                 options={[
                   { value: '', label: 'None (Classifier determines automatically)' },
-                  ...libraries.map((l) => ({ value: l.slug, label: l.title, hint: l.slug })),
+                  ...filteredCreateLibraries.map((l) => ({ value: l.slug, label: l.title, hint: l.slug })),
                 ]}
               />
             </div>
@@ -394,11 +541,12 @@ export const KnowledgeSourcesAndImports: React.FC<KnowledgeSourcesAndImportsProp
         <div className="px-6 py-4 border-b border-[#3D3830]/10 bg-[#F1ECE3]/70 flex items-center justify-between">
           <h3 className="text-base font-bold text-[#3D3830]">Trusted Channels & Playlists ({sources.length})</h3>
           <button
+            type="button"
             onClick={() => void loadData()}
             className="p-2 rounded-xl hover:bg-[#3D3830]/10 text-[#5C5449] transition-colors"
             title="Refresh Sources"
           >
-            <RefreshCw className="h-4 w-4" />
+            <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
           </button>
         </div>
 
@@ -415,7 +563,13 @@ export const KnowledgeSourcesAndImports: React.FC<KnowledgeSourcesAndImportsProp
               </tr>
             </thead>
             <tbody className="divide-y divide-[#3D3830]/10 text-xs text-[#3D3830]">
-              {sources.length === 0 ? (
+              {loading ? (
+                <tr>
+                  <td colSpan={6} className="py-12 text-center text-[#8B8275]">
+                    Loading trusted sources...
+                  </td>
+                </tr>
+              ) : sources.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="py-12 text-center text-[#8B8275]">
                     No trusted sources imported yet. Add a channel or playlist above to begin.
@@ -447,31 +601,68 @@ export const KnowledgeSourcesAndImports: React.FC<KnowledgeSourcesAndImportsProp
                         {s.is_enabled ? 'Active' : 'Disabled'}
                       </span>
                     </td>
-                    <td className="py-4 px-6 text-right space-x-2">
-                      <button
-                        type="button"
-                        onClick={() => void handleRefreshSourceMetadata(s.id)}
-                        className="p-2 rounded-xl hover:bg-[#3D3830]/10 text-[#5C5449] transition-colors"
-                        title="Refresh Metadata"
-                      >
-                        <RefreshCw className="h-4 w-4" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => void handleToggleSource(s.id, s.is_enabled)}
-                        className="p-2 rounded-xl hover:bg-[#3D3830]/10 text-[#5C5449] transition-colors"
-                        title={s.is_enabled ? 'Disable' : 'Enable'}
-                      >
-                        {s.is_enabled ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => void handleDeleteSource(s.id)}
-                        className="p-2 rounded-xl hover:bg-[#A94438]/10 text-[#A94438] transition-colors"
-                        title="Remove Source"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
+                    <td className="py-4 px-6 text-right">
+                      {confirmDeleteId === s.id ? (
+                        <div className="inline-flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => void handleDeleteSource(s.id)}
+                            className="px-2.5 py-1 rounded-lg bg-[#A94438] text-white text-[11px] font-semibold"
+                          >
+                            Confirm Disable
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteId(null)}
+                            className="px-2.5 py-1 rounded-lg bg-[#F1ECE3] text-[#3D3830] text-[11px] font-semibold"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="inline-flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => void handleReimportSource(s)}
+                            className="px-2.5 py-1.5 rounded-xl bg-[#F1ECE3] hover:bg-[#EAE3D7] text-[#3D3830] font-semibold text-[11px] transition-colors"
+                            title="Re-import Source Videos"
+                          >
+                            Re-import
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => { setEditingSource({ ...s }); setEditLibraryFilter(''); }}
+                            className="p-2 rounded-xl hover:bg-[#3D3830]/10 text-[#5C5449] transition-colors"
+                            title="Edit Source Settings"
+                          >
+                            <Pencil className="h-4 w-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void handleRefreshSourceMetadata(s.id)}
+                            className="p-2 rounded-xl hover:bg-[#3D3830]/10 text-[#5C5449] transition-colors"
+                            title="Refresh Metadata"
+                          >
+                            <RefreshCw className="h-4 w-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void handleToggleSource(s.id, s.is_enabled)}
+                            className="p-2 rounded-xl hover:bg-[#3D3830]/10 text-[#5C5449] transition-colors"
+                            title={s.is_enabled ? 'Disable' : 'Enable'}
+                          >
+                            {s.is_enabled ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteId(s.id)}
+                            className="p-2 rounded-xl hover:bg-[#A94438]/10 text-[#A94438] transition-colors"
+                            title="Disable Source"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        </div>
+                      )}
                     </td>
                   </tr>
                 ))
@@ -480,6 +671,90 @@ export const KnowledgeSourcesAndImports: React.FC<KnowledgeSourcesAndImportsProp
           </table>
         </div>
       </div>
+
+      {/* Edit Source Modal */}
+      {editingSource && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#3D3830]/40 backdrop-blur-sm p-4">
+          <form
+            onSubmit={handleSaveSourceEdit}
+            className="w-full max-w-lg rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/15 shadow-2xl overflow-hidden"
+          >
+            <div className="px-6 py-4 border-b border-[#3D3830]/10 bg-[#F1ECE3]/70 flex items-center justify-between">
+              <h4 className="text-sm font-bold text-[#3D3830] truncate">
+                Edit Source: {editingSource.title || editingSource.youtube_source_id}
+              </h4>
+              <button
+                type="button"
+                onClick={() => setEditingSource(null)}
+                className="p-1.5 rounded-xl hover:bg-[#3D3830]/10 text-[#5C5449]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="p-6 space-y-4">
+              <div>
+                <label className="block text-xs font-semibold text-[#5C5449] mb-1">Default Tradition</label>
+                <CustomSelect
+                  value={editingSource.default_tradition || 'vedic'}
+                  onChange={(v) => setEditingSource({ ...editingSource, default_tradition: v })}
+                  options={[
+                    { value: 'vedic', label: 'Vedic Sidereal' },
+                    { value: 'western', label: 'Western Tropical' },
+                    { value: 'shared', label: 'Shared / Foundational' },
+                  ]}
+                />
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-1 gap-2">
+                  <label className="block text-xs font-semibold text-[#5C5449]">Default Library Assignment</label>
+                  <input
+                    type="text"
+                    value={editLibraryFilter}
+                    onChange={(e) => setEditLibraryFilter(e.target.value)}
+                    placeholder="Filter libraries..."
+                    className="w-36 rounded-lg border border-[#3D3830]/15 bg-[#FAF7F2] px-2.5 py-1 text-[11px] text-[#3D3830] focus:outline-none"
+                  />
+                </div>
+                <CustomSelect
+                  value={editingSource.default_library_slug || ''}
+                  onChange={(v) => setEditingSource({ ...editingSource, default_library_slug: v })}
+                  options={[
+                    { value: '', label: 'None (Classifier determines automatically)' },
+                    ...filteredEditLibraries.map((l) => ({ value: l.slug, label: l.title, hint: l.slug })),
+                  ]}
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-[#5C5449] mb-1">Editorial Notes</label>
+                <textarea
+                  rows={3}
+                  value={editingSource.editorial_notes || ''}
+                  onChange={(e) => setEditingSource({ ...editingSource, editorial_notes: e.target.value })}
+                  className="w-full rounded-xl border border-[#3D3830]/15 bg-[#FAF7F2] p-3 text-xs text-[#3D3830]"
+                />
+              </div>
+            </div>
+            <div className="px-6 py-4 border-t border-[#3D3830]/10 bg-[#FAF7F2] flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setEditingSource(null)}
+                className="px-4 py-2 rounded-xl bg-[#F1ECE3] text-[#3D3830] text-xs font-semibold"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={savingSource}
+                className="px-5 py-2 rounded-xl bg-[#4A453D] hover:bg-[#38342E] text-[#FAF7F2] text-xs font-semibold disabled:opacity-50"
+              >
+                {savingSource ? 'Saving...' : 'Save Source Settings'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 };

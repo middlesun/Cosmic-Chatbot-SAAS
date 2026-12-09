@@ -4,6 +4,7 @@ import {
   Activity,
   ArrowLeft,
   ArrowUpRight,
+  BookOpen,
   Coins,
   Compass,
   Cpu,
@@ -38,6 +39,7 @@ import AdminPlatformHealth from './AdminPlatformHealth';
 import AdminAppsAnalytics from './AdminAppsAnalytics';
 import AdminCompanionsManager from './AdminCompanionsManager';
 import AdminBirthChartCompiler from './AdminBirthChartCompiler';
+import KnowledgeLibraryManager from './KnowledgeLibraryManager';
 import { DEFAULT_OPENROUTER_MODEL } from '../../lib/modelDefaults';
 
 type AdminSectionKey =
@@ -49,6 +51,7 @@ type AdminSectionKey =
   | 'chatbot-logs'
   | 'reports'
   | 'apps'
+  | 'knowledge'
   | 'ai-settings'
   | 'birth-chart'
   | 'pricing'
@@ -154,6 +157,13 @@ const PRIMARY_ADMIN_NAV: SidebarNavItem[] = [
     icon: LayoutGrid,
   },
   {
+    key: 'knowledge',
+    label: 'Knowledge Library',
+    path: '/app/admin/knowledge',
+    description: 'Master astrological taxonomy, YouTube ingestion pipeline, coverage matrices & editorial curation.',
+    icon: BookOpen,
+  },
+  {
     key: 'ai-settings',
     label: 'AI settings',
     path: '/app/admin/ai-settings',
@@ -213,6 +223,8 @@ function resolveSectionFromPath(pathname: string): AdminSectionKey {
       return 'reports';
     case 'apps':
       return 'apps';
+    case 'knowledge':
+      return 'knowledge';
     case 'ai-settings':
       return 'ai-settings';
     case 'birth-chart':
@@ -915,6 +927,11 @@ const AdminPanel: React.FC = () => {
               modelOptions={modelOptions}
               getAccessToken={getAccessToken}
             />
+          )}
+
+          {/* SECTION 5C: Knowledge Library & YouTube Engine */}
+          {activeSection === 'knowledge' && (
+            <KnowledgeLibraryManager getAccessToken={getAccessToken} />
           )}
 
           {/* SECTION 6: AI settings */}

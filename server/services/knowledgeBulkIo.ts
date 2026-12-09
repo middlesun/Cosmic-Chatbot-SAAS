@@ -30,7 +30,7 @@ export interface ImportPreviewResult {
 
 export async function exportStructuredKnowledgeData(
   format: 'json' | 'csv' = 'json',
-  _scope: 'editorial' | 'all' = 'editorial'
+  scope: 'editorial' | 'all' = 'editorial'
 ): Promise<string> {
   const supabaseAdmin = getSupabaseAdmin();
   if (!supabaseAdmin) {
@@ -41,18 +41,21 @@ export async function exportStructuredKnowledgeData(
   }
 
   // Fetch videos and their library links and source associations (NO API keys or secrets)
+  const selectCols =
+    scope === 'all'
+      ? 'id, youtube_video_id, title, channel_id, channel_title, duration_sec, yt_availability, published_at, language, is_short, is_horoscope_or_ephemeral, publication_status, classification_status, editorial_notes, editorial_manual_lock, created_at, updated_at'
+      : 'id, youtube_video_id, title, language, is_short, is_horoscope_or_ephemeral, publication_status, classification_status, editorial_notes, editorial_manual_lock, created_at, updated_at';
+
   const { data: videos, error: vErr } = await supabaseAdmin
     .from('knowledge_videos')
-    .select(
-      'id, youtube_video_id, title, language, is_short, is_horoscope_or_ephemeral, publication_status, classification_status, editorial_notes, editorial_manual_lock, created_at, updated_at'
-    )
+    .select(selectCols)
     .limit(5000);
 
   if (vErr) {
     throw new Error(`Failed exporting videos: ${vErr.message}`);
   }
 
-  const videoIds = (videos || []).map((v) => v.id);
+  const videoIds = (videos || []).map((v: any) => v.id);
 
   const [linksRes, sourceRes] = await Promise.all([
     videoIds.length > 0
@@ -105,13 +108,36 @@ export async function exportStructuredKnowledgeData(
     }
   }
 
-  const exportRecords = (videos || []).map((v: any) => {
+  const filteredVideos =
+    scope === 'editorial'
+      ? (videos || []).filter((v: any) => {
+          const hasLinks = (linksByVideoId.get(v.id) || []).length > 0;
+          return (
+            hasLinks ||
+            Boolean(v.editorial_manual_lock) ||
+            v.publication_status === 'approved' ||
+            v.publication_status === 'excluded' ||
+            Boolean(String(v.editorial_notes || '').trim())
+          );
+        })
+      : videos || [];
+
+  const exportRecords = filteredVideos.map((v: any) => {
     const links = linksByVideoId.get(v.id) || [];
     const sources = sourcesByVideoId.get(v.id) || [];
     return {
       youtube_video_id: v.youtube_video_id,
       youtube_url: `https://www.youtube.com/watch?v=${v.youtube_video_id}`,
       title: v.title,
+      ...(scope === 'all'
+        ? {
+            channel_id: v.channel_id,
+            channel_title: v.channel_title,
+            duration_sec: v.duration_sec,
+            yt_availability: v.yt_availability,
+            published_at: v.published_at,
+          }
+        : {}),
       publication_status: v.publication_status,
       classification_status: v.classification_status,
       language: v.language,
@@ -166,15 +192,135 @@ export async function exportStructuredKnowledgeData(
     return rows.join('\n');
   }
 
-  return JSON.stringify({ exportedAt: new Date().toISOString(), count: exportRecords.length, records: exportRecords }, null, 2);
+  return JSON.stringify({ exportedAt: new Date().toISOString(), scope, count: exportRecords.length, records: exportRecords }, null, 2);
+}
+
+function parseCsvLine(line: string): string[] {
+  const fields: string[] = [];
+  let current = '';
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (inQuotes) {
+      if (ch === '"') {
+        if (line[i + 1] === '"') {
+          current += '"';
+          i += 1;
+        } else {
+          inQuotes = false;
+        }
+      } else {
+        current += ch;
+      }
+    } else {
+      if (ch === '"') {
+        inQuotes = true;
+      } else if (ch === ',') {
+        fields.push(current.trim());
+        current = '';
+      } else {
+        current += ch;
+      }
+    }
+  }
+  fields.push(current.trim());
+  return fields;
+}
+
+function normalizeStructuredImportPayload(rawData: unknown): StructuredImportRow[] {
+  if (typeof rawData === 'string') {
+    const trimmed = rawData.trim();
+    if (!trimmed) return [];
+    try {
+      const parsed = JSON.parse(trimmed);
+      return normalizeStructuredImportPayload(parsed);
+    } catch {
+      const lines = trimmed.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+      if (lines.length < 2) return [];
+      const headers = parseCsvLine(lines[0]).map((h) => h.toLowerCase());
+      const out: StructuredImportRow[] = [];
+      for (const line of lines.slice(1)) {
+        const values = parseCsvLine(line);
+        const rec: Record<string, string> = {};
+        headers.forEach((h, idx) => {
+          rec[h] = values[idx] ?? '';
+        });
+        const ytInput = rec.youtube_url_or_id || rec.youtube_url || rec.youtube_video_id || values[0] || '';
+        const slugsRaw = rec.library_slugs || rec.library_slug || '';
+        const slugs = slugsRaw
+          .split(/[;|]/)
+          .map((s) => s.trim())
+          .filter(Boolean);
+        let timestampsParsed: Array<{ timeSec: number; label: string }> | undefined;
+        if (rec.timestamps || rec.timestamps_json) {
+          try {
+            const p = JSON.parse(rec.timestamps || rec.timestamps_json);
+            if (Array.isArray(p)) timestampsParsed = p;
+          } catch {
+            // ignore
+          }
+        }
+        let condParsed: KnowledgeTeachingCondition | undefined;
+        if (rec.condition_json) {
+          try {
+            condParsed = JSON.parse(rec.condition_json);
+          } catch {
+            // ignore
+          }
+        }
+        out.push({
+          youtube_url_or_id: ytInput,
+          library_slugs: slugs,
+          publication_status: (rec.publication_status || undefined) as KnowledgePublicationStatus | undefined,
+          teaching_scope: (rec.teaching_scope || undefined) as KnowledgeTeachingScope | undefined,
+          condition_json: condParsed,
+          editorial_rank: rec.editorial_rank ? Number(rec.editorial_rank) : undefined,
+          is_recommended_start:
+            rec.is_recommended_start === 'true' ? true : rec.is_recommended_start === 'false' ? false : undefined,
+          timestamps_json: timestampsParsed,
+          editorial_note: rec.editorial_note || rec.editorial_notes || undefined,
+          source_url: rec.source_url || undefined,
+        });
+      }
+      return out;
+    }
+  }
+
+  if (Array.isArray(rawData)) {
+    return rawData.map((item: any) => {
+      const assoc = Array.isArray(item?.library_associations) ? item.library_associations : [];
+      const librarySlugs = Array.isArray(item?.library_slugs)
+        ? item.library_slugs
+        : assoc.map((a: any) => a?.library_slug).filter(Boolean);
+      return {
+        ...item,
+        youtube_url_or_id: item?.youtube_url_or_id || item?.youtube_url || item?.youtube_video_id || '',
+        library_slugs: librarySlugs,
+        editorial_note: item?.editorial_note ?? item?.editorial_notes ?? assoc[0]?.editorial_note,
+        timestamps_json: item?.timestamps_json ?? item?.timestamps ?? assoc[0]?.timestamps_json,
+        teaching_scope: item?.teaching_scope ?? assoc[0]?.teaching_scope,
+        condition_json: item?.condition_json ?? assoc[0]?.condition_json,
+        editorial_rank: item?.editorial_rank ?? assoc[0]?.editorial_rank,
+        is_recommended_start: item?.is_recommended_start ?? assoc[0]?.is_recommended_start,
+      } as StructuredImportRow;
+    });
+  }
+
+  if (rawData && typeof rawData === 'object') {
+    const obj = rawData as Record<string, unknown>;
+    if (Array.isArray(obj.records)) {
+      return normalizeStructuredImportPayload(obj.records);
+    }
+    return normalizeStructuredImportPayload([obj]);
+  }
+
+  return [];
 }
 
 export async function previewStructuredKnowledgeImport(rawData: unknown): Promise<ImportPreviewResult> {
+  const rows = normalizeStructuredImportPayload(rawData);
   const supabaseAdmin = getSupabaseAdmin();
   if (!supabaseAdmin) {
-    let rows: any[] = [];
-    if (Array.isArray(rawData)) rows = rawData;
-    else if (rawData && typeof rawData === 'object') rows = [rawData];
     return {
       totalRowsParsed: rows.length,
       validRowsCount: rows.length,
@@ -183,31 +329,6 @@ export async function previewStructuredKnowledgeImport(rawData: unknown): Promis
       invalidRows: [],
       missingLibrarySlugs: [],
     };
-  }
-
-  let rows: StructuredImportRow[] = [];
-  if (typeof rawData === 'string') {
-    // Simple CSV or JSON string parser
-    try {
-      const parsed = JSON.parse(rawData);
-      rows = Array.isArray(parsed) ? parsed : [parsed];
-    } catch {
-      // Basic CSV line parse fallback
-      const lines = rawData.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-      for (const line of lines.slice(1)) {
-        const parts = line.split(',');
-        if (parts.length > 0) {
-          rows.push({
-            youtube_url_or_id: parts[0]?.replace(/^"|"$/g, '') || '',
-            library_slugs: parts[7] ? parts[7].replace(/^"|"$/g, '').split(';').map((s) => s.trim()).filter(Boolean) : [],
-          });
-        }
-      }
-    }
-  } else if (Array.isArray(rawData)) {
-    rows = rawData;
-  } else if (rawData && typeof rawData === 'object') {
-    rows = [rawData as StructuredImportRow];
   }
 
   const invalidRows: Array<{ index: number; raw: string; error: string }> = [];
@@ -302,7 +423,7 @@ export async function previewStructuredKnowledgeImport(rawData: unknown): Promis
 }
 
 export async function applyStructuredKnowledgeImport(
-  rows: StructuredImportRow[],
+  rawInputData: StructuredImportRow[] | string | Record<string, unknown>,
   options: { overwriteLocked?: boolean } = {}
 ): Promise<{
   createdCount: number;
@@ -310,12 +431,13 @@ export async function applyStructuredKnowledgeImport(
   linkedCount: number;
   errors: string[];
 }> {
+  const rows = normalizeStructuredImportPayload(rawInputData);
   const supabaseAdmin = getSupabaseAdmin();
   if (!supabaseAdmin) {
     return {
-      createdCount: Array.isArray(rows) ? rows.length : 1,
+      createdCount: rows.length,
       updatedCount: 0,
-      linkedCount: Array.isArray(rows) ? rows.length : 1,
+      linkedCount: rows.length,
       errors: [],
     };
   }

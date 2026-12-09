@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { X, Download, Upload, CheckCircle2, AlertTriangle, FileText, Code } from 'lucide-react';
+import { X, Download, Upload, CheckCircle2, AlertTriangle, FileText } from 'lucide-react';
 import CustomSelect from '../../app/CustomSelect';
 
 interface KnowledgeBulkIoModalProps {
@@ -7,6 +7,18 @@ interface KnowledgeBulkIoModalProps {
   onClose: () => void;
   onSuccess: () => void;
 }
+
+const parseStructuredPayload = (raw: string): any => {
+  const trimmed = raw.trim();
+  if (trimmed.startsWith('[') || trimmed.startsWith('{')) {
+    try {
+      return JSON.parse(trimmed);
+    } catch {
+      // Fall back to server validation
+    }
+  }
+  return raw;
+};
 
 export const KnowledgeBulkIoModal: React.FC<KnowledgeBulkIoModalProps> = ({
   getAccessToken,
@@ -25,6 +37,20 @@ export const KnowledgeBulkIoModal: React.FC<KnowledgeBulkIoModalProps> = ({
   const [applying, setApplying] = useState(false);
   const [applyResult, setApplyResult] = useState<any | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      setImportInput(text);
+      setPreviewData(null);
+      setApplyResult(null);
+      setError(null);
+    } catch {
+      setError('Failed to read selected file.');
+    }
+  };
 
   const handleExport = async () => {
     setExporting(true);
@@ -53,7 +79,7 @@ export const KnowledgeBulkIoModal: React.FC<KnowledgeBulkIoModalProps> = ({
 
   const handlePreview = async () => {
     if (!importInput.trim()) {
-      setError('Please paste JSON or CSV data to preview.');
+      setError('Please paste JSON or CSV data or upload a file to preview.');
       return;
     }
     setPreviewing(true);
@@ -61,14 +87,7 @@ export const KnowledgeBulkIoModal: React.FC<KnowledgeBulkIoModalProps> = ({
     setPreviewData(null);
     setApplyResult(null);
     try {
-      let parsedPayload: any = importInput;
-      if (exportFormat === 'json') {
-        try {
-          parsedPayload = JSON.parse(importInput);
-        } catch {
-          // Keep as string if raw CSV/text
-        }
-      }
+      const parsedPayload = parseStructuredPayload(importInput);
 
       const token = await getAccessToken();
       const res = await fetch('/api/admin/knowledge/import-structured/preview', {
@@ -94,14 +113,7 @@ export const KnowledgeBulkIoModal: React.FC<KnowledgeBulkIoModalProps> = ({
     setApplying(true);
     setError(null);
     try {
-      let parsedPayload: any = importInput;
-      if (exportFormat === 'json') {
-        try {
-          parsedPayload = JSON.parse(importInput);
-        } catch {
-          // Keep as string
-        }
-      }
+      const parsedPayload = parseStructuredPayload(importInput);
 
       const token = await getAccessToken();
       const res = await fetch('/api/admin/knowledge/import-structured/apply', {
@@ -138,6 +150,7 @@ export const KnowledgeBulkIoModal: React.FC<KnowledgeBulkIoModalProps> = ({
             </div>
           </div>
           <button
+            type="button"
             onClick={onClose}
             className="p-2 rounded-xl hover:bg-[#3D3830]/15 text-[#5C5449] transition-colors"
           >
@@ -148,6 +161,7 @@ export const KnowledgeBulkIoModal: React.FC<KnowledgeBulkIoModalProps> = ({
         {/* Tabs */}
         <div className="flex border-b border-[#3D3830]/10 bg-[#FAF7F2] px-6 gap-2 pt-3">
           <button
+            type="button"
             onClick={() => setActiveTab('export')}
             className={`px-4 py-2.5 rounded-t-xl text-sm font-semibold transition-colors flex items-center gap-2 ${
               activeTab === 'export'
@@ -159,6 +173,7 @@ export const KnowledgeBulkIoModal: React.FC<KnowledgeBulkIoModalProps> = ({
             Export Data
           </button>
           <button
+            type="button"
             onClick={() => setActiveTab('import')}
             className={`px-4 py-2.5 rounded-t-xl text-sm font-semibold transition-colors flex items-center gap-2 ${
               activeTab === 'import'
@@ -231,8 +246,22 @@ export const KnowledgeBulkIoModal: React.FC<KnowledgeBulkIoModalProps> = ({
               <div className="p-4 rounded-2xl bg-[#F1ECE3]/50 border border-[#3D3830]/10 space-y-2">
                 <h3 className="text-sm font-bold text-[#3D3830]">Validated Structured Import</h3>
                 <p className="text-xs text-[#5C5449] leading-relaxed">
-                  Paste JSON array or CSV text containing <code className="font-mono bg-[#FAF7F2] px-1 py-0.5 rounded">youtube_url_or_id</code> and <code className="font-mono bg-[#FAF7F2] px-1 py-0.5 rounded">library_slugs</code>. Run a dry-run preview before applying changes.
+                  Upload a JSON/CSV export file or paste JSON array / CSV text containing <code className="font-mono bg-[#FAF7F2] px-1 py-0.5 rounded">youtube_url_or_id</code> and <code className="font-mono bg-[#FAF7F2] px-1 py-0.5 rounded">library_slugs</code>. Run a dry-run preview before applying changes.
                 </p>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <label className="text-xs font-semibold text-[#5C5449]">Upload JSON or CSV File (Optional)</label>
+                <label className="cursor-pointer px-4 py-2 rounded-xl bg-[#F1ECE3] hover:bg-[#EAE3D7] border border-[#3D3830]/15 text-xs font-semibold text-[#3D3830] flex items-center gap-2">
+                  <Upload className="h-3.5 w-3.5" />
+                  Choose .json / .csv File
+                  <input
+                    type="file"
+                    accept=".json,.csv,text/csv,application/json"
+                    onChange={(e) => void handleFileUpload(e)}
+                    className="hidden"
+                  />
+                </label>
               </div>
 
               <div>

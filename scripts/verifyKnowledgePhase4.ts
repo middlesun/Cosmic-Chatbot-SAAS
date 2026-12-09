@@ -110,6 +110,26 @@ async function runVerification() {
   }
   console.log('✅ Structured JSON export generated successfully without API keys');
 
+  // 4. Test CSV string preview/apply (including quoted commas) & CSV export
+  const csvSample = [
+    'youtube_video_id,library_slugs,publication_status,teaching_scope,editorial_rank,is_recommended_start,timestamps_json,editorial_note',
+    '"dQw4w9WgXcQ","vedic-mars-in-10th-house","approved","direct",5,true,"[{""timeSec"":12,""label"":""Intro, part 1""}]","Note, with comma"',
+  ].join('\n');
+
+  const csvPreview = await previewStructuredKnowledgeImport(csvSample);
+  if (csvPreview.totalRowsParsed !== 1 || csvPreview.validRowsCount !== 1) {
+    throw new Error(`CSV preview failed: ${JSON.stringify(csvPreview)}`);
+  }
+  const csvApply = await applyStructuredKnowledgeImport(csvSample);
+  if (csvApply.createdCount === 0 && csvApply.linkedCount === 0) {
+    throw new Error(`CSV apply failed: ${JSON.stringify(csvApply)}`);
+  }
+  const exportCsv = await exportStructuredKnowledgeData('csv', 'all');
+  if (!exportCsv.includes('youtube_video_id')) {
+    throw new Error('Structured export CSV failed');
+  }
+  console.log('✅ CSV quoted-field import preview, apply, and export verified');
+
   console.log('🎉 All Phase 4 Knowledge Library verification checks passed successfully!');
 }
 

@@ -10,10 +10,8 @@ import {
   ShieldCheck,
   AlertTriangle,
   CheckCircle2,
-  Trash2,
-  Play,
+  X,
 } from 'lucide-react';
-import CustomSelect from '../app/CustomSelect';
 import KnowledgeSourcesAndImports from './knowledge/KnowledgeSourcesAndImports';
 import KnowledgeReviewAndVideos from './knowledge/KnowledgeReviewAndVideos';
 import KnowledgeMasterLibraries from './knowledge/KnowledgeMasterLibraries';
@@ -27,7 +25,7 @@ export const KnowledgeLibraryManager: React.FC<KnowledgeLibraryManagerProps> = (
   getAccessToken,
 }) => {
   const [activeSubTab, setActiveSubTab] = useState<'health' | 'sources' | 'review' | 'registry' | 'libraries'>('health');
-  
+
   // API & Health state
   const [ytSettings, setYtSettings] = useState<any | null>(null);
   const [apiLogs, setApiLogs] = useState<any[]>([]);
@@ -39,6 +37,8 @@ export const KnowledgeLibraryManager: React.FC<KnowledgeLibraryManagerProps> = (
   const [syncingTaxonomy, setSyncingTaxonomy] = useState(false);
   const [showBulkIoModal, setShowBulkIoModal] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [confirmClearKey, setConfirmClearKey] = useState(false);
+  const [banner, setBanner] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
   const loadHealthData = useCallback(async () => {
     try {
@@ -74,6 +74,7 @@ export const KnowledgeLibraryManager: React.FC<KnowledgeLibraryManagerProps> = (
   const handleSaveApiKey = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!apiKeyInput.trim()) return;
+    setBanner(null);
     try {
       const token = await getAccessToken();
       const res = await fetch('/api/admin/knowledge/youtube-settings', {
@@ -88,17 +89,17 @@ export const KnowledgeLibraryManager: React.FC<KnowledgeLibraryManagerProps> = (
       if (res.ok && data.status) {
         setYtSettings(data.status);
         setApiKeyInput('');
-        alert('YouTube Data API key saved successfully.');
+        setBanner({ type: 'success', message: 'YouTube Data API key saved successfully.' });
       } else {
-        alert(data.error || 'Failed saving key');
+        setBanner({ type: 'error', message: data.error || 'Failed saving key.' });
       }
     } catch {
-      alert('Failed saving key');
+      setBanner({ type: 'error', message: 'Failed saving key.' });
     }
   };
 
   const handleClearApiKey = async () => {
-    if (!window.confirm('Clear stored YouTube Data API key override?')) return;
+    setBanner(null);
     try {
       const token = await getAccessToken();
       const res = await fetch('/api/admin/knowledge/youtube-settings/key', {
@@ -108,10 +109,13 @@ export const KnowledgeLibraryManager: React.FC<KnowledgeLibraryManagerProps> = (
       const data = await res.json();
       if (res.ok && data.status) {
         setYtSettings(data.status);
-        alert('API key cleared.');
+        setConfirmClearKey(false);
+        setBanner({ type: 'success', message: 'Stored YouTube Data API key override cleared.' });
+      } else {
+        setBanner({ type: 'error', message: data.error || 'Failed clearing API key.' });
       }
     } catch {
-      // ignore
+      setBanner({ type: 'error', message: 'Failed clearing API key.' });
     }
   };
 
@@ -135,6 +139,7 @@ export const KnowledgeLibraryManager: React.FC<KnowledgeLibraryManagerProps> = (
 
   const handleRefreshStale = async () => {
     setRefreshingStale(true);
+    setBanner(null);
     try {
       const token = await getAccessToken();
       const res = await fetch('/api/admin/knowledge/maintenance/refresh-videos', {
@@ -146,10 +151,17 @@ export const KnowledgeLibraryManager: React.FC<KnowledgeLibraryManagerProps> = (
         body: JSON.stringify({ limit: 50 }),
       });
       const data = await res.json();
-      alert(`Refreshed ${data.refreshedCount || 0} stale videos. Marked ${data.markedUnavailableCount || 0} unavailable.`);
+      if (!res.ok) throw new Error(data.error || 'Failed refreshing stale videos.');
+      setBanner({
+        type: 'success',
+        message: `Refreshed ${data.refreshedCount || 0} stale videos. Marked ${data.markedUnavailableCount || 0} unavailable.`,
+      });
       await loadHealthData();
-    } catch {
-      alert('Failed refreshing stale videos.');
+    } catch (err) {
+      setBanner({
+        type: 'error',
+        message: err instanceof Error ? err.message : 'Failed refreshing stale videos.',
+      });
     } finally {
       setRefreshingStale(false);
     }
@@ -157,6 +169,7 @@ export const KnowledgeLibraryManager: React.FC<KnowledgeLibraryManagerProps> = (
 
   const handleSyncTaxonomy = async () => {
     setSyncingTaxonomy(true);
+    setBanner(null);
     try {
       const token = await getAccessToken();
       const res = await fetch('/api/admin/knowledge/libraries/sync-taxonomy', {
@@ -164,9 +177,16 @@ export const KnowledgeLibraryManager: React.FC<KnowledgeLibraryManagerProps> = (
         headers: { Authorization: `Bearer ${token}` },
       });
       const data = await res.json();
-      alert(`Master taxonomy synced successfully. Total generated: ${data.totalGenerated}, Inserted: ${data.inserted}`);
-    } catch {
-      alert('Taxonomy sync failed.');
+      if (!res.ok) throw new Error(data.error || 'Taxonomy sync failed.');
+      setBanner({
+        type: 'success',
+        message: `Master taxonomy synced. Total generated: ${data.totalGenerated ?? 0}, Inserted: ${data.inserted ?? 0}.`,
+      });
+    } catch (err) {
+      setBanner({
+        type: 'error',
+        message: err instanceof Error ? err.message : 'Taxonomy sync failed.',
+      });
     } finally {
       setSyncingTaxonomy(false);
     }
@@ -215,9 +235,37 @@ export const KnowledgeLibraryManager: React.FC<KnowledgeLibraryManagerProps> = (
         </div>
       </div>
 
+      {banner && (
+        <div
+          className={`p-4 rounded-2xl text-xs flex items-center justify-between gap-3 border ${
+            banner.type === 'error'
+              ? 'bg-[#A94438]/10 border-[#A94438]/20 text-[#A94438]'
+              : 'bg-[#2D6A4F]/10 border-[#2D6A4F]/20 text-[#2D6A4F]'
+          }`}
+        >
+          <div className="flex items-center gap-2.5">
+            {banner.type === 'error' ? (
+              <AlertTriangle className="h-4 w-4 shrink-0" />
+            ) : (
+              <CheckCircle2 className="h-4 w-4 shrink-0" />
+            )}
+            <span className="font-medium">{banner.message}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setBanner(null)}
+            className="p-1 rounded-lg hover:bg-black/5"
+            aria-label="Dismiss banner"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      )}
+
       {/* Sub-navigation Tabs */}
       <div className="flex items-center gap-2 overflow-x-auto pb-2 border-b border-[#3D3830]/10">
         <button
+          type="button"
           onClick={() => setActiveSubTab('health')}
           className={`px-5 py-3 rounded-2xl text-xs font-bold transition-all flex items-center gap-2 shrink-0 ${
             activeSubTab === 'health'
@@ -228,6 +276,7 @@ export const KnowledgeLibraryManager: React.FC<KnowledgeLibraryManagerProps> = (
           <Server className="h-4 w-4" /> API & Health
         </button>
         <button
+          type="button"
           onClick={() => setActiveSubTab('sources')}
           className={`px-5 py-3 rounded-2xl text-xs font-bold transition-all flex items-center gap-2 shrink-0 ${
             activeSubTab === 'sources'
@@ -238,6 +287,7 @@ export const KnowledgeLibraryManager: React.FC<KnowledgeLibraryManagerProps> = (
           <Video className="h-4 w-4" /> Sources & Imports
         </button>
         <button
+          type="button"
           onClick={() => setActiveSubTab('review')}
           className={`px-5 py-3 rounded-2xl text-xs font-bold transition-all flex items-center gap-2 shrink-0 ${
             activeSubTab === 'review'
@@ -248,6 +298,7 @@ export const KnowledgeLibraryManager: React.FC<KnowledgeLibraryManagerProps> = (
           <ListFilter className="h-4 w-4" /> Review Queue
         </button>
         <button
+          type="button"
           onClick={() => setActiveSubTab('registry')}
           className={`px-5 py-3 rounded-2xl text-xs font-bold transition-all flex items-center gap-2 shrink-0 ${
             activeSubTab === 'registry'
@@ -258,6 +309,7 @@ export const KnowledgeLibraryManager: React.FC<KnowledgeLibraryManagerProps> = (
           <Video className="h-4 w-4" /> Video Library
         </button>
         <button
+          type="button"
           onClick={() => setActiveSubTab('libraries')}
           className={`px-5 py-3 rounded-2xl text-xs font-bold transition-all flex items-center gap-2 shrink-0 ${
             activeSubTab === 'libraries'
@@ -288,7 +340,7 @@ export const KnowledgeLibraryManager: React.FC<KnowledgeLibraryManagerProps> = (
               <div className="p-4 rounded-2xl bg-[#FAF7F2] border border-[#3D3830]/10 space-y-1">
                 <div className="text-[11px] font-bold uppercase text-[#8B8275]">Active Key Source</div>
                 <div className="text-sm font-bold text-[#3D3830] uppercase">
-                  {ytSettings?.keySource || 'None'}
+                  {loading ? 'Loading...' : ytSettings?.keySource || 'None'}
                 </div>
                 <div className="text-xs font-mono text-[#5C5449]">{ytSettings?.maskedKey || 'No key configured'}</div>
               </div>
@@ -321,13 +373,32 @@ export const KnowledgeLibraryManager: React.FC<KnowledgeLibraryManagerProps> = (
                   {testingConnection ? 'Testing Connection...' : 'Test API Connection'}
                 </button>
                 {ytSettings?.hasDatabaseOverride && (
-                  <button
-                    type="button"
-                    onClick={handleClearApiKey}
-                    className="w-full py-2.5 rounded-xl bg-[#A94438]/10 hover:bg-[#A94438]/20 text-[#A94438] font-semibold text-xs transition-colors"
-                  >
-                    Clear DB Key Override
-                  </button>
+                  confirmClearKey ? (
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() => void handleClearApiKey()}
+                        className="flex-1 py-2.5 rounded-xl bg-[#A94438] text-white font-semibold text-xs transition-colors"
+                      >
+                        Confirm Clear
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmClearKey(false)}
+                        className="flex-1 py-2.5 rounded-xl bg-[#F1ECE3] text-[#3D3830] font-semibold text-xs transition-colors"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmClearKey(true)}
+                      className="w-full py-2.5 rounded-xl bg-[#A94438]/10 hover:bg-[#A94438]/20 text-[#A94438] font-semibold text-xs transition-colors"
+                    >
+                      Clear DB Key Override
+                    </button>
+                  )
                 )}
               </div>
             </div>
