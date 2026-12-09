@@ -19,7 +19,10 @@ import {
 } from '../server/services/youtubeEngine';
 import {
   createKnowledgeImportJob,
+  isImportJobWorkerActive,
+  kickBackgroundImportJob,
   pauseImportJob,
+  previewYouTubeSources,
   refreshStaleVideos,
   resumeImportJob,
   retryFailedImportJob,
@@ -566,6 +569,51 @@ async function runTests() {
     assert.equal(marsVideo.publication_status, 'approved');
     assert.equal(satVideo.yt_availability, 'unavailable');
     assert.equal(satVideo.publication_status, 'unavailable');
+
+    // 7. Pre-Import Preview, Automatic Duplicate Rejection & Background Runner
+    simulatedErrorMode = 'none';
+    const preview = await previewYouTubeSources('https://www.youtube.com/@ObservatoryJyotish');
+    assert.equal(preview.items.length, 3);
+    assert.equal(preview.summary.totalInSources, 3);
+    assert.equal(preview.summary.duplicateCount, 3, 'All 3 videos already in store should be flagged as duplicates');
+    assert.equal(preview.summary.newCount, 0);
+    assert.ok(preview.items.every((item) => item.alreadyImported === true));
+
+    // Clear 1 video from store and add a new selected import + verify duplicate rejection + background worker completion
+    store.knowledge_videos = store.knowledge_videos.filter(
+      (v) => v.youtube_video_id !== 'vidSat10003'
+    );
+    const preview2 = await previewYouTubeSources('https://www.youtube.com/@ObservatoryJyotish');
+    assert.equal(preview2.summary.duplicateCount, 2);
+    assert.equal(preview2.summary.newCount, 1);
+
+    const selectedJobRes = await createKnowledgeImportJob(
+      'admin-1',
+      'https://www.youtube.com/@ObservatoryJyotish',
+      {
+        selectedVideos: [
+          { videoId: 'vidMars9001', position: 0 }, // duplicate -> rejected
+          { videoId: 'vidSat10003', position: 2 }, // new -> imported
+        ],
+        skipDuplicates: true,
+        totalInSource: 3,
+      }
+    );
+    assert.equal(selectedJobRes.job.counters_json.duplicatesSkipped, 1);
+    assert.equal(selectedJobRes.job.counters_json.totalInSource, 3);
+
+    kickBackgroundImportJob(selectedJobRes.job.id);
+    let bgJobStatus: string = selectedJobRes.job.status;
+    for (let wait = 0; wait < 30; wait++) {
+      await new Promise((r) => setTimeout(r, 40));
+      const row = store.knowledge_import_jobs.find((j) => j.id === selectedJobRes.job.id);
+      bgJobStatus = String(row?.status || '');
+      if (bgJobStatus === 'completed' && !isImportJobWorkerActive(selectedJobRes.job.id)) {
+        break;
+      }
+    }
+    assert.equal(bgJobStatus, 'completed', 'Background runner must complete job independently');
+    assert.equal(store.knowledge_videos.length, 3, 'New selected video restored without duplicating existing ones');
 
     const cleared = await clearYouTubeApiKey('admin-1');
     assert.equal(cleared.ok, true);

@@ -480,7 +480,12 @@ export const KnowledgeLibraryManager: React.FC<KnowledgeLibraryManagerProps> = (
         </div>
       )}
 
-      {activeSubTab === 'sources' && <KnowledgeSourcesAndImports getAccessToken={getAccessToken} />}
+      {activeSubTab === 'sources' && (
+        <KnowledgeSourcesAndImports
+          getAccessToken={getAccessToken}
+          onNavigateTab={(tab) => setActiveSubTab(tab)}
+        />
+      )}
       {activeSubTab === 'review' && <KnowledgeReviewAndVideos getAccessToken={getAccessToken} defaultMode="review" />}
       {activeSubTab === 'registry' && <KnowledgeReviewAndVideos getAccessToken={getAccessToken} defaultMode="registry" />}
       {activeSubTab === 'libraries' && <KnowledgeMasterLibraries getAccessToken={getAccessToken} />}

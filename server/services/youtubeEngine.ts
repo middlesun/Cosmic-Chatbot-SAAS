@@ -72,6 +72,8 @@ export interface YouTubePlaylistPageItem {
   videoId: string;
   position: number;
   title: string;
+  thumbnailUrl?: string | null;
+  publishedAt?: string | null;
 }
 
 export interface YouTubePlaylistPageResult {
@@ -842,10 +844,23 @@ export async function fetchPlaylistPage(
     if (!channelTitle && raw.snippet?.channelTitle) {
       channelTitle = raw.snippet.channelTitle;
     }
+    const snippet = raw.snippet;
+    const itemThumb =
+      (snippet as { thumbnails?: { high?: { url?: string }; medium?: { url?: string }; default?: { url?: string } } })
+        ?.thumbnails?.high?.url ||
+      (snippet as { thumbnails?: { medium?: { url?: string } } })?.thumbnails?.medium?.url ||
+      (snippet as { thumbnails?: { default?: { url?: string } } })?.thumbnails?.default?.url ||
+      `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`;
+    const itemPublishedAt =
+      (raw.contentDetails as { videoPublishedAt?: string } | undefined)?.videoPublishedAt ||
+      (snippet as { publishedAt?: string } | undefined)?.publishedAt ||
+      null;
     items.push({
       videoId: vid,
       position: Number.isFinite(raw.snippet?.position) ? Number(raw.snippet?.position) : items.length,
       title: String(raw.snippet?.title || ''),
+      thumbnailUrl: itemThumb,
+      publishedAt: itemPublishedAt,
     });
   }
 

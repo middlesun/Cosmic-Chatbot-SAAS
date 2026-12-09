@@ -788,8 +788,39 @@ export const KnowledgeReviewAndVideos: React.FC<KnowledgeReviewAndVideosProps> =
         {loading ? (
           <div className="py-20 text-center text-[#8B8275]">Loading video registry...</div>
         ) : videos.length === 0 ? (
-          <div className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/15 py-20 text-center text-[#8B8275]">
-            No videos matched the current filters.
+          <div className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/15 py-16 px-6 text-center space-y-3">
+            <div className="text-sm font-bold text-[#3D3830]">
+              {pubStatusFilter === 'needs_review'
+                ? 'No videos currently waiting in Needs Review'
+                : 'No videos matched the current filters'}
+            </div>
+            <p className="text-xs text-[#5C5449] max-w-md mx-auto">
+              {pubStatusFilter === 'needs_review'
+                ? 'Videos that matched libraries clearly during import go directly to Classified in the Video Library, or an active background import may still be processing.'
+                : 'Try resetting active filters or switching to view all imported statuses.'}
+            </p>
+            <div className="pt-2 flex flex-wrap items-center justify-center gap-2">
+              {pubStatusFilter === 'needs_review' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPubStatusFilter('');
+                    setMode('registry');
+                    setPage(1);
+                  }}
+                  className="px-4 py-2 rounded-xl bg-[#4A453D] hover:bg-[#38342E] text-[#FAF7F2] text-xs font-semibold transition-colors"
+                >
+                  View All Imported & Classified Videos
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => void loadData()}
+                className="px-4 py-2 rounded-xl bg-[#F1ECE3] hover:bg-[#EAE3D7] text-[#3D3830] text-xs font-semibold border border-[#3D3830]/15 transition-colors"
+              >
+                Refresh List
+              </button>
+            </div>
           </div>
         ) : (
           <div className="space-y-3">

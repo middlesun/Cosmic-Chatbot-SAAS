@@ -37,6 +37,9 @@ async function startServer() {
 
   app.listen(PORT, HOST, () => {
     console.log(`Server listening on http://${HOST}:${PORT}`);
+    void import('./server/services/knowledgeImporter')
+      .then((m) => m.recoverOrphanedImportJobsOnStartup())
+      .catch(() => {});
   });
 }
 

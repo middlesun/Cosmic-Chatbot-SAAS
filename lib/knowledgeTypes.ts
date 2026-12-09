@@ -182,6 +182,7 @@ export interface KnowledgeImportCursor {
   uploadsPlaylistId?: string | null;
   pendingVideoIds?: string[];
   processedVideoIds?: string[];
+  skipAlreadyImported?: boolean;
 }
 
 export interface KnowledgeImportCounters {
@@ -189,11 +190,60 @@ export interface KnowledgeImportCounters {
   retrieved: number;
   newlyAdded: number;
   existingRecognised: number;
+  duplicatesSkipped: number;
+  totalInSource: number | null;
+  totalSelected: number | null;
   classified: number;
   needsReview: number;
   unavailable: number;
   excludedShortsOrHoroscopes: number;
   errors: number;
+}
+
+export interface KnowledgePreviewVideoItem {
+  videoId: string;
+  title: string;
+  thumbnailUrl: string;
+  durationSec: number | null;
+  publishedAt: string | null;
+  channelId: string | null;
+  channelTitle: string | null;
+  position: number;
+  sourceId: string;
+  sourceType: KnowledgeSourceType;
+  sourceTitle: string;
+  isShortUrl: boolean;
+  isShort: boolean;
+  unavailable: boolean;
+  alreadyImported: boolean;
+  existingStatus: KnowledgePublicationStatus | null;
+}
+
+export interface KnowledgePreviewSourceSummary {
+  sourceType: KnowledgeSourceType;
+  youtubeSourceId: string;
+  normalizedUrl: string;
+  title: string;
+  channelId: string | null;
+  channelTitle: string | null;
+  totalResultsInYouTube: number | null;
+  fetchedCount: number;
+  nextPageToken: string | null;
+  uploadsPlaylistId: string | null;
+}
+
+export interface KnowledgeSourcePreviewResult {
+  sources: KnowledgePreviewSourceSummary[];
+  invalidInputs: Array<{ rawInput: string; error: string }>;
+  items: KnowledgePreviewVideoItem[];
+  summary: {
+    totalInSources: number | null;
+    fetchedCount: number;
+    newCount: number;
+    duplicateCount: number;
+    shortCount: number;
+    unavailableCount: number;
+  };
 }
 
 export interface KnowledgeLibraryDefinition {

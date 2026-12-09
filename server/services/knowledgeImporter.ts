@@ -1,5 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { getSupabaseAdmin } from '../lib/supabaseAdmin';
+import { scheduleBackgroundTask } from '../lib/backgroundTask';
+import { logger } from '../lib/logger';
 import {
   fetchPlaylistHeader,
   fetchPlaylistPage,
@@ -17,7 +19,10 @@ import type {
   KnowledgeClassificationStatus,
   KnowledgeImportCounters,
   KnowledgeImportJobRecord,
+  KnowledgePreviewSourceSummary,
+  KnowledgePreviewVideoItem,
   KnowledgePublicationStatus,
+  KnowledgeSourcePreviewResult,
   KnowledgeSourceRecord,
   KnowledgeTeachingCondition,
   KnowledgeTeachingScope,
@@ -53,6 +58,7 @@ interface PendingQueueItem {
   position: number;
   sourceId: string;
   isShortUrl?: boolean;
+  forceInclude?: boolean;
 }
 
 interface InternalImportCursor {
@@ -63,6 +69,15 @@ interface InternalImportCursor {
   uploadsPlaylistId: string | null;
   playlistHeaderFetched: boolean;
   pendingItems: PendingQueueItem[];
+  skipAlreadyImported: boolean;
+  fromExplicitSelection: boolean;
+}
+
+const activeBackgroundJobs = new Set<string>();
+const activeStepLocks = new Set<string>();
+
+export function isImportJobWorkerActive(jobId: string): boolean {
+  return activeBackgroundJobs.has(jobId) || activeStepLocks.has(jobId);
 }
 
 function emptyCounters(): KnowledgeImportCounters {
@@ -71,6 +86,9 @@ function emptyCounters(): KnowledgeImportCounters {
     retrieved: 0,
     newlyAdded: 0,
     existingRecognised: 0,
+    duplicatesSkipped: 0,
+    totalInSource: null,
+    totalSelected: null,
     classified: 0,
     needsReview: 0,
     unavailable: 0,
@@ -97,6 +115,8 @@ function normalizeCursor(raw: unknown): InternalImportCursor {
     pendingItems: Array.isArray(obj.pendingItems)
       ? (obj.pendingItems as PendingQueueItem[])
       : [],
+    skipAlreadyImported: Boolean(obj.skipAlreadyImported),
+    fromExplicitSelection: Boolean(obj.fromExplicitSelection),
   };
 }
 
@@ -109,6 +129,15 @@ function normalizeCounters(raw: unknown): KnowledgeImportCounters {
     retrieved: Number(obj.retrieved || 0),
     newlyAdded: Number(obj.newlyAdded || 0),
     existingRecognised: Number(obj.existingRecognised || 0),
+    duplicatesSkipped: Number(obj.duplicatesSkipped || 0),
+    totalInSource:
+      typeof obj.totalInSource === 'number' && Number.isFinite(obj.totalInSource)
+        ? obj.totalInSource
+        : null,
+    totalSelected:
+      typeof obj.totalSelected === 'number' && Number.isFinite(obj.totalSelected)
+        ? obj.totalSelected
+        : null,
     classified: Number(obj.classified || 0),
     needsReview: Number(obj.needsReview || 0),
     unavailable: Number(obj.unavailable || 0),
@@ -195,6 +224,258 @@ async function upsertSourceRecord(
   return inserted as unknown as KnowledgeSourceRecord;
 }
 
+export interface PreviewYouTubeSourcesOptions {
+  maxVideosPerSource?: number;
+  pageTokensBySource?: Record<string, string | null>;
+  uploadsPlaylistIdsBySource?: Record<string, string | null>;
+}
+
+/**
+ * Fetches video listings and rich metadata for YouTube channels, playlists, or
+ * single videos BEFORE creating an import job, flagging any already-imported
+ * duplicates in `knowledge_videos`.
+ */
+export async function previewYouTubeSources(
+  rawInputs: string | string[],
+  options: PreviewYouTubeSourcesOptions = {}
+): Promise<KnowledgeSourcePreviewResult> {
+  const supabaseAdmin = getSupabaseAdmin();
+  if (!supabaseAdmin) {
+    throw new Error('Supabase admin client is unavailable.');
+  }
+
+  const { valid, invalid } = parseYouTubeSourceBatch(rawInputs);
+  if (valid.length === 0) {
+    throw new YouTubeEngineError(
+      'invalid_source_url',
+      invalid[0]?.error || 'No valid YouTube channels, playlists, or video URLs provided.'
+    );
+  }
+
+  const maxPerSource = Math.min(500, Math.max(50, Math.trunc(options.maxVideosPerSource ?? 250)));
+  const sourceSummaries: KnowledgePreviewSourceSummary[] = [];
+  const rawDiscovered: Array<{
+    videoId: string;
+    position: number;
+    title: string;
+    thumbnailUrl: string;
+    publishedAt: string | null;
+    source: KnowledgePreviewSourceSummary;
+    isShortUrl: boolean;
+  }> = [];
+  const seenVideoIds = new Set<string>();
+
+  for (const parsed of valid) {
+    if (parsed.sourceType === 'single_video') {
+      const summary: KnowledgePreviewSourceSummary = {
+        sourceType: 'single_video',
+        youtubeSourceId: parsed.youtubeSourceId,
+        normalizedUrl: parsed.normalizedUrl,
+        title: parsed.youtubeSourceId,
+        channelId: null,
+        channelTitle: null,
+        totalResultsInYouTube: 1,
+        fetchedCount: 1,
+        nextPageToken: null,
+        uploadsPlaylistId: null,
+      };
+      sourceSummaries.push(summary);
+      if (!seenVideoIds.has(parsed.youtubeSourceId)) {
+        seenVideoIds.add(parsed.youtubeSourceId);
+        rawDiscovered.push({
+          videoId: parsed.youtubeSourceId,
+          position: 0,
+          title: parsed.youtubeSourceId,
+          thumbnailUrl: `https://i.ytimg.com/vi/${parsed.youtubeSourceId}/hqdefault.jpg`,
+          publishedAt: null,
+          source: summary,
+          isShortUrl: Boolean(parsed.isShortUrl),
+        });
+      }
+      continue;
+    }
+
+    let uploadsPlaylistId: string | null =
+      options.uploadsPlaylistIdsBySource?.[parsed.youtubeSourceId] || null;
+    let sourceTitle = parsed.lookupValue || parsed.youtubeSourceId;
+    let channelId: string | null = parsed.lookupKind === 'id' ? parsed.youtubeSourceId : null;
+    let channelTitle: string | null = null;
+    let targetPlaylistId = parsed.youtubeSourceId;
+
+    if (parsed.sourceType === 'channel') {
+      if (!uploadsPlaylistId) {
+        const resolved = await resolveChannelUploadsPlaylist(parsed);
+        uploadsPlaylistId = resolved.uploadsPlaylistId;
+        sourceTitle = resolved.channelTitle;
+        channelId = resolved.channelId;
+        channelTitle = resolved.channelTitle;
+      }
+      targetPlaylistId = uploadsPlaylistId;
+    } else {
+      try {
+        const header = await fetchPlaylistHeader(parsed.youtubeSourceId);
+        if (header.title) sourceTitle = header.title;
+        if (header.channelId) channelId = header.channelId;
+        if (header.channelTitle) channelTitle = header.channelTitle;
+      } catch {
+        // Proceed with playlistItems even if header fetch fails
+      }
+    }
+
+    const summary: KnowledgePreviewSourceSummary = {
+      sourceType: parsed.sourceType,
+      youtubeSourceId: parsed.youtubeSourceId,
+      normalizedUrl: parsed.normalizedUrl,
+      title: sourceTitle,
+      channelId,
+      channelTitle,
+      totalResultsInYouTube: null,
+      fetchedCount: 0,
+      nextPageToken: options.pageTokensBySource?.[parsed.youtubeSourceId] || null,
+      uploadsPlaylistId,
+    };
+
+    let pageToken = summary.nextPageToken;
+    const maxPages = Math.ceil(maxPerSource / 50);
+
+    for (let pageIdx = 0; pageIdx < maxPages; pageIdx++) {
+      const page = await fetchPlaylistPage(targetPlaylistId, pageToken);
+      if (summary.totalResultsInYouTube === null && page.totalResults !== null) {
+        summary.totalResultsInYouTube = page.totalResults;
+      }
+      if (!summary.channelId && page.channelId) summary.channelId = page.channelId;
+      if (!summary.channelTitle && page.channelTitle) summary.channelTitle = page.channelTitle;
+
+      for (const item of page.items) {
+        summary.fetchedCount += 1;
+        if (!seenVideoIds.has(item.videoId)) {
+          seenVideoIds.add(item.videoId);
+          rawDiscovered.push({
+            videoId: item.videoId,
+            position: item.position,
+            title: item.title || item.videoId,
+            thumbnailUrl: item.thumbnailUrl || `https://i.ytimg.com/vi/${item.videoId}/hqdefault.jpg`,
+            publishedAt: item.publishedAt || null,
+            source: summary,
+            isShortUrl: false,
+          });
+        }
+      }
+
+      pageToken = page.nextPageToken;
+      if (!pageToken || summary.fetchedCount >= maxPerSource) {
+        break;
+      }
+    }
+
+    summary.nextPageToken = pageToken;
+    sourceSummaries.push(summary);
+  }
+
+  // Batch hydrate durations/status via videos.list (50 per 1 quota unit)
+  const allVideoIds = rawDiscovered.map((d) => d.videoId);
+  const metaById = new Map<string, YouTubeFetchedVideoMetadata>();
+  const missingSet = new Set<string>();
+
+  for (let i = 0; i < allVideoIds.length; i += 50) {
+    const chunk = allVideoIds.slice(i, i + 50);
+    const { found, missingVideoIds } = await fetchVideosMetadataBatch(chunk);
+    for (const m of found) {
+      metaById.set(m.youtube_video_id, m);
+    }
+    for (const missingId of missingVideoIds) {
+      missingSet.add(missingId);
+    }
+  }
+
+  // Check existing canonical videos in Supabase for automatic duplicate detection
+  const existingMap = new Map<string, KnowledgePublicationStatus>();
+  for (let i = 0; i < allVideoIds.length; i += 400) {
+    const chunk = allVideoIds.slice(i, i + 400);
+    const { data: existingRows } = await supabaseAdmin
+      .from('knowledge_videos')
+      .select('youtube_video_id, publication_status')
+      .in('youtube_video_id', chunk);
+
+    for (const row of existingRows || []) {
+      const r = row as { youtube_video_id: string; publication_status: KnowledgePublicationStatus };
+      existingMap.set(r.youtube_video_id, r.publication_status);
+    }
+  }
+
+  const items: KnowledgePreviewVideoItem[] = [];
+  let newCount = 0;
+  let duplicateCount = 0;
+  let shortCount = 0;
+  let unavailableCount = 0;
+
+  for (const disc of rawDiscovered) {
+    const meta = metaById.get(disc.videoId);
+    const existingStatus = existingMap.get(disc.videoId) ?? null;
+    const alreadyImported = existingStatus !== null;
+    const isUnavailable = missingSet.has(disc.videoId) || (meta ? meta.yt_availability !== 'ok' || !meta.embeddable : false);
+    const isShort = meta ? detectHeuristicShort(meta, disc.isShortUrl) : disc.isShortUrl;
+
+    if (disc.source.sourceType === 'single_video' && meta) {
+      disc.source.title = meta.title || disc.source.title;
+      disc.source.channelId = meta.channel_id;
+      disc.source.channelTitle = meta.channel_title;
+    }
+
+    if (alreadyImported) duplicateCount += 1;
+    else if (!isUnavailable) newCount += 1;
+    if (isShort) shortCount += 1;
+    if (isUnavailable) unavailableCount += 1;
+
+    items.push({
+      videoId: disc.videoId,
+      title: meta?.title || disc.title,
+      thumbnailUrl: meta?.thumbnail_url || disc.thumbnailUrl,
+      durationSec: meta?.duration_sec ?? null,
+      publishedAt: meta?.published_at || disc.publishedAt,
+      channelId: meta?.channel_id || disc.source.channelId,
+      channelTitle: meta?.channel_title || disc.source.channelTitle,
+      position: disc.position,
+      sourceId: disc.source.youtubeSourceId,
+      sourceType: disc.source.sourceType,
+      sourceTitle: disc.source.title,
+      isShortUrl: disc.isShortUrl,
+      isShort,
+      unavailable: isUnavailable,
+      alreadyImported,
+      existingStatus,
+    });
+  }
+
+  const totalTotals = sourceSummaries
+    .map((s) => s.totalResultsInYouTube)
+    .filter((v): v is number => typeof v === 'number');
+  const totalInSources =
+    totalTotals.length > 0 ? totalTotals.reduce((a, b) => a + b, 0) : null;
+
+  return {
+    sources: sourceSummaries,
+    invalidInputs: invalid,
+    items,
+    summary: {
+      totalInSources,
+      fetchedCount: items.length,
+      newCount,
+      duplicateCount,
+      shortCount,
+      unavailableCount,
+    },
+  };
+}
+
+export interface SelectedVideoInput {
+  videoId: string;
+  position?: number;
+  sourceId?: string;
+  isShortUrl?: boolean;
+  forceInclude?: boolean;
+}
+
 export async function createKnowledgeImportJob(
   adminUserId: string | null,
   rawInputs: string | string[],
@@ -203,6 +484,9 @@ export async function createKnowledgeImportJob(
     defaultTradition?: KnowledgeTradition;
     defaultLibrarySlug?: string | null;
     editorialNotes?: string;
+    selectedVideos?: SelectedVideoInput[];
+    skipDuplicates?: boolean;
+    totalInSource?: number | null;
   } = {}
 ): Promise<{
   job: KnowledgeImportJobRecord;
@@ -251,22 +535,89 @@ export async function createKnowledgeImportJob(
     }
   }
 
+  const sourceIdByYtSourceId = new Map(sources.map((s) => [s.youtube_source_id, s.id]));
+  const hasSelected = Array.isArray(options.selectedVideos) && options.selectedVideos.length > 0;
+  const skipDuplicates = options.skipDuplicates ?? hasSelected;
+
+  let pendingItems: PendingQueueItem[] = [];
+  const counters = emptyCounters();
+  counters.totalInSource =
+    typeof options.totalInSource === 'number' ? options.totalInSource : null;
+
+  if (hasSelected && options.selectedVideos) {
+    const dedupedInputs: SelectedVideoInput[] = [];
+    const seenInputIds = new Set<string>();
+    let duplicateInputCount = 0;
+
+    for (const sel of options.selectedVideos) {
+      const vid = String(sel.videoId || '').trim();
+      if (!vid) continue;
+      if (seenInputIds.has(vid)) {
+        duplicateInputCount += 1;
+        continue;
+      }
+      seenInputIds.add(vid);
+      dedupedInputs.push({ ...sel, videoId: vid });
+    }
+
+    // Reject duplicates already present in canonical knowledge_videos
+    const existingIds = new Set<string>();
+    const allSelIds = dedupedInputs.map((d) => d.videoId);
+    for (let i = 0; i < allSelIds.length; i += 400) {
+      const chunk = allSelIds.slice(i, i + 400);
+      const { data: existingRows } = await supabaseAdmin
+        .from('knowledge_videos')
+        .select('youtube_video_id')
+        .in('youtube_video_id', chunk);
+      for (const row of existingRows || []) {
+        existingIds.add(String((row as { youtube_video_id: string }).youtube_video_id));
+      }
+    }
+
+    const fallbackSourceId = sources[0]?.id;
+    pendingItems = dedupedInputs
+      .filter((sel) => !existingIds.has(sel.videoId))
+      .map((sel, idx) => ({
+        videoId: sel.videoId,
+        position: typeof sel.position === 'number' ? sel.position : idx,
+        sourceId:
+          (sel.sourceId && sourceIdByYtSourceId.get(sel.sourceId)) ||
+          fallbackSourceId,
+        isShortUrl: Boolean(sel.isShortUrl),
+        forceInclude: Boolean(sel.forceInclude),
+      }));
+
+    const skippedExistingCount = existingIds.size + duplicateInputCount;
+    counters.discovered = dedupedInputs.length;
+    counters.totalSelected = dedupedInputs.length;
+    counters.duplicatesSkipped = skippedExistingCount;
+    counters.existingRecognised = skippedExistingCount;
+  }
+
   const cursor: InternalImportCursor = {
     sourceIds: sources.map((s) => s.id),
     sourceIndex: 0,
-    phase: 'discover',
+    phase: hasSelected
+      ? pendingItems.length > 0
+        ? 'hydrate'
+        : 'done'
+      : 'discover',
     pageToken: null,
     uploadsPlaylistId: null,
     playlistHeaderFetched: false,
-    pendingItems: [],
+    pendingItems,
+    skipAlreadyImported: skipDuplicates,
+    fromExplicitSelection: hasSelected,
   };
 
-  const counters = emptyCounters();
+  const initialStatus =
+    hasSelected && pendingItems.length === 0 ? 'completed' : 'pending';
+
   const { data: jobRow, error: jobErr } = await supabaseAdmin
     .from('knowledge_import_jobs')
     .insert({
       source_id: sources.length === 1 ? sources[0].id : null,
-      status: 'pending',
+      status: initialStatus,
       input_urls_json: inputUrls,
       cursor_json: cursor,
       counters_json: counters,
@@ -304,41 +655,58 @@ export async function stepKnowledgeImportJob(
     throw new Error('Supabase admin client is unavailable.');
   }
 
-  const { data: jobData, error: readErr } = await supabaseAdmin
-    .from('knowledge_import_jobs')
-    .select('*')
-    .eq('id', jobId)
-    .maybeSingle();
-
-  if (readErr || !jobData) {
-    throw new Error(`Import job not found: ${jobId}`);
-  }
-
-  let job = jobData as unknown as KnowledgeImportJobRecord;
-  if (job.status === 'completed' || job.status === 'paused') {
-    return { job, stepSummary: { action: 'noop', processedInStep: 0 } };
-  }
-
-  const cursor = normalizeCursor(job.cursor_json);
-  const counters = normalizeCounters(job.counters_json);
-  const batchSize = Math.min(15, Math.max(1, Math.trunc(options.batchSize ?? 15)));
-
-  if (cursor.sourceIndex >= cursor.sourceIds.length || cursor.phase === 'done') {
-    const { data: completedRow } = await supabaseAdmin
+  if (activeStepLocks.has(jobId)) {
+    const { data: currentRow } = await supabaseAdmin
       .from('knowledge_import_jobs')
-      .update({
-        status: 'completed',
-        cursor_json: { ...cursor, phase: 'done' },
-        updated_at: new Date().toISOString(),
-      })
-      .eq('id', jobId)
       .select('*')
-      .single();
+      .eq('id', jobId)
+      .maybeSingle();
+    if (!currentRow) {
+      throw new Error(`Import job not found: ${jobId}`);
+    }
     return {
-      job: (completedRow as unknown as KnowledgeImportJobRecord) || job,
-      stepSummary: { action: 'completed', processedInStep: 0 },
+      job: currentRow as unknown as KnowledgeImportJobRecord,
+      stepSummary: { action: 'noop', processedInStep: 0 },
     };
   }
+
+  activeStepLocks.add(jobId);
+  try {
+    const { data: jobData, error: readErr } = await supabaseAdmin
+      .from('knowledge_import_jobs')
+      .select('*')
+      .eq('id', jobId)
+      .maybeSingle();
+
+    if (readErr || !jobData) {
+      throw new Error(`Import job not found: ${jobId}`);
+    }
+
+    let job = jobData as unknown as KnowledgeImportJobRecord;
+    if (job.status === 'completed' || job.status === 'paused') {
+      return { job, stepSummary: { action: 'noop', processedInStep: 0 } };
+    }
+
+    const cursor = normalizeCursor(job.cursor_json);
+    const counters = normalizeCounters(job.counters_json);
+    const batchSize = Math.min(15, Math.max(1, Math.trunc(options.batchSize ?? 15)));
+
+    if (cursor.sourceIndex >= cursor.sourceIds.length || cursor.phase === 'done') {
+      const { data: completedRow } = await supabaseAdmin
+        .from('knowledge_import_jobs')
+        .update({
+          status: 'completed',
+          cursor_json: { ...cursor, phase: 'done' },
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', jobId)
+        .select('*')
+        .single();
+      return {
+        job: (completedRow as unknown as KnowledgeImportJobRecord) || job,
+        stepSummary: { action: 'completed', processedInStep: 0 },
+      };
+    }
 
   const currentSourceId = cursor.sourceIds[cursor.sourceIndex];
   const { data: srcData, error: srcErr } = await supabaseAdmin
@@ -450,7 +818,11 @@ export async function stepKnowledgeImportJob(
         throw new YouTubeEngineError('unavailable_or_private', 'Target playlist ID could not be resolved.');
       }
 
+      const wasFirstPage = !cursor.pageToken;
       const page = await fetchPlaylistPage(targetPlaylistId, cursor.pageToken);
+      if (wasFirstPage && typeof page.totalResults === 'number') {
+        counters.totalInSource = (counters.totalInSource ?? 0) + page.totalResults;
+      }
       for (const item of page.items) {
         cursor.pendingItems.push({
           videoId: item.videoId,
@@ -506,9 +878,27 @@ export async function stepKnowledgeImportJob(
 
     const sliceIds = slice.map((s) => s.videoId);
     const shortUrlSet = new Set(slice.filter((s) => s.isShortUrl).map((s) => s.videoId));
+    const forceIncludeSet = new Set(slice.filter((s) => s.forceInclude).map((s) => s.videoId));
     const positionByVideoId = new Map(slice.map((s) => [s.videoId, s.position]));
+    const sourceIdByVideoId = new Map(slice.map((s) => [s.videoId, s.sourceId || source.id]));
 
-    const { found, missingVideoIds } = await fetchVideosMetadataBatch(sliceIds);
+    const sourceCache = new Map<string, KnowledgeSourceRecord>([[source.id, source]]);
+    const getSourceForItem = async (vid: string): Promise<KnowledgeSourceRecord> => {
+      const targetSrcId = sourceIdByVideoId.get(vid) || source.id;
+      const cached = sourceCache.get(targetSrcId);
+      if (cached) return cached;
+      const { data: extraSrc } = await supabaseAdmin
+        .from('knowledge_sources')
+        .select('*')
+        .eq('id', targetSrcId)
+        .maybeSingle();
+      if (extraSrc) {
+        const rec = extraSrc as unknown as KnowledgeSourceRecord;
+        sourceCache.set(targetSrcId, rec);
+        return rec;
+      }
+      return source;
+    };
 
     const { data: existingRows } = await supabaseAdmin
       .from('knowledge_videos')
@@ -539,6 +929,37 @@ export async function stepKnowledgeImportJob(
     }
 
     const nowIso = new Date().toISOString();
+    let idsToFetch = sliceIds;
+
+    if (cursor.skipAlreadyImported && existingByYtId.size > 0) {
+      const nonDuplicateIds: string[] = [];
+      for (const vid of sliceIds) {
+        const existingRec = existingByYtId.get(vid);
+        if (existingRec) {
+          counters.duplicatesSkipped += 1;
+          counters.existingRecognised += 1;
+          const itemSource = await getSourceForItem(vid);
+          await supabaseAdmin.from('knowledge_source_videos').upsert(
+            {
+              source_id: itemSource.id,
+              video_id: existingRec.id,
+              position_in_source: positionByVideoId.get(vid) ?? 0,
+              discovered_at: nowIso,
+            },
+            { onConflict: 'source_id,video_id' }
+          );
+        } else {
+          nonDuplicateIds.push(vid);
+        }
+      }
+      idsToFetch = nonDuplicateIds;
+    }
+
+    const { found, missingVideoIds } =
+      idsToFetch.length > 0
+        ? await fetchVideosMetadataBatch(idsToFetch)
+        : { found: [] as YouTubeFetchedVideoMetadata[], missingVideoIds: [] as string[] };
+
     const libSlugCache = new Map<string, string>();
 
     const resolveLibraryIdBySlug = async (slug: string): Promise<string | null> => {
@@ -559,9 +980,12 @@ export async function stepKnowledgeImportJob(
 
     for (const meta of found) {
       counters.retrieved += 1;
+      const itemSource = await getSourceForItem(meta.youtube_video_id);
       const existing = existingByYtId.get(meta.youtube_video_id);
       const isShortUrl = shortUrlSet.has(meta.youtube_video_id);
-      const heuristicShort = detectHeuristicShort(meta, isShortUrl);
+      const forceInclude = forceIncludeSet.has(meta.youtube_video_id);
+      const rawShort = detectHeuristicShort(meta, isShortUrl);
+      const heuristicShort = forceInclude ? false : rawShort;
       const isUnavailable = meta.yt_availability !== 'ok' || !meta.embeddable;
 
       let hookResult: ClassifyHookResult | null = null;
@@ -569,7 +993,7 @@ export async function stepKnowledgeImportJob(
         if (options.classifyHook) {
           hookResult = await options.classifyHook({
             video: meta,
-            source,
+            source: itemSource,
             isShortUrl,
           });
         } else {
@@ -581,20 +1005,20 @@ export async function stepKnowledgeImportJob(
               tags_excerpt: meta.tags_excerpt,
               duration_sec: meta.duration_sec,
               language: meta.default_language,
-              is_short_url: isShortUrl,
+              is_short_url: forceInclude ? false : isShortUrl,
             },
             {
-              sourceType: source.source_type,
-              defaultTradition: source.default_tradition,
-              defaultLibrarySlug: source.default_library_slug,
-              sourceTitle: source.title,
+              sourceType: itemSource.source_type,
+              defaultTradition: itemSource.default_tradition,
+              defaultLibrarySlug: itemSource.default_library_slug,
+              sourceTitle: itemSource.title,
             }
           );
           hookResult = {
             publicationStatus: det.publicationStatus,
             classificationStatus: det.classificationStatus,
             tradition: det.tradition,
-            isShort: det.isShort,
+            isShort: forceInclude ? false : det.isShort,
             isHoroscopeOrEphemeral: det.isHoroscopeOrEphemeral,
             evidence: det.evidence,
             libraryMatches: det.libraryMatches,
@@ -602,7 +1026,7 @@ export async function stepKnowledgeImportJob(
         }
       }
 
-      const finalIsShort = hookResult?.isShort ?? heuristicShort;
+      const finalIsShort = forceInclude ? false : (hookResult?.isShort ?? heuristicShort);
       const finalIsHoroscope = hookResult?.isHoroscopeOrEphemeral ?? false;
 
       let videoRowId: string;
@@ -725,9 +1149,10 @@ export async function stepKnowledgeImportJob(
       }
 
       // Link source <-> video (deduped)
+      const linkSource = await getSourceForItem(meta.youtube_video_id);
       await supabaseAdmin.from('knowledge_source_videos').upsert(
         {
-          source_id: source.id,
+          source_id: linkSource.id,
           video_id: videoRowId,
           position_in_source: positionByVideoId.get(meta.youtube_video_id) ?? 0,
           discovered_at: nowIso,
@@ -794,7 +1219,19 @@ export async function stepKnowledgeImportJob(
     }
 
     if (cursor.pendingItems.length === 0) {
-      if (cursor.pageToken) {
+      if (cursor.fromExplicitSelection) {
+        if (cursor.sourceIds.length > 0) {
+          await supabaseAdmin
+            .from('knowledge_sources')
+            .update({ last_imported_at: nowIso, updated_at: nowIso })
+            .in('id', cursor.sourceIds);
+        }
+        cursor.sourceIndex = cursor.sourceIds.length;
+        cursor.pageToken = null;
+        cursor.uploadsPlaylistId = null;
+        cursor.playlistHeaderFetched = false;
+        cursor.phase = 'done';
+      } else if (cursor.pageToken) {
         cursor.phase = 'discover';
       } else {
         await supabaseAdmin
@@ -856,6 +1293,9 @@ export async function stepKnowledgeImportJob(
       stepSummary: { action: 'noop', processedInStep: 0 },
     };
   }
+  } finally {
+    activeStepLocks.delete(jobId);
+  }
 }
 
 export async function pauseImportJob(jobId: string): Promise<KnowledgeImportJobRecord | null> {
@@ -878,7 +1318,7 @@ export async function resumeImportJob(jobId: string): Promise<KnowledgeImportJob
     .from('knowledge_import_jobs')
     .update({ status: 'pending', updated_at: new Date().toISOString() })
     .eq('id', jobId)
-    .in('status', ['paused', 'failed'])
+    .in('status', ['paused', 'failed', 'running', 'pending'])
     .select('*')
     .maybeSingle();
   return (data as unknown as KnowledgeImportJobRecord) || null;
@@ -900,6 +1340,79 @@ export async function retryFailedImportJob(jobId: string): Promise<KnowledgeImpo
     .select('*')
     .maybeSingle();
   return (data as unknown as KnowledgeImportJobRecord) || null;
+}
+
+/**
+ * Drives a knowledge import job cleanly on the backend (independent of browser tabs).
+ * On Node.js (`server.ts`), iterates until completed, paused, or failed.
+ * On Cloudflare Workers (`CLOUDFLARE_WORKER=1`), runs a bounded burst inside `ctx.waitUntil`
+ * and polling/resume seamlessly continues remaining slices if needed.
+ */
+export function kickBackgroundImportJob(jobId: string): void {
+  if (!jobId || activeBackgroundJobs.has(jobId)) {
+    return;
+  }
+  activeBackgroundJobs.add(jobId);
+
+  scheduleBackgroundTask(async () => {
+    const isCfWorker = process.env.CLOUDFLARE_WORKER === '1';
+    const maxIterations = isCfWorker ? 8 : 500;
+    try {
+      for (let i = 0; i < maxIterations; i++) {
+        const res = await stepKnowledgeImportJob(jobId, { batchSize: 15 });
+        const status = res.job.status;
+        if (status === 'completed' || status === 'paused' || status === 'failed') {
+          break;
+        }
+        // Yield cleanly to event loop between batches
+        await new Promise((resolve) => setTimeout(resolve, 150));
+      }
+    } catch (err) {
+      logger.dedupedError(
+        `knowledgeImporter:bg:${jobId}`,
+        '[knowledgeImporter] Background runner error',
+        err
+      );
+    } finally {
+      activeBackgroundJobs.delete(jobId);
+    }
+  });
+}
+
+/**
+ * Recovers interrupted 'running' / 'pending' import jobs after a Node server restart.
+ */
+export async function recoverOrphanedImportJobsOnStartup(): Promise<void> {
+  if (process.env.CLOUDFLARE_WORKER === '1') {
+    return;
+  }
+  const supabaseAdmin = getSupabaseAdmin();
+  if (!supabaseAdmin) {
+    return;
+  }
+  try {
+    const cutoffIso = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+    const { data } = await supabaseAdmin
+      .from('knowledge_import_jobs')
+      .select('id, status')
+      .in('status', ['running', 'pending'])
+      .gte('updated_at', cutoffIso)
+      .order('updated_at', { ascending: false })
+      .limit(10);
+
+    for (const row of data || []) {
+      const id = String((row as { id: string }).id);
+      if (id) {
+        kickBackgroundImportJob(id);
+      }
+    }
+  } catch (err) {
+    logger.dedupedError(
+      'knowledgeImporter:startup-recovery',
+      '[knowledgeImporter] Startup orphan recovery skipped',
+      err
+    );
+  }
 }
 
 /**

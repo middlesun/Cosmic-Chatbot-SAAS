@@ -8,7 +8,10 @@ import {
 } from '../services/youtubeEngine';
 import {
   createKnowledgeImportJob,
+  isImportJobWorkerActive,
+  kickBackgroundImportJob,
   pauseImportJob,
+  previewYouTubeSources,
   refreshSourceMetadata,
   refreshStaleVideos,
   refreshYouTubeVideosBatch,
@@ -306,6 +309,35 @@ router.delete('/sources/:id', async (req: AuthenticatedRequest, res) => {
   res.json({ success: true });
 });
 
+router.post('/sources/preview', async (req: AuthenticatedRequest, res) => {
+  const {
+    urls,
+    maxVideosPerSource,
+    pageTokensBySource,
+    uploadsPlaylistIdsBySource,
+  } = req.body || {};
+
+  if (!urls || (typeof urls === 'string' && !urls.trim())) {
+    res.status(400).json({ error: 'Provide at least one YouTube URL, @handle, or playlist ID to fetch videos.' });
+    return;
+  }
+
+  try {
+    const preview = await previewYouTubeSources(urls, {
+      maxVideosPerSource: typeof maxVideosPerSource === 'number' ? maxVideosPerSource : 250,
+      pageTokensBySource:
+        pageTokensBySource && typeof pageTokensBySource === 'object' ? pageTokensBySource : undefined,
+      uploadsPlaylistIdsBySource:
+        uploadsPlaylistIdsBySource && typeof uploadsPlaylistIdsBySource === 'object'
+          ? uploadsPlaylistIdsBySource
+          : undefined,
+    });
+    res.json(preview);
+  } catch (err) {
+    res.status(400).json({ error: err instanceof Error ? err.message : 'Failed fetching videos from YouTube' });
+  }
+});
+
 router.get('/imports', async (_req: AuthenticatedRequest, res) => {
   const supabaseAdmin = getSupabaseAdmin();
   if (!supabaseAdmin) {
@@ -322,11 +354,74 @@ router.get('/imports', async (_req: AuthenticatedRequest, res) => {
     res.status(500).json({ error: error.message });
     return;
   }
-  res.json({ jobs: data || [] });
+
+  const now = Date.now();
+  const jobs = (data || []).map((job: Record<string, unknown>) => {
+    const id = String(job.id);
+    const status = String(job.status);
+    const updatedMs = Date.parse(String(job.updated_at || ''));
+    const isStale = Number.isFinite(updatedMs) && now - updatedMs > 5000;
+    if ((status === 'running' || status === 'pending') && !isImportJobWorkerActive(id) && isStale) {
+      kickBackgroundImportJob(id);
+    }
+    return {
+      ...job,
+      isWorkerActive: isImportJobWorkerActive(id),
+    };
+  });
+
+  res.json({ jobs });
+});
+
+router.get('/imports/:jobId', async (req: AuthenticatedRequest, res) => {
+  const supabaseAdmin = getSupabaseAdmin();
+  if (!supabaseAdmin) {
+    res.status(503).json({ error: 'Backend unavailable' });
+    return;
+  }
+  const jobId = String(req.params.jobId);
+  const { data, error } = await supabaseAdmin
+    .from('knowledge_import_jobs')
+    .select('*')
+    .eq('id', jobId)
+    .maybeSingle();
+
+  if (error) {
+    res.status(500).json({ error: error.message });
+    return;
+  }
+  if (!data) {
+    res.status(404).json({ error: 'Import job not found' });
+    return;
+  }
+
+  const status = String((data as { status?: string }).status || '');
+  const updatedMs = Date.parse(String((data as { updated_at?: string }).updated_at || ''));
+  const isStale = Number.isFinite(updatedMs) && Date.now() - updatedMs > 5000;
+  if ((status === 'running' || status === 'pending') && !isImportJobWorkerActive(jobId) && isStale) {
+    kickBackgroundImportJob(jobId);
+  }
+
+  res.json({
+    job: {
+      ...(data as Record<string, unknown>),
+      isWorkerActive: isImportJobWorkerActive(jobId),
+    },
+  });
 });
 
 router.post('/imports', async (req: AuthenticatedRequest, res) => {
-  const { urls, sourceId, defaultTradition, defaultLibrarySlug, editorialNotes } = req.body || {};
+  const {
+    urls,
+    sourceId,
+    defaultTradition,
+    defaultLibrarySlug,
+    editorialNotes,
+    selectedVideos,
+    skipDuplicates,
+    totalInSource,
+  } = req.body || {};
+
   if (!urls && !sourceId) {
     res.status(400).json({ error: 'Provide either "urls" or "sourceId" to start an import job.' });
     return;
@@ -337,8 +432,22 @@ router.post('/imports', async (req: AuthenticatedRequest, res) => {
       defaultTradition,
       defaultLibrarySlug,
       editorialNotes,
+      selectedVideos: Array.isArray(selectedVideos) ? selectedVideos : undefined,
+      skipDuplicates: typeof skipDuplicates === 'boolean' ? skipDuplicates : undefined,
+      totalInSource: typeof totalInSource === 'number' ? totalInSource : undefined,
     });
-    res.status(201).json(result);
+
+    if (result.job?.id && result.job.status !== 'completed') {
+      kickBackgroundImportJob(result.job.id);
+    }
+
+    res.status(201).json({
+      ...result,
+      job: {
+        ...result.job,
+        isWorkerActive: result.job.status !== 'completed' ? true : false,
+      },
+    });
   } catch (err) {
     res.status(400).json({ error: err instanceof Error ? err.message : 'Failed to start import job' });
   }
@@ -346,9 +455,16 @@ router.post('/imports', async (req: AuthenticatedRequest, res) => {
 
 router.post('/imports/:jobId/step', async (req: AuthenticatedRequest, res) => {
   const batchSize = Number(req.body?.batchSize) || 15;
+  const jobId = String(req.params.jobId);
   try {
-    const result = await stepKnowledgeImportJob(String(req.params.jobId), { batchSize });
-    res.json(result);
+    const result = await stepKnowledgeImportJob(jobId, { batchSize });
+    res.json({
+      ...result,
+      job: {
+        ...result.job,
+        isWorkerActive: isImportJobWorkerActive(jobId),
+      },
+    });
   } catch (err) {
     res.status(500).json({ error: err instanceof Error ? err.message : 'Import step failed' });
   }
@@ -357,25 +473,39 @@ router.post('/imports/:jobId/step', async (req: AuthenticatedRequest, res) => {
 router.post('/imports/:jobId/pause', async (req: AuthenticatedRequest, res) => {
   try {
     const job = await pauseImportJob(String(req.params.jobId));
-    res.json({ job });
+    res.json({
+      job: job ? { ...job, isWorkerActive: false } : null,
+    });
   } catch (err) {
     res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to pause import job' });
   }
 });
 
 router.post('/imports/:jobId/resume', async (req: AuthenticatedRequest, res) => {
+  const jobId = String(req.params.jobId);
   try {
-    const job = await resumeImportJob(String(req.params.jobId));
-    res.json({ job });
+    const job = await resumeImportJob(jobId);
+    if (job && job.status !== 'completed') {
+      kickBackgroundImportJob(jobId);
+    }
+    res.json({
+      job: job ? { ...job, isWorkerActive: Boolean(job && job.status !== 'completed') } : null,
+    });
   } catch (err) {
     res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to resume import job' });
   }
 });
 
 router.post('/imports/:jobId/retry', async (req: AuthenticatedRequest, res) => {
+  const jobId = String(req.params.jobId);
   try {
-    const job = await retryFailedImportJob(String(req.params.jobId));
-    res.json({ job });
+    const job = await retryFailedImportJob(jobId);
+    if (job && job.status !== 'completed') {
+      kickBackgroundImportJob(jobId);
+    }
+    res.json({
+      job: job ? { ...job, isWorkerActive: Boolean(job && job.status !== 'completed') } : null,
+    });
   } catch (err) {
     res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to retry import job' });
   }

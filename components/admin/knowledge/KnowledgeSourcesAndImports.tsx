@@ -11,15 +11,40 @@ import {
   Video,
   Pencil,
   X,
+  Search,
+  CheckSquare,
+  Square,
+  ExternalLink,
+  Loader2,
+  Clock,
+  ShieldCheck,
+  Server,
 } from 'lucide-react';
 import CustomSelect from '../../app/CustomSelect';
+import type {
+  KnowledgePreviewSourceSummary,
+  KnowledgePreviewVideoItem,
+} from '../../../lib/knowledgeTypes';
 
 interface KnowledgeSourcesAndImportsProps {
   getAccessToken: () => Promise<string | null>;
+  onNavigateTab?: (tab: 'review' | 'registry' | 'libraries') => void;
+}
+
+function formatDurationShort(sec?: number | null): string {
+  if (!sec || sec <= 0) return '';
+  const h = Math.floor(sec / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  const s = sec % 60;
+  if (h > 0) {
+    return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  }
+  return `${m}:${String(s).padStart(2, '0')}`;
 }
 
 export const KnowledgeSourcesAndImports: React.FC<KnowledgeSourcesAndImportsProps> = ({
   getAccessToken,
+  onNavigateTab,
 }) => {
   const [sources, setSources] = useState<any[]>([]);
   const [jobs, setJobs] = useState<any[]>([]);
@@ -27,13 +52,24 @@ export const KnowledgeSourcesAndImports: React.FC<KnowledgeSourcesAndImportsProp
   const [loading, setLoading] = useState(true);
   const [banner, setBanner] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
-  // New import form state
+  // Import source form state
   const [inputUrls, setInputUrls] = useState('');
   const [defaultTradition, setDefaultTradition] = useState('vedic');
   const [defaultLibrarySlug, setDefaultLibrarySlug] = useState('');
   const [libraryFilter, setLibraryFilter] = useState('');
   const [editorialNotes, setEditorialNotes] = useState('');
+
+  // Pre-import Fetch & Preview state (Meks-style workflow)
+  const [fetchingPreview, setFetchingPreview] = useState(false);
+  const [loadingMorePreview, setLoadingMorePreview] = useState(false);
   const [startingImport, setStartingImport] = useState(false);
+  const [previewSources, setPreviewSources] = useState<KnowledgePreviewSourceSummary[]>([]);
+  const [previewItems, setPreviewItems] = useState<KnowledgePreviewVideoItem[]>([]);
+  const [previewInvalidInputs, setPreviewInvalidInputs] = useState<Array<{ rawInput: string; error: string }>>([]);
+  const [selectedVideoIds, setSelectedVideoIds] = useState<Set<string>>(new Set());
+  const [previewFilterTab, setPreviewFilterTab] = useState<'all' | 'new' | 'duplicates' | 'shorts'>('all');
+  const [previewSearch, setPreviewSearch] = useState('');
+  const [previewUrlSnapshot, setPreviewUrlSnapshot] = useState('');
 
   // Source inline delete & edit state
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
@@ -41,11 +77,9 @@ export const KnowledgeSourcesAndImports: React.FC<KnowledgeSourcesAndImportsProp
   const [editLibraryFilter, setEditLibraryFilter] = useState('');
   const [savingSource, setSavingSource] = useState(false);
 
-  // Active runner job state
+  // Active runner job state (status-only polling; execution runs on server)
   const [activeJobId, setActiveJobId] = useState<string | null>(null);
-  const [runnerRunning, setRunnerRunning] = useState(false);
-  const runnerTimerRef = useRef<any>(null);
-  const stepInFlightRef = useRef(false);
+  const pollTimerRef = useRef<any>(null);
 
   const loadData = useCallback(async () => {
     try {
@@ -98,12 +132,232 @@ export const KnowledgeSourcesAndImports: React.FC<KnowledgeSourcesAndImportsProp
     return list.slice(0, 150);
   }, [libraries, editLibraryFilter]);
 
-  const handleStartImport = async (e: React.FormEvent) => {
-    e.preventDefault();
+  // Fetch Videos (Pre-import discovery & duplicate detection)
+  const handleFetchVideos = async (e?: React.FormEvent, urlsOverride?: string) => {
+    if (e) e.preventDefault();
+    const targetUrls = (urlsOverride ?? inputUrls).trim();
+    if (!targetUrls) {
+      setBanner({
+        type: 'error',
+        message: 'Please enter a YouTube Channel URL/@handle, Playlist URL, or Video URL.',
+      });
+      return;
+    }
+    setFetchingPreview(true);
+    setBanner(null);
+    try {
+      const token = await getAccessToken();
+      const res = await fetch('/api/admin/knowledge/sources/preview', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          urls: targetUrls,
+          maxVideosPerSource: 250,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to fetch videos from YouTube');
+
+      const items: KnowledgePreviewVideoItem[] = data.items || [];
+      setPreviewSources(data.sources || []);
+      setPreviewItems(items);
+      setPreviewInvalidInputs(data.invalidInputs || []);
+      setPreviewUrlSnapshot(targetUrls);
+      setPreviewFilterTab('all');
+      setPreviewSearch('');
+
+      // Automatically select all NEW non-short, available videos; auto-reject duplicates
+      const autoSelected = new Set<string>();
+      for (const item of items) {
+        if (!item.alreadyImported && !item.unavailable && !item.isShort) {
+          autoSelected.add(item.videoId);
+        }
+      }
+      setSelectedVideoIds(autoSelected);
+
+      if (items.length === 0) {
+        setBanner({
+          type: 'error',
+          message: 'No videos found at the provided YouTube URL(s).',
+        });
+      }
+    } catch (err) {
+      setBanner({
+        type: 'error',
+        message: err instanceof Error ? err.message : 'Failed to fetch videos',
+      });
+    } finally {
+      setFetchingPreview(false);
+    }
+  };
+
+  const handleLoadMorePreview = async () => {
+    const hasMoreSources = previewSources.filter((s) => Boolean(s.nextPageToken));
+    if (hasMoreSources.length === 0 || !previewUrlSnapshot) return;
+
+    setLoadingMorePreview(true);
+    setBanner(null);
+    try {
+      const pageTokensBySource: Record<string, string | null> = {};
+      const uploadsPlaylistIdsBySource: Record<string, string | null> = {};
+      for (const s of hasMoreSources) {
+        pageTokensBySource[s.youtubeSourceId] = s.nextPageToken;
+        if (s.uploadsPlaylistId) {
+          uploadsPlaylistIdsBySource[s.youtubeSourceId] = s.uploadsPlaylistId;
+        }
+      }
+
+      const token = await getAccessToken();
+      const res = await fetch('/api/admin/knowledge/sources/preview', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          urls: hasMoreSources.map((s) => s.normalizedUrl).join('\n'),
+          maxVideosPerSource: 250,
+          pageTokensBySource,
+          uploadsPlaylistIdsBySource,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to load next batch of videos');
+
+      const newItems: KnowledgePreviewVideoItem[] = data.items || [];
+      const updatedSourceMap = new Map<string, KnowledgePreviewSourceSummary>(
+        (data.sources || []).map((s: KnowledgePreviewSourceSummary) => [s.youtubeSourceId, s])
+      );
+
+      setPreviewSources((prev) =>
+        prev.map((s) => {
+          const next = updatedSourceMap.get(s.youtubeSourceId);
+          if (!next) return { ...s, nextPageToken: null };
+          return {
+            ...s,
+            fetchedCount: s.fetchedCount + next.fetchedCount,
+            nextPageToken: next.nextPageToken,
+          };
+        })
+      );
+
+      setPreviewItems((prev) => {
+        const existingIds = new Set(prev.map((p) => p.videoId));
+        const merged = [...prev];
+        for (const item of newItems) {
+          if (!existingIds.has(item.videoId)) {
+            existingIds.add(item.videoId);
+            merged.push(item);
+          }
+        }
+        return merged;
+      });
+
+      setSelectedVideoIds((prev) => {
+        const next = new Set(prev);
+        for (const item of newItems) {
+          if (!item.alreadyImported && !item.unavailable && !item.isShort) {
+            next.add(item.videoId);
+          }
+        }
+        return next;
+      });
+    } catch (err) {
+      setBanner({
+        type: 'error',
+        message: err instanceof Error ? err.message : 'Failed to load next videos',
+      });
+    } finally {
+      setLoadingMorePreview(false);
+    }
+  };
+
+  // Start Import Selected (Server-Side Background Execution)
+  const handleImportSelected = async () => {
+    const selectedList = previewItems.filter(
+      (item) => selectedVideoIds.has(item.videoId) && !item.alreadyImported
+    );
+    if (selectedList.length === 0) {
+      setBanner({
+        type: 'error',
+        message: 'Select at least one new (non-duplicate) video to import.',
+      });
+      return;
+    }
+
+    setStartingImport(true);
+    setBanner(null);
+    try {
+      const totalTotals = previewSources
+        .map((s) => s.totalResultsInYouTube)
+        .filter((v): v is number => typeof v === 'number');
+      const totalInSource =
+        totalTotals.length > 0 ? totalTotals.reduce((a, b) => a + b, 0) : null;
+
+      const token = await getAccessToken();
+      const res = await fetch('/api/admin/knowledge/imports', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          urls: previewUrlSnapshot || inputUrls,
+          defaultTradition,
+          defaultLibrarySlug: defaultLibrarySlug || null,
+          editorialNotes,
+          skipDuplicates: true,
+          totalInSource,
+          selectedVideos: selectedList.map((item) => ({
+            videoId: item.videoId,
+            position: item.position,
+            sourceId: item.sourceId,
+            isShortUrl: item.isShortUrl,
+            forceInclude: item.isShort, // admin explicitly opted in if checked
+          })),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to start background import');
+
+      // Clear preview panel & form after queuing cleanly
+      setPreviewItems([]);
+      setPreviewSources([]);
+      setSelectedVideoIds(new Set());
+      setInputUrls('');
+      setEditorialNotes('');
+      await loadData();
+
+      if (data.job?.id) {
+        setActiveJobId(data.job.id);
+      }
+
+      const dupCount = previewStats.duplicates;
+      setBanner({
+        type: 'success',
+        message: `Background import started for ${selectedList.length} video(s)${
+          dupCount > 0 ? ` (${dupCount} duplicates automatically rejected)` : ''
+        }. Safe to close or switch tabs.`,
+      });
+    } catch (err) {
+      setBanner({
+        type: 'error',
+        message: err instanceof Error ? err.message : 'Failed to start import job',
+      });
+    } finally {
+      setStartingImport(false);
+    }
+  };
+
+  // Direct background import without preview (for bulk automated runs)
+  const handleDirectBackgroundImport = async () => {
     if (!inputUrls.trim()) {
       setBanner({
         type: 'error',
-        message: 'Please enter at least one YouTube URL, channel handle, or playlist ID.',
+        message: 'Please enter at least one YouTube URL, @handle, or playlist ID.',
       });
       return;
     }
@@ -122,30 +376,27 @@ export const KnowledgeSourcesAndImports: React.FC<KnowledgeSourcesAndImportsProp
           defaultTradition,
           defaultLibrarySlug: defaultLibrarySlug || null,
           editorialNotes,
+          skipDuplicates: true,
         }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to start import job');
       setInputUrls('');
       setEditorialNotes('');
+      setPreviewItems([]);
+      setPreviewSources([]);
       await loadData();
-      const sourceSummary = Array.isArray(data.sources)
-        ? data.sources.map((s: any) => `${s.source_type}: ${s.youtube_source_id}`).join(', ')
-        : '';
       if (data.job?.id) {
         setActiveJobId(data.job.id);
-        setRunnerRunning(true);
       }
       setBanner({
         type: 'success',
-        message: sourceSummary
-          ? `Import started (${sourceSummary}).`
-          : 'Resumable import job created and started.',
+        message: 'Full background import queued on server. Safe to navigate away or close this browser.',
       });
     } catch (err) {
       setBanner({
         type: 'error',
-        message: err instanceof Error ? err.message : 'Import start failed',
+        message: err instanceof Error ? err.message : 'Failed to start background import',
       });
     } finally {
       setStartingImport(false);
@@ -167,16 +418,19 @@ export const KnowledgeSourcesAndImports: React.FC<KnowledgeSourcesAndImportsProp
           defaultTradition: source.default_tradition,
           defaultLibrarySlug: source.default_library_slug || null,
           editorialNotes: source.editorial_notes || '',
+          skipDuplicates: true,
         }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed to queue re-import');
+      if (!res.ok) throw new Error(data.error || 'Failed to queue import');
       await loadData();
       if (data.job?.id) {
         setActiveJobId(data.job.id);
-        setRunnerRunning(true);
       }
-      setBanner({ type: 'success', message: `Queued re-import for ${source.title || source.youtube_source_id}.` });
+      setBanner({
+        type: 'success',
+        message: `Background sync queued for "${source.title || source.youtube_source_id}" (new videos imported, duplicates rejected).`,
+      });
     } catch (err) {
       setBanner({
         type: 'error',
@@ -185,53 +439,51 @@ export const KnowledgeSourcesAndImports: React.FC<KnowledgeSourcesAndImportsProp
     }
   };
 
-  // Runner loop for active job
-  const stepJob = useCallback(async (jobId: string) => {
-    if (stepInFlightRef.current) return;
-    stepInFlightRef.current = true;
+  // Status-only polling for active server-side job (NEVER controls server execution)
+  const activeJob = useMemo(
+    () => jobs.find((j) => j.id === activeJobId) || jobs[0] || null,
+    [jobs, activeJobId]
+  );
+
+  const pollActiveJobStatus = useCallback(async (jobId: string) => {
     try {
       const token = await getAccessToken();
-      const res = await fetch(`/api/admin/knowledge/imports/${jobId}/step`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({ batchSize: 15 }),
+      const res = await fetch(`/api/admin/knowledge/imports/${jobId}`, {
+        headers: { Authorization: `Bearer ${token}` },
       });
+      if (!res.ok) return;
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Step failed');
-
-      setJobs((prev) => prev.map((j) => (j.id === jobId ? data.job : j)));
-
-      if (data.job.status === 'completed' || data.job.status === 'failed' || data.job.status === 'paused') {
-        setRunnerRunning(false);
+      if (data.job) {
+        setJobs((prev) => prev.map((j) => (j.id === jobId ? data.job : j)));
         if (data.job.status === 'completed') {
           await loadData();
         }
       }
     } catch {
-      setRunnerRunning(false);
-    } finally {
-      stepInFlightRef.current = false;
+      // Transient network errors shouldn't break polling
     }
   }, [getAccessToken, loadData]);
 
   useEffect(() => {
-    if (!runnerRunning || !activeJobId) {
-      if (runnerTimerRef.current) clearInterval(runnerTimerRef.current);
+    if (pollTimerRef.current) {
+      clearInterval(pollTimerRef.current);
+      pollTimerRef.current = null;
+    }
+    if (!activeJob || (activeJob.status !== 'running' && activeJob.status !== 'pending')) {
       return;
     }
 
-    void stepJob(activeJobId);
-    runnerTimerRef.current = setInterval(() => {
-      void stepJob(activeJobId);
-    }, 1500);
+    pollTimerRef.current = setInterval(() => {
+      void pollActiveJobStatus(activeJob.id);
+    }, 2000);
 
     return () => {
-      if (runnerTimerRef.current) clearInterval(runnerTimerRef.current);
+      if (pollTimerRef.current) {
+        clearInterval(pollTimerRef.current);
+        pollTimerRef.current = null;
+      }
     };
-  }, [runnerRunning, activeJobId, stepJob]);
+  }, [activeJob?.id, activeJob?.status, pollActiveJobStatus]);
 
   const handlePauseJob = async (jobId: string) => {
     try {
@@ -243,7 +495,6 @@ export const KnowledgeSourcesAndImports: React.FC<KnowledgeSourcesAndImportsProp
       const data = await res.json();
       if (res.ok && data.job) {
         setJobs((prev) => prev.map((j) => (j.id === jobId ? data.job : j)));
-        if (activeJobId === jobId) setRunnerRunning(false);
       }
     } catch {
       // ignore
@@ -261,7 +512,6 @@ export const KnowledgeSourcesAndImports: React.FC<KnowledgeSourcesAndImportsProp
       if (res.ok && data.job) {
         setJobs((prev) => prev.map((j) => (j.id === jobId ? data.job : j)));
         setActiveJobId(jobId);
-        setRunnerRunning(true);
       }
     } catch {
       // ignore
@@ -279,7 +529,6 @@ export const KnowledgeSourcesAndImports: React.FC<KnowledgeSourcesAndImportsProp
       if (res.ok && data.job) {
         setJobs((prev) => prev.map((j) => (j.id === jobId ? data.job : j)));
         setActiveJobId(jobId);
-        setRunnerRunning(true);
       }
     } catch {
       // ignore
@@ -380,7 +629,127 @@ export const KnowledgeSourcesAndImports: React.FC<KnowledgeSourcesAndImportsProp
     }
   };
 
-  const activeJob = jobs.find((j) => j.id === activeJobId) || jobs[0];
+  // Preview statistics & filtering
+  const previewStats = useMemo(() => {
+    let newCount = 0;
+    let duplicates = 0;
+    let shorts = 0;
+    let unavailable = 0;
+    for (const item of previewItems) {
+      if (item.alreadyImported) duplicates += 1;
+      else if (!item.unavailable) newCount += 1;
+      if (item.isShort) shorts += 1;
+      if (item.unavailable) unavailable += 1;
+    }
+    const totalInSourceSum = previewSources
+      .map((s) => s.totalResultsInYouTube)
+      .filter((v): v is number => typeof v === 'number')
+      .reduce((a, b) => a + b, 0);
+
+    return {
+      totalFetched: previewItems.length,
+      totalInSource: totalInSourceSum > 0 ? totalInSourceSum : null,
+      newCount,
+      duplicates,
+      shorts,
+      unavailable,
+      selectedCount: previewItems.filter(
+        (i) => selectedVideoIds.has(i.videoId) && !i.alreadyImported
+      ).length,
+      hasMorePages: previewSources.some((s) => Boolean(s.nextPageToken)),
+    };
+  }, [previewItems, previewSources, selectedVideoIds]);
+
+  const filteredPreviewItems = useMemo(() => {
+    const q = previewSearch.trim().toLowerCase();
+    return previewItems.filter((item) => {
+      if (previewFilterTab === 'new' && (item.alreadyImported || item.unavailable)) return false;
+      if (previewFilterTab === 'duplicates' && !item.alreadyImported) return false;
+      if (previewFilterTab === 'shorts' && !item.isShort) return false;
+      if (q) {
+        const hay = `${item.title} ${item.channelTitle || ''} ${item.videoId}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [previewItems, previewFilterTab, previewSearch]);
+
+  const toggleVideoSelection = (item: KnowledgePreviewVideoItem) => {
+    if (item.alreadyImported) return;
+    setSelectedVideoIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(item.videoId)) next.delete(item.videoId);
+      else next.add(item.videoId);
+      return next;
+    });
+  };
+
+  const selectAllNew = (includeShorts: boolean) => {
+    const next = new Set<string>();
+    for (const item of previewItems) {
+      if (!item.alreadyImported && !item.unavailable && (includeShorts || !item.isShort)) {
+        next.add(item.videoId);
+      }
+    }
+    setSelectedVideoIds(next);
+  };
+
+  // Compute human-readable live stage for Active Import Job
+  const jobTelemetry = useMemo(() => {
+    if (!activeJob) return null;
+    const counters = activeJob.counters_json || {};
+    const cursor = activeJob.cursor_json || {};
+    const discovered = Number(counters.discovered || 0);
+    const retrieved = Number(counters.retrieved || 0);
+    const newlyAdded = Number(counters.newlyAdded || 0);
+    const duplicatesSkipped = Number(counters.duplicatesSkipped ?? counters.existingRecognised ?? 0);
+    const totalInSource = typeof counters.totalInSource === 'number' ? counters.totalInSource : null;
+    const totalSelected = typeof counters.totalSelected === 'number' ? counters.totalSelected : null;
+    const denominator = totalSelected || totalInSource || discovered || 0;
+    const doneWork = Math.min(denominator || retrieved, retrieved + duplicatesSkipped);
+    const progressPct =
+      activeJob.status === 'completed'
+        ? 100
+        : denominator > 0
+        ? Math.min(99, Math.round((doneWork / denominator) * 100))
+        : discovered > 0
+        ? 15
+        : 5;
+
+    let stageLabel = 'Queued on server...';
+    if (activeJob.status === 'completed') {
+      stageLabel = `Import Complete — ${newlyAdded} added${
+        duplicatesSkipped > 0 ? `, ${duplicatesSkipped} duplicate(s) rejected` : ''
+      }`;
+    } else if (activeJob.status === 'paused') {
+      stageLabel = `Paused (${doneWork}${denominator ? ` / ${denominator}` : ''} processed) — click Resume to continue`;
+    } else if (activeJob.status === 'failed') {
+      stageLabel = 'Stopped due to error — click Retry Failed to resume safely';
+    } else if (cursor.phase === 'discover') {
+      stageLabel = `Discovering videos from YouTube... (${discovered}${
+        totalInSource ? ` of ${totalInSource}` : ''
+      } discovered)`;
+    } else {
+      stageLabel = `Importing & classifying videos... (${doneWork}${
+        denominator ? ` of ${denominator}` : ''
+      } processed)`;
+    }
+
+    return {
+      counters,
+      cursor,
+      discovered,
+      retrieved,
+      newlyAdded,
+      duplicatesSkipped,
+      totalInSource,
+      totalSelected,
+      denominator,
+      progressPct,
+      stageLabel,
+      isActivelyRunning: activeJob.status === 'running' || activeJob.status === 'pending',
+    };
+  }, [activeJob]);
 
   return (
     <div className="space-y-8">
@@ -411,23 +780,29 @@ export const KnowledgeSourcesAndImports: React.FC<KnowledgeSourcesAndImportsProp
         </div>
       )}
 
-      {/* Import Submission Card */}
+      {/* Step 1: Fetch Videos Card */}
       <div className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/15 p-6 shadow-sm">
-        <div className="flex items-center gap-3 mb-4">
-          <div className="p-2.5 rounded-2xl bg-[#3D3830] text-[#FAF7F2]">
-            <Video className="h-5 w-5" />
-          </div>
-          <div>
-            <h3 className="text-base font-bold text-[#3D3830]">Import Trusted Channels & Playlists</h3>
-            <p className="text-xs text-[#5C5449]">Paste URLs, @handles, or playlist IDs below to discover and index videos.</p>
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+          <div className="flex items-center gap-3">
+            <div className="p-2.5 rounded-2xl bg-[#3D3830] text-[#FAF7F2]">
+              <Video className="h-5 w-5" />
+            </div>
+            <div>
+              <h3 className="text-base font-bold text-[#3D3830]">Import YouTube Channels, Playlists & Videos</h3>
+              <p className="text-xs text-[#5C5449]">
+                Step 1: Fetch and preview videos (duplicates are rejected automatically). Step 2: Select videos & import in the background.
+              </p>
+            </div>
           </div>
         </div>
 
-        <form onSubmit={handleStartImport} className="space-y-4">
+        <form onSubmit={(e) => void handleFetchVideos(e)} className="space-y-4">
           <div>
-            <label className="block text-xs font-semibold text-[#5C5449] mb-1.5">YouTube Source URLs / Handles (one per line or comma-separated)</label>
+            <label className="block text-xs font-semibold text-[#5C5449] mb-1.5">
+              YouTube Channel URL / @handle, Playlist URL, or Video URL (one per line or comma-separated)
+            </label>
             <textarea
-              rows={3}
+              rows={2}
               value={inputUrls}
               onChange={(e) => setInputUrls(e.target.value)}
               placeholder={'https://www.youtube.com/@astrologylover\nhttps://www.youtube.com/playlist?list=PL...'}
@@ -481,47 +856,417 @@ export const KnowledgeSourcesAndImports: React.FC<KnowledgeSourcesAndImportsProp
             />
           </div>
 
-          <div className="pt-2 flex justify-end">
+          <div className="pt-2 flex flex-wrap items-center justify-between gap-3">
+            <button
+              type="button"
+              disabled={startingImport || fetchingPreview || !inputUrls.trim()}
+              onClick={() => void handleDirectBackgroundImport()}
+              className="px-4 py-2.5 rounded-xl bg-[#F1ECE3] hover:bg-[#EAE3D7] text-[#3D3830] font-semibold text-xs border border-[#3D3830]/15 transition-colors disabled:opacity-50"
+            >
+              Skip Preview & Import All in Background
+            </button>
+
             <button
               type="submit"
-              disabled={startingImport || !inputUrls.trim()}
+              disabled={fetchingPreview || startingImport || !inputUrls.trim()}
               className="px-6 py-3 rounded-xl bg-[#4A453D] hover:bg-[#38342E] text-[#FAF7F2] font-semibold text-sm shadow-md transition-all flex items-center gap-2 disabled:opacity-50"
             >
-              <Plus className="h-4 w-4" />
-              {startingImport ? 'Starting Import...' : 'Start Resumable Import'}
+              {fetchingPreview ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Fetching Videos...
+                </>
+              ) : (
+                <>
+                  <Search className="h-4 w-4" />
+                  Fetch Videos
+                </>
+              )}
             </button>
           </div>
         </form>
       </div>
 
-      {/* Live Resumable Runner Panel */}
-      {activeJob && (
-        <div className="rounded-3xl bg-[#25221E] text-[#F4EFE6] border border-white/10 p-6 shadow-xl space-y-6">
-          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-4 border-b border-white/10">
-            <div>
-              <div className="text-[10px] uppercase tracking-wider text-[#B8965A] font-bold mb-1">Active Import Runner</div>
-              <h4 className="text-base font-bold text-[#F4EFE6] font-mono">Job ID: {activeJob.id}</h4>
-              <div className="text-xs text-white/60 mt-0.5">Status: <span className="uppercase font-semibold text-[#B8965A]">{activeJob.status}</span></div>
+      {/* Step 2: Meks-Style Fetch & Select Preview Panel */}
+      {previewItems.length > 0 && (
+        <div className="rounded-3xl bg-[#FDFBF7] border border-[#B8965A]/35 shadow-md overflow-hidden">
+          <div className="p-6 border-b border-[#3D3830]/10 bg-[#F1ECE3]/60 space-y-4">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+              <div>
+                <div className="text-[11px] font-bold uppercase tracking-wider text-[#B8965A]">
+                  Step 2 — Review & Select Videos
+                </div>
+                <h3 className="text-lg font-bold text-[#3D3830] mt-0.5">
+                  {previewSources.map((s) => s.title).join(', ')}
+                </h3>
+                <p className="text-xs text-[#5C5449] mt-0.5">
+                  Fetched {previewStats.totalFetched} video(s)
+                  {previewStats.totalInSource && previewStats.totalInSource > previewStats.totalFetched
+                    ? ` of ${previewStats.totalInSource} total in source`
+                    : ''}
+                  . Duplicates already in your registry are automatically rejected.
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPreviewItems([]);
+                    setPreviewSources([]);
+                    setSelectedVideoIds(new Set());
+                  }}
+                  className="px-3.5 py-2 rounded-xl bg-[#FDFBF7] border border-[#3D3830]/15 text-xs font-semibold text-[#5C5449] hover:text-[#3D3830]"
+                >
+                  Clear Preview
+                </button>
+                <button
+                  type="button"
+                  disabled={startingImport || previewStats.selectedCount === 0}
+                  onClick={() => void handleImportSelected()}
+                  className="px-5 py-2.5 rounded-xl bg-[#2D6A4F] hover:bg-[#23533D] text-white font-bold text-xs shadow-md transition-all flex items-center gap-2 disabled:opacity-50"
+                >
+                  {startingImport ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Plus className="h-4 w-4" />
+                  )}
+                  Import Selected ({previewStats.selectedCount})
+                </button>
+              </div>
             </div>
 
-            <div className="flex items-center gap-2">
-              {activeJob.status === 'running' || (activeJob.status === 'pending' && runnerRunning) ? (
+            {previewInvalidInputs.length > 0 && (
+              <div className="p-3 rounded-xl bg-[#A94438]/10 border border-[#A94438]/20 text-xs text-[#A94438]">
+                Ignored invalid inputs: {previewInvalidInputs.map((i) => `${i.rawInput} (${i.error})`).join('; ')}
+              </div>
+            )}
+
+            {/* Preview Summary Strip */}
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+              <div className="rounded-2xl bg-[#FDFBF7] border border-[#3D3830]/10 p-3">
+                <div className="text-[10px] font-bold uppercase text-[#8B8275]">Fetched / Total</div>
+                <div className="text-base font-bold text-[#3D3830] mt-0.5">
+                  {previewStats.totalFetched}
+                  {previewStats.totalInSource ? ` / ${previewStats.totalInSource}` : ''}
+                </div>
+              </div>
+              <div className="rounded-2xl bg-[#FDFBF7] border border-[#2D6A4F]/20 p-3">
+                <div className="text-[10px] font-bold uppercase text-[#2D6A4F]">New Available</div>
+                <div className="text-base font-bold text-[#2D6A4F] mt-0.5">{previewStats.newCount}</div>
+              </div>
+              <div className="rounded-2xl bg-[#FDFBF7] border border-[#B8965A]/30 p-3">
+                <div className="text-[10px] font-bold uppercase text-[#8B6B2E]">Duplicates Rejected</div>
+                <div className="text-base font-bold text-[#8B6B2E] mt-0.5">{previewStats.duplicates}</div>
+              </div>
+              <div className="rounded-2xl bg-[#FDFBF7] border border-[#3D3830]/10 p-3">
+                <div className="text-[10px] font-bold uppercase text-[#8B8275]">Shorts Detected</div>
+                <div className="text-base font-bold text-[#5C5449] mt-0.5">{previewStats.shorts}</div>
+              </div>
+              <div className="rounded-2xl bg-[#3D3830] text-[#FAF7F2] p-3">
+                <div className="text-[10px] font-bold uppercase text-[#B8965A]">Selected to Import</div>
+                <div className="text-base font-bold mt-0.5">{previewStats.selectedCount}</div>
+              </div>
+            </div>
+
+            {/* Filter & Bulk Selection Controls */}
+            <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 pt-1">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {(['all', 'new', 'duplicates', 'shorts'] as const).map((tab) => {
+                  const label =
+                    tab === 'all'
+                      ? `All (${previewStats.totalFetched})`
+                      : tab === 'new'
+                      ? `New (${previewStats.newCount})`
+                      : tab === 'duplicates'
+                      ? `Duplicates (${previewStats.duplicates})`
+                      : `Shorts (${previewStats.shorts})`;
+                  return (
+                    <button
+                      key={tab}
+                      type="button"
+                      onClick={() => setPreviewFilterTab(tab)}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors ${
+                        previewFilterTab === tab
+                          ? 'bg-[#3D3830] text-[#FAF7F2]'
+                          : 'bg-[#FDFBF7] text-[#5C5449] border border-[#3D3830]/10 hover:bg-[#EAE3D7]'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="relative">
+                  <Search className="h-3.5 w-3.5 text-[#8B8275] absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={previewSearch}
+                    onChange={(e) => setPreviewSearch(e.target.value)}
+                    placeholder="Filter fetched videos..."
+                    className="pl-8 pr-3 py-1.5 rounded-xl bg-[#FDFBF7] border border-[#3D3830]/15 text-xs text-[#3D3830] focus:outline-none w-48"
+                  />
+                </div>
                 <button
                   type="button"
-                  onClick={() => { setRunnerRunning(false); void handlePauseJob(activeJob.id); }}
-                  className="px-4 py-2 rounded-xl bg-[#A94438]/20 border border-[#A94438]/40 hover:bg-[#A94438]/30 text-white font-semibold text-xs transition-colors flex items-center gap-1.5"
+                  onClick={() => selectAllNew(false)}
+                  className="px-3 py-1.5 rounded-xl bg-[#FDFBF7] border border-[#3D3830]/15 text-xs font-semibold text-[#3D3830] hover:bg-[#EAE3D7]"
                 >
-                  <Pause className="h-3.5 w-3.5" /> Pause Job
+                  Select All New
                 </button>
-              ) : activeJob.status === 'paused' || activeJob.status === 'pending' ? (
+                {previewStats.shorts > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => selectAllNew(true)}
+                    className="px-3 py-1.5 rounded-xl bg-[#FDFBF7] border border-[#3D3830]/15 text-xs font-semibold text-[#5C5449] hover:bg-[#EAE3D7]"
+                  >
+                    + Include Shorts
+                  </button>
+                )}
                 <button
                   type="button"
-                  onClick={() => { setActiveJobId(activeJob.id); setRunnerRunning(true); void handleResumeJob(activeJob.id); }}
+                  onClick={() => setSelectedVideoIds(new Set())}
+                  className="px-3 py-1.5 rounded-xl bg-[#FDFBF7] border border-[#3D3830]/15 text-xs font-semibold text-[#5C5449] hover:bg-[#EAE3D7]"
+                >
+                  Deselect All
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Preview Videos Table */}
+          <div className="max-h-[460px] overflow-y-auto overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead className="sticky top-0 z-10 bg-[#FAF7F2] border-b border-[#3D3830]/10 text-[11px] font-bold text-[#8B8275] uppercase tracking-wider">
+                <tr>
+                  <th className="py-3 pl-6 pr-2 w-10">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        previewStats.selectedCount === previewStats.newCount
+                          ? setSelectedVideoIds(new Set())
+                          : selectAllNew(false)
+                      }
+                      className="text-[#3D3830] hover:opacity-75"
+                      title="Toggle all selectable videos"
+                    >
+                      {previewStats.selectedCount > 0 && previewStats.selectedCount >= previewStats.newCount ? (
+                        <CheckSquare className="h-4 w-4" />
+                      ) : (
+                        <Square className="h-4 w-4" />
+                      )}
+                    </button>
+                  </th>
+                  <th className="py-3 px-3 w-32">Preview</th>
+                  <th className="py-3 px-4">Video Title & Channel</th>
+                  <th className="py-3 px-4 w-32">Duration</th>
+                  <th className="py-3 pr-6 pl-4 w-52">Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#3D3830]/10 text-xs text-[#3D3830]">
+                {filteredPreviewItems.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="py-10 text-center text-[#8B8275]">
+                      No fetched videos match this filter.
+                    </td>
+                  </tr>
+                ) : (
+                  filteredPreviewItems.map((item) => {
+                    const checked = selectedVideoIds.has(item.videoId) && !item.alreadyImported;
+                    const dur = formatDurationShort(item.durationSec);
+                    return (
+                      <tr
+                        key={item.videoId}
+                        onClick={() => toggleVideoSelection(item)}
+                        className={`transition-colors ${
+                          item.alreadyImported
+                            ? 'bg-[#F1ECE3]/40 opacity-75 cursor-not-allowed'
+                            : checked
+                            ? 'bg-[#2D6A4F]/5 hover:bg-[#2D6A4F]/10 cursor-pointer'
+                            : 'hover:bg-[#FAF7F2] cursor-pointer'
+                        }`}
+                      >
+                        <td className="py-3 pl-6 pr-2" onClick={(e) => e.stopPropagation()}>
+                          <input
+                            type="checkbox"
+                            disabled={item.alreadyImported || item.unavailable}
+                            checked={checked}
+                            onChange={() => toggleVideoSelection(item)}
+                            className="h-4 w-4 rounded border-[#3D3830]/30 text-[#2D6A4F] disabled:opacity-40"
+                          />
+                        </td>
+                        <td className="py-3 px-3">
+                          <div className="relative w-28 h-16 rounded-xl overflow-hidden bg-[#3D3830]/10 border border-[#3D3830]/10">
+                            <img
+                              src={item.thumbnailUrl}
+                              alt={item.title}
+                              className="w-full h-full object-cover"
+                            />
+                            {dur && (
+                              <span className="absolute bottom-1 right-1 px-1.5 py-0.5 rounded bg-[#25221E]/85 text-[#FAF7F2] text-[10px] font-mono">
+                                {dur}
+                              </span>
+                            )}
+                          </div>
+                        </td>
+                        <td className="py-3 px-4 min-w-[240px]">
+                          <div className="flex items-start gap-2">
+                            <a
+                              href={`https://www.youtube.com/watch?v=${item.videoId}`}
+                              target="_blank"
+                              rel="noreferrer"
+                              onClick={(e) => e.stopPropagation()}
+                              className="font-semibold text-[#3D3830] hover:underline line-clamp-2 flex-1"
+                            >
+                              {item.title}
+                            </a>
+                            <ExternalLink className="h-3.5 w-3.5 text-[#8B8275] shrink-0 mt-0.5" />
+                          </div>
+                          <div className="text-[11px] text-[#8B8275] mt-1 flex flex-wrap items-center gap-2">
+                            <span>{item.channelTitle || item.sourceTitle}</span>
+                            {item.publishedAt && (
+                              <span>• {new Date(item.publishedAt).toLocaleDateString()}</span>
+                            )}
+                          </div>
+                        </td>
+                        <td className="py-3 px-4 font-mono text-[11px] text-[#5C5449]">
+                          {dur ? (
+                            <span className="inline-flex items-center gap-1">
+                              <Clock className="h-3 w-3 text-[#8B8275]" /> {dur}
+                            </span>
+                          ) : (
+                            '—'
+                          )}
+                        </td>
+                        <td className="py-3 pr-6 pl-4">
+                          {item.alreadyImported ? (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#B8965A]/15 text-[#8B6B2E] text-[11px] font-bold">
+                              Duplicate • Already Imported
+                            </span>
+                          ) : item.unavailable ? (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#A94438]/10 text-[#A94438] text-[11px] font-bold">
+                              Unavailable / Private
+                            </span>
+                          ) : item.isShort ? (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#8B8275]/15 text-[#5C5449] text-[11px] font-bold">
+                              Short (&lt;60s)
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#2D6A4F]/10 text-[#2D6A4F] text-[11px] font-bold">
+                              <ShieldCheck className="h-3.5 w-3.5" /> Ready to Import
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          {previewStats.hasMorePages && (
+            <div className="px-6 py-4 border-t border-[#3D3830]/10 bg-[#FAF7F2] flex items-center justify-between gap-4">
+              <div className="text-xs text-[#5C5449]">
+                More videos exist in this channel/playlist.
+              </div>
+              <button
+                type="button"
+                disabled={loadingMorePreview}
+                onClick={() => void handleLoadMorePreview()}
+                className="px-4 py-2 rounded-xl bg-[#F1ECE3] hover:bg-[#EAE3D7] text-[#3D3830] text-xs font-bold border border-[#3D3830]/15 flex items-center gap-2 disabled:opacity-50"
+              >
+                {loadingMorePreview && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                {loadingMorePreview ? 'Loading Next Batch...' : 'Load Next 250 Videos'}
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Live Background Runner Panel (Warm Obsidian) */}
+      {activeJob && jobTelemetry && (
+        <div className="rounded-3xl bg-[#25221E] text-[#F4EFE6] border border-white/10 p-6 shadow-xl space-y-5">
+          <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 pb-4 border-b border-white/10">
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-[10px] uppercase tracking-wider text-[#B8965A] font-bold">
+                  Server Background Runner
+                </span>
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white/10 text-[10px] text-[#F4EFE6]/80">
+                  <Server className="h-3 w-3 text-[#B8965A]" />
+                  Safe to close browser or switch tabs
+                </span>
+              </div>
+
+              <div className="flex items-center gap-2.5 pt-0.5">
+                {jobTelemetry.isActivelyRunning && (
+                  <Loader2 className="h-4 w-4 text-[#B8965A] animate-spin shrink-0" />
+                )}
+                <h4 className="text-base font-bold text-[#F4EFE6]">{jobTelemetry.stageLabel}</h4>
+              </div>
+
+              <div className="text-[11px] text-white/55 font-mono">
+                Job: {activeJob.id} • Status:{' '}
+                <span className="uppercase font-semibold text-[#B8965A]">{activeJob.status}</span>
+                {jobTelemetry.isActivelyRunning && !activeJob.isWorkerActive && (
+                  <span className="ml-2 text-[#E5989B]">(Worker idle — click Resume to continue)</span>
+                )}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {activeJob.status === 'completed' && onNavigateTab && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => onNavigateTab('review')}
+                    className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-[#F4EFE6] font-semibold text-xs transition-colors"
+                  >
+                    Open Review Queue ({jobTelemetry.counters.needsReview || 0})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onNavigateTab('registry')}
+                    className="px-3.5 py-2 rounded-xl bg-[#2D6A4F] hover:bg-[#23533D] text-white font-semibold text-xs transition-colors"
+                  >
+                    Open Video Library
+                  </button>
+                </>
+              )}
+
+              {(activeJob.status === 'running' || activeJob.status === 'pending') && (
+                <>
+                  {!activeJob.isWorkerActive && (
+                    <button
+                      type="button"
+                      onClick={() => void handleResumeJob(activeJob.id)}
+                      className="px-4 py-2 rounded-xl bg-[#2D6A4F] hover:bg-[#23533D] text-white font-semibold text-xs transition-colors flex items-center gap-1.5"
+                    >
+                      <Play className="h-3.5 w-3.5" /> Resume Job
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => void handlePauseJob(activeJob.id)}
+                    className="px-4 py-2 rounded-xl bg-[#A94438]/20 border border-[#A94438]/40 hover:bg-[#A94438]/30 text-white font-semibold text-xs transition-colors flex items-center gap-1.5"
+                  >
+                    <Pause className="h-3.5 w-3.5" /> Pause Job
+                  </button>
+                </>
+              )}
+
+              {activeJob.status === 'paused' && (
+                <button
+                  type="button"
+                  onClick={() => void handleResumeJob(activeJob.id)}
                   className="px-4 py-2 rounded-xl bg-[#2D6A4F] hover:bg-[#23533D] text-white font-semibold text-xs transition-colors flex items-center gap-1.5"
                 >
                   <Play className="h-3.5 w-3.5" /> Resume Job
                 </button>
-              ) : null}
+              )}
 
               {activeJob.status === 'failed' && (
                 <button
@@ -535,19 +1280,103 @@ export const KnowledgeSourcesAndImports: React.FC<KnowledgeSourcesAndImportsProp
             </div>
           </div>
 
-          {/* Counters Grid */}
+          {/* Live Progress Bar */}
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between text-[11px] text-white/65">
+              <span>Overall Progress</span>
+              <span className="font-mono font-bold text-[#F4EFE6]">{jobTelemetry.progressPct}%</span>
+            </div>
+            <div className="w-full h-2.5 rounded-full bg-white/10 overflow-hidden">
+              <div
+                className={`h-full rounded-full transition-all duration-500 ${
+                  activeJob.status === 'completed'
+                    ? 'bg-[#2D6A4F]'
+                    : activeJob.status === 'failed'
+                    ? 'bg-[#A94438]'
+                    : 'bg-[#B8965A]'
+                }`}
+                style={{ width: `${jobTelemetry.progressPct}%` }}
+              />
+            </div>
+          </div>
+
+          {/* Clean Readable Counters Grid */}
           <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3 text-center">
-            {Object.entries(activeJob.counters_json || {}).map(([key, val]) => (
-              <div key={key} className="p-3 rounded-2xl bg-white/5 border border-white/10">
-                <div className="text-[10px] uppercase tracking-wide text-white/50 truncate">{key}</div>
-                <div className="text-base font-bold text-[#F4EFE6] font-mono mt-0.5">{String(val)}</div>
+            <div className="p-3 rounded-2xl bg-white/5 border border-white/10">
+              <div className="text-[10px] uppercase tracking-wide text-white/55">Discovered</div>
+              <div className="text-base font-bold text-[#F4EFE6] font-mono mt-0.5">
+                {jobTelemetry.discovered}
+                {jobTelemetry.totalInSource ? ` / ${jobTelemetry.totalInSource}` : ''}
               </div>
-            ))}
+            </div>
+            <div className="p-3 rounded-2xl bg-white/5 border border-white/10">
+              <div className="text-[10px] uppercase tracking-wide text-white/55">Imported (New)</div>
+              <div className="text-base font-bold text-[#95D5B2] font-mono mt-0.5">
+                {jobTelemetry.newlyAdded}
+              </div>
+            </div>
+            <div className="p-3 rounded-2xl bg-white/5 border border-white/10">
+              <div className="text-[10px] uppercase tracking-wide text-white/55">Classified</div>
+              <div className="text-base font-bold text-[#F4EFE6] font-mono mt-0.5">
+                {jobTelemetry.counters.classified || 0}
+              </div>
+            </div>
+            <div className="p-3 rounded-2xl bg-white/5 border border-white/10">
+              <div className="text-[10px] uppercase tracking-wide text-white/55">Needs Review</div>
+              <div className="text-base font-bold text-[#F4EFE6] font-mono mt-0.5">
+                {jobTelemetry.counters.needsReview || 0}
+              </div>
+            </div>
+            <div className="p-3 rounded-2xl bg-white/5 border border-white/10">
+              <div className="text-[10px] uppercase tracking-wide text-[#B8965A]">Duplicates Rejected</div>
+              <div className="text-base font-bold text-[#B8965A] font-mono mt-0.5">
+                {jobTelemetry.duplicatesSkipped}
+              </div>
+            </div>
+            <div className="p-3 rounded-2xl bg-white/5 border border-white/10">
+              <div className="text-[10px] uppercase tracking-wide text-white/55">Shorts Excluded</div>
+              <div className="text-base font-bold text-[#F4EFE6] font-mono mt-0.5">
+                {jobTelemetry.counters.excludedShortsOrHoroscopes || 0}
+              </div>
+            </div>
+            <div className="p-3 rounded-2xl bg-white/5 border border-white/10">
+              <div className="text-[10px] uppercase tracking-wide text-white/55">Unavailable</div>
+              <div className="text-base font-bold text-[#F4EFE6] font-mono mt-0.5">
+                {jobTelemetry.counters.unavailable || 0}
+              </div>
+            </div>
+            <div className="p-3 rounded-2xl bg-white/5 border border-white/10">
+              <div className="text-[10px] uppercase tracking-wide text-white/55">Errors</div>
+              <div className="text-base font-bold text-[#F4EFE6] font-mono mt-0.5">
+                {jobTelemetry.counters.errors || 0}
+              </div>
+            </div>
           </div>
 
           {activeJob.last_error_message && (
             <div className="p-3 rounded-xl bg-[#A94438]/20 border border-[#A94438]/40 text-xs text-white/90">
               <strong>Error ({activeJob.last_error_code}):</strong> {activeJob.last_error_message}
+            </div>
+          )}
+
+          {/* Quick Job Switcher for Recent Jobs */}
+          {jobs.length > 1 && (
+            <div className="pt-3 border-t border-white/10 flex flex-wrap items-center gap-2 text-[11px]">
+              <span className="text-white/50 font-semibold mr-1">Recent Jobs:</span>
+              {jobs.slice(0, 6).map((j) => (
+                <button
+                  key={j.id}
+                  type="button"
+                  onClick={() => setActiveJobId(j.id)}
+                  className={`px-2.5 py-1 rounded-lg border transition-colors ${
+                    j.id === activeJob.id
+                      ? 'bg-[#B8965A] text-[#1F2229] border-[#B8965A] font-bold'
+                      : 'bg-white/5 text-white/75 border-white/10 hover:bg-white/10'
+                  }`}
+                >
+                  {j.status.toUpperCase()} • {j.counters_json?.newlyAdded || 0} new
+                </button>
+              ))}
             </div>
           )}
         </div>
@@ -589,7 +1418,7 @@ export const KnowledgeSourcesAndImports: React.FC<KnowledgeSourcesAndImportsProp
               ) : sources.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="py-12 text-center text-[#8B8275]">
-                    No trusted sources imported yet. Add a channel or playlist above to begin.
+                    No trusted sources imported yet. Paste a channel or playlist URL above and click Fetch Videos.
                   </td>
                 </tr>
               ) : (
@@ -612,9 +1441,11 @@ export const KnowledgeSourcesAndImports: React.FC<KnowledgeSourcesAndImportsProp
                       {s.last_imported_at ? new Date(s.last_imported_at).toLocaleDateString() : 'Never'}
                     </td>
                     <td className="py-4 px-4">
-                      <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-[10px] font-bold ${
-                        s.is_enabled ? 'bg-[#2D6A4F]/10 text-[#2D6A4F]' : 'bg-[#8B8275]/10 text-[#8B8275]'
-                      }`}>
+                      <span
+                        className={`inline-flex items-center px-2.5 py-1 rounded-full text-[10px] font-bold ${
+                          s.is_enabled ? 'bg-[#2D6A4F]/10 text-[#2D6A4F]' : 'bg-[#8B8275]/10 text-[#8B8275]'
+                        }`}
+                      >
                         {s.is_enabled ? 'Active' : 'Disabled'}
                       </span>
                     </td>
@@ -640,15 +1471,29 @@ export const KnowledgeSourcesAndImports: React.FC<KnowledgeSourcesAndImportsProp
                         <div className="inline-flex items-center gap-1">
                           <button
                             type="button"
-                            onClick={() => void handleReimportSource(s)}
-                            className="px-2.5 py-1.5 rounded-xl bg-[#F1ECE3] hover:bg-[#EAE3D7] text-[#3D3830] font-semibold text-[11px] transition-colors"
-                            title="Re-import Source Videos"
+                            onClick={() => {
+                              setInputUrls(s.normalized_url);
+                              void handleFetchVideos(undefined, s.normalized_url);
+                            }}
+                            className="px-2.5 py-1.5 rounded-xl bg-[#4A453D] hover:bg-[#38342E] text-[#FAF7F2] font-semibold text-[11px] transition-colors"
+                            title="Fetch Videos & Pick Missing Ones"
                           >
-                            Re-import
+                            Fetch Videos
                           </button>
                           <button
                             type="button"
-                            onClick={() => { setEditingSource({ ...s }); setEditLibraryFilter(''); }}
+                            onClick={() => void handleReimportSource(s)}
+                            className="px-2.5 py-1.5 rounded-xl bg-[#F1ECE3] hover:bg-[#EAE3D7] text-[#3D3830] font-semibold text-[11px] transition-colors"
+                            title="Auto-Import Only New Videos in Background"
+                          >
+                            Sync New
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingSource({ ...s });
+                              setEditLibraryFilter('');
+                            }}
                             className="p-2 rounded-xl hover:bg-[#3D3830]/10 text-[#5C5449] transition-colors"
                             title="Edit Source Settings"
                           >
