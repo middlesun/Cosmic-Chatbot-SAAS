@@ -3534,6 +3534,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
     let createdConvForTurn: ConversationRecord | null = null;
     let serverUserMsgId: string | null = null;
     let hasReceivedAssistantChunk = false;
+    let hasCompletedTurn = false;
     let authTokenForCleanup: string | null = null;
     let activeTargetConv: ConversationRecord | null = overrideConversation || activeConversation;
     let streamErrorMeta: {
@@ -3776,6 +3777,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
             rollbackAbortedPreReplyTurn();
           }
         } else if (evt.type === 'done') {
+          hasCompletedTurn = true;
           if (evt.assistantMessage) {
             const baseSuggestions =
               evt.assistantMessage.suggestions_json ?? evt.suggestions ?? null;
@@ -4079,7 +4081,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
             void loadConversationMessages(convIdToRefresh);
           }, 260);
         }
-      } else if (!hasReceivedAssistantChunk && activeTargetConv) {
+      } else if (!hasCompletedTurn && activeTargetConv) {
         const rawErrMsg =
           err instanceof Error && err.message
             ? err.message

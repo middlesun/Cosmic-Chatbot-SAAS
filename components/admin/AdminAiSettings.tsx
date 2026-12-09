@@ -325,10 +325,7 @@ const AdminAiSettings: React.FC<AdminAiSettingsProps> = ({
     }
   };
 
-  const handleReconcileOverrides = async (
-    action: 'clear' | 'replace',
-    targetModel?: string
-  ) => {
+  const handleReconcileOverrides = async () => {
     if (!overrideAudit || selectedOverrideIds.length === 0) return;
     const selectedSet = new Set(selectedOverrideIds);
     const targets = overrideAudit.overrides
@@ -348,13 +345,12 @@ const AdminAiSettings: React.FC<AdminAiSettingsProps> = ({
           Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({
-          action,
-          ...(targetModel ? { targetModel } : {}),
+          action: 'clear',
           targets,
         }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed to reconcile overrides');
+      if (!res.ok) throw new Error(data.error || 'Failed to restore model inheritance');
       if (data.audit) {
         setOverrideAudit(data.audit);
       }
@@ -363,9 +359,7 @@ const AdminAiSettings: React.FC<AdminAiSettingsProps> = ({
       }
       setSelectedOverrideIds([]);
       setFeedback(
-        action === 'clear'
-          ? `Cleared ${data.updatedCount ?? targets.length} override(s) back to Platform Default.`
-          : `Updated ${data.updatedCount ?? targets.length} override(s) to ${targetModel}.`
+        `Cleared ${data.updatedCount ?? targets.length} override(s) — Consultation and Utility inheritance restored.`
       );
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Override reconciliation failed');
@@ -939,8 +933,11 @@ const AdminAiSettings: React.FC<AdminAiSettingsProps> = ({
                 {isRetiredOpenRouterModel(utilityModel) ? ' · Utility default' : ''}).
               </p>
               <p className="text-[#7A3E36]/90">
-                Select retired pins below to clear them back to Platform Default or reassign them to{' '}
-                <span className="font-mono">{DEFAULT_OPENROUTER_MODEL}</span>.
+                Select retired pins below and click{' '}
+                <strong>Clear Selected (Restore Inheritance)</strong> so consultation targets inherit{' '}
+                <span className="font-mono">{consultationModel || DEFAULT_OPENROUTER_MODEL}</span>{' '}
+                and utility stages/tools inherit{' '}
+                <span className="font-mono">{utilityModel || DEFAULT_OPENROUTER_MODEL}</span>.
               </p>
             </div>
           </div>
@@ -988,21 +985,11 @@ const AdminAiSettings: React.FC<AdminAiSettingsProps> = ({
                 <button
                   type="button"
                   disabled={reconcilingOverrides || selectedOverrideIds.length === 0}
-                  onClick={() => void handleReconcileOverrides('clear')}
+                  onClick={() => void handleReconcileOverrides()}
                   className="inline-flex items-center gap-1.5 rounded-full bg-[#4A453D] px-3.5 py-1.5 text-xs font-medium text-[#FAF7F2] hover:bg-[#38342E] disabled:opacity-40 transition-colors cursor-pointer"
                 >
                   <RotateCcw className="h-3 w-3" />
-                  Clear Selected ({selectedOverrideIds.length})
-                </button>
-                <button
-                  type="button"
-                  disabled={reconcilingOverrides || selectedOverrideIds.length === 0}
-                  onClick={() =>
-                    void handleReconcileOverrides('replace', consultationModel || DEFAULT_OPENROUTER_MODEL)
-                  }
-                  className="inline-flex items-center gap-1.5 rounded-full border border-[#3D3830]/20 bg-[#FAF7F2] px-3.5 py-1.5 text-xs font-medium text-[#3D3830] hover:bg-[#EAE3D7]/70 disabled:opacity-40 transition-colors cursor-pointer"
-                >
-                  Assign to Consultation Default
+                  Clear Selected · Restore Inheritance ({selectedOverrideIds.length})
                 </button>
               </div>
             </div>

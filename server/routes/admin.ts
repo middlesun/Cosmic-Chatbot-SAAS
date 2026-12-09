@@ -2375,7 +2375,7 @@ async function collectModelOverrideAudit() {
     }
   }
 
-  // 3. Mini-apps default & per-app overrides
+  // 3. Mini-apps default & per-app overrides (inherit Utility Model when cleared)
   if (typeof miniAppsCfg.default_model_id === 'string' && miniAppsCfg.default_model_id.trim()) {
     const clean = miniAppsCfg.default_model_id.trim();
     items.push({
@@ -2386,7 +2386,7 @@ async function collectModelOverrideAudit() {
       modelId: clean,
       isRetired: isRetiredOpenRouterModel(clean),
       isActive: true,
-      detail: 'mini_apps_config.default_model_id',
+      detail: 'mini_apps_config.default_model_id · Inherits Utility Model when cleared',
     });
   }
   for (const [appSlug, ov] of Object.entries(miniAppsCfg.overrides || {})) {
@@ -2400,12 +2400,12 @@ async function collectModelOverrideAudit() {
         modelId: clean,
         isRetired: isRetiredOpenRouterModel(clean),
         isActive: ov.enabled !== false,
-        detail: `mini_apps_config.overrides[${appSlug}]`,
+        detail: `mini_apps_config.overrides[${appSlug}] · Inherits Utility Model when cleared`,
       });
     }
   }
 
-  // 4. Prompt recipes
+  // 4. Prompt recipes (inherit Consultation Model when cleared)
   for (const recipe of recipes) {
     if (typeof recipe.model_id === 'string' && recipe.model_id.trim()) {
       const clean = recipe.model_id.trim();
@@ -2417,7 +2417,7 @@ async function collectModelOverrideAudit() {
         modelId: clean,
         isRetired: isRetiredOpenRouterModel(clean),
         isActive: recipe.is_active !== false,
-        detail: `Target: ${recipe.target_type}${recipe.target_slug ? ` (${recipe.target_slug})` : ''}`,
+        detail: `Target: ${recipe.target_type}${recipe.target_slug ? ` (${recipe.target_slug})` : ''} · Inherits Consultation Model when cleared`,
       });
     }
   }
@@ -2443,6 +2443,12 @@ async function collectModelOverrideAudit() {
       for (const row of promptsRes.data) {
         const clean = typeof row.model_id === 'string' ? row.model_id.trim() : '';
         if (!clean) continue;
+        const promptSlug = String(row.slug || '');
+        const isUtilityPrompt =
+          row.category === 'tool' ||
+          ['clarity_helper', 'memory_summarizer', 'life_context_extractor', 'title_generator', 'followup_generator'].includes(
+            promptSlug
+          );
         items.push({
           scope: 'system_prompt',
           key: String(row.id),
@@ -2451,7 +2457,9 @@ async function collectModelOverrideAudit() {
           modelId: clean,
           isRetired: isRetiredOpenRouterModel(clean),
           isActive: row.is_active !== false,
-          detail: `system_prompts[${row.slug}]`,
+          detail: `system_prompts[${promptSlug}] · Inherits ${
+            isUtilityPrompt ? 'Utility Model' : 'Consultation Model'
+          } when cleared`,
         });
       }
     }
