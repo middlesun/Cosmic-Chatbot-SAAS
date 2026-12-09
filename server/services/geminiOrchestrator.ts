@@ -5,6 +5,7 @@ import type {
   MessageReferralPayload,
 } from '../../components/app/chatTypes';
 import { getSupabaseAdmin } from '../lib/supabaseAdmin';
+import { logger } from '../lib/logger';
 import {
   getOrFetchDailyTransits,
   isAstrologyApiConfigured,
@@ -1619,7 +1620,12 @@ User's specific question: ${finalUserText}`;
             ? ['Profile lacked persisted chart_json; deterministic local ephemeris fallback compiled chart coordinates.']
             : [],
         });
-      } catch {
+      } catch (traceErr) {
+        logger.warn('[inspector] Failed to build Council orchestrated inspector trace', {
+          error: traceErr instanceof Error ? traceErr.message : String(traceErr),
+          expertSlug: params.expertSlug,
+          conversationId: params.conversation.id,
+        });
         inspectorTrace = null;
       }
     }
@@ -1872,7 +1878,12 @@ User's specific question: ${finalUserText}`;
               : []),
           ],
         });
-      } catch {
+      } catch (traceErr) {
+        logger.warn('[inspector] Failed to build Companion orchestrated inspector trace', {
+          error: traceErr instanceof Error ? traceErr.message : String(traceErr),
+          companionSlug: activeCompanionPersona?.slug || params.companionPreset?.slug || null,
+          conversationId: params.conversation.id,
+        });
         inspectorTrace = null;
       }
     }
@@ -2291,7 +2302,13 @@ User's specific question: ${finalUserText}`;
           maxOutputTokens,
           promptSections: activePromptSections,
         });
-      } catch {
+      } catch (traceErr) {
+        logger.warn('[inspector] Failed to build light-path inspector trace', {
+          error: traceErr instanceof Error ? traceErr.message : String(traceErr),
+          pillar: activePillar,
+          expertSlug: params.expertSlug,
+          conversationId: params.conversation.id,
+        });
         return null;
       }
     };
@@ -3086,7 +3103,10 @@ export async function runCouncilStudioSandboxTurn(params: {
         historyMessagesCount: resolvedHistory.length,
         profile: studioProfile,
       });
-    } catch {
+    } catch (traceErr) {
+      logger.warn('[inspector] Failed to build sandbox Learn inspector trace', {
+        error: traceErr instanceof Error ? traceErr.message : String(traceErr),
+      });
       learnResult.inspectorTrace = null;
     }
     return learnResult;
@@ -3494,7 +3514,10 @@ export async function runCouncilStudioSandboxTurn(params: {
         historyMessagesCount: resolvedHistory.length,
         profile: studioProfile,
       });
-    } catch {
+    } catch (traceErr) {
+      logger.warn('[inspector] Failed to build sandbox orchestrated inspector trace', {
+        error: traceErr instanceof Error ? traceErr.message : String(traceErr),
+      });
       result.inspectorTrace = null;
     }
     return result;
@@ -3515,7 +3538,10 @@ export async function runCouncilStudioSandboxTurn(params: {
           historyMessagesCount: resolvedHistory.length,
           profile: studioProfile,
         });
-      } catch {
+      } catch (traceErr) {
+        logger.warn('[inspector] Failed to build sandbox Council preview trace', {
+          error: traceErr instanceof Error ? traceErr.message : String(traceErr),
+        });
         result.inspectorTrace = null;
       }
       return result;
@@ -3544,7 +3570,10 @@ export async function runCouncilStudioSandboxTurn(params: {
       historyMessagesCount: resolvedHistory.length,
       profile: studioProfile,
     });
-  } catch {
+  } catch (traceErr) {
+    logger.warn('[inspector] Failed to build sandbox inspector trace', {
+      error: traceErr instanceof Error ? traceErr.message : String(traceErr),
+    });
     result.inspectorTrace = null;
   }
 

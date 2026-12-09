@@ -52,6 +52,15 @@ import type {
 import { sanitizeLegacyAnalyticalRules } from '../server/services/platformSettings';
 import { DEFAULT_VEDIC_ANTI_CLICHE_RULES } from '../server/services/enginePromptDefaults';
 import type { ResolvedOrchestrationStageModels } from '../server/services/platformSettings';
+import {
+  formatInspectorTraceAsMarkdown,
+  prepareInspectorTraceForExport,
+} from '../lib/consultationInspectorTypes';
+import { buildOrchestratedInspectorTrace } from '../server/services/consultationInspector';
+import {
+  getConsultationInspectorLog,
+  recordChatbotPipelineLog,
+} from '../server/services/pipelineLogger';
 
 function assert(condition: unknown, message: string): asserts condition {
   if (!condition) {
@@ -881,7 +890,233 @@ async function run(): Promise<void> {
     'Western path must preserve full Tropical dossier block untouched'
   );
 
-  console.log('ALL PHASE 03B.1 & 03B.2 VERIFICATION CHECKS PASSED.');
+  console.log('10. Checking Phase 03B.3 Inspector privacy redaction, status labels & Dev companion trace persistence...');
+  {
+    const sampleProf = buildSampleProfile();
+    const coordLeakBrief = [
+      'Birth Place: Bengaluru, Karnataka, India',
+      'lat: 12.9716, lon: 77.5946',
+      'Lat/Lon: 12.97 / 77.59',
+      'Coordinates: (12.9716, 77.5946) and 12.97° N, 77.59° E',
+      'JSON fragment: {"latitude": 12.9716, "longitude": 77.5946}',
+      'Raw float echo: 12.9716 and 77.5946',
+    ].join('\n');
+
+    const devPolicy = makePolicy({
+      pillar: 'companion',
+      actorSlug: 'dev',
+      actorDisplayName: 'Dev',
+      tradition: 'vedic',
+      verificationMode: 'council_vedic',
+      chartAccess: {
+        vedic: true,
+        western: false,
+        tarot: false,
+        numerology: false,
+        past_life: false,
+        council_notes: true,
+      },
+    });
+
+    const devOrchRes = await executeO01O12Orchestration({
+      actorUserId: 'admin_dev_test',
+      actorIsAdmin: true,
+      profile: warmProfileCtx,
+      userPrompt: 'What is my current Mahadasha right now?',
+      historyMessages: [],
+      referenceDateIso: '2026-12-08',
+      policy: devPolicy,
+      stageModels,
+      maxOutputTokens: 1600,
+      toolkitRepository: warmRepo,
+      llmAdapter: makeMockLlm(),
+      abortSignal: new AbortController().signal,
+      onChunk: () => {},
+    });
+
+    const devLat = Number(sampleProf.latitude ?? 12.9716);
+    const devLon = Number(sampleProf.longitude ?? 77.5946);
+
+    const devTrace = buildOrchestratedInspectorTrace({
+      storageSource: 'memory',
+      conversationId: 'conv_dev_03b3',
+      messageId: 'msg_dev_03b3',
+      userId: 'admin_dev_test',
+      userEmail: 'admin@example.com',
+      profile: {
+        id: sampleProf.id,
+        name: sampleProf.name,
+        short_name: sampleProf.short_name ?? null,
+        birth_date: sampleProf.birth_date,
+        birth_time: sampleProf.birth_time,
+        birth_city: sampleProf.birth_city,
+        birth_state: sampleProf.birth_state ?? null,
+        birth_country: sampleProf.birth_country,
+        latitude: devLat,
+        longitude: devLon,
+      },
+      originalQuestion: 'Where was I born (lat: 12.9716, lon: 77.5946)?',
+      policy: devPolicy,
+      orchResult: {
+        ...devOrchRes,
+        isrEvidenceBrief: `${coordLeakBrief}\n${devOrchRes.isrEvidenceBrief || ''}`,
+        isr: {
+          ...devOrchRes.isr,
+          completedInvestigations: [
+            ...(devOrchRes.isr.completedInvestigations || []),
+            {
+              stepIndex: 99,
+              toolId: 'getChartOverview',
+              retrievalDepth: 'R1',
+              status: 'complete',
+              ok: true,
+              cacheTier: 'c4_memory_hit',
+              latencyMs: 2,
+              findingsAdded: 1,
+              reason: 'Test coordinate scrubbing',
+              limitations: [],
+              toolArgs: { latitude: 12.9716, longitude: 77.5946, house: 10 },
+            },
+          ],
+        },
+      },
+      modelUsed: 'google/gemini-2.5-flash',
+      stageModels,
+      maxOutputTokens: 1600,
+      creditsCharged: 1,
+      totalLatencyMs: 240,
+      firstDoneLatencyMs: 210,
+      assemblyManifest: {
+        layersLoaded: ['layer1_core', 'layer4_chart'],
+        orderedSections: [
+          {
+            key: 'layer4_chart',
+            label: 'Chart Anchor',
+            estimatedTokens: 20,
+            charCount: coordLeakBrief.length,
+            content: coordLeakBrief,
+          },
+        ],
+        nuancesTriggered: [],
+        dialoguesTriggered: [],
+        capsuleApplied: false,
+        capsuleTokens: 0,
+        chartInjected: true,
+        transitsInjected: false,
+        analystNotesInjected: false,
+        tarotDrawn: false,
+        esotericRelevance: 'explicit_invite',
+        astrologyEntryRule: 'contextual_invite',
+        astrologyGateDecision: {
+          loaded: true,
+          reason: 'Direct D1 factual query.',
+          hasAnyEsoteric: true,
+          hasProfileChart: true,
+          astrologyEntryRule: 'contextual_invite',
+          esotericRelevance: 'explicit_invite',
+        },
+        emotionalWeight: 'calm',
+        conversationIntent: 'esoteric_reading',
+        aiIdentityQuestion: false,
+        estimatedTokensBySection: { layer4_chart: 20 },
+        totalEstimatedTokens: 20,
+        assembledPromptPreview: 'Test',
+        fullAssembledPrompt: 'Test prompt',
+      },
+      extraNotes: ['Coordinate privacy & Dev persistence verification note.'],
+    });
+
+    assert(
+      devTrace.overview.adjudicationStatusLabel.includes('Direct D1 factual lookup'),
+      `Expected Direct D1 adjudication label, got ${devTrace.overview.adjudicationStatusLabel}`
+    );
+
+    const safeExport = prepareInspectorTraceForExport(devTrace, 'privacy_safe');
+    const safeJson = JSON.stringify(safeExport);
+    const safeMd = formatInspectorTraceAsMarkdown(devTrace, 'privacy_safe');
+    assert(
+      !safeJson.includes('12.9716') &&
+        !safeJson.includes('77.5946') &&
+        !safeJson.includes('12.97') &&
+        !safeJson.includes('77.59'),
+      'Privacy-safe JSON export must redact all lat/lon coordinates and numeric tool args'
+    );
+    assert(
+      !safeMd.includes('12.9716') &&
+        !safeMd.includes('77.5946') &&
+        !safeMd.includes('12.97') &&
+        !safeMd.includes('77.59'),
+      'Privacy-safe Markdown export must redact all lat/lon coordinates'
+    );
+    assert(
+      safeMd.includes('**Execution & Completeness Notes**') &&
+        !safeMd.includes('**Unavailable / Missing Trace Notes**'),
+      'Complete/partial traces must use Execution & Completeness Notes header instead of Unavailable'
+    );
+    assert(
+      safeExport.privacyMetadata.redactedCategories.includes('coordinates'),
+      'Privacy-safe export must record coordinates in redactedCategories'
+    );
+
+    const fullExport = prepareInspectorTraceForExport(devTrace, 'full_admin');
+    assert(
+      JSON.stringify(fullExport).includes('12.9716') &&
+        JSON.stringify(fullExport).includes('77.5946'),
+      'full_admin export must retain exact coordinates for authorized admin inspection'
+    );
+
+    // Offline persistence & retrieval check for Dev companion trace
+    await recordChatbotPipelineLog({
+      user_id: 'admin_dev_test',
+      conversation_id: 'conv_dev_03b3',
+      profile_id: sampleProf.id,
+      message_id: 'msg_dev_03b3',
+      isAdminActor: true,
+      pillar: 'companion',
+      expert_slug: 'companion:dev',
+      mode_slug: 'general',
+      response_length: 'detailed',
+      user_prompt_preview: 'What is my current Mahadasha right now?',
+      action_taken: 'proceed',
+      stage1_json: {
+        pillar: 'companion',
+        companion_slug: 'dev',
+        companion_name: 'Dev',
+      },
+      inspector_trace: devTrace,
+      total_latency_ms: 240,
+    });
+
+    const retrieved = await getConsultationInspectorLog({
+      conversationId: 'conv_dev_03b3',
+      messageId: 'msg_dev_03b3',
+      adminUserId: 'admin_dev_test',
+    });
+    assert(
+      retrieved.trace !== null &&
+        retrieved.trace.overview.actorSlug === 'dev' &&
+        retrieved.trace.overview.pillar === 'companion',
+      'getConsultationInspectorLog must retrieve persisted Dev companion trace cleanly'
+    );
+    assert(
+      !JSON.stringify(retrieved.trace).includes('[truncated_depth]'),
+      'Admin inspector trace persistence must preserve deep nested companion fields without [truncated_depth]'
+    );
+
+    // Source invariant: chat.ts persists admin trace before emitting SSE 'done'
+    const chatRouteSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'server/routes/chat.ts'),
+      'utf8'
+    );
+    const persistIdx = chatRouteSrc.indexOf('await recordChatbotPipelineLog(');
+    const doneIdx = chatRouteSrc.indexOf("// Unlock client composer & action bar the instant prose + DB persistence (+ admin trace) complete");
+    assert(
+      persistIdx > 0 && doneIdx > persistIdx,
+      'chat.ts must await recordChatbotPipelineLog before emitting SSE done on admin turns'
+    );
+  }
+
+  console.log('ALL PHASE 03B.1, 03B.2 & 03B.3 VERIFICATION CHECKS PASSED.');
 }
 
 run().catch((err) => {

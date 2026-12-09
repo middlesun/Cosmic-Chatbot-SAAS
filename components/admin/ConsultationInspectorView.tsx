@@ -104,6 +104,25 @@ function expressLabelStyle(
   }
 }
 
+function formatSnapshotBridgeLabel(bridgeStatus: string | null | undefined): string {
+  switch (bridgeStatus) {
+    case 'full_canonical':
+      return 'Full Canonical (full_canonical)';
+    case 'partial_bridged':
+      return 'Partial Bridged (partial_bridged)';
+    case 'persisted_slice_hit':
+      return 'Persisted Snapshot Slices (persisted_slice_hit)';
+    case 'snapshot_pending':
+      return 'Preparing Snapshot (snapshot_pending)';
+    case 'not_run':
+      return 'Not used on this path (not_run)';
+    case 'unavailable':
+      return 'Unavailable (not captured)';
+    default:
+      return bridgeStatus || 'unknown';
+  }
+}
+
 const ConsultationInspectorView: React.FC<ConsultationInspectorViewProps> = ({
   trace,
   loading = false,
@@ -248,9 +267,18 @@ const ConsultationInspectorView: React.FC<ConsultationInspectorViewProps> = ({
           <div className="space-y-1.5 rounded-xl border border-[#B8965A]/40 bg-[#B8965A]/10 p-2.5 text-[11px] text-[#5C5449]">
             {trace.unavailableReasons.map((reason, idx) => (
               <p key={`unavail-${idx}`} className="flex items-start gap-1.5 leading-snug">
-                <AlertTriangle className="h-3.5 w-3.5 text-[#7A3E36] shrink-0 mt-0.5" />
+                <AlertTriangle
+                  className={`h-3.5 w-3.5 shrink-0 mt-0.5 ${
+                    trace.traceCompleteness === 'unavailable'
+                      ? 'text-[#7A3E36]'
+                      : 'text-[#8B7355]'
+                  }`}
+                />
                 <span>
-                  <strong className="text-[#3D3830]">Unavailable:</strong> {reason}
+                  <strong className="text-[#3D3830]">
+                    {trace.traceCompleteness === 'unavailable' ? 'Unavailable:' : 'Trace Note:'}
+                  </strong>{' '}
+                  {reason}
                 </span>
               </p>
             ))}
@@ -309,7 +337,12 @@ const ConsultationInspectorView: React.FC<ConsultationInspectorViewProps> = ({
                 {ov.executionMode}
               </span>
               <span className="mt-0.5 block text-[10px] text-[#5C5449]">
-                {ov.orchestrationApplicable ? 'O01–O12 Orchestrated' : 'Lightweight / Non-O12 Path'}
+                {ov.orchestrationApplicable
+                  ? 'O01–O12 Orchestrated'
+                  : trace.traceCompleteness === 'unavailable' ||
+                    ov.executionMode === 'uncaptured_historical_turn'
+                  ? 'Uncaptured Turn (No Runtime Trace)'
+                  : 'Lightweight / Non-O12 Path'}
               </span>
             </div>
 
@@ -400,8 +433,16 @@ const ConsultationInspectorView: React.FC<ConsultationInspectorViewProps> = ({
               </div>
               <div>
                 <span className="text-[#8B8275]">Snapshot Bridge: </span>
-                <span className="font-mono text-[#3D3830]">
-                  {ov.snapshotStatus.bridgeStatus} · legacy={String(ov.snapshotStatus.legacyFallbackUsed)} · sliceFallback={ov.snapshotStatus.snapshotSliceFallbackCount}
+                <span
+                  className={`font-mono ${
+                    ov.snapshotStatus.bridgeStatus === 'snapshot_pending'
+                      ? 'text-[#8B7355] font-semibold'
+                      : 'text-[#3D3830]'
+                  }`}
+                >
+                  {formatSnapshotBridgeLabel(ov.snapshotStatus.bridgeStatus)} · legacy=
+                  {String(ov.snapshotStatus.legacyFallbackUsed)} · sliceFallback=
+                  {ov.snapshotStatus.snapshotSliceFallbackCount}
                 </span>
               </div>
               <div>
@@ -1150,7 +1191,10 @@ const ConsultationInspectorView: React.FC<ConsultationInspectorViewProps> = ({
 
             {showRawPrompt && (
               <pre className="max-h-72 overflow-y-auto whitespace-pre-wrap break-words rounded-xl bg-[#1F2229] p-2.5 font-mono text-[10px] leading-relaxed text-[#F4EFE6]">
-                {ex.expressSystemPrompt || '(Unavailable)'}
+                {ex.expressSystemPrompt ||
+                  (ov.actionTaken === 'refuse_extraction'
+                    ? '(Not assembled — preflight or Stage 1 guard intercepted before LLM prompt assembly)'
+                    : '(Unavailable)')}
               </pre>
             )}
           </div>

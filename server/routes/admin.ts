@@ -9432,7 +9432,7 @@ router.get('/consultation-inspector', async (req: AuthenticatedRequest, res) => 
       ? supabaseAdmin
           .from('profiles')
           .select(
-            'id, name, short_name, birth_date, birth_time, birth_city, birth_state, birth_country, current_city, current_state, current_country'
+            'id, name, short_name, birth_date, birth_time, birth_city, birth_state, birth_country, latitude, longitude, current_city, current_state, current_country'
           )
           .eq('id', conv.profile_id)
           .eq('user_id', req.appUser.id)
@@ -9462,17 +9462,30 @@ router.get('/consultation-inspector', async (req: AuthenticatedRequest, res) => 
       lookup.trace
     ) as ConsultationInspectorTrace;
     cleaned.storageSource = lookup.storage === 'memory' ? 'memory' : 'supabase';
-    if (!cleaned.privacyMetadata?.profilePiiContext && profileRow) {
-      cleaned.privacyMetadata = {
-        ...cleaned.privacyMetadata,
-        profilePiiContext: buildProfilePiiContextFromRecord({
-          profile: profileRow,
-          userId: req.appUser.id,
-          email: req.appUser.email || null,
-          conversationId,
-          messageId,
-        }),
-      };
+    if (profileRow) {
+      const existingPii = cleaned.privacyMetadata?.profilePiiContext;
+      const hydratedPii = buildProfilePiiContextFromRecord({
+        profile: profileRow,
+        userId: req.appUser.id,
+        email: req.appUser.email || null,
+        conversationId,
+        messageId,
+      });
+      if (!existingPii || existingPii.latitude === undefined || existingPii.longitude === undefined) {
+        cleaned.privacyMetadata = {
+          ...cleaned.privacyMetadata,
+          profilePiiContext: {
+            ...hydratedPii,
+            ...(existingPii || {}),
+            ...(existingPii?.latitude === undefined && hydratedPii?.latitude !== undefined
+              ? { latitude: hydratedPii.latitude }
+              : {}),
+            ...(existingPii?.longitude === undefined && hydratedPii?.longitude !== undefined
+              ? { longitude: hydratedPii.longitude }
+              : {}),
+          },
+        };
+      }
     }
     res.json({
       found: true,

@@ -107,6 +107,12 @@ export function buildProfilePiiContextFromRecord(params: {
     ...(profile?.birth_city ? { birthCity: profile.birth_city } : {}),
     ...(profile?.birth_state ? { birthState: profile.birth_state } : {}),
     ...(profile?.birth_country ? { birthCountry: profile.birth_country } : {}),
+    ...(profile?.latitude !== undefined && profile?.latitude !== null
+      ? { latitude: profile.latitude }
+      : {}),
+    ...(profile?.longitude !== undefined && profile?.longitude !== null
+      ? { longitude: profile.longitude }
+      : {}),
     ...(profile?.current_city ? { currentCity: profile.current_city } : {}),
     ...(profile?.current_state ? { currentState: profile.current_state } : {}),
     ...(profile?.current_country ? { currentCountry: profile.current_country } : {}),
@@ -303,7 +309,13 @@ export function buildOrchestratedInspectorTrace(
   const temporalHorizon = buildTemporalHorizon(orchResult);
   const verdictDowngrades = isr.adjudicationStatus.verdicts.filter((v) => v.verdictChanged).length;
   const adjudicationLabel = !isr.adjudicationStatus.refineExecuted
-    ? 'Not executed (D0 / zero-tool)'
+    ? plan?.isDeterministicFactualChartLookup
+      ? 'Direct D1 factual lookup (K10 REFINE bypassed)'
+      : isr.dependabilityProfile.bridgeStatus === 'snapshot_pending'
+      ? 'Deferred (snapshot_pending)'
+      : plan?.isConversationalZeroTool
+      ? 'Not executed (D0 zero-tool)'
+      : 'Not executed (lightweight / budget policy)'
     : verdictDowngrades > 0
     ? `K10 REFINE (${verdictDowngrades} modified, ${isr.adjudicationStatus.constrainedOrConditionalCount} constrained)`
     : `K10 REFINE (${isr.adjudicationStatus.verdicts.length} verdict${isr.adjudicationStatus.verdicts.length === 1 ? '' : 's'})`;
@@ -382,7 +394,7 @@ export function buildOrchestratedInspectorTrace(
             : 'db_override') as InspectorConfigSource,
           charCount: sec.charCount,
           estimatedTokens: sec.estimatedTokens,
-          preview: sec.content.slice(0, 260),
+          preview: String(sec.content || '').slice(0, 260),
         }))
       : [
           {
@@ -653,7 +665,7 @@ export function buildOrchestratedInspectorTrace(
         lensTitle: bl.lensTitle,
         methodologyFocus: bl.methodologyFocus,
         ok: bl.ok,
-        summary: bl.summary.slice(0, 2200),
+        summary: String(bl.summary || '').slice(0, 2200),
         tokensIn: bl.tokensIn,
         tokensOut: bl.tokensOut,
         latencyMs: bl.latencyMs,

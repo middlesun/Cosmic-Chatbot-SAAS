@@ -3865,6 +3865,66 @@ router.post('/conversations/:id/messages', requireAuth, async (req: Authenticate
     }
   };
 
+  const persistPipelineLogForTurn = async (
+    logInput: Parameters<typeof recordChatbotPipelineLog>[0]
+  ): Promise<void> => {
+    if (isAdminOwnerTurn) {
+      await recordChatbotPipelineLog(logInput);
+    } else {
+      scheduleBackgroundTask(() => recordChatbotPipelineLog(logInput));
+    }
+  };
+
+  const buildFallbackTurnTrace = async (opts: {
+    messageId?: string | null;
+    executionMode: string;
+    actionTaken: string;
+    finalResponse?: string | null;
+    creditsCharged?: number;
+    firstDoneLatencyMs?: number | null;
+    totalLatencyMs?: number;
+    aborted?: boolean;
+    leakIntercepted?: boolean;
+    reason: string;
+  }): Promise<ConsultationInspectorTrace | null> => {
+    if (!isAdminOwnerTurn) return null;
+    if (!(await isAdminInspectorCaptureEnabled().catch(() => true))) return null;
+    try {
+      return buildLightPathInspectorTrace({
+        conversationId: conversation.id,
+        messageId: opts.messageId ?? null,
+        userId: req.appUser!.id,
+        userEmail: req.appUser!.email || null,
+        profile: profileData,
+        pillar: activePillar,
+        actorSlug: effectiveCompanionSlug || expertSlug,
+        actorDisplayName:
+          presetCompanion?.name || activeCompanionPersona?.name || expertSlug,
+        tradition:
+          activePillar === 'clarity'
+            ? 'clarity'
+            : isWesternCouncilTurn
+            ? 'western'
+            : 'vedic',
+        executionMode: opts.executionMode,
+        originalQuestion: promptText,
+        actionTaken: opts.actionTaken,
+        finalResponse: opts.finalResponse ?? null,
+        creditsCharged: opts.creditsCharged ?? 0,
+        totalLatencyMs: opts.totalLatencyMs ?? Date.now() - turnStartedAt,
+        aborted: Boolean(opts.aborted),
+        leakIntercepted: Boolean(opts.leakIntercepted),
+        languageSlug,
+        outputSlug,
+        responseLength: normalizedResponseLength,
+        toneMode: normalizedToneMode,
+        unavailableReasons: [opts.reason],
+      });
+    } catch {
+      return null;
+    }
+  };
+
   if (isExtractionProbe) {
     const refusalText = PROMPT_EXTRACTION_REFUSAL;
     const refusalWordCount = countWords(refusalText);
@@ -3953,40 +4013,38 @@ router.post('/conversations/:id/messages', requireAuth, async (req: Authenticate
       }
     }
 
-    scheduleBackgroundTask(() =>
-      recordChatbotPipelineLog({
-        user_id: req.appUser!.id,
-        conversation_id: conversation.id,
-        profile_id: conversation.profile_id,
-        message_id: preflightAssistantMsgId,
-        isAdminActor: isAdminOwnerTurn,
+    await persistPipelineLogForTurn({
+      user_id: req.appUser!.id,
+      conversation_id: conversation.id,
+      profile_id: conversation.profile_id,
+      message_id: preflightAssistantMsgId,
+      isAdminActor: isAdminOwnerTurn,
+      pillar: activePillar,
+      expert_slug: expertSlug,
+      mode_slug: modeSlug,
+      response_length: normalizedResponseLength,
+      user_prompt_preview: promptText,
+      action_taken: 'refuse_extraction',
+      stage1_json: {
         pillar: activePillar,
-        expert_slug: expertSlug,
-        mode_slug: modeSlug,
-        response_length: normalizedResponseLength,
-        user_prompt_preview: promptText,
-        action_taken: 'refuse_extraction',
-        stage1_json: {
-          pillar: activePillar,
-          provider_used: 'rule_guard',
-          is_prompt_extraction: true,
-          ...(activePillar === 'companion'
-            ? {
-                companion_slug:
-                  presetCompanion?.slug || effectiveCompanionSlug || 'companion',
-                companion_name:
-                  presetCompanion?.name || activeCompanionPersona?.name || 'Companion',
-                is_active: presetCompanion ? presetCompanion.is_active !== false : true,
-                admin_preview: Boolean(
-                  presetCompanion && presetCompanion.is_active === false && req.appUser?.is_admin
-                ),
-              }
-            : {}),
-        },
-        inspector_trace: preflightTrace,
-        total_latency_ms: Date.now() - turnStartedAt,
-      })
-    );
+        provider_used: 'rule_guard',
+        is_prompt_extraction: true,
+        ...(activePillar === 'companion'
+          ? {
+              companion_slug:
+                presetCompanion?.slug || effectiveCompanionSlug || 'companion',
+              companion_name:
+                presetCompanion?.name || activeCompanionPersona?.name || 'Companion',
+              is_active: presetCompanion ? presetCompanion.is_active !== false : true,
+              admin_preview: Boolean(
+                presetCompanion && presetCompanion.is_active === false && req.appUser?.is_admin
+              ),
+            }
+          : {}),
+      },
+      inspector_trace: preflightTrace,
+      total_latency_ms: Date.now() - turnStartedAt,
+    });
 
     sendEvent({
       type: 'done',
@@ -4153,23 +4211,22 @@ router.post('/conversations/:id/messages', requireAuth, async (req: Authenticate
       }
     }
 
-    scheduleBackgroundTask(() =>
-      recordChatbotPipelineLog({
-        user_id: req.appUser!.id,
-        conversation_id: conversation.id,
-        profile_id: conversation.profile_id,
-        message_id: stage1RefuseMsgId,
-        isAdminActor: isAdminOwnerTurn,
-        expert_slug: expertSlug,
-        mode_slug: modeSlug,
-        response_length: normalizedResponseLength,
-        user_prompt_preview: promptText,
-        action_taken: 'refuse_extraction',
-        stage1_json: stage1Decision!.routerResult as unknown as Record<string, unknown>,
-        inspector_trace: stage1RefuseTrace,
-        total_latency_ms: Date.now() - turnStartedAt,
-      })
-    );
+    await persistPipelineLogForTurn({
+      user_id: req.appUser!.id,
+      conversation_id: conversation.id,
+      profile_id: conversation.profile_id,
+      message_id: stage1RefuseMsgId,
+      isAdminActor: isAdminOwnerTurn,
+      pillar: activePillar,
+      expert_slug: expertSlug,
+      mode_slug: modeSlug,
+      response_length: normalizedResponseLength,
+      user_prompt_preview: promptText,
+      action_taken: 'refuse_extraction',
+      stage1_json: stage1Decision!.routerResult as unknown as Record<string, unknown>,
+      inspector_trace: stage1RefuseTrace,
+      total_latency_ms: Date.now() - turnStartedAt,
+    });
 
     sendEvent({
       type: 'done',
@@ -4317,27 +4374,26 @@ router.post('/conversations/:id/messages', requireAuth, async (req: Authenticate
       }
     }
 
-    scheduleBackgroundTask(() =>
-      recordChatbotPipelineLog({
-        user_id: req.appUser!.id,
-        conversation_id: conversation.id,
-        profile_id: conversation.profile_id,
-        message_id: clarifyMsgId,
-        isAdminActor: isAdminOwnerTurn,
-        expert_slug: expertSlug,
-        mode_slug: modeSlug,
-        response_length: normalizedResponseLength,
-        user_prompt_preview: promptText,
-        action_taken: stage1Decision!.action,
-        stage1_json: {
-          ...stage1Decision!.routerResult,
-          trap_id: stage1Decision!.trapCheck.trapId,
-          clarification_kind: stage1Decision!.clarification!.kind,
-        },
-        inspector_trace: clarifyTrace,
-        total_latency_ms: Date.now() - turnStartedAt,
-      })
-    );
+    await persistPipelineLogForTurn({
+      user_id: req.appUser!.id,
+      conversation_id: conversation.id,
+      profile_id: conversation.profile_id,
+      message_id: clarifyMsgId,
+      isAdminActor: isAdminOwnerTurn,
+      pillar: activePillar,
+      expert_slug: expertSlug,
+      mode_slug: modeSlug,
+      response_length: normalizedResponseLength,
+      user_prompt_preview: promptText,
+      action_taken: stage1Decision!.action,
+      stage1_json: {
+        ...stage1Decision!.routerResult,
+        trap_id: stage1Decision!.trapCheck.trapId,
+        clarification_kind: stage1Decision!.clarification!.kind,
+      },
+      inspector_trace: clarifyTrace,
+      total_latency_ms: Date.now() - turnStartedAt,
+    });
 
     sendEvent({
       type: 'done',
@@ -4357,34 +4413,39 @@ router.post('/conversations/:id/messages', requireAuth, async (req: Authenticate
 
   if (abortController.signal.aborted) {
     req.off('close', handleDisconnect);
-    scheduleBackgroundTask(() =>
-      recordChatbotPipelineLog({
-        user_id: req.appUser!.id,
-        conversation_id: conversation.id,
-        profile_id: conversation.profile_id,
-        isAdminActor: isAdminOwnerTurn,
-        pillar: activePillar,
-        expert_slug: expertSlug,
-        mode_slug: modeSlug,
-        response_length: normalizedResponseLength,
-        user_prompt_preview: promptText,
-        action_taken: 'aborted',
-        stage1_json: stage1Decision
-          ? ({ pillar: activePillar, ...stage1Decision.routerResult } as unknown as Record<string, unknown>)
-          : activePillar === 'companion'
-          ? {
-              pillar: 'companion',
-              companion_slug: presetCompanion?.slug || effectiveCompanionSlug || 'companion',
-              companion_name: presetCompanion?.name || activeCompanionPersona?.name || 'Companion',
-              is_active: presetCompanion ? presetCompanion.is_active !== false : true,
-              admin_preview: Boolean(
-                presetCompanion && presetCompanion.is_active === false && req.appUser?.is_admin
-              ),
-            }
-          : { pillar: activePillar },
-        total_latency_ms: Date.now() - turnStartedAt,
-      })
-    );
+    const preStreamAbortTrace = await buildFallbackTurnTrace({
+      executionMode: 'pre_stream_abort',
+      actionTaken: 'aborted',
+      aborted: true,
+      reason: 'Client disconnected or aborted turn before stream execution began.',
+    });
+    await persistPipelineLogForTurn({
+      user_id: req.appUser!.id,
+      conversation_id: conversation.id,
+      profile_id: conversation.profile_id,
+      isAdminActor: isAdminOwnerTurn,
+      pillar: activePillar,
+      expert_slug: expertSlug,
+      mode_slug: modeSlug,
+      response_length: normalizedResponseLength,
+      user_prompt_preview: promptText,
+      action_taken: 'aborted',
+      inspector_trace: preStreamAbortTrace,
+      stage1_json: stage1Decision
+        ? ({ pillar: activePillar, ...stage1Decision.routerResult } as unknown as Record<string, unknown>)
+        : activePillar === 'companion'
+        ? {
+            pillar: 'companion',
+            companion_slug: presetCompanion?.slug || effectiveCompanionSlug || 'companion',
+            companion_name: presetCompanion?.name || activeCompanionPersona?.name || 'Companion',
+            is_active: presetCompanion ? presetCompanion.is_active !== false : true,
+            admin_preview: Boolean(
+              presetCompanion && presetCompanion.is_active === false && req.appUser?.is_admin
+            ),
+          }
+        : { pillar: activePillar },
+      total_latency_ms: Date.now() - turnStartedAt,
+    });
     if (!res.writableEnded) {
       sendEvent({ type: 'aborted' });
       res.end();
@@ -4463,75 +4524,80 @@ router.post('/conversations/:id/messages', requireAuth, async (req: Authenticate
 
     if (streamResult.aborted && !streamResult.fullText.trim()) {
       const compTele = streamResult.companionTelemetry;
-      const abortedTrace = finalizeInspectorTrace(streamResult.inspectorTrace, {
-        finalResponse: null,
-        creditsCharged: 0,
-        totalLatencyMs: Date.now() - turnStartedAt,
-        actionTaken: 'aborted',
+      const abortedTrace =
+        finalizeInspectorTrace(streamResult.inspectorTrace, {
+          finalResponse: null,
+          creditsCharged: 0,
+          totalLatencyMs: Date.now() - turnStartedAt,
+          actionTaken: 'aborted',
+        }) ||
+        (await buildFallbackTurnTrace({
+          executionMode: 'stream_aborted_empty',
+          actionTaken: 'aborted',
+          aborted: true,
+          reason: 'Turn aborted before any assistant text was produced.',
+        }));
+      await persistPipelineLogForTurn({
+        user_id: req.appUser!.id,
+        conversation_id: conversation.id,
+        profile_id: conversation.profile_id,
+        isAdminActor: isAdminOwnerTurn,
+        pillar: activePillar,
+        expert_slug: expertSlug,
+        mode_slug: modeSlug,
+        response_length: normalizedResponseLength,
+        user_prompt_preview: promptText,
+        action_taken: 'aborted',
+        inspector_trace: abortedTrace,
+        stage1_json: stage1Decision
+          ? ({ pillar: activePillar, ...stage1Decision.routerResult } as unknown as Record<string, unknown>)
+          : compTele
+          ? {
+              pillar: 'companion',
+              execution_mode: compTele.executionMode,
+              companion_slug: compTele.companionSlug,
+              companion_name: compTele.companionName,
+              v2_published_version: compTele.v2PublishedVersion,
+              is_active: compTele.isActive,
+              admin_preview: compTele.adminPreview,
+              verification_mode: compTele.verificationMode,
+              applied_verification_mode: compTele.appliedVerificationMode || 'skipped',
+              astrological_memory_mode: compTele.astrologicalMemoryMode,
+              greeting_mode: compTele.greetingMode,
+              familiarity_mode: compTele.familiarityMode,
+              familiarity_ceiling: compTele.familiarityCeiling,
+              chat_style: compTele.chatStyle,
+            }
+          : { pillar: activePillar },
+        stage2_json: compTele
+          ? {
+              pillar: 'companion',
+              chart_systems_injected: compTele.chartSystemsInjected,
+              chart_char_counts: compTele.chartCharCounts,
+              memory_sources: compTele.memorySources,
+            }
+          : null,
+        stage3_json: compTele
+          ? {
+              pillar: 'companion',
+              model_id: compTele.modelId,
+              resolved_temperature: compTele.temperature,
+              max_output_tokens: compTele.maxOutputTokens,
+              tokens_in: streamResult.tokensIn,
+              tokens_out: streamResult.tokensOut,
+              system_prompt_chars: compTele.systemPromptChars,
+              active_prompt_sections: compTele.activePromptSections,
+              system_prompt_preview: compTele.systemPromptPreview || null,
+              analytical_stages: compTele.analyticalStages,
+              o12_telemetry: streamResult.orchestrationTelemetry || compTele.o12Telemetry || null,
+            }
+          : streamResult.orchestrationTelemetry
+          ? {
+              o12_telemetry: streamResult.orchestrationTelemetry,
+            }
+          : null,
+        total_latency_ms: Date.now() - turnStartedAt,
       });
-      scheduleBackgroundTask(() =>
-        recordChatbotPipelineLog({
-          user_id: req.appUser!.id,
-          conversation_id: conversation.id,
-          profile_id: conversation.profile_id,
-          isAdminActor: isAdminOwnerTurn,
-          pillar: activePillar,
-          expert_slug: expertSlug,
-          mode_slug: modeSlug,
-          response_length: normalizedResponseLength,
-          user_prompt_preview: promptText,
-          action_taken: 'aborted',
-          inspector_trace: abortedTrace,
-          stage1_json: stage1Decision
-            ? ({ pillar: activePillar, ...stage1Decision.routerResult } as unknown as Record<string, unknown>)
-            : compTele
-            ? {
-                pillar: 'companion',
-                execution_mode: compTele.executionMode,
-                companion_slug: compTele.companionSlug,
-                companion_name: compTele.companionName,
-                v2_published_version: compTele.v2PublishedVersion,
-                is_active: compTele.isActive,
-                admin_preview: compTele.adminPreview,
-                verification_mode: compTele.verificationMode,
-                applied_verification_mode: compTele.appliedVerificationMode || 'skipped',
-                astrological_memory_mode: compTele.astrologicalMemoryMode,
-                greeting_mode: compTele.greetingMode,
-                familiarity_mode: compTele.familiarityMode,
-                familiarity_ceiling: compTele.familiarityCeiling,
-                chat_style: compTele.chatStyle,
-              }
-            : { pillar: activePillar },
-          stage2_json: compTele
-            ? {
-                pillar: 'companion',
-                chart_systems_injected: compTele.chartSystemsInjected,
-                chart_char_counts: compTele.chartCharCounts,
-                memory_sources: compTele.memorySources,
-              }
-            : null,
-          stage3_json: compTele
-            ? {
-                pillar: 'companion',
-                model_id: compTele.modelId,
-                resolved_temperature: compTele.temperature,
-                max_output_tokens: compTele.maxOutputTokens,
-                tokens_in: streamResult.tokensIn,
-                tokens_out: streamResult.tokensOut,
-                system_prompt_chars: compTele.systemPromptChars,
-                active_prompt_sections: compTele.activePromptSections,
-                system_prompt_preview: compTele.systemPromptPreview || null,
-                analytical_stages: compTele.analyticalStages,
-                o12_telemetry: streamResult.orchestrationTelemetry || compTele.o12Telemetry || null,
-              }
-            : streamResult.orchestrationTelemetry
-            ? {
-                o12_telemetry: streamResult.orchestrationTelemetry,
-              }
-            : null,
-          total_latency_ms: Date.now() - turnStartedAt,
-        })
-      );
       if (!res.writableEnded) {
         sendEvent({ type: 'aborted' });
         res.end();
@@ -4542,6 +4608,29 @@ router.post('/conversations/:id/messages', requireAuth, async (req: Authenticate
     const rawFinalText = streamResult.fullText.trim();
 
     if (!rawFinalText) {
+      const emptyTrace = await buildFallbackTurnTrace({
+        executionMode: 'empty_upstream_response',
+        actionTaken: 'error',
+        reason: 'Upstream consultation stream completed with empty output.',
+      });
+      await persistPipelineLogForTurn({
+        user_id: req.appUser!.id,
+        conversation_id: conversation.id,
+        profile_id: conversation.profile_id,
+        isAdminActor: isAdminOwnerTurn,
+        pillar: activePillar,
+        expert_slug: expertSlug,
+        mode_slug: modeSlug,
+        response_length: normalizedResponseLength,
+        user_prompt_preview: promptText,
+        action_taken: 'error',
+        stage1_json: stage1Decision
+          ? ({ pillar: activePillar, ...stage1Decision.routerResult } as unknown as Record<string, unknown>)
+          : { pillar: activePillar },
+        inspector_trace: emptyTrace,
+        total_latency_ms: Date.now() - turnStartedAt,
+        error_message: 'No response generated from OpenRouter.',
+      });
       sendEvent({ type: 'error', error: 'No response generated from OpenRouter.' });
       res.end();
       return;
@@ -4979,7 +5068,168 @@ router.post('/conversations/:id/messages', requireAuth, async (req: Authenticate
       });
     }
 
-    // Unlock client composer & action bar the instant prose + DB persistence complete
+    const firstDoneLatencyMs = Date.now() - turnStartedAt;
+    const assistantMsgId =
+      assistantMessage && typeof assistantMessage.id === 'string'
+        ? assistantMessage.id
+        : null;
+
+    const compTele = streamResult.companionTelemetry;
+    const isCompanionTurn = activePillar === 'companion';
+    const buildPipelineLogPayload = (opts: {
+      followupsCount: number;
+      deeperAnalysisCount: number;
+      totalLatencyMs: number;
+      inspectorTrace: ConsultationInspectorTrace | null;
+    }): Parameters<typeof recordChatbotPipelineLog>[0] => ({
+      user_id: req.appUser!.id,
+      conversation_id: conversation.id,
+      profile_id: conversation.profile_id,
+      message_id: assistantMsgId,
+      isAdminActor: isAdminOwnerTurn,
+      pillar: activePillar,
+      expert_slug: expertSlug,
+      mode_slug: modeSlug,
+      response_length: normalizedResponseLength,
+      user_prompt_preview: promptText,
+      action_taken: streamResult.aborted ? 'aborted' : 'proceed',
+      stage1_json:
+        isCompanionTurn && compTele
+          ? {
+              pillar: 'companion',
+              execution_mode: compTele.executionMode,
+              companion_slug: compTele.companionSlug,
+              companion_name: compTele.companionName,
+              v2_published_version: compTele.v2PublishedVersion,
+              is_active: compTele.isActive,
+              admin_preview: compTele.adminPreview,
+              verification_mode: compTele.verificationMode,
+              applied_verification_mode: compTele.appliedVerificationMode || 'skipped',
+              astrological_memory_mode: compTele.astrologicalMemoryMode,
+              greeting_mode: compTele.greetingMode,
+              familiarity_mode: compTele.familiarityMode,
+              familiarity_ceiling: compTele.familiarityCeiling,
+              chat_style: compTele.chatStyle,
+            }
+          : stage1Decision
+          ? {
+              pillar: activePillar,
+              ...stage1Decision.routerResult,
+              trap_id: stage1Decision.trapCheck.trapId,
+              bypass_clarification: Boolean(bypassClarification),
+              is_curated_starter: Boolean(curatedStarter),
+            }
+          : { pillar: activePillar },
+      stage2_json:
+        isCompanionTurn && compTele
+          ? {
+              pillar: 'companion',
+              chart_systems_injected: compTele.chartSystemsInjected,
+              chart_char_counts: compTele.chartCharCounts,
+              memory_sources: compTele.memorySources,
+            }
+          : streamResult.stage2Pkg
+          ? {
+              playbook_id: streamResult.stage2Pkg.playbookId,
+              domain: streamResult.stage2Pkg.domain,
+              intent: streamResult.stage2Pkg.intent,
+              ...streamResult.stage2Pkg.metrics,
+            }
+          : null,
+      stage3_json:
+        isCompanionTurn && compTele
+          ? {
+              pillar: 'companion',
+              model_id: compTele.modelId,
+              resolved_temperature: compTele.temperature,
+              max_output_tokens: compTele.maxOutputTokens,
+              tokens_in: streamResult.tokensIn,
+              tokens_out: streamResult.tokensOut,
+              credits_charged: chargeTarget,
+              system_prompt_chars: compTele.systemPromptChars,
+              active_prompt_sections: compTele.activePromptSections,
+              system_prompt_preview: compTele.systemPromptPreview || null,
+              leak_intercepted: wasLeakIntercepted,
+              first_done_latency_ms: firstDoneLatencyMs,
+              analytical_stages: compTele.analyticalStages,
+              entity_citations_count: streamResult.entityCitations?.length || 0,
+              o12_telemetry: streamResult.orchestrationTelemetry || compTele.o12Telemetry || null,
+            }
+          : {
+              tokens_in: streamResult.tokensIn,
+              tokens_out: streamResult.tokensOut,
+              credits_charged: chargeTarget,
+              has_tech_breakdown: Boolean(streamResult.techBreakdown),
+              tech_breakdown_chars: streamResult.techBreakdown?.length || 0,
+              leak_intercepted: wasLeakIntercepted,
+              first_done_latency_ms: firstDoneLatencyMs,
+              entity_citations_count: streamResult.entityCitations?.length || 0,
+              o12_telemetry: streamResult.orchestrationTelemetry || null,
+              ...(streamResult.vedicMeta || {}),
+            },
+      stage4_json:
+        isCompanionTurn && compTele
+          ? {
+              pillar: 'companion',
+              followups_count: opts.followupsCount,
+              deeper_analysis_count: opts.deeperAnalysisCount,
+              post_turn_bond_update: !streamResult.aborted && !wasLeakIntercepted,
+              post_turn_profile_memory_update:
+                !streamResult.aborted &&
+                !wasLeakIntercepted &&
+                conversation.use_full_profile_memory !== false,
+              retention_schema: 'v2_companion_extensible',
+            }
+          : {
+              followups_count: opts.followupsCount,
+              deeper_analysis_count: opts.deeperAnalysisCount,
+              decoupled_stage4: useStage4AlignedSuggestions,
+            },
+      inspector_trace: opts.inspectorTrace,
+      total_latency_ms: opts.totalLatencyMs,
+    });
+
+    // Persist Admin Consultation Inspector trace synchronously BEFORE emitting SSE 'done'
+    // so clicking "Inspect" right after the reply completes never races with async DB writes.
+    if (isAdminOwnerTurn) {
+      const actionTakenLabel = wasLeakIntercepted
+        ? 'leak_intercepted'
+        : streamResult.aborted
+        ? 'aborted'
+        : 'proceed';
+      const finalizedInspectorTrace =
+        finalizeInspectorTrace(streamResult.inspectorTrace, {
+          messageId: assistantMsgId,
+          finalResponse: finalAssistantText,
+          creditsCharged: chargeTarget,
+          firstDoneLatencyMs,
+          totalLatencyMs: firstDoneLatencyMs,
+          actionTaken: actionTakenLabel,
+        }) ||
+        (await buildFallbackTurnTrace({
+          messageId: assistantMsgId,
+          executionMode: `${activePillar}_fallback_trace`,
+          actionTaken: actionTakenLabel,
+          finalResponse: finalAssistantText,
+          creditsCharged: chargeTarget,
+          firstDoneLatencyMs,
+          totalLatencyMs: firstDoneLatencyMs,
+          aborted: streamResult.aborted,
+          leakIntercepted: wasLeakIntercepted,
+          reason: 'Fallback trace built in chat route because upstream runtime trace was unavailable.',
+        }));
+
+      await recordChatbotPipelineLog(
+        buildPipelineLogPayload({
+          followupsCount: initialStructuredSuggestions.followups.length,
+          deeperAnalysisCount: initialStructuredSuggestions.deeper_analysis.length,
+          totalLatencyMs: firstDoneLatencyMs,
+          inspectorTrace: finalizedInspectorTrace,
+        })
+      );
+    }
+
+    // Unlock client composer & action bar the instant prose + DB persistence (+ admin trace) complete
     sendEvent({
       type: 'done',
       assistantMessage,
@@ -4999,12 +5249,6 @@ router.post('/conversations/:id/messages', requireAuth, async (req: Authenticate
       creditsCharged: chargeTarget,
       aborted: streamResult.aborted,
     });
-
-    const firstDoneLatencyMs = Date.now() - turnStartedAt;
-    const assistantMsgId =
-      assistantMessage && typeof assistantMessage.id === 'string'
-        ? assistantMessage.id
-        : null;
 
     let finalStructuredSuggestions = initialStructuredSuggestions;
 
@@ -5084,131 +5328,19 @@ router.post('/conversations/:id/messages', requireAuth, async (req: Authenticate
       }
     }
 
-    const totalTurnLatencyMs = Date.now() - turnStartedAt;
-    const finalizedInspectorTrace = finalizeInspectorTrace(streamResult.inspectorTrace, {
-      messageId: assistantMsgId,
-      finalResponse: finalAssistantText,
-      creditsCharged: chargeTarget,
-      firstDoneLatencyMs,
-      totalLatencyMs: totalTurnLatencyMs,
-      actionTaken: wasLeakIntercepted
-        ? 'leak_intercepted'
-        : streamResult.aborted
-        ? 'aborted'
-        : 'proceed',
-    });
-
-    const compTele = streamResult.companionTelemetry;
-    const isCompanionTurn = activePillar === 'companion';
-    scheduleBackgroundTask(() =>
-      recordChatbotPipelineLog({
-        user_id: req.appUser!.id,
-        conversation_id: conversation.id,
-        profile_id: conversation.profile_id,
-        message_id: assistantMsgId,
-        isAdminActor: isAdminOwnerTurn,
-        pillar: activePillar,
-        expert_slug: expertSlug,
-        mode_slug: modeSlug,
-        response_length: normalizedResponseLength,
-        user_prompt_preview: promptText,
-        action_taken: streamResult.aborted ? 'aborted' : 'proceed',
-        stage1_json:
-          isCompanionTurn && compTele
-            ? {
-                pillar: 'companion',
-                execution_mode: compTele.executionMode,
-                companion_slug: compTele.companionSlug,
-                companion_name: compTele.companionName,
-                v2_published_version: compTele.v2PublishedVersion,
-                is_active: compTele.isActive,
-                admin_preview: compTele.adminPreview,
-                verification_mode: compTele.verificationMode,
-                applied_verification_mode: compTele.appliedVerificationMode || 'skipped',
-                astrological_memory_mode: compTele.astrologicalMemoryMode,
-                greeting_mode: compTele.greetingMode,
-                familiarity_mode: compTele.familiarityMode,
-                familiarity_ceiling: compTele.familiarityCeiling,
-                chat_style: compTele.chatStyle,
-              }
-            : stage1Decision
-            ? {
-                pillar: activePillar,
-                ...stage1Decision.routerResult,
-                trap_id: stage1Decision.trapCheck.trapId,
-                bypass_clarification: Boolean(bypassClarification),
-                is_curated_starter: Boolean(curatedStarter),
-              }
-            : { pillar: activePillar },
-        stage2_json:
-          isCompanionTurn && compTele
-            ? {
-                pillar: 'companion',
-                chart_systems_injected: compTele.chartSystemsInjected,
-                chart_char_counts: compTele.chartCharCounts,
-                memory_sources: compTele.memorySources,
-              }
-            : streamResult.stage2Pkg
-            ? {
-                playbook_id: streamResult.stage2Pkg.playbookId,
-                domain: streamResult.stage2Pkg.domain,
-                intent: streamResult.stage2Pkg.intent,
-                ...streamResult.stage2Pkg.metrics,
-              }
-            : null,
-        stage3_json:
-          isCompanionTurn && compTele
-            ? {
-                pillar: 'companion',
-                model_id: compTele.modelId,
-                resolved_temperature: compTele.temperature,
-                max_output_tokens: compTele.maxOutputTokens,
-                tokens_in: streamResult.tokensIn,
-                tokens_out: streamResult.tokensOut,
-                credits_charged: chargeTarget,
-                system_prompt_chars: compTele.systemPromptChars,
-                active_prompt_sections: compTele.activePromptSections,
-                system_prompt_preview: compTele.systemPromptPreview || null,
-                leak_intercepted: wasLeakIntercepted,
-                first_done_latency_ms: firstDoneLatencyMs,
-                analytical_stages: compTele.analyticalStages,
-                entity_citations_count: streamResult.entityCitations?.length || 0,
-                o12_telemetry: streamResult.orchestrationTelemetry || compTele.o12Telemetry || null,
-              }
-            : {
-                tokens_in: streamResult.tokensIn,
-                tokens_out: streamResult.tokensOut,
-                credits_charged: chargeTarget,
-                has_tech_breakdown: Boolean(streamResult.techBreakdown),
-                tech_breakdown_chars: streamResult.techBreakdown?.length || 0,
-                leak_intercepted: wasLeakIntercepted,
-                first_done_latency_ms: firstDoneLatencyMs,
-                entity_citations_count: streamResult.entityCitations?.length || 0,
-                o12_telemetry: streamResult.orchestrationTelemetry || null,
-                ...(streamResult.vedicMeta || {}),
-              },
-        stage4_json:
-          isCompanionTurn && compTele
-            ? {
-                pillar: 'companion',
-                followups_count: finalStructuredSuggestions.followups.length,
-                deeper_analysis_count: finalStructuredSuggestions.deeper_analysis.length,
-                post_turn_bond_update: !streamResult.aborted && !wasLeakIntercepted,
-                post_turn_profile_memory_update:
-                  !streamResult.aborted &&
-                  !wasLeakIntercepted &&
-                  conversation.use_full_profile_memory !== false,
-                retention_schema: 'v2_companion_extensible',
-              }
-            : {
-                followups_count: finalStructuredSuggestions.followups.length,
-                deeper_analysis_count: finalStructuredSuggestions.deeper_analysis.length,
-                decoupled_stage4: useStage4AlignedSuggestions,
-              },
-        inspector_trace: finalizedInspectorTrace,
-        total_latency_ms: totalTurnLatencyMs,
-      })
-    );
+    if (!isAdminOwnerTurn) {
+      const totalTurnLatencyMs = Date.now() - turnStartedAt;
+      scheduleBackgroundTask(() =>
+        recordChatbotPipelineLog(
+          buildPipelineLogPayload({
+            followupsCount: finalStructuredSuggestions.followups.length,
+            deeperAnalysisCount: finalStructuredSuggestions.deeper_analysis.length,
+            totalLatencyMs: totalTurnLatencyMs,
+            inspectorTrace: null,
+          })
+        )
+      );
+    }
 
     if (!res.writableEnded) {
       res.end();
@@ -5297,35 +5429,40 @@ router.post('/conversations/:id/messages', requireAuth, async (req: Authenticate
 
     const sanitized = sanitizeErr(err, rawMessage);
 
-    scheduleBackgroundTask(() =>
-      recordChatbotPipelineLog({
-        user_id: req.appUser!.id,
-        conversation_id: conversation.id,
-        profile_id: conversation.profile_id,
-        isAdminActor: isAdminOwnerTurn,
-        pillar: activePillar,
-        expert_slug: expertSlug,
-        mode_slug: modeSlug,
-        response_length: normalizedResponseLength,
-        user_prompt_preview: promptText,
-        action_taken: 'error',
-        stage1_json: stage1Decision
-          ? ({ pillar: activePillar, ...stage1Decision.routerResult } as unknown as Record<string, unknown>)
-          : activePillar === 'companion'
-          ? {
-              pillar: 'companion',
-              companion_slug: presetCompanion?.slug || effectiveCompanionSlug || 'companion',
-              companion_name: presetCompanion?.name || activeCompanionPersona?.name || 'Companion',
-              is_active: presetCompanion ? presetCompanion.is_active !== false : true,
-              admin_preview: Boolean(
-                presetCompanion && presetCompanion.is_active === false && req.appUser?.is_admin
-              ),
-            }
-          : { pillar: activePillar },
-        total_latency_ms: Date.now() - turnStartedAt,
-        error_message: loggedErrorDetail,
-      })
-    );
+    const errorTrace = await buildFallbackTurnTrace({
+      executionMode: 'turn_exception',
+      actionTaken: 'error',
+      reason: `Turn terminated with exception (${sanitized.code}): ${loggedErrorDetail.slice(0, 240)}`,
+    });
+
+    await persistPipelineLogForTurn({
+      user_id: req.appUser!.id,
+      conversation_id: conversation.id,
+      profile_id: conversation.profile_id,
+      isAdminActor: isAdminOwnerTurn,
+      pillar: activePillar,
+      expert_slug: expertSlug,
+      mode_slug: modeSlug,
+      response_length: normalizedResponseLength,
+      user_prompt_preview: promptText,
+      action_taken: 'error',
+      stage1_json: stage1Decision
+        ? ({ pillar: activePillar, ...stage1Decision.routerResult } as unknown as Record<string, unknown>)
+        : activePillar === 'companion'
+        ? {
+            pillar: 'companion',
+            companion_slug: presetCompanion?.slug || effectiveCompanionSlug || 'companion',
+            companion_name: presetCompanion?.name || activeCompanionPersona?.name || 'Companion',
+            is_active: presetCompanion ? presetCompanion.is_active !== false : true,
+            admin_preview: Boolean(
+              presetCompanion && presetCompanion.is_active === false && req.appUser?.is_admin
+            ),
+          }
+        : { pillar: activePillar },
+      inspector_trace: errorTrace,
+      total_latency_ms: Date.now() - turnStartedAt,
+      error_message: loggedErrorDetail,
+    });
     sendEvent({
       type: 'error',
       error: sanitized.message,

@@ -50,6 +50,8 @@ export interface InspectorProfilePiiContext {
   birthCity?: string | null;
   birthState?: string | null;
   birthCountry?: string | null;
+  latitude?: number | string | null;
+  longitude?: number | string | null;
   currentCity?: string | null;
   currentState?: string | null;
   currentCountry?: string | null;
@@ -600,11 +602,33 @@ function redactPiiString(
       }
     );
 
-  // Geographic coordinates if labeled
-  const coordRe = /\b(lat(?:itude)?|lon(?:gitude)?)\s*[:=]\s*-?\d{1,3}\.\d{2,}\b/gi;
-  if (coordRe.test(text)) {
+  // Geographic coordinates across labeled, paired, JSON, and degree/cardinal formats
+  const labeledCoordRe =
+    /\b(lat(?:itude)?|lon(?:gitude)?|lng)(?:\s*\/\s*(?:lat(?:itude)?|lon(?:gitude)?|lng))?\s*[:=]\s*-?\d{1,3}(?:\.\d+)?(?:\s*°?\s*[NSEW])?(?:\s*[,;/]\s*-?\d{1,3}(?:\.\d+)?(?:\s*°?\s*[NSEW])?)?/gi;
+  if (labeledCoordRe.test(text)) {
     redactedSet.add('coordinates');
-    text = text.replace(coordRe, '$1=[REDACTED_COORD]');
+    text = text.replace(labeledCoordRe, '$1=[REDACTED_COORD]');
+  }
+
+  const jsonCoordRe =
+    /("(?:lat(?:itude)?|lon(?:gitude)?|lng)"\s*:\s*)(-?\d{1,3}(?:\.\d+)?)/gi;
+  if (jsonCoordRe.test(text)) {
+    redactedSet.add('coordinates');
+    text = text.replace(jsonCoordRe, '$1"[REDACTED_COORD]"');
+  }
+
+  const degreeCoordPairRe =
+    /\b\d{1,3}(?:\.\d+)?\s*°\s*[NS]\s*[,;/\s]+\d{1,3}(?:\.\d+)?\s*°\s*[EW]\b/gi;
+  if (degreeCoordPairRe.test(text)) {
+    redactedSet.add('coordinates');
+    text = text.replace(degreeCoordPairRe, '[REDACTED_COORD_PAIR]');
+  }
+
+  const parenCoordPairRe =
+    /\(\s*-?(?:[0-8]?\d\.\d{3,}|90\.0{3,})\s*,\s*-?(?:1[0-7]\d\.\d{3,}|180\.0{3,}|\d{1,2}\.\d{3,})\s*\)/g;
+  if (parenCoordPairRe.test(text)) {
+    redactedSet.add('coordinates');
+    text = text.replace(parenCoordPairRe, '([REDACTED_COORD], [REDACTED_COORD])');
   }
 
   // IPv4 / IPv6 addresses
@@ -722,28 +746,56 @@ function redactPiiString(
     }
   }
 
+  // 7. Exact known birth coordinates from profile context (including 2-6 decimal representations)
+  const rawCoords = [pii.latitude, pii.longitude]
+    .map((v) => (v === null || v === undefined ? NaN : Number(v)))
+    .filter((n) => Number.isFinite(n));
+  const coordVariants = new Set<string>();
+  for (const num of rawCoords) {
+    const rawStr = String(num);
+    if (rawStr.includes('.')) coordVariants.add(rawStr);
+    for (const dp of [2, 3, 4, 5, 6]) {
+      coordVariants.add(num.toFixed(dp));
+    }
+  }
+  for (const cv of Array.from(coordVariants).sort((a, b) => b.length - a.length)) {
+    if (!cv.includes('.') || cv.length < 4) continue;
+    const cvRe = new RegExp(`(?<![\\d.])${escapeRegExp(cv)}(?![\\d])`, 'g');
+    if (cvRe.test(text)) {
+      redactedSet.add('coordinates');
+      text = text.replace(cvRe, '[REDACTED_COORD]');
+    }
+  }
+
   return text;
 }
+
+const COORD_FIELD_KEY_RE = /^(?:lat|latitude|lon|lng|longitude)$/i;
 
 function deepTransformStrings(
   value: unknown,
   transform: (s: string) => string,
-  keyName?: string
+  keyName?: string,
+  onCoordFieldRedacted?: () => void
 ): unknown {
   if (value === null || value === undefined) return value;
+  if (onCoordFieldRedacted && keyName && COORD_FIELD_KEY_RE.test(keyName)) {
+    onCoordFieldRedacted();
+    return '[REDACTED_COORD]';
+  }
   if (typeof value === 'string') {
     if (keyName === 'profilePiiContext') return '[REDACTED]';
     return transform(value);
   }
   if (typeof value === 'number' || typeof value === 'boolean') return value;
   if (Array.isArray(value)) {
-    return value.map((item) => deepTransformStrings(item, transform));
+    return value.map((item) => deepTransformStrings(item, transform, undefined, onCoordFieldRedacted));
   }
   if (typeof value === 'object') {
     const out: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
       if (k === 'profilePiiContext') continue;
-      out[k] = deepTransformStrings(v, transform, k);
+      out[k] = deepTransformStrings(v, transform, k, onCoordFieldRedacted);
     }
     return out;
   }
@@ -771,7 +823,11 @@ export function prepareInspectorTraceForExport(
   const redactedSet = new Set<string>();
   const scrubbed = deepTransformStrings(
     trace,
-    (s) => redactPiiString(s, pii, redactedSet)
+    (s) => redactPiiString(s, pii, redactedSet),
+    undefined,
+    () => {
+      redactedSet.add('coordinates');
+    }
   ) as ConsultationInspectorTrace;
 
   if (scrubbed.overview) {
@@ -832,7 +888,11 @@ export function formatInspectorTraceAsMarkdown(
     lines.push(`- **Redacted Categories**: ${t.privacyMetadata.redactedCategories.join(', ')}`);
   }
   if (t.unavailableReasons.length > 0) {
-    lines.push(`- **Unavailable / Missing Trace Notes**: ${t.unavailableReasons.join(' ; ')}`);
+    const noteLabel =
+      t.traceCompleteness === 'unavailable'
+        ? 'Unavailable / Missing Trace Notes'
+        : 'Execution & Completeness Notes';
+    lines.push(`- **${noteLabel}**: ${t.unavailableReasons.join(' ; ')}`);
   }
   if (t.truncatedFields.length > 0) {
     lines.push(

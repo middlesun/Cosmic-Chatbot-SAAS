@@ -130,12 +130,13 @@ export function capTelemetryPreview(
 function sanitizeJsonValue(
   val: unknown,
   depth = 0,
-  options?: { maxStringChars?: number; maxArrayItems?: number }
+  options?: { maxStringChars?: number; maxArrayItems?: number; maxDepth?: number }
 ): unknown {
   const maxStringChars = options?.maxStringChars ?? MAX_NON_ADMIN_STRING_CHARS;
   const maxArrayItems = options?.maxArrayItems ?? 60;
+  const maxDepth = options?.maxDepth ?? 8;
   if (val === null || val === undefined) return val;
-  if (depth > 8) return '[truncated_depth]';
+  if (depth > maxDepth) return '[truncated_depth]';
   if (typeof val === 'string') {
     const redacted = redactTelemetrySecrets(val);
     if (redacted.length > maxStringChars + 120) {
@@ -167,7 +168,12 @@ function sanitizeJsonValue(
 
 function sanitizeStageJson(
   obj: Record<string, unknown> | null | undefined,
-  options?: { maxStringChars?: number; maxArrayItems?: number; stripSensitivePromptPreview?: boolean }
+  options?: {
+    maxStringChars?: number;
+    maxArrayItems?: number;
+    maxDepth?: number;
+    stripSensitivePromptPreview?: boolean;
+  }
 ): Record<string, unknown> | null {
   if (!obj || typeof obj !== 'object') return null;
   const cloned: Record<string, unknown> = { ...obj };
@@ -297,11 +303,13 @@ export async function recordChatbotPipelineLog(
     const nonAdminOpts = {
       maxStringChars: MAX_NON_ADMIN_STRING_CHARS,
       maxArrayItems: 40,
+      maxDepth: 8,
       stripSensitivePromptPreview: true,
     };
     const adminOpts = {
       maxStringChars: MAX_INSPECTOR_STRING_CHARS,
       maxArrayItems: 200,
+      maxDepth: 14,
       stripSensitivePromptPreview: false,
     };
 
@@ -409,7 +417,12 @@ export async function recordChatbotPipelineLog(
       lastWriteError = `${insertRes.error.code ? `[${insertRes.error.code}] ` : ''}${insertRes.error.message || 'Insert failed'}`;
       if (insertRes.error.code !== '42P01') {
         logger.warn('[pipelineLogger] Supabase insert warning', {
+          code: insertRes.error.code || null,
           message: insertRes.error.message,
+          pillar: entry.pillar,
+          expert_slug: entry.expert_slug,
+          conversation_id: entry.conversation_id,
+          message_id: input.message_id || null,
         });
       }
     } else {
@@ -418,6 +431,13 @@ export async function recordChatbotPipelineLog(
     }
   } catch (err) {
     lastWriteError = err instanceof Error ? err.message : 'Unexpected telemetry write failure';
+    logger.warn('[pipelineLogger] Unexpected exception recording pipeline log', {
+      error: lastWriteError,
+      pillar: input.pillar ?? null,
+      expert_slug: input.expert_slug ?? null,
+      conversation_id: input.conversation_id ?? null,
+      message_id: input.message_id ?? null,
+    });
   }
 }
 
@@ -679,6 +699,29 @@ export async function getConsultationInspectorLog(params: {
             storage: 'supabase',
           };
         }
+      }
+
+      // Direct JSONB containment fallback when a conversation has more than 80 logged turns
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const { data: containedRows, error: containsError } = await (supabaseAdmin as any)
+        .from('chatbot_pipeline_logs')
+        .select(
+          'id, created_at, user_id, conversation_id, profile_id, expert_slug, mode_slug, response_length, user_prompt_preview, action_taken, stage1_json, stage2_json, stage3_json, stage4_json, total_latency_ms, error_message'
+        )
+        .eq('conversation_id', conversationId)
+        .eq('user_id', adminUserId)
+        .contains('stage4_json', { message_id: messageId })
+        .order('created_at', { ascending: false })
+        .limit(1);
+
+      if (!containsError && Array.isArray(containedRows) && containedRows.length > 0) {
+        const matched = containedRows[0] as ChatbotPipelineLogEntry;
+        const trace = matched.stage4_json?.inspector_trace as ConsultationInspectorTrace | undefined;
+        return {
+          trace: trace && trace.schemaVersion === 'cc_inspector.1.0' ? trace : null,
+          logEntry: matched,
+          storage: 'supabase',
+        };
       }
     } catch {
       // Fall through cleanly to in-memory ring buffer
