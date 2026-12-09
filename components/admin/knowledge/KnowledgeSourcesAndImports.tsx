@@ -42,6 +42,27 @@ function formatDurationShort(sec?: number | null): string {
   return `${m}:${String(s).padStart(2, '0')}`;
 }
 
+function formatRunDateTime(iso?: string | null): string {
+  if (!iso) return 'Never run';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return 'Never run';
+  return d.toLocaleString(undefined, {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  });
+}
+
+function isJobActivelyRunning(job: any): boolean {
+  if (!job) return false;
+  if (job.isWorkerActive) return true;
+  if (job.status !== 'running' && job.status !== 'pending') return false;
+  const updatedMs = Date.parse(String(job.updated_at || ''));
+  return Number.isFinite(updatedMs) && Date.now() - updatedMs < 30_000;
+}
+
 export const KnowledgeSourcesAndImports: React.FC<KnowledgeSourcesAndImportsProps> = ({
   getAccessToken,
   onNavigateTab,
@@ -441,8 +462,45 @@ export const KnowledgeSourcesAndImports: React.FC<KnowledgeSourcesAndImportsProp
 
   // Status-only polling for active server-side job (NEVER controls server execution)
   const activeJob = useMemo(
-    () => jobs.find((j) => j.id === activeJobId) || jobs[0] || null,
+    () =>
+      jobs.find((j) => j.id === activeJobId) ||
+      jobs.find((j) => isJobActivelyRunning(j)) ||
+      jobs.find((j) => j.status === 'running' || j.status === 'pending') ||
+      jobs[0] ||
+      null,
     [jobs, activeJobId]
+  );
+
+  const sourceTitleById = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const s of sources) {
+      map.set(String(s.id), String(s.title || s.youtube_source_id || s.normalized_url || 'Source'));
+    }
+    return map;
+  }, [sources]);
+
+  const resolveJobSourceLabel = useCallback(
+    (job: any): string => {
+      if (!job) return 'Import Job';
+      if (job.source_id && sourceTitleById.has(String(job.source_id))) {
+        return sourceTitleById.get(String(job.source_id))!;
+      }
+      const cursorSourceIds = Array.isArray(job.cursor_json?.sourceIds)
+        ? (job.cursor_json.sourceIds as string[])
+        : [];
+      if (cursorSourceIds.length === 1 && sourceTitleById.has(String(cursorSourceIds[0]))) {
+        return sourceTitleById.get(String(cursorSourceIds[0]))!;
+      }
+      if (cursorSourceIds.length > 1) {
+        return `${cursorSourceIds.length} Sources`;
+      }
+      const urls = Array.isArray(job.input_urls_json) ? job.input_urls_json : [];
+      if (urls[0]) {
+        return String(urls[0]).replace(/^https?:\/\/(www\.)?youtube\.com\//i, '').slice(0, 32);
+      }
+      return 'Import Job';
+    },
+    [sourceTitleById]
   );
 
   const pollActiveJobStatus = useCallback(async (jobId: string) => {
@@ -568,6 +626,7 @@ export const KnowledgeSourcesAndImports: React.FC<KnowledgeSourcesAndImportsProp
           defaultTradition: editingSource.default_tradition,
           defaultLibrarySlug: editingSource.default_library_slug || null,
           editorialNotes: editingSource.editorial_notes || '',
+          isEnabled: editingSource.is_enabled !== false,
         }),
       });
       if (!res.ok) {
@@ -1208,11 +1267,27 @@ export const KnowledgeSourcesAndImports: React.FC<KnowledgeSourcesAndImportsProp
                 <h4 className="text-base font-bold text-[#F4EFE6]">{jobTelemetry.stageLabel}</h4>
               </div>
 
-              <div className="text-[11px] text-white/55 font-mono">
-                Job: {activeJob.id} • Status:{' '}
-                <span className="uppercase font-semibold text-[#B8965A]">{activeJob.status}</span>
+              <div className="text-[11px] text-white/60 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                <span className="font-semibold text-[#F4EFE6]/85">
+                  {resolveJobSourceLabel(activeJob)}
+                </span>
+                <span>•</span>
+                <span className="font-mono">
+                  Status:{' '}
+                  <span className="uppercase font-semibold text-[#B8965A]">
+                    {activeJob.status === 'running' && !isJobActivelyRunning(activeJob)
+                      ? 'STOPPED'
+                      : activeJob.status}
+                  </span>
+                </span>
+                {activeJob.updated_at && (
+                  <>
+                    <span>•</span>
+                    <span>Updated {formatRunDateTime(activeJob.updated_at)}</span>
+                  </>
+                )}
                 {jobTelemetry.isActivelyRunning && !activeJob.isWorkerActive && (
-                  <span className="ml-2 text-[#E5989B]">(Worker idle — click Resume to continue)</span>
+                  <span className="text-[#E5989B]">(Worker idle — click Resume to continue)</span>
                 )}
               </div>
             </div>
@@ -1363,20 +1438,36 @@ export const KnowledgeSourcesAndImports: React.FC<KnowledgeSourcesAndImportsProp
           {jobs.length > 1 && (
             <div className="pt-3 border-t border-white/10 flex flex-wrap items-center gap-2 text-[11px]">
               <span className="text-white/50 font-semibold mr-1">Recent Jobs:</span>
-              {jobs.slice(0, 6).map((j) => (
-                <button
-                  key={j.id}
-                  type="button"
-                  onClick={() => setActiveJobId(j.id)}
-                  className={`px-2.5 py-1 rounded-lg border transition-colors ${
-                    j.id === activeJob.id
-                      ? 'bg-[#B8965A] text-[#1F2229] border-[#B8965A] font-bold'
-                      : 'bg-white/5 text-white/75 border-white/10 hover:bg-white/10'
-                  }`}
-                >
-                  {j.status.toUpperCase()} • {j.counters_json?.newlyAdded || 0} new
-                </button>
-              ))}
+              {jobs.slice(0, 6).map((j) => {
+                const live = isJobActivelyRunning(j);
+                const statusLabel =
+                  j.status === 'completed'
+                    ? 'Completed'
+                    : j.status === 'paused'
+                    ? 'Paused'
+                    : j.status === 'failed'
+                    ? 'Failed'
+                    : live
+                    ? 'Running'
+                    : 'Stopped';
+                const sourceName = resolveJobSourceLabel(j);
+                const shortName =
+                  sourceName.length > 22 ? `${sourceName.slice(0, 20)}…` : sourceName;
+                return (
+                  <button
+                    key={j.id}
+                    type="button"
+                    onClick={() => setActiveJobId(j.id)}
+                    className={`px-2.5 py-1 rounded-lg border transition-colors cursor-pointer ${
+                      j.id === activeJob.id
+                        ? 'bg-[#B8965A] text-[#1F2229] border-[#B8965A] font-bold'
+                        : 'bg-white/5 text-white/75 border-white/10 hover:bg-white/10'
+                    }`}
+                  >
+                    {statusLabel} · {shortName} · {j.counters_json?.newlyAdded || 0} new
+                  </button>
+                );
+              })}
             </div>
           )}
         </div>
@@ -1400,11 +1491,11 @@ export const KnowledgeSourcesAndImports: React.FC<KnowledgeSourcesAndImportsProp
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="border-b border-[#3D3830]/10 bg-[#FAF7F2] text-[11px] font-bold text-[#8B8275] uppercase tracking-wider">
-                <th className="py-3 px-6">Source Type / Title</th>
-                <th className="py-3 px-4">Tradition</th>
-                <th className="py-3 px-4">Default Library</th>
-                <th className="py-3 px-4">Last Imported</th>
-                <th className="py-3 px-4">Status</th>
+                <th className="py-3 px-6">Channel / Playlist</th>
+                <th className="py-3 px-4">Tradition &amp; Library</th>
+                <th className="py-3 px-4">Videos Imported</th>
+                <th className="py-3 px-4">Last Ran</th>
+                <th className="py-3 px-4">Import Status</th>
                 <th className="py-3 px-6 text-right">Actions</th>
               </tr>
             </thead>
@@ -1422,112 +1513,240 @@ export const KnowledgeSourcesAndImports: React.FC<KnowledgeSourcesAndImportsProp
                   </td>
                 </tr>
               ) : (
-                sources.map((s) => (
-                  <tr key={s.id} className="hover:bg-[#F5EFE6]/50 transition-colors">
-                    <td className="py-4 px-6">
-                      <div className="font-bold text-[#3D3830]">{s.title || s.youtube_source_id}</div>
-                      <a
-                        href={s.normalized_url}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="text-[11px] text-[#8B8275] hover:underline truncate block max-w-xs"
-                      >
-                        {s.normalized_url}
-                      </a>
-                    </td>
-                    <td className="py-4 px-4 font-medium uppercase text-[11px]">{s.default_tradition}</td>
-                    <td className="py-4 px-4 text-[#5C5449] font-mono text-[11px]">{s.default_library_slug || '—'}</td>
-                    <td className="py-4 px-4 text-[#8B8275]">
-                      {s.last_imported_at ? new Date(s.last_imported_at).toLocaleDateString() : 'Never'}
-                    </td>
-                    <td className="py-4 px-4">
-                      <span
-                        className={`inline-flex items-center px-2.5 py-1 rounded-full text-[10px] font-bold ${
-                          s.is_enabled ? 'bg-[#2D6A4F]/10 text-[#2D6A4F]' : 'bg-[#8B8275]/10 text-[#8B8275]'
-                        }`}
-                      >
-                        {s.is_enabled ? 'Active' : 'Disabled'}
-                      </span>
-                    </td>
-                    <td className="py-4 px-6 text-right">
-                      {confirmDeleteId === s.id ? (
-                        <div className="inline-flex items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => void handleDeleteSource(s.id)}
-                            className="px-2.5 py-1 rounded-lg bg-[#A94438] text-white text-[11px] font-semibold"
-                          >
-                            Confirm Disable
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setConfirmDeleteId(null)}
-                            className="px-2.5 py-1 rounded-lg bg-[#F1ECE3] text-[#3D3830] text-[11px] font-semibold"
-                          >
-                            Cancel
-                          </button>
+                sources.map((s) => {
+                  // Merge with freshest polled job state from `jobs` if available
+                  const liveJob =
+                    jobs.find(
+                      (j) =>
+                        j.source_id === s.id ||
+                        (Array.isArray(j.cursor_json?.sourceIds) &&
+                          j.cursor_json.sourceIds.includes(s.id))
+                    ) ||
+                    s.latest_job ||
+                    null;
+
+                  const jobCounters = liveJob?.counters_json || {};
+                  const jobLiveRunning = isJobActivelyRunning(liveJob);
+                  const jobInterrupted =
+                    liveJob &&
+                    (liveJob.status === 'running' || liveJob.status === 'pending') &&
+                    !jobLiveRunning;
+                  const importedCount = Number(s.imported_video_count ?? 0);
+                  const lastRanIso = liveJob?.updated_at || s.last_imported_at || null;
+                  const addedInLastRun = Number(jobCounters.newlyAdded || 0);
+                  const processedInLastRun =
+                    Number(jobCounters.retrieved || 0) +
+                    Number(jobCounters.duplicatesSkipped ?? jobCounters.existingRecognised ?? 0);
+                  const totalExpected =
+                    Number(jobCounters.totalSelected || jobCounters.totalInSource || jobCounters.discovered || 0);
+
+                  return (
+                    <tr key={s.id} className="hover:bg-[#F5EFE6]/50 transition-colors">
+                      <td className="py-4 px-6">
+                        <div className="flex items-center gap-2">
+                          <span className="font-bold text-[#3D3830]">{s.title || s.youtube_source_id}</span>
+                          {!s.is_enabled && (
+                            <span className="text-[10px] font-semibold text-[#8B8275] bg-[#EAE3D7] px-2 py-0.5 rounded-md">
+                              Auto-Sync Off
+                            </span>
+                          )}
                         </div>
-                      ) : (
-                        <div className="inline-flex items-center gap-1">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setInputUrls(s.normalized_url);
-                              void handleFetchVideos(undefined, s.normalized_url);
-                            }}
-                            className="px-2.5 py-1.5 rounded-xl bg-[#4A453D] hover:bg-[#38342E] text-[#FAF7F2] font-semibold text-[11px] transition-colors"
-                            title="Fetch Videos & Pick Missing Ones"
-                          >
-                            Fetch Videos
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => void handleReimportSource(s)}
-                            className="px-2.5 py-1.5 rounded-xl bg-[#F1ECE3] hover:bg-[#EAE3D7] text-[#3D3830] font-semibold text-[11px] transition-colors"
-                            title="Auto-Import Only New Videos in Background"
-                          >
-                            Sync New
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setEditingSource({ ...s });
-                              setEditLibraryFilter('');
-                            }}
-                            className="p-2 rounded-xl hover:bg-[#3D3830]/10 text-[#5C5449] transition-colors"
-                            title="Edit Source Settings"
-                          >
-                            <Pencil className="h-4 w-4" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => void handleRefreshSourceMetadata(s.id)}
-                            className="p-2 rounded-xl hover:bg-[#3D3830]/10 text-[#5C5449] transition-colors"
-                            title="Refresh Metadata"
-                          >
-                            <RefreshCw className="h-4 w-4" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => void handleToggleSource(s.id, s.is_enabled)}
-                            className="p-2 rounded-xl hover:bg-[#3D3830]/10 text-[#5C5449] transition-colors"
-                            title={s.is_enabled ? 'Disable' : 'Enable'}
-                          >
-                            {s.is_enabled ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setConfirmDeleteId(s.id)}
-                            className="p-2 rounded-xl hover:bg-[#A94438]/10 text-[#A94438] transition-colors"
-                            title="Disable Source"
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </button>
+                        <a
+                          href={s.normalized_url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="text-[11px] text-[#8B8275] hover:underline truncate block max-w-xs"
+                        >
+                          {s.normalized_url}
+                        </a>
+                      </td>
+
+                      <td className="py-4 px-4">
+                        <div className="font-semibold uppercase text-[11px] text-[#3D3830]">
+                          {s.default_tradition}
                         </div>
-                      )}
-                    </td>
-                  </tr>
-                ))
+                        <div className="text-[11px] text-[#8B8275] font-mono truncate max-w-[160px]">
+                          {s.default_library_slug || 'Auto-classify'}
+                        </div>
+                      </td>
+
+                      <td className="py-4 px-4 tabular-nums">
+                        <div className="font-bold text-[#3D3830]">
+                          {importedCount.toLocaleString()} {importedCount === 1 ? 'video' : 'videos'}
+                        </div>
+                        {jobLiveRunning && totalExpected > 0 ? (
+                          <div className="text-[11px] text-[#8B6B2E] font-medium">
+                            {processedInLastRun} / {totalExpected} processed
+                          </div>
+                        ) : liveJob?.status === 'completed' ? (
+                          <div className="text-[11px] text-[#5C5449]">
+                            {addedInLastRun > 0 ? `+${addedInLastRun} added last run` : 'No new videos last run'}
+                          </div>
+                        ) : null}
+                      </td>
+
+                      <td className="py-4 px-4 text-[#5C5449] tabular-nums whitespace-nowrap">
+                        {formatRunDateTime(lastRanIso)}
+                      </td>
+
+                      <td className="py-4 px-4">
+                        {jobLiveRunning ? (
+                          <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#8B6B2E]">
+                            <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" />
+                            Importing...
+                          </span>
+                        ) : jobInterrupted || liveJob?.status === 'paused' ? (
+                          <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#8B6B2E]">
+                            <Pause className="h-3 w-3 shrink-0" />
+                            {jobInterrupted ? 'Stopped / Interrupted' : 'Paused'}
+                          </span>
+                        ) : liveJob?.status === 'failed' ? (
+                          <span
+                            className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#A94438]"
+                            title={liveJob.last_error_message || undefined}
+                          >
+                            <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                            Stopped (Error)
+                          </span>
+                        ) : liveJob?.status === 'completed' || s.last_imported_at ? (
+                          <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#2D6A4F]">
+                            <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                            Completed
+                          </span>
+                        ) : (
+                          <span className="text-[11px] font-medium text-[#8B8275]">Not Run Yet</span>
+                        )}
+                      </td>
+
+                      <td className="py-4 px-6 text-right">
+                        {confirmDeleteId === s.id ? (
+                          <div className="inline-flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => void handleDeleteSource(s.id)}
+                              className="px-2.5 py-1 rounded-lg bg-[#A94438] text-white text-[11px] font-semibold cursor-pointer"
+                            >
+                              Confirm Disable
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteId(null)}
+                              className="px-2.5 py-1 rounded-lg bg-[#F1ECE3] text-[#3D3830] text-[11px] font-semibold cursor-pointer"
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="inline-flex items-center justify-end gap-1.5">
+                            {jobLiveRunning && liveJob ? (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => setActiveJobId(liveJob.id)}
+                                  className="px-2.5 py-1.5 rounded-xl bg-[#25221E] text-[#FAF7F2] font-semibold text-[11px] transition-colors cursor-pointer"
+                                  title="Show live progress in background runner"
+                                >
+                                  View Progress
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => void handlePauseJob(liveJob.id)}
+                                  className="px-2.5 py-1.5 rounded-xl bg-[#A94438]/12 hover:bg-[#A94438]/20 text-[#A94438] font-semibold text-[11px] inline-flex items-center gap-1 transition-colors cursor-pointer"
+                                  title="Pause active import"
+                                >
+                                  <Pause className="h-3 w-3" />
+                                  Pause
+                                </button>
+                              </>
+                            ) : (jobInterrupted || liveJob?.status === 'paused') && liveJob ? (
+                              <button
+                                type="button"
+                                onClick={() => void handleResumeJob(liveJob.id)}
+                                className="px-2.5 py-1.5 rounded-xl bg-[#2D6A4F] hover:bg-[#23533D] text-white font-semibold text-[11px] inline-flex items-center gap-1 transition-colors cursor-pointer"
+                                title="Resume paused import from last checkpoint"
+                              >
+                                <Play className="h-3 w-3" />
+                                Resume
+                              </button>
+                            ) : liveJob?.status === 'failed' && liveJob ? (
+                              <button
+                                type="button"
+                                onClick={() => void handleRetryJob(liveJob.id)}
+                                className="px-2.5 py-1.5 rounded-xl bg-[#B8965A]/20 hover:bg-[#B8965A]/30 text-[#3D3830] font-semibold text-[11px] inline-flex items-center gap-1 transition-colors cursor-pointer"
+                                title="Retry failed import"
+                              >
+                                <RotateCcw className="h-3 w-3" />
+                                Retry
+                              </button>
+                            ) : null}
+
+                            {!jobLiveRunning && (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setInputUrls(s.normalized_url);
+                                    void handleFetchVideos(undefined, s.normalized_url);
+                                  }}
+                                  className="px-2.5 py-1.5 rounded-xl bg-[#4A453D] hover:bg-[#38342E] text-[#FAF7F2] font-semibold text-[11px] transition-colors cursor-pointer"
+                                  title="Fetch Videos & Pick Missing Ones"
+                                >
+                                  Fetch Videos
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => void handleReimportSource(s)}
+                                  className="px-2.5 py-1.5 rounded-xl bg-[#F1ECE3] hover:bg-[#EAE3D7] text-[#3D3830] font-semibold text-[11px] transition-colors cursor-pointer"
+                                  title="Auto-Import Only New Videos in Background"
+                                >
+                                  Sync New
+                                </button>
+                              </>
+                            )}
+
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingSource({ ...s });
+                                setEditLibraryFilter('');
+                              }}
+                              className="p-2 rounded-xl hover:bg-[#3D3830]/10 text-[#5C5449] transition-colors cursor-pointer"
+                              title="Edit Source Settings"
+                            >
+                              <Pencil className="h-4 w-4" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void handleRefreshSourceMetadata(s.id)}
+                              className="p-2 rounded-xl hover:bg-[#3D3830]/10 text-[#5C5449] transition-colors cursor-pointer"
+                              title="Refresh Metadata"
+                            >
+                              <RefreshCw className="h-4 w-4" />
+                            </button>
+                            {!s.is_enabled && (
+                              <button
+                                type="button"
+                                onClick={() => void handleToggleSource(s.id, s.is_enabled)}
+                                className="px-2 py-1 rounded-lg bg-[#2D6A4F]/10 hover:bg-[#2D6A4F]/20 text-[#2D6A4F] text-[11px] font-semibold cursor-pointer"
+                                title="Re-enable Auto-Sync"
+                              >
+                                Enable
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteId(s.id)}
+                              className="p-2 rounded-xl hover:bg-[#A94438]/10 text-[#A94438] transition-colors cursor-pointer"
+                              title="Disable Source"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </button>
+                          </div>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>
@@ -1596,6 +1815,31 @@ export const KnowledgeSourcesAndImports: React.FC<KnowledgeSourcesAndImportsProp
                   onChange={(e) => setEditingSource({ ...editingSource, editorial_notes: e.target.value })}
                   className="w-full rounded-xl border border-[#3D3830]/15 bg-[#FAF7F2] p-3 text-xs text-[#3D3830]"
                 />
+              </div>
+
+              <div className="flex items-center justify-between rounded-2xl bg-[#FAF7F2] border border-[#3D3830]/12 px-4 py-3">
+                <div>
+                  <div className="text-xs font-semibold text-[#3D3830]">Trusted Auto-Sync</div>
+                  <div className="text-[11px] text-[#5C5449]">
+                    Allow scheduled or one-click background syncs for this channel/playlist.
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setEditingSource({
+                      ...editingSource,
+                      is_enabled: editingSource.is_enabled === false,
+                    })
+                  }
+                  className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+                    editingSource.is_enabled !== false
+                      ? 'bg-[#2D6A4F] text-white'
+                      : 'bg-[#EAE3D7] text-[#5C5449]'
+                  }`}
+                >
+                  {editingSource.is_enabled !== false ? 'Enabled' : 'Disabled'}
+                </button>
               </div>
             </div>
             <div className="px-6 py-4 border-t border-[#3D3830]/10 bg-[#FAF7F2] flex justify-end gap-2">

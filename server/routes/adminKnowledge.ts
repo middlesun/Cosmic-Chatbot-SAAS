@@ -270,7 +270,7 @@ router.get('/sources', async (_req: AuthenticatedRequest, res) => {
     res.status(503).json({ error: 'Backend unavailable' });
     return;
   }
-  const { data, error } = await supabaseAdmin
+  const { data: sourceRows, error } = await supabaseAdmin
     .from('knowledge_sources')
     .select('*')
     .order('updated_at', { ascending: false });
@@ -279,7 +279,75 @@ router.get('/sources', async (_req: AuthenticatedRequest, res) => {
     res.status(500).json({ error: error.message });
     return;
   }
-  res.json({ sources: data || [] });
+
+  const sourcesList = (sourceRows || []) as Array<Record<string, unknown>>;
+  if (sourcesList.length === 0) {
+    res.json({ sources: [] });
+    return;
+  }
+
+  // Fetch per-source imported video counts and recent import jobs in parallel
+  const [countsList, jobsRes] = await Promise.all([
+    Promise.all(
+      sourcesList.map(async (s) => {
+        const sid = String(s.id || '');
+        if (!sid) return 0;
+        const { count } = await supabaseAdmin
+          .from('knowledge_source_videos')
+          .select('id', { count: 'exact', head: true })
+          .eq('source_id', sid);
+        return count || 0;
+      })
+    ),
+    supabaseAdmin
+      .from('knowledge_import_jobs')
+      .select(
+        'id, source_id, status, counters_json, cursor_json, input_urls_json, last_error_code, last_error_message, created_at, updated_at'
+      )
+      .order('updated_at', { ascending: false })
+      .limit(60),
+  ]);
+
+  const recentJobs = (jobsRes.data || []) as Array<Record<string, unknown>>;
+
+  // Build map from sourceId -> latest job touching that source
+  const latestJobBySourceId = new Map<string, Record<string, unknown>>();
+  for (const job of recentJobs) {
+    const directSourceId = job.source_id ? String(job.source_id) : null;
+    const cursorSourceIds = Array.isArray((job.cursor_json as { sourceIds?: unknown[] } | null)?.sourceIds)
+      ? ((job.cursor_json as { sourceIds?: unknown[] }).sourceIds || []).map((v) => String(v))
+      : [];
+    const touchedIds = new Set<string>([
+      ...(directSourceId ? [directSourceId] : []),
+      ...cursorSourceIds,
+    ]);
+    for (const sid of touchedIds) {
+      if (!latestJobBySourceId.has(sid)) {
+        const jid = String(job.id || '');
+        latestJobBySourceId.set(sid, {
+          id: jid,
+          status: job.status,
+          isWorkerActive: isImportJobWorkerActive(jid),
+          counters_json: job.counters_json || {},
+          last_error_code: job.last_error_code || null,
+          last_error_message: job.last_error_message || null,
+          created_at: job.created_at || null,
+          updated_at: job.updated_at || null,
+        });
+      }
+    }
+  }
+
+  const enrichedSources = sourcesList.map((s, idx) => {
+    const sid = String(s.id || '');
+    return {
+      ...s,
+      imported_video_count: countsList[idx] ?? 0,
+      latest_job: latestJobBySourceId.get(sid) || null,
+    };
+  });
+
+  res.json({ sources: enrichedSources });
 });
 
 router.post('/sources', async (req: AuthenticatedRequest, res) => {
@@ -435,28 +503,52 @@ router.get('/imports', async (_req: AuthenticatedRequest, res) => {
     isImportJobWorkerActive(String(job.id))
   );
   let kickedStaleInPoll = false;
+  const expiredZombieIds: string[] = [];
 
   const jobs = (data || []).map((job: Record<string, unknown>) => {
     const id = String(job.id);
-    const status = String(job.status);
+    let status = String(job.status);
     const updatedMs = Date.parse(String(job.updated_at || ''));
     const ageMs = Number.isFinite(updatedMs) ? now - updatedMs : Infinity;
-    const isStale = ageMs > 5000 && ageMs < 30 * 60 * 1000;
+    const isStaleRecent = ageMs > 5000 && ageMs < 30 * 60 * 1000;
+    const isExpiredZombie = ageMs >= 30 * 60 * 1000;
+
     if (
       !anyWorkerAlreadyActive &&
       !kickedStaleInPoll &&
       (status === 'running' || status === 'pending') &&
       !isImportJobWorkerActive(id) &&
-      isStale
+      isStaleRecent
     ) {
       kickedStaleInPoll = true;
       kickBackgroundImportJob(id);
+    } else if (
+      (status === 'running' || status === 'pending') &&
+      !isImportJobWorkerActive(id) &&
+      isExpiredZombie
+    ) {
+      // Mark dead/abandoned jobs >30m old as paused so UI doesn't display fake active RUNNING chips
+      status = 'paused';
+      expiredZombieIds.push(id);
     }
+
     return {
       ...job,
+      status,
       isWorkerActive: isImportJobWorkerActive(id),
     };
   });
+
+  if (expiredZombieIds.length > 0) {
+    void supabaseAdmin
+      .from('knowledge_import_jobs')
+      .update({
+        status: 'paused',
+        last_error_message: 'Paused automatically after inactivity; click Resume to continue.',
+      })
+      .in('id', expiredZombieIds)
+      .in('status', ['running', 'pending']);
+  }
 
   res.json({ jobs });
 });
