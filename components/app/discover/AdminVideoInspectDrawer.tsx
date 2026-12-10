@@ -24,6 +24,8 @@ interface CompactLibraryOption {
   title: string;
   category: string;
   tradition: string;
+  collection_scope?: string;
+  theme_group?: string;
 }
 
 interface AdminVideoInspectDrawerProps {
@@ -101,8 +103,7 @@ const AdminVideoInspectDrawer: React.FC<AdminVideoInspectDrawerProps> = ({
         if (!token) return;
         const params = new URLSearchParams({
           compact: 'true',
-          tradition: 'vedic',
-          limit: '30',
+          limit: '40',
         });
         if (libSearch.trim()) {
           params.set('search', libSearch.trim());
@@ -112,7 +113,9 @@ const AdminVideoInspectDrawer: React.FC<AdminVideoInspectDrawerProps> = ({
         });
         const body = await res.json();
         if (res.ok && Array.isArray(body.libraries)) {
-          setLibOptions(body.libraries as CompactLibraryOption[]);
+          setLibOptions(
+            (body.libraries as CompactLibraryOption[]).filter((l) => l.tradition !== 'western')
+          );
         }
       } catch {
         // ignore
@@ -442,7 +445,7 @@ const AdminVideoInspectDrawer: React.FC<AdminVideoInspectDrawerProps> = ({
                     type="text"
                     value={libSearch}
                     onChange={(e) => setLibSearch(e.target.value)}
-                    placeholder="Search 1,245 Vedic topic libraries (e.g. Mars 8th, Capricorn, Dasha)..."
+                    placeholder="Search topic libraries or Astrology collections..."
                     className="w-full rounded-xl border border-[#3D3830]/15 bg-[#FAF7F2] pl-9 pr-3 py-2 text-xs text-[#3D3830] placeholder:text-[#8B8275] focus:outline-none focus:border-[#4A453D]"
                   />
                 </div>
@@ -455,7 +458,9 @@ const AdminVideoInspectDrawer: React.FC<AdminVideoInspectDrawerProps> = ({
                           {selectedTargetLib.title}
                         </div>
                         <div className="text-[11px] text-[#5C5449] truncate">
-                          {selectedTargetLib.slug}
+                          {selectedTargetLib.collection_scope === 'astrology'
+                            ? `Astrology · ${selectedTargetLib.theme_group || 'General Astrology'} · ${selectedTargetLib.slug}`
+                            : selectedTargetLib.slug}
                         </div>
                       </div>
                       <button
@@ -506,10 +511,13 @@ const AdminVideoInspectDrawer: React.FC<AdminVideoInspectDrawerProps> = ({
                           className="w-full text-left px-3 py-2 hover:bg-[#F1ECE3] transition-colors cursor-pointer"
                         >
                           <div className="text-xs font-semibold text-[#3D3830] truncate">
+                            {opt.collection_scope === 'astrology' ? '[Astrology] ' : ''}
                             {opt.title}
                           </div>
                           <div className="text-[10px] text-[#8B8275] truncate">
-                            {opt.category} · {opt.slug}
+                            {opt.collection_scope === 'astrology'
+                              ? `${opt.theme_group || 'General Astrology'} · ${opt.slug}`
+                              : `${opt.category} · ${opt.slug}`}
                           </div>
                         </button>
                       ))

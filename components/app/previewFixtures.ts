@@ -30,6 +30,7 @@ import {
   KNOWLEDGE_LIFE_AREA_LABELS,
   normalizeKnowledgeDiscoveryLens,
   resolveSupportingFoundationSlugs,
+  slugifyKnowledgeThemeGroupKey,
 } from '../../lib/knowledgeTypes';
 import { computeAllVargasFromPlanets } from '../../lib/chartMetaAndVarga';
 
@@ -10858,16 +10859,6 @@ function resolvePreviewTopicCardGroup(
   }
 }
 
-function slugifyPreviewThemeKey(raw: string | undefined | null): string {
-  const cleaned = (raw || '').trim();
-  if (!cleaned) return 'general-astrology';
-  return (
-    cleaned
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-+|-+$/g, '') || 'general-astrology'
-  );
-}
 
 function resolvePreviewVideoForLibrary(
   vid: PreviewDiscoverVideoFixture,
@@ -10980,7 +10971,7 @@ export function buildPreviewDiscoverFeed(params: {
     >();
     for (const entry of libWithCards) {
       const themeLabel = entry.libFx.library.theme_group?.trim() || 'General Astrology';
-      const themeKey = slugifyPreviewThemeKey(themeLabel);
+      const themeKey = slugifyKnowledgeThemeGroupKey(themeLabel);
       let bucket = themeBuckets.get(themeKey);
       if (!bucket) {
         bucket = { label: themeLabel, videoIds: new Set<string>(), libraryCount: 0 };
@@ -11051,7 +11042,7 @@ export function buildPreviewDiscoverFeed(params: {
       : normalizedLens === 'astrology'
       ? libWithCards.filter(
           (e) =>
-            slugifyPreviewThemeKey(e.libFx.library.theme_group) === params.activeCategory
+            slugifyKnowledgeThemeGroupKey(e.libFx.library.theme_group) === params.activeCategory
         )
       : libWithCards.filter((e) => e.libFx.browseCategory === params.activeCategory);
 
@@ -11087,7 +11078,7 @@ export function buildPreviewDiscoverFeed(params: {
         title: e.libFx.library.title,
         subtitle: e.libFx.library.subtitle,
         category: e.libFx.library.category,
-        categoryKey: slugifyPreviewThemeKey(themeLabel),
+        categoryKey: slugifyKnowledgeThemeGroupKey(themeLabel),
         categoryLabel: themeLabel,
         chartFactLabel: coverAccent || e.libFx.library.subtitle || themeLabel,
         tier: e.libFx.tier,
@@ -11281,8 +11272,22 @@ export function buildPreviewDiscoverWatch(
   const libFx =
     PREVIEW_DISCOVER_LIBRARIES.find((l) => l.library.slug === vid.librarySlug) ||
     PREVIEW_DISCOVER_LIBRARIES[0];
+  const linkedSlugs = [
+    vid.librarySlug,
+    ...(vid.additionalLinks || []).map((al) => al.librarySlug),
+  ];
+  const linkedPlacementLibs = PREVIEW_DISCOVER_LIBRARIES.filter(
+    (l) =>
+      linkedSlugs.includes(l.library.slug) &&
+      (l.library.collection_scope || 'placement') !== 'astrology'
+  );
+  const libScope = libFx.library.collection_scope || 'placement';
 
-  const related = PREVIEW_DISCOVER_LIBRARIES.filter((l) => l.library.slug !== libFx.library.slug)
+  const related = PREVIEW_DISCOVER_LIBRARIES.filter(
+    (l) =>
+      l.library.slug !== libFx.library.slug &&
+      (l.library.collection_scope || 'placement') === libScope
+  )
     .slice(0, 3)
     .map((l) => ({
       libraryId: l.library.id,
@@ -11291,8 +11296,28 @@ export function buildPreviewDiscoverWatch(
       subtitle: l.library.subtitle,
       category: l.library.category,
       chartFactLabel: l.chartFactLabel,
-      videoCount: PREVIEW_DISCOVER_VIDEOS.filter((x) => x.librarySlug === l.library.slug).length,
+      videoCount: PREVIEW_DISCOVER_VIDEOS.filter((x) => Boolean(resolvePreviewVideoForLibrary(x, l.library.slug))).length,
     }));
+
+  const chartApplicationFacts =
+    linkedPlacementLibs.length > 0
+      ? [
+          ...linkedPlacementLibs.map((pl) => ({
+            title: pl.library.title,
+            detail: pl.chartFactLabel,
+            librarySlug: pl.library.slug,
+            libraryTitle: pl.library.title,
+            tier: pl.tier,
+          })),
+          {
+            title: 'Active Timing Context',
+            detail: 'Saturn Mahadasha – Jupiter Antardasha (House 5 & House 12 link)',
+            librarySlug: 'vedic-dasha-saturn-md-jupiter-ad',
+            libraryTitle: 'Saturn Mahadasha – Jupiter Antardasha',
+            tier: 1 as const,
+          },
+        ]
+      : [];
 
   return {
     profile: previewProfileSummary(),
@@ -11313,22 +11338,7 @@ export function buildPreviewDiscoverWatch(
       isFavourite: false,
       isWatched: false,
     },
-    chartApplicationFacts: [
-      {
-        title: libFx.library.title,
-        detail: libFx.chartFactLabel,
-        librarySlug: libFx.library.slug,
-        libraryTitle: libFx.library.title,
-        tier: libFx.tier,
-      },
-      {
-        title: 'Active Timing Context',
-        detail: 'Saturn Mahadasha – Jupiter Antardasha (House 5 & House 12 link)',
-        librarySlug: 'vedic-dasha-saturn-md-jupiter-ad',
-        libraryTitle: 'Saturn Mahadasha – Jupiter Antardasha',
-        tier: 1,
-      },
-    ],
+    chartApplicationFacts,
     relatedLibraries: [
       {
         libraryId: libFx.library.id,
@@ -11337,7 +11347,7 @@ export function buildPreviewDiscoverWatch(
         subtitle: libFx.library.subtitle,
         category: libFx.library.category,
         chartFactLabel: libFx.chartFactLabel,
-        videoCount: PREVIEW_DISCOVER_VIDEOS.filter((x) => x.librarySlug === libFx.library.slug).length,
+        videoCount: PREVIEW_DISCOVER_VIDEOS.filter((x) => Boolean(resolvePreviewVideoForLibrary(x, libFx.library.slug))).length,
       },
       ...related,
     ],

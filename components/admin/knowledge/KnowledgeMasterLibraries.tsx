@@ -119,6 +119,8 @@ export const KnowledgeMasterLibraries: React.FC<KnowledgeMasterLibrariesProps> =
   const [showRegistryPicker, setShowRegistryPicker] = useState(false);
   const [registrySearch, setRegistrySearch] = useState('');
   const [registryStatusFilter, setRegistryStatusFilter] = useState('');
+  const [registryPage, setRegistryPage] = useState(1);
+  const [registryTotal, setRegistryTotal] = useState(0);
   const [registryResults, setRegistryResults] = useState<any[]>([]);
   const [loadingRegistry, setLoadingRegistry] = useState(false);
   const [selectedRegistryIds, setSelectedRegistryIds] = useState<string[]>([]);
@@ -143,11 +145,12 @@ export const KnowledgeMasterLibraries: React.FC<KnowledgeMasterLibrariesProps> =
       const token = await getAccessToken();
       const headers = { Authorization: `Bearer ${token}` };
 
+      const effectiveLimit = scopeFilter === 'astrology' ? 200 : limit;
       const params = new URLSearchParams({
         collectionScope: scopeFilter,
         populatedOnly,
         page: String(page),
-        limit: String(limit),
+        limit: String(effectiveLimit),
       });
       if (scopeFilter === 'placement' && categoryFilter) params.set('category', categoryFilter);
       if (scopeFilter === 'astrology' && themeFilter) params.set('themeGroup', themeFilter);
@@ -216,6 +219,7 @@ export const KnowledgeMasterLibraries: React.FC<KnowledgeMasterLibrariesProps> =
     setEditActive(true);
     setLibVideos([]);
     setShowRegistryPicker(false);
+    setRegistryPage(1);
     setSelectedRegistryIds([]);
     try {
       const token = await getAccessToken();
@@ -338,8 +342,8 @@ export const KnowledgeMasterLibraries: React.FC<KnowledgeMasterLibrariesProps> =
       const token = await getAccessToken();
       const params = new URLSearchParams({
         isShort: 'false',
-        limit: '15',
-        page: '1',
+        limit: '25',
+        page: String(registryPage),
       });
       if (registrySearch.trim()) params.set('search', registrySearch.trim());
       if (registryStatusFilter) params.set('publicationStatus', registryStatusFilter);
@@ -349,13 +353,14 @@ export const KnowledgeMasterLibraries: React.FC<KnowledgeMasterLibrariesProps> =
       const data = await res.json().catch(() => ({}));
       if (res.ok) {
         setRegistryResults(data.videos || []);
+        setRegistryTotal(Number(data.total ?? (data.videos || []).length));
       }
     } catch {
       // ignore
     } finally {
       setLoadingRegistry(false);
     }
-  }, [getAccessToken, registrySearch, registryStatusFilter, showRegistryPicker]);
+  }, [getAccessToken, registryPage, registrySearch, registryStatusFilter, showRegistryPicker]);
 
   useEffect(() => {
     if (!showRegistryPicker) return;
@@ -913,7 +918,11 @@ export const KnowledgeMasterLibraries: React.FC<KnowledgeMasterLibrariesProps> =
                     </div>
 
                     <div className="flex items-center gap-1 shrink-0">
-                      {scopeFilter === 'astrology' && !searchQuery && !themeFilter && populatedOnly === 'all' && (
+                      {scopeFilter === 'astrology' &&
+                        !searchQuery &&
+                        !themeFilter &&
+                        populatedOnly === 'all' &&
+                        total <= libraries.length && (
                         <>
                           <button
                             type="button"
@@ -949,7 +958,7 @@ export const KnowledgeMasterLibraries: React.FC<KnowledgeMasterLibrariesProps> =
             )}
           </div>
 
-          {total > limit && (
+          {total > (scopeFilter === 'astrology' ? 200 : limit) && (
             <div className="flex items-center justify-center gap-3 pt-4">
               <button
                 type="button"
@@ -960,11 +969,11 @@ export const KnowledgeMasterLibraries: React.FC<KnowledgeMasterLibrariesProps> =
                 <ChevronLeft className="h-4 w-4" />
               </button>
               <span className="text-xs font-semibold text-[#5C5449]">
-                Page {page} of {Math.ceil(total / limit)}
+                Page {page} of {Math.ceil(total / (scopeFilter === 'astrology' ? 200 : limit))}
               </span>
               <button
                 type="button"
-                disabled={page >= Math.ceil(total / limit)}
+                disabled={page >= Math.ceil(total / (scopeFilter === 'astrology' ? 200 : limit))}
                 onClick={() => setPage((p) => p + 1)}
                 className="p-2.5 rounded-xl bg-[#FDFBF7] border border-[#3D3830]/15 text-[#3D3830] disabled:opacity-40 hover:bg-[#FAF7F2]"
               >
@@ -1416,14 +1425,20 @@ export const KnowledgeMasterLibraries: React.FC<KnowledgeMasterLibrariesProps> =
                         <input
                           type="text"
                           value={registrySearch}
-                          onChange={(e) => setRegistrySearch(e.target.value)}
+                          onChange={(e) => {
+                            setRegistrySearch(e.target.value);
+                            setRegistryPage(1);
+                          }}
                           placeholder="Search video titles or YouTube IDs..."
                           className="w-full rounded-xl border border-[#3D3830]/15 bg-[#FDFBF7] pl-9 pr-3 py-2 text-xs text-[#3D3830]"
                         />
                       </div>
                       <CustomSelect
                         value={registryStatusFilter}
-                        onChange={setRegistryStatusFilter}
+                        onChange={(val) => {
+                          setRegistryStatusFilter(val);
+                          setRegistryPage(1);
+                        }}
                         options={[
                           { value: '', label: 'All Statuses' },
                           { value: 'approved', label: 'Approved Only' },
@@ -1482,6 +1497,32 @@ export const KnowledgeMasterLibraries: React.FC<KnowledgeMasterLibrariesProps> =
                         })
                       )}
                     </div>
+
+                    {registryTotal > 25 && (
+                      <div className="flex items-center justify-between pt-2 border-t border-[#3D3830]/10 text-[11px] text-[#5C5449]">
+                        <span>
+                          Page {registryPage} of {Math.ceil(registryTotal / 25)} ({registryTotal} videos)
+                        </span>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            disabled={registryPage <= 1 || loadingRegistry}
+                            onClick={() => setRegistryPage((p) => Math.max(1, p - 1))}
+                            className="px-2.5 py-1 rounded-lg bg-[#FDFBF7] border border-[#3D3830]/15 text-[#3D3830] font-semibold disabled:opacity-40 cursor-pointer"
+                          >
+                            Prev
+                          </button>
+                          <button
+                            type="button"
+                            disabled={registryPage >= Math.ceil(registryTotal / 25) || loadingRegistry}
+                            onClick={() => setRegistryPage((p) => p + 1)}
+                            className="px-2.5 py-1 rounded-lg bg-[#FDFBF7] border border-[#3D3830]/15 text-[#3D3830] font-semibold disabled:opacity-40 cursor-pointer"
+                          >
+                            Next
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 )}
 

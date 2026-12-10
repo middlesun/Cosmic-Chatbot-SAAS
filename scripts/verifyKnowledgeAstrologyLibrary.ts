@@ -31,6 +31,7 @@ import {
   PREVIEW_DISCOVER_VIDEOS,
   buildPreviewDiscoverFeed,
   buildPreviewDiscoverLibraryDetail,
+  buildPreviewDiscoverWatch,
 } from '../components/app/previewFixtures';
 
 interface MockStore {
@@ -412,7 +413,7 @@ async function runTests() {
   const libAstroBeautyId = '10000000-0000-4000-8000-000000000012';
   const libAstroWesternId = '10000000-0000-4000-8000-000000000013';
 
-  const saturnHouse = chartA.planets.find((p) => p.name === 'Saturn')?.house || 1;
+  const saturnHouse = chartA.chartJson.planets.find((p) => p.name === 'Saturn')?.house || 1;
   const allLibs: KnowledgeLibraryRecord[] = [
     makeLib(libPlacementId, 'vedic-saturn-placement-a', 'Saturn Placement Study', {
       category: 'planet_house',
@@ -475,9 +476,11 @@ async function runTests() {
     channel_title: channelTitle,
     published_at: '2026-09-01T00:00:00.000Z',
     publication_status: 'approved',
-    yt_availability: 'ok',
-    is_short: false,
-    is_horoscope_or_ephemeral: false,
+    classification_status: 'clear',
+    classification_evidence_json: {},
+    editorial_manual_lock: false,
+    created_at: '2026-09-01T00:00:00.000Z',
+    updated_at: '2026-09-01T00:00:00.000Z',
   });
 
   const videosById = new Map<string, EligibleVideoRow>([
@@ -576,8 +579,8 @@ async function runTests() {
     ],
   ]);
 
-  const factsA = extractVedicChartFacts(chartA);
-  const factsB = extractVedicChartFacts(chartB);
+  const factsA = extractVedicChartFacts(chartA.chartJson);
+  const factsB = extractVedicChartFacts(chartB.chartJson);
   const matchedA = matchLibrariesToChartFacts(allLibs, factsA, 'vedic');
   const matchedB = matchLibrariesToChartFacts(allLibs, factsB, 'vedic');
 
@@ -672,7 +675,7 @@ async function runTests() {
     favouriteSet: new Set(),
     watchedSet: new Set(),
     lens: 'astrology',
-    activeCategory: 'beauty-archetypes',
+    activeCategory: 'beauty-and-archetypes',
     activeTopicSlug: null,
     searchQuery: '',
     seed: 'seed-astro',
@@ -707,7 +710,7 @@ async function runTests() {
         latitude: 26.9124,
         longitude: 75.7873,
         timezone_offset: 5.5,
-        chart_json: chartA,
+        chart_json: chartA.chartJson,
         updated_at: '2026-11-01T00:00:00.000Z',
       },
     ],
@@ -996,6 +999,29 @@ async function runTests() {
     new Set(PREVIEW_DISCOVER_VIDEOS.map((v) => v.id)).size,
     PREVIEW_DISCOVER_VIDEOS.length,
     'PREVIEW_DISCOVER_VIDEOS must stay deduplicated with unique video IDs'
+  );
+
+  const previewPsychFiltered = buildPreviewDiscoverFeed({
+    lens: 'astrology',
+    activeCategory: 'astrology-and-psychology',
+    activeTopicSlug: null,
+    viewMode: 'library',
+    searchQuery: '',
+    seed: 'prev-seed',
+  });
+  assert.deepEqual(
+    previewPsychFiltered.librarySections.map((s) => s.slug),
+    ['astrology-planets-psyche-archetypes'],
+    'Preview Astrology theme slug filter must match shared slugifyKnowledgeThemeGroupKey'
+  );
+
+  // Preview watch page must not emit personal chart placement facts for pure Astrology videos
+  const previewAstroWatch = buildPreviewDiscoverWatch('prev-vid-astro-1');
+  assert.ok(previewAstroWatch, 'Preview watch for prev-vid-astro-1 must resolve');
+  assert.deepEqual(
+    previewAstroWatch.chartApplicationFacts,
+    [],
+    'Pure Astrology preview video must not present curated theme metadata as personal chartApplicationFacts'
   );
   console.log('✅ Preview fixtures Astrology curation & shared video linking verified');
   console.log('🎉 All Phase 3 Astrology Curated Library verification checks passed!');

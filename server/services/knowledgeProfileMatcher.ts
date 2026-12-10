@@ -21,6 +21,7 @@ import {
   KNOWLEDGE_LIFE_AREAS,
   KNOWLEDGE_LIFE_AREA_LABELS,
   resolveSupportingFoundationSlugs,
+  slugifyKnowledgeThemeGroupKey,
 } from '../../lib/knowledgeTypes';
 import {
   compileBirthChartLocalDeterministicFallback,
@@ -118,13 +119,7 @@ export function normalizeCollectionScope(
 }
 
 export function slugifyThemeGroupKey(themeGroup: string | null | undefined): string {
-  const clean = String(themeGroup || '')
-    .trim()
-    .toLowerCase()
-    .replace(/&/g, 'and')
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '');
-  return clean || 'general-astrology';
+  return slugifyKnowledgeThemeGroupKey(themeGroup);
 }
 
 export function resolveTopicCardGroup(lib: KnowledgeLibraryRecord): {
@@ -1410,19 +1405,20 @@ export function assembleDiscoveryView(params: {
     const coverAccent =
       scope === 'astrology' ? e.match.library.cover_accent?.trim() || '' : undefined;
     const sectionVideos = activeTopicSlug ? e.cards : e.cards.slice(0, limitPerLibrarySection);
-    const foundationalVideos = activeTopicSlug
-      ? resolveFoundationalVideosForLibrary({
-          targetLibrary: e.match.library,
-          allActiveLibraries,
-          videosById,
-          linksByLibraryId,
-          watchLaterSet,
-          favouriteSet,
-          watchedSet,
-          excludeVideoIds: new Set(e.cards.map((c) => c.id)),
-          maxCount: 5,
-        })
-      : undefined;
+    const foundationalVideos =
+      activeTopicSlug && scope === 'placement'
+        ? resolveFoundationalVideosForLibrary({
+            targetLibrary: e.match.library,
+            allActiveLibraries,
+            videosById,
+            linksByLibraryId,
+            watchLaterSet,
+            favouriteSet,
+            watchedSet,
+            excludeVideoIds: new Set(e.cards.map((c) => c.id)),
+            maxCount: 5,
+          })
+        : undefined;
 
     return {
       libraryId: e.match.library.id,

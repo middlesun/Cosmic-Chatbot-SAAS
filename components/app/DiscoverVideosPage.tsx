@@ -120,7 +120,9 @@ const DiscoverVideosPage: React.FC = () => {
     if (routeLibrarySlug) return 'library';
     if (savedViewPref) return savedViewPref;
     if (savedState?.viewMode) return savedState.viewMode;
-    return activeCategory === 'all' && !activeTopicSlug ? 'feed' : 'library';
+    return lens === 'astrology' || activeCategory !== 'all' || Boolean(activeTopicSlug)
+      ? 'library'
+      : 'feed';
   });
   const [topicStripExpanded, setTopicStripExpanded] = useState<boolean>(false);
 
@@ -452,7 +454,7 @@ const DiscoverVideosPage: React.FC = () => {
     setActiveTopicSlug(null);
     setPage(1);
     if (!readStoredViewModePref()) {
-      setViewMode(nextCat === 'all' ? 'feed' : 'library');
+      setViewMode(lens === 'astrology' || nextCat !== 'all' ? 'library' : 'feed');
     }
   };
 
@@ -463,7 +465,11 @@ const DiscoverVideosPage: React.FC = () => {
     setActiveTopicSlug(nextTopicSlug);
     setPage(1);
     if (!readStoredViewModePref()) {
-      setViewMode(nextTopicSlug === null && activeCategory === 'all' ? 'feed' : 'library');
+      setViewMode(
+        lens === 'astrology' || nextTopicSlug !== null || activeCategory !== 'all'
+          ? 'library'
+          : 'feed'
+      );
     }
   };
 
@@ -742,7 +748,13 @@ const DiscoverVideosPage: React.FC = () => {
             <p className="mt-0.5 text-xs sm:text-sm text-[#5C5449]">
               {focusedLibraryDetail?.library
                 ? focusedLibraryDetail.library.collectionScope === 'astrology'
-                  ? focusedLibraryDetail.library.subtitle || focusedLibraryDetail.library.chartFactLabel
+                  ? focusedLibraryDetail.library.coverAccent
+                    ? `${focusedLibraryDetail.library.coverAccent} · ${
+                        focusedLibraryDetail.library.subtitle ||
+                        focusedLibraryDetail.library.chartFactLabel
+                      }`
+                    : focusedLibraryDetail.library.subtitle ||
+                      focusedLibraryDetail.library.chartFactLabel
                   : focusedLibraryDetail.library.chartFactLabel || focusedLibraryDetail.library.subtitle
                 : lens === 'astrology'
                 ? 'Curated collections across symbolism, psychology, mythology & astrological inquiry'
@@ -837,8 +849,8 @@ const DiscoverVideosPage: React.FC = () => {
               })}
             </ScrollableTabRow>
 
-            {/* Compact Profile Switcher */}
-            {profileOptions.length > 0 && (
+            {/* Compact Profile Switcher (chart-matched lenses only) */}
+            {lens !== 'astrology' && profileOptions.length > 0 && (
               <div className="w-44 sm:w-52 shrink-0">
                 <CustomSelect
                   value={profileId || ''}
@@ -1434,7 +1446,9 @@ const DiscoverVideosPage: React.FC = () => {
                         </h2>
                         <p className="text-xs text-[#5C5449] truncate">
                           {section.collectionScope === 'astrology'
-                            ? section.subtitle || section.chartFactLabel
+                            ? section.coverAccent
+                              ? `${section.coverAccent} · ${section.subtitle || section.chartFactLabel}`
+                              : section.subtitle || section.chartFactLabel
                             : section.chartFactLabel || section.subtitle}
                         </p>
                       </div>

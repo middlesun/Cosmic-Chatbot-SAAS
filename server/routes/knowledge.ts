@@ -140,6 +140,26 @@ async function resolveOwnedProfile(
   return { status: 'ok', profile: chosen, allProfiles: typed };
 }
 
+async function fetchAllRowsSafely<T>(
+  buildQuery: () => any
+): Promise<{ data: T[]; error: { message: string } | null }> {
+  const probe = buildQuery();
+  if (probe && typeof probe.range === 'function') {
+    const out: T[] = [];
+    const pageSize = 1000;
+    for (let from = 0; from < 25000; from += pageSize) {
+      const { data, error } = await buildQuery().range(from, from + pageSize - 1);
+      if (error) return { data: [], error };
+      const batch = (data || []) as T[];
+      out.push(...batch);
+      if (batch.length < pageSize) break;
+    }
+    return { data: out, error: null };
+  }
+  const res = probe && typeof probe.limit === 'function' ? await probe.limit(5000) : await probe;
+  return { data: ((res?.data || []) as T[]), error: res?.error || null };
+}
+
 async function loadEligibleCatalog(
   supabaseAdmin: NonNullable<ReturnType<typeof getSupabaseAdmin>>,
   publicationMode: KnowledgePublicationMode
@@ -151,24 +171,30 @@ async function loadEligibleCatalog(
   const allowedStatuses = allowedPublicationStatusesForMode(publicationMode);
 
   const [libRes, vidRes] = await Promise.all([
-    supabaseAdmin
-      .from('knowledge_libraries')
-      .select(KNOWLEDGE_LIBRARY_COLS)
-      .eq('is_active', true)
-      .neq('tradition', 'western')
-      .order('sort_order', { ascending: true }),
-    supabaseAdmin
-      .from('knowledge_videos')
-      .select(ELIGIBLE_VIDEO_COLS)
-      .eq('embeddable', true)
-      .eq('yt_availability', 'ok')
-      .eq('is_short', false)
-      .eq('is_horoscope_or_ephemeral', false)
-      .in('publication_status', allowedStatuses),
+    fetchAllRowsSafely<KnowledgeLibraryRecord>(() =>
+      supabaseAdmin
+        .from('knowledge_libraries')
+        .select(KNOWLEDGE_LIBRARY_COLS)
+        .eq('is_active', true)
+        .neq('tradition', 'western')
+        .order('sort_order', { ascending: true })
+        .order('id', { ascending: true })
+    ),
+    fetchAllRowsSafely<EligibleVideoRow>(() =>
+      supabaseAdmin
+        .from('knowledge_videos')
+        .select(ELIGIBLE_VIDEO_COLS)
+        .eq('embeddable', true)
+        .eq('yt_availability', 'ok')
+        .eq('is_short', false)
+        .eq('is_horoscope_or_ephemeral', false)
+        .in('publication_status', allowedStatuses)
+        .order('id', { ascending: true })
+    ),
   ]);
 
-  const libraries = (libRes.data || []) as KnowledgeLibraryRecord[];
-  const videos = (vidRes.data || []) as EligibleVideoRow[];
+  const libraries = libRes.data;
+  const videos = vidRes.data;
   const videosById = new Map<string, EligibleVideoRow>(videos.map((v) => [v.id, v]));
 
   const linksByLibraryId = new Map<string, EligibleVideoLibraryLinkRow[]>();
@@ -424,19 +450,20 @@ router.get('/library/:slug', async (req: AuthenticatedRequest, res) => {
       limitPerLibrarySection: 200,
     });
 
-    const fallbackFoundational = !assembled.librarySections[0]
-      ? resolveFoundationalVideosForLibrary({
-          targetLibrary: targetLib,
-          allActiveLibraries: catalog.libraries,
-          videosById: catalog.videosById,
-          linksByLibraryId: catalog.linksByLibraryId,
-          watchLaterSet: collections.watchLaterSet,
-          favouriteSet: collections.favouriteSet,
-          watchedSet: collections.watchedSet,
-          excludeVideoIds: new Set<string>(),
-          maxCount: 5,
-        })
-      : [];
+    const fallbackFoundational =
+      !assembled.librarySections[0] && !isAstrologyCollection
+        ? resolveFoundationalVideosForLibrary({
+            targetLibrary: targetLib,
+            allActiveLibraries: catalog.libraries,
+            videosById: catalog.videosById,
+            linksByLibraryId: catalog.linksByLibraryId,
+            watchLaterSet: collections.watchLaterSet,
+            favouriteSet: collections.favouriteSet,
+            watchedSet: collections.watchedSet,
+            excludeVideoIds: new Set<string>(),
+            maxCount: 5,
+          })
+        : [];
 
     const section = assembled.librarySections[0] || {
       libraryId: targetLib.id,

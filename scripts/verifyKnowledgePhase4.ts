@@ -11,7 +11,10 @@ import {
   classifyVideoDeterministic,
 } from '../server/services/knowledgeClassifier';
 import { isKnownApiPath, MOUNTED_API_PREFIXES } from '../server/lib/apiRoutesManifest';
-import { normalizeKnowledgeDiscoveryLens } from '../lib/knowledgeTypes';
+import {
+  normalizeKnowledgeDiscoveryLens,
+  type KnowledgeLibraryRecord,
+} from '../lib/knowledgeTypes';
 import { compileBirthChartLocalDeterministicFallback } from '../server/services/chartCompiler';
 import { buildMasterAstrologicalTaxonomy } from '../server/services/knowledgeTaxonomy';
 import {

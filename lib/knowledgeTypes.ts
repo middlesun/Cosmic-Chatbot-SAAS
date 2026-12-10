@@ -399,6 +399,18 @@ export function normalizeKnowledgeDiscoveryLens(
   return 'my_chart';
 }
 
+export function slugifyKnowledgeThemeGroupKey(
+  themeGroup: string | null | undefined
+): string {
+  const clean = String(themeGroup || '')
+    .trim()
+    .toLowerCase()
+    .replace(/&/g, 'and')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  return clean || 'general-astrology';
+}
+
 export type KnowledgeDiscoveryViewMode = 'feed' | 'library' | 'grid';
 
 export type KnowledgeUserCollectionType = 'watch_later' | 'favourite' | 'watched';

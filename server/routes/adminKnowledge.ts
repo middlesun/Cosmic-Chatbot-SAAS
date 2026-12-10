@@ -707,6 +707,26 @@ router.post('/libraries/sync-taxonomy', async (_req: AuthenticatedRequest, res) 
   }
 });
 
+async function fetchAllAdminRows<T>(
+  buildQuery: () => any
+): Promise<{ data: T[]; error: { message: string } | null }> {
+  const probe = buildQuery();
+  if (probe && typeof probe.range === 'function') {
+    const out: T[] = [];
+    const pageSize = 1000;
+    for (let from = 0; from < 25000; from += pageSize) {
+      const { data, error } = await buildQuery().range(from, from + pageSize - 1);
+      if (error) return { data: [], error };
+      const batch = (data || []) as T[];
+      out.push(...batch);
+      if (batch.length < pageSize) break;
+    }
+    return { data: out, error: null };
+  }
+  const res = probe && typeof probe.limit === 'function' ? await probe.limit(5000) : await probe;
+  return { data: ((res?.data || []) as T[]), error: res?.error || null };
+}
+
 router.get('/libraries', async (req: AuthenticatedRequest, res) => {
   const supabaseAdmin = getSupabaseAdmin();
   if (!supabaseAdmin) {
@@ -731,30 +751,34 @@ router.get('/libraries', async (req: AuthenticatedRequest, res) => {
     ? 2000
     : 60;
 
-  let query = supabaseAdmin
-    .from('knowledge_libraries')
-    .select(
-      compact
-        ? 'id, slug, title, category, tradition, collection_scope, theme_group, sort_order, is_active'
-        : 'id, slug, title, subtitle, category, tradition, collection_scope, theme_group, cover_accent, life_areas, match_spec_json, aliases, search_keywords, parent_slug, sort_order, is_system_generated, is_active, editorial_notes, created_at, updated_at'
-    )
-    .order('sort_order', { ascending: true })
-    .order('title', { ascending: true });
+  const buildLibQuery = () => {
+    let query = supabaseAdmin
+      .from('knowledge_libraries')
+      .select(
+        compact
+          ? 'id, slug, title, category, tradition, collection_scope, theme_group, sort_order, is_active'
+          : 'id, slug, title, subtitle, category, tradition, collection_scope, theme_group, cover_accent, life_areas, match_spec_json, aliases, search_keywords, parent_slug, sort_order, is_system_generated, is_active, editorial_notes, created_at, updated_at'
+      )
+      .order('sort_order', { ascending: true })
+      .order('title', { ascending: true })
+      .order('id', { ascending: true });
 
-  if (category) query = query.eq('category', category);
-  if (tradition) query = query.eq('tradition', tradition);
-  if (collectionScope === 'placement' || collectionScope === 'astrology') {
-    query = query.eq('collection_scope', collectionScope);
-  }
-  if (themeGroup) query = query.ilike('theme_group', themeGroup);
-  if (lifeArea) query = query.contains('life_areas', [lifeArea]);
-  if (search) {
-    query = query.or(
-      `title.ilike.%${search}%,slug.ilike.%${search}%,subtitle.ilike.%${search}%,theme_group.ilike.%${search}%`
-    );
-  }
+    if (category) query = query.eq('category', category);
+    if (tradition) query = query.eq('tradition', tradition);
+    if (collectionScope === 'placement' || collectionScope === 'astrology') {
+      query = query.eq('collection_scope', collectionScope);
+    }
+    if (themeGroup) query = query.ilike('theme_group', themeGroup);
+    if (lifeArea) query = query.contains('life_areas', [lifeArea]);
+    if (search) {
+      query = query.or(
+        `title.ilike.%${search}%,slug.ilike.%${search}%,subtitle.ilike.%${search}%,theme_group.ilike.%${search}%`
+      );
+    }
+    return query;
+  };
 
-  const { data: libs, error } = await query;
+  const { data: libs, error } = await fetchAllAdminRows<any>(buildLibQuery);
   if (error) {
     res.status(500).json({ error: error.message });
     return;
@@ -826,18 +850,23 @@ router.get('/libraries/coverage', async (_req: AuthenticatedRequest, res) => {
     return;
   }
 
-  const { data: libs } = await supabaseAdmin
-    .from('knowledge_libraries')
-    .select('id, slug, category');
+  const [{ data: libs }, { data: links }] = await Promise.all([
+    fetchAllAdminRows<any>(() =>
+      supabaseAdmin.from('knowledge_libraries').select('id, slug, category').order('id', { ascending: true })
+    ),
+    fetchAllAdminRows<any>(() =>
+      supabaseAdmin
+        .from('knowledge_video_libraries')
+        .select('library_id, knowledge_videos!inner(publication_status)')
+        .order('video_id', { ascending: true })
+        .order('library_id', { ascending: true })
+    ),
+  ]);
 
   const libIdToSlug = new Map<string, { id: string; slug: string; category: string }>();
   for (const l of libs || []) {
     libIdToSlug.set(String((l as any).id), l as any);
   }
-
-  const { data: links } = await supabaseAdmin
-    .from('knowledge_video_libraries')
-    .select('library_id, knowledge_videos!inner(publication_status)');
 
   const countsByCategory: Record<string, { approved: number; needs_review: number }> = {};
   const slugCounts: Record<string, { approved: number; needs_review: number }> = {};
