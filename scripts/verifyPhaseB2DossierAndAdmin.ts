@@ -10,8 +10,11 @@ import {
 } from '../server/services/enginePromptDefaults';
 import { SIGNS } from '../server/services/jyotishMath';
 import {
+  buildDeterministicInsightsInvestigation,
   buildNatalTruthDossierLayerA,
+  compileNatalTruthDossierSafe,
   runInsightsDryRunComparison,
+  verifyInsightsInvestigationGate1,
   type CompletionRunnerFn,
   type InsightsBundle,
   type InsightsInvestigation,
@@ -421,6 +424,172 @@ async function run(): Promise<void> {
   assert.ok(!dryRunBlock.includes('deduct_user_credits'), 'Dry-run handler must never touch user credits');
 
   console.log('PASS 4: UI hygiene (no raw <select>, no window.alert/open), 0 node:* imports, read-only dry-run guard.');
+
+  // ---------------------------------------------------------------------------
+  // 5. Phase 1 Deterministic Completeness: No .slice(0,6), Vargottama Ascendant,
+  //    D9 Exalted/Own Sign, Lagnesh D1->D9 Elevation & Stage 1 Merge
+  // ---------------------------------------------------------------------------
+  const richLayerA = structuredClone(layerA);
+  // Configure a synthetic rich Layer A with >6 special formations including Vargottama Ascendant,
+  // D9 Exaltation (even when D1 debilitated without Neecha Bhanga), D9 Own Sign, Lagnesh D1->D9 elevation,
+  // Pushkara, Parivartana, and Stellium.
+  richLayerA.ascendant_fact = {
+    ...(richLayerA.ascendant_fact!),
+    sign: 'Scorpio',
+    signIndex: 7,
+    lagnesh: 'Mars',
+    signLord: 'Mars',
+    d9Sign: 'Scorpio',
+    d9SignIndex: 7,
+    isPushkaraNavamsha: true,
+    isPushkaraBhaga: false,
+  };
+  richLayerA.planetary_facts = (richLayerA.planetary_facts || []).map((pf) => {
+    if (pf.planet === 'Mars') {
+      return {
+        ...pf,
+        sign: 'Cancer',
+        signIndex: 3,
+        house: 9,
+        dignity: 'Debilitated',
+        isDebilitated: true,
+        isNeechaBhanga: false,
+        isVargottama: false,
+        isPushkaraNavamsha: true,
+      };
+    }
+    if (pf.planet === 'Sun') {
+      return { ...pf, isVargottama: true, isPushkaraBhaga: true };
+    }
+    if (pf.planet === 'Moon') {
+      return { ...pf, isVargottama: true };
+    }
+    if (pf.planet === 'Venus') {
+      return { ...pf, isVargottama: true, isPushkaraNavamsha: true };
+    }
+    return pf;
+  });
+  richLayerA.d1_lord_in_varga_house = [
+    {
+      factRef: 'fact:d1_1l_in_d9_h5',
+      indexKey: 'd1_1l_in_d9_h5',
+      d1House: 1,
+      lordPlanet: 'Mars',
+      varga: 'D9',
+      vargaHouse: 5,
+      vargaSign: 'Capricorn',
+      vargaSignIndex: 9,
+      vargaDignity: 'Exalted',
+    },
+    {
+      factRef: 'fact:d1_9l_in_d9_h2',
+      indexKey: 'd1_9l_in_d9_h2',
+      d1House: 9,
+      lordPlanet: 'Jupiter',
+      varga: 'D9',
+      vargaHouse: 2,
+      vargaSign: 'Cancer',
+      vargaSignIndex: 3,
+      vargaDignity: 'Exalted',
+    },
+    {
+      factRef: 'fact:d1_10l_in_d9_h10',
+      indexKey: 'd1_10l_in_d9_h10',
+      d1House: 10,
+      lordPlanet: 'Saturn',
+      varga: 'D9',
+      vargaHouse: 10,
+      vargaSign: 'Aquarius',
+      vargaSignIndex: 10,
+      vargaDignity: 'Own Sign',
+    },
+  ];
+  richLayerA.fact_index = {
+    ...(richLayerA.fact_index || {}),
+    'fact:ascendant': 'Ascendant in Scorpio (Vargottama, Pushkara Navamsha)',
+    'fact:d1_1l_in_d9_h5': 'D1 H1 lord Mars sits in D9 H5 (Capricorn, Exalted)',
+    'fact:d1_9l_in_d9_h2': 'D1 H9 lord Jupiter sits in D9 H2 (Cancer, Exalted)',
+    'fact:d1_10l_in_d9_h10': 'D1 H10 lord Saturn sits in D9 H10 (Aquarius, Own Sign)',
+  };
+  richLayerA.aspects_matrix = {
+    ...(richLayerA.aspects_matrix || {
+      planet_to_planet: [],
+      planet_to_house: [],
+      mutual_aspects: [],
+      conjunctions: [],
+      graha_yuddha: [],
+      parivartana_exchanges: [],
+    }),
+    parivartana_exchanges: [
+      {
+        factRef: 'fact:parivartana:sun_moon',
+        planets: ['Sun', 'Moon'],
+        houses: [1, 5],
+        signs: ['Cancer', 'Leo'],
+      },
+    ],
+  };
+  richLayerA.fact_index['fact:parivartana:sun_moon'] = 'Parivartana exchange: Sun <-> Moon';
+
+  const detRich = buildDeterministicInsightsInvestigation(richLayerA);
+  assert.ok(
+    detRich.special_formations.length > 6,
+    `Expected > 6 special_formations without slice(0,6) truncation, got ${detRich.special_formations.length}`
+  );
+  assert.ok(
+    detRich.special_formations.some((f) => /Vargottama Ascendant/i.test(f.title)),
+    'Expected Vargottama Ascendant in deterministic special_formations'
+  );
+  const marsD9Form = detRich.special_formations.find((f) =>
+    /D9 Exalted:\s*Mars/i.test(f.title)
+  );
+  assert.ok(marsD9Form, 'Expected D9 Exalted: Mars in special_formations');
+  assert.ok(
+    /rather than classical D1 Neecha Bhanga|does not replace classical D1 Neecha Bhanga/i.test(
+      `${marsD9Form.qualificationNotes} ${marsD9Form.mitigatingConditions.join(' ')}`
+    ),
+    'D9 Exaltation on D1 debilitated planet without Neecha Bhanga must distinguish D9 elevation from classical D1 Neecha Bhanga'
+  );
+  assert.ok(
+    detRich.special_formations.some((f) => /D9 Exalted:\s*Jupiter/i.test(f.title)),
+    'Expected D9 Exalted: Jupiter in special_formations'
+  );
+  assert.ok(
+    detRich.special_formations.some((f) => /D9 Own Sign:\s*Saturn/i.test(f.title)),
+    'Expected D9 Own Sign: Saturn in special_formations'
+  );
+  assert.ok(
+    detRich.special_formations.some((f) => /Lagnesh D1→D9 Elevation:\s*Mars/i.test(f.title)),
+    'Expected Lagnesh D1->D9 Elevation for Mars in special_formations'
+  );
+
+  // Verify Gate 1 approves all deterministic special_formations including Vargottama Ascendant
+  const gate1Rich = verifyInsightsInvestigationGate1(detRich, richLayerA);
+  assert.equal(
+    gate1Rich.rejectedCount,
+    0,
+    `Gate 1 should reject 0 deterministic items (got ${gate1Rich.rejectedCount})`
+  );
+  assert.equal(
+    gate1Rich.approved.special_formations.length,
+    detRich.special_formations.length,
+    'Gate 1 must approve all deterministic special_formations'
+  );
+
+  // Verify Stage 1 AI merge preserves deterministic special_formations even when Stage 1 omits them
+  const safeRes = await compileNatalTruthDossierSafe(chart, {
+    configOverride: v2Cfg,
+    completionRunner: mockRunner,
+  });
+  assert.equal(safeRes.ok, true);
+  if (safeRes.ok) {
+    const detCount = buildDeterministicInsightsInvestigation(safeRes.dossier.layer_a).special_formations.length;
+    assert.ok(
+      (safeRes.dossier.insights_investigation?.special_formations.length ?? 0) >= detCount,
+      'Stage 1 merge must retain all deterministic special_formations when Stage 1 AI returns empty special_formations'
+    );
+  }
+  console.log('PASS 5: special_formations untruncated (>6), Vargottama Ascendant Gate 1 pass, D9 Exaltation/Own Sign, Lagnesh elevation & Stage 1 merge.');
   console.log('ALL PHASE B2 ADMIN STUDIO VERIFICATION CHECKS PASSED (VERIFIED_OFFLINE).');
 }
 

@@ -724,6 +724,47 @@ function getVargaDignitySimple(planet: string, signIdx: number): string {
   return 'Neutral';
 }
 
+const NATURAL_FRIENDS_7: Record<string, { friends: string[]; enemies: string[] }> = {
+  Sun: { friends: ['Moon', 'Mars', 'Jupiter'], enemies: ['Venus', 'Saturn'] },
+  Moon: { friends: ['Sun', 'Mercury'], enemies: [] },
+  Mars: { friends: ['Sun', 'Moon', 'Jupiter'], enemies: ['Mercury'] },
+  Mercury: { friends: ['Sun', 'Venus'], enemies: ['Moon'] },
+  Jupiter: { friends: ['Sun', 'Moon', 'Mars'], enemies: ['Mercury', 'Venus'] },
+  Venus: { friends: ['Mercury', 'Saturn'], enemies: ['Sun', 'Moon'] },
+  Saturn: { friends: ['Mercury', 'Venus'], enemies: ['Sun', 'Moon', 'Mars'] },
+};
+
+function getClassicalDignityDetailed(planet: string, signIdx: number): string {
+  const base = getVargaDignitySimple(planet, signIdx);
+  if (base !== 'Neutral') return base;
+  const rel = NATURAL_FRIENDS_7[planet];
+  if (!rel) return 'Neutral';
+  const lord = SIGN_LORDS[((signIdx % 12) + 12) % 12];
+  if (rel.friends.includes(lord)) return 'Friendly';
+  if (rel.enemies.includes(lord)) return 'Enemy';
+  return 'Neutral';
+}
+
+function getDignityRank(dignity: string): number {
+  switch (dignity) {
+    case 'Exalted':
+      return 5;
+    case 'Moolatrikona':
+    case 'Own Sign':
+      return 4;
+    case 'Friendly':
+      return 3;
+    case 'Neutral':
+      return 2;
+    case 'Enemy':
+      return 1;
+    case 'Debilitated':
+      return 0;
+    default:
+      return 2;
+  }
+}
+
 function evaluateKpHouseVerdict(
   houseNum: number,
   cusps: KPCusp[],
@@ -2495,6 +2536,12 @@ const GATE1_COND_DEFS: Array<{
     label: 'vargottama',
     regex: /\bvargottama\b/i,
     check: (pf) => pf.isVargottama,
+    checkAsc: (layerA) =>
+      Boolean(
+        layerA.ascendant_fact &&
+          layerA.ascendant_fact.sign &&
+          layerA.ascendant_fact.sign === layerA.ascendant_fact.d9Sign
+      ),
   },
 ];
 
@@ -2543,6 +2590,7 @@ function buildCompactLayerAPayloadForAi(
     domain_pre_audits: layerA.domain_pre_audits,
     unresolved_contradictions: layerA.unresolved_contradictions,
     karaka_placements: layerA.karaka_placements,
+    d9_lord_placements: (layerA.d1_lord_in_varga_house || []).filter((x) => x.varga === 'D9'),
     elemental_guna_modality_counts: layerA.elemental_guna_modality_counts,
     fact_index_keys: layerA.fact_index ? Object.keys(layerA.fact_index) : [],
   };
@@ -2652,12 +2700,72 @@ export function buildDeterministicInsightsInvestigation(
       rejectionReason: null,
     });
   }
+
+  // Stelliums (3+ planets in the same D1 house/sign)
+  for (const conj of layerA.aspects_matrix?.conjunctions || []) {
+    if (conj.planets.length >= 3) {
+      specialFormations.push({
+        id: `formation_${specialFormations.length + 1}`,
+        title: `H${conj.house} Stellium: ${conj.planets.join(' + ')} in ${conj.sign}`,
+        category: 'special_formation',
+        involvedPlanets: [...conj.planets],
+        citedFactRefs: Array.from(
+          new Set([conj.factRef, ...resolvePlanetFactRefs(layerA, conj.planets)].filter(Boolean))
+        ),
+        qualificationNotes: `${conj.planets.length} planets concentrate in ${conj.sign} House ${conj.house}, amplifying shared house and lordship themes.`,
+        mitigatingConditions: ['Requires deliberate pacing so closely grouped drives do not crowd one another.'],
+        verificationStatus: 'verified_deterministic',
+        rejectionReason: null,
+      });
+    }
+  }
+
+  // Vargottama Ascendant & Ascendant Pushkara nourishment
+  const ascFact = layerA.ascendant_fact;
+  if (ascFact) {
+    const ascIsVargottama = Boolean(ascFact.sign && ascFact.sign === ascFact.d9Sign);
+    const ascPushkaraTags = [
+      ascFact.isPushkaraNavamsha ? 'Pushkara Navamsha' : null,
+      ascFact.isPushkaraBhaga ? 'Pushkara Bhaga' : null,
+    ].filter((t): t is string => Boolean(t));
+    if (ascIsVargottama || ascPushkaraTags.length > 0) {
+      const title = ascIsVargottama
+        ? `Vargottama Ascendant (${ascFact.sign})${
+            ascPushkaraTags.length > 0 ? ` & ${ascPushkaraTags.join(' & ')}` : ''
+          }`
+        : `Ascendant ${ascPushkaraTags.join(' & ')} (${ascFact.sign})`;
+      const noteParts: string[] = [];
+      if (ascIsVargottama) {
+        noteParts.push(
+          `Ascendant holds ${ascFact.sign} in both D1 (${ascFact.dms || `${ascFact.degreeInSign}°`}) and D9 Navamsa, reinforcing baseline self-consistency across life chapters.`
+        );
+      }
+      if (ascPushkaraTags.length > 0) {
+        noteParts.push(
+          `Ascendant degree (${ascFact.dms || `${ascFact.degreeInSign}°`}) sits in ${ascPushkaraTags.join(' and ')} nourishment.`
+        );
+      }
+      specialFormations.push({
+        id: `formation_${specialFormations.length + 1}`,
+        title,
+        category: 'special_formation',
+        involvedPlanets: [ascFact.lagnesh],
+        citedFactRefs: [ascFact.factRef],
+        qualificationNotes: noteParts.join(' '),
+        mitigatingConditions: [],
+        verificationStatus: 'verified_deterministic',
+        rejectionReason: null,
+      });
+    }
+  }
+
+  // Planetary Vargottama, Pushkara Navamsha, Pushkara Bhaga
   for (const pf of pFacts.filter((p) => p.isVargottama || p.isPushkaraNavamsha || p.isPushkaraBhaga)) {
     const tags = [
       pf.isVargottama ? 'Vargottama' : null,
       pf.isPushkaraNavamsha ? 'Pushkara Navamsha' : null,
       pf.isPushkaraBhaga ? 'Pushkara Bhaga' : null,
-    ].filter(Boolean);
+    ].filter((t): t is string => Boolean(t));
     specialFormations.push({
       id: `formation_${specialFormations.length + 1}`,
       title: `${pf.planet} ${tags.join(' & ')}`,
@@ -2669,6 +2777,97 @@ export function buildDeterministicInsightsInvestigation(
       verificationStatus: 'verified_deterministic',
       rejectionReason: null,
     });
+  }
+
+  // D9 Exalted & Own Sign placements (deduplicated per planet from D9 lordships + karakas)
+  const d9InfoByPlanet = new Map<
+    string,
+    { sign: string; signIndex: number; house: number; dignity: string; factRef: string }
+  >();
+  for (const row of layerA.d1_lord_in_varga_house || []) {
+    if (row.varga !== 'D9' || d9InfoByPlanet.has(row.lordPlanet)) continue;
+    const sIdx =
+      typeof row.vargaSignIndex === 'number'
+        ? row.vargaSignIndex
+        : SIGNS.findIndex((s) => s.toLowerCase() === String(row.vargaSign || '').toLowerCase());
+    const computedDig =
+      sIdx >= 0 ? getClassicalDignityDetailed(row.lordPlanet, sIdx) : row.vargaDignity || 'Neutral';
+    d9InfoByPlanet.set(row.lordPlanet, {
+      sign: row.vargaSign,
+      signIndex: sIdx,
+      house: row.vargaHouse,
+      dignity: computedDig,
+      factRef: row.factRef,
+    });
+  }
+  for (const k of layerA.karaka_placements?.karakas || []) {
+    if (d9InfoByPlanet.has(k.planet)) continue;
+    const sIdx = SIGNS.findIndex((s) => s.toLowerCase() === String(k.d9Sign || '').toLowerCase());
+    if (sIdx < 0) continue;
+    d9InfoByPlanet.set(k.planet, {
+      sign: k.d9Sign,
+      signIndex: sIdx,
+      house: k.d9House,
+      dignity: getClassicalDignityDetailed(k.planet, sIdx),
+      factRef: k.factRef,
+    });
+  }
+
+  for (const [planet, d9Info] of d9InfoByPlanet.entries()) {
+    if (d9Info.dignity !== 'Exalted' && d9Info.dignity !== 'Own Sign') continue;
+    const pf = findPF(planet);
+    const cited = Array.from(new Set([pf?.factRef, d9Info.factRef].filter((x): x is string => Boolean(x))));
+    const isD1Debil = Boolean(pf?.isDebilitated);
+    const hasNb = Boolean(pf?.isNeechaBhanga);
+    const qualNote = isD1Debil
+      ? hasNb
+        ? `${planet} reaches ${d9Info.dignity} dignity in D9 Navamsa (${d9Info.sign}, House ${d9Info.house}), reinforcing active D1 Neecha Bhanga cancellation.`
+        : `${planet} attains ${d9Info.dignity} dignity in D9 Navamsa (${d9Info.sign}, House ${d9Info.house}), offering inner Navamsa support and gradual developmental maturation rather than classical D1 Neecha Bhanga cancellation.`
+      : `${planet} attains ${d9Info.dignity} dignity in D9 Navamsa (${d9Info.sign}, House ${d9Info.house}), strengthening long-term resilience and maturation.`;
+    specialFormations.push({
+      id: `formation_${specialFormations.length + 1}`,
+      title: `D9 ${d9Info.dignity}: ${planet} in ${d9Info.sign} (Navamsa H${d9Info.house})`,
+      category: 'special_formation',
+      involvedPlanets: [planet],
+      citedFactRefs: cited,
+      qualificationNotes: qualNote,
+      mitigatingConditions:
+        isD1Debil && !hasNb
+          ? ['D9 elevation supports developmental maturation and does not replace classical D1 Neecha Bhanga criteria.']
+          : [],
+      verificationStatus: 'verified_deterministic',
+      rejectionReason: null,
+    });
+  }
+
+  // Lagnesh D1 -> D9 Elevation
+  const lagneshName = ascFact?.lagnesh || layerA.lagnesh_profile?.lagnesh;
+  const lagneshPf = lagneshName ? findPF(lagneshName) : undefined;
+  const lagneshD9 = lagneshName ? d9InfoByPlanet.get(lagneshName) : undefined;
+  if (lagneshName && lagneshPf && lagneshD9) {
+    const d1Dig = getClassicalDignityDetailed(lagneshName, lagneshPf.signIndex);
+    const d1Rank = getDignityRank(d1Dig);
+    const d9Rank = getDignityRank(lagneshD9.dignity);
+    if (d9Rank > d1Rank && d9Rank >= 3) {
+      const cited = Array.from(
+        new Set([lagneshPf.factRef, lagneshD9.factRef, ascFact?.factRef].filter((x): x is string => Boolean(x)))
+      );
+      const nbNote =
+        lagneshPf.isDebilitated && !lagneshPf.isNeechaBhanga
+          ? ' Supports inner maturation over time without constituting classical D1 Neecha Bhanga.'
+          : '';
+      specialFormations.push({
+        id: `formation_${specialFormations.length + 1}`,
+        title: `Lagnesh D1→D9 Elevation: ${lagneshName} rises to ${lagneshD9.dignity} in D9 ${lagneshD9.sign}`,
+        category: 'special_formation',
+        involvedPlanets: [lagneshName],
+        citedFactRefs: cited,
+        qualificationNotes: `Ascendant lord ${lagneshName} moves from ${d1Dig} in D1 (${lagneshPf.sign}, House ${lagneshPf.house}) to ${lagneshD9.dignity} in D9 Navamsa (${lagneshD9.sign}, House ${lagneshD9.house}).${nbNote}`,
+        mitigatingConditions: [],
+        verificationStatus: 'verified_deterministic',
+        rejectionReason: null,
+      });
+    }
   }
 
   const contradictionsResolved: InvestigationItem[] = layerA.unresolved_contradictions.slice(0, 4).map((c, idx) => {
@@ -2716,7 +2915,7 @@ export function buildDeterministicInsightsInvestigation(
     yogas,
     doshas,
     hidden_weaknesses: hiddenWeaknesses.slice(0, 6),
-    special_formations: specialFormations.slice(0, 6),
+    special_formations: specialFormations,
     contradictions_resolved: contradictionsResolved,
     functional_priorities: functionalPriorities,
     verification_summary: {
@@ -3701,6 +3900,45 @@ export async function compileNatalTruthDossierSafe(
 
   // ---------------- VERIFICATION GATE 1 (< 1 ms) ----------------
   const gate1 = verifyInsightsInvestigationGate1(rawInvestigation, layerA);
+
+  // Merge any deterministic special_formations omitted by Stage 1 LLM without touching AI rejections or telemetry
+  if (conversionCfg.insights_investigation_enabled) {
+    const detSpecials = buildDeterministicInsightsInvestigation(layerA).special_formations;
+    const signatureFor = (item: InvestigationItem): string => {
+      const t = item.title.toLowerCase();
+      const planetsKey = [...(item.involvedPlanets || [])].map((p) => p.toLowerCase()).sort().join(',');
+      if (t.includes('vargottama') && t.includes('ascendant')) return 'vargottama:ascendant';
+      if (t.includes('vargottama')) return `vargottama:${planetsKey}`;
+      if (t.includes('d9') && t.includes('exalted')) return `d9_exalted:${planetsKey}`;
+      if (t.includes('d9') && t.includes('own')) return `d9_own:${planetsKey}`;
+      if (t.includes('lagnesh') && (t.includes('elevation') || t.includes('d9'))) return `lagnesh_d9:${planetsKey}`;
+      if (t.includes('parivartana')) return `parivartana:${planetsKey}`;
+      if (t.includes('graha yuddha')) return `graha_yuddha:${planetsKey}`;
+      if (t.includes('stellium')) return `stellium:${planetsKey}`;
+      if (t.includes('pushkara')) return `pushkara:${t.includes('ascendant') ? 'ascendant' : planetsKey}`;
+      return `title:${t}`;
+    };
+    const existingSigs = new Set(gate1.approved.special_formations.map(signatureFor));
+    const usedIds = new Set(gate1.investigation.special_formations.map((i) => i.id));
+    let mergedCount = 0;
+    for (const detItem of detSpecials) {
+      const sig = signatureFor(detItem);
+      if (existingSigs.has(sig)) continue;
+      existingSigs.add(sig);
+      const uniqueId = usedIds.has(detItem.id) ? `det_${detItem.id}` : detItem.id;
+      usedIds.add(uniqueId);
+      const entry: InvestigationItem = { ...detItem, id: uniqueId };
+      gate1.investigation.special_formations.push(entry);
+      gate1.approved.special_formations.push(entry);
+      mergedCount++;
+    }
+    if (mergedCount > 0) {
+      gate1.investigation.verification_summary.total_checked += mergedCount;
+      gate1.investigation.verification_summary.verified_deterministic += mergedCount;
+      gate1.approved.verification_summary.total_checked += mergedCount;
+      gate1.approved.verification_summary.verified_deterministic += mergedCount;
+    }
+  }
 
   // ---------------- STAGE 2: CONSUMER CHART UNDERSTANDING ----------------
   let rawBundle: Partial<InsightsBundle> | null = null;

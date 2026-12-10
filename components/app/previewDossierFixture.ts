@@ -12,7 +12,7 @@ export const PREVIEW_NATAL_DOSSIER_V3: ChartInsightsDossierV3 = {
       "caution_note": null
     },
     "snapshot_scores": {
-      "overall_natal_power_0_100": 50,
+      "overall_natal_power_0_100": 49,
       "stability_index_0_10": 4.6,
       "career_potential_0_10": 5.6,
       "wealth_potential_0_10": 5.5,
@@ -162,7 +162,7 @@ export const PREVIEW_NATAL_DOSSIER_V3: ChartInsightsDossierV3 = {
         "note": "Savings, speech, family roots, and resources — matures patiently after initial effort"
       },
       "3": {
-        "score": 60,
+        "score": 57,
         "sav": 29,
         "kp_verdict": "mixed",
         "note": "Initiative, skills, siblings, and self-effort — responsive during supportive Dasha windows"
@@ -192,7 +192,7 @@ export const PREVIEW_NATAL_DOSSIER_V3: ChartInsightsDossierV3 = {
         "note": "Committed partnership, contracts, and public interface — responsive during supportive Dasha windows"
       },
       "8": {
-        "score": 60,
+        "score": 57,
         "sav": 26,
         "kp_verdict": "mixed",
         "note": "Deep transformation, shared assets, and resilience — responsive during supportive Dasha windows"
@@ -216,7 +216,7 @@ export const PREVIEW_NATAL_DOSSIER_V3: ChartInsightsDossierV3 = {
         "note": "Gains, alliances, income streams, and fulfillment — well-backed by KP Sub-Lord and SAV"
       },
       "12": {
-        "score": 60,
+        "score": 61,
         "sav": 20,
         "kp_verdict": "conditional",
         "note": "Foreign ties, retreat, expenditure, and inner release — responsive during supportive Dasha windows"
@@ -278,7 +278,7 @@ export const PREVIEW_NATAL_DOSSIER_V3: ChartInsightsDossierV3 = {
         ]
       },
       "foreign_and_relocation": {
-        "promise_level": "Moderate-High",
+        "promise_level": "Selective / Dasha-Dependent",
         "key_anchors": [
           "9H KP: supportive",
           "12H KP: conditional",
@@ -2792,7 +2792,7 @@ export const PREVIEW_NATAL_DOSSIER_V3: ChartInsightsDossierV3 = {
     "anti_hype_caveats": [
       "Raja Yoga (Jupiter + Mercury): YSI 59/110 (Blocked) — secondary nuance rather than primary chart driver."
     ],
-    "narrative_kernel": "Core engine: Mercury requires pacing, structured routines, and supportive allies so energy is not scattered. Dominant supports: Saturn (69/100). Key areas needing deliberate pacing: Mercury (Dusthana H12 (-7) · Combust (-12) · Papakartari (-7)); Venus (Dusthana H12 (-7) · Papakartari (-7) · Vargottama (+8)); Jupiter (Dusthana H12 (-7) · Papakartari (-7)). Overall structural power sits at 50/100 with D9 amplification at 4.8/10.",
+    "narrative_kernel": "Core engine: Mercury requires pacing, structured routines, and supportive allies so energy is not scattered. Dominant supports: Saturn (69/100). Key areas needing deliberate pacing: Mercury (Dusthana H12 (-7) · Combust (-12) · Papakartari (-7)); Venus (Dusthana H12 (-7) · Papakartari (-7) · Vargottama (+8)); Jupiter (Dusthana H12 (-7) · Papakartari (-7)). Overall structural power sits at 49/100 with D9 amplification at 4.8/10.",
     "model_used": "deterministic",
     "generated_by": "deterministic_fallback"
   },
@@ -2904,6 +2904,17 @@ export const PREVIEW_NATAL_DOSSIER_V3: ChartInsightsDossierV3 = {
         "mitigatingConditions": ["Balance restless curiosity with steady H5 Saturn habits."],
         "verificationStatus": "verified_deterministic",
         "rejectionReason": null
+      },
+      {
+        "id": "weakness_4",
+        "title": "Ketu: Bhava Chalit shift H10->H9",
+        "category": "hidden_weakness",
+        "involvedPlanets": ["Ketu"],
+        "citedFactRefs": ["fact:planet:ketu"],
+        "qualificationNotes": "Ketu in D1 Gemini House 10 (Neutral): Bhava Chalit shift H10->H9 channels detachment away from surface titles toward specialized inquiry and ethical conviction.",
+        "mitigatingConditions": ["Pair H10 Ketu detachment with Saturn in Capricorn H5 for steady long-term delivery."],
+        "verificationStatus": "verified_deterministic",
+        "rejectionReason": null
       }
     ],
     "special_formations": [
@@ -2928,6 +2939,28 @@ export const PREVIEW_NATAL_DOSSIER_V3: ChartInsightsDossierV3 = {
         "mitigatingConditions": ["Maintain clear restorative routines to prevent mental overextension."],
         "verificationStatus": "verified_deterministic",
         "rejectionReason": null
+      },
+      {
+        "id": "formation_3",
+        "title": "D9 Exalted: Rahu in Taurus (Navamsa H2)",
+        "category": "special_formation",
+        "involvedPlanets": ["Rahu"],
+        "citedFactRefs": ["fact:planet:rahu"],
+        "qualificationNotes": "Rahu attains Exalted dignity in D9 Navamsa (Taurus, House 2), supporting adaptable resourcefulness across shifting long-term cycles.",
+        "mitigatingConditions": [],
+        "verificationStatus": "verified_deterministic",
+        "rejectionReason": null
+      },
+      {
+        "id": "formation_4",
+        "title": "D9 Exalted: Ketu in Scorpio (Navamsa H8)",
+        "category": "special_formation",
+        "involvedPlanets": ["Ketu"],
+        "citedFactRefs": ["fact:planet:ketu"],
+        "qualificationNotes": "Ketu attains Exalted dignity in D9 Navamsa (Scorpio, House 8), sharpening deep analytical inquiry and inner detachment.",
+        "mitigatingConditions": [],
+        "verificationStatus": "verified_deterministic",
+        "rejectionReason": null
       }
     ],
     "contradictions_resolved": [
@@ -2938,6 +2971,17 @@ export const PREVIEW_NATAL_DOSSIER_V3: ChartInsightsDossierV3 = {
         "involvedPlanets": ["Rahu", "Ketu"],
         "citedFactRefs": ["fact:planet:rahu", "fact:planet:ketu"],
         "qualificationNotes": "Rahu shifts from H4 (Rashi) to H3 (Bhava Chalit), moving focus from domestic restlessness toward self-directed initiative.",
+        "mitigatingConditions": ["Reconcile D1 visible structure with D9 inner maturation before forcing timing conclusions."],
+        "verificationStatus": "verified_deterministic",
+        "rejectionReason": null
+      },
+      {
+        "id": "contradiction_2",
+        "title": "Operative Raja Yoga (Jupiter + Venus) dominates over secondary Raja Yoga (Jupiter + Mercury)",
+        "category": "contradiction_resolved",
+        "involvedPlanets": ["Mercury", "Jupiter", "Venus"],
+        "citedFactRefs": ["fact:planet:mercury", "fact:planet:jupiter", "fact:planet:venus"],
+        "qualificationNotes": "Operative Raja Yoga (Jupiter + Venus) at YSI 75/110 takes priority over conditioned Raja Yoga (Jupiter + Mercury) at YSI 59/110.",
         "mitigatingConditions": ["Reconcile D1 visible structure with D9 inner maturation before forcing timing conclusions."],
         "verificationStatus": "verified_deterministic",
         "rejectionReason": null
@@ -2957,8 +3001,8 @@ export const PREVIEW_NATAL_DOSSIER_V3: ChartInsightsDossierV3 = {
       }
     ],
     "verification_summary": {
-      "total_checked": 13,
-      "verified_deterministic": 13,
+      "total_checked": 17,
+      "verified_deterministic": 17,
       "ai_investigated": 0,
       "rejected_count": 0,
       "latency_ms": 0
@@ -3033,6 +3077,18 @@ export const PREVIEW_NATAL_DOSSIER_V3: ChartInsightsDossierV3 = {
         "practical_guidance": "Schedule deliberate recharge cycles to keep mental output crisp.",
         "citedFactRefs": ["fact:conjunction:h12:mercury_jupiter_venus"],
         "verificationStatus": "verified_deterministic"
+      },
+      "formation_3": {
+        "summary": "Rahu rises to Exalted status in D9 Taurus (Navamsa House 2), turning unconventional problem-solving into practical resourcefulness.",
+        "practical_guidance": "Pair independent learning with steady documentation and financial clarity.",
+        "citedFactRefs": ["fact:planet:rahu"],
+        "verificationStatus": "verified_deterministic"
+      },
+      "formation_4": {
+        "summary": "Ketu holds Exalted status in D9 Scorpio (Navamsa House 8), deepening research intuition and quiet strategic detachment.",
+        "practical_guidance": "Channel analytical insight into specialized advisory craft rather than chasing surface prestige.",
+        "citedFactRefs": ["fact:planet:ketu"],
+        "verificationStatus": "verified_deterministic"
       }
     },
     "dosha_insights_by_id": {
@@ -3049,7 +3105,7 @@ export const PREVIEW_NATAL_DOSSIER_V3: ChartInsightsDossierV3 = {
         "citedFactRefs": ["fact:planet:venus", "fact:house_lord:2"]
       },
       "dosha_3": {
-        "summary": "10th lord Mercury is combust near Sun in House 12, favoring quiet mastery and strategic counsel over noisy self-promotion.",
+        "summary": "10th lord Mercury in House 12 is combust within 12.8° of Sun (House 11), favoring quiet mastery and strategic counsel over noisy self-promotion.",
         "mitigating_context": "Jupiter's close presence in Leo moderates combustion strain.",
         "practical_safeguard": "Document key decisions in writing and allow buffer time before final sign-offs.",
         "citedFactRefs": ["fact:planet:mercury", "fact:planet:sun"]
@@ -3077,6 +3133,12 @@ export const PREVIEW_NATAL_DOSSIER_V3: ChartInsightsDossierV3 = {
         "mitigating_context": "Saturn in House 5 steadies long-term creative execution.",
         "practical_safeguard": "Channel restlessness into structured learning sprints.",
         "citedFactRefs": ["fact:planet:rahu", "fact:planet:ketu"]
+      },
+      "weakness_4": {
+        "summary": "Ketu shifts from House 10 Rashi to House 9 Bhava Chalit, blending vocational detachment with self-directed research.",
+        "mitigating_context": "Saturn in Own Sign Capricorn (House 5) anchors disciplined long-range execution.",
+        "practical_safeguard": "Share tangible milestones visibly so behind-the-scenes mastery earns recognition.",
+        "citedFactRefs": ["fact:planet:ketu"]
       }
     },
     "planet_summaries_by_name": {
@@ -3110,7 +3172,7 @@ export const PREVIEW_NATAL_DOSSIER_V3: ChartInsightsDossierV3 = {
       "wealth": "Disciplined cash-flow management helps balance 2nd lord Venus in H12; Sun in H11 and high SAV support steady earned income.",
       "relationships": "Conditional partnership promise grows stronger with emotional maturity, supported by Vargottama Venus across D1 and D9.",
       "health_and_mind": "Observant Virgo Moon and H12 stellium thrive with regular sleep schedules, quiet morning hours, and nervous-system grounding.",
-      "growth_and_relocation": "Moderate-high resonance with international work, retreat environments, and cross-cultural study (H9 supportive + H12 cluster)."
+      "growth_and_relocation": "Selective and Dasha-dependent alignment for international work, retreat environments, and cross-cultural study (H9 supportive + H12 cluster)."
     },
     "final_synthesis": "Your chart anchors itself through Own-Sign Saturn in House 5 while translating a rich Leo House 12 Mercury–Jupiter–Venus stellium into deliberate craft. Progress builds steadily across your Vimshottari chapters as structure, rest, and focused expertise compound together.",
     "suggested_questions_by_id": {
@@ -3133,7 +3195,7 @@ export const PREVIEW_NATAL_DOSSIER_V3: ChartInsightsDossierV3 = {
   },
   "stage2_verification": {
     "passed": true,
-    "checkedCount": 14,
+    "checkedCount": 99,
     "strippedClaimsCount": 0,
     "strippedDetails": [],
     "latencyMs": 0
