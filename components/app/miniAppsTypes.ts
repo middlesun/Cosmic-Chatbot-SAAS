@@ -1,5 +1,6 @@
 import type { LifeContextData } from '../../lib/lifeContextSchema';
 import type { CompanionSpecializationTag } from '../../lib/companionV2Schema';
+import type { PrimaryDashaSummary } from '../../lib/vimshottariHelpers';
 import type {
   AnyCompanionGroup,
   CompanionAdvisoryMode,
@@ -171,9 +172,11 @@ export interface HomeSummaryResponse {
     name: string;
     short_name?: string | null;
     is_default?: boolean;
+    birth_date?: string | null;
     life_context_json?: LifeContextData | null;
     life_context_completeness?: number;
   } | null;
+  primaryDashaSummary?: PrimaryDashaSummary | null;
   livingContextSummary?: {
     signalCount: number;
     memoryPaused: boolean;

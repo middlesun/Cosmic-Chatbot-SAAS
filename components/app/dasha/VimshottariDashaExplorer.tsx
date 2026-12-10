@@ -1,0 +1,1200 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
+import {
+  ArrowRight,
+  ArrowUpRight,
+  Calendar,
+  Compass,
+  Clock,
+  Layers,
+  MessageSquare,
+  PlayCircle,
+  RotateCcw,
+  Sparkles,
+} from 'lucide-react';
+import {
+  buildAskCouncilUrl,
+  buildExploreVideosUrl,
+  buildTimelineWithAges,
+  computeAgeAtDate,
+  computePeriodProgress,
+  dateIsoFromTimelineProgress,
+  extractCompactPrimaryDashaSummary,
+  extractPlanetDashaInsight,
+  formatDashaDate,
+  formatDashaDateRange,
+  formatDashaMonthYear,
+  formatDaysRemaining,
+  formatDurationLabel,
+  formatOrdinal,
+  getPlanetColorTheme,
+  getTodayIsoUtc,
+  parseUtcDateMs,
+  resolveDashaAtDate,
+  timelineProgressFromDateIso,
+  type ChartJsonLike,
+  type CompactDashaPeriod,
+  type PrimaryDashaSummary,
+  type VimshottariNode,
+} from '../../../lib/vimshottariHelpers';
+
+export interface VimshottariDashaExplorerProps {
+  variant: 'compact' | 'comprehensive';
+  summary?: PrimaryDashaSummary | null;
+  chart?: ChartJsonLike | null;
+  profileId?: string | null;
+  profileName?: string | null;
+  birthDate?: string | null;
+  chartVersion?: string | null;
+  loading?: boolean;
+  onNavigateIntelligence?: (
+    pillar: 'timing',
+    view: 'current-period-overview',
+    options?: { entityRef?: string }
+  ) => void;
+}
+
+const CompactDashaLevelCard: React.FC<{
+  label: string;
+  sublabel: string;
+  period: CompactDashaPeriod;
+}> = ({ label, sublabel, period }) => {
+  const theme = getPlanetColorTheme(period.lord);
+  const progress = computePeriodProgress(period.startDate, period.endDate);
+  const pct = Math.min(100, Math.max(0, period.percentElapsed));
+  const remainingText = formatDaysRemaining(progress);
+
+  return (
+    <div
+      className="rounded-2xl border bg-[#FDFBF7] p-4 flex flex-col justify-between gap-3 min-w-0 transition-colors"
+      style={{ borderColor: theme.border }}
+    >
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <div className="flex items-center gap-2">
+            <span
+              className="h-2.5 w-2.5 rounded-full shrink-0"
+              style={{ backgroundColor: theme.accent }}
+              aria-hidden="true"
+            />
+            <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#8B8275]">
+              {label}
+            </span>
+          </div>
+          <p className="mt-1 font-cc-display text-xl font-semibold text-[#3D3830] truncate">
+            {period.lord}
+          </p>
+          <p className="text-xs text-[#6B6256] truncate">{sublabel}</p>
+        </div>
+
+        <span
+          className="font-mono tabular-nums text-xs font-semibold px-2 py-0.5 rounded-lg shrink-0"
+          style={{ backgroundColor: theme.bg, color: theme.text }}
+        >
+          {pct.toFixed(1)}%
+        </span>
+      </div>
+
+      <div className="space-y-1.5">
+        <div className="h-2 w-full rounded-full bg-[#3D3830]/10 overflow-hidden">
+          <div
+            className="h-full rounded-full transition-all duration-500"
+            style={{ width: `${pct}%`, backgroundColor: theme.bar }}
+          />
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-xs">
+          <span className="font-mono tabular-nums text-[#5C5449]">
+            {formatDashaDate(period.startDate)} – {formatDashaDate(period.endDate)}
+          </span>
+          <span className="font-mono tabular-nums font-medium text-[#3D3830]">
+            {remainingText}
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export const VimshottariDashaExplorer: React.FC<VimshottariDashaExplorerProps> = ({
+  variant,
+  summary: propSummary,
+  chart,
+  profileId,
+  profileName,
+  birthDate,
+  chartVersion,
+  loading = false,
+  onNavigateIntelligence,
+}) => {
+  // ---------------------------------------------------------------------------
+  // VARIANT 1: COMPACT HOME EXPLORER (Independent of Chart Intelligence snapshots)
+  // ---------------------------------------------------------------------------
+  const compactSummary = useMemo<PrimaryDashaSummary | null>(() => {
+    if (propSummary) return propSummary;
+    if (chart?.vimshottari?.timeline && chart.vimshottari.timeline.length > 0) {
+      return extractCompactPrimaryDashaSummary({
+        profileId: profileId || 'primary',
+        profileName: profileName || chart.meta?.name || 'Primary Profile',
+        birthDate: birthDate || chart.meta?.birthDate || null,
+        chartJson: chart,
+      });
+    }
+    return null;
+  }, [propSummary, chart, profileId, profileName, birthDate]);
+
+  if (variant === 'compact') {
+    if (loading) {
+      return (
+        <section
+          aria-label="Current Vimshottari Dasha chapter loading"
+          className="rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] p-6 space-y-4 animate-pulse"
+        >
+          <div className="h-6 w-52 rounded-lg bg-[#EAE3D7]" />
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <div className="h-28 rounded-2xl bg-[#F1ECE3]" />
+            <div className="h-28 rounded-2xl bg-[#F1ECE3]" />
+            <div className="h-28 rounded-2xl bg-[#F1ECE3]" />
+          </div>
+        </section>
+      );
+    }
+
+    if (!compactSummary) {
+      return (
+        <section
+          aria-label="Current Vimshottari Dasha chapter"
+          className="rounded-3xl border border-[#3D3830]/14 bg-[#FDFBF7] p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+        >
+          <div className="space-y-1.5 min-w-0">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#8B7355]">
+              Vimshottari Life Chapters
+            </p>
+            <h2 className="font-cc-display text-2xl font-semibold text-[#3D3830] tracking-[-0.02em]">
+              Add a birth chart to unlock your live Dasha countdown
+            </h2>
+            <p className="text-base text-[#5C5449] leading-relaxed max-w-2xl">
+              Track your active Mahadasha, Antardasha, and Pratyantardasha transitions alongside plain-English chart insights.
+            </p>
+          </div>
+          <Link
+            to="/app/profiles?new=1"
+            className="min-h-[44px] inline-flex items-center justify-center gap-2 rounded-full bg-[#4A453D] px-5 py-2.5 text-sm font-medium text-[#FAF7F2] hover:bg-[#38342E] transition-colors whitespace-nowrap shrink-0"
+          >
+            <span>Add Birth Profile</span>
+            <ArrowRight className="h-4 w-4" />
+          </Link>
+        </section>
+      );
+    }
+
+    const md = compactSummary.mahadasha;
+    const ad = compactSummary.antardasha;
+    const pd = compactSummary.pratyantardasha;
+    const insightsUrl = `/app/insights/${encodeURIComponent(
+      compactSummary.profileId
+    )}?tab=life_chapters`;
+    const askPrompt = `Walk me through my active ${md.lord} Mahadasha${
+      ad ? ` / ${ad.lord} Antardasha` : ''
+    }${pd ? ` / ${pd.lord} Pratyantardasha` : ''} period (${formatDashaDateRange(
+      (pd || ad || md).startDate,
+      (pd || ad || md).endDate
+    )}) and how to work with its themes practically.`;
+    const askUrl = buildAskCouncilUrl({
+      profileId: compactSummary.profileId,
+      prompt: askPrompt,
+      entityRef: `period:dasha:${md.lord}${ad ? `-${ad.lord}` : ''}${pd ? `-${pd.lord}` : ''}`,
+    });
+
+    return (
+      <section
+        aria-label="Current Vimshottari Dasha chapter"
+        className="rounded-3xl overflow-hidden border border-[#3D3830]/15 bg-[#F1ECE3]/65 shadow-[0_14px_34px_-22px_rgba(37,34,30,0.28)]"
+      >
+        {/* Warm Obsidian Hero Strip */}
+        <div className="bg-[#25221E] text-[#F4EFE6] px-5 py-5 sm:px-7 sm:py-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="space-y-1.5 min-w-0">
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[#C7BFA9]">
+              <span className="font-semibold uppercase tracking-[0.14em] text-[#B8965A]">
+                Active Vimshottari Chapter
+              </span>
+              <span aria-hidden="true">·</span>
+              <span className="truncate font-medium text-[#F4EFE6]">
+                {compactSummary.profileName}
+              </span>
+              {compactSummary.ascendantSign && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span>{compactSummary.ascendantSign} Lagna</span>
+                </>
+              )}
+              {compactSummary.moonSign && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span>{compactSummary.moonSign} Moon</span>
+                </>
+              )}
+            </div>
+
+            <h2 className="font-cc-display text-2xl sm:text-3xl font-semibold tracking-[-0.02em] text-[#F4EFE6] leading-tight">
+              {md.lord}
+              {ad ? ` › ${ad.lord}` : ''}
+              {pd ? ` › ${pd.lord}` : ''}
+            </h2>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            <Link
+              to={insightsUrl}
+              className="min-h-[44px] inline-flex items-center justify-center gap-2 rounded-full bg-[#B8965A] px-5 py-2.5 text-sm font-semibold text-[#25221E] hover:bg-[#CAA76A] transition-colors whitespace-nowrap"
+            >
+              <Layers className="h-4 w-4" />
+              <span>Explore Life Chapters</span>
+            </Link>
+            <Link
+              to={askUrl}
+              className="min-h-[44px] inline-flex items-center justify-center gap-2 rounded-full border border-[#F4EFE6]/25 bg-[#2F2B26] px-5 py-2.5 text-sm font-medium text-[#F4EFE6] hover:bg-[#3B362F] transition-colors whitespace-nowrap"
+            >
+              <MessageSquare className="h-4 w-4 text-[#B8965A]" />
+              <span>Ask Council</span>
+            </Link>
+          </div>
+        </div>
+
+        {/* 3 Active Levels + Next Transition Footer */}
+        <div className="p-4 sm:p-6 space-y-4">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+            <CompactDashaLevelCard
+              label="Mahadasha (Major)"
+              sublabel="Multi-year life chapter"
+              period={md}
+            />
+            {ad && (
+              <CompactDashaLevelCard
+                label="Antardasha (Sub-period)"
+                sublabel={`Inside ${md.lord} chapter`}
+                period={ad}
+              />
+            )}
+            {pd && (
+              <CompactDashaLevelCard
+                label="Pratyantardasha (Phase)"
+                sublabel="Immediate seasonal focus"
+                period={pd}
+              />
+            )}
+          </div>
+
+          {compactSummary.nextTransitionDate && compactSummary.nextTransitionLabel && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[#FDFBF7] border border-[#3D3830]/10 px-4 py-3 text-sm text-[#5C5449]">
+              <div className="flex items-center gap-2">
+                <Clock className="h-4 w-4 text-[#B8965A] shrink-0" />
+                <span>
+                  <strong className="font-semibold text-[#3D3830]">
+                    {compactSummary.nextTransitionLabel}
+                  </strong>{' '}
+                  begins{' '}
+                  <span className="font-mono tabular-nums font-medium text-[#3D3830]">
+                    {formatDashaDate(compactSummary.nextTransitionDate)}
+                  </span>
+                </span>
+              </div>
+              <Link
+                to={`/app/insights/${encodeURIComponent(compactSummary.profileId)}`}
+                className="inline-flex items-center gap-1 text-sm font-medium text-[#3D3830] hover:text-[#B8965A] transition-colors whitespace-nowrap"
+              >
+                <span>Open Full Chart Insights</span>
+                <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
+            </div>
+          )}
+        </div>
+      </section>
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // VARIANT 2: COMPREHENSIVE INTERACTIVE TIMELINE (Chart Insights & Birth Charts)
+  // ---------------------------------------------------------------------------
+  const timeline = chart?.vimshottari?.timeline || [];
+  const todayIso = useMemo(() => getTodayIsoUtc(), []);
+  const resolvedBirthDate =
+    birthDate || chart?.meta?.birthDate || timeline[0]?.startDate || null;
+
+  const timelineModel = useMemo(
+    () => buildTimelineWithAges(timeline, resolvedBirthDate, 85, todayIso),
+    [timeline, resolvedBirthDate, todayIso]
+  );
+
+  const clampDateToTimeline = (iso: string): string => {
+    const ms = parseUtcDateMs(iso);
+    if (!Number.isFinite(ms)) return timelineModel.windowStartIso;
+    if (ms < timelineModel.windowStartMs) return timelineModel.windowStartIso;
+    if (ms >= timelineModel.windowEndMs) return timelineModel.windowEndIso;
+    return iso;
+  };
+
+  const [selectedDateIso, setSelectedDateIso] = useState<string>(() =>
+    clampDateToTimeline(todayIso)
+  );
+
+  // Sync cleanly when switching profiles
+  useEffect(() => {
+    setSelectedDateIso(clampDateToTimeline(todayIso));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [profileId, resolvedBirthDate, timelineModel.windowStartIso]);
+
+  const resolvedStack = useMemo(
+    () => resolveDashaAtDate(timeline, selectedDateIso, todayIso, resolvedBirthDate),
+    [timeline, selectedDateIso, todayIso, resolvedBirthDate]
+  );
+
+  const selectedMd = resolvedStack.mahadasha;
+  const selectedAd = resolvedStack.antardasha;
+  const selectedPd = resolvedStack.pratyantardasha;
+
+  const sliderValue = useMemo(
+    () => timelineProgressFromDateIso(timelineModel, selectedDateIso),
+    [timelineModel, selectedDateIso]
+  );
+
+  const isViewingToday = selectedDateIso === todayIso;
+  const selectedAgeYears = useMemo(
+    () => computeAgeAtDate(resolvedBirthDate, selectedDateIso),
+    [resolvedBirthDate, selectedDateIso]
+  );
+
+  const handleSelectNode = (node: VimshottariNode) => {
+    const startMs = parseUtcDateMs(node.startDate);
+    const endMs = parseUtcDateMs(node.endDate);
+    const todayMs = parseUtcDateMs(todayIso);
+    if (Number.isFinite(todayMs) && todayMs >= startMs && todayMs < endMs) {
+      setSelectedDateIso(todayIso);
+      return;
+    }
+    setSelectedDateIso(node.startDate);
+  };
+
+  const selectedPlanetInsights = useMemo(() => {
+    const lords = [selectedMd?.lord, selectedAd?.lord, selectedPd?.lord].filter(
+      (x): x is string => Boolean(x)
+    );
+    return lords.map((lord, idx) => ({
+      role:
+        idx === 0
+          ? 'Mahadasha Lord'
+          : idx === 1
+          ? 'Antardasha Lord'
+          : 'Pratyantardasha Lord',
+      insight: extractPlanetDashaInsight(lord, chart),
+    }));
+  }, [selectedMd?.lord, selectedAd?.lord, selectedPd?.lord, chart]);
+
+  if (timeline.length === 0) {
+    return (
+      <div className="rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] p-6 text-center space-y-2">
+        <p className="font-cc-display text-xl font-medium text-[#3D3830]">
+          Vimshottari Timeline Unavailable
+        </p>
+        <p className="text-base text-[#5C5449]">
+          Recompile this profile chart to generate full planetary Dasha chapters.
+        </p>
+      </div>
+    );
+  }
+
+  const activeMdProgress = computePeriodProgress(
+    selectedMd?.startDate || timelineModel.windowStartIso,
+    selectedMd?.endDate || timelineModel.windowEndIso,
+    todayIso
+  );
+  const activeAdProgress = selectedAd
+    ? computePeriodProgress(selectedAd.startDate, selectedAd.endDate, todayIso)
+    : null;
+  const activePdProgress = selectedPd
+    ? computePeriodProgress(selectedPd.startDate, selectedPd.endDate, todayIso)
+    : null;
+
+  const focusedNode = selectedPd || selectedAd || selectedMd;
+  const focusedProgress = activePdProgress || activeAdProgress || activeMdProgress;
+  const mdChildren = selectedMd?.children || [];
+  const adChildren = selectedAd?.children || [];
+
+  const mdRibbonTotalMs = Math.max(
+    1,
+    parseUtcDateMs(selectedMd?.endDate || timelineModel.windowEndIso) -
+      parseUtcDateMs(selectedMd?.startDate || timelineModel.windowStartIso)
+  );
+  const adRibbonTotalMs = Math.max(
+    1,
+    parseUtcDateMs(selectedAd?.endDate || timelineModel.windowEndIso) -
+      parseUtcDateMs(selectedAd?.startDate || timelineModel.windowStartIso)
+  );
+
+  const askCouncilPrompt = `Interpret this Vimshottari period for ${
+    profileName || chart?.meta?.name || 'this chart'
+  }: ${selectedMd?.lord || ''} Mahadasha${
+    selectedAd ? ` › ${selectedAd.lord} Antardasha` : ''
+  }${selectedPd ? ` › ${selectedPd.lord} Pratyantardasha` : ''} (${
+    focusedNode ? formatDashaDateRange(focusedNode.startDate, focusedNode.endDate) : ''
+  }${
+    selectedAgeYears !== null ? `, around age ${selectedAgeYears} yrs` : ''
+  }). Focus on natal lordships, placement strength, and grounded practical timing themes.`;
+
+  const entityRef = `period:dasha:${selectedMd?.lord || 'unknown'}${
+    selectedAd ? `-${selectedAd.lord}` : ''
+  }${selectedPd ? `-${selectedPd.lord}` : ''}`;
+
+  const videosTopicSlug =
+    selectedMd && selectedAd
+      ? `vedic-dasha-${selectedMd.lord.toLowerCase()}-md-${selectedAd.lord.toLowerCase()}-ad`
+      : selectedMd
+      ? `vedic-mahadasha-${selectedMd.lord.toLowerCase()}`
+      : null;
+
+  return (
+    <div className="space-y-6 min-w-0">
+      {/* HERO & SYNCHRONIZED AGE / DATE SCRUBBER */}
+      <section className="rounded-3xl overflow-hidden border border-[#3D3830]/15 bg-[#FDFBF7] shadow-[0_14px_34px_-24px_rgba(37,34,30,0.28)]">
+        <div className="bg-[#25221E] text-[#F4EFE6] px-5 py-5 sm:px-7 sm:py-6 space-y-5">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="space-y-1 min-w-0">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[#C7BFA9]">
+                <span className="font-semibold uppercase tracking-[0.14em] text-[#B8965A]">
+                  Interactive Vimshottari Explorer
+                </span>
+                <span aria-hidden="true">·</span>
+                <span className="font-mono tabular-nums text-[#F4EFE6]">
+                  {formatDashaDate(selectedDateIso)}
+                </span>
+                {selectedAgeYears !== null && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span className="font-mono tabular-nums text-[#B8965A]">
+                      Age {selectedAgeYears} yrs
+                    </span>
+                  </>
+                )}
+              </div>
+              <h3 className="font-cc-display text-2xl sm:text-3xl font-semibold text-[#F4EFE6] tracking-[-0.02em]">
+                {selectedMd?.lord || '—'}
+                {selectedAd ? ` › ${selectedAd.lord}` : ''}
+                {selectedPd ? ` › ${selectedPd.lord}` : ''}
+              </h3>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setSelectedDateIso(clampDateToTimeline(todayIso))}
+                className={`min-h-[40px] inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                  isViewingToday
+                    ? 'border border-[#F4EFE6]/25 bg-[#2F2B26] text-[#E6D3B3]'
+                    : 'bg-[#B8965A] text-[#25221E] hover:bg-[#CAA76A]'
+                }`}
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                <span>{isViewingToday ? 'Viewing Today' : 'Jump to Today'}</span>
+              </button>
+
+              {onNavigateIntelligence && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    onNavigateIntelligence('timing', 'current-period-overview')
+                  }
+                  className="min-h-[40px] inline-flex items-center gap-1.5 rounded-full border border-[#F4EFE6]/25 bg-[#2F2B26] px-4 py-2 text-xs font-semibold text-[#F4EFE6] hover:bg-[#3A352E] transition-colors whitespace-nowrap cursor-pointer"
+                >
+                  <span>Timing Intelligence</span>
+                  <ArrowUpRight className="h-3.5 w-3.5 text-[#B8965A]" />
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Interactive Birth-to-Age-80+ Scrubber */}
+          <div className="space-y-2 rounded-2xl bg-[#2F2B26] border border-[#F4EFE6]/10 px-4 py-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#C7BFA9]">
+              <span className="inline-flex items-center gap-1.5 font-medium text-[#F4EFE6]">
+                <Calendar className="h-3.5 w-3.5 text-[#B8965A]" />
+                <span>Scrub Across Life Timeline</span>
+              </span>
+              <span className="font-mono tabular-nums text-xs text-[#E6D3B3]">
+                {formatDashaMonthYear(timelineModel.windowStartIso)} →{' '}
+                {formatDashaMonthYear(timelineModel.windowEndIso)}
+              </span>
+            </div>
+
+            <div className="relative pt-1 pb-1">
+              {timelineModel.todayPct !== null && (
+                <div
+                  className="pointer-events-none absolute top-0 bottom-0 w-0.5 bg-[#B8965A]/80 z-10"
+                  style={{ left: `${timelineModel.todayPct}%` }}
+                  aria-hidden="true"
+                />
+              )}
+              <input
+                type="range"
+                min={0}
+                max={1000}
+                step={1}
+                value={sliderValue}
+                onChange={(e) => {
+                  const nextIso = dateIsoFromTimelineProgress(
+                    timelineModel,
+                    Number(e.target.value)
+                  );
+                  setSelectedDateIso(nextIso);
+                }}
+                aria-label="Scrub Vimshottari Dasha timeline by birth to age 80+"
+                className="w-full h-2.5 rounded-full appearance-none bg-[#4A453D] accent-[#B8965A] cursor-pointer relative z-20"
+              />
+            </div>
+
+            <div className="flex items-center justify-between gap-2 text-[11px] font-mono tabular-nums text-[#C7BFA9]">
+              <span>Birth ({timelineModel.windowStartIso.slice(0, 4)})</span>
+              {timelineModel.todayPct !== null && (
+                <span className="text-[#B8965A] font-semibold">
+                  Today ({todayIso.slice(0, 4)})
+                </span>
+              )}
+              <span>
+                Age{' '}
+                {Math.round(
+                  computeAgeAtDate(resolvedBirthDate, timelineModel.windowEndIso) ?? 80
+                )}{' '}
+                ({timelineModel.windowEndIso.slice(0, 4)})
+              </span>
+            </div>
+          </div>
+        </div>
+
+        {/* TIER 1: PROPORTIONAL MAHADASHA TIMELINE (Birth to Age 80+) */}
+        <div className="p-4 sm:p-6 space-y-5">
+          <div className="space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h4 className="text-sm font-semibold uppercase tracking-[0.12em] text-[#8B7355]">
+                1. Mahadasha Chapters (Birth to Age 80+)
+              </h4>
+              <span className="text-xs text-[#6B6256]">
+                Tap any chapter or scrub above to inspect sub-periods
+              </span>
+            </div>
+
+            {/* Proportional Segmented Bar */}
+            <div className="relative pt-5 pb-1">
+              {timelineModel.todayPct !== null && (
+                <div
+                  className="pointer-events-none absolute top-0 bottom-0 z-20 flex flex-col items-center -translate-x-1/2"
+                  style={{ left: `${timelineModel.todayPct}%` }}
+                >
+                  <span className="rounded-md bg-[#25221E] px-1.5 py-0.5 text-[10px] font-mono font-semibold text-[#F4EFE6] whitespace-nowrap shadow-xs">
+                    Today
+                  </span>
+                  <div className="w-0.5 flex-1 bg-[#25221E]" />
+                </div>
+              )}
+
+              <div className="flex w-full h-12 rounded-2xl overflow-hidden border border-[#3D3830]/15 bg-[#F1ECE3]">
+                {timelineModel.segments.map((seg) => {
+                  const theme = getPlanetColorTheme(seg.node.lord);
+                  const isSelected =
+                    selectedMd?.lord === seg.node.lord &&
+                    selectedMd?.startDate === seg.node.startDate;
+                  return (
+                    <button
+                      key={`${seg.node.lord}-${seg.startDate}`}
+                      type="button"
+                      onClick={() => handleSelectNode(seg.node)}
+                      title={`${seg.node.lord} Mahadasha: ${formatDashaDateRange(
+                        seg.startDate,
+                        seg.endDate
+                      )}`}
+                      style={{
+                        width: `${Math.max(seg.widthPct, 1.5)}%`,
+                        backgroundColor:
+                          seg.status === 'future' ? '#F7F3EC' : theme.bg,
+                        borderRight: '1px solid rgba(61, 56, 48, 0.14)',
+                      }}
+                      className={`relative h-full flex items-center justify-center overflow-hidden transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#3D3830] ${
+                        isSelected
+                          ? 'ring-2 ring-inset ring-[#25221E] z-10'
+                          : 'hover:brightness-95'
+                      }`}
+                    >
+                      {/* Elapsed fill bar behind text */}
+                      <span
+                        className="pointer-events-none absolute inset-y-0 left-0 transition-all"
+                        style={{
+                          width: `${seg.percentElapsed}%`,
+                          backgroundColor: theme.accent,
+                          opacity: isSelected ? 0.28 : 0.16,
+                        }}
+                        aria-hidden="true"
+                      />
+                      {seg.widthPct >= 6.5 && (
+                        <span
+                          className="relative z-10 px-1 text-xs font-semibold truncate"
+                          style={{ color: theme.text }}
+                        >
+                          {seg.node.lord}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Age Markers 0..80 */}
+            {timelineModel.ageMarkers.length > 0 && (
+              <div className="relative h-5 text-[11px] font-mono tabular-nums text-[#8B8275] select-none">
+                {timelineModel.ageMarkers.map((marker) => (
+                  <span
+                    key={marker.age}
+                    style={{
+                      left: `${marker.pct}%`,
+                      transform:
+                        marker.pct < 5
+                          ? 'translateX(0%)'
+                          : marker.pct > 95
+                          ? 'translateX(-100%)'
+                          : 'translateX(-50%)',
+                    }}
+                    className={`absolute top-0 whitespace-nowrap ${
+                      marker.age % 20 === 0 ? 'inline' : 'hidden sm:inline'
+                    }`}
+                  >
+                    {marker.label}
+                  </span>
+                ))}
+              </div>
+            )}
+
+            {/* Mobile & Quick-Tap Mahadasha Chip Strip (always >=44px tap targets even for short periods) */}
+            <div className="flex items-stretch gap-2 overflow-x-auto pb-1 no-scrollbar">
+              {timelineModel.segments.map((seg) => {
+                const theme = getPlanetColorTheme(seg.node.lord);
+                const isSelected =
+                  selectedMd?.lord === seg.node.lord &&
+                  selectedMd?.startDate === seg.node.startDate;
+                return (
+                  <button
+                    key={`chip-${seg.node.lord}-${seg.startDate}`}
+                    type="button"
+                    onClick={() => handleSelectNode(seg.node)}
+                    className={`min-h-[44px] shrink-0 rounded-xl border px-3 py-2 text-left transition-all cursor-pointer ${
+                      isSelected
+                        ? 'bg-[#25221E] text-[#F4EFE6] border-[#25221E] shadow-xs'
+                        : 'bg-[#FAF7F2] text-[#3D3830] border-[#3D3830]/14 hover:bg-[#F1ECE3]'
+                    }`}
+                  >
+                    <div className="flex items-center gap-1.5">
+                      <span
+                        className="h-2 w-2 rounded-full shrink-0"
+                        style={{ backgroundColor: theme.accent }}
+                        aria-hidden="true"
+                      />
+                      <span className="text-xs font-semibold whitespace-nowrap">
+                        {seg.node.lord}
+                      </span>
+                      <span
+                        className={`font-mono tabular-nums text-[10px] ${
+                          isSelected ? 'text-[#B8965A]' : 'text-[#8B8275]'
+                        }`}
+                      >
+                        {seg.status === 'current'
+                          ? `${Math.round(seg.percentElapsed)}%`
+                          : seg.status === 'past'
+                          ? 'Done'
+                          : `${seg.startDate.slice(0, 4)}`}
+                      </span>
+                    </div>
+                    <div
+                      className={`mt-0.5 font-mono tabular-nums text-[11px] whitespace-nowrap ${
+                        isSelected ? 'text-[#C7BFA9]' : 'text-[#6B6256]'
+                      }`}
+                    >
+                      {seg.startDate.slice(0, 4)}–{seg.endDate.slice(0, 4)}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* TIER 2: 9 ANTARDASHAS UNDER SELECTED MAHADASHA */}
+          {selectedMd && (
+            <div className="pt-4 border-t border-[#3D3830]/10 space-y-3">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <div>
+                  <h4 className="text-sm font-semibold uppercase tracking-[0.12em] text-[#8B7355]">
+                    2. Antardashas inside {selectedMd.lord} Mahadasha
+                  </h4>
+                  <p className="text-sm text-[#5C5449] mt-0.5">
+                    {formatDashaDateRange(selectedMd.startDate, selectedMd.endDate)} ·{' '}
+                    <span className="font-mono tabular-nums">
+                      {formatDurationLabel(selectedMd.startDate, selectedMd.endDate)}
+                    </span>{' '}
+                    · {formatDaysRemaining(activeMdProgress)}
+                  </p>
+                </div>
+                <span className="font-mono tabular-nums text-xs font-semibold text-[#3D3830]">
+                  {activeMdProgress.percentElapsed.toFixed(1)}% elapsed
+                </span>
+              </div>
+
+              {/* Proportional AD Visual Ribbon */}
+              {mdChildren.length > 0 && (
+                <div className="flex w-full h-7 rounded-xl overflow-hidden border border-[#3D3830]/12 bg-[#F1ECE3]">
+                  {mdChildren.map((ad) => {
+                    const adTheme = getPlanetColorTheme(ad.lord);
+                    const sMs = parseUtcDateMs(ad.startDate);
+                    const eMs = parseUtcDateMs(ad.endDate);
+                    const wPct = Math.max(2, ((eMs - sMs) / mdRibbonTotalMs) * 100);
+                    const isAdSel =
+                      selectedAd?.lord === ad.lord &&
+                      selectedAd?.startDate === ad.startDate;
+                    const adProg = computePeriodProgress(ad.startDate, ad.endDate, todayIso);
+                    return (
+                      <button
+                        key={`ad-bar-${ad.lord}-${ad.startDate}`}
+                        type="button"
+                        onClick={() => handleSelectNode(ad)}
+                        title={`${selectedMd.lord}/${ad.lord}: ${formatDashaDateRange(
+                          ad.startDate,
+                          ad.endDate
+                        )}`}
+                        style={{
+                          width: `${wPct}%`,
+                          backgroundColor:
+                            adProg.status === 'future' ? '#FAF7F2' : adTheme.bg,
+                          borderRight: '1px solid rgba(61,56,48,0.12)',
+                        }}
+                        className={`relative h-full flex items-center justify-center overflow-hidden cursor-pointer ${
+                          isAdSel ? 'ring-2 ring-inset ring-[#25221E] z-10' : ''
+                        }`}
+                      >
+                        <span
+                          className="pointer-events-none absolute inset-y-0 left-0"
+                          style={{
+                            width: `${adProg.percentElapsed}%`,
+                            backgroundColor: adTheme.accent,
+                            opacity: isAdSel ? 0.3 : 0.16,
+                          }}
+                          aria-hidden="true"
+                        />
+                        {wPct >= 8 && (
+                          <span
+                            className="relative z-10 text-[11px] font-semibold truncate px-0.5"
+                            style={{ color: adTheme.text }}
+                          >
+                            {ad.lord}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* Horizontally Scrollable Labelled Antardasha Cards */}
+              <div className="flex gap-2.5 overflow-x-auto pb-2 snap-x">
+                {mdChildren.map((ad) => {
+                  const adTheme = getPlanetColorTheme(ad.lord);
+                  const prog = computePeriodProgress(ad.startDate, ad.endDate, todayIso);
+                  const isSel =
+                    selectedAd?.lord === ad.lord && selectedAd?.startDate === ad.startDate;
+                  return (
+                    <button
+                      key={`ad-card-${ad.lord}-${ad.startDate}`}
+                      type="button"
+                      onClick={() => handleSelectNode(ad)}
+                      className={`snap-start shrink-0 w-[188px] rounded-2xl border p-3.5 text-left transition-all cursor-pointer flex flex-col justify-between gap-2.5 ${
+                        isSel
+                          ? 'bg-[#25221E] text-[#F4EFE6] border-[#25221E] shadow-sm'
+                          : 'bg-[#FAF7F2] text-[#3D3830] border-[#3D3830]/14 hover:bg-[#F1ECE3]'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span
+                            className="h-2.5 w-2.5 rounded-full shrink-0"
+                            style={{ backgroundColor: adTheme.accent }}
+                            aria-hidden="true"
+                          />
+                          <span className="font-cc-display text-base font-semibold truncate">
+                            {ad.lord}
+                          </span>
+                        </div>
+                        <span
+                          className={`font-mono tabular-nums text-[11px] font-semibold shrink-0 ${
+                            isSel
+                              ? 'text-[#B8965A]'
+                              : prog.status === 'current'
+                              ? 'text-[#2D6A4F]'
+                              : 'text-[#8B8275]'
+                          }`}
+                        >
+                          {prog.status === 'past'
+                            ? '100%'
+                            : prog.status === 'future'
+                            ? '0%'
+                            : `${prog.percentElapsed.toFixed(0)}%`}
+                        </span>
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <div
+                          className={`h-1.5 w-full rounded-full overflow-hidden ${
+                            isSel ? 'bg-[#F4EFE6]/15' : 'bg-[#3D3830]/10'
+                          }`}
+                        >
+                          <div
+                            className="h-full rounded-full"
+                            style={{
+                              width: `${prog.percentElapsed}%`,
+                              backgroundColor: adTheme.accent,
+                            }}
+                          />
+                        </div>
+                        <p
+                          className={`font-mono tabular-nums text-[11px] leading-snug ${
+                            isSel ? 'text-[#C7BFA9]' : 'text-[#5C5449]'
+                          }`}
+                        >
+                          {formatDashaDate(ad.startDate)}
+                          <br />
+                          {formatDashaDate(ad.endDate)}
+                        </p>
+                        <p
+                          className={`text-[11px] font-medium ${
+                            isSel ? 'text-[#E6D3B3]' : 'text-[#8B8275]'
+                          }`}
+                        >
+                          {formatDurationLabel(ad.startDate, ad.endDate)}
+                          {prog.status === 'current'
+                            ? ` · ${prog.daysRemaining}d left`
+                            : ''}
+                        </p>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* TIER 3: 9 PRATYANTARDASHAS UNDER SELECTED ANTARDASHA */}
+          {selectedAd && adChildren.length > 0 && (
+            <div className="pt-4 border-t border-[#3D3830]/10 space-y-3">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <div>
+                  <h4 className="text-sm font-semibold uppercase tracking-[0.12em] text-[#8B7355]">
+                    3. Pratyantardashas inside {selectedMd?.lord} › {selectedAd.lord}
+                  </h4>
+                  <p className="text-sm text-[#5C5449] mt-0.5">
+                    {formatDashaDateRange(selectedAd.startDate, selectedAd.endDate)} ·{' '}
+                    <span className="font-mono tabular-nums">
+                      {formatDurationLabel(selectedAd.startDate, selectedAd.endDate)}
+                    </span>
+                  </p>
+                </div>
+                {activeAdProgress && (
+                  <span className="font-mono tabular-nums text-xs font-semibold text-[#3D3830]">
+                    {activeAdProgress.status === 'current'
+                      ? `${activeAdProgress.daysRemaining} days left`
+                      : formatDaysRemaining(activeAdProgress)}
+                  </span>
+                )}
+              </div>
+
+              {/* Proportional PD Visual Ribbon */}
+              <div className="flex w-full h-5 rounded-xl overflow-hidden border border-[#3D3830]/12 bg-[#F1ECE3]">
+                {adChildren.map((pd) => {
+                  const pdTheme = getPlanetColorTheme(pd.lord);
+                  const sMs = parseUtcDateMs(pd.startDate);
+                  const eMs = parseUtcDateMs(pd.endDate);
+                  const wPct = Math.max(2, ((eMs - sMs) / adRibbonTotalMs) * 100);
+                  const isPdSel =
+                    selectedPd?.lord === pd.lord &&
+                    selectedPd?.startDate === pd.startDate;
+                  const pdProg = computePeriodProgress(pd.startDate, pd.endDate, todayIso);
+                  return (
+                    <button
+                      key={`pd-bar-${pd.lord}-${pd.startDate}`}
+                      type="button"
+                      onClick={() => handleSelectNode(pd)}
+                      title={`${selectedMd?.lord}/${selectedAd.lord}/${pd.lord}: ${formatDashaDateRange(
+                        pd.startDate,
+                        pd.endDate
+                      )}`}
+                      style={{
+                        width: `${wPct}%`,
+                        backgroundColor:
+                          pdProg.status === 'future' ? '#FAF7F2' : pdTheme.bg,
+                        borderRight: '1px solid rgba(61,56,48,0.12)',
+                      }}
+                      className={`relative h-full flex items-center justify-center overflow-hidden cursor-pointer ${
+                        isPdSel ? 'ring-2 ring-inset ring-[#25221E] z-10' : ''
+                      }`}
+                    >
+                      <span
+                        className="pointer-events-none absolute inset-y-0 left-0"
+                        style={{
+                          width: `${pdProg.percentElapsed}%`,
+                          backgroundColor: pdTheme.accent,
+                          opacity: isPdSel ? 0.34 : 0.18,
+                        }}
+                        aria-hidden="true"
+                      />
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Horizontally Scrollable Labelled Pratyantardasha Cards */}
+              <div className="flex gap-2.5 overflow-x-auto pb-2 snap-x">
+                {adChildren.map((pd) => {
+                  const pdTheme = getPlanetColorTheme(pd.lord);
+                  const prog = computePeriodProgress(pd.startDate, pd.endDate, todayIso);
+                  const isSel =
+                    selectedPd?.lord === pd.lord && selectedPd?.startDate === pd.startDate;
+                  return (
+                    <button
+                      key={`pd-card-${pd.lord}-${pd.startDate}`}
+                      type="button"
+                      onClick={() => handleSelectNode(pd)}
+                      className={`snap-start shrink-0 w-[166px] rounded-2xl border p-3 text-left transition-all cursor-pointer flex flex-col justify-between gap-2 ${
+                        isSel
+                          ? 'border-[#B8965A] bg-[#F1ECE3] text-[#3D3830] shadow-xs ring-1 ring-[#B8965A]'
+                          : 'border-[#3D3830]/12 bg-[#FAF7F2] text-[#3D3830] hover:bg-[#F1ECE3]/70'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-1.5">
+                        <span className="inline-flex items-center gap-1.5 font-semibold text-sm truncate">
+                          <span
+                            className="h-2 w-2 rounded-full shrink-0"
+                            style={{ backgroundColor: pdTheme.accent }}
+                            aria-hidden="true"
+                          />
+                          <span>{pd.lord}</span>
+                        </span>
+                        <span className="font-mono tabular-nums text-[11px] font-semibold text-[#5C5449]">
+                          {prog.status === 'past'
+                            ? '100%'
+                            : prog.status === 'future'
+                            ? '0%'
+                            : `${prog.percentElapsed.toFixed(0)}%`}
+                        </span>
+                      </div>
+
+                      <div className="space-y-1">
+                        <div className="h-1.5 w-full rounded-full bg-[#3D3830]/10 overflow-hidden">
+                          <div
+                            className="h-full rounded-full"
+                            style={{
+                              width: `${prog.percentElapsed}%`,
+                              backgroundColor: pdTheme.accent,
+                            }}
+                          />
+                        </div>
+                        <p className="font-mono tabular-nums text-[11px] text-[#5C5449] leading-snug">
+                          {formatDashaDate(pd.startDate)} → {formatDashaDate(pd.endDate)}
+                        </p>
+                        <p className="text-[11px] text-[#8B8275]">
+                          {formatDurationLabel(pd.startDate, pd.endDate)}
+                          {prog.status === 'current'
+                            ? ` · ${prog.daysRemaining}d left`
+                            : ''}
+                        </p>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* BOTTOM DYNAMIC "SELECTED LIFE PERIOD" INSIGHT PANEL */}
+      <section
+        aria-label="Selected Life Period Insight"
+        className="rounded-3xl border border-[#3D3830]/15 bg-[#FDFBF7] p-5 sm:p-7 space-y-5"
+      >
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-[#3D3830]/10 pb-4">
+          <div className="space-y-1 min-w-0">
+            <div className="flex flex-wrap items-center gap-2 text-xs text-[#8B7355]">
+              <Sparkles className="h-3.5 w-3.5" />
+              <span className="font-semibold uppercase tracking-[0.14em]">
+                Selected Life Period
+              </span>
+              {selectedAgeYears !== null && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="font-mono tabular-nums font-medium text-[#3D3830]">
+                    Age {selectedAgeYears} yrs
+                  </span>
+                </>
+              )}
+              <span aria-hidden="true">·</span>
+              <span
+                className={`font-semibold ${
+                  focusedProgress.status === 'current'
+                    ? 'text-[#2D6A4F]'
+                    : focusedProgress.status === 'future'
+                    ? 'text-[#7A3E36]'
+                    : 'text-[#5C5449]'
+                }`}
+              >
+                {focusedProgress.status === 'current'
+                  ? `Active Now (${focusedProgress.percentElapsed.toFixed(1)}%)`
+                  : focusedProgress.status === 'future'
+                  ? formatDaysRemaining(focusedProgress)
+                  : 'Past Chapter'}
+              </span>
+            </div>
+
+            <h3 className="font-cc-display text-2xl sm:text-3xl font-semibold text-[#3D3830] tracking-[-0.02em]">
+              {selectedMd?.lord} Mahadasha
+              {selectedAd ? ` · ${selectedAd.lord} Antardasha` : ''}
+              {selectedPd ? ` · ${selectedPd.lord} Pratyantardasha` : ''}
+            </h3>
+
+            {focusedNode && (
+              <p className="text-base text-[#5C5449]">
+                Window:{' '}
+                <span className="font-mono tabular-nums font-medium text-[#3D3830]">
+                  {formatDashaDateRange(focusedNode.startDate, focusedNode.endDate)}
+                </span>{' '}
+                ({formatDurationLabel(focusedNode.startDate, focusedNode.endDate)})
+              </p>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            <Link
+              to={buildExploreVideosUrl({
+                profileId,
+                lens: 'my_chart',
+                category: 'dashas',
+                topic: videosTopicSlug,
+              })}
+              className="min-h-[44px] inline-flex items-center justify-center gap-2 rounded-full border border-[#3D3830]/20 bg-[#FAF7F2] px-5 py-2.5 text-sm font-medium text-[#3D3830] hover:bg-[#F1ECE3] transition-colors whitespace-nowrap"
+            >
+              <PlayCircle className="h-4 w-4 text-[#B8965A]" />
+              <span>Explore Videos</span>
+            </Link>
+            <Link
+              to={buildAskCouncilUrl({
+                profileId,
+                prompt: askCouncilPrompt,
+                entityRef,
+                chartVersion,
+              })}
+              className="min-h-[44px] inline-flex items-center justify-center gap-2 rounded-full bg-[#4A453D] px-5 py-2.5 text-sm font-medium text-[#FAF7F2] hover:bg-[#38342E] transition-colors whitespace-nowrap"
+            >
+              <MessageSquare className="h-4 w-4" />
+              <span>Ask Council</span>
+            </Link>
+          </div>
+        </div>
+
+        {/* Deterministic Natal Placement Cards for Active MD / AD / PD Lords */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          {selectedPlanetInsights.map(({ role, insight }) => {
+            const pTheme = getPlanetColorTheme(insight.planet);
+            const flags: string[] = [];
+            if (insight.dignity) flags.push(insight.dignity);
+            if (insight.isVargottama) flags.push('Vargottama');
+            if (insight.isRetrograde) flags.push('Retrograde');
+            if (insight.isCombust) flags.push('Combust');
+
+            return (
+              <div
+                key={`${role}-${insight.planet}`}
+                className="rounded-2xl border border-[#3D3830]/12 bg-[#FAF7F2] p-4 space-y-2.5 min-w-0"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#8B8275]">
+                      {role}
+                    </span>
+                    <div className="mt-0.5 flex items-center gap-2">
+                      <span
+                        className="h-2.5 w-2.5 rounded-full shrink-0"
+                        style={{ backgroundColor: pTheme.accent }}
+                        aria-hidden="true"
+                      />
+                      <span className="font-cc-display text-xl font-semibold text-[#3D3830]">
+                        {insight.planet}
+                      </span>
+                    </div>
+                  </div>
+                  {insight.house !== null && (
+                    <span className="font-mono tabular-nums text-xs font-semibold rounded-lg bg-[#EAE3D7] px-2.5 py-1 text-[#3D3830] shrink-0">
+                      House {insight.house}
+                    </span>
+                  )}
+                </div>
+
+                <div className="space-y-1 text-sm text-[#5C5449]">
+                  {insight.sign && (
+                    <p className="font-medium text-[#3D3830]">
+                      {insight.sign}
+                      {insight.dms ? ` · ${insight.dms}` : ''}
+                    </p>
+                  )}
+                  {insight.nakshatra && (
+                    <p>
+                      {insight.nakshatra}
+                      {insight.pada ? ` · Pada ${insight.pada}` : ''}
+                    </p>
+                  )}
+                  <p>
+                    {insight.ownedHouses.length > 0 ? (
+                      <>
+                        Rules{' '}
+                        <span className="font-medium text-[#3D3830]">
+                          {insight.ownedHouses.map((h) => formatOrdinal(h)).join(' & ')}{' '}
+                          {insight.ownedHouses.length > 1 ? 'houses' : 'house'}
+                        </span>
+                      </>
+                    ) : (
+                      <span>Nodal amplifier (transmits dispositor)</span>
+                    )}
+                  </p>
+                  {flags.length > 0 && (
+                    <p className="text-xs font-medium text-[#775B2B]">
+                      {flags.join(' · ')}
+                    </p>
+                  )}
+                  {insight.kpSignifiesHouses.length > 0 && (
+                    <p className="text-xs text-[#6B6256] font-mono tabular-nums">
+                      KP Houses: {insight.kpSignifiesHouses.join(', ')}
+                    </p>
+                  )}
+                </div>
+
+                <p className="pt-2 border-t border-[#3D3830]/10 text-sm text-[#5C5449] leading-relaxed">
+                  {insight.archetypeNote}.
+                </p>
+              </div>
+            );
+          })}
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#6B6256] pt-1">
+          <span className="inline-flex items-center gap-1.5">
+            <Compass className="h-3.5 w-3.5 text-[#8B7355]" />
+            <span>
+              Deterministic Lahiri Vimshottari calculation ({chart?.meta?.ayanamsha ? 'Sidereal' : '365.2425d/yr'}). Planetary periods signal developmental timing themes rather than fixed outcomes.
+            </span>
+          </span>
+        </div>
+      </section>
+    </div>
+  );
+};
+
+export default VimshottariDashaExplorer;

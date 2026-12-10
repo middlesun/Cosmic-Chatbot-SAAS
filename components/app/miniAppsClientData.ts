@@ -30,6 +30,8 @@ import type {
   MiniAppRunResponse,
   PlanetStrengthQuestion,
 } from './miniAppsTypes';
+import { PREVIEW_CHART_JSON } from './previewFixtures';
+import { extractCompactPrimaryDashaSummary } from '../../lib/vimshottariHelpers';
 
 export const CLIENT_MINI_APPS: MiniAppDefinition[] = [
   {
@@ -1380,12 +1382,19 @@ export const PREVIEW_HOME_SUMMARY: HomeSummaryResponse = {
     name: 'Aarav Mehta (Sample)',
     short_name: 'Aarav',
     is_default: true,
+    birth_date: '1992-08-14',
     life_context_json: {
       birth_time_accuracy: 'hospital_exact',
       relationship_status: 'single',
     },
     life_context_completeness: 60,
   },
+  primaryDashaSummary: extractCompactPrimaryDashaSummary({
+    profileId: 'preview-prof-1',
+    profileName: 'Aarav',
+    birthDate: '1992-08-14',
+    chartJson: PREVIEW_CHART_JSON,
+  }),
 };
 
 export function buildPreviewAppResult(

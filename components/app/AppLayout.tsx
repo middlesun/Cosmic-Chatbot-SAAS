@@ -20,6 +20,7 @@ import {
   ScrollText,
   Settings,
   ShieldCheck,
+  Sparkles,
   Star,
   Unlock,
   Users,
@@ -257,6 +258,11 @@ const AppLayout: React.FC = () => {
             <NavLink to="/app/videos" aria-label="Videos" className={desktopNavLinkClass}>
               <PlaySquare className="h-4 w-4 shrink-0 text-[#8B7355]" />
               {isDesktopSidebarOpen && <span>Videos</span>}
+            </NavLink>
+
+            <NavLink to="/app/insights" aria-label="Chart Insights" className={desktopNavLinkClass}>
+              <Sparkles className="h-4 w-4 shrink-0 text-[#8B7355]" />
+              {isDesktopSidebarOpen && <span>Chart Insights</span>}
             </NavLink>
 
             <NavLink to="/app/intelligence" aria-label="Chart Intelligence" className={desktopNavLinkClass}>
@@ -586,6 +592,14 @@ const AppLayout: React.FC = () => {
                   >
                     <PlaySquare className="h-4 w-4 text-[#8B7355]" />
                     <span>Videos</span>
+                  </NavLink>
+                  <NavLink
+                    to="/app/insights"
+                    onClick={() => setShowMobileNavDrawer(false)}
+                    className={mobileNavLinkClass}
+                  >
+                    <Sparkles className="h-4 w-4 text-[#8B7355]" />
+                    <span>Chart Insights</span>
                   </NavLink>
                   <NavLink
                     to="/app/intelligence"

@@ -23,6 +23,7 @@ import CompanionAvatar from './CompanionAvatar';
 import CompanionDiscoveryControls from './CompanionDiscoveryControls';
 import LifeContextModal from './LifeContextModal';
 import TimingRadarDashboard from './TimingRadarDashboard';
+import { VimshottariDashaExplorer } from './dasha/VimshottariDashaExplorer';
 import { getUserProfileDisplayLabel } from './chatUtilities';
 import {
   COMPANION_LABEL_PLURAL,
@@ -366,6 +367,29 @@ const AppDashboardHome: React.FC = () => {
           </div>
         </Link>
       </section>
+
+      {/* SECTION 0B: COMPACT LIVE VIMSHOTTARI DASHA CHAPTER (Snapshot-independent) */}
+      <VimshottariDashaExplorer
+        variant="compact"
+        summary={
+          isPreviewMode
+            ? PREVIEW_HOME_SUMMARY.primaryDashaSummary
+            : summary?.primaryDashaSummary ?? null
+        }
+        profileId={
+          isPreviewMode
+            ? PREVIEW_HOME_SUMMARY.primaryProfile?.id
+            : summary?.primaryProfile?.id
+        }
+        profileName={
+          isPreviewMode
+            ? PREVIEW_HOME_SUMMARY.primaryProfile?.short_name ||
+              PREVIEW_HOME_SUMMARY.primaryProfile?.name
+            : summary?.primaryProfile?.short_name ||
+              summary?.primaryProfile?.name
+        }
+        loading={!isPreviewMode && summaryLoading}
+      />
 
       {/* SECTION 1: CONTINUE CONVERSATIONS (Distinct Chat-Bubble Cards) */}
       <section className="space-y-4">

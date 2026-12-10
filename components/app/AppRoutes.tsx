@@ -18,6 +18,7 @@ import CompanionsPage from './CompanionsPage';
 import DiscoverVideosPage from './DiscoverVideosPage';
 import DiscoverVideoWatchPage from './DiscoverVideoWatchPage';
 import ChartIntelligenceWorkspace from './intelligence/ChartIntelligenceWorkspace';
+import ChartInsightsPage from './ChartInsightsPage';
 import AdminPanel from '../admin/AdminPanel';
 
 const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -72,6 +73,8 @@ const AppRoutes: React.FC = () => {
           <Route path="videos" element={<DiscoverVideosPage />} />
           <Route path="videos/library/:slug" element={<DiscoverVideosPage />} />
           <Route path="videos/watch/:videoId" element={<DiscoverVideoWatchPage />} />
+          <Route path="insights" element={<ChartInsightsPage />} />
+          <Route path="insights/:profileId" element={<ChartInsightsPage />} />
           <Route path="intelligence" element={<ChartIntelligenceWorkspace />} />
           <Route path="intelligence/:pillar/:view" element={<ChartIntelligenceWorkspace />} />
           <Route path="intelligence/:profileId" element={<ChartIntelligenceWorkspace />} />

@@ -36,6 +36,7 @@ import { downloadChartJson, downloadChartPdf } from '../../lib/chartExport';
 import KundliChartCanvas, { KUNDLI_SIGN_NAMES_SHORT as SIGN_NAMES_SHORT } from './KundliChartCanvas';
 import { SlidingSegmentedControl } from './intelligence/ui/SlidingSegmentedControl';
 import { FloatingPopover } from './intelligence/ui/FloatingPopover';
+import { VimshottariDashaExplorer } from './dasha/VimshottariDashaExplorer';
 
 const VedicDiamondIcon: React.FC<{ className?: string }> = ({ className }) => (
   <svg
@@ -567,26 +568,11 @@ const ChartViewer: React.FC<ChartViewerProps> = ({
     }
   }, [initialVedicTab, initialVargaCode]);
 
-  const [expandedMD, setExpandedMD] = useState<string | null>(
-    chart.vimshottari.currentStack?.mahadasha || null
-  );
-  const [expandedAD, setExpandedAD] = useState<string | null>(
-    chart.vimshottari.currentStack
-      ? `${chart.vimshottari.currentStack.mahadasha}-${chart.vimshottari.currentStack.antardasha}`
-      : null
-  );
-
-  // Cleanly reset profile-local expansion state when switching profiles externally
+  // Cleanly reset profile-local export errors when switching profiles externally
   useEffect(() => {
     if (externalKey === undefined) return;
-    setExpandedMD(chart.vimshottari.currentStack?.mahadasha || null);
-    setExpandedAD(
-      chart.vimshottari.currentStack
-        ? `${chart.vimshottari.currentStack.mahadasha}-${chart.vimshottari.currentStack.antardasha}`
-        : null
-    );
     setExportError(null);
-  }, [externalKey, chart.vimshottari.currentStack]);
+  }, [externalKey]);
 
   const [liveTransits, setLiveTransits] = useState<DailyTransitsPayload | null>(propTransits ?? null);
 
@@ -1688,96 +1674,19 @@ const ChartViewer: React.FC<ChartViewerProps> = ({
           {/* VEDIC: DASHAS (VIMSHOTTARI + JAIMINI CHARA DASHA) */}
           {vedicTab === 'dasha' && (
             <div className="space-y-6">
-              <div className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/10 divide-y divide-[#3D3830]/10 overflow-hidden min-w-0">
-                <div className="ci-cq-card-header-pad flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="font-cc-display text-xl font-medium text-[#3D3830]">Vimshottari Mahadasha Timeline</h3>
-                  {onNavigateIntelligence && (
-                    <button
-                      type="button"
-                      onClick={() => onNavigateIntelligence('timing', 'current-period-overview')}
-                      className="inline-flex min-h-[34px] items-center gap-1 rounded-xl border border-[#DED6C8] bg-[#FAF7F2] px-2.5 py-1 text-[11px] font-bold text-[#3D3830] hover:border-[#B8965A] transition-colors cursor-pointer shrink-0 whitespace-nowrap"
-                    >
-                      <span>Timing Intelligence</span>
-                      <ArrowUpRight className="h-3 w-3 text-[#B8965A]" />
-                    </button>
-                  )}
-                </div>
-                {chart.vimshottari.timeline.map((md) => {
-                  const isCurrentMD = todayISO >= md.startDate && todayISO <= md.endDate;
-                  const openMD = expandedMD === md.lord;
-                  return (
-                    <div key={md.lord}>
-                      <button
-                        type="button"
-                        onClick={() => setExpandedMD(openMD ? null : md.lord)}
-                        className="w-full flex flex-wrap items-center justify-between gap-x-3 gap-y-1 ci-cq-dasha-pad text-left hover:bg-[#F1ECE3]/60 transition-colors cursor-pointer"
-                      >
-                        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 min-w-0">
-                          {openMD ? <ChevronDown className="h-4 w-4 text-[#8B8275] shrink-0" /> : <ChevronRight className="h-4 w-4 text-[#8B8275] shrink-0" />}
-                          <span className="font-cc-display text-lg font-bold text-[#3D3830]">
-                            {md.lord} Mahadasha
-                          </span>
-                          {isCurrentMD && (
-                            <span className="text-xs font-semibold text-[#B8965A]">Current Phase</span>
-                          )}
-                        </div>
-                        <span className="font-mono tabular-nums text-xs font-semibold text-[#5C5449] whitespace-nowrap">
-                          {md.startDate} → {md.endDate}
-                        </span>
-                      </button>
-
-                      {openMD && (
-                        <div className="bg-[#FAF7F2] ci-cq-dasha-pad space-y-1 border-t border-[#3D3830]/10">
-                          {(md.children || []).map((ad) => {
-                            const adKey = `${md.lord}-${ad.lord}`;
-                            const openAD = expandedAD === adKey;
-                            const isCurrentAD = todayISO >= ad.startDate && todayISO <= ad.endDate;
-                            return (
-                              <div key={adKey} className="rounded-xl">
-                                <button
-                                  type="button"
-                                  onClick={() => setExpandedAD(openAD ? null : adKey)}
-                                  className="w-full flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-3 py-2 text-xs text-left hover:bg-[#F1ECE3] rounded-xl cursor-pointer"
-                                >
-                                  <span className="font-bold text-[#3D3830]">
-                                    {md.lord} / {ad.lord} {isCurrentAD ? '· Active' : ''}
-                                  </span>
-                                  <span className="font-mono tabular-nums font-semibold text-[#5C5449] whitespace-nowrap">
-                                    {ad.startDate} → {ad.endDate}
-                                  </span>
-                                </button>
-
-                                {openAD && (
-                                  <div className="ci-cq-dasha-pd-pad ci-cq-grid-3-tight gap-2">
-                                    {(ad.children || []).map((pd) => {
-                                      const isCurrentPD = todayISO >= pd.startDate && todayISO <= pd.endDate;
-                                      return (
-                                        <div
-                                          key={`${adKey}-${pd.lord}`}
-                                          className={`rounded-xl px-3 py-2 text-[11px] border min-w-0 ${
-                                            isCurrentPD
-                                              ? 'border-[#B8965A] bg-[#F1ECE3] text-[#3D3830]'
-                                              : 'border-[#3D3830]/10 bg-[#FDFBF7] text-[#5C5449]'
-                                          }`}
-                                        >
-                                          <div className="font-medium text-[#3D3830]">{pd.lord} PD</div>
-                                          <div className="font-mono tabular-nums text-[10px] mt-0.5">
-                                            {pd.startDate} → {pd.endDate}
-                                          </div>
-                                        </div>
-                                      );
-                                    })}
-                                  </div>
-                                )}
-                              </div>
-                            );
-                          })}
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
+              <VimshottariDashaExplorer
+                variant="comprehensive"
+                chart={chart}
+                profileId={profileId}
+                profileName={chart.meta?.name}
+                birthDate={chart.meta?.birthDate}
+                chartVersion={chart.meta?.ayanamsha}
+                onNavigateIntelligence={
+                  onNavigateIntelligence
+                    ? (pillar, view, opts) => onNavigateIntelligence(pillar, view, opts)
+                    : undefined
+                }
+              />
 
               {chart.jaimini.charaDasha && (
                 <div className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/10 ci-cq-card-pad min-w-0">

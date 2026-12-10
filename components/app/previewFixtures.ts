@@ -33,6 +33,9 @@ import {
   slugifyKnowledgeThemeGroupKey,
 } from '../../lib/knowledgeTypes';
 import { computeAllVargasFromPlanets } from '../../lib/chartMetaAndVarga';
+import { PREVIEW_NATAL_DOSSIER_V3 } from './previewDossierFixture';
+
+export { PREVIEW_NATAL_DOSSIER_V3 };
 
 export const PREVIEW_APP_USER: AppUser = {
   id: 'preview-user',
@@ -234,7 +237,7 @@ export const PREVIEW_PROFILES: ChatProfile[] = [
       relationship_status: 'single',
     },
     life_context_completeness: 60,
-    natal_dossier_version: 1,
+    natal_dossier_version: 3,
   },
 ];
 

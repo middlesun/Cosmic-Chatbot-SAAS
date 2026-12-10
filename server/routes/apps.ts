@@ -41,6 +41,11 @@ import type {
   MiniAppStructuredHeader,
   PlanetStrengthQuestion,
 } from '../../components/app/miniAppsTypes';
+import {
+  extractCompactPrimaryDashaSummary,
+  type ChartJsonLike,
+  type PrimaryDashaSummary,
+} from '../../lib/vimshottariHelpers';
 
 const router = Router();
 
@@ -438,20 +443,21 @@ router.get('/home-summary', requireAuth, async (req: AuthenticatedRequest, res) 
     return;
   }
 
-  // 1. Minimal profile map (never select chart_json / chart_text_context / natal_truth_dossier_json)
+  // 1. Minimal profile map (never return chart_json / chart_text_context / natal_truth_dossier_json)
   const profileMap = new Map<string, string>();
   let primaryProfile: {
     id: string;
     name: string;
     short_name: string | null;
     is_default: boolean;
+    birth_date: string | null;
     life_context_json: Record<string, unknown>;
     life_context_completeness: number;
   } | null = null;
 
   const profSummaryRes = await supabaseAdmin
     .from('profiles')
-    .select('id, name, short_name, is_default, life_context_json, life_context_completeness')
+    .select('id, name, short_name, is_default, birth_date, life_context_json, life_context_completeness')
     .eq('user_id', req.appUser.id)
     .order('created_at', { ascending: false });
 
@@ -469,6 +475,7 @@ router.get('/home-summary', requireAuth, async (req: AuthenticatedRequest, res) 
         name: String(p.name),
         short_name: p.short_name ? String(p.short_name) : null,
         is_default: Boolean(p.is_default),
+        birth_date: p.birth_date ? String(p.birth_date) : null,
         life_context_json:
           p.life_context_json && typeof p.life_context_json === 'object' && !Array.isArray(p.life_context_json)
             ? (p.life_context_json as Record<string, unknown>)
@@ -483,7 +490,7 @@ router.get('/home-summary', requireAuth, async (req: AuthenticatedRequest, res) 
   } else {
     const profRes = await supabaseAdmin
       .from('profiles')
-      .select('id, name, short_name, is_default')
+      .select('id, name, short_name, is_default, birth_date')
       .eq('user_id', req.appUser.id);
     if (!profRes.error && profRes.data) {
       for (const p of profRes.data) {
@@ -499,6 +506,7 @@ router.get('/home-summary', requireAuth, async (req: AuthenticatedRequest, res) 
           name: String(p.name),
           short_name: p.short_name ? String(p.short_name) : null,
           is_default: Boolean(p.is_default),
+          birth_date: p.birth_date ? String(p.birth_date) : null,
           life_context_json: {},
           life_context_completeness: 0,
         };
@@ -519,11 +527,38 @@ router.get('/home-summary', requireAuth, async (req: AuthenticatedRequest, res) 
             name: String(p.name),
             short_name: null,
             is_default: true,
+            birth_date: null,
             life_context_json: {},
             life_context_completeness: 0,
           };
         }
       }
+    }
+  }
+
+  // 1B. Server-side compact Vimshottari projection for primary profile only (zero full chart_json response, zero snapshot reads)
+  let primaryDashaSummary: PrimaryDashaSummary | null = null;
+  if (primaryProfile?.id) {
+    try {
+      const chartRowRes = await supabaseAdmin
+        .from('profiles')
+        .select('chart_json, birth_date')
+        .eq('id', primaryProfile.id)
+        .eq('user_id', req.appUser.id)
+        .maybeSingle();
+
+      if (!chartRowRes.error && chartRowRes.data?.chart_json) {
+        primaryDashaSummary = extractCompactPrimaryDashaSummary({
+          profileId: primaryProfile.id,
+          profileName: primaryProfile.short_name || primaryProfile.name,
+          birthDate:
+            (chartRowRes.data.birth_date ? String(chartRowRes.data.birth_date) : null) ||
+            primaryProfile.birth_date,
+          chartJson: chartRowRes.data.chart_json as ChartJsonLike,
+        });
+      }
+    } catch {
+      primaryDashaSummary = null;
     }
   }
 
@@ -791,6 +826,7 @@ router.get('/home-summary', requireAuth, async (req: AuthenticatedRequest, res) 
     favoriteAppSlugs,
     recentAppRuns,
     primaryProfile,
+    primaryDashaSummary,
     livingContextSummary: {
       signalCount,
       memoryPaused: Boolean(livingState?.preferences.memory_paused),
