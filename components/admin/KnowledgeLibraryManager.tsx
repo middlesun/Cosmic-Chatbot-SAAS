@@ -296,7 +296,7 @@ export const KnowledgeLibraryManager: React.FC<KnowledgeLibraryManagerProps> = (
   const handleRepairAndLinkAll = async () => {
     if (repairingLinks) return;
     setRepairingLinks(true);
-    setRepairProgress('Syncing taxonomy & scanning videos...');
+    setRepairProgress('Syncing Master Taxonomy...');
     setBanner(null);
 
     try {
@@ -307,23 +307,35 @@ export const KnowledgeLibraryManager: React.FC<KnowledgeLibraryManagerProps> = (
       let totalUpdated = 0;
       let insertedLibraries = 0;
 
-      for (let step = 0; step < 50; step++) {
+      // Step 1: Sync Master Taxonomy in its own dedicated Worker call
+      const syncRes = await fetch('/api/admin/knowledge/libraries/sync-taxonomy', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const syncData = await syncRes.json().catch(() => ({}));
+      if (!syncRes.ok) {
+        throw new Error(syncData.error || 'Master taxonomy sync failed.');
+      }
+      if (typeof syncData.inserted === 'number') {
+        insertedLibraries = syncData.inserted;
+      }
+
+      // Step 2: Reclassify & link videos in Worker-safe batches of 100
+      setRepairProgress('Linking videos to libraries...');
+      for (let step = 0; step < 200; step++) {
         const res = await fetch('/api/admin/knowledge/videos/reclassify-all', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
             Authorization: `Bearer ${token}`,
           },
-          body: JSON.stringify({ offset, limit: 500 }),
+          body: JSON.stringify({ offset, limit: 100, skipTaxonomySync: true }),
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) {
           throw new Error(data.error || 'Failed linking videos to libraries.');
         }
 
-        if (data.taxonomySynced && typeof data.taxonomySynced.inserted === 'number') {
-          insertedLibraries += data.taxonomySynced.inserted;
-        }
         totalScanned += Number(data.processedInBatch || 0);
         totalLinked += Number(data.linkedPairs || 0);
         totalUpdated += Number(data.updatedVideos || 0);
@@ -332,7 +344,7 @@ export const KnowledgeLibraryManager: React.FC<KnowledgeLibraryManagerProps> = (
         setRepairProgress(`Linking videos (${Math.min(totalScanned, totalVideos)} / ${totalVideos})...`);
 
         if (!data.hasMore) break;
-        offset = Number(data.nextOffset || offset + 500);
+        offset = Number(data.nextOffset || offset + 100);
       }
 
       await loadHealthData();

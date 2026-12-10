@@ -1945,12 +1945,13 @@ router.post('/videos/reclassify-all', async (req: AuthenticatedRequest, res) => 
 
   const onlyMissingLinks = Boolean(req.body?.onlyMissingLinks);
   const includeExcluded = Boolean(req.body?.includeExcluded);
+  const skipTaxonomySync = Boolean(req.body?.skipTaxonomySync);
   const offset = Math.max(0, Number(req.body?.offset) || 0);
-  const batchLimit = Math.min(250, Math.max(25, Number(req.body?.limit) || 100));
+  const batchLimit = Math.min(100, Math.max(25, Number(req.body?.limit) || 100));
 
   try {
     let taxonomySynced: Awaited<ReturnType<typeof syncMasterKnowledgeLibraries>> | null = null;
-    if (offset === 0) {
+    if (offset === 0 && !skipTaxonomySync) {
       taxonomySynced = await syncMasterKnowledgeLibraries(supabaseAdmin);
     }
 
@@ -1963,19 +1964,21 @@ router.post('/videos/reclassify-all', async (req: AuthenticatedRequest, res) => 
         .select('id', { count: 'exact', head: true }),
     ]);
 
+    let has035Cols = true;
     let batchVideosRes = await supabaseAdmin
       .from('knowledge_videos')
       .select(
-        'id, youtube_video_id, title, description_excerpt, tags_excerpt, duration_sec, language, publication_status, classification_status, classification_evidence_json, applicability_json, content_channel, transit_meta_json, editorial_manual_lock, yt_availability, is_short, is_horoscope_or_ephemeral'
+        'id, youtube_video_id, title, thumbnail_url, duration_sec, channel_id, channel_title, published_at, embeddable, yt_metadata_fetched_at, description_excerpt, tags_excerpt, language, publication_status, classification_status, classification_evidence_json, applicability_json, content_channel, transit_meta_json, editorial_notes, editorial_manual_lock, yt_availability, is_short, is_horoscope_or_ephemeral, created_at'
       )
       .order('id', { ascending: true })
       .range(offset, offset + batchLimit - 1);
 
     if (batchVideosRes.error && isMissing035KnowledgeColumnError(batchVideosRes.error)) {
+      has035Cols = false;
       batchVideosRes = await supabaseAdmin
         .from('knowledge_videos')
         .select(
-          'id, youtube_video_id, title, description_excerpt, tags_excerpt, duration_sec, language, publication_status, classification_status, classification_evidence_json, editorial_manual_lock, yt_availability, is_short, is_horoscope_or_ephemeral'
+          'id, youtube_video_id, title, thumbnail_url, duration_sec, channel_id, channel_title, published_at, embeddable, yt_metadata_fetched_at, description_excerpt, tags_excerpt, language, publication_status, classification_status, classification_evidence_json, editorial_notes, editorial_manual_lock, yt_availability, is_short, is_horoscope_or_ephemeral, created_at'
         )
         .order('id', { ascending: true })
         .range(offset, offset + batchLimit - 1) as typeof batchVideosRes;
@@ -1990,9 +1993,15 @@ router.post('/videos/reclassify-all', async (req: AuthenticatedRequest, res) => 
       id: string;
       youtube_video_id: string;
       title: string;
+      thumbnail_url?: string;
       description_excerpt?: string | null;
       tags_excerpt?: string[] | null;
       duration_sec?: number | null;
+      channel_id?: string | null;
+      channel_title?: string | null;
+      published_at?: string | null;
+      embeddable?: boolean;
+      yt_metadata_fetched_at?: string | null;
       language?: string | null;
       publication_status: string;
       classification_status: string;
@@ -2000,10 +2009,12 @@ router.post('/videos/reclassify-all', async (req: AuthenticatedRequest, res) => 
       applicability_json?: Record<string, unknown> | null;
       content_channel?: string | null;
       transit_meta_json?: Record<string, unknown> | null;
+      editorial_notes?: string;
       editorial_manual_lock: boolean;
       yt_availability?: string;
       is_short?: boolean;
       is_horoscope_or_ephemeral?: boolean;
+      created_at?: string;
     }>;
 
     const totalVideos = totalVidCountRes.count ?? offset + videos.length;
@@ -2238,45 +2249,147 @@ router.post('/videos/reclassify-all', async (req: AuthenticatedRequest, res) => 
       }
     }
 
-    // Apply video status updates in bounded parallel chunks (with graceful pre-035 column fallback)
+    // Apply video status updates in bulk upserts (75 rows/call = ~1–2 subrequests vs 100+)
     let updatedVideos = 0;
-    for (let i = 0; i < videoStatusPatches.length; i += 15) {
-      const chunk = videoStatusPatches.slice(i, i + 15);
-      await Promise.all(
-        chunk.map(async (item) => {
-          let { error: uErr } = await supabaseAdmin
+    const videoById = new Map(videos.map((v) => [v.id, v]));
+    const videoTableProbe = supabaseAdmin.from('knowledge_videos') as any;
+    const supportsVideoUpsert = typeof videoTableProbe?.upsert === 'function';
+
+    if (videoStatusPatches.length > 0 && supportsVideoUpsert) {
+      for (let i = 0; i < videoStatusPatches.length; i += 75) {
+        const chunk = videoStatusPatches.slice(i, i + 75);
+        const buildUpsertRows = (strip035: boolean) =>
+          chunk.map((item) => {
+            const cur = videoById.get(item.id)!;
+            const patch = strip035 ? strip035VideoColumns(item.patch) : item.patch;
+            const baseRow: Record<string, unknown> = {
+              id: cur.id,
+              youtube_video_id: cur.youtube_video_id,
+              title: cur.title || '',
+              thumbnail_url: cur.thumbnail_url ?? '',
+              duration_sec: cur.duration_sec ?? null,
+              channel_id: cur.channel_id ?? null,
+              channel_title: cur.channel_title ?? null,
+              published_at: cur.published_at ?? null,
+              embeddable: typeof cur.embeddable === 'boolean' ? cur.embeddable : true,
+              yt_availability: cur.yt_availability || 'ok',
+              yt_metadata_fetched_at: cur.yt_metadata_fetched_at ?? null,
+              description_excerpt: cur.description_excerpt ?? '',
+              tags_excerpt: Array.isArray(cur.tags_excerpt) ? cur.tags_excerpt : [],
+              language: cur.language || 'en',
+              is_short: Boolean(cur.is_short),
+              is_horoscope_or_ephemeral: Boolean(cur.is_horoscope_or_ephemeral),
+              publication_status: cur.publication_status,
+              classification_status: cur.classification_status,
+              classification_evidence_json: cur.classification_evidence_json ?? {},
+              editorial_notes: cur.editorial_notes ?? '',
+              editorial_manual_lock: Boolean(cur.editorial_manual_lock),
+              ...(cur.created_at ? { created_at: cur.created_at } : {}),
+              ...patch,
+            };
+            if (strip035) {
+              delete baseRow.applicability_json;
+              delete baseRow.content_channel;
+              delete baseRow.transit_meta_json;
+            }
+            return baseRow;
+          });
+
+        let { error: upErr } = await supabaseAdmin
+          .from('knowledge_videos')
+          .upsert(buildUpsertRows(!has035Cols), { onConflict: 'id' });
+
+        if (upErr && has035Cols && isMissing035KnowledgeColumnError(upErr)) {
+          has035Cols = false;
+          const retryRes = await supabaseAdmin
             .from('knowledge_videos')
-            .update(item.patch)
-            .eq('id', item.id);
-          if (uErr && isMissing035KnowledgeColumnError(uErr)) {
-            const retryRes = await supabaseAdmin
+            .upsert(buildUpsertRows(true), { onConflict: 'id' });
+          upErr = retryRes.error;
+        }
+        if (upErr) {
+          res.status(500).json({ error: upErr.message });
+          return;
+        }
+        updatedVideos += chunk.length;
+      }
+    } else {
+      for (let i = 0; i < videoStatusPatches.length; i += 15) {
+        const chunk = videoStatusPatches.slice(i, i + 15);
+        await Promise.all(
+          chunk.map(async (item) => {
+            const patch = has035Cols ? item.patch : strip035VideoColumns(item.patch);
+            let { error: uErr } = await supabaseAdmin
               .from('knowledge_videos')
-              .update(strip035VideoColumns(item.patch))
+              .update(patch)
               .eq('id', item.id);
-            uErr = retryRes.error;
-          }
-          if (!uErr) updatedVideos += 1;
-        })
-      );
+            if (uErr && has035Cols && isMissing035KnowledgeColumnError(uErr)) {
+              has035Cols = false;
+              const retryRes = await supabaseAdmin
+                .from('knowledge_videos')
+                .update(strip035VideoColumns(item.patch))
+                .eq('id', item.id);
+              uErr = retryRes.error;
+            }
+            if (!uErr) updatedVideos += 1;
+          })
+        );
+      }
     }
 
-    // Remove stale unlocked auto links for unlocked videos
+    // Remove stale unlocked auto links in batched PostgREST .or() chunks (15 videos/call)
     let deletedStaleLinks = 0;
     const staleEntries = Array.from(staleDeletesByVideo.entries());
-    for (let i = 0; i < staleEntries.length; i += 15) {
-      const chunk = staleEntries.slice(i, i + 15);
-      await Promise.all(
-        chunk.map(async ([vidId, staleLibIds]) => {
-          const { error: delErr } = await supabaseAdmin
-            .from('knowledge_video_libraries')
-            .delete()
-            .eq('video_id', vidId)
-            .in('library_id', staleLibIds);
+    if (staleEntries.length > 0) {
+      const SAFE_ID_RE = /^[a-zA-Z0-9_-]+$/;
+      const delProbe = supabaseAdmin.from('knowledge_video_libraries').delete() as any;
+      const supportsOrDelete =
+        typeof delProbe?.or === 'function' &&
+        staleEntries.every(
+          ([vidId, libIds]) =>
+            SAFE_ID_RE.test(vidId) && libIds.every((lid) => SAFE_ID_RE.test(lid))
+        );
+
+      if (supportsOrDelete) {
+        for (let i = 0; i < staleEntries.length; i += 15) {
+          const chunk = staleEntries.slice(i, i + 15);
+          const orExpr = chunk
+            .map(([vidId, libIds]) => `and(video_id.eq.${vidId},library_id.in.(${libIds.join(',')}))`)
+            .join(',');
+          const { error: delErr } = await (
+            supabaseAdmin.from('knowledge_video_libraries').delete() as any
+          ).or(orExpr);
           if (!delErr) {
-            deletedStaleLinks += staleLibIds.length;
+            deletedStaleLinks += chunk.reduce((sum, [, libIds]) => sum + libIds.length, 0);
+          } else {
+            await Promise.all(
+              chunk.map(async ([vidId, staleLibIds]) => {
+                const { error: fallbackErr } = await supabaseAdmin
+                  .from('knowledge_video_libraries')
+                  .delete()
+                  .eq('video_id', vidId)
+                  .in('library_id', staleLibIds);
+                if (!fallbackErr) deletedStaleLinks += staleLibIds.length;
+              })
+            );
           }
-        })
-      );
+        }
+      } else {
+        for (let i = 0; i < staleEntries.length; i += 15) {
+          const chunk = staleEntries.slice(i, i + 15);
+          await Promise.all(
+            chunk.map(async ([vidId, staleLibIds]) => {
+              const { error: delErr } = await supabaseAdmin
+                .from('knowledge_video_libraries')
+                .delete()
+                .eq('video_id', vidId)
+                .in('library_id', staleLibIds);
+              if (!delErr) {
+                deletedStaleLinks += staleLibIds.length;
+              }
+            })
+          );
+        }
+      }
     }
 
     // Batch upsert desired unlocked library associations

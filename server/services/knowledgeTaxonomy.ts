@@ -1410,30 +1410,53 @@ export interface SyncTaxonomySummary {
   preservedCustomCount: number;
 }
 
+function stableJson(value: unknown): string {
+  if (value === null || value === undefined) return 'null';
+  if (typeof value !== 'object') return JSON.stringify(value);
+  if (Array.isArray(value)) {
+    return `[${value.map((item) => stableJson(item)).join(',')}]`;
+  }
+  const entries = Object.entries(value as Record<string, unknown>).sort(([a], [b]) =>
+    a.localeCompare(b)
+  );
+  return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${stableJson(v)}`).join(',')}}`;
+}
+
+function sameStringArray(a: unknown, b: string[]): boolean {
+  if (!Array.isArray(a)) return false;
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < b.length; i++) {
+    if (String(a[i]) !== b[i]) return false;
+  }
+  return true;
+}
+
 /**
  * Idempotently syncs the system-generated Master Astrological Taxonomy into `knowledge_libraries`.
- * - Inserts missing system libraries.
- * - Updates only structural descriptors (`match_spec_json`, `category`, `tradition`, `parent_slug`,
- *   `sort_order`, `search_keywords`) for existing system rows — preserving any founder-edited
- *   `title`, `subtitle`, `life_areas`, `aliases`, `editorial_notes`, or `is_active`, and never
- *   touching custom (`is_system_generated = false`) libraries.
+ * - Inserts missing system libraries in chunks of 350.
+ * - Skips system rows whose structural metadata already matches identically (0 DB writes).
+ * - Batch-upserts only genuinely changed system rows (chunks of 250) while preserving any
+ *   founder-edited `title`, `subtitle`, `life_areas`, `aliases`, `editorial_notes`, or `is_active`.
+ * - Stays comfortably under Cloudflare Workers' 50-subrequest ceiling even for 1,800+ libraries.
  */
 export async function syncMasterKnowledgeLibraries(
   supabaseAdmin: SupabaseClient
 ): Promise<SyncTaxonomySummary> {
   const generated = buildMasterAstrologicalTaxonomy();
+  const EXISTING_COLS =
+    'id, slug, title, subtitle, category, tradition, life_areas, match_spec_json, aliases, search_keywords, parent_slug, sort_order, is_system_generated, is_active, editorial_notes';
 
   let existingRows: Array<Record<string, unknown>> = [];
   const probe = supabaseAdmin
     .from('knowledge_libraries')
-    .select('id, slug, is_system_generated') as any;
+    .select(EXISTING_COLS) as any;
 
   if (probe && typeof probe.range === 'function') {
     const pageSize = 1000;
     for (let from = 0; from < 25000; from += pageSize) {
       let pageQuery: any = supabaseAdmin
         .from('knowledge_libraries')
-        .select('id, slug, is_system_generated');
+        .select(EXISTING_COLS);
       if (typeof pageQuery.order === 'function') {
         pageQuery = pageQuery.order('id', { ascending: true });
       }
@@ -1453,13 +1476,13 @@ export async function syncMasterKnowledgeLibraries(
     existingRows = (data || []) as Array<Record<string, unknown>>;
   }
 
-  const existingBySlug = new Map<string, { id: string; is_system_generated: boolean }>();
+  const existingBySlug = new Map<string, Record<string, unknown>>();
   let preservedCustomCount = 0;
 
   for (const row of existingRows) {
     const slug = String((row as { slug: string }).slug);
     const isSys = Boolean((row as { is_system_generated: boolean }).is_system_generated);
-    existingBySlug.set(slug, { id: String((row as { id: string }).id), is_system_generated: isSys });
+    existingBySlug.set(slug, row);
     if (!isSys) {
       preservedCustomCount += 1;
     }
@@ -1467,6 +1490,7 @@ export async function syncMasterKnowledgeLibraries(
 
   const toInsert: KnowledgeLibraryDefinition[] = [];
   const toUpdateStructural: Array<{
+    existingRow: Record<string, unknown>;
     slug: string;
     category: KnowledgeLibraryCategory;
     tradition: KnowledgeTradition;
@@ -1480,53 +1504,100 @@ export async function syncMasterKnowledgeLibraries(
     const existing = existingBySlug.get(lib.slug);
     if (!existing) {
       toInsert.push(lib);
-    } else if (existing.is_system_generated) {
-      toUpdateStructural.push({
-        slug: lib.slug,
-        category: lib.category,
-        tradition: lib.tradition,
-        match_spec_json: lib.match_spec_json,
-        parent_slug: lib.parent_slug,
-        sort_order: lib.sort_order,
-        search_keywords: lib.search_keywords,
-      });
+    } else if (Boolean(existing.is_system_generated)) {
+      const structuralMatches =
+        existing.category === lib.category &&
+        existing.tradition === lib.tradition &&
+        (existing.parent_slug ?? null) === (lib.parent_slug ?? null) &&
+        Number(existing.sort_order) === lib.sort_order &&
+        stableJson(existing.match_spec_json) === stableJson(lib.match_spec_json) &&
+        sameStringArray(existing.search_keywords, lib.search_keywords);
+
+      if (!structuralMatches) {
+        toUpdateStructural.push({
+          existingRow: existing,
+          slug: lib.slug,
+          category: lib.category,
+          tradition: lib.tradition,
+          match_spec_json: lib.match_spec_json,
+          parent_slug: lib.parent_slug,
+          sort_order: lib.sort_order,
+          search_keywords: lib.search_keywords,
+        });
+      }
     }
   }
 
-  // Batch inserts (chunk size 200 for PostgREST payload safety)
-  for (let i = 0; i < toInsert.length; i += 200) {
-    const chunk = toInsert.slice(i, i + 200);
+  // Batch inserts (chunk size 350 keeps ~1,800 inserts to ~6 subrequests)
+  for (let i = 0; i < toInsert.length; i += 350) {
+    const chunk = toInsert.slice(i, i + 350);
     const { error: insertErr } = await supabaseAdmin.from('knowledge_libraries').insert(chunk);
     if (insertErr) {
       throw new Error(`Failed inserting knowledge_libraries batch: ${insertErr.message}`);
     }
   }
 
-  // Update structural metadata for existing system libraries without overwriting editorial fields
+  // Update structural metadata for changed system libraries in batched upserts (preserving editorial fields)
   const nowIso = new Date().toISOString();
-  for (let i = 0; i < toUpdateStructural.length; i += 50) {
-    const chunk = toUpdateStructural.slice(i, i + 50);
-    await Promise.all(
-      chunk.map(async (item) => {
-        const { error: upErr } = await supabaseAdmin
-          .from('knowledge_libraries')
-          .update({
-            category: item.category,
-            tradition: item.tradition,
-            match_spec_json: item.match_spec_json,
-            parent_slug: item.parent_slug,
-            sort_order: item.sort_order,
-            search_keywords: item.search_keywords,
-            updated_at: nowIso,
-          })
-          .eq('slug', item.slug)
-          .eq('is_system_generated', true);
+  const tableProbe = supabaseAdmin.from('knowledge_libraries') as any;
+  const supportsBatchUpsert = typeof tableProbe?.upsert === 'function';
 
-        if (upErr) {
-          throw new Error(`Failed syncing structural metadata for ${item.slug}: ${upErr.message}`);
-        }
-      })
-    );
+  if (toUpdateStructural.length > 0 && supportsBatchUpsert) {
+    for (let i = 0; i < toUpdateStructural.length; i += 250) {
+      const chunk = toUpdateStructural.slice(i, i + 250).map((item) => {
+        const cur = item.existingRow;
+        const generatedDef = generated.find((g) => g.slug === item.slug);
+        return {
+          ...(cur.id ? { id: String(cur.id) } : {}),
+          slug: item.slug,
+          title: typeof cur.title === 'string' && cur.title ? cur.title : generatedDef?.title || item.slug,
+          subtitle: typeof cur.subtitle === 'string' ? cur.subtitle : generatedDef?.subtitle || '',
+          category: item.category,
+          tradition: item.tradition,
+          life_areas: Array.isArray(cur.life_areas) ? cur.life_areas : generatedDef?.life_areas || ['identity'],
+          match_spec_json: item.match_spec_json,
+          aliases: Array.isArray(cur.aliases) ? cur.aliases : generatedDef?.aliases || [],
+          search_keywords: item.search_keywords,
+          parent_slug: item.parent_slug,
+          sort_order: item.sort_order,
+          is_system_generated: true,
+          is_active: typeof cur.is_active === 'boolean' ? cur.is_active : true,
+          editorial_notes: typeof cur.editorial_notes === 'string' ? cur.editorial_notes : '',
+          updated_at: nowIso,
+        };
+      });
+      const { error: upErr } = await supabaseAdmin
+        .from('knowledge_libraries')
+        .upsert(chunk, { onConflict: 'slug' });
+      if (upErr) {
+        throw new Error(`Failed batch-syncing structural metadata: ${upErr.message}`);
+      }
+    }
+  } else {
+    for (let i = 0; i < toUpdateStructural.length; i += 50) {
+      const chunk = toUpdateStructural.slice(i, i + 50);
+      await Promise.all(
+        chunk.map(async (item) => {
+          const { error: upErr } = await supabaseAdmin
+            .from('knowledge_libraries')
+            .update({
+              category: item.category,
+              tradition: item.tradition,
+              match_spec_json: item.match_spec_json,
+              parent_slug: item.parent_slug,
+              sort_order: item.sort_order,
+              search_keywords: item.search_keywords,
+              updated_at: nowIso,
+            })
+            .eq('slug', item.slug)
+            .eq('is_system_generated', true);
+
+          if (upErr) {
+            throw new Error(`Failed syncing structural metadata for ${item.slug}: ${upErr.message}`);
+          }
+        })
+      );
+    }
   }
 
   return {

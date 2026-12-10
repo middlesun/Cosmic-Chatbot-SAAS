@@ -133,15 +133,29 @@ export async function fetchLibrariesWith034Fallback(
   return { data: fallback.data.map(normalize034LibraryRow), error: null };
 }
 
+const missing035VideoColsClients = new WeakSet<object>();
+
 async function fetchVideosWith035Fallback(
-  buildQuery: (cols: string) => any
+  buildQuery: (cols: string) => any,
+  supabaseClient?: SupabaseClient
 ): Promise<{ data: EligibleVideoRow[]; error: { message: string; code?: string } | null }> {
+  const skip035 = Boolean(supabaseClient && missing035VideoColsClients.has(supabaseClient as unknown as object));
+  if (skip035) {
+    const preFallback = await fetchAllRowsSafely<EligibleVideoRow>(() =>
+      buildQuery(ELIGIBLE_VIDEO_COLS_032)
+    );
+    if (preFallback.error) return preFallback;
+    return { data: preFallback.data.map(normalize035VideoRow), error: null };
+  }
   const primary = await fetchAllRowsSafely<EligibleVideoRow>(() => buildQuery(ELIGIBLE_VIDEO_COLS_035));
   if (!primary.error) {
     return { data: primary.data.map(normalize035VideoRow), error: null };
   }
   if (!isMissing035ColumnError(primary.error)) {
     return primary;
+  }
+  if (supabaseClient) {
+    missing035VideoColsClients.add(supabaseClient as unknown as object);
   }
   logger.warn('Knowledge videos missing migration 035 columns; falling back to 032 schema', {
     error: primary.error.message,
@@ -319,16 +333,18 @@ async function fetchLinksAndEligibleVideosForLibraryIds(
   const vidChunks = chunkArray(uniqueVideoIds, 100);
   const vidChunkResults = await Promise.all(
     vidChunks.map((chunk) =>
-      fetchVideosWith035Fallback((cols) =>
+      fetchVideosWith035Fallback(
+        (cols) =>
+          supabaseAdmin
+            .from('knowledge_videos')
+            .select(cols)
+            .eq('embeddable', true)
+            .eq('yt_availability', 'ok')
+            .eq('is_short', false)
+            .eq('is_horoscope_or_ephemeral', false)
+            .in('publication_status', allowedStatuses)
+            .in('id', chunk),
         supabaseAdmin
-          .from('knowledge_videos')
-          .select(cols)
-          .eq('embeddable', true)
-          .eq('yt_availability', 'ok')
-          .eq('is_short', false)
-          .eq('is_horoscope_or_ephemeral', false)
-          .in('publication_status', allowedStatuses)
-          .in('id', chunk)
       )
     )
   );
@@ -642,16 +658,18 @@ export async function loadEligibleCatalog(
         .order('sort_order', { ascending: true })
         .order('id', { ascending: true })
     ),
-    fetchVideosWith035Fallback((cols) =>
+    fetchVideosWith035Fallback(
+      (cols) =>
+        supabaseAdmin
+          .from('knowledge_videos')
+          .select(cols)
+          .eq('embeddable', true)
+          .eq('yt_availability', 'ok')
+          .eq('is_short', false)
+          .eq('is_horoscope_or_ephemeral', false)
+          .in('publication_status', allowedStatuses)
+          .order('id', { ascending: true }),
       supabaseAdmin
-        .from('knowledge_videos')
-        .select(cols)
-        .eq('embeddable', true)
-        .eq('yt_availability', 'ok')
-        .eq('is_short', false)
-        .eq('is_horoscope_or_ephemeral', false)
-        .in('publication_status', allowedStatuses)
-        .order('id', { ascending: true })
     ),
     fetchAllRowsSafely<EligibleVideoLibraryLinkRow>(() =>
       supabaseAdmin

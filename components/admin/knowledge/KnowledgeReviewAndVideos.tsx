@@ -384,10 +384,19 @@ export const KnowledgeReviewAndVideos: React.FC<KnowledgeReviewAndVideosProps> =
 
   const handleBatchReclassifyAll = async () => {
     setBatchReclassifying(true);
-    setBatchProgressLabel('Starting...');
+    setBatchProgressLabel('Syncing taxonomy...');
     setBanner(null);
     try {
       const token = await getAccessToken();
+      const syncRes = await fetch('/api/admin/knowledge/libraries/sync-taxonomy', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const syncData = await syncRes.json().catch(() => ({}));
+      if (!syncRes.ok) {
+        throw new Error(syncData.error || 'Taxonomy sync failed before batch reclassification.');
+      }
+
       let offset = 0;
       let totalProcessed = 0;
       let totalUpdated = 0;
@@ -403,9 +412,10 @@ export const KnowledgeReviewAndVideos: React.FC<KnowledgeReviewAndVideosProps> =
           },
           body: JSON.stringify({
             offset,
-            limit: 150,
+            limit: 100,
             onlyMissingLinks: false,
             includeExcluded: false,
+            skipTaxonomySync: true,
           }),
         });
         const data = await res.json().catch(() => ({}));
@@ -424,7 +434,7 @@ export const KnowledgeReviewAndVideos: React.FC<KnowledgeReviewAndVideosProps> =
         );
 
         if (!data.hasMore) break;
-        offset = Number(data.nextOffset || offset + 150);
+        offset = Number(data.nextOffset || offset + 100);
       }
 
       setBanner({
